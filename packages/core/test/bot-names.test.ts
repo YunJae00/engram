@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { BOT_NAME_CHARS, cardFor, createBot, initVault, listRows, loadBots, mentionRoster, recordFacts, renameBot, shownFacts, teamTool, type BotFact } from '../src/index.js'
-import { cleanName } from '../src/bot-fields.js'
+import { BOT_NAME_CHARS, calledIn, cardFor, createBot, initVault, listRows, loadBots, mentionRoster, recordFacts, renameBot, shownFacts, teamTool, type BotFact } from '../src/index.js'
+import { botNameKey, cleanName } from '../src/bot-fields.js'
 import { updateBot } from '../src/bots.js'
 import { writeJsonFile } from '../src/json-file.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -84,15 +84,15 @@ it('the owner\'s profile shows what the bots keep about the person, newest first
   expect(await shownFacts(paths, 'nobody', 5)).toEqual([])
 })
 
-it('no way of setting a name leaves two of my bots with one name, and untitled bots may share theirs', async () => {
+it('no way of setting a name leaves two of my bots with one name, even one that differs only in letter case, and untitled bots may share theirs', async () => {
   const long = '물'.repeat(BOT_NAME_CHARS)
   for (const [way, set] of Object.entries(ways)) {
-    for (const taken of ['노을 정리', long]) {
+    for (const [taken, given] of [['노을 정리', '노을 정리'], [long, long], ['Pine Ledger', 'pine LEDGER'], ['Élan', 'ÉLAN']]) {
       const paths = await vault()
-      await createBot(paths, { name: taken })
-      await set(paths, taken).catch(() => undefined)
+      await createBot(paths, { name: taken! })
+      await set(paths, given!).catch(() => undefined)
       const names = (await loadBots(paths)).map(bot => bot.name)
-      expect(new Set(names).size, way).toBe(names.length)
+      expect(new Set(names.map(botNameKey)).size, way).toBe(names.length)
       expect(names.every(name => [...name].length <= BOT_NAME_CHARS), way).toBe(true)
     }
   }
@@ -103,4 +103,17 @@ it('no way of setting a name leaves two of my bots with one name, and untitled b
   expect(await renameBot(paths, first.id, ' 노을  정리 ')).toBe('노을 정리 2')
   expect(await renameBot(paths, second.id, '노을 정리')).toBe('노을 정리 3')
   expect(await renameBot(paths, second.id, '노을 정리 3')).toBe('노을 정리 3')
+})
+
+it('bots whose names differ only in letter case cannot coexist, so an @ name always reaches one bot', async () => {
+  const paths = await vault()
+  const room = await createBot(paths, { name: '본방' })
+  const upper = await createBot(paths, { name: 'Moss' })
+  const lower = await createBot(paths, { name: 'moss' })
+  expect(lower.name).toBe('moss 2')
+  await expect(updateBot(paths, upper.id, { name: 'MOSS 2' })).rejects.toThrow(/already has that name/)
+  await updateBot(paths, upper.id, { name: 'MOSS' })
+  const bots = await loadBots(paths)
+  expect(calledIn('@moss 봐줘', bots, room.id).map(bot => bot.id)).toEqual([upper.id])
+  expect(calledIn('@Moss 2 봐줘', bots, room.id).map(bot => bot.id)).toEqual([lower.id])
 })

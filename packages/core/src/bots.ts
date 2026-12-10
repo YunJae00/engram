@@ -9,7 +9,7 @@ import { isSchedule, keptAt, type Schedule } from './schedule.js'
 import { renameWithRetry } from './rename-with-retry.js'
 import { parseAsk } from './ask.js'
 import { withoutReplies } from './agent-history.js'
-import { BOT_NAME_CHARS, botPatchError, cleanName } from './bot-fields.js'
+import { BOT_NAME_CHARS, botNameKey, botPatchError, cleanName } from './bot-fields.js'
 import { isUntitledBotName, UNTITLED_BOT_NAME } from './untitled-bot.js'
 import { assignCharacter, isCharacterId, newBotId, type CharacterId } from './bot-character.js'
 
@@ -245,11 +245,11 @@ export function titleFromMessage(message: string): string {
 }
 
 function freeName(bots: readonly Bot[], name: string, self?: Bot): string {
-  const taken = new Set(bots.filter(bot => bot !== self).map(bot => bot.name.trim()))
-  if (isUntitledBotName(name) || !taken.has(name)) return name
+  const taken = new Set(bots.filter(bot => bot !== self).map(bot => botNameKey(bot.name)))
+  if (isUntitledBotName(name) || !taken.has(botNameKey(name))) return name
   for (let n = 2; ; n++) {
     const tail = ` ${n}`, one = `${[...name].slice(0, BOT_NAME_CHARS - tail.length).join('').trim()}${tail}`
-    if (!taken.has(one)) return one
+    if (!taken.has(botNameKey(one))) return one
   }
 }
 
@@ -385,7 +385,7 @@ export async function updateBot(paths: VaultPaths, id: string, patch: BotPatch):
     if (bot.primary && Object.hasOwn(copy, 'primary') && copy.primary !== true) throw new Error('the primary bot stays primary until another one is made primary')
     if (copy.primary) for (const other of bots) if (other !== bot) delete other.primary
     const was = bot.name.trim()
-    if (copy.name && copy.name !== was && bots.some(other => other !== bot && other.name.trim() === copy.name)) throw new Error('another bot already has that name')
+    if (copy.name && copy.name !== was && bots.some(other => other !== bot && botNameKey(other.name) === botNameKey(copy.name!))) throw new Error('another bot already has that name')
     if (copy.name && copy.name !== was) bot.formerNames = [...(bot.formerNames ?? []).filter(name => name !== was && name !== copy.name), was].slice(-8)
     const fields = bot as unknown as Record<string, unknown>
     for (const [key, value] of Object.entries(copy)) {

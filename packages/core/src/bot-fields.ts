@@ -11,6 +11,7 @@ export const isTint = (value: unknown): value is number => Number.isInteger(valu
 
 export const BOT_LABEL_CHARS = 40
 export const BOT_NAME_CHARS = 40
+export const botNameKey = (name: string): string => name.trim().normalize('NFC').toLowerCase()
 export const cleanName = (value: unknown): string => typeof value === 'string' ? [...value.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, BOT_NAME_CHARS).join('').trim() : ''
 const NOTIFY = ['all', 'attention', 'off']
 const PATCH_KEYS = new Set(['name', 'purpose', 'avatar', 'label', 'primary', 'hidden', 'notify', 'skills', 'templateId'])
