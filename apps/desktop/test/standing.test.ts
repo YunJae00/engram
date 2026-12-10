@@ -2,8 +2,13 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { addBotTask, createBot, loadBots, readRuns, type VaultPaths } from 'core'
+import { addBotTask, createBot, initVault, loadBots, readRuns, type VaultPaths } from 'core'
+import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
 import { standingTick, startStanding, stopStanding, STANDING_TICK_MS, type RunEnd, type ScheduledRun } from '../src/main/standing.js'
+import { watchKeys } from '../src/main/task-watch.js'
+import { peekFiles, type Peek } from '../src/main/watch-files.js'
+import { FENCE } from '../../../packages/core/test/outside-text.js'
+import { done, setup } from './task-runner-fixture.js'
 
 async function tempPaths(): Promise<VaultPaths> {
   const dir = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -105,7 +110,7 @@ describe('standingTick', () => {
     expect(await standingTick(deps)).toEqual([task.id])
     expect(await standingTick(deps)).toEqual([])
     expect(said).toHaveLength(1)
-    expect(said[0]!.late).toContain('starts 10 min late')
+    expect(said[0]!.context).toContain('starts 10 min late')
   })
 
   it('one task whose schedule cannot be read is skipped and logged once, the tasks around it run, and its record is left as it was', async () => {
@@ -145,7 +150,7 @@ describe('standingTick', () => {
     expect(await standingTick(deps)).toEqual([task.id])
     expect(await standingTick(deps)).toEqual([])
     expect(said).toHaveLength(1)
-    expect(said[0]!.late).toContain('2 earlier runs were passed over: 2026-08-25, 2026-08-26.')
+    expect(said[0]!.context).toContain('2 earlier runs were passed over: 2026-08-25, 2026-08-26.')
   })
 
   it('a stored task with no kept time and no run is stamped and waits for its next due time', async () => {
@@ -176,7 +181,7 @@ describe('standingTick', () => {
     busy = false
     expect(await standingTick(deps)).toEqual([once.id])
     expect((await loadBots(paths))[0]!.tasks).toEqual([])
-    expect(said[0]!.late).toContain('This run was due 2026-08-26 18:30')
+    expect(said[0]!.context).toContain('This run was due 2026-08-26 18:30')
   })
 
   it('starts a due saved procedure once and leaves the rest alone', async () => {
@@ -276,4 +281,56 @@ it('keeps the production minute interval, never overlaps ticks during a slow ope
     await vi.advanceTimersByTimeAsync(STANDING_TICK_MS)
     await vi.waitFor(() => expect(String(logged[0])).toContain('clock broke'))
   } finally { stopStanding(); vi.useRealTimers() }
+})
+
+describe('a watched schedule: the person sees the words they saved, the model reads what is new', () => {
+  const inbox = [
+    { id: 'AAMkAGI2THVSAAA=', subject: '견적서 회신 부탁드립니다', from: '박서준 <seojun@example.com>', received: '2026-08-27T08:41:00', unread: true },
+    { id: 'AAMkAGI2THVSAAB=', subject: '다음 주 워크숍 장소 변경', from: '이하늘 <haneul@example.com>', received: '2026-08-27T08:55:00', unread: true },
+  ]
+  async function scheduledRun(paths: VaultPaths, goal: string, watch: { tool: string; args: Record<string, unknown> }, peek: Peek) {
+    const bot = await createBot(paths, { name: '라온' })
+    await addBotTask(paths, bot.id, { name: '확인', goal, schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 9, minute: 0 }, watch, seen: ['before'] }, new Date(2026, 7, 27, 8, 0))
+    const t = await setup(async () => done('새로 온 게 두 건 있어요.'), undefined, paths)
+    const finishing: Promise<void>[] = []
+    const runPrompt = async (run: ScheduledRun) => {
+      const ended = t.runner.chat({ engineId: '', botId: run.room, channel: `bot-${run.room}`, message: run.goal, history: [], scheduled: true, ...(run.context ? { context: run.context } : {}) }).then((): RunEnd => ({ state: 'done' }))
+      return { ok: true as const, ended }
+    }
+    expect(await standingTick({ paths, runRoutine: async () => ({ ok: true }), runPrompt, peek, now: () => new Date(2026, 7, 27, 9, 2), track: finish => finishing.push(finish) })).toHaveLength(1)
+    await Promise.all(finishing)
+    expect(t.sent).toHaveLength(1)
+    const { request, extra } = t.sent[0]!
+    for (const row of [request.message, ...t.delivered]) expect(row).not.toMatch(FENCE)
+    expect(request.message).toBe(goal)
+    return extra?.context ?? ''
+  }
+
+  it('a mail watch keeps every row free of the wrapper and hands the model each new mail\'s sender, subject and time', async () => {
+    const paths = await tempPaths()
+    const context = await scheduledRun(paths, '받은편지함에 새로 온 거 있으면 짧게 알려줘', { tool: 'outlook_mail', args: { folder: 'inbox' } }, async () => watchKeys(JSON.stringify({ messages: inbox })))
+    expect(context).toMatch(FENCE)
+    for (const mail of inbox) {
+      const line = context.split('\n').find(one => one.includes(mail.id))!
+      expect(line).toContain(mail.subject)
+      expect(line).toContain(mail.from)
+      expect(line).toContain(mail.received)
+    }
+  })
+
+  it('a folder watch names each new file in the model\'s context and nowhere in the rows', async () => {
+    const paths = await initVault(await tmpVaultRoot('watched-folder-rows'), { git: false })
+    await mkdir(join(paths.workspace, '스캔본'), { recursive: true })
+    await writeFile(join(paths.workspace, '스캔본', '임대차 계약 사본.pdf'), '')
+    const context = await scheduledRun(paths, '스캔본 폴더 새 파일 정리해줘', { tool: 'files', args: { folder: '스캔본' } }, watch => peekFiles(paths, watch.args['folder']))
+    expect(context).toContain('- 임대차 계약 사본.pdf')
+  })
+
+  it('a long or many-field item is cut to a short summary next to its key', () => {
+    const [item] = watchKeys(JSON.stringify([{ id: 'k1', subject: '가'.repeat(500), from: 'a@example.com', preview: 'x '.repeat(400), nested: { deep: 1 } }]))
+    expect(item!.key).toBe('k1')
+    expect(item!.about!.length).toBeLessThanOrEqual(240)
+    expect(item!.about).toContain('subject 가')
+    expect(item!.about).not.toContain('nested')
+  })
 })

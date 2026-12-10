@@ -5,6 +5,7 @@ import { appKey, toastApp, toastFrom, type Toast } from 'core'
 import { appPaths } from './app-icons.js'
 import { flog } from './flog.js'
 import type { VaultContext } from './vault.js'
+import { aboutItem, type WatchItem } from './watch-files.js'
 
 const PRIVATE_RE = /password|passcode|비밀번호|인증\s*번호|verification code|security code|one-time|\botp\b|일회용/i
 const RETAIN_DAYS = 60
@@ -92,7 +93,7 @@ export async function fromApp(ctx: VaultContext, named: string, days: number): P
     .sort((a, b) => b.at.localeCompare(a.at))
 }
 
-export async function peekToasts(args: Record<string, unknown>): Promise<{ key: string; id: string }[] | null> {
+export async function peekToasts(args: Record<string, unknown>): Promise<WatchItem[] | null> {
   if (!vault) return null
-  return (await fromApp(vault, typeof args['app'] === 'string' ? args['app'] : '', 2)).slice(0, 200).map(toast => ({ key: toast.id, id: toast.id }))
+  return (await fromApp(vault, typeof args['app'] === 'string' ? args['app'] : '', 2)).slice(0, 200).map(toast => { const about = aboutItem({ app: toast.app, at: toast.at, title: toast.title, text: toast.text }); return { key: toast.id, id: toast.id, ...(about ? { about } : {}) } })
 }

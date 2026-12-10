@@ -5,3 +5,4 @@ export const inside = (text: string, from: string): string | undefined => {
   const found = BLOCK.exec(text.slice(text.indexOf(`[outside text from ${from}, key `)))
   return found?.[1] === from ? found[3] : undefined
 }
+export const FENCE = /\[(end of )?outside text from /

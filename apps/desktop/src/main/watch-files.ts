@@ -5,9 +5,16 @@ import { inBoxPath, placedBy, type Placed } from './file-move.js'
 
 export const WATCHABLE = ['files', 'notifications', 'outlook_mail', 'outlook_calendar']
 
-export interface WatchItem { key: string; id?: string; made?: Placed }
+export interface WatchItem { key: string; id?: string; about?: string; made?: Placed }
 export type Peek = (watch: TaskWatch) => Promise<WatchItem[] | null>
 export const EVENT_TASKS = 5
+const FIELD_CHARS = 80
+const ABOUT_CHARS = 240
+
+export function aboutItem(fields: Record<string, unknown>): string | undefined {
+  const parts = Object.entries(fields).flatMap(([name, value]) => name !== 'id' && ['string', 'number', 'boolean'].includes(typeof value) && String(value).trim() ? [`${name} ${String(value).replace(/\s+/g, ' ').trim().slice(0, FIELD_CHARS)}`] : [])
+  return parts.length ? parts.join('; ').slice(0, ABOUT_CHARS) : undefined
+}
 
 async function folderOf(paths: VaultPaths, folder: unknown): Promise<{ root: string; real: string }> {
   try { return await inBoxPath(paths, folder) } catch {

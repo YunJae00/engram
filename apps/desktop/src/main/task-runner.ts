@@ -282,7 +282,7 @@ export function taskRunner(deps: {
         const extra: TaskTurn | undefined = asked
           ? { context: `This message answers your question in the task below; continue that task with it.\nThe task, verbatim:\n${asked.goal}` }
           : resumed ? { context: `Continue the original task with this new instruction. Inspect the current state before repeating any action.\nOriginal task: ${resumed.goal}` }
-          : request.scheduled ? { get context() { return [scheduledTurn(request.late), hint()].filter(Boolean).join('\n\n') } }
+          : request.scheduled ? { get context() { return [scheduledTurn(request.context), hint()].filter(Boolean).join('\n\n') } }
           : { get context() { return hint() || undefined } }
         after = await turn(task.id, { ...request, channel }, extra)
         if (after?.state === 'running') await carryOn(after.id, nextReason(after), '', channel)

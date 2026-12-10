@@ -163,7 +163,7 @@ export interface ChatRequestDto {
   channel?: string
   botId: string
   scheduled?: boolean
-  late?: string
+  context?: string
   turn?: string
 }
 

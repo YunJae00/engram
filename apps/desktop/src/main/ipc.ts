@@ -964,7 +964,7 @@ export function registerIpc(ctx: VaultContext): void {
       const reply = await beginRoutine(id)
       return { ok: reply.ok, ...((reply as { blocked?: boolean }).blocked ? { blocked: true } : {}) }
     },
-    runPrompt: async ({ room, name, goal, late }) => {
+    runPrompt: async ({ room, name, goal, context }) => {
       const channel = `bot-${room}`
       if (answering.has(channel) || tasks.activeChannels().includes(channel) || routineLanes.has(channel) || (await listTasks(paths)).some(job => job.botId === room && ['queued', 'running', 'waiting'].includes(job.state))) return { ok: false }
       const history = (await readBotTranscript(paths, room)).filter(turn => !turn.progress && !turn.error).map(turn => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments }))
@@ -974,7 +974,7 @@ export function registerIpc(ctx: VaultContext): void {
       broadcast({ type: 'bot:scheduled', botId: room, message: goal })
       const begun = new Date().toISOString()
       let ran = true
-      const chat = tasks.chat({ engineId: '', botId: room, channel, message: goal, history, scheduled: true, ...(late ? { late } : {}) })
+      const chat = tasks.chat({ engineId: '', botId: room, channel, message: goal, history, scheduled: true, ...(context ? { context } : {}) })
         .then(() => undefined, error => { ran = !/still working/.test(String(error)); flog('standing', error); return 'failed' as const })
       void chat.finally(async () => {
         const said = (await readBotTranscript(paths, room).catch(() => [])).filter(turn => turn.role === 'assistant').at(-1)?.text ?? ''
