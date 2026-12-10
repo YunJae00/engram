@@ -1,9 +1,9 @@
 import { Check, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import type { ListRow } from 'core'
+import type { ListRow, SharedView } from 'core'
 import type { FriendCodeDto, FriendSheetDto } from '../../../shared/types.js'
 import { api } from '../api.js'
-import { t, uiLanguage, type StringKey } from '../i18n.js'
+import { t, uiLanguage, uiLocale, type StringKey } from '../i18n.js'
 import { bubbleTime } from '../lib/timeDivider.js'
 import { useEscape } from '../lib/useEscape.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
@@ -30,6 +30,37 @@ function Sheet({ label, testId, onClose, children }: { label: string; testId: st
   </div>
 }
 
+function useShared(room?: string): SharedView | null {
+  const [view, setView] = useState<SharedView | null>(null)
+  useEffect(() => { void api.friendShared(room).then(setView, () => setView({ items: [] })) }, [room])
+  return view
+}
+
+function Shared({ title, rows, testId }: { title: string; rows: { key: string; name: string; note?: string }[]; testId: string }) {
+  return <section className="shared" data-testid={testId}>
+    <h3>{title}</h3>
+    <ul>{rows.map(row => <li key={row.key}><span>{row.name}</span>{row.note && <span className="shared-note">{row.note}</span>}</li>)}</ul>
+  </section>
+}
+
+function CanAsk({ row }: { row: ListRow }) {
+  const view = useShared(row.room)
+  if (!view) return null
+  return <Shared title={t('shared.canAsk', { owner: row.owner ?? row.name })} testId="profile-can-ask" rows={[
+    { key: 'work', name: t('shared.work'), note: t(view.work ? 'shared.on' : 'shared.off') },
+    ...view.items.map(item => ({ key: item.title, name: item.title, ...item.ask ? { note: t('shared.askFirst') } : {} })),
+    { key: 'bots', name: t('shared.sees'), note: view.bots?.join(', ') ?? '' },
+  ]} />
+}
+
+function Mine() {
+  const view = useShared()
+  if (!view) return null
+  return view.items.length
+    ? <Shared title={t('shared.mine')} testId="my-shared" rows={view.items.map(item => ({ key: item.title, name: item.title, note: [item.to?.join(', ') ?? t('shared.all'), ...item.ask ? [t('shared.askFirst')] : [], new Date(item.at).toLocaleDateString(uiLocale(), { year: 'numeric', month: 'long', day: 'numeric' }), item.line].join(' · ') }))} />
+    : <section className="shared" data-testid="my-shared"><h3>{t('shared.mine')}</h3><p className="shared-note">{t('shared.none')}</p></section>
+}
+
 export function ProfileSheet({ row, taken = [], onClose, onChat }: { row: ListRow; taken?: readonly string[]; onClose(): void; onChat(): void }) {
   const line = rowLine(row)
   return <Sheet label={t('list.profile')} testId="profile-sheet" onClose={onClose}>
@@ -40,6 +71,7 @@ export function ProfileSheet({ row, taken = [], onClose, onChat }: { row: ListRo
         ? <>
           <p className="profile-line"><i className="list-dot" data-on={row.connected || undefined} />{t('list.friendBots', { owner: row.owner ?? '' })} · {t(row.connected ? 'list.online' : 'list.offline')}</p>
           <p className="profile-note" data-testid="profile-tells">{t(row.tells === false ? 'list.tellsNothing' : 'list.mayTell')}</p>
+          <CanAsk row={row} />
         </>
         : <>
           <p className="profile-line">{t(row.primary ? 'list.lead' : 'list.teammate')}</p>
@@ -63,6 +95,7 @@ export function MySheet({ name, bots, friends, onClose }: { name: string; bots: 
         <h3>{t('list.known')}</h3>
         {known.length ? <ul>{known.map(fact => <li key={fact}>{fact}</li>)}</ul> : <p className="known-none">{t('list.knownNone')}</p>}
       </section>}
+      <Mine />
     </div>
   </Sheet>
 }

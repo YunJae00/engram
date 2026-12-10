@@ -1,5 +1,6 @@
+import { renameWithRetry } from './rename-with-retry.js'
 import { writeJsonFile } from './json-file.js'
-import { cp, mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises'
+import { cp, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { withoutReplies } from './agent-history.js'
@@ -69,7 +70,7 @@ async function copyBeforeKinds(paths: VaultPaths): Promise<void> {
   const scratch = `${copy}.${process.pid}.tmp`
   await rm(scratch, { recursive: true, force: true })
   await cp(join(paths.cache, MEMORY_DIR), scratch, { recursive: true }).catch((error: NodeJS.ErrnoException) => { if (error.code === 'ENOENT') return mkdir(scratch, { recursive: true }); throw error })
-  await rename(scratch, copy).catch(async (error: NodeJS.ErrnoException) => {
+  await renameWithRetry(scratch, copy).catch(async (error: NodeJS.ErrnoException) => {
     await rm(scratch, { recursive: true, force: true })
     if (!await stat(copy).then(() => true, () => false)) throw error
   })

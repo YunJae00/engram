@@ -21,7 +21,7 @@ export interface LanRelay extends Relay {
 }
 
 export function lanRelay(deps: LanDeps): LanRelay {
-  const sessions = new Map<PeerId, Session>(), served = servedMemory(), tried = new Map<PeerId, number>()
+  const sessions = new Map<PeerId, Session>(), served = servedMemory(), tried = new Map<PeerId, number>(), dialing = new Set<PeerId>()
   let peers = new Set<PeerId>(), on: ((envelope: Envelope) => Promise<void>) | undefined, closed = false
 
   const lanes = new Map<PeerId, Promise<unknown>>()
@@ -46,12 +46,15 @@ export function lanRelay(deps: LanDeps): LanRelay {
 
   async function redial(peer: PeerId): Promise<Session | undefined> {
     const at = deps.now().getTime()
-    if (at - (tried.get(peer) ?? -Infinity) < AGAIN_MS) return undefined
+    if (dialing.has(peer) || at - (tried.get(peer) ?? -Infinity) < AGAIN_MS) return undefined
     tried.set(peer, at)
-    const route = await deps.routes.get(peer)
-    const channel = route ? await deps.transport.again(route).catch(() => 'unreachable' as const) : 'unreachable'
-    if (channel === 'unreachable') return undefined
-    return await connect(channel, id => id === peer) ? sessions.get(peer) : undefined
+    dialing.add(peer)
+    try {
+      const route = await deps.routes.get(peer)
+      const channel = route ? await deps.transport.again(route).catch(() => 'unreachable' as const) : 'unreachable'
+      if (channel === 'unreachable') return undefined
+      return await connect(channel, id => id === peer) ? sessions.get(peer) : undefined
+    } finally { dialing.delete(peer) }
   }
 
   const following = new Set<string>()

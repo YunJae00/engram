@@ -7,7 +7,7 @@ import { friendDesk, qrText, roomOf, SWEEP_MS, type Desk, type FilePort, type Im
 import type { OwnerSaid } from '../src/main/friend-answer.js'
 import { LAN_TRAITS } from '../src/main/lan-relay.js'
 import { stateTurn } from '../src/shared/rooms.js'
-import { ripe, settled, fakeClockEach } from './helpers/fake-clock.js'
+import { idle, ripe, settled, fakeClockEach } from './helpers/fake-clock.js'
 import { randomUUID } from 'node:crypto'
 fakeClockEach()
 
@@ -23,13 +23,14 @@ const memoryFiles = (store: Map<string, FriendFile>): FilePort => ({
   bytes: async id => { const file = store.get(id); if (!file) throw new Error('gone'); return file },
   text: async id => { const file = store.get(id)!; return /\.png$/.test(file.name) ? `Image ${JSON.stringify(file.name)}.` : `Attachment ${JSON.stringify(file.name)}:\n${file.bytes.toString('utf8')}` },
 })
+let held: Promise<void> | undefined
 async function side(hub: PairedHub, address: string, bot: string, person: string, script: Script, owner: () => Promise<OwnerSaid> = async () => 'cancel', from?: Pick<Side, 'paths' | 'secrets'>): Promise<Side> {
   const paths = from?.paths ?? await initVault(join(await realpath(await mkdtemp(resolve('tmp/friend-ask-'))), 'vault'), { git: false })
   if (!from) await createBot(paths, { name: bot })
   const secrets = from?.secrets ?? memorySecrets(), jobs: ToolSessionJob[] = [], landed: OutboxEntry[] = [], tries: number[] = [], store = (from as Side | undefined)?.store ?? new Map<string, FriendFile>()
   const desk = friendDesk({ paths, secrets, person, loopback: true, files: memoryFiles(store), landed: entry => landed.push(entry), transport: allowed => {
     const wire = pairedTransport(hub, address, allowed)
-    return { ...wire, again: saved => { tries.push(Date.now()); return wire.again(saved) } }
+    return { ...wire, again: async saved => { tries.push(Date.now()); await held; return wire.again(saved) } }
   }, answer: { engine: async () => ({ engine: engineOf(script, jobs), guided: false }), owner: async () => owner() } })
   open.push(desk)
   await desk.ready
@@ -127,7 +128,8 @@ it('a stopped part queued for a friend who never comes back is dropped at expiry
   await settled(ask(again, friend.id, '택배 송장 번호 나왔어요?'))
   const [job] = await settled(listTasks(again.paths))
   await settled(updateTask(again.paths, job!.id, t => { t.state = 'stopped'; t.team!.members[0]!.state = 'released' }))
-  await vi.advanceTimersByTimeAsync(OUTBOX_MS + SWEEP_MS)
+  vi.setSystemTime(Date.now() + OUTBOX_MS)
+  await vi.advanceTimersByTimeAsync(SWEEP_MS)
   await ripe(async () => !(await readOutbox(again.paths)).length)
   vi.useRealTimers()
   expect(again.landed).toEqual([])
@@ -183,7 +185,8 @@ it('an entry not answered a week after it was queued is marked undelivered and l
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const again = await settled(side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam))
   await settled(ask(again, friend.id, '대패 날 갈았어요?'))
-  await vi.advanceTimersByTimeAsync(OUTBOX_MS + SWEEP_MS)
+  vi.setSystemTime(Date.now() + OUTBOX_MS)
+  await vi.advanceTimersByTimeAsync(SWEEP_MS)
   await ripe(() => again.landed.length > 0)
   vi.useRealTimers()
   expect(again.landed.map(one => one.state)).toEqual(['undelivered'])
@@ -199,7 +202,8 @@ it('a bot question whose part ended undelivered is sent when the person asks aga
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const again = await settled(side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam))
   await settled(ask(again, friend.id, '창고 정리 언제 같이 할 수 있어요?'))
-  await vi.advanceTimersByTimeAsync(OUTBOX_MS + SWEEP_MS)
+  vi.setSystemTime(Date.now() + OUTBOX_MS)
+  await vi.advanceTimersByTimeAsync(SWEEP_MS)
   await ripe(() => again.landed.length > 0)
   const [lost] = again.landed
   await settled(updateTask(again.paths, lost!.job!, task => { friendLanded(task, lost!.part!, { reason: 'not_delivered' }, new Date().toISOString()); task.state = 'done' }))
@@ -216,6 +220,31 @@ it('a bot question whose part ended undelivered is sent when the person asks aga
   expect(joined).toBe('late')
   expect(await member()).toMatchObject({ state: 'done', result: '수요일 오후에 가능해요.' })
   expect(nuri.jobs).toHaveLength(1)
+})
+
+it('a friend whose dial has not finished is not dialled again by the pings that come due meanwhile, and is dialled again once it finishes', async () => {
+  const { hub, sodam, nuri } = await shop(async () => '네.')
+  await sodam.desk.close()
+  hub.off(nuri.address)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const back = await settled(side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam))
+  await flushed(() => back.tries.length > 0)
+  let release: () => void = () => undefined
+  held = new Promise(done => { release = done })
+  try {
+    await vi.advanceTimersByTimeAsync(back.tries[0]! + LAN_TRAITS.pingMs - Date.now())
+    await flushed(() => back.tries.length > 1)
+    await vi.advanceTimersByTimeAsync(3 * LAN_TRAITS.pingMs)
+    await idle()
+    expect(back.tries).toHaveLength(2)
+  } finally {
+    held = undefined
+    release()
+  }
+  await vi.advanceTimersByTimeAsync(LAN_TRAITS.pingMs)
+  await flushed(() => back.tries.length > 2)
+  vi.useRealTimers()
+  expect(back.tries).toHaveLength(3)
 })
 
 it('removing a friend drops its open entries and forgets its standing approval; blocking forgets the approval', async () => {

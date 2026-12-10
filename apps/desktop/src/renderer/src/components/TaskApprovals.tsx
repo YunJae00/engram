@@ -1,7 +1,7 @@
 import { AlertTriangle, CircleHelp, PauseCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { DelegatedTaskDto } from '../../../shared/types.js'
-import { appGateTitle, commandGate, displayTaskAnswer, threadWords } from '../lib/threadLang.js'
+import { appGateTitle, commandGate, displayTaskAnswer, threadWords, type ThreadTranslate } from '../lib/threadLang.js'
 import { api } from '../api.js'
 import { webPane } from '../lib/webPane.js'
 import { useThreadT } from '../lib/useThreadT.js'
@@ -9,6 +9,24 @@ import { answerText } from '../markdown.js'
 import { renderMarkdown } from '../lib/markdown.js'
 import { DecisionCard } from './DecisionCard.js'
 import { awaitingEmployees } from '../../../shared/task-waits.js'
+
+const OWNER_CARD = 'engram://friends/owner'
+
+function OwnerCard({ t, id, url, words, busy, decide }: { t: ThreadTranslate; id: string; url: string; words: string; busy: boolean; decide(id: string, answer: 'approve' | 'approve-task' | 'decline'): Promise<void> }) {
+  const asked = new URL(url).searchParams, item = asked.get('item')
+  return <DecisionCard
+    testId={`task-approval-${id}`}
+    icon={<AlertTriangle size={14} />}
+    label={t('shared.asked', { who: asked.get('from') ?? '' })}
+    title={words}
+    sub={item === null ? asked.get('says') ?? undefined : t('shared.tellItem', { title: item })}
+    actions={<>
+      <button className="secondary" disabled={busy} onClick={() => void decide(id, 'decline')}>{t('shared.tellNot')}</button>
+      {item !== null && <button className="secondary" disabled={busy} onClick={() => void decide(id, 'approve-task')}>{t('shared.tellAlways')}</button>}
+      <button className="primary" disabled={busy} onClick={() => void decide(id, 'approve')}>{t('shared.tell')}</button>
+    </>}
+  />
+}
 
 export function TaskApprovals({ botId, questionShown, failureShown }: { botId: string; questionShown?: string; failureShown?: boolean }) {
   const [task, setTask] = useState<DelegatedTaskDto | null>(null)
@@ -60,7 +78,7 @@ export function TaskApprovals({ botId, questionShown, failureShown }: { botId: s
   return (
     <div className="chat-approval decision-stack" data-testid="task-approvals" role="region" aria-label={t('approvals.region')}>
       {error && <p role="alert">{error}</p>}
-      {pending.map((a) => (
+      {pending.map((a) => a.url.startsWith(OWNER_CARD) ? <OwnerCard key={a.id} t={t} id={a.id} url={a.url} words={a.words} busy={pendingDecision} decide={decide} /> : (
         <DecisionCard
           key={a.id}
           testId={`task-approval-${a.id}`}

@@ -151,3 +151,26 @@ test('a question queued while the friend app is closed is answered after both ap
   await expect.poll(async () => (await readBotTranscript(again.paths, id, 50)).filter(turn => turn.role === 'assistant' && turn.text.trim()).length, { timeout: 60_000 }).toBe(1)
   expect((await readOutbox(again.paths)).map(one => one.state)).toEqual(['answered'])
 })
+
+test('a friend app that quits and starts again several times is reached each time, and a question asked right after each start is answered while this app stays open', async () => {
+  const shop = await launch('Plane'), friend = await launch('Spokeshave')
+  const [invite] = await say(shop, { invite: true })
+  await say(shop, { accept: (await say(friend, { accept: invite })).at(-1) })
+  await expect.poll(async () => (await readFriends(shop.paths)).friends.map(one => one.status), { timeout: 30_000 }).toEqual(['active'])
+  await expect.poll(async () => (await readFriends(friend.paths)).friends.map(one => one.status), { timeout: 30_000 }).toEqual(['active'])
+  const id = `friend-${(await readFriends(shop.paths)).friends[0]!.id.slice(0, 16)}`
+  const row = shop.list.getByTestId(`list-row-${id}`).locator('button')
+  await expect(row).toHaveCount(1, { timeout: 30_000 })
+  await row.click()
+  const room = await shownRoom(shop.list, id)
+  const answered = async () => (await readBotTranscript(shop.paths, id, 50)).filter(turn => turn.role === 'assistant' && turn.text.trim()).length
+  let running = friend
+  for (const [n, question] of ['Did the glue set overnight?', 'How many dowels are left?', 'Is the varnish dry yet?'].entries()) {
+    await closeTestApp(running.app)
+    apps.splice(apps.indexOf(running.app), 1)
+    running = await launch('Spokeshave', friend.folders)
+    await room.getByTestId('bots-input').fill(question)
+    await room.getByTestId('bots-input').press('Enter')
+    await expect.poll(answered, { timeout: 40_000 }).toBe(n + 1)
+  }
+})

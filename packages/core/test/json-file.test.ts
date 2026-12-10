@@ -58,21 +58,21 @@ it('overlapping writes to one file land in the order they were asked through a l
   expect(await readdir(join(file, '..'))).toEqual(['ledger.json'])
 })
 
-it.each(LOCKS)('a rename refused with %s on every attempt fails that one write after six tries, keeps the file, leaves no temp file, and the writes queued behind it land', async (code) => {
+it.each(LOCKS)('a rename refused with %s on every attempt fails that one write after eight tries, keeps the file, leaves no temp file, and the writes queued behind it land', async (code) => {
   const file = join(await folder(), 'ledger.json')
   await writeJsonFile(file, { step: 1 })
   const error = locked(code)
   let tries = 0
   move.mockImplementation(async (source, target) => {
-    if (tries++ < 6) throw error
+    if (tries++ < 8) throw error
     await actualFs.rename(source, target)
   })
   drop.mockRejectedValueOnce(locked('EBUSY'))
   const refused = writeJsonFile(file, { step: 2 })
   const behind = writeJsonFile(file, { step: 3 })
   await expect(refused).rejects.toBe(error)
-  expect(tries).toBe(6)
-  expect(waited()).toEqual([20, 40, 80, 160, 320, 20])
+  expect(tries).toBe(8)
+  expect(waited()).toEqual([20, 40, 80, 160, 320, 640, 1280, 20])
   expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ step: 1 })
   await behind
   expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ step: 3 })
@@ -88,7 +88,7 @@ it('a temp file that cannot be opened at first is tried again, and one that neve
   put.mockRejectedValue(error)
   const refused = writeJsonFile(file, { step: 2 })
   await expect(refused).rejects.toBe(error)
-  expect(put).toHaveBeenCalledTimes(3 + 6)
+  expect(put).toHaveBeenCalledTimes(3 + 8)
   put.mockImplementation(actualFs.writeFile)
   await writeJsonFile(file, { step: 3 })
   expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ step: 3 })
@@ -178,4 +178,23 @@ it('reads of one file run side by side, and a write asked while a read is open w
   release()
   await Promise.all([slow, writing])
   expect(JSON.parse((await readFileInTurn(file)).toString('utf8'))).toEqual({ step: 1 })
+})
+
+it('a read of the same file spelled another way still waits for the write being moved into place', async () => {
+  const dir = await folder()
+  const file = join(dir, 'book.json')
+  await writeJsonFile(file, { step: 0 })
+  let release!: () => void, started!: () => void
+  const held = new Promise<void>(done => { release = done })
+  const moving = new Promise<void>(done => { started = done })
+  move.mockImplementationOnce(async (source, target) => { started(); await held; await actualFs.rename(source, target) })
+  const writing = writeJsonFile(join(dir, 'sub', '..', 'book.json'), { step: 1 })
+  let seen: unknown
+  const reading = readFileInTurn(file).then(bytes => { seen = JSON.parse(bytes.toString('utf8')) })
+  await moving
+  await actualFs.readFile(file)
+  expect(seen).toBeUndefined()
+  release()
+  await Promise.all([writing, reading])
+  expect(seen).toEqual({ step: 1 })
 })

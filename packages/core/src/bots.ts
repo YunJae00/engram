@@ -1,5 +1,5 @@
 import { writeJsonFile } from './json-file.js'
-import { appendFile, constants, copyFile, mkdir, readFile, stat, writeFile, rename } from 'node:fs/promises'
+import { appendFile, constants, copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { VaultPaths } from './vault.js'
@@ -427,7 +427,7 @@ export function archiveBotTranscript(paths: VaultPaths, botId: string, now: Date
   return serialized(paths, async () => {
     try {
       const stamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19)
-      await rename(live, join(paths.cache, CHAT_DIR, `${botId}.${stamp}.jsonl`))
+      await renameWithRetry(live, join(paths.cache, CHAT_DIR, `${botId}.${stamp}.jsonl`))
       compactAt.delete(live)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error

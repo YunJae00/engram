@@ -1,4 +1,5 @@
-import { readFile, rename } from 'node:fs/promises'
+import { renameWithRetry } from './rename-with-retry.js'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { loadNotes, readNote, writeNote } from './notes.js'
 import { frontmatterSchema, noteTitle, type Note } from './schema.js'
@@ -81,7 +82,7 @@ async function migrateLegacy(paths: VaultPaths, now: Date): Promise<void> {
     }
   } catch {
   }
-  await rename(legacyPath, join(paths.cache, MIGRATED_FILE)).catch(() => undefined)
+  await renameWithRetry(legacyPath, join(paths.cache, MIGRATED_FILE)).catch(() => undefined)
 }
 
 const listings = new Map<string, Promise<Routine[]>>()

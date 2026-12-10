@@ -9,6 +9,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
   return { ...actual, rename: vi.fn(actual.rename) }
 })
+vi.mock('node:timers/promises', () => ({ setTimeout: async () => undefined }))
 vi.mock('../src/rename-with-retry.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/rename-with-retry.js')>()
   return { ...actual, renameWithRetry: (source: string, target: string) => actual.renameWithRetry(source, target, 'win32') }
@@ -56,7 +57,7 @@ describe('bot file replacement under Windows file locks', () => {
     const error = Object.assign(new Error('Permission denied'), { code: 'EPERM' })
     let attempts = 0
     move.mockClear().mockImplementation(async (source, destination) => {
-      if (++attempts <= 6) {
+      if (++attempts <= 8) {
         throw error
       }
       expect(await readFile(target, 'utf8')).toBe(original)
@@ -66,7 +67,7 @@ describe('bot file replacement under Windows file locks', () => {
     const recovered = createBot(paths, { name: 'Recovered' })
     await rejected
     await recovered
-    expect(attempts).toBeGreaterThanOrEqual(7)
+    expect(attempts).toBeGreaterThanOrEqual(9)
     expect((await loadBots(paths)).map((bot) => bot.name)).toEqual(['Saved', 'Recovered'])
   })
 })

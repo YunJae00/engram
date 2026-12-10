@@ -1,4 +1,5 @@
-import { readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { renameWithRetry } from './rename-with-retry.js'
+import { readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { transcribeAudio, WhisperUnavailableError } from './audio.js'
 import type { BinaryProvider } from './binary.js'
@@ -108,6 +109,6 @@ export async function prepareInboxItem(
       mdFile = `${stem}-${n}.md`
     }
   }
-  await rename(fullPath, join(paths.sources, file))
+  await renameWithRetry(fullPath, join(paths.sources, file))
   return { file: mdFile, converted: true }
 }

@@ -332,6 +332,7 @@
         "packages/core/src/audit-log.ts#appendAudit(entry.detail)",
         "packages/core/src/friend-exchange.ts#cut(text)",
         "packages/core/src/friend-exchange.ts#scrubbed(text)",
+        "packages/core/src/shared-info.ts#shareItem(add.text.trim())",
         "text"
       ],
       "owner": "none"
@@ -1099,7 +1100,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/friend-tools.ts": {
-      "prose": 343,
+      "prose": 171,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/jobs/prompts.ts": {

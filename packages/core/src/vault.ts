@@ -1,5 +1,6 @@
+import { renameWithRetry } from './rename-with-retry.js'
 import { createHash } from 'node:crypto'
-import { mkdir, writeFile, access, readFile, rename } from 'node:fs/promises'
+import { mkdir, writeFile, access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { AGENTS_MD_SHIPPED, AGENTS_MD_V1 } from './agents-template.js'
 import type { BinaryProvider } from './binary.js'
@@ -44,7 +45,7 @@ export async function initVault(root: string, options: InitVaultOptions = {}): P
   try {
     await access(legacyCache)
     await access(paths.cache).catch(async () => {
-      await rename(legacyCache, paths.cache)
+      await renameWithRetry(legacyCache, paths.cache)
     })
   } catch {
   }

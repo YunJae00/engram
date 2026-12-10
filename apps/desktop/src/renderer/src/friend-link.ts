@@ -2,7 +2,7 @@ import { FRIEND_PORTS, type FriendLinkBridge, type LinkRequest, type SavedPeer, 
 
 declare global { interface Window { friendLink: FriendLinkBridge } }
 
-const GATHER_MS = 3_000, CERT_DAYS = 360
+const GATHER_MS = 3_000, ADDRESS_MS = 10_000, CERT_DAYS = 360
 const peers = new Map<number, { pc: RTCPeerConnection; dc: RTCDataChannel; local?: WireOffer; remote?: WireOffer; late?: [string, number][] }>()
 let lastHandle = 0
 
@@ -55,13 +55,15 @@ const gathered = (pc: RTCPeerConnection): Promise<void> => new Promise(done => {
 })
 
 async function remoteAddress(pc: RTCPeerConnection): Promise<string> {
-  for (const until = Date.now() + GATHER_MS; ;) {
+  for (const until = Date.now() + ADDRESS_MS; ;) {
     const stats = await pc.getStats()
-    let address = ''
+    let address = '', pending = false
     stats.forEach((one: { type: string; state?: string; remoteCandidateId?: string }) => {
-      if (!address && one.type === 'candidate-pair' && one.state === 'succeeded' && one.remoteCandidateId) address = (stats.get(one.remoteCandidateId) as { address?: string } | undefined)?.address ?? ''
+      if (one.type !== 'candidate-pair' || !one.remoteCandidateId) return
+      if (['frozen', 'waiting', 'in-progress'].includes(one.state ?? '')) pending = true
+      if (!address && one.state === 'succeeded') address = (stats.get(one.remoteCandidateId) as { address?: string } | undefined)?.address ?? ''
     })
-    if (address || Date.now() > until) return address
+    if (address || !pending || Date.now() > until) return address
     await new Promise(done => setTimeout(done, 100))
   }
 }
@@ -89,12 +91,12 @@ async function local(handle: number): Promise<WireOffer> {
   return peer.local
 }
 
-async function again(peer: SavedPeer, dial: boolean): Promise<number> {
-  const handle = await start(), one = peers.get(handle)!, mine = await fingerprintOf(), offers = mine < peer.f, dials = dial && offers
-  const local = await agreed(mine, peer.f, mine), remote = { ...await agreed(mine, peer.f, peer.f), f: peer.f, s: offers ? 'active' : 'actpass', c: dials ? friendPorts(peer.a) : [] }
+async function again(peer: SavedPeer): Promise<{ handle: number; waits: boolean }> {
+  const handle = await start(), one = peers.get(handle)!, mine = await fingerprintOf(), offers = mine < peer.f
+  const local = await agreed(mine, peer.f, mine), remote = { ...await agreed(mine, peer.f, peer.f), f: peer.f, s: offers ? 'active' : 'actpass', c: offers ? friendPorts(peer.a) : [] }
   one.local = { ...local, f: mine, s: '', c: [] }
   one.remote = remote
-  one.late = dials ? [] : friendPorts(peer.a)
+  one.late = offers ? [] : friendPorts(peer.a)
   if (offers) {
     const offer = await one.pc.createOffer()
     await one.pc.setLocalDescription({ type: 'offer', sdp: withCredentials(offer.sdp!, local) })
@@ -104,11 +106,11 @@ async function again(peer: SavedPeer, dial: boolean): Promise<number> {
     const answer = await one.pc.createAnswer()
     await one.pc.setLocalDescription({ type: 'answer', sdp: withCredentials(answer.sdp!, local) })
   }
-  return handle
+  return { handle, waits: !offers }
 }
 
-async function run(call: LinkRequest): Promise<{ handle: number; local?: WireOffer }> {
-  if (call.op === 'again') return { handle: await again(call.peer, call.dial) }
+async function run(call: LinkRequest): Promise<{ handle: number; local?: WireOffer; waits?: boolean }> {
+  if (call.op === 'again') return again(call.peer)
   if (call.op === 'offer') {
     const handle = await start(), { pc } = peers.get(handle)!
     await pc.setLocalDescription(await pc.createOffer())

@@ -92,6 +92,7 @@ const api: EngramApi = {
   roomWindows: () => ipcRenderer.invoke('rooms:windows'),
   friendInvite: () => ipcRenderer.invoke('friends:invite'),
   friendAccept: (text: string) => ipcRenderer.invoke('friends:accept', text),
+  friendShared: (room?: string) => ipcRenderer.invoke('friends:shared', room),
   friendPoke: (room: string) => ipcRenderer.invoke('friends:poke', room),
   personKnown: () => ipcRenderer.invoke('person:known'),
   roomTurns: (room: string) => ipcRenderer.invoke('rooms:turns', room),

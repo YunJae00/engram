@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
-import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, fileGuard, type FriendFile, allowedAddress, appendBotTurn, appendExchange, isOpen, changeFriends, dropOutbox, envelopeId, expireOutbox, friendPartOpen, presence, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sealed, sendable, settleOutbox, verified, type OutboxEntry, ackDraft, ackInbox, answerDraft, askDraft, dropInbox, openBody, readAsk, readBotTranscript, readInbox, readOutcome, sealBody, wireBytes, unacked, waitingDraft, type Draft, type Outcome, type Sent, DEFAULT_RANGES, cardFor, readFriendCard, friendBots, type FriendBot, type FriendCard, identity, INVITE_MINUTES, keepFriend, listTasks, loadBots, codeLink, makeCode, makeLink, readInvite, newToken, readFriends, updateTask, type BotTurn, type Envelope, type Friend, type FriendDesk, type Here, type Identity, type OpenedLink, type FriendSecrets, type Pairing, type Presence, type Routes, type Transport, type VaultPaths } from 'core'
+import { ruleCovers, ruleFor, saveArtifact, fileGuard, type FriendFile, allowedAddress, appendBotTurn, appendExchange, isOpen, changeFriends, dropOutbox, envelopeId, expireOutbox, friendPartOpen, presence, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sealed, sendable, settleOutbox, verified, type OutboxEntry, ackDraft, ackInbox, answerDraft, askDraft, dropInbox, openBody, readAsk, readBotTranscript, readInbox, readOutcome, sealBody, wireBytes, unacked, waitingDraft, type Draft, type Outcome, type Sent, DEFAULT_RANGES, cardFor, readFriendCard, friendBots, type FriendBot, type FriendCard, identity, INVITE_MINUTES, keepFriend, listTasks, loadBots, codeLink, makeCode, makeLink, readInvite, newToken, readFriends, updateTask, type BotTurn, type Envelope, type Friend, type FriendDesk, type Here, type Identity, type OpenedLink, type FriendSecrets, type Pairing, type Presence, type Routes, type Transport, type VaultPaths } from 'core'
 import { FRIEND_ROOM, isRoom, stateTurn, type RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 import { attachmentError } from '../shared/attachments.js'
@@ -26,7 +26,7 @@ export interface FriendDeskDeps {
   loopback?: boolean
   now?(): Date
   answer: AnswerPorts
-  standing?: { covers(friend: string): Promise<boolean>; keep(friend: string): Promise<void>; forget(friend: string): Promise<void> }
+  standing?: { covers(friend: string, item?: string): Promise<boolean>; keep(friend: string, item?: string): Promise<void>; forget(friend: string): Promise<void> }
   landed?(entry: OutboxEntry): void
   files?: FilePort
   image?: ImagePort
@@ -62,11 +62,11 @@ export interface FilePort {
   bytes(id: string): Promise<FriendFile>
 }
 
-const askRule = (friend: string) => ({ routineId: 'friend', kind: 'submit' as const, host: friend, fieldLabels: ['ask_peer'] })
+const askRule = (friend: string, item?: string) => item ? { routineId: 'friend-item', kind: 'submit' as const, host: friend, fieldLabels: [item] } : { routineId: 'friend', kind: 'submit' as const, host: friend, fieldLabels: ['ask_peer'] }
 export const friendStanding = (store: ApprovalsStore): NonNullable<FriendDeskDeps['standing']> => ({
-  covers: async friend => !!ruleCovers(await store.list(), askRule(friend)),
-  keep: friend => store.add(ruleFor(askRule(friend))),
-  forget: friend => store.forget(fingerprintOf(askRule(friend))),
+  covers: async (friend, item) => !!ruleCovers(await store.list(), askRule(friend, item)),
+  keep: (friend, item) => store.add(ruleFor(askRule(friend, item))),
+  forget: async friend => { for (const rule of await store.list()) if (['friend', 'friend-item'].includes(rule.routineId) && rule.host === friend.toLowerCase()) await store.forget(rule.fingerprint) },
 })
 
 export interface RoomRow { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: FriendBot['avatar'] }
@@ -103,7 +103,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     return read
   }
   const answering = friendAnswer({
-    paths: deps.paths, answer: deps.answer, ...deps.files ? { files: deps.files } : {}, now, closed: () => closed, friends: async () => (await book()).friends, roomOf: friend => roomOf(friend), keepTurn, keepState, inLane,
+    paths: deps.paths, answer: deps.answer, ...deps.standing ? { standing: deps.standing } : {}, ...deps.files ? { files: deps.files } : {}, now, closed: () => closed, friends: async () => (await book()).friends, roomOf: friend => roomOf(friend), keepTurn, keepState, inLane,
     told: { waiting: entry => void post(waitingDraft(entry, envelopeId(), now().getTime())), done: entry => void reply(entry.from).catch(() => undefined) },
   })
   const names = async () => ({ person: deps.person ?? '', bot: (await loadBots(deps.paths)).find(one => one.primary)?.name.trim() ?? '' })
@@ -404,7 +404,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
 
   async function send(room: string, text: string, files: readonly string[] = []): Promise<void> {
     const { friend, bot } = await roomBot(room) ?? {}
-    if (!friend || !bot) return keepState(room, (await book()).friends.some(one => one.status === 'active' && room.startsWith(`${roomOf(one)}-`)) ? 'hidden' : 'removed')
+    if (!friend || !bot) return keepState(room, (await book()).friends.some(one => one.status === 'active' && `${room}-`.startsWith(`${roomOf(one)}-`)) ? 'hidden' : 'removed')
     const id = randomUUID()
     await keepTurn(room, { role: 'user', text, turn: id, ...files.length ? { attachments: [...files] } : {} })
     const read = files.length && deps.files ? await Promise.all(files.map(id => deps.files!.bytes(id))).catch(() => undefined) : []

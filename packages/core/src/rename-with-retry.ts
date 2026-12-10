@@ -1,7 +1,7 @@
 import { rename } from 'node:fs/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-const RETRY_DELAYS_MS = [20, 40, 80, 160, 320] as const
+const RETRY_DELAYS_MS = [20, 40, 80, 160, 320, 640, 1280] as const
 const TRANSIENT_WINDOWS_ERRORS = new Set(['EPERM', 'EACCES', 'EBUSY'])
 
 export async function retryTransient<T>(run: () => Promise<T>, platform: NodeJS.Platform = process.platform): Promise<T> {
