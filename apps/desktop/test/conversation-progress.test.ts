@@ -90,7 +90,6 @@ it('stores no interim words in any language when a step follows them or the turn
   progress.observe({ type: 'chat:token', channel: 'bot-z', text: '마지막 시트만 남았어요' })
   progress.observe({ type: 'chat:error', channel: 'bot-z', message: 'x' })
   progress.observe({ type: 'chat:done', channel: 'bot-z', text: '' })
-  await new Promise(resolve => setTimeout(resolve, 20))
   expect(await readBotTranscript(paths, 'z')).toEqual([])
   heard.tap = undefined
 })

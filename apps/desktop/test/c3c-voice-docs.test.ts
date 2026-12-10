@@ -78,7 +78,6 @@ describe('the first line is the lead\'s own words, not a host waiting line', () 
       progress.observe({ type: 'bot:step', channel, line: 'keep_in_mind: 콩떡' } as never)
       expect(bus.sent.filter(event => event.type === 'chat:token' && event.reset)).toHaveLength(1)
       progress.observe({ type: 'chat:token', channel, text: '', reset: true })
-      await new Promise(resolve => setTimeout(resolve, 20))
       expect((await readBotTranscript(paths, '1')).map(turn => turn.text)).toEqual(['우리 강아지 이름은 콩떡이야. 기억해'])
       expect(source('ipc.ts')).toContain('onReset: tool => { broadcast(')
     } finally { turnGoals.delete('bot-1'); await rm(root, { recursive: true, force: true }) }
@@ -93,7 +92,6 @@ describe('the first line is the lead\'s own words, not a host waiting line', () 
       progress.observe({ type: 'chat:token', channel, text: '회의록부터 읽어볼게요.\n\n' })
       progress.observe({ type: 'bot:step', channel, line: 'Read: meeting-notes.md' } as never)
       progress.observe({ type: 'chat:token', channel, text: '', reset: true })
-      await new Promise(resolve => setTimeout(resolve, 20))
       expect((await readBotTranscript(paths, '1')).map(turn => turn.role)).toEqual(['user'])
     } finally { turnGoals.delete('bot-1'); await rm(root, { recursive: true, force: true }) }
   })
@@ -222,7 +220,6 @@ describe('the lead\'s words stream as written, before and between tool calls', (
       progress.observe({ type: 'chat:token', channel: 'bot-9', text: '', reset: true })
       progress.observe({ type: 'chat:token', channel: 'bot-9', text: '월별 합계는 다 넣었어요.' })
       progress.observe({ type: 'chat:token', channel: 'bot-9', text: '', reset: true })
-      await new Promise(resolve => setTimeout(resolve, 20))
       expect((await readBotTranscript(paths, '9')).filter(turn => turn.progress)).toEqual([])
     } finally { turnGoals.delete('bot-9'); await rm(root, { recursive: true, force: true }) }
   })
