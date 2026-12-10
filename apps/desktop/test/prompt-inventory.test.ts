@@ -273,7 +273,7 @@ describe('every model text is in the inventory', () => {
   })
 })
 
-const SWEEP = /engine\.run\(|collectResult\(|\.quick!?\(|(?<!async )\brunTools\(|sdk\.query\(|thread\/start|turn\/start/
+const SWEEP = /engine\.run\(|collect(?:Result|Text)\(|\.quick!?\(|(?<!async )\brunTools\(|sdk\.query\(|thread\/start|turn\/start/
 
 const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/ai-selection.ts': [],
