@@ -3,13 +3,25 @@ import type { ChatTurnDto } from '../../../shared/types.js'
 const isAnswer = (turn: ChatTurnDto): boolean => turn.role === 'assistant' && !turn.progress
 const isProgress = (turn: ChatTurnDto): boolean => turn.role === 'assistant' && !!turn.progress
 
-export function shownTexts(list: ChatTurnDto[]): (string | null)[] {
-  const out: (string | null)[] = list.map(turn => turn.text)
+export function shownTurns<T extends ChatTurnDto>(list: T[]): (T | null)[] {
+  const out: (T | null)[] = [...list]
   let from = 0
   for (let j = 0; j < list.length; j++) {
     const answer = list[j]!
     if (!isAnswer(answer)) continue
-    for (let i = from; i < j; i++) if (isProgress(list[i]!) && answer.text.startsWith(list[i]!.text)) out[i] = null
+    const opening = (i: number): boolean => isProgress(list[i]!) && answer.text.startsWith(list[i]!.text)
+    let first = from
+    while (first < j && !opening(first)) first++
+    if (list.slice(first + 1, j).some(turn => turn.role === 'user')) {
+      const start = list.findIndex((turn, i) => i >= first && i < j && opening(i) && !!turn.text.trim())
+      if (start >= 0) {
+        for (let i = start; i < j; i++) if (opening(i)) out[i] = null
+        out[start] = answer
+        out[j] = null
+      }
+    } else {
+      for (let i = from; i < j; i++) if (opening(i)) out[i] = null
+    }
     from = j + 1
   }
   return out

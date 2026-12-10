@@ -1,5 +1,5 @@
 import type { ChatAttachmentDto, ChatTurnDto, EngramEvent } from '../../../shared/types.js'
-import { askOrder, shownTexts } from './transcriptOrder.js'
+import { askOrder, shownTurns } from './transcriptOrder.js'
 
 export interface BotMessage extends ChatTurnDto {
   streaming?: boolean
@@ -223,8 +223,7 @@ export function createBotThreads(initialSelected: string | null = null) {
       }
       const window = turns.map(identity), fromDisk: BotMessage[] = []
       let firstShown: string | undefined
-      const said = shownTexts(shown)
-      for (let at = 0; at < shown.length; at++) if (said[at] !== null) { fromDisk.push({ ...toMessage(shown[at]!), text: said[at]! }); firstShown ??= identity(shown[at]!) }
+      for (const turn of shownTurns(shown)) if (turn) { fromDisk.push(toMessage(turn)); firstShown ??= identity(turn) }
       const start = current.older > 0 && window.length ? alignAt(current.coverage, window) : -1
       const keep = start >= 0 && firstShown !== undefined ? current.messages.findIndex((message, at) => at >= current.older && identity(message) === firstShown) : -1
       const arrived = window.length - (current.coverage.length - start)
@@ -256,11 +255,10 @@ export function createBotThreads(initialSelected: string | null = null) {
       const fresh = page.slice(0, page.length - overlap), seen = fresh.map(identity)
       const late: ChatTurnDto[] = []
       const ordered = askOrder(fresh, late)
-      const said = shownTexts([...ordered, ...current.messages])
+      const said = shownTurns<ChatTurnDto>([...ordered, ...current.messages])
       const added: BotMessage[] = []
-      for (let at = 0; at < ordered.length; at++) {
-        const key = identity(ordered[at]!)
-        if (!had.has(key) && said[at] !== null) { had.add(key); added.push({ ...toMessage(ordered[at]!), text: said[at]! }) }
+      for (const turn of said.slice(0, ordered.length)) {
+        if (turn && !had.has(identity(turn))) { had.add(identity(turn)); added.push(toMessage(turn)) }
       }
       const waiting = late.filter(turn => !had.has(identity(turn))).map(toMessage), moved = waiting.length
       const rest: BotMessage[] = []

@@ -46,12 +46,14 @@ it('shows a progress turn followed directly by its full answer as one bubble aft
 it('keeps a mid-stream message below the answer it interrupted after reload', () => {
   const store = createBotThreads()
   const partial = 'Counted to thirty.\n\n```replies\nMore up to 50'
+  const full = 'Counted to thirty.\n\n```replies\nMore up to 50\nThanks\n```'
   store.load('one', [
     { role: 'user', text: 'Count to thirty' }, { role: 'assistant', text: partial, progress: true },
-    { role: 'user', text: 'Then only the even ones' }, { role: 'assistant', text: 'Counted to thirty.\n\n```replies\nMore up to 50\nThanks\n```' },
+    { role: 'user', text: 'Then only the even ones' }, { role: 'assistant', text: full },
     { role: 'user', text: 'Kings please' }, { role: 'assistant', text: 'Here are the kings.' },
   ])
-  expect(store.thread('one').messages.map(m => m.text)).toEqual(['Count to thirty', partial, 'Then only the even ones', 'Kings please', 'Here are the kings.'])
+  expect(store.thread('one').messages.map(m => m.text)).toEqual(['Count to thirty', full, 'Then only the even ones', 'Kings please', 'Here are the kings.'])
+  expect(store.thread('one').messages[1]!.progress).toBeUndefined()
 })
 
 it('a stop after the first text stores only the stop line, not the streamed words', async () => {
