@@ -44,6 +44,14 @@ it('a name another of my bots already has is refused, from the profile and from 
   expect((await loadBots(paths)).find(bot => bot.id === other.id)?.formerNames).toBeUndefined()
 })
 
+it('a teammate renamed in the same call that lists the hand-over rules is shown under the new name in them', async () => {
+  const paths = await vault(), team = teamTool(paths, () => undefined)
+  await createBot(paths, { name: '대표' })
+  await team.run({ add: [{ name: '나래', role: '조사' }, { name: '보라', role: '정리' }], link: [{ from: '나래', to: '보라' }] }, { task: '' })
+  const said = JSON.parse(await team.run({ rename: [{ who: '나래', name: '가온' }], links: true }, { task: '' }) as string) as { links: { from: string; to: string }[] }
+  expect(said.links).toEqual([expect.objectContaining({ from: '가온', to: '보라' })])
+})
+
 it('once renamed, the list row, the @ list and the card a friend sees all read the new name from the one record', async () => {
   const paths = await vault()
   const lead = await createBot(paths, { name: '새 봇' })
