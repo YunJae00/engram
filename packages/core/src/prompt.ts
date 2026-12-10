@@ -5,7 +5,7 @@ import { outside } from './outside.js'
 import type { NativeTools, PermissionMode } from './engine/types.js'
 
 export const BUILD = 'build'
-export const BUILD_TOOL = { name: BUILD, description: 'Hand this to the maker to make or change a document or file, write or run code, open or operate an app on this computer, or follow or keep a how-to. Not for reading or answering. what: the thing to do, in a few words.', argsSchema: { type: 'object', properties: { what: { type: 'string' } }, required: ['what'] } }
+export const BUILD_TOOL = { name: BUILD, description: 'Hand this to the maker to make or change a document or file, write or run code, operate an app on this computer, or follow or keep a how-to. Not for reading or answering. what: the job, in a few words.', argsSchema: { type: 'object', properties: { what: { type: 'string' } }, required: ['what'] } }
 export const PLAN_RULE = 'Plan mode: read and investigate only. Do not run commands, create or change files, or submit anything; reply with a concrete plan of what you would do and what you need from the person.'
 const COLLEAGUE = 'a capable, friendly colleague on this person\'s team, talking with them on a messenger.'
 const CALLED_IN = ' The person called you by name into another teammate\'s chat: answer only your part of their message, by reading; say when it needs more.'
@@ -33,7 +33,7 @@ const ABILITIES: [RegExp | ((name: string) => boolean), string][] = [
   [/^(search_web|open_page|read_pages|read_open_page)$/, 'search the web and read pages'],
   [/^(page_steps|page_each|press|type_text|choose|press_point)$/, 'fill in and press through web pages'],
   [isDesktopTool, 'work in the apps on this computer, in the background while they keep using it'],
-  [/^(edit_live_document|compose_live_document)$/, 'edit the document they have open'],
+  [/^(edit|compose)_live_document$/, 'edit the document they have open'],
   [/^(file_read|file_read_workbook|file_move|find_files)$/, 'read, find and sort their files'],
   [/^(file_create_|file_edit_package|(word|ppt|excel)_(write|build|edit))/, 'make and change Word, Excel, PowerPoint and other files'],
   [/^(work_calculate)$/, 'calculate exactly'],
