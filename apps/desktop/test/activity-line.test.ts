@@ -96,13 +96,29 @@ describe('the live activity line', () => {
     expect(text(draw(store))).toContain('두 개 다 확인했어요. 목요일과 금요일에 와요.')
   })
 
-  it('steps aside only while words stream at the end of the thread, and comes back below a message sent after them', async () => {
+  it('stays the one line while words stream before any step, sits below a message sent mid-work, and the answer lands whole after that message', async () => {
     const store = createBotThreads()
     store.begin(id, '어제 동아리 모임 내용 간추려 줘')
-    store.handleEvent({ type: 'chat:token', channel, text: '정해진 건 세 가지' })
+    store.handleEvent({ type: 'chat:token', channel, text: '회의록부터 펼쳐 볼게요.' })
+    expect(lines(draw(store))).toEqual(['생각하는 중'])
+    expect(draw(store)).not.toContain('회의록부터')
+    expect(draw(store)).not.toContain('bubble-msg assistant')
+    store.noteUser(id, '누가 맡는지도 붙여 줘', [], true)
+    const steered = text(draw(store))
+    expect(lines(draw(store))).toEqual(['생각하는 중'])
+    expect(steered.indexOf('누가 맡는지도')).toBeLessThan(steered.indexOf('생각하는 중'))
+    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
+    store.handleEvent({ type: 'chat:done', channel, text: '정해진 건 세 가지예요. 회비는 민서, 장소는 태오가 맡아요.' })
+    await vi.waitFor(() => expect(store.thread(id).busy).toBe(false))
+    const done = text(draw(store))
     expect(lines(draw(store))).toEqual([])
-    store.noteUser(id, '누가 맡는지도 붙여 줘')
-    await vi.waitFor(() => expect(lines(draw(store))).toHaveLength(1))
+    expect(done).not.toContain('회의록부터')
+    expect(done.indexOf('누가 맡는지도')).toBeLessThan(done.indexOf('정해진 건 세 가지예요.'))
+    const reread = createBotThreads()
+    reread.load(id, store.thread(id).messages)
+    const back = text(draw(reread))
+    expect(back).not.toContain('회의록부터')
+    expect(back.indexOf('누가 맡는지도')).toBeLessThan(back.indexOf('정해진 건 세 가지예요.'))
   })
 
   it('stays while the bot keeps working after a finished reply, until the work ends', async () => {

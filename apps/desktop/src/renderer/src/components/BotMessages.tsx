@@ -25,8 +25,7 @@ const PENDING: BotMessage = { role: 'assistant', text: '', streaming: true }
 function pendingAt(messages: readonly BotMessage[], busy: boolean): number {
   const open = messages.reduce((found, message, index) => message.role === 'assistant' && message.streaming && !message.by ? index : found, -1)
   if (!busy) return -1
-  if (open >= 0 && !messages[open]!.text) return open
-  return open === messages.length - 1 ? -1 : messages.length
+  return open >= 0 ? open : messages.length
 }
 
 const speakerOf = (message: BotMessage): string => message.by?.id ?? ''
@@ -41,7 +40,7 @@ const followedUp = (messages: readonly BotMessage[], index: number): boolean => 
 }
 
 const turnKinds = (messages: readonly BotMessage[], pending: number): TurnKind[] =>
-  messages.map((message, index) => index === pending || (pending < 0 && message.by && message.streaming && !message.text.trim()) ? 'pending'
+  messages.map((message, index) => index === pending || (pending < 0 && message.by && message.streaming) ? 'pending'
     : message.role === 'assistant' && message.progress ? followedUp(messages, index) ? 'narration' : 'ended' : 'card')
 
 const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live, divider: label, lang, anchor, skipFiles, speaker, time, names, past, onResend }: TurnProps) {
@@ -88,7 +87,7 @@ export function BotMessages({ firstKey = 0, messages, bots = [], self, busy, wor
   let before: BotMessage | undefined
   return <ChatFiles.Provider value={linkedFiles(messages)}>
     {shown.map((m, i) => {
-      if (m.role === 'assistant' && kinds[i] !== 'pending' && (kinds[i] === 'narration' || restated[i] || (!m.text.trim() && !m.attachments?.length && !failed(m)))) return null
+      if (m.role === 'assistant' && kinds[i] !== 'pending' && (kinds[i] === 'narration' || m.streaming || restated[i] || (!m.text.trim() && !m.attachments?.length && !failed(m)))) return null
       const live = i === lastAssistant && busy && !m.by
       const known = m.by && bots.find(bot => bot.id === m.by!.id), speaker = m.by ? m.by.id === self?.id ? self : { id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) } : self
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))

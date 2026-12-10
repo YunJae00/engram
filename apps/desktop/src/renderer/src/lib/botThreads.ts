@@ -339,8 +339,7 @@ export function createBotThreads(initialSelected: string | null = null) {
     noteUser(id: string, text: string, attachments: string[] = [], absorbed = false): void {
       const current = thread(id), at = current.busy && absorbed ? streamingAt(current.messages) : -1
       const said: BotMessage = { role: 'user', text, ...(attachments.length ? { attachments } : {}), ...(at >= 0 ? { aside: true } : {}), ...(current.busy && current.turn ? { turn: current.turn } : {}) }
-      const above = at >= 0 && !current.messages[at]!.text.trim()
-      const messages: BotMessage[] = above ? [...current.messages.slice(0, at), said, ...current.messages.slice(at)] : [...current.messages, said]
+      const messages: BotMessage[] = at >= 0 ? [...current.messages.slice(0, at), said, ...current.messages.slice(at)] : [...current.messages, said]
       if (current.busy && streamingAt(messages) < 0) messages.push({ role: 'assistant', text: '', streaming: true })
       patch(id, { messages })
     },
