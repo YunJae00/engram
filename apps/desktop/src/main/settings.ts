@@ -2,6 +2,7 @@ import { app } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { writeJsonFile } from 'core'
 import { join } from 'node:path'
+import { DEFAULT_THEME } from '../shared/theme.js'
 
 export interface AppSettings {
   accessibilityTrustedVersion?: string
@@ -27,7 +28,7 @@ export interface AppSettings {
 
 const DEFAULT_SETTINGS: AppSettings = {
   aiSelections: {},
-  theme: 'system',
+  theme: DEFAULT_THEME,
   uiLanguage: 'system',
   defaultEngine: 'claude',
   autoStart: true,
@@ -61,7 +62,7 @@ async function readSettings(): Promise<AppSettings> {
     merged.appsOff = appsOffOf(merged.appsOff)
     merged.aiSelections = Object.fromEntries(Object.entries(merged.aiSelections ?? {}).filter(([scope, value]) =>
       /^(filing|panel|bot-[a-zA-Z0-9_-]{1,100})$/.test(scope) && value && ['claude', 'codex'].includes(value.engine) && typeof value.model === 'string' && value.model.length <= 200))
-    if (!['system', 'light', 'dark'].includes(merged.theme)) merged.theme = 'system'
+    if (!['system', 'light', 'dark'].includes(merged.theme)) merged.theme = DEFAULT_THEME
     if (!['system', 'ko', 'en'].includes(merged.uiLanguage)) merged.uiLanguage = 'system'
     for (const selection of Object.values(merged.aiSelections)) { selection.engine = 'claude'; delete selection.effort }
     delete merged.claudeEffort
