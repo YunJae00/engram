@@ -27,6 +27,13 @@ it('a test that starts a real process bounds its elapsed clock time through runt
   expect(raw.test('expect(text.length).toBeLessThan(500)')).toBe(false)
 })
 
+it('no test times ending or listing a runtime\'s commands on the wall clock; that is host process listing, and ending keeps its own deadline and says false past it', () => {
+  const timed = /const (\w+) = (?:performance|Date)\.now\(\)(?:(?!\bit\()[\s\S])*?\.(?:endCommands|recordBaseline)\((?:(?!\bit\()[\s\S])*?(?:performance|Date)\.now\(\)\s*-\s*\1\b/
+  expect(tests().filter(([, text]) => timed.test(text)).map(([file]) => file)).toEqual([])
+  expect(timed.test('const began = Date.now()\nawait client.recordBaseline()\nexpect(Date.now() - began).toBeLessThan(runtimeMs(900))')).toBe(true)
+  expect(timed.test('const began = performance.now()\nawait send()\nexpect(performance.now() - began).toBeLessThan(runtimeMs(900))\nawait client.endCommands()')).toBe(false)
+})
+
 it('no test turns a file URL into a path with .pathname, which breaks on a drive letter', () => {
   expect(tests().filter(([, text]) => /import\.meta\.url\)?\.pathname|\.pathname\b.*import\.meta\.url/.test(text)).map(([file]) => file)).toEqual([])
 })

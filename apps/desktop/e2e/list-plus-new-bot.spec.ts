@@ -57,7 +57,7 @@ test('+ opens a menu of exactly two items; New bot makes an untitled bot and sho
   expect(bot.name).toBe('New bot')
   await expect(page.getByTestId(`list-row-${bot.id}`).locator('button')).toHaveAttribute('aria-current', 'true')
   await expect(room.getByTestId('room-view')).toBeAttached()
-  await expect(room.getByTestId('bots-input')).toBeFocused()
+  await expect(room.getByTestId('room-head').getByTestId('bot-name-field')).toBeFocused()
   for (const gone of ['create-bot-dialog', 'create-bot-name', 'create-bot-submit']) {
     await expect(page.getByTestId(gone)).toHaveCount(0)
     await expect(room.getByTestId(gone)).toHaveCount(0)

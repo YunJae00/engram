@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { fingerprint, wireName, type Identity } from './friends.js'
+import { cleanName } from './bot-fields.js'
+import { fingerprint, type Identity } from './friends.js'
 
 export interface LinkBody { v: number; kind: 'invite' | 'reply'; person: string; bot: string; key: string; token: string; expires: string; wire: string }
 export interface OpenedLink extends LinkBody { id: string; form?: typeof CODE_FORM }
@@ -43,7 +44,7 @@ function fromBase58(text: string): Buffer {
 
 export const newToken = (): string => randomBytes(TOKEN_BYTES).toString('base64url')
 
-const sized = (text: string) => { const bytes = Buffer.from(wireName(text)); return Buffer.concat([Buffer.from([bytes.length]), bytes]) }
+const sized = (text: string) => { const bytes = Buffer.from(cleanName(text)); return Buffer.concat([Buffer.from([bytes.length]), bytes]) }
 
 export function makeCode(me: Pick<Identity, 'key'>, body: Omit<LinkBody, 'v' | 'key'>): string {
   const packed = body.wire !== '' && Buffer.from(body.wire, 'base64url').toString('base64url') === body.wire
@@ -75,7 +76,7 @@ function fromCode(code: string): Read {
   const person = field().toString('utf8'), bot = field().toString('utf8')
   if (at > bytes.length) return undefined
   const key = bytes.subarray(5 + TOKEN_BYTES, 5 + TOKEN_BYTES + KEY_BYTES).toString('base64url'), wire = bytes.subarray(at)
-  return { v: LINK_VERSION, kind: bytes[0]! & 1 ? 'reply' : 'invite', person: wireName(person), bot: wireName(bot), key, token: bytes.subarray(5, 5 + TOKEN_BYTES).toString('base64url'), expires: new Date(bytes.readUInt32BE(1) * 1_000).toISOString(), wire: bytes[0]! & 2 ? wire.toString('base64url') : wire.toString('utf8'), id: fingerprint(key), form: CODE_FORM }
+  return { v: LINK_VERSION, kind: bytes[0]! & 1 ? 'reply' : 'invite', person: cleanName(person), bot: cleanName(bot), key, token: bytes.subarray(5, 5 + TOKEN_BYTES).toString('base64url'), expires: new Date(bytes.readUInt32BE(1) * 1_000).toISOString(), wire: bytes[0]! & 2 ? wire.toString('base64url') : wire.toString('utf8'), id: fingerprint(key), form: CODE_FORM }
 }
 
 function fromLink(link: string): Read {
@@ -88,7 +89,7 @@ function fromLink(link: string): Read {
   const [v, k, person, bot, key, token, e] = raw as unknown[]
   if (v !== LINK_VERSION) return 'version'
   if (![person, bot, key, token].every(one => typeof one === 'string') || (k !== 'i' && k !== 'r') || typeof e !== 'number' || Buffer.from(key as string, 'base64url').length !== KEY_BYTES) return undefined
-  return { v: LINK_VERSION, kind: k === 'i' ? 'invite' : 'reply', person: wireName(person), bot: wireName(bot), key: key as string, token: token as string, expires: new Date(e * 1_000).toISOString(), wire: text.slice(cut + 1), id: fingerprint(key as string) }
+  return { v: LINK_VERSION, kind: k === 'i' ? 'invite' : 'reply', person: cleanName(person), bot: cleanName(bot), key: key as string, token: token as string, expires: new Date(e * 1_000).toISOString(), wire: text.slice(cut + 1), id: fingerprint(key as string) }
 }
 
 function found(text: string): ({ code: string } | { link: string })[] {

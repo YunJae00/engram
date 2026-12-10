@@ -43,7 +43,7 @@ it('previews a saved last message in its own language before the thread is opene
   const { readList, roomSeen } = await import('../src/main/rooms.js')
   const { rowLine } = await import('../src/renderer/src/list/rowLine.js')
   try {
-    const rows = await readList({} as never, [], [], roomSeen(new Date('2026-01-01T00:00:00.000Z')))
+    const rows = await readList({} as never, [], [], [], roomSeen(new Date('2026-01-01T00:00:00.000Z')))
     const shown = rowLine(rows.people[0]!.rows[0]!)
     expect(shown).toMatch(/^확인하지 못한 항목이 있어요\./)
     expect(shown).not.toMatch(/Not verified|Some results could not be confirmed/)

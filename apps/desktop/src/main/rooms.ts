@@ -1,4 +1,4 @@
-import { readJsonFile, writeJsonFile, listRows, loadBots, onBotTurn, turnKey, readBotTranscript, type ListRows, type VaultPaths } from 'core'
+import { readJsonFile, writeJsonFile, listRows, loadBots, onBotTurn, turnKey, readBotTranscript, type ListPal, type ListRows, type VaultPaths } from 'core'
 import type { RoomRow } from './friends.js'
 import { roomFocused } from './room-window.js'
 
@@ -31,11 +31,12 @@ export async function lookAt(paths: VaultPaths, seen: RoomSeen, room: string): P
 
 export const seeLanded = (paths: VaultPaths, seen: RoomSeen, changed: (room: string) => void): void => onBotTurn(room => { if (roomFocused(room)) void lookAt(paths, seen, room).then(moved => { if (moved) changed(room) }) })
 
-export async function readList(paths: VaultPaths, friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen): Promise<ListRows> {
+export async function readList(paths: VaultPaths, circle: readonly ListPal[], friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen): Promise<ListRows> {
   const turns = (room: string) => readBotTranscript(paths, room, TURNS).catch(() => [])
   const bots = await loadBots(paths)
   return listRows({
     bots: await Promise.all(bots.map(async bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, role: bot.purpose, ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {}, turns: await turns(bot.id) }))),
+    circle,
     friends: await Promise.all(friends.map(async one => ({ ...one, turns: await turns(one.room) }))),
     working,
     seen: Object.fromEntries(seen.seen),

@@ -4,7 +4,7 @@ import { listRows, turnKey, type ListBot, type ListInput } from '../../../packag
 const bot = (id: string, turns: ListBot['turns']): ListBot => ({ id, name: id, createdAt: '2026-01-01T00:00:00.000Z', turns })
 const a = { role: 'assistant' as const, text: 'one', at: '2026-01-02T00:00:01.000Z' }
 const b = { ...a, text: 'two', at: '2026-01-02T00:00:02.000Z' }
-const input = (over: Partial<ListInput>): ListInput => ({ bots: [], friends: [], working: [], seen: {}, since: '2026-01-02T00:00:00.000Z', ...over })
+const input = (over: Partial<ListInput>): ListInput => ({ bots: [], friends: [], circle: [], working: [], seen: {}, since: '2026-01-02T00:00:00.000Z', ...over })
 const rowOf = (over: Partial<ListInput>, id = 'x') => listRows(input(over)).people[0]!.rows.find(row => row.room === id)!
 
 it('a row counts the bot answers after the room was last seen, and working is its own flag', () => {

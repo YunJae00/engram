@@ -5,7 +5,7 @@ import { listRows } from '../../../packages/core/src/list-rows.js'
 import { botChannel, createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 
 const SRC = join(__dirname, '../src/renderer/src')
-const rows = (working: string[]) => listRows({ bots: ['a', 'b', 'c'].map(id => ({ id, name: id, createdAt: `2026-01-0${id === 'a' ? 1 : id === 'b' ? 2 : 3}`, turns: [] })), friends: [], working, seen: {}, since: '' }).people[0]!.rows
+const rows = (working: string[]) => listRows({ bots: ['a', 'b', 'c'].map(id => ({ id, name: id, createdAt: `2026-01-0${id === 'a' ? 1 : id === 'b' ? 2 : 3}`, turns: [] })), friends: [], circle: [], working, seen: {}, since: '' }).people[0]!.rows
 
 describe('bot activity', () => {
   it('each bot in the list is working or not on its own, from the lanes the app is answering in', () => {

@@ -58,7 +58,10 @@ test.describe('new bot without a dialog', () => {
       for (const page of [list, room]) await expect(page.locator(FORM)).toHaveCount(0)
       await expect(list.getByTestId('list-plus-menu')).toHaveCount(0)
       await expect(room.locator('[data-testid="bot-empty"] h2')).toHaveText('New bot')
-      await expect(room.getByTestId('room-head')).toContainText('New bot')
+      const field = room.getByTestId('room-head').getByTestId('bot-name-field')
+      await expect(field).toBeFocused()
+      await expect(field).toHaveValue('')
+      await expect(field).toHaveAttribute('placeholder', 'Give it a name')
       await closeTestApp(apps.pop())
     }
   })

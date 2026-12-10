@@ -318,6 +318,10 @@ export function memoryBlock(person: BotMemoryFile, own: BotMemoryFile, ask: stri
   return sections.length ? [MEMORY_LEAD, ...sections].join('\n') : ''
 }
 
+export async function shownFacts(paths: VaultPaths, botId: string, most: number): Promise<string[]> {
+  return (await loadBotMemory(paths, botId)).facts.filter(fact => kindOf(fact) !== 'done').sort((a, b) => b.touchedAt.localeCompare(a.touchedAt)).slice(0, most).map(fact => fact.text)
+}
+
 export async function recallFacts(paths: VaultPaths, botId: string, query: string): Promise<string[]> {
   const files = await Promise.all([loadBotMemory(paths, PERSON_MEMORY), ...(botId ? [loadBotMemory(paths, botId)] : [])])
   return [...new Set(files.flatMap(file => file.facts).filter(fact => kindOf(fact) !== 'done' && answersTheQuestion(fact.text, query)).map(fact => fact.text))]

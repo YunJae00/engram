@@ -10,6 +10,9 @@ export const isAvatarImage = (value: unknown): value is string => typeof value =
 export const isTint = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < TINTS.length
 
 export const BOT_LABEL_CHARS = 40
+export const BOT_NAME_CHARS = 40
+export const botNameKey = (name: string): string => name.trim().normalize('NFC').toLowerCase()
+export const cleanName = (value: unknown): string => typeof value === 'string' ? [...value.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, BOT_NAME_CHARS).join('').trim() : ''
 const NOTIFY = ['all', 'attention', 'off']
 const PATCH_KEYS = new Set(['name', 'purpose', 'avatar', 'label', 'primary', 'hidden', 'notify', 'skills', 'templateId'])
 
@@ -46,7 +49,7 @@ export function botPatchError(copy: BotPatch): string | undefined {
   if (Object.hasOwn(copy, '__proto__')) return '__proto__ cannot be changed'
   const has = (key: keyof BotPatch) => Object.hasOwn(copy, key)
   const optional = (key: keyof BotPatch, ok: (value: unknown) => boolean) => !has(key) || copy[key] === undefined || ok(copy[key])
-  if (has('name') && (typeof copy.name !== 'string' || !copy.name.trim())) return 'a bot needs a name'
+  if (has('name') && !cleanName(copy.name)) return 'a bot needs a name'
   if (has('purpose') && typeof copy.purpose !== 'string') return 'purpose must be text'
   if (!optional('avatar', isBotAvatar)) return 'avatar must be one of the 8 orbs, a legacy character, body 0-5, face 0-5, accessory 0-8, palette 0-7, a tint 0-7, or a JPEG or PNG picture'
   if (!optional('label', v => typeof v === 'string' && Array.from(v).length <= BOT_LABEL_CHARS)) return `a label is at most ${BOT_LABEL_CHARS} characters`

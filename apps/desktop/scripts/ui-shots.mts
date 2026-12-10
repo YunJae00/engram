@@ -1,5 +1,5 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { appendBotTurn, createBot, createTask, initVault, keepFriend, loadBots, ownerCard, resetBotsToV2, shareItem, updateTask, type VaultPaths } from 'core'
+import { appendBotTurn, createBot, createTask, initVault, keepFriend, loadBots, ownerCard, PERSON_MEMORY, recordFacts, resetBotsToV2, shareItem, updateTask, type VaultPaths } from 'core'
 import { updateBot } from 'core/src/bots'
 import { randomBytes } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
@@ -148,6 +148,7 @@ async function mainShots(): Promise<void> {
   await say(haneul, 48, [{ role: 'user', text: '하람 님 이번 주 배포 준비 어디까지 됐어?' }, { role: 'assistant', text: '검수까지 끝났고, 목요일에 올릴 예정이에요.' }])
   await say(`${haneul}-bot-bada`, 60 * 50, [{ role: 'assistant', text: '디자인 시안은 금요일에 공유한대요.' }])
   await say(dam, 60 * 24 * 9, [{ role: 'user', text: '소담 님 다음 주 휴가야?' }, { role: 'assistant', text: '네, 수요일부터 금요일까지 쉬어요.' }])
+  await recordFacts(paths, PERSON_MEMORY, [{ text: '주말마다 텃밭을 가꿔요.', kind: 'profile' }, { text: '보고서는 표로 받는 걸 좋아해요.', kind: 'how' }, { text: '1월에 새 매장 오픈을 준비하고 있어요.', kind: 'project' }])
   await writeFile(join(userData, 'rooms-seen.json'), JSON.stringify({ since: ago(30), seen: {} }))
   await launch()
   const page = await listWindow(app)
@@ -174,12 +175,30 @@ async function mainShots(): Promise<void> {
   await shoot(page, 'main-add-friend-3', MAIN)
   await page.getByTestId('friend-done').click()
 
-  await page.getByTestId('list-profile').click()
+  await page.getByTestId('list-me').click()
   await shoot(page, 'main-profile-own', MAIN)
   await page.keyboard.press('Escape')
   await page.getByTestId(`list-row-${haneul}`).locator('.list-row-face').click()
   await shoot(page, 'main-profile-friend', MAIN)
   await page.keyboard.press('Escape')
+  await page.getByTestId(`list-row-${jimin.id}`).locator('.list-row-face').click()
+  await shoot(page, 'main-profile-bot', MAIN)
+  await page.getByTestId('profile-sheet').getByTestId('bot-rename').click()
+  await page.getByTestId('bot-name-field').fill('서연')
+  await shoot(page, 'main-profile-rename-taken', MAIN)
+  await page.getByTestId('bot-name-field').fill('지우')
+  await shoot(page, 'main-profile-rename', MAIN)
+  await page.getByTestId('bot-name-field').press('Escape')
+  await page.keyboard.press('Escape')
+  await page.getByTestId('list-plus').click()
+  await page.getByTestId('list-new-bot').click()
+  await page.getByTestId('room-head').getByTestId('bot-name-field').waitFor()
+  await shoot(page, 'main-new-bot', MAIN)
+  await page.getByTestId('bot-name-field').fill('하루')
+  await shoot(page, 'main-new-bot-typed', MAIN)
+  await page.getByTestId('bot-name-field').press('Enter')
+  await page.getByTestId('room-head').locator('.room-chip').getByText('하루').waitFor()
+  await shoot(page, 'main-new-bot-named', MAIN)
 
   const card = await createTask(paths, '하늘', haneul)
   await updateTask(paths, card.id, task => { task.state = 'running'; task.approvals.push({ id: 'owner-1', words: '다음 주 휴가 언제부터예요?', host: '', url: ownerCard('하람', { item: '휴가 날짜' }), at: new Date().toISOString() }) })

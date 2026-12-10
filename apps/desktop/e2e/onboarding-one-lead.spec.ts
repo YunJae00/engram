@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { closeTestApp } from './navigation.js'
+import { closeTestApp, windowSize } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -56,7 +56,7 @@ test('finishing setup lands on the list with the person named and exactly one pr
   await expect(page.getByTestId('onboard-name')).toHaveValue('Sol')
   await page.getByTestId('onboard-finish').click()
   await expect(landed()).toBeVisible({ timeout: 60000 })
-  await expect(page.getByTestId('list-profile')).toContainText('Sol')
+  await expect(page.getByTestId('list-me')).toHaveAttribute('title', 'Sol')
   const list = await bots()
   expect(list).toHaveLength(1)
   expect(list[0]).toMatchObject({ primary: true })
@@ -77,7 +77,7 @@ test('re-running onboarding on the same vault keeps exactly one primary bot', as
   await toStep2()
   await page.getByTestId('onboard-name').fill('Again')
   await page.getByTestId('onboard-finish').click()
-  await expect(page.getByTestId('list-profile')).toContainText('Again', { timeout: 60000 })
+  await expect(page.getByTestId('list-me')).toHaveAttribute('title', 'Again', { timeout: 60000 })
   const list = await bots()
   expect(list).toHaveLength(1)
   expect(list.filter(bot => bot.primary === true)).toHaveLength(1)
@@ -92,7 +92,7 @@ test('the name step cannot be skipped and fits a small window', async () => {
   await expect(page.getByTestId('onboard-finish')).toBeDisabled()
   await page.getByTestId('onboard-name').press('Enter')
   await expect(page.getByTestId('onboard-step-2')).toBeVisible()
-  await app.evaluate(({ BrowserWindow }, url) => BrowserWindow.getAllWindows().find(win => win.webContents.getURL() === url)!.setContentSize(480, 520), page.url())
+  await windowSize(app, page, 480, 520)
   await page.getByTestId('onboard-name').fill('Sol')
   await expect(page.getByTestId('onboard-finish')).toBeInViewport()
   expect(await page.locator('.onboard-card').evaluate(card => card.scrollWidth <= card.clientWidth)).toBe(true)

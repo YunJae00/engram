@@ -58,7 +58,7 @@ test('apple white chrome and larger faces', async () => {
     await expect(list.locator('html')).toHaveAttribute('data-theme', 'light')
     expect(await bg(list, '.list-window'), `${M} list rail token`).toBe(await token(list, '--bg-sidebar'))
     await face('list row', list.locator(`[data-testid="list-row-${chat.id}"] .avatar`), 40)
-    await face('my profile', list.locator('[data-testid="list-profile"] .avatar'), 72)
+    await face('my face', list.locator('[data-testid="list-me"] .avatar'), 28)
 
     const page = await roomWindow(app, chat.id)
     await windowSize(app, page, 1360, 860)

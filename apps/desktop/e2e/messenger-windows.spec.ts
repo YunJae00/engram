@@ -41,7 +41,7 @@ test('an old data folder opens on the list beside the lead\'s room, a click show
   })
   const list = await listWindow(app)
   await expect(list.getByTestId('list-window')).toBeVisible()
-  await expect(list.getByTestId('list-profile')).toBeVisible()
+  await expect(list.getByTestId('list-me')).toBeVisible()
   const mine = list.getByTestId('list-section-mine')
   await expect(mine).toContainText('My bots')
   await expect(mine.locator('.list-row')).toHaveCount(bots.length)

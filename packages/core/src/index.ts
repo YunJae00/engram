@@ -79,7 +79,7 @@ export { runBot, runToolSession, ANSWER_NOW, COMMANDS_ALLOWED, RETRY_STEP, STEP_
 export { sessionShape } from './agent-session-shape.js'
 export { promptFor, GREETING, HANDED_BACK, HELPER_PERSONA, friendPersona, type Persona, MODEL_TIER, SESSION_BASE, UTILITY_BASE, BUILD_TOOL, PLAN_RULE, type PromptContext, type ModelRole, type Tier } from './prompt.js'
 export { addUnread, dropUnread, noteAction, noteDone, notePlan, latestRecord, noteTurn, readableRecord, resumeText, TURN_INTERRUPTED, TURN_STARTED, type JobPlan, type JobRecord } from './job-record.js'
-export { listRows, lineOf, turnKey, type ListBot, type ListFriend, type ListInput, type ListRow, type ListRows, type ListSection, type ListTurn } from './list-rows.js'
+export { listRows, lineOf, turnKey, type ListBot, type ListFriend, type ListInput, type ListPal, type ListRow, type ListRows, type ListSection, type ListTurn } from './list-rows.js'
 export { recordBotSites } from './bots.js'
 export { isUntitledBotName } from './untitled-bot.js'
 export { botTools, toRetrievedNote, type BotToolDeps } from './bot-tools.js'
@@ -106,6 +106,7 @@ export {
   recordFacts,
   rememberPrompt,
   recallFacts,
+  shownFacts,
   REMEMBER_SCHEMA,
   type BotFact,
 } from './bot-memory.js'
@@ -161,7 +162,7 @@ export { heldForPerson, jobEnded, LEFT_FOR_PERSON, sent, typedFor, typedUnsent, 
 export * from './connectors.js'
 export * from './friends.js'
 export * from './friend-invite.js'
-export { isAvatarImage } from './bot-fields.js'
+export { isAvatarImage, BOT_NAME_CHARS } from './bot-fields.js'
 export * from './friend-link.js'
 export * from './friend-tools.js'
 export * from './friend-exchange.js'

@@ -37,3 +37,41 @@ it('returns to a new user turn even if its reply already ended, while preserving
   useStickToBottom(ref, previous, 'one').toFoot()
   expect(seen.away).toBe(false)
 })
+
+it('keeps a reader where they moved the thread, up or down, even when the move lands before its scroll event or during a glide to the foot', () => {
+  const events = new Map<string, () => void>()
+  let paint: ((now: number) => void) | undefined
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.stubGlobal('requestAnimationFrame', (callback: (now: number) => void) => { paint = callback; return 1 })
+  vi.stubGlobal('cancelAnimationFrame', () => { paint = undefined })
+  vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn() })
+  vi.stubGlobal('MutationObserver', class { observe = vi.fn(); disconnect = vi.fn() })
+  const list = {
+    scrollTop: 0, scrollHeight: 2000, clientHeight: 200, children: [],
+    addEventListener: (event: string, callback: () => void) => events.set(event, callback), removeEventListener: vi.fn(),
+  }
+  const ref = { current: list as unknown as HTMLElement }
+  const turns = [{ role: 'user' }, { role: 'assistant', streaming: false }]
+  useStickToBottom(ref, turns, 'two')
+  expect(list.scrollTop).toBe(1800)
+  list.scrollTop = 700
+  list.scrollHeight = 2400
+  useStickToBottom(ref, turns, 'two')
+  expect(paint).toBeUndefined()
+  expect(list.scrollTop).toBe(700)
+  expect(seen.away).toBe(true)
+  events.get('scroll')!()
+  expect(list.scrollTop).toBe(700)
+  useStickToBottom(ref, turns, 'two').toFoot()
+  expect(paint).toBeTypeOf('function')
+  paint!(performance.now() + 100)
+  expect(list.scrollTop).toBeGreaterThan(700)
+  expect(list.scrollTop).toBeLessThan(2200)
+  list.scrollTop = 1900; events.get('scroll')!()
+  expect(paint).toBeUndefined()
+  expect(seen.away).toBe(true)
+  list.scrollHeight = 2600
+  useStickToBottom(ref, turns, 'two')
+  expect(list.scrollTop).toBe(1900)
+  expect(paint).toBeUndefined()
+})
