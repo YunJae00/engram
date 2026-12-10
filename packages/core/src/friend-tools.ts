@@ -103,25 +103,30 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
     const made = await shareItem(deps.paths, { title, text: body, ...typeof file === 'string' ? { file: { name: file.trim() } } : {}, ...to === undefined ? {} : { to: ids.length ? ids : 'all' }, ...typeof ask === 'boolean' ? { ask } : {} }, new Date())
     return 'refused' in made ? made : { shared: made.title, with: names(made.to), askFirst: !!made.ask }
   }
+  const fields: Record<string, { properties?: Record<string, unknown> } & Record<string, unknown>> = {
+    invite: { type: 'boolean', description: 'A new link to pass on.' },
+    accept: { type: 'string', description: 'A code or link as pasted.' },
+    list: { type: 'boolean' },
+    remove: { type: 'string' },
+    block: { type: 'string' },
+    share: { type: 'object', description: 'Per friend: work status on or off; hide or show your bots by name.', properties: { who: { type: 'string' }, on: { type: 'boolean' }, hide: { type: 'array', items: { type: 'string' } }, show: { type: 'array', items: { type: 'string' } } }, required: ['who'] },
+    ranges: { type: 'array', items: { type: 'string' }, description: 'Address ranges friends may connect from.' },
+    log: { type: 'object', description: 'List or delete who asked what; who for one.', properties: { who: { type: 'string' }, delete: { type: 'boolean' } } },
+    info: { type: 'object', description: 'A note or file named this turn friends may ask about; to: names, [] all; ask: ask first; stop: unshare; {}: list.', properties: { title: { type: 'string' }, text: { type: 'string' }, file: { type: 'string' }, to: { type: 'array', items: { type: 'string' } }, ask: { type: 'boolean' }, stop: { type: 'boolean' } } },
+    resend: { type: 'string', description: 'Resend what did not get through.' },
+    reinvite: { type: 'string', description: 'A link only this friend can answer.' },
+  }
+  const unknown = (name: string, value: unknown): { refused: string } | undefined => {
+    const known = Object.keys(fields[name]?.properties ?? {}), extra = value && typeof value === 'object' && known.length ? Object.keys(value).filter(key => !known.includes(key)) : []
+    return extra.length ? { refused: `Unknown fields: ${extra.join(', ')}. Use: ${known.join(', ')}.` } : undefined
+  }
   return {
     name: 'friend', acts: false,
     facts: true,
     description: 'Friend links, list, remove, block, and what each friend sees: your bots, work status, shared notes and files.',
     argsSchema: {
       type: 'object', additionalProperties: false,
-      properties: {
-        invite: { type: 'boolean', description: 'A new link to pass on.' },
-        accept: { type: 'string', description: 'A code or link as pasted.' },
-        list: { type: 'boolean' },
-        remove: { type: 'string' },
-        block: { type: 'string' },
-        share: { type: 'object', description: 'Per friend: work status on or off; hide or show your bots by name.', properties: { who: { type: 'string' }, on: { type: 'boolean' }, hide: { type: 'array', items: { type: 'string' } }, show: { type: 'array', items: { type: 'string' } } }, required: ['who'] },
-        ranges: { type: 'array', items: { type: 'string' }, description: 'Address ranges friends may connect from.' },
-        log: { type: 'object', description: 'List or delete who asked what; who for one.', properties: { who: { type: 'string' }, delete: { type: 'boolean' } } },
-        info: { type: 'object', description: 'A note or file named this turn friends may ask about; to: names, [] all; ask: ask first; stop: unshare; {}: list.', properties: { title: { type: 'string' }, text: { type: 'string' }, file: { type: 'string' }, to: { type: 'array', items: { type: 'string' } }, ask: { type: 'boolean' }, stop: { type: 'boolean' } } },
-        resend: { type: 'string', description: 'Resend what did not get through.' },
-        reinvite: { type: 'string', description: 'A link only this friend can answer.' },
-      },
+      properties: fields,
     },
     async run(args) {
       const result: Record<string, unknown> = {}
@@ -131,10 +136,10 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
         const said = invitesIn(deps.named()), heard = invitesIn(args['accept']).filter(one => said.includes(one))
         result['accept'] = heard.length ? spoken(await deps.desk.accept(heard.join(' '))) : { refused: 'The link is not in the person\'s own words.' }
       }
-      if ('share' in args) result['share'] = await share(args['share'])
+      if ('share' in args) result['share'] = unknown('share', args['share']) ?? await share(args['share'])
       if ('ranges' in args) result['ranges'] = await ranges(args['ranges'])
-      if ('log' in args) result['log'] = await log(args['log'])
-      if ('info' in args) result['info'] = await info(args['info'])
+      if ('log' in args) result['log'] = unknown('log', args['log']) ?? await log(args['log'])
+      if ('info' in args) result['info'] = unknown('info', args['info']) ?? await info(args['info'])
       if (typeof args['resend'] === 'string') {
         const friend = await pick(args['resend'])
         result['resend'] = 'refused' in friend ? friend : { name: friend.name, queuedAgain: await deps.desk.resend(friend) }

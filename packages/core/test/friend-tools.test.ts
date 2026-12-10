@@ -201,6 +201,16 @@ it('shared notes and files are kept by chat for the friends the person named, a 
   expect(await call({ title: '없는 것', stop: true })).toEqual({ refused: 'Nothing is shared by that title.', titles: ['휴무일'] })
 })
 
+it('a nested object the tool does not know is refused with the fields it takes, never read as a list or a change', async () => {
+  const shop = await workshop('공방 여는 시간 다들 알아도 돼', true)
+  const run = async (args: Record<string, unknown>) => JSON.parse(await shop.tool.run(args, { task: '' }) as string)
+  expect((await run({ info: { add: { title: '여는 시간', text: '열 시부터' } } })).info).toEqual({ refused: 'Unknown fields: add. Use: title, text, file, to, ask, stop.' })
+  expect((await run({ info: { title: '여는 시간', text: '열 시부터', audience: 'all' } })).info).toEqual({ refused: 'Unknown fields: audience. Use: title, text, file, to, ask, stop.' })
+  expect((await run({ share: { who: '누리', visible: false } })).share).toEqual({ refused: 'Unknown fields: visible. Use: who, on, hide, show.' })
+  expect((await run({ log: { erase: true } })).log).toEqual({ refused: 'Unknown fields: erase. Use: who, delete.' })
+  expect((await run({ info: {} })).info).toEqual({ items: [] })
+})
+
 it('a shared item goes only to friends named in the person\'s own words, and an ask-first item is kept as such', async () => {
   const shop = await workshop('목재 단가는 물어보면 나한테 먼저 확인해', true)
   const call = async (args: Record<string, unknown>) => JSON.parse(await shop.tool.run({ info: args }, { task: '' }) as string).info
