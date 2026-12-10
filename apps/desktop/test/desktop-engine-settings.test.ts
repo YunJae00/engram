@@ -45,21 +45,21 @@ describe('partial settings updates', () => {
   })
 
   it('preserves newer settings from the write queue rather than restoring the earlier read', async () => {
-    fake.load.mockResolvedValueOnce({ ...settings, computerUse: true, searchTemplate: 'old', claudeModel: 'old' })
-      .mockResolvedValue({ ...settings, computerUse: false, searchTemplate: 'new', claudeModel: 'new' })
+    fake.load.mockResolvedValueOnce({ ...settings, workFiles: true, searchTemplate: 'old', claudeModel: 'old' })
+      .mockResolvedValue({ ...settings, workFiles: false, searchTemplate: 'new', claudeModel: 'new' })
     await fake.handlers.get('settings:set')!(null, { theme: 'dark', searchTemplate: undefined })
-    expect(fake.save).toHaveBeenCalledWith(expect.objectContaining({ theme: 'dark', computerUse: false, searchTemplate: 'new', claudeModel: 'new' }))
+    expect(fake.save).toHaveBeenCalledWith(expect.objectContaining({ theme: 'dark', workFiles: false, searchTemplate: 'new', claudeModel: 'new' }))
     expect(fake.stop).not.toHaveBeenCalled()
   })
 
   it('merges simultaneous privacy and appearance updates without restoring withdrawn permissions', async () => {
-    let current = { ...settings, computerUse: true, workMap: true, theme: 'light' } as AppSettingsDto
+    let current = { ...settings, workFiles: true, workMap: true, theme: 'light' } as AppSettingsDto
     fake.load.mockImplementation(async () => current)
     fake.save.mockImplementation(async (next: AppSettingsDto) => { current = next })
     const save = fake.handlers.get('settings:set')!
-    await Promise.all([save(null, { computerUse: false }), save(null, { workMap: false }), save(null, { theme: 'dark' })])
-    expect(current).toEqual(expect.objectContaining({ computerUse: false, workMap: false, theme: 'dark' }))
-    expect(fake.stop).toHaveBeenCalledOnce()
+    await Promise.all([save(null, { workFiles: false }), save(null, { workMap: false }), save(null, { theme: 'dark' })])
+    expect(current).toEqual(expect.objectContaining({ workFiles: false, workMap: false, theme: 'dark' }))
+    expect(fake.stop).not.toHaveBeenCalled()
   })
 
   it('does not change native appearance or login settings for an unrelated update', async () => {
@@ -74,7 +74,7 @@ describe('partial settings updates', () => {
   })
 
   it('rejects malformed partial updates before saving or changing permissions', async () => {
-    for (const value of [null, [], 'dark', { defaultEngine: 'invalid' }, { theme: null }, { autoStart: 1 }, { computerUse: 'yes' }, { workMap: null }, { claudeModel: [] }, { agentBrowser: 42 }, { teamSync: 'invalid' }]) {
+    for (const value of [null, [], 'dark', { defaultEngine: 'invalid' }, { theme: null }, { autoStart: 1 }, { workFiles: 'yes' }, { workMap: null }, { claudeModel: [] }, { agentBrowser: 42 }, { teamSync: 'invalid' }]) {
       await expect(fake.handlers.get('settings:set')!(null, value as Partial<AppSettingsDto>)).rejects.toThrow('Invalid')
     }
     expect(fake.save).not.toHaveBeenCalled()
@@ -104,11 +104,11 @@ describe('desktop grant lifetime when choosing an AI connection', () => {
     await expect(fake.handlers.get('settings:set')!(null, { ...settings, theme: 'light' })).rejects.toThrow('disk unavailable')
     expect(fake.nativeTheme.themeSource).toBe('dark')
   })
-  it('turning computer use off stops input before settings are persisted', async () => {
-    fake.load.mockResolvedValue({ ...settings, computerUse: true })
-    await fake.handlers.get('settings:set')!(null, { ...settings, computerUse: false })
-    expect(fake.stop).toHaveBeenCalledExactlyOnceWith('Computer use was turned off in Settings.')
-    expect(fake.stop.mock.invocationCallOrder[0]!).toBeLessThan(fake.save.mock.invocationCallOrder[0]!)
+  it('an older client sending the removed computer-use switch neither stops input nor stores the key', async () => {
+    await fake.handlers.get('settings:set')!(null, { ...settings, theme: 'dark', computerUse: false } as Partial<AppSettingsDto>)
+    expect(fake.stop).not.toHaveBeenCalled()
+    expect(fake.save).toHaveBeenLastCalledWith(expect.objectContaining({ theme: 'dark' }))
+    expect(fake.save.mock.lastCall![0]).not.toHaveProperty('computerUse')
   })
   it('changing the default for new chats does not interrupt another conversation', async () => {
     await fake.handlers.get('settings:set')!(null, { ...settings, defaultEngine: 'codex' })
@@ -118,8 +118,8 @@ describe('desktop grant lifetime when choosing an AI connection', () => {
   })
 
   it('does not interrupt a grant for an unrelated settings save', async () => {
-    fake.load.mockResolvedValue({ ...settings, computerUse: false })
-    await fake.handlers.get('settings:set')!(null, { ...settings, autoStart: true, computerUse: false })
+    fake.load.mockResolvedValue({ ...settings })
+    await fake.handlers.get('settings:set')!(null, { ...settings, autoStart: true })
     expect(fake.stop).not.toHaveBeenCalled()
     expect(fake.changed).not.toHaveBeenCalled()
   })

@@ -1117,7 +1117,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/live-document-tools.ts": {
-      "prose": 372,
+      "prose": 192,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/mcp.ts": {
@@ -1125,7 +1125,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/office-edit-tools.ts": {
-      "prose": 349,
+      "prose": 183,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/office-theme.ts": {

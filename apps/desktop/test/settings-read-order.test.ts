@@ -33,8 +33,8 @@ it('keeps every boolean permission switch as the person saved it across reads an
   await mkdir(resolve('tmp'), { recursive: true })
   fixture.root = await mkdtemp(resolve('tmp/settings-switches-'))
   const file = resolve(fixture.root, 'settings.json')
-  expect(await loadSettings()).toMatchObject({ computerUse: true, nativeTools: true })
-  const switches = ['computerUse', 'workMap', 'workFiles', 'workApps', 'nativeTools'] as const
+  expect(await loadSettings()).toMatchObject({ nativeTools: true })
+  const switches = ['workMap', 'workFiles', 'workApps', 'nativeTools'] as const
   for (const value of [false, true]) {
     await updateSettings(held => ({ ...held, ...Object.fromEntries(switches.map(key => [key, value])) }))
     await updateSettings(held => ({ ...held, theme: value ? 'dark' : 'light' }))
@@ -45,4 +45,18 @@ it('keeps every boolean permission switch as the person saved it across reads an
       expect(saved[key]).toBe(value)
     }
   }
+})
+
+it('loads a settings file that still carries the removed computer-use switch, keeps every other choice and drops the key on the next save', async () => {
+  await mkdir(resolve('tmp'), { recursive: true })
+  fixture.root = await mkdtemp(resolve('tmp/settings-old-computer-use-'))
+  const file = resolve(fixture.root, 'settings.json')
+  await writeFile(file, JSON.stringify({ computerUse: false, workFiles: true, theme: 'light', appsOff: [{ app: 'notes', label: 'Notes' }] }))
+  const loaded = await loadSettings()
+  expect(loaded).not.toHaveProperty('computerUse')
+  expect(loaded).toMatchObject({ workFiles: true, theme: 'light', appsOff: [{ app: 'notes', label: 'Notes' }] })
+  await updateSettings(value => ({ ...value, theme: 'dark' }))
+  const saved = JSON.parse(await readFile(file, 'utf8'))
+  expect(saved).not.toHaveProperty('computerUse')
+  expect(saved).toMatchObject({ theme: 'dark', workFiles: true })
 })

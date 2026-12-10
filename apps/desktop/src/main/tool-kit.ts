@@ -56,7 +56,7 @@ export interface MenuInputs extends ToolKitInputs {
   evidence?: AgentTool[]
   attachments?: AgentTool[]
   team?: { runner: Pick<ReturnType<typeof teamRunner>, 'tools' | 'askFriend' | 'askCard'>; kit: TurnKit; changed(): void }
-  apps?: { desk: DeskPort; office: OfficePort; consent: Consent }
+  apps?: { desk: DeskPort; office: OfficePort; ask: NonNullable<Consent['ask']> }
   connectors?: { client: ConnectorClient; allowed(address: string): string | undefined; named(): string }
   friends?: { desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid> }
   plan?: boolean
@@ -70,7 +70,7 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
   const { channel, paths, host, apps, team, connectors, friends } = inputs
   const kit = toolKit(inputs)
   const bot = channel.startsWith('bot-')
-  const appTools = apps ? desktopOptIn([...officeAgentTools(channel, kit.office, apps.office), ...desktopAgentTools(channel, apps.desk)], apps.consent, apps.desk).map(tool => ({ ...tool, acts: true })) : []
+  const appTools = apps ? desktopOptIn([...officeAgentTools(channel, kit.office, apps.office), ...desktopAgentTools(channel, apps.desk)], { enabled: async () => true, enable: async () => undefined, ask: apps.ask }, apps.desk).map(tool => tool.name === 'permission_state' ? { ...tool, acts: false } : tool) : []
   return [...kit.web, ...inputs.evidence ?? [], ...inputs.attachments ?? [],
     ...kit.team, ...team ? team.runner.tools(channel, team.kit, team.changed) : [],
     deskActivityTool(host.activity),

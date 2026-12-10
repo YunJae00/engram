@@ -210,7 +210,7 @@ test('terminal errors never add an in-app banner or bottom space at any width', 
   await chat.setViewportSize({ width: 1440, height: 900 })
 })
 
-test('settings show no computer use state or permission switch and a turned-off computer use stays off', async () => {
+test('settings show no computer use state or permission switch and computer use stays on', async () => {
   await openChat()
   await control({ state: 'running', lane: 'bot-one', name: 'Excel', engine: 'claude', engineLabel: 'Claude' })
   await openSettingsWithoutComputerControls()
@@ -221,9 +221,8 @@ test('settings show no computer use state or permission switch and a turned-off 
   await expect(settings).not.toContainText('Claude is controlling your computer')
   await expect(page.getByTestId('computer-control-status')).toHaveCount(0)
   await expect(chat.getByTestId('computer-control-status')).toHaveCount(0)
-  await page.evaluate(() => window.engram.settingsSet({ computerUse: false }))
-  await expect.poll(() => page.evaluate(() => window.engram.settingsGet().then((value) => value.computerUse))).toBe(false)
-  await page.evaluate(() => window.engram.settingsSet({ computerUse: true }))
+  await page.evaluate(() => window.engram.settingsSet({ computerUse: false } as never))
+  await expect.poll(() => page.evaluate(() => window.engram.settingsGet().then((value) => 'computerUse' in value))).toBe(false)
   await control({ state: 'idle' })
   await expect(page.getByTestId('computer-use-state')).toHaveCount(0)
 })

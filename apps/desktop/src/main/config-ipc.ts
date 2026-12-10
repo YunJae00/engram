@@ -7,7 +7,6 @@ import type { AppSettingsDto } from '../shared/types.js'
 import { broadcast } from './ipc.js'
 import { appsOffOf, loadSettings, updateSettings } from './settings.js'
 import { type VaultContext } from './vault.js'
-import { stopDesktopControl } from './desktop-control.js'
 import { aiSelection } from './ai-selection.js'
 import { deskSettingChanged, workMapSettingChanged } from './work-map-job.js'
 import { checkAISelection } from './check-ai.js'
@@ -39,16 +38,15 @@ export function registerSettingsIpc(): void {
     if (settings.defaultEngine !== undefined && !['claude', 'codex'].includes(settings.defaultEngine)) throw new Error('Invalid AI provider')
     if (settings.theme !== undefined && !['system', 'light', 'dark'].includes(settings.theme)) throw new Error('Invalid appearance')
     if (settings.uiLanguage !== undefined && !['system', 'ko', 'en'].includes(settings.uiLanguage)) throw new Error('Invalid interface language')
-    for (const key of ['autoStart', 'computerUse', 'workMap', 'workFiles', 'workApps'] as const) if (settings[key] !== undefined && typeof settings[key] !== 'boolean') throw new Error('Invalid setting: ' + key)
+    for (const key of ['autoStart', 'workMap', 'workFiles', 'workApps'] as const) if (settings[key] !== undefined && typeof settings[key] !== 'boolean') throw new Error('Invalid setting: ' + key)
     for (const key of ['searchTemplate', 'agentBrowser', 'claudeModel', 'codexModel', 'semanticModel'] as const) if (settings[key] !== undefined && typeof settings[key] !== 'string') throw new Error('Invalid setting: ' + key)
     if (settings.appsOff !== undefined) settings = { ...settings, appsOff: appsOffOf(settings.appsOff) }
     if (settings.personName !== undefined && (typeof settings.personName !== 'string' || settings.personName.trim().length > 40)) throw new Error('Invalid name')
     if (settings.teamSync !== undefined && !['auto', 'manual'].includes(settings.teamSync)) throw new Error('Invalid sync setting')
     for (const effort of [settings.claudeEffort, settings.codexEffort]) if (effort !== undefined && !REASONING_EFFORTS.includes(effort)) throw new Error('Invalid reasoning effort')
-    const change = Object.fromEntries(Object.entries(settings).filter(([key, value]) => key !== 'recordTasks' && (value !== undefined || key === 'claudeEffort' || key === 'codexEffort'))) as Partial<AppSettingsDto>
+    const change = Object.fromEntries(Object.entries(settings).filter(([key, value]) => !['recordTasks', 'computerUse'].includes(key) && (value !== undefined || key === 'claudeEffort' || key === 'codexEffort'))) as Partial<AppSettingsDto>
     const held = await loadSettings()
     if (settings.workMap === false) workMapSettingChanged(false)
-    if (settings.computerUse === false && held.computerUse) stopDesktopControl('Computer use was turned off in Settings.')
     const saved = await updateSettings(latest => ({
       ...latest,
       ...change,

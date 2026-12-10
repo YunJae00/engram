@@ -37,7 +37,7 @@ const PRODUCT_NAMES = new RegExp([...listed.hard, ...Object.keys(listed.pinned)]
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8')) as Record<string, unknown>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 1820, 'lead-runner-tools': 13987, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2133, 'lead-bare': 1417, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 1137, 'teammate-live-writer': 1432, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2122, 'app-lead-full': 2122, 'app-merge': 5083, 'app-teammate': 1199, 'app-writer': 1525, 'utility-base': 259, 'session-notes': 302, remember: 1008, sort: 264, title: 160 }
+const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 1899, 'lead-runner-tools': 16715, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2212, 'lead-bare': 1417, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 1137, 'teammate-live-writer': 1432, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2201, 'app-lead-full': 2201, 'app-merge': 5162, 'app-teammate': 1199, 'app-writer': 1525, 'utility-base': 259, 'session-notes': 302, remember: 1008, sort: 264, title: 160 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
@@ -119,7 +119,7 @@ async function measureApp(engine: EngineId): Promise<void> {
   scratch.push(root)
   const normal = (text: string) => text.replaceAll(root, '/w').replace(/(?<=bot-)[0-9a-z]{8}-[0-9a-f]{1,4}\b/g, '00000000-0000')
   const world = await appWorld(engine, root)
-  const lead = (await appLeadJob(world)).job, full = (await appLeadJob(world, { computerUse: true })).job
+  const lead = (await appLeadJob(world)).job, full = lead
   const team = await teamJobs(world)
   const jobs: Record<typeof APP[number], ToolSessionJob> = {
     'app-lead': lead,
@@ -136,7 +136,7 @@ async function measureApp(engine: EngineId): Promise<void> {
     await updateBot(world.paths, mate.id, { name: '한결', purpose: '' })
     identity['app-mate-renamed'] = (await appLeadJob(room)).job
   }
-  if (engine === 'claude') Object.assign(appMenus, { app: jobs['app-lead-full'].tools, merge: jobs['app-merge'].tools, reads: team.reading.tools, maker: team.maker.tools, build: await world.toolSet({ channel: world.channel, native: undefined, computerUse: true, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true }) })
+  if (engine === 'claude') Object.assign(appMenus, { app: jobs['app-lead-full'].tools, merge: jobs['app-merge'].tools, reads: team.reading.tools, maker: team.maker.tools, build: await world.toolSet({ channel: world.channel, native: undefined, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true }) })
   const title: string[] = []
   await titleFor({ id: engine, run: async function* (job: { prompt: string }) { title.push(job.prompt); yield { type: 'result', text: 'x' } } } as unknown as Engine, { root: '/w' } as never, '', '')
   Object.assign(texts[engine], {
@@ -222,7 +222,7 @@ const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
 const described = fixture('prompt-descriptions.json') as { sizes: Record<string, number[]>; kept: Record<string, string>; final: Record<string, string> }
 const descriptions = described.sizes
 const MENUS = {
-  lead: ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'propose_edit', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'schedule', 'team', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'connect', 'use_connector', 'friend', 'keep_in_mind', 'search_chats', 'work_calculate', 'file_read', 'file_read_workbook', 'file_read_package', 'find_files', 'file_move', 'build', 'collect_results'],
+  lead: ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'propose_edit', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'schedule', 'team', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'connect', 'use_connector', 'friend', 'keep_in_mind', 'search_chats', 'work_calculate', 'file_read', 'file_read_workbook', 'file_read_package', 'find_files', 'file_move', 'app_read', 'app_text', 'list_apps', 'list_windows', 'read_desktop', 'look_desktop', 'read_live_document', 'permission_state', 'build', 'collect_results'],
   reads: ['search_memory', 'read_note', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'search_chats'],
   helper: ['search_memory', 'read_note', 'open_skill', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'search_chats'],
 }
@@ -427,7 +427,7 @@ describe('G4: runner-menu descriptions are short capability statements', () => {
 describe('desk and page families, built from their real builders', () => {
   const stub = new Proxy({}, { get: (_t, key) => key === 'then' ? undefined : async () => '' }) as never
   const families = { desk: [...desktopTools(stub), ...quietDesktopTools(stub), ...officeTools(stub)], page: pageTools({}, stub) }
-  const FAMILY = { desk: { tools: 24, chars: 3863 }, page: { tools: 11, chars: 2726 } }
+  const FAMILY = { desk: { tools: 24, chars: 3849 }, page: { tools: 11, chars: 2726 } }
   const all = [...families.desk, ...families.page]
   const OTHERS = { list_windows: 108, excel_workbooks: 90, outlook_read: 100, choose: 157, hover: 130, press_key: 133, look: 143 }
 

@@ -203,7 +203,7 @@ export async function bindDesktopForLane(lane: string, pick: { app?: string } = 
       if (receipt.foregroundRestored) flog('harness', JSON.stringify({ kind: 'host', operation: 'foreground-restored', lane, tool: 'app_read' }))
     }
     if (generation !== epoch || choices.get(lane) !== choice) throw new Error('This window selection was cancelled.')
-    if (keptOut(target.title)) throw new Error(`The person keeps "${target.title}" out of Openus's reach in Settings. Do not work in it; say so, and that they can allow it in Settings.`)
+    if (keptOut(target.title)) throw new Error(`The person keeps "${target.title}" out of Openus's reach. Do not work in it; say so.`)
     const taken = [...bindings.values()].find((binding) => !binding.host.closed && binding.window === target.window && binding.lane !== lane)
     if (taken && laneWorking(taken.lane)) throw new Error(`"${target.title}" belongs to another chat right now.`)
     if (taken) releaseDesktop(taken.lane)
@@ -237,7 +237,7 @@ export async function chooseDesktop(lane: string, sourceId: string): Promise<Des
     const identity = await host.request<{ pid: number; title: string }>('inspectWindow', { window, pid: 0 })
     if (host.closed) throw new Error('This app connection ended. Reconnect the app window to continue.')
     if (generation !== epoch || choices.get(lane) !== choice) throw new Error('This window selection was cancelled.')
-    if (keptOut(identity.title)) throw new Error('This app is turned off in Settings.')
+    if (keptOut(identity.title)) throw new Error('The person keeps this app out of Openus\'s reach.')
     if ([...bindings.values()].some((binding) => !binding.host.closed && binding.source === sourceId && binding.lane !== lane)) throw new Error('This window was connected to another chat.')
     if (!bindings.has(lane) && bindings.size >= 4) throw new Error('Up to four app windows can be connected at once.')
     restoreHiddenApp(lane)

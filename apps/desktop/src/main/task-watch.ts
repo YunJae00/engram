@@ -29,7 +29,6 @@ export async function peekWatch(paths: VaultPaths, watch: TaskWatch): Promise<Wa
   if (watch.tool === 'files') return peekFiles(paths, watch.args['folder'])
   if (watch.tool === 'notifications') return peekToasts(watch.args)
   const settings = await loadSettings()
-  if (settings.computerUse !== true) return null
   const app = watch.tool.split('_')[0] ?? ''
   if (settings.appsOff.some(one => one.app.includes(app) || one.label.toLowerCase().includes(app))) return null
   const tool = officeAgentTools('standing-watch', [], appOffice).find(one => one.name === watch.tool)

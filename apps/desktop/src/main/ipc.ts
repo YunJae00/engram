@@ -600,11 +600,7 @@ let onFilingProbe: ((states: EngineStatusDto[]) => Promise<void>) | null = null
 
 export function registerIpc(ctx: VaultContext): void {
   const meaning = { full: semanticQuery, live: semanticQueryIfLive }
-  setDesktopEngineResolver(async () => {
-    const current = await loadSettings()
-    if (current.computerUse !== true) throw new Error('Enable computer use in Settings before using an app.')
-    return chatEngine(ctx.engines)
-  })
+  setDesktopEngineResolver(async () => chatEngine(ctx.engines))
   onEnginesChanged = async () => {
     await revalidateEngines(ctx)
   }
@@ -1321,11 +1317,7 @@ export function registerIpc(ctx: VaultContext): void {
       evidence: workEvidenceTools(paths, channel),
       attachments: attachments.tools,
       team: { runner: team, kit: { engine, workdir: engineCwd(paths), guided, said: () => turnGoals.get(channel) ?? '', toolsFor: lane => botToolSet({ ...input, channel: lane, native: undefined }) }, changed: () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) } },
-      ...(desk ? { apps: { desk: appDesk, office: appOffice, consent: {
-        enabled: async () => (await loadSettings()).computerUse === true,
-        enable: async () => { const next = await updateSettings(current => ({ ...current, computerUse: true })); audit('approval', { tool: 'desktop', detail: 'App control enabled by explicit approval' }); broadcast({ type: 'settings:changed', settings: next }) },
-        ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'),
-      } } } : {}),
+      ...(desk ? { apps: { desk: appDesk, office: appOffice, ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel') } } : {}),
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.said ?? '' },
       friends: { desk: friends, named: () => input.said ?? '', card: async what => await team.askFor(channel, async () => 'approve')?.(what) ?? 'cancel' },
       plan: permission === 'plan',

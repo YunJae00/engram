@@ -4,7 +4,6 @@ import { basename, join } from 'node:path'
 import { setActivityWatchEnabled } from './activity-watch.js'
 import { reviewRuleInput, type ApprovalsStore } from './approvals.js'
 import { writeLogs } from './config-ipc.js'
-import { stopDesktopControl } from './desktop-control.js'
 import { broadcast } from './engine-health.js'
 import { flog } from './flog.js'
 import { appUse, setAppUse } from './app-use.js'
@@ -54,7 +53,6 @@ export function preferenceHost(ctx: VaultContext, approvals: Pick<ApprovalsStore
       now: async () => { await performSync(ctx) },
       auto: async on => { await save({ teamSync: on ? 'auto' : 'manual' }); startAutoSync(ctx, on) },
     },
-    stopComputerControl: () => stopDesktopControl(),
     theme: async theme => { nativeTheme.themeSource = (await save({ theme })).theme },
   }
 }
