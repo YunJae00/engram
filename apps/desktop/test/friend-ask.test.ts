@@ -49,7 +49,7 @@ async function shop(farScript: Script, owner?: () => Promise<OwnerSaid>) {
 async function openPart(paths: VaultPaths, friend: string, text: string): Promise<{ job: string; part: string }> {
   const task = await createTask(paths, text, 'b1')
   let part = ''
-  await updateTask(paths, task.id, t => { t.state = 'running'; const made = friendPart(t, { id: friend, name: '누리' }, text, new Date().toISOString(), [], true); if ('id' in made) part = made.id })
+  await updateTask(paths, task.id, t => { t.state = 'running'; const made = friendPart(t, { id: friend }, { id: '', name: '누리', lead: true }, text, new Date().toISOString(), [], true); if ('id' in made) part = made.id })
   return { job: task.id, part }
 }
 const ask = async (from: Side, friend: string, text: string) => from.desk.queue({ friend, text, from: 'bot', thread: 'bot-sodam', ...await openPart(from.paths, friend, text) })

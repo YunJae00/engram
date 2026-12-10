@@ -3,7 +3,7 @@ import { loadBots } from './bots.js'
 import { dropExchanges, readExchanges, type OutboxEntry } from './friend-exchange.js'
 import { QUESTION_CHARS } from './friend-link.js'
 import { invitesIn } from './friend-invite.js'
-import { changeFriends, friendBots, readFriends, shownTo, type Friend } from './friends.js'
+import { changeFriends, friendBots, readFriends, shownTo, type Friend, type FriendBot } from './friends.js'
 import type { VaultPaths } from './vault.js'
 
 export interface FriendDesk {
@@ -142,7 +142,7 @@ export interface PeerHost {
   desk: FriendDesk
   named(): Promise<string>
   card(what: { words: string; url: string }): Promise<CardSaid>
-  open(friend: Friend, question: string, reachable: boolean): Promise<{ id: string } | { refused: string }>
+  open(friend: Friend, bot: FriendBot, question: string, reachable: boolean): Promise<{ id: string } | { refused: string }>
 }
 
 const choice = (friend: Friend, bot = friend.name) => `${bot} (${friend.owner})`
@@ -158,22 +158,24 @@ export function askPeerTool(host: PeerHost): AgentTool {
       if (!who || !question) return JSON.stringify({ refused: 'Give who and question.' })
       if (question.length > QUESTION_CHARS) return JSON.stringify({ refused: `A question holds at most ${QUESTION_CHARS} characters.` })
       const { friends } = await readFriends(host.paths)
-      const picked = friends.filter(one => [one.name, ...friendBots(one).map(bot => bot.name)].some(bot => choice(one, bot) === who))
-      const found = picked.length ? picked : friends.filter(one => one.name === who || friendBots(one).some(bot => bot.name === who))
-      if (found.length > 1) return JSON.stringify({ refused: 'More than one friend has a bot by that name.', choose: found.map(one => choice(one)) })
-      const [friend] = found
-      if (!friend) return JSON.stringify({ refused: 'No friend by that name.' })
+      const pairs = friends.flatMap(one => friendBots(one).map(bot => ({ friend: one, bot })))
+      const picked = pairs.filter(one => choice(one.friend, one.bot.name) === who)
+      const found = picked.length ? picked : pairs.filter(one => one.bot.name === who || (one.bot.lead && one.friend.name === who))
+      if (found.length > 1) return JSON.stringify({ refused: 'More than one friend has a bot by that name.', choose: found.map(one => choice(one.friend, one.bot.name)) })
+      const [pair] = found
+      if (!pair) return JSON.stringify({ refused: 'No friend by that name.' })
+      const { friend, bot } = pair
       if (friend.status !== 'active') return JSON.stringify({ refused: friend.status === 'blocked' ? 'That friend is blocked.' : 'That friend has not finished adding the person yet.' })
       const words = await host.named()
       if (![friend.name, friend.bot, friend.owner, who].some(one => one && words.includes(one)) || !await host.desk.approved(friend.id)) {
-        const said = await host.card({ words: `${friend.name}: ${question}`, url: FRIEND_ASK_CARD })
+        const said = await host.card({ words: `${bot.name}: ${question}`, url: FRIEND_ASK_CARD })
         if (said === 'always') await host.desk.approve(friend.id)
         else if (said !== 'approve') return JSON.stringify({ declined: true })
       }
       const reachable = host.desk.connected(friend.id)
-      const part = await host.open(friend, question, reachable)
+      const part = await host.open(friend, bot, question, reachable)
       if ('refused' in part) return JSON.stringify(part)
-      return JSON.stringify({ asked: friend.name, reachable, answer: reachable ? 'comes back to this thread by itself' : 'they are away; the question goes when they are back and the answer comes to this thread by itself' })
+      return JSON.stringify({ asked: bot.name, reachable, answer: reachable ? 'comes back to this thread by itself' : 'they are away; the question goes when they are back and the answer comes to this thread by itself' })
     },
   }
 }

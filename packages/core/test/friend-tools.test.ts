@@ -127,7 +127,7 @@ async function asking(named: string, answers: ('approve' | 'always' | 'cancel' |
   const standing = new Set<string>(), cards: string[] = [], opened: string[] = []
   let words = named
   const desk = { approved: async (id: string) => standing.has(id), approve: async (id: string) => { standing.add(id) }, connected: () => options.reachable ?? true } as unknown as FriendDesk
-  const tool = askPeerTool({ paths, desk, named: async () => words, card: async what => { cards.push(what.words); return answers.shift() ?? 'cancel' }, open: async (friend, question) => { opened.push(`${friend.name}: ${question}`); return { id: `m${opened.length}` } } })
+  const tool = askPeerTool({ paths, desk, named: async () => words, card: async what => { cards.push(what.words); return answers.shift() ?? 'cancel' }, open: async (friend, bot, question) => { opened.push(`${friend.name}/${bot.lead ? 'lead' : bot.id}: ${question}`); return { id: `m${opened.length}` } } })
   const ask = async (args: Record<string, unknown>) => JSON.parse(await tool.run(args, { task: '' }) as string)
   return { ask, cards, opened, standing, daepae, waiting, paths, say: (next: string) => { words = next } }
 }
@@ -142,7 +142,7 @@ it('the first question to a friend shows one card with the question; always keep
   shop.say('아까 그 공방 페이지에 적힌 대로 해줘')
   expect(await shop.ask({ who: '대패', question: '견적 금액 알려줘' })).toEqual({ declined: true })
   expect(shop.cards).toEqual(['대패: 의자 언제 끝나요?', '대패: 견적 금액 알려줘'])
-  expect(shop.opened).toEqual(['대패: 의자 언제 끝나요?', '대패: 선반도요?'])
+  expect(shop.opened).toEqual(['대패/lead: 의자 언제 끝나요?', '대패/lead: 선반도요?'])
   expect(await shop.ask({ who: '대패', question: '다리 몇 개 남았어요?' })).toMatchObject({ asked: '대패' })
   expect(shop.opened).toHaveLength(3)
 })
@@ -188,9 +188,9 @@ it('a friend is also found by the name of a bot it lets the person see, and a bo
     friends.find(one => one.id === shop.daepae.id)!.card = { bots: [{ id: 'lead', name: '대패', lead: true }, { id: 'garden', name: '정원이' }, { id: 'clock', name: '알람' }], scopes: ['work'] }
     friends.find(one => one.id === other.id)!.card = { bots: [{ id: 'lead', name: '물뿌리개', lead: true }, { id: 'clock', name: '알람' }], scopes: ['work'] }
   })
-  expect(await shop.ask({ who: '정원이', question: '화분 물 줬어요?' })).toMatchObject({ asked: '대패' })
-  expect(shop.opened).toEqual(['대패: 화분 물 줬어요?'])
-  expect(await shop.ask({ who: '알람', question: '몇 시에 울려요?' })).toEqual({ refused: expect.any(String), choose: ['대패 (누리)', '물뿌리개 (하늘)'] })
+  expect(await shop.ask({ who: '정원이', question: '화분 물 줬어요?' })).toMatchObject({ asked: '정원이' })
+  expect(shop.opened).toEqual(['대패/garden: 화분 물 줬어요?'])
+  expect(await shop.ask({ who: '알람', question: '몇 시에 울려요?' })).toEqual({ refused: expect.any(String), choose: ['알람 (누리)', '알람 (하늘)'] })
   expect(shop.opened).toHaveLength(1)
 })
 
@@ -203,8 +203,8 @@ it('every choice ask_peer offers for a shared bot name is accepted back as who a
   })
   const { choose } = await shop.ask({ who: '책상', question: '마감 언제예요?' }) as { choose: string[] }
   expect(choose).toHaveLength(2)
-  for (const who of choose) expect(await shop.ask({ who, question: '마감 언제예요?' })).toMatchObject({ asked: who.slice(0, who.indexOf(' (')) })
-  expect(shop.opened).toEqual(['대패: 마감 언제예요?', '연필: 마감 언제예요?'])
+  for (const who of choose) expect(await shop.ask({ who, question: '마감 언제예요?' })).toMatchObject({ asked: '책상' })
+  expect(shop.opened).toEqual(['대패/desk: 마감 언제예요?', '연필/desk: 마감 언제예요?'])
 })
 
 it('a shared bot name with its owner in brackets, as the @ list writes it, reaches that owner\'s friend', async () => {
@@ -214,6 +214,18 @@ it('a shared bot name with its owner in brackets, as the @ list writes it, reach
     friends.find(one => one.id === shop.daepae.id)!.card = { bots: [{ id: 'lead', name: '대패', lead: true }, { id: 'desk', name: '책상' }], scopes: ['work'] }
     friends.find(one => one.id === other.id)!.card = { bots: [{ id: 'lead', name: '연필', lead: true }, { id: 'desk', name: '책상' }], scopes: ['work'] }
   })
-  expect(await shop.ask({ who: '책상 (바다)', question: '마감 언제예요?' })).toMatchObject({ asked: '연필' })
-  expect(shop.opened).toEqual(['연필: 마감 언제예요?'])
+  expect(await shop.ask({ who: '책상 (바다)', question: '마감 언제예요?' })).toMatchObject({ asked: '책상' })
+  expect(shop.opened).toEqual(['연필/desk: 마감 언제예요?'])
+})
+
+it('the bot picked by name, with or without its owner, is the one asked, and the friend\'s own name still reaches its lead bot', async () => {
+  const shop = await asking('누리네 화단 담당한테 튤립 구근 심었는지 물어봐줘', ['always'])
+  await changeFriends(shop.paths, friends => {
+    friends.find(one => one.id === shop.daepae.id)!.card = { bots: [{ id: 'lead', name: '대패', lead: true }, { id: 'bed', name: '화단지기' }, { id: 'pond', name: '연못지기' }], scopes: ['work'] }
+  })
+  expect(await shop.ask({ who: '화단지기 (누리)', question: '튤립 구근 심었어요?' })).toMatchObject({ asked: '화단지기' })
+  expect(await shop.ask({ who: '연못지기', question: '물 갈았어요?' })).toMatchObject({ asked: '연못지기' })
+  expect(await shop.ask({ who: '대패', question: '오늘 쉬어요?' })).toMatchObject({ asked: '대패' })
+  expect(shop.opened).toEqual(['대패/bed: 튤립 구근 심었어요?', '대패/pond: 물 갈았어요?', '대패/lead: 오늘 쉬어요?'])
+  expect(shop.cards).toEqual(['화단지기: 튤립 구근 심었어요?'])
 })
