@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promi
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { readJsonFile, writeJsonFile } from '../src/json-file.js'
+import { readFileInTurn, readJsonFile, writeJsonFile } from '../src/json-file.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
@@ -139,4 +139,22 @@ it('a file written without a backup leaves no earlier copy beside it', async () 
   await writeJsonFile(file, { key: 'old' }, { mode: 0o600 })
   await writeJsonFile(file, { key: 'new' }, { mode: 0o600 })
   expect(await readdir(join(file, '..'))).toEqual(['sign-ins.json'])
+})
+
+it('a read of a file asked while its write is still being moved into place waits for that move and gets the new bytes, so the file is never open while it is replaced', async () => {
+  const file = join(await folder(), 'book.json')
+  await writeJsonFile(file, { step: 0 })
+  let release!: () => void, started!: () => void
+  const held = new Promise<void>(done => { release = done })
+  const moving = new Promise<void>(done => { started = done })
+  move.mockImplementationOnce(async (source, target) => { started(); await held; await actualFs.rename(source, target) })
+  const writing = writeJsonFile(file, { step: 1 })
+  let seen: unknown
+  const reading = readFileInTurn(file).then(bytes => { seen = JSON.parse(bytes.toString('utf8')) })
+  await moving
+  await actualFs.readFile(file)
+  expect(seen).toBeUndefined()
+  release()
+  await Promise.all([writing, reading])
+  expect(seen).toEqual({ step: 1 })
 })

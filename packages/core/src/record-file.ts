@@ -1,4 +1,4 @@
-import { writeJsonFile } from './json-file.js'
+import { readFileInTurn, writeJsonFile } from './json-file.js'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
@@ -7,7 +7,7 @@ export interface RecordFile { records: unknown[]; rest: Record<string, unknown>;
 
 export async function readRecordFile(file: string, field: string): Promise<RecordFile> {
   let bytes: Buffer
-  try { bytes = await readFile(file) } catch (error) {
+  try { bytes = await readFileInTurn(file) } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { records: [], rest: {} }
     throw error
   }
