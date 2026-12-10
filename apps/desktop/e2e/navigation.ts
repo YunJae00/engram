@@ -49,11 +49,15 @@ export async function seededRoom(app: ElectronApplication, name: string): Promis
 }
 
 export async function windowSize(app: ElectronApplication, page: Page, width: number, height: number): Promise<void> {
-  await app.evaluate(({ BrowserWindow }, [url, w, h]) => {
+  const size = await app.evaluate(({ BrowserWindow }, [url, w, h]) => {
     const win = BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!
     win.setMinimumSize(Math.min(600, w), Math.min(600, h))
     win.setContentSize(w, h)
+    const zoom = win.webContents.getZoomFactor()
+    return win.getContentSize().map(side => Math.round(side / zoom))
   }, [page.url(), width, height] as const)
+  await page.waitForFunction(([w, h]) => window.innerWidth === w && window.innerHeight === h, size)
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
 }
 
 export async function windowPng(app: ElectronApplication, target: Page | Locator, path?: string): Promise<Buffer> {

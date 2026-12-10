@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault, loadBots, resetBotsToV2 } from 'co
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp } from './navigation.js'
+import { closeTestApp, windowSize } from './navigation.js'
 import { listWindow, shownRoom } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -15,10 +15,6 @@ const row = (room: string) => page.getByTestId(`list-row-${room}`).locator('butt
 const current = () => page.locator('.list-row-main[aria-current]')
 const shownHere = () => page.getByTestId('main-room').getByTestId('bots-thread')
 
-async function resize(width: number, height: number): Promise<void> {
-  await app.evaluate(({ BrowserWindow }, [url, w, h]) => BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!.setContentSize(w, h), [page.url(), width, height] as const)
-  await page.waitForFunction(w => window.innerWidth === w, width)
-}
 
 test.describe.configure({ mode: 'serial' })
 
@@ -84,7 +80,7 @@ test('a double click gives a room exactly one window of its own, the main window
 })
 
 test('narrower than 560 the window is the list alone and a click opens the room in its own window; widened again it shows a room beside the list', async () => {
-  await resize(480, 640)
+  await windowSize(app, page, 480, 640)
   await expect(page.getByTestId('main-room')).toHaveCount(0)
   await expect(page.getByTestId('list-window')).toBeVisible()
   await expect(current()).toHaveCount(0)
@@ -93,7 +89,7 @@ test('narrower than 560 the window is the list alone and a click opens the room 
   await expect.poll(() => roomWindows(loom).length).toBe(1)
   await expect(page.getByTestId('main-room')).toHaveCount(0)
 
-  await resize(1040, 720)
+  await windowSize(app, page, 1040, 720)
   await shownRoom(page, kiln)
   await Promise.all([roomWindows(loom)[0]!.waitForEvent('close'), app.evaluate(({ BrowserWindow }, hash) => BrowserWindow.getAllWindows().find(one => one.webContents.getURL().endsWith(hash))!.close(), `#room/${encodeURIComponent(loom)}`)])
   expect(app.windows()).toHaveLength(1)

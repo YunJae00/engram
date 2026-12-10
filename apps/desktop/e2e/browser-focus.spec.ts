@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, sendEngramEvent, windowPng } from './navigation.js'
+import { closeTestApp, sendEngramEvent, windowPng, windowSize } from './navigation.js'
 import { roomWindow } from './room-window.mjs'
 
 test('background browser windows preserve native conversation focus and the draft', async () => {
@@ -35,9 +35,9 @@ test('background browser windows preserve native conversation focus and the draf
     } })
     const page = await roomWindow(app, bot.id)
     const room = page.url()
+    await windowSize(app, page, 1250, 860)
     await app.evaluate(({ app, BrowserWindow }, room) => {
       const win = BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === room)!
-      win.setBounds({ x: 30, y: 60, width: 1250, height: 900 })
       win.show(); app.focus({ steal: true }); win.focus()
     }, room)
     const draft = 'My conversation stays in front while the browser works.'

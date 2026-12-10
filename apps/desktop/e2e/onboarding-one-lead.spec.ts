@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { closeTestApp } from './navigation.js'
+import { closeTestApp, windowSize } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -92,7 +92,7 @@ test('the name step cannot be skipped and fits a small window', async () => {
   await expect(page.getByTestId('onboard-finish')).toBeDisabled()
   await page.getByTestId('onboard-name').press('Enter')
   await expect(page.getByTestId('onboard-step-2')).toBeVisible()
-  await app.evaluate(({ BrowserWindow }, url) => BrowserWindow.getAllWindows().find(win => win.webContents.getURL() === url)!.setContentSize(480, 520), page.url())
+  await windowSize(app, page, 480, 520)
   await page.getByTestId('onboard-name').fill('Sol')
   await expect(page.getByTestId('onboard-finish')).toBeInViewport()
   expect(await page.locator('.onboard-card').evaluate(card => card.scrollWidth <= card.clientWidth)).toBe(true)
