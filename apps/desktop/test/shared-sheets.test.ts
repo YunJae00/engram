@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
@@ -60,4 +61,12 @@ it('the owner card in a friend\'s room says whose bot asked, the friend\'s own q
   expect(plain).toContain('합판은 한 장 삼만 원에 샀다고 해도 될까요?')
   expect(plain).not.toContain('May I tell them')
   expect(buttons(plain)).toEqual(['Don&#x27;t tell', 'Tell'])
+})
+
+it('nothing on a shared-info list is clipped: every rule for it lets a long title, audience or first line wrap in full', () => {
+  const css = readFileSync(new URL('../src/renderer/src/list.css', import.meta.url), 'utf8')
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) => /\.shared\b/.test(selector!))
+  expect(rules.length).toBeGreaterThan(3)
+  for (const [, selector, body] of rules) expect(body, selector).not.toMatch(/nowrap|ellipsis|line-clamp|overflow:\s*hidden|max-height/)
+  expect(rules.find(([, selector]) => selector!.trim() === '.shared')![2]).toMatch(/overflow-wrap:\s*anywhere/)
 })
