@@ -73,6 +73,8 @@ export function sealBody(me: Identity, theirs: string, to: PeerId, body: string)
   return [iv, cipher.getAuthTag(), data].map(part => part.toString('base64url')).join('.')
 }
 
+export const wireBytes = (body: string, open: boolean): number => open ? Buffer.byteLength(body) : 40 + Math.ceil(Buffer.byteLength(body) * 4 / 3)
+
 export function openBody(me: Identity, theirs: string, from: PeerId, body: string): string | undefined {
   const [iv, tag, data] = body.split('.').map(part => Buffer.from(part, 'base64url'))
   const key = boxKey(me, theirs, from, me.id)

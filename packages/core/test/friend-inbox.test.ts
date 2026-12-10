@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { tmpVaultRoot } from './helpers.js'
-import { ackInbox, answerDraft, dropInbox, endInbox, identity, INBOX_KEPT, INBOX_MS, INBOX_OPEN, keepInbox, openBody, readInbox, sealBody, unacked, type Identity, type InboxEntry, type VaultPaths } from '../src/index.js'
+import { ackInbox, answerDraft, dropInbox, endInbox, identity, INBOX_KEPT, INBOX_MS, INBOX_OPEN, keepInbox, openBody, readInbox, sealBody, unacked, wireBytes, type Identity, type InboxEntry, type VaultPaths } from '../src/index.js'
 import { keyOf } from './relay-contract.js'
 
 const vault = async () => ({ cache: join(await tmpVaultRoot('inbox'), '.engram') } as unknown as VaultPaths)
@@ -76,4 +76,12 @@ it('a sealed body opens only for the peer it was sealed to, from the peer that s
   const first = await identity(store, true) as Identity, again = await identity(store, false) as Identity
   expect(again.box).toBe(first.box)
   expect(openBody(again, one.box, one.id, sealBody(one, first.box, first.id, '다시 읽어도 열려요')!)).toBe('다시 읽어도 열려요')
+})
+
+it('the wire size of a body is its own bytes on a private relay and exactly the sealed length otherwise, for empty, odd-length, multibyte and megabyte bodies', async () => {
+  const one = await keyOf(), two = await keyOf()
+  for (const body of ['', 'a', 'ab', '가나다라마바사', 'x'.repeat(1_000_001), '창'.repeat(333_334)]) {
+    expect(wireBytes(body, true)).toBe(Buffer.byteLength(body))
+    expect(wireBytes(body, false)).toBe(Buffer.byteLength(sealBody(one, two.box, two.id, body)!))
+  }
 })

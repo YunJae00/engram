@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
-import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, fileGuard, type FriendFile, allowedAddress, appendBotTurn, appendExchange, isOpen, changeFriends, dropOutbox, envelopeId, expireOutbox, friendPartOpen, presence, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sealed, sendable, settleOutbox, verified, type OutboxEntry, ackDraft, ackInbox, answerDraft, askDraft, dropInbox, openBody, readAsk, readBotTranscript, readInbox, readOutcome, sealBody, unacked, waitingDraft, type Draft, type Outcome, type Sent, DEFAULT_RANGES, cardFor, readFriendCard, friendBots, type FriendBot, type FriendCard, identity, INVITE_MINUTES, keepFriend, listTasks, loadBots, codeLink, makeCode, makeLink, readInvite, newToken, readFriends, updateTask, type BotTurn, type Envelope, type Friend, type FriendDesk, type Here, type Identity, type OpenedLink, type FriendSecrets, type Pairing, type Presence, type Routes, type Transport, type VaultPaths } from 'core'
+import { ruleCovers, ruleFor, fingerprintOf, saveArtifact, fileGuard, type FriendFile, allowedAddress, appendBotTurn, appendExchange, isOpen, changeFriends, dropOutbox, envelopeId, expireOutbox, friendPartOpen, presence, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sealed, sendable, settleOutbox, verified, type OutboxEntry, ackDraft, ackInbox, answerDraft, askDraft, dropInbox, openBody, readAsk, readBotTranscript, readInbox, readOutcome, sealBody, wireBytes, unacked, waitingDraft, type Draft, type Outcome, type Sent, DEFAULT_RANGES, cardFor, readFriendCard, friendBots, type FriendBot, type FriendCard, identity, INVITE_MINUTES, keepFriend, listTasks, loadBots, codeLink, makeCode, makeLink, readInvite, newToken, readFriends, updateTask, type BotTurn, type Envelope, type Friend, type FriendDesk, type Here, type Identity, type OpenedLink, type FriendSecrets, type Pairing, type Presence, type Routes, type Transport, type VaultPaths } from 'core'
 import { FRIEND_ROOM, isRoom, stateTurn, type RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 import { attachmentError } from '../shared/attachments.js'
@@ -13,6 +13,7 @@ export const INVITES_MAX = 3, USED_MAX = 50, SWEEP_MS = 60_000
 const NO_KEY = { refused: 'This computer has no secure place to keep a friend key, so nothing was made.', reason: 'no_key' }
 const FAR = { refused: 'The other bot could not be reached from this computer.', reason: 'unreachable' }
 const UNPROVEN = { refused: 'The other bot could not be reached or could not prove it made this reply, so nobody was added.', reason: 'unreachable' }
+const TOO_LARGE = 'The question with its files is too large to send to this friend.'
 export const roomOf = (friend: Pick<Friend, 'id'>, bot?: Pick<FriendBot, 'id' | 'lead'>): string => `${FRIEND_ROOM}${friend.id.slice(0, 16)}${bot && !bot.lead ? `-${bot.id}` : ''}`
 
 const askedKey = (entry: OutboxEntry) => `asked:${entry.id}:${entry.at}`
@@ -289,6 +290,8 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     if (sent !== 'delivered' && shown !== 'queued') await keepState(entry.thread, 'queued', undefined, entry.id)
   })
   async function queue(entry: Omit<OutboxEntry, 'at' | 'state' | 'id'> & { id?: string }): Promise<{ reachable: boolean } | { refused: string }> {
+    const files = await Promise.all((entry.files ?? []).map(file => deps.files!.bytes(file)))
+    if (wireBytes(askDraft({ ...entry, id: '', at: '', state: 'queued' }, files).body, relay.traits.private) > relay.traits.bodyBytes) return { refused: TOO_LARGE }
     const made = await queueOutbox(deps.paths, { id: randomUUID(), ...entry }, now())
     if ('refused' in made) return made
     const reachable = online(entry.friend)
@@ -401,7 +404,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const read = files.length && deps.files ? await Promise.all(files.map(id => deps.files!.bytes(id))).catch(() => undefined) : []
     if (!read || (files.length && !deps.files) || fileGuard({}, sized(read), now(), attachmentError)) return keepState(room, 'file_refused', undefined, id)
     const queued = await queue({ id, friend: friend.id, text, from: 'person', thread: room, ...files.length ? { files: [...files] } : {}, ...bot.lead ? {} : { bot: bot.id } })
-    if ('refused' in queued) await keepState(room, 'rate', undefined, id)
+    if ('refused' in queued) await keepState(room, queued.refused === TOO_LARGE ? 'file_refused' : 'rate', undefined, id)
   }
 
   async function rooms(): Promise<RoomRow[]> {

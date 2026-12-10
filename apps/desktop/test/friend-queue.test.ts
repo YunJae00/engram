@@ -105,6 +105,24 @@ for (const mode of [...MODES, { holds: false, private: true, twice: true }, { ho
   })
 }
 
+for (const mode of MODES) {
+  it(`files at the size limits either reach the friend and are answered, or are refused with the file chip before anything waits; a question that cannot fit the link is never queued and never closed as unanswered (${label(mode)})`, async () => {
+    const hub = memoryHub()
+    const { a, b, room } = await pair(hub, mode, async () => '다 받았어요.')
+    const ids = ['도면.txt', '견적.txt', '일정.txt'].map(name => { const id = `${randomUUID()}-${name}`; a.store.set(id, { name, bytes: Buffer.alloc(349_525, 0x37) }); return id })
+    await a.desk.send(room, '세 파일 다 열려?', ids)
+    if (mode.private) {
+      await vi.waitFor(async () => expect(await answers(a, room)).toEqual(['다 받았어요.']), { timeout: 8_000 })
+      expect([...b.store.values()].map(one => one.bytes.length)).toEqual([349_525, 349_525, 349_525])
+    } else {
+      expect(await statuses(a, room)).toEqual(['file_refused'])
+      expect(await readOutbox(a.paths)).toEqual([])
+      expect(b.started).toEqual([])
+    }
+    expect((await readExchanges(a.paths)).map(one => one.state)).not.toContain('no_answer')
+  })
+}
+
 const RESTARTS = ['asker before delivery', 'asker after delivery', 'asker after the answer was made but before it arrived', 'answerer before answering', 'answerer mid-answer', 'answerer after answering before the ack'] as const
 for (const mode of MODES) for (const when of RESTARTS) {
   it(`a restart of the ${when} still gives one answer turn, one finished answer step and one log line on each side (${label(mode)})`, async () => {
