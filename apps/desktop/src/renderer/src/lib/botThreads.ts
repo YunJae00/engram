@@ -1,5 +1,5 @@
 import type { ChatAttachmentDto, ChatTurnDto, EngramEvent } from '../../../shared/types.js'
-import { askOrder, shownTexts } from './transcriptOrder.js'
+import { askOrder, shownTurns } from './transcriptOrder.js'
 
 export interface BotMessage extends ChatTurnDto {
   streaming?: boolean
@@ -7,15 +7,8 @@ export interface BotMessage extends ChatTurnDto {
   errorKind?: string
   provider?: string
   open?: boolean
-  work?: string[]
 }
 
-function withWork(messages: BotMessage[], work: string[]): BotMessage[] {
-  if (!work.length) return messages
-  const at = messages.reduce((found, message, index) => message.role === 'assistant' ? index : found, -1)
-  if (at < 0 || messages[at]!.work) return messages
-  return messages.map((message, index) => index === at ? { ...message, work } : message)
-}
 
 export interface BotThread {
   unapplied: string[]
@@ -27,7 +20,6 @@ export interface BotThread {
   taskWorking?: boolean
   awaitingModel?: boolean
   workLines: string[]
-  keptWork: string[]
   draft: string
   restored?: boolean
   attachments: ChatAttachmentDto[]
@@ -47,7 +39,7 @@ interface BotThreadsSnapshot {
 
 export type BotThreadsStore = ReturnType<typeof createBotThreads>
 
-const EMPTY: BotThread = { unapplied: [], queued: [], messages: [], loaded: false, busy: false, workLines: [], keptWork: [], draft: '', attachments: [], adopted: false, stopped: false, startedAt: null, doneSeen: 0, older: 0, cursor: 0, pageDone: false, pageLoading: false, window: [], coverage: [], unseenAppend: 0 }
+const EMPTY: BotThread = { unapplied: [], queued: [], messages: [], loaded: false, busy: false, workLines: [], draft: '', attachments: [], adopted: false, stopped: false, startedAt: null, doneSeen: 0, older: 0, cursor: 0, pageDone: false, pageLoading: false, window: [], coverage: [], unseenAppend: 0 }
 const CHANNEL_PREFIX = 'bot-'
 const WORK_LINES_KEPT = 64
 const TRANSCRIPT_CAP = 400
@@ -167,7 +159,7 @@ export function createBotThreads(initialSelected: string | null = null) {
     }
   }
   const settle = (id: string, messages: BotMessage[], extra: Partial<BotThread> = {}) =>
-    patch(id, { busy: !!thread(id).taskWorking, adopted: false, workLines: [], keptWork: thread(id).workLines, startedAt: thread(id).taskWorking ? thread(id).startedAt : null, messages: withWork(messages, thread(id).workLines), doneSeen: thread(id).doneSeen + 1, turn: undefined, ...extra })
+    patch(id, { busy: !!thread(id).taskWorking, adopted: false, workLines: [], startedAt: thread(id).taskWorking ? thread(id).startedAt : null, messages, doneSeen: thread(id).doneSeen + 1, turn: undefined, ...extra })
   const fail = (id: string, text: string, kind?: string, provider?: string) => {
     const kept = thread(id).messages.filter((m) => !(m.role === 'assistant' && m.streaming))
     const earlier = kept.at(-1)?.error ? kept.at(-1)! : undefined
@@ -231,8 +223,7 @@ export function createBotThreads(initialSelected: string | null = null) {
       }
       const window = turns.map(identity), fromDisk: BotMessage[] = []
       let firstShown: string | undefined
-      const said = shownTexts(shown)
-      for (let at = 0; at < shown.length; at++) if (said[at] !== null) { fromDisk.push({ ...toMessage(shown[at]!), text: said[at]! }); firstShown ??= identity(shown[at]!) }
+      for (const turn of shownTurns(shown)) if (turn) { fromDisk.push(toMessage(turn)); firstShown ??= identity(turn) }
       const start = current.older > 0 && window.length ? alignAt(current.coverage, window) : -1
       const keep = start >= 0 && firstShown !== undefined ? current.messages.findIndex((message, at) => at >= current.older && identity(message) === firstShown) : -1
       const arrived = window.length - (current.coverage.length - start)
@@ -264,11 +255,10 @@ export function createBotThreads(initialSelected: string | null = null) {
       const fresh = page.slice(0, page.length - overlap), seen = fresh.map(identity)
       const late: ChatTurnDto[] = []
       const ordered = askOrder(fresh, late)
-      const said = shownTexts([...ordered, ...current.messages])
+      const said = shownTurns<ChatTurnDto>([...ordered, ...current.messages])
       const added: BotMessage[] = []
-      for (let at = 0; at < ordered.length; at++) {
-        const key = identity(ordered[at]!)
-        if (!had.has(key) && said[at] !== null) { had.add(key); added.push({ ...toMessage(ordered[at]!), text: said[at]! }) }
+      for (const turn of said.slice(0, ordered.length)) {
+        if (turn && !had.has(identity(turn))) { had.add(identity(turn)); added.push(toMessage(turn)) }
       }
       const waiting = late.filter(turn => !had.has(identity(turn))).map(toMessage), moved = waiting.length
       const rest: BotMessage[] = []
@@ -315,7 +305,6 @@ export function createBotThreads(initialSelected: string | null = null) {
         stopped: false,
         startedAt: Date.now(),
         workLines: [],
-        keptWork: [],
         turn,
         ...(scheduled ? {} : { draft: '', attachments: [], restored: false }),
         messages: alreadyShown ? seated(current.messages, turn) : [...current.messages, { role: 'user' as const, text: message, turn, ...(attachments.length ? { attachments } : {}), ...(scheduled ? { scheduled: true } : {}) }, { role: 'assistant', text: '', streaming: true }],
@@ -325,7 +314,7 @@ export function createBotThreads(initialSelected: string | null = null) {
     carryOn(id: string): void {
       const current = thread(id)
       if (streamingAt(current.messages) >= 0) return
-      patch(id, { busy: true, awaitingModel: false, adopted: false, stopped: false, startedAt: Date.now(), workLines: [], keptWork: [], messages: [...current.messages, { role: 'assistant', text: '', streaming: true }] })
+      patch(id, { busy: true, awaitingModel: false, adopted: false, stopped: false, startedAt: Date.now(), workLines: [], messages: [...current.messages, { role: 'assistant', text: '', streaming: true }] })
     },
     adopt(id: string): void {
       const current = thread(id)
@@ -350,8 +339,7 @@ export function createBotThreads(initialSelected: string | null = null) {
     noteUser(id: string, text: string, attachments: string[] = [], absorbed = false): void {
       const current = thread(id), at = current.busy && absorbed ? streamingAt(current.messages) : -1
       const said: BotMessage = { role: 'user', text, ...(attachments.length ? { attachments } : {}), ...(at >= 0 ? { aside: true } : {}), ...(current.busy && current.turn ? { turn: current.turn } : {}) }
-      const above = at >= 0 && !current.messages[at]!.text.trim()
-      const messages: BotMessage[] = above ? [...current.messages.slice(0, at), said, ...current.messages.slice(at)] : [...current.messages, said]
+      const messages: BotMessage[] = at >= 0 ? [...current.messages.slice(0, at), said, ...current.messages.slice(at)] : [...current.messages, said]
       if (current.busy && streamingAt(messages) < 0) messages.push({ role: 'assistant', text: '', streaming: true })
       patch(id, { messages })
     },
@@ -374,7 +362,7 @@ export function createBotThreads(initialSelected: string | null = null) {
       settle(
         id,
         cut
-          ? [...current.messages.slice(0, at), { ...current.messages[at]!, streaming: false, progress: true, work: current.workLines }, ...current.messages.slice(at + 1), { role: 'assistant' as const, text: marker!, work: [] }]
+          ? [...current.messages.slice(0, at), { ...current.messages[at]!, streaming: false, progress: true }, ...current.messages.slice(at + 1), { role: 'assistant' as const, text: marker! }]
           : at >= 0 && !current.messages[at]!.text ? [...current.messages.slice(0, at), ...current.messages.slice(at + 1), { ...current.messages[at]!, streaming: false, text: fallback }]
           : current.messages.map((m) => (m.role === 'assistant' && m.streaming && !m.by ? { ...m, streaming: false, text: m.text || fallback } : m)),
         { busy: false, taskWorking: false, awaitingModel: false, startedAt: null, stopped: true, stopCount: (current.stopCount ?? 0) + 1, queued: [] },
@@ -393,7 +381,7 @@ export function createBotThreads(initialSelected: string | null = null) {
           startedAt: event.working ? current.startedAt ?? Date.now() : null,
           doneSeen: current.doneSeen + 1,
           ...(event.working && !current.busy ? { adopted: true, messages: seated(current.messages) } : {}),
-          ...(!event.working ? { workLines: [], keptWork: current.workLines.length ? current.workLines : current.keptWork, messages: withWork(current.messages.filter(m => m.by || !m.streaming || m.text).map(m => m.by ? m : { ...m, streaming: false }), current.workLines) } : {}),
+          ...(!event.working ? { workLines: [], messages: current.messages.filter(m => m.by || !m.streaming || m.text).map(m => m.by ? m : { ...m, streaming: false }) } : {}),
         })
         return id
       }
@@ -416,10 +404,10 @@ export function createBotThreads(initialSelected: string | null = null) {
         const next = [...current.messages]
         if (event.reset) {
           if (next[at]!.text.trim()) {
-            next[at] = { ...next[at]!, streaming: false, progress: true, work: current.workLines }
+            next[at] = { ...next[at]!, streaming: false, progress: true }
             next.splice(asidesEnd(next, at), 0, { role: 'assistant', text: '', streaming: true })
           }
-          patch(id, { messages: next, workLines: next.length > current.messages.length ? [] : current.workLines }, true)
+          patch(id, { messages: next }, true)
           return id
         }
         const showing = !!next[at]!.text.trim()

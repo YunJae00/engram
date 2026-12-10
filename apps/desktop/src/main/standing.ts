@@ -3,7 +3,7 @@ import type { Peek, WatchItem } from './watch-files.js'
 
 export const STANDING_TICK_MS = 60_000
 
-export interface ScheduledRun { room: string; name: string; goal: string; late?: string }
+export interface ScheduledRun { room: string; name: string; goal: string; context?: string }
 export interface RunEnd { state: 'done' | 'failed' | 'stopped' }
 
 interface StandingDeps {
@@ -67,9 +67,9 @@ export const RUNS_PER_HOUR = 6
 const SHOWN_NEW = 20
 
 export function newItemsLine(items: WatchItem[], source: string): string {
-  const names = items.flatMap(item => item.id ? [item.id] : [])
-  const more = names.length > SHOWN_NEW ? `, and ${names.length - SHOWN_NEW} more` : ''
-  return outside(`${items.length} new since the last look${names.length ? `: ${names.slice(0, SHOWN_NEW).join(', ')}${more}` : ''}`, source)
+  const named = items.flatMap(item => { const label = [item.id, item.about].filter(Boolean).join(': '); return label ? [label] : [] })
+  const more = named.length > SHOWN_NEW ? `\n- and ${named.length - SHOWN_NEW} more` : ''
+  return outside(`${items.length} new since the last look${named.length ? `:\n${named.slice(0, SHOWN_NEW).map(one => `- ${one}`).join('\n')}${more}` : ''}`, source)
 }
 
 async function started(deps: StandingDeps, bot: Bot, task: BotTask, rooms: Set<string>, now: Date): Promise<boolean> {
@@ -88,7 +88,7 @@ async function started(deps: StandingDeps, bot: Bot, task: BotTask, rooms: Set<s
     return reply.ok
   }
   if (!deps.runPrompt) return false
-  let message = task.goal
+  let fresh: WatchItem[] = []
   let seen: string[] | undefined
   if (task.watch) {
     const hour = new Date(now)
@@ -102,15 +102,15 @@ async function started(deps: StandingDeps, bot: Bot, task: BotTask, rooms: Set<s
     seen = items.map(item => item.key)
     if (!task.schedule && !task.seen) { await markBotTask(deps.paths, bot.id, task.id, { seen }); return false }
     const known = new Set(task.seen ?? [])
-    const fresh = task.seen ? items.filter(item => !known.has(item.key)) : items
+    fresh = task.seen ? items.filter(item => !known.has(item.key)) : items
     if (!fresh.length) { if (task.schedule) await markBotTask(deps.paths, bot.id, task.id, { lastRunAt: at, seen }); return false }
-    message = `${task.goal}\n\n${newItemsLine(fresh, task.watch.tool)}`
     begun[begun.length - 1]!.fresh = fresh.length
   }
   const late = lateLine(found, now)
   const begin = Date.now()
   const room = task.chat && rooms.has(task.chat) ? task.chat : bot.id
-  const reply = await deps.runPrompt({ room, name: task.name, goal: message, ...(late ? { late } : {}) })
+  const context = [task.watch && fresh.length ? newItemsLine(fresh, task.watch.tool) : '', late ?? ''].filter(Boolean).join('\n')
+  const reply = await deps.runPrompt({ room, name: task.name, goal: task.goal, ...(context ? { context } : {}) })
   if (!reply.ok) return false
   const ended = reply.ended.catch((): RunEnd => ({ state: 'failed' }))
   if (task.schedule?.on) await removeBotTask(deps.paths, bot.id, task.id)

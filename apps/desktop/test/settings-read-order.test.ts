@@ -29,6 +29,24 @@ it('drops an old recording preference while preserving all other saved choices',
   expect(saved).toMatchObject({ autoStart: true, workMap: true, theme: 'dark', claudeModel: 'chosen' })
 })
 
+it('keeps every boolean permission switch as the person saved it across reads and later saves', async () => {
+  await mkdir(resolve('tmp'), { recursive: true })
+  fixture.root = await mkdtemp(resolve('tmp/settings-switches-'))
+  const file = resolve(fixture.root, 'settings.json')
+  expect(await loadSettings()).toMatchObject({ nativeTools: true })
+  const switches = ['workMap', 'workFiles', 'workApps', 'nativeTools'] as const
+  for (const value of [false, true]) {
+    await updateSettings(held => ({ ...held, ...Object.fromEntries(switches.map(key => [key, value])) }))
+    await updateSettings(held => ({ ...held, theme: value ? 'dark' : 'light' }))
+    const loaded = await loadSettings()
+    const saved = JSON.parse(await readFile(file, 'utf8'))
+    for (const key of switches) {
+      expect(loaded[key]).toBe(value)
+      expect(saved[key]).toBe(value)
+    }
+  }
+})
+
 it('loads a settings file that still carries the removed computer-use switch, keeps every other choice and drops the key on the next save', async () => {
   await mkdir(resolve('tmp'), { recursive: true })
   fixture.root = await mkdtemp(resolve('tmp/settings-old-computer-use-'))

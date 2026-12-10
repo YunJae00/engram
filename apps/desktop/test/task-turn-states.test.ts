@@ -34,7 +34,7 @@ async function room(ask: string, step: Step) {
   const started = t.chat(ask)
   const said = async (words?: string) => {
     if (words) await appendBotTurn(t.paths, BOT, { role: 'user', text: words, at: new Date().toISOString(), aside: true })
-    return stop(ROOM, words ? '멈췄어요.' : undefined)
+    return stop(ROOM)
   }
   const stored = async () => (await readBotTranscript(t.paths, BOT)).map(turn => turn.text)
   const state = async () => (await listTasks(t.paths)).at(-1)

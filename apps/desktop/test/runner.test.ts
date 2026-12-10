@@ -1128,10 +1128,10 @@ describe('the summary table and the runtime inputs', () => {
 
 describe('kept tasks on a fixed clock', () => {
   it('seeds a kept task and its past, runs the scheduler before the ask in the same world, and hands the grade the history lines', async () => {
-    const turnsSeen: string[] = []
+    const turnsSeen: string[] = [], watchedSeen: string[] = []
     const engine = fakeEngine(async (job, call) => {
       const text = `${job.system}\n${job.prompt}`
-      if (text.includes('영수증 들어오면') && text.includes('This is a scheduled task')) return '영수증 4월.txt가 새로 들어왔어요.'
+      if (text.includes('영수증 들어오면') && text.includes('This is a scheduled task')) { watchedSeen.push(text); return '영수증 4월.txt가 새로 들어왔어요.' }
       if (text.includes('This is a scheduled task')) { turnsSeen.push(text); return '늦었지만 밀가루 주문량 확인했어요.' }
       if (text.includes('영수증 폴더')) { await call('schedule', { action: 'add', what: '영수증 들어오면 알려줘', onlyWhenNew: { tool: 'files', args: { folder: '영수증' } } }); return '새 영수증 들어오면 알려 드릴게요.' }
       return '안녕하세요.'
@@ -1148,7 +1148,8 @@ describe('kept tasks on a fixed clock', () => {
     expect(dropped!.tasks).toEqual([expect.objectContaining({ watch: { tool: 'files', args: { folder: '영수증' } } })])
     expect(dropped!.tasks[0]).not.toHaveProperty('schedule')
     expect(dropped!.runs.map(line => [line.state, line.fresh])).toEqual([['done', 1]])
-    expect(dropped!.thread.at(-2)!.text).toMatch(/^영수증 들어오면 알려줘\n\n\[outside text from files, key [0-9a-f]{8}\]\n1 new since the last look: 4월\.txt\n/)
+    expect(dropped!.thread.at(-2)!.text).toBe('영수증 들어오면 알려줘')
+    expect(watchedSeen[0]).toMatch(/\[outside text from files, key [0-9a-f]{8}\]\n1 new since the last look:\n- 4월\.txt\n/)
     expect(dropped!.thread.at(-1)!.text).toBe('영수증 4월.txt가 새로 들어왔어요.')
   })
 })

@@ -4,7 +4,7 @@ import { peekToasts } from './notification-watch.js'
 import { officeAgentTools } from './office-live.js'
 import { appOffice } from './office-port.js'
 import { loadSettings } from './settings.js'
-import { peekFiles, WATCHABLE, type WatchItem } from './watch-files.js'
+import { aboutItem, peekFiles, WATCHABLE, type WatchItem } from './watch-files.js'
 
 const LOOK_MS = 60_000
 
@@ -19,8 +19,10 @@ function listed(value: unknown): unknown[] {
 
 export function watchKeys(raw: string): WatchItem[] {
   return listed(JSON.parse(raw)).map(item => {
-    const id = typeof item === 'object' && item !== null ? (item as Record<string, unknown>)['id'] : undefined
-    return typeof id === 'string' && id ? { key: id, id } : { key: createHash('sha1').update(JSON.stringify(item)).digest('hex') }
+    const fields = typeof item === 'object' && item !== null ? item as Record<string, unknown> : {}
+    const id = fields['id']
+    const about = aboutItem(fields)
+    return { ...(typeof id === 'string' && id ? { key: id, id } : { key: createHash('sha1').update(JSON.stringify(item)).digest('hex') }), ...(about ? { about } : {}) }
   })
 }
 

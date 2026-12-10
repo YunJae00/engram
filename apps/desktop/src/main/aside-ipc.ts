@@ -25,7 +25,7 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
   ipcMain.removeHandler('chat:queued')
   ipcMain.removeHandler('chat:say')
   stopListening?.()
-  const progress = conversationProgress(deps.paths)
+  const progress = conversationProgress()
   stopListening = tapBroadcast((event) => {
     progress.observe(event)
     if (event.type === 'bot:step') workSoFar.set(event.channel, [...(workSoFar.get(event.channel) ?? []).slice(-29), event.line])

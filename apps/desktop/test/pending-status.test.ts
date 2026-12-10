@@ -1,39 +1,29 @@
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { t } from '../src/renderer/src/i18n.js'
 import { threadT } from '../src/renderer/src/lib/threadLang.js'
-import { pendingStatus, stepLabel, workBlocks } from '../src/renderer/src/lib/pendingStatus.js'
-import { BotWork } from '../src/renderer/src/components/BotWork.js'
+import { activityLabel, stepLabel } from '../src/renderer/src/lib/pendingStatus.js'
 
-vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
-
-const work = (lines: string[]) => renderToStaticMarkup(createElement(BotWork, { busy: true, lines }))
-
-describe('pendingStatus', () => {
-  it('keeps narration between grouped tools without dropping their detailed record', () => {
-    const lines = ['search_web: options', 'open_page: https://example.com', 'said: I found two useful sources.', 'read_open_page: details', 'said: I will compare the results.']
-    expect(workBlocks(lines)).toEqual([
-      { type: 'tools', lines: lines.slice(0, 2) }, { type: 'said', text: 'I found two useful sources.' },
-      { type: 'tools', lines: [lines[3]] }, { type: 'said', text: 'I will compare the results.' },
-    ])
-    const html = work(lines)
-    expect(html).toContain('I found two useful sources.')
-    expect(html).toContain('I will compare the results.')
-    expect(html).not.toMatch(/search_web|open_page|read_open_page|example\.com|details/)
-    for (const line of ['desktop_sequence: internal arguments', '← find_procedure: nothing has been saved', '  <- app_read: internal snapshot', 'some_new_tool: details']) expect(work([line])).toBe('')
+describe('activityLabel', () => {
+  it('names the newest step, not the first one, and skips raw results', () => {
+    expect(activityLabel(t, ['search_web: tide table', 'open_page: https://example.com'])).toBe(stepLabel(t, 'open_page: https://example.com'))
+    expect(activityLabel(t, ['search_web: tide table', '  <- search_web: ten rows'])).toBe(stepLabel(t, 'search_web: tide table'))
   })
-  it('is one fixed word for the whole wait and takes no step, so the waiting line cannot stream steps', () => {
-    expect(pendingStatus(t)).toBe('Thinking')
-    expect(pendingStatus(threadT('ko'))).toBe('생각하는 중')
-    expect(pendingStatus.length).toBe(1)
+  it('is a fixed thinking word before any step', () => {
+    expect(activityLabel(t, [])).toBe('Thinking')
+    expect(activityLabel(threadT('ko'), [])).toBe('생각하는 중')
+  })
+  it('never shows a tool name or English in a Korean thread, whatever line arrives', () => {
+    const ko = threadT('ko')
+    for (const line of ['brand_new_tool: q3 numbers', 'Checking the current page to continue the routine', 'note: Comparing both quotes now', 'said: Pulling the totals together now'])
+      expect(activityLabel(ko, [line]), line).toBe('일하는 중')
+    expect(activityLabel(ko, ['said: 표로 묶는 중이에요.'])).toBe('표로 묶는 중이에요.')
   })
 })
 
 describe('stepLabel', () => {
-  it('leaves lines it does not recognise alone', () => {
-    expect(stepLabel(t, '  <- search_memory: nothing in the vault')).toBe('  <- search_memory: nothing in the vault')
-    expect(stepLabel(t, 'some_new_tool: arg')).toBe('some_new_tool: arg')
+  it('leaves free text alone and says a plain word for a tool it has no line for', () => {
+    expect(stepLabel(t, '2/5: Sorting the receipts')).toBe('2/5: Sorting the receipts')
+    expect(stepLabel(t, 'some_new_tool: arg')).toBe('Working')
   })
 })
 
@@ -49,11 +39,5 @@ describe('plain words for the runtime and file tools', () => {
     expect(stepLabel(t, 'file_create_workbook: 부서별_매출_합계.xlsx')).toBe('Saving 부서별_매출_합계.xlsx')
     expect(stepLabel(t, 'note: Checking the result against your request')).toBe('Checking the result against your request')
     expect(stepLabel(t, 'report_result_check: ')).toBe('Reporting the check')
-  })
-  it('shows none of them in the chat; progress there is only what the bot said', () => {
-    expect(work(['Glob: *agent*', 'Read: C:/x.md', 'Bash: python a.py', 'report_result_check: ', 'note: Checking the result against your request'])).toBe('')
-  })
-  it('keeps the step out of the waiting line', () => {
-    expect((pendingStatus as (...args: unknown[]) => string)(t, 'Glob: *agent*')).toBe('Thinking')
   })
 })

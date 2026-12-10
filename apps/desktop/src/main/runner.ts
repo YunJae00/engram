@@ -441,7 +441,7 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
       return { task: task.id, bot: world.botId, what: task.what, due: due.toISOString(), at: new Date(due.getTime() + (line.state === 'missed' ? 0 : 60_000)).toISOString(), state: line.state }
     }))
     const scheduled = async (run: ScheduledRun): Promise<RunEnd> => {
-      const done = await answer(world, run.goal, { signal: stop.signal, context: () => ({ turn: scheduledTurn(run.late) }) })
+      const done = await answer(world, run.goal, { signal: stop.signal, context: () => ({ turn: scheduledTurn(run.context) }) })
       turns.push(done.trace)
       return { state: done.trace.error ? 'failed' : done.trace.end === 'stop' ? 'stopped' : 'done' }
     }

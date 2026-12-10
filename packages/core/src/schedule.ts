@@ -92,6 +92,6 @@ export function lateLine(found: Owed, now: Date): string | undefined {
 
 export const SCHEDULED_TURN = 'This is a scheduled task. Start from its saved procedure or the page already open here; when the sign-in has expired, ask the person and stop.'
 
-export function scheduledTurn(late?: string): string {
-  return late ? `${SCHEDULED_TURN}\n${late}` : SCHEDULED_TURN
+export function scheduledTurn(context?: string): string {
+  return context ? `${SCHEDULED_TURN}\n${context}` : SCHEDULED_TURN
 }

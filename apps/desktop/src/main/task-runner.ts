@@ -177,6 +177,8 @@ export function taskRunner(deps: {
     return after
   }
 
+  const withScheduled = (task: DelegatedTask, line: string): string => task.scheduled ? `${scheduledTurn(task.context)}\n\n${line}` : line
+
   const nextReason = (task: DelegatedTask): Reason => task.approvals.some(a => a.answer && !a.settled) ? 'approved' : 'limit'
 
   async function takeDecisions(task: DelegatedTask): Promise<string> {
@@ -220,7 +222,7 @@ export function taskRunner(deps: {
         thisRun.add(id)
         if (why === 'approved' && task.approvals.some(a => a.answer && !a.settled)) note = await takeDecisions(task)
         const history = (await readBotTranscript(paths, task.botId)).filter(one => !one.error).map((one) => ({ role: one.role, text: one.text }))
-        const after = await turn(id, { engineId: '', botId: task.botId, channel, message: continuationPrompt(task, why, note), history }, { quiet: true, asked: task.goal, ...(why === 'report' ? { report: true as const } : {}), ...(why === 'report' || why === 'restart' ? { waits: true as const } : {}) })
+        const after = await turn(id, { engineId: '', botId: task.botId, channel, message: continuationPrompt(task, why, note), history }, { quiet: true, asked: task.goal, ...(task.scheduled ? { context: scheduledTurn(task.context) } : {}), ...(why === 'report' ? { report: true as const } : {}), ...(why === 'report' || why === 'restart' ? { waits: true as const } : {}) })
         if (after?.state !== 'running') { await finished(after); return }
         why = nextReason(after); note = ''
       }
@@ -274,15 +276,15 @@ export function taskRunner(deps: {
         if (asked?.question) deps.learn?.(asked.question, request.message, asked.goal)
         for (const t of active) if (t !== resumed) await edit(t.id, (x) => { approvalScopes.delete(t.id); alwaysFor.delete(t.id); held.delete(t.id); declined.delete(t.id); approved.delete(t.id); x.state = 'stopped'; logTask(x, 'Replaced by a new message') })
         task ??= resumed ?? await createTask(paths, request.message, botId)
-        if (task !== resumed && request.scheduled === true) task = await edit(task.id, t => { t.scheduled = true }) ?? task
+        if (task !== resumed && request.scheduled === true) task = await edit(task.id, t => { t.scheduled = true; if (request.context) t.context = request.context }) ?? task
         owners.set(channel, task.id)
         thisRun.add(task.id)
         const playbook = whenReady(asked ? Promise.resolve(undefined) : findPlaybook(paths, request.message, deps.meaning).catch((error) => { flog('tasks', error); return undefined }))
         const hint = (): string => { const found = playbook(); return found ? playbookContext(found) : '' }
         const extra: TaskTurn | undefined = asked
-          ? { context: `This message answers your question in the task below; continue that task with it.\nThe task, verbatim:\n${asked.goal}` }
-          : resumed ? { context: `Continue the original task with this new instruction. Inspect the current state before repeating any action.\nOriginal task: ${resumed.goal}` }
-          : request.scheduled ? { get context() { return [scheduledTurn(request.late), hint()].filter(Boolean).join('\n\n') } }
+          ? { context: withScheduled(asked, `This message answers your question in the task below; continue that task with it.\nThe task, verbatim:\n${asked.goal}`) }
+          : resumed ? { context: withScheduled(resumed, `Continue the original task with this new instruction. Inspect the current state before repeating any action.\nOriginal task: ${resumed.goal}`) }
+          : request.scheduled ? { get context() { return [scheduledTurn(request.context), hint()].filter(Boolean).join('\n\n') } }
           : { get context() { return hint() || undefined } }
         after = await turn(task.id, { ...request, channel }, extra)
         if (after?.state === 'running') await carryOn(after.id, nextReason(after), '', channel)

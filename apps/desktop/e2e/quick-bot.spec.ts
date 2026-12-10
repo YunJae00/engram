@@ -185,15 +185,17 @@ test('missing AI keeps the draft, and composition Enter never submits', async ()
   await popup.getByTestId('quick-input').press('Escape')
 })
 
-test('the chat keeps spoken progress after a tool starts and shows one final result', async () => {
+test('spoken progress stays out of the chat, the live step line shows the tool step, and one final result lands', async () => {
   const bot = await page.evaluate(() => window.engram.botsList().then(bots => bots.at(-1)!))
   const room = await roomWindow(app, bot.id)
   const tile = room.getByTestId('bots-thread')
   await expect(tile).toBeVisible()
   const channel = `bot-${bot.id}`
   for (const event of [{ type: 'bot:continue', botId: bot.id }, { type: 'bot:working', channel, working: true }, { type: 'chat:token', channel, text: 'Checking your work now.' }, { type: 'chat:token', channel, text: '', reset: true }, { type: 'bot:step', channel, line: 'read_open_page: Current page' }]) await sendEngramEvent(app, event)
-  await expect(tile.getByText('Checking your work now.', { exact: true })).toBeVisible()
+  await expect(room.getByTestId('bots-typing')).toHaveText('Reading “Current page”')
+  await expect(tile).not.toContainText('Checking your work now.')
   for (const event of [{ type: 'chat:done', channel, text: 'One final checked result.' }, { type: 'bot:working', channel, working: false }]) await sendEngramEvent(app, event)
-  await expect(tile.getByText('Checking your work now.', { exact: true })).toBeVisible()
   await expect(tile.getByText('One final checked result.', { exact: true })).toHaveCount(1)
+  await expect(tile).not.toContainText('Checking your work now.')
+  await expect(room.getByTestId('bots-typing')).toHaveCount(0)
 })

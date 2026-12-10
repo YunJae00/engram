@@ -8,8 +8,7 @@ import { t } from '../i18n.js'
 import { resendFailed, sendBotMessage } from '../lib/attachments.js'
 import { chatTrouble } from '../lib/connectionStatus.js'
 import { useShellState } from '../state-slices.js'
-import { isSaidLine, isYouLine, pendingStatus, stepLabel } from '../lib/pendingStatus.js'
-import { stoppedText, threadLang, threadT } from '../lib/threadLang.js'
+import { threadLang, threadT } from '../lib/threadLang.js'
 import { useStickToBottom } from '../lib/useStickToBottom.js'
 import { useLoadEarlier } from '../lib/useLoadEarlier.js'
 import { botChannel, type BotMessage } from '../lib/botThreads.js'
@@ -83,7 +82,7 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
   const bot = bots.find(one => one.id === room)
   const listRef = useRef<HTMLDivElement | null>(null)
   const thread = () => botThreads.thread(room)
-  const { messages, loaded, busy, workLines, keptWork, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
+  const { messages, loaded, busy, workLines, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
   const choices = openChoices(messages, busy)
   const frames = usePreviewFrames(botChannel(room))
   const { compact } = useCompactBrowser()
@@ -96,9 +95,9 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
     if (message || attachments.length) void sendBotMessage(api, botThreads, room, message, attachments)
   }
   const stop = () => {
-    const tt = threadT(lang), latest = workLines.at(-1)
-    const said = botThreads.stop(room, stoppedText(messages, !latest ? undefined : isSaidLine(latest) || isYouLine(latest) ? pendingStatus(tt) : stepLabel(tt, latest)), tt('bubble.stopped'))
-    void api.chatAbort(botChannel(room), said).catch(() => undefined)
+    const line = threadT(lang)('bubble.stopped')
+    botThreads.stop(room, line, line)
+    void api.chatAbort(botChannel(room)).catch(() => undefined)
   }
   const self: Speaker | undefined = bot ? { id: bot.id, name: bot.name, ...bot.avatar ? { avatar: bot.avatar } : {} } : row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }
   return <>
@@ -107,7 +106,7 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && bot && <BotEmpty bot={bot} />}
-          <BotMessages firstKey={-older} messages={messages} bots={bots} self={self} busy={busy} workLines={workLines} keptWork={keptWork} names={names} onResend={resend}>
+          <BotMessages firstKey={-older} messages={messages} bots={bots} self={self} busy={busy} workLines={workLines} names={names} onResend={resend}>
             <Choices options={choices} onPick={text => send(text)} />
             <ThreadAsks botId={room} questionShown={!busy && messages.at(-1)?.role === 'assistant' && !messages.at(-1)?.streaming ? messages.at(-1)?.text : undefined} failureShown={!!messages.at(-1)?.error} />
             <PermissionCard lane={botChannel(room)} />
@@ -162,7 +161,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
             <h2 className="bot-empty-name">{row.name}</h2>
             <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
           </div>}
-          <BotMessages messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} keptWork={[]} after={status}>
+          <BotMessages messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} after={status}>
             {state && state !== 'sent' && <p className="bubble-caption room-state" role="status" data-testid="room-state">{tt(`room.${state}`)}</p>}
             <TaskApprovals botId={room} />
           </BotMessages>

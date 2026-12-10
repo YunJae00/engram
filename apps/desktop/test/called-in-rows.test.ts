@@ -56,7 +56,7 @@ describe('called-in rows in the renderer', () => {
 
   it('shows the speaker\'s live name and falls back to the stored one when the bot is gone', () => {
     const messages = [{ role: 'user' as const, text: '@다온 시세?' }, { role: 'assistant' as const, text: '장미는 9천 원이에요.', by: daon }, { role: 'assistant' as const, text: '저도 확인했어요.' }]
-    const props = { messages, busy: false, status: '', workLines: [], keptWork: [] }
+    const props = { messages, busy: false, status: '', workLines: [] }
     const renamed = renderToStaticMarkup(createElement(BotMessages, { ...props, bots: [{ id: 'd', name: '다온비' } as BotDto] }))
     expect(renamed).toContain('<span>다온비</span>')
     expect(renamed.match(/data-testid="bubble-speaker"/g)).toHaveLength(1)

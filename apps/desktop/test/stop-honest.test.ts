@@ -33,7 +33,7 @@ describe('stopping an answer', () => {
     const messages = store.thread(BOT).messages
     expect(messages.map(m => m.text)).toEqual(['정리해줘', '회의 안건을 정리했어요', '멈췄어요.'])
     expect(messages[1]).toMatchObject({ progress: true, streaming: false })
-    expect(messages[2]).toMatchObject({ role: 'assistant', work: [] })
+    expect(messages[2]).toEqual({ role: 'assistant', text: '멈췄어요.' })
     expect(messages.some(m => m.streaming)).toBe(false)
   })
 
@@ -91,6 +91,17 @@ describe('stop with three teammates working', () => {
     expect(reported).toEqual([])
     expect(t.events.filter(event => event.type === 'chat:error')).toEqual([])
     expect((await readBotTranscript(t.paths, 'b1')).map(turn => turn.text)).toEqual(transcript)
+  })
+})
+
+describe('the stored stop line', () => {
+  it('is the fixed line in the thread language, never the step the bot was on, whatever reaches the stop', async () => {
+    const t = await setup(async () => undefined)
+    const ask = '동네 꽃집 영업시간 찾아줘'
+    await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: ask, at: new Date().toISOString() })
+    const stop = stopper(t.paths, { ends: () => [Promise.resolve()], goal: () => ask, abort: () => undefined, halt: async () => undefined }) as (...args: unknown[]) => Promise<void>
+    await stop('bot-bot-1', '여기까지 했어요: “꽃집” 검색하는 중')
+    expect((await readBotTranscript(t.paths, 'bot-1')).filter(turn => turn.role === 'assistant').map(turn => turn.text)).toEqual(['멈췄어요.'])
   })
 })
 

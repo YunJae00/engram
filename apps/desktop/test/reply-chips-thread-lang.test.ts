@@ -7,7 +7,7 @@ const { BotMessages } = await import('../src/renderer/src/components/BotMessages
 import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 import { drawnBubbles } from '../src/renderer/src/markdown.js'
 
-const shown = (messages: BotMessage[]) => renderToStaticMarkup(createElement(BotMessages, { messages, busy: false, status: '', workLines: [], keptWork: [] }))
+const shown = (messages: BotMessage[]) => renderToStaticMarkup(createElement(BotMessages, { messages, busy: false, status: '', workLines: [] }))
 
 it('an answer offers no reply chips, in a Korean thread or an English one', () => {
   const korean = shown([

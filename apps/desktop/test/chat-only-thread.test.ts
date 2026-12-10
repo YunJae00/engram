@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import { ThinkingDots } from '../src/renderer/src/components/Thinking.js'
+import { ActivityLine } from '../src/renderer/src/components/ActivityLine.js'
 import { threadWords } from '../src/renderer/src/lib/threadLang.js'
 
 vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
@@ -20,13 +20,13 @@ describe('a question the teammate asked', () => {
 })
 
 describe('the waiting line in a Korean thread', () => {
-  it('is a typing bubble with no tooltip, no words of its own and a Korean name', () => {
-    const html = renderToStaticMarkup(createElement(ThinkingDots))
+  it('is one status line with hidden dots, no tooltip and only the step word as text, drawn by one component', () => {
+    const html = renderToStaticMarkup(createElement(ActivityLine, { label: '메일 살펴보는 중' }))
     expect(html).not.toMatch(/title=/)
-    expect(html.replace(/<[^>]+>/g, '').trim()).toBe('')
+    expect(html.replace(/<[^>]+>/g, '').trim()).toBe('메일 살펴보는 중')
     expect(html).toContain('aria-hidden="true"')
-    expect(threadWords('ko').typing).not.toMatch(/[A-Za-z]{2,}/)
-    expect(readFileSync(join(SRC, 'components/BotMessages.tsx'), 'utf8')).toMatch(/data-testid="bots-typing" role="status" aria-label=\{typing \?\? undefined\}><ThinkingDots \/>/)
+    expect(html).not.toContain('bubble-msg')
+    expect(files(SRC).filter(file => /data-testid="bots-typing"|bubble-dots/.test(readFileSync(file, 'utf8')) && !file.endsWith('.css'))).toEqual([join(SRC, 'components/ActivityLine.tsx')])
   })
 })
 

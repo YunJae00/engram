@@ -627,7 +627,7 @@ export function registerIpc(ctx: VaultContext): void {
       else for (const task of await listTasks(paths)) await tasks.stopChannel(`bot-${task.botId}`)
     },
   })
-  ipcMain.handle('chat:abort', (_e, channel?: string, said?: unknown) => stopChat(channel, said))
+  ipcMain.handle('chat:abort', (_e, channel?: string) => stopChat(channel))
   ipcMain.handle('chat:active', (): string[] => [...new Set([...answering, ...tasks.activeChannels()])])
   setDesktopLaneWorking(lane => answering.has(lane) || tasks.activeChannels().includes(lane))
   registerAsideIpc({
@@ -973,7 +973,7 @@ export function registerIpc(ctx: VaultContext): void {
       const reply = await beginRoutine(id)
       return { ok: reply.ok, ...((reply as { blocked?: boolean }).blocked ? { blocked: true } : {}) }
     },
-    runPrompt: async ({ room, name, goal, late }) => {
+    runPrompt: async ({ room, name, goal, context }) => {
       const channel = `bot-${room}`
       if (answering.has(channel) || tasks.activeChannels().includes(channel) || routineLanes.has(channel) || (await listTasks(paths)).some(job => job.botId === room && ['queued', 'running', 'waiting'].includes(job.state))) return { ok: false }
       const history = (await readBotTranscript(paths, room)).filter(turn => !turn.progress && !turn.error).map(turn => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments }))
@@ -983,7 +983,7 @@ export function registerIpc(ctx: VaultContext): void {
       broadcast({ type: 'bot:scheduled', botId: room, message: goal })
       const begun = new Date().toISOString()
       let ran = true
-      const chat = tasks.chat({ engineId: '', botId: room, channel, message: goal, history, scheduled: true, ...(late ? { late } : {}) })
+      const chat = tasks.chat({ engineId: '', botId: room, channel, message: goal, history, scheduled: true, ...(context ? { context } : {}) })
         .then(() => undefined, error => { ran = !/still working/.test(String(error)); flog('standing', error); return 'failed' as const })
       void chat.finally(async () => {
         const said = (await readBotTranscript(paths, room).catch(() => [])).filter(turn => turn.role === 'assistant').at(-1)?.text ?? ''
@@ -1201,8 +1201,8 @@ export function registerIpc(ctx: VaultContext): void {
     const deliver = async (bot: { id: string; name: string }, { trace, rows }: CalledAnswer): Promise<void> => {
       const by = { id: bot.id, name: bot.name.trim() }
       if (!rows.length) return void broadcast({ type: 'chat:done', channel, by, text: '' })
-      for (const row of rows.filter(one => one.text.trim()))
-        await appendBotTurn(paths, request.botId, { role: 'assistant', text: withoutSecrets(row.text, request.message), at: new Date().toISOString(), by, ...(row.progress ? { progress: true } : {}), ...(row.error ? { error: true, provider: brainName(engine.id) } : {}) })
+      for (const row of rows.filter(one => one.text.trim() && !one.progress))
+        await appendBotTurn(paths, request.botId, { role: 'assistant', text: withoutSecrets(row.text, request.message), at: new Date().toISOString(), by, ...(row.error ? { error: true, provider: brainName(engine.id) } : {}) })
       broadcast(trace.error ? { type: 'chat:error', channel, by, message: trace.error, provider: brainName(engine.id) } : { type: 'chat:done', channel, by, text: trace.final.text })
       const filing = ctx.engines[0]
       if (!trace.error && trace.end === 'done' && trace.final.text.trim() && filing)

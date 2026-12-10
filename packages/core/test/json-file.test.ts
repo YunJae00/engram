@@ -2,14 +2,14 @@ import { mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promi
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { readJsonFile, writeJsonFile } from '../src/json-file.js'
+import { readFileInTurn, readJsonFile, writeJsonFile } from '../src/json-file.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
-  return { ...actual, rename: vi.fn(actual.rename), writeFile: vi.fn(actual.writeFile), rm: vi.fn(actual.rm) }
+  return { ...actual, readFile: vi.fn(actual.readFile), rename: vi.fn(actual.rename), writeFile: vi.fn(actual.writeFile), rm: vi.fn(actual.rm) }
 })
 vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }))
 vi.mock('../src/rename-with-retry.js', async (importOriginal) => {
@@ -24,6 +24,7 @@ const actualFs = await vi.importActual<typeof import('node:fs/promises')>('node:
 const move = vi.mocked(rename)
 const put = vi.mocked(writeFile)
 const drop = vi.mocked(rm)
+const load = vi.mocked(readFile)
 const wait = vi.mocked(sleep)
 const LOCKS = ['EPERM', 'EBUSY', 'EACCES'] as const
 const locked = (code: string) => Object.assign(new Error(code), { code })
@@ -33,6 +34,7 @@ beforeEach(() => {
   move.mockReset().mockImplementation(actualFs.rename)
   put.mockReset().mockImplementation(actualFs.writeFile)
   drop.mockReset().mockImplementation(actualFs.rm)
+  load.mockReset().mockImplementation(actualFs.readFile)
   wait.mockReset().mockResolvedValue(undefined)
 })
 
@@ -139,4 +141,60 @@ it('a file written without a backup leaves no earlier copy beside it', async () 
   await writeJsonFile(file, { key: 'old' }, { mode: 0o600 })
   await writeJsonFile(file, { key: 'new' }, { mode: 0o600 })
   expect(await readdir(join(file, '..'))).toEqual(['sign-ins.json'])
+})
+
+it('a read of a file asked while its write is still being moved into place waits for that move and gets the new bytes, so the file is never open while it is replaced', async () => {
+  const file = join(await folder(), 'book.json')
+  await writeJsonFile(file, { step: 0 })
+  let release!: () => void, started!: () => void
+  const held = new Promise<void>(done => { release = done })
+  const moving = new Promise<void>(done => { started = done })
+  move.mockImplementationOnce(async (source, target) => { started(); await held; await actualFs.rename(source, target) })
+  const writing = writeJsonFile(file, { step: 1 })
+  let seen: unknown
+  const reading = readFileInTurn(file).then(bytes => { seen = JSON.parse(bytes.toString('utf8')) })
+  await moving
+  await actualFs.readFile(file)
+  expect(seen).toBeUndefined()
+  release()
+  await Promise.all([writing, reading])
+  expect(seen).toEqual({ step: 1 })
+})
+
+it('reads of one file run side by side, and a write asked while a read is open waits for that read before it replaces the file', async () => {
+  const file = join(await folder(), 'ledger.json')
+  await writeJsonFile(file, { step: 0 })
+  let release!: () => void, opened!: () => void
+  const held = new Promise<void>(done => { release = done })
+  const open = new Promise<void>(done => { opened = done })
+  load.mockImplementationOnce(async (...args) => { opened(); await held; return actualFs.readFile(...(args as Parameters<typeof actualFs.readFile>)) })
+  const slow = readFileInTurn(file)
+  await open
+  expect(JSON.parse((await readFileInTurn(file)).toString('utf8'))).toEqual({ step: 0 })
+  move.mockClear()
+  const writing = writeJsonFile(file, { step: 1 })
+  await actualFs.readFile(file)
+  expect(move).not.toHaveBeenCalled()
+  release()
+  await Promise.all([slow, writing])
+  expect(JSON.parse((await readFileInTurn(file)).toString('utf8'))).toEqual({ step: 1 })
+})
+
+it('a read of the same file spelled another way still waits for the write being moved into place', async () => {
+  const dir = await folder()
+  const file = join(dir, 'book.json')
+  await writeJsonFile(file, { step: 0 })
+  let release!: () => void, started!: () => void
+  const held = new Promise<void>(done => { release = done })
+  const moving = new Promise<void>(done => { started = done })
+  move.mockImplementationOnce(async (source, target) => { started(); await held; await actualFs.rename(source, target) })
+  const writing = writeJsonFile(join(dir, 'sub', '..', 'book.json'), { step: 1 })
+  let seen: unknown
+  const reading = readFileInTurn(file).then(bytes => { seen = JSON.parse(bytes.toString('utf8')) })
+  await moving
+  await actualFs.readFile(file)
+  expect(seen).toBeUndefined()
+  release()
+  await Promise.all([writing, reading])
+  expect(seen).toEqual({ step: 1 })
 })

@@ -10,7 +10,7 @@ const { BotMessages } = await import('../src/renderer/src/components/BotMessages
 const { chatTrouble } = await import('../src/renderer/src/lib/connectionStatus.js')
 
 type Messages = Parameters<typeof BotMessages>[0]['messages']
-const draw = (messages: Messages, busy = false) => renderToStaticMarkup(createElement(BotMessages, { messages, self: { id: 'bot-1', name: '나래' }, busy, workLines: [], keptWork: [], onResend: () => undefined }))
+const draw = (messages: Messages, busy = false) => renderToStaticMarkup(createElement(BotMessages, { messages, self: { id: 'bot-1', name: '나래' }, busy, workLines: [], onResend: () => undefined }))
 const count = (html: string, needle: string) => html.split(needle).length - 1
 
 it('a turn that failed is one line under my message with one way to send it again, and no avatar, card or banner', () => {

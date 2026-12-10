@@ -28,33 +28,25 @@
 .bubble-turn.theirs > .bubble-time-divider { margin-left: calc(-1 * var(--avatar-gutter)); }
 
 .bubble-msg { position: relative; box-sizing: border-box; min-width: 0; max-width: 100%; border-radius: var(--radius-bubble); overflow-wrap: break-word; }
-.bubble-turn.live > :is(.bubble-msg, .bubble-caption) { animation: bubble-in var(--motion-slow) var(--ease); }
+.bubble-turn.live > :is(.bubble-msg, .bubble-caption, .activity-line) { animation: bubble-in var(--motion-slow) var(--ease); }
 .bubble-msg.user { max-width: min(72%, var(--bubble-max)); padding: 9px 14px; background: var(--accent); color: var(--on-accent); }
 .bubble-msg.user ::selection { background: var(--on-accent); color: var(--accent); }
 .bubble-msg.assistant { max-width: min(calc(100% - var(--avatar-gutter)), var(--card-max)); padding: var(--space-3) var(--space-4); background: var(--fill-card); color: var(--text); anchor-name: var(--copy-anchor); }
-.bubble-msg.assistant[data-kind='bubble'] { padding: 9px 14px; }
 .bubble-msg.assistant.error { color: var(--danger-text); }
-.bubble-msg.assistant.pending { display: flex; align-items: center; min-height: 48px; }
 .bubble-scheduled { display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-1); font: var(--t-caption); opacity: 0.8; }
 .bubble-caption { max-width: min(calc(100% - var(--avatar-gutter)), var(--card-max)); padding: 0 2px; color: var(--text-2); font: var(--t-secondary); letter-spacing: 0; }
-.bubble-caption :is(p, ul, ol) { margin: 0; }
-.bubble-caption a { color: inherit; }
 .room-state { align-self: flex-end; margin-top: 2px; }
 .chat-user-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-.bubble-dots { display: inline-flex; gap: 5px; }
+.activity-line { display: flex; align-items: center; gap: var(--space-2); max-width: min(calc(100% - var(--avatar-gutter)), var(--card-max)); min-height: 28px; padding: 0 2px; color: var(--text-2); font: var(--t-secondary); letter-spacing: 0; }
+.activity-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: fade-in var(--motion-slow) var(--ease); }
+.bubble-dots { flex: none; display: inline-flex; gap: 5px; }
 .bubble-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); animation: bubble-dot 1.2s var(--ease) infinite; }
 .bubble-dots i:nth-child(2) { animation-delay: 160ms; }
 .bubble-dots i:nth-child(3) { animation-delay: 320ms; }
 @keyframes bubble-dot { 0%, 55%, 100% { opacity: 0.45; transform: none; } 25% { opacity: 1; transform: translateY(-3px); } }
 @keyframes bubble-in { from { opacity: 0; transform: translateY(4px); } }
 
-.bot-work { display: flex; flex-direction: column; align-self: stretch; }
-.bot-work:empty { display: none; }
-.bot-work-lines { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
-.bot-work-line.said { align-self: flex-start; color: var(--text-2); font: var(--t-secondary); letter-spacing: 0; }
-.bot-work-line.said :is(p, ul, ol) { margin: 0; }
-.bot-work-line.you { align-self: flex-end; max-width: min(72%, var(--bubble-max)); padding: 9px 14px; border-radius: var(--radius-bubble); background: var(--accent); color: var(--on-accent); }
 
 .bot-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); max-width: 100%; margin: auto 0; text-align: center; }
 .bot-empty-name { max-width: min(320px, 100%); margin-top: var(--space-3); overflow: hidden; font: var(--t-title); text-overflow: ellipsis; white-space: nowrap; }
@@ -179,7 +171,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bubble-turn.live > :is(.bubble-msg, .bubble-caption), .room-jump, .work-panel, .web-pane, .preview-card-stage img, .preview-card-held, .chat-add-menu, .mention-list, .room-drop { animation: none; }
+  .bubble-turn.live > :is(.bubble-msg, .bubble-caption, .activity-line), .activity-label, .room-jump, .work-panel, .web-pane, .preview-card-stage img, .preview-card-held, .chat-add-menu, .mention-list, .room-drop { animation: none; }
   .bubble-dots i { animation: none; opacity: 0.6; }
   .chat-write, .chat-add-button, .chat-send-btn, .work-chip, .work-tab, .work-panel-act, .reply-chip, .preview-card-stage canvas { transition: none; }
 }

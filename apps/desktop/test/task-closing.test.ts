@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { appendBotTurn, createTask, listTasks, readBotTranscript, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { noticeText } from '../src/main/task-notify.js'
-import { stoppedText } from '../src/renderer/src/lib/threadLang.js'
 
 const texts = (events: { type: string }[], type: string) => events.filter(e => e.type === type).map(e => (e as { text?: string; message?: string }).text ?? (e as { message?: string }).message ?? '')
 const assistant = async (paths: Parameters<typeof readBotTranscript>[0]) => (await readBotTranscript(paths, 'bot-1')).filter(turn => turn.role === 'assistant')
@@ -99,15 +98,5 @@ describe('a task that ends without the model answering', () => {
     expect(noticeText({ state: 'done', goal: 'Prepare the report', approvals: [] }, [{ role: 'user', text: '보고서 정리해줘' }])[0]).toBe('Openus: 다 했어요')
     expect(noticeText({ state: 'done', goal: '보고서 정리', approvals: [] }, [{ role: 'user', text: '보고서' }, { role: 'user', text: 'Now in English' }])[0]).toBe('Openus: Done')
     expect(noticeText({ state: 'failed', goal: '보고서 정리', approvals: [] })[0]).toBe('Openus: 멈췄어요')
-  })
-})
-
-describe('stoppedText', () => {
-  it('names the last milestone of the turn the person stopped', () => {
-    expect(stoppedText([{ role: 'user', text: '정리해줘' }])).toBe('멈췄어요.')
-    expect(stoppedText([{ role: 'user', text: '정리해줘' }, { role: 'assistant', text: '두 항목 확인했어요\n더', progress: true }])).toBe('여기까지 했어요: 두 항목 확인했어요')
-    expect(stoppedText([{ role: 'user', text: '정리해줘' }], '페이지 읽는 중')).toBe('여기까지 했어요: 페이지 읽는 중')
-    expect(stoppedText([{ role: 'user', text: 'Tidy' }, { role: 'assistant', text: 'Read two items', progress: true }])).toBe('Stopped here. Done so far: Read two items')
-    expect(stoppedText([{ role: 'assistant', text: 'Earlier', progress: true }, { role: 'user', text: 'Tidy' }])).toBe('Stopped.')
   })
 })

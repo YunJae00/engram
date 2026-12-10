@@ -19,7 +19,7 @@ export async function run(page, { app, paths, expect }) {
     const status = thread.getByTestId('bots-typing')
     await expect(status).toHaveCount(1)
     await expect(status).toHaveAttribute('role', 'status')
-    await expect(status).toHaveAttribute('aria-label', /Tide table/)
+    await expect(status).toHaveText('Planning the steps')
     await expect(room.getByTestId('bots-input-stop')).toBeVisible()
     await expect(room.getByTestId('room-head').locator('.room-chip')).toHaveText('Tide table')
     const evidence = []
@@ -35,19 +35,19 @@ export async function run(page, { app, paths, expect }) {
           const answers = [...node.querySelectorAll('.bubble-msg.assistant:not(.pending)')], asked = [...node.querySelectorAll('.bubble-msg.user')].at(-1)
           const input = box(globalThis.document.querySelector('[data-testid="bots-input"]')), own = box(line), top = box(node)
           return {
-            ownTurn: turn.classList.contains('theirs') && turn.querySelectorAll('.bubble-msg').length === 1,
+            ownTurn: turn.classList.contains('theirs') && turn.querySelectorAll('.bubble-msg').length === 0,
             lastInThread: [...node.querySelectorAll('.bubble-turn')].at(-1) === turn,
             alignedWithAnswers: Math.abs(own.left - box(answers.at(-1)).left) <= 1,
             underTheQuestion: own.top >= box(asked).bottom,
             clearOfInput: own.bottom <= input.top && own.bottom <= top.bottom + 1,
-            sameFill: globalThis.getComputedStyle(line).backgroundColor === globalThis.getComputedStyle(answers.at(-1)).backgroundColor,
+            noFill: globalThis.getComputedStyle(line).backgroundColor === 'rgba(0, 0, 0, 0)',
             speakers: turn.querySelectorAll('[data-testid="bubble-speaker"]').length,
             strayRows: node.querySelectorAll('.bubble-typing, [data-testid="bots-thinking"]').length,
           }
         }) })
       }
     }
-    const good = entry => entry.ownTurn && entry.lastInThread && entry.alignedWithAnswers && entry.underTheQuestion && entry.clearOfInput && entry.sameFill && entry.speakers === 1 && entry.strayRows === 0
+    const good = entry => entry.ownTurn && entry.lastInThread && entry.alignedWithAnswers && entry.underTheQuestion && entry.clearOfInput && entry.noFill && entry.speakers === 1 && entry.strayRows === 0
     return { ok: evidence.length === 4 && evidence.every(good), evidence }
   } finally {
     await restoreSend(app)

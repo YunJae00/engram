@@ -1,12 +1,13 @@
-import { onPath, replaceJsonFile } from './json-file.js'
+import { readFileInTurn, writeJsonFile } from './json-file.js'
 import { createHash } from 'node:crypto'
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, resolve } from 'node:path'
 
 export interface RecordFile { records: unknown[]; rest: Record<string, unknown>; broken?: Buffer }
 
-async function readNow(file: string, field: string): Promise<RecordFile> {
+export async function readRecordFile(file: string, field: string): Promise<RecordFile> {
   let bytes: Buffer
-  try { bytes = await readFile(file) } catch (error) {
+  try { bytes = await readFileInTurn(file) } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { records: [], rest: {} }
     throw error
   }
@@ -17,17 +18,21 @@ async function readNow(file: string, field: string): Promise<RecordFile> {
   return { records: [], rest: {}, broken: bytes }
 }
 
-export const readRecordFile = (file: string, field: string): Promise<RecordFile> => onPath(file, () => readNow(file, field))
+const queues = new Map<string, Promise<unknown>>()
 
 export function changeRecordFile<T>(file: string, field: string, work: (stored: RecordFile) => T): Promise<T> {
-  return onPath(file, async () => {
-    const stored = await readNow(file, field)
+  const key = resolve(file)
+  const next = (queues.get(key) ?? Promise.resolve()).then(async () => {
+    const stored = await readRecordFile(file, field)
     if (stored.broken) {
       const copy = `${file}.corrupt-${createHash('sha256').update(stored.broken).digest('hex').slice(0, 16)}`
       if (!(await readFile(copy).catch(() => undefined))?.equals(stored.broken)) await writeFile(copy, stored.broken)
     }
     const result = work(stored)
-    await replaceJsonFile(file, JSON.stringify({ ...stored.rest, [field]: stored.records }, null, 2))
+    await mkdir(dirname(file), { recursive: true })
+    await writeJsonFile(file, { ...stored.rest, [field]: stored.records }, { space: 2 })
     return result
   })
+  queues.set(key, next.catch(() => undefined))
+  return next
 }

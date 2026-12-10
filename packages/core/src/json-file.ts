@@ -1,33 +1,40 @@
 import { readFileSync } from 'node:fs'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { renameWithRetry, retryTransient } from './rename-with-retry.js'
 
-const queues = new Map<string, Promise<unknown>>()
+const turns = new Map<string, Promise<unknown>>()
+const writes = new Map<string, Promise<unknown>>()
 const backupOf = (file: string): string => `${file}.bak`
 
-export function onPath<T>(file: string, work: () => Promise<T>): Promise<T> {
-  const key = resolve(file)
-  const next = (queues.get(key) ?? Promise.resolve()).then(work)
-  const tail = next.catch(() => undefined)
-  queues.set(key, tail)
-  void tail.then(() => { if (queues.get(key) === tail) queues.delete(key) })
-  return next
+function track(queue: Map<string, Promise<unknown>>, file: string, tail: Promise<unknown>): void {
+  queue.set(file, tail)
+  void tail.then(() => { if (queue.get(file) === tail) queue.delete(file) })
 }
 
-export async function replaceJsonFile(file: string, text: string, options: { mode?: number; backup?: boolean } = {}): Promise<void> {
-  const scratch = `${file}.${process.pid}.tmp`
-  try {
-    await mkdir(dirname(file), { recursive: true })
-    await retryTransient(() => writeFile(scratch, text, options.mode === undefined ? {} : { mode: options.mode }))
-    if (options.backup) await renameWithRetry(file, backupOf(file)).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error })
-    await renameWithRetry(scratch, file)
-  } finally { await retryTransient(() => rm(scratch, { force: true })) }
+export function readFileInTurn(file: string): Promise<Buffer> {
+  const key = resolve(file)
+  const next = (writes.get(key) ?? Promise.resolve()).then(() => readFile(file))
+  track(turns, key, Promise.all([turns.get(key), next.catch(() => undefined)]))
+  return next
 }
 
 export function writeJsonFile(file: string, value: unknown, options: { space?: number; mode?: number; backup?: boolean } = {}): Promise<void> {
   const text = JSON.stringify(value, null, options.space)
-  return onPath(file, () => replaceJsonFile(file, text, options))
+  const key = resolve(file)
+  const next = (turns.get(key) ?? Promise.resolve()).then(async () => {
+    const scratch = `${file}.${process.pid}.tmp`
+    try {
+      await mkdir(dirname(file), { recursive: true })
+      await retryTransient(() => writeFile(scratch, text, options.mode === undefined ? {} : { mode: options.mode }))
+      if (options.backup) await renameWithRetry(file, backupOf(file)).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error })
+      await renameWithRetry(scratch, file)
+    } finally { await retryTransient(() => rm(scratch, { force: true })) }
+  })
+  const tail = next.catch(() => undefined)
+  track(turns, key, tail)
+  track(writes, key, tail)
+  return next
 }
 
 export function readJsonFile<T>(file: string, read: (value: unknown) => T | undefined): T | undefined {
