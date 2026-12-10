@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Page, Request } from 'playwright-core'
 import type { BrowserTabDto } from '../shared/types.js'
-import { lanePage, lanePages, watchAgentPages } from './agent-browser.js'
+import { lanePage, lanePages, showLanePage, watchAgentPages } from './agent-browser.js'
 import { broadcast } from './engine-health.js'
 import { refreshNativeLayout } from './native-layout.js'
 import { requestFrame } from './stalled-scripts.js'
@@ -16,6 +16,11 @@ function idOf(page: Page): string {
 }
 export function laneTabs(lane: string): BrowserTabDto[] {
   return lanePages(lane).map(page => ({ id: idOf(page), url: page.url(), title: titles.get(page)?.url === page.url() ? titles.get(page)?.title : undefined, active: page === lanePage(lane), loading: loading.has(page) }))
+}
+
+export function selectTab(lane: string, id: string): void {
+  const page = lanePages(lane).find(one => ids.get(one) === id)
+  if (page) showLanePage(lane, page)
 }
 
 export function registerBrowserTabs(): void {

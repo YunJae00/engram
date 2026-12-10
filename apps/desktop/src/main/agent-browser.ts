@@ -215,6 +215,12 @@ export function laneLastUrl(lane: string): string | undefined { return lanes.las
 
 export function lanePages(lane: string): Page[] { return lanes.pages(lane).filter(page => !page.isClosed()) }
 
+export function showLanePage(lane: string, page: Page): void {
+  if (lanes.owner(page) !== lane || page.isClosed() || lanePage(lane) === page) return
+  lanes.set(lane, page)
+  for (const watcher of pageWatchers) watcher(page, lane)
+}
+
 export function setActiveLane(lane: string): void {
   activeLane = lane
 }

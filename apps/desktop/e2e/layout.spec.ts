@@ -207,7 +207,7 @@ test('a page the bot opens shows its tabs with titles and a loading state until 
   const opened = (loading: boolean) => sendEngramEvent(app, { type: 'agent:tabs', lane, tabs: [{ id: 'one', url: 'https://ledger.example/', title: 'Quarterly ledger', active: false, loading: false }, { id: 'two', url: SITE, active: true, loading }] })
   await opened(true)
   await expect(tabs.locator('.browser-tab')).toHaveText(['Quarterly ledger', 'layout.example.com/'])
-  await expect(tabs.locator('.browser-tab[aria-current="true"]')).toHaveAttribute('aria-busy', 'true')
+  await expect(tabs.locator('.browser-tab[aria-selected="true"]')).toHaveAttribute('aria-busy', 'true')
   await expect(page.locator('.browser-address-field')).toHaveAttribute('aria-busy', 'true')
   await expect(page.locator('.browser-address-field .computer-spinner')).toBeVisible()
   for (const theme of ['light', 'dark'] as const) {
@@ -218,6 +218,9 @@ test('a page the bot opens shows its tabs with titles and a loading state until 
   await opened(false)
   await expect(page.locator('.browser-address-field')).toHaveAttribute('aria-busy', 'false')
   await expect(page.locator('.web-pane .computer-spinner')).toHaveCount(0)
+  await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('agent:tab'); ipcMain.handle('agent:tab', (_e, ...picked: string[]) => { (globalThis as { picked?: string[] }).picked = picked }) })
+  await tabs.getByRole('tab', { name: 'Quarterly ledger' }).click()
+  await expect.poll(() => app.evaluate(() => (globalThis as { picked?: string[] }).picked)).toEqual([lane, 'one'])
   for (const theme of ['dark', 'light'] as const) {
     await page.evaluate(value => window.engram.settingsSet({ theme: value }), theme)
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)

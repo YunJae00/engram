@@ -67,16 +67,17 @@ function BrowserAddress({ url, channel, loading }: { url?: string; channel: stri
   )
 }
 
-function BrowserTabs({ tabs }: { tabs: BrowserTabDto[] }) {
+function BrowserTabs({ tabs, channel }: { tabs: BrowserTabDto[]; channel: string }) {
+  const { showToast } = useShellState()
   if (!tabs.length) return null
   return (
-    <ul className="browser-tabs" data-testid="browser-tabs" aria-label={t('web.tabs')}>
+    <div className="browser-tabs" data-testid="browser-tabs" role="tablist" aria-label={t('web.tabs')}>
       {tabs.map(tab => {
         const blank = !tab.url || tab.url === 'about:blank'
         const name = tab.title || (blank ? t('web.newTab') : tab.url.replace(/^https?:\/\//, ''))
-        return <li key={tab.id} className="browser-tab" aria-current={tab.active || undefined} aria-busy={tab.loading} title={name}>{tab.loading ? <LoaderCircle size={13} className="computer-spinner" aria-label={t('web.opening')} /> : <Globe size={13} aria-hidden />}<span>{name}</span></li>
+        return <button key={tab.id} type="button" role="tab" className="browser-tab" aria-selected={tab.active} aria-busy={tab.loading} title={name} onClick={() => { if (!tab.active) void api.agentTab(channel, tab.id).catch((error: unknown) => showToast(error instanceof Error ? error.message : String(error))) }}>{tab.loading ? <LoaderCircle size={13} className="computer-spinner" aria-label={t('web.opening')} /> : <Globe size={13} aria-hidden />}<span>{name}</span></button>
       })}
-    </ul>
+    </div>
   )
 }
 
@@ -164,7 +165,7 @@ export function WebPane({ channel, busy, onStop, children, toolbar }: { channel:
       <div className="web-pane-grip" onMouseDown={drag} aria-hidden />
       <div className="web-pane-inner">
         {toolbar}
-        <BrowserTabs tabs={mine ? tabs : []} />
+        <BrowserTabs channel={channel} tabs={mine ? tabs : []} />
         <div className="web-pane-bar">
           <BrowserActions key={`actions-${channel}`} lane={channel} url={mine ? url : undefined} live={liveHere} />
           <BrowserAddress key={`address-${channel}`} channel={channel} url={mine ? url : ''} loading={mine && tabs.some(tab => tab.active && tab.loading)} />
