@@ -10,8 +10,7 @@ const said = (value: unknown, max: number): string => String(value ?? '').replac
 const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter((one): one is Record<string, unknown> => typeof one === 'object' && one !== null) : []
 const names = (value: unknown): string[] => Array.isArray(value) ? value.map(one => said(one, 60)).filter(Boolean) : []
 const text = { type: 'string' } as const
-const voice = { type: 'string', description: 'How they speak, if said.' } as const
-const end = { type: 'string', description: 'Who asks, a teammate name or a role; to is who is asked.' } as const
+const end = { type: 'string', description: 'A teammate name or a role.' } as const
 
 export type Picture = (image: string) => Promise<{ image: string } | { refused: string }>
 
@@ -23,15 +22,15 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
     argsSchema: {
       type: 'object', additionalProperties: false,
       properties: {
-        add: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'role'], properties: { name: text, role: text, how: text, voice } } },
-        rename: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['who'], properties: { who: text, name: text, role: text, how: text, voice } } },
+        add: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'role'], properties: { name: text, role: text, how: text, voice: text } } },
+        rename: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['who'], properties: { who: text, name: text, role: text, how: text, voice: text } } },
         remove: { type: 'array', items: text },
         restore: { type: 'array', items: text },
         done: { type: 'array', items: text },
-        link: { type: 'array', description: 'Who may ask whom.', items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: end, to: text, days: { type: 'array', items: { type: 'integer' }, description: 'Weekdays, 0 is Sunday.' }, hours: { type: 'object', additionalProperties: false, properties: { from: { type: 'integer' }, to: { type: 'integer' } }, description: 'Local hours allowed.' }, perHour: { type: 'integer' }, approve: { type: 'boolean', description: 'Ask the person before each message.' } } } },
+        link: { type: 'array', description: 'Who may ask whom.', items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: end, to: text, days: { type: 'array', items: { type: 'integer' }, description: 'Weekdays, 0 is Sunday.' }, hours: { type: 'object', additionalProperties: false, properties: { from: { type: 'integer' }, to: { type: 'integer' } } }, perHour: { type: 'integer' }, approve: { type: 'boolean', description: 'Ask the person before each message.' } } } },
         unlink: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: text, to: text } } },
         links: { type: 'boolean' },
-        avatar: { type: 'object', additionalProperties: false, required: ['who'], properties: { who: text, image: { type: 'string', description: 'An attached picture\'s file name.' }, preset: { type: 'string', enum: [...TINTS] }, clear: { type: 'boolean' } } },
+        avatar: { type: 'array', items: text, description: `[who, an attached picture's name or ${TINTS.join(', ')}, none]` },
       },
     },
     async run(args) {
@@ -68,18 +67,14 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
         }
         renaming.push({ bot, ...(name && name !== from ? { name } : {}), ...(role && role !== bot.label ? { role } : {}), ...(how ? { how } : {}), ...(spoken ? { voice: spoken } : {}) })
       }
-      const face = rows([args['avatar']])[0], faceWho = said(face?.['who'], 60), faceBot = face && held.get(faceWho)
-      const ways = face ? [face['image'] !== undefined, face['preset'] !== undefined, face['clear'] === true].filter(Boolean).length : 0
+      const face = Array.isArray(args['avatar']) ? args['avatar'].map(one => said(one, 200)) : undefined, faceWho = face?.[0] ?? '', faceTo = face?.[1] ?? '', faceBot = face && held.get(faceWho)
+      const tint = TINTS.indexOf(faceTo as typeof TINTS[number])
       let avatar: BotAvatar | undefined
       if (face && !faceBot) nobody(faceWho)
-      else if (face && ways !== 1) refused.push({ who: faceWho, reason: 'Give exactly one of image, preset or clear.' })
-      else if (faceBot && face?.['clear'] === true) avatar = { character: resolveCharacter(faceBot.id, faceBot.avatar) }
-      else if (faceBot && face?.['preset'] !== undefined) {
-        const tint = TINTS.indexOf(face['preset'] as typeof TINTS[number])
-        if (tint < 0) refused.push({ who: faceWho, reason: `Preset is one of ${TINTS.join(', ')}.` })
-        else avatar = { tint }
-      } else if (faceBot) {
-        const made = picture ? await picture(said(face!['image'], 200)) : { refused: 'No picture is attached in this chat.' }
+      else if (faceBot && faceTo === 'none') avatar = { character: resolveCharacter(faceBot.id, faceBot.avatar) }
+      else if (faceBot && tint >= 0) avatar = { tint }
+      else if (faceBot) {
+        const made = picture ? await picture(faceTo) : { refused: 'No picture is attached in this chat.' }
         if ('image' in made) avatar = made
         else refused.push({ who: faceWho, reason: made.refused })
       }
