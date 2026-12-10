@@ -90,5 +90,5 @@ it('measures the tool as the lead is given it: description, argument texts and a
   const tasks: BotTask[] = Array.from({ length: 12 }, (_, n) => ({ id: `task-mj${n}abcd-${n}f3a`, name: '밀가루', goal: `빵집 밀가루 주문량 확인하고 모자라면 알려줘 ${n}`, schedule: { days: [1, 2, 3, 4, 5], hour: 7, minute: 40 }, lastRunAt: '2026-12-04T22:40:12.000Z' }))
   const tool = scheduleTool({ list: async () => tasks, add: async () => { throw new Error('not here') }, remove: async () => false, watchable: ['notifications'] })
   const texts = (schema: unknown): string[] => !schema || typeof schema !== 'object' ? [] : Object.entries(schema).flatMap(([key, value]) => key === 'description' && typeof value === 'string' ? [value] : texts(value))
-  expect({ description: tool.description.length, args: texts(tool.argsSchema).map(text => text.length), list: (await tool.run({ action: 'list' }, { task: '' }) as string).length }).toEqual({ description: 194, args: [59, 15, 23, 21, 41, 120], list: 1605 })
+  expect({ description: tool.description.length, args: texts(tool.argsSchema).map(text => text.length), list: (await tool.run({ action: 'list' }, { task: '' }) as string).length }).toEqual({ description: 194, args: [59, 15, 23, 21, 41, 116], list: 1605 })
 })

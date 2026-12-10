@@ -80,7 +80,7 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
         days: { type: 'array', description: '0 Sunday to 6 Saturday.', items: { type: 'integer', minimum: 0, maximum: 6 } },
         date: { type: 'string', description: 'YYYY-MM-DD, for once.' }, id: { type: 'string' },
         every: { type: 'integer', description: 'Repeat every this many minutes from time.', minimum: EVERY_MIN, maximum: EVERY_MAX },
-        ...(watchable.length ? { onlyWhenNew: { type: 'object', description: 'Run only when this shows something new; with no time, whenever it does. files watches args.folder, named as they say it.', additionalProperties: false, required: ['tool'], properties: { tool: { type: 'string', enum: watchable }, args: { type: 'object' } } } } : {}),
+        ...(watchable.length ? { onlyWhenNew: { type: 'object', description: 'For what came in or is new: runs only on something new, at time or every if set. files: args.folder as they name it.', additionalProperties: false, required: ['tool'], properties: { tool: { type: 'string', enum: watchable }, args: { type: 'object' } } } } : {}),
       },
     },
     async run(args) {
