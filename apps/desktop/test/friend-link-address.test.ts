@@ -64,12 +64,10 @@ it('a friend coming back from a network other than the one remembered is reporte
 }, 20_000)
 
 it('a waiting side learns the address of a friend whose check comes late, as long as checks are still running, and stops looking once none is left', async () => {
-  const started = performance.now()
   expect(await reconnect('172.20.4.9', '172.20.4.9', false, 40)).toBe('172.20.4.9')
-  expect(performance.now() - started).toBeGreaterThan(3_000)
-  const unknown = performance.now()
+  expect(FakeConnection.all.at(-1)!.polls).toBe(41)
   expect(await reconnect('172.20.4.9', '203.0.113.50', false)).toBe('')
-  expect(performance.now() - unknown).toBeLessThan(3_000)
+  expect(FakeConnection.all.at(-1)!.polls).toBe(4)
 }, 20_000)
 
 it('on a reconnect only the side whose key sorts first dials; the other says it waits and learns the address once the link is open, so two friends coming back at once do not dial past each other', async () => {

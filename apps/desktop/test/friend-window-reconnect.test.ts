@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { LinkCall, LinkPost } from '../src/shared/friend-link.js'
 
-const page = vi.hoisted(() => ({ calls: [] as LinkCall[], post: (_post: LinkPost) => undefined as void, waits: false }))
+const page = vi.hoisted(() => ({ calls: [] as LinkCall[], post: (() => undefined) as (post: LinkPost) => void, waits: false }))
 vi.mock('electron', () => {
   let posted: (event: { sender: { id: number } }, post: LinkPost) => void = () => undefined
   const webContents = {
