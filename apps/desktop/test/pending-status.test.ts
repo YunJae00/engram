@@ -20,6 +20,16 @@ describe('activityLabel', () => {
   })
 })
 
+describe('activityLabel with the bot\'s newest sentence', () => {
+  it('shows the sentence only until a step arrives, first line only, and never English in a Korean thread', () => {
+    const ko = threadT('ko')
+    expect(activityLabel(ko, [], '화분 물 주는 주기부터 볼게요.\n\n')).toBe('화분 물 주는 주기부터 볼게요.')
+    expect(activityLabel(ko, ['search_web: 화분 물주기'], '화분 물 주는 주기부터 볼게요.')).toBe(activityLabel(ko, ['search_web: 화분 물주기']))
+    expect(activityLabel(ko, [], 'Looking up the watering schedule now')).toBe('일하는 중')
+    expect(activityLabel(ko, [], '  ')).toBe('생각하는 중')
+  })
+})
+
 describe('stepLabel', () => {
   it('leaves free text alone and says a plain word for a tool it has no line for', () => {
     expect(stepLabel(t, '2/5: Sorting the receipts')).toBe('2/5: Sorting the receipts')

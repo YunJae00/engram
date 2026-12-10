@@ -36,8 +36,7 @@ describe('the live activity line', () => {
     expect(lines(html)).toHaveLength(1)
     expect(lines(html)[0]).toMatch(/[가-힣]/)
     expect(text(html)).not.toMatch(/read_file|list_files|\.pdf/)
-    expect(text(html)).toContain(ack)
-    for (const said of narration) expect(html).not.toContain(said)
+    for (const said of [ack, ...narration]) expect(html).not.toContain(said)
     store.handleEvent({ type: 'bot:step', channel, line: 'search_web: 택시 요금 영수증 양식' })
     await vi.waitFor(() => expect(lines(draw(store))).toEqual(['“택시 요금 영수증 양식” 검색하는 중']))
     expect(draw(store)).not.toContain('bubble-msg assistant pending')
@@ -63,16 +62,35 @@ describe('the live activity line', () => {
     expect(lines(draw(store))).toHaveLength(1)
   })
 
-  it('shows the bot\'s first sentence after each message the person sends mid-work, so a reply to a steer stays', async () => {
+  it('carries the bot\'s newest sentence, a reply to a mid-work message included, only until the next step and never as a bubble', async () => {
     const store = working()
     store.noteUser(id, '카드 영수증도 같이 봐줘', [], true)
     store.handleEvent({ type: 'chat:token', channel, text: '카드 영수증도 넣을게요.' })
     store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
-    await vi.waitFor(() => expect(draw(store)).toContain('카드 영수증도 넣을게요.'))
+    await vi.waitFor(() => expect(lines(draw(store))).toEqual(['카드 영수증도 넣을게요.']))
+    expect(draw(store)).not.toContain('bubble-msg assistant')
+    store.handleEvent({ type: 'bot:step', channel, line: 'read_file: 카드내역.pdf' })
+    await vi.waitFor(() => expect(text(draw(store))).not.toContain('카드 영수증도 넣을게요.'))
     expect(lines(draw(store))).toHaveLength(1)
+    store.handleEvent({ type: 'chat:done', channel, text: '합계는 51,900원이에요.' })
+    await vi.waitFor(() => expect(store.thread(id).busy).toBe(false))
+    expect(text(draw(store))).not.toMatch(/카드 영수증도 넣을게요|영수증 폴더부터/)
   })
 
-  it('reads older saved turns the same way: their first sentence and answer, no in-between sentences or stored steps', () => {
+  it('stays while the bot keeps working after a finished reply, until the work ends', async () => {
+    const store = createBotThreads()
+    store.begin(id, '이번 달 출장비 정산 맡겨 줘')
+    store.handleEvent({ type: 'chat:done', channel, text: '정산은 바다한테 맡겼어요.' })
+    await vi.waitFor(() => expect(store.thread(id).busy).toBe(false))
+    store.handleEvent({ type: 'bot:working', channel, working: true })
+    store.handleEvent({ type: 'bot:step', channel, line: 'search_web: 출장비 기준' })
+    await vi.waitFor(() => expect(lines(draw(store))).toHaveLength(1))
+    expect(text(draw(store))).toContain('정산은 바다한테 맡겼어요.')
+    store.handleEvent({ type: 'bot:working', channel, working: false })
+    await vi.waitFor(() => expect(lines(draw(store))).toEqual([]))
+  })
+
+  it('reads older saved turns the same way: only the answer, no stored in-between sentences or steps', () => {
     const store = createBotThreads()
     store.load(id, [
       { role: 'user', text: '창고 재고 세어 줘' },
@@ -81,9 +99,8 @@ describe('the live activity line', () => {
       { role: 'assistant', text: '모두 128개예요.', work: ['said: 다 셌어요.', 'excel_read: 재고.xlsx'] },
     ])
     const html = draw(store)
-    expect(text(html)).toContain('재고표부터 열게요.')
     expect(text(html)).toContain('모두 128개예요.')
-    for (const hidden of ['시트가 두 개라', '두 번째 시트도', '반품 칸은', '다 셌어요', 'read_file', '재고.xlsx']) expect(html).not.toContain(hidden)
+    for (const hidden of ['재고표부터 열게요.', '시트가 두 개라', '두 번째 시트도', '반품 칸은', '다 셌어요', 'read_file', '재고.xlsx']) expect(html).not.toContain(hidden)
     expect(lines(html)).toEqual([])
   })
 })

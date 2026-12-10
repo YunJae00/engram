@@ -69,8 +69,8 @@ const SAID = 'said: '
 export function isSaidLine(line: string): boolean {
   return line.startsWith(SAID)
 }
-export function activityLabel(t: Translate, lines: readonly string[]): string {
+export function activityLabel(t: Translate, lines: readonly string[], said = ''): string {
   const line = lines.filter(one => !/^\s*<- /.test(one)).at(-1)
-  const label = line === undefined ? t('bots.thinking') : stepLabel(t, line)
+  const label = line === undefined ? said.trim().split('\n')[0]!.trim() || t('bots.thinking') : stepLabel(t, line)
   return (t as { lang?: string }).lang === 'ko' && !readsKorean(label) ? t('bots.working') : label
 }

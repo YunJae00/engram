@@ -32,7 +32,6 @@
 .bubble-msg.user { max-width: min(72%, var(--bubble-max)); padding: 9px 14px; background: var(--accent); color: var(--on-accent); }
 .bubble-msg.user ::selection { background: var(--on-accent); color: var(--accent); }
 .bubble-msg.assistant { max-width: min(calc(100% - var(--avatar-gutter)), var(--card-max)); padding: var(--space-3) var(--space-4); background: var(--fill-card); color: var(--text); anchor-name: var(--copy-anchor); }
-.bubble-msg.assistant[data-kind='bubble'] { padding: 9px 14px; }
 .bubble-msg.assistant.error { color: var(--danger-text); }
 .bubble-scheduled { display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-1); font: var(--t-caption); opacity: 0.8; }
 .bubble-caption { max-width: min(calc(100% - var(--avatar-gutter)), var(--card-max)); padding: 0 2px; color: var(--text-2); font: var(--t-secondary); letter-spacing: 0; }
