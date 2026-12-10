@@ -1,7 +1,7 @@
 export async function run(page, { expect }) {
   await expect(page.getByTestId('list-shell')).toBeVisible()
   await expect(page.getByTestId('main-shell')).toBeVisible()
-  await expect(page.getByTestId('list-profile')).toBeVisible()
+  await expect(page.getByTestId('list-me')).toBeVisible()
   await expect(page.getByTestId('list-search')).toBeVisible()
   await expect(page.getByTestId('list-plus')).toBeVisible()
   await expect(page.getByTestId('list-tab-people')).toHaveAttribute('aria-selected', 'true')

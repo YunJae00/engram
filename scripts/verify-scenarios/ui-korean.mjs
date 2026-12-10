@@ -153,7 +153,7 @@ export async function run(page, { expect }) {
     const reasons = [
       await sheet(() => plus.click({ timeout: WAIT_MS }), 'list-plus-menu'),
       await sheet(async () => { await plus.click({ timeout: WAIT_MS }); await page.getByTestId('list-add-friend').click({ timeout: WAIT_MS }) }, 'add-friend-sheet'),
-      await sheet(() => page.getByTestId('list-profile').click({ timeout: WAIT_MS }), 'my-sheet'),
+      await sheet(() => page.getByTestId('list-me').click({ timeout: WAIT_MS }), 'my-sheet'),
       await sheet(() => rowButton(page, lead.id).locator('.list-row-face').click({ timeout: WAIT_MS }), 'profile-sheet'),
     ]
     return reasons.filter(Boolean).join('; ')
