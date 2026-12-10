@@ -992,7 +992,8 @@ export function registerIpc(ctx: VaultContext): void {
       const chat = tasks.chat({ engineId: '', botId: room, channel, message: goal, history, scheduled: true, ...(context ? { context } : {}) })
         .then(() => undefined, error => { ran = !/still working/.test(String(error)); flog('standing', error); return 'failed' as const })
       void chat.finally(async () => {
-        const said = (await readBotTranscript(paths, room).catch(() => [])).filter(turn => turn.role === 'assistant' && (turn.at ?? '') >= begun).at(-1)?.text ?? ''
+        const last = (await readBotTranscript(paths, room).catch(() => [])).filter(turn => turn.role === 'assistant' && (turn.at ?? '') >= begun).at(-1)
+        const said = last ? withFiles(last.text, last.files) : ''
         await (said.trim() ? updateNotice(paths, item.id, { running: false, read: false, ...(ran ? { began: item.at } : {}), at: new Date().toISOString(), text: noticeText(said) }) : changeNotices(paths, items => items.filter(one => one.id !== item.id))).catch(error => flog('standing', error))
         broadcast({ type: 'notices:changed' })
       })
@@ -1455,6 +1456,7 @@ export function registerIpc(ctx: VaultContext): void {
         signal,
         internal: !!turn?.quiet,
         waits: !!turn?.waits,
+        scheduled: !!request.scheduled,
         ...leadJobOptions({ tools: everyTool, context: () => ({ handedBack, attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
         onUsage: tokens => { tokensUsed += tokens },
         waitingForPerson: () => tasks.waitingForPerson(channel) || pressAskWaiters.has(channel) || routineWaiting.has(channel) || permissionWaiting(channel),
