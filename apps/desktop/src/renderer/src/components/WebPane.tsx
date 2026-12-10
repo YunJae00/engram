@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, 
 import { api } from '../api.js'
 import { agentMirror } from '../lib/agentMirrorLive.js'
 import { useWebPane, webPane } from '../lib/webPane.js'
-import { MascotMark } from './Avatar.js'
+import { BotMark } from './Avatar.js'
 import { MirrorSurface } from './MirrorSurface.js'
 import { NativeSurface } from './NativeSurface.js'
 import { useNativeBrowser } from '../lib/nativeSurfaces.js'
@@ -165,7 +165,7 @@ export function WebPane({ channel, busy, onStop, children, toolbar }: { channel:
           </span>
         </div>
         <div className="web-work-status" data-testid="web-work-status" role="status" aria-live="polite" aria-hidden={!busy || phase === 'idle'}>
-          <div><MascotMark size={15} /><strong>{t(phase === 'aside' ? 'live.yours' : 'live.working')}</strong><span>{t(phase === 'aside' ? 'live.yoursHint' : 'live.takeOverHint')}</span></div>
+          <div><BotMark size={15} /><strong>{t(phase === 'aside' ? 'live.yours' : 'live.working')}</strong><span>{t(phase === 'aside' ? 'live.yoursHint' : 'live.takeOverHint')}</span></div>
         </div>
         <div
           className="web-pane-stage"

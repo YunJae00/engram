@@ -24,6 +24,4 @@ export function Avatar({ name, seed, image, hue, size }: { name: string; seed: s
   </span>
 }
 
-export function MascotMark({ size }: { size: number }) {
-  return <img className="mascot-mark" src={MASCOT} width={size} height={size} alt="" draggable={false} aria-hidden />
-}
+export const BotMark = ({ size }: { size: number }) => <img className="bot-mark" src={MASCOT} width={size} height={size} alt="" draggable={false} aria-hidden />

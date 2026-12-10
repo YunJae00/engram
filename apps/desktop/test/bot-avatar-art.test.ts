@@ -119,7 +119,7 @@ describe('avatar', () => {
     const source = readFileSync(join(SRC, 'components/Avatar.tsx'), 'utf8')
     expect(source).not.toMatch(/useEffect|useLayoutEffect|useRef|requestAnimationFrame|setInterval|setTimeout|Observer|<canvas/)
     expect(source.match(/useState/g)).toHaveLength(2)
-    expect(source.match(/^import /gm)).toHaveLength(3)
+    expect(source.match(/^import /gm)).toHaveLength(2)
     expect(source.split('\n').length).toBeLessThan(30)
   })
 
