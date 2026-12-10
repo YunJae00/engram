@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ipcWireProblems } from './ipc-wire-scan.mjs'
+import { ipcWireProblems, unreadEventProblems } from './ipc-wire-scan.mjs'
 
 const main = { path: 'apps/desktop/src/main/garden-ipc.ts', text: `ipcMain.handle('garden:water', async (_e, request) => request)\nipcMain.handle('garden:prune', async () => 1)\nipcMain.on('garden:audit', () => 1)` }
 const preload = { path: 'apps/desktop/src/preload/index.ts', text: `const api = {\n  gardenWater: (request) => ipcRenderer.invoke('garden:water', request),\n  gardenPrune: () => ipcRenderer.invoke('garden:prune'),\n  gardenHarvest: () => ipcRenderer.invoke('garden:harvest'),\n}` }
@@ -51,4 +51,12 @@ test('a packaged-app script that calls a preload method that does not exist fail
   assert.ok(problems.some(one => one.includes('calls engram.semanticStatus which the preload does not expose')))
   const ok = { path: 'apps/desktop/scripts/smoke-semantic.mjs', text: `await page.evaluate(() => globalThis.engram.gardenPrune())` }
   assert.equal(ipcWireProblems([main, preload, screens, ok]).filter(one => one.includes('which the preload does not expose')).length, 0)
+})
+
+test('an event main broadcasts must be read by a screen; the listed unread events may only shrink', () => {
+  const kiln = { path: 'apps/desktop/src/main/kiln.ts', text: `broadcast({ type: 'kiln:fired', temp })\nhub.broadcast({ type: 'kiln:cooled' })\nbroadcast(event)` }
+  const screen = text => ({ path: 'apps/desktop/src/renderer/src/Kiln.tsx', text })
+  assert.deepEqual(unreadEventProblems([kiln], [screen(`if (event.type === 'kiln:fired') heat()`)], new Set()), ['kiln:cooled: main broadcasts it and no screen reads it'])
+  assert.deepEqual(unreadEventProblems([kiln], [screen(`if (event.type === 'kiln:fired') heat()`)], new Set(['kiln:cooled'])), [])
+  assert.deepEqual(unreadEventProblems([kiln], [screen(`event.type === 'kiln:fired' || event.type === 'kiln:cooled'`)], new Set(['kiln:cooled', 'kiln:glazed'])), ['kiln:cooled: listed as unread in ipc-wire-scan, remove it from the list', 'kiln:glazed: listed as unread in ipc-wire-scan, remove it from the list'])
 })

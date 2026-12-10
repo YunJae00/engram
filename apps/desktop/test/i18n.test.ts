@@ -13,8 +13,9 @@ import { ko4 } from '../src/renderer/src/i18n-ko-4'
 import { threadT } from '../src/renderer/src/lib/threadLang'
 import { KO } from '../src/renderer/src/lib/threadLangKo'
 
-const listed = JSON.parse(readFileSync(new URL('../../../scripts/product-names.json', import.meta.url), 'utf8')) as { hard: string[]; pinned: Record<string, unknown> }
+const listed = JSON.parse(readFileSync(new URL('../../../scripts/product-names.json', import.meta.url), 'utf8')) as { hard: string[]; retired: string[]; pinned: Record<string, unknown> }
 const PRODUCT_NAMES = new RegExp([...listed.hard, ...Object.keys(listed.pinned)].join('|'), 'i')
+const OLD_KO_NAMES = new RegExp([...listed.retired, '코멧', '사서'].join('|'), 'i')
 
 const fixture = vi.hoisted(() => ({ root: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => fixture.root } }))
@@ -60,7 +61,8 @@ describe('i18n', () => {
     const tour = (Object.keys(en) as (keyof typeof en)[]).filter(key => key.startsWith('tour.'))
     expect(tour.length).toBeGreaterThan(8)
     for (const key of tour) {
-      expect(ko[key], key).not.toMatch(/혜성|코멧|코스모스|사서|두뇌/)
+      expect(ko[key], key).not.toMatch(OLD_KO_NAMES)
+      expect(ko[key], key).not.toContain('두뇌')
       expect(en[key], key).not.toMatch(PRODUCT_NAMES)
       expect(en[key], key).not.toMatch(/librarian|brain/i)
     }
@@ -69,9 +71,9 @@ describe('i18n', () => {
   })
 
   it('copy in use says bot and memory, with no listed product name or librarian', () => {
-    const live = ['bots.new', 'bots.untitled', 'settingsUi.newBot', 'settingsUi.theBot', 'settingsUi.rememberSessions', 'settingsUi.filingHint', 'settingsUi.learnNoteLong', 'topbar.tabBots', 'sidebar.routineBot', 'sidebar.botsMode', 'sky.empty', 'sky.emptyHint', 'routines.empty', 'digest.empty', 'sheet.unlinkTitle', 'review.empty', 'inbox.title', 'empty.capture', 'banner.notResponding', 'banner.loginExpired', 'banner.offline'] as const
+    const live = ['bots.new', 'bots.untitled', 'settingsUi.newBot', 'settingsUi.theBot', 'settingsUi.rememberSessions', 'settingsUi.filingHint', 'settingsUi.learnNoteLong', 'topbar.tabBots', 'sidebar.routineBot', 'sidebar.botsMode', 'routines.empty', 'digest.empty', 'sheet.unlinkTitle', 'review.empty', 'inbox.title', 'empty.capture', 'banner.notResponding', 'banner.loginExpired', 'banner.offline'] as const
     for (const key of live) {
-      expect(ko[key], key).not.toMatch(/혜성|코멧|코스모스|사서/)
+      expect(ko[key], key).not.toMatch(OLD_KO_NAMES)
       expect(en[key], key).not.toMatch(PRODUCT_NAMES)
       expect(en[key], key).not.toMatch(/librarian/i)
     }
@@ -81,8 +83,7 @@ describe('i18n', () => {
     expect(ko['settingsUi.filingHint']).toBe('보관한 내용을 기억으로 정리해요.')
   })
 
-  it('Korean settings name the notes view the way its Korean tab does', () => {
-    expect(ko['topbar.tabSky']).toBe('코스모스')
+  it('Korean settings never name a product', () => {
     for (const key of (Object.keys(en) as (keyof typeof en)[]).filter(key => key.startsWith('settingsUi.'))) expect(ko[key], key).not.toMatch(PRODUCT_NAMES)
   })
 

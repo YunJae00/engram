@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { api } from './api.js'
 import { App } from './App.js'
 import { uiLanguage } from './i18n.js'
+import { DEFAULT_THEME } from '../../shared/theme.js'
 import './styles.css'
 
 for (const key of Object.keys(localStorage)) {
@@ -12,9 +13,7 @@ for (const key of Object.keys(localStorage)) {
   localStorage.removeItem(key)
 }
 
-document.documentElement.dataset['theme'] = window.matchMedia('(prefers-color-scheme: dark)').matches
-  ? 'dark'
-  : 'light'
+document.documentElement.dataset['theme'] = DEFAULT_THEME
 
 document.documentElement.dataset['platform'] = api.platform
 try {

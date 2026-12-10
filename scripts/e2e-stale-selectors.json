@@ -1,0 +1,125 @@
+{
+  "activity-ui.spec.ts": [
+    "recent-web",
+    "sidebar-disclosure-content",
+    "sidebar-footer",
+    "sidebar-nav-row"
+  ],
+  "ai-card-layout.spec.ts": [
+    "account-usage"
+  ],
+  "ai-recovery.spec.ts": [
+    "account-usage"
+  ],
+  "appearance.spec.ts": [
+    "dialog-actions"
+  ],
+  "avatar-without-picker.spec.ts": [
+    "avatar-picker-cell"
+  ],
+  "bot-avatar-ui.spec.ts": [
+    "avatar-primary"
+  ],
+  "browser-preview.spec.ts": [
+    "app-sidebar",
+    "preview-card-bar"
+  ],
+  "chat.spec.ts": [
+    "bots-head",
+    "bots-memory",
+    "chat-mention-chip",
+    "chat-mention-menu",
+    "topbar",
+    "welcome-starters"
+  ],
+  "clarifying-chip.spec.ts": [
+    "bots-choice",
+    "mini-chat"
+  ],
+  "composer-title.spec.ts": [
+    "bots-head-name",
+    "bots-title-pill-name",
+    "topbar"
+  ],
+  "computer-control.spec.ts": [
+    "control-overlay-ghost"
+  ],
+  "fresh-start.spec.ts": [
+    "lucide-message-square-plus"
+  ],
+  "key-connections.spec.ts": [
+    "account-usage"
+  ],
+  "layout.spec.ts": [
+    "bots-head",
+    "dialog-actions",
+    "mini-chat",
+    "mission-tile",
+    "view-filter-bar"
+  ],
+  "list-minimal.spec.ts": [
+    "sidebar-folder-create"
+  ],
+  "list-row-menu.spec.ts": [
+    "sidebar-menu",
+    "sidebar-organize-menu"
+  ],
+  "list-rows.spec.ts": [
+    "mini-chat",
+    "mission-tile",
+    "sidebar-menu",
+    "sidebar-organize-menu"
+  ],
+  "list-search-filter.spec.ts": [
+    "sidebar-library-title"
+  ],
+  "live-view-mission-fixture.ts": [
+    "mini-chat"
+  ],
+  "mission-preview-overlap.spec.ts": [
+    "mission-tile"
+  ],
+  "mission-reply-chip.spec.ts": [
+    "mission-tile"
+  ],
+  "native-browser.spec.ts": [
+    "sidebar-folder-head",
+    "sidebar-menu"
+  ],
+  "office-preview.spec.ts": [
+    "lucide-calendar",
+    "lucide-file-spreadsheet"
+  ],
+  "onboarding.spec.ts": [
+    "onboard-sub"
+  ],
+  "overlay-esc-close.spec.ts": [
+    "mission-tile",
+    "sidebar-menu",
+    "sidebar-scrim"
+  ],
+  "page-hands.spec.ts": [
+    "day"
+  ],
+  "room-head.spec.ts": [
+    "bots-head-name",
+    "conversation-title",
+    "topbar-title"
+  ],
+  "shell.spec.ts": [
+    "drop-overlay",
+    "sidebar-drop-target",
+    "sidebar-folder-head",
+    "sidebar-menu",
+    "sidebar-organize-menu"
+  ],
+  "tone-chrome.spec.ts": [
+    "model-picker-btn"
+  ],
+  "tone-screens-finish.spec.ts": [
+    "answer-error-heading"
+  ],
+  "workspace-delete.spec.ts": [
+    "workspace-management"
+  ]
+}

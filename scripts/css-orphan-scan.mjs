@@ -5,6 +5,8 @@ import { repoPath } from './repo-path.mjs'
 
 const RENDERER = join('apps', 'desktop', 'src', 'renderer', 'src')
 const STYLESHEET = join(RENDERER, 'styles.css')
+const E2E = join('apps', 'desktop', 'e2e')
+const STALE_SELECTORS = join('scripts', 'e2e-stale-selectors.json')
 
 const PARENT_STYLED = new Map([
   ['lineage-node-wrap', '.lineage-chain is display:flex — the wrapper is a flex item and needs nothing'],
@@ -70,6 +72,26 @@ export function unusedClasses(defined, sources, page = '') {
   return [...defined].filter(name => !words.has(name) && !stems.some(stem => name.startsWith(stem))).sort()
 }
 
+export function selectedClasses(source) {
+  const names = new Set()
+  for (const match of source.matchAll(/(?:locator|querySelector(?:All)?|closest|\$\$?)\(\s*(['"`])((?:(?!\1)[^\\]|\\.)*)\1/g)) {
+    for (const picked of match[2].replace(/\$\{[^}]*\}/g, ' ').matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) names.add(picked[1])
+  }
+  return names
+}
+
+export function selectorDrift(specs, sources, page, known) {
+  const drift = []
+  for (const [spec, text] of Object.entries(specs)) {
+    const missing = unusedClasses(selectedClasses(text), sources, page)
+    const allowed = new Set(known[spec] ?? [])
+    for (const name of missing) if (!allowed.has(name)) drift.push({ spec, name, stale: true })
+    for (const name of allowed) if (!missing.includes(name)) drift.push({ spec, name, stale: false })
+  }
+  for (const spec of Object.keys(known)) if (!(spec in specs)) drift.push({ spec, name: '', stale: false })
+  return drift
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const defined = definedClasses(stylesheetText(STYLESHEET).replace(/url\([^)]*\)/g, ' '))
   const fatal = []
@@ -115,7 +137,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error('\nDelete the rule, or the component that used it is missing.')
   }
 
-  if (fatal.length > 0 || unused.length > 0) process.exit(1)
+  const specs = Object.fromEntries(readdirSync(E2E).filter(name => /\.m?ts$|\.mjs$/.test(name)).map(name => [name, readFileSync(join(E2E, name), 'utf8')]))
+  const drift = selectorDrift(specs, sources.filter(file => !CATALOG.test(file)).map(file => readFileSync(file, 'utf8')), readFileSync(join(RENDERER, '..', 'index.html'), 'utf8'), JSON.parse(readFileSync(STALE_SELECTORS, 'utf8')))
+  if (drift.length > 0) {
+    console.error(`css-orphan-scan: ${drift.length} e2e selector(s) out of step with the renderer:`)
+    for (const { spec, name, stale } of drift) console.error(`  ${spec}  ${name ? `.${name}` : ''}  ${stale ? 'selects a class no component writes: update the spec to the current markup' : `is listed in ${STALE_SELECTORS} but no longer stale: remove it from the list`}`)
+  }
+
+  if (fatal.length > 0 || unused.length > 0 || drift.length > 0) process.exit(1)
 
   console.log('css-orphan-scan: clean')
 }

@@ -248,14 +248,15 @@ test('making the page bigger and bringing the chat back keep the draft and the n
   await draft.fill('')
 })
 
-test('the page pane has no browser tabs and each bot keeps its own address', async () => {
+test('the page pane lists only the bot\'s own pages as tabs, with no new-tab control, and each bot keeps its own address', async () => {
   await openBot(0)
-  await expect(room.getByRole('tablist')).toHaveCount(0)
-  await expect(room.getByRole('tab')).toHaveCount(0)
+  await expect(pane().getByRole('tablist')).toHaveCount(1)
+  await expect(pane().getByRole('tab', { selected: true })).toHaveCount(1)
   await expect(room.getByRole('button', { name: 'New tab', exact: true })).toHaveCount(0)
   await expect(pane().getByTestId('native-browser-surface')).toHaveCount(1)
   await openBot(1)
-  await expect(room.getByRole('tab')).toHaveCount(0)
+  await expect(pane().getByRole('tab', { selected: true })).toHaveCount(1)
+  await expect(room.getByRole('button', { name: 'New tab', exact: true })).toHaveCount(0)
   await openBot(0)
 })
 

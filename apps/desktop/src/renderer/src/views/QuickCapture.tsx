@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, apiErrorText } from '../api.js'
 import type { AppSettingsDto, ChatAttachmentDto } from '../../../shared/types.js'
 import { ATTACHMENT_MAX_COUNT, batchRefusal } from '../../../shared/attachments.js'
+import { DEFAULT_THEME } from '../../../shared/theme.js'
 import { t } from '../i18n.js'
 
 export function QuickCapture() {
@@ -42,8 +43,8 @@ export function QuickCapture() {
   }, [])
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
-    let theme: AppSettingsDto['theme'] = 'system', alive = true, updated = false
-    const apply = () => { document.documentElement.dataset['theme'] = theme === 'light' || theme === 'dark' ? theme : media.matches ? 'dark' : 'light' }
+    let theme: AppSettingsDto['theme'] = DEFAULT_THEME, alive = true, updated = false
+    const apply = () => { document.documentElement.dataset['theme'] = theme === 'system' ? media.matches ? 'dark' : 'light' : theme ?? DEFAULT_THEME }
     const off = api.onEvent(event => { if (event.type === 'settings:changed') { updated = true; theme = event.settings.theme; apply() } })
     void api.settingsGet().then(settings => { if (alive && !updated) { theme = settings.theme; apply() } }).catch(() => undefined)
     media.addEventListener('change', apply)

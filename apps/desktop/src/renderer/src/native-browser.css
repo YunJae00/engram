@@ -7,3 +7,41 @@
   background: var(--bg-raised);
 }
 .native-browser-snapshot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.browser-tabs { flex: none; display: flex; gap: var(--space-1); padding: var(--space-2) var(--space-3) 0; overflow-x: auto; scrollbar-width: thin; }
+.browser-tab { flex: 0 1 200px; min-width: 120px; display: flex; align-items: center; gap: var(--space-2); height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-row); color: var(--text-2); font: var(--t-caption); }
+.browser-tab:hover { background: var(--fill-hover); color: var(--text); }
+.browser-tab[aria-selected="true"] { background: var(--fill-selected); color: var(--text); }
+.browser-tab > svg { flex: none; color: var(--text-3); }
+.browser-tab > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.web-pane-bar { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: var(--toolbar-height); padding: var(--space-2) var(--space-3); }
+.browser-actions, .web-pane-tools { flex: none; display: flex; align-items: center; gap: 2px; }
+.live-dock-act { flex: none; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 50%; color: var(--text-2); transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
+.live-dock-act:hover:not(:disabled) { background: var(--fill-control); color: var(--text); }
+.live-dock-act:disabled { opacity: 0.35; cursor: default; }
+.browser-address-field { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
+.browser-address-field > svg { position: absolute; pointer-events: none; color: var(--text-3); }
+.browser-address-icon { left: 12px; }
+.browser-address-field > .computer-spinner { right: 12px; }
+.live-address { width: 100%; min-width: 0; height: var(--control); padding: 0 34px; border: 1px solid transparent; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text); font: var(--t-secondary); text-overflow: ellipsis; }
+.live-address:hover { background: var(--fill-selected); }
+.live-address:focus { border-color: var(--line-strong); background: var(--bg-raised); box-shadow: 0 0 0 3px var(--fill-control); }
+.web-pane-stop { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px; border-radius: var(--radius-full); background: var(--text); color: var(--bg-window); font: var(--t-caption); font-weight: 600; }
+.web-work-status { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--motion-slow) var(--ease), opacity var(--motion) var(--ease); }
+.web-work-status[aria-hidden='false'] { grid-template-rows: 1fr; opacity: 1; }
+.web-work-status > div { min-height: 0; overflow: hidden; display: flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-3); padding: 0 var(--space-3); border-radius: var(--radius-row); background: var(--fill-card); color: var(--text); font: var(--t-caption); line-height: 32px; }
+.web-work-status[aria-hidden='false'] > div { margin-bottom: var(--space-2); }
+.web-work-status strong { flex: none; font-weight: 600; }
+.web-work-status span { overflow: hidden; color: var(--text-2); text-overflow: ellipsis; white-space: nowrap; }
+.bot-mark { flex: none; display: block; border-radius: 50%; }
+.web-pane-stage { flex: 1; min-height: 0; display: flex; margin: 0 var(--space-3) var(--space-3); overflow: hidden; border-radius: var(--radius-box); background: var(--bg-sidebar); box-shadow: 0 0 0 1px var(--line); }
+.web-pane.frozen .web-pane-stage { opacity: 0.72; }
+.web-pane-note { flex: none; margin-top: calc(-1 * var(--space-2)); padding: 0 var(--space-4) var(--space-3); color: var(--text-3); font: var(--t-caption); }
+.web-pane-empty { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-6); background: var(--bg-window); color: var(--text-2); font: var(--t-secondary); text-align: center; }
+.browser-start-mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--fill-control); color: var(--text-2); }
+.web-pane-empty p { max-width: 260px; }
+@container web-pane (max-width: 559px) {
+  .web-pane-bar { flex-wrap: wrap; row-gap: var(--space-2); }
+  .browser-actions { margin-right: auto; }
+  .browser-address-field { order: 1; flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .web-work-status, .live-dock-act { transition: none; } }

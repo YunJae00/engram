@@ -63,7 +63,7 @@ async function inRoom() {
 
 async function noMemoryScreens() {
   for (const shown of [list, page]) {
-    for (const id of ['sky-view', 'activity-sky', 'activity-list', 'list-view']) await expect(shown.getByTestId(id)).toHaveCount(0)
+    for (const id of ['activity-list', 'list-view']) await expect(shown.getByTestId(id)).toHaveCount(0)
     await expect(shown.locator('.view-filter-bar')).toHaveCount(0)
   }
 }
@@ -162,6 +162,122 @@ test('one conversation fills the window at every width and its page opens beside
     await expect(page.getByTestId('mission-browser-dialog')).toHaveCount(0)
     await expect(page.getByTestId('bots-input')).toBeVisible()
   }
+})
+
+test('the page address keeps room to read and type at every page pane width, with every control inside the pane', async () => {
+  const lane = `bot-${scout}`
+  for (const [width, held] of [[1440, 0], [1000, 380], [340, 0]] as const) {
+    await inRoom()
+    await page.setViewportSize({ width, height: 760 })
+    await page.evaluate((held) => held ? localStorage.setItem('engram.webpane.width', String(held)) : localStorage.removeItem('engram.webpane.width'), held)
+    await pageWork()
+    await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
+    await page.getByTestId('work-panel-bigger').click()
+    await expect(page.getByTestId('web-pane-stop')).toBeVisible()
+    await expect.poll(() => page.getByTestId('web-pane').evaluate((pane) => {
+      const bar = pane.querySelector('.web-pane-bar')!.getBoundingClientRect()
+      const input = pane.querySelector<HTMLInputElement>('[data-testid="live-address"]')!
+      const style = getComputedStyle(input)
+      const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      const outside = [...pane.querySelectorAll('.web-pane-bar button, .web-pane-bar input')].filter((node) => {
+        const box = node.getBoundingClientRect()
+        return box.width < 1 || box.left < bar.left - 1 || box.right > bar.right + 1
+      }).length
+      return { room: room >= 200, outside }
+    })).toEqual({ room: true, outside: 0 })
+    await screenshot(`web-pane-address-${width}.png`)
+    await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: false })
+    if (width >= 980) await page.getByTestId('web-pane-fold').click()
+    else {
+      await page.getByTestId('web-pane-expand').click()
+      await page.getByTestId('work-panel-close').click()
+    }
+    await expect(page.getByTestId('web-pane')).toHaveCount(0)
+  }
+  await page.evaluate(() => localStorage.removeItem('engram.webpane.width'))
+})
+
+test('a page the bot opens shows its tabs with titles and a loading state until it loads, in both themes', async () => {
+  const lane = `bot-${scout}`
+  await inRoom()
+  await page.setViewportSize({ width: 1440, height: 760 })
+  await pageWork()
+  await page.getByTestId('work-panel-bigger').click()
+  const tabs = page.getByTestId('browser-tabs')
+  const opened = (loading: boolean) => sendEngramEvent(app, { type: 'agent:tabs', lane, tabs: [{ id: 'one', url: 'https://ledger.example/', title: 'Quarterly ledger', active: false, loading: false }, { id: 'two', url: SITE, active: true, loading }] })
+  await opened(true)
+  await expect(tabs.locator('.browser-tab')).toHaveText(['Quarterly ledger', 'layout.example.com/'])
+  await expect(tabs.locator('.browser-tab[aria-selected="true"]')).toHaveAttribute('aria-busy', 'true')
+  await expect(page.locator('.browser-address-field')).toHaveAttribute('aria-busy', 'true')
+  await expect(page.locator('.browser-address-field .computer-spinner')).toBeVisible()
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate(value => window.engram.settingsSet({ theme: value }), theme)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await screenshot(`web-pane-tabs-loading-${theme}.png`)
+  }
+  await opened(false)
+  await expect(page.locator('.browser-address-field')).toHaveAttribute('aria-busy', 'false')
+  await expect(page.locator('.web-pane .computer-spinner')).toHaveCount(0)
+  await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('agent:tab'); ipcMain.handle('agent:tab', (_e, ...picked: string[]) => { (globalThis as { picked?: string[] }).picked = picked }) })
+  await tabs.getByRole('tab', { name: 'Quarterly ledger' }).click()
+  await expect.poll(() => app.evaluate(() => (globalThis as { picked?: string[] }).picked)).toEqual([lane, 'one'])
+  await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('agent:go'); ipcMain.handle('agent:go', (_e, url: string) => { const held = globalThis as { gone?: string[] }; held.gone = [...(held.gone ?? []), url] }) })
+  const address = page.getByTestId('live-address')
+  const shown = (chosen: 'one' | 'two') => sendEngramEvent(app, { type: 'agent:tabs', lane, tabs: [{ id: 'one', url: 'https://ledger.example/', title: 'Quarterly ledger', active: chosen === 'one', loading: false }, { id: 'two', url: SITE, active: chosen === 'two', loading: false }] })
+  await address.fill('harbour-notes.example/draft')
+  await shown('one')
+  await expect(address).not.toHaveValue('harbour-notes.example/draft')
+  await address.fill('ledger-notes.example/b')
+  await address.press('Enter')
+  await expect.poll(() => app.evaluate(() => (globalThis as { gone?: string[] }).gone)).toEqual(['https://ledger-notes.example/b'])
+  await shown('two')
+  await expect(address).toHaveValue('harbour-notes.example/draft')
+  await shown('one')
+  await expect(address).not.toHaveValue(/harbour-notes|ledger-notes/)
+  await page.mouse.move(0, 0)
+  for (const theme of ['dark', 'light'] as const) {
+    await page.evaluate(value => window.engram.settingsSet({ theme: value }), theme)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await screenshot(`web-pane-tabs-${theme}.png`)
+  }
+  await sendEngramEvent(app, { type: 'agent:tabs', lane, tabs: [] })
+  await expect(tabs).toHaveCount(0)
+  await page.getByTestId('web-pane-fold').click()
+  await expect(page.getByTestId('web-pane')).toHaveCount(0)
+})
+
+test('a narrow browser panel full of pages keeps every tab label readable and scrolls the row to the chosen page', async () => {
+  const lane = `bot-${scout}`
+  await inRoom()
+  await page.setViewportSize({ width: 1440, height: 760 })
+  await page.evaluate(() => localStorage.setItem('engram.webpane.width', '380'))
+  await pageWork()
+  await page.getByTestId('work-panel-bigger').click()
+  const row = page.getByTestId('browser-tabs')
+  const pages = (active: number) => sendEngramEvent(app, { type: 'agent:tabs', lane, tabs: Array.from({ length: 8 }, (_, at) => ({ id: `p${at}`, url: `https://shelf${at}.example/`, title: `Harbour almanac volume ${at + 1}`, active: at === active, loading: false })) })
+  const shown = () => row.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    const chosen = node.querySelector('[aria-selected="true"]')!.getBoundingClientRect()
+    return {
+      narrowest: Math.min(...[...node.querySelectorAll('.browser-tab > span')].map(label => label.getBoundingClientRect().width)),
+      scrolls: node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX === 'auto',
+      inside: chosen.left >= box.left - 1 && chosen.right <= box.right + 1,
+    }
+  })
+  await pages(7)
+  await expect(row.locator('.browser-tab')).toHaveCount(8)
+  await expect.poll(shown).toEqual({ narrowest: expect.any(Number), scrolls: true, inside: true })
+  expect((await shown()).narrowest).toBeGreaterThanOrEqual(72)
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate(value => window.engram.settingsSet({ theme: value }), theme)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await screenshot(`web-pane-tabs-eight-${theme}.png`)
+  }
+  await pages(0)
+  await expect.poll(shown).toMatchObject({ inside: true })
+  await sendEngramEvent(app, { type: 'agent:tabs', lane, tabs: [] })
+  await page.getByTestId('web-pane-fold').click()
+  await page.evaluate(() => localStorage.removeItem('engram.webpane.width'))
 })
 
 test('the conversation shows one animated live line and no answer card while it works', async () => {

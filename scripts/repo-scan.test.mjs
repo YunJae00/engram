@@ -36,3 +36,12 @@ test('a pinned name counts in product source only: a test-class path adds no hit
   assert.deepEqual(scan([...at, { path: 'src/latest/fixtures.ts', text: 'comet' }]), ['comet: 3 hits, scripts/product-names.json allows 2'])
   assert.deepEqual(scan([{ path: 'pkg/__tests__/b.spec.ts', text: 'superdot' }]), ['pkg/__tests__/b.spec.ts:1: holds superdot'])
 })
+
+test('a retired name fails as a whole word in any case, in text or a file name, and never inside a longer word', () => {
+  const retire = files => productNameProblems(files, { hard: [], pinned: {}, retired: ['sky', '별똥별'] })
+  assert.deepEqual(retire([{ path: 'README.md', text: 'intro\nOpen the Sky tab' }]), ['README.md:2: holds the retired name sky'])
+  assert.deepEqual(retire([{ path: 'src/views/sky-map.tsx', text: '' }]), ['src/views/sky-map.tsx: the file name holds the retired name sky'])
+  assert.deepEqual(retire([{ path: 'src/a.ts', text: 'const SKY_LIMIT = 4' }]), ['src/a.ts:1: holds the retired name sky'])
+  assert.deepEqual(retire([{ path: 'e2e/a.spec.ts', text: "'별똥별 아이콘'" }]), ['e2e/a.spec.ts:1: holds the retired name 별똥별'])
+  assert.deepEqual(retire([{ path: 'docs/a.md', text: 'a risky whisky skyline' }]), [])
+})

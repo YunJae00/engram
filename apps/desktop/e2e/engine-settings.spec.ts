@@ -279,7 +279,7 @@ test('Claude keeps its brand color on the sign-in card in both themes', async ()
   await openSettings(app)
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme }, theme)
-    const icon = page.locator('.engine-identity > .provider-icon[data-provider="claude"]')
+    const icon = page.locator('.engine-head > .provider-icon[data-provider="claude"]')
     await expect(icon).toBeVisible()
     await expect(icon).toHaveCSS('color', await page.evaluate(() => {
       const probe = document.createElement('i')

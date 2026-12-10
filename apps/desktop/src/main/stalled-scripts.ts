@@ -1,4 +1,4 @@
-import type { BrowserContext, CDPSession, Page, Request } from 'playwright-core'
+import type { BrowserContext, CDPSession, Frame, Page, Request } from 'playwright-core'
 import { flog } from './flog.js'
 
 const STALL_MS = 4_000
@@ -10,6 +10,11 @@ const siteOf = (host: string): string => host.split('.').slice(-2).join('.')
 export function foreignHost(url: string, pageUrl: string): string | null {
   const host = hostOf(url), page = hostOf(pageUrl)
   return host && page && siteOf(host) !== siteOf(page) ? host : null
+}
+
+export function requestFrame(request: Request): Frame | null {
+  // eslint-disable-next-line no-restricted-syntax
+  try { return request.frame() } catch { return null }
 }
 
 export function stalledAfter(waitedMs: number, firstByteMs: number): boolean {
@@ -33,8 +38,7 @@ export function watchStalledScripts(context: BrowserContext): void {
   const blockAll = () => { for (const page of context.pages()) void block(context, sessions, stalled, page).catch(() => undefined) }
   context.on('request', (request) => {
     if (request.resourceType() !== 'script') return
-    let pageUrl = ''
-    try { pageUrl = request.frame().url() } catch {}
+    const pageUrl = requestFrame(request)?.url() ?? ''
     const url = request.url()
     if (!/^https?:\/\//.test(url) || url.includes('*')) return
     started.set(request, { at: Date.now(), url, foreign: !!foreignHost(url, pageUrl) })

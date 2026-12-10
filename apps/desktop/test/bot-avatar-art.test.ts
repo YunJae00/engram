@@ -29,15 +29,13 @@ describe('avatar', () => {
     }
   })
 
-  it('shows the first grapheme of the name, a Latin letter as a capital, and a neutral glyph for a bot with no name yet', () => {
+  it('shows the first grapheme of the name, a Latin letter as a capital, and the mascot for a bot with no name yet', () => {
     expect(render({ name: ' 서연' })).toContain('>서</span>')
     expect(render({ name: 'mina' })).toContain('>M</span>')
     expect(render({ name: '😀 Joy' })).toContain('>😀</span>')
     for (const name of ['', '   ']) {
       const blank = render({ name, size: 72 })
-      expect(blank.match(/<svg/g)).toHaveLength(1)
-      expect(blank).toContain('width="36"')
-      expect(blank).not.toMatch(/<canvas|gradient/)
+      expect(blank).toBe(`<span class="avatar" data-size="72" data-hue="${avatarHue('bot-x')}" aria-hidden="true"><img src="${MASCOT}" alt="" draggable="false"/></span>`)
     }
   })
 
@@ -121,7 +119,7 @@ describe('avatar', () => {
     const source = readFileSync(join(SRC, 'components/Avatar.tsx'), 'utf8')
     expect(source).not.toMatch(/useEffect|useLayoutEffect|useRef|requestAnimationFrame|setInterval|setTimeout|Observer|<canvas/)
     expect(source.match(/useState/g)).toHaveLength(2)
-    expect(source.match(/^import /gm)).toHaveLength(3)
+    expect(source.match(/^import /gm)).toHaveLength(2)
     expect(source.split('\n').length).toBeLessThan(30)
   })
 

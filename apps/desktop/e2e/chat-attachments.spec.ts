@@ -50,6 +50,7 @@ test('one-line composer keeps one keyboard-accessible add button whose menu offe
     await expect(menu).toHaveCount(0)
     await expect(page.getByTestId('bots-input')).toBeFocused()
     await add.focus(); await page.keyboard.press('Enter')
+    await expect(page.getByTestId('composer-add-file')).toBeFocused()
     const chooser = page.waitForEvent('filechooser')
     await page.keyboard.press('Enter')
     await (await chooser).setFiles([])

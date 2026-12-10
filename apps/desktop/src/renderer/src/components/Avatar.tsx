@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { isAvatarImage, isTint } from '../../../../../../packages/core/src/bot-fields.js'
-import { Bot } from './Icon.js'
 
 export const AVATAR_HUES = 8
 export const MASCOT = new URL('../assets/avatar/mascot.svg', import.meta.url).href
@@ -21,6 +20,8 @@ export function Avatar({ name, seed, image, hue, size }: { name: string; seed: s
   const shown = image === failed ? undefined : image
   const initial = [...name.trim()][0]?.toUpperCase()
   return <span className="avatar" data-size={size} data-hue={shown ? hue : avatarHue(seed)} aria-hidden>
-    {shown ? <img src={shown} alt="" draggable={false} onError={() => setFailed(shown)} /> : initial ?? <Bot size={Math.round(size / 2)} />}
+    {shown ? <img src={shown} alt="" draggable={false} onError={() => setFailed(shown)} /> : initial ?? <img src={MASCOT} alt="" draggable={false} />}
   </span>
 }
+
+export const BotMark = ({ size }: { size: number }) => <img className="bot-mark" src={MASCOT} width={size} height={size} alt="" draggable={false} aria-hidden />

@@ -132,7 +132,7 @@
 .work-panel[data-mode='sheet'] { position: absolute; inset: 0 0 0 auto; width: min(var(--panel-width), 100%); box-shadow: var(--shadow-float); }
 .work-panel-head { display: flex; align-items: center; gap: var(--space-1); min-height: var(--control); }
 .work-panel-title { flex: 1; min-width: 0; padding-left: 2px; overflow: hidden; font: var(--t-name); text-overflow: ellipsis; white-space: nowrap; }
-.work-tabs { flex: 1; min-width: 0; display: flex; gap: var(--space-1); overflow-x: auto; scrollbar-width: none; }
+.work-tabs { flex: 1; min-width: 0; display: flex; gap: var(--space-1); overflow-x: auto; scrollbar-width: thin; }
 .work-tab { flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 160px; height: 28px; padding: 0 10px; border-radius: var(--radius-full); color: var(--text-2); font: var(--t-caption); transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
 .work-tab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work-tab:hover { color: var(--text); }
@@ -158,15 +158,8 @@
 .bots-main:has(> .web-pane.expanded) > :is(.bots-chat, .work-panel) { display: none; }
 .web-pane.closing { opacity: 0; pointer-events: none; transition: opacity var(--motion-slow) var(--ease); }
 .web-pane-grip { position: absolute; inset: 0 auto 0 -4px; z-index: 1; width: 8px; cursor: ew-resize; }
-.web-pane-inner { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg-window); }
-.web-pane.frozen .web-pane-inner { opacity: 0.72; }
-.web-pane-bar { flex: none; display: flex; align-items: center; gap: 6px; min-height: var(--toolbar-height); padding: 6px 10px; border-bottom: 1px solid var(--line); }
-.web-pane-bar .live-address { flex: 1; min-width: 0; height: var(--control); padding: 0 10px; border-color: transparent; border-radius: var(--radius-row); background: var(--fill-control); font: var(--t-secondary); }
-.web-pane-stop { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 11px; border-radius: var(--radius-full); background: var(--text); color: var(--bg-window); font: var(--t-caption); font-weight: 600; }
-.web-pane-stage { flex: 1; min-height: 0; display: flex; margin: 0 10px 10px; overflow: hidden; border-radius: var(--radius-box); background: var(--fill-card); }
-.web-pane-note { flex: none; min-height: 26px; padding: var(--space-1) var(--space-3) var(--space-2); color: var(--text-3); font: var(--t-micro); }
+.web-pane-inner { container: web-pane / inline-size; flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg-window); }
 .web-pane .routine-submit { margin: 0 var(--space-3) 10px; }
-.web-pane-empty { flex: 1; min-width: 0; background: var(--bg-window); }
 @container conversation (max-width: 979px) {
   .bots-main { flex-direction: column; }
   .bots-main > .web-pane { order: -1; flex: 0 0 45%; width: auto; min-width: 0; max-width: none; min-height: 150px; border-bottom: 1px solid var(--line); border-left: 0; }

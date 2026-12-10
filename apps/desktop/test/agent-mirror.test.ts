@@ -98,3 +98,19 @@ describe('the browser picture outlives the view that showed it', () => {
     expect(told).toBe(2)
   })
 })
+
+describe('the open pages of each chat', () => {
+  it('keeps tabs per chat, shows only the selected chat\'s, and takes the ones a state request returns', async () => {
+    const mirror = createAgentMirror({ watch: () => {}, ask: async () => ({ on: true, lane: 'bot-two', url: 'https://kiln.example', tabs: [{ id: 'k', url: 'https://kiln.example', active: true, loading: true }] }) })
+    mirror.select('bot-one')
+    mirror.handleEvent({ type: 'agent:tabs', lane: 'bot-one', tabs: [{ id: 'a', url: 'https://loom.example', title: 'Loom', active: true, loading: false }] })
+    mirror.handleEvent({ type: 'agent:tabs', lane: 'bot-two', tabs: [{ id: 'b', url: 'https://kiln.example', active: true, loading: false }] })
+    expect(mirror.getSnapshot().tabs.map(tab => tab.id)).toEqual(['a'])
+    mirror.handleEvent({ type: 'agent:live', on: true, lane: 'bot-one', url: 'https://loom.example' })
+    expect(mirror.getSnapshot().tabs.map(tab => tab.id)).toEqual(['a'])
+    mirror.select('bot-two')
+    expect(mirror.getSnapshot().tabs.map(tab => tab.id)).toEqual(['b'])
+    await mirror.ask()
+    expect(mirror.getSnapshot().tabs).toEqual([{ id: 'k', url: 'https://kiln.example', active: true, loading: true }])
+  })
+})

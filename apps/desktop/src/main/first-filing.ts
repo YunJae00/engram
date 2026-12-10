@@ -10,7 +10,7 @@ import { primeWorkMap } from './work-map-job.js'
 import { refreshDeskNotes, withheldDeskNotes } from './desk-sources.js'
 import { firstSetupDone, reportFirstSetup } from './first-setup.js'
 
-const SKY_PARALLEL = 4
+const FILING_PARALLEL = 4
 const MAP_WAIT_MS = 3 * 60_000
 const MAP_POLL_MS = 5_000
 const RETRY_MS = [30_000, 60_000, 2 * 60_000, 5 * 60_000, 10 * 60_000]
@@ -42,17 +42,17 @@ async function fileOnce(ctx: VaultContext, signal: AbortSignal): Promise<void> {
   if (withMap) {
     reportFirstSetup({ phase: 'map' })
     for (const until = Date.now() + MAP_WAIT_MS; ; await pause(Math.min(MAP_POLL_MS, Math.max(0, until - Date.now())), undefined, { signal })) {
-      if (!await waitForMap(ctx, signal, until - Date.now())) { withMap = false; flog('first-filing', 'Sky prepared without the work map; it could not be made'); break }
+      if (!await waitForMap(ctx, signal, until - Date.now())) { withMap = false; flog('first-filing', 'Notes filed without the work map; it could not be made'); break }
       if (!(await loadSettings()).workMap) { withMap = false; break }
       const map = await readWorkMap(ctx.paths)
       if (map && !(map.places.length > 0 && map.places.every(place => place.work === undefined))) break
-      if (Date.now() >= until) { withMap = false; flog('first-filing', 'Sky prepared without the work map; it was not ready in time'); break }
+      if (Date.now() >= until) { withMap = false; flog('first-filing', 'Notes filed without the work map; it was not ready in time'); break }
     }
   }
   await refreshDeskNotes(ctx)
   signal.throwIfAborted()
   reportFirstSetup({ phase: 'filing', done: 0, total: 0 })
-  const report = await prepareInitialFiling(ctx.paths, [engine], { signal, concurrency: SKY_PARALLEL, includeWorkMap: withMap, withheld: await withheldDeskNotes(), onProgress: (done, total, stage) => reportFirstSetup({ phase: 'filing', done, total, stage }) })
+  const report = await prepareInitialFiling(ctx.paths, [engine], { signal, concurrency: FILING_PARALLEL, includeWorkMap: withMap, withheld: await withheldDeskNotes(), onProgress: (done, total, stage) => reportFirstSetup({ phase: 'filing', done, total, stage }) })
   signal.throwIfAborted()
   noteRunOutcome(ctx, report, engine)
   if (report.haltReason || report.failed.length || report.deferred) throw new Error(`paused (${report.haltReason ?? `${report.failed.length} failed, ${report.deferred} deferred`})`)

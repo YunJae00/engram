@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { definedClasses, unusedClasses } from './css-orphan-scan.mjs'
+import { definedClasses, selectedClasses, selectorDrift, unusedClasses } from './css-orphan-scan.mjs'
 
 const sheet = definedClasses('.card { } .card-open { } .tone-warm { } .tone-cool { } .ghost { } .preview { } .row.dim { } .cell { } .mark { } /* .gone { } */')
 
@@ -20,4 +20,20 @@ test('a variable, a key or a sentence that happens to share a class name does no
 
 test('a class the page shell itself carries is in use', () => {
   assert.deepEqual(unusedClasses(new Set(['boot', 'stray']), [], '<div id="boot" class="boot"></div>'), ['stray'])
+})
+
+test('an end-to-end selector names the classes inside locator, query and closest strings, not file names or plain words', () => {
+  const spec = "page.locator('.shelf > .crate[data-kind=\"a\"]'); node.querySelector(`.lid-${size}`); el.closest('.pallet'); launch('out/main/index.js'); const word = 'the .label text'"
+  assert.deepEqual([...selectedClasses(spec)].sort(), ['crate', 'lid-', 'pallet', 'shelf'])
+})
+
+test('a spec that selects a class the components stopped writing fails, and a listed stale class must leave the list once fixed', () => {
+  const sources = ['const Shelf = () => <div className="shelf"><span className="crate" /></div>']
+  const specs = { 'warehouse.spec.ts': "page.locator('.shelf .bin'); page.locator('.crate')", 'yard.spec.ts': "page.locator('.shelf')" }
+  assert.deepEqual(selectorDrift(specs, sources, '', {}), [{ spec: 'warehouse.spec.ts', name: 'bin', stale: true }])
+  assert.deepEqual(selectorDrift(specs, sources, '', { 'warehouse.spec.ts': ['bin'] }), [])
+  assert.deepEqual(selectorDrift(specs, sources, '', { 'warehouse.spec.ts': ['bin'], 'yard.spec.ts': ['crate'], 'gone.spec.ts': ['bin'] }), [
+    { spec: 'yard.spec.ts', name: 'crate', stale: false },
+    { spec: 'gone.spec.ts', name: '', stale: false },
+  ])
 })

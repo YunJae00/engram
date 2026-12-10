@@ -27,7 +27,7 @@ beforeEach(async () => {
 })
 afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
-it('keeps attached bytes in chat cache, includes their content in context, and leaves Sky untouched', async () => {
+it('keeps attached bytes in chat cache, includes their content in context, and leaves the notes untouched', async () => {
   const paths = vaultPaths(root)
   const first = await saveChatAttachment(paths, 'input.txt', Buffer.from('42'))
   const second = await saveChatAttachment(paths, 'input.txt', Buffer.from('second file'))

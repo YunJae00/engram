@@ -48,7 +48,7 @@ it('refuses with the processor\'s reason, an unknown bot, a missing picture port
 
 it('reads every result as facts with no Hangul of its own', async () => {
   const { run } = await team(async () => ({ refused: 'The picture is over 5 MB.' }))
-  for (const avatar of [['Sky', 'a.png'], ['바다', 'a.png'], ['바다', 'amber']]) {
+  for (const avatar of [['Dawn', 'a.png'], ['바다', 'a.png'], ['바다', 'amber']]) {
     const said = JSON.stringify(await run(avatar)).replaceAll('바다', '').replaceAll('하늘', '')
     expect(said).not.toMatch(/\p{Script=Hangul}/u)
   }

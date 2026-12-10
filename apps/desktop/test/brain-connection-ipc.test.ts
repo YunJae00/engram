@@ -15,7 +15,7 @@ const changed = vi.fn()
 beforeEach(() => {
   vi.clearAllMocks(); fake.handlers.clear(); registerConnectionIpc(changed)
   fake.save.mockResolvedValue({ provider: 'codex', model: 'gateway-model', usable: true })
-  fake.update.mockImplementation(async transform => transform({ aiSelections: { filing: { engine: 'codex', model: 'old' }, sky: { engine: 'claude', model: 'keep' } } }))
+  fake.update.mockImplementation(async transform => transform({ aiSelections: { filing: { engine: 'codex', model: 'old' }, chat: { engine: 'claude', model: 'keep' } } }))
 })
 
 it('accepts only the main settings window and its top frame', () => {
@@ -25,7 +25,7 @@ it('accepts only the main settings window and its top frame', () => {
 
 it('updates only matching model selections after a completed connection test', async () => {
   await invoke('connectionSet', sender(), 'codex', { baseUrl: 'https://example.com', key: 'test', model: 'gateway-model' })
-  expect(fake.broadcast).toHaveBeenCalledWith({ type: 'settings:changed', settings: { codexModel: 'gateway-model', aiSelections: { filing: { engine: 'codex', model: 'gateway-model' }, sky: { engine: 'claude', model: 'keep' } } } })
+  expect(fake.broadcast).toHaveBeenCalledWith({ type: 'settings:changed', settings: { codexModel: 'gateway-model', aiSelections: { filing: { engine: 'codex', model: 'gateway-model' }, chat: { engine: 'claude', model: 'keep' } } } })
   expect(fake.ok).toHaveBeenCalledWith('codex')
   expect(changed).toHaveBeenCalledWith('codex')
 })

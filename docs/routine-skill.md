@@ -2,7 +2,7 @@
 
 In a Bot, send `/routine` (or choose it after typing `/`). Work in that chat, then choose **Finish**. Review the name and standalone instructions before saving. `/routine finish` and `/routine cancel` provide the same explicit controls.
 
-- Nothing is collected for a routine before activation or from another chat. Existing Sky memory is unchanged.
+- Nothing is collected for a routine before activation or from another chat. Existing notes and memory are unchanged.
 - Automatic keep and recurring-schedule suggestions no longer run after chat responses. Saved routines, schedules and execution approvals remain intact.
 - Drafts survive reopening the chat. They live in the vault's private directory, outside the engine's working directory and Git backup. Only sanitized requests and bounded navigation hints are collected, not raw page responses or typing payloads.
 - Finishing organizes an editable draft using the selected chat provider with tools disabled. Provider failure leaves manual editing available. Saving never starts a run or creates a schedule.

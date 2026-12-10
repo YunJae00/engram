@@ -2,7 +2,7 @@ import { finishProgress, progressWork, shownAt } from './conversation-progress.j
 import { availableMemory } from './available-memory.js'
 import { quickPrimary } from './quick-bot.js'
 import { checkpointsMoved, clearUnread, readResume, turnRecord } from './record-store.js'
-import { registerBrowserTabs } from './browser-tabs.js'
+import { laneTabs, registerBrowserTabs, selectTab } from './browser-tabs.js'
 import { registerAsideIpc } from './aside-ipc.js'
 import { stopper } from './turn-stop.js'
 import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, storedUnread, takeFollowUps } from './midstream-followup.js'
@@ -963,7 +963,8 @@ export function registerIpc(ctx: VaultContext): void {
   ipcMain.handle('agent:history', (_e, lane: string) => browserHistory(String(lane)))
   ipcMain.handle('agent:navigate', (_e, lane: string, direction: string) => browserNavigate(String(lane), String(direction)))
   ipcMain.handle('agent:resize', (_e, lane: string, width: number, height: number) => browserResize(String(lane), width, height))
-  ipcMain.handle('agent:state', () => agentViewState())
+  ipcMain.handle('agent:tab', (_e, lane: string, id: string) => selectTab(String(lane), String(id)))
+  ipcMain.handle('agent:state', () => { const state = agentViewState(); return state.lane ? { ...state, tabs: laneTabs(state.lane) } : state })
 
   ipcMain.handle('press:askDone', (_e, channel: string, verdict: 'approve' | 'always' | 'cancel') => {
     pressAskWaiters.get(String(channel))?.(verdict === 'approve' || verdict === 'always' ? verdict : 'cancel')

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { AbsorbStatusDto, AppSettingsDto, CardDto, EngineStatusDto, InboxDto, NoteDto, PendingWorkDto, BrainFabricDto } from '../../shared/types.js'
+import { DEFAULT_THEME } from '../../shared/theme.js'
 import { api } from './api.js'
 import { t } from './i18n.js'
 import { useAppEvents } from './lib/useAppEvents.js'
@@ -16,22 +17,18 @@ export function useApp(): AppState {
   return value
 }
 
-function systemTheme(): 'light' | 'dark' {
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
 export function AppProvider({ children }: { children: ReactNode }) {
   const [activity, setActivity] = useState<Activity>('bots')
-  const [theme, setTheme] = useState<'light' | 'dark'>(systemTheme())
+  const [theme, setTheme] = useState<'light' | 'dark'>(DEFAULT_THEME)
   const [vaultReady, setVaultReady] = useState(false)
   const [vaultError, setVaultError] = useState<{ message: string; root: string } | null>(null)
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
-    let preference: NonNullable<AppSettingsDto['theme']> = 'system'
+    let preference: NonNullable<AppSettingsDto['theme']> = DEFAULT_THEME
     let alive = true, updated = false
     const onChange = () => setTheme(preference === 'system' ? (media.matches ? 'dark' : 'light') : preference)
-    const accept = (value: AppSettingsDto) => { preference = value.theme ?? 'system'; onChange() }
+    const accept = (value: AppSettingsDto) => { preference = value.theme ?? DEFAULT_THEME; onChange() }
     const off = api.onEvent((event) => {
       if (event.type === 'settings:changed' && event.settings.theme !== undefined) { updated = true; accept(event.settings) }
     })
