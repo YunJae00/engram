@@ -58,7 +58,7 @@
     "args": {}
   },
   "read_live_document": {
-    "description": "Read the document open in Word, PowerPoint or Excel on Windows, unsaved edits included. Returns its blocks with IDs and a snapshot for editing. Needs the computer-control approval.",
+    "description": "Read the document open in Word, PowerPoint or Excel on Windows, unsaved edits included. Returns its blocks with IDs and a snapshot for editing.",
     "args": {}
   },
   "edit_live_document": {

@@ -1,11 +1,11 @@
 {
   "lead-runner": {
-    "size": 1926,
-    "ceiling": 1926
+    "size": 2005,
+    "ceiling": 2005
   },
   "lead-runner-tools": {
-    "size": 13984,
-    "ceiling": 13987
+    "size": 16696,
+    "ceiling": 16715
   },
   "teammate-reads-tools": {
     "size": 2271,
@@ -16,8 +16,8 @@
     "ceiling": 2412
   },
   "lead-full": {
-    "size": 2133,
-    "ceiling": 2133
+    "size": 2212,
+    "ceiling": 2212
   },
   "lead-bare": {
     "size": 1417,
@@ -48,16 +48,16 @@
     "ceiling": 295
   },
   "app-lead": {
-    "size": 2228,
-    "ceiling": 2228
+    "size": 2307,
+    "ceiling": 2307
   },
   "app-lead-full": {
-    "size": 2228,
-    "ceiling": 2228
+    "size": 2307,
+    "ceiling": 2307
   },
   "app-merge": {
-    "size": 5083,
-    "ceiling": 5083
+    "size": 5162,
+    "ceiling": 5162
   },
   "app-teammate": {
     "size": 1085,

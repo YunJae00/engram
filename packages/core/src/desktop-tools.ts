@@ -155,7 +155,7 @@ export function desktopTools(courier: DesktopCourier): AgentTool[] {
   const tools: AgentTool[] = []
   const apps = courier.apps, open = courier.open
   if (apps && open) tools.push({
-    name: 'list_apps',
+    name: 'list_apps', acts: false,
     description: 'List the apps that can be opened on this computer, each with its ID. System, security and terminal apps are left out.',
     argsSchema: { type: 'object', properties: {}, additionalProperties: false },
     async run(args, context) {
@@ -164,7 +164,7 @@ export function desktopTools(courier: DesktopCourier): AgentTool[] {
       try { return await apps(context.signal) } finally { context.signal?.throwIfAborted() }
     },
   }, {
-    name: 'open_app',
+    name: 'open_app', acts: true,
     description: 'Open an app by its name or ID. Returns the opened app and how it is shown, or the matching names when several or none match.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['app'], properties: { app: { type: 'string', minLength: 1, maxLength: APP_CAP } } },
     async run(args, context) {
@@ -199,7 +199,7 @@ export function desktopTools(courier: DesktopCourier): AgentTool[] {
   })
   const windows = courier.windows
   if (windows) tools.push({
-    name: 'list_windows',
+    name: 'list_windows', acts: false,
     description: 'List the app windows open on this computer, with the one in front marked. Reading the list takes no control.',
     argsSchema: { type: 'object', properties: {}, additionalProperties: false },
     async run(args, context) {
@@ -210,7 +210,7 @@ export function desktopTools(courier: DesktopCourier): AgentTool[] {
     },
   })
   tools.push({
-    name: 'read_desktop',
+    name: 'read_desktop', acts: false,
     description: 'Read the text and controls of an app as an outline, with a snapshot ID for acting on it. Takes no input control. mode skeleton returns the top levels only; root reads one branch.',
     argsSchema: { ...APP_SCHEMA, properties: { ...APP_SCHEMA.properties, ...DESKTOP_READ_PROPERTIES } },
     async run(args, context) {
@@ -226,7 +226,7 @@ export function desktopTools(courier: DesktopCourier): AgentTool[] {
   })
   const look = courier.look
   if (look) tools.push({
-    name: 'look_desktop',
+    name: 'look_desktop', acts: false,
     description: 'Take a picture of an app, with a snapshot ID for acting on it. Takes no input control.',
     argsSchema: APP_SCHEMA,
     async run(args, context) {
@@ -245,7 +245,7 @@ export function desktopTools(courier: DesktopCourier): AgentTool[] {
   })
   const act = courier.act
   if (act) tools.push({
-    name: 'desktop_action',
+    name: 'desktop_action', acts: true,
     description: 'Do one action in the app in front with the real mouse and keyboard: click, type, replace a field\'s whole value, scroll or press a key. Needs the person\'s approval card. Returns what the app shows after it.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['kind', 'snapshot'],
@@ -275,7 +275,7 @@ export function desktopTools(courier: DesktopCourier): AgentTool[] {
   })
   const sequence = courier.sequence
   if (sequence) tools.push({
-    name: 'desktop_sequence',
+    name: 'desktop_sequence', acts: true,
     description: 'Do up to 12 known actions in the app in front, in order, with the real mouse and keyboard. Needs the person\'s approval card. Checked as a whole before it starts; stops at the first failure. Returns the last observation.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['snapshot', 'actions'],

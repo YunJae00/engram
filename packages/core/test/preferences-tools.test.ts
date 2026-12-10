@@ -27,7 +27,6 @@ function fakeHost(over: Partial<PreferenceHost> = {}) {
       now: async () => { calls.push('backup-now') },
       auto: async on => { calls.push(`auto:${on}`) },
     },
-    stopComputerControl: () => { calls.push('stop-control') },
     theme: async theme => { calls.push(`theme:${theme}`) },
     ...over,
   }
@@ -60,8 +59,8 @@ describe('the model\'s call changes a setting, and the tool says what changed in
     ['오늘 다들 뭐 했는지 기록 좀', { do: 'activity_log' }, '오늘은 아직 한 일이 없어요.', []],
     ['로그 파일 하나 뽑아줘', { do: 'export_logs' }, '로그를 다운로드 폴더에 내보냈어요. engram-logs-1', ['export']],
     ['깃허브 백업 끊어줘', { do: 'backup_disconnect' }, '아직 깃허브 백업이 연결되어 있지 않아요.', []],
-    ['화면 조작하는 거 그만해', { do: 'computer_control', on: false }, '컴퓨터 제어를 멈췄어요.', ['stop-control']],
-    ['앱 직접 만져도 돼', { do: 'computer_control', on: true }, '앱을 직접 다뤄야 할 때 그때 한 번 여쭤볼게요.', []],
+    ['화면 조작하는 거 그만해', { do: 'computer_control', on: false }, '그건 여기서 바꿀 수 없어요.', []],
+    ['앱 직접 만져도 돼', { do: 'computer_control', on: true }, '그건 여기서 바꿀 수 없어요.', []],
     ['눈 아프니까 화면 까맣게 해줘', { do: 'theme', name: 'dark' }, '어두운 화면으로 바꿨어요.', ['theme:dark']],
   ]
   for (const [person, args, reply, did] of cases) {

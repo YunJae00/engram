@@ -18,7 +18,6 @@ export interface AppSettings {
   agentBrowser: string
   claudeModel: string
   codexModel: string
-  computerUse: boolean
   workMap: boolean
   workFiles: boolean
   workApps: boolean
@@ -37,7 +36,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   agentBrowser: '',
   claudeModel: '',
   codexModel: '',
-  computerUse: true,
   workMap: false,
   workFiles: false,
   workApps: false,
@@ -51,11 +49,11 @@ function settingsPath(): string {
 
 async function readSettings(): Promise<AppSettings> {
   try {
-    const raw = JSON.parse(await readFile(settingsPath(), 'utf8')) as Partial<AppSettings> & { recordTasks?: unknown }
+    const raw = JSON.parse(await readFile(settingsPath(), 'utf8')) as Partial<AppSettings> & { recordTasks?: unknown; computerUse?: unknown }
     delete raw.recordTasks
+    delete raw.computerUse
     const merged = { ...DEFAULT_SETTINGS, ...raw }
     merged.defaultEngine = 'claude'
-    merged.computerUse = true
     merged.workMap = merged.workMap === true
     merged.workFiles = merged.workFiles === true
     merged.workApps = merged.workApps === true
@@ -98,7 +96,6 @@ export async function loadSettings(): Promise<AppSettings> {
 export function updateSettings(change: (settings: AppSettings) => AppSettings): Promise<AppSettings> {
   const next = changes.then(async () => {
     const settings = change(await readSettings())
-    settings.computerUse = true
     await saveSettings(settings)
     return settings
   })

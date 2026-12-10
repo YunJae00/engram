@@ -25,7 +25,7 @@ const textOf = (value: unknown, max: number): string | null => typeof value === 
 export function quietDesktopTools(courier: QuietCourier): AgentTool[] {
   return [
     {
-      name: 'app_read',
+      name: 'app_read', acts: false,
       description: 'Read an app in the background: its fields and controls, each with an ID and what it accepts, and the text on screen, with a snapshot ID. find narrows it to a phrase; mode skeleton returns the top levels only.',
       argsSchema: { type: 'object', additionalProperties: false, required: ['app'], properties: { ...DESKTOP_READ_PROPERTIES, app: { type: 'string', minLength: 1, maxLength: APP_CAP }, find: { type: 'string', minLength: 1, maxLength: 200 } } },
       async run(args, context) {
@@ -40,7 +40,7 @@ export function quietDesktopTools(courier: QuietCourier): AgentTool[] {
       },
     },
     {
-      name: 'app_set',
+      name: 'app_set', acts: true,
       description: 'Put text into one field of an app in the background as its whole value, without pressing Enter. Returns whether the text landed, the field read back and the app read again with a new snapshot ID.',
       argsSchema: {
         type: 'object', additionalProperties: false, required: ['app', 'snapshot', 'control', 'text', 'reader'],
@@ -60,7 +60,7 @@ export function quietDesktopTools(courier: QuietCourier): AgentTool[] {
       },
     },
     {
-      name: 'app_press',
+      name: 'app_press', acts: true,
       description: 'Press one control of an app in the background, send it a key, set its state or scroll it. Anything that sends or cannot be undone asks the person first. Returns the app read again with a new snapshot ID.',
       argsSchema: { type: 'object', additionalProperties: false, required: ['app', 'snapshot', 'control'], properties: { app: { type: 'string', minLength: 1, maxLength: APP_CAP }, snapshot: { type: 'string', minLength: 32, maxLength: 32 }, control: { type: 'string', pattern: '^c[0-9]+$' }, key: { type: 'string', enum: QUIET_KEYS }, state: { type: 'string', enum: ['checked', 'unchecked', 'selected', 'expanded', 'collapsed'] }, action: { type: 'string', enum: ['scroll_up', 'scroll_down', 'scroll_left', 'scroll_right', 'scroll_into_view'] } } },
       async run(args, context) {
@@ -79,7 +79,7 @@ export function quietDesktopTools(courier: QuietCourier): AgentTool[] {
       },
     },
     {
-      name: 'app_text',
+      name: 'app_text', acts: false,
       description: 'Read the text of an app or of one of its controls in the background. settleSeconds waits until the text has stopped changing for that long. Returns the text, marked when it was cut short.',
       argsSchema: {
         type: 'object', additionalProperties: false, required: ['app'],

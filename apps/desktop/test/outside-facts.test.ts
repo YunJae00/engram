@@ -13,7 +13,7 @@ const FACTS = ['ask_peer', 'ask_person', 'assign', 'connect', 'friend', 'hand_ba
 it('the tools whose whole result the host writes are exactly the pinned list, over the full app menu, the runner menu and the teammate\'s hand-back', async () => {
   const root = await scratchRoot('outside-facts')
   const app = await appWorld('claude', root)
-  const appMenu = await app.toolSet({ channel: app.channel, native: undefined, computerUse: true, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true })
+  const appMenu = await app.toolSet({ channel: app.channel, native: undefined, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true })
   const world = await openWorld(join(root, 'runner'), recorder('claude', []))
   world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined, busy: () => false })
   const runnerMenu = worldTools(world, '막배 시간 알려줘')

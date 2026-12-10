@@ -28,3 +28,17 @@ it('drops an old recording preference while preserving all other saved choices',
   expect(saved).not.toHaveProperty('recordTasks')
   expect(saved).toMatchObject({ autoStart: true, workMap: true, theme: 'dark', claudeModel: 'chosen' })
 })
+
+it('loads a settings file that still carries the removed computer-use switch, keeps every other choice and drops the key on the next save', async () => {
+  await mkdir(resolve('tmp'), { recursive: true })
+  fixture.root = await mkdtemp(resolve('tmp/settings-old-computer-use-'))
+  const file = resolve(fixture.root, 'settings.json')
+  await writeFile(file, JSON.stringify({ computerUse: false, workFiles: true, theme: 'light', appsOff: [{ app: 'notes', label: 'Notes' }] }))
+  const loaded = await loadSettings()
+  expect(loaded).not.toHaveProperty('computerUse')
+  expect(loaded).toMatchObject({ workFiles: true, theme: 'light', appsOff: [{ app: 'notes', label: 'Notes' }] })
+  await updateSettings(value => ({ ...value, theme: 'dark' }))
+  const saved = JSON.parse(await readFile(file, 'utf8'))
+  expect(saved).not.toHaveProperty('computerUse')
+  expect(saved).toMatchObject({ theme: 'dark', workFiles: true })
+})

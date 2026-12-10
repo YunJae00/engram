@@ -56,7 +56,7 @@ describe('binding the app the bot needs', () => {
     expect(desktopBinding(lane)).toBeUndefined()
     await expect(bindDesktopForLane(lane, { app: 'Excel' })).rejects.toThrow('out of Openus')
     fake.request.mockResolvedValueOnce({ pid: 200, title: 'Quarterly workbook - Excel' })
-    await expect(chooseDesktop(lane, 'window:100:0')).rejects.toThrow('turned off')
+    await expect(chooseDesktop(lane, 'window:100:0')).rejects.toThrow('out of Openus')
   })
   it('takes the window in front, readable at once, on one host', async () => {
     const binding = await bindDesktopForLane(lane)

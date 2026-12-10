@@ -2,7 +2,6 @@ import type { AgentTool } from './agent-loop.js'
 
 const FOLDED_INTO: Record<string, string> = {
   press: 'page_steps', type_text: 'page_steps', choose: 'page_steps', scroll: 'page_steps', hover: 'page_steps', press_key: 'page_steps',
-  list_windows: 'app_read',
   list_apps: 'open_app',
   excel_workbooks: 'excel_read',
   wait_for: 'verify',

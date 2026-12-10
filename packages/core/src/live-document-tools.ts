@@ -6,8 +6,8 @@ import { liveDocumentCompose } from './live-document-compose.js'
 export function liveDocumentTools(run: (method: 'documentRead' | 'documentEdit' | 'documentCompose', args: Record<string, unknown>, context: AgentToolContext) => Promise<string>): AgentTool[] {
   const text = { type: 'string', maxLength: 8000 }
   return [{
-    name: 'read_live_document',
-    description: 'Read the document open in Word, PowerPoint or Excel on Windows, unsaved edits included. Returns its blocks with IDs and a snapshot for editing. Needs the computer-control approval.',
+    name: 'read_live_document', acts: false,
+    description: 'Read the document open in Word, PowerPoint or Excel on Windows, unsaved edits included. Returns its blocks with IDs and a snapshot for editing.',
     argsSchema: { type: 'object', additionalProperties: false, properties: { app: { type: 'string', maxLength: 80 }, range: { type: 'string', maxLength: 24 }, slide: { type: 'integer', minimum: 1, maximum: 10000 }, offset: { type: 'integer', minimum: 0, maximum: 100000 } } },
     async run(args, context) {
       context.signal?.throwIfAborted()
@@ -18,7 +18,7 @@ export function liveDocumentTools(run: (method: 'documentRead' | 'documentEdit' 
       return run('documentRead', args, context)
     },
   }, {
-    name: 'edit_live_document',
+    name: 'edit_live_document', acts: true,
     description: 'Replace text in up to 100 blocks of the open document, by block ID and snapshot from its last read. All are checked first; a block that changed since the read is refused. Returns what changed.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['snapshot', 'edits'], properties: {
       snapshot: { type: 'string', pattern: '^[a-f0-9]{32}$' },

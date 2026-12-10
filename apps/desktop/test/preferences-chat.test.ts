@@ -68,8 +68,8 @@ it('each call the model makes does what its Settings row did, and tells every op
   expect(fake.sync).toHaveBeenCalledOnce()
   await call('깃허브 연결 풀어', { do: 'backup_disconnect' })
   expect(fake.disconnect).toHaveBeenCalledOnce()
-  await call('화면 조작 그만', { do: 'computer_control', on: false })
-  expect(fake.stop).toHaveBeenCalledOnce()
+  expect(await call('화면 조작 그만', { do: 'computer_control', on: false })).toBe('그건 여기서 바꿀 수 없어요.')
+  expect(fake.stop).not.toHaveBeenCalled()
 })
 
 it('exports logs without a folder picker, and away from the real Downloads when the app\'s data has been moved', async () => {

@@ -198,10 +198,10 @@ async function measureEngine(engineId: EngineId): Promise<void> {
       ...(row.attachments ? { attachments: await one({ message: longMessage(), ...(history ? { history } : {}), attachments: true }) } : {}),
     }
   }
-  const lead = (computerUse: boolean) => async (scene: Scene): Promise<Built> => ({ job: (await appLeadJob(world, { message: scene.message, computerUse, ...(scene.history ? { history: scene.history } : {}), ...(scene.attachments ? { attachments } : {}) })).job })
+  const lead = async (scene: Scene): Promise<Built> => ({ job: (await appLeadJob(world, { message: scene.message, ...(scene.history ? { history: scene.history } : {}), ...(scene.attachments ? { attachments } : {}) })).job })
   await wired(ROWS[0]!, async scene => ({ job: (await runnerLeadJob(engineId, fresh('runner'), scene.message, scene.history ?? [])).job }))
-  await wired(ROWS[1]!, lead(false))
-  await wired(ROWS[2]!, lead(true))
+  await wired(ROWS[1]!, lead)
+  await wired(ROWS[2]!, lead)
   const saved = await saveChatAttachment(world.paths, 'receipt.txt', new TextEncoder().encode('x')), [held] = (await readChatAttachments(world.paths, [saved.id])).paths
   await rename(held!, held!.replace(/\.txt$/, '.png'))
   await writeFile(held!.replace(/\.txt$/, '.png'), PICTURE)
@@ -209,7 +209,7 @@ async function measureEngine(engineId: EngineId): Promise<void> {
   const asked = (await appLeadJob(world, { message: '이 영수증 합계가 얼마야?', attachments: picture })).job
   pictured[engineId] = { wire: await carry({ job: asked }), job: asked }
   host.desktop = false; host.office = false
-  try { await wired(ROWS[3]!, lead(false)) } finally { host.desktop = true; host.office = true }
+  try { await wired(ROWS[3]!, lead) } finally { host.desktop = true; host.office = true }
   const team = await teamJobs(world)
   await wired(ROWS[4]!, async scene => ({ job: (await appLeadJob(world, { report: team.task, ...(scene.history ? { history: scene.history } : {}) })).job }))
   await wired(ROWS[5]!, async () => ({ job: team.reading }))
