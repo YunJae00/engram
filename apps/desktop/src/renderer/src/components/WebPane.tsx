@@ -116,6 +116,7 @@ export function WebPane({ channel, busy, onStop, children, toolbar }: { channel:
   }, [channel, active])
   const { on, url, frame, lane, tabs } = useSyncExternalStore(agentMirror.subscribe, agentMirror.getSnapshot)
   const mine = lane === channel
+  const shownPage = `${channel}:${mine ? (tabs.find(tab => tab.active)?.id ?? '') : ''}`
   const liveHere = on && mine
   const frameHere = frame && mine
   const [width, setWidth] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || 0)
@@ -168,8 +169,8 @@ export function WebPane({ channel, busy, onStop, children, toolbar }: { channel:
         {toolbar}
         <BrowserTabs channel={channel} tabs={mine ? tabs : []} />
         <div className="web-pane-bar">
-          <BrowserActions key={`actions-${channel}`} lane={channel} url={mine ? url : undefined} live={liveHere} />
-          <BrowserAddress key={`address-${channel}`} channel={channel} url={mine ? url : ''} loading={mine && tabs.some(tab => tab.active && tab.loading)} />
+          <BrowserActions key={`actions-${shownPage}`} lane={channel} url={mine ? url : undefined} live={liveHere} />
+          <BrowserAddress key={`address-${shownPage}`} channel={channel} url={mine ? url : ''} loading={mine && tabs.some(tab => tab.active && tab.loading)} />
           {busy && (
             <button className="web-pane-stop" data-testid="web-pane-stop" onClick={onStop}>
               <Square size={10} strokeWidth={2.5} aria-hidden /> {t('bubble.stop')}

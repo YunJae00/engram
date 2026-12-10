@@ -221,6 +221,10 @@ test('a page the bot opens shows its tabs with titles and a loading state until 
   await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('agent:tab'); ipcMain.handle('agent:tab', (_e, ...picked: string[]) => { (globalThis as { picked?: string[] }).picked = picked }) })
   await tabs.getByRole('tab', { name: 'Quarterly ledger' }).click()
   await expect.poll(() => app.evaluate(() => (globalThis as { picked?: string[] }).picked)).toEqual([lane, 'one'])
+  const address = page.getByTestId('live-address')
+  await address.fill('harbour-notes.example/draft')
+  await sendEngramEvent(app, { type: 'agent:tabs', lane, tabs: [{ id: 'one', url: 'https://ledger.example/', title: 'Quarterly ledger', active: true, loading: false }, { id: 'two', url: SITE, active: false, loading: false }] })
+  await expect(address).not.toHaveValue('harbour-notes.example/draft')
   await page.mouse.move(0, 0)
   for (const theme of ['dark', 'light'] as const) {
     await page.evaluate(value => window.engram.settingsSet({ theme: value }), theme)
