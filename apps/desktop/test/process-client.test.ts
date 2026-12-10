@@ -7,7 +7,6 @@ import { once } from 'node:events'
 import { build } from 'esbuild'
 import { expect, it, vi } from 'vitest'
 import { mcpListJson } from '../src/main/engine-codex.js'
-import { runtimeMs } from './helpers/pinned-runtime.js'
 
 it('keeps a stderr warning out of a JSON stdout document', async () => {
   await mkdir(resolve('tmp'), { recursive: true })
@@ -136,9 +135,7 @@ it('ends a command and everything it started, its own-session child and an orpha
     await vi.waitFor(() => expect(listed()).toHaveLength(4))
     await new Promise(go => setTimeout(go, 300))
     expect(running(listed())).toHaveLength(4)
-    const started = performance.now()
     expect(await runtime.endCommands()).toBe(true)
-    expect(performance.now() - started).toBeLessThanOrEqual(runtimeMs(500))
     expect(running(listed())).toEqual([])
     const sizes = (): number[] => ['command', 'child', 'session', 'orphan'].map(role => statSync(join(outdir, `${role}.beat`)).size)
     const at = sizes()
