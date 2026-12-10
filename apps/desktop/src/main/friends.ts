@@ -365,11 +365,14 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   }
   const retry = (n: number) => later(n < RETRY_AT.length ? RETRY_AT[n]! - (RETRY_AT[n - 1] ?? 0) : RETRY_EVERY, () => { if (!closed) retry(n + 1); void tick().catch(() => undefined) })
 
+  const reaching = new Set<string>()
   async function reach(friend: Friend): Promise<void> {
-    if (!friend.link) return
-    const channel = await transport.again(friend.link)
-    if (channel === 'unreachable') return
-    if (await connect(channel, id => id === friend.id)) await noteUp(friend.id, channel)
+    if (!friend.link || reaching.has(friend.id)) return
+    reaching.add(friend.id)
+    try {
+      const channel = await transport.again(friend.link)
+      if (channel !== 'unreachable' && await connect(channel, id => id === friend.id)) await noteUp(friend.id, channel)
+    } finally { reaching.delete(friend.id) }
   }
 
   transport.incoming(channel => void (async () => {

@@ -710,6 +710,7 @@ export function registerIpc(ctx: VaultContext): void {
   }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)), changed: added => broadcast({ type: 'room:changed', room: '', ...added ? { added } : {} }) })
   tapBroadcast(event => { if (event.type === 'bots:changed') void friends.sync().catch(error => flog('friends', error)) })
   tapBroadcast(holdWaiting)
+  app.once('before-quit', () => void friends.close().catch(error => flog('friends', error)))
   ipcMain.handle('events:waiting', event => {
     for (const waiting of stillWaiting(one => one.type === 'press:ask' ? pressAskWaiters.has(one.channel)
       : one.type === 'routine:wall' ? routineWallWaiters.has(one.routineId)

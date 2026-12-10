@@ -5,7 +5,7 @@ import { createBot, createTask, friendLanded, friendPart, initVault, listTasks, 
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, qrText, RETRY_AT, RETRY_EVERY, roomOf, type Desk, type FilePort, type ImagePort, type OwnerSaid } from '../src/main/friends.js'
 import { stateTurn } from '../src/shared/rooms.js'
-import { ripe, settled, fakeClockEach } from './helpers/fake-clock.js'
+import { idle, ripe, settled, fakeClockEach } from './helpers/fake-clock.js'
 import { randomUUID } from 'node:crypto'
 fakeClockEach()
 
@@ -21,13 +21,14 @@ const memoryFiles = (store: Map<string, FriendFile>): FilePort => ({
   bytes: async id => { const file = store.get(id); if (!file) throw new Error('gone'); return file },
   text: async id => { const file = store.get(id)!; return /\.png$/.test(file.name) ? `Image ${JSON.stringify(file.name)}.` : `Attachment ${JSON.stringify(file.name)}:\n${file.bytes.toString('utf8')}` },
 })
+let held: Promise<void> | undefined
 async function side(hub: PairedHub, address: string, bot: string, person: string, script: Script, owner: () => Promise<OwnerSaid> = async () => 'cancel', from?: Pick<Side, 'paths' | 'secrets'>): Promise<Side> {
   const paths = from?.paths ?? await initVault(join(await realpath(await mkdtemp(resolve('tmp/friend-ask-'))), 'vault'), { git: false })
   if (!from) await createBot(paths, { name: bot })
   const secrets = from?.secrets ?? memorySecrets(), jobs: ToolSessionJob[] = [], landed: OutboxEntry[] = [], tries: number[] = [], store = (from as Side | undefined)?.store ?? new Map<string, FriendFile>()
   const desk = friendDesk({ paths, secrets, person, loopback: true, files: memoryFiles(store), landed: entry => landed.push(entry), transport: allowed => {
     const wire = pairedTransport(hub, address, allowed)
-    return { ...wire, again: saved => { tries.push(Date.now()); return wire.again(saved) } }
+    return { ...wire, again: async saved => { tries.push(Date.now()); await held; return wire.again(saved) } }
   }, answer: { engine: async () => ({ engine: engineOf(script, jobs), guided: false }), owner: async () => owner() } })
   open.push(desk)
   await desk.ready
@@ -210,6 +211,27 @@ it('a bot question whose part ended undelivered is sent when the person asks aga
   expect(joined).toBe('late')
   expect(await member()).toMatchObject({ state: 'done', result: '수요일 오후에 가능해요.' })
   expect(nuri.jobs).toHaveLength(1)
+})
+
+it('a friend still being reached is not reached a second time by a retry that comes due meanwhile', async () => {
+  const { hub, sodam, nuri } = await shop(async () => '네.')
+  await sodam.desk.close()
+  hub.off(nuri.address)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const back = await settled(side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam))
+  let release: () => void = () => undefined
+  held = new Promise(done => { release = done })
+  await vi.advanceTimersByTimeAsync(back.tries[0]! + RETRY_AT[0]! - Date.now())
+  await flushed(() => back.tries.length > 1)
+  await vi.advanceTimersByTimeAsync(back.tries[0]! + RETRY_AT[1]! - Date.now())
+  await idle()
+  expect(back.tries.map(time => time - back.tries[0]!)).toEqual([0, RETRY_AT[0]])
+  held = undefined
+  release()
+  await vi.advanceTimersByTimeAsync(RETRY_EVERY)
+  await flushed(() => back.tries.length > 2)
+  vi.useRealTimers()
+  expect(back.tries).toHaveLength(3)
 })
 
 it('removing a friend drops its open entries and forgets its standing approval; blocking forgets the approval', async () => {
