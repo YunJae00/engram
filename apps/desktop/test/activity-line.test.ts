@@ -79,10 +79,10 @@ describe('the live activity line', () => {
 
   it('steps aside only while words stream at the end of the thread, and comes back below a message sent after them', async () => {
     const store = createBotThreads()
-    store.begin(id, '주간 회의록 요약해 줘')
-    store.handleEvent({ type: 'chat:token', channel, text: '회의 결정은 세 가지' })
+    store.begin(id, '어제 동아리 모임 내용 간추려 줘')
+    store.handleEvent({ type: 'chat:token', channel, text: '정해진 건 세 가지' })
     expect(lines(draw(store))).toEqual([])
-    store.noteUser(id, '담당자도 같이 적어 줘')
+    store.noteUser(id, '누가 맡는지도 붙여 줘')
     await vi.waitFor(() => expect(lines(draw(store))).toHaveLength(1))
   })
 
