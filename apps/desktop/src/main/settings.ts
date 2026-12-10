@@ -55,7 +55,7 @@ async function readSettings(): Promise<AppSettings> {
     delete raw.recordTasks
     const merged = { ...DEFAULT_SETTINGS, ...raw }
     merged.defaultEngine = 'claude'
-    merged.computerUse = true
+    merged.computerUse = merged.computerUse !== false
     merged.workMap = merged.workMap === true
     merged.workFiles = merged.workFiles === true
     merged.workApps = merged.workApps === true
@@ -98,7 +98,6 @@ export async function loadSettings(): Promise<AppSettings> {
 export function updateSettings(change: (settings: AppSettings) => AppSettings): Promise<AppSettings> {
   const next = changes.then(async () => {
     const settings = change(await readSettings())
-    settings.computerUse = true
     await saveSettings(settings)
     return settings
   })
