@@ -131,7 +131,7 @@ test('the docked work panel watches automatic work without changing the website 
   } finally { await browser.close() }
 })
 
-test('browser controls navigate history and reload the website; the page pane has no tabs or bookmarks', async () => {
+test('browser controls navigate history and reload the website; the page pane lists only the bot\'s own page as a tab, with no new-tab or bookmark control', async () => {
   await openRoom('Watching')
   const lane = await page.evaluate(async () => `bot-${(await window.engram.botsList()).find((bot) => bot.name === 'Watching')!.id}`)
   await page.evaluate(async ({ lane, url }) => {
@@ -150,7 +150,8 @@ test('browser controls navigate history and reload the website; the page pane ha
   await expect.poll(() => requests.get('/clicked') ?? 0).toBeGreaterThan(before)
   await expect(pane.getByTestId('live-reset')).toHaveCount(0)
   await expect(pane.getByRole('button', { name: /bookmark/i })).toHaveCount(0)
-  await expect(pane.getByRole('tab')).toHaveCount(0)
+  await expect(pane.getByRole('tab')).toHaveCount(1)
+  await expect(pane.getByRole('tab', { selected: true })).toHaveCount(1)
   await expect(pane.getByRole('button', { name: /new tab/i })).toHaveCount(0)
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}clicked`)
 })
