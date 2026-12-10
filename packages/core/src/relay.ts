@@ -135,7 +135,7 @@ export function memoryRelay(shared: MemoryHub, options: { holds: boolean; privat
   })
   const hold = (key: string, envelope: Envelope): Sent => {
     const queue = hub.held.get(key) ?? []
-    if (queue.length >= HELD_MAX) return 'refused'
+    if (queue.length >= HELD_MAX) return 'unreachable'
     hub.held.set(key, [...queue, envelope])
     return 'held'
   }

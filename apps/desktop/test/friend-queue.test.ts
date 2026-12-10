@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { changeFriends, createBot, envelopeId, RATE_MINUTE, sealed, dropExchanges, dropOutbox, localDay, OUTBOX_OPEN, RATE_DAY, identity, initVault, isOpen, loadBots, memoryHub, memoryRelay, pairedHub, pairedTransport, readBotTranscript, readExchanges, readFriends, readInbox, readOutbox, type Engine, type FriendFile, type FriendSecrets, type Identity, type MemoryHub, type Relay, type ToolSessionJob, type VaultPaths } from 'core'
+import { changeFriends, createBot, envelopeId, HELD_MAX, RATE_MINUTE, sealed, dropExchanges, dropOutbox, localDay, OUTBOX_OPEN, RATE_DAY, identity, initVault, isOpen, loadBots, memoryHub, memoryRelay, pairedHub, pairedTransport, readBotTranscript, readExchanges, readFriends, readInbox, readOutbox, type Engine, type FriendFile, type FriendSecrets, type Identity, type MemoryHub, type Relay, type ToolSessionJob, type VaultPaths } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, roomOf, type Desk, type FilePort } from '../src/main/friends.js'
 import { stateTurn } from '../src/shared/rooms.js'
@@ -152,6 +152,27 @@ for (const mode of MODES) for (const when of RESTARTS) {
     expect((await readExchanges(b.paths)).map(one => one.state)).toEqual(['answered'])
   })
 }
+
+it('a question asked after a restart, while a holding relay is already full of earlier ones for the same friend, waits as queued and is answered once the friend is back, never closed as unanswered', async () => {
+  const hub = memoryHub(), mode = MODES[1]!
+  const paired = await pair(hub, mode, echo)
+  const { room, back } = paired
+  let { a, b } = paired
+  await stop(b)
+  for (let n = 0; n < 3; n++) await a.desk.poke(room)
+  const me = await identity(a.secrets, false) as Identity, to = (await readFriends(a.paths)).friends[0]!.id, earlier = memoryRelay(hub, mode)
+  for (let n = 0; n < HELD_MAX; n++) expect(await earlier.send(sealed(me, { id: envelopeId(), to, kind: 'ping', at: Date.now(), ttl: 1, body: '' }))).toBe('held')
+  expect(await earlier.send(sealed(me, { id: envelopeId(), to, kind: 'ping', at: Date.now(), ttl: 1, body: '' }))).toBe('unreachable')
+  await stop(a)
+  a = await start(hub, mode, '하율', async () => '네.', a)
+  await a.desk.send(room, '보일러 점검은 언제 와?')
+  await vi.waitFor(async () => expect(await statuses(a, room)).toEqual(['queued']))
+  expect((await readOutbox(a.paths)).map(one => one.state)).toEqual(['queued'])
+  b = await start(hub, mode, '도담', echo, b)
+  await settledBoth(a, b, room, back)
+  expect(await answers(a, room)).toEqual(['보일러 점검은 언제 와 답이에요.'])
+  expect((await readExchanges(a.paths)).map(one => one.state)).toEqual(['answered'])
+})
 
 it('twelve questions queued over two hours are all answered in order, none refused for the rate: ten at once and the rest once a minute has passed; a full day and a full outbox are refused with their reason', async () => {
   const hub = memoryHub(), mode = MODES[0]!
