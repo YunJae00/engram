@@ -9,7 +9,7 @@ beforeEach(() => { fakeClock() })
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>()
-  return { ...actual, rename: vi.fn(actual.rename), writeFile: vi.fn(actual.writeFile), rm: vi.fn(actual.rm) }
+  return { ...actual, readFile: vi.fn(actual.readFile), rename: vi.fn(actual.rename), writeFile: vi.fn(actual.writeFile), rm: vi.fn(actual.rm) }
 })
 vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }))
 vi.mock('../src/rename-with-retry.js', async (importOriginal) => {
@@ -24,6 +24,7 @@ const actualFs = await vi.importActual<typeof import('node:fs/promises')>('node:
 const move = vi.mocked(rename)
 const put = vi.mocked(writeFile)
 const drop = vi.mocked(rm)
+const load = vi.mocked(readFile)
 const wait = vi.mocked(sleep)
 const LOCKS = ['EPERM', 'EBUSY', 'EACCES'] as const
 const locked = (code: string) => Object.assign(new Error(code), { code })
@@ -33,6 +34,7 @@ beforeEach(() => {
   move.mockReset().mockImplementation(actualFs.rename)
   put.mockReset().mockImplementation(actualFs.writeFile)
   drop.mockReset().mockImplementation(actualFs.rm)
+  load.mockReset().mockImplementation(actualFs.readFile)
   wait.mockReset().mockResolvedValue(undefined)
 })
 
@@ -157,4 +159,23 @@ it('a read of a file asked while its write is still being moved into place waits
   release()
   await Promise.all([writing, reading])
   expect(seen).toEqual({ step: 1 })
+})
+
+it('reads of one file run side by side, and a write asked while a read is open waits for that read before it replaces the file', async () => {
+  const file = join(await folder(), 'ledger.json')
+  await writeJsonFile(file, { step: 0 })
+  let release!: () => void, opened!: () => void
+  const held = new Promise<void>(done => { release = done })
+  const open = new Promise<void>(done => { opened = done })
+  load.mockImplementationOnce(async (...args) => { opened(); await held; return actualFs.readFile(...(args as Parameters<typeof actualFs.readFile>)) })
+  const slow = readFileInTurn(file)
+  await open
+  expect(JSON.parse((await readFileInTurn(file)).toString('utf8'))).toEqual({ step: 0 })
+  move.mockClear()
+  const writing = writeJsonFile(file, { step: 1 })
+  await actualFs.readFile(file)
+  expect(move).not.toHaveBeenCalled()
+  release()
+  await Promise.all([slow, writing])
+  expect(JSON.parse((await readFileInTurn(file)).toString('utf8'))).toEqual({ step: 1 })
 })

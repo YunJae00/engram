@@ -15,7 +15,7 @@ export async function settled<T>(work: T | PromiseLike<T>): Promise<Awaited<T>> 
   return out
 }
 
-export async function ripe(done: () => boolean | Promise<boolean>, step = 1_000, bound = 10_000): Promise<void> {
+export async function ripe(done: () => boolean | Promise<boolean>, step = 1_000, bound = remaining()): Promise<void> {
   const until = wall() + bound
   while (!await settled(done()) && wall() < until) { await vi.advanceTimersByTimeAsync(step); await turn() }
 }
