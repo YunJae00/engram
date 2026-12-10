@@ -6,7 +6,7 @@ import { api } from '../api.js'
 import { t, uiLanguage, uiLocale, type StringKey } from '../i18n.js'
 import { bubbleTime } from '../lib/timeDivider.js'
 import { useEscape } from '../lib/useEscape.js'
-import { Avatar, avatarImage } from '../components/Avatar.js'
+import { Avatar, avatarFace } from '../components/Avatar.js'
 import { elided, exchangeView, heard, refusalKey, type FriendExchange } from './friendExchange.js'
 import { rowLine } from './rowLine.js'
 
@@ -64,7 +64,7 @@ export function ProfileSheet({ row, onClose, onChat }: { row: ListRow; onClose()
   const line = rowLine(row)
   return <Sheet label={t('list.profile')} testId="profile-sheet" onClose={onClose}>
     <div className="profile">
-      <Avatar name={row.name} seed={row.room} image={avatarImage(row.avatar)} size={72} />
+      <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={72} />
       <h2>{row.name}</h2>
       {row.kind === 'friend'
         ? <>

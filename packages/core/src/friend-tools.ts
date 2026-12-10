@@ -110,7 +110,7 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
     remove: { type: 'string' },
     block: { type: 'string' },
     share: { type: 'object', description: 'Per friend: work status on or off; hide or show your bots by name.', properties: { who: { type: 'string' }, on: { type: 'boolean' }, hide: { type: 'array', items: { type: 'string' } }, show: { type: 'array', items: { type: 'string' } } }, required: ['who'] },
-    ranges: { type: 'array', items: { type: 'string' }, description: 'Address ranges friends may connect from.' },
+    ranges: { type: 'array', items: { type: 'string' }, description: 'Ranges friends may connect from.' },
     log: { type: 'object', description: 'List or delete who asked what; who for one.', properties: { who: { type: 'string' }, delete: { type: 'boolean' } } },
     info: { type: 'object', description: 'A note or file named this turn friends may ask about; to: names, [] all; ask: ask first; stop: unshare; {}: list.', properties: { title: { type: 'string' }, text: { type: 'string' }, file: { type: 'string' }, to: { type: 'array', items: { type: 'string' } }, ask: { type: 'boolean' }, stop: { type: 'boolean' } } },
     resend: { type: 'string', description: 'Resend what did not get through.' },

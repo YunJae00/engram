@@ -35,7 +35,7 @@ test('adding makes a plain teammate with a role and a way of working, the call r
   expect(tool.closes).toBeUndefined()
   expect(MEMBER_BLOCKED.test('team')).toBe(true)
   expect(MEMBER_BLOCKED.test('agents')).toBe(false)
-  expect(Object.keys((tool.argsSchema as { properties: object }).properties)).toEqual(['add', 'rename', 'remove', 'restore', 'done', 'link', 'unlink', 'links'])
+  expect(Object.keys((tool.argsSchema as { properties: object }).properties)).toEqual(['add', 'rename', 'remove', 'restore', 'done', 'link', 'unlink', 'links', 'avatar'])
   expect(tool.description).not.toMatch(/CEO|chief|staff|employee|company|title|promot|department|hire|fire/i)
 })
 
@@ -156,7 +156,7 @@ test('no status question skips the model: however the person asks what the team 
   const live = await context(paths)
   for (const name of ['지민', '서연', '지우']) expect(live).toContain(`- ${name} (`)
   expect(live.match(/Now: no work in hand/g)).toHaveLength(3)
-  expect(Object.keys((teamTool(paths, () => undefined).argsSchema as { properties: object }).properties)).toEqual(['add', 'rename', 'remove', 'restore', 'done', 'link', 'unlink', 'links'])
+  expect(Object.keys((teamTool(paths, () => undefined).argsSchema as { properties: object }).properties)).toEqual(['add', 'rename', 'remove', 'restore', 'done', 'link', 'unlink', 'links', 'avatar'])
   expect(live).not.toMatch(/CEO|chief|staff|employee|company|promot|department|직급|승진|마케팅팀/i)
   noLane()
 })

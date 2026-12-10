@@ -68,13 +68,16 @@ describe('bot character', () => {
     expect(resolveCharacter('bot-a', { get character(): string { throw new Error('boom') } })).toBe(FALLBACK_CHARACTER)
   })
 
-  it('validates the exact character shape and keeps legacy shapes valid', () => {
+  it('validates the exact character shape, a tint 0-7, and a picture only as a small PNG or JPEG data address', () => {
     expect(isBotAvatar({ character: '16-diamond' })).toBe(true)
     expect(isBotAvatar({ character: 'orb-silver' })).toBe(true)
     expect(botPatchError({ avatar: { character: '09-pill' } } as never)).toBeUndefined()
     expect(isBotAvatar({ body: 0, face: 0, accessory: 0, palette: 0 })).toBe(true)
-    expect(isBotAvatar({ image: 'x.png' })).toBe(true)
-    for (const bad of [{ character: '17-star' }, { character: '01-bean-tilt', image: 'x' }, { character: 1 }]) {
+    expect(isBotAvatar({ image: 'data:image/jpeg;base64,/9j/4AAQ' })).toBe(true)
+    expect(isBotAvatar({ image: 'data:image/png;base64,iVBORw0KGgo=' })).toBe(true)
+    for (const tint of [0, 7]) expect(isBotAvatar({ tint })).toBe(true)
+    const big = `data:image/jpeg;base64,${'A'.repeat(8_200)}`
+    for (const bad of [{ character: '17-star' }, { character: '01-bean-tilt', image: 'x' }, { character: 1 }, { image: 'x.png' }, { image: '' }, { image: 'data:image/svg+xml;base64,PHN2Zz4=' }, { image: 'data:image/png;base64,iVBO <script>' }, { image: big }, { tint: 8 }, { tint: 1.5 }, { tint: 1, image: 'data:image/png;base64,iVBO' }]) {
       expect(isBotAvatar(bad)).toBe(false)
       expect(botPatchError({ avatar: bad } as never)).toMatch(/8 orbs/)
     }

@@ -93,8 +93,10 @@ test.describe('new bot without a dialog', () => {
       await expect(page.locator(UPLOAD)).toHaveCount(0)
     }
     await list.evaluate(([one, image]) => window.engram.botUpdate(one!, { avatar: { image: image! } }), [id, PIXEL])
-    await expect.poll(async () => (await bots(list)).find(one => one.id === id)?.avatar).toEqual({ image: PIXEL })
-    await expect(room.locator('[data-testid="bot-empty"] .avatar img')).toHaveAttribute('src', PIXEL)
+    await expect.poll(async () => (await bots(list)).find(one => one.id === id)?.avatar).toEqual({ image: expect.stringMatching(/^data:image\/jpeg;base64,/) })
+    const stored = (await bots(list)).find(one => one.id === id)!.avatar as { image: string }
+    expect(stored.image).not.toBe(PIXEL)
+    await expect(room.locator('[data-testid="bot-empty"] .avatar img')).toHaveAttribute('src', stored.image)
   })
 
   test('first paint of the new room shows the face, the name and the input only', async () => {

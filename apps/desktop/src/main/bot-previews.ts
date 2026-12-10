@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { type Bot, type VaultPaths } from 'core'
 import { readLastBotTurn } from 'core/src/bot-transcript'
 import { updateBot, type BotPatch } from 'core/src/bots'
+import { repainted } from './avatar-image.js'
 import type { BotDto } from '../shared/types.js'
 
 const cached = new Map<string, { stamp: string; value: Promise<BotDto['lastMessage']> }>()
@@ -36,7 +37,9 @@ const BOT_ID = /^[\w-]+$/
 
 export async function botUpdate(paths: VaultPaths, id: unknown, patch: unknown, changed: () => void): Promise<BotDto> {
   if (typeof id !== 'string' || !BOT_ID.test(id)) throw new Error('no such bot')
-  const bot = await updateBot(paths, id, patch as BotPatch)
+  const asked = (patch as BotPatch | null)?.avatar, image = asked && 'image' in asked ? repainted(asked.image) : undefined
+  if (asked && 'image' in asked && !image) throw new Error('a picture must be a small PNG or JPEG')
+  const bot = await updateBot(paths, id, (image ? { ...patch as BotPatch, avatar: image } : patch) as BotPatch)
   changed()
   return bot
 }

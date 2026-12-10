@@ -44,7 +44,7 @@ Two menus. Every lead step gets the chat menu: every tool below except the build
 - assign({parts:[{who?, brief, want?, period?}], then?}): starts a job. `who` is a teammate name, or empty for an unnamed helper. A name not on the team adds that teammate. `want` is a count when the ask counts. `period` is the date range the items must fall in. `then` hands one part's result to another teammate.
 - steer({job, add?, replace?}): changes a running job's scope.
 - stop(): stops every job in the thread and every teammate part of them.
-- team({add?, rename?, remove?, restore?}): changes the team.
+- team({add?, rename?, remove?, restore?, avatar?}): changes the team. `avatar` sets one bot's picture from a PNG or JPEG attached in the chat, one of 8 preset colours, or clears it back to the mascot.
 - schedule({add?|list?|remove?}): recurring work.
 - remember({subject, value}): saves a fact. Same subject replaces the old value.
 - friend({invite?, accept?, remove?, block?, share?, bots?, ranges?, log?, info?, resend?}): makes an invite link, accepts one, removes or blocks a friend (the link closes for the next message), turns a share scope on or off, sets which of my bots a friend sees, sets the allowed address ranges, lists or deletes the exchange log, adds, narrows, stops or lists shared items (`info: {title, text | file, to?, ask?, stop?}`, `{}` lists; any other field is refused; a note in the person's words or a snapshot of a file named or attached this turn, for named friends or all, optionally ask-first), resends a message that was not delivered. Sharing is not sending: the person's sentence is the consent.

@@ -12,11 +12,11 @@ const read = (path: string) => readFileSync(join(SRC, path), 'utf8')
 
 describe('bot avatar ui', () => {
   it('one avatar component draws the list row, my profile, the room chip, the bubble run and the empty room, each at its size', () => {
-    expect(read('renderer/src/list/ListWindow.tsx')).toContain('<Avatar name={row.name} seed={row.room} image={avatarImage(row.avatar)} size={40} />')
+    expect(read('renderer/src/list/ListWindow.tsx')).toContain('<Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={40} />')
     expect(read('renderer/src/list/ListWindow.tsx')).toContain('<Avatar name={me} seed={me} size={72} />')
-    expect(read('renderer/src/list/Sheets.tsx')).toContain('<Avatar name={row.name} seed={row.room} image={avatarImage(row.avatar)} size={72} />')
-    expect(read('renderer/src/views/RoomView.tsx')).toContain('<Avatar name={row.name} seed={row.room} image={avatarImage(row.avatar)} size={20} />')
-    expect(read('renderer/src/components/BotMessages.tsx')).toContain('<Avatar name={speaker.name} seed={speaker.id} image={avatarImage(speaker.avatar)} size={28} />')
+    expect(read('renderer/src/list/Sheets.tsx')).toContain('<Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={72} />')
+    expect(read('renderer/src/views/RoomView.tsx')).toContain('<Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} />')
+    expect(read('renderer/src/components/BotMessages.tsx')).toContain('<Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={28} />')
     for (const file of ['list/ListWindow.tsx', 'list/Sheets.tsx', 'views/RoomView.tsx', 'components/BotMessages.tsx', 'components/BotEmpty.tsx']) expect(read(`renderer/src/${file}`).match(/from '[^']*\/Avatar\.js'/g), file).toHaveLength(1)
   })
 

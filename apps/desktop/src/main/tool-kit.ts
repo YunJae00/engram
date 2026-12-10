@@ -1,4 +1,4 @@
-import { activationRerank, askPeerTool, botTools, connectorTools, friendTool, hybridMerge, PROFILE_TYPE, recallFacts, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type FriendDesk, type Note, type NoteStore, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
+import { activationRerank, askPeerTool, botTools, connectorTools, friendTool, hybridMerge, PROFILE_TYPE, recallFacts, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
 import { standingApprovalsTool } from './approval-tools.js'
 import { availableMemory } from './available-memory.js'
 import { desktopAgentTools, type DeskPort } from './desktop-agent.js'
@@ -20,7 +20,7 @@ export interface ToolKitInputs {
   retrieve: BotToolDeps['retrieve']
   log(tag: string, detail: unknown): void
   web?: Omit<BotToolDeps, 'paths' | 'courier' | 'retrieve' | 'facts' | 'onMetric'>
-  bot?: { schedule: ScheduleDeps; changed(created?: string[]): void; said(): string; kept?(added: number): void }
+  bot?: { schedule: ScheduleDeps; changed(created?: string[]): void; said(): string; kept?(added: number): void; picture?: Picture }
   files?: { readable: string[]; workFolder: string; consent: ReadConsent; host: FileHost }
   office?: { outputs: OfficeOutputs; personal: string; assertActive(): void }
 }
@@ -37,7 +37,7 @@ export function toolKit(inputs: ToolKitInputs): ToolKit {
   const { paths, channel, bot, files, office } = inputs
   return {
     web: botTools({ ...inputs.web, batchReads: inputs.web?.batchReads !== false && channel.includes('~'), paths, courier: inputs.courier, retrieve: inputs.retrieve, facts: query => recallFacts(paths, channel.startsWith('bot-') ? channel.slice('bot-'.length) : '', query), onMetric: metric => inputs.log('harness', JSON.stringify({ ...metric, channel })) }),
-    team: bot ? [scheduleTool(bot.schedule), teamTool(paths, bot.changed)] : [],
+    team: bot ? [scheduleTool(bot.schedule), teamTool(paths, bot.changed, bot.picture)] : [],
     learning: bot ? learningTools(paths, channel, bot.said, bot.kept) : [],
     files: files ? botFileTools(paths, channel, files.readable, [files.workFolder], files.consent, files.host) : [],
     office: office ? officeBuildTools(office.outputs, office.personal, office.assertActive) : [],

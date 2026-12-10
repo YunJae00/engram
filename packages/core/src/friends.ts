@@ -2,6 +2,7 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sig
 import { BlockList, isIP } from 'node:net'
 import { join } from 'node:path'
 import { isCharacterId, resolveCharacter } from './bot-character.js'
+import { isAvatarImage, isTint } from './bot-fields.js'
 import type { Bot, BotAvatar } from './bots.js'
 import { ConnectorError } from './connectors.js'
 import type { InviteRefusal } from './friend-invite.js'
@@ -23,7 +24,7 @@ export interface Friend { id: string; key: string; name: string; bot: string; ow
 
 export const FRIEND_KEY = 'friend-identity'
 export const DEFAULT_RANGES = ['10.156.0.0/16']
-export const FRIENDS_MAX = 50, CARD_BOTS = 20, BOT_NAME_CHARS = 40, AVATAR_PART_MAX = 64
+export const FRIENDS_MAX = 50, CARD_BOTS = 20, BOT_NAME_CHARS = 40, AVATAR_PART_MAX = 64, CARD_BYTES = 200_000
 const BOT_ID = /^[\w-]{1,64}$/
 
 const friendsPath = (paths: VaultPaths) => join(paths.cache, 'friends.json')
@@ -122,6 +123,8 @@ export const addressedBot = <T extends Pick<Bot, 'id' | 'primary'>>(friend: Pick
 const wireAvatar = (value: unknown): BotAvatar | undefined => {
   const one = value as Record<string, unknown> | null
   if (typeof one !== 'object' || one === null) return undefined
+  if (isAvatarImage(one['image'])) return { image: one['image'] }
+  if (isTint(one['tint'])) return { tint: one['tint'] }
   if (isCharacterId(one['character'])) return { character: one['character'] }
   const parts = ['body', 'face', 'accessory', 'palette'].map(key => one[key])
   return parts.every(part => Number.isInteger(part) && (part as number) >= 0 && (part as number) < AVATAR_PART_MAX) ? { body: parts[0] as number, face: parts[1] as number, accessory: parts[2] as number, palette: parts[3] as number } : undefined
@@ -133,7 +136,7 @@ export function cardFor(friend: Pick<Friend, 'shows' | 'scopes'>, bots: readonly
 
 export function readFriendCard(value: unknown): FriendCard | undefined {
   const { bots, scopes } = (value ?? {}) as { bots?: unknown; scopes?: unknown }
-  if (!Array.isArray(bots) || bots.length > CARD_BOTS || !Array.isArray(scopes)) return undefined
+  if (!Array.isArray(bots) || bots.length > CARD_BOTS || !Array.isArray(scopes) || JSON.stringify(value).length > CARD_BYTES) return undefined
   const read: FriendBot[] = []
   for (const one of bots as Record<string, unknown>[]) {
     const id = one?.['id'], name = wireName(one?.['name']), avatar = wireAvatar(one?.['avatar'])

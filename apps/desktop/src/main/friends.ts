@@ -33,6 +33,7 @@ export interface FriendDeskDeps {
   landed?(entry: OutboxEntry): void
   files?: FilePort
   image?: ImagePort
+  avatar?(address: string): { image: string } | undefined
   changed?(added?: string): void
 }
 
@@ -295,8 +296,12 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   }
   const sync = async () => { await Promise.all([...sessions.keys()].map(id => sendCard(id).catch(() => undefined))) }
   function heard(id: string, value: unknown): void {
-    const card = readFriendCard(value)
-    if (!card) return
+    const read = readFriendCard(value)
+    if (!read) return
+    const card = { ...read, bots: read.bots.map(({ avatar, ...bot }) => {
+      const kept = avatar && 'image' in avatar ? deps.avatar?.(avatar.image) : avatar
+      return kept ? { ...bot, avatar: kept } : bot
+    }) }
     cards.set(id, card)
     void settle(id, friend => friend.status === 'active' && JSON.stringify(friend.card) !== JSON.stringify(card)).catch(() => undefined)
   }
