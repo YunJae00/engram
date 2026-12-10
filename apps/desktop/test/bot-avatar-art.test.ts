@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { resolveCharacter } from '../../../packages/core/src/bot-character.js'
 import { contrastRatio, type Rgba } from '../e2e/visual/spec.js'
-import { Avatar, AVATAR_HUES, MASCOT, avatarHue, avatarImage } from '../src/renderer/src/components/Avatar.js'
+import { Avatar, AVATAR_HUES, MASCOT, avatarFace, avatarHue } from '../src/renderer/src/components/Avatar.js'
 
 const SRC = join(__dirname, '../src/renderer/src')
 const SIZES = [20, 28, 40, 72] as const
@@ -51,11 +51,16 @@ describe('avatar', () => {
     expect(hues).toEqual(Array.from({ length: 200 }, (_, n) => avatarHue(`bot-${n}`)))
   })
 
-  it('draws a bot\'s own image only when the app holds it as data, and the mascot for a path, an address or anything else', () => {
-    expect(avatarImage({ image: PIXEL })).toBe(PIXEL)
-    for (const other of [{ image: 'avatars/a.png' }, { image: 'https://example.com/a.png' }, { image: 'javascript:alert(1)' }, { image: 7 }, { character: 'orb-teal' }, { body: 1, face: 2, accessory: 3, palette: 4 }, null, undefined, 'x']) expect(avatarImage(other), JSON.stringify(other)).toBe(MASCOT)
+  it('draws a bot\'s own picture only as a small PNG or JPEG data address, a preset as the mascot on its tint, and the mascot for anything else', () => {
+    expect(avatarFace({ image: PIXEL })).toEqual({ image: PIXEL })
+    expect(avatarFace({ image: 'data:image/jpeg;base64,/9j/4AAQ' })).toEqual({ image: 'data:image/jpeg;base64,/9j/4AAQ' })
+    for (const other of [{ image: 'avatars/a.png' }, { image: 'https://example.com/a.png' }, { image: 'javascript:alert(1)' }, { image: 'data:image/svg+xml;base64,PHN2Zz4=' }, { image: 'data:image/png;base64,iVBO"/><script>' }, { image: `data:image/jpeg;base64,${'A'.repeat(9_000)}` }, { image: 7 }, { tint: 8 }, { tint: -1 }, { tint: '2' }, { character: 'orb-teal' }, { body: 1, face: 2, accessory: 3, palette: 4 }, null, undefined, 'x']) expect(avatarFace(other), JSON.stringify(other)).toEqual({ image: MASCOT })
     expect(MASCOT).toMatch(/assets\/avatar\/mascot\.svg$/)
-    for (const size of SIZES) expect(render({ size, image: avatarImage(undefined) })).toBe(`<span class="avatar" data-size="${size}" aria-hidden="true"><img src="${MASCOT}" alt="" draggable="false"/></span>`)
+    for (const size of SIZES) expect(render({ size, ...avatarFace(undefined) })).toBe(`<span class="avatar" data-size="${size}" aria-hidden="true"><img src="${MASCOT}" alt="" draggable="false"/></span>`)
+    for (let tint = 0; tint < AVATAR_HUES; tint++) {
+      expect(avatarFace({ tint })).toEqual({ image: MASCOT, hue: tint })
+      expect(render({ ...avatarFace({ tint }) })).toBe(`<span class="avatar" data-size="40" data-hue="${tint}" aria-hidden="true"><img src="${MASCOT}" alt="" draggable="false"/></span>`)
+    }
   })
 
   it('ships the mascot as one flat drawing: a charcoal line and a white fill on no background, so the circle behind it comes from a token', () => {
@@ -77,7 +82,7 @@ describe('avatar', () => {
     expect(source).toContain('const [failed, setFailed] = useState<string>()')
     expect(source).toContain('const shown = image === failed ? undefined : image')
     expect(source).toContain('onError={() => setFailed(shown)}')
-    expect(source).toContain('data-hue={shown ? undefined : avatarHue(seed)}')
+    expect(source).toContain('data-hue={shown ? hue : avatarHue(seed)}')
     expect(render({ image: undefined })).toContain('>도</span>')
   })
 
@@ -116,7 +121,7 @@ describe('avatar', () => {
     const source = readFileSync(join(SRC, 'components/Avatar.tsx'), 'utf8')
     expect(source).not.toMatch(/useEffect|useLayoutEffect|useRef|requestAnimationFrame|setInterval|setTimeout|Observer|<canvas/)
     expect(source.match(/useState/g)).toHaveLength(2)
-    expect(source.match(/^import /gm)).toHaveLength(2)
+    expect(source.match(/^import /gm)).toHaveLength(3)
     expect(source.split('\n').length).toBeLessThan(30)
   })
 

@@ -2,7 +2,7 @@ import { Clock } from 'lucide-react'
 import { Fragment, memo, useId, type CSSProperties, type ReactNode } from 'react'
 import { failedTurnAsks, type BotMessage } from '../lib/botThreads.js'
 import type { BotDto } from '../../../shared/types.js'
-import { Avatar, avatarImage } from './Avatar.js'
+import { Avatar, avatarFace } from './Avatar.js'
 import { drawnBubbles, laterFiles, linkedFiles, restatedAnswers, staleLinks } from '../markdown.js'
 import { Answer } from './Answer.js'
 import { ChatFiles } from './AnswerFiles.js'
@@ -52,7 +52,7 @@ const MessageTurn = memo(function MessageTurn({ message: m, kind, typing, live, 
   </div></div>
   return <div className={`bubble-turn theirs${m.streaming || live ? ' live' : ''}${speaker ? ' run-start' : ''}`}>
     {divider}
-    {speaker && !(failed(m) && !work.length) && <div className="bubble-speaker" data-testid="bubble-speaker"><Avatar name={speaker.name} seed={speaker.id} image={avatarImage(speaker.avatar)} size={28} /><span>{speaker.name}</span></div>}
+    {speaker && !(failed(m) && !work.length) && <div className="bubble-speaker" data-testid="bubble-speaker"><Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={28} /><span>{speaker.name}</span></div>}
     <BotWork busy={live} lines={[...work]} lang={lang} />
     {failed(m)
       ? <div className={`bubble-failed${past ? ' past' : ''}`} data-testid="bubble-failed"><ErrorAnswer text={m.text} kind={m.errorKind} lang={lang} />{onResend && <button type="button" className="text-button" data-testid="bubble-resend" onClick={onResend}>{threadWords(lang).resend}</button>}</div>

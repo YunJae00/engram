@@ -77,7 +77,7 @@ export interface BotDto {
   lastMessage?: { role: 'user' | 'assistant'; text: string; at: string }
   webSites?: { origin: string; visits: number }[]
   tasks?: BotTaskDto[]
-  avatar?: { body: number; face: number; accessory: number; palette: number } | { image: string } | { character: CharacterId }
+  avatar?: { body: number; face: number; accessory: number; palette: number } | { image: string } | { tint: number } | { character: CharacterId }
   label?: string
   primary?: true
   hidden?: true

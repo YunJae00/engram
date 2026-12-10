@@ -142,6 +142,7 @@ import { appFileHost, registerArtifactIpc } from './file-host.js'
 import { fullMenu, noteSearch } from './tool-kit.js'
 import { workEvidenceTools } from './work-evidence.js'
 import { appImage, chatAttachmentIds, chatAttachmentText, readAttachment, readChatAttachments, registerChatAttachmentIpc, saveChatAttachment } from './chat-attachments.js'
+import { repainted } from './avatar-image.js'
 import { assertDesktopChatEngine, assertDesktopTurnNotStopped, setDesktopEngineResolver, stopDesktopControl, stopDesktopForLane, endDesktopTurn } from './desktop-control.js'
 import { endQuietTurn } from './desktop-quiet.js'
 import { botChatRequest } from './chat-request.js'
@@ -699,7 +700,7 @@ export function registerIpc(ctx: VaultContext): void {
   let person = ''
   void loadSettings().then(settings => { person = settings.personName?.trim() ?? '' })
   onSettingsSaved(settings => { person = settings.personName?.trim() ?? '' })
-  const friends = friendDesk({ paths, secrets: connectorSecrets(paths, 'friend-key.json'), transport: friendWindowTransport, loopback: friendLoopback(), get person() { return person }, answer: {
+  const friends = friendDesk({ paths, secrets: connectorSecrets(paths, 'friend-key.json'), transport: friendWindowTransport, avatar: repainted, loopback: friendLoopback(), get person() { return person }, answer: {
     engine: async () => { const engine = await chatEngine(ctx.engines); return engine ? { engine, guided: engine.id !== 'claude' && engine.id !== 'codex' } : undefined },
     owner: (room, friend, words, signal) => tasks.lend(room, friend, { words, url: FRIEND_OWNER_CARD }, OWNER_MS, signal),
     left: room => closeRoom(room),
@@ -1307,7 +1308,7 @@ export function registerIpc(ctx: VaultContext): void {
       },
       retrieve: noteSearch(ctx.store, meaning, flog),
       ...(desk ? { office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => assertDesktopTurnNotStopped(channel) } } : {}),
-      ...(channel.startsWith('bot-') ? { bot: { schedule: botSchedule(channel.slice('bot-'.length)), changed, said: () => turnGoals.get(channel) ?? '', kept: (added: number) => broadcast({ type: 'bot:remembered', channel, botId: channel.slice('bot-'.length), added, touched: 0 }) } } : {}),
+      ...(channel.startsWith('bot-') ? { bot: { schedule: botSchedule(channel.slice('bot-'.length)), changed, said: () => turnGoals.get(channel) ?? '', kept: (added: number) => broadcast({ type: 'bot:remembered', channel, botId: channel.slice('bot-'.length), added, touched: 0 }), picture: attachments.picture } } : {}),
       ...(!webOnly && (!guided || engine.id === 'mock') && engine.desktopToolIsolation === true ? { files: { readable: [...attachments.paths, ...earlierOutputs.map((output) => output.path)], workFolder: native?.cwd ?? await workFolderFor(paths, channel), consent: { ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), korean: () => isKorean(turnGoals.get(channel) ?? turnGoals.get(leadOf(channel))), made: composed, turn: turnId }, host: appFileHost } } : {}),
       host: {
         activity: days => activitySummary(ctx, days),

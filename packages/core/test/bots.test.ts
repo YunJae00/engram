@@ -276,12 +276,12 @@ describe('bot v2 fields', () => {
     return { paths, file, bytes, stored, primaries }
   }
 
-  it('updateBot validates label, notify, and avatar ranges body 0-5 face 0-5 accessory 0-8 palette 0-7 or image', async () => {
+  it('updateBot validates label, notify, and avatar ranges body 0-5 face 0-5 accessory 0-8 palette 0-7, tint 0-7 or a picture data address', async () => {
     const { paths, bytes, stored } = await setup('bots-v2-validate')
     const bot = await createBot(paths, { name: 'A' })
     expect(FIELD_RANGES).toEqual({ body: 5, face: 5, accessory: 8, palette: 7 })
-    expect(isBotAvatar({ image: '' })).toBe(true)
-    expect(botPatchError({ avatar: { image: '' } })).toBeUndefined()
+    expect(isBotAvatar({ image: '' })).toBe(false)
+    expect(botPatchError({ avatar: { image: 'data:image/jpeg;base64,/9j/' } })).toBeUndefined()
     expect(botPatchError({ label: '😀'.repeat(40) })).toBeUndefined()
     const sparse: string[] = ['a']
     sparse[2] = 'c'
@@ -290,7 +290,7 @@ describe('bot v2 fields', () => {
       { avatar: { body: 6, face: 0, accessory: 0, palette: 0 } }, { avatar: { body: 0, face: -1, accessory: 0, palette: 0 } },
       { avatar: { body: 0, face: 0, accessory: 9, palette: 0 } }, { avatar: { body: 0, face: 0, accessory: 0, palette: 8 } },
       { avatar: { body: 1.5, face: 0, accessory: 0, palette: 0 } }, { avatar: { image: 'a', body: 0, face: 0, accessory: 0, palette: 0 } },
-      { avatar: { body: 0, face: 0, accessory: 0 } }, { avatar: null }, { label: 3 }, { hidden: false }, { primary: 'yes' },
+      { avatar: { body: 0, face: 0, accessory: 0 } }, { avatar: null }, { avatar: { image: '' } }, { avatar: { image: 'avatars/a.png' } }, { avatar: { tint: 8 } }, { label: 3 }, { hidden: false }, { primary: 'yes' },
       { skills: sparse }, { skills: ['a', 1] }, { templateId: 2 },
       { id: 'other' }, { tasks: [] }, { createdAt: 'x' }, { name: '  ' }, { purpose: 4 }, { wings: 2 }, [], null,
     ]
@@ -298,7 +298,7 @@ describe('bot v2 fields', () => {
     for (const patch of bad) await expect(updateBot(paths, bot.id, patch as never)).rejects.toThrow()
     await expect(updateBot(paths, 'missing', { label: 'ok' })).rejects.toThrow(/no such bot/)
     expect(await bytes()).toEqual(before)
-    for (const avatar of [{ body: 0, face: 0, accessory: 0, palette: 0 }, { image: '' }, { body: 5, face: 5, accessory: 8, palette: 7 }])
+    for (const avatar of [{ body: 0, face: 0, accessory: 0, palette: 0 }, { image: 'data:image/jpeg;base64,/9j/' }, { tint: 3 }, { body: 5, face: 5, accessory: 8, palette: 7 }])
       expect((await updateBot(paths, bot.id, { avatar })).avatar).toEqual(avatar)
     await updateBot(paths, bot.id, { label: '😀'.repeat(40), notify: 'attention', hidden: true, skills: ['', 'b'], templateId: '' })
     await updateBot(paths, bot.id, { notify: 'off' })

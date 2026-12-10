@@ -62,6 +62,8 @@ it('update rejects invalid fields', async () => {
     [b.id, { notify: 'loud' }],
     [b.id, { avatar: { body: 6, face: 0, accessory: 0, palette: 0 } }],
     [b.id, { avatar: { body: 0, face: 0, accessory: 0, palette: 8 } }],
+    [b.id, { avatar: { image: 'data:image/svg+xml;base64,PHN2Zz4=' } }],
+    [b.id, { avatar: { image: `data:image/png;base64,${Buffer.from('<script>x</script>').toString('base64')}` } }],
     [b.id, { createdAt: 'x' }],
     [b.id, { name: '  ' }],
     [b.id, 'nope'],

@@ -4,7 +4,7 @@ import type { ListRow, ListRows, ListSection } from 'core'
 import type { EngramEvent } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { t } from '../i18n.js'
-import { Avatar, avatarImage } from '../components/Avatar.js'
+import { Avatar, avatarFace } from '../components/Avatar.js'
 import { rowTime } from './time.js'
 import { AddFriendSheet, MySheet, ProfileSheet } from './Sheets.js'
 import { rowPreview } from './rowLine.js'
@@ -50,7 +50,7 @@ function Row({ row, query, selected, onPick, onDetach, onProfile }: { row: ListR
   const click = (event: MouseEvent) => { if (event.metaKey || event.ctrlKey) onDetach(row.room); else onPick(row.room) }
   return <li className="list-row" data-testid={`list-row-${row.room}`} data-kind={row.kind}>
     <button className="list-row-main" aria-current={selected === row.room || undefined} onClick={click} onDoubleClick={() => onDetach(row.room)} onContextMenu={event => { event.preventDefault(); onProfile(row) }} aria-label={row.unread ? `${row.name}, ${t('list.unread', { n: row.unread })}` : row.name}>
-      <span className="list-row-face" onClick={event => { event.stopPropagation(); onProfile(row) }}><Avatar name={row.name} seed={row.room} image={avatarImage(row.avatar)} size={40} />{row.kind === 'friend' && <i className="list-dot" data-on={row.connected || undefined} role="img" aria-label={t(row.connected ? 'list.online' : 'list.offline')} />}</span>
+      <span className="list-row-face" onClick={event => { event.stopPropagation(); onProfile(row) }}><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={40} />{row.kind === 'friend' && <i className="list-dot" data-on={row.connected || undefined} role="img" aria-label={t(row.connected ? 'list.online' : 'list.offline')} />}</span>
       <span className="list-row-text">
         <span className="list-row-top">
           <span className="list-row-name"><Found text={row.name} query={query} /></span>

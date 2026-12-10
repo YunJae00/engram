@@ -47,7 +47,7 @@ export interface Bot {
   updatedAt?: string
 }
 
-export type BotAvatar = { body: number; face: number; accessory: number; palette: number } | { image: string } | { character: CharacterId }
+export type BotAvatar = { body: number; face: number; accessory: number; palette: number } | { image: string } | { tint: number } | { character: CharacterId }
 export type BotPatch = Partial<Pick<Bot, 'name' | 'purpose' | 'avatar' | 'label' | 'hidden' | 'notify' | 'skills' | 'templateId'>> & { primary?: boolean }
 
 export interface TurnEvidence {

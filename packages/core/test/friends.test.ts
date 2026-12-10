@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, expect, it } from 'vitest'
-import { allowedAddress, changeFriends, ConnectorError, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, fingerprint, identity, initVault, keepFriend, LINK_CHARS, makeLink, makeCode, newToken, PASTE_CHARS, readInvite, readFriends, withMadeLinks, BOT_NAME_CHARS, CARD_BOTS, readFriendCard, cardFor, friendBots, addressedBot, type FriendSecrets } from '../src/index.js'
+import { allowedAddress, changeFriends, ConnectorError, DEFAULT_RANGES, FRIEND_KEY, FRIEND_LINK, fingerprint, identity, initVault, keepFriend, LINK_CHARS, makeLink, makeCode, newToken, PASTE_CHARS, readInvite, readFriends, withMadeLinks, BOT_NAME_CHARS, CARD_BOTS, CARD_BYTES, readFriendCard, cardFor, friendBots, addressedBot, type FriendSecrets } from '../src/index.js'
 import { resolveCharacter } from '../src/bot-character.js'
 import { OBSERVATION_CAP } from '../src/agent-prompt.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -183,6 +183,24 @@ it('a bot list from the wire keeps only plain capped names, safe ids and drawn a
     { bots: [] },
     'x',
   ]) expect(readFriendCard(bad)).toBeUndefined()
+})
+
+it('a card carries a bot\'s small picture or preset tint both ways, and anything else on the wire falls back to the drawn default', () => {
+  const photo = `data:image/jpeg;base64,${'Q'.repeat(7_000)}`
+  const mine = [{ id: 'bot-p', name: '사진', avatar: { image: photo } }, { id: 'bot-t', name: '색', avatar: { tint: 5 } }, { id: 'bot-s', name: '벡터', avatar: { image: 'data:image/svg+xml;base64,PHN2Zz4=' } }]
+  const sent = cardFor({ scopes: [] }, mine)
+  expect(sent.bots.map(bot => bot.avatar)).toEqual([{ image: photo }, { tint: 5 }, { character: resolveCharacter('bot-s', undefined) }])
+  expect(readFriendCard(JSON.parse(JSON.stringify(sent)))).toEqual(sent)
+  const odd = readFriendCard({ bots: [
+    { id: 'o1', name: 'a', avatar: { image: `data:image/png;base64,${'A'.repeat(9_000)}` } },
+    { id: 'o2', name: 'b', avatar: { image: 'data:text/html;base64,PGI+' } },
+    { id: 'o3', name: 'c', avatar: { image: 'data:image/jpeg;base64,/9j/"><svg onload=1>' } },
+    { id: 'o4', name: 'd', avatar: { tint: 9 } },
+  ], scopes: [] })
+  expect(odd?.bots.map(bot => bot.avatar)).toEqual([undefined, undefined, undefined, undefined])
+  const full = Array.from({ length: CARD_BOTS }, (_, n) => ({ id: `f${n}`, name: 'f', avatar: { image: photo } }))
+  expect(JSON.stringify(cardFor({ scopes: ['work'] }, full)).length).toBeLessThan(CARD_BYTES)
+  expect(readFriendCard({ bots: full.slice(0, 1).map(bot => ({ ...bot, name: 'f', pad: 'x'.repeat(CARD_BYTES) })), scopes: [] })).toBeUndefined()
 })
 
 it('the card sent to a friend holds only the bots shown to that friend, by name and avatar, and an old record reads as one bot', () => {

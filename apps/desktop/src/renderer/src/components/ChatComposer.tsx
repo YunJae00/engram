@@ -7,7 +7,7 @@ import { ATTACHMENT_ACCEPT, ATTACHMENT_MAX_COUNT, batchRefusal, IMAGE_ACCEPT, ty
 import { t } from '../i18n.js'
 import { useAutoGrow } from '../lib/useAutoGrow.js'
 import { handleOf, mentionMatches, mentionQuery, withMention, type Callable } from '../lib/mentionHelp.js'
-import { Avatar, avatarImage } from './Avatar.js'
+import { Avatar, avatarFace } from './Avatar.js'
 
 const REFUSAL_MS = 4000
 export type Mentionable = Callable
@@ -158,7 +158,7 @@ export const ChatComposer = memo(
         {over && dropZone?.current && createPortal(<div className="room-drop" data-testid="room-drop"><span>{t('composer.dropHere')}</span></div>, dropZone.current)}
         {matches.length > 0 && <div className="mention-list" role="listbox" aria-label={t('composer.mention')} data-testid="mention-list">
           {matches.map((one, index) => <button type="button" key={one.id} role="option" aria-selected={index === chosen} data-testid="mention-option" onMouseDown={event => { event.preventDefault(); mention(handleOf(one)) }}>
-            <span className="mention-face"><Avatar name={one.name} seed={one.id} image={avatarImage(one.avatar)} size={20} />{one.owner !== undefined && <i className="list-dot" data-on={one.on || undefined} role="img" aria-label={t(one.on ? 'list.online' : 'list.offline')} />}</span><span>{one.name}</span>{one.owner !== undefined && <small className="mention-owner">{one.owner}</small>}
+            <span className="mention-face"><Avatar name={one.name} seed={one.id} {...avatarFace(one.avatar)} size={20} />{one.owner !== undefined && <i className="list-dot" data-on={one.on || undefined} role="img" aria-label={t(one.on ? 'list.online' : 'list.offline')} />}</span><span>{one.name}</span>{one.owner !== undefined && <small className="mention-owner">{one.owner}</small>}
           </button>)}
         </div>}
         {notice}

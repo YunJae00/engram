@@ -1,5 +1,6 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { appendBotTurn, createBot, initVault, keepFriend, loadBots, resetBotsToV2, type VaultPaths } from 'core'
+import { updateBot } from 'core/src/bots'
 import { randomBytes } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
@@ -230,6 +231,55 @@ async function inviteShots(): Promise<void> {
   await shoot(page, 'invite-done')
 }
 
+async function avatarShots(): Promise<void> {
+  const { paths, launch } = await scratch()
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  const say = async (room: string, minutes: number, turns: readonly Turn[]) => { let step = 0; for (const turn of turns) await appendBotTurn(paths, room, { ...turn, at: new Date(Date.parse(ago(minutes)) + 4_000 * step++).toISOString() }) }
+  const jimin = await createBot(paths, { name: '지민', purpose: '전시 소식 모으기' }), seoyeon = await createBot(paths, { name: '서연', purpose: '새 도구 살펴보기' }), doyun = await createBot(paths, { name: '도윤', purpose: '문서 만들기' })
+  await say(jimin.id, 5, [{ role: 'user', text: '이걸로 프로필 사진 해줘' }, { role: 'assistant', text: '프로필 사진 바꿨어요.' }, { role: 'assistant', text: '다른 사진으로 바꾸고 싶으면 언제든 올려 주세요.' }])
+  await say(seoyeon.id, 9, [{ role: 'user', text: '서연 프로필을 청록색 기본 그림으로 바꿔' }, { role: 'assistant', text: '서연 프로필을 청록색으로 바꿨어요.' }])
+  await say(doyun.id, 14, [{ role: 'assistant', text: '회의록 요약본 만들어 뒀어요.' }])
+  await updateBot(paths, seoyeon.id, { avatar: { tint: 3 } })
+  const tints = ['주황', '노랑', '초록', '청록', '파랑', '보라', '연보라', '분홍']
+  for (const [at, name] of tints.entries()) { const bot = await createBot(paths, { name }); await updateBot(paths, bot.id, { avatar: { tint: at } }); await say(bot.id, 600 + at, [{ role: 'assistant', text: `${name} 기본 그림이에요.` }]) }
+  const haneul = await friendRoom(paths, '하늘', '하람')
+  await say(haneul, 30, [{ role: 'user', text: '하람 님 이번 주 배포 준비 어디까지 됐어?' }, { role: 'assistant', text: '검수까지 끝났고, 목요일에 올릴 예정이에요.' }])
+  await say(`${haneul}-bot-bada`, 40, [{ role: 'assistant', text: '디자인 시안은 금요일에 공유한대요.' }])
+  await launch()
+  const photo = (shift: number) => app.evaluate(({ nativeImage }, tone) => {
+    const side = 256, data = Buffer.alloc(side * side * 4)
+    for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+      const at = (y * side + x) * 4, sky = y < side * 0.55, sun = Math.hypot(x - 170, y - 90) < 34
+      data[at] = sun ? 60 : sky ? 120 + tone : 60; data[at + 1] = sun ? 200 : sky ? 190 - y / 4 : 130 - y / 6 + (x % 40) / 4; data[at + 2] = sun ? 250 : sky ? 235 - y / 3 : 70; data[at + 3] = 255
+    }
+    return `data:image/jpeg;base64,${nativeImage.createFromBitmap(data, { width: side, height: side }).resize({ width: 128, height: 128 }).toJPEG(70).toString('base64')}`
+  }, shift)
+  const page = await listWindow(app)
+  await page.locator('#boot').waitFor({ state: 'detached' })
+  await page.evaluate(([id, image]) => window.engram.botUpdate(id!, { avatar: { image: image! } }), [jimin.id, await photo(0)])
+  const book = JSON.parse(await readFile(join(paths.cache, 'friends.json'), 'utf8')) as { friends: { owner: string; card?: unknown }[] }
+  book.friends.find(friend => friend.owner === '하람')!.card = { bots: [{ id: '', name: '하늘', lead: true, avatar: { image: await photo(110) } }, { id: 'bot-bada', name: '바다', avatar: { image: 'data:image/jpeg;base64,AAAA' } }], scopes: ['work'] }
+  await writeFile(join(paths.cache, 'friends.json'), JSON.stringify(book))
+  await everyWindow({ type: 'bots:changed' })
+  await everyWindow({ type: 'room:changed', room: haneul })
+  await page.getByTestId(`list-row-${jimin.id}`).click()
+  await page.getByTestId('main-room').getByTestId('bots-input').waitFor()
+  await page.waitForTimeout(500)
+  await shoot(page, 'avatars-list-room', MAIN)
+  await page.getByTestId(`list-row-${jimin.id}`).locator('.list-row-face').click()
+  await shoot(page, 'avatars-profile-own', MAIN)
+  await page.keyboard.press('Escape')
+  await page.getByTestId(`list-row-${haneul}`).locator('.list-row-face').click()
+  await shoot(page, 'avatars-profile-friend', MAIN)
+  await page.keyboard.press('Escape')
+  await page.getByTestId('main-room').getByTestId('bots-input').fill('이건 @')
+  await page.getByTestId('mention-list').waitFor()
+  await shoot(page, 'avatars-mention', MAIN)
+  await page.getByTestId('main-room').getByTestId('bots-input').fill('')
+  await page.getByTestId('list-window').locator('[data-testid="list-section-mine"]').evaluate(node => node.closest('[data-testid="list-window"]')!.querySelectorAll('*').forEach(one => { if (one.scrollHeight > one.clientHeight + 4) one.scrollTop = one.scrollHeight }))
+  await shoot(page, 'avatars-presets-8', MAIN)
+}
+
 async function everyWindow(event: unknown): Promise<void> {
   await app.evaluate(({ BrowserWindow }, sent) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', sent) }, event)
 }
@@ -423,6 +473,8 @@ try {
   if (!only || only === 'flows') await flowShots()
   if (!only) await app!.close()
   if (!only || only === 'invite') await inviteShots()
+  if (!only) await app!.close()
+  if (!only || only === 'avatars') await avatarShots()
 } finally {
   await app!.close()
 }

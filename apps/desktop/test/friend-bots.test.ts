@@ -2,6 +2,7 @@ import { mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createBot, identity, initVault, loadBots, makeCode, newToken, readInvite, openSession, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readFriends, recordFacts, TEAM_MEMORY, allowedAddress, DEFAULT_RANGES, type Engine, type FriendSecrets, type PairedHub, type ToolSessionJob } from 'core'
+import { updateBot } from 'core/src/bots'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, roomOf, type Desk } from '../src/main/friends.js'
 import { stateTurn } from '../src/shared/rooms.js'
@@ -12,12 +13,12 @@ afterEach(async () => { await Promise.all(open.splice(0).map(desk => desk.close(
 
 const engineOf = (jobs: ToolSessionJob[]): Engine => ({ id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: `${job.system.match(/You are ([^,.]+)[,.]/)?.[1]}예요.` } } }) as unknown as Engine
 
-async function side(hub: PairedHub, address: string, bots: { name: string; purpose?: string }[], person: string, secrets: FriendSecrets = memorySecrets()) {
+async function side(hub: PairedHub, address: string, bots: { name: string; purpose?: string }[], person: string, secrets: FriendSecrets = memorySecrets(), avatar?: (address: string) => { image: string } | undefined) {
   const root = await realpath(await mkdtemp(resolve('tmp/friend-bots-')))
   const paths = await initVault(join(root, 'vault'), { git: false })
   for (const bot of bots) await createBot(paths, bot)
   const jobs: ToolSessionJob[] = [], left: string[] = [], changes: string[][] = [], added: string[] = []
-  const desk = friendDesk({ paths, secrets, person, loopback: true, transport: allowed => pairedTransport(hub, address, allowed), answer: {
+  const desk = friendDesk({ paths, secrets, person, loopback: true, ...avatar ? { avatar } : {}, transport: allowed => pairedTransport(hub, address, allowed), answer: {
     engine: async () => ({ engine: engineOf(jobs), guided: false }),
     owner: async () => 'cancel',
     left: room => left.push(room),
@@ -36,6 +37,25 @@ async function friends(hub = pairedHub()) {
   await sodam.desk.accept(reply)
   return { hub, sodam, nuri }
 }
+
+it('a friend\'s bot picture is shown only as this side re-made it from its pixels, a preset tint passes as it is, and with no re-maker the picture falls back', async () => {
+  const hub = pairedHub(), sent = 'data:image/jpeg;base64,U0VOVA==', made = 'data:image/jpeg;base64,TUFERQ=='
+  const seen: string[] = []
+  const sodam = await side(hub, '127.0.0.1', [{ name: '톱밥' }], '소담', memorySecrets(), address => { seen.push(address); return { image: made } })
+  const nuri = await side(hub, '127.0.0.2', [{ name: '대패' }, { name: '끌' }], '누리')
+  const [plane, chisel] = await loadBots(nuri.paths)
+  await updateBot(nuri.paths, plane!.id, { avatar: { image: sent } })
+  await updateBot(nuri.paths, chisel!.id, { avatar: { tint: 6 } })
+  const { link } = await sodam.desk.invite() as { link: string }
+  const { reply } = await nuri.desk.accept(link) as { reply: string }
+  await sodam.desk.accept(reply)
+  await vi.waitFor(async () => expect((await sodam.desk.rooms()).map(one => [one.name, one.avatar])).toEqual([['대패', { image: made }], ['끌', { tint: 6 }]]))
+  expect(seen).toContain(sent)
+  await vi.waitFor(async () => expect((await nuri.desk.rooms()).map(one => one.name)).toEqual(['톱밥']))
+  await updateBot(sodam.paths, (await loadBots(sodam.paths))[0]!.id, { avatar: { image: sent } })
+  await sodam.desk.sync()
+  await vi.waitFor(async () => expect((await nuri.desk.rooms())[0]!.avatar).toBeUndefined())
+})
 
 const rowsOf = async (desk: Desk) => (await desk.rooms()).map(({ name, owner }) => [name, owner])
 const lastState = async (paths: Parameters<typeof readBotTranscript>[0], room: string) => vi.waitFor(async () => {

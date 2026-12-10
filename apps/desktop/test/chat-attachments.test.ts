@@ -292,7 +292,7 @@ it('sends only explicitly attached image bytes through read_attachment and hands
   const paths = vaultPaths(root)
   const image = await saveChatAttachment(paths, 'chart.png', Buffer.from('valid image'))
   const read = await readChatAttachments(paths, [image.id])
-  expect(Object.keys(read).sort()).toEqual(['codes', 'context', 'evidencePaths', 'paths', 'tools'])
+  expect(Object.keys(read).sort()).toEqual(['codes', 'context', 'evidencePaths', 'paths', 'picture', 'tools'])
   expect(read.codes).toEqual([])
   expect(read.tools.map(tool => tool.name)).toEqual(['read_attachment'])
   expect(read.context).toContain(image.id)
