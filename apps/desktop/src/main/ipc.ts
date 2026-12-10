@@ -627,7 +627,7 @@ export function registerIpc(ctx: VaultContext): void {
       else for (const task of await listTasks(paths)) await tasks.stopChannel(`bot-${task.botId}`)
     },
   })
-  ipcMain.handle('chat:abort', (_e, channel?: string, said?: unknown) => stopChat(channel, said))
+  ipcMain.handle('chat:abort', (_e, channel?: string) => stopChat(channel))
   ipcMain.handle('chat:active', (): string[] => [...new Set([...answering, ...tasks.activeChannels()])])
   setDesktopLaneWorking(lane => answering.has(lane) || tasks.activeChannels().includes(lane))
   registerAsideIpc({

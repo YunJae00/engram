@@ -8,8 +8,7 @@ import { t } from '../i18n.js'
 import { resendFailed, sendBotMessage } from '../lib/attachments.js'
 import { chatTrouble } from '../lib/connectionStatus.js'
 import { useShellState } from '../state-slices.js'
-import { activityLabel, isSaidLine } from '../lib/pendingStatus.js'
-import { stoppedText, threadLang, threadT } from '../lib/threadLang.js'
+import { threadLang, threadT } from '../lib/threadLang.js'
 import { useStickToBottom } from '../lib/useStickToBottom.js'
 import { useLoadEarlier } from '../lib/useLoadEarlier.js'
 import { botChannel } from '../lib/botThreads.js'
@@ -96,9 +95,9 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
     if (message || attachments.length) void sendBotMessage(api, botThreads, room, message, attachments)
   }
   const stop = () => {
-    const tt = threadT(lang), latest = workLines.at(-1)
-    const said = botThreads.stop(room, stoppedText(messages, !latest ? undefined : activityLabel(tt, isSaidLine(latest) ? [] : workLines)), tt('bubble.stopped'))
-    void api.chatAbort(botChannel(room), said).catch(() => undefined)
+    const line = threadT(lang)('bubble.stopped')
+    botThreads.stop(room, line, line)
+    void api.chatAbort(botChannel(room)).catch(() => undefined)
   }
   const self: Speaker | undefined = bot ? { id: bot.id, name: bot.name, ...bot.avatar ? { avatar: bot.avatar } : {} } : row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }
   return <>

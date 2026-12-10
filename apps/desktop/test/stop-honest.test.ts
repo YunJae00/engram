@@ -94,6 +94,17 @@ describe('stop with three teammates working', () => {
   })
 })
 
+describe('the stored stop line', () => {
+  it('is the fixed line in the thread language, never the step the bot was on, whatever reaches the stop', async () => {
+    const t = await setup(async () => undefined)
+    const ask = '동네 꽃집 영업시간 찾아줘'
+    await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: ask, at: new Date().toISOString() })
+    const stop = stopper(t.paths, { ends: () => [Promise.resolve()], goal: () => ask, abort: () => undefined, halt: async () => undefined }) as (...args: unknown[]) => Promise<void>
+    await stop('bot-bot-1', '여기까지 했어요: “꽃집” 검색하는 중')
+    expect((await readBotTranscript(t.paths, 'bot-1')).filter(turn => turn.role === 'assistant').map(turn => turn.text)).toEqual(['멈췄어요.'])
+  })
+})
+
 describe('list row line', () => {
   it('turns a markdown answer into one plain line with no table, heading, bold or link markup', () => {
     const text = '정리했어요.\n\n---\n## 안건\n| 번호 | 안건 |\n|---|---|\n| 1 | 예산 |\n- 메모 **굵게** [링크](https://x.y)'
