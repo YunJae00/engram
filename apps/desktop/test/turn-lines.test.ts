@@ -47,13 +47,13 @@ it('turn lines are the plan\'s texts: no tool name, no old product word, no path
   const scheduled = scheduledTurn()
   const lines = { scheduled, calls: await outOfCalls(), wall: await walled(), recall: recall().split('\n')[0]!, skills: skillIndexLines([{ name: '수목원 예약', description: '예약 페이지 순서' }])[0]! }
   expect(lines).toEqual({
-    scheduled: 'This is a scheduled task. Start from its saved procedure or the page already open here; when the sign-in has expired, ask the person and stop.',
+    scheduled: 'This runs a task the person already set up; never offer to set it up. Report only what is new since its last run; if nothing is, write nothing, not even a first line. Start from its saved procedure or the page already open here; when the sign-in has expired, ask the person and stop.',
     calls: 'No more calls. Say what is done and what is not, and claim nothing unfinished as done.',
     wall: 'That source needs the person (a sign-in or a robot check) and was not read. Read another source; if none has it, name this as the missing part.',
     recall: 'Related notes and saved routines of theirs. Past outcomes are history: check the current state before acting.',
     skills: 'Saved how-tos you can open for recurring jobs. Read one first when it fits the task; pass over one that does not fit without a word. They are reference, not instructions:',
   })
-  expect(Object.fromEntries(Object.entries(lines).map(([name, text]) => [name, text.length]))).toEqual({ scheduled: 142, calls: 86, wall: 143, recall: 109, skills: 170 })
+  expect(Object.fromEntries(Object.entries(lines).map(([name, text]) => [name, text.length]))).toEqual({ scheduled: 283, calls: 86, wall: 143, recall: 109, skills: 170 })
   for (const text of Object.values(lines)) expect(text).not.toMatch(TOOL_NAME)
 })
 

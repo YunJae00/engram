@@ -1,9 +1,9 @@
-import { endRun, isSchedule, keptAt, LATE_MS, lateLine, loadBotsStrict, markBotTask, noteRuns, outside, owed, readRuns, removeBotTask, SEEN_CAP, type Bot, type BotTask, type RunLine, type TaskWatch, type VaultPaths } from 'core'
+import { endRun, isSchedule, keptAt, keptRunLine, LATE_MS, lateLine, loadBotsStrict, markBotTask, noteRuns, outside, owed, readRuns, removeBotTask, SEEN_CAP, type Bot, type BotTask, type RunLine, type TaskWatch, type VaultPaths } from 'core'
 import type { Peek, WatchItem } from './watch-files.js'
 
 export const STANDING_TICK_MS = 60_000
 
-export interface ScheduledRun { room: string; name: string; goal: string; context?: string }
+export interface ScheduledRun { room: string; name: string; goal: string; context: string }
 export interface RunEnd { state: 'done' | 'failed' | 'stopped' }
 
 interface StandingDeps {
@@ -109,8 +109,8 @@ async function started(deps: StandingDeps, bot: Bot, task: BotTask, rooms: Set<s
   const late = lateLine(found, now)
   const begin = Date.now()
   const room = task.chat && rooms.has(task.chat) ? task.chat : bot.id
-  const context = [task.watch && fresh.length ? newItemsLine(fresh, task.watch.tool) : '', late ?? ''].filter(Boolean).join('\n')
-  const reply = await deps.runPrompt({ room, name: task.name, goal: task.goal, ...(context ? { context } : {}) })
+  const context = [keptRunLine(task.name, task.lastRunAt), task.watch && fresh.length ? newItemsLine(fresh, task.watch.tool) : '', late ?? ''].filter(Boolean).join('\n')
+  const reply = await deps.runPrompt({ room, name: task.name, goal: task.goal, context })
   if (!reply.ok) return false
   const ended = reply.ended.catch((): RunEnd => ({ state: 'failed' }))
   if (task.schedule?.on) await removeBotTask(deps.paths, bot.id, task.id)

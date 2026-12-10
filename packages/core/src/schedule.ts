@@ -90,7 +90,11 @@ export function lateLine(found: Owed, now: Date): string | undefined {
   return `This run was due ${localTime(found.due)} and starts ${late} late.${passed} Say in a few words that it is late; if the lateness makes the work pointless, say so in one line instead of doing it.`
 }
 
-export const SCHEDULED_TURN = 'This is a scheduled task. Start from its saved procedure or the page already open here; when the sign-in has expired, ask the person and stop.'
+export const SCHEDULED_TURN = 'This runs a task the person already set up; never offer to set it up. Report only what is new since its last run; if nothing is, write nothing, not even a first line. Start from its saved procedure or the page already open here; when the sign-in has expired, ask the person and stop.'
+
+export function keptRunLine(name: string, lastRunAt?: string): string {
+  return `The task: "${name}". ${lastRunAt ? `Its last run was ${localTime(new Date(lastRunAt))}.` : 'This is its first run.'}`
+}
 
 export function scheduledTurn(context?: string): string {
   return context ? `${SCHEDULED_TURN}\n${context}` : SCHEDULED_TURN

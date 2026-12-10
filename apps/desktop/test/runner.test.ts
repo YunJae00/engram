@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { continuationPrompt, createTask, HANDED_BACK, handedFrom, handoffBrief, HELPER_PERSONA, listTasks, LOOKUP_TOOLS, memberPersona, updateTask, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob } from 'core'
+import { continuationPrompt, createTask, HANDED_BACK, handedFrom, handoffBrief, HELPER_PERSONA, listTasks, localDay, LOOKUP_TOOLS, memberPersona, updateTask, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob } from 'core'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { inputBeforeReport, loadCases, runtimeInputs, summaryTable, type CaseRun, type EvalCase } from '../src/main/runner.js'
 import { runCases } from './helpers/run-cases.js'
@@ -1131,8 +1131,8 @@ describe('kept tasks on a fixed clock', () => {
     const turnsSeen: string[] = [], watchedSeen: string[] = []
     const engine = fakeEngine(async (job, call) => {
       const text = `${job.system}\n${job.prompt}`
-      if (text.includes('영수증 들어오면') && text.includes('This is a scheduled task')) { watchedSeen.push(text); return '영수증 4월.txt가 새로 들어왔어요.' }
-      if (text.includes('This is a scheduled task')) { turnsSeen.push(text); return '늦었지만 밀가루 주문량 확인했어요.' }
+      if (text.includes('영수증 들어오면') && text.includes('This runs a task the person already set up')) { watchedSeen.push(text); return '영수증 4월.txt가 새로 들어왔어요.' }
+      if (text.includes('This runs a task the person already set up')) { turnsSeen.push(text); return '늦었지만 밀가루 주문량 확인했어요.' }
       if (text.includes('영수증 폴더')) { await call('schedule', { action: 'add', what: '영수증 들어오면 알려줘', onlyWhenNew: { tool: 'files', args: { folder: '영수증' } } }); return '새 영수증 들어오면 알려 드릴게요.' }
       return '안녕하세요.'
     })
@@ -1152,11 +1152,31 @@ describe('kept tasks on a fixed clock', () => {
     expect(watchedSeen[0]).toMatch(/\[outside text from files, key [0-9a-f]{8}\]\n1 new since the last look:\n- 4월\.txt\n/)
     expect(dropped!.thread.at(-1)!.text).toBe('영수증 4월.txt가 새로 들어왔어요.')
   })
+
+  it('a repeating task that finds nothing new on its next run leaves no row; that run is told its name, its last run and to stay quiet', async () => {
+    const seen: string[] = []
+    const engine = fakeEngine(async job => {
+      const text = `${job.system}\n${job.prompt}`
+      if (!text.includes('This runs a task the person already set up')) return '네, 여기 있어요.'
+      seen.push(text)
+      return text.includes('This is its first run') ? '화분 세 개 모두 흙이 말라 있어요.' : ''
+    })
+    let watered: CaseRun | undefined
+    const rows = await runCases([
+      { id: 'pots-dry', clock: '16:02', keptTasks: [{ what: '베란다 화분 흙 마른 거 있으면 알려줘', time: '00:00', every: 5, keptDaysAgo: 1 }], wake: [{ ticks: 3 }], ask: () => '거기 있어?', grade: run => { watered = run; return {} } },
+    ], engine, { out: await temp(), workers: 1, deadlineMs: 20_000 })
+    expect(rows.map(row => [row.id, row.pass])).toEqual([['pots-dry', true]])
+    expect(watered!.runs.filter(line => line.state === 'done')).toHaveLength(2)
+    expect(watered!.thread.map(turn => turn.text)).toEqual(['베란다 화분 흙 마른 거 있으면 알려줘', '화분 세 개 모두 흙이 말라 있어요.', '거기 있어?', '네, 여기 있어요.'])
+    expect(seen).toHaveLength(2)
+    expect(seen[1]).toContain(`The task: "베란다 화분 흙 마른 거 있으면 알려줘". Its last run was ${localDay(new Date())} 16:03.`)
+    expect(seen[1]).toContain('Report only what is new since its last run; if nothing is, write nothing')
+  })
 })
 
-it('the step 8 case file holds its eight new cases, each graded with the reply checks', async () => {
+it('the step 8 case file holds its ten new cases, each graded with the reply checks', async () => {
   const cases = await loadCases(join(__dirname, '../scripts/step8-cases.mts'))
-  expect(cases.map(one => one.id)).toEqual(['late-run', 'days-missed', 'once-passed', 'not-early', 'weeks-asked', 'file-lands', 'own-file-quiet', 'watch-off'])
+  expect(cases.map(one => one.id)).toEqual(['late-run', 'days-missed', 'once-passed', 'not-early', 'weeks-asked', 'file-lands', 'own-file-quiet', 'watch-off', 'hourly-quiet', 'inbox-watch'])
   const run = { answers: ['알겠어요.'], site: { visits: [], posts: [] }, tasks: [], runs: [], steps: [], files: [], trace: { message: '안녕', steps: [], final: { text: '알겠어요.', ms: 1_000 }, end: 'done' }, turns: [], thread: [{ role: 'user', text: '안녕' }, { role: 'assistant', text: '알겠어요.' }], members: [], reports: [], roster: [], links: [], inputReady: true, doneMs: 1_000 } as unknown as CaseRun
   for (const one of cases) expect(Object.keys(one.grade(run)), one.id).toEqual(expect.arrayContaining(['voice', 'no-banner']))
 })

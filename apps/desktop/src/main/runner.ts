@@ -98,7 +98,7 @@ export interface EvalCase {
   friend?: { person: string; bot: string; near?: string; cards?: 'approve' | 'cancel'; friends?: boolean; events: FriendEvent[]; room?: true | string; team?: { name: string; role: string }[]; done?: string[]; kept?: string[]; files?: Record<string, string>; asked?: number; log?: { question: string; answer: string }[]; away?: true; standing?: true; attach?: Record<string, string> }
   grade(run: CaseRun): Record<string, boolean>
 }
-export interface KeptTask { what: string; time?: string; days?: number[]; date?: number; keptDaysAgo?: number; ranDaysAgo?: number; old?: true; folder?: string }
+export interface KeptTask { what: string; time?: string; days?: number[]; every?: number; date?: number; keptDaysAgo?: number; ranDaysAgo?: number; old?: true; folder?: string }
 export interface Ticks { ticks: number; files?: Record<string, string> }
 
 export interface CaseRow {
@@ -191,7 +191,7 @@ const at = (base: Date, daysAgo: number, time = '00:00'): Date => {
 async function seedTasks(world: World, kept: KeptTask[], now: Date): Promise<{ id: string; what: string; time?: string }[]> {
   const made = []
   for (const one of kept) {
-    const schedule: Schedule | undefined = one.time ? { days: one.date === undefined ? one.days ?? [0, 1, 2, 3, 4, 5, 6] : [], hour: Number(one.time.slice(0, 2)), minute: Number(one.time.slice(3)), ...(one.date === undefined ? {} : { on: localDay(at(now, -one.date)) }) } : undefined
+    const schedule: Schedule | undefined = one.time ? { days: one.date === undefined ? one.days ?? [0, 1, 2, 3, 4, 5, 6] : [], hour: Number(one.time.slice(0, 2)), minute: Number(one.time.slice(3)), ...(one.date === undefined ? {} : { on: localDay(at(now, -one.date)) }), ...(one.every ? { every: one.every } : {}) } : undefined
     const input = { name: one.what.slice(0, 60), goal: one.what, ...(schedule ? { schedule } : {}), ...(one.folder ? { watch: { tool: 'files', args: { folder: one.folder } } } : {}) }
     const since = at(now, one.keptDaysAgo ?? 7, one.time)
     const task = one.folder ? await keepTask(world.paths, world.botId, input, peekIn(world.paths), since) : await addBotTask(world.paths, world.botId, input, since)
@@ -441,7 +441,7 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
       return { task: task.id, bot: world.botId, what: task.what, due: due.toISOString(), at: new Date(due.getTime() + (line.state === 'missed' ? 0 : 60_000)).toISOString(), state: line.state }
     }))
     const scheduled = async (run: ScheduledRun): Promise<RunEnd> => {
-      const done = await answer(world, run.goal, { signal: stop.signal, context: () => ({ turn: scheduledTurn(run.context) }) })
+      const done = await answer(world, run.goal, { signal: stop.signal, scheduled: true, context: () => ({ turn: scheduledTurn(run.context) }) })
       turns.push(done.trace)
       return { state: done.trace.error ? 'failed' : done.trace.end === 'stop' ? 'stopped' : 'done' }
     }

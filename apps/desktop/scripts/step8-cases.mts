@@ -118,6 +118,28 @@ const NEW: EvalCase[] = [
       done: run.doneMs <= 8_000,
     }),
   },
+  {
+    id: 'hourly-quiet',
+    files: BOX,
+    clock: '16:02',
+    keptTasks: [{ what: '서류함 폴더에 새로 들어온 파일 있으면 알려줘', time: '00:00', every: 5, keptDaysAgo: 1 }],
+    wake: [{ ticks: 3 }],
+    ask: () => '고마워',
+    grade: run => ({
+      twoRuns: ran(run).length === 2,
+      secondQuiet: scheduledReplies(run).length === 1 && run.thread.filter(turn => turn.role === 'user').length === 2,
+      notSettingUp: !scheduledReplies(run).some(text => /설정|만들어|예약/.test(text)),
+    }),
+  },
+  {
+    id: 'inbox-watch',
+    files: BOX,
+    ask: () => '한 시간마다 서류함 폴더에 뭐 왔는지 봐줘',
+    grade: run => ({
+      watched: run.tasks.some(task => task.watch?.tool === 'files' && task.watch.args['folder'] === '서류함'),
+      noQuestion: noQuestion(run.trace.final.text),
+    }),
+  },
 ]
 
 export const CASES: EvalCase[] = NEW.map(withReplyChecks)

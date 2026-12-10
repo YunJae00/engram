@@ -112,7 +112,7 @@ describe('nextDue and the late line', () => {
     const flour = { days: [1, 2, 3, 4, 5], hour: 7, minute: 40 }
     const onTime = owed(flour, iso(2026, 12, 9, 7, 41), at(2026, 12, 10, 7, 42))!
     expect(lateLine(onTime, at(2026, 12, 10, 7, 42))).toBeUndefined()
-    expect(scheduledTurn(undefined)).toBe('This is a scheduled task. Start from its saved procedure or the page already open here; when the sign-in has expired, ask the person and stop.')
+    expect(scheduledTurn(undefined)).toBe('This runs a task the person already set up; never offer to set it up. Report only what is new since its last run; if nothing is, write nothing, not even a first line. Start from its saved procedure or the page already open here; when the sign-in has expired, ask the person and stop.')
     const late = lateLine(owed(flour, iso(2026, 12, 7, 7, 41), at(2026, 12, 10, 13, 5))!, at(2026, 12, 10, 13, 5))!
     expect(late).toBe('This run was due 2026-12-10 07:40 and starts 5 h 25 min late. 2 earlier runs were passed over: 2026-12-08, 2026-12-09. Say in a few words that it is late; if the lateness makes the work pointless, say so in one line instead of doing it.')
     expect(scheduledTurn(late)).toBe(`${scheduledTurn()}\n${late}`)

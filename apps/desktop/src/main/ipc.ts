@@ -39,6 +39,7 @@ import {
   shownCode,
   recordBotSites,
   addNotice,
+  changeNotices,
   noticeText,
   createBot,
   updateNotice,
@@ -980,14 +981,13 @@ export function registerIpc(ctx: VaultContext): void {
       const item = await addNotice(paths, { kind: 'scheduled', title: name, text: goal, botId: room, running: true })
       broadcast({ type: 'bots:changed' })
       broadcast({ type: 'notices:changed' })
-      broadcast({ type: 'bot:scheduled', botId: room, message: goal })
       const begun = new Date().toISOString()
       let ran = true
       const chat = tasks.chat({ engineId: '', botId: room, channel, message: goal, history, scheduled: true, ...(context ? { context } : {}) })
         .then(() => undefined, error => { ran = !/still working/.test(String(error)); flog('standing', error); return 'failed' as const })
       void chat.finally(async () => {
-        const said = (await readBotTranscript(paths, room).catch(() => [])).filter(turn => turn.role === 'assistant').at(-1)?.text ?? ''
-        await updateNotice(paths, item.id, { running: false, read: false, ...(ran ? { began: item.at } : {}), at: new Date().toISOString(), text: noticeText(said) || goal }).catch(error => flog('standing', error))
+        const said = (await readBotTranscript(paths, room).catch(() => [])).filter(turn => turn.role === 'assistant' && (turn.at ?? '') >= begun).at(-1)?.text ?? ''
+        await (said.trim() ? updateNotice(paths, item.id, { running: false, read: false, ...(ran ? { began: item.at } : {}), at: new Date().toISOString(), text: noticeText(said) }) : changeNotices(paths, items => items.filter(one => one.id !== item.id))).catch(error => flog('standing', error))
         broadcast({ type: 'notices:changed' })
       })
       const jobEnd = async (): Promise<'done' | 'failed' | 'stopped'> => {
@@ -1358,7 +1358,10 @@ export function registerIpc(ctx: VaultContext): void {
       broadcast({ type: 'bots:changed' })
     }
     await rememberSelections([channel])
+    let askShown = false
+    const showAsk = (): void => { if (request.scheduled && !turn?.quiet && !askShown) { askShown = true; broadcast({ type: 'bot:scheduled', botId: bot.id, message: request.message }) } }
     const recordAsk = async (): Promise<void> => {
+      showAsk()
       if (recovery || turn?.quiet || recordedRequests.has(request) || storedUnread(channel, request.message)) return
       await appendBotTurn(paths, bot.id, { role: 'user', text: withoutSecrets(request.message, request.message), at: requestReceived.get(request) ?? new Date().toISOString(), ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.turn ? { turn: request.turn } : {}) })
       recordedRequests.add(request)
@@ -1368,8 +1371,9 @@ export function registerIpc(ctx: VaultContext): void {
     try { assertDesktopChatEngine(channel, engine) }
     catch (error) { if (turn?.quiet) throw error; broadcast({ type: 'chat:error', channel, message: error instanceof Error ? error.message : 'Computer access is unavailable for this connection.' }); return }
     const savedHistory = (await readBotTranscript(paths, bot.id)).filter(turn => !turn.progress && !turn.error).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
-    await recordAsk()
+    if (!request.scheduled) await recordAsk()
     const sayHeld = async (said: string, resend: boolean): Promise<void> => {
+      await recordAsk()
       await appendBotTurn(paths, bot.id, { role: 'assistant', text: said, at: new Date().toISOString() })
       turnOutcomes.set(channel, { answer: said, asked: true, unfinished: true, steps: 0 })
       broadcast({ type: 'chat:done', channel, text: said, ...(resend ? { resend } : {}) })
@@ -1389,6 +1393,7 @@ export function registerIpc(ctx: VaultContext): void {
       files: readonly FileCard[] = [],
     ): Promise<void> => {
       const cleaned = finishProgress(channel, rawText)
+      await recordAsk()
       await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}) }).catch(() => undefined)
       if (firstTitle) {
         void asBackground(() => titleFor(engine, engineCwd(paths), request.message, cleaned))
@@ -1459,7 +1464,7 @@ export function registerIpc(ctx: VaultContext): void {
           if (said && /^(open|read|look|press|page_steps|scroll|hover|type_text|choose|reveal|desktop_|read_desktop|look_desktop|open_app)/.test(said[1]!)) clearApplicationWork(channel)
           audit('step', said ? { tool: said[1]!, detail: said[2]! } : { detail: line })
         },
-        onToken: text => { if (firstToken) { firstToken = false; flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted) broadcast({ type: 'chat:token', channel, text }) },
+        onToken: text => { if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted) broadcast({ type: 'chat:token', channel, text }) },
         onReset: tool => { broadcast({ type: 'chat:token', channel, text: '', reset: true, ...(tool ? { tool } : {}) }) },
         ...(stored.plan ? { plan: stored.plan } : {}),
         onPlan: (plan, finding) => record.plan(plan, finding),
@@ -1486,6 +1491,8 @@ export function registerIpc(ctx: VaultContext): void {
       if (result.answer.trim()) {
         await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)
         flog('chat-phase', JSON.stringify({ channel, phase: 'answer-delivered', ms: Date.now() - nativeSince }))
+      } else if (request.scheduled) {
+        if (askShown) broadcast({ type: 'chat:done', channel, text: '' })
       } else if (!turn?.quiet) {
         const said = usageLimitMessage(threadKorean(request.message, savedHistory))
         await appendBotTurn(paths, bot.id, { role: 'assistant', text: said, at: new Date().toISOString(), error: true, provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) }).catch(error => flog('chat-error-save', error))
@@ -1549,7 +1556,7 @@ export function registerIpc(ctx: VaultContext): void {
         broadcast({ type: 'bot:step', channel, line: `outage: ${brainName(engine.id)}` })
       }
       else {
-        if (kind !== 'outage') await appendBotTurn(paths, bot.id, { role: 'assistant', text: withoutSecrets(said, request.message), at: new Date().toISOString(), error: true, ...(kind ? { errorKind: kind } : {}), provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) }).catch(error => flog('chat-error-save', error))
+        if (kind !== 'outage') await recordAsk().then(() => appendBotTurn(paths, bot.id, { role: 'assistant', text: withoutSecrets(said, request.message), at: new Date().toISOString(), error: true, ...(kind ? { errorKind: kind } : {}), provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) })).catch(error => flog('chat-error-save', error))
         broadcast({ type: 'chat:error', channel, message: said, kind, provider: brainName(engine.id) })
         if (kind !== 'outage') turnOutcomes.set(channel, { answer: '', asked: false, unfinished: true, steps: 0, errored: said })
       }

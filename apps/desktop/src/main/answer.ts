@@ -55,6 +55,7 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
   internal?: boolean
   waits?: boolean
   result?: boolean
+  scheduled?: boolean
   takeSteer?(): string[]
   tools?: AgentTool[]
   context?(): PromptContext
@@ -136,10 +137,11 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const { paths, botId, room } = world
   const lane = laneOf(world)
   const engine = world.team?.leadEngine(`bot-${lane}`, world.engine) ?? world.engine
-  const { signal, internal, waits, result: resultRow, takeSteer, tools, context, onToken, onReset, onStep, skills, native: offered, ...loop } = options
+  const { signal, internal, waits, scheduled, result: resultRow, takeSteer, tools, context, onToken, onReset, onStep, skills, native: offered, ...loop } = options
   const by = room ? { id: botId, name: room.speaker } : undefined
   const history = historyFor(world.history.filter(one => !one.progress && !one.error), botId, room)
-  if (!internal) world.history.push({ role: 'user', text: message })
+  const asked = { role: 'user' as const, text: message }
+  if (!internal) world.history.push(asked)
   const started = performance.now()
   const ms = () => Math.round(performance.now() - started)
   const trace: AnswerTrace = { message, steps: [], final: { text: '', ms: 0 }, end: 'done' }
@@ -213,6 +215,10 @@ export async function answer(world: World, message: string, options: AnswerOptio
   }
   if (!trace.first && trace.final.text.trim()) trace.first = { text: trace.final.text.trim().split('\n')[0]!, ms: trace.final.ms }
   if (signal?.aborted) trace.end = 'stop'
+  if (scheduled && !trace.error && !trace.final.text.trim()) {
+    world.history.splice(0, world.history.length, ...world.history.filter(row => row !== asked && row !== firstRow))
+    return { trace, ...(result ? { result } : { failure }) }
+  }
   const apart = firstApart(trace)
   if (firstRow && apart) firstRow.text = apart
   const choices = result?.asked ? result.options : undefined

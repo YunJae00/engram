@@ -83,7 +83,7 @@ export const vaultIo = (paths: VaultPaths): AwayIo => ({
 export function awayReady(io: AwayIo, changed: () => void): void {
   report = async (from, to) => {
     const [tasks, bots, notices] = await Promise.all([io.tasks(), io.bots(), io.notices()])
-    const found = awayChanges(tasks.filter(task => !scheduledRun(task, notices, tasks)), bots, from, to)
+    const found = awayChanges(tasks.filter(task => !task.scheduled && !scheduledRun(task, notices, tasks)), bots, from, to)
     if (!found) return
     const { title, text } = awayText(found.rows, closingLang(await io.said(found.newest.botId).catch(() => []), found.newest.goal))
     await io.post({ id: randomUUID(), kind: 'system', key: 'away', title, text, botId: found.botId, at: new Date().toISOString(), read: false })

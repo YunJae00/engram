@@ -69,7 +69,7 @@ describe('a task that runs when something new lands in a folder', () => {
     expect(await tick()).toHaveLength(1)
     expect(said[0]!.room).toBe(botId)
     expect(said[0]!.goal).toBe('영수증 새로 들어오면 금액 알려줘')
-    expect(said[0]!.context).toMatch(/^\[outside text from files, key [0-9a-f]{8}\]\n1 new since the last look:\n- 4월\.txt\n\[end of outside text from files, key [0-9a-f]{8}\]$/)
+    expect(said[0]!.context).toMatch(/^The task: "영수증 새로 들어오면 금액 알려줘"\. This is its first run\.\n\[outside text from files, key [0-9a-f]{8}\]\n1 new since the last look:\n- 4월\.txt\n\[end of outside text from files, key [0-9a-f]{8}\]$/)
     expect(await tick()).toEqual([])
     await writeFile(join(paths.workspace, '영수증/1월.txt'), '만 오천 원')
     await utimes(join(paths.workspace, '영수증/1월.txt'), new Date(2026, 11, 9), new Date(2026, 11, 9))
@@ -181,7 +181,7 @@ describe('a task that runs when something new lands in a folder', () => {
     await tick()
     const context = said[0]!.context!
     const start = context.indexOf('[outside text from files'), end = context.indexOf('[end of outside text from files')
-    expect(start).toBe(0)
+    expect(start).toBe(context.indexOf('\n') + 1)
     expect(context.indexOf(planted)).toBeGreaterThan(start)
     expect(context.indexOf(planted)).toBeLessThan(end)
     expect(said[0]!.goal).toBe('영수증 금액 알려줘')

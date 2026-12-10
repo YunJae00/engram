@@ -166,7 +166,8 @@ export function taskRunner(deps: {
           continuations.set(id, { count, reason })
           logTask(t, `Continuing unfinished work (${count}/${AUTO_CONTINUE_MAX})`)
         }
-      } else if (!outcome.answer.trim()) { t.state = 'failed'; logTask(t, ENDED_LOG) }
+      } else if (!outcome.answer.trim() && t.scheduled) { t.state = 'done'; continuations.delete(id); logTask(t, 'Done; nothing new to tell.') }
+      else if (!outcome.answer.trim()) { t.state = 'failed'; logTask(t, ENDED_LOG) }
       else if (t.team?.members.some(m => m.state === 'waiting')) { t.state = 'waiting'; logTask(t, 'Waiting for your answer') }
       else if (backgroundOpen(t) || (reports.has(id) && !t.team?.lateDone) || lateOwed(t)) {
         t.state = 'waiting'; t.awaitingEmployees = true; logTask(t, EMPLOYEES_REPORT_LOG)
@@ -194,7 +195,7 @@ export function taskRunner(deps: {
     if (['done', 'failed', 'stopped'].includes(task.state)) { approvalScopes.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); approved.delete(task.id); continuations.delete(task.id) }
     const trail = trails.get(task.id) ?? []
     if (task.state !== 'waiting') trails.delete(task.id)
-    if (['done', 'waiting', 'failed'].includes(task.state) && !parked(task)) {
+    if (['done', 'waiting', 'failed'].includes(task.state) && !parked(task) && !(task.scheduled && task.state === 'done' && !task.result?.trim())) {
       taskQueued(task.botId, await hasUnread(paths, task.botId))
       try { deps.notify(task) } catch (error) { flog('task-notify', error) }
     }
