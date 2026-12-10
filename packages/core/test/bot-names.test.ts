@@ -56,7 +56,7 @@ it('once renamed, the list row, the @ list and the card a friend sees all read t
   const paths = await vault()
   const lead = await createBot(paths, { name: '새 봇' })
   const mate = await createBot(paths, { name: '구름' })
-  const rows = async () => listRows({ bots: (await loadBots(paths)).map(bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, turns: [] })), friends: [], working: [], seen: {}, since: '' }).people[0]!.rows
+  const rows = async () => listRows({ bots: (await loadBots(paths)).map(bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, turns: [] })), friends: [], circle: [], working: [], seen: {}, since: '' }).people[0]!.rows
   expect((await rows()).find(row => row.room === lead.id)?.untitled).toBe(true)
   expect(mentionRoster(await loadBots(paths), mate.id).map(bot => bot.name)).toEqual([])
   await updateBot(paths, lead.id, { name: '  햇살 ' })

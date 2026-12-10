@@ -46,7 +46,7 @@ test('the team is flat: a second teammate is added beside the first, into no gro
   await writeFile(join(paths.cache, 'sidebar-layout.json'), saved)
   expect(await run({ add: [{ name: '서연', role: '카피 담당' }] })).toEqual({ changed: true, added: [{ name: '서연', role: '카피 담당' }] })
   expect((await named('서연'))!.label).toBe('카피 담당')
-  const rows = listRows({ bots: (await loadBots(paths)).map(bot => ({ ...bot, turns: [] })), friends: [], working: [], seen: {}, since: new Date().toISOString() })
+  const rows = listRows({ bots: (await loadBots(paths)).map(bot => ({ ...bot, turns: [] })), friends: [], circle: [], working: [], seen: {}, since: new Date().toISOString() })
   expect(rows.people).toHaveLength(1)
   expect(rows.people[0]!.rows.map(row => row.name)).toEqual(expect.arrayContaining(['지민', '서연']))
   expect(await readFile(join(paths.cache, 'sidebar-layout.json'), 'utf8')).toBe(saved)
