@@ -1,5 +1,5 @@
 import { Clock } from 'lucide-react'
-import { memo, useId, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, memo, useId, type CSSProperties, type ReactNode } from 'react'
 import { failedTurnAsks, type BotMessage } from '../lib/botThreads.js'
 import type { BotDto } from '../../../shared/types.js'
 import { Avatar, avatarImage } from './Avatar.js'
@@ -69,7 +69,7 @@ const MessageTurn = memo(function MessageTurn({ message: m, kind, typing, live, 
 
 const sender = (m: BotMessage | undefined): string => m ? m.role === 'assistant' ? `a:${m.by?.id ?? ''}` : 'u' : ''
 
-export function BotMessages({ firstKey = 0, messages, bots = [], self, busy, workLines, keptWork, names, onResend, children }: {
+export function BotMessages({ firstKey = 0, messages, bots = [], self, busy, workLines, keptWork, names, onResend, after, children }: {
   firstKey?: number
   bots?: readonly BotDto[]
   self?: Speaker | undefined
@@ -79,6 +79,7 @@ export function BotMessages({ firstKey = 0, messages, bots = [], self, busy, wor
   keptWork: string[]
   names?: readonly string[]
   onResend?: () => void
+  after?: (message: BotMessage) => ReactNode
   children?: ReactNode
 }) {
   const pending = pendingAt(messages, busy)
@@ -95,10 +96,10 @@ export function BotMessages({ firstKey = 0, messages, bots = [], self, busy, wor
       const known = m.by && bots.find(bot => bot.id === m.by!.id), speaker = m.by ? m.by.id === self?.id ? self : { id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) } : self
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))
       before = m
-      return <MessageTurn key={firstKey + i} message={m} kind={kinds[i]!} typing={kinds[i] === 'pending' ? `${speaker?.name ?? ''} ${threadWords(lang).typing}`.trim() : null} live={live} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
+      return <Fragment key={firstKey + i}><MessageTurn message={m} kind={kinds[i]!} typing={kinds[i] === 'pending' ? `${speaker?.name ?? ''} ${threadWords(lang).typing}`.trim() : null} live={live} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         work={live ? workLines : m.work ?? (i === lastAssistant ? keptWork : [])} skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')}
-        onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />
+        onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{after?.(m)}</Fragment>
     })}
     {children}
   </ChatFiles.Provider>

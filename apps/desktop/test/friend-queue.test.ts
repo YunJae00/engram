@@ -77,6 +77,10 @@ const settledBoth = async (a: End, b: End, room: string, back: string) => {
   }, { timeout: 8_000, interval: 30 })
 }
 const echo: Script = async question => `${question.replace(/\?$/, '')} 답이에요.`
+const statuses = async (end: End, room: string) => {
+  const turns = await readBotTranscript(end.paths, room)
+  return turns.filter(one => one.role === 'user').map(question => { const last = turns.filter(one => one.role === 'assistant' && one.turn === question.turn).at(-1); return last && (stateTurn(last) ?? 'answered') })
+}
 const MODES: Mode[] = [{ holds: false, private: true }, { holds: true, private: true }, { holds: false, private: false }, { holds: true, private: false }]
 const label = (mode: Mode) => `${mode.holds ? 'holding' : 'not holding'}, ${mode.private ? 'private' : 'sealed'}${mode.twice ? ', every envelope twice' : ''}`
 
@@ -89,10 +93,11 @@ for (const mode of [...MODES, { holds: false, private: true, twice: true }, { ho
     await stop(b)
     for (let n = 0; n < 3; n++) await a.desk.poke(room)
     for (const text of ['창문 몇 개 갈았어?', '현관 페인트는 마른 거야?', '지붕 견적은 나왔어?']) await a.desk.send(room, text)
-    await vi.waitFor(async () => expect(stateTurn((await readBotTranscript(a.paths, room)).at(-1)!)).toBe('queued'))
+    await vi.waitFor(async () => expect(await statuses(a, room)).toEqual(['queued', 'queued', 'queued']))
     await vi.waitFor(async () => expect((await readOutbox(a.paths)).map(one => one.state)).toEqual(mode.holds ? ['sent', 'sent', 'sent'] : ['queued', 'queued', 'queued']))
     b = await start(hub, mode, '도담', echo, b)
     await settledBoth(a, b, room, back)
+    expect(await statuses(a, room)).toEqual(['answered', 'answered', 'answered'])
     expect(await answers(a, room)).toEqual(['창문 몇 개 갈았어 답이에요.', '현관 페인트는 마른 거야 답이에요.', '지붕 견적은 나왔어 답이에요.'])
     expect(b.done).toEqual(['창문 몇 개 갈았어?', '현관 페인트는 마른 거야?', '지붕 견적은 나왔어?'])
     expect((await readExchanges(a.paths)).map(one => one.state)).toEqual(['answered', 'answered', 'answered'])
@@ -149,6 +154,10 @@ it('twelve questions queued over two hours are all answered in order, none refus
   await stop(b)
   for (let n = 0; n < OUTBOX_OPEN; n++) expect(await a.desk.queue({ friend: friend.id, text: `못 가는 질문 ${n}`, from: 'bot', thread: 'bot-a' })).toHaveProperty('reachable')
   expect(await a.desk.queue({ friend: friend.id, text: '하나 더', from: 'bot', thread: 'bot-a' })).toEqual({ refused: `At most ${OUTBOX_OPEN} messages may wait for one friend.` })
+  await a.desk.send(room, '자리가 없어도 이건 전해져?')
+  expect((await statuses(a, room)).at(-1)).toBe('rate')
+  expect((await readBotTranscript(a.paths, room)).filter(one => stateTurn(one) === 'queued' && !one.turn)).toEqual([])
+  expect((await readOutbox(a.paths)).some(one => one.text === '자리가 없어도 이건 전해져?')).toBe(false)
   await dropOutbox(a.paths, () => true)
   b = await start(hub, mode, '도담', echo, b)
   await changeFriends(b.paths, friends => { friends[0]!.day = { date: localDay(new Date(Date.now() + clock.shift)), asked: RATE_DAY } })

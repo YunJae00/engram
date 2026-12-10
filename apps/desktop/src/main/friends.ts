@@ -91,7 +91,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const kept = { ...turn, at: now().toISOString() }
     if (await appendBotTurn(deps.paths, room, kept)) deps.answer.room?.(room, kept)
   }
-  const keepState = (room: string, state: RoomState, key?: string) => keepTurn(room, { role: 'assistant', text: '', progress: true, work: [state], ...key ? { key } : {} })
+  const keepState = (room: string, state: RoomState, key?: string, turn?: string) => keepTurn(room, { role: 'assistant', text: '', progress: true, work: [state], ...key ? { key } : {}, ...turn ? { turn } : {} })
 
   const leaving = new Set<string>()
   const book = async () => {
@@ -193,7 +193,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const entry = (await readOutbox(deps.paths)).find(one => one.id === ask && one.friend === peer && isOpen(one))
     if (!entry) return
     if (said !== 'waiting') return land(entry, said)
-    if (entry.from === 'person') await keepState(entry.thread, 'waiting')
+    if (entry.from === 'person') await keepState(entry.thread, 'waiting', undefined, entry.id)
   }
 
   const cards = new Map<string, FriendCard>()
@@ -249,8 +249,8 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
 
   const roomTurn = async (entry: OutboxEntry, friend: Friend | undefined, view: { answer?: string; refused?: string } | 'not_delivered') => {
     const name = friend && (friendBots(friend).find(bot => roomOf(friend, bot) === entry.thread)?.name ?? friend.name)
-    if (view !== 'not_delivered' && view.answer !== undefined) await keepTurn(entry.thread, { role: 'assistant', text: view.answer, by: { id: entry.thread, name: name ?? '' }, key: askedKey(entry) })
-    else await keepState(entry.thread, view === 'not_delivered' ? 'not_delivered' : (view.refused as RoomState | undefined) ?? 'no_answer', askedKey(entry))
+    if (view !== 'not_delivered' && view.answer !== undefined) await keepTurn(entry.thread, { role: 'assistant', text: view.answer, by: { id: entry.thread, name: name ?? '' }, key: askedKey(entry), turn: entry.id })
+    else await keepState(entry.thread, view === 'not_delivered' ? 'not_delivered' : (view.refused as RoomState | undefined) ?? 'no_answer', askedKey(entry), entry.id)
   }
   const land = (entry: OutboxEntry, view: { answer?: string; refused?: string }): Promise<void> => inLane('land', async () => {
     if (!(await readOutbox(deps.paths)).some(one => one.id === entry.id && isOpen(one))) return
@@ -269,26 +269,27 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   const deliver = (id: string, again = false): Promise<void> => inLane(`out:${id}`, async () => {
     if (closed) return
     await dropEnded()
-    for (const entry of sendable(await readOutbox(deps.paths), id, again).filter(one => !through.get(id)?.has(one.id))) {
+    const waiting = sendable(await readOutbox(deps.paths), id, again).filter(one => !through.get(id)?.has(one.id))
+    for (const [at, entry] of waiting.entries()) {
       const files = await Promise.all((entry.files ?? []).map(file => deps.files!.bytes(file))).catch(() => undefined)
       if (!files) { await land(entry, { refused: 'file_refused' }); continue }
       const sent = await post(askDraft(entry, files))
       if (sent === 'refused') { await land(entry, { refused: 'no_answer' }); continue }
-      if (sent !== 'unreachable') through.set(id, (through.get(id) ?? new Set()).add(entry.id))
+      if (sent === 'unreachable') { for (const left of waiting.slice(at)) await moved(left, sent); return }
+      through.set(id, (through.get(id) ?? new Set()).add(entry.id))
       await moved(entry, sent)
-      if (sent === 'unreachable') return
     }
   })
   const through = new Map<string, Set<string>>()
   const moved = (entry: OutboxEntry, sent: Sent) => inLane('land', async () => {
     const open = sent === 'unreachable' ? (await readOutbox(deps.paths)).some(one => one.id === entry.id && isOpen(one)) : !!await settleOutbox(deps.paths, entry.id, { state: 'sent' })
     if (!open || entry.from !== 'person') return
-    const last = (await readBotTranscript(deps.paths, entry.thread, 1)).at(-1), shown = last && stateTurn(last)
-    if (sent === 'delivered' && shown === 'queued') await keepState(entry.thread, 'sent')
-    if (sent !== 'delivered' && shown !== 'queued') await keepState(entry.thread, 'queued')
+    const last = (await readBotTranscript(deps.paths, entry.thread)).filter(one => one.turn === entry.id && one.role === 'assistant').at(-1), shown = last && stateTurn(last)
+    if (sent === 'delivered' && shown === 'queued') await keepState(entry.thread, 'sent', undefined, entry.id)
+    if (sent !== 'delivered' && shown !== 'queued') await keepState(entry.thread, 'queued', undefined, entry.id)
   })
-  async function queue(entry: Omit<OutboxEntry, 'at' | 'state' | 'id'>): Promise<{ reachable: boolean } | { refused: string }> {
-    const made = await queueOutbox(deps.paths, { ...entry, id: randomUUID() }, now())
+  async function queue(entry: Omit<OutboxEntry, 'at' | 'state' | 'id'> & { id?: string }): Promise<{ reachable: boolean } | { refused: string }> {
+    const made = await queueOutbox(deps.paths, { id: randomUUID(), ...entry }, now())
     if ('refused' in made) return made
     const reachable = online(entry.friend)
     void deliver(entry.friend).catch(() => undefined)
@@ -395,11 +396,12 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   async function send(room: string, text: string, files: readonly string[] = []): Promise<void> {
     const { friend, bot } = await roomBot(room) ?? {}
     if (!friend || !bot) return keepState(room, (await book()).friends.some(one => one.status === 'active' && room.startsWith(`${roomOf(one)}-`)) ? 'hidden' : 'removed')
-    await keepTurn(room, { role: 'user', text, ...files.length ? { attachments: [...files] } : {} })
+    const id = randomUUID()
+    await keepTurn(room, { role: 'user', text, turn: id, ...files.length ? { attachments: [...files] } : {} })
     const read = files.length && deps.files ? await Promise.all(files.map(id => deps.files!.bytes(id))).catch(() => undefined) : []
-    if (!read || (files.length && !deps.files) || fileGuard({}, sized(read), now(), attachmentError)) return keepState(room, 'file_refused')
-    const queued = await queue({ friend: friend.id, text, from: 'person', thread: room, ...files.length ? { files: [...files] } : {}, ...bot.lead ? {} : { bot: bot.id } })
-    if ('refused' in queued) await keepState(room, 'queued')
+    if (!read || (files.length && !deps.files) || fileGuard({}, sized(read), now(), attachmentError)) return keepState(room, 'file_refused', undefined, id)
+    const queued = await queue({ id, friend: friend.id, text, from: 'person', thread: room, ...files.length ? { files: [...files] } : {}, ...bot.lead ? {} : { bot: bot.id } })
+    if ('refused' in queued) await keepState(room, 'rate', undefined, id)
   }
 
   async function rooms(): Promise<RoomRow[]> {
