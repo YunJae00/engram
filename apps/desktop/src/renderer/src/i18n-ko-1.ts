@@ -80,6 +80,8 @@ export const ko1 = {
   'bots.stepSearchWeb': '웹에서 “{arg}” 검색 중',
   'bots.stepOpenPage': '페이지 여는 중',
   'bots.stepReadPage': '연 페이지를 읽는 중',
+  'bots.stepOpenNamedPage': '“{arg}” 여는 중',
+  'bots.stepReadNamedPage': '“{arg}” 읽는 중',
   'bots.stepWriteDown': '내용을 적어 두는 중',
   'bots.stepAsk': '질문을 드리는 중',
   'bots.stepRun': '저장된 절차를 실행하는 중',

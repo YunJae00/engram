@@ -282,6 +282,8 @@ export const en = {
   'bots.stepSearchWeb': 'Searching the web for “{arg}”',
   'bots.stepOpenPage': 'Opening a page',
   'bots.stepReadPage': 'Reading the page it opened',
+  'bots.stepOpenNamedPage': 'Opening “{arg}”',
+  'bots.stepReadNamedPage': 'Reading “{arg}”',
   'bots.stepWriteDown': 'Writing something down',
   'bots.stepAsk': 'Putting a question to you',
   'bots.stepRun': 'Running a saved procedure',

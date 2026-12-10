@@ -43,18 +43,22 @@ const WORK: Record<string, string | ((arg: string) => string)> = {
   task_plan: 'Planning the steps', report_result_check: 'Reporting the check', collect_results: 'Checking collected details',
   artifact_read: arg => `Reading ${fileName(arg)}`,
 }
+const NAMED_PAGE: Record<string, StringKey> = { open_page: 'bots.stepOpenNamedPage', read_open_page: 'bots.stepReadNamedPage' }
+const pageName = (arg: string): string => (/^https?:\/\/([^/?#]+)/i.exec(arg)?.[1] ?? arg).replace(/^www\./i, '')
 const SPOKEN = /^(note|verification|switch|aside|resume): /
 const fileName = (arg: string): string => {
   if (arg.trim() === 'saved file') return 'a saved file'
   return arg.trim().split(/[\\/]/).pop() || 'a file'
 }
 
-export function stepLabel(t: Translate, line: string): string {
-  if (isSaidLine(line)) return line.slice(SAID.length)
+export function stepLabel(t: Translate, line: string, page = ''): string {
+  if (line.startsWith(SAID)) return line.slice(SAID.length)
   const match = /^([A-Za-z_]+): ([^]*)$/.exec(line)
   if (!match) return line
   const work = ((t as { lang?: string }).lang === 'ko' && WORK_KO[match[1]!]) || WORK[match[1]!]
   if (work) return typeof work === 'function' ? work(match[2]!) : work
+  const named = NAMED_PAGE[match[1]!] && pageName((match[1] === 'read_open_page' && page) || match[2]!.trim())
+  if (named) return t(NAMED_PAGE[match[1]!]!, { arg: named })
   const key = STEP_LABEL[match[1]!]
   if (key) {
     const arg = match[2]!.trim()
@@ -66,11 +70,9 @@ export function stepLabel(t: Translate, line: string): string {
 }
 
 const SAID = 'said: '
-export function isSaidLine(line: string): boolean {
-  return line.startsWith(SAID)
-}
 export function activityLabel(t: Translate, lines: readonly string[], said = ''): string {
   const line = lines.filter(one => !/^\s*<- /.test(one)).at(-1)
-  const label = line === undefined ? said.trim().split('\n')[0]!.trim() || t('bots.thinking') : stepLabel(t, line)
+  const page = lines.filter(one => one.startsWith('open_page: ')).at(-1)?.slice('open_page: '.length).trim()
+  const label = line === undefined ? said.trim().split('\n')[0]!.trim() || t('bots.thinking') : stepLabel(t, line, page)
   return (t as { lang?: string }).lang === 'ko' && !readsKorean(label) ? t('bots.working') : label
 }

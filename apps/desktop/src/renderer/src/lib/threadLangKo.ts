@@ -14,6 +14,8 @@ export const KO: Partial<Record<StringKey, string>> = {
   'bots.stepSearchWeb': '“{arg}” 검색하는 중',
   'bots.stepOpenPage': '페이지 여는 중',
   'bots.stepReadPage': '연 페이지 읽는 중',
+  'bots.stepOpenNamedPage': '“{arg}” 여는 중',
+  'bots.stepReadNamedPage': '“{arg}” 읽는 중',
   'bots.stepWriteDown': '적어 두는 중',
   'bots.stepAsk': '여쭤볼 게 생겼어요',
   'bots.stepRun': '저장된 방법대로 하는 중',
