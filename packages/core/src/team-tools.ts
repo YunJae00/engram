@@ -1,5 +1,5 @@
 import type { AgentTool } from './agent-loop.js'
-import { BOT_LABEL_CHARS, TINTS } from './bot-fields.js'
+import { BOT_LABEL_CHARS, botNameKey, cleanName, TINTS } from './bot-fields.js'
 import { archiveBot, createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot, type BotAvatar } from './bots.js'
 import { resolveCharacter } from './bot-character.js'
 import { employees, teamDone, voiceOf, withVoice, workOf } from './company-tools.js'
@@ -37,6 +37,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
       const [from, to] = names(args['done']), record = from ? await teamDone(paths, from, to ?? from) : undefined
       const active = await loadBots(paths), gone = employees(await loadArchivedBots(paths)), team = employees(active)
       const held = new Map<string, Bot | null>(active.map(bot => [bot.name.trim(), bot]))
+      const clashes = (name: string, self?: Bot) => [...held].some(([one, bot]) => botNameKey(one) === botNameKey(name) && (!bot || bot !== self))
       const refused: { who: string; reason: string }[] = []
       const nobody = (who: string) => refused.push({ who, reason: 'No teammate by that name.' })
       const taken = (who: string) => refused.push({ who, reason: 'That name is already on the team.' })
@@ -52,17 +53,17 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
       for (const name of names(args['restore'])) {
         const bot = gone.filter(one => one.name.trim() === name).at(-1)
         if (!bot) refused.push({ who: name, reason: 'Nobody by that name was removed.' })
-        else if (held.has(name)) taken(name)
+        else if (clashes(name)) taken(name)
         else { returning.push(bot); held.set(name, bot) }
       }
       const renaming: { bot: Bot; name?: string; role?: string; how?: string; voice?: string }[] = []
       for (const row of rows(args['rename'])) {
         const from = said(row['who'], 60), bot = held.get(from)
-        const name = said(row['name'], 60), role = said(row['role'], BOT_LABEL_CHARS), how = String(row['how'] ?? '').trim().slice(0, 1900), spoken = said(row['voice'], 80)
+        const name = cleanName(row['name']), role = said(row['role'], BOT_LABEL_CHARS), how = String(row['how'] ?? '').trim().slice(0, 1900), spoken = said(row['voice'], 80)
         if (!bot) { nobody(from); continue }
         if (!team.includes(bot)) { refused.push({ who: from, reason: 'This is one of the person\'s own chats, not a teammate.' }); continue }
         if (name && name !== from) {
-          if (held.has(name)) { taken(name); continue }
+          if (clashes(name, bot)) { taken(name); continue }
           held.delete(from); held.set(name, bot)
         }
         renaming.push({ bot, ...(name && name !== from ? { name } : {}), ...(role && role !== bot.label ? { role } : {}), ...(how ? { how } : {}), ...(spoken ? { voice: spoken } : {}) })
@@ -80,9 +81,9 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
       }
       const adding: { name: string; role: string; how: string; voice?: string; back?: Bot }[] = []
       for (const row of rows(args['add'])) {
-        const name = said(row['name'], 60), role = said(row['role'], BOT_LABEL_CHARS)
+        const name = cleanName(row['name']), role = said(row['role'], BOT_LABEL_CHARS)
         if (!name || !role) throw new Error('add needs a name and a role for each teammate.')
-        if (held.has(name)) { taken(name); continue }
+        if (clashes(name)) { taken(name); continue }
         const back = gone.filter(one => one.name.trim() === name).at(-1)
         const spoken = said(row['voice'], 80)
         adding.push({ name, role, how: String(row['how'] ?? '').trim().slice(0, 1900) || role, ...(spoken ? { voice: spoken } : {}), ...(back ? { back } : {}) })
@@ -99,7 +100,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
       const stored = rows(args['unlink']).length ? (await readLinks(paths)).rules : []
       const key = (one: { name: string } | { role: string }): string | undefined => 'role' in one ? one.role : held.get(one.name)?.id
       const unlinking = rows(args['unlink']).flatMap(row => { const both = ends(row); if (!both) return []; const from = key(both.from), to = key(both.to); if (!stored.some(rule => rule.from === from && rule.to === to)) { refused.push({ who: said(row['from'], 60), reason: 'No such rule.' }); return [] } return [{ ...both, keys: [from!, to!] as const }] })
-      const shown = async () => { const names = new Map([...gone, ...team].map(bot => [bot.id, bot.name.trim()])); const named = (id: string) => names.get(id) ?? id; const links = await readLinks(paths); return { links: links.rules.map(rule => ({ ...rule, from: named(rule.from), to: named(rule.to) })), exchanges: links.log.slice(-20).map(one => ({ ...one, from: named(one.from), to: named(one.to) })) } }
+      const shown = async () => { const names = new Map([...await loadArchivedBots(paths), ...await loadBots(paths)].map(bot => [bot.id, bot.name.trim()])); const named = (id: string) => names.get(id) ?? id; const links = await readLinks(paths); return { links: links.rules.map(rule => ({ ...rule, from: named(rule.from), to: named(rule.to) })), exchanges: links.log.slice(-20).map(one => ({ ...one, from: named(one.from), to: named(one.to) })) } }
       const shape = (one: { name: string } | { role: string }): string => 'role' in one ? one.role : one.name
       if (!removing.length && !returning.length && !renaming.length && !adding.length && !linking.length && !unlinking.length && !avatar && !refused.length) {
         return JSON.stringify({ ...(args['links'] === true ? await shown() : {}), team: team.map(bot => ({ name: bot.name.trim(), role: bot.label?.trim() ?? '', how: workOf(bot.purpose), ...(bot.formerNames?.length ? { was: bot.formerNames } : {}), ...(voiceOf(bot) ? { voice: voiceOf(bot) } : {}) })), ...record })

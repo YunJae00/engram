@@ -50,6 +50,8 @@ import {
   noteTitle,
   processCapture,
   readBotTranscript,
+  shownFacts,
+  PERSON_MEMORY,
   ownerCard,
   sharedView,
   readFriends,
@@ -692,6 +694,7 @@ export function registerIpc(ctx: VaultContext): void {
   ipcMain.handle('bots:transcriptPage', (_e, id: unknown, before: unknown, limit: unknown) => readBotTranscriptPage(paths, id, before, limit))
   ipcMain.handle('bots:update', (_e, id: unknown, patch: unknown) => botUpdate(paths, id, patch, () => broadcast({ type: 'bots:changed' })))
   const ROUTINE_MIN_FREE = 1.5e9
+  const KNOWN_SHOWN = 12
 
   const approvals = approvalsStore(app.getPath('userData'))
   const settingsChat = preferencesChat(ctx, approvals)
@@ -726,7 +729,7 @@ export function registerIpc(ctx: VaultContext): void {
   }
   for (const link of heardLinks.splice(0)) void hearLink(link).catch(error => flog('friends', error))
   const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
-  ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.rooms(), [...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), seen)))
+  ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), seen)))
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) await openRoom(open) })
   ipcMain.handle('rooms:windows', () => roomWindows())
   ipcMain.handle('rooms:show', async (_e, room: unknown) => { const open = await anyRoom(room); return room === null ? showInMain(null) : !!open && showInMain(open) })
@@ -737,6 +740,7 @@ export function registerIpc(ctx: VaultContext): void {
     const made = await friends.invite().catch(failed)
     return sheetCode(made['link'], made['expires'], made['reason'])
   })
+  ipcMain.handle('person:known', () => shownFacts(paths, PERSON_MEMORY, KNOWN_SHOWN))
   ipcMain.handle('friends:poke', async (_e, room: unknown) => typeof room === 'string' && isRoom(room) ? friends.poke(room) : 'offline')
   ipcMain.handle('friends:accept', async (_e, text: unknown): Promise<FriendSheetDto | null> => {
     if (typeof text !== 'string') return { refused: 'not_invite' }
@@ -1353,11 +1357,8 @@ export function registerIpc(ctx: VaultContext): void {
     const channel = request.channel ?? 'panel'
     const bot = (await loadBots(paths)).find((b) => b.id === request.botId)
     if (!bot) throw new Error('This chat has no bot.')
-    const firstTitle = isUntitledBotName(bot.name) && secretsIn(request.message).length === 0 ? titleFromMessage(request.message) : null
-    if (firstTitle) {
-      await renameBot(paths, bot.id, firstTitle)
-      broadcast({ type: 'bots:changed' })
-    }
+    const firstTitle = isUntitledBotName(bot.name) && secretsIn(request.message).length === 0 ? await renameBot(paths, bot.id, titleFromMessage(request.message)) : undefined
+    if (firstTitle) broadcast({ type: 'bots:changed' })
     await rememberSelections([channel])
     let askShown = false
     const showAsk = (): void => { if (request.scheduled && !turn?.quiet && !askShown) { askShown = true; broadcast({ type: 'bot:scheduled', botId: bot.id, message: request.message }) } }

@@ -7,6 +7,7 @@ import { t, uiLanguage, uiLocale, type StringKey } from '../i18n.js'
 import { bubbleTime } from '../lib/timeDivider.js'
 import { useEscape } from '../lib/useEscape.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
+import { BotName } from '../components/BotName.js'
 import { elided, exchangeView, heard, refusalKey, type FriendExchange } from './friendExchange.js'
 import { rowLine } from './rowLine.js'
 
@@ -60,12 +61,12 @@ function Mine() {
     : <section className="shared" data-testid="my-shared"><h3>{t('shared.mine')}</h3><p className="shared-note">{t('shared.none')}</p></section>
 }
 
-export function ProfileSheet({ row, onClose, onChat }: { row: ListRow; onClose(): void; onChat(): void }) {
+export function ProfileSheet({ row, taken = [], onClose, onChat }: { row: ListRow; taken?: readonly string[]; onClose(): void; onChat(): void }) {
   const line = rowLine(row)
   return <Sheet label={t('list.profile')} testId="profile-sheet" onClose={onClose}>
     <div className="profile">
       <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={72} />
-      <h2>{row.name}</h2>
+      {row.kind === 'bot' ? <BotName id={row.room} name={row.name} taken={taken} /> : <h2>{row.name}</h2>}
       {row.kind === 'friend'
         ? <>
           <p className="profile-line"><i className="list-dot" data-on={row.connected || undefined} />{t('list.friendBots', { owner: row.owner ?? '' })} · {t(row.connected ? 'list.online' : 'list.offline')}</p>
@@ -82,12 +83,18 @@ export function ProfileSheet({ row, onClose, onChat }: { row: ListRow; onClose()
   </Sheet>
 }
 
-export function MySheet({ name, bots, onClose }: { name: string; bots: number; onClose(): void }) {
+export function MySheet({ name, bots, friends, onClose }: { name: string; bots: number; friends: number; onClose(): void }) {
+  const [known, setKnown] = useState<string[] | null>(null)
+  useEffect(() => { void api.personKnown().then(setKnown, () => setKnown([])) }, [])
   return <Sheet label={t('list.profile')} testId="my-sheet" onClose={onClose}>
     <div className="profile">
       <Avatar name={name} seed={name} size={72} />
       <h2>{name}</h2>
-      <p className="profile-line">{t('list.mine')} {bots}</p>
+      <p className="profile-line" data-testid="my-counts">{t('list.counts', { bots, friends })}</p>
+      {known && <section className="known" data-testid="my-known">
+        <h3>{t('list.known')}</h3>
+        {known.length ? <ul>{known.map(fact => <li key={fact}>{fact}</li>)}</ul> : <p className="known-none">{t('list.knownNone')}</p>}
+      </section>}
       <Mine />
     </div>
   </Sheet>

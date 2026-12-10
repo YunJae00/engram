@@ -51,7 +51,7 @@ it('the list line, the room rows and the last-turn preview read a stored questio
   expect(turns.filter(turn => turn.role === 'assistant').map(turn => turn.text).join('\n')).not.toMatch(/ASK: \{|OPTIONS: |```replies/)
   expect(turns.at(-1)).toMatchObject({ text: '어느 화분이요?', options: ['거실 고무나무', '창가 허브'] })
   expect(await readLastBotTurn(paths, bot.id)).toMatchObject({ text: '어느 화분이요?', options: ['거실 고무나무', '창가 허브'] })
-  const row = listRows({ bots: [{ id: bot.id, name: bot.name, createdAt: bot.createdAt, turns }], friends: [], working: [], seen: {}, since: at(0) }).people[0]!.rows[0]!
+  const row = listRows({ bots: [{ id: bot.id, name: bot.name, createdAt: bot.createdAt, turns }], friends: [], circle: [], working: [], seen: {}, since: at(0) }).people[0]!.rows[0]!
   expect(row.line).toBe('어느 화분이요?')
   expect(await readFile(file, 'utf8')).toBe(raw)
 })
@@ -65,5 +65,5 @@ it('only a question the bot asked shows choices; a suggestion block on an answer
 
 it('the list line skips an error line the way it skips progress', () => {
   const turns = [KINDS[1]!.read, KINDS[13]!.read, KINDS[2]!.read] as never
-  expect(listRows({ bots: [{ id: 'b', name: 'b', createdAt: at(0), turns }], friends: [], working: [], seen: {}, since: at(0) }).people[0]!.rows[0]!.line).toBe('흙이 마르면 주세요.')
+  expect(listRows({ bots: [{ id: 'b', name: 'b', createdAt: at(0), turns }], friends: [], circle: [], working: [], seen: {}, since: at(0) }).people[0]!.rows[0]!.line).toBe('흙이 마르면 주세요.')
 })

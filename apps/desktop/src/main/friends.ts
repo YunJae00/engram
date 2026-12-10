@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
-import { ruleCovers, ruleFor, saveArtifact, fileGuard, type FriendFile, allowedAddress, appendBotTurn, appendExchange, isOpen, changeFriends, dropOutbox, envelopeId, expireOutbox, friendPartOpen, presence, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sealed, sendable, settleOutbox, verified, type OutboxEntry, ackDraft, ackInbox, answerDraft, askDraft, dropInbox, openBody, readAsk, readBotTranscript, readInbox, readOutcome, sealBody, wireBytes, unacked, waitingDraft, type Draft, type Outcome, type Sent, DEFAULT_RANGES, cardFor, readFriendCard, friendBots, type FriendBot, type FriendCard, identity, INVITE_MINUTES, keepFriend, listTasks, loadBots, codeLink, makeCode, makeLink, readInvite, newToken, readFriends, updateTask, type BotTurn, type Envelope, type Friend, type FriendDesk, type Here, type Identity, type OpenedLink, type FriendSecrets, type Pairing, type Presence, type Routes, type Transport, type VaultPaths } from 'core'
+import { ruleCovers, ruleFor, saveArtifact, fileGuard, type FriendFile, allowedAddress, appendBotTurn, appendExchange, isOpen, changeFriends, dropOutbox, envelopeId, expireOutbox, friendPartOpen, presence, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sealed, sendable, settleOutbox, verified, type OutboxEntry, ackDraft, ackInbox, answerDraft, askDraft, dropInbox, openBody, readAsk, readBotTranscript, readInbox, readOutcome, sealBody, wireBytes, unacked, waitingDraft, type Draft, type Outcome, type Sent, DEFAULT_RANGES, cardFor, readFriendCard, friendBots, type FriendBot, type FriendCard, identity, INVITE_MINUTES, keepFriend, listTasks, loadBots, codeLink, makeCode, makeLink, readInvite, newToken, readFriends, updateTask, type BotTurn, type Envelope, type Friend, type FriendDesk, type Here, type Identity, type ListPal, type OpenedLink, type FriendSecrets, type Pairing, type Presence, type Routes, type Transport, type VaultPaths } from 'core'
 import { FRIEND_ROOM, isRoom, stateTurn, type RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 import { attachmentError } from '../shared/attachments.js'
@@ -70,7 +70,7 @@ export const friendStanding = (store: ApprovalsStore): NonNullable<FriendDeskDep
 })
 
 export interface RoomRow { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: FriendBot['avatar'] }
-export type Desk = FriendDesk & { ready: Promise<void>; send(room: string, text: string, files?: readonly string[]): Promise<void>; rooms(): Promise<RoomRow[]>; sync(): Promise<void>; poke(room: string): Promise<Here>; wake(): void }
+export type Desk = FriendDesk & { ready: Promise<void>; send(room: string, text: string, files?: readonly string[]): Promise<void>; rooms(): Promise<RoomRow[]>; circle(): Promise<ListPal[]>; sync(): Promise<void>; poke(room: string): Promise<Here>; wake(): void }
 
 export function friendDesk(deps: FriendDeskDeps): Desk {
   const now = deps.now ?? (() => new Date())
@@ -417,6 +417,10 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     return (await book()).friends.filter(one => one.status === 'active').flatMap(one => friendBots(one).map(bot => ({ room: roomOf(one, bot), friend: one.id, name: bot.name, owner: one.owner, connected: online(one.id), ...one.seen ? { seen: one.seen } : {}, tells: (one.card?.scopes ?? ['work']).includes('work'), ...bot.avatar ? { avatar: bot.avatar } : {} })))
   }
 
+  async function circle(): Promise<ListPal[]> {
+    return (await book()).friends.filter(one => one.status === 'active').map(one => ({ friend: one.id, owner: one.owner.trim() || one.name, connected: online(one.id) }))
+  }
+
   async function share(friend: Friend, change: { on?: boolean; shows?: string[] | null }): Promise<void> {
     await write(friends => {
       const found = friends.find(one => one.id === friend.id)
@@ -483,5 +487,5 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     return state
   }
 
-  return { ready, invite, accept, list, remove, block, close, send, rooms, sync, share, queue, resend, connected: online, poke, wake: () => here?.wake(), approved: id => deps.standing?.covers(id) ?? Promise.resolve(false), approve: id => deps.standing?.keep(id) ?? Promise.resolve() }
+  return { ready, invite, accept, list, remove, block, close, send, rooms, circle, sync, share, queue, resend, connected: online, poke, wake: () => here?.wake(), approved: id => deps.standing?.covers(id) ?? Promise.resolve(false), approve: id => deps.standing?.keep(id) ?? Promise.resolve() }
 }

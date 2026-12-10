@@ -21,7 +21,7 @@ export async function run(page, { expect }) {
 
   await plus.click()
   await expect(menu).toBeVisible()
-  await page.getByTestId('list-profile').dispatchEvent('mousedown')
+  await page.getByTestId('list-search').dispatchEvent('mousedown')
   await expect(menu).toHaveCount(0)
 
   await plus.click()

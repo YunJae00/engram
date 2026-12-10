@@ -130,6 +130,8 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
   const people = rows?.people.map(section => ({ section, rows: section.rows.filter(row => matches(row, query)) })).filter(one => one.rows.length > 0 || (!query && one.section.owner === undefined)) ?? []
   const chats = rows?.chats.filter(row => matches(row, query)) ?? []
   const friendless = rows !== null && rows.people.length === 1
+  const mine = rows?.people[0]?.rows ?? []
+  const shown = sheet && typeof sheet === 'object' ? rows?.people.flatMap(one => one.rows).find(one => one.room === sheet.room) ?? sheet : null
   return <div ref={root} className="list-window" data-testid="list-window" onKeyDown={travel}>
     <header className="list-head">
       <div className="list-tools">
@@ -140,10 +142,6 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
       </div>
     </header>
     <div className="list-body">
-      <button className="list-me" data-testid="list-profile" onClick={() => setSheet('me')}>
-        <Avatar name={me} seed={me} size={72} />
-        <strong>{me}</strong>
-      </button>
       <div className="list-find">
         <label className="list-search">
           <Search size={15} aria-hidden />
@@ -167,11 +165,11 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
       </div>
     </div>
     <footer className="list-foot">
-      <button className="list-chip" data-testid="list-me" aria-label={t('list.profile')} title={t('list.profile')} onClick={() => setSheet('me')}><Avatar name={me} seed={me} size={28} /></button>
+      <button className="list-chip" data-testid="list-me" aria-label={t('list.profile')} title={me} onClick={() => setSheet('me')}><Avatar name={me} seed={me} size={28} /></button>
       <button className="list-icon" data-testid="list-settings" aria-label={t('list.settings')} title={t('list.settings')} onClick={onSettings}><Settings size={17} aria-hidden /></button>
     </footer>
     {sheet === 'friend' && <AddFriendSheet onClose={added => { setSheet(null); if (added) setFresh(added) }} />}
-    {sheet === 'me' && <MySheet name={me} bots={rows?.people[0]?.rows.length ?? 0} onClose={() => setSheet(null)} />}
-    {sheet && typeof sheet === 'object' && <ProfileSheet row={sheet} onClose={() => setSheet(null)} onChat={() => { onPick(sheet.room); setSheet(null) }} />}
+    {sheet === 'me' && <MySheet name={me} bots={mine.length} friends={(rows?.people.length ?? 1) - 1} onClose={() => setSheet(null)} />}
+    {shown && <ProfileSheet row={shown} taken={mine.filter(one => one.room !== shown.room).map(one => one.name.trim())} onClose={() => setSheet(null)} onChat={() => { onPick(shown.room); setSheet(null) }} />}
   </div>
 }

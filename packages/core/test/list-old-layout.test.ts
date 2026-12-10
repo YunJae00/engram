@@ -18,7 +18,7 @@ it('lists every bot of an old store once, whatever its saved folders, pins or hi
   const file = join(paths.cache, 'sidebar-layout.json')
   await writeFile(file, layout)
   const bots = await loadBots(paths)
-  const rows = listRows({ bots: bots.map(bot => ({ ...bot, turns: [] })), friends: [], working: [], seen: {}, since: new Date().toISOString() })
+  const rows = listRows({ bots: bots.map(bot => ({ ...bot, turns: [] })), friends: [], circle: [], working: [], seen: {}, since: new Date().toISOString() })
   expect(rows.people).toHaveLength(1)
   expect(rows.people[0]!.rows.map(row => row.room)).toEqual([lead.id, filed.id, pinned.id, tucked.id])
   expect(await readFile(file, 'utf8')).toBe(layout)

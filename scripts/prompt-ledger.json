@@ -913,6 +913,8 @@
         "apps/desktop/src/main/ipc.ts#registerIpc(bot.name)",
         "name",
         "packages/core/src/bot-tools.ts#botTools(bot.name.trim())",
+        "packages/core/src/bots.ts#freeName(name)",
+        "packages/core/src/list-rows.ts#listRows(bot.name.trim())",
         "packages/core/src/mentions.ts#mentionRoster(bot.name.trim())"
       ],
       "owner": "step3-pgen-e"

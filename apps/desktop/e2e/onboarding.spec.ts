@@ -62,7 +62,7 @@ test('a fresh start asks for verified AI, then a name, and lands on the list', a
   await page.getByTestId('onboard-name').fill('  Yunjae  ')
   await page.getByTestId('onboard-finish').click()
   await expect(page.getByTestId('list-window')).toBeVisible({ timeout: 60000 })
-  await expect(page.getByTestId('list-profile')).toContainText('Yunjae')
+  await expect(page.getByTestId('list-me')).toHaveAttribute('title', 'Yunjae')
   expect(await page.evaluate(() => window.engram.settingsGet().then(settings => settings.personName))).toBe('Yunjae')
   expect(await page.evaluate(() => window.engram.settingsGet().then(settings => [settings.workMap, settings.workFiles, settings.workApps]))).toEqual([false, false, false])
   expect(await page.evaluate(() => window.engram.settingsGet().then(settings => [settings.defaultEngine, settings.aiSelections?.filing]))).toMatchObject(['claude', { engine: 'claude', model: '' }])
@@ -139,7 +139,7 @@ test('signed-in metadata cannot finish setup when the AI request fails', async (
   await expect(page.getByTestId('onboard-name')).toHaveValue('Yunjae')
   await page.getByTestId('onboard-finish').click()
   await expect(page.getByTestId('list-window')).toBeVisible({ timeout: 60000 })
-  await expect(page.getByTestId('list-profile')).toContainText('Yunjae')
+  await expect(page.getByTestId('list-me')).toHaveAttribute('title', 'Yunjae')
 })
 
 test('setup continues as soon as Claude is signed in, with no model step', async () => {

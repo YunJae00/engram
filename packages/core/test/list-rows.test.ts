@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest'
-import { lineOf, listRows, turnKey, type ListBot, type ListInput } from '../src/list-rows.js'
+import { lineOf, listRows, turnKey, type ListBot, type ListInput, type ListPal } from '../src/list-rows.js'
 
 const since = '2026-12-08T00:00:00.000Z'
 const bot = (id: string, createdAt: string, extra: Partial<ListBot> = {}): ListBot => ({ id, name: id, createdAt, turns: [], ...extra })
-const input = (over: Partial<ListInput>): ListInput => ({ bots: [], friends: [], working: [], seen: {}, since, ...over })
+const circleOf = (friends: ListInput['friends']): ListPal[] => [...new Set(friends.map(one => one.friend))].map(friend => ({ friend, owner: friends.find(one => one.friend === friend)!.owner, connected: friends.some(one => one.friend === friend && one.connected) }))
+const input = (over: Partial<ListInput>): ListInput => ({ bots: [], friends: [], circle: circleOf(over.friends ?? []), working: [], seen: {}, since, ...over })
 
 it('with only the lead there is one section, the lead row, and no chats', () => {
   const rows = listRows(input({ bots: [bot('lead', '2026-01-01', { primary: true })] }))
@@ -27,6 +28,15 @@ it('puts my bots first with the lead on top and teammates in hiring order, then 
   expect(rows.people[2]).toMatchObject({ friend: 'h', owner: '하람', connected: true })
   expect(rows.people[2]!.rows.map(one => [one.room, one.kind, one.owner, one.tells])).toEqual([['friend-2', 'friend', '하람', true], ['friend-3', 'friend', '하람', false]])
   expect(rows.people[2]!.rows[1]!.avatar).toEqual({ character: 'orb-blue' })
+})
+
+it('a friend who lets the person see none of their bots still has a section, empty, so every friend is counted', () => {
+  const rows = listRows(input({
+    circle: [{ friend: 'q', owner: '누리', connected: true }, { friend: 'r', owner: '다솜', connected: false }],
+    friends: [{ room: 'friend-9', friend: 'r', name: '별', owner: '다솜', connected: false, tells: true, turns: [] }],
+  }))
+  expect(rows.people.slice(1).map(section => [section.owner, section.connected, section.rows.map(one => one.name)])).toEqual([['누리', true, []], ['다솜', false, ['별']]])
+  expect(rows.chats).toEqual([])
 })
 
 it('two friends with the same name are two sections, one per friend', () => {

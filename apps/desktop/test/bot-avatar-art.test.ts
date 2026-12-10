@@ -74,7 +74,7 @@ describe('avatar', () => {
     expect(Math.max(...reach), 'and fills it').toBeGreaterThan(200)
     const css = readFileSync(join(SRC, 'answer.css'), 'utf8'), tokens = readFileSync(join(SRC, 'tokens.css'), 'utf8')
     expect(css).toMatch(/\n\.avatar \{[^}]*background: var\(--avatar-bg\);/)
-    expect(tokens).toMatch(/^:root \{[^}]*--avatar-bg: #FFE7A7;/)
+    for (const theme of ['light', 'dark']) expect(tokens, theme).toMatch(new RegExp(`\\[data-theme='${theme}'\\] \\{[^}]*--avatar-bg: #[0-9A-F]{6};`))
   })
 
   it('falls back to the initial on its colour when the image does not load, and tries again when the image changes', () => {

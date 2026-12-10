@@ -1,13 +1,14 @@
 export async function run(page, { expect }) {
   await page.evaluate(() => globalThis.engram.settingsSet({ personName: 'Marlow Finch' }))
-  const profile = page.getByTestId('list-profile')
-  await expect(profile.locator('strong')).toHaveText('Marlow Finch')
-  const sizes = await page.evaluate(() => {
+  const profile = page.getByTestId('list-me')
+  await expect(profile).toHaveAttribute('title', 'Marlow Finch')
+  await expect(page.getByTestId('list-profile')).toHaveCount(0)
+  const order = await page.evaluate(() => {
     const box = selector => globalThis.document.querySelector(selector).getBoundingClientRect()
-    const list = box('[data-testid="list-window"]'), block = box('[data-testid="list-profile"]'), search = box('[data-testid="list-search"]'), mine = box('[data-testid="list-section-mine"]'), foot = box('[data-testid="list-me"]')
-    return { avatar: Math.round(box('[data-testid="list-profile"] > :first-child').width), order: block.bottom <= search.top && search.bottom <= mine.top && mine.bottom <= foot.top + 1, inside: block.left >= list.left && block.right <= list.right }
+    const search = box('[data-testid="list-search"]'), mine = box('[data-testid="list-section-mine"]'), foot = box('[data-testid="list-me"]')
+    return search.bottom <= mine.top && mine.bottom <= foot.top + 1
   })
-  expect(sizes).toEqual({ avatar: 72, order: true, inside: true })
+  expect(order).toBe(true)
 
   const mine = page.getByTestId('list-section-mine')
   await expect(mine.locator('.list-section-head')).not.toBeEmpty()
@@ -21,10 +22,8 @@ export async function run(page, { expect }) {
   await expect(sheet).toHaveAttribute('role', 'dialog')
   await expect(sheet.locator('h2')).toHaveText('Marlow Finch')
   await expect(sheet.locator('.profile-line')).toContainText(String(bots))
-  await page.keyboard.press('Escape')
-  await expect(sheet).toHaveCount(0)
-  await page.getByTestId('list-me').click()
-  await expect(sheet.locator('h2')).toHaveText('Marlow Finch')
+  await expect(sheet.getByTestId('my-known')).toBeVisible()
+  await expect(sheet.locator('input, textarea, select')).toHaveCount(0)
   await sheet.locator('.sheet-close').click()
   await expect(sheet).toHaveCount(0)
 
@@ -33,5 +32,5 @@ export async function run(page, { expect }) {
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('add-friend-sheet')).toHaveCount(0)
   for (const gone of ['sky-view', 'brain-graph']) await expect(page.getByTestId(gone)).toHaveCount(0)
-  return { ok: true, evidence: `list-profile showed the saved name over a 72px avatar above search, the "mine" section (${bots} row) and the footer; list-profile and list-me each opened my-sheet with the name and bot count; list-no-friends offered add friend, which opened add-friend-sheet` }
+  return { ok: true, evidence: `no profile block above search; search, the "mine" section (${bots} row) and the footer in order; list-me, titled with the saved name, opened my-sheet with the name, the bot count and what the bots know, nothing editable; list-no-friends offered add friend, which opened add-friend-sheet` }
 }

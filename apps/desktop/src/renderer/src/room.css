@@ -5,6 +5,9 @@
 .room-chip { display: inline-flex; align-items: center; gap: 6px; max-width: min(56%, 320px); height: 30px; padding: 0 12px 0 5px; border-radius: var(--radius-full); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), var(--shadow-raised); }
 .room-chip strong { min-width: 0; overflow: hidden; font: var(--t-name); text-overflow: ellipsis; white-space: nowrap; }
 .room-head small { font: var(--t-caption); color: var(--text-3); }
+.room-head :is(.bot-name, .bot-name-edit) { width: min(56%, 240px); margin: 0; -webkit-app-region: no-drag; }
+.room-head .bot-name { width: auto; max-width: min(56%, 320px); font: var(--t-name); }
+.room-head .bot-name-field { height: 30px; border-radius: var(--radius-full); font: var(--t-name); }
 .work-chip { position: absolute; top: 8px; right: 12px; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text-2); font: var(--t-caption); -webkit-app-region: no-drag; transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
 .work-chip:hover { background: var(--fill-selected); color: var(--text); }
 :root:not([data-platform='darwin']) .work-chip { right: 148px; }
