@@ -221,6 +221,7 @@ test('a page the bot opens shows its tabs with titles and a loading state until 
   await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('agent:tab'); ipcMain.handle('agent:tab', (_e, ...picked: string[]) => { (globalThis as { picked?: string[] }).picked = picked }) })
   await tabs.getByRole('tab', { name: 'Quarterly ledger' }).click()
   await expect.poll(() => app.evaluate(() => (globalThis as { picked?: string[] }).picked)).toEqual([lane, 'one'])
+  await page.mouse.move(0, 0)
   for (const theme of ['dark', 'light'] as const) {
     await page.evaluate(value => window.engram.settingsSet({ theme: value }), theme)
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
