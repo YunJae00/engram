@@ -68,8 +68,8 @@ test('AI cards separate account details from actions and show a calm connected b
       for (const card of [claude, codex]) {
         const geometry = await card.evaluate(node => {
           const rect = node.getBoundingClientRect()
-          const heading = node.querySelector('.settings-item-text')!.getBoundingClientRect()
-          const actions = node.querySelector('.engine-actions')!.getBoundingClientRect()
+          const heading = node.querySelector('.engine-head > .engine-name')!.getBoundingClientRect()
+          const actions = node.querySelector('.engine-head > .engine-actions')!.getBoundingClientRect()
           const buttons = [...node.querySelectorAll('.engine-actions button')].map(value => value.getBoundingClientRect())
           return {
             separation: Math.max(actions.left - heading.right, actions.top - heading.bottom),

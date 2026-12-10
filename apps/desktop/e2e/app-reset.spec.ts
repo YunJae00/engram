@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openSettings, windowPng } from './navigation.js'
 import { listWindow } from './room-window.mjs'
+import { DEFAULT_THEME } from '../src/shared/theme.js'
 
 test('reset confirmation erases local app data and returns to first setup without touching sign-ins or original files', async () => {
   test.setTimeout(300_000)
@@ -53,7 +54,7 @@ test('reset confirmation erases local app data and returns to first setup withou
     page = await listWindow(app)
     await expect(page.getByTestId('onboard-step-1')).toBeVisible()
     expect(await page.evaluate(() => localStorage.getItem('reset-fixture'))).toBeNull()
-    expect(await page.evaluate(() => window.engram.settingsGet().then(settings => ({ theme: settings.theme, workMap: settings.workMap })))).toEqual({ theme: 'system', workMap: false })
+    expect(await page.evaluate(() => window.engram.settingsGet().then(settings => ({ theme: settings.theme, workMap: settings.workMap })))).toEqual({ theme: DEFAULT_THEME, workMap: false })
     for (const path of [root, join(userData, 'vaults.json'), join(userData, 'reset-request.json')]) await expect(access(path)).rejects.toThrow()
     expect(await readFile(join(fixture, 'original.txt'), 'utf8')).toBe('Original document')
     expect(await readFile(join(userData, 'account-profiles', 'keep.txt'), 'utf8')).toBe('Retained account fixture')
