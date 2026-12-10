@@ -1,6 +1,6 @@
 import { Pencil } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { BOT_NAME_CHARS } from '../../../../../../packages/core/src/bot-fields.js'
+import { BOT_NAME_CHARS, botNameKey } from '../../../../../../packages/core/src/bot-fields.js'
 import { api } from '../api.js'
 import { t } from '../i18n.js'
 
@@ -13,7 +13,7 @@ export function BotName({ id, name, taken, naming = false, onNamed }: BotNamePro
   const editing = draft !== null
   useEffect(() => { if (editing) field.current?.focus() }, [editing])
   const next = draft?.replace(/\s+/g, ' ').trim() ?? ''
-  const clash = next !== name && taken.includes(next)
+  const clash = next !== name && taken.some(one => botNameKey(one) === botNameKey(next))
   const save = () => {
     if (!editing || clash) return
     if (!next || next === name) { setDraft(null); return }

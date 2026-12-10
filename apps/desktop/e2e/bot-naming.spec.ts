@@ -59,15 +59,15 @@ test.describe.serial('naming bots and my profile', () => {
     await input.fill('')
   })
 
-  test('a bot is renamed from its profile, the new name shows at once in the list and the room head, and a name in use is refused', async () => {
+  test('a bot is renamed from its profile, the new name shows at once in the list and the room head, and a name in use is refused as taken, also in other letter case', async () => {
     await mine().locator('.list-row', { hasText: 'Juniper' }).locator('.list-row-face').click()
     const sheet = page.getByTestId('profile-sheet')
     await sheet.getByTestId('bot-rename').click()
     const field = sheet.getByTestId('bot-name-field')
     await expect(field).toHaveValue('Juniper')
-    await field.fill('Marigold')
+    await field.fill('mariGOLD')
     await field.press('Enter')
-    await expect(sheet.getByTestId('bot-name-note')).toBeVisible()
+    await expect(sheet.getByTestId('bot-name-note')).toHaveText('Another bot already has this name.')
     await field.fill('Willow')
     await field.press('Enter')
     await expect(sheet.getByTestId('bot-name')).toContainText('Willow')
