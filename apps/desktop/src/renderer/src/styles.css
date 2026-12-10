@@ -115,7 +115,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .vault-failed-actions button:hover { background: var(--accent-strong); }
 
 .web-work-status { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 220ms var(--ease), opacity 180ms ease; }
-.web-work-status > div { min-height: 0; overflow: hidden; display: flex; align-items: center; gap: 9px; padding: 0 12px; color: var(--text); background: color-mix(in srgb, var(--control-glow) 10%, var(--bg-raised)); font-size: var(--fs-small); }
+.web-work-status > div { min-height: 0; overflow: hidden; display: flex; align-items: center; gap: 9px; padding: 0 12px; color: var(--text); background: var(--fill-card); font-size: var(--fs-small); }
 .web-work-status strong { font-weight: 600; flex: none; }
 .web-work-status svg { flex: none; color: var(--control-tint); }
 .web-work-status span { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
