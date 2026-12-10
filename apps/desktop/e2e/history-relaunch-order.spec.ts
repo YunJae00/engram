@@ -45,7 +45,7 @@ test('reopened transcript keeps the live order around a mid-stream message', asy
     { role: 'assistant' as const, text: 'Here are the kings.' },
   ]
   for (const turn of turns) await appendBotTurn(paths, botId, { ...turn, at })
-  const anchors = ['Count to thirty', 'Counted to thirty.', 'Then only the even ones', 'Kings please', 'Here are the kings.']
+  const anchors = ['Count to thirty', 'Then only the even ones', 'Counted to thirty.', 'Kings please', 'Here are the kings.']
   const check = async (page: Page, when: string) => {
     await expect(page.locator('.bots-view .bubble-msg').filter({ hasText: 'Here are the kings.' })).toBeVisible()
     const list = await bubbles(page)

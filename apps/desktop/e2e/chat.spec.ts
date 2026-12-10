@@ -219,7 +219,7 @@ test('a working turn shows one live step line that follows each step and is gone
   await expect(live).toHaveCount(1)
   await expect(live).toHaveText('Thinking')
   const lines = ['said: I will check the source and compare the available options.', 'open_page: https://example.com/research', 'read_open_page: https://example.com/research', 'said: The source is checked. I am now preparing the review.', 'file_create_copy: review.md']
-  const shown = ['I will check the source and compare the available options.', 'Opening a page', 'Reading the page it opened', 'The source is checked. I am now preparing the review.', 'Saving review.md']
+  const shown = ['I will check the source and compare the available options.', 'Opening “example.com”', 'Reading “example.com”', 'The source is checked. I am now preparing the review.', 'Saving review.md']
   for (const [index, line] of lines.entries()) {
     await sendEngramEvent(app, { type: 'bot:step', channel: `bot-${bot.id}`, line })
     await expect(live).toHaveCount(1)

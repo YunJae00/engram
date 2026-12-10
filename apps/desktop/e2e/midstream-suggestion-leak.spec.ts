@@ -45,7 +45,8 @@ test('a message sent mid-stream never shows the earlier answer suggestion tail',
   const input = page.getByTestId('bots-input')
   await input.fill('Count to thirty'); await input.press('Enter')
   await expect(page.locator('.bubble-stop')).toBeVisible()
-  await expect(page.locator('.bubble-msg.assistant', { hasText: 'Counted to thirty.' })).toHaveCount(1)
+  await expect(page.getByTestId('bots-typing')).toHaveCount(1)
+  await expect(page.locator('.bubble-msg.assistant', { hasText: 'Counted to thirty.' })).toHaveCount(0)
   await input.fill('Then only the even ones'); await input.press('Enter')
   await expect(page.locator('.bubble-msg.user')).toHaveText(['Count to thirty', 'Then only the even ones'])
   await app!.evaluate(({ BrowserWindow }) => {
@@ -55,6 +56,7 @@ test('a message sent mid-stream never shows the earlier answer suggestion tail',
     call.resolve()
   })
   await expect(page.locator('.bubble-stop')).toHaveCount(0)
+  await expect(page.locator('.bubble-msg.assistant', { hasText: 'Counted to thirty.' })).toHaveCount(1)
   await expect(page.locator('[data-testid="reply-chips"], [data-testid^="reply-chip-"]'), 'SUGGESTION-LEAK suggestions never show as chips').toHaveCount(0)
   await expect(page.getByTestId('bots-thread'), 'SUGGESTION-LEAK suggestion words on screen').not.toContainText(/up to 50|Use themes|that is all/)
   const texts = await page.locator('.bubble-msg.assistant').allTextContents()

@@ -86,7 +86,8 @@ test('an unanswered later turn or a partial progress tail shows no reply chips f
     await expect(page.locator('[data-testid="reply-chips"], [data-testid^="reply-chip-"]')).toHaveCount(0)
     page = await roomWindow(app, partial.id)
     await expect(page.locator('.bubble-msg.user').last()).toHaveText('하나 더 찾아줘')
-    await expect(page.getByTestId('bots-thread')).toContainText('찾는 중이에요.')
+    await expect(page.getByTestId('bots-thread')).toContainText('답을 받지 못하고 끝났어요.')
+    await expect(page.getByTestId('bots-thread')).not.toContainText('찾는 중이에요.')
     await expect(page.locator('[data-testid="reply-chips"], [data-testid^="reply-chip-"]')).toHaveCount(0)
   } finally { await app.close() }
 })
