@@ -44,11 +44,6 @@ const turnKinds = (messages: readonly BotMessage[], pending: number): TurnKind[]
   messages.map((message, index) => index === pending || (pending < 0 && message.by && message.streaming && !message.text.trim()) ? 'pending'
     : message.role === 'assistant' && message.progress ? followedUp(messages, index) ? 'narration' : 'ended' : 'card')
 
-const interimBefore = (messages: readonly BotMessage[], at: number): string => {
-  const last = messages.slice(0, at).filter(message => message.role === 'assistant' && speakerOf(message) === speakerOf(messages[at]!)).at(-1)
-  return last?.progress ? last.text : ''
-}
-
 const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live, divider: label, lang, anchor, skipFiles, speaker, time, names, past, onResend }: TurnProps) {
   const divider = label !== null && <div className="bubble-time-divider" role="separator">{label}</div>
   const when = time ? { title: time, 'aria-description': time } : {}
@@ -98,7 +93,7 @@ export function BotMessages({ firstKey = 0, messages, bots = [], self, busy, wor
       const known = m.by && bots.find(bot => bot.id === m.by!.id), speaker = m.by ? m.by.id === self?.id ? self : { id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) } : self
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))
       before = m
-      return <Fragment key={firstKey + i}><MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines, interimBefore(shown, i)) : null} live={live} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
+      return <Fragment key={firstKey + i}><MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} live={live} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')}
         onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{after?.(m)}</Fragment>

@@ -70,9 +70,9 @@ export function stepLabel(t: Translate, line: string, page = ''): string {
 }
 
 const SAID = 'said: '
-export function activityLabel(t: Translate, lines: readonly string[], said = ''): string {
+export function activityLabel(t: Translate, lines: readonly string[]): string {
   const line = lines.filter(one => !/^\s*<- /.test(one)).at(-1)
   const page = lines.filter(one => one.startsWith('open_page: ')).at(-1)?.slice('open_page: '.length).trim()
-  const label = line === undefined ? said.trim().split('\n')[0]!.trim() || t('bots.thinking') : stepLabel(t, line, page)
+  const label = line === undefined ? t('bots.thinking') : stepLabel(t, line, page)
   return (t as { lang?: string }).lang === 'ko' && !readsKorean(label) ? t('bots.working') : label
 }

@@ -31,7 +31,7 @@ function working(): Store {
 describe('the live activity line', () => {
   it('is the only working indicator, follows the newest step in Korean, and never draws the bot\'s in-between sentences', async () => {
     const store = working()
-    expect(store.thread(id).workLines).toEqual(['read_file: 다운로드/택시.pdf'])
+    expect(store.thread(id).workLines.at(-1)).toBe('read_file: 다운로드/택시.pdf')
     const html = draw(store)
     expect(lines(html)).toHaveLength(1)
     expect(lines(html)[0]).toMatch(/[가-힣]/)
@@ -61,19 +61,39 @@ describe('the live activity line', () => {
     expect(lines(draw(store))).toHaveLength(1)
   })
 
-  it('carries the bot\'s newest sentence, a reply to a mid-work message included, only until the next step and never as a bubble', async () => {
+  it('keeps the last real step through a sentence the bot writes, a reply to a mid-work message included, and never shows that sentence', async () => {
     const store = working()
+    const step = lines(draw(store))[0]
     store.noteUser(id, '카드 영수증도 같이 봐줘', [], true)
     store.handleEvent({ type: 'chat:token', channel, text: '카드 영수증도 넣을게요.' })
     store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
-    await vi.waitFor(() => expect(lines(draw(store))).toEqual(['카드 영수증도 넣을게요.']))
-    expect(draw(store)).not.toContain('bubble-msg assistant')
+    await vi.waitFor(() => expect(lines(draw(store))).toEqual([step]))
+    expect(store.thread(id).workLines.at(-1)).toBe('read_file: 다운로드/택시.pdf')
+    expect(draw(store)).not.toContain('카드 영수증도 넣을게요.')
     store.handleEvent({ type: 'bot:step', channel, line: 'read_file: 카드내역.pdf' })
-    await vi.waitFor(() => expect(text(draw(store))).not.toContain('카드 영수증도 넣을게요.'))
-    expect(lines(draw(store))).toHaveLength(1)
+    await vi.waitFor(() => expect(lines(draw(store))).toHaveLength(1))
     store.handleEvent({ type: 'chat:done', channel, text: '합계는 51,900원이에요.' })
     await vi.waitFor(() => expect(store.thread(id).busy).toBe(false))
     expect(text(draw(store))).not.toMatch(/카드 영수증도 넣을게요|영수증 폴더부터/)
+  })
+
+  it('says a plain thinking word before the first step, never the bot\'s own sentence', async () => {
+    const store = createBotThreads()
+    store.begin(id, '거실 전등 교체 업체 알아봐 줘')
+    store.handleEvent({ type: 'chat:token', channel, text: '동네 업체 목록부터 볼게요.' })
+    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
+    await vi.waitFor(() => expect(lines(draw(store))).toEqual(['생각하는 중']))
+  })
+
+  it('shows the whole saved answer when a message came between its opening words and the rest', () => {
+    const store = createBotThreads()
+    store.load(id, [
+      { role: 'user', text: '이번 주 택배 두 개 언제 와?' },
+      { role: 'assistant', text: '두 개 다 확인했어요. ', progress: true },
+      { role: 'user', text: '도착 날짜도 같이 알려줘' },
+      { role: 'assistant', text: '두 개 다 확인했어요. 목요일과 금요일에 와요.' },
+    ])
+    expect(text(draw(store))).toContain('두 개 다 확인했어요. 목요일과 금요일에 와요.')
   })
 
   it('steps aside only while words stream at the end of the thread, and comes back below a message sent after them', async () => {
@@ -153,13 +173,14 @@ describe('the live activity line', () => {
     expect(text(html)).not.toContain('멈췄어요.')
   })
 
-  it('shows one line for a called-in bot working in a room that is otherwise idle, carrying its sentence, gone when it answers', async () => {
+  it('shows one line for a called-in bot working in a room that is otherwise idle, never its sentence, gone when it answers', async () => {
     const store = createBotThreads(), mate = { id: 'bot-mate', name: '바다' }
     store.load(id, [{ role: 'user', text: '@바다 이번 주 분리수거 날짜 알려줘' }])
     store.handleEvent({ type: 'chat:token', channel, by: mate, text: '구청 공지부터 볼게요.' })
     store.handleEvent({ type: 'chat:token', channel, by: mate, text: '', reset: true })
     expect(store.thread(id).busy).toBe(false)
-    await vi.waitFor(() => expect(lines(draw(store))).toEqual(['구청 공지부터 볼게요.']))
+    await vi.waitFor(() => expect(lines(draw(store))).toEqual(['생각하는 중']))
+    expect(draw(store)).not.toContain('구청 공지부터 볼게요.')
     expect(draw(store)).not.toContain('bubble-msg assistant')
     store.handleEvent({ type: 'chat:done', channel, by: mate, text: '이번 주는 목요일이에요.' })
     await vi.waitFor(() => expect(lines(draw(store))).toEqual([]))

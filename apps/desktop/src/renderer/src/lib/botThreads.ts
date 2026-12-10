@@ -410,7 +410,7 @@ export function createBotThreads(initialSelected: string | null = null) {
             next[at] = { ...next[at]!, streaming: false, progress: true }
             next.splice(asidesEnd(next, at), 0, { role: 'assistant', text: '', streaming: true })
           }
-          patch(id, { messages: next, workLines: next.length > current.messages.length ? [] : current.workLines }, true)
+          patch(id, { messages: next }, true)
           return id
         }
         const showing = !!next[at]!.text.trim()
