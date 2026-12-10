@@ -1,7 +1,7 @@
 import { mkdtemp, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createBot, createTask, friendLanded, friendPart, initVault, listTasks, updateTask, isOpen, pairedHub, pairedTransport, readExchanges, readFriends, readOutbox, type Engine, type FriendFile, type FriendSecrets, readBotTranscript, type OutboxEntry, type PairedHub, type ToolSessionJob, type VaultPaths } from 'core'
+import { createBot, createTask, friendLanded, friendPart, initVault, listTasks, updateTask, isOpen, OUTBOX_MS, PING_MISSES, pairedHub, pairedTransport, readExchanges, readFriends, readOutbox, type Engine, type FriendFile, type FriendSecrets, readBotTranscript, type OutboxEntry, type PairedHub, type ToolSessionJob, type VaultPaths } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, qrText, roomOf, SWEEP_MS, type Desk, type FilePort, type ImagePort } from '../src/main/friends.js'
 import type { OwnerSaid } from '../src/main/friend-answer.js'
@@ -55,12 +55,16 @@ async function openPart(paths: VaultPaths, friend: string, text: string): Promis
 }
 const ask = async (from: Side, friend: string, text: string) => from.desk.queue({ friend, text, from: 'bot', thread: 'bot-sodam', ...await openPart(from.paths, friend, text) })
 const questions = (job: ToolSessionJob) => job.prompt
+const asks = (hub: PairedHub, address: string): string[] => hub.received(address).flatMap(frame => [...frame.matchAll(/"id":"([\w:-]+)","from":"\w+","to":"\w+","kind":"ask"/g)].map(hit => hit[1]!))
+const away = async (hub: PairedHub, near: Side, far: Side, friend: string) => {
+  hub.off(far.address)
+  for (let n = 0; n < PING_MISSES; n++) await near.desk.poke(roomOf({ id: friend }))
+}
 const flushed = async (done: () => boolean | Promise<boolean>) => { const until = performance.now() + 10_000; while (!await done() && performance.now() < until) await new Promise(next => setImmediate(next)) }
 
 it('a question to a friend that is off waits in the outbox, goes once and in order when they are back, and each answer lands once with its job and part', async () => {
   const { hub, sodam, nuri, friend } = await shop(async job => `받았어요: ${questions(job).includes('식탁') ? '식탁' : '의자'}`)
-  hub.off(nuri.address)
-  await new Promise(done => setTimeout(done, 20))
+  await away(hub, sodam, nuri, friend.id)
   expect(await ask(sodam, friend.id, '의자 다리 몇 개 남았어요?')).toEqual({ reachable: false })
   expect(await ask(sodam, friend.id, '식탁 상판은 다 말랐어요?')).toEqual({ reachable: false })
   expect((await readOutbox(sodam.paths)).map(one => one.state)).toEqual(['queued', 'queued'])
@@ -71,11 +75,11 @@ it('a question to a friend that is off waits in the outbox, goes once and in ord
   const jobs = (await listTasks(sodam.paths)).map(task => [task.goal, task.id, task.team?.members[0]?.id])
   expect(sodam.landed.map(one => [one.text, one.state, one.answer, one.job, one.part])).toEqual([['의자 다리 몇 개 남았어요?', 'answered', '받았어요: 의자', ...jobs.find(([goal]) => goal === '의자 다리 몇 개 남았어요?')!.slice(1)], ['식탁 상판은 다 말랐어요?', 'answered', '받았어요: 식탁', ...jobs.find(([goal]) => goal === '식탁 상판은 다 말랐어요?')!.slice(1)]])
   expect(back.jobs).toHaveLength(2)
-  expect(hub.received(back.address).filter(frame => frame.includes('"SendMessage"'))).toHaveLength(2)
+  expect(new Set(asks(hub, back.address)).size).toBe(2)
   expect((await readExchanges(sodam.paths)).map(one => [one.direction, one.state])).toEqual([['asked', 'answered'], ['asked', 'answered']])
 })
 
-it('a question sent before the asking side restarts is settled after the restart by asking for its state: the far side answers it once and the answer lands once', async () => {
+it('a question sent before the asking side restarts is sent again under its id after the restart: the far side answers it once from its inbox and the answer lands once', async () => {
   let approve!: (said: OwnerSaid) => void
   const decided = new Promise<OwnerSaid>(done => { approve = done })
   const { hub, sodam, nuri, friend } = await shop(async job => {
@@ -92,14 +96,13 @@ it('a question sent before the asking side restarts is settled after the restart
   await vi.waitFor(() => expect(again.landed).toHaveLength(1))
   expect(again.landed[0]).toMatchObject({ state: 'answered', answer: '선반 견적은 120만 원이에요.' })
   expect(nuri.jobs).toHaveLength(1)
-  expect(hub.received(nuri.address).filter(frame => frame.includes('"SendMessage"'))).toHaveLength(1)
+  expect(new Set(asks(hub, nuri.address)).size).toBe(1)
   expect((await readOutbox(again.paths)).some(isOpen)).toBe(false)
 })
 
 it('a question waits in the outbox only while its part of the work is open: parts stopped or settled before the friend is back are never sent and never land, the open one goes once', async () => {
   const { hub, sodam, nuri, friend } = await shop(async job => `답: ${questions(job).slice(-12)}`)
-  hub.off(nuri.address)
-  await new Promise(done => setTimeout(done, 20))
+  await away(hub, sodam, nuri, friend.id)
   for (const text of ['물감 몇 통 샀어요?', '붓은 몇 호예요?', '캔버스 크기는요?']) await ask(sodam, friend.id, text)
   const [stopped, settled] = await listTasks(sodam.paths)
   await updateTask(sodam.paths, stopped!.id, t => { t.state = 'stopped'; t.team!.members[0]!.state = 'released' })
@@ -110,7 +113,7 @@ it('a question waits in the outbox only while its part of the work is open: part
   await vi.waitFor(() => expect(sodam.landed).toHaveLength(1))
   expect(sodam.landed.map(one => one.text)).toEqual(['캔버스 크기는요?'])
   expect(back.jobs).toHaveLength(1)
-  expect(hub.received(back.address).filter(frame => frame.includes('"SendMessage"'))).toHaveLength(1)
+  expect(new Set(asks(hub, back.address)).size).toBe(1)
   expect((await readOutbox(sodam.paths)).map(one => one.text)).toEqual(['캔버스 크기는요?'])
   expect((await readExchanges(sodam.paths)).map(one => one.question)).toEqual(['캔버스 크기는요?'])
 })
@@ -125,7 +128,7 @@ it('a stopped part queued for a friend who never comes back is dropped at expiry
   await settled(ask(again, friend.id, '택배 송장 번호 나왔어요?'))
   const [job] = await settled(listTasks(again.paths))
   await settled(updateTask(again.paths, job!.id, t => { t.state = 'stopped'; t.team!.members[0]!.state = 'released' }))
-  await vi.advanceTimersByTimeAsync(24 * 3_600_000 + SWEEP_MS)
+  await vi.advanceTimersByTimeAsync(OUTBOX_MS + SWEEP_MS)
   await ripe(async () => !(await readOutbox(again.paths)).length)
   vi.useRealTimers()
   expect(again.landed).toEqual([])
@@ -133,7 +136,7 @@ it('a stopped part queued for a friend who never comes back is dropped at expiry
   expect(await readExchanges(again.paths)).toEqual([])
 })
 
-it('when the answering side restarts after it accepted a question, the asker settles it as unanswered once and the question is not run a second time', async () => {
+it('when the answering side restarts in the middle of an answer, the question it took is answered again from the start once it is back, and the asker gets exactly one answer', async () => {
   const { hub, sodam, nuri, friend } = await shop(async job => {
     await job.tools.find(tool => tool.name === 'ask_owner')!.run({ question: '견적' }, { task: '' })
     return '못 받을 답이에요.'
@@ -144,12 +147,12 @@ it('when the answering side restarts after it accepted a question, the asker set
   await nuri.desk.close()
   const back = await side(hub, nuri.address, '대패', '누리', async () => '다시 돌린 답이에요.', undefined, nuri)
   await vi.waitFor(() => expect(sodam.landed).toHaveLength(1))
-  expect(sodam.landed[0]).toMatchObject({ state: 'refused', reason: 'no_answer' })
+  expect(sodam.landed[0]).toMatchObject({ state: 'answered', answer: '다시 돌린 답이에요.' })
   await new Promise(done => setTimeout(done, 50))
-  expect(back.jobs).toHaveLength(0)
-  expect(hub.received(nuri.address).filter(frame => frame.includes('"SendMessage"'))).toHaveLength(1)
+  expect(back.jobs).toHaveLength(1)
+  expect(new Set(asks(hub, nuri.address)).size).toBe(1)
   expect((await readOutbox(sodam.paths)).some(isOpen)).toBe(false)
-  expect((await readExchanges(sodam.paths)).map(one => [one.direction, one.state])).toEqual([['asked', 'no_answer']])
+  expect((await readExchanges(sodam.paths)).map(one => [one.direction, one.state])).toEqual([['asked', 'answered']])
 })
 
 it('the desk redials an active friend it cannot reach at start and then once per ping period, and a friend reached that way gets what waited', async () => {
@@ -173,7 +176,7 @@ it('the desk redials an active friend it cannot reach at start and then once per
   await vi.waitFor(() => expect(again.landed.map(one => one.answer)).toEqual(['네, 끝났어요.']))
 })
 
-it('an entry not answered a day after it was queued is marked undelivered and lands once with that fact; resend queues it again', async () => {
+it('an entry not answered a week after it was queued is marked undelivered and lands once with that fact; resend queues it again', async () => {
   const { hub, sodam, nuri, friend } = await shop(async () => '네.')
   hub.off(nuri.address)
   await new Promise(done => setTimeout(done, 20))
@@ -181,7 +184,7 @@ it('an entry not answered a day after it was queued is marked undelivered and la
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const again = await settled(side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam))
   await settled(ask(again, friend.id, '대패 날 갈았어요?'))
-  await vi.advanceTimersByTimeAsync(24 * 3_600_000 + SWEEP_MS)
+  await vi.advanceTimersByTimeAsync(OUTBOX_MS + SWEEP_MS)
   await ripe(() => again.landed.length > 0)
   vi.useRealTimers()
   expect(again.landed.map(one => one.state)).toEqual(['undelivered'])
@@ -197,7 +200,7 @@ it('a bot question whose part ended undelivered is sent when the person asks aga
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const again = await settled(side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam))
   await settled(ask(again, friend.id, '창고 정리 언제 같이 할 수 있어요?'))
-  await vi.advanceTimersByTimeAsync(24 * 3_600_000 + SWEEP_MS)
+  await vi.advanceTimersByTimeAsync(OUTBOX_MS + SWEEP_MS)
   await ripe(() => again.landed.length > 0)
   const [lost] = again.landed
   await settled(updateTask(again.paths, lost!.job!, task => { friendLanded(task, lost!.part!, { reason: 'not_delivered' }, new Date().toISOString()); task.state = 'done' }))
@@ -323,7 +326,7 @@ it('a fourth file, a 600 KB file, three files over 1 MB together, a name with a 
     expect((await turns(sodam, friend)).at(-1)).toBe('file_refused')
   }
   expect(await readOutbox(sodam.paths)).toEqual([])
-  expect(hub.received(nuri.address).filter(frame => frame.includes('SendMessage') || frame.includes('piece'))).toEqual([])
+  expect(hub.received(nuri.address).filter(frame => frame.includes('SendMessage') || frame.includes('"kind":"ask"') || frame.includes('piece'))).toEqual([])
   expect(nuri.jobs).toEqual([])
 })
 
@@ -340,10 +343,9 @@ it('files a friend sends past the day\'s 20 MB are refused before a byte is writ
 
 it('a message with a file to a friend that is off waits in the outbox and arrives once, with the file, when the friend is back', async () => {
   const { hub, sodam, nuri, friend } = await shop(async job => job.prompt.includes('87') ? '87이요.' : '모르겠어요.')
-  hub.off(nuri.address)
-  await new Promise(done => setTimeout(done, 20))
+  await away(hub, sodam, nuri, friend.id)
   await sodam.desk.send(roomOf(friend), '폭 확인해 줘', [await attach(sodam, '치수.txt', Buffer.from('폭 87'))])
-  expect((await turns(sodam, friend)).at(-1)).toBe('queued')
+  await vi.waitFor(async () => expect((await turns(sodam, friend)).at(-1)).toBe('queued'))
   expect((await readOutbox(sodam.paths))[0]).toMatchObject({ state: 'queued', files: [expect.stringMatching(/-치수\.txt$/)] })
   hub.on(nuri.address)
   await nuri.desk.close()

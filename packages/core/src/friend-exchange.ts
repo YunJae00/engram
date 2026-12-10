@@ -1,9 +1,10 @@
 import { appendFile, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { redactSecrets } from './audit-log.js'
-import { QUESTION_CHARS } from './friend-link.js'
+import { QUESTION_CHARS, type FriendFile, type Outcome, type Refusal } from './friend-link.js'
 import type { Friend } from './friends.js'
 import { changeRecordFile, readRecordFile } from './record-file.js'
+import type { Draft, Envelope } from './relay.js'
 import { localDay } from './schedule.js'
 import type { VaultPaths } from './vault.js'
 
@@ -30,7 +31,7 @@ const PATH = /(?<![\w:/.\\])(?:~|\/|[A-Za-z]:\\)[^\s'"()<>]*/g
 const FILE = /(?<![\w/.:\\-])[^\s/\\'"()<>[\]]+\.[A-Za-z][A-Za-z0-9]{0,4}\b/g
 export const scrubbed = (text: string): string => redactSecrets(text).replace(PATH, '[path]').replace(FILE, '[file]')
 
-export interface Exchange { at: string; friend: string; name: string; direction: 'asked' | 'answered'; question: string; answer?: string; files?: { name: string; size: number }[]; state: string; used?: string[]; gated?: { title: string; agreed: boolean } }
+export interface Exchange { at: string; friend: string; name: string; direction: 'asked' | 'answered'; question: string; answer?: string; files?: { name: string; size: number }[]; state: string; used?: string[]; gated?: { title: string; agreed: boolean }; key?: string }
 
 const logPath = (paths: VaultPaths) => join(paths.cache, 'friend-log.jsonl')
 const writing = new Map<string, Promise<unknown>>()
@@ -49,15 +50,15 @@ const parsed = (line: string): Exchange | undefined => { try { const value = JSO
 
 export function appendExchange(paths: VaultPaths, line: Exchange): Promise<void> {
   const kept: Exchange = { ...line, question: cut(line.question), ...line.answer === undefined ? {} : { answer: cut(line.answer) } }
-  return queued(paths, () => appendFile(logPath(paths), `${JSON.stringify(kept)}\n`))
+  return queued(paths, async () => { if (!line.key || !(await lines(paths)).some(one => parsed(one)?.key === line.key)) await appendFile(logPath(paths), `${JSON.stringify(kept)}\n`) })
 }
 
 export async function readExchanges(paths: VaultPaths, friend?: string): Promise<Exchange[]> {
   return (await lines(paths)).map(parsed).filter((one): one is Exchange => !!one && (!friend || one.friend === friend)).slice(-LOG_LIST)
 }
 
-export type ShownExchange = Omit<Exchange, 'friend'>
-export const shownExchanges = async (paths: VaultPaths, friend?: string): Promise<ShownExchange[]> => (await readExchanges(paths, friend)).reverse().map(one => Object.fromEntries(Object.entries(one).filter(([key]) => key !== 'friend')) as ShownExchange)
+export type ShownExchange = Omit<Exchange, 'friend' | 'key'>
+export const shownExchanges = async (paths: VaultPaths, friend?: string): Promise<ShownExchange[]> => (await readExchanges(paths, friend)).reverse().map(one => Object.fromEntries(Object.entries(one).filter(([field]) => field !== 'friend' && field !== 'key')) as ShownExchange)
 
 export function dropExchanges(paths: VaultPaths, friend?: string): Promise<number> {
   return queued(paths, async () => {
@@ -73,12 +74,12 @@ export const REFUSED_WORDS: Record<string, string> = {
   removed: 'You are no longer their friend.', rate: 'They got too many questions; ask again later.', too_long: 'The question was too long for them.',
   no_answer: 'They gave no answer this time.', not_text: 'They take only text and small files.', file_refused: 'They could not take the attached files.',
   hidden: 'That bot does not talk with you.',
-  not_delivered: 'Their bot could not be reached for a day, so the question was not delivered; it can be sent again on request.',
+  not_delivered: 'Their bot could not be reached for a week, so the question was not delivered; it can be sent again on request.',
 }
 
 export type OutboxState = 'queued' | 'sent' | 'answered' | 'refused' | 'undelivered'
-export interface OutboxEntry { id: string; friend: string; text: string; files?: string[]; bot?: string; from: 'person' | 'bot'; thread: string; job?: string; part?: string; at: string; state: OutboxState; task?: string; answer?: string; reason?: string }
-export const OUTBOX_OPEN = 50, OUTBOX_MS = 86_400_000
+export interface OutboxEntry { id: string; friend: string; text: string; files?: string[]; bot?: string; from: 'person' | 'bot'; thread: string; job?: string; part?: string; at: string; state: OutboxState; answer?: string; reason?: string }
+export const OUTBOX_OPEN = 50, OUTBOX_MS = 7 * 86_400_000
 
 const outboxPath = (paths: VaultPaths) => join(paths.cache, 'friend-outbox.json')
 const isEntry = (value: unknown): value is OutboxEntry => {
@@ -104,9 +105,28 @@ export function queueOutbox(paths: VaultPaths, entry: Omit<OutboxEntry, 'at' | '
   })
 }
 
-export const sendable = (entries: readonly OutboxEntry[], friend: string): OutboxEntry[] => entries.filter(one => one.friend === friend && one.state === 'queued')
+export const sendable = (entries: readonly OutboxEntry[], friend: string, again: boolean): OutboxEntry[] => entries.filter(one => one.friend === friend && (one.state === 'queued' || (again && one.state === 'sent'))).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
 
-export function settleOutbox(paths: VaultPaths, id: string, change: Partial<Pick<OutboxEntry, 'state' | 'task' | 'answer' | 'reason'>>): Promise<OutboxEntry | undefined> {
+export const askDraft = (entry: OutboxEntry, files: readonly FriendFile[]): Draft => ({ id: entry.id, to: entry.friend, kind: 'ask', at: Date.parse(entry.at), ttl: OUTBOX_MS, body: JSON.stringify({ text: entry.text, ...files.length ? { files: files.map(file => ({ name: file.name, raw: file.bytes.toString('base64') })) } : {}, ...entry.bot ? { bot: entry.bot } : {} }) })
+
+export function readAsk(body: string): { text: string; files: FriendFile[]; bot?: string } | undefined {
+  try {
+    const { text, files = [], bot } = JSON.parse(body) as { text?: unknown; files?: { name?: unknown; raw?: unknown }[]; bot?: unknown }
+    if (typeof text !== 'string' || !Array.isArray(files) || !files.every(file => typeof file?.name === 'string' && typeof file.raw === 'string') || (bot !== undefined && typeof bot !== 'string')) return undefined
+    return { text, files: files.map(file => ({ name: file.name as string, bytes: Buffer.from(file.raw as string, 'base64') })), ...bot ? { bot } : {} }
+  } catch { return undefined }
+}
+
+export function readOutcome(body: string): Outcome | 'waiting' | undefined {
+  try {
+    const said = JSON.parse(body) as { answer?: unknown; refused?: unknown; state?: unknown }
+    return said.state === 'waiting' ? 'waiting' : typeof said.answer === 'string' ? { answer: said.answer } : typeof said.refused === 'string' ? { refused: said.refused as Refusal } : undefined
+  } catch { return undefined }
+}
+
+export const ackDraft = (answer: Pick<Envelope, 'from' | 're'>, now: Date): Draft => ({ id: `k:${answer.re}`, to: answer.from, kind: 'ack', re: answer.re!, at: now.getTime(), ttl: OUTBOX_MS, body: '' })
+
+export function settleOutbox(paths: VaultPaths, id: string, change: Partial<Pick<OutboxEntry, 'state' | 'answer' | 'reason'>>): Promise<OutboxEntry | undefined> {
   return changeOutbox(paths, entries => {
     const entry = entries.find(one => one.id === id)
     if (!entry || !isOpen(entry)) return undefined
@@ -115,13 +135,14 @@ export function settleOutbox(paths: VaultPaths, id: string, change: Partial<Pick
   })
 }
 
-export async function expireOutbox(paths: VaultPaths, now: Date): Promise<OutboxEntry[]> {
-  const due = (one: OutboxEntry) => isOpen(one) && Date.parse(one.at) + OUTBOX_MS <= now.getTime()
-  if (!(await readOutbox(paths)).some(due)) return []
-  return changeOutbox(paths, entries => entries.filter(due).map(one => { one.state = 'undelivered'; return { ...one } }))
+export async function expireOutbox(paths: VaultPaths, now: Date, record: (entry: OutboxEntry) => Promise<void>): Promise<OutboxEntry[]> {
+  const ended = (await readOutbox(paths)).filter(one => isOpen(one) && Date.parse(one.at) + OUTBOX_MS <= now.getTime()).map(one => ({ ...one, state: 'undelivered' as const }))
+  for (const one of ended) await record(one)
+  if (ended.length) await changeOutbox(paths, entries => { for (const one of entries) if (isOpen(one) && ended.some(gone => gone.id === one.id)) one.state = 'undelivered' })
+  return ended
 }
 
-export const resendable = (one: OutboxEntry, friend: string): boolean => one.friend === friend && one.state === 'undelivered' && !one.task
+export const resendable = (one: OutboxEntry, friend: string): boolean => one.friend === friend && one.state === 'undelivered'
 export function resendOutbox(paths: VaultPaths, friend: string, now: Date): Promise<number> {
   return changeOutbox(paths, entries => {
     const again = entries.filter(one => resendable(one, friend))

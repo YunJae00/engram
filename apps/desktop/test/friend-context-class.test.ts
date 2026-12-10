@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { appendBotTurn, changeFriends, createBot, gatedItem, identity, initVault, isOpen, keepFriend, loadBots, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, readOutbox, recordFacts, shareItem, unshareItem, TEAM_MEMORY, type Engine, type Friend, type FriendSecrets, type ToolSessionJob, type VaultPaths } from 'core'
+import { appendBotTurn, changeFriends, createBot, gatedItem, identity, initVault, isOpen, keepFriend, loadBots, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readExchanges, readFriends, readInbox, readOutbox, recordFacts, shareItem, unshareItem, TEAM_MEMORY, type Engine, type Friend, type FriendSecrets, type ToolSessionJob, type VaultPaths } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, roomOf, type Desk, type OwnerSaid } from '../src/main/friends.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
@@ -179,7 +179,9 @@ it('a friend blocked, removed or shown none of the person\'s bots while an ask-f
     }, async () => { await drop(); return 'always' })
     shelf.paths = nuri.paths
     if (path === 'standing') nuri.standing.add(`${asker.id} ${(await gatedItem(nuri.paths, asker.id, SEEN.gatedTitle))!.id}`)
-    expect(await ask(sodam, room, '판재 사 온 값이 궁금해요'), `${status} ${path}`).not.toBe('answered')
+    await sodam.desk.send(room, '판재 사 온 값이 궁금해요')
+    const ended = await vi.waitFor(async () => { const [one] = await readInbox(nuri.paths); expect(one?.state ?? 'received').not.toBe('received'); return one! })
+    expect(ended.state, `${status} ${path}`).toBe('refused')
     expect(request(nuri.jobs[0]!, nuri.heard), `${status} ${path}`).not.toContain(NEVER.gated)
     expect(JSON.stringify(await readBotTranscript(sodam.paths, room)), `${status} ${path}`).not.toContain(NEVER.gated)
     expect(nuri.cards, `${status} ${path}`).toHaveLength(path === 'owner' ? 1 : 0)

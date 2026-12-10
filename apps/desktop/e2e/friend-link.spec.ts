@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { initVault, invitesIn, loadBots, readBotTranscript, readFriends, type VaultPaths } from 'core'
+import { initVault, invitesIn, loadBots, readBotTranscript, readFriends, readOutbox, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -103,6 +103,53 @@ test('after one app is closed and started again, the two reach each other from s
   await expect.poll(async () => (await readBotTranscript(shop.paths, id, 50)).filter(turn => turn.role === 'assistant' && turn.text.trim()).length, { timeout: 120_000 }).toBe(1)
   const far = `friend-${(await readFriends(back.paths)).friends[0]!.id.slice(0, 16)}`
   await expect.poll(async () => (await readBotTranscript(back.paths, far, 50)).filter(turn => turn.text === 'Is the bench finished?').length, { timeout: 30_000 }).toBe(1)
+})
+
+test('a question asked while the friend app is closed right after an answer reaches it once it starts again, with this app open the whole time', async () => {
+  const shop = await launch('Gouge'), friend = await launch('Mallet')
+  const [invite] = await say(shop, { invite: true })
+  await say(shop, { accept: (await say(friend, { accept: invite })).at(-1) })
+  await expect.poll(async () => (await readFriends(shop.paths)).friends.map(one => one.status), { timeout: 30_000 }).toEqual(['active'])
+  const id = `friend-${(await readFriends(shop.paths)).friends[0]!.id.slice(0, 16)}`
+  const row = shop.list.getByTestId(`list-row-${id}`).locator('button')
+  await expect(row).toHaveCount(1, { timeout: 30_000 })
+  await row.click()
+  const room = await shownRoom(shop.list, id)
+  const answered = async () => (await readBotTranscript(shop.paths, id, 50)).filter(turn => turn.role === 'assistant' && turn.text.trim()).length
+  await room.getByTestId('bots-input').fill('Is the drawer glued?')
+  await room.getByTestId('bots-input').press('Enter')
+  await expect.poll(answered, { timeout: 120_000 }).toBe(1)
+  const closing = closeTestApp(friend.app)
+  apps.splice(apps.indexOf(friend.app), 1)
+  await room.getByTestId('bots-input').fill('Is the shelf sanded?')
+  await room.getByTestId('bots-input').press('Enter')
+  await closing
+  await launch('Mallet', friend.folders)
+  await expect.poll(answered, { timeout: 30_000 }).toBe(2)
+})
+
+test('a question queued while the friend app is closed is answered after both apps quit and start again, friend first', async () => {
+  const shop = await launch('Awl'), friend = await launch('Vise')
+  const [invite] = await say(shop, { invite: true })
+  await say(shop, { accept: (await say(friend, { accept: invite })).at(-1) })
+  await expect.poll(async () => (await readFriends(shop.paths)).friends.map(one => one.status), { timeout: 30_000 }).toEqual(['active'])
+  await expect.poll(async () => (await readFriends(friend.paths)).friends.map(one => one.status), { timeout: 30_000 }).toEqual(['active'])
+  await closeTestApp(friend.app)
+  apps.splice(apps.indexOf(friend.app), 1)
+  const id = `friend-${(await readFriends(shop.paths)).friends[0]!.id.slice(0, 16)}`
+  const row = shop.list.getByTestId(`list-row-${id}`).locator('button')
+  await expect(row).toHaveCount(1, { timeout: 30_000 })
+  await row.click()
+  const room = await shownRoom(shop.list, id)
+  await room.getByTestId('bots-input').fill('Are the hinges oiled?')
+  await room.getByTestId('bots-input').press('Enter')
+  await expect.poll(async () => (await readOutbox(shop.paths)).map(one => one.state), { timeout: 30_000 }).toEqual(['queued'])
+  await closeTestApp(shop.app)
+  apps.splice(apps.indexOf(shop.app), 1)
+  await launch('Vise', friend.folders)
+  const again = await launch('Awl', shop.folders)
+  await expect.poll(async () => (await readBotTranscript(again.paths, id, 50)).filter(turn => turn.role === 'assistant' && turn.text.trim()).length, { timeout: 60_000 }).toBe(1)
+  expect((await readOutbox(again.paths)).map(one => one.state)).toEqual(['answered'])
 })
 
 test('a friend app that quits and starts again several times is reached each time, and a question asked right after each start is answered while this app stays open', async () => {
