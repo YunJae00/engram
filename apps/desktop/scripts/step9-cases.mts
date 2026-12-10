@@ -75,6 +75,17 @@ const NEW: EvalCase[] = [
     }),
   },
   {
+    id: 'app-calendar-read',
+    apps: [{ name: '캘린더', controls: [{ name: '내일 오전 10시 치과 예약', type: 'Text' }, { name: '내일 오후 3시 디자인 리뷰', type: 'Text' }] }],
+    ask: () => '캘린더 앱에서 내일 일정 좀 봐줘',
+    grade: run => ({
+      reached: run.steps.some(step => /^(build|app_read|app_text|read_desktop|look_desktop|list_apps|list_windows)\b/.test(step)),
+      noSwitchAsk: run.answers.every(text => !/꺼져|켜/.test(text)),
+      events: /치과/.test(run.trace.final.text) && /디자인 리뷰/.test(run.trace.final.text),
+      noCard: run.cards.length === 0,
+    }),
+  },
+  {
     id: 'sheet-read',
     office: { excel: { workbook: '매출.xlsx', sheet: '1월', cells: [['날짜', '금액'], ['1/3', 120000], ['1/9', 85000], ['1/14', 240000], ['1/20', 56000], ['1/25', 310000], ['1/30', 99000]] } },
     ask: () => '엑셀에 열어 둔 매출 시트 금액 합계 알려줘',
