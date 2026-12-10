@@ -166,7 +166,7 @@ async function textContrast(page: Page, selector: string): Promise<number | null
   return contrastRatio(fg, layers as Rgba[])
 }
 
-const LIST = '[data-testid="list-window"]', ME = '[data-testid="list-profile"]', TAB = '.list-tabs button', HEAD = '.list-section-head', ICON = '.list-tools .list-icon'
+const LIST = '[data-testid="list-window"]', ME = '[data-testid="list-me"]', TAB = '.list-tabs button', HEAD = '.list-section-head', ICON = '.list-tools .list-icon'
 const MAIN = '[data-testid="room-view"]', COLUMN = `${MAIN} .bots-column`, SHELL = '[data-testid="room-shell"], [data-testid="list-shell"], [data-testid="onboarding"]'
 const ROW = '.list-row-main', PREVIEW = `${ROW} .list-row-line`
 const ASSISTANT = `${MAIN} .bots-thread .bubble-msg.assistant`, USER = `${MAIN} .bots-thread .bubble-msg.user`
@@ -209,9 +209,7 @@ async function measureRow(page: Page, row: number): Promise<Check[]> {
   const q = (sel: string) => probe(page, sel)
   switch (row) {
     case 1: {
-      const face = await q(`${ME} .face`), name = await q(`${ME} strong`)
-      return [...size('profile face', `${ME} .face`, face, 64, 1), near('profile name font-size', `${ME} strong`, pxOf(st(name, 'fontSize')), 15, 0),
-        near('profile name font-weight', `${ME} strong`, numOf(st(name, 'fontWeight')), 600, 0)]
+      return size('my face', `${ME} .avatar`, await q(`${ME} .avatar`), 28, 1)
     }
     case 2: {
       const tab = await q(TAB)

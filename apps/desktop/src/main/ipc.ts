@@ -48,6 +48,8 @@ import {
   noteTitle,
   processCapture,
   readBotTranscript,
+  shownFacts,
+  PERSON_MEMORY,
   FRIEND_OWNER_CARD,
   priorOutputLines,
   fillSlots,
@@ -686,6 +688,7 @@ export function registerIpc(ctx: VaultContext): void {
   ipcMain.handle('bots:transcriptPage', (_e, id: unknown, before: unknown, limit: unknown) => readBotTranscriptPage(paths, id, before, limit))
   ipcMain.handle('bots:update', (_e, id: unknown, patch: unknown) => botUpdate(paths, id, patch, () => broadcast({ type: 'bots:changed' })))
   const ROUTINE_MIN_FREE = 1.5e9
+  const KNOWN_SHOWN = 12
 
   const approvals = approvalsStore(app.getPath('userData'))
   const settingsChat = preferencesChat(ctx, approvals)
@@ -730,6 +733,7 @@ export function registerIpc(ctx: VaultContext): void {
     const made = await friends.invite().catch(failed)
     return sheetCode(made['link'], made['expires'], made['reason'])
   })
+  ipcMain.handle('person:known', () => shownFacts(paths, PERSON_MEMORY, KNOWN_SHOWN))
   ipcMain.handle('friends:poke', async (_e, room: unknown) => typeof room === 'string' && isRoom(room) ? friends.poke(room) : 'offline')
   ipcMain.handle('friends:accept', async (_e, text: unknown): Promise<FriendSheetDto | null> => {
     if (typeof text !== 'string') return { refused: 'not_invite' }

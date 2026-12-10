@@ -164,7 +164,7 @@ async function mainShots(): Promise<void> {
   await shoot(page, 'main-add-friend-3', MAIN)
   await page.getByTestId('friend-done').click()
 
-  await page.getByTestId('list-profile').click()
+  await page.getByTestId('list-me').click()
   await shoot(page, 'main-profile-own', MAIN)
   await page.keyboard.press('Escape')
   await page.getByTestId(`list-row-${haneul}`).locator('.list-row-face').click()

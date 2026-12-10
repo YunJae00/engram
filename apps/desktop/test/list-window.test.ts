@@ -23,10 +23,11 @@ const rows: ListRows = {
 }
 const render = (value: ListRows | null, selected: string | null = null, extra: Partial<ListProps> = {}) => renderToStaticMarkup(createElement(ListBody, { rows: value, personName: '윤재', selected, onPick: () => undefined, onDetach: () => undefined, onSettings: () => undefined, ...extra }))
 
-it('shows my profile, my bots first with the lead on top, then one section per friend, and each row\'s line, time and unread count', () => {
+it('shows me once, as the small face at the foot, then my bots first with the lead on top, one section per friend, and each row\'s line, time and unread count', () => {
   const html = render(rows)
-  expect(html).toContain('data-testid="list-profile"')
-  expect(html).toContain('윤재')
+  expect(html).not.toContain('data-testid="list-profile"')
+  expect(html.match(/data-testid="list-me"/g)).toHaveLength(1)
+  expect(html).toMatch(/<footer class="list-foot"><button [^>]*data-testid="list-me"[^>]*title="윤재"/)
   const order = [...html.matchAll(/data-testid="list-row-([^"]+)"/g)].map(match => match[1])
   expect(order).toEqual(['lead', 'jimin', 'seoyeon', 'friend-aa'])
   expect(html.indexOf('data-testid="list-section-mine"')).toBeLessThan(html.indexOf('data-testid="list-section-friend"'))
@@ -45,7 +46,7 @@ it('offers to add a friend when there is none, and never shows folders, pins, a 
   expect(html).not.toMatch(/<(textarea|select)\b|contenteditable|draggable="true"/)
   expect(html.match(/<input[^>]*>/g)).toEqual([expect.stringContaining('data-testid="list-search"')])
   expect(html).not.toMatch(/folder|pinned|hidden-group/i)
-  expect(render(null)).toContain('data-testid="list-profile"')
+  expect(render(null)).toContain('data-testid="list-me"')
 })
 
 it('search keeps rows whose name or last line holds the words, in any case', () => {
@@ -74,11 +75,12 @@ it('search looks at exactly the words a row shows: its working, failed, own-mess
   expect(matches(idle, '화분')).toBe(true)
 })
 
-it('a profile shows who it is and one button to chat, and has no field to edit', () => {
+it('a profile shows who it is and one button to chat; my own bot\'s name has a rename button and nothing else on it is editable, and a friend\'s bot has no rename', () => {
   for (const one of [rows.people[0]!.rows[0]!, rows.people[1]!.rows[0]!]) {
     const html = renderToStaticMarkup(createElement(ProfileSheet, { row: one, onClose: () => undefined, onChat: () => undefined }))
     expect(html).toContain(one.name)
-    expect(html.match(/<button/g)).toHaveLength(2)
+    expect(html.match(/<button/g)).toHaveLength(one.kind === 'bot' ? 3 : 2)
+    expect(html.includes('data-testid="bot-rename"')).toBe(one.kind === 'bot')
     expect(html).toContain('data-testid="profile-chat"')
     expect(html).not.toMatch(/<(input|textarea|select)\b|contenteditable/)
   }
@@ -121,11 +123,11 @@ it('the room shown beside the list is the one marked row, a failed last turn and
   expect(html).not.toContain('<mark>')
 })
 
-it('my own profile is a name and a count, with nothing to edit and nothing to press but close', async () => {
+it('my own profile shows my name and how many bots and friends I have, with nothing to edit and nothing to press but close', async () => {
   const { MySheet } = await import('../src/renderer/src/list/Sheets.js')
-  const html = renderToStaticMarkup(createElement(MySheet, { name: '윤재', bots: 4, onClose: () => undefined }))
+  const html = renderToStaticMarkup(createElement(MySheet, { name: '윤재', bots: 4, friends: 2, onClose: () => undefined }))
   expect(html).toContain('윤재')
-  expect(html).toContain('My bots 4')
+  expect(html).toContain('My bots 4 · Friends 2')
   expect(html.match(/<button/g)).toHaveLength(1)
   expect(html).not.toMatch(/<(input|textarea|select)\b|contenteditable/)
 })

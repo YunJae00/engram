@@ -48,6 +48,7 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   friendInvite(): Promise<FriendSheetDto>
   friendAccept(text: string): Promise<FriendSheetDto | null>
   friendPoke(room: string): Promise<'online' | 'offline'>
+  personKnown(): Promise<string[]>
   roomOpen(room: string): Promise<void>
   roomShow(room: string | null): Promise<boolean>
   roomWindows(): Promise<string[]>

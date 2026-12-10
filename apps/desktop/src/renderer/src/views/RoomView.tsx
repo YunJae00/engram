@@ -23,18 +23,21 @@ import { ThreadAsks } from '../components/ThreadAsks.js'
 import { PermissionCard } from '../components/PermissionCard.js'
 import { BotComposer } from '../components/BotComposer.js'
 import { BotEmpty } from '../components/BotEmpty.js'
+import { BotName } from '../components/BotName.js'
 import { TaskApprovals } from '../components/TaskApprovals.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import type { Mentionable } from '../components/ChatComposer.js'
 import { awayMentioned, friendBotsOf, handleOf, withHandles } from '../lib/mentionHelp.js'
 import { rowTime } from '../list/time.js'
 
-function RoomHead({ row, children }: { row: ListRow | undefined; children?: ReactNode }) {
+function RoomHead({ row, naming, children }: { row: ListRow | undefined; naming?: { taken: readonly string[]; onNamed(): void }; children?: ReactNode }) {
   return <header className="room-head" data-testid="room-head">
-    <span className="room-chip">
-      {row && <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} />}
-      <strong>{row?.name ?? ''}</strong>
-    </span>
+    {row?.untitled && naming
+      ? <BotName key={row.room} id={row.room} name={row.name} taken={naming.taken} naming onNamed={naming.onNamed} />
+      : <span className="room-chip">
+        {row && <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} />}
+        <strong>{row?.name ?? ''}</strong>
+      </span>}
     {row?.kind === 'friend' && <small data-testid="room-status">{[t('list.friendBots', { owner: row.owner ?? '' }), t(row.connected ? 'room.friendOn' : 'room.friendOff'), ...!row.connected && row.seen ? [t('room.friendSeen', { time: rowTime(row.seen) })] : []].join(' · ')}</small>}
     {children}
   </header>
@@ -101,7 +104,7 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
   }
   const self: Speaker | undefined = bot ? { id: bot.id, name: bot.name, ...bot.avatar ? { avatar: bot.avatar } : {} } : row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }
   return <>
-    <RoomHead row={row}><WorkChip panel={panel} lang={lang} /></RoomHead>
+    <RoomHead row={row} naming={{ taken: bots.filter(one => one.id !== room).map(one => one.name.trim()), onNamed: () => zone.current?.querySelector('textarea')?.focus() }}><WorkChip panel={panel} lang={lang} /></RoomHead>
     <section className="room-body bots-main">
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>

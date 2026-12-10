@@ -93,7 +93,7 @@ async function closeSettings() {
 test('boots into the main window with the lead beside the list, and the lead then moves into its own room window', async () => {
   await expect(page.getByTestId('list-shell')).toBeVisible()
   await expect(page.getByTestId('list-window')).toBeVisible()
-  await expect(page.getByTestId('list-profile')).toBeVisible()
+  await expect(page.getByTestId('list-me')).toBeVisible()
   await expect(page.getByTestId('main-empty')).toBeVisible()
   await expect(room.getByTestId('room-shell')).toBeAttached()
   await expect(room.getByTestId('room-view')).toBeAttached()
@@ -108,11 +108,11 @@ test('no engine puts no banner over the list or the room and Settings opens from
   await expect(page.getByTestId('settings-view')).toHaveCount(0)
 })
 
-test('the list holds only plus in its head, the profile, search and the tabs above the rows, and my face and settings in its foot', async () => {
+test('the list holds only plus in its head, search and the tabs above the rows, and my face and settings in its foot', async () => {
   await expect(page.getByTestId('engram-menu-button')).toHaveCount(0)
   const ids = (box: string) => page.locator(box).evaluateAll(rows => rows.map(row => row.getAttribute('data-testid')))
   expect(await ids('.list-head button')).toEqual(['list-plus'])
-  expect(await ids('.list-body > button, .list-find button, .list-find input')).toEqual(['list-profile', 'list-search', 'list-tab-people', 'list-tab-chats'])
+  expect(await ids('.list-body > button, .list-find button, .list-find input')).toEqual(['list-search', 'list-tab-people', 'list-tab-chats'])
   expect(await ids('.list-foot button')).toEqual(['list-me', 'list-settings'])
   await expect(page.getByTestId('list-settings')).toBeVisible()
   await expect(page.getByTestId('list-window')).not.toContainText(/workspace/i)
