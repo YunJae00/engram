@@ -64,3 +64,13 @@ it('a room opened while its bot finishes work still shows what was said', async 
   await opened
   expect(botThreads.thread('late-room').messages.map(m => m.text)).toEqual(['Count the chairs', 'Twelve'])
 })
+
+it('a shown scheduled run that ends with nothing to say leaves no row, even while its bot is still working', () => {
+  botThreads.load('silent-watch', [{ role: 'user', text: 'Water the plants' }, { role: 'assistant', text: 'Watered' }])
+  fixture.receive({ type: 'bot:scheduled', botId: 'silent-watch', message: 'Check the mailbox for parcels' })
+  fixture.receive({ type: 'bot:working', channel: 'bot-silent-watch', working: true })
+  fixture.receive({ type: 'bot:quiet', botId: 'silent-watch' })
+  fixture.receive({ type: 'bot:working', channel: 'bot-silent-watch', working: false })
+  expect(botThreads.thread('silent-watch').messages.map(m => m.text)).toEqual(['Water the plants', 'Watered'])
+  expect(botThreads.thread('silent-watch').busy).toBe(false)
+})

@@ -327,6 +327,10 @@ export function createBotThreads(initialSelected: string | null = null) {
         messages: seated(current.messages),
       })
     },
+    quiet(id: string): void {
+      const { messages, turn } = thread(id)
+      settle(id, messages.filter((m, at) => !(turn && m.role === 'user' && m.turn === turn) && at !== streamingAt(messages)))
+    },
     noteDone(id: string): void {
       patch(id, { doneSeen: thread(id).doneSeen + 1 })
     },

@@ -46,7 +46,7 @@ api.onEvent((event) => {
     return
   }
   if (event.type === 'bot:quiet') {
-    void reloadFromDisk(event.botId)
+    botThreads.quiet(event.botId)
     return
   }
   if (event.type === 'bot:continue') {
