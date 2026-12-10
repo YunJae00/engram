@@ -10,7 +10,7 @@ test.describe.configure({ mode: 'serial' })
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const FIRST_TITLE = 'Cobalt deployment decisions for the next three release cycles'
 const STAMP = new Date(Date.now() - 60 * 60_000).toISOString()
-const GONE = ['app-sidebar', 'app-sidebar-open', 'engram-menu-button', 'engram-menu', 'topbar', 'sky-view', 'sidebar-create', 'bot-welcome', 'create-bot-dialog']
+const GONE = ['app-sidebar', 'app-sidebar-open', 'engram-menu-button', 'engram-menu', 'topbar', 'sidebar-create', 'bot-welcome', 'create-bot-dialog']
 let app: ElectronApplication
 let page: Page
 let paths: VaultPaths
@@ -94,7 +94,7 @@ test('rows are not draggable: a drag gesture leaves the order alone', async () =
   await capture('list-no-insertion.png')
 })
 
-test('the list and a room carry no sidebar, top bar, app menu or memory sky', async () => {
+test('the list and a room carry no sidebar, top bar, app menu or memory screen', async () => {
   const room = await roomWindow(app, bots[2]!.id)
   for (const target of [page, room]) {
     for (const id of GONE) await expect(target.getByTestId(id)).toHaveCount(0)

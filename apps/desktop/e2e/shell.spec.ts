@@ -25,7 +25,7 @@ async function frontOf(id: string): Promise<Record<string, unknown> | null> {
 
 const palette = (shown: Page) => shown.locator('[cmdk-root], [data-testid="palette-input"]')
 const menus = (shown: Page) => shown.locator('.sidebar-organize-menu, .sidebar-menu, [role="menu"], [role="dialog"][aria-label^="Options for"]')
-const GONE = ['app-sidebar', 'topbar', 'engram-menu-button', 'engram-menu', 'sky-view', 'brain-graph', 'list-view', 'note-sheet', 'note-editor', 'review-sheet', 'inbox-overlay', 'diagnostics-view', 'connect-banner']
+const GONE = ['app-sidebar', 'topbar', 'engram-menu-button', 'engram-menu', 'brain-graph', 'list-view', 'note-sheet', 'note-editor', 'review-sheet', 'inbox-overlay', 'diagnostics-view', 'connect-banner']
 const windows = () => [page, room]
 
 test.beforeAll(async () => {
@@ -134,7 +134,7 @@ test('help lives in Settings without duplicate quick actions', async () => {
 })
 
 test('there is no notes screen; the list has no message box and typing happens in a bot room', async () => {
-  for (const shown of windows()) for (const id of ['sky-view', 'note-sheet', 'list-view']) await expect(shown.getByTestId(id)).toHaveCount(0)
+  for (const shown of windows()) for (const id of ['note-sheet', 'list-view']) await expect(shown.getByTestId(id)).toHaveCount(0)
   await expect(page.getByTestId('list-window').locator('textarea')).toHaveCount(0)
   await expect(room.locator('textarea')).not.toHaveCount(0)
   expect((await page.evaluate(() => window.engram.listNotes())).map(one => one.id)).toContain('n-hello-0001')
@@ -251,9 +251,9 @@ test('no star map or note sheet is reachable; the note stays on disk', async () 
   expect(await readFile(join(paths.notes, 'n-hello-0001.md'), 'utf8')).toContain('The very first note')
 })
 
-test('derived notes keep their links with no sky to show them', async () => {
+test('derived notes keep their links with no memory screen to show them', async () => {
   expect((await frontOf('n-argo-0002'))?.['derived_from']).toEqual(['n-argo-0001'])
-  for (const shown of windows()) await expect(shown.getByTestId('sky-view')).toHaveCount(0)
+  for (const shown of windows()) await expect(shown.getByTestId('brain-graph')).toHaveCount(0)
 })
 
 test('Ctrl+P opens no quick-open palette and no note sheet', async () => {

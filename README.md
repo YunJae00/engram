@@ -16,8 +16,8 @@ No Engram account. No Engram subscription.
 
 **The memory model.** Judgment is embeddings, prose is the LLM, hygiene is rules:
 
-- **Activation** — every note carries a retrieval strength computed with the ACT-R base-level equation (recency + frequency of actual use). It drives star brightness, list dimming, and retrieval ranking. Frequently-used memories stay vivid for months; untouched ones cool but are never deleted.
-- **Association** — a similarity fabric (bge-m3 embeddings, incremental neighbor cache) links notes that live close in meaning-space, groups them into topics even before any explicit link exists, and draws faint threads between them in the sky.
+- **Activation** — every note carries a retrieval strength computed with the ACT-R base-level equation (recency + frequency of actual use). It drives retrieval ranking. Frequently-used memories stay vivid for months; untouched ones cool but are never deleted.
+- **Association** — a similarity fabric (bge-m3 embeddings, incremental neighbor cache) links notes that live close in meaning-space, and groups them into topics even before any explicit link exists.
 - **Re-exposure warmth** — a new capture landing near an old note re-warms it, the way hearing a topic again refreshes your memory of it.
 - **Hebbian co-recall** — memories retrieved together wire together; retrieval spreads along those synapses.
 - **Consolidation** — during background sweeps, clusters held together only by meaning get a synthesized hub note, turning resemblance into structure.
@@ -30,7 +30,7 @@ No Engram account. No Engram subscription.
 - **Developers** — an opt-in coding workspace with Claude and Codex tasks, isolated worktrees, structured questions and approvals, file review, and provider-reported usage. Ordinary chats remain separate. See [capabilities and safety boundaries](docs/developers.md).
 - **Mission Control** — work in one, two, or four persistent panels, each pairing a bot conversation with its live web view. Finished work stays in place; use a panel's title to replace it or start another chat. Moving pages stream directly to the canvas, then settle into a lossless high-resolution frame. Hidden panels stop encoding without stopping their work.
 - **Bots** — small helpers, each with a charter and its own conversation over the same memory. Work you repeat is saved on a bot as a task and run with one press.
-- **Sky** — every memory a star; brightness is memory strength, constellations are topics, gold halos mark recent recall. Chat is docked on its right edge: ask your memory, with hybrid retrieval (lexical + semantic + spreading activation) and instant source cards.
+- **Memory** — there is no separate memory screen. Ask any bot in chat and it searches your notes with hybrid retrieval (lexical + semantic + spreading activation) and answers with its sources.
 - **Brain** — topics as readable pages, warm topics first, with the librarian's synthesis on top.
 - **List / Timeline** — the raw memories, filterable.
 - **Computer** (Windows and macOS, Claude connection) — enable computer use in Settings to let a bot work in an open app with your real mouse and keyboard. A screen glow and status pill identify the active connection; moving the mouse or typing pauses control, and work can resume after your hands are still. Esc or Stop ends control for the turn. Sign-in pages, passwords and security settings require manual interaction.
@@ -111,7 +111,7 @@ packages/core     the engine: vault operations, librarian jobs, memory model,
                   retrieval, capture parsing — pure Node, no Electron imports,
                   fully unit-tested
 apps/desktop      the Electron shell: windows, IPC, the brains' runtimes,
-                  semantic indexer, capture watchers, the UI (React + canvas sky)
+                  semantic indexer, capture watchers, the UI (React)
 ```
 
 The core is the product; the desktop app is a shell around it. Anything the app can do, the core can do headless. [ARCHITECTURE.md](ARCHITECTURE.md) has the memory model in detail — the equations, the thresholds, and why each one is where it is.

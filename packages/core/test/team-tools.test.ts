@@ -42,22 +42,22 @@ test('one call adds two plain teammates side by side and returns the change as f
 test('a rename keeps the teammate, their memory and their way of speaking; a removed teammate is kept and comes back whole', async () => {
   const { paths, run, named } = await team()
   await run({ add: [{ name: '하늘', role: '배편 시간표 담당' }] })
-  const sky = (await named('하늘'))!
-  await recordFacts(paths, sky.id, ['목포 배편은 아침 7시가 첫 배'])
+  const haneul = (await named('하늘'))!
+  await recordFacts(paths, haneul.id, ['목포 배편은 아침 7시가 첫 배'])
   expect(await run({ rename: [{ who: '하늘', name: '노을', how: '짧게 핵심만 말한다' }] })).toEqual({ changed: true, changedTeammates: [{ was: '하늘', name: '노을', how: true }] })
   const dusk = (await named('노을'))!
-  expect(dusk.id).toBe(sky.id)
+  expect(dusk.id).toBe(haneul.id)
   expect(workOf(dusk.purpose)).toBe('짧게 핵심만 말한다')
-  expect(voiceOf(dusk)).toBe(voiceOf(sky))
-  expect((await loadBotMemory(paths, sky.id)).facts.map(f => f.text).join('\n')).toContain('7시')
+  expect(voiceOf(dusk)).toBe(voiceOf(haneul))
+  expect((await loadBotMemory(paths, haneul.id)).facts.map(f => f.text).join('\n')).toContain('7시')
   expect(await run({ remove: ['노을'] })).toEqual({ changed: true, removed: ['노을'] })
   expect(await named('노을')).toBeUndefined()
-  expect((await loadArchivedBots(paths)).map(bot => bot.id)).toContain(sky.id)
+  expect((await loadArchivedBots(paths)).map(bot => bot.id)).toContain(haneul.id)
   expect(await run({ restore: ['노을'] })).toEqual({ changed: true, restored: ['노을'] })
-  expect((await named('노을'))!.id).toBe(sky.id)
+  expect((await named('노을'))!.id).toBe(haneul.id)
   expect(await run({ remove: ['노을'] })).toEqual({ changed: true, removed: ['노을'] })
   expect(await run({ add: [{ name: '노을', role: '날씨 담당' }] })).toEqual({ changed: true, added: [{ name: '노을', role: '날씨 담당', cameBack: true }] })
-  expect(await named('노을')).toMatchObject({ id: sky.id, label: '날씨 담당' })
+  expect(await named('노을')).toMatchObject({ id: haneul.id, label: '날씨 담당' })
 })
 
 test('a taken name, an unknown name and the person\'s own bot are refused as facts and nothing changes', async () => {

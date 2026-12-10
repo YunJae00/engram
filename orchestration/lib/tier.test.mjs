@@ -24,9 +24,9 @@ describe('integration tier', () => {
   })
 
   it('quick runs every item scenario plus boot and smoke; full keeps boot and smoke', () => {
-    const items = ['boot', 'ui-status-line', 'ui-preview-aspect', 'sky']
-    expect(tierScenarios('quick', items, 2)).toEqual(['boot', 'ui-status-line', 'ui-preview-aspect', 'sky', 'note-open', 'ui-activity-status'])
-    expect(tierScenarios('full', items, 2)).toEqual(['boot', 'sky', 'note-open', 'ui-activity-status'])
+    const items = ['boot', 'ui-status-line', 'ui-preview-aspect', 'list-profile']
+    expect(tierScenarios('quick', items, 2)).toEqual(['boot', 'ui-status-line', 'ui-preview-aspect', 'list-profile', 'note-open', 'ui-activity-status'])
+    expect(tierScenarios('full', items, 2)).toEqual(['boot', 'list-profile', 'note-open', 'ui-activity-status'])
     expect(tierScenarios('quick', ['boot'], 0)).toEqual(['boot'])
   })
   it('diffs against the parent of the batch first merge, else the fallback', () => {

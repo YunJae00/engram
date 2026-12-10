@@ -32,6 +32,6 @@ export async function run(page, { expect }) {
   await expect(page.getByTestId('add-friend-sheet')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('add-friend-sheet')).toHaveCount(0)
-  for (const gone of ['sky-view', 'brain-graph']) await expect(page.getByTestId(gone)).toHaveCount(0)
+  for (const gone of ['brain-graph']) await expect(page.getByTestId(gone)).toHaveCount(0)
   return { ok: true, evidence: `list-profile showed the saved name over a 72px avatar above search, the "mine" section (${bots} row) and the footer; list-profile and list-me each opened my-sheet with the name and bot count; list-no-friends offered add friend, which opened add-friend-sheet` }
 }

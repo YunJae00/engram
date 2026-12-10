@@ -109,7 +109,7 @@ Account-level provider connections may still be available in other modes.
 
 The separate external-connection controls let other AI clients use Engram; they do
 not configure arbitrary MCP servers inside development runtimes. Coding-session
-collection into Sky is independently opt-in.
+collection into notes is independently opt-in.
 
 ## Usage
 

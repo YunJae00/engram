@@ -15,9 +15,9 @@ let siteUrl: string
 let bots: Bot[]
 
 const ANSWER = [
-  '핼리 혜성은 태양 주위를 도는 단주기 혜성입니다.',
+  '핼리 소행성은 태양 주위를 도는 단주기 소행성입니다.',
   '가장 최근 근일점 통과는 1986년이었고, 다음은 2061년으로 예상됩니다.',
-  '혜성의 핵은 얼음과 먼지로 이루어져 있으며 길이는 약 15킬로미터입니다.',
+  '소행성의 핵은 얼음과 먼지로 이루어져 있으며 길이는 약 15킬로미터입니다.',
   '태양에 가까워지면 코마와 꼬리가 생겨 맨눈으로도 보입니다.',
   '기록상 최초의 관측은 기원전 240년 중국의 사료로 알려져 있습니다.',
   '궤도 주기 74.7년',
@@ -30,7 +30,7 @@ test.beforeAll(async () => {
   const at = new Date().toISOString()
   bots = []
   for (const name of ['Halley', 'Second pane', 'Third pane', 'Fourth pane']) bots.push(await createBot(paths, { name, purpose: '' }))
-  await appendBotTurn(paths, bots[0]!.id, { role: 'user', text: '핼리 혜성 찾아줘', at })
+  await appendBotTurn(paths, bots[0]!.id, { role: 'user', text: '핼리 소행성 찾아줘', at })
   await appendBotTurn(paths, bots[0]!.id, { role: 'assistant', text: ANSWER, at })
   for (const bot of bots.slice(1)) await appendBotTurn(paths, bot.id, { role: 'assistant', text: 'Ready.', at })
   server = createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end(`<html><head><title>Page ${req.url}</title></head><body><h1>Halley</h1></body></html>`) })

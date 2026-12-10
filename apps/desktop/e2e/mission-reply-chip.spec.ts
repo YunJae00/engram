@@ -27,8 +27,8 @@ test.beforeEach(async () => {
   for (const [index, name] of NAMES.entries()) {
     const bot = await createBot(paths, { name, purpose: '' })
     bots.push(bot)
-    await appendBotTurn(paths, bot.id, { role: 'user', text: `${name} 혜성 찾아줘`, at })
-    await appendBotTurn(paths, bot.id, { role: 'assistant', text: `${name} 혜성은 단주기 혜성입니다.\n\n\`\`\`replies\n${CHIPS[index]!.join('\n')}\n\`\`\``, at })
+    await appendBotTurn(paths, bot.id, { role: 'user', text: `${name} 소행성 찾아줘`, at })
+    await appendBotTurn(paths, bot.id, { role: 'assistant', text: `${name} 소행성은 단주기 소행성입니다.\n\n\`\`\`replies\n${CHIPS[index]!.join('\n')}\n\`\`\``, at })
   }
   server = createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end(`<html><head><title>Page ${req.url}</title></head><body><h1>Bot</h1></body></html>`) })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -90,7 +90,7 @@ async function showChat(index: number, width = 1400, height = 900): Promise<void
 
 async function openChat(index: number, width?: number, height?: number): Promise<void> {
   await showChat(index, width, height)
-  await expect(thread().locator('.bubble-msg.assistant').filter({ hasText: `${NAMES[index]!} 혜성은 단주기 혜성입니다.` })).toBeVisible()
+  await expect(thread().locator('.bubble-msg.assistant').filter({ hasText: `${NAMES[index]!} 소행성은 단주기 소행성입니다.` })).toBeVisible()
   const lane = `bot-${bots[index]!.id}`
   await sendEngramEvent(app, { type: 'bot:step', channel: lane, line: 'read_open_page: Bot' })
   await page.evaluate(({ url, lane }) => window.engram.agentGo(url, lane), { url: siteUrl, lane })
@@ -115,7 +115,7 @@ test('a suggested reply typed in a chat with a live preview sends there; no repl
   await typeReply(0)
   for (const other of [1, 2]) {
     await showChat(other)
-    await expect(thread().locator('.bubble-msg.assistant').filter({ hasText: `${NAMES[other]!} 혜성은 단주기 혜성입니다.` })).toBeVisible()
+    await expect(thread().locator('.bubble-msg.assistant').filter({ hasText: `${NAMES[other]!} 소행성은 단주기 소행성입니다.` })).toBeVisible()
     await expect(thread().locator('.bubble-msg.user').filter({ hasText: CHIPS[0]![0]! })).toHaveCount(0)
   }
 })
@@ -150,6 +150,6 @@ test('typed sends and a message typed while the bot works keep their order, and 
   await expect.poll(async () => (await sent()).map((one) => `${one.botId}:${one.message}`)).toEqual([`${bots[1]!.id}:${CHIPS[1]![0]}`, `${bots[1]!.id}:직접 입력`])
   await expectSingleView()
   await showChat(0)
-  await expect(thread().locator('.bubble-msg.assistant').filter({ hasText: `${NAMES[0]!} 혜성은 단주기 혜성입니다.` })).toBeVisible()
+  await expect(thread().locator('.bubble-msg.assistant').filter({ hasText: `${NAMES[0]!} 소행성은 단주기 소행성입니다.` })).toBeVisible()
   await expect(thread().locator('.bubble-msg.user').filter({ hasText: '직접 입력' })).toHaveCount(0)
 })

@@ -85,6 +85,6 @@ packages/core/src/
 
 apps/desktop/src/
   main/                    IPC, engine runtimes, semantic indexer, capture watchers
-  renderer/                React UI; the sky is canvas (components/sky)
+  renderer/                React UI: the list of rooms and one chat view per room
   shared/types.ts          the only vocabulary crossing the IPC boundary
 ```

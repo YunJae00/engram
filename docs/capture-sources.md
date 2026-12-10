@@ -1,6 +1,6 @@
 # Capture sources and timing
 
-Sky is a view over filed notes, not a raw activity recorder. Data first enters the local inbox; the selected filing model turns it into notes. A disconnected account or usage limit pauses that second step without removing pending captures.
+Memory is made of filed notes, not a raw activity recording. Data first enters the local inbox; the selected filing model turns it into notes. A disconnected account or usage limit pauses that second step without removing pending captures.
 
 | Entry point | Data read | Route |
 | --- | --- | --- |

@@ -11,5 +11,10 @@
     "cosmos": "sky",
     "welcomeTitle": "greetingTitle"
   },
+  "retired": [
+    "sky",
+    "코스모스",
+    "혜성"
+  ],
   "pinned": {}
 }

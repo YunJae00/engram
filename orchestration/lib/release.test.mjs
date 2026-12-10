@@ -43,9 +43,9 @@ describe('unmerged release work', () => {
     git(root, 'clone', origin, next)
     git(next, 'config', 'user.email', 't@t')
     git(next, 'config', 'user.name', 't')
-    write(next, 'scripts/verify-scenarios/sky.mjs', 'old\n')
+    write(next, 'scripts/verify-scenarios/list-profile.mjs', 'old\n')
     write(next, 'scripts/verify-scenarios/unused.mjs', 'old\n')
-    write(next, '.github/workflows/smoke.yml', '      SCENARIOS: sky\n')
+    write(next, '.github/workflows/smoke.yml', '      SCENARIOS: list-profile\n')
     write(next, 'README', 'x\n')
     git(next, 'add', '.')
     git(next, 'commit', '-m', 'base')
@@ -55,7 +55,7 @@ describe('unmerged release work', () => {
     git(root, 'clone', '-b', 'next', origin, smoke)
     git(smoke, 'config', 'user.email', 't@t')
     git(smoke, 'config', 'user.name', 't')
-    write(smoke, 'scripts/verify-scenarios/sky.mjs', 'new\n')
+    write(smoke, 'scripts/verify-scenarios/list-profile.mjs', 'new\n')
     git(smoke, 'checkout', '-b', 'factory/eo52-smoke')
     git(smoke, 'add', '.')
     git(smoke, 'commit', '-m', 'smoke fix')
@@ -67,7 +67,7 @@ describe('unmerged release work', () => {
   it('blocks a tag when a factory branch still has different release-path work', async () => {
     git(next, 'fetch', 'origin')
     const left = await unmergedReleaseWork(next, { remote: 'origin', since: 'v0.8.147' })
-    expect(left).toEqual([{ branch: 'factory/eo52-smoke', files: ['scripts/verify-scenarios/sky.mjs'] }])
+    expect(left).toEqual([{ branch: 'factory/eo52-smoke', files: ['scripts/verify-scenarios/list-profile.mjs'] }])
   })
 
   it('allows the tag once that work is on next, even if the branch still exists', async () => {

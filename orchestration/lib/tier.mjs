@@ -1,5 +1,5 @@
 const TIERS = ['quick', 'full']
-const SMOKE = ['note-open', 'sky', 'ui-activity-status']
+const SMOKE = ['note-open', 'list-profile', 'ui-activity-status']
 
 export function integrationTier(roles, args = []) {
   if (args.includes('--full')) return 'full'

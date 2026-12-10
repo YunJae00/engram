@@ -63,7 +63,7 @@ async function inRoom() {
 
 async function noMemoryScreens() {
   for (const shown of [list, page]) {
-    for (const id of ['sky-view', 'activity-sky', 'activity-list', 'list-view']) await expect(shown.getByTestId(id)).toHaveCount(0)
+    for (const id of ['activity-list', 'list-view']) await expect(shown.getByTestId(id)).toHaveCount(0)
     await expect(shown.locator('.view-filter-bar')).toHaveCount(0)
   }
 }
