@@ -1196,8 +1196,8 @@ export function registerIpc(ctx: VaultContext): void {
     const deliver = async (bot: { id: string; name: string }, { trace, rows }: CalledAnswer): Promise<void> => {
       const by = { id: bot.id, name: bot.name.trim() }
       if (!rows.length) return void broadcast({ type: 'chat:done', channel, by, text: '' })
-      for (const row of rows.filter(one => one.text.trim()))
-        await appendBotTurn(paths, request.botId, { role: 'assistant', text: withoutSecrets(row.text, request.message), at: new Date().toISOString(), by, ...(row.progress ? { progress: true } : {}), ...(row.error ? { error: true, provider: brainName(engine.id) } : {}) })
+      for (const row of rows.filter(one => one.text.trim() && !one.progress))
+        await appendBotTurn(paths, request.botId, { role: 'assistant', text: withoutSecrets(row.text, request.message), at: new Date().toISOString(), by, ...(row.error ? { error: true, provider: brainName(engine.id) } : {}) })
       broadcast(trace.error ? { type: 'chat:error', channel, by, message: trace.error, provider: brainName(engine.id) } : { type: 'chat:done', channel, by, text: trace.final.text })
       const filing = ctx.engines[0]
       if (!trace.error && trace.end === 'done' && trace.final.text.trim() && filing)

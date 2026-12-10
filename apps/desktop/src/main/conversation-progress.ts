@@ -21,34 +21,22 @@ export async function stopTurn(paths: VaultPaths, channel: string, line: string)
   broadcast({ type: 'chat:done', channel, text: line })
 }
 
-export function conversationProgress(paths: VaultPaths) {
+export function conversationProgress() {
   work.clear()
   since.clear()
-  const pending = new Map<string, string>()
-  const flush = (channel: string): Promise<void> => {
-    const text = pending.get(channel), shownAt = since.get(channel)
-    pending.delete(channel); since.delete(channel)
-    if (!text?.trim()) return Promise.resolve()
-    const lines = progressWork(channel)
-    work.delete(channel)
-    return appendBotTurn(paths, channel.slice(4), {
-      work: lines, role: 'assistant', text: withoutSecrets(text, `${text}\n${secretSource(channel)}`), progress: true, at: shownAt ?? new Date().toISOString(),
-    }).catch(error => flog('conversation-progress', error))
-  }
+  const said = new Set<string>()
   return {
-    flush,
     observe(event: EngramEvent): void {
       if (!('channel' in event) || !event.channel?.startsWith('bot-') || ('by' in event && event.by)) return
       const channel = event.channel
       if (event.type === 'chat:token') {
-        if (event.reset) void flush(channel)
-        else { if (!pending.get(channel)) since.set(channel, new Date().toISOString()); pending.set(channel, (pending.get(channel) ?? '') + event.text) }
+        if (event.reset) { said.delete(channel); since.delete(channel) }
+        else if (event.text.trim() && !said.has(channel)) { said.add(channel); since.set(channel, new Date().toISOString()) }
       } else if (event.type === 'bot:step') {
-        if (pending.get(channel)?.trim()) broadcast({ type: 'chat:token', channel, text: '', reset: true })
+        if (said.has(channel)) broadcast({ type: 'chat:token', channel, text: '', reset: true })
         if (!/^\s*<- /.test(event.line)) work.set(channel, [...(work.get(channel) ?? []).slice(-63), event.line])
       } else if (event.type === 'chat:done' || event.type === 'chat:error') {
-        if (event.type === 'chat:error' || !event.text) void flush(channel)
-        pending.delete(channel); since.delete(channel); work.delete(channel)
+        said.delete(channel); since.delete(channel); work.delete(channel)
       }
     },
   }

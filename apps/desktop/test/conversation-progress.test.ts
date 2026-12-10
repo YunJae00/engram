@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { appendBotTurn, readBotTranscript } from 'core'
 import type { EngramEvent } from '../src/shared/types.js'
 const heard = vi.hoisted(() => ({ events: [] as unknown[], tap: undefined as undefined | ((event: never) => void) }))
@@ -52,16 +54,16 @@ it('keeps a mid-stream message below the answer it interrupted after reload', ()
   expect(store.thread('one').messages.map(m => m.text)).toEqual(['Count to thirty', partial, 'Then only the even ones', 'Kings please', 'Here are the kings.'])
 })
 
-it('a stop after the first text keeps the streamed words as their own turn and ends with the stop line', async () => {
+it('a stop after the first text stores only the stop line, not the streamed words', async () => {
   const { paths } = await setup(async () => undefined)
-  const progress = conversationProgress(paths)
+  const progress = conversationProgress()
   heard.tap = event => progress.observe(event as EngramEvent)
   heard.events.length = 0
   await appendBotTurn(paths, 'x', { role: 'user', text: '지난달 택배비 영수증 다 더해줘', at: 'a' })
   progress.observe({ type: 'chat:token', channel: 'bot-x', text: '영수증 열두 장 중 일곱 장까지 더했어요' })
   await stopTurn(paths, 'bot-x', '멈췄어요.')
   expect((await readBotTranscript(paths, 'x')).map(t => [t.role, t.text, !!t.progress])).toEqual([
-    ['user', '지난달 택배비 영수증 다 더해줘', false], ['assistant', '영수증 열두 장 중 일곱 장까지 더했어요', true], ['assistant', '멈췄어요.', false],
+    ['user', '지난달 택배비 영수증 다 더해줘', false], ['assistant', '멈췄어요.', false],
   ])
   expect(heard.events.at(-1)).toEqual({ type: 'chat:done', channel: 'bot-x', text: '멈췄어요.' })
   heard.tap = undefined
@@ -69,7 +71,7 @@ it('a stop after the first text keeps the streamed words as their own turn and e
 
 it('a stop before any text stores only the stop line, once', async () => {
   const { paths } = await setup(async () => undefined)
-  const progress = conversationProgress(paths)
+  const progress = conversationProgress()
   heard.tap = event => progress.observe(event as EngramEvent)
   await appendBotTurn(paths, 'y', { role: 'user', text: '다음 분기 출장 일정 짜줘', at: 'a' })
   await stopTurn(paths, 'bot-y', '멈췄어요.')
@@ -77,12 +79,20 @@ it('a stop before any text stores only the stop line, once', async () => {
   heard.tap = undefined
 })
 
-it('keeps interim words in a Korean thread whatever language they are in', async () => {
+it('stores no interim words in any language when a step follows them or the turn fails', async () => {
   const { paths } = await setup(async () => undefined)
-  const progress = conversationProgress(paths)
-  progress.observe({ type: 'chat:token', channel: 'bot-z', text: 'Q3 shipping totals: 4 of 9 sheets read' })
-  await progress.flush('bot-z')
-  expect((await readBotTranscript(paths, 'z')).map(t => [t.text, !!t.progress])).toEqual([['Q3 shipping totals: 4 of 9 sheets read', true]])
+  const progress = conversationProgress()
+  heard.tap = event => progress.observe(event as EngramEvent)
+  for (const text of ['Q3 shipping totals: 4 of 9 sheets read', '시트 아홉 개 중 네 개 읽었어요']) {
+    progress.observe({ type: 'chat:token', channel: 'bot-z', text })
+    progress.observe({ type: 'bot:step', channel: 'bot-z', line: 'read_file: 3분기.xlsx' })
+  }
+  progress.observe({ type: 'chat:token', channel: 'bot-z', text: '마지막 시트만 남았어요' })
+  progress.observe({ type: 'chat:error', channel: 'bot-z', message: 'x' })
+  progress.observe({ type: 'chat:done', channel: 'bot-z', text: '' })
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(await readBotTranscript(paths, 'z')).toEqual([])
+  heard.tap = undefined
 })
 
 it('an interrupted turn shows and stores the usage line once, and no other host closing', async () => {
@@ -128,4 +138,12 @@ it('keeps words that are not handed to the running turn below its answer', () =>
   expect(other.thread('one').messages.map(m => m.text)).toEqual(['Read the items', 'Only titles', ''])
   other.sinkUser('one', 'Only titles')
   expect(other.thread('one').messages.map(m => m.text)).toEqual(['Read the items', '', 'Only titles'])
+})
+
+it('no process code writes an interim sentence of a model to a stored thread', () => {
+  const roots = ['src/main', '../../packages/core/src'].map(dir => join(import.meta.dirname, '..', dir))
+  const files = roots.flatMap(root => readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(file => /\.ts$/.test(file) && !/\.test\./.test(file)).map(file => join(root, file)))
+  const writes = files.flatMap(file => readFileSync(file, 'utf8').split('appendBotTurn(').slice(1).map(call => [file, call.slice(0, call.search(/\)\s*\n/) + 1)]))
+  expect(writes.length).toBeGreaterThan(3)
+  expect(writes.filter(([, call]) => /\bprogress\b(?!Work)/.test(call!))).toEqual([])
 })

@@ -67,10 +67,10 @@ describe('the first line is the lead\'s own words, not a host waiting line', () 
     expect(source('aside-ipc.ts')).not.toMatch(/asideVoice|heldRounds|quick\(/)
   })
 
-  it('a line the lead writes before a tool call stays as the acknowledgement bubble in the transcript', async () => {
+  it('a line the lead writes before a tool call is closed when the call starts and is not kept in the transcript', async () => {
     const root = await mkdtemp(join(process.cwd(), 'tmp/c3c-')), paths = await initVault(root, { git: false })
     try {
-      const progress = conversationProgress(paths), channel = 'bot-1'
+      const progress = conversationProgress(), channel = 'bot-1'
       turnGoals.set(channel, '우리 강아지 이름은 콩떡이야. 기억해')
       await appendBotTurn(paths, '1', { role: 'user', text: '우리 강아지 이름은 콩떡이야. 기억해', at: 'start' })
       bus.sent.length = 0
@@ -78,21 +78,23 @@ describe('the first line is the lead\'s own words, not a host waiting line', () 
       progress.observe({ type: 'bot:step', channel, line: 'keep_in_mind: 콩떡' } as never)
       expect(bus.sent.filter(event => event.type === 'chat:token' && event.reset)).toHaveLength(1)
       progress.observe({ type: 'chat:token', channel, text: '', reset: true })
-      await vi.waitFor(async () => expect((await readBotTranscript(paths, '1')).at(-1)).toMatchObject({ role: 'assistant', text: '콩떡이 기억해 둘게요.\n\n', progress: true }))
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect((await readBotTranscript(paths, '1')).map(turn => turn.text)).toEqual(['우리 강아지 이름은 콩떡이야. 기억해'])
       expect(source('ipc.ts')).toContain('onReset: tool => { broadcast(')
     } finally { turnGoals.delete('bot-1'); await rm(root, { recursive: true, force: true }) }
   })
 
-  it('a line that names a step stays as the acknowledgement bubble when a tool call follows it', async () => {
+  it('a line that names a step leaves the transcript as it was when a tool call follows it', async () => {
     const root = await mkdtemp(join(process.cwd(), 'tmp/c3c-')), paths = await initVault(root, { git: false })
     try {
-      const progress = conversationProgress(paths), channel = 'bot-1'
+      const progress = conversationProgress(), channel = 'bot-1'
       turnGoals.set(channel, 'fixtures/meeting-notes.md 회의록에서 할 일만 뽑아줘')
       await appendBotTurn(paths, '1', { role: 'user', text: 'fixtures/meeting-notes.md 회의록에서 할 일만 뽑아줘', at: 'start' })
       progress.observe({ type: 'chat:token', channel, text: '회의록부터 읽어볼게요.\n\n' })
       progress.observe({ type: 'bot:step', channel, line: 'Read: meeting-notes.md' } as never)
       progress.observe({ type: 'chat:token', channel, text: '', reset: true })
-      await vi.waitFor(async () => expect((await readBotTranscript(paths, '1')).at(-1)).toMatchObject({ role: 'assistant', text: '회의록부터 읽어볼게요.\n\n', progress: true }))
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect((await readBotTranscript(paths, '1')).map(turn => turn.role)).toEqual(['user'])
     } finally { turnGoals.delete('bot-1'); await rm(root, { recursive: true, force: true }) }
   })
 
@@ -193,7 +195,7 @@ describe('the lead\'s words stream as written, before and between tool calls', (
     expect(await streamed(['지금 1달러에 1,385원이에요.'])).toEqual(['지금 1달러에 1,385원이에요.'])
   })
 
-  it('shows and stores every interim line as the model wrote it, with no language check by the host; the Korean rule is in the prompt', async () => {
+  it('keeps every interim line in the live thread as the model wrote it and stores none, with no language check by the host; the Korean rule is in the prompt', async () => {
     const store = createBotThreads()
     store.begin('1', 'fixtures/meeting-notes.md 팀에 공유하기 좋게 정리해줘')
     store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: 'I\'ll read the file first.' })
@@ -213,14 +215,15 @@ describe('the lead\'s words stream as written, before and between tool calls', (
 
     const root = await mkdtemp(join(process.cwd(), 'tmp/c3c-')), paths = await initVault(root, { git: false })
     try {
-      const progress = conversationProgress(paths)
+      const progress = conversationProgress()
       turnGoals.set('bot-9', 'fixtures/sales.csv로 월별 합계 엑셀 만들고 차트도 넣어줘')
       await appendBotTurn(paths, '9', { role: 'user', text: 'fixtures/sales.csv로 월별 합계 엑셀 만들고 차트도 넣어줘', at: 'start' })
       progress.observe({ type: 'chat:token', channel: 'bot-9', text: 'I\'ll read the sales data and build the monthly summary workbook with a chart.' })
-      await progress.flush('bot-9')
+      progress.observe({ type: 'chat:token', channel: 'bot-9', text: '', reset: true })
       progress.observe({ type: 'chat:token', channel: 'bot-9', text: '월별 합계는 다 넣었어요.' })
-      await progress.flush('bot-9')
-      expect((await readBotTranscript(paths, '9')).filter(turn => turn.progress).map(turn => turn.text)).toEqual(['I\'ll read the sales data and build the monthly summary workbook with a chart.', '월별 합계는 다 넣었어요.'])
+      progress.observe({ type: 'chat:token', channel: 'bot-9', text: '', reset: true })
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect((await readBotTranscript(paths, '9')).filter(turn => turn.progress)).toEqual([])
     } finally { turnGoals.delete('bot-9'); await rm(root, { recursive: true, force: true }) }
   })
 })
