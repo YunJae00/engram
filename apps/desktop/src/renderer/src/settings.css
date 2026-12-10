@@ -5,7 +5,7 @@
 .settings-section-title { margin-bottom: var(--space-1); color: var(--text-3); font: var(--t-caption); font-weight: 600; }
 .settings-card { display: flex; flex-direction: column; min-width: 0; }
 .settings-item { min-width: 0; padding: 10px 0; }
-.settings-item + .settings-item, .engine-connection + :is(.engine-connection, .settings-item), .key-connection > .settings-item { border-top: 1px solid var(--line); }
+.settings-item + .settings-item, .engine-connection > .settings-item, .engine-connection > .key-connection > .settings-item { border-top: 1px solid var(--line); }
 .settings-item:has(> .settings-item-row > .settings-item-control:empty) .settings-item-control { display: none; }
 .settings-item-row { display: flex; align-items: center; gap: var(--space-3); min-width: 0; min-height: var(--control); }
 .settings-item-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -40,8 +40,15 @@
 
 .provider-icon { flex: none; display: block; fill: currentColor; }
 .provider-icon[data-provider='claude'] { color: var(--vendor-warm); }
-.engine-connection { display: flex; flex-direction: column; min-width: 0; }
-.engine-identity { display: inline-flex; align-items: center; gap: var(--space-2); }
+.engine-connection { display: flex; flex-direction: column; min-width: 0; margin-bottom: var(--space-3); padding: 0 var(--space-4); border-radius: var(--radius-box); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line); }
+.engine-connection + .settings-item { padding-top: var(--space-1); }
+.engine-head { display: flex; align-items: center; gap: var(--space-3); min-width: 0; padding: 14px 0; }
+.engine-name { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.engine-name strong { color: var(--text); font: var(--t-title); }
+.engine-name .engine-status { font: var(--t-secondary); color: var(--text-2); }
+.engine-connection > .engine-message { margin: calc(-1 * var(--space-2)) 0 var(--space-3); }
+.engine-connection .settings-item-title { color: var(--text-2); font: var(--t-secondary); font-weight: 600; }
+.engine-connection .settings-item-description { color: var(--text); font: var(--t-body); }
 .engine-status { display: inline-flex; align-items: center; gap: 6px; }
 .engine-status::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); }
 .engine-status[data-connected='true'] { color: var(--ok); }
