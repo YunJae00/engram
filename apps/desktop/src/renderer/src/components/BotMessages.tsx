@@ -29,11 +29,22 @@ function pendingAt(messages: readonly BotMessage[], busy: boolean): number {
   return open === messages.length - 1 ? -1 : messages.length
 }
 
-const turnKinds = (messages: readonly BotMessage[], pending: number): TurnKind[] =>
-  messages.map((message, index) => index === pending ? 'pending' : message.role === 'assistant' && message.progress ? 'narration' : 'card')
+const speakerOf = (message: BotMessage): string => message.by?.id ?? ''
 
-const interimBefore = (messages: readonly BotMessage[], pending: number): string => {
-  const last = messages.slice(0, pending).filter(message => message.role === 'assistant' && !message.by).at(-1)
+const saidLaterInTurn = (messages: readonly BotMessage[], index: number): boolean => {
+  for (const later of messages.slice(index + 1)) {
+    if (later.role !== 'assistant' && !later.aside) return false
+    if (later.role === 'assistant' && speakerOf(later) === speakerOf(messages[index]!)) return true
+  }
+  return false
+}
+
+const turnKinds = (messages: readonly BotMessage[], pending: number): TurnKind[] =>
+  messages.map((message, index) => index === pending || (pending < 0 && message.by && message.streaming && !message.text.trim()) ? 'pending'
+    : message.role === 'assistant' && message.progress && saidLaterInTurn(messages, index) ? 'narration' : 'card')
+
+const interimBefore = (messages: readonly BotMessage[], at: number): string => {
+  const last = messages.slice(0, at).filter(message => message.role === 'assistant' && speakerOf(message) === speakerOf(messages[at]!)).at(-1)
   return last?.progress ? last.text : ''
 }
 
@@ -85,7 +96,7 @@ export function BotMessages({ firstKey = 0, messages, bots = [], self, busy, wor
       const known = m.by && bots.find(bot => bot.id === m.by!.id), speaker = m.by ? m.by.id === self?.id ? self : { id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) } : self
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))
       before = m
-      return <MessageTurn key={firstKey + i} message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), workLines, interimBefore(shown, i)) : null} live={live} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
+      return <MessageTurn key={firstKey + i} message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines, interimBefore(shown, i)) : null} live={live} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')}
         onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />
