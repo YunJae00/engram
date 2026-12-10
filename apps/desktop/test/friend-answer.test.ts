@@ -150,7 +150,7 @@ it('a block or a removal decided while a friend has more questions queued ends t
   }
 })
 
-it('what a friend may reach is read from the current record when a queued answer starts: a bot hidden meanwhile is refused with no model call, and sharing turned off meanwhile leaves the work out of the answer\'s context', async () => {
+it('what a friend may reach is read from the current record when a queued answer starts: a bot hidden meanwhile is refused with no model call and ends the answer still waiting on the owner, and sharing turned off meanwhile leaves the work out of the answer\'s context', async () => {
   for (const change of [{ shows: [] }, { on: false }]) {
     let started: () => void = () => {}, release: (said: OwnerSaid) => void = () => {}
     const running = new Promise<void>(done => { started = done })
@@ -169,8 +169,8 @@ it('what a friend may reach is read from the current record when a queued answer
     await Promise.all([first, second])
     if ('shows' in change) {
       expect(nuri.jobs).toHaveLength(1)
-      expect((await readExchanges(nuri.paths)).map(one => one.state)).toEqual(['answered', 'hidden'])
-      expect((await said(sodam.paths, room)).slice(-2)).toEqual(['대패: 책상은 가로 120이에요.', 'hidden'])
+      expect((await readExchanges(nuri.paths)).map(one => one.state)).toEqual(['hidden', 'hidden'])
+      expect((await said(sodam.paths, room)).slice(-2)).toEqual(['hidden', 'hidden'])
     } else {
       expect(nuri.jobs).toHaveLength(2)
       expect(nuri.jobs[0]!.prompt).toContain('의자 다리 네 개 깎기 끝')
