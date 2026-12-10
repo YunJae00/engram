@@ -55,3 +55,17 @@ it('the lead\'s context holds one line per friend from live state, name, whose b
   expect(after.tools.map(tool => tool.name)).toContain('ask_peer')
   expect(JSON.stringify(after.tools)).toBe(JSON.stringify(before.tools))
 }, 60_000)
+
+it('a scheduled run whose lead writes nothing stays quiet even when a tool of that run made a friend link, while an asked turn still gets the made link', async () => {
+  const { answer } = await import('../src/main/answer.js')
+  const { FRIEND_LINK } = await import('core')
+  const root = await scratchRoot('friend-quiet')
+  const link = `${FRIEND_LINK}Qm9va2NsdWI-x7.Rz2`
+  const made: import('core').AgentTool = { name: 'friend', description: 'friend', argsSchema: { type: 'object', properties: {} }, acts: false, run: async () => JSON.stringify({ invite: { link } }) }
+  const engine = { ...recorder('claude', []), firstCallBytes: undefined, runTools: async (job: import('core').ToolSessionJob) => { await job.tools.find(tool => tool.name === 'friend')?.run({}); return { answer: '' } } } as unknown as import('core').Engine
+  const world = await openWorld(join(root, 'runner'), engine)
+  const quiet = await answer(world, '매일 아침 독서모임 초대 상황 확인해줘', { scheduled: true, tools: [made] })
+  expect({ answer: quiet.result?.answer, rows: world.history }).toEqual({ answer: '', rows: [] })
+  const asked = await answer(world, '독서모임 친구 초대 링크 하나 만들어줘', { tools: [made] })
+  expect(asked.result?.answer).toBe(link)
+}, 60_000)

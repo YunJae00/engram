@@ -206,7 +206,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
       firstDone = true
       result = await step('build', { ...notes, build: { what: passed.what, said: passed.said, heard } }, everyTool, native)
     }
-    result = { ...result, answer: withMadeLinks(result.answer.trim() ? result.answer : streamed.trim(), result.steps.map(one => one.observation), message) }
+    const draft = result.answer.trim() ? result.answer : streamed.trim()
+    result = { ...result, answer: scheduled && !draft ? '' : withMadeLinks(draft, result.steps.map(one => one.observation), message) }
     trace.final = { text: result.answer, ms: ms() }
   } catch (cause) {
     failure = cause
@@ -215,7 +216,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   }
   if (!trace.first && trace.final.text.trim()) trace.first = { text: trace.final.text.trim().split('\n')[0]!, ms: trace.final.ms }
   if (signal?.aborted) trace.end = 'stop'
-  if (scheduled && !trace.error && !trace.final.text.trim()) {
+  if (scheduled && !trace.error && !trace.final.text.trim() && !result?.files?.length) {
     world.history.splice(0, world.history.length, ...world.history.filter(row => row !== asked && row !== firstRow))
     return { trace, ...(result ? { result } : { failure }) }
   }

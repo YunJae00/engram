@@ -1,0 +1,40 @@
+import { mkdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { listTasks, readBotTranscript, type Engine, type ToolSessionJob } from 'core'
+
+const chosen = vi.hoisted(() => ({ engine: undefined as unknown }))
+vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
+vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
+vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
+vi.mock('../src/main/ai-selection.js', async original => ({ ...(await original() as object), chatEngine: async () => chosen.engine }))
+import { appWorld, host, scratchRoot } from './app-jobs.js'
+import { registerIpc } from '../src/main/ipc.js'
+import { tapBroadcast } from '../src/main/engine-health.js'
+import type { EngramEvent } from '../src/shared/types.js'
+
+let base = ''
+beforeAll(async () => { base = await scratchRoot('scheduled-file-turn') })
+afterAll(async () => { await rm(base, { recursive: true, force: true }) })
+
+it('a scheduled run that makes a file and writes no words shows its ask and the file card in the room, like the task it ends', async () => {
+  const world = await appWorld('claude', join(base, 'claude'))
+  await mkdir(join(host.home, 'userData'), { recursive: true })
+  chosen.engine = { ...world.engine, runTools: async (job: ToolSessionJob) => {
+    const build = job.tools.find(tool => tool.name === 'build')
+    if (build) await build.run({ what: '화분 물주기 표' })
+    else await job.tools.find(tool => tool.name === 'file_create_copy')?.run({ name: '물주기.txt', content: '몬스테라 월요일\n스투키 격주' })
+    return { answer: '' }
+  } } as Engine
+  const events: EngramEvent[] = []
+  const untap = tapBroadcast(event => { events.push(event) })
+  try {
+    registerIpc(world.ctx)
+    await host.handlers.get('chat:send')!({}, { message: '매주 화분 물주기 표 만들어줘', botId: world.bot.id, channel: world.channel, history: [], attachments: [], scheduled: true })
+    await vi.waitFor(() => expect(events.some(event => event.type === 'chat:done')).toBe(true), { timeout: 15_000 })
+    const stored = (await readBotTranscript(world.paths, world.bot.id)).filter(turn => !turn.progress)
+    expect(stored.map(turn => [turn.role, turn.text, turn.files?.map(card => card.name)])).toEqual([['user', '매주 화분 물주기 표 만들어줘', undefined], ['assistant', '', ['물주기.txt']]])
+    expect(events.some(event => event.type === 'bot:quiet')).toBe(false)
+    expect((await listTasks(world.paths)).at(-1)?.result).toContain('물주기.txt')
+  } finally { untap() }
+}, 30_000)
