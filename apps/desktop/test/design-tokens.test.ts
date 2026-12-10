@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { contrastRatio, type Rgba } from '../e2e/visual/spec.js'
-import { NEUTRAL, scan, scanCode, scanNative, scanPairs, scanSheet, TEXT_ON, themeTokens, TINTS } from '../../../scripts/token-scan.mjs'
+import { ACCENT_HOSTS, NEUTRAL, scan, scanAccentFills, scanCode, scanNative, scanPairs, scanSheet, scanSurfaceTones, TEXT_ON, themeTokens, TINTS } from '../../../scripts/token-scan.mjs'
 
 const ROOT = join(__dirname, '../../..')
 const SRC = join(__dirname, '../src/renderer/src')
@@ -36,15 +36,15 @@ describe('design tokens', () => {
   it('every text colour reaches 4.5:1 on every surface it may sit on, tinted or not, in both themes', () => {
     for (const theme of ['light', 'dark'] as const) {
       for (const [text, surfaces] of Object.entries(TEXT_ON)) for (const surface of surfaces) for (const stack of stacks(theme, surface)) expect(contrastRatio(colour(theme, text), stack), `${theme} ${text} on ${surface}`).toBeGreaterThanOrEqual(4.5)
-      expect(raw(theme, '--on-accent'), `${theme} charcoal, never white, on yellow`).toBe('#36322E')
-      expect(raw(theme, '--accent'), `${theme} one accent, the icon's yellow`).toBe(raw('root', '--avatar-bg'))
+      expect(raw(theme, '--on-accent'), `${theme} charcoal, never white, on yellow`).toBe(raw('light', '--text'))
+      expect(raw(theme, '--accent'), `${theme} one accent, the icon's yellow`).toBe(raw('root', '--control-glow'))
     }
   })
 
   it('holds the planned palette for both themes in one file', () => {
     const plan: Record<Theme, Record<string, string>> = {
-      light: { '--bg-window': '#FDFBF6', '--bg-sidebar': '#F6F2E9', '--bg-raised': '#FFFFFF', '--fill-card': '#F3EEE3', '--text': '#36322E', '--text-2': '#544E48', '--text-3': '#67615A', '--accent': '#FFE7A7', '--accent-strong': '#F0C95C', '--accent-text': '#855600', '--on-accent': '#36322E', '--badge': '#F0C95C', '--ok': '#1F6F44', '--danger-text': '#AF3428', '--line': 'rgba(54, 50, 46, 0.10)', '--fill-selected': 'rgba(54, 50, 46, 0.09)' },
-      dark: { '--bg-window': '#1F1D1A', '--bg-sidebar': '#262320', '--bg-raised': '#2E2B27', '--fill-card': '#2E2B27', '--text': '#F5F1E8', '--text-2': '#CDC6BB', '--text-3': '#B4ADA2', '--accent': '#FFE7A7', '--accent-strong': '#F0C95C', '--accent-text': '#FFD772', '--on-accent': '#36322E', '--badge': '#FFE7A7', '--ok': '#5FCB8E', '--danger-text': '#FF9388', '--line': 'rgba(245, 241, 232, 0.10)', '--fill-selected': 'rgba(245, 241, 232, 0.11)' },
+      light: { '--bg-window': '#FFFFFF', '--bg-sidebar': '#F7F7F8', '--bg-raised': '#FFFFFF', '--fill-card': '#F1F1F3', '--text': '#202124', '--text-2': '#4A4B50', '--text-3': '#626369', '--accent': '#FFE7A7', '--accent-strong': '#F0C95C', '--accent-text': '#855600', '--on-accent': '#202124', '--badge': '#F0C95C', '--ok': '#1F6F44', '--danger-text': '#AF3428', '--line': 'rgba(32, 33, 36, 0.10)', '--fill-selected': 'rgba(32, 33, 36, 0.08)', '--avatar-bg': '#EEEEF0' },
+      dark: { '--bg-window': '#1B1B1D', '--bg-sidebar': '#222224', '--bg-raised': '#2A2A2D', '--fill-card': '#2A2A2D', '--text': '#F1F1F2', '--text-2': '#C9C9CD', '--text-3': '#AEAEB4', '--accent': '#FFE7A7', '--accent-strong': '#F0C95C', '--accent-text': '#FFD772', '--on-accent': '#202124', '--badge': '#FFE7A7', '--ok': '#5FCB8E', '--danger-text': '#FF9388', '--line': 'rgba(241, 241, 242, 0.10)', '--fill-selected': 'rgba(241, 241, 242, 0.11)', '--avatar-bg': '#D9D9DD' },
     }
     for (const theme of ['light', 'dark'] as const) for (const [name, value] of Object.entries(plan[theme])) expect(raw(theme, name), `${theme} ${name}`).toBe(value)
     const { oneSided } = themeTokens(tokens)
@@ -124,6 +124,25 @@ describe('token scan', () => {
     expect(native("new BrowserWindow({ backgroundColor: '#FAF7F0' })")).toEqual([])
     expect(native("new BrowserWindow({ transparent: true, backgroundColor: '#00000000' })")).toEqual([])
     for (const theme of ['light', 'dark'] as const) for (const name of ['--bg-window', '--text-2']) expect(readFileSync(join(ROOT, 'apps/desktop/src/main/index.ts'), 'utf8'), `${theme} ${name}`).toContain(`'${raw(theme, name)}'`)
+  })
+
+  it('flags an accent colour filling anything but a small marked control, including through a mix or a hover', () => {
+    const fills = (text: string) => scanAccentFills([{ file: 'x.css', text }]).map(hit => hit.replace(/^x\.css /, '').split(': --')[0])
+    expect(fills('.page-head { background: var(--accent); }')).toEqual(['.page-head'])
+    expect(fills('.card { padding: 4px; background-color: var(--accent-strong); }')).toEqual(['.card'])
+    expect(fills('.strip > div { background: color-mix(in srgb, var(--control-glow) 10%, var(--bg-raised)); }')).toEqual(['.strip > div'])
+    expect(fills('button.primary, .side-panel:hover { background: var(--badge); }')).toEqual(['.side-panel:hover'])
+    expect(fills('.bubble-msg.user .quote { background: var(--accent); }')).toEqual(['.bubble-msg.user .quote'])
+    expect(fills('button.primary:hover:not(:disabled) { background: var(--accent-strong); }\n.list-badge { background: var(--badge); }\n.row { background: var(--fill-card); color: var(--accent-text); }')).toEqual([])
+    expect(ACCENT_HOSTS).toContain('.bubble-msg.user')
+  })
+
+  it('flags a surface, line or swatch token that carries a hue, in either theme', () => {
+    const sheet = (light: string, dark: string) => `:root {\n  --swatch-light: #FFFFFF;\n  --swatch-light-bar: #EEEEF0;\n  --swatch-light-line: #E2E2E5;\n  --swatch-dark: #222224;\n  --swatch-dark-bar: #46464A;\n  --swatch-mid: #9D9DA3;\n  --control-pill: #2A2A2D;\n}\n[data-theme='light'] {\n${light}\n}\n[data-theme='dark'] {\n${dark}\n}\n`
+    const neutral = (bg: string) => ['--bg-window', '--bg-sidebar', '--bg-raised', '--fill-card', '--avatar-bg'].map(name => `  ${name}: ${bg};`).concat(['--fill-control', '--fill-hover', '--fill-selected', '--line', '--line-strong', '--scrim'].map(name => `  ${name}: rgba(30, 30, 32, 0.1);`)).join('\n')
+    expect(scanSurfaceTones(sheet(neutral('#FFFFFF'), neutral('#1B1B1D')))).toEqual([])
+    expect(scanSurfaceTones(sheet(neutral('#FFFFFF').replace('--bg-sidebar: #FFFFFF', '--bg-sidebar: #F6F2E9'), neutral('#1B1B1D')))).toEqual(["[data-theme='light'] --bg-sidebar #F6F2E9 is tinted (chroma 13); surfaces stay neutral and colour comes only from the accent"])
+    expect(scanSurfaceTones(sheet(neutral('#FFFFFF'), neutral('#1B1B1D').replace('--line: rgba(30, 30, 32, 0.1)', '--line: rgba(245, 241, 220, 0.1)')))).toHaveLength(1)
   })
 
   it('counts a token only when both themes define it, or the shared block does', () => {

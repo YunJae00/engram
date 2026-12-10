@@ -17,6 +17,10 @@ export const NEUTRAL = ['--bg-window', '--bg-sidebar', '--bg-raised', '--fill-ca
 export const TINTS = ['--fill-control', '--fill-hover', '--fill-selected']
 const ACCENT_FILLS = ['--accent', '--accent-strong', '--badge']
 const GLYPH_ONLY = ['--control-tint', '--vendor-warm']
+const ACCENT = [...ACCENT_FILLS, '--accent-text', '--control-tint', '--control-glow', '--control-pill-mark', '--control-pill-resume']
+export const ACCENT_HOSTS = ['::selection', 'button.primary', '.chat-send-btn', '.quick-send', '.bubble-msg.user', '.bot-work-line.you', '.list-badge', '.list-pill.tint', ".friend-step[data-state='now'] > .friend-step-n", '.answer-check[data-checked]', '.connect-banner-btn', '.vault-failed-actions button', '.errand-wall-done', '.control-pill-mark::after', '.control-pill-resume']
+export const SURFACES = [...NEUTRAL, ...TINTS, '--line', '--line-strong', '--scrim', '--avatar-bg', '--swatch-light', '--swatch-light-bar', '--swatch-light-line', '--swatch-dark', '--swatch-dark-bar', '--swatch-mid', '--control-pill']
+const MAX_CHROMA = 8
 export const TEXT_ON = {
   ...Object.fromEntries(['--text', '--text-2', '--text-3', '--accent-text', '--danger-text', '--warn'].map(text => [text, [...NEUTRAL, ...TINTS]])),
   '--ok': [...NEUTRAL, ...TINTS, '--ok-fill'],
@@ -79,6 +83,29 @@ export function scanPairs(sheets) {
   })
 }
 
+export function scanAccentFills(sheets) {
+  const hosted = (head) => ACCENT_HOSTS.some(host => head.startsWith(host) && /^(?::[\w-]+(?:\([^)]*\))?)*$/.test(head.slice(host.length)))
+  return sheets.flatMap(({ file, text }) => [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, head, body]) => {
+    const fills = [...body.matchAll(/(?:^|[;\s])background(?:-color|-image)?\s*:([^;]*)/g)].flatMap(match => [...match[1].matchAll(/var\((--[\w-]+)/g)].map(use => use[1])).filter(name => ACCENT.includes(name))
+    if (!fills.length) return []
+    return head.trim().replace(/\s+/g, ' ').split(',').map(one => one.trim()).filter(one => !hosted(one)).map(one => `${file} ${one}: ${fills[0]} fills a surface; the accent only marks a small control (token-scan ACCENT_HOSTS)`)
+  }))
+}
+
+export function scanSurfaceTones(tokens) {
+  const block = (head) => { const start = tokens.indexOf(`${head} {`); return start < 0 ? '' : tokens.slice(start, tokens.indexOf('\n}', start)) }
+  const value = (text, name) => text.match(new RegExp(`(?:^|[;\\s])${name}:\\s*([^;]+);`))?.[1]?.trim()
+  const rgb = (text) => { const hex = /^#([0-9a-f]{6})$/i.exec(text); if (hex) return [0, 2, 4].map(at => parseInt(hex[1].slice(at, at + 2), 16)); const fn = /^rgba?\((\d+), (\d+), (\d+)/.exec(text); return fn ? fn.slice(1, 4).map(Number) : null }
+  const root = block(':root')
+  return ["[data-theme='light']", "[data-theme='dark']"].flatMap(theme => SURFACES.flatMap(name => {
+    const raw = value(block(theme), name) ?? value(root, name)
+    const channels = raw && rgb(raw)
+    if (!channels) return [`${theme} ${name} is not a plain colour the scan can read`]
+    const chroma = Math.max(...channels) - Math.min(...channels)
+    return chroma > MAX_CHROMA ? [`${theme} ${name} ${raw} is tinted (chroma ${chroma}); surfaces stay neutral and colour comes only from the accent`] : []
+  }))
+}
+
 export function scanCode(file, text) {
   return text.split('\n').flatMap((line, index) => COLOUR.test(line.replace(/&#x?[0-9a-f]+;/gi, '')) || PAINT.test(line) ? [`${file}:${index + 1} colour literal: ${line.trim().slice(0, 90)}`] : [])
 }
@@ -102,6 +129,8 @@ export function scan(root = process.cwd()) {
     ...oneSided.map(name => `${skipped[0]} ${name} is defined for one theme only`),
     ...sheets.flatMap(file => scanSheet(repoPath(root, file), readFileSync(file, 'utf8'), defined, local)),
     ...scanPairs(sheets.map(file => ({ file: repoPath(root, file), text: readFileSync(file, 'utf8') }))),
+    ...scanAccentFills(sheets.map(file => ({ file: repoPath(root, file), text: readFileSync(file, 'utf8') }))),
+    ...scanSurfaceTones(tokens),
     ...code.flatMap(file => scanCode(repoPath(root, file), readFileSync(file, 'utf8'))),
     ...walk(join(root, MAIN)).filter(file => file.endsWith('.ts') && !PAGE_CONTENT.some(name => file.endsWith(name))).flatMap(file => scanNative(repoPath(root, file), readFileSync(file, 'utf8'), tokens)),
   ]
