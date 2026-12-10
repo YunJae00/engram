@@ -1,9 +1,10 @@
 import type { AgentTool } from './agent-loop.js'
 import { loadBots } from './bots.js'
-import { dropExchanges, readExchanges, type OutboxEntry } from './friend-exchange.js'
+import { dropExchanges, shownExchanges, type OutboxEntry } from './friend-exchange.js'
 import { QUESTION_CHARS } from './friend-link.js'
 import { invitesIn } from './friend-invite.js'
 import { changeFriends, friendBots, readFriends, shownTo, type Friend, type FriendBot } from './friends.js'
+import { readShared, shareItem, unshareItem } from './shared-info.js'
 import type { VaultPaths } from './vault.js'
 
 export interface FriendDesk {
@@ -27,9 +28,10 @@ const spoken = (said: Record<string, unknown>) => Object.fromEntries(Object.entr
 
 const NOT_NAMED = 'That friend is not named in the person\'s own words.'
 
-export const FRIEND_LOG_CARD = 'engram://friends/log', FRIEND_OWNER_CARD = 'engram://friends/owner', FRIEND_ASK_CARD = 'engram://friends/ask'
+export const FRIEND_LOG_CARD = 'engram://friends/log', FRIEND_OWNER_CARD = 'engram://friends/owner', FRIEND_ASK_CARD = 'engram://friends/ask', FRIEND_SHARE_CARD = 'engram://friends/share'
+export const ownerCard = (from: string, tell: { item: string } | { says: string }): string => `${FRIEND_OWNER_CARD}?${new URLSearchParams({ from, ...tell })}`
 
-export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid> }): AgentTool {
+export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid>; file?(name: string): Promise<{ text: string; attached: boolean } | undefined> }): AgentTool {
   const pick = async (who: string): Promise<Friend | { refused: string }> => {
     const words = deps.named(), name = who.trim()
     const found = (await readFriends(deps.paths)).friends.filter(one => [one.name, one.bot, one.owner].includes(name))
@@ -42,10 +44,10 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
     await work(friend)
     return { [done]: { name: friend.name, owner: friend.owner } }
   }
+  const strings = (given: unknown) => given === undefined ? [] : Array.isArray(given) && given.every(one => typeof one === 'string') ? given.map(one => one.trim()).filter(Boolean) : undefined
   const share = async (value: unknown): Promise<Record<string, unknown>> => {
     const { who, on, hide, show } = (value ?? {}) as { who?: unknown; on?: unknown; hide?: unknown; show?: unknown }
-    const list = (given: unknown) => given === undefined ? [] : Array.isArray(given) && given.every(one => typeof one === 'string') ? given.map(one => one.trim()) : undefined
-    const hidden = list(hide), shown = list(show)
+    const hidden = strings(hide), shown = strings(show)
     if (typeof who !== 'string' || (on !== undefined && typeof on !== 'boolean') || !hidden || !shown || (on === undefined && !hidden.length && !shown.length)) return { refused: 'Give who, and on, hide or show.' }
     const friend = await pick(who)
     if ('refused' in friend) return friend
@@ -73,26 +75,58 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
       if (!friend && !['approve', 'always'].includes(await deps.card({ words: 'friend log', url: FRIEND_LOG_CARD }))) return { declined: true }
       return { deleted: await dropExchanges(deps.paths, friend?.id) }
     }
-    return { exchanges: (await readExchanges(deps.paths, friend?.id)).map(({ at, name, direction, question, answer, state }) => ({ at, name, direction, question, ...answer === undefined ? {} : { answer }, state })) }
+    return { exchanges: await shownExchanges(deps.paths, friend?.id) }
+  }
+  const friendsOf = async (names: string[]): Promise<Friend[] | { refused: string; name: string }> => {
+    const found: Friend[] = []
+    for (const name of names) { const one = await pick(name); if ('refused' in one) return { ...one, name }; found.push(one) }
+    return found
+  }
+  const info = async (value: unknown): Promise<Record<string, unknown>> => {
+    const { title, text, file, to, ask, stop } = (value ?? {}) as Record<string, unknown>, listed = strings(to)
+    const book = (await readFriends(deps.paths)).friends, names = (ids: 'all' | string[]) => ids === 'all' ? 'all' : ids.map(id => book.find(one => one.id === id)?.name ?? '').filter(Boolean)
+    if (title === undefined) return { items: (await readShared(deps.paths)).map(one => ({ title: one.title, firstLine: one.text.split('\n')[0]!.slice(0, 80), with: names(one.to), askFirst: !!one.ask, ...one.file ? { file: one.file.name } : {}, sharedOn: one.at.slice(0, 10) })) }
+    if (typeof title !== 'string' || !listed || [text, file].some(one => one !== undefined && typeof one !== 'string') || [ask, stop].some(one => one !== undefined && typeof one !== 'boolean')) return { refused: 'Give title with text or file, or with stop.' }
+    const friends = await friendsOf(listed)
+    if (!Array.isArray(friends)) return friends
+    const ids = friends.map(one => one.id)
+    if (stop) {
+      const left = await unshareItem(deps.paths, title, ids.length ? { drop: ids, everyone: book.filter(one => one.status === 'active').map(one => one.id) } : undefined)
+      return !left ? { refused: 'Nothing is shared by that title.', titles: (await readShared(deps.paths)).map(one => one.title) } : left === 'removed' ? { removed: title.trim() } : { shared: left.title, with: names(left.to) }
+    }
+    if ((text === undefined) === (file === undefined)) return { refused: 'Give either text or file.' }
+    const given = typeof file === 'string' ? await deps.file?.(file.trim()) : { text: text as string, attached: false }
+    if (given === undefined) return { refused: 'That file was not attached or named this turn, or it has no text.' }
+    const body = given.text
+    const shown = [title, ...typeof file !== 'string' ? [body] : given.attached ? [] : [file]].map(one => one.trim())
+    if (!shown.every(one => deps.named().includes(one)) && !['approve', 'always'].includes(await deps.card({ words: shown.join(': '), url: FRIEND_SHARE_CARD }))) return { declined: true }
+    const made = await shareItem(deps.paths, { title, text: body, ...typeof file === 'string' ? { file: { name: file.trim() } } : {}, ...to === undefined ? {} : { to: ids.length ? ids : 'all' }, ...typeof ask === 'boolean' ? { ask } : {} }, new Date())
+    return 'refused' in made ? made : { shared: made.title, with: names(made.to), askFirst: !!made.ask }
+  }
+  const fields: Record<string, { properties?: Record<string, unknown> } & Record<string, unknown>> = {
+    invite: { type: 'boolean', description: 'A new link to pass on.' },
+    accept: { type: 'string', description: 'A code or link as pasted.' },
+    list: { type: 'boolean' },
+    remove: { type: 'string' },
+    block: { type: 'string' },
+    share: { type: 'object', description: 'Per friend: work status on or off; hide or show your bots by name.', properties: { who: { type: 'string' }, on: { type: 'boolean' }, hide: { type: 'array', items: { type: 'string' } }, show: { type: 'array', items: { type: 'string' } } }, required: ['who'] },
+    ranges: { type: 'array', items: { type: 'string' }, description: 'Ranges friends may connect from.' },
+    log: { type: 'object', description: 'List or delete who asked what; who for one.', properties: { who: { type: 'string' }, delete: { type: 'boolean' } } },
+    info: { type: 'object', description: 'A note or file named this turn friends may ask about; to: names, [] all; ask: ask first; stop: unshare; {}: list.', properties: { title: { type: 'string' }, text: { type: 'string' }, file: { type: 'string' }, to: { type: 'array', items: { type: 'string' } }, ask: { type: 'boolean' }, stop: { type: 'boolean' } } },
+    resend: { type: 'string', description: 'Resend what did not get through.' },
+    reinvite: { type: 'string', description: 'A link only this friend can answer.' },
+  }
+  const unknown = (name: string, value: unknown): { refused: string } | undefined => {
+    const known = Object.keys(fields[name]?.properties ?? {}), extra = value && typeof value === 'object' && known.length ? Object.keys(value).filter(key => !known.includes(key)) : []
+    return extra.length ? { refused: `Unknown fields: ${extra.join(', ')}. Use: ${known.join(', ')}.` } : undefined
   }
   return {
     name: 'friend', acts: false,
     facts: true,
-    description: 'Make a friend link, open a friend or reply link the person pasted this turn, list friends, remove or block one they name, or set what a friend sees: your bots, work status.',
+    description: 'Friend links, list, remove, block, and what each friend sees: your bots, work status, shared notes and files.',
     argsSchema: {
       type: 'object', additionalProperties: false,
-      properties: {
-        invite: { type: 'boolean', description: 'A new friend link for the person to pass on.' },
-        accept: { type: 'string', description: 'The friend or reply code or link the person pasted.' },
-        list: { type: 'boolean', description: 'List friends.' },
-        remove: { type: 'string', description: 'A friend\'s bot or its owner, to remove.' },
-        block: { type: 'string', description: 'A friend\'s bot or its owner, to block.' },
-        share: { type: 'object', description: 'Per named friend: turn sharing your team\'s work status on or off; hide or show your bots by name.', properties: { who: { type: 'string' }, on: { type: 'boolean' }, hide: { type: 'array', items: { type: 'string' } }, show: { type: 'array', items: { type: 'string' } } }, required: ['who'] },
-        ranges: { type: 'array', items: { type: 'string' }, description: 'Ranges friends may connect from, as the person wrote them.' },
-        log: { type: 'object', description: 'List or delete the friend exchange log; who for one.', properties: { who: { type: 'string' }, delete: { type: 'boolean' } } },
-        resend: { type: 'string', description: 'A friend to resend undelivered messages to.' },
-        reinvite: { type: 'string', description: 'A friend to reconnect by a link only they can answer.' },
-      },
+      properties: fields,
     },
     async run(args) {
       const result: Record<string, unknown> = {}
@@ -102,9 +136,10 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
         const said = invitesIn(deps.named()), heard = invitesIn(args['accept']).filter(one => said.includes(one))
         result['accept'] = heard.length ? spoken(await deps.desk.accept(heard.join(' '))) : { refused: 'The link is not in the person\'s own words.' }
       }
-      if ('share' in args) result['share'] = await share(args['share'])
+      if ('share' in args) result['share'] = unknown('share', args['share']) ?? await share(args['share'])
       if ('ranges' in args) result['ranges'] = await ranges(args['ranges'])
-      if ('log' in args) result['log'] = await log(args['log'])
+      if ('log' in args) result['log'] = unknown('log', args['log']) ?? await log(args['log'])
+      if ('info' in args) result['info'] = unknown('info', args['info']) ?? await info(args['info'])
       if (typeof args['resend'] === 'string') {
         const friend = await pick(args['resend'])
         result['resend'] = 'refused' in friend ? friend : { name: friend.name, queuedAgain: await deps.desk.resend(friend) }
@@ -121,18 +156,18 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
   }
 }
 
-export interface OwnerHost { ask(question: string): Promise<boolean> }
+export interface OwnerHost { ask(question: string, item?: string): Promise<{ agreed: boolean; text?: string } | { refused: string; askFirst: string[] }> }
 
 export function askOwnerTool(host: OwnerHost): AgentTool {
   return {
     name: 'ask_owner',
     facts: true,
-    description: 'Ask your owner before you pass on something they may not want shared. question: what you would tell, in a few words. Returns whether they agreed.',
-    argsSchema: { type: 'object', additionalProperties: false, properties: { question: { type: 'string' } }, required: ['question'] },
+    description: 'Ask your owner before passing on what they may not want shared. question: what you would tell; item: an ask-first title.',
+    argsSchema: { type: 'object', additionalProperties: false, properties: { question: { type: 'string' }, item: { type: 'string' } }, required: ['question'] },
     async run(args) {
-      const question = typeof args['question'] === 'string' ? args['question'].trim() : ''
+      const question = typeof args['question'] === 'string' ? args['question'].trim() : '', item = typeof args['item'] === 'string' ? args['item'].trim() : ''
       if (!question) return JSON.stringify({ refused: 'Give the question.' })
-      return JSON.stringify({ agreed: await host.ask(question) })
+      return JSON.stringify(await host.ask(question, item || undefined))
     },
   }
 }

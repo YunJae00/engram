@@ -14,6 +14,8 @@ class FakeConnection extends EventTarget {
   localDescription?: { sdp: string }
   signaled: string[] = []
   from = ''
+  polls = 0
+  knownAfter = 0
   dc = new FakeChannel()
   constructor() { super(); FakeConnection.all.push(this) }
   createDataChannel() { return this.dc }
@@ -23,8 +25,8 @@ class FakeConnection extends EventTarget {
   async setRemoteDescription(one: { sdp: string }) { this.signaled.push(...one.sdp.split('\r\n').filter(line => line.startsWith('a=candidate:')).map(line => line.slice(2))) }
   async addIceCandidate(one: { candidate: string }) { this.signaled.push(one.candidate) }
   async getStats() {
-    const known = this.signaled.some(line => line.split(' ')[4] === this.from)
-    return new Map<string, unknown>([['t', { type: 'transport', selectedCandidatePairId: 'p' }], ['p', { type: 'candidate-pair', state: 'succeeded', remoteCandidateId: 'r' }], ['r', {}], ['q', { type: 'candidate-pair', state: 'in-progress', remoteCandidateId: 's' }], ['s', { address: this.signaled[0]?.split(' ')[4] }], ...known ? [['h', { type: 'candidate-pair', state: 'succeeded', remoteCandidateId: 'v' }], ['v', { address: this.from }]] as [string, unknown][] : []])
+    const polls = ++this.polls, known = polls > this.knownAfter && this.signaled.some(line => line.split(' ')[4] === this.from)
+    return new Map<string, unknown>([['t', { type: 'transport', selectedCandidatePairId: 'p' }], ['p', { type: 'candidate-pair', state: 'succeeded', remoteCandidateId: 'r' }], ['r', {}], ['q', { type: 'candidate-pair', state: polls > this.knownAfter + 3 ? 'failed' : 'in-progress', remoteCandidateId: 's' }], ['s', { address: this.signaled[0]?.split(' ')[4] }], ...known ? [['h', { type: 'candidate-pair', state: 'succeeded', remoteCandidateId: 'v' }], ['v', { address: this.from }]] as [string, unknown][] : []])
   }
 }
 
@@ -39,12 +41,13 @@ beforeAll(async () => {
   await import('../src/renderer/src/friend-link.js')
 })
 
-async function reconnect(saved: string, from: string, dial: boolean): Promise<string> {
+async function reconnect(saved: string, from: string, dial: boolean, knownAfter = 0): Promise<string> {
   const id = Math.random()
-  send({ id, op: 'again', peer: { a: saved, f: 'Zm9v' }, dial })
+  send({ id, op: 'again', peer: { a: saved, f: dial ? 'zzzz' : 'Zm9v' } })
   await vi.waitFor(() => expect(posts.some(post => 'id' in post && post.id === id)).toBe(true))
   const pc = FakeConnection.all.at(-1)!
   pc.from = from
+  pc.knownAfter = knownAfter
   pc.dc.dispatchEvent(new Event('open'))
   pc.dc.dispatchEvent(new MessageEvent('message', { data: 'hello' }))
   let opened: Extract<LinkPost, { event: 'open' }> | undefined
@@ -60,15 +63,23 @@ it('a friend coming back from a network other than the one remembered is reporte
   expect(await reconnect('192.168.31.2', '192.168.31.2', true)).toBe('192.168.31.2')
 }, 20_000)
 
-it('on a reconnect only the side whose key sorts first dials; the other waits for it and learns its address once the link is open, so two friends coming back at once do not dial past each other', async () => {
+it('a waiting side learns the address of a friend whose check comes late, as long as checks are still running, and stops looking once none is left', async () => {
+  expect(await reconnect('172.20.4.9', '172.20.4.9', false, 40)).toBe('172.20.4.9')
+  expect(FakeConnection.all.at(-1)!.polls).toBe(41)
+  expect(await reconnect('172.20.4.9', '203.0.113.50', false)).toBe('')
+  expect(FakeConnection.all.at(-1)!.polls).toBe(4)
+}, 20_000)
+
+it('on a reconnect only the side whose key sorts first dials; the other says it waits and learns the address once the link is open, so two friends coming back at once do not dial past each other', async () => {
   const again = async (f: string) => {
     const id = Math.random()
-    send({ id, op: 'again', peer: { a: '10.0.0.8', f }, dial: true })
-    await vi.waitFor(() => expect(posts.some(post => 'id' in post && post.id === id)).toBe(true))
-    return FakeConnection.all.at(-1)!.signaled.length
+    send({ id, op: 'again', peer: { a: '10.0.0.8', f } })
+    let answered: Extract<LinkPost, { id: number }> | undefined
+    await vi.waitFor(() => expect(answered = posts.find((post): post is Extract<LinkPost, { id: number }> => 'id' in post && post.id === id)).toBeTruthy())
+    return [FakeConnection.all.at(-1)!.signaled.length > 0, answered!.result?.waits]
   }
-  expect(await again('zzzz')).toBeGreaterThan(0)
-  expect(await again('AAAA')).toBe(0)
+  expect(await again('zzzz')).toEqual([true, false])
+  expect(await again('AAAA')).toEqual([false, true])
 })
 
 it('an offer packs to a few dozen bytes and unpacks to the same offer, keeping at most three addresses in the order given', async () => {

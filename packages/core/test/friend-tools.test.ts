@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { appendExchange, askOwnerTool, askPeerTool, changeFriends, codeLink, createBot, friendTool, identity, initVault, keepFriend, loadBots, makeCode, newToken, readExchanges, readFriends, readInvite, type Friend, type FriendDesk, type FriendSecrets } from '../src/index.js'
+import { appendExchange, askOwnerTool, askPeerTool, changeFriends, codeLink, createBot, friendTool, identity, initVault, keepFriend, loadBots, makeCode, newToken, readExchanges, readFriends, readInvite, type Exchange, type Friend, type FriendDesk, type FriendSecrets } from '../src/index.js'
 import { tmpVaultRoot } from './helpers.js'
 
 const keyOf = async () => {
@@ -10,7 +10,7 @@ const keyOf = async () => {
   return made
 }
 
-async function workshop(words: string, card = false) {
+async function workshop(words: string, card = false, files: Record<string, { text: string; attached: boolean }> = {}) {
   const paths = await initVault(await tmpVaultRoot('friend-tool'), { git: false })
   const daepae = await keepFriend(paths, { key: (await keyOf()).key, bot: '대패', owner: '누리' }, 'active') as Friend
   const kkeul = await keepFriend(paths, { key: (await keyOf()).key, bot: '끌', owner: '보람' }, 'active') as Friend
@@ -35,8 +35,8 @@ async function workshop(words: string, card = false) {
     close: async () => undefined,
   }
   const cards: string[] = []
-  for (const [friend, question] of [[daepae, '의자 다리 몇 개 깎았어?'], [kkeul, '대패질 끝났어?'], [daepae, '선반 언제 돼?']] as const) await appendExchange(paths, { at: new Date().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question, answer: '네 개요.', state: 'answered' })
-  return { tool: friendTool({ paths, desk, named: () => words, card: async what => { cards.push(what.url); return card ? 'approve' : 'cancel' } }), done, paths, cards, daepae }
+  for (const [friend, question, extra] of [[daepae, '의자 다리 몇 개 깎았어?', {}], [kkeul, '대패질 끝났어?', {}], [daepae, '선반 언제 돼?', { used: ['납품 일정'], gated: { title: '단가표', agreed: true } }]] satisfies [Friend, string, Pick<Exchange, 'used' | 'gated'>][]) await appendExchange(paths, { at: new Date().toISOString(), friend: friend.id, name: friend.name, direction: 'answered', question, answer: '네 개요.', state: 'answered', ...extra })
+  return { tool: friendTool({ paths, desk, named: () => words, card: async what => { cards.push(what.url); return card ? 'approve' : 'cancel' }, file: async name => files[name] }), done, paths, cards, daepae }
 }
 const run = async (words: string, args: Record<string, unknown>, card = false) => {
   const shop = await workshop(words, card)
@@ -94,9 +94,13 @@ it('sharing is turned off for a friend only when that friend is named, and range
   expect((await readFriends(planted.paths)).ranges).toEqual(['10.156.0.0/16'])
 })
 
-it('the exchange log is listed without asking, one named friend\'s lines go without a card, and everything goes only after the card', async () => {
+it('the exchange log is listed newest first without asking, with what each answer drew on and whether an ask-first item was approved, one named friend\'s lines go without a card, and everything goes only after the card', async () => {
   const listed = await run('대패랑 뭐 주고받았어?', { log: { who: '대패' } })
-  expect(listed.result.log.exchanges.map((one: { question: string }) => one.question)).toEqual(['의자 다리 몇 개 깎았어?', '선반 언제 돼?'])
+  expect(listed.result.log.exchanges.map((one: { question: string }) => one.question)).toEqual(['선반 언제 돼?', '의자 다리 몇 개 깎았어?'])
+  expect(listed.result.log.exchanges[0]).toMatchObject({ used: ['납품 일정'], gated: { title: '단가표', agreed: true } })
+  const everyone = await run('친구들이 누가 뭐 물어봤어?', { log: {} })
+  expect(everyone.result.log.exchanges.map((one: { name: string }) => one.name)).toEqual(['대패', '끌', '대패'])
+  expect(everyone.result.log.exchanges.every((one: object) => !('friend' in one))).toBe(true)
   expect(listed.cards).toEqual([])
   const one = await run('대패랑 나눈 얘기 지워줘', { log: { who: '대패', delete: true } })
   expect(one.result.log).toEqual({ deleted: 2 })
@@ -113,7 +117,7 @@ it('the exchange log is listed without asking, one named friend\'s lines go with
 
 it('ask_owner returns only whether the owner agreed', async () => {
   const asked: string[] = []
-  const tool = askOwnerTool({ ask: async question => { asked.push(question); return question.includes('견적') } })
+  const tool = askOwnerTool({ ask: async question => { asked.push(question); return { agreed: question.includes('견적') } } })
   expect(JSON.parse(await tool.run({ question: '견적 금액 알려줘도 될까요?' }, { task: '' }) as string)).toEqual({ agreed: true })
   expect(JSON.parse(await tool.run({ question: '거래처 이름 알려줘도 될까요?' }, { task: '' }) as string)).toEqual({ agreed: false })
   expect(tool.facts).toBe(true)
@@ -179,6 +183,91 @@ it('my bots are hidden from or shown to a friend by chat, by name, and showing t
   expect(await share({ show: ['해나', '도담'] })).toEqual({ name: '대패', sharing: false, sees: ['해나', '도담'] })
   expect((await readFriends(shop.paths)).friends.find(one => one.name === '대패')!.shows).toBeUndefined()
   expect(await share({})).toEqual({ refused: 'Give who, and on, hide or show.' })
+})
+
+it('shared notes and files are kept by chat for the friends the person named, a file only when it was given this turn, and listed and narrowed by title', async () => {
+  const shop = await workshop('작업대 치수 파일은 누리한테만 알려줘도 돼, 휴무일은 다들 알아도 되고', true, { '작업대.md': { text: '가로 180 세로 75', attached: true } })
+  const call = async (args: Record<string, unknown>) => JSON.parse(await shop.tool.run({ info: args }, { task: '' }) as string).info
+  expect(await call({ title: '작업대 치수', file: '작업대.md', to: ['누리'] })).toEqual({ shared: '작업대 치수', with: ['대패'], askFirst: false })
+  expect(await call({ title: '휴무일', text: '매주 월요일' })).toEqual({ shared: '휴무일', with: 'all', askFirst: false })
+  expect(await call({ title: '선반 도면', file: '선반.pdf' })).toEqual({ refused: 'That file was not attached or named this turn, or it has no text.' })
+  expect(await call({ title: '작업대 치수', text: '다른 값', file: '작업대.md' })).toEqual({ refused: 'Give either text or file.' })
+  expect(await call({})).toEqual({ items: [
+    { title: '작업대 치수', firstLine: '가로 180 세로 75', with: ['대패'], askFirst: false, file: '작업대.md', sharedOn: expect.any(String) },
+    { title: '휴무일', firstLine: '매주 월요일', with: 'all', askFirst: false, sharedOn: expect.any(String) },
+  ] })
+  expect(await call({ title: '휴무일', stop: true, to: ['누리'] })).toEqual({ shared: '휴무일', with: ['끌'] })
+  expect(await call({ title: '작업대 치수', stop: true })).toEqual({ removed: '작업대 치수' })
+  expect(await call({ title: '없는 것', stop: true })).toEqual({ refused: 'Nothing is shared by that title.', titles: ['휴무일'] })
+})
+
+it('a nested object the tool does not know is refused with the fields it takes, never read as a list or a change', async () => {
+  const shop = await workshop('공방 여는 시간 다들 알아도 돼', true)
+  const run = async (args: Record<string, unknown>) => JSON.parse(await shop.tool.run(args, { task: '' }) as string)
+  expect((await run({ info: { add: { title: '여는 시간', text: '열 시부터' } } })).info).toEqual({ refused: 'Unknown fields: add. Use: title, text, file, to, ask, stop.' })
+  expect((await run({ info: { title: '여는 시간', text: '열 시부터', audience: 'all' } })).info).toEqual({ refused: 'Unknown fields: audience. Use: title, text, file, to, ask, stop.' })
+  expect((await run({ share: { who: '누리', visible: false } })).share).toEqual({ refused: 'Unknown fields: visible. Use: who, on, hide, show.' })
+  expect((await run({ log: { erase: true } })).log).toEqual({ refused: 'Unknown fields: erase. Use: who, delete.' })
+  expect((await run({ info: {} })).info).toEqual({ items: [] })
+})
+
+it('a shared item goes only to friends named in the person\'s own words, and an ask-first item is kept as such', async () => {
+  const shop = await workshop('목재 단가는 물어보면 나한테 먼저 확인해', true)
+  const call = async (args: Record<string, unknown>) => JSON.parse(await shop.tool.run({ info: args }, { task: '' }) as string).info
+  expect(await call({ title: '목재 단가', text: '참나무 한 장 4만 원', to: ['누리'] })).toEqual({ refused: 'That friend is not named in the person\'s own words.', name: '누리' })
+  expect(await call({ title: '목재 단가', text: '참나무 한 장 4만 원', ask: true })).toEqual({ shared: '목재 단가', with: 'all', askFirst: true })
+})
+
+it('updating a narrow ask-first item by title with only new text does not widen it or drop its gate', async () => {
+  const shop = await workshop('누리한테만 납품처 연락처 알려주되 물어보면 먼저 나한테 확인하고, 내용은 새 번호로 고쳐줘', true)
+  const call = async (args: Record<string, unknown>) => JSON.parse(await shop.tool.run({ info: args }, { task: '' }) as string).info
+  expect(await call({ title: '납품처 연락처', text: '옛 번호', to: ['누리'], ask: true })).toEqual({ shared: '납품처 연락처', with: ['대패'], askFirst: true })
+  expect(await call({ title: '납품처 연락처', text: '새 번호' })).toEqual({ shared: '납품처 연락처', with: ['대패'], askFirst: true })
+})
+
+it('an ask-first item can be opened up again by chat, and an open one gated, without sharing it anew', async () => {
+  const shop = await workshop('화분 물 주는 날은 이제 그냥 알려줘도 돼, 대신 열쇠 위치는 먼저 물어보고', true)
+  const call = async (args: Record<string, unknown>) => JSON.parse(await shop.tool.run({ info: args }, { task: '' }) as string).info
+  expect(await call({ title: '화분 물 주는 날', text: '수요일', ask: true })).toMatchObject({ askFirst: true })
+  expect(await call({ title: '화분 물 주는 날', text: '수요일', ask: false })).toEqual({ shared: '화분 물 주는 날', with: 'all', askFirst: false })
+  expect(await call({ title: '열쇠 위치', text: '현관 화분 아래' })).toMatchObject({ askFirst: false })
+  expect(await call({ title: '열쇠 위치', text: '현관 화분 아래', ask: true })).toMatchObject({ askFirst: true })
+})
+
+it('a note friends may read is kept without a card only when its title and text are the person\'s own words; anything the bot wrote itself shows the card first, and cancel keeps nothing', async () => {
+  const words = '친구들한테 "택배 맡기는 곳" 이라고 해서 "경비실 옆 무인함" 알려줘'
+  const own = await workshop(words)
+  const call = async (args: Record<string, unknown>) => JSON.parse(await own.tool.run({ info: args }, { task: '' }) as string).info
+  expect(await call({ title: '택배 맡기는 곳', text: '경비실 옆 무인함' })).toEqual({ shared: '택배 맡기는 곳', with: 'all', askFirst: false })
+  expect(own.cards).toEqual([])
+  expect(await call({ title: '택배 맡기는 곳', text: '경비실 옆 무인함, 비밀번호 4812' })).toEqual({ declined: true })
+  expect(await call({ title: '집 비는 날', text: '경비실 옆 무인함' })).toEqual({ declined: true })
+  expect(own.cards).toEqual(['engram://friends/share', 'engram://friends/share'])
+  expect((await call({})).items.map((one: { firstLine: string }) => one.firstLine)).toEqual(['경비실 옆 무인함'])
+  const agreed = await workshop(words, true)
+  expect(JSON.parse(await agreed.tool.run({ info: { title: '집 비는 날', text: '금요일 저녁' } }, { task: '' }) as string).info).toEqual({ shared: '집 비는 날', with: 'all', askFirst: false })
+})
+
+it('a title narrowed to one friend can be shared with everyone again by an empty list, while leaving the list out keeps the narrow audience', async () => {
+  const shop = await workshop('주차 자리 안내는 누리한테만 보여주다가 이제 다 같이 봐도 돼', true)
+  const call = async (args: Record<string, unknown>) => JSON.parse(await shop.tool.run({ info: args }, { task: '' }) as string).info
+  expect(await call({ title: '주차 자리', text: 'B2 14번', to: ['누리'] })).toMatchObject({ with: ['대패'] })
+  expect(await call({ title: '주차 자리', text: 'B2 15번' })).toMatchObject({ with: ['대패'] })
+  expect(await call({ title: '주차 자리', text: 'B2 15번', to: [] })).toMatchObject({ with: 'all' })
+})
+
+it('a file is shared without a card only when the person attached it this turn or named it in their own words; an earlier output picked by the bot shows the card first', async () => {
+  const words = '"봄 시장 메뉴"는 친구들이 봐도 돼'
+  const files = { '봄 메뉴 초안.docx': { text: '쑥떡 3천 원', attached: false }, '봄 시장 메뉴.pdf': { text: '쑥떡 3천 원', attached: false }, '사진설명.txt': { text: '좌판 배치', attached: true } }
+  const own = await workshop(words, false, files)
+  const call = async (args: Record<string, unknown>) => JSON.parse(await own.tool.run({ info: args }, { task: '' }) as string).info
+  expect(await call({ title: '봄 시장 메뉴', file: '봄 메뉴 초안.docx' })).toEqual({ declined: true })
+  expect(own.cards).toEqual(['engram://friends/share'])
+  expect(await call({ title: '봄 시장 메뉴', file: '사진설명.txt' })).toEqual({ shared: '봄 시장 메뉴', with: 'all', askFirst: false })
+  expect(own.cards).toHaveLength(1)
+  const named = await workshop('"봄 시장 메뉴" 제목으로 봄 시장 메뉴.pdf 친구들한테 공유해', false, files)
+  expect(JSON.parse(await named.tool.run({ info: { title: '봄 시장 메뉴', file: '봄 시장 메뉴.pdf' } }, { task: '' }) as string).info).toMatchObject({ shared: '봄 시장 메뉴' })
+  expect(named.cards).toEqual([])
 })
 
 it('a friend is also found by the name of a bot it lets the person see, and a bot name two friends share is refused with each friend named', async () => {

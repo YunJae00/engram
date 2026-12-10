@@ -1,5 +1,6 @@
+import { renameWithRetry } from '../rename-with-retry.js'
 import { createHash } from 'node:crypto'
-import { readFile, readdir, rename, writeFile } from 'node:fs/promises'
+import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { addAliasGroup, coveredByAliases } from '../aliases.js'
 import {
@@ -218,7 +219,7 @@ export function buildJ1(
       const decay = validUntil && parsed.decay === 'evergreen' ? 'fast' : parsed.decay
       const sourceRel = join('sources', file)
       try {
-        await rename(join(paths.inbox, file), join(paths.sources, file))
+        await renameWithRetry(join(paths.inbox, file), join(paths.sources, file))
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [`skipped: inbox/${file} was already absorbed`]
         throw err
@@ -257,7 +258,7 @@ export function buildJ1(
         return [`note created: ${note.front.id} (${note.front.type}/${note.front.decay})`, `original moved: inbox/${file} → ${sourceRel}`]
       } catch (err) {
         try {
-          await rename(join(paths.sources, file), join(paths.inbox, file))
+          await renameWithRetry(join(paths.sources, file), join(paths.inbox, file))
         } catch {
           throw new Error(
             `${err instanceof Error ? err.message : String(err)} (inbox restore also failed — capture preserved at ${sourceRel})`,

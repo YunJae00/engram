@@ -1,6 +1,7 @@
+import { renameWithRetry } from '../rename-with-retry.js'
 import { execFile, spawn } from 'node:child_process'
 import { promisify } from 'node:util'
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import type { SpawnObserver, SpawnedEngineProcess } from './spawn.js'
 
 export interface LedgerEntry {
@@ -32,7 +33,7 @@ function ledgerWriter(file: string) {
     chain = chain.then(async () => {
       try {
         await writeFile(`${file}.tmp`, body)
-        await rename(`${file}.tmp`, file)
+        await renameWithRetry(`${file}.tmp`, file)
       } catch {
       }
     })

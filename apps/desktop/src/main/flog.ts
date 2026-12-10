@@ -1,6 +1,7 @@
-import { appendFile, mkdir, rename, stat } from 'node:fs/promises'
+import { appendFile, mkdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { serialWork } from './serial-work.js'
+import { renameWithRetry } from 'core'
 
 const MAX_BYTES = 1_000_000
 
@@ -26,7 +27,7 @@ export function flog(tag: string, detail: unknown): void {
     await ready
     const target = file!
     try {
-      if ((await stat(target)).size > MAX_BYTES) await rename(target, `${target}.1`)
+      if ((await stat(target)).size > MAX_BYTES) await renameWithRetry(target, `${target}.1`)
     } catch {
     }
     const skipped = dropped

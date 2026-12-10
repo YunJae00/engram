@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { expect, it } from 'vitest'
-import { A2A, allowedAddress, channelEnd, DEFAULT_RANGES, identity, openSession, pairedHub, pairedTransport, type Channel, type FriendSecrets, type Identity, type Outcome } from '../src/index.js'
+import { expect, it, vi } from 'vitest'
+import { A2A, REPLY_MS, allowedAddress, channelEnd, DEFAULT_RANGES, identity, openSession, pairedHub, pairedTransport, type Channel, type FriendSecrets, type Identity, type Outcome } from '../src/index.js'
 
 const keyOf = async (): Promise<Identity> => {
   const kept = new Map<string, string>()
@@ -159,4 +159,36 @@ it('a joined message over 1.5 MB closes the channel, so does one not complete in
   early.far.listen(() => undefined, () => undefined)
   early.far.send(JSON.stringify({ piece: { id: 'q', n: 0, of: 1, data: '{}' } }))
   expect(await opened).toBeUndefined()
+})
+
+it('a link that stops answering is closed by the first question or state check it leaves unanswered, so the asking side reaches the friend again instead of waiting on a dead link', async () => {
+  for (const ask of ['send', 'wait'] as const) {
+    const sodam = await keyOf(), nuri = await keyOf(), { near, far, closed } = wire()
+    const [a] = await Promise.all([openSession(near, sodam, id => id === nuri.id, loopback, notShared), openSession(far, nuri, id => id === sodam.id, loopback, notShared)])
+    far.listen(() => undefined, () => undefined)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const asked = (ask === 'send' ? a!.session.send({ id: 'm', text: '선반 다 칠했어요?' }) : a!.session.wait('t')).then(() => 'answered', (error: Error) => error.message)
+    await vi.advanceTimersByTimeAsync(REPLY_MS - 1)
+    let shut = false
+    void a!.session.closed.then(() => { shut = true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(shut, ask).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    vi.useRealTimers()
+    expect(await asked, ask).toBe('closed')
+    await Promise.all(closed)
+  }
+})
+
+it('a link that answers keeps its session open past the reply window', async () => {
+  const sodam = await keyOf(), nuri = await keyOf(), { near, far } = wire()
+  const [a] = await Promise.all([openSession(near, sodam, id => id === nuri.id, loopback, notShared), openSession(far, nuri, id => id === sodam.id, loopback, notShared)])
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const sent = await a!.session.send({ id: 'm', text: '못은 몇 개 남았어요?' })
+  let shut = false
+  void a!.session.closed.then(() => { shut = true })
+  await vi.advanceTimersByTimeAsync(REPLY_MS * 3)
+  vi.useRealTimers()
+  expect(sent.state).toBeTruthy()
+  expect(shut).toBe(false)
 })

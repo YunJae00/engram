@@ -1,4 +1,5 @@
-import { appendFile, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { renameWithRetry } from './rename-with-retry.js'
+import { appendFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { VaultPaths } from './vault.js'
 
@@ -12,7 +13,7 @@ export async function trimJsonlIfHuge(file: string, maxBytes: number = JSONL_TRI
     const kept = lines.slice(Math.floor(lines.length * 0.4))
     const temp = `${file}.trim`
     await writeFile(temp, `${kept.join('\n')}\n`)
-    await rename(temp, file)
+    await renameWithRetry(temp, file)
   } catch {
   }
 }

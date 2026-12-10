@@ -1,6 +1,7 @@
-import { link, lstat, mkdir, realpath, rename, unlink } from 'node:fs/promises'
+import { link, lstat, mkdir, realpath, unlink } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import type { AgentTool, VaultPaths } from 'core'
+import { renameWithRetry } from 'core'
 
 const within = (root: string, path: string) => {
   const tail = relative(root, path)
@@ -73,7 +74,7 @@ export function fileMoveTool(paths: VaultPaths, lane: string, assertActive: () =
           context.signal?.throwIfAborted()
           assertActive()
           await mkdir(dirname(move.to), { recursive: true })
-          if (move.folder) { if (await lstat(move.to).catch(() => null)) throw new Error(`${relative(root, move.to)} already exists.`); await rename(move.from, move.to) }
+          if (move.folder) { if (await lstat(move.to).catch(() => null)) throw new Error(`${relative(root, move.to)} already exists.`); await renameWithRetry(move.from, move.to) }
           else {
             await link(move.from, move.to)
             try { await unlink(move.from) } catch (error) { await unlink(move.to).catch(() => undefined); throw error }
@@ -81,7 +82,7 @@ export function fileMoveTool(paths: VaultPaths, lane: string, assertActive: () =
           done.push(move)
         }
       } catch (error) {
-        for (const move of done.reverse()) await rename(move.to, move.from).catch(() => undefined)
+        for (const move of done.reverse()) await renameWithRetry(move.to, move.from).catch(() => undefined)
         throw new Error(`Nothing was moved: ${error instanceof Error ? error.message : String(error)}`)
       }
       for (const move of plan) { placed.delete(move.to); placed.set(move.to, { at: Date.now(), by: roomOf(lane) }) }

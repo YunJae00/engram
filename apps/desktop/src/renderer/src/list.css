@@ -84,6 +84,12 @@
 .profile-note { margin-top: var(--space-2); font: var(--t-body); color: var(--text); }
 .profile-last { max-width: 100%; overflow: hidden; font: var(--t-secondary); color: var(--text-3); text-overflow: ellipsis; white-space: nowrap; }
 .profile .list-pill { margin-top: var(--space-4); min-width: 132px; }
+.shared { align-self: stretch; margin-top: var(--space-4); text-align: left; overflow-wrap: anywhere; }
+.shared h3 { margin-bottom: var(--space-2); font: var(--t-secondary); font-weight: 600; color: var(--text-2); }
+.shared ul { margin: 0; padding: 0; list-style: none; border-radius: var(--radius-box); box-shadow: 0 0 0 1px var(--line); }
+.shared li { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-3); font: var(--t-body); }
+.shared li + li { border-top: 1px solid var(--line); }
+.shared-note { font: var(--t-secondary); color: var(--text-3); }
 .segmented { display: flex; gap: 2px; padding: 2px; margin-bottom: var(--space-5); border-radius: var(--radius-row); background: var(--fill-control); }
 .segmented button { flex: 1; height: 28px; border-radius: 8px; font: var(--t-secondary); font-weight: 600; color: var(--text-2); transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
 .segmented button[aria-selected='true'] { background: var(--bg-raised); color: var(--text); box-shadow: var(--shadow-raised); }

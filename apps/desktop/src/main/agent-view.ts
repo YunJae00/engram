@@ -218,6 +218,7 @@ export function agentViewState(): { on: boolean; url?: string; lane?: string } {
 const BUTTON = { left: 'left', right: 'right', middle: 'middle', none: 'none' } as const
 
 export async function agentViewInput(input: AgentInputDto, lane: string): Promise<void> {
+  if (viewLane() === lane) await following.catch(() => undefined)
   const m = mirror
   if (!m || m.lane !== lane || viewLane() !== lane) return
   const hands = input.kind === 'key' || input.kind === 'text' || (input.kind === 'mouse' && (input.type === 'pressed' || input.type === 'released'))

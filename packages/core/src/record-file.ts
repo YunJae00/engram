@@ -1,7 +1,7 @@
 import { readFileInTurn, writeJsonFile } from './json-file.js'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { dirname, resolve } from 'node:path'
 
 export interface RecordFile { records: unknown[]; rest: Record<string, unknown>; broken?: Buffer }
 
@@ -21,7 +21,8 @@ export async function readRecordFile(file: string, field: string): Promise<Recor
 const queues = new Map<string, Promise<unknown>>()
 
 export function changeRecordFile<T>(file: string, field: string, work: (stored: RecordFile) => T): Promise<T> {
-  const next = (queues.get(file) ?? Promise.resolve()).then(async () => {
+  const key = resolve(file)
+  const next = (queues.get(key) ?? Promise.resolve()).then(async () => {
     const stored = await readRecordFile(file, field)
     if (stored.broken) {
       const copy = `${file}.corrupt-${createHash('sha256').update(stored.broken).digest('hex').slice(0, 16)}`
@@ -32,6 +33,6 @@ export function changeRecordFile<T>(file: string, field: string, work: (stored: 
     await writeJsonFile(file, { ...stored.rest, [field]: stored.records }, { space: 2 })
     return result
   })
-  queues.set(file, next.catch(() => undefined))
+  queues.set(key, next.catch(() => undefined))
   return next
 }

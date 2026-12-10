@@ -91,6 +91,17 @@ const jsonState = {
   rules: { 'no-restricted-syntax': ['error', ...PRODUCT_RULES] },
 }
 
+const FS_MODULES = ['fs', 'node:fs', 'fs/promises', 'node:fs/promises']
+const RAW_RENAME = 'Rename through renameWithRetry, and write JSON state through writeJsonFile: Windows refuses a rename while another handle holds the target, so every rename retries and every state file read and write shares one per-file queue.'
+const oneRename = {
+  files: PRODUCT_CODE,
+  ignores: ['**/*.test.ts', 'packages/core/src/rename-with-retry.ts'],
+  rules: {
+    'no-restricted-imports': ['error', { paths: FS_MODULES.map(name => ({ name, importNames: ['rename', 'renameSync'], message: RAW_RENAME })) }],
+    'no-restricted-properties': ['error', ...['rename', 'renameSync'].flatMap(property => ['fs', 'promises', 'fsp'].map(object => ({ object, property, message: RAW_RENAME })))],
+  },
+}
+
 const koreanInCode = {
   files: PRODUCT_CODE,
   ignores: ['**/locale/**', '**/*.test.ts', ...KOREAN_TODAY],
@@ -203,6 +214,7 @@ export default tseslint.config(
     rules: { 'no-control-regex': 'off' },
   },
   jsonState,
+  oneRename,
   koreanInCode,
   noSkippedTests,
   noConditionalSkips,

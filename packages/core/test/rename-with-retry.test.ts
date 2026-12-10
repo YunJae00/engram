@@ -39,12 +39,12 @@ describe('atomic rename retries', () => {
     expect(waited()).toEqual([20, 40])
   })
 
-  it('stops after six attempts and propagates the final permission error', async () => {
+  it('stops after eight attempts and propagates the final permission error', async () => {
     const error = failure('EPERM')
     move.mockRejectedValue(error)
     await expect(renameWithRetry('scratch', 'target', 'win32')).rejects.toBe(error)
-    expect(move).toHaveBeenCalledTimes(6)
-    expect(waited()).toEqual([20, 40, 80, 160, 320])
+    expect(move).toHaveBeenCalledTimes(8)
+    expect(waited()).toEqual([20, 40, 80, 160, 320, 640, 1280])
   })
 
   it.each(['ENOENT', 'EXDEV', 'ENOSPC'])('does not retry %s', async (code) => {

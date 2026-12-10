@@ -48,7 +48,11 @@ import {
   noteTitle,
   processCapture,
   readBotTranscript,
-  FRIEND_OWNER_CARD,
+  ownerCard,
+  sharedView,
+  readFriends,
+  type SharedView,
+  fileText,
   priorOutputLines,
   fillSlots,
   hostOf,
@@ -163,7 +167,7 @@ import { routineDriver } from './routine-driver.js'
 import { routineRecovery, startRoutineChat, type RoutineRunReply, type RoutineStartOptions } from './routine-chat.js'
 import { app, ipcMain, powerMonitor, shell } from 'electron'
 import { open, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type {
   AgentInputDto,
   EngramEvent,
@@ -698,13 +702,14 @@ export function registerIpc(ctx: VaultContext): void {
   onSettingsSaved(settings => { person = settings.personName?.trim() ?? '' })
   const friends = friendDesk({ paths, secrets: connectorSecrets(paths, 'friend-key.json'), transport: friendWindowTransport, avatar: repainted, loopback: friendLoopback(), get person() { return person }, answer: {
     engine: async () => { const engine = await chatEngine(ctx.engines); return engine ? { engine, guided: engine.id !== 'claude' && engine.id !== 'codex' } : undefined },
-    owner: (room, friend, words, signal) => tasks.lend(room, friend, { words, url: FRIEND_OWNER_CARD }, OWNER_MS, signal),
+    owner: (room, friend, card, signal) => tasks.lend(room, friend.name, { words: card.asked, url: ownerCard(friend.owner || friend.name, card.item === undefined ? { says: card.says } : { item: card.item }) }, OWNER_MS, signal),
     left: room => closeRoom(room),
     room: room => broadcast({ type: 'room:changed', room }),
   }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)), changed: added => broadcast({ type: 'room:changed', room: '', ...added ? { added } : {} }) })
   tapBroadcast(event => { if (event.type === 'bots:changed') void friends.sync().catch(error => flog('friends', error)) })
   powerMonitor.on('resume', () => friends.wake())
   tapBroadcast(holdWaiting)
+  app.once('before-quit', () => void friends.close().catch(error => flog('friends', error)))
   ipcMain.handle('events:waiting', event => {
     for (const waiting of stillWaiting(one => one.type === 'press:ask' ? pressAskWaiters.has(one.channel)
       : one.type === 'routine:wall' ? routineWallWaiters.has(one.routineId)
@@ -735,6 +740,10 @@ export function registerIpc(ctx: VaultContext): void {
     if (typeof text !== 'string') return { refused: 'not_invite' }
     const done = await friends.accept(text).catch(failed)
     return done['friend'] ? null : sheetCode(done['reply'], done['expires'], done['reason'])
+  })
+  ipcMain.handle('friends:shared', async (_e, room: unknown): Promise<SharedView> => {
+    const row = typeof room === 'string' ? (await friends.rooms()).find(one => one.room === room) : undefined, book = (await readFriends(paths)).friends
+    return sharedView(paths, book, row && book.find(one => one.id === row.friend))
   })
   ipcMain.handle('rooms:send', async (_e, room: unknown, text: unknown, attachments: unknown) => {
     const files = Array.isArray(attachments) && attachments.every(one => typeof one === 'string') ? attachments as string[] : []
@@ -1320,7 +1329,7 @@ export function registerIpc(ctx: VaultContext): void {
       team: { runner: team, kit: { engine, workdir: engineCwd(paths), guided, said: () => turnGoals.get(channel) ?? '', toolsFor: lane => botToolSet({ ...input, channel: lane, native: undefined }) }, changed: () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) } },
       ...(desk ? { apps: { desk: appDesk, office: appOffice, ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel') } } : {}),
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.said ?? '' },
-      friends: { desk: friends, named: () => input.said ?? '', card: async what => await team.askFor(channel, async () => 'approve')?.(what) ?? 'cancel' },
+      friends: { desk: friends, named: () => input.said ?? '', card: async what => await team.askFor(channel, async () => 'approve')?.(what) ?? 'cancel', file: async name => { const path = [...attachments.paths, ...earlierOutputs.map(output => output.path)].find(one => basename(one) === name), text = path ? await fileText(path) : undefined; return path && text !== undefined ? { text, attached: attachments.paths.includes(path) } : undefined } },
       plan: permission === 'plan',
     })
   }

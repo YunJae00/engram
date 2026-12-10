@@ -52,7 +52,7 @@ async function page(): Promise<BrowserWindow> {
 
 const posted = (event: Electron.IpcMainEvent, post: LinkPost): void => { if (event.sender.id === win.get()?.webContents.id) received(post) }
 
-async function call(work: LinkRequest): Promise<{ handle: number; local?: WireOffer }> {
+async function call(work: LinkRequest): Promise<{ handle: number; local?: WireOffer; waits?: boolean }> {
   const target = await page(), id = ++lastCall
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { calls.delete(id); reject(new Error('The link page did not answer.')) }, CALL_MS)
@@ -78,13 +78,12 @@ const savedPeer = (text: string, allowed: (address: string) => boolean): SavedPe
   try { const one = JSON.parse(text) as SavedPeer; return typeof one.a === 'string' && typeof one.f === 'string' && allowed(one.a) ? { a: one.a, f: one.f } : undefined } catch { return undefined }
 }
 
-async function listen(peer: SavedPeer): Promise<void> {
-  const { handle } = await call({ op: 'again', peer, dial: false })
+async function listen(peer: SavedPeer, handle: number): Promise<void> {
   standing.set(peer.f, handle)
   const open = await opening(handle)
-  if (!open || standing.get(peer.f) !== handle) return
+  if (standing.get(peer.f) !== handle) return
   standing.delete(peer.f)
-  arrived?.(channelFor(handle, open))
+  if (open) arrived?.(channelFor(handle, open))
 }
 
 const allowedOnly = (offer: WireOffer, allowed: (address: string) => boolean): WireOffer => ({ ...offer, c: offer.c.filter(([address]) => allowed(address)) })
@@ -128,14 +127,12 @@ export function friendWindowTransport(allowed: (address: string) => boolean): Tr
     },
     async again(saved) {
       const peer = savedPeer(saved, allowed)
-      if (!peer) return 'unreachable'
-      const listening = standing.get(peer.f)
-      if (listening !== undefined) { standing.delete(peer.f); tell({ op: 'close', handle: listening }) }
-      const { handle } = await call({ op: 'again', peer, dial: true })
+      if (!peer || standing.has(peer.f)) return 'unreachable'
+      const { handle, waits } = await call({ op: 'again', peer })
+      if (waits) { void listen(peer, handle); return 'unreachable' }
       const open = await Promise.race([opening(handle), new Promise<undefined>(done => setTimeout(done, DIAL_MS))])
       if (open) return channelFor(handle, open)
       tell({ op: 'close', handle })
-      void listen(peer).catch(() => undefined)
       return 'unreachable'
     },
     next: channel => JSON.stringify(peers.get(channel) ?? { a: channel.remote, f: '' }),
