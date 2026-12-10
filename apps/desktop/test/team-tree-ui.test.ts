@@ -15,7 +15,7 @@ const code = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
 const TEAM_CONTROL = /team-card|sidebar-team|team-summary|team-tree|data-member-id|TeamTree|TeamSummary|SidebarTeam/
 const at = (second: number) => `2026-01-02T00:00:${String(second).padStart(2, '0')}.000Z`
 const thread = (messages: BotMessage[], extra: { busy?: boolean; workLines?: string[] } = {}) => renderToStaticMarkup(createElement(BotMessages, {
-  messages, self: { id: 'lead', name: '리드' }, bots: [{ id: 'jimin', name: '지민' }] as never, busy: extra.busy ?? false, typing: false, workLines: extra.workLines ?? [], keptWork: [],
+  messages, self: { id: 'lead', name: '리드' }, bots: [{ id: 'jimin', name: '지민' }] as never, busy: extra.busy ?? false, typing: false, workLines: extra.workLines ?? [],
 }))
 const said = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
 
@@ -42,11 +42,11 @@ describe('a team the person sees', () => {
     expect(room).not.toMatch(/tasksList|activeTeams|members/)
   })
 
-  it('tells the person what the lead is doing with its team as lines it said in the chat, never as tool steps', () => {
+  it('tells the person what the lead is doing with its team in one live line, never as tool steps', () => {
     const lines = ['assign: 지민 · 숙소 비교', 'said: 지민에게 숙소 비교를 맡겼어요.', 'ask_peer: 지민', 'said: 지민이 세 곳을 찾았어요.']
     const html = thread([{ role: 'user', text: '부산 숙소 찾아줘', at: at(1) }, { role: 'assistant', text: '', streaming: true }], { busy: true, workLines: lines })
-    expect(said(html)).toContain('지민에게 숙소 비교를 맡겼어요.')
-    expect(said(html)).toContain('지민이 세 곳을 찾았어요.')
+    expect(html.match(/data-testid="activity-label">([^<]*)</)?.[1]).toBe('지민이 세 곳을 찾았어요.')
+    expect(said(html)).not.toContain('지민에게 숙소 비교를 맡겼어요.')
     expect(html).not.toMatch(/assign|ask_peer|숙소 비교<|team-member/)
   })
 

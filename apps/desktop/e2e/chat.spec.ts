@@ -194,7 +194,7 @@ test('a question just sent and a draft not yet sent both survive using the list 
   expect(await roomWindow(app, deployId)).toBe(page)
   await expect(page.locator('.bots-write textarea')).toHaveValue('unsent thought')
 })
-test('conversation keeps narration between compact activity groups and shows visited website icons', async () => {
+test('a working turn shows one live step line that follows each step and is gone at the answer, and shows visited website icons', async () => {
   const bot = await createBot(paths, { name: 'Research and review' })
   await recordBotSites(paths, bot.id, ['https://example.com/research'])
   await app.evaluate(({ ipcMain }) => {
@@ -215,25 +215,22 @@ test('conversation keeps narration between compact activity groups and shows vis
   page = await roomWindow(app, bot.id)
   await page.getByTestId('bots-input').fill('Compare the options and prepare a short review.')
   await page.getByTestId('bots-input').press('Enter')
-  await expect(page.getByTestId('bots-typing')).toHaveCount(1)
-  const lines = ['said: I will check the source and compare the available options.', 'open_page: https://example.com/research', 'read_open_page: https://example.com/research', 'you: Keep the original document unchanged.', 'said: The source is checked. I am now preparing the review.', 'file_create_copy: review.md']
-  for (const line of lines) await sendEngramEvent(app, { type: 'bot:step', channel: `bot-${bot.id}`, line })
-  const work = page.getByTestId('bot-work')
-  await expect(work.locator('.bot-work-lines > li')).toHaveCount(3)
-  await expect(work.locator('.bot-work-lines > li').nth(0)).toContainText('I will check the source')
-  await expect(work.locator('.bot-work-lines > li').nth(1)).toHaveText('Keep the original document unchanged.')
-  await expect(work.locator('.bot-work-lines > li').nth(2)).toContainText('The source is checked')
-  await expect(work.locator('.work-group')).toHaveCount(0)
-  await expect(page.locator('.bubble-msg.assistant:not(.pending)')).toHaveCount(0)
-  await expect(page.locator('.bubble-msg.assistant.pending')).toHaveCount(1)
+  const live = page.getByTestId('bots-typing')
+  await expect(live).toHaveCount(1)
+  await expect(live).toHaveText('Thinking')
+  const lines = ['said: I will check the source and compare the available options.', 'open_page: https://example.com/research', 'read_open_page: https://example.com/research', 'said: The source is checked. I am now preparing the review.', 'file_create_copy: review.md']
+  const shown = ['I will check the source and compare the available options.', 'Opening a page', 'Reading the page it opened', 'The source is checked. I am now preparing the review.', 'Saving review.md']
+  for (const [index, line] of lines.entries()) {
+    await sendEngramEvent(app, { type: 'bot:step', channel: `bot-${bot.id}`, line })
+    await expect(live).toHaveCount(1)
+    await expect(live).toHaveText(shown[index]!)
+  }
+  await expect(page.locator('.bubble-msg.assistant')).toHaveCount(0)
   await sendEngramEvent(app, {
     type: 'chat:done', channel: `bot-${bot.id}`, text: '## The review is ready\n\nThe options are compared and the source is available for your review.\n\n- Check the assumptions before choosing.\n- Keep the original document unchanged.\n\nhttps://example.com/research\n\nBackup: `검토_결과.pptx.e1b9abd7fa904dd291589bfd2e0d7de6.bak`',
   })
-  const done = page.getByTestId('bot-work-done')
-  await expect(done.locator('.bot-work-lines > li')).toHaveText(lines.filter(line => /^(said|you): /.test(line)).map(line => line.slice(line.indexOf(': ') + 2)))
-  await expect(page.getByTestId('bots-typing')).toHaveCount(0)
-  await expect(page.locator('.bot-work-card, .work-group, [data-testid="bot-work-toggle"], [data-testid="bots-work-steps"]')).toHaveCount(0)
-  for (const line of lines.filter(line => !/^(said|you): /.test(line))) await expect(page.getByTestId('bots-thread')).not.toContainText(line)
+  await expect(live).toHaveCount(0)
+  for (const text of [...lines, ...shown]) await expect(page.getByTestId('bots-thread')).not.toContainText(text)
   await expect(page.locator('.answer-sites .answer-site')).toHaveText('example.com')
   await expect(page.locator('.answer-sites img.site-icon')).toBeVisible()
   expect(await page.locator('.answer-sites img.site-icon').evaluate(async (node: HTMLImageElement) => { await node.decode(); return node.naturalWidth })).toBe(1)

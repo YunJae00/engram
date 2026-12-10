@@ -275,6 +275,7 @@ export const en = {
   'card.check': 'A check only you can pass',
   'card.routine': 'Running a routine',
   'bots.thinking': 'Thinking',
+  'bots.working': 'Working',
   'bots.stepFindProcedure': 'Checking for a job it was shown',
   'bots.stepSearchMemory': 'Searching your memory for “{arg}”',
   'bots.stepReadNote': 'Reading a note',

@@ -159,7 +159,7 @@ describe('botThreads', () => {
     const thread = store.thread(BOT)
     expect(thread.busy).toBe(false)
     expect(thread.workLines).toEqual([])
-    expect(thread.messages.at(-1)).toEqual({ role: 'assistant', text: 'ab?', streaming: false, options: ['a', 'b'], work: ['searching'] })
+    expect(thread.messages.at(-1)).toEqual({ role: 'assistant', text: 'ab?', streaming: false, options: ['a', 'b'] })
   })
 
   it('does not duplicate a routine request persisted before its replay finishes', () => {
@@ -251,8 +251,8 @@ describe('stop leaves a mark the abort echo can read', () => {
   })
 })
 
-describe('what the turn did stays readable', () => {
-  it('keeps the steps after the answer lands, and clears them when the next turn starts', () => {
+describe('what the turn is doing lasts only while it runs', () => {
+  it('drops the steps when the answer lands and keeps none on the answer', () => {
     const store = createBotThreads(BOT)
     store.begin(BOT, 'what did I do last week?')
     store.handleEvent({ type: 'bot:step', channel, line: 'open_page: https://one.example' })
@@ -263,9 +263,7 @@ describe('what the turn did stays readable', () => {
     const settled = store.thread(BOT)
     expect(settled.busy).toBe(false)
     expect(settled.workLines).toEqual([])
-    expect(settled.keptWork).toEqual(['open_page: https://one.example', 'press: #12'])
-    store.begin(BOT, 'and this week?')
-    expect(store.thread(BOT).keptWork).toEqual([])
+    expect(settled.messages.some(message => 'work' in message)).toBe(false)
   })
 
   it(`keeps the whole turn's steps, not the last few`, () => {

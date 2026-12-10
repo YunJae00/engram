@@ -1,0 +1,89 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
+const { BotMessages } = await import('../src/renderer/src/components/BotMessages.js')
+const { createBotThreads } = await import('../src/renderer/src/lib/botThreads.js')
+
+const id = 'bot-desk', channel = `bot-${id}`
+type Store = ReturnType<typeof createBotThreads>
+const draw = (store: Store) => { const thread = store.thread(id); return renderToStaticMarkup(createElement(BotMessages, { messages: thread.messages, self: { id, name: '하늘' }, busy: thread.busy, workLines: thread.workLines })) }
+const lines = (html: string) => [...html.matchAll(/data-testid="activity-label">([^<]*)</g)].map(match => match[1])
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ')
+
+const ack = '영수증 폴더부터 열어 볼게요.'
+const narration = ['폴더가 비어 있어서 다운로드 폴더도 볼게요.', '세 장 찾았고 금액을 더하는 중이에요.']
+function working(): Store {
+  const store = createBotThreads()
+  store.begin(id, '지난달 택시 영수증 합계 내줘')
+  store.handleEvent({ type: 'chat:token', channel, text: ack })
+  store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
+  store.handleEvent({ type: 'bot:step', channel, line: 'list_files: 영수증' })
+  for (const said of narration) {
+    store.handleEvent({ type: 'chat:token', channel, text: said })
+    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
+    store.handleEvent({ type: 'bot:step', channel, line: 'read_file: 다운로드/택시.pdf' })
+  }
+  return store
+}
+
+describe('the live activity line', () => {
+  it('is the only working indicator, follows the newest step in Korean, and never draws the bot\'s in-between sentences', async () => {
+    const store = working()
+    expect(store.thread(id).workLines).toEqual(['read_file: 다운로드/택시.pdf'])
+    const html = draw(store)
+    expect(lines(html)).toHaveLength(1)
+    expect(lines(html)[0]).toMatch(/[가-힣]/)
+    expect(text(html)).not.toMatch(/read_file|list_files|\.pdf/)
+    expect(text(html)).toContain(ack)
+    for (const said of narration) expect(html).not.toContain(said)
+    store.handleEvent({ type: 'bot:step', channel, line: 'search_web: 택시 요금 영수증 양식' })
+    await vi.waitFor(() => expect(lines(draw(store))).toEqual(['“택시 요금 영수증 양식” 검색하는 중']))
+    expect(draw(store)).not.toContain('bubble-msg assistant pending')
+  })
+
+  const endings: Record<string, (store: Store) => void> = {
+    answered: store => store.handleEvent({ type: 'chat:done', channel, text: '합계는 42,300원이에요.' }),
+    failed: store => store.handleEvent({ type: 'chat:error', channel, message: 'boom' }),
+    stopped: store => { store.stop(id, '멈췄어요.') },
+    'stopped with a marker': store => { store.stop(id, '멈췄어요.', '멈췄어요.') },
+    'work ended without an answer': store => store.handleEvent({ type: 'bot:working', channel, working: false }),
+  }
+  it.each(Object.keys(endings))('is gone once the turn has %s, and leaves no step or in-between sentence behind', async name => {
+    const store = working()
+    endings[name]!(store)
+    await vi.waitFor(() => expect(store.thread(id).busy).toBe(false))
+    const html = draw(store)
+    expect(lines(html)).toEqual([])
+    expect(html).not.toContain('data-testid="bots-typing"')
+    for (const said of narration) expect(html).not.toContain(said)
+    expect(text(html)).not.toMatch(/일하는 중|검색하는 중|읽는 중/)
+    store.begin(id, '다시 해줘')
+    expect(lines(draw(store))).toHaveLength(1)
+  })
+
+  it('shows the bot\'s first sentence after each message the person sends mid-work, so a reply to a steer stays', async () => {
+    const store = working()
+    store.noteUser(id, '카드 영수증도 같이 봐줘', [], true)
+    store.handleEvent({ type: 'chat:token', channel, text: '카드 영수증도 넣을게요.' })
+    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
+    await vi.waitFor(() => expect(draw(store)).toContain('카드 영수증도 넣을게요.'))
+    expect(lines(draw(store))).toHaveLength(1)
+  })
+
+  it('reads older saved turns the same way: their first sentence and answer, no in-between sentences or stored steps', () => {
+    const store = createBotThreads()
+    store.load(id, [
+      { role: 'user', text: '창고 재고 세어 줘' },
+      { role: 'assistant', text: '재고표부터 열게요.', progress: true, work: ['read_file: 재고.xlsx'] },
+      { role: 'assistant', text: '시트가 두 개라 둘 다 볼게요.', progress: true, work: ['said: 두 번째 시트도 열었어요.', 'you: 반품 칸은 빼줘', 'read_file: 재고.xlsx'] },
+      { role: 'assistant', text: '모두 128개예요.', work: ['said: 다 셌어요.', 'excel_read: 재고.xlsx'] },
+    ])
+    const html = draw(store)
+    expect(text(html)).toContain('재고표부터 열게요.')
+    expect(text(html)).toContain('모두 128개예요.')
+    for (const hidden of ['시트가 두 개라', '두 번째 시트도', '반품 칸은', '다 셌어요', 'read_file', '재고.xlsx']) expect(html).not.toContain(hidden)
+    expect(lines(html)).toEqual([])
+  })
+})

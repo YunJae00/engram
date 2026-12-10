@@ -73,6 +73,7 @@ export const ko1 = {
   'botInfo.notify': '알림',
   'botInfo.notifyOff': '끄기',
   'bots.thinking': '생각하는 중',
+  'bots.working': '일하는 중',
   'bots.stepFindProcedure': '배운 작업이 있는지 확인하는 중',
   'bots.stepSearchMemory': '메모리에서 “{arg}” 검색 중',
   'bots.stepReadNote': '노트 읽는 중',

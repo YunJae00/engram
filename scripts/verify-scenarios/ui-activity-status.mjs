@@ -15,12 +15,13 @@ export async function run(page, { app, paths, expect, roomWindow }) {
   }, event)
   const noSteps = async () => { for (const line of work) await expect(thread).not.toContainText(line) }
   const preservedText = async () => {
-    for (const text of ['Update the page.', 'The page is updated.', 'I found the page.', 'Keep the heading.']) await expect(thread).toContainText(text)
+    for (const text of ['Update the page.', 'The page is updated.']) await expect(thread).toContainText(text)
+    for (const text of ['I found the page.', 'Keep the heading.']) await expect(thread).not.toContainText(text)
   }
   await preservedText()
   await noSteps()
   await expect(typing).toHaveCount(0)
-  const evidence = [{ state: 'persisted history', toolsHidden: true, textPreserved: true }]
+  const evidence = [{ state: 'persisted history', toolsHidden: true, narrationHidden: true, answerPreserved: true }]
   await app.evaluate(({ ipcMain }) => {
     globalThis.activityFixture = { original: ipcMain._invokeHandlers.get('chat:send'), calls: 0 }
     ipcMain.removeHandler('chat:send')
@@ -37,7 +38,7 @@ export async function run(page, { app, paths, expect, roomWindow }) {
       await input.press('Enter')
       await expect.poll(() => app.evaluate(() => globalThis.activityFixture.request?.message)).toBe(question)
       await expect(typing).toHaveCount(1)
-      await expect(typing).toHaveAttribute('aria-label', /.+/)
+      await expect(typing).toHaveText('Thinking')
       await expect(room.getByTestId('room-head').locator('.room-chip')).toHaveText('Activity fixture')
       await expect(room.getByTestId('room-status')).toHaveCount(0)
       const liveWork = []
@@ -45,6 +46,7 @@ export async function run(page, { app, paths, expect, roomWindow }) {
         liveWork.push(line)
         await broadcast({ type: 'bot:step', channel: `bot-${bot.id}`, line })
         await expect(typing).toHaveCount(1)
+        await expect(typing).not.toHaveText('Thinking')
         await expect(thread).not.toContainText(line)
         await noSteps()
         await preservedText()

@@ -55,7 +55,7 @@ Two menus. Every lead step gets the chat menu: every tool below except the build
 ## 5. What the host may do to a draft
 Exactly these three things. Anything else is a spec violation.
 1. Stream it into the thread as it arrives.
-2. Draw the lead's final text of a turn as one answer card. A sentence the lead wrote before a tool call is drawn before it: the first as a bubble, later ones as small captions. No sentence is removed.
+2. Draw the lead's final text of a turn as one answer card. A sentence the lead wrote before a tool call is stored in order; the first one after each message of the person is drawn as a bubble before the card, and the later ones are kept in the record but not drawn. While the turn works, one live line under the thread names the step the bot is on, in the thread's language, from the step itself; it replaces itself on each step and is gone when the turn ends, by answer, error or stop.
 3. Attach a file card for each file a tool created or changed in this job.
 The host never writes, deletes, reorders, rewords or templates a sentence, and never adds, removes or changes a link, with one exception: a link the app itself made for the person to pass on (a friend invite or reply link in a tool result of this turn) is put in exactly when the reply lacks it or carries a damaged copy. A source is a normal Markdown link the model writes itself, with an address copied from its source table. The host runs no model call that reads the draft.
 Two fixed lines are the only host text, from the locale catalog: the stop line ("멈췄어요.") and the sign-in/usage line when no model can answer.

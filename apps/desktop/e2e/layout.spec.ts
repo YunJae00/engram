@@ -164,7 +164,7 @@ test('one conversation fills the window at every width and its page opens beside
   }
 })
 
-test('the conversation shows an animated pending card without a second answer', async () => {
+test('the conversation shows one animated live line and no answer card while it works', async () => {
   await inRoom()
   await page.setViewportSize({ width: 1600, height: 920 })
   await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('chat:send'); ipcMain.handle('chat:send', () => undefined) })
@@ -174,9 +174,9 @@ test('the conversation shows an animated pending card without a second answer', 
   const status = thread.getByTestId('bots-typing')
   await expect(status).toBeVisible()
   await expect(status.locator('.bubble-dots i')).toHaveCount(3)
-  await expect(status).toHaveText('')
+  await expect(status).toHaveText('Thinking')
   await expect(status.locator('.bubble-dots i').first()).toHaveCSS('animation-name', 'bubble-dot')
-  await expect(thread.locator('.bubble-msg.assistant')).toHaveCount(1)
+  await expect(thread.locator('.bubble-msg.assistant')).toHaveCount(0)
   await expect(thread.locator('.answer-actions')).toHaveCount(0)
   await screenshot('chat-thinking.png')
   await page.emulateMedia({ reducedMotion: 'reduce' })

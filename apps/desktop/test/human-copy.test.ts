@@ -1,18 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { promptFor, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { JUDGED, judged, openRuleLines } from '../../../packages/core/test/rules.js'
 import { errorLine } from '../src/renderer/src/components/ErrorAnswer.js'
-import { pendingStatus, stepLabel } from '../src/renderer/src/lib/pendingStatus.js'
+import { activityLabel, stepLabel } from '../src/renderer/src/lib/pendingStatus.js'
 import { displayTaskAnswer, threadT } from '../src/renderer/src/lib/threadLang.js'
 import { GROUP_KO, KO, KO_WORDS, WORK_KO } from '../src/renderer/src/lib/threadLangKo.js'
 import { englishFaults, jargonFaults, registerFaults } from '../scripts/reply-checks.mts'
-
-(globalThis as { window?: unknown }).window ??= { engram: {} }
-const { BotWork } = await import('../src/renderer/src/components/BotWork.js')
 
 const jargon = (text: string): string[] => [...jargonFaults(text), ...englishFaults(text)]
 const register = (text: string): string[] => registerFaults(text)
@@ -50,11 +45,11 @@ describe('fixed copy a person reads in a conversation', () => {
         expect(jargon(status), `${tool} → ${status}`).toEqual([])
         expect(status, tool).toMatch(/[가-힣]/)
         expect(status, tool).not.toContain(tool)
-        expect(renderToStaticMarkup(createElement(BotWork, { busy: true, lines: [line], lang: 'ko' })), `${tool} in chat`).toBe('')
+        expect(activityLabel(t, [line]), `${tool} live line`).toBe(status)
       }
     }
     expect(stepLabel(t, 'made_up_tool: x')).toBe('일하는 중')
-    expect(pendingStatus(t)).toBe('생각하는 중')
+    expect(activityLabel(t, [])).toBe('생각하는 중')
     expect(stepLabel(t, 'search_memory: 민호')).not.toMatch(/기억|메모리/)
   })
 
@@ -79,14 +74,12 @@ describe('fixed copy a person reads in a conversation', () => {
   })
 
   it('keeps English notes the model made to itself out of a Korean thread', () => {
-    const lines = ['said: Now I have solid sources for all 5 items.', 'said: 확인했어요. Searching the web for results', 'said: 서울·부산 날씨는 정리했어요.', 'said: `npm run build`로 돌렸고 [Naver Finance stock quote page today](https://finance.naver.com)도 봤어요.', 'you: 대구도 추가해']
-    const ko = renderToStaticMarkup(createElement(BotWork, { busy: true, lines, lang: 'ko' }))
-    expect(ko).not.toContain('solid sources')
-    expect(ko).not.toContain('Searching the web')
-    expect(ko).toContain('finance.naver.com')
-    expect(ko).toContain('서울·부산 날씨는 정리했어요.')
-    expect(ko).toContain('대구도 추가해')
-    expect(renderToStaticMarkup(createElement(BotWork, { busy: true, lines, lang: 'en' }))).toContain('solid sources')
+    const ko = threadT('ko'), live = (line: string) => activityLabel(ko, [line])
+    expect(live('said: Now I have solid sources for all 5 items.')).toBe('일하는 중')
+    expect(live('said: 확인했어요. Searching the web for results')).toBe('일하는 중')
+    expect(live('said: 서울·부산 날씨는 정리했어요.')).toBe('서울·부산 날씨는 정리했어요.')
+    expect(live('said: `npm run build`로 돌렸고 [Naver Finance stock quote page today](https://finance.naver.com)도 봤어요.')).toContain('finance.naver.com')
+    expect(activityLabel(threadT('en'), ['said: Now I have solid sources for all 5 items.'])).toContain('solid sources')
   })
 })
 

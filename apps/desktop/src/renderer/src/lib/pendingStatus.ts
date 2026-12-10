@@ -1,5 +1,6 @@
 import type { StringKey, Translate } from '../i18n.js'
-import { WORK_KO, WORK_KO_OTHER } from './threadLangKo.js'
+import { readsKorean } from '../../../shared/reads-korean.js'
+import { WORK_KO } from './threadLangKo.js'
 
 const STEP_LABEL: Record<string, StringKey> = {
   find_procedure: 'bots.stepFindProcedure',
@@ -61,32 +62,15 @@ export function stepLabel(t: Translate, line: string): string {
     return arg ? text : text.replace(/\s*\(\s*\)/g, '')
   }
   if (SPOKEN.test(line)) return match[2]!.trim() || line
-  return (t as { lang?: string }).lang === 'ko' && /^[A-Za-z_]+$/.test(match[1]!) ? WORK_KO_OTHER : line
+  return t('bots.working')
 }
 
 const SAID = 'said: '
 export function isSaidLine(line: string): boolean {
   return line.startsWith(SAID)
 }
-const YOU = 'you: '
-export function isYouLine(line: string): boolean {
-  return line.startsWith(YOU)
-}
-
-export function workBlocks(lines: string[]): ({ type: 'said' | 'you'; text: string } | { type: 'tools'; lines: string[] })[] {
-  const blocks: ReturnType<typeof workBlocks> = []
-  for (const line of lines) {
-    if (isSaidLine(line)) blocks.push({ type: 'said', text: line.slice(SAID.length) })
-    else if (isYouLine(line)) blocks.push({ type: 'you', text: line.slice(YOU.length) })
-    else {
-      const last = blocks.at(-1)
-      if (last?.type === 'tools') last.lines.push(line)
-      else blocks.push({ type: 'tools', lines: [line] })
-    }
-  }
-  return blocks
-}
-
-export function pendingStatus(t: Translate): string {
-  return t('bots.thinking')
+export function activityLabel(t: Translate, lines: readonly string[]): string {
+  const line = lines.filter(one => !/^\s*<- /.test(one)).at(-1)
+  const label = line === undefined ? t('bots.thinking') : stepLabel(t, line)
+  return (t as { lang?: string }).lang === 'ko' && !readsKorean(label) ? t('bots.working') : label
 }
