@@ -9,19 +9,7 @@ export function shownTurns<T extends ChatTurnDto>(list: T[]): (T | null)[] {
   for (let j = 0; j < list.length; j++) {
     const answer = list[j]!
     if (!isAnswer(answer)) continue
-    const opening = (i: number): boolean => isProgress(list[i]!) && answer.text.startsWith(list[i]!.text)
-    let first = from
-    while (first < j && !opening(first)) first++
-    if (list.slice(first + 1, j).some(turn => turn.role === 'user')) {
-      const start = list.findIndex((turn, i) => i >= first && i < j && opening(i) && !!turn.text.trim())
-      if (start >= 0) {
-        for (let i = start; i < j; i++) if (opening(i)) out[i] = null
-        out[start] = answer
-        out[j] = null
-      }
-    } else {
-      for (let i = from; i < j; i++) if (opening(i)) out[i] = null
-    }
+    for (let i = from; i < j; i++) if (isProgress(list[i]!) && !!list[i]!.text.trim() && answer.text.startsWith(list[i]!.text)) out[i] = null
     from = j + 1
   }
   return out

@@ -339,7 +339,7 @@ it('stops the delegated task immediately and ignores its late working notificati
   expect(store.thread('stop-task').stopped).toBe(false)
 })
 
-it('keeps the whole answer when a message came between its stored opening words and the rest', () => {
+it('keeps the whole answer after a message that came between its stored opening words and the rest', () => {
   const store = createBotThreads(BOT)
   store.load(BOT, [
     { role: 'assistant', text: 'A ', progress: true },
@@ -349,7 +349,7 @@ it('keeps the whole answer when a message came between its stored opening words 
     { role: 'user', text: 'Next' },
     { role: 'assistant', text: 'Done.' },
   ])
-  expect(store.thread(BOT).messages.map(message => message.text)).toEqual(['A B', 'Q', 'Checking another page.', 'Next', 'Done.'])
+  expect(store.thread(BOT).messages.map(message => message.text)).toEqual(['Q', 'A B', 'Checking another page.', 'Next', 'Done.'])
 })
 
 it('keeps live steering progress separate from the final answer suffix', () => {
