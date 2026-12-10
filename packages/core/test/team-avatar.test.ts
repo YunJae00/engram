@@ -28,7 +28,7 @@ it('sets any of the person\'s bots to the attached picture the processor made, a
   expect(await run({ who: '하늘', preset: 'teal' })).toMatchObject({ changed: true, avatar: { who: '하늘', now: 'teal' } })
   expect((await faces())['하늘']).toEqual({ tint: TINTS.indexOf('teal') })
   expect(await run({ who: '바다', clear: true })).toMatchObject({ changed: true, avatar: { who: '바다', now: 'default' } })
-  expect((await faces())['바다']).toEqual({ character: resolveCharacter(mate.id, mate.avatar) })
+  expect((await faces())['바다']).toEqual({ character: resolveCharacter(mate.id, undefined) })
   expect(own.id).not.toBe(mate.id)
   expect(changes).toEqual([[], [], []])
 })
