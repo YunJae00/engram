@@ -35,7 +35,8 @@ describe('private physical separation', () => {
     expect(() => engineCwd({ workspace: paths.privateDir, privateDir: paths.privateDir })).toThrow(PrivatePathError)
   })
 
-  it('a nested path that merely contains "private" as a segment is caught', async () => {
+  it('a path inside a vault\'s private folder is caught, however deep', async () => {
+    const paths = await initVault(await tmpVaultRoot('private-nested'), { git: false })
     const fake: Engine = {
       id: 'mock',
       detect: async () => ({ installed: true, loggedIn: true }),
@@ -44,8 +45,23 @@ describe('private physical separation', () => {
       },
     }
     await expect(
-      collectResult(fake, { prompt: 'x', workdir: '/vault/private/inner' as EngineCwd }),
+      collectResult(fake, { prompt: 'x', workdir: join(paths.privateDir, 'inner', 'deeper') as EngineCwd }),
     ).rejects.toBeInstanceOf(PrivatePathError)
+    expect(() => engineCwd({ workspace: join(paths.privateDir, 'inner'), privateDir: paths.privateDir })).toThrow(PrivatePathError)
+  })
+
+  it('a vault that lives under a folder named private, like macOS /private/tmp, still runs its engine, and a sibling named privateer is not private', async () => {
+    const paths = await initVault(join(await tmpVaultRoot('private-host'), 'private', 'vault'), { git: false })
+    const fake: Engine = {
+      id: 'mock',
+      detect: async () => ({ installed: true, loggedIn: true }),
+      async *run() {
+        yield { type: 'result', text: 'answered' }
+      },
+    }
+    expect(engineCwd(paths)).toBe(paths.workspace)
+    await expect(collectResult(fake, { prompt: 'x', workdir: engineCwd(paths) })).resolves.toBe('answered')
+    await expect(collectResult(fake, { prompt: 'x', workdir: `${paths.privateDir}eer` as EngineCwd })).resolves.toBe('answered')
   })
 })
 

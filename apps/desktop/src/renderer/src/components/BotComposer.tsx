@@ -10,12 +10,13 @@ interface Props {
   placeholder: string
   notice?: ReactNode
   roster?: readonly Mentionable[]
+  onMentionOpen?(): void
   dropZone?: RefObject<HTMLElement | null>
   onSend(message: string, attachments: ChatAttachmentDto[]): void
   onStop(): void
 }
 
-export function BotComposer({ botId, initialDraft, busy, placeholder, notice, roster, dropZone, onSend, onStop }: Props) {
+export function BotComposer({ botId, initialDraft, busy, placeholder, notice, roster, onMentionOpen, dropZone, onSend, onStop }: Props) {
   const [value, setValue] = useState(initialDraft)
   const attachments = useSyncExternalStore(botThreads.subscribe, () => botThreads.thread(botId).attachments)
   const valueRef = useRef(value)
@@ -65,6 +66,7 @@ export function BotComposer({ botId, initialDraft, busy, placeholder, notice, ro
         canQueue
         notice={notice}
         {...(roster ? { roster } : {})}
+        {...(onMentionOpen ? { onMentionOpen } : {})}
         {...(dropZone ? { dropZone } : {})}
         attachments={attachments}
         onAttachmentsChange={(next) => botThreads.setAttachments(botId, next)}

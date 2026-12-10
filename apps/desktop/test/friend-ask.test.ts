@@ -3,7 +3,9 @@ import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createBot, createTask, friendLanded, friendPart, initVault, listTasks, updateTask, isOpen, pairedHub, pairedTransport, readExchanges, readFriends, readOutbox, type Engine, type FriendFile, type FriendSecrets, readBotTranscript, type OutboxEntry, type PairedHub, type ToolSessionJob, type VaultPaths } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
-import { friendDesk, qrText, RETRY_AT, RETRY_EVERY, roomOf, type Desk, type FilePort, type ImagePort, type OwnerSaid } from '../src/main/friends.js'
+import { friendDesk, qrText, roomOf, SWEEP_MS, type Desk, type FilePort, type ImagePort } from '../src/main/friends.js'
+import type { OwnerSaid } from '../src/main/friend-answer.js'
+import { LAN_TRAITS } from '../src/main/lan-relay.js'
 import { stateTurn } from '../src/shared/rooms.js'
 import { idle, ripe, settled, fakeClockEach } from './helpers/fake-clock.js'
 import { randomUUID } from 'node:crypto'
@@ -48,7 +50,7 @@ async function shop(farScript: Script, owner?: () => Promise<OwnerSaid>) {
 async function openPart(paths: VaultPaths, friend: string, text: string): Promise<{ job: string; part: string }> {
   const task = await createTask(paths, text, 'b1')
   let part = ''
-  await updateTask(paths, task.id, t => { t.state = 'running'; const made = friendPart(t, { id: friend, name: '누리' }, text, new Date().toISOString(), [], true); if ('id' in made) part = made.id })
+  await updateTask(paths, task.id, t => { t.state = 'running'; const made = friendPart(t, { id: friend }, { id: '', name: '누리', lead: true }, text, new Date().toISOString(), [], true); if ('id' in made) part = made.id })
   return { job: task.id, part }
 }
 const ask = async (from: Side, friend: string, text: string) => from.desk.queue({ friend, text, from: 'bot', thread: 'bot-sodam', ...await openPart(from.paths, friend, text) })
@@ -123,7 +125,7 @@ it('a stopped part queued for a friend who never comes back is dropped at expiry
   await settled(ask(again, friend.id, '택배 송장 번호 나왔어요?'))
   const [job] = await settled(listTasks(again.paths))
   await settled(updateTask(again.paths, job!.id, t => { t.state = 'stopped'; t.team!.members[0]!.state = 'released' }))
-  await vi.advanceTimersByTimeAsync(24 * 3_600_000 + RETRY_EVERY)
+  await vi.advanceTimersByTimeAsync(24 * 3_600_000 + SWEEP_MS)
   await ripe(async () => !(await readOutbox(again.paths)).length)
   vi.useRealTimers()
   expect(again.landed).toEqual([])
@@ -150,21 +152,22 @@ it('when the answering side restarts after it accepted a question, the asker set
   expect((await readExchanges(sodam.paths)).map(one => [one.direction, one.state])).toEqual([['asked', 'no_answer']])
 })
 
-it('the desk tries every active friend that is not reached at start, then 30 s and 2 min after it, then every 10 min, and a friend reached that way gets what waited', async () => {
+it('the desk redials an active friend it cannot reach at start and then once per ping period, and a friend reached that way gets what waited', async () => {
   const { hub, sodam, nuri, friend } = await shop(async () => '네, 끝났어요.')
   await sodam.desk.close()
   hub.off(nuri.address)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const again = await settled(side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam))
+  await flushed(() => again.tries.length > 0)
   const start = again.tries[0]!
   await settled(ask(again, friend.id, '의자 다 됐어요?'))
-  for (const [n, at] of [RETRY_AT[0]!, RETRY_AT[1]!, RETRY_AT[1]! + RETRY_EVERY, RETRY_AT[1]! + 2 * RETRY_EVERY].entries()) {
-    await vi.advanceTimersByTimeAsync(start + at - Date.now())
-    await flushed(() => again.tries.length > n + 1)
+  for (const n of [1, 2, 3]) {
+    await vi.advanceTimersByTimeAsync(start + n * LAN_TRAITS.pingMs - Date.now())
+    await flushed(() => again.tries.length > n)
   }
-  expect(again.tries.map(time => time - start)).toEqual([0, RETRY_AT[0], RETRY_AT[1], RETRY_AT[1]! + RETRY_EVERY, RETRY_AT[1]! + 2 * RETRY_EVERY])
+  expect(again.tries.map(time => time - start)).toEqual([0, LAN_TRAITS.pingMs, 2 * LAN_TRAITS.pingMs, 3 * LAN_TRAITS.pingMs])
   hub.on(nuri.address)
-  await vi.advanceTimersByTimeAsync(RETRY_EVERY)
+  await vi.advanceTimersByTimeAsync(LAN_TRAITS.pingMs)
   await ripe(() => again.landed.length > 0)
   vi.useRealTimers()
   await vi.waitFor(() => expect(again.landed.map(one => one.answer)).toEqual(['네, 끝났어요.']))
@@ -178,7 +181,7 @@ it('an entry not answered a day after it was queued is marked undelivered and la
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const again = await settled(side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam))
   await settled(ask(again, friend.id, '대패 날 갈았어요?'))
-  await vi.advanceTimersByTimeAsync(24 * 3_600_000 + RETRY_EVERY)
+  await vi.advanceTimersByTimeAsync(24 * 3_600_000 + SWEEP_MS)
   await ripe(() => again.landed.length > 0)
   vi.useRealTimers()
   expect(again.landed.map(one => one.state)).toEqual(['undelivered'])
@@ -194,7 +197,7 @@ it('a bot question whose part ended undelivered is sent when the person asks aga
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const again = await settled(side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam))
   await settled(ask(again, friend.id, '창고 정리 언제 같이 할 수 있어요?'))
-  await vi.advanceTimersByTimeAsync(24 * 3_600_000 + RETRY_EVERY)
+  await vi.advanceTimersByTimeAsync(24 * 3_600_000 + SWEEP_MS)
   await ripe(() => again.landed.length > 0)
   const [lost] = again.landed
   await settled(updateTask(again.paths, lost!.job!, task => { friendLanded(task, lost!.part!, { reason: 'not_delivered' }, new Date().toISOString()); task.state = 'done' }))
@@ -202,7 +205,7 @@ it('a bot question whose part ended undelivered is sent when the person asks aga
   const member = async () => (await listTasks(again.paths)).find(task => task.id === lost!.job)!.team!.members.find(one => one.id === lost!.part)!
   expect(await settled(member())).toMatchObject({ state: 'working', late: true })
   hub.on(nuri.address)
-  await vi.advanceTimersByTimeAsync(RETRY_EVERY)
+  await vi.advanceTimersByTimeAsync(LAN_TRAITS.pingMs)
   await ripe(() => again.landed.length > 1)
   vi.useRealTimers()
   await vi.waitFor(() => expect(again.landed.map(one => one.state)).toEqual(['undelivered', 'answered']))
@@ -213,22 +216,26 @@ it('a bot question whose part ended undelivered is sent when the person asks aga
   expect(nuri.jobs).toHaveLength(1)
 })
 
-it('a friend still being reached is not reached a second time by a retry that comes due meanwhile', async () => {
+it('a friend whose dial has not finished is not dialled again by the pings that come due meanwhile, and is dialled again once it finishes', async () => {
   const { hub, sodam, nuri } = await shop(async () => '네.')
   await sodam.desk.close()
   hub.off(nuri.address)
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const back = await settled(side(hub, sodam.address, '톱밥', '소담', async () => '네.', undefined, sodam))
+  await flushed(() => back.tries.length > 0)
   let release: () => void = () => undefined
   held = new Promise(done => { release = done })
-  await vi.advanceTimersByTimeAsync(back.tries[0]! + RETRY_AT[0]! - Date.now())
-  await flushed(() => back.tries.length > 1)
-  await vi.advanceTimersByTimeAsync(back.tries[0]! + RETRY_AT[1]! - Date.now())
-  await idle()
-  expect(back.tries.map(time => time - back.tries[0]!)).toEqual([0, RETRY_AT[0]])
-  held = undefined
-  release()
-  await vi.advanceTimersByTimeAsync(RETRY_EVERY)
+  try {
+    await vi.advanceTimersByTimeAsync(back.tries[0]! + LAN_TRAITS.pingMs - Date.now())
+    await flushed(() => back.tries.length > 1)
+    await vi.advanceTimersByTimeAsync(3 * LAN_TRAITS.pingMs)
+    await idle()
+    expect(back.tries).toHaveLength(2)
+  } finally {
+    held = undefined
+    release()
+  }
+  await vi.advanceTimersByTimeAsync(LAN_TRAITS.pingMs)
   await flushed(() => back.tries.length > 2)
   vi.useRealTimers()
   expect(back.tries).toHaveLength(3)

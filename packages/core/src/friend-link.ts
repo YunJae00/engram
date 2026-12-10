@@ -50,16 +50,17 @@ export interface Session {
   send(message: { id: string; text: string; files?: readonly FriendFile[]; bot?: string }): Promise<TaskView>
   card(card: unknown): void
   wait(taskId: string, onWaiting?: () => void): Promise<TaskView>
+  envelope(envelope: unknown): Promise<'delivered' | 'old' | 'failed'>
   close(): void
   readonly closed: Promise<void>
 }
 
 export const A2A = {
-  send: 'SendMessage', get: 'GetTask', card: 'Card',
+  send: 'SendMessage', get: 'GetTask', card: 'Card', envelope: 'Envelope',
   user: 'ROLE_USER', agent: 'ROLE_AGENT',
   working: 'TASK_STATE_WORKING', completed: 'TASK_STATE_COMPLETED', rejected: 'TASK_STATE_REJECTED',
   final: ['TASK_STATE_COMPLETED', 'TASK_STATE_FAILED', 'TASK_STATE_CANCELED', 'TASK_STATE_REJECTED'],
-  notFound: -32001, notSupported: -32005, noMethod: -32601, badParams: -32602,
+  notFound: -32001, notTaken: -32002, notSupported: -32005, noMethod: -32601, badParams: -32602,
 } as const
 
 export interface Part { text?: string; data?: { reason?: string }; raw?: string; filename?: string }
@@ -92,7 +93,7 @@ export interface Opened { id: string; key: string; session: Session }
 
 export type Serve = (from: string, text: string, waiting: () => void, files: FriendFile[], bot?: string) => Promise<Outcome>
 
-export function openSession(channel: Channel, me: Identity, expected: (id: string) => boolean, allowed: (address: string) => boolean, serve: Serve, ms = HELLO_MS, memory = servedMemory(), heard: (from: string, card: unknown) => void = () => {}): Promise<Opened | undefined> {
+export function openSession(channel: Channel, me: Identity, expected: (id: string) => boolean, allowed: (address: string) => boolean, serve: Serve, ms = HELLO_MS, memory = servedMemory(), heard: (from: string, card: unknown) => void = () => {}, envelope?: (from: string, value: unknown) => Promise<void>): Promise<Opened | undefined> {
   if (!allowed(channel.remote)) { channel.close(); return Promise.resolve(undefined) }
   const nonce = randomBytes(32).toString('base64url')
   let theirs: { key: string; nonce: string } | undefined, proven = false, accepted = false
@@ -127,6 +128,7 @@ export function openSession(channel: Channel, me: Identity, expected: (id: strin
   const request = (frame: Record<string, unknown>) => {
     const { id, method } = frame, params = frame['params'] as Record<string, unknown> | undefined
     if (method === A2A.card && id === undefined) return heard(fingerprint(theirs!.key), params?.['card'])
+    if (method === A2A.envelope && envelope) return void envelope(fingerprint(theirs!.key), params?.['envelope']).then(() => reply(id, { result: { ok: true } }), () => reply(id, { error: { code: A2A.notTaken, message: 'Not taken' } }))
     if (method === A2A.get) {
       const task = mine().tasks.get(String(params?.['id']))
       return reply(id, task ? { result: { task } } : { error: { code: A2A.notFound, message: 'Task not found' } })
@@ -163,22 +165,30 @@ export function openSession(channel: Channel, me: Identity, expected: (id: strin
     calls.delete(Number(frame['id']))
   }
 
-  const call = (method: string, params: Record<string, unknown>): Promise<Task> => new Promise((resolve, reject) => {
+  const exchange = (method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> => new Promise((resolve, reject) => {
     const id = ++lastCall, silent = setTimeout(() => channel.close(), REPLY_MS)
-    calls.set(id, frame => {
-      clearTimeout(silent)
-      const task = (frame['result'] as { task?: Task } | undefined)?.task
-      if (task) { tasks.set(task.id, task); resolve(task) } else reject(new Error(String((frame['error'] as { message?: string } | undefined)?.message ?? 'No task')))
-    })
+    calls.set(id, frame => { clearTimeout(silent); resolve(frame) })
     void closed.then(() => { clearTimeout(silent); if (calls.delete(id)) reject(new Error('closed')) })
     put(JSON.stringify({ jsonrpc: '2.0', id, method, params }))
   })
+  const call = async (method: string, params: Record<string, unknown>): Promise<Task> => {
+    const frame = await exchange(method, params)
+    const task = (frame['result'] as { task?: Task } | undefined)?.task
+    if (!task) throw new Error(String((frame['error'] as { message?: string } | undefined)?.message ?? 'No task'))
+    tasks.set(task.id, task)
+    return task
+  }
 
   const session: Session = {
     id: '', remote: channel.remote, closed,
     close: () => channel.close(),
     send: async message => view(await call(A2A.send, { message: { messageId: message.id, role: A2A.user, parts: [{ text: message.text }, ...(message.files ?? []).map(file => ({ raw: file.bytes.toString('base64'), filename: file.name }))], ...message.bot ? { metadata: { bot: message.bot } } : {} } })),
     card: card => put(JSON.stringify({ jsonrpc: '2.0', method: A2A.card, params: { card } })),
+    envelope: async value => {
+      const frame = await exchange(A2A.envelope, { envelope: value }).catch(() => undefined)
+      const code = (frame?.['error'] as { code?: unknown } | undefined)?.code
+      return (frame?.['result'] as { ok?: unknown } | undefined)?.ok === true ? 'delivered' : code === A2A.noMethod ? 'old' : 'failed'
+    },
     wait: async (taskId, onWaiting) => {
       const task = await call(A2A.get, { id: taskId })
       if (A2A.final.includes(task.status.state as never)) return view(task)

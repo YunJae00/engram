@@ -1,9 +1,10 @@
 import { mkdtemp, readdir, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { allowedAddress, changeFriends, ConnectorError, createBot, DEFAULT_RANGES, FRIEND_KEY, FRIENDS_MAX, fingerprint, identity, INVITE_MINUTES, INVITE_REASONS, initVault, openSession, pairedHub, pairedTransport, readFriends, type Friend, type FriendDesk, type FriendSecrets, type PairedHub, type Transport } from 'core'
+import { allowedAddress, changeFriends, ConnectorError, createBot, DEFAULT_RANGES, FRIEND_KEY, FRIENDS_MAX, fingerprint, identity, INVITE_MINUTES, INVITE_REASONS, initVault, openSession, pairedHub, pairedTransport, readFriends, readOutbox, type Friend, type FriendDesk, type FriendSecrets, type PairedHub, type Transport } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, INVITES_MAX } from '../src/main/friends.js'
+import { LAN_TRAITS } from '../src/main/lan-relay.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
@@ -79,6 +80,15 @@ it('a question from an active friend with nothing shared still goes on to the an
   expect(await knock(hub, nuri.secrets, sodam.address, '127.0.0.5')).toBeUndefined()
 })
 
+it('a friend no longer active on this side gets nothing from the outbox, even over a connection that is still open', async () => {
+  const hub = pairedHub(), { sodam } = await befriend(hub)
+  const [friend] = (await readFriends(sodam.paths)).friends
+  await changeFriends(sodam.paths, friends => { for (const one of friends) one.status = 'blocked' })
+  expect(await sodam.desk.queue({ friend: friend!.id, text: '선반 몇 칸 남았어?', from: 'person', thread: 'room-a' })).toEqual({ reachable: true })
+  await new Promise(done => setTimeout(done, 50))
+  expect((await readOutbox(sodam.paths)).map(one => one.state)).toEqual(['queued'])
+})
+
 it('a fourth invite drops the first, so its reply is refused; an invite cannot be opened twice', async () => {
   const hub = pairedHub()
   const sodam = await side(hub, '127.0.0.1', '톱밥', '소담'), nuri = await side(hub, '127.0.0.2', '대패', '누리')
@@ -137,13 +147,23 @@ it('with no secure storage the invite returns the fact and nothing is written', 
   expect((await readdir(sodam.paths.cache)).filter(name => name.startsWith('friend'))).toEqual([])
 })
 
+it('a friend that stays on keeps its saved last time fresh every ping period, so a later start shows how long ago it was really there', async () => {
+  const hub = pairedHub(), { sodam } = await befriend(hub)
+  const saved = async () => Date.parse((await readFriends(sodam.paths)).friends[0]?.seen ?? '')
+  await vi.waitFor(async () => expect(await saved()).toBeGreaterThan(0))
+  const first = await saved()
+  await vi.advanceTimersByTimeAsync(LAN_TRAITS.pingMs * 3)
+  await vi.waitFor(async () => expect(await saved() - first).toBeGreaterThanOrEqual(LAN_TRAITS.pingMs * 3))
+  expect(await sodam.desk.list()).toMatchObject({ friends: [{ connected: true }] })
+})
+
 it('a desk that starts again reaches its active friends through the saved link, and the other end checks it at the hello', async () => {
   const hub = pairedHub(), { sodam } = await befriend(hub)
   await sodam.desk.close()
   const again = friendDesk({ paths: sodam.paths, secrets: sodam.secrets, loopback: true, transport: allowed => pairedTransport(hub, sodam.address, allowed), answer: { engine: async () => undefined, owner: async () => 'cancel' } })
   open.push(again)
   await again.ready
-  expect(await again.list()).toMatchObject({ friends: [{ name: '대패', connected: true }] })
+  await vi.waitFor(async () => expect(await again.list()).toMatchObject({ friends: [{ name: '대패', connected: true }] }))
 })
 
 const failsOnce = <T extends unknown[], R>(real: (...args: T) => Promise<R>) => {

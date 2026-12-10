@@ -450,7 +450,7 @@ test('a job with one part, a friend\'s bot, reaches the result step under its na
   const { HANDED_BACK } = await import('../src/prompt.js')
   const task = job([])
   task.team!.hires = 0
-  const part = friendPart(task, { id: 'f-dodam', name: '도담봇' }, '창고 선반 재배치 일정 알려줄래', at, [task], false)
+  const part = friendPart(task, { id: 'f-dodam' }, { id: '', name: '도담봇', lead: true }, '창고 선반 재배치 일정 알려줄래', at, [task], false)
   if ('refused' in part) throw new Error(part.refused)
   expect(friendLanded(task, part.id, { answer: '목요일 오후에 끝나요.' }, NOW.toISOString())).toBe('joined')
   const step = continuationPrompt(task, 'report')

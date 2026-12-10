@@ -1,3 +1,4 @@
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { classifyEngineError, type EngineErrorKind } from './classify.js'
 import type { Tier } from '../prompt.js'
 
@@ -26,12 +27,21 @@ export class PrivatePathError extends Error {
   }
 }
 
+const privateDirs = new Set<string>()
+
+export function keepPrivate(dir: string): void {
+  if (dir) privateDirs.add(resolve(dir))
+}
+
 function assertEngineCwd(dir: string): asserts dir is EngineCwd {
-  const segments = dir.split(/[\\/]+/)
-  if (segments.includes('private')) throw new PrivatePathError(dir)
+  for (const kept of privateDirs) {
+    const path = relative(kept, resolve(dir))
+    if (path === '' || (path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path))) throw new PrivatePathError(dir)
+  }
 }
 
 export function engineCwd(paths: { workspace: string; privateDir: string }): EngineCwd {
+  keepPrivate(paths.privateDir)
   assertEngineCwd(paths.workspace)
   return paths.workspace
 }

@@ -1,0 +1,70 @@
+import { beforeEach, expect, it } from 'vitest'
+import { envelopeId, HELLO_MS, openSession, pairedHub, pairedTransport, presence, sealed, servedMemory, type Identity, type PairedHub, type PeerId, type Serve } from 'core'
+import { keyOf, relayContract, type Trio } from '../../../packages/core/test/relay-contract.js'
+import { lanRelay, type LanRelay } from '../src/main/lan-relay.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
+
+const declined: Serve = async () => ({ refused: 'not_shared' })
+
+function lanAt(hub: PairedHub, address: string, me: Identity, serve: Serve = declined, card: (from: PeerId, value: unknown) => void = () => {}): LanRelay {
+  const routes = new Map<string, string>()
+  return lanRelay({ transport: pairedTransport(hub, address, () => true), routes: { get: async peer => routes.get(peer), set: async (peer, route) => { routes.set(peer, route) } }, me: async () => me, allowed: () => true, serve, card, up: () => {}, now: () => new Date() })
+}
+
+async function paired(near: LanRelay, nearId: Identity, far: LanRelay, farId: Identity): Promise<void> {
+  const pairing = await near.invite()
+  const accepted = await far.accept(pairing.offer, nearId.id)
+  if (accepted === 'unreachable') throw new Error('unreachable')
+  expect(await pairing.finish(accepted.answer, farId.id)).toBe(true)
+  expect(await accepted.joined).toBe(true)
+}
+
+relayContract('LAN relay over the paired transport', async (): Promise<Trio> => {
+  const hub = pairedHub(), ids = { a: await keyOf(), b: await keyOf(), c: await keyOf() }, address = { a: '127.0.0.1', b: '127.0.0.2', c: '127.0.0.3' }
+  const a = lanAt(hub, address.a, ids.a), b = lanAt(hub, address.b, ids.b), c = lanAt(hub, address.c, ids.c)
+  await paired(a, ids.a, b, ids.b)
+  await paired(a, ids.a, c, ids.c)
+  await paired(b, ids.b, c, ids.c)
+  const at = (peer: PeerId) => peer === ids.a.id ? address.a : peer === ids.b.id ? address.b : address.c
+  return { a, b, c, ids, cut: peer => hub.off(at(peer)), heal: peer => hub.on(at(peer)) }
+})
+
+it('a peer on the wire from before envelopes still answers a question, takes a card and counts as answering a ping, so it shows as on', async () => {
+  const hub = pairedHub(), me = await keyOf(), old = await keyOf()
+  const cards: unknown[] = [], asked: string[] = []
+  const wire = pairedTransport(hub, '127.0.0.2', () => true)
+  wire.incoming(channel => void openSession(channel, old, id => id === me.id, () => true, async (_from, text) => { asked.push(text); return { answer: '오늘은 3시에 끝나요.' } }, HELLO_MS, servedMemory(), (_from, card) => cards.push(card)))
+  const routes = new Map([[old.id, '127.0.0.2']])
+  const relay = lanRelay({ transport: pairedTransport(hub, '127.0.0.3', () => true), routes: { get: async peer => routes.get(peer), set: async () => {} }, me: async () => me, allowed: () => true, serve: declined, card: () => {}, up: () => {}, now: () => new Date() })
+  relay.allow([old.id])
+  await relay.open(me.id, async () => {})
+  expect(await relay.send(sealed(me, { id: envelopeId(), to: old.id, kind: 'ping', at: Date.now(), ttl: 0, body: '' }))).toBe('delivered')
+  expect(await relay.send(sealed(me, { id: envelopeId(), to: old.id, kind: 'card', at: Date.now(), ttl: 0, body: '{}' }))).toBe('refused')
+  const session = relay.session(old.id)!
+  session.card({ bots: [], scopes: ['work'] })
+  const task = await session.send({ id: 'q-1', text: '오늘 몇 시에 끝나요?' })
+  expect(await session.wait(task.id)).toMatchObject({ answer: '오늘은 3시에 끝나요.' })
+  expect(asked).toEqual(['오늘 몇 시에 끝나요?'])
+  expect(cards).toEqual([{ bots: [], scopes: ['work'] }])
+  const seen: string[] = []
+  const watch = presence({ relay, me, now: () => new Date(), peers: async () => [old.id], changed: (peer, here) => seen.push(`${peer === old.id ? 'old' : peer}:${here}`), saw: () => {} })
+  expect(await watch.poke(old.id)).toBe('online')
+  watch.close()
+  expect(seen[0]).toBe('old:online')
+  await relay.close()
+})
+
+it('with no saved route and no open session a send is unreachable, and a second try inside ten seconds does not dial again', async () => {
+  const hub = pairedHub(), me = await keyOf(), far = await keyOf()
+  let dials = 0
+  const wire = pairedTransport(hub, '127.0.0.1', () => true)
+  const relay = lanRelay({ transport: { ...wire, again: saved => { dials++; return wire.again(saved) } }, routes: { get: async () => '127.0.0.9', set: async () => {} }, me: async () => me, allowed: () => true, serve: declined, card: () => {}, up: () => {}, now: () => new Date() })
+  relay.allow([far.id])
+  const ping = () => relay.send(sealed(me, { id: envelopeId(), to: far.id, kind: 'ping', at: Date.now(), ttl: 0, body: '' }))
+  expect(await ping()).toBe('unreachable')
+  expect(await ping()).toBe('unreachable')
+  expect(dials).toBe(1)
+  await relay.close()
+})

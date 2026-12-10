@@ -80,7 +80,7 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
     ...bot && !channel.includes('~') ? [host.preferences.tool(host.confirm)] : [],
     ...connectors && bot && !isHelperLane(channel) ? connectorTools({ paths, ...connectors }) : [],
     ...friends && bot && !isHelperLane(channel) ? [friendTool({ paths, ...friends })] : [],
-    ...friends && team && bot && !isHelperLane(channel) && !channel.includes('~') ? [askPeerTool({ paths, desk: friends.desk, card: friends.card, named: async () => `${friends.named()}\n${await team.runner.askCard(channel)}`, open: (friend, question, reachable) => team.runner.askFriend(channel, team.kit, friend, question, reachable) })] : [],
+    ...friends && team && bot && !isHelperLane(channel) && !channel.includes('~') ? [askPeerTool({ paths, desk: friends.desk, card: friends.card, named: async () => `${friends.named()}\n${await team.runner.askCard(channel)}`, open: (friend, bot, question, reachable) => team.runner.askFriend(channel, team.kit, friend, bot, question, reachable) })] : [],
     ...kit.learning,
     ...kit.files, ...appTools].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name))
 }

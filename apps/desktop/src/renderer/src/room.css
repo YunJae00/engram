@@ -89,7 +89,10 @@
 .mention-list { left: var(--space-2); max-height: 208px; overflow-y: auto; }
 :is(.chat-add-menu, .mention-list) button { flex: none; display: flex; align-items: center; gap: var(--space-2); height: var(--control); padding: 0 var(--space-3) 0 var(--space-2); border-radius: 8px; color: var(--text); font: var(--t-body); text-align: left; white-space: nowrap; }
 :is(.chat-add-menu, .mention-list) button > svg { flex: none; color: var(--text-2); }
-.mention-list button > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mention-list button > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mention-face { position: relative; flex: none; display: inline-flex; }
+.mention-face > .list-dot { position: absolute; right: -1px; bottom: -1px; width: 8px; height: 8px; box-shadow: 0 0 0 2px var(--bg-raised); }
+.mention-owner { margin-left: auto; padding-left: var(--space-2); color: var(--text-2); font: var(--t-secondary); }
 .chat-add-menu button:hover, .chat-add-menu button:focus-visible, .mention-list button[aria-selected='true'], .mention-list button:hover { background: var(--fill-control); outline: none; }
 .room-drop { position: absolute; inset: var(--space-2); z-index: 6; display: grid; place-items: center; border: 2px dashed var(--line-strong); border-radius: var(--radius-sheet); background: color-mix(in srgb, var(--bg-window) 88%, transparent); color: var(--text-2); font: var(--t-title); pointer-events: none; animation: fade-in var(--motion) var(--ease); }
 .chat-mention { color: var(--accent-text); font-weight: 600; }

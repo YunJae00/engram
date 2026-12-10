@@ -1215,7 +1215,7 @@
       "calls": 1,
       "owner": "step3-pgen-d"
     },
-    "apps/desktop/src/main/friends.ts#friendDesk": {
+    "apps/desktop/src/main/friend-answer.ts#friendAnswer": {
       "calls": 1,
       "owner": "step3-pgen-d"
     },

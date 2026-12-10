@@ -1,3 +1,11 @@
+import type { ListRows } from 'core'
+
+export interface Callable { id: string; name: string; handle?: string; avatar?: unknown; owner?: string; on?: boolean }
+
+export const handleOf = (one: Callable): string => one.handle ?? one.name
+
+export const withHandles = <T extends Callable>(roster: readonly T[]): T[] => roster.map(one => one.owner !== undefined && roster.some(other => other !== one && fold(other.name.trim()) === fold(one.name.trim())) ? { ...one, handle: `${one.name} (${one.owner})` } : one)
+
 const fold = (text: string): string => text.normalize('NFC').toLowerCase()
 
 export function mentionQuery(text: string, caret: number): { at: number; query: string } | null {
@@ -27,4 +35,11 @@ export function mentionParts(text: string, names: readonly string[]): { text: st
   }
   if (from < text.length) parts.push({ text: text.slice(from) })
   return parts
+}
+
+export const friendBotsOf = (rows: ListRows | null): Callable[] => (rows?.people ?? []).filter(section => section.owner !== undefined).flatMap(section => section.rows.map(one => ({ id: one.room, name: one.name, ...one.avatar ? { avatar: one.avatar } : {}, owner: section.owner!, on: !!one.connected })))
+
+export function awayMentioned(draft: string, roster: readonly Callable[]): Callable | undefined {
+  const named = new Set(mentionParts(draft, roster.map(handleOf)).filter(part => part.mention).map(part => fold(part.text.slice(1))))
+  return roster.find(one => one.on === false && named.has(fold(handleOf(one).trim())))
 }
