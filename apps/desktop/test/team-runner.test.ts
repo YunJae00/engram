@@ -1369,16 +1369,18 @@ describe('team on a running task', () => {
 
 describe('a part owned by a friend\'s bot', () => {
   const daepae = { id: 'f'.repeat(64), name: '대패' }
-  type Entry = { friend: string; text: string; from: 'bot'; thread: string; job: string; part: string }
+  const lead = { id: '', name: '대패', lead: true }
+  type Entry = { friend: string; bot?: string; text: string; from: 'bot'; thread: string; job: string; part: string }
   const answered = (entry: Entry, answer: string) => ({ id: 'o1', ...entry, at: new Date().toISOString(), state: 'answered' as const, answer })
 
   it('starts no model, hands the answer back byte-identical inside the outside wrapper with the friend bot\'s name, and reports once', async () => {
     const queued: Entry[] = []
     const w = await world(2, async () => { throw new Error('no model for a friend part') }, { peer: async entry => { queued.push(entry); return { reachable: true } } })
-    const made = await w.team.askFriend('bot-b1', w.kit, daepae, '의자 다리 네 개 언제 끝나요?', true)
+    const made = await w.team.askFriend('bot-b1', w.kit, daepae, lead, '의자 다리 네 개 언제 끝나요?', true)
     expect(made).toEqual({ id: 'm1' })
     await vi.waitFor(() => expect(queued).toHaveLength(1))
     expect(queued[0]).toMatchObject({ friend: daepae.id, text: '의자 다리 네 개 언제 끝나요?', thread: 'bot-b1', job: w.id, part: 'm1' })
+    expect(queued[0]).not.toHaveProperty('bot')
     expect(w.seen).toEqual([])
     expect(await backgroundOpenOf(w)).toBe(true)
     const answer = '  목요일 오후에 끝나요.\n다리 하나는 다시 깎아요. '
@@ -1396,7 +1398,7 @@ describe('a part owned by a friend\'s bot', () => {
     fakeClock()
     const queued: Entry[] = []
     const w = await world(2, async () => '', { answerMs: 60, peer: async entry => { queued.push(entry); return { reachable: true } } })
-    await w.team.askFriend('bot-b1', w.kit, daepae, '선반은 언제 와요?', true)
+    await w.team.askFriend('bot-b1', w.kit, daepae, lead, '선반은 언제 와요?', true)
     await vi.waitFor(() => expect(w.reported).toHaveLength(1))
     expect(continuationPrompt(await w.task(), 'report')).toContain('대패 [waiting for their bot')
     expect(await backgroundOpenOf(w)).toBe(false)
@@ -1410,11 +1412,23 @@ describe('a part owned by a friend\'s bot', () => {
     expect(w.reported).toHaveLength(2)
   })
 
+  it('a part asked of a friend\'s other bot is sent to that bot and named after it, reachable or away', async () => {
+    const queued: Entry[] = []
+    let reachable = true
+    const w = await world(2, async () => '', { peer: async entry => { queued.push(entry); return { reachable } } })
+    await w.team.askFriend('bot-b1', w.kit, daepae, { id: 'kiln', name: '가마지기' }, '도자기 언제 구워요?', true)
+    reachable = false
+    await w.team.askFriend('bot-b1', w.kit, daepae, { id: 'glaze', name: '유약' }, '파란색 남았어요?', false)
+    await vi.waitFor(() => expect(queued).toHaveLength(2))
+    expect(queued.map(one => one.bot)).toEqual(['kiln', 'glaze'])
+    expect((await w.task()).team!.members.map(m => m.role)).toEqual(['가마지기', '유약'])
+  })
+
   it('a friend that is away is queued at once and detached from the start, so the job does not wait and no result step runs until the answer lands', async () => {
     fakeClock()
     const queued: Entry[] = []
     const w = await world(2, async () => '', { peer: async entry => { queued.push(entry); return { reachable: false } } })
-    await w.team.askFriend('bot-b1', w.kit, daepae, '대패 날 갈았어요?', false)
+    await w.team.askFriend('bot-b1', w.kit, daepae, lead, '대패 날 갈았어요?', false)
     expect(queued).toHaveLength(1)
     expect(await backgroundOpenOf(w)).toBe(false)
     await new Promise(done => setTimeout(done, 50))
@@ -1427,7 +1441,7 @@ describe('a part owned by a friend\'s bot', () => {
   it('stopping the thread closes a friend part that is still queued, so its question no longer counts as open work to send', async () => {
     const queued: Entry[] = []
     const w = await world(2, async () => '', { peer: async entry => { queued.push(entry); return { reachable: false } } })
-    await w.team.askFriend('bot-b1', w.kit, daepae, '현관 페인트 다 말랐어요?', false)
+    await w.team.askFriend('bot-b1', w.kit, daepae, lead, '현관 페인트 다 말랐어요?', false)
     expect(friendPartOpen(await w.task(), queued[0]!.part)).toBe(true)
     await w.team.stop('bot-b1')
     expect(friendPartOpen(await w.task(), queued[0]!.part)).toBe(false)
@@ -1437,7 +1451,7 @@ describe('a part owned by a friend\'s bot', () => {
 
   it('a restart leaves an open friend part alone: it is not re-hired or re-sent, and it waits detached', async () => {
     const w = await world(2, async () => '', { peer: async () => ({ reachable: false }) })
-    await w.team.askFriend('bot-b1', w.kit, daepae, '의자 색은요?', false)
+    await w.team.askFriend('bot-b1', w.kit, daepae, lead, '의자 색은요?', false)
     let decision: string | undefined
     const task = await updateTask(w.paths, w.id, t => { decision = restartJob(t, new Date()) })
     expect(decision).toBe('report')

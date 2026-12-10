@@ -184,11 +184,11 @@ export function lateShown(task: DelegatedTask): void {
 }
 export const lateOwed = (task: DelegatedTask): boolean => !!task.team?.members.some(m => m.late && !m.friend) && !task.team.lateDone
 
-export function friendPart(task: DelegatedTask, friend: { id: string; name: string }, question: string, at: string, tasks: readonly DelegatedTask[], away: boolean): { id: string } | { refused: string } {
+export function friendPart(task: DelegatedTask, friend: { id: string }, bot: { id: string; name: string; lead?: boolean }, question: string, at: string, tasks: readonly DelegatedTask[], away: boolean): { id: string } | { refused: string } {
   task.team ??= newTeam()
   const refused = hireRefusal(task, null, 1, 0, tasks)
   if (refused) return { refused }
-  return { id: createMember(task, null, { role: friend.name, brief: question, friend: friend.id, background: true, ...away ? { late: true as const } : {} }, at).id }
+  return { id: createMember(task, null, { role: bot.name, brief: question, friend: friend.id, ...bot.lead ? {} : { friendBot: bot.id }, background: true, ...away ? { late: true as const } : {} }, at).id }
 }
 
 const openFriendPart = (task: DelegatedTask | undefined, part: string): TeamMember | undefined => task?.team?.members.find(one => one.id === part && !!one.friend && atWork(one))

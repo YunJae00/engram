@@ -4,7 +4,7 @@ import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
 import { isKorean } from './task-closing.js'
 import { asides, turnGoals } from './turn-state.js'
-import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, type Friend, type OutboxEntry } from 'core'
+import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { chatMenu } from './tool-kit.js'
 
 const MIN_PART_MS = TEAM_ANSWER_MS / 2
@@ -47,7 +47,7 @@ export function teamRunner(deps: {
   busy?(channel: string): boolean
   run?: typeof runBot
   answerMs?: number
-  peer?(entry: { friend: string; text: string; from: 'bot'; thread: string; job: string; part: string }): Promise<{ reachable: boolean } | { refused: string }>
+  peer?(entry: { friend: string; bot?: string; text: string; from: 'bot'; thread: string; job: string; part: string }): Promise<{ reachable: boolean } | { refused: string }>
 }) {
   const { paths } = deps
   const answerMs = deps.answerMs ?? TEAM_ANSWER_MS, scale = answerMs / TEAM_ANSWER_MS
@@ -277,7 +277,7 @@ export function teamRunner(deps: {
   async function waitFriend(taskId: string, leadChannel: string, m: TeamMember): Promise<void> {
     const waited = new Promise<void>(go => friendWaits.set(`${taskId}/${m.id}`, { channel: leadChannel, go }))
     await change(taskId, task => { const one = task.team?.members.find(x => x.id === m.id); if (one?.state === 'hired') one.state = 'working' })
-    const queued = await deps.peer!({ friend: m.friend!, text: m.brief, from: 'bot', thread: leadChannel, job: taskId, part: m.id })
+    const queued = await deps.peer!({ friend: m.friend!, ...m.friendBot ? { bot: m.friendBot } : {}, text: m.brief, from: 'bot', thread: leadChannel, job: taskId, part: m.id })
     if ('refused' in queued) await settleFriend(taskId, m.id, { reason: 'no_answer' })
     await waited
   }
@@ -388,14 +388,14 @@ export function teamRunner(deps: {
       }
       return [assignTool(paths, jobHost, staffChanged), steerTool(paths, jobHost, staffChanged), ...(deps.stop ? [stopTool(async () => { const stopped = await halt(leadChannel); void deps.stop!(leadChannel).catch(error => flog('team', error)); return stopped })] : [])]
     },
-    async askFriend(channel: string, kit: TurnKit, friend: Pick<Friend, 'id' | 'name'>, question: string, reachable: boolean): Promise<{ id: string } | { refused: string }> {
+    async askFriend(channel: string, kit: TurnKit, friend: Pick<Friend, 'id'>, bot: FriendBot, question: string, reachable: boolean): Promise<{ id: string } | { refused: string }> {
       const leadChannel = leadOf(channel)
       const task = (await listTasks(paths)).find(t => t.state === 'running' && channelOf(t) === leadChannel)
       if (!task || !deps.peer || laneMember(channel)) return { refused: 'No running work in this thread to bring the answer back to.' }
-      const made = await change(task.id, (t, all) => friendPart(t, friend, question, now(), all, !reachable)) ?? { refused: 'The work in this thread ended.' }
+      const made = await change(task.id, (t, all) => friendPart(t, friend, bot, question, now(), all, !reachable)) ?? { refused: 'The work in this thread ended.' }
       if ('refused' in made) return made
       if (reachable) { await later(task.id, leadChannel, [made.id], kit); return made }
-      const queued = await deps.peer({ friend: friend.id, text: question, from: 'bot', thread: leadChannel, job: task.id, part: made.id })
+      const queued = await deps.peer({ friend: friend.id, ...bot.lead ? {} : { bot: bot.id }, text: question, from: 'bot', thread: leadChannel, job: task.id, part: made.id })
       if ('refused' in queued) { await settleFriend(task.id, made.id, { reason: 'no_answer' }); return queued }
       return made
     },

@@ -279,6 +279,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     for (const [at, entry] of waiting.entries()) {
       const files = await Promise.all((entry.files ?? []).map(file => deps.files!.bytes(file))).catch(() => undefined)
       if (!files) { await land(entry, { refused: 'file_refused' }); continue }
+      if (!(await active()).includes(id)) return
       const sent = await post(askDraft(entry, files))
       if (sent === 'refused') { await land(entry, { refused: 'no_answer' }); continue }
       if (sent === 'unreachable') { for (const left of waiting.slice(at)) await moved(left, sent); return }

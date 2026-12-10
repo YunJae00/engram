@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { allowedAddress, changeFriends, ConnectorError, createBot, DEFAULT_RANGES, FRIEND_KEY, FRIENDS_MAX, fingerprint, identity, INVITE_MINUTES, INVITE_REASONS, initVault, openSession, pairedHub, pairedTransport, readFriends, type Friend, type FriendDesk, type FriendSecrets, type PairedHub, type Transport } from 'core'
+import { allowedAddress, changeFriends, ConnectorError, createBot, DEFAULT_RANGES, FRIEND_KEY, FRIENDS_MAX, fingerprint, identity, INVITE_MINUTES, INVITE_REASONS, initVault, openSession, pairedHub, pairedTransport, readFriends, readOutbox, type Friend, type FriendDesk, type FriendSecrets, type PairedHub, type Transport } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, INVITES_MAX } from '../src/main/friends.js'
 import { LAN_TRAITS } from '../src/main/lan-relay.js'
@@ -78,6 +78,15 @@ it('a question from an active friend with nothing shared still goes on to the an
   await sodam.desk.remove(friend!)
   expect(await friendsOf(sodam.paths)).toEqual([])
   expect(await knock(hub, nuri.secrets, sodam.address, '127.0.0.5')).toBeUndefined()
+})
+
+it('a friend no longer active on this side gets nothing from the outbox, even over a connection that is still open', async () => {
+  const hub = pairedHub(), { sodam } = await befriend(hub)
+  const [friend] = (await readFriends(sodam.paths)).friends
+  await changeFriends(sodam.paths, friends => { for (const one of friends) one.status = 'blocked' })
+  expect(await sodam.desk.queue({ friend: friend!.id, text: '선반 몇 칸 남았어?', from: 'person', thread: 'room-a' })).toEqual({ reachable: true })
+  await new Promise(done => setTimeout(done, 50))
+  expect((await readOutbox(sodam.paths)).map(one => one.state)).toEqual(['queued'])
 })
 
 it('a fourth invite drops the first, so its reply is refused; an invite cannot be opened twice', async () => {
