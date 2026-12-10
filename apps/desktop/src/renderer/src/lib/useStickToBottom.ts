@@ -32,6 +32,7 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
         if (progress < 1) frame = requestAnimationFrame(tick)
       }
       const follow = (fresh = false) => {
+        scroll()
         if (fresh) { pinned = true; setAway(false) }
         if (!pinned || frame) return
         from = list.scrollTop
@@ -42,9 +43,8 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
       }
       const scroll = () => {
         if (Math.abs(list.scrollTop - applied) < 1) return
-        const atFoot = bottom() - list.scrollTop <= AT_FOOT
-        if (list.scrollTop < applied && !atFoot) stop()
-        if (atFoot) { pinned = true; setAway(false) }
+        if (bottom() - list.scrollTop > AT_FOOT) stop()
+        else { pinned = true; setAway(false) }
         applied = list.scrollTop
       }
       const wheel = (event: WheelEvent) => { if (event.deltaY < 0) stop() }
