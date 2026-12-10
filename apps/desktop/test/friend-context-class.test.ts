@@ -167,10 +167,11 @@ it('an ask-first item changed while its owner card is open never reaches the ans
   }
 })
 
-it('a friend blocked or removed while an ask-first item waits on a standing rule or the owner\'s press never gets its text, even before the step is stopped', async () => {
-  for (const status of ['blocked', 'removed'] as const) for (const path of ['standing', 'owner'] as const) {
+it('a friend blocked, removed or shown none of the person\'s bots while an ask-first item waits on a standing rule or the owner\'s press never gets its text, even before the step is stopped', async () => {
+  const losses: Record<string, (one: Friend) => void> = { blocked: one => { one.status = 'blocked' }, removed: one => { one.status = 'removed' }, hidden: one => { one.shows = [] } }
+  for (const status of Object.keys(losses)) for (const path of ['standing', 'owner'] as const) {
     const shelf: { paths?: VaultPaths } = {}
-    const drop = () => changeFriends(shelf.paths!, friends => { for (const one of friends) one.status = status })
+    const drop = () => changeFriends(shelf.paths!, friends => { for (const one of friends) losses[status]!(one) })
     const { sodam, nuri, asker, room } = await workshop(async (job, heard) => {
       if (path === 'standing') await drop()
       heard.push(await job.tools[0]!.run({ question: '판재 값 알려 드려도 될까요?', item: SEEN.gatedTitle }, { task: '' }) as string)

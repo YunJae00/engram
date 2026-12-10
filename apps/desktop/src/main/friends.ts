@@ -142,7 +142,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       const agreed = (text?: string) => { if (item) seen.gated = { title: item.title, agreed: true }; return { agreed: true, ...text === undefined ? {} : { text } } }
       const unchanged = async (): Promise<boolean | undefined> => {
         const live = await access(id, addressed)
-        if ('refused' in live && live.refused !== 'hidden') { end(live.refused); return undefined }
+        if ('refused' in live) { end(live.refused); return undefined }
         return !item || (await gatedItem(deps.paths, friend.id, item.title))?.id === item.id
       }
       const denied = (still: boolean | undefined) => {
