@@ -77,6 +77,15 @@ describe('the live activity line', () => {
     expect(text(draw(store))).not.toMatch(/카드 영수증도 넣을게요|영수증 폴더부터/)
   })
 
+  it('steps aside only while words stream at the end of the thread, and comes back below a message sent after them', async () => {
+    const store = createBotThreads()
+    store.begin(id, '주간 회의록 요약해 줘')
+    store.handleEvent({ type: 'chat:token', channel, text: '회의 결정은 세 가지' })
+    expect(lines(draw(store))).toEqual([])
+    store.noteUser(id, '담당자도 같이 적어 줘')
+    await vi.waitFor(() => expect(lines(draw(store))).toHaveLength(1))
+  })
+
   it('stays while the bot keeps working after a finished reply, until the work ends', async () => {
     const store = createBotThreads()
     store.begin(id, '이번 달 출장비 정산 맡겨 줘')

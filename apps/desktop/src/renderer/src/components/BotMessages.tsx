@@ -24,8 +24,9 @@ const PENDING: BotMessage = { role: 'assistant', text: '', streaming: true }
 
 function pendingAt(messages: readonly BotMessage[], busy: boolean): number {
   const open = messages.reduce((found, message, index) => message.role === 'assistant' && message.streaming && !message.by ? index : found, -1)
-  if (!busy || messages[open]?.text) return -1
-  return open < 0 ? messages.length : open
+  if (!busy) return -1
+  if (open >= 0 && !messages[open]!.text) return open
+  return open === messages.length - 1 ? -1 : messages.length
 }
 
 const turnKinds = (messages: readonly BotMessage[], pending: number): TurnKind[] =>
