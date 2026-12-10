@@ -1,9 +1,9 @@
-import { ChevronsRight, LoaderCircle, Maximize2, PanelLeft, PictureInPicture2, Square } from 'lucide-react'
+import { ChevronsRight, Globe, LoaderCircle, Maximize2, PanelLeft, PictureInPicture2, Square } from 'lucide-react'
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { api } from '../api.js'
 import { agentMirror } from '../lib/agentMirrorLive.js'
 import { useWebPane, webPane } from '../lib/webPane.js'
-import { Bot } from './Icon.js'
+import { MascotMark } from './Avatar.js'
 import { MirrorSurface } from './MirrorSurface.js'
 import { NativeSurface } from './NativeSurface.js'
 import { useNativeBrowser } from '../lib/nativeSurfaces.js'
@@ -40,7 +40,7 @@ function BrowserAddress({ url, channel }: { url?: string; channel: string }) {
     void api.agentGo(address, channel).then(() => setDraft(value => value === address ? null : value)).catch((error: unknown) => showToast(error instanceof Error ? error.message : 'Could not open the website')).finally(() => { navigating.current = false; setPending(false) })
   }
   return (
-    <div className="browser-address-field" aria-busy={pending}><input
+    <div className="browser-address-field" aria-busy={pending}><Globe size={14} className="browser-address-icon" aria-hidden /><input
       ref={field}
       className="live-address"
       data-testid="live-address"
@@ -67,7 +67,7 @@ function BrowserAddress({ url, channel }: { url?: string; channel: string }) {
 }
 
 function BrowserStart() {
-  return <div className="web-pane-empty browser-start" aria-hidden />
+  return <div className="web-pane-empty browser-start" data-testid="browser-start"><span className="browser-start-mark"><Globe size={22} aria-hidden /></span><p>{t('web.startHint')}</p></div>
 }
 
 export function WebPane({ channel, busy, onStop, children, toolbar }: { channel: string; busy: boolean; onStop(): void; children?: ReactNode; toolbar?: ReactNode }) {
@@ -151,27 +151,21 @@ export function WebPane({ channel, busy, onStop, children, toolbar }: { channel:
       <div className="web-pane-inner">
         {toolbar}
         <div className="web-pane-bar">
-          <button
-            className="live-dock-act"
-            data-testid="web-pane-fold"
-            aria-label={t('live.fold')}
-            title={t('live.fold')}
-            onClick={fold}
-          >
-            <ChevronsRight size={13} aria-hidden />
-          </button>
-          <BrowserAddress key={`address-${channel}`} channel={channel} url={mine ? url : ''} />
           <BrowserActions key={`actions-${channel}`} lane={channel} url={mine ? url : undefined} live={liveHere} />
-          <button className="live-dock-act" aria-label={t('live.small')} title={t('live.small')} onClick={() => webPane.preview(channel)}><PictureInPicture2 size={15} aria-hidden /></button>
-          <button className="live-dock-act" data-testid="web-pane-expand" aria-label={t(expanded ? 'live.beside' : 'live.bigger')} title={t(expanded ? 'live.beside' : 'live.bigger')} onClick={() => webPane.expand(channel, !expanded)}>{expanded ? <PanelLeft size={15} aria-hidden /> : <Maximize2 size={15} aria-hidden />}</button>
+          <BrowserAddress key={`address-${channel}`} channel={channel} url={mine ? url : ''} />
           {busy && (
             <button className="web-pane-stop" data-testid="web-pane-stop" onClick={onStop}>
               <Square size={10} strokeWidth={2.5} aria-hidden /> {t('bubble.stop')}
             </button>
           )}
+          <span className="web-pane-tools">
+            <button className="live-dock-act" aria-label={t('live.small')} title={t('live.small')} onClick={() => webPane.preview(channel)}><PictureInPicture2 size={15} aria-hidden /></button>
+            <button className="live-dock-act" data-testid="web-pane-expand" aria-label={t(expanded ? 'live.beside' : 'live.bigger')} title={t(expanded ? 'live.beside' : 'live.bigger')} onClick={() => webPane.expand(channel, !expanded)}>{expanded ? <PanelLeft size={15} aria-hidden /> : <Maximize2 size={15} aria-hidden />}</button>
+            <button className="live-dock-act" data-testid="web-pane-fold" aria-label={t('live.fold')} title={t('live.fold')} onClick={fold}><ChevronsRight size={15} aria-hidden /></button>
+          </span>
         </div>
         <div className="web-work-status" data-testid="web-work-status" role="status" aria-live="polite" aria-hidden={!busy || phase === 'idle'}>
-          <div><Bot size={15} /><strong>{t(phase === 'aside' ? 'live.yours' : 'live.working')}</strong><span>{t(phase === 'aside' ? 'live.yoursHint' : 'live.takeOverHint')}</span></div>
+          <div><MascotMark size={15} /><strong>{t(phase === 'aside' ? 'live.yours' : 'live.working')}</strong><span>{t(phase === 'aside' ? 'live.yoursHint' : 'live.takeOverHint')}</span></div>
         </div>
         <div
           className="web-pane-stage"

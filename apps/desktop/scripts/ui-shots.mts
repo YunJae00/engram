@@ -17,7 +17,7 @@ const out = resolve(process.argv[2] ?? join(DESKTOP, '../../tmp/ui-shots'))
 const only = process.argv[3]
 type Size = readonly [label: string, width: number, height: number]
 const SIZES: readonly Size[] = [['-wide', 1040, 720], ['-narrow', 440, 680]]
-const MAIN: readonly Size[] = [['', 1040, 720]], LIST: readonly Size[] = [['', 380, 640]], ROOM: readonly Size[] = [['', 440, 680]]
+const MAIN: readonly Size[] = [['', 1040, 720]], BROWSER: readonly Size[] = [['', 1500, 900]], LIST: readonly Size[] = [['', 380, 640]], ROOM: readonly Size[] = [['', 440, 680]]
 const THEMES = ['light', 'dark'] as const
 
 const fixtures = new Map<string, Fixture>()
@@ -102,6 +102,13 @@ async function roomShots(): Promise<void> {
   ])
   await flights.waitForTimeout(1500)
   await shoot(flights, 'room-flight-table')
+  await size(flights, 1500, 900)
+  await flights.getByTestId('work-panel-bigger').click()
+  await flights.getByTestId('web-pane').waitFor()
+  await shoot(flights, 'room-browser', BROWSER)
+  await app.evaluate(({ BrowserWindow }, event) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', event) }, { type: 'agent:live', on: true, url: 'about:blank', lane })
+  await flights.waitForTimeout(500)
+  await shoot(flights, 'room-browser-blank', BROWSER)
 
   const typing = await open('typing')
   await typing.getByTestId('bots-input').fill(fixtures.get('typing')!.ask!)
@@ -249,8 +256,8 @@ async function avatarShots(): Promise<void> {
   const photo = (shift: number) => app.evaluate(({ nativeImage }, tone) => {
     const side = 256, data = Buffer.alloc(side * side * 4)
     for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
-      const at = (y * side + x) * 4, sky = y < side * 0.55, sun = Math.hypot(x - 170, y - 90) < 34
-      data[at] = sun ? 60 : sky ? 120 + tone : 60; data[at + 1] = sun ? 200 : sky ? 190 - y / 4 : 130 - y / 6 + (x % 40) / 4; data[at + 2] = sun ? 250 : sky ? 235 - y / 3 : 70; data[at + 3] = 255
+      const at = (y * side + x) * 4, upper = y < side * 0.55, sun = Math.hypot(x - 170, y - 90) < 34
+      data[at] = sun ? 60 : upper ? 120 + tone : 60; data[at + 1] = sun ? 200 : upper ? 190 - y / 4 : 130 - y / 6 + (x % 40) / 4; data[at + 2] = sun ? 250 : upper ? 235 - y / 3 : 70; data[at + 3] = 255
     }
     return `data:image/jpeg;base64,${nativeImage.createFromBitmap(data, { width: side, height: side }).resize({ width: 128, height: 128 }).toJPEG(70).toString('base64')}`
   }, shift)

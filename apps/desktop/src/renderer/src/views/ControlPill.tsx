@@ -1,7 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { DesktopControlStatusDto } from '../../../shared/desktop.js'
 import { api } from '../api.js'
-import { Bot } from '../components/Icon.js'
+import { MascotMark } from '../components/Avatar.js'
 import { t } from '../i18n.js'
 
 if (typeof document !== 'undefined') {
@@ -61,7 +61,7 @@ export function ControlPill() {
     <div className="control-pill-stage" data-visible={visible} aria-hidden={!visible}>
       <div className="control-pill" data-testid="control-pill" data-state={running ? 'running' : 'paused'} data-engine={status.engine ?? 'default'}>
         <span className="control-pill-mark">
-          <Bot size={24} />
+          <MascotMark size={24} />
         </span>
         <div className="control-pill-copy">
           {running ? (

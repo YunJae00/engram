@@ -29,15 +29,13 @@ describe('avatar', () => {
     }
   })
 
-  it('shows the first grapheme of the name, a Latin letter as a capital, and a neutral glyph for a bot with no name yet', () => {
+  it('shows the first grapheme of the name, a Latin letter as a capital, and the mascot for a bot with no name yet', () => {
     expect(render({ name: ' 서연' })).toContain('>서</span>')
     expect(render({ name: 'mina' })).toContain('>M</span>')
     expect(render({ name: '😀 Joy' })).toContain('>😀</span>')
     for (const name of ['', '   ']) {
       const blank = render({ name, size: 72 })
-      expect(blank.match(/<svg/g)).toHaveLength(1)
-      expect(blank).toContain('width="36"')
-      expect(blank).not.toMatch(/<canvas|gradient/)
+      expect(blank).toBe(`<span class="avatar" data-size="72" data-hue="${avatarHue('bot-x')}" aria-hidden="true"><img src="${MASCOT}" alt="" draggable="false"/></span>`)
     }
   })
 
@@ -74,7 +72,7 @@ describe('avatar', () => {
     expect(Math.max(...reach), 'and fills it').toBeGreaterThan(200)
     const css = readFileSync(join(SRC, 'answer.css'), 'utf8'), tokens = readFileSync(join(SRC, 'tokens.css'), 'utf8')
     expect(css).toMatch(/\n\.avatar \{[^}]*background: var\(--avatar-bg\);/)
-    expect(tokens).toMatch(/^:root \{[^}]*--avatar-bg: #FFE7A7;/)
+    for (const theme of ['light', 'dark']) expect(tokens, theme).toMatch(new RegExp(`\\[data-theme='${theme}'\\] \\{[^}]*--avatar-bg: #[0-9A-F]{6};`))
   })
 
   it('falls back to the initial on its colour when the image does not load, and tries again when the image changes', () => {
