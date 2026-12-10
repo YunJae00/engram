@@ -5,7 +5,8 @@ import { isUntitledBotName } from './untitled-bot.js'
 export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean }
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
-export interface ListInput { bots: readonly ListBot[]; friends: readonly ListFriend[]; working: readonly string[]; seen: Readonly<Record<string, string>>; since: string }
+export interface ListPal { friend: string; owner: string; connected: boolean }
+export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; working: readonly string[]; seen: Readonly<Record<string, string>>; since: string }
 
 export interface ListRow {
   room: string
@@ -67,13 +68,11 @@ export function listRows(input: ListInput): ListRows {
   const bots = input.bots.filter(bot => { if (ids.has(bot.id)) return false; ids.add(bot.id); return true })
   const ordered = [...bots].sort((a, b) => Number(!!b.primary) - Number(!!a.primary) || a.createdAt.localeCompare(b.createdAt))
   const mine = ordered.map(bot => ({ ...row(bot.id, 'bot', bot.name, bot.turns, input), ...bot.primary ? { primary: true as const } : {}, ...isUntitledBotName(bot.name.trim()) ? { untitled: true as const } : {}, ...bot.role?.trim() ? { role: bot.role.trim() } : {}, ...bot.avatar ? { avatar: bot.avatar } : {} }))
-  const byFriend = new Map<string, ListFriend[]>()
-  for (const one of input.friends) byFriend.set(one.friend, [...byFriend.get(one.friend) ?? [], one])
-  const friends = [...byFriend].map(([friend, list]) => ({ friend, owner: list[0]!.owner.trim() || list[0]!.name, list })).sort((a, b) => a.owner.localeCompare(b.owner, 'ko') || a.friend.localeCompare(b.friend)).map(({ friend, owner, list }) => ({
+  const friends = [...input.circle].sort((a, b) => a.owner.localeCompare(b.owner, 'ko') || a.friend.localeCompare(b.friend)).map(({ friend, owner, connected }) => ({
     friend,
     owner,
-    connected: list.some(one => one.connected),
-    rows: list.map(one => ({ ...row(one.room, 'friend', one.name, one.turns, input), owner, connected: one.connected, ...one.seen ? { seen: one.seen } : {}, tells: one.tells, ...one.avatar ? { avatar: one.avatar } : {} })),
+    connected,
+    rows: input.friends.filter(one => one.friend === friend).map(one => ({ ...row(one.room, 'friend', one.name, one.turns, input), owner, connected: one.connected, ...one.seen ? { seen: one.seen } : {}, tells: one.tells, ...one.avatar ? { avatar: one.avatar } : {} })),
   }))
   const people: ListSection[] = [{ rows: mine }, ...friends]
   const chats = people.flatMap(section => section.rows).filter(one => one.at).sort((a, b) => b.at!.localeCompare(a.at!))

@@ -49,6 +49,12 @@ it('offers to add a friend when there is none, and never shows folders, pins, a 
   expect(render(null)).toContain('data-testid="list-me"')
 })
 
+it('a friend who shares none of their bots draws no empty section and still counts as a friend, so the list does not offer to add one', () => {
+  const html = render({ people: [rows.people[0]!, { friend: 'q', owner: '누리', connected: true, rows: [] }], chats: [] })
+  expect(html).not.toContain('data-testid="list-section-friend"')
+  expect(html).not.toContain('data-testid="list-no-friends"')
+})
+
 it('search keeps rows whose name or last line holds the words, in any case', () => {
   const lead = rows.people[0]!.rows[0]!
   expect(matches(lead, 'openus')).toBe(true)

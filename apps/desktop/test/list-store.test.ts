@@ -14,17 +14,17 @@ it('a reply that lands in a closed room raises that row\'s unread count, and ope
   const seen = roomSeen(new Date(at(0)))
   await appendBotTurn(paths, lead.id, { role: 'user', text: '강릉 바다 물때 봐줘', at: at(1) })
   await lookAt(paths, seen, lead.id)
-  const working = await readList(paths, [], [lead.id], seen)
+  const working = await readList(paths, [], [], [lead.id], seen)
   expect(working.people[0]!.rows.find(row => row.room === lead.id)).toMatchObject({ working: true, unread: 0, mine: true, line: '강릉 바다 물때 봐줘' })
   await appendBotTurn(paths, lead.id, { role: 'assistant', text: '부산은 지금 맑아요.', at: at(3) })
   await appendBotTurn(paths, lead.id, { role: 'assistant', text: '내일은 비 소식이 있어요.', at: at(4) })
-  const landed = await readList(paths, [], [], seen)
+  const landed = await readList(paths, [], [], [], seen)
   expect(landed.people[0]!.rows.find(row => row.room === lead.id)).toMatchObject({ working: false, unread: 2, mine: false, line: '내일은 비 소식이 있어요.', at: at(4) })
   expect(landed.people[0]!.rows.find(row => row.room === mate.id)).toMatchObject({ unread: 0 })
   expect(landed.people[0]!.rows.map(row => row.role)).toEqual(['여행 준비 담당', undefined])
   expect(landed.chats.map(row => row.room)).toEqual([lead.id])
   await lookAt(paths, seen, lead.id)
-  expect((await readList(paths, [], [], seen)).people[0]!.rows.find(row => row.room === lead.id)!.unread).toBe(0)
+  expect((await readList(paths, [], [], [], seen)).people[0]!.rows.find(row => row.room === lead.id)!.unread).toBe(0)
 })
 
 it('a reply that started streaming while its room was open but finished after it closed stays unread, in every room kind', async () => {
@@ -37,7 +37,7 @@ it('a reply that started streaming while its room was open but finished after it
     expect(await lookAt(paths, seen, room)).toBe(false)
     await appendBotTurn(paths, room, { role: 'assistant', text: '세 곳 찾아 놨어요.', at: at(2) })
   }
-  const list = () => readList(paths, [{ room: friend, name: '바다', owner: '하람', connected: true }], [], seen).then(rows => rows.people.flatMap(section => section.rows))
+  const list = () => readList(paths, [{ friend: 'f', owner: '하람', connected: true }], [{ room: friend, friend: 'f', name: '바다', owner: '하람', connected: true, tells: true }], [], seen).then(rows => rows.people.flatMap(section => section.rows))
   expect((await list()).map(row => [row.room, row.unread])).toEqual([[own.id, 1], [friend, 1]])
   for (const room of [own.id, friend]) expect(await lookAt(paths, seen, room)).toBe(true)
   expect((await list()).map(row => row.unread)).toEqual([0, 0])
@@ -50,9 +50,9 @@ it('a reply finished while its room is focused is seen even when its first token
   await appendBotTurn(paths, bot.id, { role: 'user', text: '내일 회의 몇 시야?', at: at(5) })
   await lookAt(paths, seen, bot.id)
   await appendBotTurn(paths, bot.id, { role: 'assistant', text: '오후 3시예요.', at: at(4) })
-  expect((await readList(paths, [], [], seen)).people[0]!.rows[0]!.unread).toBe(1)
+  expect((await readList(paths, [], [], [], seen)).people[0]!.rows[0]!.unread).toBe(1)
   await lookAt(paths, seen, bot.id)
-  expect((await readList(paths, [], [], seen)).people[0]!.rows[0]!.unread).toBe(0)
+  expect((await readList(paths, [], [], [], seen)).people[0]!.rows[0]!.unread).toBe(0)
 })
 
 it('puts a friend\'s bots in that friend\'s own section with their room turns and reachability', async () => {
@@ -60,7 +60,7 @@ it('puts a friend\'s bots in that friend\'s own section with their room turns an
   await createBot(paths, { name: '지우' })
   const room = 'friend-0123456789abcdef'
   await appendBotTurn(paths, room, { role: 'assistant', text: '이번 주는 배포 준비 중이에요.', at: at(2) })
-  const rows = await readList(paths, [{ room, name: '하늘', owner: '하람', connected: false }], [], roomSeen(new Date(at(0))))
+  const rows = await readList(paths, [{ friend: 'f', owner: '하람', connected: false }], [{ room, friend: 'f', name: '하늘', owner: '하람', connected: false, tells: true }], [], roomSeen(new Date(at(0))))
   expect(rows.people.map(section => section.owner)).toEqual([undefined, '하람'])
   expect(rows.people[1]!.rows[0]).toMatchObject({ room, kind: 'friend', name: '하늘', owner: '하람', connected: false, unread: 1, line: '이번 주는 배포 준비 중이에요.' })
 })
@@ -73,7 +73,7 @@ it('any turn stored in the room the person has in front counts as seen, in an ow
   let making = ''
   setRoomShell({ make: () => { const room = making; return { on: (name: string, run: () => void) => { if (name === 'blur') blur[room] = run }, isDestroyed: () => false } as never }, load: async () => undefined, hidden: true })
   seeLanded(paths, seen, room => changed.push(room))
-  const list = () => readList(paths, [{ room: friend, name: '단비', owner: '이슬', connected: true }], [], seen).then(rows => Object.fromEntries(rows.people.flatMap(section => section.rows).map(row => [row.room, row.unread])))
+  const list = () => readList(paths, [{ friend: 'f', owner: '이슬', connected: true }], [{ room: friend, friend: 'f', name: '단비', owner: '이슬', connected: true, tells: true }], [], seen).then(rows => Object.fromEntries(rows.people.flatMap(section => section.rows).map(row => [row.room, row.unread])))
   for (const room of [own.id, friend]) {
     making = room
     await openRoom(room)
@@ -95,7 +95,7 @@ it('unread counts are kept on disk: a restart reads them back, a looked-at room 
   const read = await createBot(paths, { name: '나래' }), left = await createBot(paths, { name: '미르' })
   await appendBotTurn(paths, left.id, { role: 'assistant', text: '지난주에 드린 답이에요.', at: at(1) })
   const first = storedSeen(file, new Date(at(2)))
-  const counts = (seen: RoomSeen) => readList(paths, [], [], seen).then(rows => Object.fromEntries(rows.people[0]!.rows.map(row => [row.room, row.unread])))
+  const counts = (seen: RoomSeen) => readList(paths, [], [], [], seen).then(rows => Object.fromEntries(rows.people[0]!.rows.map(row => [row.room, row.unread])))
   expect(await counts(first)).toEqual({ [read.id]: 0, [left.id]: 0 })
   for (const room of [read.id, left.id]) await appendBotTurn(paths, room, { role: 'assistant', text: '세탁소는 7시에 닫아요.', at: at(3) })
   await lookAt(paths, first, read.id)
@@ -121,7 +121,7 @@ it('the room shown in the main window is seen only while that window has the per
   seeLanded(paths, seen, () => undefined)
   onRoomFocus(room => focused.push(room))
   onRoomWindows(rooms => windows.push(rooms))
-  const unread = () => readList(paths, [], [], seen).then(rows => Object.fromEntries(rows.people[0]!.rows.map(row => [row.room, row.unread])))
+  const unread = () => readList(paths, [], [], [], seen).then(rows => Object.fromEntries(rows.people[0]!.rows.map(row => [row.room, row.unread])))
   mainRoomFocus(false)
   expect(showInMain(shownBot.id)).toBe(true)
   await appendBotTurn(paths, shownBot.id, { role: 'assistant', text: '택배는 내일 와요.', at: at(1) })
@@ -166,6 +166,6 @@ it('rooms looked at in the same moment are all kept across a restart, and a seen
   const back = storedSeen(file, new Date(at(40)))
   expect(back.since).toBe(at(0))
   expect(back.seen.size).toBe(names.length)
-  const unread = (await readList(paths, [], [], back)).people[0]!.rows.map(row => row.unread)
+  const unread = (await readList(paths, [], [], [], back)).people[0]!.rows.map(row => row.unread)
   expect(unread.reduce((sum, count) => sum + count, 0)).toBe(1)
 })
