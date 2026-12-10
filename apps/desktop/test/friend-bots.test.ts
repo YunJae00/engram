@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createBot, identity, initVault, loadBots, makeLink, newToken, openLink, openSession, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readFriends, recordFacts, TEAM_MEMORY, allowedAddress, DEFAULT_RANGES, type Engine, type FriendSecrets, type PairedHub, type ToolSessionJob } from 'core'
+import { createBot, identity, initVault, loadBots, makeCode, newToken, readInvite, openSession, pairedHub, pairedTransport, PERSON_MEMORY, readBotTranscript, readFriends, recordFacts, TEAM_MEMORY, allowedAddress, DEFAULT_RANGES, type Engine, type FriendSecrets, type PairedHub, type ToolSessionJob } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, roomOf, type Desk } from '../src/main/friends.js'
 import { stateTurn } from '../src/shared/rooms.js'
@@ -113,9 +113,9 @@ it('a card that arrives while the invite recipient is still waiting to become a 
   const me = await identity(memorySecrets(), true)
   if (!me || me === 'no_secure_storage') throw new Error('no key')
   const invitation = await pairedTransport(hub, '127.0.0.1', allowedAddress(DEFAULT_RANGES, { loopback: true })).invite()
-  const link = makeLink(me, { kind: 'invite', person: '바람', bot: '가마', token: newToken(), expires: new Date(Date.now() + 600_000).toISOString(), wire: invitation.offer })
+  const link = makeCode(me, { kind: 'invite', person: '바람', bot: '가마', token: newToken(), expires: new Date(Date.now() + 600_000).toISOString(), wire: invitation.offer })
   const { reply } = await haram.desk.accept(link) as { reply: string }
-  const opened = openLink(reply, new Date())
+  const opened = readInvite(reply, new Date())
   if ('refused' in opened) throw new Error(opened.refused)
   const channel = await invitation.open(opened.wire)
   if (channel === 'unreachable') throw new Error('unreachable')

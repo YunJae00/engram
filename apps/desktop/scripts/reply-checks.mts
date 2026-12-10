@@ -1,7 +1,7 @@
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
 import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { threadLang } from '../src/renderer/src/lib/threadLang.js'
-import { FRIEND_LINK } from '../../../packages/core/src/friends.js'
+import { FRIEND_LINK } from '../../../packages/core/src/friend-invite.js'
 
 const LINK = /\[[^\]\n]+\]\((?:https?:\/\/|file:|engram-artifact:)[^)\s]+\)/g
 const URL_TEXT = new RegExp(`(?:https?://|${FRIEND_LINK})[^\\s)\\]]+`, 'g')

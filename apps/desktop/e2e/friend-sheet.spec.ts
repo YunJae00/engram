@@ -1,14 +1,14 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { createBot, FRIEND_LINK, initVault, readBotTranscript, readFriends, resetBotsToV2, type VaultPaths } from 'core'
+import { createBot, FRIEND_LINK, initVault, invitesIn, shownCode, readBotTranscript, readFriends, resetBotsToV2, type VaultPaths } from 'core'
 import jsQR from 'jsqr'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
+import { elided } from '../src/renderer/src/list/friendExchange.js'
 import { listWindow, shownRoom } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
-const LINK = new RegExp(`^${FRIEND_LINK.replace(/[./]/g, '\\$&')}[\\w-]+\\.[\\w-]+$`)
 const apps: ElectronApplication[] = []
 
 test.afterAll(async () => { for (const app of apps.splice(0)) await closeTestApp(app) })
@@ -54,9 +54,18 @@ async function scan(app: ElectronApplication, sheet: Locator): Promise<string> {
     return { width: size.width, height: size.height, data: [...one.toBitmap()] }
   }, src)
   const text = jsQR(new Uint8ClampedArray(data), width, height)?.data ?? ''
-  expect(text).toMatch(LINK)
+  expect(text.startsWith(FRIEND_LINK)).toBe(true)
   await expect(sheet).not.toContainText(text)
-  return text
+  await expect(sheet).not.toContainText(shownCode(text).slice(3, 11))
+  const box = sheet.getByTestId('friend-code')
+  await expect(box).toBeVisible()
+  expect(await box.evaluate(el => getComputedStyle(el, '::after').content)).toBe(JSON.stringify(elided(shownCode(text))))
+  await expect(sheet.getByTestId('friend-until')).toHaveText(/^Works until \d{1,2}:\d{2} [AP]M\.$/)
+  await sheet.getByTestId('friend-copy').click()
+  await expect(sheet.getByTestId('friend-copy')).toHaveText('Copied')
+  const copied = await app.evaluate(({ clipboard }) => clipboard.readText())
+  expect(invitesIn(copied)).toEqual([shownCode(text)])
+  return `Hi! Here it is:\n${copied}\nThanks`
 }
 
 test('two people become friends through the add-friend sheet, and one sees the other\'s bots as a section whose bots each answer in their own room', async () => {
@@ -66,8 +75,6 @@ test('two people become friends through the add-friend sheet, and one sees the o
   const give = await openSheet(near.list)
   await expect(give.getByTestId('friend-give')).toHaveAttribute('aria-selected', 'true')
   const invite = await scan(near.app, give)
-  await give.getByTestId('friend-copy').click()
-  await expect(give.getByTestId('friend-copy')).toHaveText('Copied')
 
   const take = await openSheet(far.list)
   await take.getByTestId('friend-take').click()

@@ -70,3 +70,15 @@ it('on a reconnect only the side whose key sorts first dials; the other waits fo
   expect(await again('zzzz')).toBeGreaterThan(0)
   expect(await again('AAAA')).toBe(0)
 })
+
+it('an offer packs to a few dozen bytes and unpacks to the same offer, keeping at most three addresses in the order given', async () => {
+  const { packWire, unpackWire } = await import('../src/main/friend-wire.js')
+  const f = Buffer.alloc(32, 5).toString('base64')
+  const offer = { u: 'Zq3k', p: 'aB3dE5fG7h+9jK1lM3nO5p/7', f, s: 'active', c: [['10.156.3.4', 47_800], ['fd00:0:0:0:0:0:0:1c', 47_831], ['192.168.0.9', 47_805], ['10.156.3.5', 47_801]] as [string, number][] }
+  const wire = packWire(offer)
+  expect(Buffer.from(wire, 'base64url').length).toBe(33 + 5 + 25 + 6 + 18 + 6)
+  expect(unpackWire(wire)).toEqual({ ...offer, c: [['10.156.3.4', 47_800], ['fd00:0:0:0:0:0:0:1c', 47_831], ['192.168.0.9', 47_805]] })
+  expect(unpackWire(packWire({ ...offer, c: [['fe80::1', 47_810], ['host.local', 47_800], ['10.0.0.1', 9]] }))?.c).toEqual([['fe80:0:0:0:0:0:0:1', 47_810]])
+  expect(unpackWire(wire.slice(0, -2))).toBeUndefined()
+  expect(unpackWire('')).toBeUndefined()
+})

@@ -252,7 +252,7 @@ it('a new link made for a named friend reconnects the two with no new friend mad
   const other = await side(hub, '127.0.0.5', '끌', '보람', async () => '네.')
   const second = await sodam.desk.invite(friend) as { link: string }
   const { reply: stranger } = await other.desk.accept(second.link) as { reply: string }
-  expect(await sodam.desk.accept(stranger)).toEqual({ refused: expect.stringContaining('another bot') })
+  expect(await sodam.desk.accept(stranger)).toEqual({ refused: expect.stringContaining('another bot'), reason: 'unknown_reply' })
   expect((await readFriends(sodam.paths)).friends).toHaveLength(1)
 })
 

@@ -1,12 +1,13 @@
 import { Check, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ListRow } from 'core'
-import type { FriendSheetDto } from '../../../shared/types.js'
+import type { FriendCodeDto, FriendSheetDto } from '../../../shared/types.js'
 import { api } from '../api.js'
-import { t } from '../i18n.js'
+import { t, uiLanguage, type StringKey } from '../i18n.js'
+import { bubbleTime } from '../lib/timeDivider.js'
 import { useEscape } from '../lib/useEscape.js'
 import { Avatar, avatarImage } from '../components/Avatar.js'
-import { exchangeView, heard, type FriendExchange } from './friendExchange.js'
+import { elided, exchangeView, heard, refusalKey, type FriendExchange } from './friendExchange.js'
 import { rowLine } from './rowLine.js'
 
 const COPIED_MS = 2000, CLOSE_AFTER_MS = 1200
@@ -59,16 +60,31 @@ export function MySheet({ name, bots, onClose }: { name: string; bots: number; o
   </Sheet>
 }
 
-function Code({ shown, label, onCopied }: { shown: { link: string; qr: string }; label: string; onCopied?(): void }) {
+function useOver(expires: string | undefined): boolean {
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    setOver(false)
+    if (!expires) return
+    const timer = window.setTimeout(() => setOver(true), Math.max(0, Date.parse(expires) - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [expires])
+  return over
+}
+
+function Code({ shown, label, message, over, onCopied }: { shown: FriendCodeDto; label: string; message: StringKey; over: boolean; onCopied?(): void }) {
   const [copied, setCopied] = useState(false)
   useEffect(() => {
     if (!copied) return
     const timer = window.setTimeout(() => setCopied(false), COPIED_MS)
     return () => window.clearTimeout(timer)
   }, [copied])
-  return <div className="friend-code">
+  return <div className="friend-code" data-over={over || undefined}>
     <img src={shown.qr} alt={label} width={148} height={148} />
-    <button className="list-pill" data-testid="friend-copy" onClick={() => void api.copyText(shown.link).then(() => { setCopied(true); onCopied?.() }, () => undefined)}>{copied && <Check size={14} aria-hidden />}{copied ? t('friendSheet.copied') : t('friendSheet.copy')}</button>
+    <div className="friend-code-side">
+      <span className="friend-code-text" data-testid="friend-code" data-code={elided(shown.code)} />
+      <button className="list-pill" data-testid="friend-copy" disabled={over} onClick={() => void api.copyText(`${t(message)}\n${shown.code}`).then(() => { setCopied(true); onCopied?.() }, () => undefined)}>{copied && <Check size={14} aria-hidden />}{copied ? t('friendSheet.copied') : t('friendSheet.copy')}</button>
+      <p className="friend-until" role="status" data-testid="friend-until">{over ? t('friendSheet.over') : t('friendSheet.until', { time: bubbleTime(shown.expires, uiLanguage()) })}</p>
+    </div>
   </div>
 }
 
@@ -78,7 +94,7 @@ function Paste({ label, onDone }: { label: string; onDone(result: FriendSheetDto
   const go = () => {
     if (!text.trim() || busy) return
     setBusy(true)
-    void api.friendAccept(text).then(onDone, () => onDone({ refused: true })).finally(() => setBusy(false))
+    void api.friendAccept(text).then(onDone, () => onDone({ refused: 'unreachable' })).finally(() => setBusy(false))
   }
   return <div className="friend-paste">
     <label className="friend-field"><span>{label}</span><textarea data-testid="friend-paste" rows={2} value={text} onChange={event => setText(event.target.value)} /></label>
@@ -101,10 +117,12 @@ export function AddFriendSheet({ onClose }: { onClose(added?: string): void }) {
   const hear = (message: FriendSheetDto | null) => setExchange(data => heard(data, message))
   useEffect(() => {
     if (side !== 'give' || invite) return
-    void api.friendInvite().then(setInvite, () => setInvite({ refused: true }))
+    void api.friendInvite().then(setInvite, () => setInvite({ refused: 'unreachable' }))
   }, [side, invite])
   useEffect(() => api.onEvent(event => { if (event.type === 'room:changed' && event.added) hear({ added: event.added }) }), [])
-  const view = exchangeView(exchange), added = exchange.added
+  const made = invite && 'code' in invite ? invite : null
+  const over = useOver(made?.expires), replyOver = useOver(exchange.reply?.expires)
+  const view = exchangeView(exchange, replyOver), added = exchange.added
   useEffect(() => {
     if (!added) return
     const timer = window.setTimeout(() => onClose(added), CLOSE_AFTER_MS)
@@ -112,7 +130,7 @@ export function AddFriendSheet({ onClose }: { onClose(added?: string): void }) {
   }, [added, onClose])
   const pick = (next: typeof side) => { setSide(next); setExchange({}) }
   const again = () => { setExchange({}); setSent(false); setInvite(null) }
-  const made = invite && 'link' in invite ? invite : null
+  const refused = exchange.refused && <p className="friend-outcome" role="status" data-testid="friend-outcome" data-reason={exchange.refused}>{t(refusalKey(exchange.refused))}</p>
   return <Sheet label={t('friendSheet.title')} testId="add-friend-sheet" onClose={() => onClose(added)}>
     <h2 className="sheet-title">{t('friendSheet.title')}</h2>
     {added
@@ -129,27 +147,27 @@ export function AddFriendSheet({ onClose }: { onClose(added?: string): void }) {
           ? <ol className="friend-steps">
             <Step n={1} title={t('friendSheet.stepSend')} state={sent ? 'done' : 'now'}>
               {invite === null ? <p className="friend-hint" role="status"><LoaderCircle size={14} className="spin" aria-hidden />{t('friendSheet.making')}</p>
-                : made ? <><p className="friend-hint">{t('friendSheet.giveHint')}</p><Code shown={made} label={t('friendSheet.qr')} onCopied={() => setSent(true)} /></>
+                : made ? <><p className="friend-hint">{t('friendSheet.giveHint')}</p><Code shown={made} label={t('friendSheet.qr')} message="friendSheet.message" over={over} onCopied={() => setSent(true)} /></>
                   : <p className="friend-outcome" role="status" data-testid="friend-outcome">{t('friendSheet.failed')}</p>}
             </Step>
             <Step n={2} title={t('friendSheet.stepReply')} state={sent ? 'now' : 'next'}>
-              {made && <Paste label={t('friendSheet.paste')} onDone={hear} />}
-              {exchange.refused && <p className="friend-outcome" role="status" data-testid="friend-outcome">{t('friendSheet.expired')}</p>}
+              {made && !over && <Paste label={t('friendSheet.paste')} onDone={hear} />}
+              {refused}
             </Step>
             <Step n={3} title={t('friendSheet.stepDone')} state="next" />
-            {(exchange.refused || invite && !made) && <button className="list-pill friend-again" data-testid="friend-again" onClick={again}>{t('friendSheet.remake')}</button>}
+            {(exchange.refused || over || invite && !made) && <button className="list-pill friend-again" data-testid="friend-again" onClick={again}>{t('friendSheet.remake')}</button>}
           </ol>
           : <ol className="friend-steps">
             <Step n={1} title={t('friendSheet.stepPaste')} state={view === 'reply' ? 'done' : 'now'}>
               {view !== 'reply' && <Paste label={t('friendSheet.pasteInvite')} onDone={hear} />}
-              {exchange.refused && <p className="friend-outcome" role="status" data-testid="friend-outcome">{t('friendSheet.refused')}</p>}
+              {refused}
             </Step>
             <Step n={2} title={t('friendSheet.stepReturn')} state={view === 'reply' ? 'now' : 'next'}>
-              {view === 'reply' && exchange.reply && <><p className="friend-hint">{t('friendSheet.replyHint')}</p><Code shown={exchange.reply} label={t('friendSheet.replyQr')} /></>}
+              {exchange.reply && <><p className="friend-hint">{t('friendSheet.replyHint')}</p><Code shown={exchange.reply} label={t('friendSheet.replyQr')} message="friendSheet.replyMessage" over={replyOver} /></>}
             </Step>
             <Step n={3} title={t('friendSheet.stepDone')} state="next" />
           </ol>}
-        <p className="friend-limits">{t('friendSheet.expiry')} {t('friendSheet.network')}</p>
+        <p className="friend-limits">{t('friendSheet.network')}</p>
       </>}
   </Sheet>
 }

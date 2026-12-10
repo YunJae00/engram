@@ -1,9 +1,10 @@
-import { createHash, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, randomBytes, sign, verify, type KeyObject } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, sign, verify, type KeyObject } from 'node:crypto'
 import { BlockList, isIP } from 'node:net'
 import { join } from 'node:path'
 import { isCharacterId, resolveCharacter } from './bot-character.js'
 import type { Bot, BotAvatar } from './bots.js'
 import { ConnectorError } from './connectors.js'
+import type { InviteRefusal } from './friend-invite.js'
 import { changeRecordFile, readRecordFile } from './record-file.js'
 import type { VaultPaths } from './vault.js'
 
@@ -20,19 +21,12 @@ export interface FriendBot { id: string; name: string; lead?: true; avatar?: Bot
 export interface FriendCard { bots: FriendBot[]; scopes: 'work'[]; box?: string }
 export interface Friend { id: string; key: string; name: string; bot: string; owner: string; status: FriendStatus; scopes: 'work'[]; addedAt: string; link?: string; seen?: string; day?: { date: string; asked: number; bytes?: number }; shows?: string[]; card?: FriendCard }
 
-export interface LinkBody { v: number; kind: 'invite' | 'reply'; person: string; bot: string; key: string; token: string; expires: string; wire: string }
-export interface OpenedLink extends LinkBody { id: string }
-
-export const LINK_SCHEMES = ['openus', 'engram'], FRIEND_LINK = `${LINK_SCHEMES[0]}://friend/`
-const LINK_START = new RegExp(`^(?:${LINK_SCHEMES.join('|')})://friend/`)
-export const isFriendLink = (text: string): boolean => LINK_START.test(text)
 export const FRIEND_KEY = 'friend-identity'
 export const DEFAULT_RANGES = ['10.156.0.0/16']
-export const LINK_VERSION = 2, LINK_CHARS = 1_500, INVITE_MINUTES = 10, FRIENDS_MAX = 50, CARD_BOTS = 20, BOT_NAME_CHARS = 40, AVATAR_PART_MAX = 64
+export const FRIENDS_MAX = 50, CARD_BOTS = 20, BOT_NAME_CHARS = 40, AVATAR_PART_MAX = 64
 const BOT_ID = /^[\w-]{1,64}$/
 
 const friendsPath = (paths: VaultPaths) => join(paths.cache, 'friends.json')
-const base64url = (data: Buffer | string) => Buffer.from(data).toString('base64url')
 
 export const fingerprint = (key: string): string => createHash('sha256').update(Buffer.from(key, 'base64url')).digest('hex')
 
@@ -79,44 +73,7 @@ export async function identity(secrets: FriendSecrets, make: boolean): Promise<I
   }
 }
 
-const check = (encoded: string) => createHash('sha256').update(encoded).digest().subarray(0, 4).toString('base64url')
-
-export function makeLink(me: Pick<Identity, 'key'>, body: Omit<LinkBody, 'v' | 'key'>): string {
-  const encoded = base64url(`${JSON.stringify([LINK_VERSION, body.kind === 'invite' ? 'i' : 'r', body.person, body.bot, me.key, body.token, Math.floor(Date.parse(body.expires) / 1_000)])}\n${body.wire}`)
-  return `${FRIEND_LINK}${encoded}.${check(encoded)}`
-}
-
-export const newToken = (): string => randomBytes(9).toString('base64url')
-
-const LINK_TEXT = new RegExp(`(?:${LINK_SCHEMES.join('|')})://friend/[\\w-]+(?:\\.[\\w-]+)?`, 'g')
-const linksIn = (text: string): string[] => text.match(LINK_TEXT) ?? []
-
-export function withMadeLinks(answer: string, observations: string[], said: string): string {
-  const made = [...new Set(observations.flatMap(linksIn))].filter(link => !said.includes(link))
-  const missing = made.filter(link => !linksIn(answer).includes(link))
-  if (!missing.length) return answer
-  const text = answer.replace(LINK_TEXT, link => made.includes(link) || said.includes(link) ? link : missing.shift() ?? '')
-  return [text.trim(), ...missing].filter(Boolean).join('\n\n')
-}
-
-const wireName = (value: unknown): string => typeof value === 'string' ? [...value.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, BOT_NAME_CHARS).join('') : ''
-
-export function openLink(link: string, now: Date): OpenedLink | { refused: string } {
-  if (link.length > LINK_CHARS) return { refused: 'The link is longer than a friend link can be.' }
-  if (!isFriendLink(link)) return { refused: 'Not a friend link.' }
-  const [encoded = '', sum = '', ...extra] = link.replace(LINK_START, '').split('.')
-  const damaged = { refused: 'The link is damaged.' }
-  if (extra.length || sum !== check(encoded)) return damaged
-  const text = Buffer.from(encoded, 'base64url').toString('utf8'), cut = text.indexOf('\n')
-  let raw: unknown
-  try { raw = JSON.parse(text.slice(0, cut)) } catch { return damaged }
-  if (cut < 0 || !Array.isArray(raw)) return damaged
-  const [v, k, person, bot, key, token, e] = raw as unknown[], wire = text.slice(cut + 1)
-  if (v !== LINK_VERSION) return { refused: 'The link was made by another version of the app.' }
-  if (![person, bot, key, token].every(field => typeof field === 'string') || (k !== 'i' && k !== 'r') || typeof e !== 'number' || Buffer.from(key as string, 'base64url').length !== 32) return damaged
-  if (!(e * 1_000 > now.getTime())) return { refused: 'The link has expired.' }
-  return { v: LINK_VERSION, kind: k === 'i' ? 'invite' : 'reply', person: wireName(person), bot: wireName(bot), key: key as string, token: token as string, expires: new Date(e * 1_000).toISOString(), wire, id: fingerprint(key as string) }
-}
+export const wireName = (value: unknown): string => typeof value === 'string' ? [...value.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, BOT_NAME_CHARS).join('') : ''
 
 const isFriend = (value: unknown): value is Friend => {
   const one = value as Friend | null
@@ -135,12 +92,12 @@ export function changeFriends<T>(paths: VaultPaths, work: (friends: Friend[], al
   return changeRecordFile(friendsPath(paths), 'friends', stored => work(stored.records.filter(isFriend), stored.records, stored.rest))
 }
 
-export function keepFriend(paths: VaultPaths, from: Pick<Friend, 'key' | 'bot' | 'owner'>, status: FriendStatus): Promise<Friend | { refused: string }> {
+export function keepFriend(paths: VaultPaths, from: Pick<Friend, 'key' | 'bot' | 'owner'>, status: FriendStatus): Promise<Friend | InviteRefusal> {
   return changeFriends(paths, (friends, all) => {
     const id = fingerprint(from.key), same = friends.find(one => one.id === id)
-    if (same?.status === 'blocked') return { refused: 'That friend is blocked.' }
+    if (same?.status === 'blocked') return { refused: 'That friend is blocked.', reason: 'blocked' }
     if (same) { same.status = status === 'active' ? 'active' : same.status; return same }
-    if (friends.length >= FRIENDS_MAX) return { refused: `At most ${FRIENDS_MAX} friends.` }
+    if (friends.length >= FRIENDS_MAX) return { refused: `At most ${FRIENDS_MAX} friends.`, reason: 'full' }
     const taken = new Set(friends.map(one => one.name))
     const name = !taken.has(from.bot) ? from.bot : [`${from.bot} (${from.owner})`, `${from.bot} ${friends.length + 1}`].find(one => !taken.has(one))!
     const made: Friend = { id, key: from.key, name, bot: from.bot, owner: from.owner, status, scopes: ['work'], addedAt: new Date().toISOString() }

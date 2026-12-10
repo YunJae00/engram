@@ -248,7 +248,7 @@ test('conversation keeps narration between compact activity groups and shows vis
   await screenshot('ui-conversation-activity-dark.png')
   await page.evaluate(() => document.documentElement.dataset.theme = 'light')
   await page.setViewportSize({ width: 620, height: 720 })
-  await expect.poll(() => page.locator('.bots-thread').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await expect.poll(() => page.locator('.bots-thread').evaluate(node => innerWidth === 620 && node.scrollWidth <= node.clientWidth)).toBe(true)
   await screenshot('ui-conversation-activity-compact.png')
 })
 test('request errors show one plain line inside the thread with send again and no details or copy in both themes', async () => {
