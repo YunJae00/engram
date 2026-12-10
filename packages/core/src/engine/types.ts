@@ -177,6 +177,12 @@ export class OutageError extends EngineCallError {
 }
 
 export async function collectResult(engine: Engine, job: EngineJobInput): Promise<string> {
+  const text = await collectText(engine, job)
+  if (text.trim().length === 0) throw new EngineCallError(`[${engine.id}] empty engine result`, 'crash')
+  return text
+}
+
+export async function collectText(engine: Engine, job: EngineJobInput): Promise<string> {
   assertEngineCwd(job.workdir)
   let tokens = ''
   let result: string | null = null
@@ -191,9 +197,7 @@ export async function collectResult(engine: Engine, job: EngineJobInput): Promis
       throw new EngineCallError(`[${engine.id}] ${event.message}`, kind)
     }
   }
-  const text = result ?? tokens
-  if (text.trim().length === 0) throw new EngineCallError(`[${engine.id}] empty engine result`, 'crash')
-  return text
+  return result ?? tokens
 }
 
 export function extractJson(text: string): unknown {

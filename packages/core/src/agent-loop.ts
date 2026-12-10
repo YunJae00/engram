@@ -4,7 +4,7 @@ import { parseAsk } from './ask.js'
 import { withoutSecrets } from './secrets.js'
 import { desktopScopeTools, desktopStepArgs, desktopStepSummary, isDesktopTool } from './desktop-tools.js'
 import { screenPrompt, textStepTools } from './agent-screen.js'
-import { collectResult, DESKTOP_TOOL_ISOLATION_MESSAGE, extractJson, type Engine, type EngineCwd } from './engine/types.js'
+import { collectText, DESKTOP_TOOL_ISOLATION_MESSAGE, extractJson, type Engine, type EngineCwd } from './engine/types.js'
 import { checkOfficeResult } from './office-verification.js'
 import type { WebPage } from './web-types.js'
 import type { HarnessMetric } from './harness-metrics.js'
@@ -186,7 +186,7 @@ async function plainAnswer(deps: AgentLoopDeps, task: string, steps: AgentLoopSt
 }
 
 async function answerText(deps: AgentLoopDeps, task: string, steps: AgentLoopStep[], options: AgentLoopOptions): Promise<string> {
-  return collectResult(deps.engine, {
+  return collectText(deps.engine, {
     prompt: screenPrompt(wrapUpPrompt(task, deps.tools, steps, options.persona, options.history, options.memory, options.skills, options.resume), options.onScreen, contextText(options.context)),
     workdir: deps.workdir,
     timeoutMs: CALL_TIMEOUT_MS,
@@ -270,7 +270,7 @@ async function agentLoop(
     let raw: string
     const modelStarted = performance.now()
     try {
-      raw = await collectResult(deps.engine, {
+      raw = await collectText(deps.engine, {
         prompt: screenPrompt(stepPrompt(task, tools, steps, options.persona, options.history, options.memory, guided, options.skills, options.resume), options.onScreen, contextText(options.context)),
         workdir: deps.workdir,
         timeoutMs: CALL_TIMEOUT_MS,
@@ -285,6 +285,7 @@ async function agentLoop(
       return { ...result, incomplete: `The model could not continue: ${reason}`, answer: `${result.answer}\n\nStopped: ${reason}` }
     }
     options.onMetric?.({ kind: 'model', operation: 'step', ms: Math.round(performance.now() - modelStarted) })
+    if (!raw.trim()) return { answer: '', steps, fellBack: false }
     const parsed = parseStep(raw, available)
     if (!parsed) {
       strikes++

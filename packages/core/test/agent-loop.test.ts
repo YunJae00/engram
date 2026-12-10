@@ -9,7 +9,7 @@ import { listCards } from '../src/cards.js'
 import { createNote } from '../src/notes.js'
 import { addRoutine, listRoutines } from '../src/routine.js'
 import { MockEngine } from '../src/engine/mock.js'
-import { engineCwd } from '../src/engine/types.js'
+import { collectResult, engineCwd } from '../src/engine/types.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -452,6 +452,15 @@ describe('a hung call', () => {
     })
     const { deps: d } = await deps('loop-hung-empty', [tool('search_memory')], engine)
     await expect(runAgentLoop(d, 'anything')).rejects.toThrow('timed out')
+  })
+
+  it('a model that writes nothing ends the turn with nothing to say in one call, while a chore that gets nothing back still fails', async () => {
+    let calls = 0
+    const engine = new MockEngine({ 'BOT-STEP': () => { calls++; return ' \n' } })
+    const { deps: d } = await deps('loop-silent', [tool('search_memory')], engine)
+    await expect(runAgentLoop(d, '창고 재고 바뀐 거 있으면 알려줘')).resolves.toMatchObject({ answer: '', steps: [] })
+    expect(calls).toBe(1)
+    await expect(collectResult(engine, { prompt: 'JOB: BOT-STEP', workdir: d.workdir })).rejects.toThrow('empty engine result')
   })
 })
 
