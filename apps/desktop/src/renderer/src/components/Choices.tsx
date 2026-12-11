@@ -38,15 +38,14 @@ export function Choices({ room, question, options, loaded, draft, lang, onPick, 
 }) {
   const listRef = useRef<HTMLDivElement>(null)
   const asked = useRef(question)
-  const heldRef = useRef<readonly string[]>([])
   const armed = useRef(false)
   const seen = useRef<string | null>(null)
   const roomSeen = useRef<string | null>(null)
-  const [held, setHeld] = useState<readonly string[]>([])
-  const [phase, setPhase] = useState<'show' | 'leave'>('show')
+  const [held, setHeld] = useState<{ room: string; options: readonly string[] } | null>(null)
   const signature = options.join('\0')
   if (options.length) asked.current = question
-  const visible = options.length ? options : phase === 'leave' ? held : []
+  const leaving = !options.length && held?.room === room && motionMs('--motion-slow') > 0
+  const visible = options.length ? options : leaving ? held.options : []
   const title = options.length ? question : asked.current
   const entered = useEntered(loaded ? room : undefined, visible.length ? [`${title}\n${visible.join('\n')}`] : []).includes(`${title}\n${visible.join('\n')}`)
   const t = threadT(lang)
@@ -58,7 +57,7 @@ export function Choices({ room, question, options, loaded, draft, lang, onPick, 
   optionsRef.current = options
   const choose = (text: string) => { pick.current(text); back.current() }
   useEffect(() => {
-    if (roomSeen.current !== room) { roomSeen.current = room; armed.current = false; seen.current = null; heldRef.current = []; setHeld([]); setPhase('show') }
+    if (roomSeen.current !== room) { roomSeen.current = room; armed.current = false; seen.current = null; setHeld(null) }
     if (!loaded) return
     if (!armed.current) { armed.current = true; seen.current = signature; return }
     if (seen.current === signature) return
@@ -68,10 +67,8 @@ export function Choices({ room, question, options, loaded, draft, lang, onPick, 
   }, [room, loaded, signature, draft])
   useEffect(() => {
     const current = optionsRef.current
-    if (current.length) { heldRef.current = current; setHeld(current); setPhase('show'); return }
-    if (!heldRef.current.length) return
-    if (motionMs('--motion-slow') === 0) { heldRef.current = []; setHeld([]); setPhase('show'); return }
-    setPhase('leave')
+    if (current.length) setHeld({ room, options: current })
+    else if (motionMs('--motion-slow') === 0) setHeld(null)
   }, [signature])
   const onKeyDown = (event: ReactKey<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return
@@ -98,7 +95,7 @@ export function Choices({ room, question, options, loaded, draft, lang, onPick, 
   if (!visible.length) return null
   return <DecisionCard
     entered={entered}
-    leaving={phase === 'leave'}
+    leaving={leaving}
     choice
     role="group"
     testId="decision-choice"
@@ -106,10 +103,10 @@ export function Choices({ room, question, options, loaded, draft, lang, onPick, 
     label={t('card.answerNeeded')}
     title={title}
     onKeyDown={onKeyDown}
-    onMotionEnd={() => { if (phase === 'leave') { heldRef.current = []; setHeld([]); setPhase('show') } }}
+    onMotionEnd={() => { if (leaving) setHeld(null) }}
   >
     <div ref={listRef} className="decision-options">
-      {visible.map((option, index) => <button key={`${index}\n${option}`} type="button" className="decision-option" disabled={phase === 'leave'} onClick={() => choose(option)}>{option}</button>)}
+      {visible.map((option, index) => <button key={`${index}\n${option}`} type="button" className="decision-option" disabled={leaving} onClick={() => choose(option)}>{option}</button>)}
     </div>
   </DecisionCard>
 }

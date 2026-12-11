@@ -129,6 +129,11 @@ test('an ask with options arrives with motion, stays above the composer, and the
     expect(jumpBox.y + jumpBox.height).toBeLessThanOrEqual(cardBox.y + 1)
     expect(await page.evaluate(y => !document.elementFromPoint(window.innerWidth / 2, y)?.closest('.bubble-msg'), cardBox.y + cardBox.height + 8)).toBe(true)
     await expect(list.getByTestId(`list-row-${bot.id}`).locator('.list-row-line')).toHaveText('답을 기다려요')
+    await page.evaluate(() => {
+      const watched = globalThis as typeof globalThis & { cardGone: (string | null)[] }
+      watched.cardGone = []
+      new MutationObserver(records => { for (const record of records) for (const node of record.removedNodes) if (node instanceof HTMLElement && node.dataset['testid'] === 'decision-choice') watched.cardGone.push(node.dataset['motion'] ?? null) }).observe(document.body, { childList: true, subtree: true })
+    })
     await card.getByRole('button', { name: '오후', exact: true }).click()
     await expect(page.locator('.bubble-msg.user', { hasText: /^오후$/ })).toHaveCount(1)
     await expect.poll(requests).toEqual(['보내줘', '오후'])
@@ -137,6 +142,7 @@ test('an ask with options arrives with motion, stays above the composer, and the
     await resolveAll()
     await page.evaluate(() => { for (const animation of document.getAnimations()) if (animation.effect?.getTiming().iterations !== Infinity) animation.finish() })
     await expect(card).toHaveCount(0)
+    expect(await page.evaluate(() => (globalThis as typeof globalThis & { cardGone: (string | null)[] }).cardGone)).toEqual(['leave'])
     await expect(page.locator('.bubble-msg.user', { hasText: /^오후$/ })).toHaveCount(1)
     await expect(list.getByTestId(`list-row-${bot.id}`).locator('.list-row-line')).toHaveText('나: 오후')
   } finally { await app.close() }
