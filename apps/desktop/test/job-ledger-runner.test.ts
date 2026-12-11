@@ -4,7 +4,7 @@ import { done, setup } from './task-runner-fixture.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
 type World = Awaited<ReturnType<typeof setup>>
-type Step = 'answers' | 'empty' | 'throws'
+type Step = 'answers' | 'empty' | 'throws' | 'unkept'
 const CHANNEL = 'bot-bot-1'
 const NOW = () => new Date().toISOString()
 const member = (id: string, more: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: id === 'm1' ? '민수' : '가을', brief: '이번 주 환율 흐름 알아보기', botId: `mate-${id}`, lookup: true, background: true, state: 'working', sessionKey: `team-x-${id}`, hiredAt: NOW(), ...more })
@@ -36,7 +36,7 @@ function scripted(steps: Step[], ack: (s: World) => Promise<void>): { s: Promise
     if (!extra?.report) return done(`답: ${request.message}`)
     const step = left.shift() ?? 'answers'
     if (step === 'throws') throw new Error('the model call failed')
-    return done(step === 'answers' ? '결과: 정리했어요.' : '')
+    return step === 'unkept' ? { ...done('결과: 정리했어요.'), unkept: true } : done(step === 'answers' ? '결과: 정리했어요.' : '')
   }).then(made => { world.s = made; return made })
   void left
   left = [...steps]
@@ -247,4 +247,21 @@ describe('limits and stops go through the same exit', () => {
     expect(reports(s)).toHaveLength(0)
     expect(fixedLines(s)).toHaveLength(1)
   })
+})
+
+describe('a closing turn that could not be stored in the thread is not a closing turn', () => {
+  for (const [steps, script] of Object.entries({ 'once, then stored': ['unkept', 'answers'], twice: ['unkept', 'unkept'] } satisfies Record<string, Step[]>)) {
+    it(`result step not stored ${steps}`, async () => {
+      const s = await scripted(script, seedTeam(member('m1'), member('m2'))).s
+      await s.chat('가을이랑 민수한테 요번 주 금값 흐름 조사 좀 부탁해줘')
+      await endParts(s, ENDINGS['hands back done']!.end)
+      await s.runner.report((await job(s)).id, CHANNEL)
+      const task = await ended(s)
+      const stored = script.includes('answers')
+      expect(reports(s)).toHaveLength(2)
+      expect(jobState(task)).toBe(stored ? 'delivered' : 'failed')
+      expect(jobParts(task).map(m => m.told)).toEqual(stored ? [true, true] : [undefined, undefined])
+      expect(fixedLines(s)).toHaveLength(stored ? 0 : 1)
+    })
+  }
 })

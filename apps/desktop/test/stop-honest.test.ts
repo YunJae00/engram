@@ -71,7 +71,7 @@ describe('stop with three teammates working', () => {
     team.reportTo((channel, id) => { reported.push(`${channel} ${id}`) })
     const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => team.tools(lane, kit, () => undefined) }
     const tool = (name: string): AgentTool => team.tools('bot-b1', kit, () => undefined).find(one => one.name === name)!
-    const room = stopper(t.paths, { ends: () => [], goal: () => ask, abort: () => undefined, halt: async channel => { if (channel) await team.stop(channel) } })
+    const room = stopper(t.paths, { ends: () => [], channels: () => [], goal: () => ask, abort: () => undefined, halt: channel => team.stop(channel) })
     await appendBotTurn(t.paths, 'b1', { role: 'user', text: ask, at: new Date().toISOString() })
     await tool('assign').run({ ask, parts: ['남산', '북악산', '인왕산'].map(who => ({ who, brief: `${who} 야간 산책로가 지금 열려 있는지 알아봐줘`, make: true })) }, { task: '' })
     await vi.waitFor(() => expect(signals).toHaveLength(3))
@@ -99,7 +99,7 @@ describe('the stored stop line', () => {
     const t = await setup(async () => undefined)
     const ask = '동네 꽃집 영업시간 찾아줘'
     await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: ask, at: new Date().toISOString() })
-    const stop = stopper(t.paths, { ends: () => [Promise.resolve()], goal: () => ask, abort: () => undefined, halt: async () => undefined }) as (...args: unknown[]) => Promise<void>
+    const stop = stopper(t.paths, { ends: () => [Promise.resolve()], channels: () => [], goal: () => ask, abort: () => undefined, halt: async () => undefined }) as (...args: unknown[]) => Promise<void>
     await stop('bot-bot-1', '여기까지 했어요: “꽃집” 검색하는 중')
     expect((await readBotTranscript(t.paths, 'bot-1')).filter(turn => turn.role === 'assistant').map(turn => turn.text)).toEqual(['멈췄어요.'])
   })

@@ -44,7 +44,7 @@ import { READ_CARD } from './read-card.js'
 import { allowedByRule, readRules, reviewAction } from './review-gate.js'
 import { closeTask, ENDED_LOG } from './task-closing.js'
 
-export interface TurnOutcome { delivered?: boolean; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string }
+export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string }
 export interface TaskTurn { asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
 type Reason = Parameters<typeof continuationPrompt>[1]
 const AUTO_CONTINUE_MAX = 3
@@ -142,7 +142,7 @@ export function taskRunner(deps: {
     const outcome = deps.outcome(request.channel ?? '')
     const trail = [...earlier, ...(outcome?.trail ?? [])]
     trails.set(id, trail)
-    const spoke = !!outcome && !outcome.asked && !outcome.errored && !outcome.budgetExhausted && !!outcome.answer.trim()
+    const spoke = !!outcome && !outcome.unkept && !outcome.asked && !outcome.errored && !outcome.budgetExhausted && !!outcome.answer.trim()
     const delivered = spoke && outcome.delivered === true && !extra?.report
     const after = await edit(id, (t) => {
       if (spoke) t.answered = true
@@ -156,7 +156,7 @@ export function taskRunner(deps: {
       if (delivered) noteDone(t, 'answer', outcome?.answer ?? '')
       delete t.awaitingEmployees
       const pending = t.approvals.filter((a) => !a.answer)
-      if ((extra?.report || (t.answered && before?.trim())) && (!outcome || !!outcome.errored || (!outcome.answer.trim() && !outcome.unfinished))) { if (before !== undefined) t.result = before; continuations.delete(id); rest(t, 'Done; a later turn ended without a new answer after the answer.', !!extra?.report) }
+      if ((extra?.report || (t.answered && before?.trim())) && (!outcome || !!outcome.errored || (!!extra?.report && !!outcome.unkept) || (!outcome.answer.trim() && !outcome.unfinished))) { if (before !== undefined) t.result = before; continuations.delete(id); rest(t, 'Done; a later turn ended without a new answer after the answer.', !!extra?.report) }
       else if (!outcome) closeJob(t, 'failed', ENDED_LOG)
       else if (outcome.errored) closeJob(t, 'failed', `Failed: ${outcome.errored}`)
       else if (outcome.budgetExhausted && t.answered && before?.trim()) { t.result = before; continuations.delete(id); closeJob(t, 'delivered', 'Done; the task token budget was reached after the answer.') }
@@ -179,7 +179,7 @@ export function taskRunner(deps: {
       } else if (!outcome.answer.trim() && !t.scheduled) closeJob(t, 'failed', ENDED_LOG)
       else if (t.team?.members.some(m => m.state === 'waiting')) { t.state = 'waiting'; logTask(t, 'Waiting for your answer') }
       else { continuations.delete(id); rest(t, outcome.answer.trim() ? 'Done' : 'Done; nothing new to tell.', false) }
-    }, t => t.state === 'failed' && !outcome?.errored && !outcome?.answer.trim() ? {} : undefined)
+    }, t => t.state === 'failed' && !outcome?.errored && (!outcome?.answer.trim() || !!outcome.unkept) ? {} : undefined)
     if (after?.state === 'waiting' && !forPerson(after) && resultOwed(after)) reports.set(id, channelOf(after))
     return after
   }

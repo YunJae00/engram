@@ -33,3 +33,21 @@ it('the scan catches a plain, a conditional and a merged assignment on any recei
   expect(offenders('m.state = \'failed\'; member.state = \'done\'; Object.assign(m, { state: \'failed\' })')).toEqual([])
   expect(offenders('if (t.state === \'done\') t.state = \'waiting\'; const live = t.state !== \'failed\'')).toEqual([])
 })
+
+const SWALLOWED = /appendBotTurn\([^\n]*\.catch\(\s*\(\)\s*=>\s*(?:undefined|\{\s*\}|null)\s*\)/g
+
+it('no turn written to a thread drops its write failure unseen: the writer logs it or tells its caller', () => {
+  const found = DIRS.flatMap(dir => files(join(ROOT, dir))).flatMap(file => (readFileSync(file, 'utf8').match(SWALLOWED) ?? []).map(hit => `${relative(ROOT, file)}: ${hit.slice(0, 60)}`))
+  expect(found).toEqual([])
+  expect('await appendBotTurn(paths, id, turn).catch(() => undefined)'.match(SWALLOWED)).toHaveLength(1)
+  expect('await appendBotTurn(paths, id, turn).catch(() => {})'.match(SWALLOWED)).toHaveLength(1)
+  expect('await appendBotTurn(paths, id, turn).catch(error => flog(\'chat\', error))'.match(SWALLOWED)).toBeNull()
+})
+
+it('the answer writer tells the turn\'s outcome when its write failed, and a stop with no room goes through each room\'s stop', () => {
+  const ipc = readFileSync(join(ROOT, 'apps/desktop/src/main/ipc.ts'), 'utf8')
+  expect(ipc).toContain('if (!kept && outcome) turnOutcomes.set(channel, { ...outcome, unkept: true })')
+  const stop = readFileSync(join(ROOT, 'apps/desktop/src/main/turn-stop.ts'), 'utf8')
+  expect(stop).toContain('await Promise.all([...new Set([...work.channels(), ...await jobs()])].map(room))')
+  expect(stop.match(/stopTurn\(/g)).toHaveLength(1)
+})

@@ -1052,7 +1052,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const ask = '오동도, 영도 등대 개방 시간'
     const w = await staffed(turn => new Promise((resolve, reject) => { turn.signal.addEventListener('abort', () => reject(new Error('aborted'))); void gate.then(() => resolve(found('등대는 9시에 열어요.', 'https://lighthouse.example/open'))) }), { stop: channel => room(channel) })
     const t = await setup(async () => undefined, undefined, { root: join(w.paths.cache, '..') } as VaultPaths)
-    const room = stopper(t.paths, { ends: () => [leadTurn], goal: () => ask, abort: endTurn, halt: async channel => { if (channel) { await t.runner.stopChannel(channel); await w.team.stop(channel) } } })
+    const room = stopper(t.paths, { ends: () => [leadTurn], channels: () => [], goal: () => ask, abort: endTurn, halt: async channel => { await t.runner.stopChannel(channel); await w.team.stop(channel) } })
     await appendBotTurn(t.paths, 'b1', { role: 'user', text: ask, at: new Date().toISOString() })
     await w.assign({ ask, parts: [{ who: '지민', brief: '오동도 등대 개방 시간 알아봐줘' }, { who: '서연', brief: '영도 등대 개방 시간 알아봐줘' }] })
     await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['working', 'working']))
@@ -1083,7 +1083,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const leadTurn = new Promise<void>(resolve => { ended = resolve })
     const ask = '한강 공원 자전거 대여소 운영 시간'
     const w = await staffed(turn => new Promise((_, reject) => { turn.signal.addEventListener('abort', () => reject(new Error('aborted'))) }), { stop: channel => room(channel) })
-    const room = stopper(w.paths, { ends: () => [leadTurn], goal: () => ask, abort: () => { lead.abort(); ended() }, halt: async channel => { if (channel) await w.team.stop(channel) } })
+    const room = stopper(w.paths, { ends: () => [leadTurn], channels: () => [], goal: () => ask, abort: () => { lead.abort(); ended() }, halt: channel => w.team.stop(channel) })
     await w.assign({ ask, parts: [{ who: '지민', brief: '뚝섬 대여소 운영 시간 알아봐줘' }, { who: '서연', brief: '여의도 대여소 운영 시간 알아봐줘' }] })
     await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['working', 'working']))
     const out = JSON.parse(await w.stop()) as { stopped: string[] }

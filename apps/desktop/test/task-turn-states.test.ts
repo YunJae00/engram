@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
-import { appendBotTurn, AuthError, listTasks, QuotaError, readBotTranscript } from 'core'
+import { describe, expect, it, vi } from 'vitest'
+import { appendBotTurn, AuthError, closeJob, createTask, listTasks, QuotaError, readBotTranscript, updateTask } from 'core'
 const heard = vi.hoisted(() => ({ events: [] as { type: string; text?: string }[] }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: (event: { type: string }) => { heard.events.push(event) } }))
 import { done, setup } from './task-runner-fixture.js'
@@ -25,16 +25,17 @@ async function room(ask: string, step: Step) {
   })
   const stop = stopper(t.paths, {
     ends: () => running ? [running] : [],
+    channels: () => running ? [ROOM] : [],
     goal: () => ask,
     abort: () => wake?.(),
-    halt: async channel => { if (channel) await t.runner.stopChannel(channel) },
+    halt: channel => t.runner.stopChannel(channel),
   })
   await appendBotTurn(t.paths, BOT, { role: 'user', text: ask, at: new Date().toISOString() })
   heard.events.length = 0
   const started = t.chat(ask)
-  const said = async (words?: string) => {
+  const said = async (words?: string, where: string | undefined = ROOM) => {
     if (words) await appendBotTurn(t.paths, BOT, { role: 'user', text: words, at: new Date().toISOString(), aside: true })
-    return stop(ROOM)
+    return stop(where)
   }
   const stored = async () => (await readBotTranscript(t.paths, BOT)).map(turn => turn.text)
   const state = async () => (await listTasks(t.paths)).at(-1)
@@ -181,4 +182,30 @@ it('every row of the state table is walked by this file', () => {
   const ids = [...table.matchAll(/^\| ([SF]\d+) \|/gm)].map(match => match[1])
   const walked = [...stops.map(row => row.id), 'S6', 'S7', 'S8', ...failures.map(row => row.id), 'F9']
   expect(ids.sort()).toEqual(walked.sort())
+})
+
+describe('a stop that names no room', () => {
+  it('S7: stops the turn at work and stores that room\'s one stop line', async () => {
+    const r = await room(ask, async ({ wait }) => { await wait(); return undefined })
+    await vi.waitFor(() => expect(r.running()).toBe(true))
+    await r.said(undefined, undefined)
+    await r.started.catch(() => undefined)
+    await r.t.settle('stopped')
+    expect(await r.stored()).toEqual([ask, '멈췄어요.'])
+    expect(r.t.events.filter(e => e.type === 'chat:error')).toEqual([])
+  })
+
+  it('S8: a job waiting on its teammates with no turn at work is stopped with one stop line, and a room with nothing live gets none', async () => {
+    const r = await room(ask, async () => done('가을한테 넘겼어요.'))
+    await r.started
+    const waiting = await r.t.settle('done')
+    await updateTask(r.t.paths, waiting.id, task => { task.state = 'waiting'; task.awaitingEmployees = true })
+    const idle = await createTask(r.t.paths, '어제 끝난 일', 'bot-idle')
+    await updateTask(r.t.paths, idle.id, task => { closeJob(task, 'delivered', 'Done') })
+    await Promise.all([r.said(undefined, undefined), r.said(undefined, undefined)])
+    expect((await listTasks(r.t.paths)).map(task => task.state)).toEqual(['stopped', 'done'])
+    expect((await r.stored()).filter(text => text === '멈췄어요.')).toHaveLength(1)
+    expect(await readBotTranscript(r.t.paths, 'bot-idle')).toEqual([])
+    expect(r.t.events.filter(e => e.type === 'chat:error')).toEqual([])
+  })
 })

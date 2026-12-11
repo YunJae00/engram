@@ -627,10 +627,8 @@ export function registerIpc(ctx: VaultContext): void {
     ends: channel => [...chatAborts, ...calledIns].filter(entry => channel === undefined || entry.channel === channel).map(entry => entry.ended),
     goal: channel => turnGoals.get(channel),
     abort: abortAllChat,
-    halt: async channel => {
-      if (channel) { await tasks.stopChannel(channel); if (channel.startsWith('bot-')) await clearUnread(paths, channel.slice(4)) }
-      else for (const task of await listTasks(paths)) await tasks.stopChannel(`bot-${task.botId}`)
-    },
+    channels: () => [...chatAborts, ...calledIns].map(entry => entry.channel),
+    halt: async channel => { await tasks.stopChannel(channel); if (channel.startsWith('bot-')) await clearUnread(paths, channel.slice(4)) },
   })
   ipcMain.handle('chat:abort', (_e, channel?: string) => stopChat(channel))
   ipcMain.handle('chat:active', (): string[] => [...new Set([...answering, ...tasks.activeChannels()])])
@@ -1400,7 +1398,9 @@ export function registerIpc(ctx: VaultContext): void {
     ): Promise<void> => {
       const cleaned = finishProgress(channel, rawText)
       await recordAsk()
-      await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}) }).catch(() => undefined)
+      const kept = await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}) }).then(() => true, error => { flog('chat-answer-save', error); return false })
+      const outcome = turnOutcomes.get(channel)
+      if (!kept && outcome) turnOutcomes.set(channel, { ...outcome, unkept: true })
       if (firstTitle) {
         void asBackground(() => titleFor(engine, engineCwd(paths), request.message, cleaned))
           .then(async (name) => {
