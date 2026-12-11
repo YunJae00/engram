@@ -79,7 +79,7 @@ it('a room row waits on the person exactly when its task has an approval or a qu
   expect(Object.keys(offered).filter(key => offered[key])).toEqual(['running', 'waiting', 'waiting+question'])
 })
 
-it('a row waits on the person only for what its room can show: the newest job approvals and any open gate card there', async () => {
+it('a row waits on the person only for what its room can show: the newest job approvals and waiting parts and any open gate card there', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'list-waiting-')); scratch.push(dir)
   const paths = await initVault(dir, { git: false })
   const bot = await createBot(paths, { name: '여울' })
@@ -93,6 +93,11 @@ it('a row waits on the person only for what its room can show: the newest job ap
   })
   const open: string[] = []
   const flagged = async () => (await readList(paths, [], [], [], seen, room => open.includes(room))).people[0]!.rows.filter(one => one.needsPerson).map(one => one.room)
+  expect(await flagged()).toEqual([bot.id])
+  await updateTask(paths, older.id, value => {
+    value.approvals[0]!.answer = 'approve'
+    value.team = { members: [{ ...member('waiting'), botId: other.id }], hires: 1, maxHires: 6, maxDepth: 2, big: false }
+  })
   expect(await flagged()).toEqual([bot.id])
   const newer = await createTask(paths, '배송 시간 확인', bot.id)
   await updateTask(paths, newer.id, value => { value.state = 'done' })

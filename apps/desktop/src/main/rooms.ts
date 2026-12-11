@@ -38,10 +38,7 @@ function personWaits(tasks: readonly DelegatedTask[], rooms: readonly string[], 
   for (const task of new Map(tasks.map(task => [task.botId, task])).values()) {
     slot(task.botId).approvals.push(...openApprovals(task).map(() => ({})))
     if (openQuestion(task)) slot(task.botId).asked = true
-  }
-  for (const task of tasks) {
-    if (task.state !== 'running' && task.state !== 'waiting') continue
-    for (const member of task.team?.members ?? []) if (jobPart(member)) slot(task.botId).parts.push({ state: member.state })
+    if (task.state === 'running' || task.state === 'waiting') for (const member of task.team?.members ?? []) if (jobPart(member)) slot(task.botId).parts.push({ state: member.state })
   }
   for (const room of rooms) if (gated(room)) slot(room).gate = true
   return waits
