@@ -13,7 +13,7 @@ const MOCK_DIR = fileURLToPath(new URL('../../../fixtures/mock-responses', impor
 let app: ElectronApplication | undefined
 const dirs: string[] = []
 
-type Seen = { id: string; motion: string; names: string[]; durations: number[]; running: boolean; layered: boolean; inner: string[] }
+type Seen = { id: string; motion: string; names: string[]; durations: number[]; running: boolean; layered: boolean; inner: string[]; path: number[] }
 type ListLog = { frames: number[]; rows: Seen[] }
 type RoomLog = { cls: string; turn: string; names: string[]; durations: number[] }[]
 
@@ -44,11 +44,14 @@ const watchList = (page: Page) => page.evaluate(() => {
     for (const row of document.querySelectorAll<HTMLElement>('.list-row[data-motion]')) {
       const id = row.dataset.testid!, motion = row.dataset.motion!
       if (log.rows.some(one => one.id === id && one.motion === motion)) continue
-      const all = row.getAnimations()
-      log.rows.push({ id, motion, names: all.map(one => (one as CSSAnimation).animationName), durations: all.map(one => Number(one.effect!.getTiming().duration)), running: all.some(one => one.playState === 'running'), layered: all.some(one => (one.effect as KeyframeEffect).getKeyframes().some(frame => 'opacity' in frame || 'transform' in frame)), inner: row.firstElementChild!.getAnimations().map(one => (one as CSSAnimation).animationName) })
+      const all = row.getAnimations(), running = all.some(one => one.playState === 'running'), at = all.map(one => one.currentTime)
+      const path = all.length ? Array.from({ length: 9 }, (_, step) => { for (const one of all) { one.pause(); one.currentTime = Number(one.effect!.getTiming().duration) * step / 8 } return below() }) : []
+      all.forEach((one, index) => { one.currentTime = at[index]!; one.play() })
+      log.rows.push({ id, motion, names: all.map(one => (one as CSSAnimation).animationName), durations: all.map(one => Number(one.effect!.getTiming().duration)), running, layered: all.some(one => (one.effect as KeyframeEffect).getKeyframes().some(frame => 'opacity' in frame || 'transform' in frame)), inner: row.firstElementChild!.getAnimations().map(one => (one as CSSAnimation).animationName), path })
     }
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-motion'] })
 })
+const restBelow = (page: Page) => page.evaluate(() => document.querySelector('[data-testid=list-section-mine]')!.nextElementSibling!.getBoundingClientRect().top)
 const listLog = (page: Page) => page.evaluate(() => (window as unknown as { motionLog: ListLog }).motionLog)
 
 async function newBot(page: Page): Promise<string> {
@@ -69,17 +72,21 @@ test('a new bot row opens its space and slides in over the enter token while wha
   await expect(page.locator('.list-row[data-motion]')).toHaveCount(0)
   expect(await page.evaluate(() => document.getAnimations().filter(one => one instanceof CSSAnimation && (one.effect as KeyframeEffect).target?.closest('.list-row')).map(one => `${(one as CSSAnimation).animationName} ${(one.effect as KeyframeEffect).target!.className}`))).toEqual([])
   await watchList(page)
-  const start = (await listLog(page)).frames.at(-1) ?? await page.evaluate(() => document.querySelector('[data-testid=list-section-mine]')!.nextElementSibling!.getBoundingClientRect().top)
+  const start = (await listLog(page)).frames.at(-1) ?? await restBelow(page)
   const id = await newBot(page), row = page.getByTestId(`list-row-${id}`)
   await expect(row).toBeVisible()
   await expect(row).not.toHaveAttribute('data-motion', /.*/, { timeout: 10_000 })
   const log = await listLog(page), enter = await token(page, '--motion-enter'), settle = await token(page, '--motion-settle'), height = await token(page, '--row-height')
   expect(log.rows).toHaveLength(1)
   expect(log.rows[0]).toMatchObject({ id: `list-row-${id}`, motion: 'enter', names: ['enter-row', 'settle'], durations: [enter, settle], running: true, layered: false, inner: ['enter-down'] })
-  const frames = log.frames.slice(log.frames.indexOf(start)), end = frames.at(-1)!
+  const frames = log.frames.slice(log.frames.indexOf(start)), end = await restBelow(page)
   expect(end - start).toBeGreaterThanOrEqual(height)
   for (let at = 1; at < frames.length; at++) expect(frames[at]!, `frame ${at} never moves back up`).toBeGreaterThanOrEqual(frames[at - 1]!)
-  const between = new Set(frames.filter(one => one > start + 3 && one < end - 1))
+  const path = log.rows[0]!.path
+  expect(path[0]!, 'the enter clock starts where the rows below were').toBeLessThanOrEqual(start + 3)
+  expect(path.at(-1), 'the enter clock ends where the rows below land').toBe(end)
+  for (let at = 1; at < path.length; at++) expect(path[at]!, `step ${at} of the enter clock never moves back up`).toBeGreaterThanOrEqual(path[at - 1]!)
+  const between = new Set(path.filter(one => one > start + 3 && one < end - 1))
   expect(between.size, 'the rows below pass through positions in between instead of jumping').toBeGreaterThanOrEqual(3)
   expect(await row.evaluate(node => getComputedStyle(node).opacity)).toBe('1')
 })
