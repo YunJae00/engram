@@ -1,6 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { createBot, initVault, resetBotsToV2 } from 'core'
-import { updateBot } from '../../../packages/core/src/bots.js'
+import { initVault, loadBots, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -34,7 +33,8 @@ async function launch(part: unknown[]): Promise<{ list: Page; vault: string; pro
   dirs.push(vault, profile, mock)
   const paths = await initVault(vault, { git: false })
   await resetBotsToV2(paths)
-  await updateBot(paths, (await createBot(paths, { name: 'Openus' })).id, { primary: true })
+  const lead = (await loadBots(paths)).find(bot => bot.primary)
+  if (lead?.name !== 'Openus') throw new Error('the lead is Openus')
   await writeFile(join(profile, 'settings.json'), JSON.stringify({ theme: 'light', uiLanguage: 'ko' }))
   await writeFile(join(mock, 'script.json'), script(part))
   await writeFile(join(mock, 'default.md'), '네.')
@@ -91,9 +91,9 @@ test('a handover shows a marker and a working row, opens the brief, then keeps t
   await expect(room.getByText(LINE)).toBeVisible()
   const row = list.locator('.list-row').filter({ has: list.locator('.list-row-name', { hasText: /^숙소조사$/ }) })
   await expect(row).toBeVisible()
-  await expect(row.locator('[data-working]')).toBeVisible()
-  await expect(row).toContainText('Openus:')
-  await expect(row).toContainText('하카타')
+  const working = row.locator('[data-working]')
+  await expect(working).toContainText('Openus:')
+  await expect(working).toContainText('하카타')
   const motion = await list.evaluate(() => (window as unknown as { sentMotion: { kind: string; motion: string; names: string[] }[] }).sentMotion)
   expect(motion.some(one => one.kind === 'marker' && (one.names.includes('enter-up') || one.motion === 'arrived'))).toBe(true)
   expect(motion.some(one => one.kind === 'row' && one.motion === 'enter')).toBe(true)
