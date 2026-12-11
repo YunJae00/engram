@@ -42,7 +42,7 @@ function measure(): void {
   const result: NativeSurfaceDto[] = []
   const overlays = [...document.querySelectorAll<HTMLElement>(OVERLAY_SELECTOR)]
   for (const [element, lane] of surfaces) {
-    if (element.closest('[hidden], [inert]') || getComputedStyle(element).visibility === 'hidden') continue
+    if (element.closest('[hidden], [inert], [data-motion]') || getComputedStyle(element).visibility === 'hidden') continue
     const full = element.getBoundingClientRect()
     let left = Math.max(0, full.left), top = Math.max(0, full.top)
     let right = Math.min(innerWidth, full.right), bottom = Math.min(innerHeight, full.bottom)
@@ -54,7 +54,6 @@ function measure(): void {
     }
     const rect = { x: left, y: top, left, top, right, bottom, width: right - left, height: bottom - top }
     if (rect.width < 16 || rect.height < 16) continue
-    if (element.closest('[hidden], [inert]')) continue
     if (overlays.some((overlay) => {
       if (overlay.contains(element)) return false
       if (getComputedStyle(overlay).visibility === 'hidden') return false
@@ -85,7 +84,7 @@ export function mountNativeSurface(element: HTMLElement, lane: string, onHidden?
     changes = new MutationObserver(records => {
       if (records.some(record => !(record.target instanceof Element) || !record.target.closest('.list-window'))) schedule()
     })
-    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'inert', 'role', 'open'] })
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'inert', 'role', 'open', 'data-motion'] })
     sizes = new ResizeObserver(schedule)
     window.addEventListener('focus', measure)
     window.addEventListener('resize', schedule)

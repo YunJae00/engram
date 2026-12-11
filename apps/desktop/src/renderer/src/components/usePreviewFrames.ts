@@ -3,9 +3,8 @@ import type { WorkPreviewDto } from '../../../shared/desktop.js'
 import { api } from '../api.js'
 import { useShellState } from '../state-slices.js'
 import { agentMirror } from '../lib/agentMirrorLive.js'
-import { useWebPane } from '../lib/webPane.js'
+import { paneMode, useWebPane } from '../lib/webPane.js'
 import { useNativeBrowser } from '../lib/nativeSurfaces.js'
-import { useCompactBrowser } from '../lib/useCompactBrowser.js'
 import { useDesktopSession } from '../lib/desktopSession.js'
 import { appPreviewFor } from '../lib/appPreviewStream.js'
 import type { FrameSource } from './FrameScreen.js'
@@ -42,7 +41,6 @@ export function usePreviewFrames(lane: string, tile?: PreviewTile): PreviewFrame
   const pane = useWebPane(lane)
   const mirror = useSyncExternalStore(agentMirror.subscribe, agentMirror.getSnapshot)
   const native = useNativeBrowser()
-  const { compact } = useCompactBrowser()
   const url = tile ? tile.url : mirror.lane === lane ? mirror.url : undefined
   const live = mirror.lane === lane && mirror.on
   const [unavailable, setUnavailable] = useState(false)
@@ -89,7 +87,7 @@ export function usePreviewFrames(lane: string, tile?: PreviewTile): PreviewFrame
     else if (stream?.image) { frame.image = stream.image; frame.at = stream.at; frame.phase = 'ready' }
     if (!binding.hiddenByEngram && previewGaveUp(frame, stream)) frames.splice(frames.indexOf(frame), 1)
   }
-  const showing = tile ? tile.url !== undefined : (pane.floating || (compact && !pane.expanded)) && !pane.folded
+  const showing = tile ? tile.url !== undefined : paneMode(pane) === 'card' && !pane.folded
     && (pane.wanted || (mirror.lane === lane && (mirror.on || mirror.frame)))
   if (showing) {
     let title = ''

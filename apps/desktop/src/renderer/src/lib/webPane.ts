@@ -7,16 +7,21 @@ interface WebPaneState {
   wanted: boolean
   expanded: boolean
   floating: boolean
+  compact: boolean
   phase: 'idle' | 'working' | 'aside'
 }
-const EMPTY: WebPaneState = { folded: false, wanted: false, expanded: false, floating: false, phase: 'idle' }
+const EMPTY: WebPaneState = { folded: false, wanted: false, expanded: false, floating: false, compact: false, phase: 'idle' }
 const lanes = new Map<string, WebPaneState>()
 const listeners = new Set<() => void>()
+export function paneMode(pane: WebPaneState): 'card' | 'side' | 'full' {
+  if (pane.floating || (pane.compact && !pane.wanted)) return 'card'
+  return pane.compact || pane.expanded ? 'full' : 'side'
+}
 function state(lane: string): WebPaneState { return lanes.get(lane) ?? EMPTY }
 function set(lane: string, change: Partial<WebPaneState>): void {
   const before = state(lane)
   const next = { ...before, ...change }
-  if (next.attention === before.attention && next.folded === before.folded && next.wanted === before.wanted && next.phase === before.phase && next.expanded === before.expanded && next.floating === before.floating) return
+  if ((Object.keys(next) as (keyof WebPaneState)[]).every(key => next[key] === before[key])) return
   lanes.set(lane, next)
   for (const listener of listeners) listener()
 }
@@ -33,7 +38,8 @@ export const webPane = {
   preview(lane: string): void { set(lane, { folded: false, wanted: true, floating: true, expanded: false }) },
   fold(lane: string): void { set(lane, { folded: true, expanded: false }) },
   expand(lane: string, expanded: boolean): void { set(lane, { folded: false, wanted: true, floating: false, expanded }) },
-  attention(lane: string): void { set(lane, { attention: true, ...(state(lane).expanded ? { expanded: false, floating: true } : {}) }) },
+  fit(lane: string, compact: boolean): void { set(lane, { compact }) },
+  attention(lane: string): void { set(lane, { attention: true, ...(paneMode(state(lane)) === 'full' ? { expanded: false, floating: true } : {}) }) },
   handleEvent(event: EngramEvent): boolean {
     if (!('channel' in event) || !event.channel) return false
     const lane = event.channel

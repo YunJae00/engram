@@ -61,7 +61,6 @@ export function WorkPanel({ panel, busy, lang }: { panel: Panel; busy: boolean; 
   const { front, frames, lane } = panel
   if (!front || !panel.shown) return null
   const words = threadWords(lang).workPreview
-  const bigger = () => { if (panel.compact) webPane.expand(lane, true); else webPane.open(lane) }
   return <aside className="work-panel" data-testid="work-panel" data-mode={panel.compact ? 'sheet' : 'docked'} data-lane={lane} aria-label={words.title}>
     <header className="work-panel-head">
       {frames.length < 2 ? <strong className="work-panel-title">{words.title}</strong> : <div className="work-tabs" role="tablist" aria-label={words.choose} onKeyDown={event => {
@@ -73,7 +72,7 @@ export function WorkPanel({ panel, busy, lang }: { panel: Panel; busy: boolean; 
         return <button key={previewSlot(frame, lane)} ref={frame.id === front.id ? keepTabInView : undefined} type="button" role="tab" className="work-tab" data-frame={frame.id} aria-selected={frame.id === front.id} tabIndex={frame.id === front.id ? 0 : -1} onClick={() => panel.select(frame.id)}><Icon size={13} aria-hidden /><span>{frame.title || words.browser}</span></button>
       })}</div>}
       {!!front.hiddenByEngram && <button type="button" className="work-panel-act" aria-label={words.showApp} title={words.showApp} onClick={() => { void api.desktopShowApp(lane).catch(() => {}) }}><AppWindow size={15} aria-hidden /></button>}
-      {front.source === 'web' && <button type="button" className="work-panel-act" data-testid="work-panel-bigger" aria-label={words.openBeside} title={words.openBeside} onClick={bigger}><Maximize2 size={15} aria-hidden /></button>}
+      {front.source === 'web' && <button type="button" className="work-panel-act" data-testid="work-panel-bigger" aria-label={words.openBeside} title={words.openBeside} onClick={() => webPane.open(lane)}><Maximize2 size={15} aria-hidden /></button>}
       <button type="button" className="work-panel-act" data-testid="work-panel-close" aria-label={words.hide} title={words.hide} onClick={panel.close}><X size={15} aria-hidden /></button>
     </header>
     <PreviewCard key={previewSlot(front, lane)} frame={front} busy={busy} lang={lang} lane={lane} />

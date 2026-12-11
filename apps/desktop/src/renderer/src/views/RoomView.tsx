@@ -88,7 +88,7 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
   const { messages, loaded, busy, workLines, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
   const choices = openChoices(messages, busy)
   const frames = usePreviewFrames(botChannel(room))
-  const { compact } = useCompactBrowser()
+  const { compact, host } = useCompactBrowser(botChannel(room))
   const panel = useWorkPanel(botChannel(room), frames, busy, compact)
   const lang = threadLang(messages)
   const [opened, setOpened] = useState<string | null>(null)
@@ -110,7 +110,7 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
   const self: Speaker | undefined = bot ? { id: bot.id, name: bot.name, ...bot.avatar ? { avatar: bot.avatar } : {} } : row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }
   return <>
     <RoomHead row={row} naming={{ taken: bots.filter(one => one.id !== room).map(one => one.name.trim()), onNamed: () => zone.current?.querySelector('textarea')?.focus() }}><WorkChip panel={panel} lang={lang} /></RoomHead>
-    <section className="room-body bots-main">
+    <section className="room-body bots-main" ref={host}>
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && bot && <BotEmpty bot={bot} />}
@@ -124,7 +124,7 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
         <BotComposer botId={room} initialDraft={draft} busy={busy} placeholder={t('bots.placeholder')} notice={<><MentionAway room={room} roster={roster} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
       </div>
       <WorkPanel panel={panel} busy={busy} lang={lang} />
-      <WebPane key={botChannel(room)} channel={botChannel(room)} busy={busy} onStop={stop} />
+      <WebPane key={botChannel(room)} channel={botChannel(room)} busy={busy} docked={panel.shown && !compact} onStop={stop} />
     </section>
   </>
 }
