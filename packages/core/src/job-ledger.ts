@@ -42,7 +42,7 @@ export function jobState(task: DelegatedTask): JobState {
 }
 
 export const resultOwed = (task: DelegatedTask): boolean => !backgroundOpen(task) && jobParts(task).some(m => !m.told && over(m))
-export const handedBackYet = (task: DelegatedTask): boolean => jobParts(task).some(m => ['found', 'nothing'].includes(partFate(m).as))
+export const handedBackYet = (task: DelegatedTask): boolean => jobParts(task).some(m => !m.told && ['found', 'nothing'].includes(partFate(m).as))
 
 export function cardParts(task: DelegatedTask): TeamMember[] {
   const parts = jobParts(task)

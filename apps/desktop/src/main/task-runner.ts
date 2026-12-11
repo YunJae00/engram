@@ -265,7 +265,7 @@ export function taskRunner(deps: {
       if (stopped.has(channel)) { reports.delete(id); return }
       const task = await edit(id, t => {
         if (t.state !== 'waiting' || forPerson(t)) return
-        if (backgroundOpen(t) || (resultOwed(t) && (handedBackYet(t) || !jobOpen(t))) || !jobParts(t).length) t.state = 'queued'
+        if (((backgroundOpen(t) || resultOwed(t)) && handedBackYet(t)) || (resultOwed(t) && !jobOpen(t)) || !jobParts(t).length) t.state = 'queued'
         else if (!jobOpen(t) && t.awaitingEmployees && !t.team?.members.some(m => m.state === 'waiting')) closeJob(t, 'delivered', 'Done; every part was already reported.')
       })
       if (task?.state !== 'waiting' || !forPerson(task)) reports.delete(id)

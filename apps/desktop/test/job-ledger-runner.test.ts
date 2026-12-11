@@ -289,6 +289,25 @@ describe('a friend\'s bot that has not answered by the due time, or was away fro
     expect(closing(s)).toHaveLength(1)
   })
 
+  it('a late friend part that lands while a teammate still works starts a card only when it brings something back; the closing card follows the teammate', async () => {
+    for (const back of [{ reason: 'no_answer' }, { reason: 'not_delivered' }, { answer: '토요일은 오후 네 시에 닫아요.' }]) {
+      const s = await scripted(['answers', 'answers'], seedTeam(member('m1'), friend())).s
+      await s.chat('전시 일정은 민수가 찾고, 토요일 영업시간은 달빛한테 확인해줘')
+      const id = (await job(s)).id
+      await updateTask(s.paths, id, t => { t.state = 'waiting'; t.awaitingEmployees = true; t.team!.members[1]!.late = true })
+      expect(await landed(s, back)).toBe('late')
+      await s.runner.report(id, CHANNEL)
+      expect(await idle(s)).toMatchObject({ state: 'waiting' })
+      expect(reports(s)).toHaveLength(back.answer ? 1 : 0)
+      await endParts(s, ENDINGS['hands back done']!.end)
+      await s.runner.report(id, CHANNEL)
+      const task = await ended(s)
+      expect(readCard(reports(s).at(-1)!.request.message).parts.map(part => part.who)).toEqual(back.answer ? ['민수'] : ['민수', '달빛'])
+      expect(jobState(task)).toBe('delivered')
+      expect(fixedLines(s)).toHaveLength(0)
+    }
+  })
+
   it('a due-time card that fails twice still closes the job as failed with the one fixed line, friend out or not', async () => {
     const s = await scripted(['throws', 'throws'], seedTeam(member('m1'), friend())).s
     await s.chat('환율은 민수가 보고, 공방 마감 시간은 달빛한테 물어봐줘')
