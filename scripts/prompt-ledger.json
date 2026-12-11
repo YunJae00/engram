@@ -1064,7 +1064,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/company-tools.ts": {
-      "prose": 405,
+      "prose": 412,
       "owner": "step3-10"
     },
     "packages/core/src/conflict.ts": {
