@@ -68,7 +68,7 @@ function Row({ row, motion, query, selected, onPick, onDetach, onProfile, onSett
           <time className="list-row-time">{rowTime(row.at)}</time>
         </span>
         <span className="list-row-top">
-          <span className="list-row-line" data-working={row.working || undefined}><Found text={rowPreview(row)} query={query} clipped /></span>
+          <span className="list-row-line" data-working={!row.needsPerson && row.working || undefined} data-needs-you={row.needsPerson || undefined}><Found text={rowPreview(row)} query={query} clipped /></span>
           {row.unread > 0 && <span className="list-badge" data-testid="list-unread">{row.unread > 99 ? '99+' : row.unread}</span>}
         </span>
       </span>

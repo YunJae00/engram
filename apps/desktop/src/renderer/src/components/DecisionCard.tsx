@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 
-export function DecisionCard({ icon, label, title, sub, actions, children, tone = 'ask', testId, hint, role = 'region', entered }: {
+export function DecisionCard({ icon, label, title, sub, actions, children, tone = 'ask', testId, hint, role = 'region', entered, leaving = false, choice = false, onKeyDown, onMotionEnd }: {
   icon: ReactNode
   label: string
   title: ReactNode
@@ -10,11 +10,15 @@ export function DecisionCard({ icon, label, title, sub, actions, children, tone 
   tone?: 'ask' | 'info'
   testId?: string
   hint?: string
-  role?: 'region' | 'status'
+  role?: 'region' | 'status' | 'group'
   entered: boolean
+  leaving?: boolean
+  choice?: boolean
+  onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void
+  onMotionEnd?: () => void
 }) {
   return (
-    <section className={`decision-card ${tone}`} data-testid={testId} data-motion={entered ? 'enter' : undefined} title={hint} role={role} aria-label={label}>
+    <section className={`decision-card ${tone}${choice ? ' choice' : ''}`} data-testid={testId} data-motion={leaving ? 'leave' : entered ? 'enter' : undefined} title={hint} role={role} aria-label={label} onKeyDown={onKeyDown} onAnimationEnd={onMotionEnd}>
       <div className="decision-card-row">
         <span className="decision-card-icon" aria-hidden>{icon}</span>
         <span className="decision-card-text">

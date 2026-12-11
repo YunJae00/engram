@@ -15,6 +15,7 @@
 .bots-main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }
 .bots-chat { --gutter: max(var(--space-5), calc((100% - var(--chat-column)) / 2)); position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .bots-thread { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--gutter) var(--space-6); overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scroll-padding-bottom: var(--space-6); font: var(--t-chat); letter-spacing: -0.01em; mask-image: linear-gradient(to bottom, var(--shade) calc(100% - 18px), transparent); }
+.bots-thread:has(> .decision-pin:not(:empty)) { mask-image: none; }
 .bots-thread > *, .turn-after > * { flex-shrink: 0; }
 .turn-after { display: contents; }
 
@@ -56,9 +57,8 @@
 .bot-empty-name { max-width: min(320px, 100%); margin-top: var(--space-3); overflow: hidden; font: var(--t-title); text-overflow: ellipsis; white-space: nowrap; }
 .bot-empty-label { max-width: min(320px, 100%); color: var(--text-2); font: var(--t-secondary); }
 
-.reply-chips { display: flex; flex-wrap: wrap; gap: 6px; max-width: min(calc(100% - 2 * var(--avatar-gutter)), var(--card-max)); margin: var(--space-1) 0 var(--space-2) var(--avatar-gutter); }
-.reply-chip { padding: 6px 12px; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text); font: var(--t-secondary); transition: background var(--motion) var(--ease); }
-.reply-chip:hover { background: var(--fill-selected); }
+.decision-pin { position: sticky; bottom: 0; z-index: 2; flex: none; display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: var(--space-2); background: var(--bg-window); }
+.decision-pin:empty { display: none; }
 
 .room-jump { position: relative; z-index: 2; align-self: center; display: grid; place-items: center; width: 36px; height: 36px; margin: -44px 0 var(--space-2); border-radius: 50%; background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); color: var(--text-2); animation: enter-up var(--motion) var(--ease); }
 .room-jump:hover { color: var(--text); }

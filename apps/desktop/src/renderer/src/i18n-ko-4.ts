@@ -362,6 +362,7 @@ export const ko4 = {
   'list.noChats': '아직 대화가 없어요.',
   'list.noMatches': '찾는 봇이나 대화가 없어요',
   'list.failed': '답하지 못했어요',
+  'list.needsYou': '답을 기다려요',
   'main.pick': '목록에서 대화를 골라 주세요.',
   'list.unread': '안 읽은 메시지 {n}개',
   'list.online': '켜져 있음',
