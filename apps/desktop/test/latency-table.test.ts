@@ -30,12 +30,15 @@ it('reads one row per chat turn from a main log: first, done, thinking, rounds a
   expect(latencyTable(LOG).split('\n')[2]).toBe('| 1 | 1400 | 3000 | 31 | 2 | cold | 10 |')
 })
 
-const turns = (...firsts: number[]): string => firsts.flatMap((first, at) => [
-  line(`${String(20 + at * 2).padStart(2, '0')}.000`, 'chat-phase', { channel: 'bot-reed', phase: 'started' }),
-  line(`${String(20 + at * 2).padStart(2, '0')}.500`, 'chat-phase', { channel: 'bot-reed', phase: 'first-token', ms: first }),
-  line(`${String(20 + at * 2).padStart(2, '0')}.900`, 'chat-phase', { channel: 'bot-reed', phase: 'answer-delivered', ms: first + 400 }),
-]).join('\n')
-const sent = (at: number): number => Date.parse('2026-03-02T09:00:20.000Z') - 5 + at * 2_000
+const turns = (...firsts: number[]): string => firsts.flatMap((first, slot) => {
+  const start = Date.parse('2026-03-02T09:00:20.000Z') + slot * 10_000, at = (ms: number) => new Date(start + ms).toISOString().slice(17, 23)
+  return [
+    line(at(0), 'chat-phase', { channel: 'bot-reed', phase: 'started' }),
+    line(at(first), 'chat-phase', { channel: 'bot-reed', phase: 'first-token', ms: first }),
+    line(at(first + 400), 'chat-phase', { channel: 'bot-reed', phase: 'answer-delivered', ms: first + 400 }),
+  ]
+}).join('\n')
+const sent = (at: number): number => Date.parse('2026-03-02T09:00:20.000Z') - 5 + at * 10_000
 
 it('passes words drawn as soon as the window has them, whatever the model took', () => {
   expect(latencyFails([{ id: 'weather', channel: 'bot-reed', sentAt: sent(0), firstMs: 840, doneMs: 11_600 }, { id: 'slow model', channel: 'bot-reed', sentAt: sent(1), firstMs: 5_300, doneMs: 9_000 }], turns(810, 5_250))).toEqual([])
@@ -48,7 +51,7 @@ it('fails words the window holds back until the turn ends, a first line past 6 s
     { id: 'endless', channel: 'bot-reed', sentAt: sent(2), firstMs: 900, doneMs: null },
     { id: 'blank', channel: 'bot-reed', sentAt: sent(3), firstMs: null, doneMs: null },
   ], turns(780, 6_300, 880, 900))).toEqual([
-    'held: words reached the window at 780 ms but showed at 3025 ms',
+    'held: words reached the window at 785 ms but showed at 3025 ms',
     'late: first words on screen after 6400 ms (cap 6000)',
     'endless: not done within 120000 ms',
     'blank: no words on screen',
@@ -67,7 +70,7 @@ it('fails every ask the main log cannot vouch for: an empty log, a missing first
 
 it('pairs each ask with the turn started between its send and its first words, so an earlier turn or a dropped line never stands in for it', () => {
   const opener = line('05.000', 'chat-phase', { channel: 'bot-reed', phase: 'started' }) + '\n' + line('05.200', 'chat-phase', { channel: 'bot-reed', phase: 'first-token', ms: 200 })
-  expect(latencyFails([{ id: 'slow', channel: 'bot-reed', sentAt: sent(0), firstMs: 1_950, doneMs: 4_000 }, { id: 'held', channel: 'bot-reed', sentAt: sent(1), firstMs: 1_900, doneMs: 5_000 }], [opener, turns(1_900, 800)].join('\n'))).toEqual(['held: words reached the window at 800 ms but showed at 1900 ms'])
+  expect(latencyFails([{ id: 'slow', channel: 'bot-reed', sentAt: sent(0), firstMs: 1_950, doneMs: 4_000 }, { id: 'held', channel: 'bot-reed', sentAt: sent(1), firstMs: 1_900, doneMs: 5_000 }], [opener, turns(1_900, 800)].join('\n'))).toEqual(['held: words reached the window at 805 ms but showed at 1900 ms'])
   const dropped = turns(1_800, 1_500).split('\n').slice(3).join('\n')
   expect(latencyFails([{ id: 'dropped', channel: 'bot-reed', sentAt: sent(0), firstMs: 1_900, doneMs: 2_500 }, { id: 'next', channel: 'bot-reed', sentAt: sent(1), firstMs: 1_600, doneMs: 2_200 }], dropped)).toEqual([missing('dropped')])
 })
@@ -95,4 +98,14 @@ it('vouches for an ask only with a turn of its own room whose first token came b
   const afterScreen = [line('20.000', 'chat-phase', { channel: 'bot-reed', phase: 'started' }), line('21.600', 'chat-phase', { channel: 'bot-reed', phase: 'first-token', ms: 1_100 })].join('\n')
   expect(latencyFails([ask], afterScreen)).toEqual([missing('kettle')])
   expect(latencyFails([ask], [elsewhere, turns(1_100)].join('\n'))).toEqual([])
+})
+
+it('times the held-back check on the log clock alone, so a slow setup before the model starts never counts as words held on screen', () => {
+  const slowSetup = [
+    line('20.000', 'chat-phase', { channel: 'bot-reed', phase: 'started' }),
+    line('21.400', 'chat-phase', { channel: 'bot-reed', phase: 'runtime-starting', preparationMs: 1_400 }),
+    line('21.700', 'chat-phase', { channel: 'bot-reed', phase: 'first-token', ms: 300 }),
+  ].join('\n')
+  expect(latencyFails([{ id: 'drawn', channel: 'bot-reed', sentAt: sent(0), firstMs: 1_760, doneMs: 2_400 }], slowSetup)).toEqual([])
+  expect(latencyFails([{ id: 'kept', channel: 'bot-reed', sentAt: sent(0), firstMs: 2_900, doneMs: 3_100 }], slowSetup)).toEqual(['kept: words reached the window at 1705 ms but showed at 2900 ms'])
 })

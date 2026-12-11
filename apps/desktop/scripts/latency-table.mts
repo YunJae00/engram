@@ -48,7 +48,7 @@ export function latencyFails(shown: readonly Shown[], log: string, caps = LATENC
     return [
       ...ask.firstMs > caps.firstMs ? [`${ask.id}: first words on screen after ${ask.firstMs} ms (cap ${caps.firstMs})`] : [],
       ...ask.doneMs === null || ask.doneMs > caps.doneMs ? [`${ask.id}: not done within ${caps.doneMs} ms`] : [],
-      ...turn?.first === undefined || turn.firstAt! > shownAt ? [`${ask.id}: the main log has no turn in this room started after the send with a first token before the first words, so held-back words cannot be ruled out`] : ask.firstMs - turn.first > caps.heldMs ? [`${ask.id}: words reached the window at ${turn.first} ms but showed at ${ask.firstMs} ms`] : [],
+      ...turn?.first === undefined || turn.firstAt! > shownAt ? [`${ask.id}: the main log has no turn in this room started after the send with a first token before the first words, so held-back words cannot be ruled out`] : shownAt - turn.firstAt! > caps.heldMs ? [`${ask.id}: words reached the window at ${turn.firstAt! - ask.sentAt} ms but showed at ${ask.firstMs} ms`] : [],
     ]
   })
 }
