@@ -39,13 +39,14 @@ export const LATENCY_CAPS = { firstMs: 6_000, doneMs: 120_000, heldMs: 1_000 }
 
 export function latencyFails(shown: readonly Shown[], log: string, caps = LATENCY_CAPS): string[] {
   const turns = latencyRows(log), room = turns[0]?.channel, logged = turns.filter(turn => turn.channel === room)
+  if (!shown.length) return ['no ask was measured']
   return shown.flatMap((ask, at) => {
     const first = logged[at]?.first
     if (ask.firstMs === null) return [`${ask.id}: no words on screen`]
     return [
       ...ask.firstMs > caps.firstMs ? [`${ask.id}: first words on screen after ${ask.firstMs} ms (cap ${caps.firstMs})`] : [],
       ...ask.doneMs === null || ask.doneMs > caps.doneMs ? [`${ask.id}: not done within ${caps.doneMs} ms`] : [],
-      ...first !== undefined && ask.firstMs - first > caps.heldMs ? [`${ask.id}: words reached the window at ${first} ms but showed at ${ask.firstMs} ms`] : [],
+      ...first === undefined ? [`${ask.id}: the main log has no first-token entry for this ask, so held-back words cannot be ruled out`] : ask.firstMs - first > caps.heldMs ? [`${ask.id}: words reached the window at ${first} ms but showed at ${ask.firstMs} ms`] : [],
     ]
   })
 }

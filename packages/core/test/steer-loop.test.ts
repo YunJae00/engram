@@ -107,3 +107,9 @@ describe('a message at any point of a turn is read at once, in one result, and n
     })
   }
 })
+
+it('a cut tells the model that nothing after the shown words was said or run, so undone work is carried on instead of written up as done or in progress', () => {
+  expect(CUT_SHOWN).toMatch(/nothing after it was said or run/)
+  expect(CUT_SHOWN).toMatch(/carry on .*: do what is undone, then write the whole result once/)
+  expect(CUT_SHOWN).not.toMatch(/your answer/i)
+})

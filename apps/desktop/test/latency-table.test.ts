@@ -53,3 +53,12 @@ it('fails words the window holds back until the turn ends, a first line past 6 s
     'blank: no words on screen',
   ])
 })
+
+it('fails every ask the main log cannot vouch for: an empty log, a missing first-token entry, or fewer logged turns than asks', () => {
+  const missing = (id: string) => `${id}: the main log has no first-token entry for this ask, so held-back words cannot be ruled out`
+  expect(latencyFails([], turns(800))).toEqual(['no ask was measured'])
+  expect(latencyFails([{ id: 'quiet', firstMs: 3_000, doneMs: 4_000 }], '')).toEqual([missing('quiet')])
+  const noFirst = turns(800).split('\n').filter(one => !one.includes('first-token')).join('\n')
+  expect(latencyFails([{ id: 'unlogged', firstMs: 900, doneMs: 1_300 }], noFirst)).toEqual([missing('unlogged')])
+  expect(latencyFails([{ id: 'logged', firstMs: 850, doneMs: 1_200 }, { id: 'cut off', firstMs: 900, doneMs: 1_400 }], turns(820))).toEqual([missing('cut off')])
+})
