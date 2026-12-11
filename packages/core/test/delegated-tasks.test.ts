@@ -30,7 +30,7 @@ it('continues with the goal verbatim and says why', async () => {
   const paths = await tempPaths()
   const task = await createTask(paths, 'File the expense report\nKeep receipts attached.', 'bot-a')
   const restart = continuationPrompt(task, 'restart')
-  expect(restart).toContain('The app restarted mid-job. Say in one short sentence that you are back on it')
+  expect(restart).toContain('The app restarted mid-job. First tell the person in a short sentence that the job goes on')
   expect(restart.endsWith('The delegated task, verbatim:\nFile the expense report\nKeep receipts attached.')).toBe(true)
   expect(continuationPrompt(task, 'answer', 'Their answer: use the team card')).toContain('Their answer: use the team card')
   expect(continuationPrompt(task, 'report')).toContain('its name, what they found, its source link; nothing after it. Call no tools.')

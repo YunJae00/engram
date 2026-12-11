@@ -132,6 +132,15 @@ describe('team runner', () => {
     expect(menus).toEqual([['hand_back']])
   })
 
+  it('a teammate part that throws outside its own model rounds ends as an error and the job is told, so nothing waits on it', async () => {
+    const w = await world(2, async () => 'never reached', { memberStarted: () => { throw new Error('lane gone') } })
+    await w.job([{ brief: 'Find the first ferry departure' }])
+    const [one] = await w.settled()
+    expect(one).toMatchObject({ state: 'done', unfinished: true, ended: 'error' })
+    expect(w.seen).toEqual([])
+    expect(continuationPrompt(await w.task(), 'report')).toContain('ended without a result')
+  })
+
   it('keeps a truthful partial ferry hand-back when its due time arrives', async () => {
     fakeClock()
     let rounds = 0
@@ -1466,6 +1475,39 @@ describe('a part owned by a friend\'s bot', () => {
     expect(friendPartOpen(await w.task(), queued[0]!.part)).toBe(false)
     await w.team.landed(answered(queued[0]!, '네, 말랐어요.'))
     expect(w.reported).toEqual([])
+  })
+
+  it('a friend part whose send throws ends at once with no answer and the job is told once, never left waiting for its due time', async () => {
+    fakeClock()
+    const w = await world(2, async () => '', { answerMs: 60, peer: async () => { throw new Error('link down') } })
+    await w.team.askFriend('bot-b1', w.kit, daepae, lead, '책상 상판 두께는요?', true)
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1))
+    const [part] = await w.members()
+    expect(part).toMatchObject({ state: 'failed', ended: 'no-result' })
+    expect(friendPartOpen(await w.task(), part!.id)).toBe(false)
+    expect(await backgroundOpenOf(w)).toBe(false)
+    await new Promise(done => setTimeout(done, 200))
+    expect(w.reported).toHaveLength(1)
+  })
+
+  it('a friend that is away and whose send throws is refused to the lead and leaves no open part behind', async () => {
+    const w = await world(2, async () => '', { peer: async () => { throw new Error('outbox locked') } })
+    const made = await w.team.askFriend('bot-b1', w.kit, daepae, lead, '못 몇 개 남았어요?', false)
+    expect(made).toHaveProperty('refused')
+    const [part] = await w.members()
+    expect(part).toMatchObject({ state: 'failed' })
+    expect(friendPartOpen(await w.task(), part!.id)).toBe(false)
+  })
+
+  it('a friend part whose send throws next to a teammate part still ends in one result with the teammate\'s work and the friend part said as ended', async () => {
+    const w = await world(2, async () => '창고 선반은 3단이에요', { peer: async () => { throw new Error('link down') } })
+    await w.job([{ brief: 'Measure the storage shelves' }])
+    await w.team.askFriend('bot-b1', w.kit, daepae, lead, '선반 색은요?', true)
+    await vi.waitFor(() => expect(w.reported.length).toBeGreaterThan(0))
+    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'failed']))
+    const card = continuationPrompt(await w.task(), 'report')
+    expect(card).toContain('창고 선반은 3단이에요')
+    expect(card).toContain('ended without a result')
   })
 
   it('a restart leaves an open friend part alone: it is not re-hired or re-sent, and it waits detached', async () => {

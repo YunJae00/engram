@@ -289,7 +289,7 @@ export const APP_TURN = 'The app wrote this; reply in the language the person wr
 export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'restart' | 'answer' | 'approved' | 'report', detail = ''): string {
   const lead = {
     limit: 'Continue the delegated task where the last turn stopped. Do not repeat work already confirmed; re-read the current state first.',
-    restart: 'The app restarted mid-job. Say in one short sentence that you are back on it, then do only what is left; what the record shows as done stays done.',
+    restart: 'The app restarted mid-job. First tell the person in a short sentence that the job goes on, then do only what is left; what the record shows as done stays done.',
     answer: 'The person answered your question. Continue the delegated task with their answer.',
     approved: 'The person decided on the presses you left for them. Where they approved, make exactly that press now; where they declined, leave it. Then finish the unfinished work.',
     report: HANDED_BACK,

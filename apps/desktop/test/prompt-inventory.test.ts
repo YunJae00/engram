@@ -267,6 +267,12 @@ describe('every model text is in the inventory', () => {
     expect(strays).toEqual([])
   })
 
+  it('dictates in no instruction text a first-person English sentence for the model to say, so no such words can be repeated into a thread in another language', async () => {
+    const dictated = /\b(say|tell|write|reply|answer)\b[^.;\n]{0,40}\bthat (you|we|i|it)('re| are| is| am)\b/i
+    const hits = Object.entries(await inventory()).filter(([, text]) => dictated.test(text)).map(([key]) => key)
+    expect(hits).toEqual([])
+  })
+
   it('pins the known-unreachable texts exactly', () => {
     const marked = Object.entries(fixture()).filter(([, entry]) => typeof entry !== 'string' && 'unreachable' in entry).map(([key]) => key).sort()
     expect(marked).toEqual(Object.keys(UNREACHABLE).sort())
