@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { nextRows, settled, type RowMotion } from '../src/renderer/src/list/rowMotion.js'
+import { drawnOrder, nextRows, settled, type RowMotion } from '../src/renderer/src/list/rowMotion.js'
 
 type Item = { room: string; line?: string }
 const items = (...rooms: string[]): Item[] => rooms.map(room => ({ room }))
@@ -41,4 +41,24 @@ it('keeps a removed row in its place as leaving until it settles, then drops it'
 it('brings a row back as entering when it returns while it was leaving', () => {
   const gone = nextRows(nextRows(null, 'people\n', items('lead', 'mira')), 'people\n', items('lead'))
   expect(marks(nextRows(gone, 'people\n', items('lead', 'mira')))).toEqual(['lead', 'mira:enter'])
+})
+
+it('keeps a section whose last row is leaving where it was drawn, between the sections around it', () => {
+  type Owned = { room: string; owner: string }
+  const owned = (...pairs: string[]): Owned[] => pairs.map(pair => ({ room: pair, owner: pair.split('/')[0]! }))
+  const order = (live: string[], state: RowMotion<Owned>) => drawnOrder(live, state.rows.map(one => one.item.owner), one => one)
+  const first = nextRows(null, 'people\n', owned('own/lead', 'iris/kite', 'noor/reed', 'noor/sage'))
+  const middle = nextRows(first, 'people\n', owned('own/lead', 'noor/reed', 'noor/sage'))
+  expect(order(['own', 'noor'], middle)).toEqual(['own', 'iris', 'noor'])
+  expect(order(['own', 'noor'], settled(middle, 'iris/kite'))).toEqual(['own', 'noor'])
+  const last = nextRows(first, 'people\n', owned('own/lead', 'iris/kite'))
+  expect(order(['own', 'iris'], last)).toEqual(['own', 'iris', 'noor'])
+  const both = nextRows(first, 'people\n', owned('own/lead'))
+  expect(order(['own'], both)).toEqual(['own', 'iris', 'noor'])
+})
+
+it('keeps a section with no rows in its live place while the section after it leaves', () => {
+  const state = nextRows(nextRows(null, 'people\n', [{ room: 'kite', owner: 'iris' }, { room: 'reed', owner: 'noor' }]), 'people\n', [{ room: 'reed', owner: 'noor' }])
+  expect(drawnOrder(['own', 'noor'], state.rows.map(one => one.item.owner), one => one)).toEqual(['own', 'iris', 'noor'])
+  expect(drawnOrder(['own', 'noor'], [], one => one)).toEqual(['own', 'noor'])
 })

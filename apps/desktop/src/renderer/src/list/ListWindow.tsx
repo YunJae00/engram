@@ -9,7 +9,7 @@ import { rowTime } from './time.js'
 import { AddFriendSheet, MySheet, ProfileSheet } from './Sheets.js'
 import { rowPreview } from './rowLine.js'
 import { isNewBotShortcut } from '../lib/newBotShortcut.js'
-import { useRowMotion, type Motion, type Moving } from './rowMotion.js'
+import { drawnOrder, useRowMotion, type Motion, type Moving } from './rowMotion.js'
 
 const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'bot:quiet', 'tasks:changed'])
 const RELOAD_MS = 250
@@ -138,7 +138,7 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
   const chats = rows?.chats.filter(row => matches(row, query)) ?? []
   const live: Shown[] = tab === 'people' ? people.flatMap(one => one.rows.map(row => ({ room: row.room, row, section: one.section }))) : chats.map(row => ({ room: row.room, row }))
   const { rows: shownRows, settle } = useRowMotion(rows ? `${tab}\n${query}` : '', live)
-  const sections = [...people.map(one => one.section), ...shownRows.flatMap(one => one.item.section ?? [])].filter((section, at, all) => all.findIndex(other => other.friend === section.friend) === at)
+  const sections = drawnOrder(people.map(one => one.section), shownRows.flatMap(one => one.item.section ?? []), section => section.friend)
   const actions: RowActions = { query, selected, onPick, onDetach, onProfile: setSheet, onSettled: settle }
   const friendless = rows !== null && rows.people.length === 1
   const mine = rows?.people[0]?.rows ?? []

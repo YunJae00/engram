@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined } }))
 import { motionEase, motionMs } from '../src/renderer/src/lib/motion.js'
 import { BotMessages } from '../src/renderer/src/components/BotMessages.js'
+import { arrival, arrivedAt } from '../src/renderer/src/lib/arrival.js'
 
 const sheet = readFileSync(new URL('../src/renderer/src/tokens.css', import.meta.url), 'utf8')
 const declared = new Map([...sheet.matchAll(/(--(?:motion|ease)[\w-]*):\s*([^;]+);/g)].map(match => [match[1]!, match[2]!]))
@@ -42,7 +43,35 @@ it('what a room adds after a turn sits in that turn\'s arrival, so it enters onl
   const note = (message: { text: string }) => createElement('p', { className: 'bubble-caption' }, `note ${message.text || 'pending'}`)
   const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'harbor', messages: [{ role: 'user', text: 'first' }], busy: true, workLines: [], after: note }))
   expect(html).toContain('<div class="turn-after"><p class="bubble-caption">note first</p></div>')
-  expect(html).toContain('<div class="turn-after arrived"><p class="bubble-caption">note pending</p></div>')
+  expect(html).toContain('<div class="turn-after"><p class="bubble-caption">note pending</p></div>')
+  expect(html).not.toContain('arrived')
   const quiet = renderToStaticMarkup(createElement(BotMessages, { scope: 'harbor', messages: [{ role: 'user', text: 'first' }], busy: false, workLines: [], after: () => null }))
   expect(quiet).not.toContain('turn-after')
+})
+
+it('nothing drawn when a room opens has arrived, the waiting line of a turn in flight included', () => {
+  const open = arrival(null, 'harbor', 4, true)
+  expect([0, 3, 4].map(key => arrivedAt(open, key, key === 4))).toEqual([false, false, false])
+  expect(arrivedAt(arrival(null, 'harbor', 4, false), 3, false)).toBe(false)
+  expect(arrivedAt(null, 9, false)).toBe(false)
+  expect(arrival(open, undefined, 4, true)).toBeNull()
+})
+
+it('what comes after the open has arrived: the answer that takes the waiting line\'s place, a later turn and a later waiting line', () => {
+  const open = arrival(null, 'harbor', 4, true)
+  const stillWaiting = arrival(open, 'harbor', 4, true)
+  expect(arrivedAt(stillWaiting, 4, true)).toBe(false)
+  const answered = arrival(stillWaiting, 'harbor', 5, false)
+  expect(arrivedAt(answered, 4, false)).toBe(true)
+  expect(arrivedAt(answered, 3, false)).toBe(false)
+  const asked = arrival(answered, 'harbor', 6, true)
+  expect([5, 6].map(key => arrivedAt(asked, key, key === 6))).toEqual([true, true])
+  const idleThenBusy = arrival(arrival(open, 'harbor', 4, false), 'harbor', 4, true)
+  expect(arrivedAt(idleThenBusy, 4, true)).toBe(true)
+  const quietOpen = arrival(arrival(null, 'harbor', 4, false), 'harbor', 4, true)
+  expect(arrivedAt(quietOpen, 4, true)).toBe(true)
+  const older = arrival(open, 'harbor', 4, true)
+  expect(older).toBe(open)
+  const reopened = arrival(answered, 'pier', 5, true)
+  expect([4, 5].map(key => arrivedAt(reopened, key, key === 5))).toEqual([false, false])
 })

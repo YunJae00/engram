@@ -17,6 +17,17 @@ export function nextRows<T extends { room: string }>(prev: RowMotion<T> | null, 
   return { scope, rows }
 }
 
+export function drawnOrder<S>(live: readonly S[], drawn: readonly S[], key: (one: S) => unknown): S[] {
+  const out = [...live]
+  let at = out.length
+  for (const one of [...drawn].reverse()) {
+    const found = out.findIndex(other => key(other) === key(one))
+    if (found >= 0) at = found
+    else out.splice(at, 0, one)
+  }
+  return out
+}
+
 export function settled<T extends { room: string }>(state: RowMotion<T>, room: string): RowMotion<T> {
   return { scope: state.scope, rows: state.rows.flatMap(one => one.item.room !== room ? [one] : one.motion === 'leave' ? [] : [{ item: one.item }]) }
 }

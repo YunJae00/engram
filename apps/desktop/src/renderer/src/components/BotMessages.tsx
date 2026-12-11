@@ -12,6 +12,7 @@ import { ActivityLine } from './ActivityLine.js'
 import { activityLabel } from '../lib/pendingStatus.js'
 import { threadLang, threadT, threadWords, type ThreadLang } from '../lib/threadLang.js'
 import { sameTurn } from '../lib/sameTurn.js'
+import { arrival, arrivedAt, type Arrival } from '../lib/arrival.js'
 import { bubbleTime, dividerBefore, dividerLabel } from '../lib/timeDivider.js'
 
 const failed = (message: BotMessage) => !!message.error || (message.role === 'assistant' && isProviderError(message.text))
@@ -79,11 +80,9 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
   after?: (message: BotMessage) => ReactNode
   children?: ReactNode
 }) {
-  const open = useRef<{ scope: string; from: number } | null>(null)
-  if (scope === undefined) open.current = null
-  else if (open.current?.scope !== scope) open.current = { scope, from: firstKey + messages.length }
-  const from = open.current?.from ?? Infinity
+  const open = useRef<Arrival | null>(null)
   const pending = pendingAt(messages, busy)
+  open.current = arrival(open.current, scope, firstKey + messages.length, pending === messages.length)
   const shown = pending === messages.length ? [...messages, PENDING] : messages
   const lastAssistant = shown.reduce((found, message, index) => message.role === 'assistant' ? index : found, -1)
   const lang = threadLang(messages)
@@ -97,7 +96,7 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
       const known = m.by && bots.find(bot => bot.id === m.by!.id), speaker = m.by ? m.by.id === self?.id ? self : { id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) } : self
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))
       before = m
-      const arrived = firstKey + i >= from, trailing = after?.(m)
+      const arrived = arrivedAt(open.current, firstKey + i, m === PENDING), trailing = after?.(m)
       return <Fragment key={firstKey + i}><MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')}
