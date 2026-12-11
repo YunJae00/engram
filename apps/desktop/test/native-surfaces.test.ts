@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { crossFade, mountNativeSurface } from '../src/renderer/src/lib/nativeSurfaces.js'
+import { crossFade, mountNativeSurface, tabChange } from '../src/renderer/src/lib/nativeSurfaces.js'
 
 const layout = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('../src/renderer/src/api.js', () => ({ api: { nativeLayout: layout } }))
@@ -79,4 +79,13 @@ it('a tab change with no picture of the page being left shows nothing and does n
   await crossFade('harbour', 'ferry', async tab => tab === 'harbour' ? 'kept' : null, images => shown.push(images), wait)
   expect(shown).toEqual([['kept']])
   expect(wait).not.toHaveBeenCalled()
+})
+
+it('a tab still loading is not placed or pictured: the page being left stays until the new one has loaded, then the two fade', () => {
+  expect(tabChange('harbour', 'ferry', true, true)).toBe('stay')
+  expect(tabChange('harbour', 'ferry', false, true)).toBe('fade')
+  expect(tabChange('harbour', 'harbour', false, true)).toBe('stay')
+  expect(tabChange('', 'ferry', true, true)).toBe('cut')
+  expect(tabChange('harbour', '', true, true)).toBe('cut')
+  expect(tabChange('harbour', 'ferry', true, false)).toBe('cut')
 })

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { crossFade, mountNativeSurface } from '../lib/nativeSurfaces.js'
+import { crossFade, mountNativeSurface, tabChange } from '../lib/nativeSurfaces.js'
 import { motionMs } from '../lib/motion.js'
 import { api } from '../api.js'
 import { t } from '../i18n.js'
@@ -13,7 +13,7 @@ async function shot(lane: string, tab: string): Promise<string | null> {
   return data
 }
 
-export function NativeSurface({ lane, tab, active = true }: { lane: string; tab: string; active?: boolean }) {
+export function NativeSurface({ lane, tab, loading, active = true }: { lane: string; tab: string; loading: boolean; active?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   const [hidden, setHidden] = useState(false), [snapshot, setSnapshot] = useState<string | null>(null)
   const [placed, setPlaced] = useState(tab), [fade, setFade] = useState<string[]>([])
@@ -22,14 +22,13 @@ export function NativeSurface({ lane, tab, active = true }: { lane: string; tab:
     return mountNativeSurface(ref.current, lane, setHidden)
   }, [lane, active])
   useEffect(() => {
-    if (placed === tab) return
+    const change = tabChange(placed, tab, loading, active)
+    if (change === 'stay') return
+    if (change === 'cut') { setPlaced(tab); return }
     let alive = true
-    const wait = active && placed && tab ? motionMs('--motion-slow') : 0
-    const done = () => { if (alive) setPlaced(tab) }
-    if (!wait) { done(); return }
-    void crossFade(placed, tab, one => shot(lane, one), images => { if (alive) setFade(images) }, () => new Promise(resolve => setTimeout(resolve, wait))).catch(() => undefined).then(done)
+    void crossFade(placed, tab, one => shot(lane, one), images => { if (alive) setFade(images) }, () => new Promise(resolve => setTimeout(resolve, motionMs('--motion-slow')))).catch(() => undefined).then(() => { if (alive) setPlaced(tab) })
     return () => { alive = false }
-  }, [lane, tab, placed, active])
+  }, [lane, tab, placed, loading, active])
   const fading = fade.length > 0
   useEffect(() => {
     if (!hidden && placed === tab) setFade([])
