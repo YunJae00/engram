@@ -11,7 +11,7 @@ vi.mock('electron', () => ({
   screen: { getDisplayMatching: () => ({ scaleFactor: 1 }) },
 }))
 vi.mock('node:fs', async (load) => ({ ...await load<typeof import('node:fs')>(), existsSync: () => true }))
-vi.mock('../src/main/agent-browser.js', () => ({ lanePage: () => undefined }))
+vi.mock('../src/main/agent-browser.js', () => ({ lanePage: () => undefined, laneTab: () => undefined }))
 vi.mock('../src/main/process-client.js', () => ({
   ProcessClient: class extends EventEmitter {
     stdin = new PassThrough()

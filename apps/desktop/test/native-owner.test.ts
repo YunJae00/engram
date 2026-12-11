@@ -3,7 +3,7 @@ import type { BrowserWindow } from 'electron'
 
 const fake = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>(), place: vi.fn(async () => {}), owner: vi.fn(), page: { url: () => 'https://example.com/', isClosed: () => false, context: () => ({ newCDPSession: async () => ({ send: async () => ({ data: 'frame' }), detach: async () => {} }) }) } }))
 vi.mock('electron', () => ({ app: { isPackaged: false, getPath: () => '' }, ipcMain: { handle: (name: string, handler: (...args: unknown[]) => unknown) => fake.handlers.set(name, handler), on: vi.fn() }, screen: { getDisplayMatching: () => ({ scaleFactor: 1 }) } }))
-vi.mock('../src/main/agent-browser.js', () => ({ lanePage: () => fake.page }))
+vi.mock('../src/main/agent-browser.js', () => ({ lanePage: () => fake.page, laneTab: () => undefined }))
 vi.mock('../src/main/native-browser.js', () => ({ focusNativeOwner: vi.fn(), isNativePage: () => true, nativeBrowserEnabled: () => true, nativeTarget: async () => 'page-target', placeNativePages: fake.place, setNativeBrowserOwner: fake.owner }))
 import { attachNativeLayout } from '../src/main/native-layout.js'
 
