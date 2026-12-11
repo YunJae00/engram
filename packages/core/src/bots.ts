@@ -58,6 +58,16 @@ export interface TurnEvidence {
   record?: { confirmed: number; checked: number }
 }
 
+export type SentState = 'running' | 'done' | 'failed' | 'waiting'
+
+export interface SentMark {
+  job: string
+  parts: string[]
+  to?: { id: string; name: string }
+  helpers?: number
+  state: SentState
+}
+
 export interface BotTurn {
   role: 'user' | 'assistant'
   text: string
@@ -78,6 +88,9 @@ export interface BotTurn {
   options?: string[]
   turn?: string
   key?: string
+  sent?: SentMark
+  job?: string
+  part?: string
 }
 
 interface BotSuggestion {
@@ -420,6 +433,31 @@ export function appendBotTurn(paths: VaultPaths, botId: string, turn: BotTurn): 
   }, file).then(written => { if (written) for (const listener of turnListeners) listener(botId); return written })
 }
 
+export function replaceBotTurn(paths: VaultPaths, botId: string, key: string, turn: BotTurn): Promise<boolean> {
+  const file = chatPath(paths, botId)
+  return serialized(paths, async () => {
+    let raw: string
+    try { raw = await readFile(file, 'utf8') } catch { return false }
+    let found = false
+    const next = raw.split('\n').map(line => {
+      if (!line.trim()) return line
+      try {
+        const parsed = JSON.parse(line) as BotTurn
+        if (parsed.key !== key) return line
+        found = true
+        return JSON.stringify(turn)
+      } catch { return line }
+    })
+    if (!found) return false
+    const data = next.join('\n')
+    const scratch = `${file}.${process.pid}.tmp`
+    await writeFile(scratch, data.endsWith('\n') ? data : `${data}\n`)
+    await renameWithRetry(scratch, file)
+    compactAt.delete(file)
+    return true
+  }, file).then(written => { if (written) for (const listener of turnListeners) listener(botId); return written })
+}
+
 export const keptTurn = async (paths: VaultPaths, botId: string, key: string): Promise<BotTurn | undefined> => (await storedRows(paths, botId, TRANSCRIPT_CAP)).find(one => one.key === key)
 
 export function archiveBotTranscript(paths: VaultPaths, botId: string, now: Date = new Date()): Promise<void> {
@@ -437,6 +475,16 @@ export function archiveBotTranscript(paths: VaultPaths, botId: string, now: Date
 
 const speaker = (value: unknown): value is { id: string; name: string } => !!value && typeof (value as { id?: unknown }).id === 'string' && typeof (value as { name?: unknown }).name === 'string'
 const texts = (value: unknown): value is string[] => Array.isArray(value) && value.every(one => typeof one === 'string')
+const SENT_STATES = ['running', 'done', 'failed', 'waiting']
+
+function sentMark(value: unknown): SentMark | undefined {
+  const one = value as SentMark | undefined
+  if (!one || typeof one.job !== 'string' || !Array.isArray(one.parts) || !one.parts.every(id => typeof id === 'string') || !SENT_STATES.includes(one.state)) return undefined
+  const to = speaker(one.to) ? { id: one.to.id, name: one.to.name } : undefined
+  const helpers = Number.isInteger(one.helpers) && (one.helpers as number) > 0 ? one.helpers : undefined
+  if (!to && !helpers) return undefined
+  return { job: one.job, parts: [...one.parts], state: one.state, ...(to ? { to } : {}), ...(helpers ? { helpers } : {}) }
+}
 
 function said({ role, text }: Pick<BotTurn, 'role' | 'text'>): { text: string; options?: string[] } {
   if (role !== 'assistant') return { text }
@@ -445,9 +493,10 @@ function said({ role, text }: Pick<BotTurn, 'role' | 'text'>): { text: string; o
   return { text: withoutReplies(text) }
 }
 
-export function readTurn({ by, mentions, options, ...turn }: BotTurn): BotTurn {
+export function readTurn({ by, mentions, options, sent, job, part, ...turn }: BotTurn): BotTurn {
   const shown = said(turn)
-  return { ...turn, text: shown.text, ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : shown.options ? { options: shown.options } : {}) }
+  const mark = sentMark(sent)
+  return { ...turn, text: shown.text, ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : shown.options ? { options: shown.options } : {}), ...(mark ? { sent: mark } : {}), ...(typeof job === 'string' ? { job } : {}), ...(typeof part === 'string' ? { part } : {}) }
 }
 
 async function storedRows(paths: VaultPaths, botId: string, limit: number): Promise<BotTurn[]> {

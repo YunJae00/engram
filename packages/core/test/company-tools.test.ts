@@ -476,21 +476,15 @@ test('a handoff with no new brief never takes a result from another thread', asy
   expect(JSON.stringify(o.task.team)).not.toContain('비공개')
 })
 
-test('a finished job waits for the agent\'s own turn to end and goes into their conversation whole', async () => {
+test('a finished job is remembered and leaves the conversation to the hand-off record', async () => {
   const o = await office()
   const { appendBotTurn } = await import('../src/bots.js')
   const kim = (await o.named('지민'))!, at = '2026-11-16T02:59:00.000Z'
-  let busy = true
   await appendBotTurn(o.paths, kim.id, { role: 'user', text: '내 질문', at })
-  const wrote = employeeWriteBack(o.paths, { botId: kim.id, brief: '노션 조사', result: '노션 결과' }, new Date('2026-11-16T03:00:00.000Z'), () => busy)
-  await new Promise(resolve => setTimeout(resolve, 60))
+  await employeeWriteBack(o.paths, { botId: kim.id, brief: '노션 조사', result: '노션 결과' }, new Date('2026-11-16T03:00:00.000Z'))
   expect((await loadBotMemory(o.paths, kim.id)).facts).toHaveLength(1)
-  expect((await readBotTranscript(o.paths, kim.id)).map(turn => turn.text)).toEqual(['내 질문'])
   await appendBotTurn(o.paths, kim.id, { role: 'assistant', text: '내 답', at })
-  busy = false
-  await wrote
-  await appendBotTurn(o.paths, kim.id, { role: 'user', text: '다음 질문', at })
-  expect((await readBotTranscript(o.paths, kim.id)).map(turn => [turn.role, turn.text])).toEqual([['user', '내 질문'], ['assistant', '내 답'], ['user', '노션 조사'], ['assistant', '노션 결과'], ['user', '다음 질문']])
+  expect((await readBotTranscript(o.paths, kim.id)).map(turn => [turn.role, turn.text])).toEqual([['user', '내 질문'], ['assistant', '내 답']])
 })
 
 test('assign refuses the primary bot and then starts nothing and brings nobody back', async () => {
@@ -647,7 +641,7 @@ test('a finished job is written to the agent\'s own conversation, their memory a
   const o = await office()
   const kim = (await o.named('지민'))!
   await employeeWriteBack(o.paths, { botId: kim.id, brief: '노션 신기능 조사', result: '노션이 AI 회의록을 추가했습니다. https://notion.so/releases' }, new Date('2026-11-16T03:00:00.000Z'))
-  expect((await readBotTranscript(o.paths, kim.id)).map(turn => [turn.role, turn.text])).toEqual([['user', '노션 신기능 조사'], ['assistant', '노션이 AI 회의록을 추가했습니다. https://notion.so/releases']])
+  expect(await readBotTranscript(o.paths, kim.id)).toEqual([])
   const line = '노션 신기능 조사 → 노션이 AI 회의록을 추가했습니다. (지민, 2026-11-16)'
   expect((await loadBotMemory(o.paths, kim.id)).facts.map(fact => fact.text)).toEqual([line])
   expect((await loadBotMemory(o.paths, TEAM_MEMORY)).facts.map(fact => fact.text)).toEqual([line])
@@ -858,7 +852,7 @@ test('the team record gets a line for every finished part: a hand-off says whose
     '리니어 조사 → 다 못 끝냈어요 (지민, 2026-11-16)',
   ])
   expect(lines.join('\n')).not.toMatch(/Failed|ran out of time|실패|턴|확인 불가/)
-  expect((await readBotTranscript(o.paths, park.id)).map(turn => turn.role)).toEqual(['user', 'assistant'])
+  expect(await readBotTranscript(o.paths, park.id)).toEqual([])
   expect(await readBotTranscript(o.paths, kim.id)).toEqual([])
 })
 
