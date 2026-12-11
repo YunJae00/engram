@@ -5,7 +5,7 @@ import { outside } from './outside.js'
 import type { NativeTools, PermissionMode } from './engine/types.js'
 
 export const BUILD = 'build'
-export const BUILD_TOOL = { name: BUILD, description: 'Pass this to the maker to make or change a document or file, write or run code, operate an app on this computer, or follow or keep a how-to. Not for reading, answering or teammates. what: the job.', argsSchema: { type: 'object', properties: { what: { type: 'string' } }, required: ['what'] } }
+export const BUILD_TOOL = { name: BUILD, description: 'For the maker: make or edit a document or file, write or run code, use Office or an app on this computer, follow or keep a how-to. Not for other reading, answering or teammates. what: the job.', argsSchema: { type: 'object', properties: { what: { type: 'string' } }, required: ['what'] } }
 export const PLAN_RULE = 'Plan mode: read and investigate only. Do not run commands, create or change files, or submit anything; reply with a concrete plan of what you would do and what you need from the person.'
 const COLLEAGUE = 'a capable, friendly colleague on this person\'s team, talking with them on a messenger.'
 const CALLED_IN = ' The person called you by name into another teammate\'s chat: answer only your part of their message, by reading; say when it needs more.'

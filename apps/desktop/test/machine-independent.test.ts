@@ -59,3 +59,11 @@ it('the unit project leaves out every test that starts a real process, and the t
   expect(timing!.retry).toBeUndefined()
   expect([unit!.setupFiles, timing!.setupFiles]).toEqual([['apps/desktop/test/helpers/fake-clock.ts'], ['apps/desktop/test/helpers/fake-clock.ts']])
 })
+
+it('a fake model step that takes a mid-work message holds its step open on that message, never on a fixed sleep the message has to beat', () => {
+  const sleepsFirst = (text: string): boolean => [...text.matchAll(/onSteerable\?\.\(async[^\n]*(?:return true|=> true\))/g)].some(taken => /^await new Promise\(\s*\w+\s*=>\s*setTimeout/.test(text.slice(taken.index).match(/\bawait (?!call\()[^\n]*/)?.[0] ?? ''))
+  expect(tests().filter(([, text]) => sleepsFirst(text)).map(([file]) => file)).toEqual([])
+  expect(sleepsFirst("job.onSteerable?.(async () => true)\nawait call('assign', {})\nawait new Promise(resolve => setTimeout(resolve, 120))")).toBe(true)
+  expect(sleepsFirst("const heard = new Promise<void>(go => job.onSteerable?.(async () => { go(); return true }))\nawait call('assign', {})\nawait heard\nawait new Promise(resolve => setTimeout(resolve, 400))")).toBe(false)
+  expect(sleepsFirst("job.onSteerable?.(async () => false)\nawait new Promise(resolve => setTimeout(resolve, 120))")).toBe(false)
+})

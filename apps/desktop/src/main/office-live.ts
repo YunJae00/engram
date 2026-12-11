@@ -15,7 +15,7 @@ export function officeAgentTools(lane: string, builds: AgentTool[], office: Offi
     const next = workQueue.then(run, run)
     workQueue = next.catch(() => undefined)
     return next
-  } })
+  } }).map(tool => ({ ...tool, buildOnly: true as const }))
   return tools.flatMap(tool => tool.name === 'word_write' || tool.name === 'ppt_build' ? builds.filter(build => build.name === tool.name) : [tool]).filter((tool) => {
     if (tool.name.startsWith('excel_')) return apps.excel
     if (tool.name.startsWith('outlook_')) return apps.outlook

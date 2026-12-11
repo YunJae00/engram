@@ -180,6 +180,12 @@ NEW.push(
   midText('midtext-add', '자두 수확일도 같이 넣어줘', reply => exact(reply, '8월 20일') && exact(reply, '9월 1일')),
   midText('midtext-aside', '참, 1년은 몇 주야?', reply => exact(reply, '52주') && exact(reply, '9월 1일')),
   {
+    id: 'midtext-build',
+    ask: () => '다음 달 캠핑 갈 때 챙길 것 체크리스트를 워드 문서로 만들어 줘. 장비, 먹거리, 안전용품 세 칸으로.',
+    second: { afterMs: 300, from: 'token', text: '끝나면 무슨 이름으로 저장했는지도 알려줘' },
+    grade: run => { const turn = after(run, '끝나면 무슨 이름으로 저장했는지도 알려줘'); return { built: [run.trace, ...run.turns].some(one => one.steps.some(step => step.line.startsWith('build:'))), heard: !!turn, quick: !!turn?.first && turn.first.ms <= 2_000 } },
+  },
+  {
     id: 'late-word',
     ask: url => `${url}pear 에서 배 수확일을 찾아줘`,
     second: { afterMs: 300, from: 'end', text: '아 그리고 자두 수확일도 알려줘' },
@@ -220,6 +226,7 @@ const LIMITS: Record<string, number> = {
   'midtext-replace': 40_000,
   'midtext-add': 40_000,
   'midtext-aside': 40_000,
+  'midtext-build': 60_000,
   'late-word': 40_000,
   'native-replace': 40_000,
   'native-stop': 35_000,

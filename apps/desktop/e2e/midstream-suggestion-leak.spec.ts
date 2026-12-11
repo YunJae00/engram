@@ -46,9 +46,11 @@ test('a message sent mid-stream never shows the earlier answer suggestion tail',
   await input.fill('Count to thirty'); await input.press('Enter')
   await expect(page.locator('.bubble-stop')).toBeVisible()
   await expect(page.getByTestId('bots-typing')).toHaveCount(1)
-  await expect(page.locator('.bubble-msg.assistant', { hasText: 'Counted to thirty.' })).toHaveCount(0)
+  await expect(page.locator('.bubble-msg.assistant', { hasText: 'Counted to thirty.' })).toHaveCount(1)
+  await expect(page.getByTestId('bots-thread'), 'SUGGESTION-LEAK suggestion words while streaming').not.toContainText(/up to 50|```|replies/)
   await input.fill('Then only the even ones'); await input.press('Enter')
   await expect(page.locator('.bubble-msg.user')).toHaveText(['Count to thirty', 'Then only the even ones'])
+  await expect(page.locator('.bubble-msg'), 'the mid-stream message lands below the words already shown').toHaveText(['Count to thirty', 'Counted to thirty.', 'Then only the even ones'])
   await app!.evaluate(({ BrowserWindow }) => {
     const fixture = globalThis as typeof globalThis & { pending: { request: { channel: string }; resolve(): void }[] }
     const call = fixture.pending.shift()!

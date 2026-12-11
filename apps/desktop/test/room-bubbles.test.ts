@@ -51,7 +51,7 @@ it('a day change or a quiet quarter of an hour puts one centred divider before t
   expect(count(html, 'data-testid="bubble-speaker"')).toBe(3)
 })
 
-it('the reply being made is one live line with dots and a step word under one avatar, the header says nothing about it, and the words arrive as one card only when the turn ends', async () => {
+it('the reply being made is one live line with dots and a step word under one avatar, the header says nothing about it, and the words show as they arrive above that line, ending as one card', async () => {
   const room = 'bot-typing'
   botThreads.begin(room, '다음 주 서울 행사 정리해줘')
   const waiting = renderToStaticMarkup(createElement(RoomView, { room }))
@@ -65,7 +65,8 @@ it('the reply being made is one live line with dots and a step word under one av
   await vi.waitFor(() => expect(botThreads.thread(room).messages.at(-1)?.text).toBe('네, 정리할게요.'))
   const writing = renderToStaticMarkup(createElement(RoomView, { room }))
   expect(count(writing, 'data-testid="bots-typing"')).toBe(1)
-  expect(writing).not.toContain('네, 정리할게요.')
+  expect(writing.indexOf('네, 정리할게요.')).toBeGreaterThan(-1)
+  expect(writing.indexOf('네, 정리할게요.')).toBeLessThan(writing.indexOf('data-testid="bots-typing"'))
   botThreads.handleEvent({ type: 'chat:done', channel: `bot-${room}`, text: '다음 주 서울 행사는 두 건이에요.' })
   await vi.waitFor(() => expect(botThreads.thread(room).busy).toBe(false))
   const written = renderToStaticMarkup(createElement(RoomView, { room }))

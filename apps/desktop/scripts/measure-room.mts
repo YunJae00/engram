@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron, type Page } from '@playwright/test'
 import { listWindow, roomWindow } from '../e2e/room-window.mjs'
-import { latencyTable } from './latency-table.mts'
+import { latencyFails, latencyTable } from './latency-table.mts'
 
 interface Ask { id: string; text: string; cap: number; waitBefore?: number }
 const [outArg, asksArg] = process.argv.slice(2)
@@ -28,7 +28,7 @@ const shot = async (name: string, page: Page): Promise<void> => {
   writeFileSync(join(out, name), Buffer.from(png, 'base64'))
 }
 const WATCH = `(() => {
-  const said = () => [...document.querySelectorAll('.bubble-msg.assistant, .bot-work-line.said')].filter(one => one.textContent.trim()).length
+  const said = () => [...document.querySelectorAll('.bubble-msg.assistant')].filter(one => one.textContent.trim()).length
   const m = globalThis.__m = { t0: 0, base: 0, typing: null, first: null, lastChange: 0, said }
   new MutationObserver(() => {
     if (!m.t0) return
@@ -38,7 +38,7 @@ const WATCH = `(() => {
     if (m.first === null && said() > m.base) m.first = now - m.t0
   }).observe(document.body, { subtree: true, childList: true, characterData: true })
 })()`
-const rows: Record<string, unknown>[] = []
+const rows: { id: string; channel: string; sentAt: number; firstMs: number | null; doneMs: number | null; [key: string]: unknown }[] = []
 try {
   let list: Page = await listWindow(app)
   if (await list.locator('[data-testid=onboarding]').count()) {
@@ -57,7 +57,7 @@ try {
   for (const ask of asks) {
     if (ask.waitBefore) await room.waitForTimeout(ask.waitBefore * 1000)
     await room.getByTestId('bots-input').fill(ask.text)
-    await meter('(Object.assign(m, { base: m.said(), typing: null, first: null, t0: performance.now() }), m.lastChange = m.t0)')
+    const sentAt = await meter<number>('(Object.assign(m, { base: m.said(), typing: null, first: null, t0: performance.now() }), m.lastChange = m.t0, Date.now())')
     await room.getByTestId('bots-input').press('Enter')
     if (await room.waitForFunction('globalThis.__m.first !== null', null, { timeout: ask.cap * 1000 }).then(() => true, () => false)) await shot(`${ask.id}-first.png`, room)
     const started = Date.now()
@@ -70,7 +70,7 @@ try {
     const seen = await meter<{ typing: number | null; first: number | null; bubbles: number }>('{ typing: m.typing, first: m.first, bubbles: m.said() - m.base }')
     await shot(`${ask.id}-done.png`, room)
     const tail = await room.evaluate<string>('[...document.querySelectorAll(".bubble-turn.theirs")].slice(-3).map(one => one.innerText).join("\\n---\\n").slice(-1500)')
-    rows.push({ id: ask.id, ask: ask.text, typingMs: seen.typing && Math.round(seen.typing), firstMs: seen.first && Math.round(seen.first), doneMs: done && Math.round(done), bubbles: seen.bubbles, tail })
+    rows.push({ id: ask.id, channel: `bot-${decodeURIComponent(room.url().split('#room/')[1]!)}`, sentAt, ask: ask.text, typingMs: seen.typing && Math.round(seen.typing), firstMs: seen.first === null ? null : Math.round(seen.first), doneMs: done === null ? null : Math.round(done), bubbles: seen.bubbles, tail })
     console.log(JSON.stringify(rows.at(-1)).slice(0, 600))
   }
 } finally {
@@ -79,6 +79,11 @@ try {
   await Promise.race([app.close().catch(() => undefined), new Promise(resolve => setTimeout(resolve, 8000))])
   if (pid) try { process.kill(pid, 'SIGKILL') } catch { }
   const log = join(profile, 'logs', 'engram-main.log')
-  if (existsSync(log)) { writeFileSync(join(out, 'engram-main.log'), readFileSync(log)); writeFileSync(join(out, 'latency-table.md'), latencyTable(readFileSync(log, 'utf8'))) }
+  const text = existsSync(log) ? readFileSync(log, 'utf8') : ''
+  writeFileSync(join(out, 'engram-main.log'), text)
+  writeFileSync(join(out, 'latency-table.md'), latencyTable(text))
+  const fails = rows.length < asks.length ? [`measured ${rows.length} of ${asks.length} asks`, ...latencyFails(rows, text)] : latencyFails(rows, text)
+  writeFileSync(join(out, 'verdict.txt'), `VERDICT: ${fails.length ? 'fail' : 'pass'}\n${fails.join('\n')}\n`)
+  if (fails.length) process.exitCode = 1
   rmSync(join(profile, 'runtimes'), { recursive: true, force: true })
 }

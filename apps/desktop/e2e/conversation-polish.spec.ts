@@ -44,7 +44,7 @@ test('a bot room reads as a conversation with no premature copy action', async (
   await page.getByTestId('bots-input').press('Enter')
   const thread = page.locator('.bots-thread')
   await expect(page.getByTestId('bots-typing')).toHaveCount(1)
-  await expect(thread).not.toContainText('Today we settled the release plan.')
+  await expect(thread).toContainText('Today we settled the release plan.')
   await expect(thread.getByRole('button', { name: 'Copy answer', exact: true })).toHaveCount(0)
   await app.evaluate(({ BrowserWindow }, channel) => {
     for (const window of BrowserWindow.getAllWindows()) window.webContents.send('engram:event', { type: 'chat:done', channel, text: 'Today we settled the release plan.\n\nThe next step is to verify the build.' })

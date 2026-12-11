@@ -33,6 +33,7 @@ export interface AgentTool {
   description: string
   argsSchema: object
   acts?: boolean
+  buildOnly?: true
   run(args: Record<string, unknown>, context: AgentToolContext): Promise<string>
   runRich?(args: Record<string, unknown>, context: AgentToolContext): Promise<ToolOutcome>
   closes?: true | ((args: Record<string, unknown>) => boolean)

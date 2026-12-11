@@ -64,7 +64,7 @@ export interface MenuInputs extends ToolKitInputs {
 
 const PLAN_BLOCKED = /^(team$|file_create|file_edit|render_file|excel_write|word_write|desktop_action|desktop_sequence|keep_)/
 
-export const chatMenu = (tools: AgentTool[]): AgentTool[] => tools.filter(tool => tool.acts === false)
+export const chatMenu = (tools: AgentTool[]): AgentTool[] => tools.filter(tool => tool.acts === false && !tool.buildOnly)
 
 export function fullMenu(inputs: MenuInputs): AgentTool[] {
   const { channel, paths, host, apps, team, connectors, friends } = inputs
