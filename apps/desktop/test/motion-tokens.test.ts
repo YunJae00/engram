@@ -93,3 +93,11 @@ it('no sheet starts an entrance from a turn being live: only arrival does', () =
   }
   expect(readFileSync(new URL('room.css', dir), 'utf8')).toMatch(/\.arrived\s*>[^{]*\{[^}]*animation:\s*enter-up/)
 })
+
+it('a waiting line drawn for the first time carries no motion mark, and its words fade only under the mark set when they change', () => {
+  const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'quay', messages: [{ role: 'user', text: 'weigh the crates' }], busy: true, workLines: ['search_web: tide table'] }))
+  expect(html).toContain('data-testid="activity-label"')
+  expect(html).not.toContain('data-motion')
+  const rules = [...readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8').matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(rule => rule[1]!.includes('.activity-label') && /\banimation/.test(rule[2]!))
+  expect(rules.map(rule => rule[1]!.trim())).toEqual(['.activity-label[data-motion=\'swap\']'])
+})

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { repoPath } from './repo-path.mjs'
 
@@ -17,6 +17,10 @@ const SIZED = /(?<![\w-])(?:(?:min-|max-)?(?:height|width)|block-size|inline-siz
 const LAYERED = /(?<![\w-])(?:opacity|transform|translate|scale|rotate)(?![\w-])/
 const SPLIT = 'changes its size and fades or moves on one element, so its content is redrawn every frame and can show blank: keep the size on the box and put the fade or move on a fixed-size child'
 
+const THREAD = 'components/BotMessages.tsx'
+const MARKED = /\.arrived(?![\w-])|\[data-motion\b/
+const ONCE = 'runs once whenever the element is drawn, so opening a room replays it on what was already there: put it under .arrived or a [data-motion] mark that the code sets when the thing happens'
+
 const bare = (text) => text.replace(/\/\*[\s\S]*?\*\//g, match => match.replace(/[^\n]/g, ' '))
 const lineAt = (text, index) => text.slice(0, index).split('\n').length
 const tokenless = (value) => value.replace(/var\(--[\w-]+\)/g, ' ')
@@ -30,8 +34,26 @@ function block(text, from) {
 const blocks = (text) => [...text.matchAll(REDUCED)].map(match => block(text, match.index + match[0].length))
 const both = (texts) => texts.some(text => SIZED.test(text)) && texts.some(text => LAYERED.test(text))
 
+function threadWords(sources) {
+  const byFile = new Map(sources.map(source => [source.file, source.text])), seen = new Set(), words = new Set()
+  const visit = (file) => {
+    if (seen.has(file) || !byFile.has(file)) return
+    seen.add(file)
+    const text = byFile.get(file)
+    for (const word of text.match(/[a-z][\w-]*/gi) ?? []) words.add(word)
+    for (const match of text.matchAll(/from\s+['"](\.[^'"]+)\.js['"]/g)) visit(`${join(dirname(file), match[1]).split(sep).join('/')}.tsx`)
+  }
+  for (const file of byFile.keys()) if (file.endsWith(THREAD)) visit(file)
+  return words
+}
+
+function selectorOf(text, index) {
+  const open = text.lastIndexOf('{', index)
+  return text.slice(Math.max(text.lastIndexOf('}', open), text.lastIndexOf('{', open - 1), text.lastIndexOf(';', open)) + 1, open).trim()
+}
+
 export function scanMotion(sheets, sources = []) {
-  const hits = [], defined = new Map(), used = new Map(), frames = new Map()
+  const hits = [], defined = new Map(), used = new Map(), frames = new Map(), thread = threadWords(sources)
   for (const sheet of sheets) {
     const text = bare(sheet.text)
     for (const match of text.matchAll(/@keyframes\s+([\w-]+)\s*\{/g)) {
@@ -48,6 +70,8 @@ export function scanMotion(sheets, sources = []) {
       if (name !== SHARED && reduced.some(block => match.index > block.from && match.index < block.to)) hits.push(`${where} ${match[1]} inside a reduced-motion block: the global rule in ${SHARED} owns that`)
       const names = match[1] === 'animation' || match[1] === 'animation-name' ? value.split(/[\s,!]+/).filter(word => /^[a-z_][\w-]*$/i.test(word) && !WORDS.has(word)) : []
       for (const word of names) used.set(word, [...used.get(word) ?? [], where])
+      const selector = selectorOf(text, match.index)
+      if (match[1] === 'animation' && names.length && !/(?<![\w-])infinite(?![\w-])/.test(value) && !MARKED.test(selector) && (selector.match(/\.[a-z][\w-]*/gi) ?? []).some(cls => thread.has(cls.slice(1)))) hits.push(`${where} animation on ${selector} ${ONCE}`)
       if (both(names.map(word => frames.get(word) ?? '')) || (match[1].startsWith('transition') && both(value.split(',')))) hits.push(`${where} ${match[1]} ${SPLIT}`)
     }
   }

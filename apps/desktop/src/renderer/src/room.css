@@ -43,7 +43,8 @@
 .chat-user-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .activity-line { display: flex; align-items: center; gap: var(--space-2); max-width: min(calc(100% - var(--avatar-gutter)), var(--card-max)); min-height: 28px; padding: 0 2px; color: var(--text-2); font: var(--t-secondary); letter-spacing: 0; }
-.activity-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: fade-in var(--motion-slow) var(--ease); }
+.activity-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-label[data-motion='swap'] { animation: fade-in var(--motion-slow) var(--ease); }
 .bubble-dots { flex: none; display: inline-flex; gap: 5px; }
 .bubble-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); animation: bubble-dot var(--motion-loop) var(--ease) infinite; }
 .bubble-dots i:nth-child(2) { animation-delay: var(--motion); }

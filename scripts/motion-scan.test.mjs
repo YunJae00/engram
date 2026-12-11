@@ -89,3 +89,14 @@ test('a page beside the sources is read like a sheet and a script, in its style 
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('what a turn draws animates once only under an arrival or a motion mark, however deep the component sits', () => {
+  const sources = [
+    { file: 'src/components/BotMessages.tsx', text: "import { Ticker } from './Ticker.js'\nexport const Turns = () => <div className=\"reply\"><Ticker /></div>" },
+    { file: 'src/components/Ticker.tsx', text: "export const Ticker = () => <span className={`ticker-word`}><i className=\"ticker-pulse\" /></span>" },
+    { file: 'src/components/Drawer.tsx', text: 'export const Drawer = () => <aside className="drawer" />' },
+  ]
+  const room = (text) => scan([{ file: 'src/room.css', text }], sources).map(hit => hit.split(' runs once')[0])
+  assert.deepEqual(room('.ticker-word { animation: rise var(--motion) var(--ease); }\n.harbor > .reply { animation: rise var(--motion-slow) var(--ease) both; }'), ['src/room.css:1 animation on .ticker-word', 'src/room.css:2 animation on .harbor > .reply'])
+  assert.deepEqual(room(".arrived > :is(.reply, .ticker-word) { animation: rise var(--motion) var(--ease); }\n.ticker-word[data-motion='swap'] { animation: rise var(--motion) var(--ease); }\n.ticker-pulse { animation: rise var(--motion-loop) var(--ease) infinite; }\n.drawer { animation: rise var(--motion) var(--ease); }\n.reply { animation: none; transition: opacity var(--motion) var(--ease); }"), [])
+})
