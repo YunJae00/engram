@@ -1,22 +1,25 @@
-import { expect, it, vi } from 'vitest'
-import type { DelegatedTaskDto } from '../src/shared/types.js'
+import { expect, it } from 'vitest'
+import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
+import { questionShown } from '../src/renderer/src/components/Choices.js'
 
-vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, tasksList: async () => [] } }))
-const { taskCardHidden } = await import('../src/renderer/src/components/TaskApprovals.js')
+const asked: BotMessage = { role: 'assistant', text: '몇 층 회의실로 잡을까요?' }
+const reply: BotMessage = { role: 'user', text: '7층' }
 
-const asking: DelegatedTaskDto = { id: 't1', goal: '회의실', botId: 'b1', state: 'waiting', question: '몇 층 회의실로 잡을까요?', turns: 1, createdAt: '', updatedAt: '', log: [], approvals: [] }
-
-it('a job\'s question never shows as a second card while the thread carries it, before the answer, while the answer is sent and until the job moves on', () => {
-  expect(taskCardHidden(asking, 0, { spoken: [] })).toBe(false)
-  expect(taskCardHidden(asking, 0, { spoken: ['몇 층 회의실로 잡을까요?'], settled: true })).toBe(true)
-  expect(taskCardHidden(asking, 0, { spoken: ['자리 볼게요.', '몇 층 회의실로 잡을까요?'], settled: false })).toBe(true)
-  expect(taskCardHidden(asking, 0, { spoken: ['몇 층 회의실로 잡을까요?', '7층 잡았어요.'], settled: true })).toBe(true)
-  expect(taskCardHidden({ ...asking, question: '몇 명이 오세요?' }, 0, { spoken: ['몇 층 회의실로 잡을까요?'] })).toBe(false)
+it('the bot\'s latest message counts as shown before the answer and while the person\'s answer to it is being sent', () => {
+  expect(questionShown([asked], false)).toBe(asked.text)
+  expect(questionShown([asked, reply], true)).toBe(asked.text)
+  expect(questionShown([asked, reply, { role: 'user', text: '창가 쪽으로' }], true)).toBe(asked.text)
 })
 
-it('a stopped job keeps its card only until the thread itself says so', () => {
-  const stopped = { ...asking, state: 'failed', question: undefined } as DelegatedTaskDto
-  expect(taskCardHidden(stopped, 0, {})).toBe(false)
-  expect(taskCardHidden(stopped, 0, { settled: true })).toBe(true)
-  expect(taskCardHidden(stopped, 0, { failureShown: true })).toBe(true)
+it('only the latest bot message counts, so the same question asked again later is never taken as already shown', () => {
+  const moved: BotMessage[] = [asked, reply, { role: 'assistant', text: '7층 잡았어요.' }]
+  expect(questionShown(moved, false)).toBe('7층 잡았어요.')
+  expect(questionShown([...moved, { role: 'user', text: '다시 바꿀래' }], true)).toBe('7층 잡았어요.')
+})
+
+it('nothing counts as shown while the bot is still writing or working with its own message last', () => {
+  expect(questionShown([], false)).toBeUndefined()
+  expect(questionShown([reply], true)).toBeUndefined()
+  expect(questionShown([asked, reply, { role: 'assistant', text: '7층', streaming: true }], true)).toBeUndefined()
+  expect(questionShown([asked], true)).toBeUndefined()
 })

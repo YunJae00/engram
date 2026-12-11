@@ -31,14 +31,7 @@ function OwnerCard({ t, id, url, words, busy, entered, decide }: { t: ThreadTran
   />
 }
 
-export const taskCardHidden = (task: DelegatedTaskDto | null, pending: number, thread: { spoken?: readonly string[]; settled?: boolean; failureShown?: boolean }): boolean =>
-  !task || !['running', 'waiting', 'failed'].includes(task.state)
-  || (task.state === 'failed' && (!!thread.failureShown || !!thread.settled))
-  || (!!task.question && (thread.spoken ?? []).some(text => answerText(text).trim() === answerText(task.question!).trim()))
-  || (task.state === 'running' && !pending)
-  || awaitingEmployees(task)
-
-export function TaskApprovals({ botId, spoken, settled, failureShown }: { botId: string; spoken?: readonly string[]; settled?: boolean; failureShown?: boolean }) {
+export function TaskApprovals({ botId, questionShown, failureShown }: { botId: string; questionShown?: string; failureShown?: boolean }) {
   const [held, setHeld] = useState<{ botId: string; task: DelegatedTaskDto | null }>()
   const [pendingDecision, setPendingDecision] = useState(false)
   const [error, setError] = useState('')
@@ -57,9 +50,13 @@ export function TaskApprovals({ botId, spoken, settled, failureShown }: { botId:
     if (task?.state === 'waiting' && !awaitingEmployees(task)) webPane.attention(`bot-${botId}`)
   }, [task, botId])
   const pending = task?.approvals.filter((a) => !a.answer) ?? []
-  const hidden = taskCardHidden(task, pending.length, { spoken, settled, failureShown })
+  const hidden = !task || !['running', 'waiting', 'failed'].includes(task.state)
+    || (task.state === 'failed' && (failureShown || questionShown !== undefined))
+    || (!!task.question && answerText(task.question).trim() === answerText(questionShown ?? '').trim())
+    || (task.state === 'running' && !pending.length)
+    || awaitingEmployees(task)
   const said = !pending.length || !!task?.question
-  const entered = useEntered(loaded ? botId : undefined, !task || hidden ? [] : said ? [task.id] : pending.map((a) => a.id))
+  const entered = useEntered(loaded ? botId : undefined, hidden ? [] : said ? [task.id] : pending.map((a) => a.id))
   if (!task || hidden) return <Leaving scope={botId} />
   if (said) {
     const log = task.log.at(-1)?.line
