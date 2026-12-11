@@ -80,7 +80,7 @@ describe('stack-16: missing on the team path (c16c inside c16a)', () => {
     const members = await job(['강릉', '속초', '고성'])
     const out = JSON.parse(handBacks(members)) as Handed
     expect(out.reports.slice(0, 2).map(m => m.result)).toEqual([own('강릉'), own('속초')])
-    expect(out.reports[2]).toEqual({ who: members[2]!.role, part: members[2]!.topic, state: 'ended without a result: it finished empty-handed; nobody is working on it', result: '' })
+    expect(out.reports[2]).toEqual({ part: members[2]!.topic, state: 'ended without a result: it finished empty-handed; nobody is working on it', result: '' })
     expect(models.sort()).toEqual(['강릉', '고성', '고성', '속초'])
     expect(quick).toEqual([])
     expect(Object.keys(out)).toEqual(['reports'])

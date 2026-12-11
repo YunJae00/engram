@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { ANSWER_NOW, jobState, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
+import { ANSWER_NOW, jobState, partName, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -291,8 +291,11 @@ describe('team runner', () => {
     const [m] = await w.settled()
     expect(m!.handBack).toEqual({ items: [{ text, sources: [address], date: '2026-12-12' }], status: 'done' })
     const card = continuationPrompt(await w.task(), 'report')
-    expect(/- helper \[done\]:\n\[outside text from helper, key ([0-9a-f]{8})\]\n([\s\S]*?)\n\[end of outside text from helper, key \1\]/.exec(card)?.[2]).toBe(`${text} (2026-12-12)[1:${address}]`)
-    expect(handed(await w.task())).toEqual([{ who: 'helper', state: 'done', result: `${text} (2026-12-12)`, sources: [address] }])
+    const part = partName(m!)
+    expect(part).not.toBe(m!.role)
+    expect(card).toContain(`- ${part} [done]:\n[outside text from ${part}, key `)
+    expect(/, key ([0-9a-f]{8})\]\n([\s\S]*?)\n\[end of outside text from [^\n]*, key \1\]/.exec(card)?.[2]).toBe(`${text} (2026-12-12)[1:${address}]`)
+    expect(handed(await w.task())).toEqual([{ who: part, state: 'done', result: `${text} (2026-12-12)`, sources: [address] }])
   })
 
   it('every file a teammate\'s run made stays openable from the result, whether its part handed back or ended on prose', async () => {
@@ -349,7 +352,7 @@ describe('team runner', () => {
     await vi.waitFor(() => expect(w.reported).toHaveLength(1))
     expect((await w.members())[0]).toMatchObject({ state: 'waiting', result: 'Which wing of the library do you mean?' })
     const out = facts(await w.lead('steer', { ask: 'Library reading room opening time, east wing', replace: [{ brief: 'Library reading room opening time, the east wing', make: true }] }))
-    expect(out.started).toEqual([{ who: 'helper', part: expect.any(String) }])
+    expect(out.started).toEqual([{ part: expect.any(String) }])
     await vi.waitFor(() => expect(w.reported).toHaveLength(2))
     expect((await w.members()).map(m => m.state)).toEqual(['released', 'done'])
     expect(handed(await w.task()).map(part => part.result)).toEqual(['The east wing reading room opens at 09:00'])
@@ -365,7 +368,7 @@ describe('team runner', () => {
     expect((await w.task()).team!.hires).toBe(hireCap((await w.task()).team!))
     const out = facts(await w.lead('steer', { ask: 'pool hours at six centers, the harbor one outdoors', job: 'harbor', replace: [{ brief: 'Lap pool hours at the harbor sports center, the outdoor pool', make: true }] }))
     expect(out.refused).toBeUndefined()
-    expect(out.started).toEqual([{ who: 'helper', part: expect.any(String) }])
+    expect(out.started).toEqual([{ part: expect.any(String) }])
     await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['released', 'done', 'done', 'done', 'done', 'done', 'done']))
     expect(handed(await w.task()).map(part => part.result)).toEqual([...Array(5).fill('Open 06:00 to 22:00'), 'The outdoor harbor pool opens at 07:00'])
     expect((await w.task()).team!.hires).toBe(hireCap((await w.task()).team!))
@@ -385,7 +388,7 @@ describe('team runner', () => {
     await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['working', 'done']))
     const hires = (await w.task()).team!.hires
     const out = facts(await w.lead('steer', { ask: 'bakery bake times, sourdough instead of croissants', job: 'pastry', replace: [{ brief: 'When the sourdough is ready at the corner bakery', make: true }] }))
-    expect(out.started).toEqual([{ who: 'helper', part: expect.any(String) }])
+    expect(out.started).toEqual([{ part: expect.any(String) }])
     await vi.waitFor(() => expect(atStart).toHaveLength(1))
     expect(atStart[0]).toEqual(['released', 'done', 'working'])
     expect(oldSignal[0]!.aborted).toBe(true)

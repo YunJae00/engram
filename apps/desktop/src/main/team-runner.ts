@@ -1,4 +1,4 @@
-import { addressable, askPart, jobPart, askTeammateTool, changeLinks, hireRefusal, linkDecision, linkRoster, readLinks, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, hireRefusal, linkDecision, linkRoster, readLinks, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -112,7 +112,7 @@ export function teamRunner(deps: {
       if (!me) return { retry }
       if (until) due = until
       deps.memberStarted?.(taskId, id)
-      role = me.role; roles.set(key, role)
+      role = partName(me, false); roles.set(key, role)
       if (me.background) charged = false
       const mate = me.botId ? await teammateOf(paths, me.botId, me.brief) : {}
       const persona = memberPersona(me, mate)
@@ -171,7 +171,7 @@ export function teamRunner(deps: {
         if (!job || full) return refuse(full ?? 'job gone')
         if (peek.rule.approve) {
           const card = deps.askFor(leadChannel, async () => 'approve', window)
-          const said = card ? await card({ words: `${me.role} → ${target.name}: ${question}`, url: 'engram://team/ask' }).catch(() => 'cancel' as const) : 'cancel'
+          const said = card ? await card({ words: `${partName(me, false)} → ${target.name}: ${question}`, url: 'engram://team/ask' }).catch(() => 'cancel' as const) : 'cancel'
           if (said !== 'approve' && said !== 'always') return refuse('declined')
         }
         const part = await changeLinks(paths, async l => {
@@ -248,7 +248,7 @@ export function teamRunner(deps: {
           }
         }
         ended = m?.state
-        if (m && !retry && m.state !== 'hired') noteDone(task, 'part', `${m.role}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
+        if (m && !retry && m.state !== 'hired') noteDone(task, 'part', `${partName(m, false)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
         if (!retry && m?.state === 'done' && !m.unfinished && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === taskId && one.givenBy.part === id)) next = chainPart(task, { ...m, then: m.then }, now())
         if (m?.botId && ended === 'done') done = { botId: m.botId, brief: m.brief, result: partOutcome(m) !== 'unfinished' ? m.result ?? '' : '', ...(m.title ? { title: m.title } : {}), ...(ended === 'done' && m.data ? { data: m.data } : {}) }
       })
@@ -335,7 +335,7 @@ export function teamRunner(deps: {
         told.add(task.id)
         const keys = await change(task.id, t => {
           if (!t.team) return []
-          stopped.push(...t.team.members.filter(m => jobPart(m) && ['hired', 'working', 'waiting', 'reviewing'].includes(m.state)).map(m => m.topic || m.role))
+          stopped.push(...t.team.members.filter(m => jobPart(m) && ['hired', 'working', 'waiting', 'reviewing'].includes(m.state)).map(m => m.topic || partName(m, false)))
           return memberLifecycle.cancel(t.team, now())
         })
         for (const key of keys ?? []) deps.closeSession(key)
@@ -412,7 +412,7 @@ export function teamRunner(deps: {
       const [, leadChannel, id] = lane as unknown as [string, string, string]
       return (async what => {
         const task = (await listTasks(paths)).find(t => t.state === 'running' && channelOf(t) === leadChannel)
-        const prefix = `${task?.team?.members.find(m => m.id === id)?.role ?? id}: `
+        const part = task?.team?.members.find(m => m.id === id), prefix = `${part ? partName(part, false) : id}: `
         const ask = deps.askFor(leadChannel, own => confirm({ ...own, words: own.words.startsWith(prefix) ? own.words.slice(prefix.length) : own.words }), waitMs)
         return ask ? ask({ ...what, words: `${prefix}${what.words}` }) : 'cancel'
       }) as Ask

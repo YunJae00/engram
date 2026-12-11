@@ -105,7 +105,7 @@ describe('team hire tools', () => {
   it('starts three ferry parts side by side in one job, each named, and returns facts without waiting for any of them', async () => {
     const w = await job('목포, 완도, 여수 첫 배 시간 비교')
     const out = await w.assign({ ask: '목포, 완도, 여수 첫 배 시간', parts: [{ who: '하늘', brief: '목포 첫 배 시간' }, { who: '바다', brief: '완도 첫 배 시간' }, { brief: '여수 첫 배 시간' }] })
-    expect(out.started.map(one => one.who)).toEqual(['하늘', '바다', 'helper'])
+    expect(out.started.map(one => one.who)).toEqual(['하늘', '바다', undefined])
     expect(out.runs).toContain('in the background')
     expect(w.later).toEqual([['m1', 'm2', 'm3']])
     expect(w.members().map(m => [m.id, m.parentId, m.depth, m.state, m.background, m.lookup])).toEqual([['m1', null, 1, 'hired', true, true], ['m2', null, 1, 'hired', true, true], ['m3', null, 1, 'hired', true, true]])
@@ -208,7 +208,7 @@ describe('team hire tools', () => {
     const outs = await Promise.all(Array.from({ length: 5 }, () => w.assign(two)))
     expect(outs.filter(out => out.refused?.[0]?.reason.startsWith('Hire budget:'))).toHaveLength(2)
     expect(w.task.team!.hires).toBe(6)
-    expect((await w.assign({ ask: '케이블카 운행 시간', parts: [{ brief: '목포 케이블카 운행 시간' }] })).refused).toEqual([{ who: 'helper', reason: 'Hire budget: 6 of 6 used, 0 left. Hire at most 0 or do the work yourself.' }])
+    expect((await w.assign({ ask: '케이블카 운행 시간', parts: [{ brief: '목포 케이블카 운행 시간' }] })).refused).toEqual([{ who: '목포 케이블카 운행 시간', reason: 'Hire budget: 6 of 6 used, 0 left. Hire at most 0 or do the work yourself.' }])
     expect(w.members()).toHaveLength(6)
   })
 
@@ -325,7 +325,7 @@ describe('team hire tools', () => {
     const busy = (botId: string, n: number): DelegatedTask => ({ ...structuredClone(w.task), id: `t-${botId}`, botId, team: { members: Array.from({ length: n }, (_, i) => ({ id: `m${i + 1}`, parentId: null, depth: 1, role: `kiln ${i + 1}`, brief: 'glaze firing slots', state: 'working' as const, sessionKey: `${botId}${i}`, hiredAt: '2026-11-30T00:00:00.000Z' })), hires: n, maxHires: 6, maxDepth: 2, big: false } })
     w.others.push(busy('b2', 5), busy('b3', 3))
     const ask = { ask: 'Pottery class times this Saturday', parts: [{ brief: 'Pottery class times this Saturday' }] }
-    expect((await w.assign(ask)).refused).toEqual([{ who: 'helper', reason: 'Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.' }])
+    expect((await w.assign(ask)).refused).toEqual([{ who: 'Pottery class times ', reason: 'Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.' }])
     expect(w.later).toEqual([])
     w.others[1]!.state = 'done'
     expect((await w.assign(ask)).started).toHaveLength(1)

@@ -1,7 +1,7 @@
 import type { AgentTool, FileCard } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
-import { createMember, handedFrom, handedText, hireCap, hireRefusal, jobPart, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, handedFrom, handedText, hireCap, hireRefusal, jobPart, partName, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import type { Mate } from './staff-link-policy.js'
 import { outside } from './outside.js'
 
@@ -195,7 +195,7 @@ export function teamTree(team: TaskTeam | undefined): string {
   const lines: string[] = []
   const walk = (parentId: string | null) => {
     for (const m of team.members.filter(one => one.parentId === parentId)) {
-      lines.push(`${'  '.repeat(m.depth - 1)}- ${m.role} (${m.id}) [${m.unfinished ? 'unfinished' : m.state}]${m.result ? ` — ${m.result.replace(/\s+/g, ' ').slice(0, 120)}` : ''}`)
+      lines.push(`${'  '.repeat(m.depth - 1)}- ${partName(m, false)} (${m.id}) [${m.unfinished ? 'unfinished' : m.state}]${m.result ? ` — ${m.result.replace(/\s+/g, ' ').slice(0, 120)}` : ''}`)
       walk(m.id)
     }
   }
@@ -207,7 +207,7 @@ export function teamNote(team: TaskTeam | undefined): string {
   if (!team?.members.length) return ''
   const open = team.members.filter(m => jobPart(m) && !m.unfinished && ['done', 'failed', 'waiting'].includes(m.state))
   return ['The hidden team on this task:', teamTree(team), ...(team.members.some(m => m.state === 'failed') ? ['Members marked failed were lost; finish with what exists.'] : []),
-    ...open.map(m => m.state === 'waiting' ? `${m.role} asked the person: ${m.result ?? ''}` : `${m.role} handed back:\n${m.result ?? ''}`)].join('\n')
+    ...open.map(m => m.state === 'waiting' ? `${partName(m, false)} asked the person: ${m.result ?? ''}` : `${partName(m, false)} handed back:\n${m.result ?? ''}`)].join('\n')
 }
 
 export const TAKEN_OFF = 'Taken off: the person changed the ask while it worked.'

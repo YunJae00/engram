@@ -252,12 +252,14 @@ function recordCard(task: DelegatedTask): string[] {
     ...(record?.done.length ? ['Done:', ...record.done.slice(-12).map(line => `- ${line.text}`)] : []),
     ...(record?.next ? [`Left: ${record.next}`] : []),
     ...(record?.actions?.length ? ['Committed actions, already made:', ...record.actions.map(one => `- ${one.tool} ${JSON.stringify(one.args)}`)] : []),
-    ...(open.length ? [`In the background again; their one result comes here by itself: ${open.map(m => m.topic ? `${m.role} (${m.topic})` : m.role).join(', ')}`] : []),
+    ...(open.length ? [`In the background again; their one result comes here by itself: ${open.map(m => partName(m)).join(', ')}`] : []),
   ].join('\n').slice(0, RECORD_CARD_CHARS)
   return [card, '', 'The delegated task, verbatim:', task.goal]
 }
 
 export const jobPart = (m: TeamMember): boolean => m.parentId === null || !!m.askedBy
+export const UNNAMED = 'helper'
+export const partName = (m: TeamMember, topic = true): string => m.botId || m.role !== UNNAMED ? `${m.role}${topic && m.topic ? ` (${m.topic})` : ''}` : m.topic || m.title || m.brief.split('\n', 1)[0]!.slice(0, 40)
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
 export const delivered = (m: TeamMember): string => m.state === 'failed' || m.state === 'hired' || m.state === 'working' || !m.result?.trim() || m.result.startsWith('Failed: ') ? '' : m.result.trim()
 const HANDED = /\n\nHanded over by (.+?)(?: \(their job: ([^)\n]*)\))?\. Work from this result[^\n]*:\n/
@@ -272,7 +274,7 @@ function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly strin
   const tag = `[${state}${missing ? `, ${missing} missing` : ''}]`
   const said = state === 'working' ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources.filter(source => !m.files?.includes(source)))}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   const body = [said, ...(m.handBack && m.files?.length ? [`Files made: ${m.files.join(', ')}`] : [])].filter(Boolean).join('\n')
-  return `- ${m.role}${m.topic && (shared || !body) ? ` (${m.topic})` : ''} ${tag}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${body ? `:\n${outside(body, m.role)}` : ''}`
+  return `- ${partName(m, shared || !body)} ${tag}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${body ? `:\n${outside(body, partName(m, false))}` : ''}`
 }
 function resultCard(task: DelegatedTask): string[] {
   const shown = cardParts(task)

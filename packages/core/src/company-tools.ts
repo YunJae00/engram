@@ -6,7 +6,7 @@ import type { DelegatedTask } from './delegated-tasks.js'
 import { recordFacts } from './bot-memory.js'
 import { appendBotTurn } from './bots.js'
 import { REFUSED_WORDS } from './friend-exchange.js'
-import { createMember, delivered, jobPart, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, delivered, jobPart, partName, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
 import { endedTag, jobParts, markTold, cardParts } from './job-ledger.js'
 import type { VaultPaths } from './vault.js'
@@ -151,7 +151,7 @@ const ADDRESS = /https?:\/\/[^\s)\]>"'|]+/g
 export const CUT_SHORT = /\n\((?:[^()\n]*한도에서 멈춤[^()\n]*|stopped at [^()\n]*)\)$/
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
 const named = (m: TeamMember, name: string): boolean => jobPart(m) && (name === m.id || name === m.topic || name === m.role)
-const runningNow = (members: readonly TeamMember[]): string => members.filter(m => jobPart(m) && atWork(m)).map(m => `${m.role}${m.topic ? ` (${m.topic})` : ''}`).join(', ')
+const runningNow = (members: readonly TeamMember[]): string => members.filter(m => jobPart(m) && atWork(m)).map(m => partName(m)).join(', ')
 export type PartOutcome = 'found' | 'nothing-in-period' | 'working' | 'unfinished'
 export const partOutcome = (m: TeamMember): PartOutcome => atWork(m) ? 'working' : m.data?.nothing ? 'nothing-in-period' : m.data?.facts.length || m.data?.items?.length || (!m.unfinished && !m.data && !!delivered(m)) ? 'found' : 'unfinished'
 
@@ -212,7 +212,7 @@ export function friendLanded(task: DelegatedTask, part: string, back: { answer?:
 }
 
 const plainState = (m: TeamMember): string => atWork(m) ? 'still working' : endedTag(m) ?? (m.review ? 'done' : m.state)
-const handBack = (m: TeamMember): Record<string, unknown> => ({ who: m.role, ...(m.topic ? { part: m.topic } : {}), state: plainState(m), result: m.result ?? '', ...(m.sources?.length ? { sources: m.sources } : {}), ...(m.files?.length ? { files: m.files } : {}), ...(m.state === 'waiting' ? { id: m.id, ask: m.result ?? '' } : {}) })
+const handBack = (m: TeamMember): Record<string, unknown> => ({ ...(partName(m, false) === m.role ? { who: m.role, ...(m.topic ? { part: m.topic } : {}) } : { part: partName(m, false) }), state: plainState(m), result: m.result ?? '', ...(m.sources?.length ? { sources: m.sources } : {}), ...(m.files?.length ? { files: m.files } : {}), ...(m.state === 'waiting' ? { id: m.id, ask: m.result ?? '' } : {}) })
 export function handBacks(members: readonly TeamMember[], added: readonly string[] = []): string {
   return JSON.stringify({ ...(added.length ? { added } : {}), reports: members.map(handBack) })
 }
@@ -223,7 +223,7 @@ export function employeesAnswer(task: DelegatedTask | undefined): string | undef
 
 const ASSIGN_MAX = 4
 
-const HELPER = 'helper'
+const partWords = (part: { brief: string }): string => topicOf(part.brief) || jobTitle(part.brief)
 const NO_JOB = 'This thread has no running job to add parts to.'
 const JOB_ENDED = 'The job ended before these parts could start.'
 const newTeam = (): TaskTeam => ({ members: [], hires: 0, maxHires: TEAM_MAX_HIRES, maxDepth: TEAM_MAX_DEPTH, big: false })
@@ -302,7 +302,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   if (source && !staff.has(source)) refusals.push({ who: source, reason: 'Not on the team, so there is no work of theirs to hand over.' })
   if (refusals.length) return JSON.stringify({ started: [], refused: refusals })
   const from = source ? staff.get(source) : undefined
-  const who = [...new Set([...hiring.keys(), ...parts.map(part => part.who || HELPER), ...(then ? [then.who] : [])])].join(', ')
+  const who = [...new Set([...hiring.keys(), ...parts.map(part => part.who || partWords(part)), ...(then ? [then.who] : [])])].join(', ')
   const next = (name: string, brief: string): NonNullable<TeamMember['then']> => { const bot = staff.get(name)!, voice = voiceOf(bot); return { botId: bot.id, who: name, brief, ...(voice ? { voice } : {}) } }
   const wish = (last: { task: string; m: TeamMember } | undefined): Wanted[] => {
     const first = then && !from ? parts.findIndex(part => part.who === then.after) : -1
@@ -316,13 +316,13 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     const ids = wanted.map(one => {
       const topic = topicOf(one.brief), voice = one.bot && voiceOf(one.bot)
       return createMember(task, null, {
-        role: one.bot?.name ?? HELPER, brief: one.brief, ...(one.bot ? { botId: one.bot.id } : {}), ...(voice ? { voice } : {}), title: jobTitle(one.brief), ...(topic ? { topic } : {}),
+        role: one.bot?.name ?? UNNAMED, brief: one.brief, ...(one.bot ? { botId: one.bot.id } : {}), ...(voice ? { voice } : {}), title: jobTitle(one.brief), ...(topic ? { topic } : {}),
         ...(one.make ? { make: true as const } : { lookup: true as const }),
         ...(one.want ? { want: one.want } : {}), ...(one.period ? { period: one.period } : {}),
         background: true as const, ...(team.lateTold && !team.lateDone ? { late: true as const } : {}), ...(one.then ? { then: one.then } : {}), ...(one.givenBy ? { givenBy: one.givenBy } : {}),
       }, at, true).id
     })
-    logTask(task, job ? `Changed while working: added ${wanted.map(one => one.bot?.name ?? HELPER).join(', ') || 'nobody'}, took off ${taken.map(m => m.role).join(', ') || 'nothing'}` : `Assigned ${wanted.map(one => one.bot?.name ?? HELPER).join(', ')}`)
+    logTask(task, job ? `Changed while working: added ${wanted.map(one => one.bot?.name ?? UNNAMED).join(', ') || 'nobody'}, took off ${taken.map(m => m.role).join(', ') || 'nothing'}` : `Assigned ${wanted.map(one => one.bot?.name ?? UNNAMED).join(', ')}`)
     return ids
   }
   const decide = (book: boolean) => (task: DelegatedTask, tasks: readonly DelegatedTask[] = [task]): { who: string; why: string } | Pick<AssignPlan, 'held' | 'taken' | 'wanted' | 'ids'> => {
@@ -371,10 +371,10 @@ async function assignApply(host: AssignHost, plan: AssignPlan): Promise<string> 
   }
   const handsOver = { ...(handed.length ? { handsOverWhenDone: handed.map(name => ({ from: name, to: then!.who })) } : {}), ...(missed.length ? { handOverNotStarted: missed } : {}) }
   if (!wanted.length && !off) return JSON.stringify({ started: [], ...added, ...handsOver })
-  if (!ids) return JSON.stringify({ started: [], ...added, ...handsOver, notStarted: wanted.map(one => one.bot?.name ?? HELPER), reason: JOB_ENDED })
+  if (!ids) return JSON.stringify({ started: [], ...added, ...handsOver, notStarted: wanted.map(one => one.bot?.name ?? partWords(one)), reason: JOB_ENDED })
   if (ids.length) await on.later(ids)
   return JSON.stringify({
-    started: wanted.map(one => ({ who: one.bot?.name ?? HELPER, part: topicOf(one.brief) || jobTitle(one.brief), ...(one.then ? { thenTo: one.then.who } : {}), ...(handedFrom(one.brief) ? { from: handedFrom(one.brief)!.from } : {}) })),
+    started: wanted.map(one => ({ ...(one.bot ? { who: one.bot.name } : {}), part: partWords(one), ...(one.then ? { thenTo: one.then.who } : {}), ...(handedFrom(one.brief) ? { from: handedFrom(one.brief)!.from } : {}) })),
     ...added,
     ...handsOver,
     ...(taken.length ? { takenOff: taken.map(m => m.topic || m.role) } : {}),

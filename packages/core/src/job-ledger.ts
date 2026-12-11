@@ -1,4 +1,4 @@
-import { backgroundOpen, delivered, jobPart, logTask, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
+import { backgroundOpen, delivered, jobPart, logTask, partName, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF } from './team-hire-tools.js'
 
 export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped'] as const
@@ -13,7 +13,6 @@ const RECENT_JOBS = 3
 const RECENT_MS = 24 * 60 * 60 * 1000
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
 const over = (m: TeamMember): boolean => !atWork(m) && m.state !== 'waiting'
-const named = (m: TeamMember): string => m.topic ? `${m.role} (${m.topic})` : m.role
 
 const dropped = (m: TeamMember): boolean => m.state === 'released' && (m.review?.note === TAKEN_OFF || (!m.result && !m.unfinished && !m.ended && !m.handBack))
 export const jobParts = (task: DelegatedTask): TeamMember[] => (task.team?.members ?? []).filter(m => m.background && jobPart(m) && !dropped(m))
@@ -31,8 +30,10 @@ export function endedTag(m: TeamMember): string | undefined {
   return fate.as === 'ended' ? `ended without a result: ${REASON_WORDS[fate.reason]}; nobody is working on it` : undefined
 }
 
+export const jobOpen = (task: DelegatedTask): boolean => backgroundOpen(task) || jobParts(task).some(atWork)
+
 export function jobState(task: DelegatedTask): JobState {
-  return ENDED[task.state] ?? (backgroundOpen(task) || !jobParts(task).length ? 'running' : 'reporting')
+  return ENDED[task.state] ?? (jobOpen(task) || !jobParts(task).length ? 'running' : 'reporting')
 }
 
 export const resultOwed = (task: DelegatedTask): boolean => !backgroundOpen(task) && jobParts(task).some(m => !m.told && over(m))
@@ -51,7 +52,7 @@ export function markTold(task: DelegatedTask, ids: readonly string[]): void {
 export function runningFact(task: DelegatedTask): string {
   const open = jobParts(task).filter(atWork)
   if (!open.length) return 'No part is running; nothing more will arrive. Promise no later result; a part that ended without a result gets a row saying so plainly.'
-  return `Still running: ${open.map(named).join(', ')}. Each gets its row and one plain sentence that it is coming; its result is posted in this thread when it ends.`
+  return `Still running: ${open.map(m => partName(m)).join(', ')}. Each gets its row and one plain sentence that it is coming; its result is posted in this thread when it ends.`
 }
 
 export function closeJob(task: DelegatedTask, as: JobEnd, line: string): JobEnd {
@@ -77,6 +78,6 @@ export function jobFacts(tasks: readonly DelegatedTask[], botId: string, now = n
   const live = jobs.filter(task => !ENDED[task.state])
   const ended = jobs.filter(task => ENDED[task.state] && now.getTime() - Date.parse(task.updatedAt) < RECENT_MS).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_JOBS)
   if (!live.length && !ended.length) return ''
-  const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${jobState(task)}]: ${jobParts(task).map(m => { const fate = partFate(m); return `${named(m)} [${endedTag(m) ?? fate.as}]` }).join('; ')}`
+  const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${jobState(task)}]: ${jobParts(task).map(m => { const fate = partFate(m); return `${partName(m)} [${endedTag(m) ?? fate.as}]` }).join('; ')}`
   return ['Work handed out in this chat, from live state:', ...live.map(line), ...(live.length ? [] : ['Nothing handed out is running now.']), ...ended.map(line)].join('\n')
 }

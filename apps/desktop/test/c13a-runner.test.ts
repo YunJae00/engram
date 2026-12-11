@@ -244,7 +244,7 @@ it('a ski-resort ask split between a named teammate and an unnamed helper: assig
   const reply = await assign.run({ ask: card, parts: [{ who: '하람', brief: '토요일 리프트 운영 시간', period: { from: '2026-12-05', to: '2026-12-05' } }, { brief: '스키 렌탈 요금', want: 2 }] }, { task: '' })
   expect(finished).toBe(0)
   const facts = JSON.parse(reply)
-  expect(facts.started).toEqual([{ who: '하람', part: '토요일 리프트 운영 시간' }, { who: 'helper', part: '스키 렌탈 요금' }])
+  expect(facts.started).toEqual([{ who: '하람', part: '토요일 리프트 운영 시간' }, { part: '스키 렌탈 요금' }])
   expect(/[가-힣]/.test(`${Object.keys(facts).join(' ')} ${facts.runs}`)).toBe(false)
   await vi.waitFor(() => expect(rooms).toEqual(['bot-b1']))
   const task = (await listTasks(paths)).find(t => t.id === created.id)!
@@ -258,11 +258,11 @@ it('a ski-resort ask split between a named teammate and an unnamed helper: assig
     '[outside text from 하람, key K]',
     '  리프트는 토요일 8시 30분에 열어요  (2026-12-05)[1:https://ski.example/lift?day=sat]',
     '[end of outside text from 하람, key K]',
-    '- helper [done]:',
-    '[outside text from helper, key K]',
+    '- 스키 렌탈 요금 [done]:',
+    '[outside text from 스키 렌탈 요금, key K]',
     '스키 렌탈은 하루 4만 원이에요[2:https://ski.example/rental]',
     '헬멧 대여는 5천 원이에요[2]',
-    '[end of outside text from helper, key K]',
+    '[end of outside text from 스키 렌탈 요금, key K]',
     'No part is running; nothing more will arrive. Promise no later result; a part that ended without a result gets a row saying so plainly.',
     '',
     'Ask card:',

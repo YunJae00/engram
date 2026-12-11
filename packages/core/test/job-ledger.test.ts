@@ -2,10 +2,10 @@ import { copyFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { continuationPrompt, listTasks, restartJob, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { employeesAnswer } from '../src/company-tools.js'
-import { cardParts, closeJob, handedBackYet, jobFacts, jobParts, jobState, markTold, partFate, resultOwed, runningFact, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
-import { TAKEN_OFF } from '../src/team-hire-tools.js'
+import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { employeesAnswer, handBacks } from '../src/company-tools.js'
+import { cardParts, closeJob, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, resultOwed, runningFact, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
+import { TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
 import type { VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import { readCard } from './result-card.js'
@@ -80,6 +80,62 @@ describe('the job\'s state comes from its parts and its record', () => {
   it('something was handed back only when a part brought words', () => {
     expect(handedBackYet(job([part('a', 'working'), part('b', 'done', { unfinished: true })]))).toBe(false)
     expect(handedBackYet(job([part('a', 'working'), found('b')]))).toBe(true)
+  })
+})
+
+describe('a friend\'s part that is still out keeps the job open', () => {
+  const away = (more: Partial<TeamMember> = {}): TeamMember => part('f', 'working', { botId: undefined, friend: 'fr-1', role: 'Dalbit', late: true, ...more })
+
+  it('the job is open and running while the friend has not answered, whether the others were told at the due time or the friend is the only part', () => {
+    for (const task of [job([found('a', { told: true }), away()]), job([away()]), job([found('a', { told: true }), away({ state: 'hired' })])]) {
+      expect(jobOpen(task)).toBe(true)
+      expect(jobState(task)).toBe('running')
+      expect(resultOwed(task)).toBe(false)
+    }
+  })
+
+  it('a result is still owed at the due time for the parts that ended, and the job is closed for good only after the friend\'s part was told', () => {
+    const task = job([found('a'), away()])
+    expect(resultOwed(task)).toBe(true)
+    markTold(task, toldBy(task))
+    expect(jobParts(task).map(m => m.told)).toEqual([true, undefined])
+    expect(jobOpen(task)).toBe(true)
+    Object.assign(task.team!.members[1]!, { state: 'done', result: 'Open until nine.' })
+    expect(jobOpen(task)).toBe(false)
+    expect(jobState(task)).toBe('reporting')
+    markTold(task, toldBy(task))
+    expect(closeJob(task, 'delivered', 'Done')).toBe('delivered')
+  })
+})
+
+describe('a part with no teammate behind it is named by its work, never by the internal word', () => {
+  const bare = (id: string, state: TeamMember['state'], more: Partial<TeamMember> = {}): TeamMember => part(id, state, { botId: undefined, role: UNNAMED, topic: `pier ${id}`, title: `pier ${id} timetable`, ...more })
+  const inner = new RegExp(`\\b${UNNAMED}s?\\b`, 'i')
+
+  it('the name is the part\'s topic, then its title, then the first line of its brief; a teammate, a friend\'s bot and a teammate the person named with that word keep their names', () => {
+    expect(partName(bare('a', 'working'))).toBe('pier a')
+    expect(partName(bare('a', 'working', { topic: undefined }))).toBe('pier a timetable')
+    expect(partName(bare('a', 'working', { topic: undefined, title: undefined, brief: 'night boats from the east pier\nwith prices' }))).toBe('night boats from the east pier')
+    expect(partName(part('a', 'working', { topic: 'pier a' }))).toBe('mate a (pier a)')
+    expect(partName(part('a', 'working', { topic: 'pier a' }), false)).toBe('mate a')
+    expect(partName(part('a', 'working', { botId: undefined, friend: 'fr-1', role: 'Dalbit' }))).toBe('Dalbit')
+    expect(partName(part('a', 'working', { role: UNNAMED }))).toBe(UNNAMED)
+  })
+
+  it('no fact the lead is shown holds the word: the result card, the hand-backs, the running line, the chat\'s job list, the restart card and the team note, for every ending', () => {
+    const endings: TeamMember[][] = [
+      [bare('a', 'working'), bare('b', 'hired')],
+      [bare('a', 'waiting', { result: 'Which pier?' }), bare('b', 'working', { late: true })],
+      [bare('a', 'done', { result: 'First boat 07:10', handBack: { items: [{ text: 'First boat 07:10', sources: ['https://ferry.example/a'] }], status: 'done' } }), bare('b', 'done', { result: '', handBack: { items: [], status: 'nothing' } })],
+      ...PART_REASONS.map(reason => [bare('a', 'done', { unfinished: true, ended: reason }), bare('b', 'failed', { result: 'Failed: page gone', ended: reason })]),
+      [bare('a', 'done', { unfinished: true, ended: 'timed-out', topic: undefined }), bare('b', 'done', { unfinished: true, ended: 'timed-out', topic: undefined, title: undefined })],
+    ]
+    for (const members of endings) for (const state of ['waiting', 'running', 'done'] as const) {
+      const task = job(members, { state })
+      const shown = [continuationPrompt(task, 'report'), continuationPrompt(task, 'restart'), continuationPrompt(task, 'limit'), handBacks(members), runningFact(task), jobFacts([task], 'lead', NOW), teamNote(task.team)]
+      for (const text of shown) expect(text).not.toMatch(inner)
+      expect(shown[0]).toContain(partName(members[0]!))
+    }
   })
 })
 
