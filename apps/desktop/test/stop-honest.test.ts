@@ -116,6 +116,40 @@ describe('a stop line the thread could not keep', () => {
     expect(next.sent).toEqual([])
     expect((await listTasks(next.paths))[0]).toMatchObject({ state: 'stopped' })
   })
+
+  it('is kept once and posted once when the room had several live jobs at the stop', async () => {
+    const t = await setup(async () => undefined)
+    const ask = '주말 캠핑 준비물 정리해줘'
+    for (const goal of [ask, '근처 캠핑장 예약 가능한 곳도 찾아줘', '날씨도 같이 봐줘']) {
+      const task = await createTask(t.paths, goal, 'b4')
+      await updateTask(t.paths, task.id, current => { current.state = 'running'; current.turns = 1 })
+    }
+    await appendBotTurn(t.paths, 'b4', { role: 'user', text: ask, at: new Date().toISOString() })
+    const file = join(t.paths.cache, 'bot-chats', 'b4.jsonl')
+    await chmod(file, 0o444)
+    const room = stopper(t.paths, { ends: () => [], channels: () => [], goal: () => ask, abort: () => undefined, halt: channel => t.runner.stopChannel(channel) })
+    await room('bot-b4')
+    await chmod(file, 0o644)
+    expect((await listTasks(t.paths)).filter(task => task.unshown !== undefined)).toHaveLength(1)
+    const next = await setup(async () => undefined, undefined, t.paths)
+    await next.runner.resume()
+    await next.runner.resume()
+    expect(next.delivered).toEqual(['멈췄어요.'])
+    expect((await listTasks(next.paths)).map(task => task.state)).toEqual(['stopped', 'stopped', 'stopped'])
+  })
+
+  it('is posted once per room at launch even when several stopped jobs of that room still hold it', async () => {
+    const t = await setup(async () => undefined)
+    for (const [bot, goal] of [['b5', '동네 헬스장 가격 비교해줘'], ['b5', '요가원도 같이 봐줘'], ['b6', 'Find cheap flights to Osaka']]) {
+      const task = await createTask(t.paths, goal, bot)
+      await updateTask(t.paths, task.id, current => { current.state = 'stopped'; current.unshown = bot === 'b5' ? '멈췄어요.' : 'Stopped.' })
+    }
+    const next = await setup(async () => undefined, undefined, t.paths)
+    await next.runner.resume()
+    await next.runner.resume()
+    expect(next.delivered.sort()).toEqual(['Stopped.', '멈췄어요.'])
+    expect((await listTasks(next.paths)).filter(task => task.unshown !== undefined)).toEqual([])
+  })
 })
 
 describe('a turn that ends the moment it is aborted', () => {

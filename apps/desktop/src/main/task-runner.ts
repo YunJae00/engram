@@ -337,7 +337,12 @@ export function taskRunner(deps: {
     async resume(settled?: () => Promise<void>): Promise<void> {
       const tasks = await listTasks(paths)
       for (const task of tasks) if (['queued', 'running', 'waiting'].includes(task.state)) owners.set(channelOf(task), task.id)
-      for (const task of tasks) if (task.unshown !== undefined) { await deps.deliver(channelOf(task), task.unshown, task.goal); await edit(task.id, t => { delete t.unshown; t.answered = true; if (['running', 'queued'].includes(t.state)) t.state = 'waiting' }) }
+      const shown = new Set<string>()
+      for (const task of tasks) if (task.unshown !== undefined) {
+        const key = `${channelOf(task)}\n${task.unshown}`
+        if (!shown.has(key)) { shown.add(key); await deps.deliver(channelOf(task), task.unshown, task.goal) }
+        await edit(task.id, t => { delete t.unshown; t.answered = true; if (['running', 'queued'].includes(t.state)) t.state = 'waiting' })
+      }
       const decided: [DelegatedTask, ReturnType<typeof restartJob>][] = []
       for (const task of tasks.filter(t => ['queued', 'running', 'waiting'].includes(t.state))) {
         const mine = (): boolean => thisRun.has(task.id) || channels.has(channelOf(task))

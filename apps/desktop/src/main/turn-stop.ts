@@ -39,7 +39,7 @@ export function stopper(paths: VaultPaths, work: StopWork): (channel?: string) =
     const transcript = channel.startsWith('bot-') ? await readBotTranscript(paths, channel.slice(4), 6).catch(() => []) : []
     const line = stopLine(closingLang(transcript, goal ?? '') === 'ko')
     if (await stopTurn(paths, channel, line)) return
-    for (const id of held) await updateTask(paths, id, task => { if (task.state === 'stopped') task.unshown = line }).catch(error => flog('chat-stop', error))
+    for (const id of held) if ((await updateTask(paths, id, task => { if (task.state === 'stopped') task.unshown = line }).catch(error => { flog('chat-stop', error) }))?.unshown === line) return
   })
   const every = (): Promise<void> => once('', async () => {
     await Promise.all([...new Set([...work.channels(), ...await jobs()])].map(room))
