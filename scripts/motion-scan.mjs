@@ -19,6 +19,8 @@ const SPLIT = 'changes its size and fades or moves on one element, so its conten
 
 const THREAD = 'components/BotMessages.tsx'
 const MARKED = /\.arrived(?![\w-])|\[data-motion\b/
+const CHILDREN = new RegExp(`<${basename(THREAD, '.tsx')}\\b[\\s\\S]*?</${basename(THREAD, '.tsx')}>`, 'g')
+const BARE = 'is drawn between the thread\'s tags, outside every arrival, so it appears with no entrance when it is added to an open room: hand it to the thread through a prop the thread marks'
 const ONCE = 'runs once whenever the element is drawn, so opening a room replays it on what was already there: put it under .arrived or a [data-motion] mark that the code sets when the thing happens'
 
 const bare = (text) => text.replace(/\/\*[\s\S]*?\*\//g, match => match.replace(/[^\n]/g, ' '))
@@ -53,7 +55,7 @@ function selectorOf(text, index) {
 }
 
 export function scanMotion(sheets, sources = []) {
-  const hits = [], defined = new Map(), used = new Map(), frames = new Map(), thread = threadWords(sources)
+  const hits = [], defined = new Map(), used = new Map(), frames = new Map(), thread = threadWords(sources), entering = new Set()
   for (const sheet of sheets) {
     const text = bare(sheet.text)
     for (const match of text.matchAll(/@keyframes\s+([\w-]+)\s*\{/g)) {
@@ -71,6 +73,7 @@ export function scanMotion(sheets, sources = []) {
       const names = match[1] === 'animation' || match[1] === 'animation-name' ? value.split(/[\s,!]+/).filter(word => /^[a-z_][\w-]*$/i.test(word) && !WORDS.has(word)) : []
       for (const word of names) used.set(word, [...used.get(word) ?? [], where])
       const selector = selectorOf(text, match.index)
+      if (match[1] === 'animation' && names.length) for (const cls of selector.split('.arrived').slice(1).join(' ').match(/\.[a-z][\w-]*/gi) ?? []) entering.add(cls.slice(1))
       if (match[1] === 'animation' && names.length && !/(?<![\w-])infinite(?![\w-])/.test(value) && !MARKED.test(selector) && (selector.match(/\.[a-z][\w-]*/gi) ?? []).some(cls => thread.has(cls.slice(1)))) hits.push(`${where} animation on ${selector} ${ONCE}`)
       if (both(names.map(word => frames.get(word) ?? '')) || (match[1].startsWith('transition') && both(value.split(',')))) hits.push(`${where} ${match[1]} ${SPLIT}`)
     }
@@ -86,6 +89,10 @@ export function scanMotion(sheets, sources = []) {
   const text = shared ? bare(shared.text) : ''
   const global = blocks(text).map(block => text.slice(block.from, block.to)).some(body => /(?:^|[\s,])\*\s*[,{]/.test(body) && /animation\s*:\s*none\s*!important/.test(body) && /transition\s*:\s*none\s*!important/.test(body))
   if (!global) hits.push(`${SHARED} has no global reduced-motion rule (* { animation: none !important; transition: none !important })`)
+  for (const source of sources) for (const match of source.text.matchAll(CHILDREN)) for (const cls of entering) {
+    const at = match[0].search(new RegExp(`(?<![\\w-])${cls}(?![\\w-])`))
+    if (at >= 0) hits.push(`${source.file}:${lineAt(source.text, match.index + at)} .${cls} ${BARE}`)
+  }
   for (const source of sources) source.text.split('\n').forEach((line, index) => {
     const where = `${source.file}:${index + 1}`
     for (const match of line.matchAll(INLINE)) if (RAW.test(tokenless(match[2]))) hits.push(`${where} raw duration or easing in an inline style: use var(--motion*) and var(--ease*)`)

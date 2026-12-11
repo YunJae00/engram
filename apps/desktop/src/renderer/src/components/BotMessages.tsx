@@ -22,6 +22,7 @@ type TurnKind = 'narration' | 'ended' | 'card' | 'pending'
 type TurnProps = { message: BotMessage; kind: TurnKind; activity: string | null; live: boolean; arrived: boolean; divider: string | null; lang: ThreadLang; anchor: string; skipFiles: string; speaker?: Speaker; time: string | null; names?: readonly string[] | undefined; past: boolean; onResend?: (() => void) | undefined }
 
 const PENDING: BotMessage = { role: 'assistant', text: '', streaming: true }
+const FOOT = -Infinity
 
 function pendingAt(messages: readonly BotMessage[], busy: boolean): number {
   const open = messages.reduce((found, message, index) => message.role === 'assistant' && message.streaming && !message.by ? index : found, -1)
@@ -67,7 +68,7 @@ const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live
 
 const sender = (m: BotMessage | undefined): string => m ? m.role === 'assistant' ? `a:${m.by?.id ?? ''}` : 'u' : ''
 
-export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, busy, workLines, names, onResend, after, children }: {
+export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, busy, workLines, names, onResend, after, foot, children }: {
   firstKey?: number
   scope?: string | undefined
   bots?: readonly BotDto[]
@@ -78,6 +79,7 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
   names?: readonly string[]
   onResend?: () => void
   after?: (message: BotMessage) => ReactNode
+  foot?: ReactNode
   children?: ReactNode
 }) {
   const open = useRef<Arrival | null>(null), notes = useRef<Arrival | null>(null)
@@ -86,7 +88,7 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
   const kinds = turnKinds(shown, pending)
   open.current = arrival(open.current, scope, firstKey + messages.length, kinds.flatMap((kind, index) => kind === 'pending' ? [firstKey + index] : []))
   const trailing = shown.map(message => after?.(message))
-  notes.current = added(notes.current, scope, trailing.flatMap((note, index) => note ? [] : [firstKey + index]))
+  notes.current = added(notes.current, scope, [...trailing.flatMap((note, index) => note ? [] : [firstKey + index]), ...foot ? [] : [FOOT]])
   const lastAssistant = shown.reduce((found, message, index) => message.role === 'assistant' ? index : found, -1)
   const lang = threadLang(messages)
   const anchorBase = `--copy-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
@@ -105,6 +107,7 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
         past={shown.slice(i + 1).some(later => later.role === 'user')}
         onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{trailing[i]}</div>}</Fragment>
     })}
+    {foot && <div className={arrivedAt(notes.current, FOOT) ? 'turn-after arrived' : 'turn-after'}>{foot}</div>}
     {children}
   </ChatFiles.Provider>
 }

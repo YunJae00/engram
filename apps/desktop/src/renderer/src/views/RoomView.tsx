@@ -153,6 +153,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
     const shown = message.role === 'user' && message.turn ? asked.get(message.turn) : undefined
     return shown && shown !== 'sent' && <p className="bubble-caption room-state" role="status" data-testid="room-state">{tt(`room.${shown}`)}</p>
   }
+  const foot = state && state !== 'sent' && <p className="bubble-caption room-state" role="status" data-testid="room-state">{tt(`room.${state}`)}</p>
   const send = (text: string, attachments: readonly ChatAttachmentDto[]) => {
     if (!text && !attachments.length) return
     setLocal(null)
@@ -170,8 +171,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
             <h2 className="bot-empty-name">{row.name}</h2>
             <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
           </div>}
-          <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} after={status}>
-            {state && state !== 'sent' && <p className="bubble-caption room-state" role="status" data-testid="room-state">{tt(`room.${state}`)}</p>}
+          <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} after={status} foot={foot}>
             <TaskApprovals botId={room} />
           </BotMessages>
         </div>

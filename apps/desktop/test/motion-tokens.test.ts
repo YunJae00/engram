@@ -86,9 +86,26 @@ it('a note a room adds under a turn it had already drawn arrives on its own, and
   expect(arrivedAt(added(noted, 'slip', [2]), 0)).toBe(false)
   expect(added(noted, undefined, [])).toBeNull()
   const source = readFileSync(new URL('../src/renderer/src/components/BotMessages.tsx', import.meta.url), 'utf8')
-  expect(source.match(/turn-after/g)).toHaveLength(2)
+  expect(source.match(/turn-after/g)).toHaveLength(4)
   expect(source).toMatch(/noted = arrived \|\| arrivedAt\(notes\.current, firstKey \+ i\)/)
   expect(source).toMatch(/className=\{noted \? 'turn-after arrived' : 'turn-after'\}/)
+})
+
+it('a line a room adds under the whole thread arrives when it is added, and one drawn when the room opens does not', () => {
+  const line = createElement('p', { className: 'bubble-caption' }, 'moored')
+  const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'jetty', messages: [{ role: 'user', text: 'first' }], busy: false, workLines: [], foot: line }))
+  expect(html).toContain('<div class="turn-after"><p class="bubble-caption">moored</p></div>')
+  expect(html).not.toContain('arrived')
+  expect(renderToStaticMarkup(createElement(BotMessages, { scope: 'jetty', messages: [], busy: false, workLines: [], foot: false }))).not.toContain('turn-after')
+  const bare = added(null, 'jetty', [0, -Infinity])
+  expect(arrivedAt(bare, -Infinity)).toBe(false)
+  expect(arrivedAt(added(bare, 'jetty', [0]), -Infinity)).toBe(true)
+  expect(arrivedAt(added(null, 'jetty', [0]), -Infinity)).toBe(false)
+  const source = readFileSync(new URL('../src/renderer/src/components/BotMessages.tsx', import.meta.url), 'utf8')
+  expect(source).toMatch(/\.\.\.foot \? \[\] : \[FOOT\]/)
+  expect(source).toMatch(/\{foot && <div className=\{arrivedAt\(notes\.current, FOOT\) \? 'turn-after arrived' : 'turn-after'\}>\{foot\}<\/div>\}/)
+  const room = readFileSync(new URL('../src/renderer/src/views/RoomView.tsx', import.meta.url), 'utf8')
+  expect(room).toMatch(/after=\{status\} foot=\{foot\}/)
 })
 
 it('a busy room opened on a turn in flight draws every waiting line live and at rest', () => {

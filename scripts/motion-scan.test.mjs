@@ -100,3 +100,11 @@ test('what a turn draws animates once only under an arrival or a motion mark, ho
   assert.deepEqual(room('.ticker-word { animation: rise var(--motion) var(--ease); }\n.harbor > .reply { animation: rise var(--motion-slow) var(--ease) both; }'), ['src/room.css:1 animation on .ticker-word', 'src/room.css:2 animation on .harbor > .reply'])
   assert.deepEqual(room(".arrived > :is(.reply, .ticker-word) { animation: rise var(--motion) var(--ease); }\n.ticker-word[data-motion='swap'] { animation: rise var(--motion) var(--ease); }\n.ticker-pulse { animation: rise var(--motion-loop) var(--ease) infinite; }\n.drawer { animation: rise var(--motion) var(--ease); }\n.reply { animation: none; transition: opacity var(--motion) var(--ease); }"), [])
 })
+
+test('what enters under an arrival is never drawn between the thread\'s own tags, where nothing marks it', () => {
+  const sheet = { file: 'src/room.css', text: '.arrived > :is(.reply, .footnote) { animation: rise var(--motion) var(--ease); }' }
+  const thread = { file: 'src/components/BotMessages.tsx', text: 'export const BotMessages = ({ foot, children }) => <><div className="reply" />{foot}{children}</>' }
+  const view = (text) => scan([sheet], [thread, { file: 'src/views/Quay.tsx', text }]).map(hit => hit.split(' is drawn')[0])
+  assert.deepEqual(view('const Quay = () => <BotMessages scope="quay">\n  <Dock />\n  {late && <p className="footnote wide">late</p>}\n</BotMessages>'), ['src/views/Quay.tsx:3 .footnote'])
+  assert.deepEqual(view('const late = <p className="footnote">late</p>\nconst Quay = () => <BotMessages scope="quay" foot={late}>\n  <Dock className="footnote-box" />\n</BotMessages>'), [])
+})
