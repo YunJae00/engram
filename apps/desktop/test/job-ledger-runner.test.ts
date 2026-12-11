@@ -4,11 +4,12 @@ import { done, setup } from './task-runner-fixture.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
 type World = Awaited<ReturnType<typeof setup>>
-type Step = 'answers' | 'empty' | 'throws' | 'unkept' | 'errors'
+type Step = 'answers' | 'empty' | 'throws' | 'unkept' | 'errors' | 'asks'
 const CHANNEL = 'bot-bot-1'
 const NOW = () => new Date().toISOString()
 const member = (id: string, more: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: id === 'm1' ? '민수' : '가을', brief: '이번 주 환율 흐름 알아보기', botId: `mate-${id}`, lookup: true, background: true, state: 'working', sessionKey: `team-x-${id}`, hiredAt: NOW(), ...more })
 const teamOf = (...members: TeamMember[]): TaskTeam => ({ members, ask: '이번 주 환율 흐름', hires: members.length, maxHires: 6, maxDepth: 2, big: false })
+const QUESTION = '이 표, 동아리 게시판에도 올려 둘까요?'
 const item = { text: '원달러는 주 초 1,380원에서 1,392원으로 올랐어요', sources: ['https://fx.example/week'] }
 
 const ENDINGS: Record<string, { end(m: TeamMember): void; fate: PartFate }> = {
@@ -20,7 +21,7 @@ const ENDINGS: Record<string, { end(m: TeamMember): void; fate: PartFate }> = {
   aborted: { end: m => { settleMember(m, { answer: '' }, NOW()); m.ended = 'stopped' }, fate: { as: 'ended', reason: 'stopped' } },
   late: { end: m => { m.late = true; settleMember(m, { answer: '' }, NOW()); m.ended = 'timed-out' }, fate: { as: 'ended', reason: 'timed-out' } },
 }
-const RESULT_STEPS: Record<string, Step[]> = { answers: ['answers'], 'empty once': ['empty', 'answers'], 'throws once': ['throws', 'answers'], 'throws twice': ['throws', 'throws'], 'empty twice': ['empty', 'empty'], 'empty then throws': ['empty', 'throws'], 'errors once': ['errors', 'answers'], 'errors twice': ['errors', 'errors'], 'throws then errors': ['throws', 'errors'] }
+const RESULT_STEPS: Record<string, Step[]> = { answers: ['answers'], 'empty once': ['empty', 'answers'], 'throws once': ['throws', 'answers'], 'throws twice': ['throws', 'throws'], 'empty twice': ['empty', 'empty'], 'empty then throws': ['empty', 'throws'], 'errors once': ['errors', 'answers'], 'errors twice': ['errors', 'errors'], 'throws then errors': ['throws', 'errors'], 'asks once': ['asks', 'answers'], 'asks twice': ['asks', 'asks'], 'asks then empty': ['asks', 'empty'], 'throws then asks': ['throws', 'asks'] }
 
 const job = async (s: World): Promise<DelegatedTask> => (await listTasks(s.paths))[0]!
 const reports = (s: World) => s.sent.filter(one => one.extra?.report)
@@ -37,6 +38,7 @@ function scripted(steps: Step[], ack: (s: World) => Promise<void>): { s: Promise
     const step = left.shift() ?? 'answers'
     if (step === 'throws') throw new Error('the model call failed')
     if (step === 'errors') return { ...done(''), unfinished: true, errored: 'the model call failed' }
+    if (step === 'asks') return { ...done(QUESTION), asked: true, unfinished: true }
     return step === 'unkept' ? { ...done('결과: 정리했어요.'), unkept: true } : done(step === 'answers' ? '결과: 정리했어요.' : '')
   }).then(made => { world.s = made; return made })
   void left
@@ -121,6 +123,46 @@ describe('the reproduced sequence: hand out, an unrelated question while it runs
     expect(task.log.map(line => line.line)).not.toContain('Replaced by a new message')
     expect(jobState(task)).toBe('delivered')
     expect(closing(s)).toHaveLength(1)
+  })
+})
+
+describe('a result step that asks the person instead of writing the result', () => {
+  it('never leaves the job waiting on the person: no question is kept, the result step runs again by itself, and their next message is its own job', async () => {
+    const s = await scripted(['asks', 'answers'], seedTeam(member('m1'), member('m2'))).s
+    await s.chat('금리 흐름 조사, 민수랑 가을한테 나눠서 부탁해줘')
+    await endParts(s, ENDINGS['hands back done']!.end)
+    await s.runner.report((await job(s)).id, CHANNEL)
+    const task = await ended(s)
+    expect(task.question).toBeUndefined()
+    expect(task.log.map(line => line.line)).not.toContain('Waiting for your answer')
+    expect(s.delivered).toContain(QUESTION)
+    expect(reports(s).map(one => readCard(one.request.message).parts.map(part => part.state))).toEqual([['done', 'done'], ['done', 'done']])
+    expect(jobState(task)).toBe('delivered')
+    expect(closing(s)).toHaveLength(1)
+    await s.chat('응 올려 둬')
+    expect(s.learned).toEqual([])
+    expect((await listTasks(s.paths)).map(t => t.state)).toEqual(['done', 'done'])
+    expect(s.sent.at(-1)!.extra?.context ?? '').not.toContain('answers your question')
+  })
+
+  it('at the due time, with a part still at work, the job stays open and the part that lands gets the closing card', async () => {
+    const s = await scripted(['asks', 'answers'], seedTeam(member('m1'), member('m2'))).s
+    await s.chat('환율이랑 금리, 민수랑 가을한테 나눠서 조사 좀 부탁해줘')
+    await updateTask(s.paths, (await job(s)).id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); t.team!.members[1]!.late = true })
+    await s.runner.report((await job(s)).id, CHANNEL)
+    await vi.waitFor(() => expect(reports(s)).toHaveLength(1))
+    await vi.waitFor(() => expect(s.runner.activeChannels()).toEqual([]))
+    const open = await job(s)
+    expect(open.question).toBeUndefined()
+    expect(jobState(open)).toBe('running')
+    expect(fixedLines(s)).toHaveLength(0)
+    await endParts(s, ENDINGS['hands back done']!.end)
+    await s.runner.report(open.id, CHANNEL)
+    const task = await ended(s)
+    expect(jobState(task)).toBe('delivered')
+    expect(jobParts(task).map(m => m.told)).toEqual([true, true])
+    expect(closing(s)).toHaveLength(1)
+    expect(fixedLines(s)).toHaveLength(0)
   })
 })
 
