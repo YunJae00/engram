@@ -12,6 +12,8 @@ const names = (value: unknown): string[] => Array.isArray(value) ? value.map(one
 const text = { type: 'string' } as const
 const end = { type: 'string', description: 'A teammate name or a role.' } as const
 
+const NO_WORK = 'none handed over yet; only assign hands a teammate work'
+
 export type Picture = (image: string) => Promise<{ image: string } | { refused: string }>
 
 export function teamTool(paths: VaultPaths, changed: (created: string[]) => void, picture?: Picture): AgentTool {
@@ -136,7 +138,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
         changed: true,
         ...(linking.length ? { linked: linking.map(({ from, to, rule }) => ({ ...rule, from: shape(from), to: shape(to) })) } : {}),
         ...(unlinking.length ? { unlinked: unlinking.map(one => ({ from: shape(one.from), to: shape(one.to) })) } : {}),
-        ...(adding.length ? { added: adding.map(({ name, role, back }) => ({ name, role, ...(back ? { cameBack: true } : {}) })) } : {}),
+        ...(adding.length ? { added: adding.map(({ name, role, back }) => ({ name, role, ...(back ? { cameBack: true } : {}), work: NO_WORK })) } : {}),
         ...(renaming.length ? { changedTeammates: renaming.map(({ bot, name, role, how, voice }) => ({ was: bot.name.trim(), ...(name ? { name } : {}), ...(role ? { role } : {}), ...(how ? { how: true } : {}), ...(voice ? { voice: true } : {}) })) } : {}),
         ...(faceBot && avatar ? { avatar: { who: faceWho, now: 'image' in avatar ? 'picture' : 'tint' in avatar ? TINTS[avatar.tint] : 'default' } } : {}),
         ...(removing.length ? { removed: removing.map(bot => bot.name.trim()) } : {}),

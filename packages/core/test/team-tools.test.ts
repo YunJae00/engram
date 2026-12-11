@@ -7,6 +7,8 @@ import { teamTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
+const WORK = 'none handed over yet; only assign hands a teammate work'
+
 const HANGUL = /[가-힣]/
 
 async function team() {
@@ -26,7 +28,7 @@ test('one call adds two plain teammates side by side and returns the change as f
   expect(tool.closes).toBeUndefined()
   expect(tool.description.length).toBeLessThanOrEqual(220)
   const out = await run({ add: [{ name: '하늘', role: '배편 시간표 담당' }, { name: '바다', role: '숙소 담당', how: '가격과 위치를 표로 비교한다' }] })
-  expect(out).toEqual({ changed: true, added: [{ name: '하늘', role: '배편 시간표 담당' }, { name: '바다', role: '숙소 담당' }] })
+  expect(out).toEqual({ changed: true, added: [{ name: '하늘', role: '배편 시간표 담당', work: WORK }, { name: '바다', role: '숙소 담당', work: WORK }] })
   expect(JSON.stringify(Object.keys(out))).not.toMatch(HANGUL)
   expect(await named('하늘')).toMatchObject({ label: '배편 시간표 담당' })
   expect(workOf((await named('하늘'))!.purpose)).toBe('배편 시간표 담당')
@@ -56,7 +58,7 @@ test('a rename keeps the teammate, their memory and their way of speaking; a rem
   expect(await run({ restore: ['노을'] })).toEqual({ changed: true, restored: ['노을'] })
   expect((await named('노을'))!.id).toBe(haneul.id)
   expect(await run({ remove: ['노을'] })).toEqual({ changed: true, removed: ['노을'] })
-  expect(await run({ add: [{ name: '노을', role: '날씨 담당' }] })).toEqual({ changed: true, added: [{ name: '노을', role: '날씨 담당', cameBack: true }] })
+  expect(await run({ add: [{ name: '노을', role: '날씨 담당' }] })).toEqual({ changed: true, added: [{ name: '노을', role: '날씨 담당', cameBack: true, work: WORK }] })
   expect(await named('노을')).toMatchObject({ id: haneul.id, label: '날씨 담당' })
 })
 
@@ -172,4 +174,10 @@ test('a rule can name a teammate added in the same call', async () => {
   expect(await run({ add: [{ name: '제빵', role: '빵 굽는 담당' }, { name: '배달', role: '배송 담당' }], link: [{ from: '제빵', to: '배송 담당' }] })).toMatchObject({ changed: true, linked: [{ from: '제빵', to: '배송 담당' }] })
   const { readLinks } = await import('../src/staff-link-policy.js')
   expect((await readLinks(paths)).rules).toEqual([{ from: (await named('제빵'))!.id, to: '배송 담당' }])
+})
+
+test('a teammate just added is returned with the fact that no work was handed to them, whatever how-they-work text came with the add', async () => {
+  const { run } = await team()
+  const out = await run({ add: [{ name: '보리', role: '전시 일정 담당', how: '다음 달 서울 전시 일정을 찾아 날짜순으로 정리한다' }] }) as { added: { name: string; work: string }[] }
+  expect(out.added).toEqual([{ name: '보리', role: '전시 일정 담당', work: WORK }])
 })
