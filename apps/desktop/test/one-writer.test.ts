@@ -134,7 +134,7 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
     const turn = ipc.slice(from, ipc.indexOf('    } catch (err) {', from))
     expect(turn.length).toBeGreaterThan(1000)
     expect(turn).not.toMatch(/result\.answer\s*=[^=]/)
-    expect(turn).toContain('await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)')
+    expect(turn).toContain('await deliverAnswer(result.answer, result.asked ? result.options : [], result.files, !!result.asked)')
     const before = turn.slice(0, turn.indexOf('afterAnswer = async () => {')), after = turn.slice(turn.indexOf('afterAnswer = async () => {'))
     expect(before).toContain('await deliverAnswer(')
     for (const step of ['recordSkillUse(', 'markRoutineRun(', 'record.end(', 'recordBotSites(', 'rememberTurn(']) {

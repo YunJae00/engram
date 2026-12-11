@@ -42,5 +42,5 @@ it('the app keeps the ask on the transcript turn of a delivered or a task turn\'
   const ipc = readFileSync(resolve(__dirname, '../src/main/ipc.ts'), 'utf8')
   expect(ipc).toContain('deliver: async (channel, text, asked) => {')
   expect(ipc).toContain('...(asked ? { asked: withoutSecrets(asked, asked) } : {}) })')
-  expect(ipc).toContain('...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}) }).catch(() => undefined)')
+  expect(ipc).toContain('...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}), ...(question ? { question } : {}) }).catch(() => undefined)')
 })
