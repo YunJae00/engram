@@ -4,6 +4,7 @@ import { api } from '../api.js'
 import type { PermissionCardDto } from '../../../shared/types.js'
 import { useEntered } from '../lib/arrival.js'
 import { DecisionCard } from './DecisionCard.js'
+import { Leaving } from './Leaving.js'
 
 export function PermissionCard({ lane }: { lane: string }) {
   const [held, setHeld] = useState<{ lane: string; card: PermissionCardDto | null }>()
@@ -15,11 +16,10 @@ export function PermissionCard({ lane }: { lane: string }) {
   }, [lane])
   const card = held?.lane === lane ? held.card : null
   const entered = useEntered(held?.lane === lane ? lane : undefined, card ? [card.permission] : []).length > 0
-  if (!card) return null
-  return (
-    <div lang={card.lang}>
+  return <Leaving scope={lane}>{card && (
+    <div key={card.permission} lang={card.lang}>
       <DecisionCard entered={entered} testId="permission-card" tone="info" icon={<ShieldAlert size={14} />} label={card.label} title={card.title} sub={card.why}
         actions={<button className="primary" data-testid="permission-card-open" onClick={() => void api.desktopPermissionPane(card.permission).catch(() => undefined)}>{card.button}</button>} />
     </div>
-  )
+  )}</Leaving>
 }

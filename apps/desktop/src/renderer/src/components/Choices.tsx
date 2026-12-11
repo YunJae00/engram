@@ -1,10 +1,10 @@
 import { CircleHelp } from 'lucide-react'
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKey } from 'react'
+import { useEffect, useRef, type KeyboardEvent as ReactKey } from 'react'
 import type { BotMessage } from '../lib/botThreads.js'
 import { useEntered } from '../lib/arrival.js'
-import { motionMs } from '../lib/motion.js'
 import { threadT, type ThreadLang } from '../lib/threadLang.js'
 import { DecisionCard } from './DecisionCard.js'
+import { Leaving } from './Leaving.js'
 
 export const openChoices = (messages: readonly BotMessage[], busy: boolean): string[] => {
   const last = messages.at(-1)
@@ -37,17 +37,11 @@ export function Choices({ room, question, options, loaded, draft, lang, onPick, 
   focusComposer(): void
 }) {
   const listRef = useRef<HTMLDivElement>(null)
-  const asked = useRef(question)
   const armed = useRef(false)
   const seen = useRef<string | null>(null)
   const roomSeen = useRef<string | null>(null)
-  const [held, setHeld] = useState<{ room: string; options: readonly string[] } | null>(null)
   const signature = options.join('\0')
-  if (options.length) asked.current = question
-  const leaving = !options.length && held?.room === room && motionMs('--motion-slow') > 0
-  const visible = options.length ? options : leaving ? held.options : []
-  const title = options.length ? question : asked.current
-  const entered = useEntered(loaded ? room : undefined, visible.length ? [`${title}\n${visible.join('\n')}`] : []).includes(`${title}\n${visible.join('\n')}`)
+  const entered = useEntered(loaded ? room : undefined, options.length ? [`${question}\n${signature}`] : []).includes(`${question}\n${signature}`)
   const t = threadT(lang)
   const pick = useRef(onPick)
   const back = useRef(focusComposer)
@@ -57,7 +51,7 @@ export function Choices({ room, question, options, loaded, draft, lang, onPick, 
   optionsRef.current = options
   const choose = (text: string) => { pick.current(text); back.current() }
   useEffect(() => {
-    if (roomSeen.current !== room) { roomSeen.current = room; armed.current = false; seen.current = null; setHeld(null) }
+    if (roomSeen.current !== room) { roomSeen.current = room; armed.current = false; seen.current = null }
     if (!loaded) return
     if (!armed.current) { armed.current = true; seen.current = signature; return }
     if (seen.current === signature) return
@@ -65,18 +59,13 @@ export function Choices({ room, question, options, loaded, draft, lang, onPick, 
     seen.current = signature
     if (opened && !draft.trim()) listRef.current?.querySelector('button')?.focus()
   }, [room, loaded, signature, draft])
-  useEffect(() => {
-    const current = optionsRef.current
-    if (current.length) setHeld({ room, options: current })
-    else if (motionMs('--motion-slow') === 0) setHeld(null)
-  }, [signature])
   const onKeyDown = (event: ReactKey<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return
     const buttons = [...listRef.current?.querySelectorAll('button') ?? []]
-    const command = choiceCommand(event.key, visible.length, buttons.indexOf(document.activeElement as HTMLButtonElement))
+    const command = choiceCommand(event.key, options.length, buttons.indexOf(document.activeElement as HTMLButtonElement))
     if (command.exit) { event.preventDefault(); event.stopPropagation(); focusComposer(); return }
     if (command.move !== undefined) { event.preventDefault(); buttons[command.move]?.focus(); return }
-    if (command.pick !== undefined) { event.preventDefault(); choose(visible[command.pick]!) }
+    if (command.pick !== undefined) { event.preventDefault(); choose(options[command.pick]!) }
   }
   useEffect(() => {
     if (!options.length) return
@@ -92,21 +81,19 @@ export function Choices({ room, question, options, loaded, draft, lang, onPick, 
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [signature])
-  if (!visible.length) return null
-  return <DecisionCard
+  return <Leaving scope={room}>{options.length > 0 && <DecisionCard
+    key={`${question}\n${signature}`}
     entered={entered}
-    leaving={leaving}
     choice
     role="group"
     testId="decision-choice"
     icon={<CircleHelp size={14} />}
     label={t('card.answerNeeded')}
-    title={title}
+    title={question}
     onKeyDown={onKeyDown}
-    onMotionEnd={() => { if (leaving) setHeld(null) }}
   >
     <div ref={listRef} className="decision-options">
-      {visible.map((option, index) => <button key={`${index}\n${option}`} type="button" className="decision-option" disabled={leaving} onClick={() => choose(option)}>{option}</button>)}
+      {options.map((option, index) => <button key={`${index}\n${option}`} type="button" className="decision-option" onClick={() => choose(option)}>{option}</button>)}
     </div>
-  </DecisionCard>
+  </DecisionCard>}</Leaving>
 }

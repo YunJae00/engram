@@ -4,6 +4,7 @@ import { useThreadT } from '../lib/useThreadT.js'
 import { useEntered } from '../lib/arrival.js'
 import { useBotState } from '../state-slices.js'
 import { DecisionCard } from './DecisionCard.js'
+import { Leaving } from './Leaving.js'
 
 export function RoutineProgress({ channel }: { channel?: string }) {
   const { routine, routineWall, answerRoutineWall } = useBotState()
@@ -11,16 +12,10 @@ export function RoutineProgress({ channel }: { channel?: string }) {
   const shown = routine.running && routine.channel === channel
   const wall = routineWall?.channel === channel ? routineWall : null
   const entered = useEntered(channel, shown ? [wall?.wall ?? 'live'] : []).length > 0
-  if (!shown) return null
   const step = routine.step ? `${routine.step.label} · ${routine.step.index + 1}/${routine.step.total}` : undefined
-  if (!wall) return (
-    <div data-testid="routine-live" aria-live="polite">
-      <DecisionCard entered={entered} role="status" tone="info" icon={<Workflow size={14} />} label={t('card.routine')} title={routine.name ?? t('routines.running')} sub={step} />
-    </div>
-  )
-  return (
-    <div data-testid="routine-live" aria-live="polite">
-      <DecisionCard
+  return <Leaving scope={channel}>{shown && (
+    <div key={wall?.wall ?? 'live'} data-testid="routine-live" aria-live="polite">
+      {wall ? <DecisionCard
         entered={entered}
         icon={wall.wall === 'login' ? <LogIn size={14} /> : <ShieldCheck size={14} />}
         label={t(wall.wall === 'login' ? 'card.signIn' : 'card.check')}
@@ -30,7 +25,7 @@ export function RoutineProgress({ channel }: { channel?: string }) {
           <button className="secondary errand-wall-skip" onClick={() => answerRoutineWall('skip')}>{t('routines.wallStop')}</button>
           <button className="primary errand-wall-done" data-testid="routine-wall-done-live" onClick={() => answerRoutineWall('resolved')}>{t('routines.wallDone')}</button>
         </>}
-      />
+      /> : <DecisionCard entered={entered} role="status" tone="info" icon={<Workflow size={14} />} label={t('card.routine')} title={routine.name ?? t('routines.running')} sub={step} />}
     </div>
-  )
+  )}</Leaving>
 }

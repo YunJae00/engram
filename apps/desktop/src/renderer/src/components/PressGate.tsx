@@ -4,15 +4,16 @@ import { useThreadT } from '../lib/useThreadT.js'
 import { useEntered } from '../lib/arrival.js'
 import { useBotState } from '../state-slices.js'
 import { DecisionCard } from './DecisionCard.js'
+import { Leaving } from './Leaving.js'
 
 export function PressGate({ channel }: { channel: string }) {
   const { pressAsks, answerPressAsk } = useBotState()
   const t = useThreadT(botOfChannel(channel))
   const pressAsk = pressAsks.find((ask) => ask.channel === channel)
   const entered = useEntered(channel, pressAsk ? [pressAsk.words] : []).length > 0
-  if (!pressAsk) return null
-  return (
+  return <Leaving scope={channel}>{pressAsk && (
     <DecisionCard
+      key={pressAsk.words}
       entered={entered}
       testId="press-ask"
       icon={<AlertTriangle size={14} />}
@@ -25,5 +26,5 @@ export function PressGate({ channel }: { channel: string }) {
         <button className="primary" data-testid="press-ask-go" onClick={() => answerPressAsk(channel, 'approve')}>{t('press.go')}</button>
       </>}
     />
-  )
+  )}</Leaving>
 }

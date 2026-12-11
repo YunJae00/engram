@@ -1,6 +1,7 @@
 import type { KeyboardEvent, ReactNode } from 'react'
+import { useLeave } from './Leaving.js'
 
-export function DecisionCard({ icon, label, title, sub, actions, children, tone = 'ask', testId, hint, role = 'region', entered, leaving = false, choice = false, onKeyDown, onMotionEnd }: {
+export function DecisionCard({ icon, label, title, sub, actions, children, tone = 'ask', testId, hint, role = 'region', entered, choice = false, onKeyDown }: {
   icon: ReactNode
   label: string
   title: ReactNode
@@ -12,13 +13,12 @@ export function DecisionCard({ icon, label, title, sub, actions, children, tone 
   hint?: string
   role?: 'region' | 'status' | 'group'
   entered: boolean
-  leaving?: boolean
   choice?: boolean
   onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void
-  onMotionEnd?: () => void
 }) {
+  const leave = useLeave()
   return (
-    <section className={`decision-card ${tone}${choice ? ' choice' : ''}`} data-testid={testId} data-motion={leaving ? 'leave' : entered ? 'enter' : undefined} title={hint} role={role} aria-label={label} onKeyDown={onKeyDown} onAnimationEnd={onMotionEnd}>
+    <section className={`decision-card ${tone}${choice ? ' choice' : ''}`} data-testid={testId} data-motion={leave ? 'leave' : entered ? 'enter' : undefined} aria-hidden={leave ? true : undefined} title={hint} role={role} aria-label={label} onKeyDown={leave ? undefined : onKeyDown} onAnimationEnd={event => { if (leave && event.target === event.currentTarget) leave() }}>
       <div className="decision-card-row">
         <span className="decision-card-icon" aria-hidden>{icon}</span>
         <span className="decision-card-text">

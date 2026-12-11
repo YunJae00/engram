@@ -66,6 +66,44 @@ test('the chat shows localized approval and choice cards without overflow', asyn
   } finally { await app.close() }
 })
 
+test('an answered approval card leaves with its motion and cannot be pressed twice on the way out', async () => {
+  const root = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+  await mkdir(root, { recursive: true })
+  const paths = await initVault(await mkdtemp(join(root, 'decision-leave-')), { git: false })
+  await resetBotsToV2(paths)
+  const bot = await createBot(paths, { name: '정원' })
+  await appendBotTurn(paths, bot.id, { role: 'user', text: '꽃집에 화분 주문 넣어줘', at: new Date().toISOString() })
+  const task = await createTask(paths, '화분 주문', bot.id)
+  await updateTask(paths, task.id, value => {
+    value.state = 'waiting'
+    value.approvals.push({ id: 'pot-order', words: '주문 넣기', url: 'https://example.test/order', host: 'example.test', at: new Date().toISOString() })
+  })
+  const app = await electron.launch({
+    args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
+    env: { ...process.env, ENGRAM_VAULT: paths.root, ENGRAM_USERDATA: await mkdtemp(join(root, 'decision-leave-user-')), ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'mock', ENGRAM_HIDDEN: '1' },
+  })
+  try {
+    const list = await listWindow(app, 60_000)
+    await expect.poll(() => list.evaluate(() => window.engram.vaultReady()), { timeout: 60_000 }).toBe(true)
+    const page = await roomWindow(app, bot.id)
+    const card = page.getByTestId('task-approval-pot-order')
+    await expect(card).toBeVisible()
+    await page.evaluate(() => {
+      const watched = globalThis as typeof globalThis & { cardGone: (string | null)[] }
+      watched.cardGone = []
+      new MutationObserver(records => { for (const record of records) for (const node of record.removedNodes) if (node instanceof HTMLElement) for (const one of [node, ...node.querySelectorAll<HTMLElement>('[data-testid="task-approval-pot-order"]')]) if (one.dataset['testid'] === 'task-approval-pot-order') watched.cardGone.push(one.dataset['motion'] ?? null) }).observe(document.body, { childList: true, subtree: true })
+    })
+    await card.getByRole('button', { name: '안 할게요' }).click()
+    await expect.poll(async () => (await listTasks(paths)).find(one => one.id === task.id)?.approvals[0]?.answer).toBe('decline')
+    await expect(card).toHaveAttribute('data-motion', 'leave')
+    expect(await card.evaluate(node => getComputedStyle(node).pointerEvents)).toBe('none')
+    expect(await card.evaluate(node => node.getAnimations().map(one => (one as CSSAnimation).animationName))).toEqual(['exit-up'])
+    await page.evaluate(() => { for (const animation of document.getAnimations()) if (animation.effect?.getTiming().iterations !== Infinity) animation.finish() })
+    await expect(card).toHaveCount(0)
+    expect(await page.evaluate(() => (globalThis as typeof globalThis & { cardGone: (string | null)[] }).cardGone)).toEqual(['leave'])
+  } finally { await app.close() }
+})
+
 test('an ask with options arrives with motion, stays above the composer, and the list says it is waiting until the choice is sent', async () => {
   const root = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(root, { recursive: true })
