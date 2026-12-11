@@ -57,8 +57,7 @@ try {
   for (const ask of asks) {
     if (ask.waitBefore) await room.waitForTimeout(ask.waitBefore * 1000)
     await room.getByTestId('bots-input').fill(ask.text)
-    await meter('(Object.assign(m, { base: m.said(), typing: null, first: null, t0: performance.now() }), m.lastChange = m.t0)')
-    const sentAt = Date.now()
+    const sentAt = await meter<number>('(Object.assign(m, { base: m.said(), typing: null, first: null, t0: performance.now() }), m.lastChange = m.t0, Date.now())')
     await room.getByTestId('bots-input').press('Enter')
     if (await room.waitForFunction('globalThis.__m.first !== null', null, { timeout: ask.cap * 1000 }).then(() => true, () => false)) await shot(`${ask.id}-first.png`, room)
     const started = Date.now()
