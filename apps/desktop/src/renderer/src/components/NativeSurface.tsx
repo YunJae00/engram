@@ -15,12 +15,12 @@ async function shot(lane: string, tab: string): Promise<string | null> {
 
 export function NativeSurface({ lane, tab, tabs, loading, active = true }: { lane: string; tab: string; tabs: string[]; loading: boolean; active?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [hidden, setHidden] = useState(false), [snapshot, setSnapshot] = useState<string | null>(null)
+  const [shown, setShown] = useState<string | null>(''), [snapshot, setSnapshot] = useState<string | null>(null)
   const [placed, setPlaced] = useState(() => tabChange('', tab, loading, active, false) === 'stay' ? '' : tab), [fade, setFade] = useState<string[]>([])
-  const open = tabs.includes(placed)
+  const open = tabs.includes(placed), hidden = shown === null
   useEffect(() => {
     if (!active || !ref.current) return
-    return mountNativeSurface(ref.current, lane, setHidden)
+    return mountNativeSurface(ref.current, lane, setShown)
   }, [lane, active])
   useEffect(() => {
     const change = tabChange(placed, tab, loading, active, open)
@@ -33,8 +33,8 @@ export function NativeSurface({ lane, tab, tabs, loading, active = true }: { lan
   }, [lane, tab, placed, loading, active, open])
   const fading = fade.length > 0
   useEffect(() => {
-    if (!hidden && placed === tab) setFade([])
-  }, [hidden, placed, tab])
+    if (shown === placed && placed === tab) setFade([])
+  }, [shown, placed, tab])
   useEffect(() => {
     let alive = true
     setSnapshot(null)
