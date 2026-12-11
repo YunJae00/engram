@@ -610,6 +610,12 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       session = await Promise.race([runTools(freshJob()), ended])
     }
     if (closed !== undefined) { const stop = () => lifetime.abort(new Error('The tool session has ended.')), limit = setTimeout(stop, CLOSE_TAIL_MS); void run.catch(() => undefined).finally(() => { clearTimeout(limit); stop() }) }
+    const followUp = async (prompt: string): Promise<void> => {
+      const earlier = session
+      working = Date.now()
+      const next = await Promise.race([runTools({ ...job, fresh: false, prompt }), ended])
+      session = next.answer.trim() ? next : { ...next, answer: earlier.answer }
+    }
     let lateLeft = LATE_STEER_ROUNDS
     const takeLate = async (): Promise<boolean> => {
       let took = false
@@ -619,23 +625,19 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
         const late = takeSteer(), back = finished.splice(0)
         if (!late.length && !back.length) { if (detached.size && !listening.aborted) continue; break }
         lateLeft--; took = true
-        exhausted = false; extended = false; startedCalls = 0; working = Date.now()
-        session = await Promise.race([runTools({ ...job, fresh: false, prompt: [...back, ...(late.length ? [withSteer('', late)] : [])].join('\n\n') }), ended])
+        exhausted = false; extended = false; startedCalls = 0
+        await followUp([...back, ...(late.length ? [withSteer('', late)] : [])].join('\n\n'))
       }
       return took
     }
     await takeLate()
     if (closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked && !session.answer.trim() && session.note?.trim()) {
-      working = Date.now()
-      session = await Promise.race([runTools({ ...job, fresh: false, prompt: UNSAID_NOTE }), ended])
+      await followUp(UNSAID_NOTE)
       await takeLate()
     }
     const owed = closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked ? options.owed?.() : undefined
     if (owed) {
-      const before = session.answer.trim(), stepsBefore = steps.length
-      working = Date.now()
-      session = await Promise.race([runTools({ ...job, fresh: false, prompt: owed }), ended])
-      if (steps.length === stepsBefore) session = { ...session, answer: [before, session.answer.trim()].filter(Boolean).join('\n\n') }
+      await followUp(owed)
       await takeLate()
     }
   } finally {
