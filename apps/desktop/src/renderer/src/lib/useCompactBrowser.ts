@@ -12,7 +12,7 @@ export function useCompactBrowser(lane: string) {
     if (!element) return
     const measure = () => {
       const bounds = element.getBoundingClientRect()
-      webPane.fit(lane, compactBrowser(bounds.width, bounds.height))
+      webPane.resize(lane, compactBrowser(bounds.width, bounds.height))
     }
     measure()
     const observer = new ResizeObserver(measure)

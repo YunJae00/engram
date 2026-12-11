@@ -38,7 +38,7 @@ export const webPane = {
   preview(lane: string): void { set(lane, { folded: false, wanted: true, floating: true, expanded: false }) },
   fold(lane: string): void { set(lane, { folded: true, expanded: false }) },
   expand(lane: string, expanded: boolean): void { set(lane, { folded: false, wanted: true, floating: false, expanded }) },
-  fit(lane: string, compact: boolean): void { set(lane, { compact }) },
+  resize(lane: string, compact: boolean): void { set(lane, { compact }) },
   attention(lane: string): void { set(lane, { attention: true, ...(paneMode(state(lane)) === 'full' ? { expanded: false, floating: true } : {}) }) },
   handleEvent(event: EngramEvent): boolean {
     if (!('channel' in event) || !event.channel) return false
