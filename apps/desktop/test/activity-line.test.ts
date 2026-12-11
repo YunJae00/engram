@@ -107,6 +107,7 @@ describe('the live activity line', () => {
     store.noteUser(id, '누가 맡는지도 붙여 줘', [], true)
     const steered = text(draw(store))
     expect(lines(draw(store))).toEqual(['생각하는 중'])
+    expect(steered.indexOf('회의록부터')).toBeLessThan(steered.indexOf('누가 맡는지도'))
     expect(steered.indexOf('누가 맡는지도')).toBeLessThan(steered.indexOf('생각하는 중'))
     store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
     store.handleEvent({ type: 'bot:step', channel, line: 'read_file: 동아리 회의록.md' })
@@ -123,6 +124,23 @@ describe('the live activity line', () => {
     const back = text(draw(reread))
     expect(back).not.toContain('회의록부터')
     expect(back.indexOf('누가 맡는지도')).toBeLessThan(back.indexOf('정해진 건 세 가지예요.'))
+  })
+
+  it('keeps shown words above every message sent after them, in the order they were sent, and the next words land below those messages', () => {
+    const store = createBotThreads()
+    store.begin(id, '이사 업체 견적 세 군데 받아 줘')
+    store.noteUser(id, '포장 이사로', [], true)
+    store.handleEvent({ type: 'chat:token', channel, text: '견적 사이트부터 볼게요.' })
+    store.noteUser(id, '날짜는 다음 달 말', [], true)
+    store.noteUser(id, '엘리베이터 있어', [], true)
+    const shown = text(draw(store))
+    const places = ['포장 이사로', '견적 사이트부터', '날짜는 다음 달 말', '엘리베이터 있어', '생각하는 중'].map(one => shown.indexOf(one))
+    expect(places[0]).toBeGreaterThan(-1)
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
+    store.handleEvent({ type: 'chat:token', channel, text: '세 곳 견적을 모았어요.' })
+    const next = text(draw(store))
+    expect(next.indexOf('엘리베이터 있어')).toBeLessThan(next.indexOf('세 곳 견적을 모았어요.'))
   })
 
   it.each([

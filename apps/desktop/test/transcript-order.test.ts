@@ -33,16 +33,16 @@ it('hands words whose answer is on a newer page back to the caller', () => {
   expect(none).toEqual([])
 })
 
-it('puts a change sent mid-work above the words still being written: ask, the change, the unshown first line, the answer', () => {
+it('puts a change sent mid-work below the words already shown and above the words still to come: ask, the shown first line, the change, the answer', () => {
   const BOT = 'bot-order', channel = botChannel(BOT)
   const said = (store: ReturnType<typeof createBotThreads>): string[] => store.thread(BOT).messages.map(m => m.text)
   const start = () => { const store = createBotThreads(BOT); store.begin(BOT, '테슬라 지금 얼마인지 봐 줘'); store.handleEvent({ type: 'chat:token', channel, text: '지금 시세 확인할게요.\n\n' }); return store }
   const live = start()
   live.noteUser(BOT, '아 그냥 도요타로 봐 줘', [], true)
-  expect(said(live)).toEqual(['테슬라 지금 얼마인지 봐 줘', '아 그냥 도요타로 봐 줘', '지금 시세 확인할게요.\n\n'])
+  expect(said(live)).toEqual(['테슬라 지금 얼마인지 봐 줘', '지금 시세 확인할게요.\n\n', '아 그냥 도요타로 봐 줘'])
   live.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
   live.handleEvent({ type: 'chat:done', channel, text: '도요타는 11월 16일 종가 기준 2,950엔이에요.' })
-  expect(said(live)).toEqual(['테슬라 지금 얼마인지 봐 줘', '아 그냥 도요타로 봐 줘', '지금 시세 확인할게요.\n\n', '도요타는 11월 16일 종가 기준 2,950엔이에요.'])
+  expect(said(live)).toEqual(['테슬라 지금 얼마인지 봐 줘', '지금 시세 확인할게요.\n\n', '아 그냥 도요타로 봐 줘', '도요타는 11월 16일 종가 기준 2,950엔이에요.'])
   const replaced = start()
   replaced.noteUser(BOT, '아 그냥 도요타로 봐 줘', [], true)
   replaced.handleEvent({ type: 'chat:token', channel, text: '', reset: true })

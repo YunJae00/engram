@@ -343,7 +343,8 @@ export function createBotThreads(initialSelected: string | null = null) {
       return failedTurnAsks(messages, messages.length - 1).map(m => ({ text: m.text, attachments: m.attachments ?? [] }))
     },
     noteUser(id: string, text: string, attachments: string[] = [], absorbed = false): void {
-      const current = thread(id), at = current.busy && absorbed ? streamingAt(current.messages) : -1
+      const current = thread(id), open = current.busy && absorbed ? streamingAt(current.messages) : -1
+      const at = open >= 0 && current.messages[open]!.text.trim() ? asidesEnd(current.messages, open) : open
       const said: BotMessage = { role: 'user', text, ...(attachments.length ? { attachments } : {}), ...(at >= 0 ? { aside: true } : {}), ...(current.busy && current.turn ? { turn: current.turn } : {}) }
       const messages: BotMessage[] = at >= 0 ? [...current.messages.slice(0, at), said, ...current.messages.slice(at)] : [...current.messages, said]
       if (current.busy && streamingAt(messages) < 0) messages.push({ role: 'assistant', text: '', streaming: true })
