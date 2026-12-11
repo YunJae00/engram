@@ -61,9 +61,8 @@ export async function signature(page: Page): Promise<string> {
       return `${location.href}|${document.title}|${text.length}|${hash}`
     })
     .catch(() => '')
-  return Promise.race([read, new Promise<string>((resolve) => setTimeout(() => resolve(''), SIGNATURE_MS).unref())])
+  return read
 }
-const SIGNATURE_MS = 5_000
 
 const CHOICES_LISTED = 8
 const controlName = (line: string) => line.split(' | row: ')[0]!.replace(/^#\d+ \[[^\]]*\] /, '').replace(/ \([^)]*\)$/, '').toLowerCase()

@@ -1,9 +1,10 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { createNote, initVault } from 'core'
+import { generateKeyPairSync } from 'node:crypto'
+import { changeFriends, createNote, initVault, keepFriend, vaultPaths } from 'core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, seededRoom } from './navigation.js'
+import { closeTestApp, seededRoom, sendEngramEvent } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 
@@ -76,9 +77,13 @@ test('a new bot row opens its space and slides in over the enter token while wha
   const id = await newBot(page), row = page.getByTestId(`list-row-${id}`)
   await expect(row).toBeVisible()
   await expect(row).not.toHaveAttribute('data-motion', /.*/, { timeout: 10_000 })
-  const log = await listLog(page), enter = await token(page, '--motion-enter'), settle = await token(page, '--motion-settle'), height = await token(page, '--row-height')
+  const log = await listLog(page), enter = await token(page, '--motion-enter'), height = await token(page, '--row-height')
   expect(log.rows).toHaveLength(1)
-  expect(log.rows[0]).toMatchObject({ id: `list-row-${id}`, motion: 'enter', names: ['enter-row', 'settle'], durations: [enter, settle], running: true, layered: false, inner: ['enter-down'] })
+  expect(log.rows[0]).toMatchObject({ id: `list-row-${id}`, motion: 'enter', names: ['enter-row'], durations: [enter], running: true, layered: false, inner: ['enter-down', 'settle-current'] })
+  const wash = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--fill-settle-current'))
+  const settleFill = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--fill-settle'))
+  const alpha = (value: string) => Number(value.match(/[\d.]+(?=\s*\))/)?.[0])
+  expect(alpha(wash), wash).toBeLessThan(alpha(settleFill))
   const frames = log.frames.slice(log.frames.indexOf(start)), end = await restBelow(page)
   expect(end - start).toBeGreaterThanOrEqual(height)
   for (let at = 1; at < frames.length; at++) expect(frames[at]!, `frame ${at} never moves back up`).toBeGreaterThanOrEqual(frames[at - 1]!)
@@ -89,6 +94,40 @@ test('a new bot row opens its space and slides in over the enter token while wha
   const between = new Set(path.filter(one => one > start + 3 && one < end - 1))
   expect(between.size, 'the rows below pass through positions in between instead of jumping').toBeGreaterThanOrEqual(3)
   expect(await row.evaluate(node => getComputedStyle(node).opacity)).toBe('1')
+})
+
+test('removing a friend plays the row exit under a head that leaves with it', async () => {
+  let root = ''
+  const key = generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }).x as string
+  const page = await launch('none', async (vault) => {
+    root = vault
+    await seedVisualVault(vault)
+    await keepFriend(vaultPaths(vault), { key, bot: 'Kite', owner: 'Iris' }, 'active')
+  })
+  const friend = await page.evaluate(async () => (await window.engram.roomsList()).people.find(section => section.owner === 'Iris'))
+  expect(friend?.rows).toHaveLength(1)
+  const room = friend!.rows[0]!.room
+  const row = page.getByTestId(`list-row-${room}`)
+  await expect(row).toBeVisible()
+  await page.evaluate(() => {
+    const log: { row: string[]; inner: string[]; head: string[]; headMark: string; durations: number[] }[] = []
+    ;(window as unknown as { leaveLog: typeof log }).leaveLog = log
+    const names = (el: Element | null | undefined) => [...(el?.getAnimations() ?? [])].map(one => (one as CSSAnimation).animationName)
+    new MutationObserver(() => {
+      for (const node of document.querySelectorAll<HTMLElement>('.list-row[data-motion="leave"]')) {
+        if (log.some(one => one.row.length)) return
+        const head = node.closest('.list-section')?.querySelector('.list-section-head')
+        log.push({ row: names(node), inner: names(node.firstElementChild), head: names(head), headMark: head?.getAttribute('data-motion') ?? '', durations: [...node.getAnimations()].map(one => Number(one.effect!.getTiming().duration)) })
+      }
+    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-motion'] })
+  })
+  await changeFriends(vaultPaths(root), (_friends, all) => { const at = all.findIndex(one => (one as { owner?: string }).owner === 'Iris'); if (at >= 0) all.splice(at, 1) })
+  await sendEngramEvent(app!, { type: 'room:changed', room: '' })
+  await expect.poll(() => page.evaluate(() => (window as unknown as { leaveLog: unknown[] }).leaveLog.length)).toBe(1)
+  const motion = await page.evaluate(() => (window as unknown as { leaveLog: { row: string[]; inner: string[]; head: string[]; headMark: string; durations: number[] }[] }).leaveLog[0]!)
+  expect(motion).toMatchObject({ row: ['enter-row'], inner: ['exit-up'], head: ['exit-up'], headMark: 'leave', durations: [await token(page, '--motion-slow')] })
+  await expect(row).toHaveCount(0)
+  await expect(page.getByText("Iris's bots")).toHaveCount(0)
 })
 
 test('opening the list, switching tabs and searching mark no row', async () => {
@@ -116,7 +155,7 @@ test('with reduced motion a new row is there at once, fully visible, and nothing
   expect(log.rows).toHaveLength(1)
   expect(log.rows[0]).toMatchObject({ motion: 'enter', names: [], running: false, inner: [] })
   expect(await page.evaluate(() => document.getAnimations().filter(one => Number(one.effect?.getComputedTiming().duration) > 1).length)).toBe(0)
-  expect(await row.evaluate(node => ({ opacity: getComputedStyle(node).opacity, height: node.getBoundingClientRect().height }))).toEqual({ opacity: '1', height })
+  expect(await row.evaluate(node => ({ opacity: getComputedStyle(node).opacity, height: Math.round(node.getBoundingClientRect().height) }))).toEqual({ opacity: '1', height })
   expect(new Set(log.frames).size, 'what is below lands in one step').toBeLessThanOrEqual(2)
 })
 

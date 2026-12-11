@@ -41,6 +41,15 @@ beforeEach(() => {
 const folder = () => mkdtemp(resolve('tmp/json-file-'))
 const whole = (value: unknown) => value as { step: number; pad: string }
 
+it.each(LOCKS)('a friends.json rename that lands keeps the new file when Windows then refuses to delete the temp with %s', async (code) => {
+  const file = join(await folder(), 'friends.json')
+  await writeJsonFile(file, { friends: [{ id: 'a' }] })
+  drop.mockRejectedValue(locked(code))
+  await writeJsonFile(file, { friends: [{ id: 'a' }, { id: 'b' }] })
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ friends: [{ id: 'a' }, { id: 'b' }] })
+  expect(waited()).toEqual([20, 40, 80, 160, 320, 640, 1280])
+})
+
 it('overlapping writes to one file land in the order they were asked through a lock that refuses each rename three times, and the file is whole JSON after every one', async () => {
   const file = join(await folder(), 'deep', 'ledger.json')
   const landed: number[] = []

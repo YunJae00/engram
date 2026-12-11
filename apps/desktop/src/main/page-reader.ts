@@ -286,7 +286,7 @@ export function readDocument(mark?: number): FrameReading {
       values.push(`${nameOf(el) || kind}: ${value ? JSON.stringify(value.slice(0, 6000)) : '[current field empty; saved record value not established]'}${value.length > 6000 ? ' [value truncated]' : ''}`)
       valueLength += values[values.length - 1]!.length
     }
-    if (index !== null && mark === index) marked = el
+    if (index === mark) marked = el
   }
   if (valueLength >= 64_000) values.push('[Additional form values omitted from this extract.]')
   if (all.length >= ELEMENT_CAP) text += '\n[Page element limit reached; scroll or narrow the page before concluding a target is absent.]'
@@ -294,7 +294,14 @@ export function readDocument(mark?: number): FrameReading {
   return {
     text: values.length ? `Current form values (read directly, including fields outside the viewport):\n${values.join('\n')}\n\n${text}` : text,
     hidden: hidden.join('\n'),
-    hasPasswordField: Array.from(document.querySelectorAll('input[type="password"]')).some(el => shown(el) && inFront(el)),
+    hasPasswordField: Array.from(document.querySelectorAll('input[type="password"]')).some(el => {
+      for (let node: Element | null = el; node; node = node.parentElement) {
+        if ((node as HTMLElement).hidden || node.getAttribute('aria-hidden') === 'true') return false
+        const style = getComputedStyle(node)
+        if (style.display === 'none' || style.visibility === 'hidden') return false
+      }
+      return true
+    }),
     links,
     controls,
     dialog,
@@ -325,7 +332,12 @@ function frameName(frame: Frame): string {
 }
 
 export async function readFrames(page: Page, signal?: AbortSignal): Promise<PageReading> {
+  return readCurrent(page, signal, 0)
+}
+
+async function readCurrent(page: Page, signal: AbortSignal | undefined, pass: number): Promise<PageReading> {
   signal?.throwIfAborted()
+  await page.waitForLoadState?.('domcontentloaded')?.catch(() => undefined)
   const observation = observationOf(page)
   const document = observation.document
   const frames = [page.mainFrame(), ...page.frames().filter((frame) => frame !== page.mainFrame())]
@@ -361,8 +373,13 @@ export async function readFrames(page: Page, signal?: AbortSignal): Promise<Page
   whole.links = whole.links.slice(0, 200)
   whole.faults = whole.faults.slice(0, 12)
   observation.revision++
-  if (observation.document === document) placed.set(page, map)
-  else { placed.delete(page); whole.faults.push('The page navigated during this reading; read it again before acting.') }
+  if (observation.document !== document) {
+    placed.delete(page)
+    if (pass < 1 && !signal?.aborted) return readCurrent(page, signal, pass + 1)
+    whole.faults.push('The page navigated during this reading; read it again before acting.')
+    return whole
+  }
+  placed.set(page, map)
   return whole
 }
 

@@ -1,5 +1,5 @@
 import { Clock } from 'lucide-react'
-import { Fragment, memo, useId, useRef, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, cloneElement, isValidElement, memo, useId, useRef, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 import { failedTurnAsks, type BotMessage } from '../lib/botThreads.js'
 import type { BotDto } from '../../../shared/types.js'
 import { Avatar, avatarFace } from './Avatar.js'
@@ -16,6 +16,7 @@ import { added, arrival, arrivedAt, type Arrival } from '../lib/arrival.js'
 import { bubbleTime, dividerBefore, dividerLabel } from '../lib/timeDivider.js'
 
 const failed = (message: BotMessage) => !!message.error || (message.role === 'assistant' && isProviderError(message.text))
+const withRise = (node: ReactNode, rise: boolean): ReactNode => rise && isValidElement<{ className?: string }>(node) && /\broom-state\b/.test(String(node.props.className ?? '')) ? cloneElement(node as ReactElement<{ 'data-motion'?: string }>, { 'data-motion': 'rise' }) : node
 
 export type Speaker = { id: string; name: string; avatar?: BotDto['avatar'] }
 type TurnKind = 'narration' | 'ended' | 'card' | 'pending'
@@ -105,9 +106,9 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
       return <Fragment key={firstKey + i}><MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')}
-        onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{trailing[i]}</div>}</Fragment>
+        onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{withRise(trailing[i], noted)}</div>}</Fragment>
     })}
-    {foot && <div className={arrivedAt(notes.current, FOOT) ? 'turn-after arrived' : 'turn-after'}>{foot}</div>}
+    {foot && <div className={arrivedAt(notes.current, FOOT) ? 'turn-after arrived' : 'turn-after'}>{withRise(foot, arrivedAt(notes.current, FOOT))}</div>}
     {children}
   </ChatFiles.Provider>
 }

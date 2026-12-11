@@ -95,13 +95,14 @@ export async function handOn(page: Page, target: string, signal?: AbortSignal, s
   if (numbered) {
     const place = placeOf(page, Number(numbered[1]))
     if (!place) return { none: true }
-    const fresh = await frameAnswer(place.frame.evaluate(readDocument, place.local), null)
+    if (signal?.aborted) throw new Error('canceled')
+    const fresh = await place.frame.evaluate(readDocument, place.local).catch(() => null)
     if (!fresh || !Array.isArray(fresh.controls) || JSON.stringify(fresh.controls[place.local - 1]) !== place.control) {
       await unmark(page)
       return { none: true }
     }
     const hand = place.frame.locator(`[${HAND_MARK}]`).first()
-    return (await frameAnswer(hand.count(), 0)) > 0 ? { hand } : { none: true }
+    return (await hand.count().catch(() => 0)) > 0 ? { hand } : { none: true }
   }
   const roots: (Page | Frame)[] = [page, ...page.frames().filter((frame) => frame !== page.mainFrame())]
   for (const root of roots) {
