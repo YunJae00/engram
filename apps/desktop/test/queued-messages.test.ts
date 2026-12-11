@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import { flushQueuedBotMessages, sendBotMessage } from '../src/renderer/src/lib/attachments.js'
-import { threadLang, threadT } from '../src/renderer/src/lib/threadLang.js'
+import { threadLang, threadT, threadWords } from '../src/renderer/src/lib/threadLang.js'
+import { followSettings } from '../src/renderer/src/i18n.js'
 import type { EngramEvent } from '../src/shared/types.js'
 
 const api = () => {
@@ -110,9 +111,16 @@ it('shows a queued message immediately while the previous request settles', asyn
   expect(store.thread('one').messages.filter(m => m.role === 'user').map(m => m.text)).toEqual(['First', 'Second'])
 })
 
-it('reads the words around a conversation in the language the person writes in', () => {
+it('reads the words around a conversation in the language the person writes in, and in the interface language until they have written', async () => {
   expect(threadLang([{ role: 'user', text: 'Find my mail' }, { role: 'user', text: '메일 찾아줘' }])).toBe('ko')
   expect(threadLang([{ role: 'user', text: '메일 찾아줘' }, { role: 'user', text: 'Now in English' }])).toBe('en')
+  for (const uiLanguage of ['ko', 'en'] as const) {
+    await followSettings({ onEvent: () => () => undefined, settingsGet: async () => ({ uiLanguage }) } as never)
+    for (const quiet of [[], [{ role: 'assistant', text: 'Good morning' }], [{ role: 'assistant', text: '좋은 아침이에요' }], [{ role: 'user', text: '2 + 2 = ?' }]]) expect(threadLang(quiet)).toBe(uiLanguage)
+    expect(threadWords(threadLang([])).workPreview.show).toBe(uiLanguage === 'ko' ? '화면 보기' : 'Show screen')
+    expect(threadLang([{ role: 'user', text: 'tide tables please' }])).toBe('en')
+    expect(threadLang([{ role: 'user', text: '물때표 보여줘' }])).toBe('ko')
+  }
   expect(threadT('ko')('bots.stepSearchWeb', { arg: '공가' })).toBe('“공가” 검색하는 중')
   expect(threadT('en')('bots.thinking')).toBe('Thinking')
   expect(threadT('ko')('aside.next')).toBe('알겠어요. 지금 하던 거 끝나면 바로 할게요.')

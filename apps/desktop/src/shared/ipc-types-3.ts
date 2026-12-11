@@ -11,7 +11,7 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   nativeEnabled(): Promise<boolean>
   nativeFocusShell(): void
   nativeLayout(surfaces: NativeSurfaceDto[]): Promise<void>
-  nativeSnapshot(lane: string): Promise<string | null>
+  nativeSnapshot(lane: string, page?: string): Promise<string | null>
   agentWatch(on: boolean): Promise<{ on: boolean; url?: string }>
   agentInput(input: AgentInputDto, lane: string): Promise<void>
   agentGo(url: string, lane?: string): Promise<void>

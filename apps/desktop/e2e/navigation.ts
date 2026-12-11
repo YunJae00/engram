@@ -80,3 +80,52 @@ export async function sendEngramEvent(app: ElectronApplication, event: Record<st
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', payload)
   }, event)
 }
+
+type Box = { left: number, top: number, right: number, bottom: number }
+
+export function roomGaps(room: Box, boxes: Box[]): string[] {
+  const grown = boxes.map(box => ({ left: box.left - 0.5, top: box.top - 0.5, right: box.right + 0.5, bottom: box.bottom + 0.5 }))
+  const edges = (from: number, to: number, cuts: number[]) => [...new Set([from, to, ...cuts.filter(cut => cut > from && cut < to)])].sort((a, b) => a - b)
+  const xs = edges(room.left + 0.5, room.right - 0.5, grown.flatMap(box => [box.left, box.right]))
+  const ys = edges(room.top + 0.5, room.bottom - 0.5, grown.flatMap(box => [box.top, box.bottom]))
+  const gaps: string[] = []
+  xs.slice(1).forEach((right, i) => ys.slice(1).forEach((bottom, j) => {
+    const x = (xs[i]! + right) / 2, y = (ys[j]! + bottom) / 2
+    if (!grown.some(box => x > box.left && x < box.right && y > box.top && y < box.bottom)) gaps.push(`a gap wider than 1 px is empty at ${Math.round(x - room.left)},${Math.round(y - room.top)} of the ${Math.round(room.right - room.left)}x${Math.round(room.bottom - room.top)} room body`)
+  }))
+  return gaps
+}
+
+export async function expectTiled(page: Page): Promise<void> {
+  await expect.poll(async () => {
+    const [room, boxes, problems] = await page.locator('.bots-main').evaluate(async (main) => {
+      await Promise.all(main.getAnimations({ subtree: true }).filter(one => Number.isFinite(Number(one.effect?.getComputedTiming().endTime))).map(one => one.finished.catch(() => undefined)))
+      const room = main.getBoundingClientRect(), problems: string[] = []
+      const name = (node: Element) => node.getAttribute('data-testid') ?? node.className
+      const shown = [...main.children].filter((node) => {
+        const style = getComputedStyle(node)
+        return style.display !== 'none' && style.visibility !== 'hidden'
+    })
+    const flow = shown.filter(node => !/absolute|fixed/.test(getComputedStyle(node).position)).map(node => ({ node, box: node.getBoundingClientRect() }))
+    for (const node of shown) {
+      const box = node.getBoundingClientRect(), style = getComputedStyle(node)
+      if (box.left < room.left - 1 || box.right > room.right + 1 || box.top < room.top - 1 || box.bottom > room.bottom + 1) problems.push(`${name(node)} leaves the room body`)
+      if (box.width < Math.max(150, parseFloat(style.minWidth) || 0) - 1 || box.height < Math.max(150, parseFloat(style.minHeight) || 0) - 1) problems.push(`${name(node)} is ${Math.round(box.width)}x${Math.round(box.height)}, under its minimum size`)
+    }
+    flow.forEach((one, at) => flow.slice(at + 1).forEach((other) => {
+      const wide = Math.min(one.box.right, other.box.right) - Math.max(one.box.left, other.box.left), tall = Math.min(one.box.bottom, other.box.bottom) - Math.max(one.box.top, other.box.top)
+      if (wide > 1 && tall > 1) problems.push(`${name(one.node)} overlaps ${name(other.node)}`)
+    }))
+    const box = ({ left, top, right, bottom }: DOMRect) => ({ left, top, right, bottom })
+    return [box(room), flow.map(one => box(one.box)), problems] as const
+    })
+    return [...problems, ...roomGaps(room, boxes)]
+  }).toEqual([])
+}
+
+export async function expectChatClear(page: Page): Promise<void> {
+  await expect.poll(() => page.locator('.bots-write').evaluate((write) => {
+    const box = write.getBoundingClientRect()
+    return [0.02, 0.5, 0.98].every(share => write.contains(document.elementFromPoint(box.left + box.width * share, box.top + box.height / 2)))
+  })).toBe(true)
+}

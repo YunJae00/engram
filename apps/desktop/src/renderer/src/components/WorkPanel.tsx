@@ -30,7 +30,7 @@ export function previewAppVisible(frame: PreviewFrame | undefined, shown: boolea
   return shown && frame?.source === 'app' && frame.phase !== 'activity'
 }
 
-export function useWorkPanel(lane: string, all: PreviewFrame[], busy: boolean, compact: boolean) {
+export function useWorkPanel(lane: string, all: PreviewFrame[], busy: boolean, compact: boolean, paged: boolean) {
   const presence = useId()
   const frames = shownFrames(all, busy)
   const [choice, setChoice] = useState<Choice>(() => choices.get(lane) ?? 'auto')
@@ -39,7 +39,8 @@ export function useWorkPanel(lane: string, all: PreviewFrame[], busy: boolean, c
   useEffect(() => { setChoice(choices.get(lane) ?? 'auto'); setSelected(undefined) }, [lane])
   const working = busy && frames.length > 0
   useEffect(() => { if (working && choices.get(lane) === 'closed') choose('auto') }, [working, lane])
-  const shown = frames.length > 0 && panelShown(choice, compact)
+  useEffect(() => { if (paged && choices.get(lane) === 'open') choose('auto') }, [paged, lane])
+  const shown = !paged && frames.length > 0 && panelShown(choice, compact)
   const front = frontFrame(frames, selected)
   const live = frames.some(frame => previewAppVisible(frame, shown))
   useEffect(() => {
@@ -47,12 +48,12 @@ export function useWorkPanel(lane: string, all: PreviewFrame[], busy: boolean, c
     update(); document.addEventListener('visibilitychange', update)
     return () => { document.removeEventListener('visibilitychange', update); setAppPreviewVisible(lane, false, presence) }
   }, [lane, live, presence])
-  return { lane, frames, front, shown, compact, select: setSelected, open: () => choose('open'), close: () => choose('closed') }
+  return { lane, frames, front, shown, paged, compact, select: setSelected, open: () => choose('open'), close: () => choose('closed') }
 }
 type Panel = ReturnType<typeof useWorkPanel>
 
 export function WorkChip({ panel, lang }: { panel: Panel; lang: ThreadLang }) {
-  if (!panel.front || panel.shown) return null
+  if (!panel.front || panel.shown || panel.paged) return null
   const Icon = previewIcon(panel.front)
   return <button type="button" className="work-chip" data-testid="work-chip" onClick={panel.open}><Icon size={14} aria-hidden />{threadWords(lang).workPreview.show}</button>
 }
@@ -61,7 +62,6 @@ export function WorkPanel({ panel, busy, lang }: { panel: Panel; busy: boolean; 
   const { front, frames, lane } = panel
   if (!front || !panel.shown) return null
   const words = threadWords(lang).workPreview
-  const bigger = () => { if (panel.compact) webPane.expand(lane, true); else webPane.open(lane) }
   return <aside className="work-panel" data-testid="work-panel" data-mode={panel.compact ? 'sheet' : 'docked'} data-lane={lane} aria-label={words.title}>
     <header className="work-panel-head">
       {frames.length < 2 ? <strong className="work-panel-title">{words.title}</strong> : <div className="work-tabs" role="tablist" aria-label={words.choose} onKeyDown={event => {
@@ -73,7 +73,7 @@ export function WorkPanel({ panel, busy, lang }: { panel: Panel; busy: boolean; 
         return <button key={previewSlot(frame, lane)} ref={frame.id === front.id ? keepTabInView : undefined} type="button" role="tab" className="work-tab" data-frame={frame.id} aria-selected={frame.id === front.id} tabIndex={frame.id === front.id ? 0 : -1} onClick={() => panel.select(frame.id)}><Icon size={13} aria-hidden /><span>{frame.title || words.browser}</span></button>
       })}</div>}
       {!!front.hiddenByEngram && <button type="button" className="work-panel-act" aria-label={words.showApp} title={words.showApp} onClick={() => { void api.desktopShowApp(lane).catch(() => {}) }}><AppWindow size={15} aria-hidden /></button>}
-      {front.source === 'web' && <button type="button" className="work-panel-act" data-testid="work-panel-bigger" aria-label={words.openBeside} title={words.openBeside} onClick={bigger}><Maximize2 size={15} aria-hidden /></button>}
+      {front.source === 'web' && <button type="button" className="work-panel-act" data-testid="work-panel-bigger" aria-label={words.openBeside} title={words.openBeside} onClick={() => webPane.open(lane)}><Maximize2 size={15} aria-hidden /></button>}
       <button type="button" className="work-panel-act" data-testid="work-panel-close" aria-label={words.hide} title={words.hide} onClick={panel.close}><X size={15} aria-hidden /></button>
     </header>
     <PreviewCard key={previewSlot(front, lane)} frame={front} busy={busy} lang={lang} lane={lane} />

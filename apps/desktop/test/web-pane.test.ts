@@ -1,11 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 let webPane: typeof import('../src/renderer/src/lib/webPane.js').webPane
-beforeEach(async () => { vi.resetModules(); webPane = (await import('../src/renderer/src/lib/webPane.js')).webPane })
+let paneMode: typeof import('../src/renderer/src/lib/webPane.js').paneMode
+let pageShown: typeof import('../src/renderer/src/lib/webPane.js').pageShown
+beforeEach(async () => { vi.resetModules(); ({ webPane, paneMode, pageShown } = await import('../src/renderer/src/lib/webPane.js')) })
 const step = (channel: string, tool: string) => webPane.handleEvent({ type: 'bot:step', channel, line: `${tool}: page` })
 it('opens actual browser tools in their own chat, preserving each fold and phase through parallel work', () => {
   expect(step('a', 'open_page')).toBe(true)
-  expect(webPane.getSnapshot('a')).toEqual({ folded: false, wanted: true, expanded: false, floating: true, phase: 'working' })
-  expect(webPane.getSnapshot('b')).toEqual({ folded: false, wanted: false, expanded: false, floating: false, phase: 'idle' })
+  expect(webPane.getSnapshot('a')).toEqual({ folded: false, wanted: true, expanded: false, floating: true, compact: false, phase: 'working' })
+  expect(webPane.getSnapshot('b')).toEqual({ folded: false, wanted: false, expanded: false, floating: false, compact: false, phase: 'idle' })
   webPane.fold('a')
   expect(step('b', 'read_open_page')).toBe(true)
   expect(step('a', 'scroll')).toBe(false)
@@ -20,7 +22,7 @@ it('opens actual browser tools in their own chat, preserving each fold and phase
   expect(step('a', 'open_page')).toBe(true)
   expect(webPane.getSnapshot('a').folded).toBe(false)
   webPane.handleEvent({ type: 'chat:error', channel: 'b', message: 'Stopped' })
-  expect(webPane.getSnapshot('b')).toEqual({ folded: false, wanted: true, expanded: false, floating: true, phase: 'idle' })
+  expect(webPane.getSnapshot('b')).toEqual({ folded: false, wanted: true, expanded: false, floating: true, compact: false, phase: 'idle' })
   expect(webPane.getSnapshot('a').phase).toBe('working')
 })
 it('does not mistake memory reads or app launching for browser work', () => {
@@ -69,4 +71,59 @@ it('clears attention when the next task starts without changing the chosen layou
   expect(webPane.getSnapshot('a').attention).toBe(true)
   webPane.handleEvent({ type: 'bot:working', channel: 'a', working: true })
   expect(webPane.getSnapshot('a')).toMatchObject({ attention: false, floating: true })
+})
+
+it('shows an opened page beside the chat in a wide room and in place of it in a compact one, whichever way the room got there', () => {
+  const shown = () => paneMode(webPane.getSnapshot('a'))
+  webPane.resize('a', true)
+  expect(shown()).toBe('card')
+  step('a', 'open_page')
+  expect(shown()).toBe('card')
+  webPane.open('a')
+  expect(shown()).toBe('full')
+  webPane.resize('a', false)
+  expect(shown()).toBe('side')
+  webPane.expand('a', true)
+  expect(shown()).toBe('full')
+  webPane.resize('a', true)
+  expect(shown()).toBe('full')
+  webPane.expand('a', false)
+  expect(shown()).toBe('full')
+  webPane.preview('a')
+  expect(shown()).toBe('card')
+  webPane.resize('a', false)
+  expect(shown()).toBe('card')
+})
+
+it('brings the chat back for a question when a compact room made the opened page take its place', () => {
+  webPane.resize('a', true)
+  webPane.open('a')
+  webPane.handleEvent({ type: 'press:ask', channel: 'a', words: 'Publish', host: 'example.com' })
+  expect(paneMode(webPane.getSnapshot('a'))).toBe('card')
+})
+
+it('shows a page in exactly one place: nowhere when there is none or it is folded, else the card, beside the chat or in place of it', () => {
+  const shown = (present: boolean) => pageShown(webPane.getSnapshot('a'), present)
+  expect(shown(false)).toBeNull()
+  expect(shown(true)).toBe('side')
+  webPane.preview('a')
+  expect(shown(false)).toBe('card')
+  webPane.open('a')
+  expect(shown(false)).toBe('side')
+  webPane.resize('a', true)
+  expect(shown(true)).toBe('full')
+  webPane.fold('a')
+  expect(shown(true)).toBeNull()
+})
+
+it('a page nobody opened by hand goes behind the chip when the room gets small and comes back beside the chat when it grows, while one opened by hand takes the chat\'s place', () => {
+  const shown = () => pageShown(webPane.getSnapshot('quay'), true)
+  expect(shown()).toBe('side')
+  webPane.resize('quay', true)
+  expect(shown()).toBe('card')
+  webPane.resize('quay', false)
+  expect(shown()).toBe('side')
+  webPane.open('quay')
+  webPane.resize('quay', true)
+  expect(shown()).toBe('full')
 })

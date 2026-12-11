@@ -1,25 +1,18 @@
-import { randomUUID } from 'node:crypto'
 import type { Page, Request } from 'playwright-core'
 import type { BrowserTabDto } from '../shared/types.js'
-import { lanePage, lanePages, showLanePage, watchAgentPages } from './agent-browser.js'
+import { lanePage, lanePages, laneTab, showLanePage, tabId, watchAgentPages } from './agent-browser.js'
 import { broadcast } from './engine-health.js'
 import { refreshNativeLayout } from './native-layout.js'
 import { requestFrame } from './stalled-scripts.js'
 
-const ids = new WeakMap<Page, string>()
 const titles = new WeakMap<Page, { url: string; title: string }>()
 const loading = new WeakSet<Page>()
-function idOf(page: Page): string {
-  let id = ids.get(page)
-  if (!id) { id = randomUUID(); ids.set(page, id) }
-  return id
-}
 export function laneTabs(lane: string): BrowserTabDto[] {
-  return lanePages(lane).map(page => ({ id: idOf(page), url: page.url(), title: titles.get(page)?.url === page.url() ? titles.get(page)?.title : undefined, active: page === lanePage(lane), loading: loading.has(page) }))
+  return lanePages(lane).map(page => ({ id: tabId(page), url: page.url(), title: titles.get(page)?.url === page.url() ? titles.get(page)?.title : undefined, active: page === lanePage(lane), loading: loading.has(page) }))
 }
 
 export function selectTab(lane: string, id: string): void {
-  const page = lanePages(lane).find(one => ids.get(one) === id)
+  const page = laneTab(lane, id)
   if (page) showLanePage(lane, page)
 }
 

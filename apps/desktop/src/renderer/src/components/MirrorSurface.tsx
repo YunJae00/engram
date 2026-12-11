@@ -1,9 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AgentInputDto } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { FrameScreen } from './FrameScreen.js'
 import { HandGhost } from './HandGhost.js'
 import { t } from '../i18n.js'
+import { motionMs } from '../lib/motion.js'
+import { agentMirror } from '../lib/agentMirrorLive.js'
 
 const MODIFIER = { alt: 1, ctrl: 2, meta: 4, shift: 8 } as const
 const BUTTON: Record<number, 'left' | 'middle' | 'right'> = { 0: 'left', 1: 'middle', 2: 'right' }
@@ -14,8 +16,31 @@ function modifiersOf(e: { altKey: boolean; ctrlKey: boolean; metaKey: boolean; s
   return (e.altKey ? MODIFIER.alt : 0) | (e.ctrlKey ? MODIFIER.ctrl : 0) | (e.metaKey ? MODIFIER.meta : 0) | (e.shiftKey ? MODIFIER.shift : 0)
 }
 
-export function MirrorSurface({ live, hasFrame, lane }: { live: boolean; hasFrame: boolean; lane: string }) {
+export function MirrorSurface({ live, hasFrame, lane, tab }: { live: boolean; hasFrame: boolean; lane: string; tab: string }) {
   const box = useRef<HTMLDivElement>(null)
+  const last = useRef<HTMLCanvasElement>(null)
+  const shown = useRef(tab)
+  const drawn = useRef('')
+  const [left, setLeft] = useState<'held' | 'fading' | null>(null)
+  useLayoutEffect(() => {
+    if (shown.current === tab) return
+    const from = box.current?.querySelector('canvas'), to = last.current, before = shown.current
+    shown.current = tab
+    if (!from || !to || !before || !tab || drawn.current !== before) return
+    to.width = from.width
+    to.height = from.height
+    to.getContext('2d')?.drawImage(from, 0, 0)
+    setLeft('held')
+  }, [tab])
+  const painted = useCallback((image: string) => {
+    drawn.current = agentMirror.pageOf(lane, image) ?? drawn.current
+    if (drawn.current === shown.current) setLeft(now => now === 'held' ? 'fading' : now)
+  }, [lane])
+  useEffect(() => {
+    if (left !== 'fading') return
+    const timer = setTimeout(() => setLeft(null), motionMs('--motion-slow'))
+    return () => clearTimeout(timer)
+  }, [left])
   const keys = useRef<HTMLTextAreaElement>(null)
   const lastMove = useRef(0)
   const send = (input: AgentInputDto) => void api.agentInput(input, lane).catch(() => {})
@@ -85,10 +110,10 @@ export function MirrorSurface({ live, hasFrame, lane }: { live: boolean; hasFram
       onContextMenu={(e) => e.preventDefault()}
     >
       <div className="mirror-screen" hidden={!hasFrame}>
-        <FrameScreen lane={lane} />
+        <FrameScreen lane={lane} onPaint={painted} />
+        <canvas ref={last} className="mirror-last" data-motion={left === 'fading' ? 'tab' : undefined} hidden={left === null} aria-hidden />
         <HandGhost />
       </div>
-      {!hasFrame && <span className="live-waiting mirror-waiting">{t('live.waiting')}</span>}
       <textarea
         ref={keys}
         className="live-keys"

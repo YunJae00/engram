@@ -60,7 +60,7 @@ export type EngramEvent =
   | { type: 'agent:pointer'; x: number; y: number; kind: 'move' | 'press' }
   | { type: 'chat:steer-returned'; channel: string; texts: string[] }
   | { type: 'chat:steer-unapplied'; channel: string; texts: string[] }
-  | { type: 'agent:frame'; data: string; width: number; height: number; url: string; lane: string }
+  | { type: 'agent:frame'; data: string; width: number; height: number; url: string; lane: string; page: string }
   | { type: 'mission:frame'; frame: MissionFrameDto }
   | { type: 'bot:step'; channel: string; line: string }
   | { type: 'bot:remembered'; channel: string; botId: string; added: number; touched: number }
@@ -116,4 +116,4 @@ export type AgentInputDto =
   | { kind: 'key'; type: 'down' | 'up'; key: string; code: string; keyCode: number; text?: string; modifiers?: number }
   | { kind: 'text'; text: string }
 
-export interface NativeSurfaceDto { lane: string; x: number; y: number; width: number; height: number; clip?: { x: number; y: number; width: number; height: number } }
+export interface NativeSurfaceDto { lane: string; page?: string; x: number; y: number; width: number; height: number; clip?: { x: number; y: number; width: number; height: number } }

@@ -1,7 +1,7 @@
 import type { CDPSession, Frame, Page } from 'playwright-core'
 import type { AgentInputDto } from '../shared/types.js'
 import { broadcast } from './engine-health.js'
-import { activeLaneName, ensureAgentPage, lanePage, laneOf, resetLane, setActiveLane, watchAgentPages } from './agent-browser.js'
+import { activeLaneName, ensureAgentPage, lanePage, laneOf, resetLane, setActiveLane, tabId, watchAgentPages } from './agent-browser.js'
 import { setPointerSink } from './page-actions.js'
 import { flog } from './flog.js'
 import { captureSharpFrame, startPagePreview, withPreviewInput } from './page-preview.js'
@@ -49,7 +49,7 @@ async function shoot(m: Mirror, now = false): Promise<void> {
     m.painted = Date.now()
     m.width = shot.width
     m.height = shot.height
-    broadcast({ type: 'agent:frame', ...shot, url: m.page.url(), lane: m.lane })
+    broadcast({ type: 'agent:frame', ...shot, url: m.page.url(), lane: m.lane, page: tabId(m.page) })
   } catch (err) {
     flog('agent-view', `still not taken: ${String(err instanceof Error ? err.message : err).slice(0, 140)}`)
   } finally {
@@ -77,7 +77,7 @@ async function stream(m: Mirror, on: boolean): Promise<void> {
       m.width = frame.width
       m.height = frame.height
       m.painted = Date.now()
-      broadcast({ type: 'agent:frame', ...frame, url: m.page.url(), lane: m.lane })
+      broadcast({ type: 'agent:frame', ...frame, url: m.page.url(), lane: m.lane, page: tabId(m.page) })
     })
     if (mirror !== m || !m.streaming || revision !== m.streamRevision) stop()
     else m.previewStop = stop

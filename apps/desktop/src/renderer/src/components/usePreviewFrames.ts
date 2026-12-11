@@ -3,9 +3,8 @@ import type { WorkPreviewDto } from '../../../shared/desktop.js'
 import { api } from '../api.js'
 import { useShellState } from '../state-slices.js'
 import { agentMirror } from '../lib/agentMirrorLive.js'
-import { useWebPane } from '../lib/webPane.js'
+import { pageShown, useWebPane } from '../lib/webPane.js'
 import { useNativeBrowser } from '../lib/nativeSurfaces.js'
-import { useCompactBrowser } from '../lib/useCompactBrowser.js'
 import { useDesktopSession } from '../lib/desktopSession.js'
 import { appPreviewFor } from '../lib/appPreviewStream.js'
 import type { FrameSource } from './FrameScreen.js'
@@ -26,6 +25,11 @@ export function appPreviewFrame(frame: WorkPreviewDto): PreviewFrame {
 export function previewGaveUp(frame: Pick<PreviewFrame, 'image' | 'phase'>, stream?: { exhausted: boolean; live: boolean; image?: string }): boolean {
   return !!stream?.exhausted && !stream.live && !stream.image && !frame.image && frame.phase === 'waiting'
 }
+export function usePageShown(lane: string): ReturnType<typeof pageShown> {
+  const pane = useWebPane(lane)
+  const mirror = useSyncExternalStore(agentMirror.subscribe, agentMirror.getSnapshot)
+  return pageShown(pane, mirror.lane === lane && (mirror.on || mirror.frame))
+}
 export function usePreviewFrames(lane: string, tile?: PreviewTile): PreviewFrame[] {
   const { bindings } = useDesktopSession()
   const binding = bindings.find(item => item.lane === lane && item.readable)
@@ -39,10 +43,9 @@ export function usePreviewFrames(lane: string, tile?: PreviewTile): PreviewFrame
     return () => document.removeEventListener('visibilitychange', changed)
   }, [])
   const [apps, setApps] = useState<WorkPreviewDto[]>([])
-  const pane = useWebPane(lane)
+  const paged = usePageShown(lane)
   const mirror = useSyncExternalStore(agentMirror.subscribe, agentMirror.getSnapshot)
   const native = useNativeBrowser()
-  const { compact } = useCompactBrowser()
   const url = tile ? tile.url : mirror.lane === lane ? mirror.url : undefined
   const live = mirror.lane === lane && mirror.on
   const [unavailable, setUnavailable] = useState(false)
@@ -89,8 +92,7 @@ export function usePreviewFrames(lane: string, tile?: PreviewTile): PreviewFrame
     else if (stream?.image) { frame.image = stream.image; frame.at = stream.at; frame.phase = 'ready' }
     if (!binding.hiddenByEngram && previewGaveUp(frame, stream)) frames.splice(frames.indexOf(frame), 1)
   }
-  const showing = tile ? tile.url !== undefined : (pane.floating || (compact && !pane.expanded)) && !pane.folded
-    && (pane.wanted || (mirror.lane === lane && (mirror.on || mirror.frame)))
+  const showing = tile ? tile.url !== undefined : paged === 'card'
   if (showing) {
     let title = ''
     try { if (url && url !== 'about:blank') title = new URL(url).hostname } catch {}

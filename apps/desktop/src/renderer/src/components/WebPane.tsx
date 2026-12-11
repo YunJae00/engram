@@ -1,9 +1,10 @@
-import { ChevronsRight, Globe, LoaderCircle, Maximize2, PanelLeft, PictureInPicture2, Square } from 'lucide-react'
+import { ChevronsRight, Globe, LoaderCircle, Maximize2, MessageCircle, PanelLeft, PictureInPicture2, Square } from 'lucide-react'
 import type { BrowserTabDto } from '../../../shared/types.js'
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { api } from '../api.js'
 import { agentMirror } from '../lib/agentMirrorLive.js'
 import { useWebPane, webPane } from '../lib/webPane.js'
+import { usePageShown } from './usePreviewFrames.js'
 import { BotMark } from './Avatar.js'
 import { MirrorSurface } from './MirrorSurface.js'
 import { NativeSurface } from './NativeSurface.js'
@@ -13,7 +14,6 @@ import { useShellState } from '../state-slices.js'
 import { BrowserActions } from './BrowserActions.js'
 import { useBrowserViewport } from '../lib/useBrowserViewport.js'
 import { browserAddress } from '../lib/browser-start.js'
-import { useCompactBrowser } from '../lib/useCompactBrowser.js'
 import { keepTabInView } from '../lib/tabRow.js'
 import { motionMs } from '../lib/motion.js'
 
@@ -92,7 +92,9 @@ function BrowserStart() {
   return <div className="web-pane-empty browser-start" data-testid="browser-start"><span className="browser-start-mark"><Globe size={22} aria-hidden /></span><p>{t('web.startHint')}</p></div>
 }
 
-export function WebPane({ channel, busy, onStop, children, toolbar }: { channel: string; busy: boolean; onStop(): void; children?: ReactNode; toolbar?: ReactNode }) {
+type Held = { mode: 'side' | 'full' | null; motion?: 'enter' | 'exit'; swap?: boolean }
+
+export function WebPane({ channel, busy, docked, onStop, children, toolbar }: { channel: string; busy: boolean; docked: boolean; onStop(): void; children?: ReactNode; toolbar?: ReactNode }) {
   const native = useNativeBrowser()
   const { activity } = useShellState()
   const active = activity === 'bots'
@@ -103,17 +105,8 @@ export function WebPane({ channel, busy, onStop, children, toolbar }: { channel:
     document.addEventListener('visibilitychange', changed)
     return () => document.removeEventListener('visibilitychange', changed)
   }, [])
-  const { folded, wanted, phase, expanded, floating } = useWebPane(channel)
-  const { compact, elementRef } = useCompactBrowser()
-  const preview = floating || (compact && !expanded)
-  const [present, setPresent] = useState(!folded)
-  const closing = folded && present
-  const fold = () => webPane.fold(channel)
-  useEffect(() => {
-    if (!folded) { setPresent(true); return }
-    const timer = setTimeout(() => setPresent(false), motionMs('--motion-slow'))
-    return () => clearTimeout(timer)
-  }, [folded, channel])
+  const { folded, phase, compact } = useWebPane(channel)
+  const paged = usePageShown(channel)
   useEffect(() => {
     if (!active) return
     agentMirror.select(channel)
@@ -122,9 +115,30 @@ export function WebPane({ channel, busy, onStop, children, toolbar }: { channel:
   }, [channel, active])
   const { on, url, frame, lane, tabs } = useSyncExternalStore(agentMirror.subscribe, agentMirror.getSnapshot)
   const mine = lane === channel
-  const shownPage = `${channel}:${mine ? (tabs.find(tab => tab.active)?.id ?? '') : ''}`
+  const shownTab = mine ? (tabs.find(tab => tab.active)?.id ?? '') : ''
+  const shownPage = `${channel}:${shownTab}`
+  const loading = mine && tabs.some(tab => tab.active && tab.loading)
   const liveHere = on && mine
   const frameHere = frame && mine
+  const frozen = !on && frameHere
+  const target = paged === 'card' ? null : paged
+  const wasDocked = useRef(docked)
+  const [held, setHeld] = useState<Held>({ mode: target })
+  const closing = held.motion === 'exit'
+  if (target ? held.mode !== target || closing : held.mode && !closing) {
+    setHeld(target
+      ? { mode: target, ...(held.mode && !closing ? {} : { motion: 'enter', swap: wasDocked.current && !docked }) }
+      : { mode: held.mode, motion: 'exit', swap: docked && !wasDocked.current })
+  }
+  useEffect(() => { wasDocked.current = docked })
+  const box = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (!held.motion) return
+    const leaving = held.motion === 'exit'
+    if (leaving && (document.activeElement === document.body || box.current?.contains(document.activeElement))) box.current?.closest('.bots-main')?.querySelector<HTMLElement>('.bots-write textarea')?.focus()
+    const timer = setTimeout(() => setHeld(now => now === held ? { mode: leaving ? null : held.mode } : now), motionMs('--motion-slow'))
+    return () => clearTimeout(timer)
+  }, [held])
   const [width, setWidth] = useState(() => Number(localStorage.getItem(WIDTH_KEY)) || 0)
   const showing = liveHere && visible && active && !folded
   useEffect(() => {
@@ -156,18 +170,17 @@ export function WebPane({ channel, busy, onStop, children, toolbar }: { channel:
     window.addEventListener('mouseup', up)
   }
   const stage = useRef<HTMLDivElement>(null)
-  const frozen = !on && frameHere
-  const paneShown = (liveHere || frozen) && !folded
-  useBrowserViewport(stage, channel, Boolean(paneShown) && !native && active && !preview)
-  if ((!liveHere && !frozen && !wanted) || (on && !mine && !wanted && !frozen)) return null
-  if (preview) return null
-  if (folded && !present) return null
+  useBrowserViewport(stage, channel, Boolean(liveHere || frozen) && target !== null && !native && active)
+  if (!held.mode) return null
   return (
     <aside
-      className={`web-pane${frozen ? ' frozen' : ''}${closing ? ' closing' : ''}${expanded ? ' expanded' : ''}`}
+      className={`web-pane${frozen ? ' frozen' : ''}`}
       data-testid="web-pane"
+      data-mode={held.mode}
+      data-motion={held.motion}
+      data-swap={held.swap || undefined}
       data-work={busy ? phase : 'idle'}
-      ref={(element) => { elementRef(element); if (element) element.inert = closing }}
+      ref={(element) => { box.current = element; if (element) element.inert = closing }}
       style={width ? ({ '--web-pane-width': `${width}px` } as CSSProperties) : undefined}
     >
       <div className="web-pane-grip" onMouseDown={drag} aria-hidden />
@@ -176,26 +189,31 @@ export function WebPane({ channel, busy, onStop, children, toolbar }: { channel:
         <BrowserTabs channel={channel} tabs={mine ? tabs : []} />
         <div className="web-pane-bar">
           <BrowserActions key={`actions-${shownPage}`} lane={channel} url={mine ? url : undefined} live={liveHere} />
-          <BrowserAddress key={`address-${shownPage}`} page={shownPage} channel={channel} url={mine ? url : ''} loading={mine && tabs.some(tab => tab.active && tab.loading)} />
+          <BrowserAddress key={`address-${shownPage}`} page={shownPage} channel={channel} url={mine ? url : ''} loading={loading} />
           {busy && (
             <button className="web-pane-stop" data-testid="web-pane-stop" onClick={onStop}>
               <Square size={10} strokeWidth={2.5} aria-hidden /> {t('bubble.stop')}
             </button>
           )}
           <span className="web-pane-tools">
-            <button className="live-dock-act" aria-label={t('live.small')} title={t('live.small')} onClick={() => webPane.preview(channel)}><PictureInPicture2 size={15} aria-hidden /></button>
-            <button className="live-dock-act" data-testid="web-pane-expand" aria-label={t(expanded ? 'live.beside' : 'live.bigger')} title={t(expanded ? 'live.beside' : 'live.bigger')} onClick={() => webPane.expand(channel, !expanded)}>{expanded ? <PanelLeft size={15} aria-hidden /> : <Maximize2 size={15} aria-hidden />}</button>
-            <button className="live-dock-act" data-testid="web-pane-fold" aria-label={t('live.fold')} title={t('live.fold')} onClick={fold}><ChevronsRight size={15} aria-hidden /></button>
+            {held.mode === 'full'
+              ? <button className="web-pane-back" data-testid="web-pane-back" onClick={() => { if (compact) webPane.preview(channel); else webPane.expand(channel, false) }}>{compact ? <MessageCircle size={14} aria-hidden /> : <PanelLeft size={14} aria-hidden />}{t(compact ? 'live.toChat' : 'live.beside')}</button>
+              : <>
+                <button className="live-dock-act" aria-label={t('live.small')} title={t('live.small')} onClick={() => webPane.preview(channel)}><PictureInPicture2 size={15} aria-hidden /></button>
+                <button className="live-dock-act" data-testid="web-pane-expand" aria-label={t('live.bigger')} title={t('live.bigger')} onClick={() => webPane.expand(channel, true)}><Maximize2 size={15} aria-hidden /></button>
+                <button className="live-dock-act" data-testid="web-pane-fold" aria-label={t('live.fold')} title={t('live.fold')} onClick={() => webPane.fold(channel)}><ChevronsRight size={15} aria-hidden /></button>
+              </>}
           </span>
+          {loading && <div className="web-pane-loading" data-testid="web-pane-loading" role="progressbar" aria-label={t('web.opening')} />}
         </div>
         <div className="web-work-status" data-testid="web-work-status" role="status" aria-live="polite" aria-hidden={!busy || phase === 'idle'}>
           <div><BotMark size={15} /><strong>{t(phase === 'aside' ? 'live.yours' : 'live.working')}</strong><span>{t(phase === 'aside' ? 'live.yoursHint' : 'live.takeOverHint')}</span></div>
         </div>
-        <div
-          className="web-pane-stage"
-          ref={stage}
-        >
-          {(!liveHere && !frameHere) || (mine && url === 'about:blank') ? <BrowserStart /> : native ? <NativeSurface key={channel} lane={channel} active={liveHere && !closing && active} /> : <MirrorSurface key={channel} lane={channel} live={liveHere && !closing && active} hasFrame={frameHere} />}
+        <div className="web-pane-stage" ref={stage} data-loading={loading || undefined}>
+          {(!liveHere && !frameHere) || (mine && url === 'about:blank') ? <BrowserStart /> : <>
+            {liveHere && <p className="web-pane-waiting" data-testid="web-pane-waiting"><LoaderCircle size={15} className="spin" aria-hidden />{t('live.waiting')}</p>}
+            {native ? <NativeSurface key={channel} lane={channel} tab={shownTab} tabs={mine ? tabs.map(tab => tab.id) : []} loading={loading} active={liveHere && active} /> : <MirrorSurface key={channel} lane={channel} tab={shownTab} live={liveHere && !closing && active} hasFrame={frameHere} />}
+          </>}
         </div>
         {frozen && <div className="web-pane-note">{t('live.closed')}</div>}
         {children}

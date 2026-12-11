@@ -15,10 +15,11 @@ export function useNativeBrowser(): boolean {
 }
 
 const surfaces = new Map<HTMLElement, string>()
-const visibility = new Map<HTMLElement, (hidden: boolean) => void>()
+const visibility = new Map<HTMLElement, (placed: string | null) => void>()
 let timer: ReturnType<typeof setInterval> | undefined
 let last = ''
 let sent = 0
+let placing: Promise<void> = Promise.resolve()
 let changes: MutationObserver | undefined
 let sizes: ResizeObserver | undefined
 let frame: number | undefined
@@ -42,7 +43,7 @@ function measure(): void {
   const result: NativeSurfaceDto[] = []
   const overlays = [...document.querySelectorAll<HTMLElement>(OVERLAY_SELECTOR)]
   for (const [element, lane] of surfaces) {
-    if (element.closest('[hidden], [inert]') || getComputedStyle(element).visibility === 'hidden') continue
+    if (element.closest('[hidden], [inert], [data-motion]') || getComputedStyle(element).visibility === 'hidden') continue
     const full = element.getBoundingClientRect()
     let left = Math.max(0, full.left), top = Math.max(0, full.top)
     let right = Math.min(innerWidth, full.right), bottom = Math.min(innerHeight, full.bottom)
@@ -54,7 +55,6 @@ function measure(): void {
     }
     const rect = { x: left, y: top, left, top, right, bottom, width: right - left, height: bottom - top }
     if (rect.width < 16 || rect.height < 16) continue
-    if (element.closest('[hidden], [inert]')) continue
     if (overlays.some((overlay) => {
       if (overlay.contains(element)) return false
       if (getComputedStyle(overlay).visibility === 'hidden') return false
@@ -65,19 +65,25 @@ function measure(): void {
       const top = document.elementFromPoint(rect.x + rect.width * fx, rect.y + rect.height * fy)
       return top === element || (top !== null && element.contains(top))
     }))
-    if (clear) result.push({ lane, x: full.x, y: full.y, width: full.width, height: full.height, clip: { x: left - full.x, y: top - full.y, width: rect.width, height: rect.height } })
+    const page = element.dataset['page']
+    if (clear) result.push({ lane, ...(page ? { page } : {}), x: full.x, y: full.y, width: full.width, height: full.height, clip: { x: left - full.x, y: top - full.y, width: rect.width, height: rect.height } })
   }
   const next = JSON.stringify(result)
-  for (const [element, callback] of visibility) callback(!result.some(rect => rect.lane === surfaces.get(element)))
-  if (next === last && Date.now() - sent < 1000) return
-  last = next
-  sent = Date.now()
-  void api.nativeLayout(result).catch(() => { last = '' })
+  if (next !== last || Date.now() - sent >= 1000) {
+    last = next
+    sent = Date.now()
+    placing = api.nativeLayout(result).catch(() => { last = '' })
+  }
+  for (const [element, callback] of visibility) {
+    const rect = result.find(item => item.lane === surfaces.get(element))
+    if (!rect) callback(null)
+    else void placing.then(() => { if (last === next && visibility.get(element) === callback) callback(rect.page ?? '') })
+  }
 }
 
-export function mountNativeSurface(element: HTMLElement, lane: string, onHidden?: (hidden: boolean) => void): () => void {
+export function mountNativeSurface(element: HTMLElement, lane: string, onPlaced?: (placed: string | null) => void): () => void {
   surfaces.set(element, lane)
-  if (onHidden) visibility.set(element, onHidden)
+  if (onPlaced) visibility.set(element, onPlaced)
   if (!timer) {
     timer = setInterval(measure, 1000)
     document.addEventListener('pointerdown', focusShell, true)
@@ -85,7 +91,7 @@ export function mountNativeSurface(element: HTMLElement, lane: string, onHidden?
     changes = new MutationObserver(records => {
       if (records.some(record => !(record.target instanceof Element) || !record.target.closest('.list-window'))) schedule()
     })
-    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'inert', 'role', 'open'] })
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'inert', 'role', 'open', 'data-motion', 'data-page'] })
     sizes = new ResizeObserver(schedule)
     window.addEventListener('focus', measure)
     window.addEventListener('resize', schedule)
@@ -113,4 +119,21 @@ export function mountNativeSurface(element: HTMLElement, lane: string, onHidden?
       document.removeEventListener('transitionend', schedule, true)
     }
   }
+}
+
+export function tabChange(placed: string, tab: string, loading: boolean, active: boolean, open: boolean): 'stay' | 'drop' | 'cut' | 'fade' {
+  if (placed === tab) return 'stay'
+  if (placed && !open) return 'drop'
+  if (tab && loading) return 'stay'
+  return active && placed && tab ? 'fade' : 'cut'
+}
+
+export async function crossFade(from: string, to: string, shot: (tab: string) => Promise<string | null>, show: (images: string[]) => void, wait: () => Promise<void>): Promise<void> {
+  const left = await shot(from)
+  if (!left) return
+  show([left])
+  const arrived = await shot(to)
+  if (!arrived) return
+  show([left, arrived])
+  await wait()
 }
