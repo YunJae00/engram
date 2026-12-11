@@ -12,6 +12,8 @@ import { SessionPool } from './engine-claude-session.js'
 import { lookAsHelper } from './helper-lanes.js'
 import type { teamRunner } from './team-runner.js'
 import { stopAsked, stopLineIn } from './locale/stop-words.js'
+import { closingLang } from './task-closing.js'
+import { backLine } from './locale/back-line.js'
 import { standingTick, type RunEnd, type ScheduledRun } from './standing.js'
 import { keepTask } from './watch-files.js'
 import { scriptedDesk, scriptedOffice, type DeskRecord, type ScriptedApp, type ScriptedOffice } from './scripted-desk.js'
@@ -493,6 +495,7 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
         const decision = await restartTask(world.paths, task.id, new Date())
         if (decision === 'report') { reports.push(task.id); wakeReport?.() }
         if (decision !== 'resume') return undefined
+        world.history.push({ role: 'assistant', text: backLine(closingLang(world.history, task.goal) === 'ko') })
         const current = await toWork()
         leadRunning = true
         const resumed = (await answer(world, continuationPrompt(current!, 'restart'), { signal: stop.signal, internal: true, waits: true })).trace

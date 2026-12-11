@@ -8,7 +8,7 @@ import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 import { isRoom } from './friend-room.js'
-import { closeJob, endedTag, fateTag, jobParts, markTold, PART_REASONS, cardParts, resultOwed, runningFact, type PartReason } from './job-ledger.js'
+import { closeJob, endedTag, fateTag, jobParts, PART_REASONS, cardParts, resultOwed, runningFact, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -133,8 +133,7 @@ const readable = (t: Partial<DelegatedTask> | null): t is DelegatedTask => typeo
 
 function fromOlderApp(task: DelegatedTask): DelegatedTask {
   if (task.lent === undefined && isRoom(task.botId) && !task.team && !task.scheduled) task.lent = true
-  const team = task.team
-  if (team?.lateTold && !team.members.some(m => m.told)) markTold(task, jobParts(task).filter(m => !m.late).map(m => m.id))
+  if (task.team) { delete task.team.lateTold; delete task.team.lateDone }
   return task
 }
 
@@ -299,7 +298,7 @@ export const APP_TURN = 'The app wrote this; reply in the language the person wr
 export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'restart' | 'answer' | 'approved' | 'report', detail = ''): string {
   const lead = {
     limit: 'Continue the delegated task where the last turn stopped. Do not repeat work already confirmed; re-read the current state first.',
-    restart: 'The app restarted mid-job. First tell the person in a short sentence that the job goes on, then do only what is left; what the record shows as done stays done.',
+    restart: 'The app restarted mid-job. The person was already told the job goes on; do only what is left; what the record shows as done stays done.',
     answer: 'The person answered your question. Continue the delegated task with their answer.',
     approved: 'The person decided on the presses you left for them. Where they approved, make exactly that press now; where they declined, leave it. Then finish the unfinished work.',
     report: HANDED_BACK,

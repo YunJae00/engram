@@ -269,11 +269,11 @@ describe('tasks stored before the ledger still load and read as their closest st
     expect(facts.match(/ended without a result: it finished empty-handed; nobody is working on it/g)).toHaveLength(2)
   })
 
-  it('the job that was told at the due and again at the end reads as delivered, and its parts that handed back no item read as nothing found', async () => {
+  it('the job that was told at the due and again at the end reads as delivered, its parts that handed back no item read as nothing found, and no part is claimed told from the older flags', async () => {
     const tasks = await stored('tasks-eo63-a2a.json')
     expect(tasks.map(jobState)).toEqual(['delivered', 'delivered'])
     expect(jobParts(tasks[0]!).map(m => partFate(m).as)).toEqual(['nothing', 'nothing'])
-    expect(tasks[0]!.team).toMatchObject({ lateTold: true, lateDone: true })
+    expect([tasks[0]!.team!.lateTold, tasks[0]!.team!.lateDone, jobParts(tasks[0]!).some(m => m.told)]).toEqual([undefined, undefined, false])
   })
 
   it('such a job found open at launch owes its closing result, with the parts that never ran said as never started', async () => {

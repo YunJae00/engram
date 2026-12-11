@@ -47,7 +47,8 @@ import type { Ask } from './page-actions.js'
 import { flog } from './flog.js'
 import { READ_CARD } from './read-card.js'
 import { allowedByRule, readRules, reviewAction } from './review-gate.js'
-import { closeTask, ENDED_LOG } from './task-closing.js'
+import { closeTask, closingLang, ENDED_LOG } from './task-closing.js'
+import { backLine } from './locale/back-line.js'
 
 export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string }
 export interface TaskTurn { asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
@@ -351,7 +352,7 @@ export function taskRunner(deps: {
       }
       await settled?.()
       for (const [task, decision] of decided) {
-        if (decision === 'resume') void carryOn(task.id, 'restart').catch(error => flog('tasks', error))
+        if (decision === 'resume') void (async () => { await deps.deliver(channelOf(task), backLine(closingLang(await readBotTranscript(paths, task.botId, 6).catch(() => []), task.goal) === 'ko')); await carryOn(task.id, 'restart') })().catch(error => flog('tasks', error))
         else if (decision === 'report') void report(task.id, channelOf(task)).catch(error => flog('tasks', error))
       }
     },

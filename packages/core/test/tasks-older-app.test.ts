@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { createTask, listTasks, restartJob, updateTask, type VaultPaths } from '../src/index.js'
-import { cardParts, resultOwed } from '../src/job-ledger.js'
+import { cardParts, closeJob, resultOwed } from '../src/job-ledger.js'
 
 const at = '2026-12-10T03:00:00.000Z'
 const base = { turns: 0, approvals: [], log: [], createdAt: at, updatedAt: at }
@@ -42,13 +42,28 @@ it('once the file is saved by this app, a room task that has no parts yet is nev
   expect(decision).not.toBe('closed')
 })
 
-it('a team an older app had already reported before a late part (lateTold, no told marks) owes only the late part', async () => {
-  const team = { members: [part('m1', { state: 'done', result: 'first kiln: cone 6' }), part('m2', { state: 'done', result: 'second kiln: cone 10', late: true })], hires: 2, maxHires: 6, maxDepth: 2, big: false, lateTold: true }
-  const older = { ...base, id: 't-late', goal: 'two kiln schedules', botId: 'b-lead', state: 'waiting', awaitingEmployees: true, team }
+const lateTeam = () => ({ members: [part('m1', { state: 'done', result: 'first kiln: cone 6' }), part('m2', { state: 'done', result: 'second kiln: cone 10', late: true })], hires: 2, maxHires: 6, maxDepth: 2, big: false, lateTold: true, lateDone: true })
+const olderShapes = {
+  'flag set, no closing turn stored': { state: 'waiting', awaitingEmployees: true },
+  'flag set, its result step failed': { state: 'waiting', awaitingEmployees: true, answered: true, result: 'Handing the two schedules to the team.', log: [{ at, line: 'Failed: the model call ended.' }] },
+  'flag set, its result step came back empty': { state: 'waiting', awaitingEmployees: true, answered: true, result: '' },
+  'flag set, a closing turn stored': { state: 'waiting', awaitingEmployees: true, answered: true, result: 'first kiln: cone 6; second kiln: cone 10' },
+}
+
+it.each(Object.entries(olderShapes))('a late-told team from an older app (%s) claims no part as told: every ended part stays owed on the next card and the job cannot close as delivered', async (_, shape) => {
+  const older = { ...base, id: 't-late', goal: 'two kiln schedules', botId: 'b-lead', team: lateTeam(), ...shape }
   const [task] = await listTasks(await vault({ tasks: [older] }))
-  expect(task!.team!.members.map(m => [m.id, m.told])).toEqual([['m1', true], ['m2', undefined]])
-  expect(cardParts(task!).map(m => m.id)).toEqual(['m2'])
+  expect(task!.team!.members.map(m => [m.id, m.told])).toEqual([['m1', undefined], ['m2', undefined]])
+  expect([task!.team!.lateTold, task!.team!.lateDone]).toEqual([undefined, undefined])
+  expect(cardParts(task!).map(m => m.id)).toEqual(['m1', 'm2'])
   expect(resultOwed(task!)).toBe(true)
-  const [same] = await listTasks(await vault({ version: 2, tasks: [older] }))
-  expect(same!.team!.members.map(m => m.told)).toEqual([undefined, undefined])
+  expect(closeJob(structuredClone(task!), 'delivered', 'Done')).toBe('failed')
+})
+
+it('a closed job from an older app stays closed, and a file this app saved is read as written', async () => {
+  const done = { ...base, id: 't-done', goal: 'two kiln schedules', botId: 'b-lead', team: lateTeam(), state: 'done', answered: true, result: 'first kiln: cone 6; second kiln: cone 10' }
+  const [task] = await listTasks(await vault({ tasks: [done] }))
+  expect([task!.state, task!.result]).toEqual(['done', done.result])
+  const [same] = await listTasks(await vault({ version: 2, tasks: [done] }))
+  expect([same!.team!.lateTold, same!.team!.lateDone]).toEqual([true, true])
 })

@@ -8,6 +8,7 @@ import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { inputBeforeReport, loadCases, runtimeInputs, summaryTable, type CaseRun, type EvalCase } from '../src/main/runner.js'
 import { runCases } from './helpers/run-cases.js'
 import { STOP_WORDS } from '../src/main/locale/stop-words.js'
+import { backLine } from '../src/main/locale/back-line.js'
 import { teamRunner } from '../src/main/team-runner.js'
 import { voiceFaults } from '../scripts/reply-checks.mts'
 import { logCallInputs } from '../src/main/session-diagnostics.js'
@@ -397,7 +398,7 @@ describe('jobs reached through the answer path', () => {
     const engine = fakeEngine(async (job, call) => {
       if (job.prompt.includes('The app restarted')) {
         restartMenu = job.tools.map(tool => tool.name)
-        return restartMenu.some(name => name === 'open_page') ? '| 물때 | 시간 |\n|---|---|\n| 밀물 | 열 시 |' : '이어서 할게요.'
+        return restartMenu.some(name => name === 'open_page') ? '| 물때 | 시간 |\n|---|---|\n| 밀물 | 열 시 |' : ''
       }
       if (!job.tools.some(tool => tool.name === 'assign')) {
         if (job.prompt.includes('썰물')) {
@@ -410,7 +411,7 @@ describe('jobs reached through the answer path', () => {
       await call('assign', { ask: '갯벌 물때를 나눠 알아봐줘', parts: [{ who: '지민', brief: '밀물 시간 조사', make: true }, { who: '서연', brief: '썰물 시간 조사', make: true }] })
       return '나눠 맡겼어요.'
     })
-    const [row] = await runCases([{ id: 'tide-restart', team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }], restart: { afterMs: 0, from: 'part' }, ask: () => '갯벌 물때를 지민, 서연한테 나눠 알아봐줘', grade: run => ({ restarted: !!run.restarted, tideAgain: run.members.find(member => member.name === '서연')?.runs.length === 2, floodKept: run.members.find(member => member.name === '지민')?.runs.length === 1, oneResult: run.reports.length === 1 && run.reports[0]!.text.includes('네 시'), oneResultRow: run.thread.filter(one => one.result).map(one => one.text).join() === run.reports[0]?.text, backLineShown: run.thread.some(one => one.text === '이어서 할게요.' && !one.result) }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'tide-restart', team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }], restart: { afterMs: 0, from: 'part' }, ask: () => '갯벌 물때를 지민, 서연한테 나눠 알아봐줘', grade: run => ({ restarted: !!run.restarted, tideAgain: run.members.find(member => member.name === '서연')?.runs.length === 2, floodKept: run.members.find(member => member.name === '지민')?.runs.length === 1, oneResult: run.reports.length === 1 && run.reports[0]!.text.includes('네 시'), oneResultRow: run.thread.filter(one => one.result).map(one => one.text).join() === run.reports[0]?.text, backLineShown: run.thread.filter(one => one.text === backLine(true) && !one.result).length === 1 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ restarted: true, tideAgain: true, floodKept: true, oneResult: true, oneResultRow: true, backLineShown: true })
     expect(restartMenu.sort()).toEqual(['steer'])
     expect(row.end).toBe('done')
