@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { employeesAnswer, handBacks } from '../src/company-tools.js'
-import { cardParts, closeJob, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, resultOwed, runningFact, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
+import { backToWork, cardParts, closeJob, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, resultOwed, runningFact, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
 import { TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
 import type { VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -268,5 +268,25 @@ describe('tasks stored before the ledger still load and read as their closest st
     expect(jobState(open)).toBe('reporting')
     expect(resultOwed(open)).toBe(true)
     expect(jobParts(open).map(partFate)).toEqual([{ as: 'ended', reason: 'never-started' }, { as: 'ended', reason: 'never-started' }])
+  })
+})
+
+describe('a part put back to work', () => {
+  const ENDED_PARTS: Record<string, Partial<TeamMember>> = {
+    'told it found something': { state: 'done', result: 'Ferry leaves at 9', sources: ['https://ferry.example/times'], handBack: { items: [{ text: 'Ferry leaves at 9', sources: ['https://ferry.example/times'] }], status: 'done' }, finishedAt: AT, told: true },
+    'told it had no answer': { state: 'failed', ended: 'no-result', result: 'Failed: no answer', finishedAt: AT, told: true },
+    'told it ran out of time': { state: 'done', unfinished: true, ended: 'timed-out', finishedAt: AT, told: true },
+    'told it was turned down': { state: 'done', result: 'Ferry leaves at 9', review: { ok: false, note: 'wrong pier' }, files: ['times.md'], cards: [{ name: 'times.md', href: 'file://times.md' }], finishedAt: AT, told: true },
+  }
+  for (const [name, ending] of Object.entries(ENDED_PARTS)) it(`${name}: it reads as running with no mark of its old ending, and what it brings next is owed a card`, () => {
+    const m = part('a', 'working', ending)
+    const task = job([m, found('b', { told: true })])
+    expect(resultOwed(task)).toBe(false)
+    backToWork(m, 'working')
+    expect(m).toEqual(part('a', 'working'))
+    expect(partFate(m)).toEqual({ as: 'running' })
+    Object.assign(m, { state: 'done', result: 'Ferry leaves at 10', finishedAt: AT })
+    expect(resultOwed(task)).toBe(true)
+    expect(cardParts(task).map(one => one.id)).toEqual(['a'])
   })
 })

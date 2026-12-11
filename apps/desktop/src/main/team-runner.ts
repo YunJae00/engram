@@ -4,7 +4,7 @@ import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
 import { isKorean } from './task-closing.js'
 import { asides, turnGoals } from './turn-state.js'
-import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFate, type Friend, type FriendBot, type OutboxEntry } from 'core'
+import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFate, backToWork, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { chatMenu } from './tool-kit.js'
 
 const MIN_PART_MS = TEAM_ANSWER_MS / 2
@@ -242,8 +242,7 @@ export function teamRunner(deps: {
           memberLifecycle.finish(m, outcome, now())
           if (partFate(m).as === 'ended') m.ended = timedOut || answering ? 'timed-out' : control.signal.aborted ? 'stopped' : errored ? 'error' : 'no-result'
           if (!redo && me.lookup && !errored && !control.signal.aborted && !halting.has(leadChannel) && m.state === 'done' && noData(m) && due - Date.now() >= EMPTY_RETRY_MS * scale) {
-            for (const field of ['result', 'sources', 'files', 'cards', 'handBack', 'unfinished', 'ended', 'review', 'finishedAt'] as const) delete m[field]
-            m.state = 'hired'; retry = true
+            backToWork(m, 'hired'); retry = true
             looked.set(key, { sources: [...sources], kept: [...kept] })
           }
         }

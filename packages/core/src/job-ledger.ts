@@ -13,6 +13,11 @@ const RECENT_JOBS = 3
 const RECENT_MS = 24 * 60 * 60 * 1000
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
 const over = (m: TeamMember): boolean => !atWork(m) && m.state !== 'waiting'
+const ENDING_MARKS = ['result', 'sources', 'files', 'cards', 'handBack', 'unfinished', 'ended', 'review', 'finishedAt', 'told'] as const
+export function backToWork(m: TeamMember, state: 'hired' | 'working'): void {
+  for (const mark of ENDING_MARKS) delete m[mark]
+  m.state = state
+}
 
 const dropped = (m: TeamMember): boolean => m.state === 'released' && (m.review?.note === TAKEN_OFF || (!m.result && !m.unfinished && !m.ended && !m.handBack))
 export const jobParts = (task: DelegatedTask): TeamMember[] => (task.team?.members ?? []).filter(m => m.background && jobPart(m) && !dropped(m))

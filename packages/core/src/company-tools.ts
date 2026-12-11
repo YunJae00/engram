@@ -8,7 +8,7 @@ import { appendBotTurn } from './bots.js'
 import { REFUSED_WORDS } from './friend-exchange.js'
 import { createMember, delivered, jobPart, partName, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
-import { endedTag, jobParts, markTold, cardParts } from './job-ledger.js'
+import { backToWork, endedTag, jobParts, markTold, cardParts } from './job-ledger.js'
 import type { VaultPaths } from './vault.js'
 export { handedFrom }
 
@@ -196,9 +196,8 @@ export const friendPartOpen = (task: DelegatedTask | undefined, part: string): b
 export function reopenFriendPart(task: DelegatedTask, part: string): void {
   const m = task.team?.members.find(one => one.id === part && !!one.friend)
   if (!m || atWork(m)) return
-  Object.assign(m, { state: 'working', late: true })
-  delete m.result
-  delete m.finishedAt
+  backToWork(m, 'working')
+  m.late = true
 }
 export function friendLanded(task: DelegatedTask, part: string, back: { answer?: string; reason?: string }, at: string): 'joined' | 'late' | undefined {
   const m = openFriendPart(task, part)

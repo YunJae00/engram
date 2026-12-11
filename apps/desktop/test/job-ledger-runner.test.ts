@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { TASK_TOKEN_BUDGET, createTask, readBotTranscript, friendLanded, markLate, jobParts, jobState, listTasks, partFate, resultOwed, settleMember, updateTask, type DelegatedTask, type PartFate, type TaskTeam, type TeamMember } from 'core'
+import { TASK_TOKEN_BUDGET, createTask, readBotTranscript, friendLanded, reopenFriendPart, markLate, jobParts, jobState, listTasks, partFate, resultOwed, settleMember, updateTask, type DelegatedTask, type PartFate, type TaskTeam, type TeamMember } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
@@ -295,6 +295,29 @@ describe('a friend\'s bot that has not answered by the due time, or was away fro
     expect(jobParts(task).map(m => m.told)).toEqual([true, true])
     expect(closing(s)).toHaveLength(1)
     expect(fixedLines(s)).toHaveLength(1)
+  })
+
+  it('a friend part already told as not answered and then sent again owes its card once more: the answer that lands is posted, and the part counts as told only after that card', async () => {
+    const s = await scripted(['answers', 'answers'], seedTeam(member('m1'), friend())).s
+    await s.chat('적금 이자는 민수가 보고, 공방 주차는 달빛한테 물어봐줘')
+    const id = (await job(s)).id
+    await updateTask(s.paths, id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); markLate(t) })
+    expect(await landed(s, { reason: 'no_answer' })).toBe('late')
+    await s.runner.report(id, CHANNEL)
+    const first = await vi.waitFor(async () => { const now = await job(s); expect(now.state).toBe('done'); return now })
+    expect(jobParts(first).map(m => m.told)).toEqual([true, true])
+    await updateTask(s.paths, id, t => reopenFriendPart(t, 'm2'))
+    const open = (await job(s)).team!.members[1]!
+    expect(open).toMatchObject({ state: 'working', late: true })
+    expect([open.told, open.ended, open.result, open.finishedAt]).toEqual([undefined, undefined, undefined, undefined])
+    expect(await landed(s, { answer: '건물 뒤에 세 대 댈 수 있어요.' })).toBe('late')
+    expect(resultOwed(await job(s))).toBe(true)
+    await s.runner.report(id, CHANNEL)
+    const task = await vi.waitFor(async () => { expect(reports(s)).toHaveLength(2); const now = await job(s); expect(now.state).toBe('done'); return now })
+    expect(readCard(reports(s)[1]!.request.message).parts.map(part => [part.who, part.state])).toEqual([['달빛', 'done']])
+    expect(reports(s)[1]!.request.message).toContain('건물 뒤에 세 대 댈 수 있어요.')
+    expect(jobParts(task).map(m => m.told)).toEqual([true, true])
+    expect(fixedLines(s)).toHaveLength(0)
   })
 
   for (const marked of [false, true]) it(`an answer that lands in a job saved as delivered ${marked ? 'with' : 'without'} its told marks brings a card with only itself`, async () => {
