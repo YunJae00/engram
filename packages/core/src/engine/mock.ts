@@ -1,9 +1,11 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { jobKindOf } from '../jobs/prompts.js'
-import type { Engine, EngineDetection, EngineEvent, EngineJobInput } from './types.js'
+import type { Engine, EngineDetection, EngineEvent, EngineJobInput, ToolSessionJob, ToolSessionResult } from './types.js'
 
 type MockResponse = string | ((prompt: string) => string)
+interface ScriptStep { say?: string; tool?: string; args?: Record<string, unknown>; wait?: number }
+interface Script { lead?: ScriptStep[]; part?: ScriptStep[] }
 
 export class MockEngine implements Engine {
   readonly id = 'mock' as const
@@ -12,7 +14,33 @@ export class MockEngine implements Engine {
   constructor(
     private responses: Record<string, MockResponse> = {},
     private opts: { hangTimes?: number; gapMs?: number } = {},
-  ) {}
+  ) {
+    const raw = responses['script']
+    if (typeof raw !== 'string') return
+    let script: Script
+    try { script = JSON.parse(raw) as Script } catch { return }
+    const played = new Set<string>()
+    Object.defineProperty(this, 'runTools', { configurable: true, writable: true, value: (job: ToolSessionJob) => {
+      const key = job.sessionKey?.startsWith('team-') ? job.sessionKey : 'lead'
+      if (played.has(key)) return Promise.resolve({ answer: '' })
+      played.add(key)
+      return this.play(job, key === 'lead' ? script.lead ?? [] : script.part ?? [])
+    } })
+  }
+
+  private async play(job: ToolSessionJob, steps: readonly ScriptStep[]): Promise<ToolSessionResult> {
+    job.onStart?.()
+    let answer = ''
+    for (const step of steps) {
+      if (step.wait) await new Promise(resolve => setTimeout(resolve, step.wait))
+      if (step.say) { job.onToken?.(step.say); answer += step.say }
+      if (!step.tool) continue
+      const tool = job.tools.find(one => one.name === step.tool)
+      if (!tool) return { answer, error: `missing ${step.tool}` }
+      await tool.run(step.args ?? {})
+    }
+    return { answer }
+  }
 
   private calls = 0
 
