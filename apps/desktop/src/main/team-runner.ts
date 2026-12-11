@@ -259,13 +259,15 @@ export function teamRunner(deps: {
         }
         if (m?.botId && ended === 'done') done = { botId: m.botId, brief: m.brief, result: partOutcome(m) !== 'unfinished' ? m.result ?? '' : '', ...(m.title ? { title: m.title } : {}), ...(ended === 'done' && m.data ? { data: m.data } : {}) }
       })
-      if (done) {
-        const busy = () => deps.busy?.(`bot-${done!.botId}`) ?? false, wrote = employeeWriteBack(paths, done, undefined, busy).catch(error => flog('team', error))
-        if (!busy()) await wrote
+      if (!retry) {
+        if (done) {
+          const busy = () => deps.busy?.(`bot-${done!.botId}`) ?? false, wrote = employeeWriteBack(paths, done, undefined, busy).catch(error => flog('team', error))
+          if (!busy()) await wrote
+        }
+        const endedTask = await find(taskId)
+        if (endedTask) await notePartEnd(paths, endedTask, id, receiverOf).catch(error => flog('team', error))
+        if (chained) await recordSent(paths, { from: chained.from, job: taskId, to: chained.to, parts: [{ id: chained.part, brief: chained.brief }] }).catch(error => flog('team', error))
       }
-      const endedTask = await find(taskId)
-      if (endedTask) await notePartEnd(paths, endedTask, id, receiverOf).catch(error => flog('team', error))
-      if (chained) await recordSent(paths, { from: chained.from, job: taskId, to: chained.to, parts: [{ id: chained.part, brief: chained.brief }] }).catch(error => flog('team', error))
     } catch (error) { await endPart(taskId, id, error) } finally {
       signal?.removeEventListener('abort', stop)
       live.delete(key)
