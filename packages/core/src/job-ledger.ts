@@ -61,6 +61,17 @@ export function closeJob(task: DelegatedTask, as: JobEnd, line: string): JobEnd 
   return end
 }
 
+export function setAside(task: DelegatedTask, line: string, now = new Date()): boolean {
+  if (!jobParts(task).some(m => !m.told)) return false
+  for (const m of jobParts(task)) if (m.state === 'waiting') Object.assign(m, { ended: 'stopped', state: 'failed', finishedAt: now.toISOString() })
+  delete task.question
+  for (const a of task.approvals) if (!a.answer) Object.assign(a, { answer: 'decline', settled: true })
+  task.state = 'waiting'
+  task.awaitingEmployees = true
+  logTask(task, line)
+  return true
+}
+
 export function jobFacts(tasks: readonly DelegatedTask[], botId: string, now = new Date()): string {
   const jobs = tasks.filter(task => task.botId === botId && jobParts(task).length)
   const live = jobs.filter(task => !ENDED[task.state])

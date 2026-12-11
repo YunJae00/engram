@@ -58,3 +58,11 @@ it('the task runner counts parts as told in one place, only after a turn that sp
   expect(runner).toContain('if (extra?.report && spoke) markTold(t, told)')
   expect(runner).toContain('const spoke = !!outcome && !outcome.unkept && !outcome.asked && !outcome.errored && !outcome.budgetExhausted && !!outcome.answer.trim()')
 })
+
+it('every change that turns a task failed posts the fixed line unless its caller decides, and a job is only replaced through the ledger\'s set-aside', () => {
+  const runner = readFileSync(join(ROOT, 'apps/desktop/src/main/task-runner.ts'), 'utf8')
+  expect(runner).toContain('const end = ending ? ending(t) : t.state === \'failed\' && was !== \'failed\' ? {} : undefined')
+  expect(runner).toContain('(outcome?.errored && !extra?.quiet)')
+  expect(runner.match(/Replaced by a new message/g)).toHaveLength(1)
+  expect(runner).toContain('if (!setAside(x, ')
+})

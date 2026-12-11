@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { jobParts, jobState, listTasks, partFate, resultOwed, settleMember, updateTask, type DelegatedTask, type PartFate, type TaskTeam, type TeamMember } from 'core'
+import { createTask, jobParts, jobState, listTasks, partFate, resultOwed, settleMember, updateTask, type DelegatedTask, type PartFate, type TaskTeam, type TeamMember } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
 type World = Awaited<ReturnType<typeof setup>>
-type Step = 'answers' | 'empty' | 'throws' | 'unkept'
+type Step = 'answers' | 'empty' | 'throws' | 'unkept' | 'errors'
 const CHANNEL = 'bot-bot-1'
 const NOW = () => new Date().toISOString()
 const member = (id: string, more: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: id === 'm1' ? '민수' : '가을', brief: '이번 주 환율 흐름 알아보기', botId: `mate-${id}`, lookup: true, background: true, state: 'working', sessionKey: `team-x-${id}`, hiredAt: NOW(), ...more })
@@ -20,7 +20,7 @@ const ENDINGS: Record<string, { end(m: TeamMember): void; fate: PartFate }> = {
   aborted: { end: m => { settleMember(m, { answer: '' }, NOW()); m.ended = 'stopped' }, fate: { as: 'ended', reason: 'stopped' } },
   late: { end: m => { m.late = true; settleMember(m, { answer: '' }, NOW()); m.ended = 'timed-out' }, fate: { as: 'ended', reason: 'timed-out' } },
 }
-const RESULT_STEPS: Record<string, Step[]> = { answers: ['answers'], 'empty once': ['empty', 'answers'], 'throws once': ['throws', 'answers'], 'throws twice': ['throws', 'throws'], 'empty twice': ['empty', 'empty'], 'empty then throws': ['empty', 'throws'] }
+const RESULT_STEPS: Record<string, Step[]> = { answers: ['answers'], 'empty once': ['empty', 'answers'], 'throws once': ['throws', 'answers'], 'throws twice': ['throws', 'throws'], 'empty twice': ['empty', 'empty'], 'empty then throws': ['empty', 'throws'], 'errors once': ['errors', 'answers'], 'errors twice': ['errors', 'errors'], 'throws then errors': ['throws', 'errors'] }
 
 const job = async (s: World): Promise<DelegatedTask> => (await listTasks(s.paths))[0]!
 const reports = (s: World) => s.sent.filter(one => one.extra?.report)
@@ -36,6 +36,7 @@ function scripted(steps: Step[], ack: (s: World) => Promise<void>): { s: Promise
     if (!extra?.report) return done(`답: ${request.message}`)
     const step = left.shift() ?? 'answers'
     if (step === 'throws') throw new Error('the model call failed')
+    if (step === 'errors') return { ...done(''), unfinished: true, errored: 'the model call failed' }
     return step === 'unkept' ? { ...done('결과: 정리했어요.'), unkept: true } : done(step === 'answers' ? '결과: 정리했어요.' : '')
   }).then(made => { world.s = made; return made })
   void left
@@ -265,4 +266,62 @@ describe('a closing turn that could not be stored in the thread, or said nothing
       expect(fixedLines(s)).toHaveLength(stored ? 0 : 1)
     })
   }
+})
+
+describe('a waiting job that the person\'s next message does not continue keeps what it owes', () => {
+  const card = { id: 'a-1', words: '이 내용으로 보낼까요?', host: 'mail.example', url: 'https://mail.example/send', at: NOW() }
+
+  it('a job whose part is asking, with a card nobody answered: the part ends as stopped, the card is declined, and the one closing turn follows the new answer', async () => {
+    const s = await scripted(['answers'], seedTeam(member('m1', { state: 'waiting', result: '어느 은행 기준으로 볼까요?' }))).s
+    await s.chat('금리 비교, 민수한테 좀 넘겨줘')
+    await updateTask(s.paths, (await job(s)).id, t => { t.state = 'waiting'; t.approvals.push({ ...card }) })
+    await s.chat('아 맞다, 내일 회의 몇 시였지?')
+    const task = await ended(s)
+    expect(task.log.map(line => line.line)).not.toContain('Replaced by a new message')
+    expect(task.approvals).toMatchObject([{ answer: 'decline', settled: true }])
+    expect(jobParts(task).map(partFate)).toEqual([{ as: 'ended', reason: 'stopped' }])
+    expect(readCard(reports(s)[0]!.request.message).parts.map(part => part.state)).toEqual(['ended:stopped'])
+    expect(jobState(task)).toBe('delivered')
+    expect(closing(s)).toHaveLength(1)
+    expect(fixedLines(s)).toHaveLength(0)
+  })
+
+  for (const [steps, script] of Object.entries({ answers: ['answers'], 'errors twice': ['errors', 'errors'] } as Record<string, Step[]>)) {
+    it(`a second waiting job with a part at work is set aside, not stopped: the part works on and the result step ${steps}`, async () => {
+      let left = [...script]
+      const s = await setup(async (request, _turn, extra) => {
+        if (!extra?.report) return done(`답: ${request.message}`)
+        const step = left.shift() ?? 'answers'
+        return step === 'errors' ? { ...done(''), unfinished: true, errored: 'the model call failed' } : done('결과: 정리했어요.')
+      })
+      void left
+      left = [...script]
+      await s.chat('오늘 며칠이야?')
+      await updateTask(s.paths, (await listTasks(s.paths))[0]!.id, t => { t.state = 'waiting'; t.question = '양력으로 말씀드릴까요?' })
+      const second = await createTask(s.paths, '금리 비교, 가을한테 좀 넘겨줘', 'bot-1')
+      await updateTask(s.paths, second.id, t => { t.state = 'waiting'; t.question = '어느 은행 기준으로 볼까요?'; t.team = teamOf(member('m2')) })
+      await s.chat('응 양력으로')
+      const aside = (await listTasks(s.paths)).find(t => t.id === second.id)!
+      expect(aside).toMatchObject({ state: 'waiting', awaitingEmployees: true })
+      expect(aside.question).toBeUndefined()
+      expect(aside.team!.members[0]!.state).toBe('working')
+      expect(jobState(aside)).toBe('running')
+      await updateTask(s.paths, second.id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!) })
+      await s.runner.report(second.id, CHANNEL)
+      const task = await vi.waitFor(async () => { const now = (await listTasks(s.paths)).find(t => t.id === second.id)!; expect(['done', 'failed']).toContain(now.state); expect(s.runner.activeChannels()).toEqual([]); return now })
+      const answered = script.includes('answers')
+      expect(jobState(task)).toBe(answered ? 'delivered' : 'failed')
+      expect(closing(s)).toHaveLength(answered ? 1 : 0)
+      expect(fixedLines(s)).toHaveLength(answered ? 0 : 1)
+    })
+  }
+
+  it('a waiting job with no part left to tell is still replaced', async () => {
+    const s = await setup(async request => done(`답: ${request.message}`))
+    await s.chat('오늘 며칠이야?')
+    await updateTask(s.paths, (await listTasks(s.paths))[0]!.id, t => { t.state = 'waiting'; t.approvals.push({ ...card }) })
+    await s.chat('됐고, 내일 날씨는?')
+    expect((await listTasks(s.paths)).map(t => t.state)).toEqual(['stopped', 'done'])
+    expect(fixedLines(s)).toHaveLength(0)
+  })
 })

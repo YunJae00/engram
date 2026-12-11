@@ -13,6 +13,7 @@ import {
   resultOwed,
   toldBy,
   scheduledTurn,
+  setAside,
   continuationPrompt,
   createTask,
   findPlaybook,
@@ -121,7 +122,8 @@ export function taskRunner(deps: {
   const close = (task: DelegatedTask | undefined, channel = task && channelOf(task), error?: unknown, goal = task?.goal) => closeTask(paths, deps.broadcast, { task, channel, error, goal })
   type Ending = { channel?: string; error?: unknown; goal?: string }
   const edit = async (id: string, change: (task: DelegatedTask) => void, ending?: (task: DelegatedTask) => Ending | undefined) => {
-    const task = await updateTask(paths, id, change, undefined, ending && (async t => { const end = ending(t); if (end) await close(t, end.channel, end.error, end.goal) }))
+    let was: string | undefined
+    const task = await updateTask(paths, id, (t) => { was = t.state; change(t) }, undefined, async (t) => { const end = ending ? ending(t) : t.state === 'failed' && was !== 'failed' ? {} : undefined; if (end) await close(t, end.channel, end.error, end.goal) })
     changed()
     return task
   }
@@ -179,7 +181,7 @@ export function taskRunner(deps: {
       } else if (!outcome.answer.trim() && !t.scheduled) closeJob(t, 'failed', ENDED_LOG)
       else if (t.team?.members.some(m => m.state === 'waiting')) { t.state = 'waiting'; logTask(t, 'Waiting for your answer') }
       else { continuations.delete(id); rest(t, outcome.answer.trim() ? 'Done' : 'Done; nothing new to tell.', false) }
-    }, t => t.state === 'failed' && !outcome?.errored && (!outcome?.answer.trim() || !!outcome.unkept) ? {} : undefined)
+    }, t => t.state !== 'failed' || (outcome?.errored && !extra?.quiet) || (!!outcome?.answer.trim() && !outcome.unkept && !jobParts(t).some(m => !m.told)) ? undefined : {})
     if (after?.state === 'waiting' && !forPerson(after) && resultOwed(after)) reports.set(id, channelOf(after))
     return after
   }
@@ -287,7 +289,10 @@ export function taskRunner(deps: {
         const asked = active.find((t) => t.question)
         const resumed = asked ?? active.find(t => t.approvals.every(a => a.answer))
         if (asked?.question) deps.learn?.(asked.question, request.message, asked.goal)
-        for (const t of active) if (t !== resumed) await edit(t.id, (x) => { approvalScopes.delete(t.id); alwaysFor.delete(t.id); held.delete(t.id); declined.delete(t.id); approved.delete(t.id); closeJob(x, 'stopped', 'Replaced by a new message') })
+        for (const t of active) if (t !== resumed) {
+          const aside = await edit(t.id, (x) => { approvalScopes.delete(t.id); alwaysFor.delete(t.id); held.delete(t.id); declined.delete(t.id); approved.delete(t.id); if (!setAside(x, 'Set aside by a new message; its parts still get their result.')) closeJob(x, 'stopped', 'Replaced by a new message') })
+          if (aside?.state === 'waiting' && resultOwed(aside)) reports.set(t.id, channel)
+        }
         task ??= resumed ?? await createTask(paths, request.message, botId)
         if (task !== resumed && request.scheduled === true) task = await edit(task.id, t => { t.scheduled = true; if (request.context) t.context = request.context }) ?? task
         owners.set(channel, task.id)
