@@ -14,7 +14,7 @@ export const openChoices = (messages: readonly BotMessage[], busy: boolean): str
 export function choiceCommand(key: string, count: number, index: number): { pick?: number; move?: number; exit?: true } {
   if (!count) return {}
   if (key === 'Escape') return { exit: true }
-  if (/^[1-4]$/.test(key)) { const at = Number(key) - 1; return at < count ? { pick: at } : {} }
+  if (/^[1-9]$/.test(key)) { const at = Number(key) - 1; return at < count ? { pick: at } : {} }
   if (key === 'ArrowDown' || key === 'ArrowRight') return { move: (index + 1 + count) % count }
   if (key === 'ArrowUp' || key === 'ArrowLeft') return { move: (index - 1 + count) % count }
   if (key === 'Enter' && index >= 0 && index < count) return { pick: index }

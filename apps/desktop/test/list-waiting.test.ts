@@ -6,7 +6,7 @@ import { appendBotTurn, createBot, createTask, initVault, listTasks, updateTask,
 import { ko } from '../src/renderer/src/i18n-ko.js'
 import { readList, roomSeen } from '../src/main/rooms.js'
 import { rowLine } from '../src/renderer/src/list/rowLine.js'
-import { openApprovals } from '../src/shared/task-waits.js'
+import { openApprovals, openQuestion } from '../src/shared/task-waits.js'
 
 const scratch: string[] = []
 afterEach(async () => { await Promise.all(scratch.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
@@ -50,7 +50,7 @@ it('the list line says the bot is waiting for each source, then returns to the p
   expect(await flagged()).toEqual([])
 })
 
-it('a room row waits on the person exactly when its task has an approval the person can still answer', async () => {
+it('a room row waits on the person exactly when its task has an approval or a question the person can still answer', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'list-waiting-')); scratch.push(dir)
   const paths = await initVault(dir, { git: false })
   const bot = await createBot(paths, { name: '바람' })
@@ -67,12 +67,12 @@ it('a room row waits on the person exactly when its task has an approval the per
         value.approvals = [{ id: 'a1', words: 'Book pickup', url: 'https://example.test/pickup', host: 'example.test', at: '2026-12-10T03:00:01.000Z' }]
       })
       const key = `${state}${question ? '+question' : ''}`
-      offered[key] = openApprovals(stored!).length > 0
+      offered[key] = openApprovals(stored!).length > 0 || openQuestion(stored!)
       flagged[key] = !!(await readList(paths, [], [], [], seen)).people[0]!.rows.find(one => one.room === bot.id)!.needsPerson
     }
   }
   expect(flagged).toEqual(offered)
-  expect(Object.keys(offered).filter(key => offered[key])).toEqual(['running', 'waiting'])
+  expect(Object.keys(offered).filter(key => offered[key])).toEqual(['running', 'waiting', 'waiting+question'])
 })
 
 it('a row waits on the person only for what its room can show: the newest job approvals and any open gate card there', async () => {
@@ -98,4 +98,18 @@ it('a row waits on the person only for what its room can show: the newest job ap
   expect(await flagged()).toEqual([other.id])
   open.splice(0)
   expect(await flagged()).toEqual([])
+})
+
+it('a room whose job is held on a question for the person waits on them with no option turn in the thread', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'list-waiting-')); scratch.push(dir)
+  const paths = await initVault(dir, { git: false })
+  const bot = await createBot(paths, { name: '이슬' })
+  const seen = roomSeen(new Date('2026-12-12T00:00:00.000Z'))
+  await appendBotTurn(paths, bot.id, { role: 'user', text: '다음 달 독서 모임 장소 알아봐줘', at: '2026-12-12T01:00:00.000Z' })
+  const task = await createTask(paths, '모임 장소', bot.id)
+  const waits = async () => !!(await readList(paths, [], [], [], seen)).people[0]!.rows.find(one => one.room === bot.id)!.needsPerson
+  await updateTask(paths, task.id, value => { value.state = 'waiting'; value.question = '몇 명이 오시나요?' })
+  expect(await waits()).toBe(true)
+  await updateTask(paths, task.id, value => { value.state = 'running'; delete value.question })
+  expect(await waits()).toBe(false)
 })

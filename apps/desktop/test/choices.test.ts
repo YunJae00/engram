@@ -62,6 +62,9 @@ describe('the choice card', () => {
     const options = ['오전', '오후', '저녁', '밤']
     expect([1, 2, 3, 4].map(n => chosenText(options, String(n), 0))).toEqual(options)
     expect(choiceCommand('5', 4, 0)).toEqual({})
+    const team = ['지우', '서연', '도윤', '하린', '민호', '예준']
+    expect([1, 2, 3, 4, 5, 6].map(n => chosenText(team, String(n), -1))).toEqual(team)
+    expect(choiceCommand('7', 6, 0)).toEqual({})
     expect(choiceCommand('ArrowDown', 4, 0).move).toBe(1)
     expect(choiceCommand('ArrowUp', 4, 0).move).toBe(3)
     expect(choiceCommand('ArrowRight', 4, 1).move).toBe(2)
