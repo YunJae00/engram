@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { scanMotion } from './motion-scan.mjs'
+import { motionFiles, scanMotion } from './motion-scan.mjs'
 
 const GLOBAL = '@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }'
 const shared = (extra = '') => ({ file: 'src/motion.css', text: `@keyframes rise { from { opacity: 0; } }\n.rise { animation: rise var(--motion) var(--ease); }\n${extra}\n${GLOBAL}` })
@@ -66,4 +69,23 @@ test('an element that changes its size never fades or moves in the same animatio
   assert.match(pair[0], hit)
   assert.match(scan([{ file: 'src/a.css', text: '.a { transition: block-size var(--motion) var(--ease), opacity var(--motion) var(--ease); }' }])[0], hit)
   assert.deepEqual(scan([{ file: 'src/a.css', text: '@keyframes grow { from { height: 0; } }\n.a { animation: grow var(--motion) var(--ease); transition: width var(--motion) var(--ease); }\n.a > .inner { animation: rise var(--motion) var(--ease); transition: opacity var(--motion) var(--ease), transform var(--motion) var(--ease); }' }]), [])
+})
+
+test('a page beside the sources is read like a sheet and a script, in its style block, its style attributes and its inline script', () => {
+  const root = mkdtempSync(join(tmpdir(), 'motion-scan-'))
+  const renderer = join(root, 'apps', 'desktop', 'src', 'renderer')
+  mkdirSync(join(renderer, 'src', 'lib'), { recursive: true })
+  writeFileSync(join(renderer, 'src', 'tokens.css'), tokens.text)
+  writeFileSync(join(renderer, 'src', 'motion.css'), shared().text)
+  writeFileSync(join(renderer, 'welcome.html'), '<style>\n.hero { animation: rise 2s var(--ease) infinite; }\n</style>\n<p style="transition: color 90ms ease-in">hi</p>\n<script>\nhero.animate([{ opacity: 0 }], { duration: 300 })\n</script>')
+  const page = 'apps/desktop/src/renderer/welcome.html'
+  try {
+    const { sheets, sources } = motionFiles(root)
+    assert.deepEqual(scanMotion(sheets, sources).map(hit => hit.split(': ')[0]), [`${page}:2 raw duration or easing in animation`, `${page}:4 raw duration or easing in transition`, `${page}:6 scripted animation with its own duration or easing`])
+    writeFileSync(join(renderer, 'welcome.html'), '<style>\n.hero { animation: rise var(--motion-loop) var(--ease) infinite; }\n@media (prefers-reduced-motion: reduce) { .hero { opacity: 0.6; } }\n</style>\n<p class="hero">hi</p>')
+    const clean = motionFiles(root)
+    assert.deepEqual(scanMotion(clean.sheets, clean.sources), [])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

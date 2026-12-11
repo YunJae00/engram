@@ -11,6 +11,7 @@
 @keyframes breathe { 50% { opacity: 0.45; } }
 
 .spin { animation: spin var(--motion-loop) var(--ease-linear) infinite; }
+.boot { animation: breathe var(--motion-settle) var(--ease-in-out) infinite; transition: opacity var(--motion-slow) var(--ease); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, *::backdrop, *::-webkit-progress-value { animation: none !important; transition: none !important; }

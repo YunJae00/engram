@@ -3,7 +3,7 @@ import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { repoPath } from './repo-path.mjs'
 
-const RENDERER = join('apps', 'desktop', 'src', 'renderer', 'src')
+const RENDERER = join('apps', 'desktop', 'src', 'renderer')
 const TOKENS = 'tokens.css', SHARED = 'motion.css'
 const MOTION = '(?:animation|transition)(?:-[a-z-]+)?'
 const DECLARATION = new RegExp(`(?<![\\w-])(${MOTION})\\s*:\\s*([^;{}]+)`, 'g')
@@ -66,7 +66,7 @@ export function scanMotion(sheets, sources = []) {
     const where = `${source.file}:${index + 1}`
     for (const match of line.matchAll(INLINE)) if (RAW.test(tokenless(match[2]))) hits.push(`${where} raw duration or easing in an inline style: use var(--motion*) and var(--ease*)`)
     if (SCRIPTED.test(line)) hits.push(`${where} scripted animation with its own duration or easing: use a class from ${SHARED}`)
-    if (/prefers-reduced-motion/.test(line) && !source.file.endsWith(HELPER)) hits.push(`${where} a script reads reduced motion itself: take the wait from motionMs in ${HELPER}, which reads the token and is zero under reduced motion`)
+    if (/prefers-reduced-motion/.test(line) && !/@media/.test(line) && !source.file.endsWith(HELPER)) hits.push(`${where} a script reads reduced motion itself: take the wait from motionMs in ${HELPER}, which reads the token and is zero under reduced motion`)
   })
   return hits
 }
@@ -80,11 +80,15 @@ function walk(dir, out = []) {
   return out
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const root = join(fileURLToPath(new URL('..', import.meta.url)))
+export function motionFiles(root) {
   const files = walk(join(root, RENDERER)).filter(file => !file.includes(join('assets', 'fonts')))
   const read = (file) => ({ file: repoPath(root, file), text: readFileSync(file, 'utf8') })
-  const hits = scanMotion(files.filter(file => file.endsWith('.css')).map(read), files.filter(file => /\.tsx?$/.test(file)).map(read))
+  return { sheets: files.filter(file => /\.(?:css|html)$/.test(file)).map(read), sources: files.filter(file => /\.(?:tsx?|html)$/.test(file)).map(read) }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { sheets, sources } = motionFiles(fileURLToPath(new URL('..', import.meta.url)))
+  const hits = scanMotion(sheets, sources)
   if (hits.length) {
     console.error(`motion-scan: ${hits.length} problem(s)\n${hits.join('\n')}`)
     process.exit(1)

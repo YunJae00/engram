@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { api } from './api.js'
 import { App } from './App.js'
 import { uiLanguage } from './i18n.js'
+import { motionMs } from './lib/motion.js'
 import { DEFAULT_THEME } from '../../shared/theme.js'
 import './styles.css'
 
@@ -53,6 +54,6 @@ requestAnimationFrame(() =>
     if (!boot) return
     boot.style.animation = 'none'
     boot.style.opacity = '0'
-    setTimeout(() => boot.remove(), 400)
+    setTimeout(() => boot.remove(), motionMs('--motion-slow'))
   }),
 )

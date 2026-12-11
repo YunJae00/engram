@@ -19,27 +19,11 @@
         align-items: center;
         justify-content: center;
         pointer-events: none;
-        transition: opacity 260ms ease;
         font-family: 'Pretendard Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
         font-size: 15px;
         letter-spacing: 0.02em;
         color: GrayText;
-        animation: boot-breathe 1.9s ease-in-out infinite;
-      }
-      @keyframes boot-breathe {
-        0%,
-        100% {
-          opacity: 0.3;
-        }
-        50% {
-          opacity: 0.62;
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .boot {
-          animation: none;
-          opacity: 0.5;
-        }
+        opacity: 0.62;
       }
     </style>
   </head>
