@@ -4,11 +4,13 @@ const seen = vi.hoisted(() => ({ away: false }))
 vi.mock('react', () => ({ useRef: () => held, useLayoutEffect: (effect: () => void) => effect(), useEffect: () => undefined, useState: () => [seen.away, (next: boolean) => { seen.away = next }], useCallback: (run: () => void) => run }))
 import { useStickToBottom } from '../src/renderer/src/lib/useStickToBottom.js'
 afterEach(() => { held.current = undefined; seen.away = false; vi.unstubAllGlobals() })
+const tokens = () => { vi.stubGlobal('document', { documentElement: {} }); vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: (name: string) => name === '--ease' ? 'cubic-bezier(0.2, 0.8, 0.2, 1)' : '220ms' })) }
 
 it('returns to a new user turn even if its reply already ended, while preserving readers on other updates, and says when the reader is away from the foot', () => {
   const events = new Map<string, () => void>()
   let paint: ((now: number) => void) | undefined
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  tokens()
   vi.stubGlobal('requestAnimationFrame', (callback: (now: number) => void) => { paint = callback; return 1 })
   vi.stubGlobal('cancelAnimationFrame', () => { paint = undefined })
   vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn() })
@@ -42,6 +44,7 @@ it('keeps a reader where they moved the thread, up or down, even when the move l
   const events = new Map<string, () => void>()
   let paint: ((now: number) => void) | undefined
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  tokens()
   vi.stubGlobal('requestAnimationFrame', (callback: (now: number) => void) => { paint = callback; return 1 })
   vi.stubGlobal('cancelAnimationFrame', () => { paint = undefined })
   vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn() })

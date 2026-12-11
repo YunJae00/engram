@@ -12,30 +12,43 @@ const INLINE = /\b(?:animation|transition)[A-Za-z]*['"]?\s*[:=]\s*(['"`])(.*?)\1
 const SCRIPTED = /\.animate\([^\n]*\b(?:duration\s*:\s*[\d.]|easing\s*:\s*['"`])/
 const WORDS = new Set(['none', 'infinite', 'both', 'forwards', 'backwards', 'reverse', 'alternate', 'alternate-reverse', 'normal', 'running', 'paused', 'initial', 'inherit', 'unset', 'important'])
 const REDUCED = /@media[^{]*prefers-reduced-motion\s*:\s*reduce[^{]*\{/g
+const HELPER = 'lib/motion.ts'
+const SIZED = /(?<![\w-])(?:(?:min-|max-)?(?:height|width)|block-size|inline-size)(?![\w-])/
+const LAYERED = /(?<![\w-])(?:opacity|transform|translate|scale|rotate)(?![\w-])/
+const SPLIT = 'changes its size and fades or moves on one element, so its content is redrawn every frame and can show blank: keep the size on the box and put the fade or move on a fixed-size child'
 
 const bare = (text) => text.replace(/\/\*[\s\S]*?\*\//g, match => match.replace(/[^\n]/g, ' '))
 const lineAt = (text, index) => text.slice(0, index).split('\n').length
 const tokenless = (value) => value.replace(/var\(--[\w-]+\)/g, ' ')
 
-function blocks(text) {
-  return [...text.matchAll(REDUCED)].map((match) => {
-    let depth = 1, at = match.index + match[0].length
-    const from = at
-    while (at < text.length && depth > 0) { depth += text[at] === '{' ? 1 : text[at] === '}' ? -1 : 0; at++ }
-    return { from, to: at - 1 }
-  })
+function block(text, from) {
+  let depth = 1, at = from
+  while (at < text.length && depth > 0) { depth += text[at] === '{' ? 1 : text[at] === '}' ? -1 : 0; at++ }
+  return { from, to: at - 1 }
 }
 
+const blocks = (text) => [...text.matchAll(REDUCED)].map(match => block(text, match.index + match[0].length))
+const both = (texts) => texts.some(text => SIZED.test(text)) && texts.some(text => LAYERED.test(text))
+
 export function scanMotion(sheets, sources = []) {
-  const hits = [], defined = new Map(), used = new Map()
+  const hits = [], defined = new Map(), used = new Map(), frames = new Map()
+  for (const sheet of sheets) {
+    const text = bare(sheet.text)
+    for (const match of text.matchAll(/@keyframes\s+([\w-]+)\s*\{/g)) {
+      defined.set(match[1], [...defined.get(match[1]) ?? [], sheet.file])
+      const body = block(text, match.index + match[0].length)
+      frames.set(match[1], text.slice(body.from, body.to))
+    }
+  }
   for (const sheet of sheets) {
     const name = basename(sheet.file), text = bare(sheet.text), reduced = blocks(text)
-    for (const match of text.matchAll(/@keyframes\s+([\w-]+)/g)) defined.set(match[1], [...defined.get(match[1]) ?? [], sheet.file])
     for (const match of text.matchAll(DECLARATION)) {
       const where = `${sheet.file}:${lineAt(text, match.index)}`, value = tokenless(match[2])
       if (name !== TOKENS && RAW.test(value)) hits.push(`${where} raw duration or easing in ${match[1]}: use var(--motion*) and var(--ease*)`)
       if (name !== SHARED && reduced.some(block => match.index > block.from && match.index < block.to)) hits.push(`${where} ${match[1]} inside a reduced-motion block: the global rule in ${SHARED} owns that`)
-      if (match[1] === 'animation' || match[1] === 'animation-name') for (const word of value.split(/[\s,!]+/)) if (/^[a-z_][\w-]*$/i.test(word) && !WORDS.has(word)) used.set(word, [...used.get(word) ?? [], where])
+      const names = match[1] === 'animation' || match[1] === 'animation-name' ? value.split(/[\s,!]+/).filter(word => /^[a-z_][\w-]*$/i.test(word) && !WORDS.has(word)) : []
+      for (const word of names) used.set(word, [...used.get(word) ?? [], where])
+      if (both(names.map(word => frames.get(word) ?? '')) || (match[1].startsWith('transition') && both(value.split(',')))) hits.push(`${where} ${match[1]} ${SPLIT}`)
     }
   }
   for (const [name, files] of defined) {
@@ -53,6 +66,7 @@ export function scanMotion(sheets, sources = []) {
     const where = `${source.file}:${index + 1}`
     for (const match of line.matchAll(INLINE)) if (RAW.test(tokenless(match[2]))) hits.push(`${where} raw duration or easing in an inline style: use var(--motion*) and var(--ease*)`)
     if (SCRIPTED.test(line)) hits.push(`${where} scripted animation with its own duration or easing: use a class from ${SHARED}`)
+    if (/prefers-reduced-motion/.test(line) && !source.file.endsWith(HELPER)) hits.push(`${where} a script reads reduced motion itself: take the wait from motionMs in ${HELPER}, which reads the token and is zero under reduced motion`)
   })
   return hits
 }

@@ -46,7 +46,9 @@
 .list-row + .list-row { margin-top: 2px; }
 .list-row[data-motion] { overflow: clip; border-radius: var(--radius-row); scroll-margin-block: var(--row-height); }
 .list-row[data-motion='enter'] { animation: enter-row var(--motion-enter) var(--ease), settle var(--motion-settle) var(--ease-in-out); }
+.list-row[data-motion='enter'] > .list-row-main { animation: enter-down var(--motion-enter) var(--ease); }
 .list-row[data-motion='leave'] { pointer-events: none; animation: enter-row var(--motion-slow) var(--ease-in-out) reverse forwards; }
+.list-row[data-motion='leave'] > .list-row-main { animation: exit-up var(--motion-slow) var(--ease-exit) forwards; }
 .list-row-main { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--row-height); padding: 0 10px; border-radius: var(--radius-row); text-align: left; transition: background var(--motion) var(--ease); }
 .list-row-main:hover { background: var(--fill-hover); }
 .list-row-main:active, .list-row-main[aria-current] { background: var(--fill-selected); }

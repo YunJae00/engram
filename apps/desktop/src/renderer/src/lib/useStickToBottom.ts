@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { motionEase, motionMs } from './motion.js'
 
 type Message = { role: string; streaming?: boolean }
 const AT_FOOT = 48
@@ -19,15 +20,15 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
       let applied = list.scrollTop
       let started = 0
       let from = 0
-      const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+      let span = 0
+      let ease = (progress: number) => progress
       const bottom = () => Math.max(0, list.scrollHeight - list.clientHeight)
       const stop = () => { pinned = false; cancelAnimationFrame(frame); frame = 0; setAway(bottom() - list.scrollTop > AT_FOOT) }
       const tick = (now: number) => {
         frame = 0
         if (!pinned) return
-        const progress = reduced.matches ? 1 : Math.max(0, Math.min(1, (now - started) / 280))
-        const destination = bottom()
-        list.scrollTop = from + (destination - from) * (1 - Math.pow(1 - progress, 3))
+        const progress = span ? Math.max(0, Math.min(1, (now - started) / span)) : 1
+        list.scrollTop = from + (bottom() - from) * ease(progress)
         applied = list.scrollTop
         if (progress < 1) frame = requestAnimationFrame(tick)
       }
@@ -38,6 +39,8 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
         from = list.scrollTop
         applied = from
         if (Math.abs(bottom() - from) < 1) return
+        span = motionMs('--motion-slow')
+        ease = motionEase('--ease')
         started = performance.now()
         frame = requestAnimationFrame(tick)
       }

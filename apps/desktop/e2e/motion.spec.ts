@@ -13,7 +13,7 @@ const MOCK_DIR = fileURLToPath(new URL('../../../fixtures/mock-responses', impor
 let app: ElectronApplication | undefined
 const dirs: string[] = []
 
-type Seen = { id: string; motion: string; names: string[]; durations: number[]; running: boolean }
+type Seen = { id: string; motion: string; names: string[]; durations: number[]; running: boolean; layered: boolean; inner: string[] }
 type ListLog = { frames: number[]; rows: Seen[] }
 type RoomLog = { cls: string; turn: string; names: string[]; durations: number[] }[]
 
@@ -45,7 +45,7 @@ const watchList = (page: Page) => page.evaluate(() => {
       const id = row.dataset.testid!, motion = row.dataset.motion!
       if (log.rows.some(one => one.id === id && one.motion === motion)) continue
       const all = row.getAnimations()
-      log.rows.push({ id, motion, names: all.map(one => (one as CSSAnimation).animationName), durations: all.map(one => Number(one.effect!.getTiming().duration)), running: all.some(one => one.playState === 'running') })
+      log.rows.push({ id, motion, names: all.map(one => (one as CSSAnimation).animationName), durations: all.map(one => Number(one.effect!.getTiming().duration)), running: all.some(one => one.playState === 'running'), layered: all.some(one => (one.effect as KeyframeEffect).getKeyframes().some(frame => 'opacity' in frame || 'transform' in frame)), inner: row.firstElementChild!.getAnimations().map(one => (one as CSSAnimation).animationName) })
     }
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-motion'] })
 })
@@ -67,7 +67,7 @@ test.afterEach(async () => {
 test('a new bot row opens its space and slides in over the enter token while what is below moves down smoothly, then the mark clears', async () => {
   const page = await launch('none', seedVisualVault)
   await expect(page.locator('.list-row[data-motion]')).toHaveCount(0)
-  expect(await page.evaluate(() => document.getAnimations().filter(one => (one.effect as KeyframeEffect).target?.closest('.list-row')).length)).toBe(0)
+  expect(await page.evaluate(() => document.getAnimations().filter(one => one instanceof CSSAnimation && (one.effect as KeyframeEffect).target?.closest('.list-row')).map(one => `${(one as CSSAnimation).animationName} ${(one.effect as KeyframeEffect).target!.className}`))).toEqual([])
   await watchList(page)
   const start = (await listLog(page)).frames.at(-1) ?? await page.evaluate(() => document.querySelector('[data-testid=list-section-mine]')!.nextElementSibling!.getBoundingClientRect().top)
   const id = await newBot(page), row = page.getByTestId(`list-row-${id}`)
@@ -75,7 +75,7 @@ test('a new bot row opens its space and slides in over the enter token while wha
   await expect(row).not.toHaveAttribute('data-motion', /.*/, { timeout: 10_000 })
   const log = await listLog(page), enter = await token(page, '--motion-enter'), settle = await token(page, '--motion-settle'), height = await token(page, '--row-height')
   expect(log.rows).toHaveLength(1)
-  expect(log.rows[0]).toMatchObject({ id: `list-row-${id}`, motion: 'enter', names: ['enter-row', 'settle'], durations: [enter, settle], running: true })
+  expect(log.rows[0]).toMatchObject({ id: `list-row-${id}`, motion: 'enter', names: ['enter-row', 'settle'], durations: [enter, settle], running: true, layered: false, inner: ['enter-down'] })
   const frames = log.frames.slice(log.frames.indexOf(start)), end = frames.at(-1)!
   expect(end - start).toBeGreaterThanOrEqual(height)
   for (let at = 1; at < frames.length; at++) expect(frames[at]!, `frame ${at} never moves back up`).toBeGreaterThanOrEqual(frames[at - 1]!)
@@ -107,7 +107,7 @@ test('with reduced motion a new row is there at once, fully visible, and nothing
   await expect(row).not.toHaveAttribute('data-motion', /.*/)
   const log = await listLog(page), height = await token(page, '--row-height')
   expect(log.rows).toHaveLength(1)
-  expect(log.rows[0]).toMatchObject({ motion: 'enter', names: [], running: false })
+  expect(log.rows[0]).toMatchObject({ motion: 'enter', names: [], running: false, inner: [] })
   expect(await page.evaluate(() => document.getAnimations().filter(one => Number(one.effect?.getComputedTiming().duration) > 1).length)).toBe(0)
   expect(await row.evaluate(node => ({ opacity: getComputedStyle(node).opacity, height: node.getBoundingClientRect().height }))).toEqual({ opacity: '1', height })
   expect(new Set(log.frames).size, 'what is below lands in one step').toBeLessThanOrEqual(2)

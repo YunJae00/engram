@@ -15,7 +15,8 @@
 .bots-main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }
 .bots-chat { --gutter: max(var(--space-5), calc((100% - var(--chat-column)) / 2)); position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .bots-thread { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--gutter) var(--space-6); overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scroll-padding-bottom: var(--space-6); font: var(--t-chat); letter-spacing: -0.01em; mask-image: linear-gradient(to bottom, var(--shade) calc(100% - 18px), transparent); }
-.bots-thread > * { flex-shrink: 0; }
+.bots-thread > *, .turn-after > * { flex-shrink: 0; }
+.turn-after { display: contents; }
 
 .bubble-turn { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .bubble-turn:empty { display: none; }
@@ -31,7 +32,7 @@
 .bubble-turn.theirs > .bubble-time-divider { margin-left: calc(-1 * var(--avatar-gutter)); }
 
 .bubble-msg { position: relative; box-sizing: border-box; min-width: 0; max-width: 100%; border-radius: var(--radius-bubble); overflow-wrap: break-word; }
-.bubble-turn:is(.live, .arrived) > :is(.bubble-msg, .bubble-caption, .bubble-failed, .activity-line) { animation: enter-up var(--motion-slow) var(--ease); }
+:is(.bubble-turn, .turn-after):is(.live, .arrived) > :is(.bubble-msg, .bubble-caption, .bubble-failed, .activity-line) { animation: enter-up var(--motion-slow) var(--ease); }
 .bubble-msg.user { max-width: min(72%, var(--bubble-max)); padding: 9px 14px; background: var(--accent); color: var(--on-accent); }
 .bubble-msg.user ::selection { background: var(--on-accent); color: var(--accent); }
 .bubble-msg.assistant { max-width: min(calc(100% - var(--avatar-gutter)), var(--card-max)); padding: var(--space-3) var(--space-4); background: var(--fill-card); color: var(--text); anchor-name: var(--copy-anchor); }

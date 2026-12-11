@@ -15,11 +15,11 @@ import { useBrowserViewport } from '../lib/useBrowserViewport.js'
 import { browserAddress } from '../lib/browser-start.js'
 import { useCompactBrowser } from '../lib/useCompactBrowser.js'
 import { keepTabInView } from '../lib/tabRow.js'
+import { motionMs } from '../lib/motion.js'
 
 const WIDTH_KEY = 'engram.webpane.width'
 const MIN_W = 380
 const MAX_SHARE = 0.72
-const FOLD_MS = 220
 const DEFAULT_SHARE = 0.52
 const addressDrafts = new Map<string, string>()
 
@@ -111,7 +111,7 @@ export function WebPane({ channel, busy, onStop, children, toolbar }: { channel:
   const fold = () => webPane.fold(channel)
   useEffect(() => {
     if (!folded) { setPresent(true); return }
-    const timer = setTimeout(() => setPresent(false), window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : FOLD_MS)
+    const timer = setTimeout(() => setPresent(false), motionMs('--motion-slow'))
     return () => clearTimeout(timer)
   }, [folded, channel])
   useEffect(() => {

@@ -3,6 +3,7 @@ import { memo, useEffect, useRef, useState } from 'react'
 import type { UpdateCheckDto } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { t } from '../i18n.js'
+import { motionMs } from '../lib/motion.js'
 import { useApp, type AppState } from '../state.js'
 
 interface AppNoticesProps {
@@ -76,7 +77,7 @@ export const AppNotices = memo(function AppNotices({
   )
 })
 
-const TOAST_MS = 6000, TOAST_EXIT_MS = 120
+const TOAST_MS = 6000
 
 export function useToastDismiss(): () => void {
   return useApp().hideToast
@@ -93,9 +94,8 @@ export function Toast({ message, onDone }: { message: string; onDone: () => void
       if (done) return
       done = true
       window.clearTimeout(timer)
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return onDone()
       setLeaving(true)
-      exit = window.setTimeout(onDone, TOAST_EXIT_MS)
+      exit = window.setTimeout(onDone, motionMs('--motion-fast'))
     }
     const hover = (inside: boolean) => {
       if (done || inside === hovered) return
