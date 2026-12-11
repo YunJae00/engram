@@ -1,7 +1,7 @@
 import { mkdtemp, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createBot, createTask, friendLanded, friendPart, initVault, listTasks, updateTask, isOpen, OUTBOX_MS, PING_MISSES, pairedHub, pairedTransport, readExchanges, readFriends, readOutbox, type Engine, type FriendFile, type FriendSecrets, readBotTranscript, type OutboxEntry, type PairedHub, type ToolSessionJob, type VaultPaths } from 'core'
+import { createBot, createTask, friendLanded, friendPart, initVault, jobState, listTasks, updateTask, isOpen, OUTBOX_MS, PING_MISSES, pairedHub, pairedTransport, readExchanges, readFriends, readOutbox, type Engine, type FriendFile, type FriendSecrets, readBotTranscript, type OutboxEntry, type PairedHub, type ToolSessionJob, type VaultPaths } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, qrText, roomOf, SWEEP_MS, type Desk, type FilePort, type ImagePort } from '../src/main/friends.js'
 import type { OwnerSaid } from '../src/main/friend-answer.js'
@@ -210,6 +210,8 @@ it('a bot question whose part ended undelivered is sent when the person asks aga
   expect(await settled(again.desk.resend(friend))).toBe(1)
   const member = async () => (await listTasks(again.paths)).find(task => task.id === lost!.job)!.team!.members.find(one => one.id === lost!.part)!
   expect(await settled(member())).toMatchObject({ state: 'working', late: true })
+  const reopened = (await listTasks(again.paths)).find(task => task.id === lost!.job)!
+  expect([reopened.state, reopened.awaitingEmployees, reopened.finishedAt, jobState(reopened)]).toEqual(['waiting', true, undefined, 'running'])
   hub.on(nuri.address)
   await vi.advanceTimersByTimeAsync(LAN_TRAITS.pingMs)
   await ripe(() => again.landed.length > 1)

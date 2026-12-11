@@ -242,7 +242,7 @@ export function teamRunner(deps: {
           memberLifecycle.finish(m, outcome, now())
           if (partFate(m).as === 'ended') m.ended = timedOut || answering ? 'timed-out' : control.signal.aborted ? 'stopped' : errored ? 'error' : 'no-result'
           if (!redo && me.lookup && !errored && !control.signal.aborted && !halting.has(leadChannel) && m.state === 'done' && noData(m) && due - Date.now() >= EMPTY_RETRY_MS * scale) {
-            backToWork(m, 'hired'); retry = true
+            backToWork(task, m, 'hired'); retry = true
             looked.set(key, { sources: [...sources], kept: [...kept] })
           }
         }

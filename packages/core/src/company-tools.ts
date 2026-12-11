@@ -191,7 +191,7 @@ export const friendPartOpen = (task: DelegatedTask | undefined, part: string): b
 export function reopenFriendPart(task: DelegatedTask, part: string): void {
   const m = task.team?.members.find(one => one.id === part && !!one.friend)
   if (!m || atWork(m)) return
-  backToWork(m, 'working')
+  backToWork(task, m, 'working')
   m.late = true
 }
 export function friendLanded(task: DelegatedTask, part: string, back: { answer?: string; reason?: string }, at: string): 'joined' | 'late' | undefined {

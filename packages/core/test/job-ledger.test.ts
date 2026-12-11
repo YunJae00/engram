@@ -2,6 +2,7 @@ import { copyFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { friendLanded, reopenFriendPart } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, resultOwed, runningFact, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
 import { TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
@@ -299,12 +300,44 @@ describe('a part put back to work', () => {
     const m = part('a', 'working', ending)
     const task = job([m, found('b', { told: true })])
     expect(resultOwed(task)).toBe(false)
-    backToWork(m, 'working')
+    backToWork(task, m, 'working')
     expect(m).toEqual(part('a', 'working'))
     expect(partFate(m)).toEqual({ as: 'running' })
     Object.assign(m, { state: 'done', result: 'Ferry leaves at 10', finishedAt: AT })
     expect(resultOwed(task)).toBe(true)
     expect(cardParts(task).map(one => one.id)).toEqual(['a'])
+  })
+})
+
+describe('a job whose part goes back to work is open again', () => {
+  const friendAsk = (more: Partial<TeamMember> = {}): TeamMember => part('f', 'failed', { friend: 'pal-1', ended: 'no-result', result: 'Failed: no answer', finishedAt: AT, told: true, ...more })
+  const WAYS: Record<string, { members: () => TeamMember[]; put: (task: DelegatedTask) => void }> = {
+    'a friend ask sent again': { members: () => [found('a', { told: true }), friendAsk()], put: task => reopenFriendPart(task, 'f') },
+    'a part sent back to look again': { members: () => [found('a', { told: true }), found('b', { told: true })], put: task => backToWork(task, task.team!.members[1]!, 'hired') },
+  }
+  for (const [way, { members, put }] of Object.entries(WAYS)) for (const ended of ['done', 'failed', 'stopped'] as const) it(`${way} in a job that had ${ended}: nothing says the job ended while it works, and what it brings is owed one more card`, () => {
+    const task = job(members(), { state: ended, finishedAt: AT })
+    put(task)
+    const back = task.team!.members[1]!
+    expect([task.state, task.awaitingEmployees, task.finishedAt]).toEqual(['waiting', true, undefined])
+    expect([jobState(task), jobOpen(task), partFate(back)]).toEqual(['running', true, { as: 'running' }])
+    expect(jobFacts([task], 'lead', new Date(AT))).not.toContain('nobody is working')
+    Object.assign(back, { state: 'done', result: 'Last boat 18:40', finishedAt: AT })
+    expect(resultOwed(task)).toBe(true)
+    expect(cardParts(task).map(one => one.id)).toEqual([back.id])
+  })
+
+  it('a part put back to work in a job still open leaves the job as it was', () => {
+    const task = job([found('a', { told: true }), found('b', { told: true })], { state: 'running' })
+    backToWork(task, task.team!.members[1]!, 'hired')
+    expect([task.state, task.awaitingEmployees]).toEqual(['running', undefined])
+  })
+
+  it('a friend ask sent again after its job was delivered owes only itself once its answer lands', () => {
+    const task = job([found('a'), friendAsk({ told: undefined })], { state: 'done', finishedAt: AT })
+    reopenFriendPart(task, 'f')
+    expect(friendLanded(task, 'f', { answer: 'Open till nine' }, AT)).toBe('late')
+    expect(cardParts(task).map(one => one.id)).toEqual(['f'])
   })
 })
 
