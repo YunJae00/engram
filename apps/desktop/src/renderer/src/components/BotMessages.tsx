@@ -82,12 +82,13 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
 }) {
   const open = useRef<Arrival | null>(null)
   const pending = pendingAt(messages, busy)
-  open.current = arrival(open.current, scope, firstKey + messages.length, pending === messages.length)
   const shown = pending === messages.length ? [...messages, PENDING] : messages
+  const kinds = turnKinds(shown, pending)
+  open.current = arrival(open.current, scope, firstKey + messages.length, kinds.flatMap((kind, index) => kind === 'pending' ? [firstKey + index] : []))
   const lastAssistant = shown.reduce((found, message, index) => message.role === 'assistant' ? index : found, -1)
   const lang = threadLang(messages)
   const anchorBase = `--copy-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
-  const dividers = dividerBefore(shown), now = new Date(), skips = laterFiles(shown), restated = restatedAnswers(shown), kinds = turnKinds(shown, pending)
+  const dividers = dividerBefore(shown), now = new Date(), skips = laterFiles(shown), restated = restatedAnswers(shown)
   let before: BotMessage | undefined
   return <ChatFiles.Provider value={linkedFiles(messages)}>
     {shown.map((m, i) => {
@@ -96,7 +97,7 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
       const known = m.by && bots.find(bot => bot.id === m.by!.id), speaker = m.by ? m.by.id === self?.id ? self : { id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) } : self
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))
       before = m
-      const arrived = arrivedAt(open.current, firstKey + i, m === PENDING), trailing = after?.(m)
+      const arrived = arrivedAt(open.current, firstKey + i), trailing = after?.(m)
       return <Fragment key={firstKey + i}><MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')}

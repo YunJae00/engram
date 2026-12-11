@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -49,29 +49,47 @@ it('what a room adds after a turn sits in that turn\'s arrival, so it enters onl
   expect(quiet).not.toContain('turn-after')
 })
 
-it('nothing drawn when a room opens has arrived, the waiting line of a turn in flight included', () => {
-  const open = arrival(null, 'harbor', 4, true)
-  expect([0, 3, 4].map(key => arrivedAt(open, key, key === 4))).toEqual([false, false, false])
-  expect(arrivedAt(arrival(null, 'harbor', 4, false), 3, false)).toBe(false)
-  expect(arrivedAt(null, 9, false)).toBe(false)
-  expect(arrival(open, undefined, 4, true)).toBeNull()
+it('nothing drawn when a room opens has arrived, every waiting line of a turn in flight included', () => {
+  const open = arrival(null, 'harbor', 4, [2, 4])
+  expect([0, 2, 3, 4].map(key => arrivedAt(open, key))).toEqual([false, false, false, false])
+  expect(arrivedAt(arrival(null, 'harbor', 4, []), 3)).toBe(false)
+  expect(arrivedAt(null, 9)).toBe(false)
+  expect(arrival(open, undefined, 4, [4])).toBeNull()
 })
 
-it('what comes after the open has arrived: the answer that takes the waiting line\'s place, a later turn and a later waiting line', () => {
-  const open = arrival(null, 'harbor', 4, true)
-  const stillWaiting = arrival(open, 'harbor', 4, true)
-  expect(arrivedAt(stillWaiting, 4, true)).toBe(false)
-  const answered = arrival(stillWaiting, 'harbor', 5, false)
-  expect(arrivedAt(answered, 4, false)).toBe(true)
-  expect(arrivedAt(answered, 3, false)).toBe(false)
-  const asked = arrival(answered, 'harbor', 6, true)
-  expect([5, 6].map(key => arrivedAt(asked, key, key === 6))).toEqual([true, true])
-  const idleThenBusy = arrival(arrival(open, 'harbor', 4, false), 'harbor', 4, true)
-  expect(arrivedAt(idleThenBusy, 4, true)).toBe(true)
-  const quietOpen = arrival(arrival(null, 'harbor', 4, false), 'harbor', 4, true)
-  expect(arrivedAt(quietOpen, 4, true)).toBe(true)
-  const older = arrival(open, 'harbor', 4, true)
-  expect(older).toBe(open)
-  const reopened = arrival(answered, 'pier', 5, true)
-  expect([4, 5].map(key => arrivedAt(reopened, key, key === 5))).toEqual([false, false])
+it('what comes after the open has arrived: the answer that takes a waiting line\'s place, a later turn and a later waiting line', () => {
+  const open = arrival(null, 'harbor', 4, [2, 4])
+  const stillWaiting = arrival(open, 'harbor', 4, [2, 4])
+  expect(stillWaiting).toBe(open)
+  const answered = arrival(stillWaiting, 'harbor', 5, [2])
+  expect([2, 3, 4].map(key => arrivedAt(answered, key))).toEqual([false, false, true])
+  const asked = arrival(answered, 'harbor', 6, [6])
+  expect([2, 3, 5, 6].map(key => arrivedAt(asked, key))).toEqual([true, false, true, true])
+  const idleThenBusy = arrival(arrival(open, 'harbor', 4, []), 'harbor', 4, [4])
+  expect(arrivedAt(idleThenBusy, 4)).toBe(true)
+  const quietOpen = arrival(arrival(null, 'harbor', 4, []), 'harbor', 4, [4])
+  expect(arrivedAt(quietOpen, 4)).toBe(true)
+  const reopened = arrival(answered, 'pier', 5, [5])
+  expect([4, 5].map(key => arrivedAt(reopened, key))).toEqual([false, false])
+})
+
+it('a busy room opened on a turn in flight draws every waiting line live and at rest', () => {
+  const mate = { id: 'm1', name: 'Rowan' }
+  const stored = [{ role: 'user' as const, text: 'tide table' }, { role: 'assistant' as const, text: '', streaming: true, by: mate }, { role: 'assistant' as const, text: '', streaming: true }]
+  for (const [messages, lines] of [[stored, 2], [stored.slice(0, 2), 2], [stored.slice(0, 1), 1]] as const) {
+    const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'quay', messages, busy: true, workLines: [] }))
+    expect(html.match(/activity-line/g)).toHaveLength(lines)
+    expect(html.match(/bubble-turn theirs live/g)).toHaveLength(lines)
+    expect(html).not.toContain('arrived')
+  }
+})
+
+it('no sheet starts an entrance from a turn being live: only arrival does', () => {
+  const dir = new URL('../src/renderer/src/', import.meta.url)
+  const sheets = readdirSync(dir).filter(name => name.endsWith('.css'))
+  expect(sheets).toContain('room.css')
+  for (const name of sheets) for (const rule of readFileSync(new URL(name, dir), 'utf8').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (/\.live(?![\w-])/.test(rule[1]!) && !/:not\([^)]*\.live/.test(rule[1]!)) expect(rule[2], `${name}: ${rule[1]!.trim()}`).not.toMatch(/\banimation/)
+  }
+  expect(readFileSync(new URL('room.css', dir), 'utf8')).toMatch(/\.arrived\s*>[^{]*\{[^}]*animation:\s*enter-up/)
 })

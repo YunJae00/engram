@@ -1,9 +1,10 @@
-export interface Arrival { scope: string; from: number; held: boolean }
+export interface Arrival { scope: string; from: number; held: readonly number[]; landed: readonly number[] }
 
-export function arrival(prev: Arrival | null, scope: string | undefined, end: number, waiting: boolean): Arrival | null {
+export function arrival(prev: Arrival | null, scope: string | undefined, end: number, waiting: readonly number[]): Arrival | null {
   if (scope === undefined) return null
-  if (prev?.scope !== scope) return { scope, from: end, held: waiting }
-  return prev.held && !(waiting && end === prev.from) ? { ...prev, held: false } : prev
+  if (prev?.scope !== scope) return { scope, from: end, held: waiting, landed: [] }
+  const freed = prev.held.filter(key => !waiting.includes(key))
+  return freed.length ? { ...prev, held: prev.held.filter(key => waiting.includes(key)), landed: [...prev.landed, ...freed] } : prev
 }
 
-export const arrivedAt = (state: Arrival | null, key: number, waiting: boolean): boolean => !!state && key >= state.from && !(waiting && state.held)
+export const arrivedAt = (state: Arrival | null, key: number): boolean => !!state && (state.landed.includes(key) || (key >= state.from && !state.held.includes(key)))
