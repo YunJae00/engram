@@ -1,4 +1,4 @@
-import { readJsonFile, writeJsonFile, listRows, loadBots, onBotTurn, turnKey, readBotTranscript, type ListPal, type ListRows, type VaultPaths } from 'core'
+import { readJsonFile, writeJsonFile, jobPart, listRows, listTasks, loadBots, onBotTurn, turnKey, readBotTranscript, type DelegatedTask, type ListPal, type ListRows, type VaultPaths, type WaitFacts } from 'core'
 import type { RoomRow } from './friends.js'
 import { roomFocused } from './room-window.js'
 
@@ -31,9 +31,22 @@ export async function lookAt(paths: VaultPaths, seen: RoomSeen, room: string): P
 
 export const seeLanded = (paths: VaultPaths, seen: RoomSeen, changed: (room: string) => void): void => onBotTurn(room => { if (roomFocused(room)) void lookAt(paths, seen, room).then(moved => { if (moved) changed(room) }) })
 
+function personWaits(tasks: readonly DelegatedTask[]): Record<string, WaitFacts> {
+  const waits: Record<string, { approvals: { answer?: string }[]; parts: { state: string }[] }> = {}
+  const slot = (room: string) => waits[room] ??= { approvals: [], parts: [] }
+  for (const task of tasks) {
+    if (task.state !== 'running' && task.state !== 'waiting') continue
+    const owner = slot(task.botId)
+    for (const approval of task.approvals) owner.approvals.push(approval.answer ? { answer: approval.answer } : {})
+    for (const member of task.team?.members ?? []) if (jobPart(member)) slot(member.botId || task.botId).parts.push({ state: member.state })
+  }
+  return waits
+}
+
 export async function readList(paths: VaultPaths, circle: readonly ListPal[], friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen): Promise<ListRows> {
   const turns = (room: string) => readBotTranscript(paths, room, TURNS).catch(() => [])
   const bots = await loadBots(paths)
+  const waits = personWaits(await listTasks(paths).catch(() => []))
   return listRows({
     bots: await Promise.all(bots.map(async bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, role: bot.purpose, ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {}, turns: await turns(bot.id) }))),
     circle,
@@ -41,6 +54,7 @@ export async function readList(paths: VaultPaths, circle: readonly ListPal[], fr
     working,
     seen: Object.fromEntries(seen.seen),
     since: seen.since,
+    waits,
   })
 }
 
