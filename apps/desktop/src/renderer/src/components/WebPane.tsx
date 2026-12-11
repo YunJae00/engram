@@ -211,7 +211,7 @@ export function WebPane({ channel, busy, docked, onStop, children, toolbar }: { 
         <div className="web-pane-stage" ref={stage} data-loading={loading || undefined}>
           {(!liveHere && !frameHere) || (mine && url === 'about:blank') ? <BrowserStart /> : <>
             {liveHere && <p className="web-pane-waiting" data-testid="web-pane-waiting"><LoaderCircle size={15} className="spin" aria-hidden />{t('live.waiting')}</p>}
-            {native ? <NativeSurface key={channel} lane={channel} active={liveHere && active} /> : <MirrorSurface key={channel} lane={channel} page={shownPage} live={liveHere && !closing && active} hasFrame={frameHere} />}
+            {native ? <NativeSurface key={channel} lane={channel} page={shownPage} active={liveHere && active} /> : <MirrorSurface key={channel} lane={channel} page={shownPage} live={liveHere && !closing && active} hasFrame={frameHere} />}
           </>}
         </div>
         {frozen && <div className="web-pane-note">{t('live.closed')}</div>}

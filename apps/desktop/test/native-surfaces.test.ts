@@ -16,7 +16,8 @@ it('keeps idle layout work at heartbeat rate and coalesces resize events', async
   }
   vi.stubGlobal('Element', FakeElement)
   const rect = vi.fn(() => ({ x: 0, y: 0, left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200 }))
-  const element = { getBoundingClientRect: rect, parentElement: null, closest: () => null }
+  let moving = false
+  const element = { getBoundingClientRect: rect, parentElement: null, closest: (selector: string) => moving && selector.includes('[data-motion]') ? element : null }
   let modal = false
   vi.stubGlobal('getComputedStyle', () => ({ visibility: 'visible' }))
   vi.stubGlobal('innerWidth', 1000); vi.stubGlobal('innerHeight', 800)
@@ -48,6 +49,12 @@ it('keeps idle layout work at heartbeat rate and coalesces resize events', async
     expect(hidden).toHaveBeenLastCalledWith(true)
     expect(layout).toHaveBeenLastCalledWith([])
     modal = false; resize(); await vi.advanceTimersByTimeAsync(16)
+    expect(hidden).toHaveBeenLastCalledWith(false)
+    expect(layout).toHaveBeenLastCalledWith([expect.objectContaining({ lane: 'fixture' })])
+    moving = true; resize(); await vi.advanceTimersByTimeAsync(16)
+    expect(hidden).toHaveBeenLastCalledWith(true)
+    expect(layout).toHaveBeenLastCalledWith([])
+    moving = false; resize(); await vi.advanceTimersByTimeAsync(16)
     expect(hidden).toHaveBeenLastCalledWith(false)
     expect(layout).toHaveBeenLastCalledWith([expect.objectContaining({ lane: 'fixture' })])
   } finally { unmount() }
