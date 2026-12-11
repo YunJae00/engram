@@ -9,9 +9,7 @@ import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js
 import { stopper } from '../src/main/turn-stop.js'
 import { withLease, WorkerPool } from '../src/main/worker-pool.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
-import { fakeClock, fakeClockEach } from './helpers/fake-clock.js'
-
-fakeClockEach()
+import { fakeClock } from './helpers/fake-clock.js'
 type Back = { who: string; part?: string; state: string; result?: string; sources?: string[]; retried?: true; meantFor?: string; notStarted?: string }
 const handed = (task: DelegatedTask): Back[] => readCard(continuationPrompt(task, 'report')).parts
 const NAMED = new Set(['who', 'part', 'from', 'to', 'thenTo', 'addedToTeam', 'takenOff'])
@@ -39,8 +37,9 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
   const peak = { running: 0, working: 0, top: 0 }
   const run: Run = async (deps, prompt, options = {}) => {
     options.onStart?.()
+    const later = globalThis.setTimeout
     let beat: ReturnType<typeof setTimeout> | undefined
-    const pulse = (): void => { options.onToken?.('.'); beat = setTimeout(pulse, gap) }
+    const pulse = (): void => { options.onToken?.('.'); beat = later(pulse, gap) }
     pulse()
     const lease = await pool.lease(options.signal)
     try {
