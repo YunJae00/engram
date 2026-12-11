@@ -38,7 +38,7 @@ const WATCH = `(() => {
     if (m.first === null && said() > m.base) m.first = now - m.t0
   }).observe(document.body, { subtree: true, childList: true, characterData: true })
 })()`
-const rows: { id: string; firstMs: number | null; doneMs: number | null; [key: string]: unknown }[] = []
+const rows: { id: string; sentAt: number; firstMs: number | null; doneMs: number | null; [key: string]: unknown }[] = []
 try {
   let list: Page = await listWindow(app)
   if (await list.locator('[data-testid=onboarding]').count()) {
@@ -58,6 +58,7 @@ try {
     if (ask.waitBefore) await room.waitForTimeout(ask.waitBefore * 1000)
     await room.getByTestId('bots-input').fill(ask.text)
     await meter('(Object.assign(m, { base: m.said(), typing: null, first: null, t0: performance.now() }), m.lastChange = m.t0)')
+    const sentAt = Date.now()
     await room.getByTestId('bots-input').press('Enter')
     if (await room.waitForFunction('globalThis.__m.first !== null', null, { timeout: ask.cap * 1000 }).then(() => true, () => false)) await shot(`${ask.id}-first.png`, room)
     const started = Date.now()
@@ -70,7 +71,7 @@ try {
     const seen = await meter<{ typing: number | null; first: number | null; bubbles: number }>('{ typing: m.typing, first: m.first, bubbles: m.said() - m.base }')
     await shot(`${ask.id}-done.png`, room)
     const tail = await room.evaluate<string>('[...document.querySelectorAll(".bubble-turn.theirs")].slice(-3).map(one => one.innerText).join("\\n---\\n").slice(-1500)')
-    rows.push({ id: ask.id, ask: ask.text, typingMs: seen.typing && Math.round(seen.typing), firstMs: seen.first === null ? null : Math.round(seen.first), doneMs: done === null ? null : Math.round(done), bubbles: seen.bubbles, tail })
+    rows.push({ id: ask.id, sentAt, ask: ask.text, typingMs: seen.typing && Math.round(seen.typing), firstMs: seen.first === null ? null : Math.round(seen.first), doneMs: done === null ? null : Math.round(done), bubbles: seen.bubbles, tail })
     console.log(JSON.stringify(rows.at(-1)).slice(0, 600))
   }
 } finally {
