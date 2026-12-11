@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { contextText, HANDED_BACK, promptFor } from '../src/prompt.js'
-import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { APP_TURN, continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { assignTool, handBacks, steerTool } from '../src/company-tools.js'
 import { scheduleTool } from '../src/schedule-tools.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -15,11 +15,20 @@ const host = {} as Parameters<typeof assignTool>[1]
 const SCHEDULE = { list: async () => [], add: async () => { throw new Error('unused') }, remove: async () => false }
 
 describe('the merge turn and the team tools: one result text in both merge turns, facts in the hand-back, final descriptions', () => {
+  it('every turn the app starts by itself tells the lead, right under its instruction, to reply in the person\'s language', () => {
+    for (const reason of ['limit', 'restart', 'answer', 'approved', 'report'] as const) for (const detail of ['', 'They approved the second press.']) {
+      const lines = continuationPrompt(task, reason, detail).split('\n')
+      expect(lines[1], reason).toBe(APP_TURN)
+      expect(lines.filter(line => line === APP_TURN), reason).toHaveLength(1)
+    }
+    expect(APP_TURN).toBe('Reply in the person\'s language.')
+  })
+
   it('both merge turns open with the one constant, and the hand-back JSON carries no note and plain states', () => {
     const inContext = contextText({ handedBack: handBacks(parts) }), inReport = continuationPrompt(task, 'report')
     expect(inContext.split('\n')[0]).toBe(HANDED_BACK)
     expect(inReport.split('\n')[0]).toBe(HANDED_BACK)
-    expect(HANDED_BACK.length).toBe(376)
+    expect(HANDED_BACK.length).toBe(345)
     expect(HANDED_BACK).toContain('not how it was made. Send it as one message with no blank line: the answer first')
     const back = JSON.parse(handBacks(parts)) as { reports: { state: string }[]; note?: string }
     expect(back.note).toBeUndefined()

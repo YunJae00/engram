@@ -283,6 +283,7 @@ function resultCard(task: DelegatedTask): string[] {
   return ['', 'Results:', ...shown.map(m => partLine(m, shown.filter(one => one.role === m.role).length > 1, cite)), runningFact(task), '', 'Ask card:', task.team?.ask ?? task.goal]
 }
 
+export const APP_TURN = 'Reply in the person\'s language.'
 export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'restart' | 'answer' | 'approved' | 'report', detail = ''): string {
   const lead = {
     limit: 'Continue the delegated task where the last turn stopped. Do not repeat work already confirmed; re-read the current state first.',
@@ -291,5 +292,5 @@ export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'resta
     approved: 'The person decided on the presses you left for them. Where they approved, make exactly that press now; where they declined, leave it. Then finish the unfinished work.',
     report: HANDED_BACK,
   }[reason]
-  return [lead, ...(detail ? [detail] : []), ...(reason === 'report' ? resultCard(task) : reason === 'restart' ? ['', ...recordCard(task)] : ['', 'The delegated task, verbatim:', task.goal])].join('\n')
+  return [lead, APP_TURN, ...(detail ? [detail] : []), ...(reason === 'report' ? resultCard(task) : reason === 'restart' ? ['', ...recordCard(task)] : ['', 'The delegated task, verbatim:', task.goal])].join('\n')
 }
