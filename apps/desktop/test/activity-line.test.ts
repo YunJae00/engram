@@ -128,7 +128,7 @@ describe('the live activity line', () => {
   it.each([
     ['the first words of a turn', () => { const store = createBotThreads(); store.begin(id, '주차장 월 정기권 가격 비교해 줘'); return store }],
     ['the answer after a step', working],
-    ['the answer after a message sent mid-work', () => { const store = createBotThreads(); store.begin(id, '오늘 저녁 메뉴 골라 줘'); store.noteUser(id, '매운 건 빼고', [], true); return store }],
+    ['the answer after a message sent mid-work', () => { const store = createBotThreads(); store.begin(id, '주말 캠핑 장비 목록 짜 줘'); store.noteUser(id, '텐트는 빼고', [], true); return store }],
   ])('never holds back words that arrived before the turn ends: %s', async (_, reach) => {
     const live = reach()
     const words = '세 곳을 비교하면 이래요.'
