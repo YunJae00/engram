@@ -2,11 +2,12 @@ import type { BotAvatar } from './bots.js'
 import { scriptLanguage } from './task-proposal.js'
 import { isUntitledBotName } from './untitled-bot.js'
 
-export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean }
+export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; options?: readonly string[] }
+export interface WaitFacts { approvals?: readonly { answer?: string }[]; parts?: readonly { state?: string }[] }
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListPal { friend: string; owner: string; connected: boolean }
-export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; working: readonly string[]; seen: Readonly<Record<string, string>>; since: string }
+export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; working: readonly string[]; seen: Readonly<Record<string, string>>; since: string; waits?: Readonly<Record<string, WaitFacts>> }
 
 export interface ListRow {
   room: string
@@ -28,6 +29,7 @@ export interface ListRow {
   connected?: boolean
   seen?: string
   tells?: boolean
+  needsPerson?: true
 }
 export interface ListSection { friend?: string; owner?: string; connected?: boolean; rows: ListRow[] }
 export interface ListRows { people: ListSection[]; chats: ListRow[] }
@@ -36,6 +38,12 @@ const LINE_CHARS = 120
 
 export const turnKey = (turn: ListTurn): string => JSON.stringify([turn.at, turn.role, turn.text])
 const LINE_SCAN = 40
+
+export function waitingOnPerson(turns: readonly ListTurn[], facts: WaitFacts = {}): boolean {
+  const last = turns.at(-1)
+  const asked = !!last && !last.progress && !last.error && last.role === 'assistant' && !!last.options?.length
+  return asked || !!facts.approvals?.some(one => !one.answer) || !!facts.parts?.some(one => one.state === 'waiting')
+}
 
 export function lineOf(text: string): string {
   const first = text.split('\n', LINE_SCAN).map(one => one.slice(0, LINE_CHARS * 4).replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~]+/g, '').replace(/^\s*(?:#+|>|[-+]|\d+\.)\s+/, '').replace(/\|/g, ' ').replace(/\s+/g, ' ').trim()).find(Boolean) ?? ''
@@ -58,6 +66,7 @@ function row(room: string, kind: ListRow['kind'], name: string, turns: readonly 
     ...last ? { at: last.at } : {},
     unread: fresh.filter(turn => turn.role === 'assistant' && said.includes(turn)).length,
     working,
+    ...waitingOnPerson(turns, input.waits?.[room]) ? { needsPerson: true as const } : {},
     ...working && latest?.role === 'assistant' ? { saying: lineOf(latest.text) } : {},
     ...!working && turns.at(-1)?.error ? { failed: true as const } : {},
   }
