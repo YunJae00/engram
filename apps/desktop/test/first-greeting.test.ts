@@ -22,6 +22,7 @@ describe('a teammate the person adds opens its own chat once', () => {
     let told = ''
     const engine = fake(async job => {
       if (job.prompt.includes('추가해')) { await job.tools.find(one => one.name === 'team')!.run({ add: [{ name: '다온', role: '꽃 시세 담당', how: '매일 아침 경매가를 본다' }] }); events.push('tool returned'); return '다온을 팀에 넣었어요.' }
+      if (job.prompt.includes('"unfinished"')) { events.push('no part round'); return '' }
       events.push('greeting'); told = job.system + job.opening + job.prompt
       return '안녕하세요, 다온이에요. 주로 어떤 꽃 시세가 궁금하세요?'
     })
@@ -30,7 +31,7 @@ describe('a teammate the person adds opens its own chat once', () => {
     expect(main.added).toHaveLength(1)
     const kept: World['history'] = []
     await greet(main, main.added![0]!, async row => { kept.push(row) })
-    expect(events).toEqual(['tool returned', 'greeting'])
+    expect(events).toEqual(['tool returned', 'no part round', 'greeting'])
     expect(kept).toEqual([{ role: 'assistant', text: '안녕하세요, 다온이에요. 주로 어떤 꽃 시세가 궁금하세요?' }])
     expect(told).toContain('다온')
     expect(told).toContain('꽃 시세 담당')

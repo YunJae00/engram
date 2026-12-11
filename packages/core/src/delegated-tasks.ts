@@ -7,7 +7,8 @@ import { outside } from './outside.js'
 import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
-import { closeJob, endedTag, fateTag, jobParts, PART_REASONS, cardParts, resultOwed, runningFact, type PartReason } from './job-ledger.js'
+import { isRoom } from './friend-room.js'
+import { closeJob, endedTag, fateTag, jobParts, markTold, PART_REASONS, cardParts, resultOwed, runningFact, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -130,9 +131,17 @@ const file = (paths: VaultPaths) => join(paths.cache, 'tasks.json')
 
 const readable = (t: Partial<DelegatedTask> | null): t is DelegatedTask => typeof t?.id === 'string' && typeof t.goal === 'string' && typeof t.botId === 'string' && ['queued', 'running', 'waiting', 'done', 'failed', 'stopped'].includes(t.state!) && Number.isInteger(t.turns) && t.turns! >= 0 && (t.tokensUsed === undefined || Number.isSafeInteger(t.tokensUsed) && t.tokensUsed >= 0) && Number.isFinite(Date.parse(t.createdAt!)) && Number.isFinite(Date.parse(t.updatedAt!)) && Array.isArray(t.approvals) && Array.isArray(t.log) && (t.team === undefined || validTeam(t.team))
 
+function fromOlderApp(task: DelegatedTask): DelegatedTask {
+  if (task.lent === undefined && isRoom(task.botId) && !task.team && !task.scheduled) task.lent = true
+  const team = task.team
+  if (team?.lateTold && !team.members.some(m => m.told)) markTold(task, jobParts(task).filter(m => !m.late).map(m => m.id))
+  return task
+}
+
+const TASKS_VERSION = 2
 interface TaskFile { tasks: DelegatedTask[]; unreadable: unknown[] }
 async function readTasks(paths: VaultPaths): Promise<TaskFile> {
-  let raw: { tasks?: unknown; unreadable?: unknown }
+  let raw: { version?: unknown; tasks?: unknown; unreadable?: unknown }
   try { raw = JSON.parse(await readFile(file(paths), 'utf8')) as typeof raw } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { tasks: [], unreadable: [] }
     throw error
@@ -144,7 +153,8 @@ async function readTasks(paths: VaultPaths): Promise<TaskFile> {
     if (one.record !== undefined) { const record = readableRecord(one.record); if (record) one.record = record; else delete one.record }
     if (one.scheduled !== undefined && one.scheduled !== true) delete one.scheduled
     if (one.answered !== undefined && one.answered !== true) delete one.answered
-    tasks.push(one)
+    if (one.lent !== undefined && one.lent !== true) delete one.lent
+    tasks.push(raw.version === TASKS_VERSION ? one : fromOlderApp(one))
   }
   return { tasks, unreadable }
 }
@@ -162,7 +172,7 @@ async function keepFirstCopy(target: string): Promise<void> {
 async function writeTasks(paths: VaultPaths, { tasks, unreadable }: TaskFile): Promise<void> {
   await mkdir(paths.cache, { recursive: true })
   const target = file(paths)
-  await writeJsonFile(target, { tasks, ...(unreadable.length ? { unreadable } : {}) }, { space: 2 })
+  await writeJsonFile(target, { version: TASKS_VERSION, tasks, ...(unreadable.length ? { unreadable } : {}) }, { space: 2 })
 }
 
 let queue: Promise<unknown> = Promise.resolve()

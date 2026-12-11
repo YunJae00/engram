@@ -1,4 +1,4 @@
-import { mkdtemp, realpath } from 'node:fs/promises'
+import { mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { createBot, createTask, initVault, listTasks, pairedHub, pairedTransport, restartJob, updateTask, type FriendDesk } from 'core'
@@ -35,4 +35,18 @@ it('at start the friend desk closes only the cards it raised for an asker that a
   let decided: ReturnType<typeof restartJob> | undefined
   await updateTask(paths, parted.id, t => { decided = restartJob(t, new Date()) })
   expect(decided).toBe('resume')
+})
+
+it('at start the friend desk also closes an open card an older app raised before cards were marked lent', async () => {
+  const root = await realpath(await mkdtemp(resolve('tmp/friend-restart-')))
+  const paths = await initVault(join(root, 'vault'), { git: false })
+  await createBot(paths, { name: 'Fern' })
+  const at = new Date().toISOString()
+  const card = { id: 't-card', goal: 'Ondo', botId: 'friend-bb', state: 'waiting', turns: 0, approvals: [{ url: 'engram-owner:x', answer: undefined }], log: [], createdAt: at, updatedAt: at }
+  await writeFile(join(paths.cache, 'tasks.json'), JSON.stringify({ tasks: [card] }))
+  const desk = friendDesk({ paths, secrets: memorySecrets(), person: 'Ash', loopback: true, transport: allowed => pairedTransport(pairedHub(), '127.0.0.9', allowed), answer: { engine: async () => undefined, owner: async () => 'cancel' } })
+  open.push(desk)
+  await desk.ready
+  const [stored] = await listTasks(paths)
+  expect([stored!.state, stored!.lent]).toEqual(['stopped', true])
 })
