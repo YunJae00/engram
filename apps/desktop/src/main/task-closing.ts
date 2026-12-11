@@ -1,6 +1,5 @@
 import { appendBotTurn, classifyEngineError, EngineCallError, readBotTranscript, type DelegatedTask, type VaultPaths } from 'core'
 import type { EngramEvent } from '../shared/types.js'
-import { flog } from './flog.js'
 import { signInMessage, usageLimitMessage } from './usage-limit.js'
 
 export type ClosingLang = 'en' | 'ko'
@@ -22,6 +21,6 @@ export async function closeTask(paths: VaultPaths, broadcast: (event: EngramEven
   const korean = closingLang(transcript, goal) === 'ko'
   const kind = error === undefined ? 'quota' : error instanceof EngineCallError ? error.kind : classifyEngineError(error instanceof Error ? error.message : String(error))
   const message = kind === 'auth' ? signInMessage(korean) : usageLimitMessage(korean)
-  if (botId) await appendBotTurn(paths, botId, { role: 'assistant', text: message, at: new Date().toISOString(), error: true, errorKind: kind }).catch(e => flog('tasks', e))
+  if (botId) await appendBotTurn(paths, botId, { role: 'assistant', text: message, at: new Date().toISOString(), error: true, errorKind: kind })
   broadcast({ type: 'chat:error', channel, message, kind })
 }

@@ -1500,9 +1500,9 @@ export function registerIpc(ctx: VaultContext): void {
         else if (askShown) broadcast({ type: 'bot:quiet', botId: bot.id })
       } else if (!turn?.quiet) {
         const said = usageLimitMessage(threadKorean(request.message, savedHistory))
-        await appendBotTurn(paths, bot.id, { role: 'assistant', text: said, at: new Date().toISOString(), error: true, provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) }).catch(error => flog('chat-error-save', error))
+        const stored = await appendBotTurn(paths, bot.id, { role: 'assistant', text: said, at: new Date().toISOString(), error: true, provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) }).then(() => true, (error) => { flog('chat-error-save', error); return false })
         broadcast({ type: 'chat:error', channel, message: said, provider: brainName(engine.id) })
-        turnOutcomes.set(channel, { answer: '', asked: false, unfinished: true, steps: result.steps.length, trail: result.steps, errored: said })
+        if (stored) turnOutcomes.set(channel, { answer: '', asked: false, unfinished: true, steps: result.steps.length, trail: result.steps, errored: said })
       }
       afterAnswer = async () => {
         if (finished) await recordSkillUse(paths, result).catch(error => flog('skill-use', error))
@@ -1561,9 +1561,9 @@ export function registerIpc(ctx: VaultContext): void {
         broadcast({ type: 'bot:step', channel, line: `outage: ${brainName(engine.id)}` })
       }
       else {
-        if (kind !== 'outage') await recordAsk().then(() => appendBotTurn(paths, bot.id, { role: 'assistant', text: withoutSecrets(said, request.message), at: new Date().toISOString(), error: true, ...(kind ? { errorKind: kind } : {}), provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) })).catch(error => flog('chat-error-save', error))
+        const stored = kind !== 'outage' && await recordAsk().then(() => appendBotTurn(paths, bot.id, { role: 'assistant', text: withoutSecrets(said, request.message), at: new Date().toISOString(), error: true, ...(kind ? { errorKind: kind } : {}), provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) })).then(() => true, (error) => { flog('chat-error-save', error); return false })
         broadcast({ type: 'chat:error', channel, message: said, kind, provider: brainName(engine.id) })
-        if (kind !== 'outage') turnOutcomes.set(channel, { answer: '', asked: false, unfinished: true, steps: 0, errored: said })
+        if (stored) turnOutcomes.set(channel, { answer: '', asked: false, unfinished: true, steps: 0, errored: said })
       }
       void noteEngineFailure(engine, kind, ctx).then(() =>
         revalidateEngines(ctx),

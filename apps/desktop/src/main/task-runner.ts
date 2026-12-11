@@ -95,7 +95,7 @@ export function taskRunner(deps: {
   const retried = new Set<string>()
   const rest = (t: DelegatedTask, line: string, reportFailed: boolean): void => {
     const again = resultOwed(t) && !(reportFailed && retried.has(t.id))
-    if (!again && (resultOwed(t) || !jobOpen(t))) { retried.delete(t.id); closeJob(t, 'delivered', line); return }
+    if (!again && (resultOwed(t) || !jobOpen(t))) { closeJob(t, 'delivered', line); return }
     if (again && reportFailed) retried.add(t.id)
     t.state = 'waiting'; t.awaitingEmployees = true; logTask(t, EMPLOYEES_REPORT_LOG)
     if (again) reports.set(t.id, channelOf(t))
@@ -247,7 +247,7 @@ export function taskRunner(deps: {
         else if (why === 'report' || (t.answered && t.result?.trim())) rest(t, `Done; a later turn failed after the answer: ${said}`, why === 'report')
         else closeJob(t, 'failed', `Failed: ${said}`)
       }, t => cancelled || t.state === 'done' || t.state === 'waiting' ? undefined : { channel, error })
-      if (!after && !cancelled) await close(after, channel, error)
+      if (!after && !cancelled) await close(after, channel, error).catch(failure => flog('tasks', failure))
       await finished(after)
     } finally { running.delete(id); if (channel && !heldChannel) release(channel); approved.delete(id) }
   }
@@ -270,7 +270,7 @@ export function taskRunner(deps: {
       if (task?.state !== 'queued') return
       owners.set(channel, id)
       await carryOn(id, 'report', '', channel)
-    } finally { release(channel) }
+    } catch (error) { reports.delete(id); throw error } finally { release(channel) }
   }
 
   return {
@@ -313,7 +313,7 @@ export function taskRunner(deps: {
       } catch (error) {
         const cancelled = stopped.has(channel)
         const failed = task ? await edit(task.id, t => { if (t.state === 'running' || t.state === 'queued') closeJob(t, cancelled ? 'stopped' : 'failed', cancelled ? 'Stopped by you' : `Failed: ${error instanceof Error ? error.message : String(error)}`) }, () => cancelled ? undefined : { channel, error, goal: request.message }) : undefined
-        if (!failed && !cancelled) await close(undefined, channel, error, request.message)
+        if (!failed && !cancelled) await close(undefined, channel, error, request.message).catch(failure => flog('tasks', failure))
         await finished(failed)
         if (cancelled) return
         throw error

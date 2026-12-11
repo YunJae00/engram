@@ -1,5 +1,7 @@
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { TASK_TOKEN_BUDGET, createTask, friendLanded, markLate, jobParts, jobState, listTasks, partFate, resultOwed, settleMember, updateTask, type DelegatedTask, type PartFate, type TaskTeam, type TeamMember } from 'core'
+import { TASK_TOKEN_BUDGET, createTask, readBotTranscript, friendLanded, markLate, jobParts, jobState, listTasks, partFate, resultOwed, settleMember, updateTask, type DelegatedTask, type PartFate, type TaskTeam, type TeamMember } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
@@ -513,4 +515,68 @@ describe('an interim result that was not stored leaves the finished parts for th
     expect(readCard(reports(s)[1]!.request.message).parts.map(part => part.who)).toEqual(['가을'])
     expect(task.team).toMatchObject({ lateTold: true, lateDone: true })
   })
+})
+
+describe('a job is never saved as failed without its fixed line in the thread', () => {
+  const blocked = async (s: World) => { await mkdir(s.paths.cache, { recursive: true }); await writeFile(join(s.paths.cache, 'bot-chats'), '') }
+  const fixedRows = async (s: World) => (await readBotTranscript(s.paths, 'bot-1')).filter(turn => turn.error)
+  const EXITS: Record<string, { steps: Step[]; parts: boolean; first?: true }> = {
+    'the result step throws twice': { steps: ['throws', 'throws'], parts: true },
+    'the result step comes back empty twice': { steps: ['empty', 'empty'], parts: true },
+    'the result step errors twice': { steps: ['errors', 'errors'], parts: true },
+    'the first turn throws': { steps: [], parts: false, first: true },
+  }
+  for (const [exit, { steps, parts, first }] of Object.entries(EXITS)) for (const later of ['answers', 'throws'] as Step[]) {
+    it(`${exit} while the thread cannot be written; after a restart the next step ${later}`, async () => {
+      const s = first
+        ? await setup(async () => { throw new Error('the model call failed') })
+        : await scripted(steps, seedTeam(member('m1'), member('m2'))).s
+      await blocked(s)
+      await s.chat('민수랑 가을한테 요번 달 전기 요금 변화 좀 알아봐 달라고 해줘').catch(() => undefined)
+      if (parts) {
+        await endParts(s, ENDINGS['hands back done']!.end)
+        await s.runner.report((await job(s)).id, CHANNEL).catch(() => undefined)
+      }
+      await vi.waitFor(() => { expect(reports(s)).toHaveLength(parts ? 2 : 0); expect(s.runner.activeChannels()).toEqual([]) })
+      for (let round = 0; round < 8; round++) await updateTask(s.paths, (await job(s)).id, () => undefined)
+      expect(reports(s)).toHaveLength(parts ? 2 : 0)
+      expect(['queued', 'running', 'waiting']).toContain((await job(s)).state)
+      expect(fixedLines(s)).toHaveLength(0)
+      await rm(join(s.paths.cache, 'bot-chats'))
+      const again = await setup(async () => { if (later === 'throws') throw new Error('the model call failed'); return done('결과: 정리했어요.') }, undefined, s.paths)
+      await again.runner.resume()
+      const task = await ended(again)
+      expect(jobState(task)).toBe(later === 'answers' ? 'delivered' : 'failed')
+      expect(closing(again)).toHaveLength(later === 'answers' ? 1 : 0)
+      expect(fixedLines(again)).toHaveLength(later === 'answers' ? 0 : 1)
+      expect(await fixedRows(again)).toHaveLength(later === 'answers' ? 0 : 1)
+    })
+  }
+})
+
+describe('a part that ends while the interim result is being written', () => {
+  for (const ending of ['hands back done', 'ends without hand_back', 'late']) {
+    it(`${ending}: the interim card says it is coming, and one more card follows by itself with that part and nothing running`, async () => {
+      const world: { s?: World } = {}
+      let written = 0
+      const s = world.s = await setup(async (_request, turn, extra) => {
+        if (turn === 1) { await seedTeam(member('m1'), member('m2'))(world.s!); return done('민수랑 가을한테 나눠 맡겼어요.') }
+        if (extra?.report && ++written === 1) await endParts(world.s!, ENDINGS[ending]!.end)
+        return done('결과: 정리했어요.')
+      })
+      await s.chat('전기 요금은 민수가, 가스 요금은 가을이 알아보게 해줘')
+      await updateTask(s.paths, (await job(s)).id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); markLate(t) })
+      await s.runner.report((await job(s)).id, CHANNEL)
+      const task = await ended(s)
+      const [interim, last] = reports(s).map(one => readCard(one.request.message))
+      expect(reports(s)).toHaveLength(2)
+      expect(interim!.fact).toMatch(/^Still running: 가을\./)
+      expect(last!.parts.map(part => part.who)).toEqual(['가을'])
+      expect(last!.fact).toMatch(/^No part is running; nothing more will arrive\./)
+      expect(jobParts(task).map(m => m.told)).toEqual([true, true])
+      expect(jobState(task)).toBe('delivered')
+      expect(closing(s)).toHaveLength(2)
+      expect(fixedLines(s)).toHaveLength(0)
+    })
+  }
 })

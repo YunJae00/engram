@@ -71,3 +71,12 @@ it('the note that the late parts were shown is written only by the runner, after
   const writers = DIRS.flatMap(dir => files(join(ROOT, dir))).filter(file => /lateShown\(|lateTold = /.test(readFileSync(file, 'utf8'))).map(file => relative(ROOT, file).split('\\').join('/'))
   expect(writers.sort()).toEqual(['apps/desktop/src/main/task-runner.ts', 'packages/core/src/company-tools.ts'])
 })
+
+it('a turn counts as errored only when its fixed line was stored, and the closing line\'s write failure reaches the task write', () => {
+  const chat = readFileSync(join(ROOT, 'apps/desktop/src/main/ipc.ts'), 'utf8').split('\n').filter(line => /errored: /.test(line))
+  expect(chat).toHaveLength(2)
+  for (const line of chat) expect(line.trim()).toMatch(/^if \(stored\) turnOutcomes\.set\(/)
+  const closing = readFileSync(join(ROOT, 'apps/desktop/src/main/task-closing.ts'), 'utf8')
+  expect(closing).toContain('await appendBotTurn(')
+  expect(closing).not.toMatch(/\.catch\((?!\(\) => \[\])/)
+})
