@@ -9,7 +9,9 @@ import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js
 import { stopper } from '../src/main/turn-stop.js'
 import { withLease, WorkerPool } from '../src/main/worker-pool.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
-import { fakeClock } from './helpers/fake-clock.js'
+import { fakeClock, fakeClockEach } from './helpers/fake-clock.js'
+
+fakeClockEach()
 type Back = { who: string; part?: string; state: string; result?: string; sources?: string[]; retried?: true; meantFor?: string; notStarted?: string }
 const handed = (task: DelegatedTask): Back[] => readCard(continuationPrompt(task, 'report')).parts
 const NAMED = new Set(['who', 'part', 'from', 'to', 'thenTo', 'addedToTeam', 'takenOff'])
