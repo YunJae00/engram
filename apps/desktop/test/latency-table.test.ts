@@ -80,7 +80,7 @@ it('takes only a finite, non-negative number as a logged time, so a damaged firs
     line('40.900', 'chat-phase', { channel: 'bot-pine', phase: 'answer-delivered', ms }),
   ].join('\n')
   const ask = { id: 'pine', sentAt: Date.parse('2026-03-02T09:00:40.000Z') - 5, firstMs: 700, doneMs: 1_000 }
-  for (const ms of [null, 'soon', '650', -1, true, {}, [], 1e400]) {
+  for (const ms of [null, 'soon', '650', -1, true, {}, [], Number.POSITIVE_INFINITY]) {
     expect(latencyRows(damaged(ms)).map(({ first, done, prepared }) => ({ first, done, prepared }))).toEqual([{ first: undefined, done: undefined, prepared: undefined }])
     expect(latencyFails([ask], damaged(ms))).toEqual([missing('pine')])
   }
