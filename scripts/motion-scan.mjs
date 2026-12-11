@@ -36,6 +36,12 @@ function block(text, from) {
 const blocks = (text) => [...text.matchAll(REDUCED)].map(match => block(text, match.index + match[0].length))
 const both = (texts) => texts.some(text => SIZED.test(text)) && texts.some(text => LAYERED.test(text))
 
+function drawn(file, text, shown) {
+  return [...text.matchAll(/import\s+([^;'"]*?)\s+from\s+['"](\.[^'"]+)\.js['"]/g)]
+    .filter(match => (match[1].match(/[A-Z]\w*/g) ?? []).some(name => new RegExp(`<${name}\\b`).test(shown)))
+    .map(match => `${join(dirname(file), match[2]).split(sep).join('/')}.tsx`)
+}
+
 function threadWords(sources) {
   const byFile = new Map(sources.map(source => [source.file, source.text])), seen = new Set(), words = new Set()
   const visit = (file) => {
@@ -43,10 +49,24 @@ function threadWords(sources) {
     seen.add(file)
     const text = byFile.get(file)
     for (const word of text.match(/[a-z][\w-]*/gi) ?? []) words.add(word)
-    for (const match of text.matchAll(/from\s+['"](\.[^'"]+)\.js['"]/g)) visit(`${join(dirname(file), match[1]).split(sep).join('/')}.tsx`)
+    drawn(file, text, text).forEach(visit)
   }
   for (const file of byFile.keys()) if (file.endsWith(THREAD)) visit(file)
+  for (const [file, text] of byFile) for (const match of text.matchAll(CHILDREN)) drawn(file, text, match[0].slice(1)).forEach(visit)
   return words
+}
+
+function subject(selector) {
+  const ends = []
+  let depth = 0, from = 0
+  for (let at = 0; at <= selector.length; at++) {
+    const ch = selector[at] ?? ','
+    if (ch === '(') depth++
+    else if (ch === ')') depth--
+    else if (depth === 0 && ch === ',') { ends.push(selector.slice(from, at)); from = at + 1 }
+    else if (depth === 0 && /[\s>+~]/.test(ch)) from = at + 1
+  }
+  return ends.join(' ')
 }
 
 function selectorOf(text, index) {
@@ -74,7 +94,7 @@ export function scanMotion(sheets, sources = []) {
       for (const word of names) used.set(word, [...used.get(word) ?? [], where])
       const selector = selectorOf(text, match.index)
       if (match[1] === 'animation' && names.length) for (const cls of selector.split('.arrived').slice(1).join(' ').match(/\.[a-z][\w-]*/gi) ?? []) entering.add(cls.slice(1))
-      if (match[1] === 'animation' && names.length && !/(?<![\w-])infinite(?![\w-])/.test(value) && !MARKED.test(selector) && (selector.match(/\.[a-z][\w-]*/gi) ?? []).some(cls => thread.has(cls.slice(1)))) hits.push(`${where} animation on ${selector} ${ONCE}`)
+      if (match[1] === 'animation' && names.length && !/(?<![\w-])infinite(?![\w-])/.test(value) && !MARKED.test(selector) && (subject(selector).match(/\.[a-z][\w-]*/gi) ?? []).some(cls => thread.has(cls.slice(1)))) hits.push(`${where} animation on ${selector} ${ONCE}`)
       if (both(names.map(word => frames.get(word) ?? '')) || (match[1].startsWith('transition') && both(value.split(',')))) hits.push(`${where} ${match[1]} ${SPLIT}`)
     }
   }

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-export function DecisionCard({ icon, label, title, sub, actions, children, tone = 'ask', testId, hint, role = 'region' }: {
+export function DecisionCard({ icon, label, title, sub, actions, children, tone = 'ask', testId, hint, role = 'region', entered }: {
   icon: ReactNode
   label: string
   title: ReactNode
@@ -11,9 +11,10 @@ export function DecisionCard({ icon, label, title, sub, actions, children, tone 
   testId?: string
   hint?: string
   role?: 'region' | 'status'
+  entered: boolean
 }) {
   return (
-    <section className={`decision-card ${tone}`} data-testid={testId} title={hint} role={role} aria-label={label}>
+    <section className={`decision-card ${tone}`} data-testid={testId} data-motion={entered ? 'enter' : undefined} title={hint} role={role} aria-label={label}>
       <div className="decision-card-row">
         <span className="decision-card-icon" aria-hidden>{icon}</span>
         <span className="decision-card-text">

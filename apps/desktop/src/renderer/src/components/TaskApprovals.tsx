@@ -7,14 +7,16 @@ import { webPane } from '../lib/webPane.js'
 import { useThreadT } from '../lib/useThreadT.js'
 import { answerText } from '../markdown.js'
 import { renderMarkdown } from '../lib/markdown.js'
+import { useEntered } from '../lib/arrival.js'
 import { DecisionCard } from './DecisionCard.js'
 import { awaitingEmployees } from '../../../shared/task-waits.js'
 
 const OWNER_CARD = 'engram://friends/owner'
 
-function OwnerCard({ t, id, url, words, busy, decide }: { t: ThreadTranslate; id: string; url: string; words: string; busy: boolean; decide(id: string, answer: 'approve' | 'approve-task' | 'decline'): Promise<void> }) {
+function OwnerCard({ t, id, url, words, busy, entered, decide }: { t: ThreadTranslate; id: string; url: string; words: string; busy: boolean; entered: boolean; decide(id: string, answer: 'approve' | 'approve-task' | 'decline'): Promise<void> }) {
   const asked = new URL(url).searchParams, item = asked.get('item')
   return <DecisionCard
+    entered={entered}
     testId={`task-approval-${id}`}
     icon={<AlertTriangle size={14} />}
     label={t('shared.asked', { who: asked.get('from') ?? '' })}
@@ -29,35 +31,40 @@ function OwnerCard({ t, id, url, words, busy, decide }: { t: ThreadTranslate; id
 }
 
 export function TaskApprovals({ botId, questionShown, failureShown }: { botId: string; questionShown?: string; failureShown?: boolean }) {
-  const [task, setTask] = useState<DelegatedTaskDto | null>(null)
+  const [held, setHeld] = useState<{ botId: string; task: DelegatedTaskDto | null }>()
   const [pendingDecision, setPendingDecision] = useState(false)
   const [error, setError] = useState('')
   const t = useThreadT(botId)
   useEffect(() => {
     let live = true
     const load = () => void api.tasksList().then((tasks) => {
-      if (live) setTask(tasks.filter((one) => one.botId === botId).at(-1) ?? null)
+      if (live) setHeld({ botId, task: tasks.filter((one) => one.botId === botId).at(-1) ?? null })
     }).catch(() => undefined)
     load()
     const off = api.onEvent((event) => { if (event.type === 'tasks:changed') load() })
     return () => { live = false; off() }
   }, [botId])
+  const loaded = held?.botId === botId, task = loaded ? held.task : null
   useEffect(() => {
     if (task?.state === 'waiting' && !awaitingEmployees(task)) webPane.attention(`bot-${botId}`)
   }, [task, botId])
-  if (!task || !['running', 'waiting', 'failed'].includes(task.state)) return null
-  if (task.state === 'failed' && (failureShown || questionShown !== undefined)) return null
-  if (task.question && answerText(task.question).trim() === answerText(questionShown ?? '').trim()) return null
-  const pending = task.approvals.filter((a) => !a.answer)
-  if (task.state === 'running' && !pending.length) return null
-  if (awaitingEmployees(task)) return null
-  if (!pending.length || task.question) {
+  const pending = task?.approvals.filter((a) => !a.answer) ?? []
+  const hidden = !task || !['running', 'waiting', 'failed'].includes(task.state)
+    || (task.state === 'failed' && (failureShown || questionShown !== undefined))
+    || (!!task.question && answerText(task.question).trim() === answerText(questionShown ?? '').trim())
+    || (task.state === 'running' && !pending.length)
+    || awaitingEmployees(task)
+  const said = !pending.length || !!task?.question
+  const entered = useEntered(loaded ? botId : undefined, hidden ? [] : said ? [task.id] : pending.map((a) => a.id))
+  if (!task || hidden) return null
+  if (said) {
     const log = task.log.at(-1)?.line
     const said = displayTaskAnswer(answerText(task.question ?? (log === 'Stopped at the task token budget.' ? threadWords(t.lang).budgetStop : log) ?? 'Task paused.').trim(), t.lang)
     const short = !said.includes('\n') && said.length <= 140
     return (
       <div className="chat-approval decision-stack">
         <DecisionCard
+          entered={entered.includes(task.id)}
           role="status"
           icon={task.question ? <CircleHelp size={14} /> : <PauseCircle size={14} />}
           label={task.state === 'failed' ? threadWords(t.lang).stopped : task.question ? t('card.answerNeeded') : t('card.paused')}
@@ -78,9 +85,10 @@ export function TaskApprovals({ botId, questionShown, failureShown }: { botId: s
   return (
     <div className="chat-approval decision-stack" data-testid="task-approvals" role="region" aria-label={t('approvals.region')}>
       {error && <p role="alert">{error}</p>}
-      {pending.map((a) => a.url.startsWith(OWNER_CARD) ? <OwnerCard key={a.id} t={t} id={a.id} url={a.url} words={a.words} busy={pendingDecision} decide={decide} /> : (
+      {pending.map((a) => a.url.startsWith(OWNER_CARD) ? <OwnerCard key={a.id} t={t} id={a.id} url={a.url} words={a.words} busy={pendingDecision} entered={entered.includes(a.id)} decide={decide} /> : (
         <DecisionCard
           key={a.id}
+          entered={entered.includes(a.id)}
           testId={`task-approval-${a.id}`}
           hint={a.url.startsWith('engram://computer-control/') ? threadWords(t.lang).controlHint : a.url.startsWith('engram://preferences/') || a.url.startsWith('engram://friends/') ? undefined : t('card.pressHint')}
           icon={<AlertTriangle size={14} />}

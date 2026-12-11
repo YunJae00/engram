@@ -59,7 +59,6 @@ input:focus, textarea:focus, select:focus { border-color: var(--ring); box-shado
 input::placeholder, textarea::placeholder { color: var(--text-3); }
 
 .shell { position: relative; display: flex; flex-direction: column; height: 100%; background: var(--bg-window); overflow: hidden; }
-.routine-submit { animation: enter-up var(--motion) var(--ease); }
 .mirror-screen { transition: opacity var(--motion) var(--ease); }
 .notices {
   position: relative; z-index: 30; flex: none;

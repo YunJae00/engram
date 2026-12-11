@@ -108,3 +108,17 @@ test('what enters under an arrival is never drawn between the thread\'s own tags
   assert.deepEqual(view('const Quay = () => <BotMessages scope="quay">\n  <Dock />\n  {late && <p className="footnote wide">late</p>}\n</BotMessages>'), ['src/views/Quay.tsx:3 .footnote'])
   assert.deepEqual(view('const late = <p className="footnote">late</p>\nconst Quay = () => <BotMessages scope="quay" foot={late}>\n  <Dock className="footnote-box" />\n</BotMessages>'), [])
 })
+
+test('a card a room draws between the thread\'s tags animates once only under a mark, through every component it is made of', () => {
+  const sources = [
+    { file: 'src/components/BotMessages.tsx', text: 'export const BotMessages = ({ children }) => <><div className="reply" />{children}</>' },
+    { file: 'src/views/Wharf.tsx', text: "import { Ledger } from '../components/Ledger.js'\nimport { Awning } from '../components/Awning.js'\nimport { useTide } from '../tide.js'\nconst Wharf = () => <><Awning /><BotMessages scope=\"wharf\">\n  <Ledger />\n</BotMessages></>" },
+    { file: 'src/components/Ledger.tsx', text: "import { Slip } from './Slip.js'\nexport const Ledger = () => <div className=\"ledger\"><Slip /></div>" },
+    { file: 'src/components/Slip.tsx', text: 'export const Slip = ({ fresh }) => <section className="slip" data-motion={fresh ? \'enter\' : undefined} />' },
+    { file: 'src/components/Awning.tsx', text: 'export const Awning = () => <aside className="awning" />' },
+    { file: 'src/tide.tsx', text: 'export const useTide = () => "swell"' },
+  ]
+  const room = (text) => scan([{ file: 'src/cards.css', text }], sources).map(hit => hit.split(' runs once')[0])
+  assert.deepEqual(room('.slip { animation: rise var(--motion) var(--ease); }\n.ledger { animation: rise var(--motion) var(--ease) both; }'), ['src/cards.css:1 animation on .slip', 'src/cards.css:2 animation on .ledger'])
+  assert.deepEqual(room(".slip[data-motion='enter'] { animation: rise var(--motion) var(--ease); }\n.awning { animation: rise var(--motion) var(--ease); }\n.swell { animation: rise var(--motion) var(--ease); }\n.awning.slip .knot { animation: rise var(--motion) var(--ease); }"), [])
+})

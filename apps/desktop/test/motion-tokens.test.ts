@@ -5,7 +5,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined } }))
 import { motionEase, motionMs } from '../src/renderer/src/lib/motion.js'
 import { BotMessages } from '../src/renderer/src/components/BotMessages.js'
-import { added, arrival, arrivedAt } from '../src/renderer/src/lib/arrival.js'
+import { DecisionCard } from '../src/renderer/src/components/DecisionCard.js'
+import { added, arrival, arrivedAt, entry } from '../src/renderer/src/lib/arrival.js'
 
 const sheet = readFileSync(new URL('../src/renderer/src/tokens.css', import.meta.url), 'utf8')
 const declared = new Map([...sheet.matchAll(/(--(?:motion|ease)[\w-]*):\s*([^;]+);/g)].map(match => [match[1]!, match[2]!]))
@@ -136,3 +137,32 @@ it('a waiting line drawn for the first time carries no motion mark, and its word
   const rules = [...readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8').matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(rule => rule[1]!.includes('.activity-label') && /\banimation/.test(rule[2]!))
   expect(rules.map(rule => rule[1]!.trim())).toEqual(['.activity-label[data-motion=\'swap\']'])
 })
+
+it('a card that is there when its room has loaded stays at rest, and one that turns up afterwards enters once', () => {
+  expect(entry(null, undefined, ['berth'])).toBeNull()
+  const open = entry(null, 'wharf', ['berth'])
+  expect(open?.entered).toEqual([])
+  const same = entry(open, 'wharf', ['berth'])
+  expect(same?.entered).toEqual([])
+  const second = entry(same, 'wharf', ['berth', 'mooring'])
+  expect(second?.entered).toEqual(['mooring'])
+  expect(entry(second, 'wharf', ['berth', 'mooring'])?.entered).toEqual(['mooring'])
+  const gone = entry(second, 'wharf', ['berth'])
+  expect(gone?.entered).toEqual([])
+  expect(entry(gone, 'wharf', ['berth', 'mooring'])?.entered).toEqual(['mooring'])
+  expect(entry(entry(null, 'wharf', []), 'wharf', ['berth'])?.entered).toEqual(['berth'])
+  expect(entry(second, 'slipway', ['berth', 'mooring'])?.entered).toEqual([])
+  expect(entry(entry(second, undefined, ['mooring']), 'wharf', ['mooring'])?.entered).toEqual([])
+  const card = (entered: boolean) => renderToStaticMarkup(createElement(DecisionCard, { icon: null, label: 'tide', title: 'low at six', entered }))
+  expect(card(true)).toContain('data-motion="enter"')
+  expect(card(false)).not.toContain('data-motion')
+  const dir = new URL('../src/renderer/src/', import.meta.url)
+  for (const name of readdirSync(dir).filter(name => name.endsWith('.css'))) for (const rule of readFileSync(new URL(name, dir), 'utf8').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (/\.(?:decision|permission)-card(?![\w-])/.test(rule[1]!) && !/\[data-motion/.test(rule[1]!)) expect(rule[2], `${name}: ${rule[1]!.trim()}`).not.toMatch(/\banimation/)
+  }
+  expect(readFileSync(new URL('decision-card.css', dir), 'utf8')).toMatch(/\.decision-card\[data-motion='enter'\]\s*\{[^}]*animation:\s*fade-in/)
+  const cards = readdirSync(new URL('components/', dir)).map(name => readFileSync(new URL(`components/${name}`, dir), 'utf8')).filter(text => /<DecisionCard\b/.test(text))
+  expect(cards).toHaveLength(5)
+  for (const text of cards) expect(text).toMatch(/useEntered\(/)
+})
+

@@ -2,21 +2,23 @@ import { useEffect, useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { api } from '../api.js'
 import type { PermissionCardDto } from '../../../shared/types.js'
+import { useEntered } from '../lib/arrival.js'
 import { DecisionCard } from './DecisionCard.js'
 
 export function PermissionCard({ lane }: { lane: string }) {
-  const [card, setCard] = useState<PermissionCardDto | null>(null)
+  const [held, setHeld] = useState<{ lane: string; card: PermissionCardDto | null }>()
   useEffect(() => {
     let heard = false
-    setCard(null)
-    const off = api.onPermissionCard((from, next) => { if (from === lane) { heard = true; setCard(next) } })
-    void api.desktopPermissionCard(lane).then(next => { if (!heard) setCard(next) }, () => undefined)
+    const off = api.onPermissionCard((from, next) => { if (from === lane) { heard = true; setHeld({ lane, card: next }) } })
+    void api.desktopPermissionCard(lane).catch(() => null).then(next => { if (!heard) setHeld({ lane, card: next }) })
     return () => { heard = true; off() }
   }, [lane])
+  const card = held?.lane === lane ? held.card : null
+  const entered = useEntered(held?.lane === lane ? lane : undefined, card ? [card.permission] : []).length > 0
   if (!card) return null
   return (
     <div className="permission-card" lang={card.lang}>
-      <DecisionCard testId="permission-card" tone="info" icon={<ShieldAlert size={14} />} label={card.label} title={card.title} sub={card.why}
+      <DecisionCard entered={entered} testId="permission-card" tone="info" icon={<ShieldAlert size={14} />} label={card.label} title={card.title} sub={card.why}
         actions={<button className="primary" data-testid="permission-card-open" onClick={() => void api.desktopPermissionPane(card.permission).catch(() => undefined)}>{card.button}</button>} />
     </div>
   )

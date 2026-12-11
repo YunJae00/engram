@@ -1,15 +1,19 @@
 import { Send } from 'lucide-react'
 import { botOfChannel } from '../lib/botThreads.js'
 import { useThreadT } from '../lib/useThreadT.js'
+import { useEntered } from '../lib/arrival.js'
 import { useBotState } from '../state-slices.js'
 import { DecisionCard } from './DecisionCard.js'
 
 export function SubmitGate({ channel }: { channel?: string }) {
   const { routineSubmit, answerRoutineSubmit } = useBotState()
   const t = useThreadT(channel ? botOfChannel(channel) : null)
+  const asked = routineSubmit && routineSubmit.channel === channel ? routineSubmit : null
+  const entered = useEntered(channel, asked ? [asked.name] : []).length > 0
   if (!routineSubmit || routineSubmit.channel !== channel) return null
   return (
     <DecisionCard
+      entered={entered}
       testId="routine-submit"
       icon={<Send size={14} />}
       label={t('card.post')}
