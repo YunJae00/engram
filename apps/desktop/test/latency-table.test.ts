@@ -71,3 +71,19 @@ it('pairs each ask with the turn started between its send and its first words, s
   const dropped = turns(1_800, 1_500).split('\n').slice(3).join('\n')
   expect(latencyFails([{ id: 'dropped', sentAt: sent(0), firstMs: 1_900, doneMs: 2_500 }, { id: 'next', sentAt: sent(1), firstMs: 1_600, doneMs: 2_200 }], dropped)).toEqual([missing('dropped')])
 })
+
+it('takes only a finite, non-negative number as a logged time, so a damaged first-token entry never vouches for an ask', () => {
+  const damaged = (ms: unknown) => [
+    line('40.000', 'chat-phase', { channel: 'bot-pine', phase: 'started' }),
+    line('40.300', 'chat-phase', { channel: 'bot-pine', phase: 'runtime-starting', preparationMs: ms }),
+    line('40.600', 'chat-phase', { channel: 'bot-pine', phase: 'first-token', ms }),
+    line('40.900', 'chat-phase', { channel: 'bot-pine', phase: 'answer-delivered', ms }),
+  ].join('\n')
+  const ask = { id: 'pine', sentAt: Date.parse('2026-03-02T09:00:40.000Z') - 5, firstMs: 700, doneMs: 1_000 }
+  for (const ms of [null, 'soon', '650', -1, true, {}, [], 1e400]) {
+    expect(latencyRows(damaged(ms)).map(({ first, done, prepared }) => ({ first, done, prepared }))).toEqual([{ first: undefined, done: undefined, prepared: undefined }])
+    expect(latencyFails([ask], damaged(ms))).toEqual([missing('pine')])
+  }
+  const repaired = damaged('late') + '\n' + line('40.950', 'chat-phase', { channel: 'bot-pine', phase: 'first-token', ms: 650 })
+  expect(latencyFails([ask], repaired)).toEqual([])
+})

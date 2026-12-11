@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
+const loggedMs = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
+
 interface Turn { channel: string; at: number; first?: number; done?: number; released?: number; prepared?: number; thinking: number; rounds: number; start: 'cold' | 'warmed' | 'warm' }
 
 export function latencyRows(log: string): Turn[] {
@@ -16,10 +18,10 @@ export function latencyRows(log: string): Turn[] {
       if (data['phase'] === 'started') { const turn: Turn = { channel, at, thinking: 0, rounds: 0, start: 'warm' }; open.set(channel, turn); turns.push(turn); continue }
       const turn = open.get(channel)
       if (!turn) continue
-      if (data['phase'] === 'runtime-starting') turn.prepared = Number(data['preparationMs'])
-      if (data['phase'] === 'first-token') turn.first ??= Number(data['ms'])
-      if (data['phase'] === 'answer-delivered') turn.done = Number(data['ms'])
-      if (data['phase'] === 'released') { turn.released = Number(data['ms']); open.delete(channel) }
+      if (data['phase'] === 'runtime-starting') turn.prepared = loggedMs(data['preparationMs'])
+      if (data['phase'] === 'first-token') turn.first ??= loggedMs(data['ms'])
+      if (data['phase'] === 'answer-delivered') turn.done = loggedMs(data['ms'])
+      if (data['phase'] === 'released') { turn.released = loggedMs(data['ms']); open.delete(channel) }
     }
     if (tag === 'token-usage' && data) for (const turn of during(at)) {
       const usage = (data['usage'] ?? {}) as { output_tokens_details?: { thinking_tokens?: number } }, last = (data['last'] ?? {}) as { reasoningOutputTokens?: number }
