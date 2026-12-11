@@ -10,6 +10,7 @@
 @keyframes pop-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
 @keyframes settle { from { background: var(--fill-settle); } }
+@keyframes settle-current { from { background: var(--fill-settle-current); } to { background: var(--fill-selected); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes breathe { 50% { opacity: 0.45; } }
 

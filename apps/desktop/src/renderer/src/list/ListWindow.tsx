@@ -9,7 +9,7 @@ import { rowTime } from './time.js'
 import { AddFriendSheet, MySheet, ProfileSheet } from './Sheets.js'
 import { rowPreview } from './rowLine.js'
 import { isNewBotShortcut } from '../lib/newBotShortcut.js'
-import { drawnOrder, useRowMotion, type Motion, type Moving } from './rowMotion.js'
+import { drawnOrder, sectionLeaving, useRowMotion, type Motion, type Moving } from './rowMotion.js'
 
 const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'bot:quiet', 'tasks:changed'])
 const RELOAD_MS = 250
@@ -78,8 +78,9 @@ function Row({ row, motion, query, selected, onPick, onDetach, onProfile, onSett
 
 function Section({ section, rows, ...actions }: { section: ListSection; rows: Moving<Shown>[] } & RowActions) {
   const title = section.owner === undefined ? t('list.mine') : t('list.friendBots', { owner: section.owner })
+  const leaving = sectionLeaving(rows)
   return <section className="list-section" data-testid={section.owner === undefined ? 'list-section-mine' : 'list-section-friend'} aria-label={title}>
-    <h2 className="list-section-head">{section.owner !== undefined && <i className="list-dot" data-on={section.connected || undefined} role="img" aria-label={t(section.connected ? 'list.online' : 'list.offline')} />}{title}</h2>
+    <h2 className="list-section-head" data-motion={leaving ? 'leave' : undefined}>{section.owner !== undefined && <i className="list-dot" data-on={section.connected || undefined} role="img" aria-label={t(section.connected ? 'list.online' : 'list.offline')} />}{title}</h2>
     <ul className="list-rows">{rows.map(one => <Row key={one.item.room} row={one.item.row} motion={one.motion} {...actions} />)}</ul>
   </section>
 }

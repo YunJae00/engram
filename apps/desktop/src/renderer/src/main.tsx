@@ -52,8 +52,12 @@ requestAnimationFrame(() =>
   requestAnimationFrame(() => {
     const boot = document.getElementById('boot')
     if (!boot) return
+    const wait = motionMs('--motion-slow')
+    const drop = () => { if (boot.isConnected) boot.remove() }
+    if (!Number.isFinite(wait) || wait <= 0) { drop(); return }
+    boot.addEventListener('transitionend', event => { if (event.target === boot) drop() })
     boot.style.animation = 'none'
     boot.style.opacity = '0'
-    setTimeout(() => boot.remove(), motionMs('--motion-slow'))
+    window.setTimeout(drop, wait)
   }),
 )

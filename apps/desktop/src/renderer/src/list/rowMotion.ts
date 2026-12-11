@@ -28,6 +28,10 @@ export function drawnOrder<S>(live: readonly S[], drawn: readonly S[], key: (one
   return out
 }
 
+export function sectionLeaving(rows: readonly { motion?: Motion }[]): boolean {
+  return rows.length > 0 && rows.every(one => one.motion === 'leave')
+}
+
 export function settled<T extends { room: string }>(state: RowMotion<T>, room: string): RowMotion<T> {
   return { scope: state.scope, rows: state.rows.flatMap(one => one.item.room !== room ? [one] : one.motion === 'leave' ? [] : [{ item: one.item }]) }
 }
