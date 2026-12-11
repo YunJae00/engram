@@ -173,7 +173,7 @@ describe('tasks stored before the ledger still load and read as their closest st
 
   it('such a job found open at launch owes its closing result, with the parts that never ran said as never started', async () => {
     const [handed] = await stored('tasks-eo63-aside.json')
-    const open: DelegatedTask = { ...handed!, state: 'running', team: { ...handed!.team!, members: handed!.team!.members.map(m => ({ ...m, state: 'hired' as const, unfinished: undefined })).map(({ unfinished: _gone, finishedAt: _at, ...m }) => m) }, record: { done: [], resumes: 2 } }
+    const open: DelegatedTask = { ...handed!, state: 'running', team: { ...handed!.team!, members: handed!.team!.members.map(m => { const open: TeamMember = { ...m, state: 'hired' }; delete open.unfinished; delete open.finishedAt; return open }) }, record: { done: [], resumes: 2 } }
     expect(restartJob(open, new Date(Date.parse(handed!.updatedAt) + 60_000))).toBe('report')
     expect(jobState(open)).toBe('reporting')
     expect(resultOwed(open)).toBe(true)
