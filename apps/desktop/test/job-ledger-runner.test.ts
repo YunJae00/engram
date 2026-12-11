@@ -49,7 +49,7 @@ describe('a handed-out job ends delivered with one closing turn, or failed with 
   for (const [ending, { end, fate }] of Object.entries(ENDINGS)) for (const [steps, script] of Object.entries(RESULT_STEPS)) for (const aside of [false, true]) {
     it(`part ${ending} × result step ${steps}${aside ? ' × a message in between' : ''}`, async () => {
       const s = await scripted(script, seedTeam(member('m1'), member('m2'))).s
-      await s.chat('민수라는 팀원 만들어서 이번 주 환율 흐름 좀 알아보라고 해줘')
+      await s.chat('민수라는 팀원 두고 요번 주 환율 흐름 조사 좀 부탁해줘')
       expect(jobState(await job(s))).toBe('running')
       if (aside) {
         await s.chat('참, 오늘 저녁에 비 온대?')
@@ -83,7 +83,7 @@ describe('a handed-out job ends delivered with one closing turn, or failed with 
 describe('the reproduced sequence: hand out, an unrelated question while it runs, then the parts end without a result', () => {
   it('the result step is told that both parts ended without a result and that nothing is running, and the job closes delivered on that one turn', async () => {
     const s = await scripted(['answers'], seedTeam(member('m1'), member('m2'))).s
-    await s.chat('가을이라는 팀원 만들어서 다음 달 전시 일정 좀 찾아보라고 해줘')
+    await s.chat('가을이라는 팀원 두고 다음 달 전시 일정 조사 좀 부탁해줘')
     await s.chat('1 더하기 1은 뭐야?')
     await endParts(s, ENDINGS['ends without hand_back']!.end)
     await s.runner.report((await job(s)).id, CHANNEL)
@@ -105,7 +105,7 @@ describe('the reproduced sequence: hand out, an unrelated question while it runs
       await runner.report((await job(world.s!)).id, CHANNEL)
       return done(`답: ${request.message}`)
     })
-    await s.chat('민수한테 이번 주 환율 흐름 알아보라고 해줘')
+    await s.chat('요번 주 환율 흐름, 민수한테 조사 좀 부탁해줘')
     await s.chat('참, 달러 말고 엔화는 어디서 봐?')
     expect(jobState(await ended(s))).toBe('delivered')
     expect(s.sent.map(one => !!one.extra?.report)).toEqual([false, false, true])
@@ -113,7 +113,7 @@ describe('the reproduced sequence: hand out, an unrelated question while it runs
 
   it('a job whose parts ended is never replaced or stopped by the person\'s next message, with or without a report already asked for', async () => {
     const s = await scripted(['answers'], seedTeam(member('m1'))).s
-    await s.chat('민수한테 환율 알아보라고 해줘')
+    await s.chat('환율 조사, 민수한테 좀 부탁해줘')
     await endParts(s, ENDINGS.aborted!.end)
     await s.chat('그건 그렇고 점심 뭐 먹지?')
     const task = await ended(s)
@@ -126,7 +126,7 @@ describe('the reproduced sequence: hand out, an unrelated question while it runs
 describe('the due time and a part that lands after it', () => {
   it('an interim step tells what is back and names the running part; the part that lands gets one more turn with only itself, and the job closes then', async () => {
     const s = await scripted(['answers', 'answers'], seedTeam(member('m1'), member('m2'))).s
-    await s.chat('민수랑 가을한테 환율이랑 금리 나눠서 알아보라고 해줘')
+    await s.chat('환율이랑 금리, 민수랑 가을한테 나눠서 조사 좀 부탁해줘')
     await updateTask(s.paths, (await job(s)).id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); t.team!.members[1]!.late = true })
     await s.runner.report((await job(s)).id, CHANNEL)
     await vi.waitFor(() => expect(reports(s)).toHaveLength(1))
@@ -150,7 +150,7 @@ describe('the due time and a part that lands after it', () => {
 
   it('an interim step that fails leaves the job running with its part at work; the closing turn still comes when the part ends', async () => {
     const s = await scripted(['throws', 'answers'], seedTeam(member('m1'), member('m2'))).s
-    await s.chat('민수랑 가을한테 환율이랑 금리 나눠서 알아보라고 해줘')
+    await s.chat('환율이랑 금리, 민수랑 가을한테 나눠서 조사 좀 부탁해줘')
     await updateTask(s.paths, (await job(s)).id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!) })
     await s.runner.report((await job(s)).id, CHANNEL)
     await vi.waitFor(() => expect(s.runner.activeChannels()).toEqual([]))
@@ -183,7 +183,7 @@ describe('a job found open at the next launch is resumed or closed with a messag
 
   it('report: parts that all ended before the quit get their one closing turn', async () => {
     const s = await scripted([], seedTeam(member('m1'))).s
-    await s.chat('민수한테 환율 알아보라고 해줘')
+    await s.chat('환율 조사, 민수한테 좀 부탁해줘')
     await endParts(s, ENDINGS['ends without hand_back']!.end)
     const next = await relaunch(s, ['answers'])
     const task = await ended(next)
@@ -194,7 +194,7 @@ describe('a job found open at the next launch is resumed or closed with a messag
 
   it('resume: a part at work goes back to work and the job stays running, then closes on its result', async () => {
     const s = await scripted([], seedTeam(member('m1'))).s
-    await s.chat('민수한테 환율 알아보라고 해줘')
+    await s.chat('환율 조사, 민수한테 좀 부탁해줘')
     const next = await relaunch(s, ['answers'])
     await vi.waitFor(async () => { expect(next.sent).toHaveLength(1); expect(await job(next)).toMatchObject({ state: 'waiting', awaitingEmployees: true }) })
     expect((await job(next)).team!.members[0]).toMatchObject({ state: 'hired', background: true })
@@ -208,7 +208,7 @@ describe('a job found open at the next launch is resumed or closed with a messag
   for (const [steps, script] of Object.entries({ answers: ['answers'], 'throws twice': ['throws', 'throws'] } as Record<string, Step[]>)) {
     it(`a job past its resumes is not parked in silence: its parts are closed with why, and the result step ${steps}`, async () => {
       const s = await scripted([], seedTeam(member('m1'), member('m2', { state: 'hired' }))).s
-      await s.chat('민수랑 가을한테 환율이랑 금리 나눠서 알아보라고 해줘')
+      await s.chat('환율이랑 금리, 민수랑 가을한테 나눠서 조사 좀 부탁해줘')
       await updateTask(s.paths, (await job(s)).id, t => { t.record = { done: [], resumes: 2 } })
       const next = await relaunch(s, script)
       const task = await ended(next)
@@ -227,7 +227,7 @@ describe('a job found open at the next launch is resumed or closed with a messag
 describe('limits and stops go through the same exit', () => {
   it('a stop closes the job as stopped with no fixed line and no closing turn', async () => {
     const s = await scripted([], seedTeam(member('m1'))).s
-    await s.chat('민수한테 환율 알아보라고 해줘')
+    await s.chat('환율 조사, 민수한테 좀 부탁해줘')
     await s.runner.stopChannel(CHANNEL)
     expect(jobState(await job(s))).toBe('stopped')
     await endParts(s, ENDINGS.aborted!.end)
@@ -238,7 +238,7 @@ describe('limits and stops go through the same exit', () => {
 
   it('a job at its step limit with a result still owed closes as failed with the fixed line, never as done', async () => {
     const s = await scripted(['answers'], seedTeam(member('m1'))).s
-    await s.chat('민수한테 환율 알아보라고 해줘')
+    await s.chat('환율 조사, 민수한테 좀 부탁해줘')
     await endParts(s, ENDINGS['hands back done']!.end)
     await updateTask(s.paths, (await job(s)).id, t => { t.turns = 50 })
     await s.runner.report((await job(s)).id, CHANNEL)
