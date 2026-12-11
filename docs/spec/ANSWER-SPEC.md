@@ -39,7 +39,7 @@ It never sees ids, file-system paths, tool-internal states or other teammates' r
 Two menus. Every lead step gets the chat menu: every tool below except the build-menu ones. The build step (section 11) gets the build menu. The model picks. The host makes no tool call for the model.
 - search_web, open_page: web reading. Results go into the source table.
 - read_file, list_files, move_file: in-box files only.
-- write_file, office_build, office_edit: build menu only. In-box files; Word, PowerPoint, Excel. A build verifies its own file and returns problems to the model as tool output.
+- write_file, office_build, office_edit: build menu only. In-box files; Word, PowerPoint, Excel. A build verifies its own file and returns problems to the model as tool output. Every tool that works in Word, Excel, PowerPoint or Outlook, reading included, is on the build menu only.
 - build(): chat menu. Hands the turn to the build step when a document or file has to be made or changed, or code written or run. The sentence already streamed stays as the first text.
 - assign({parts:[{who?, brief, want?, period?}], then?}): starts a job. `who` is a teammate name, or empty for an unnamed helper. A name not on the team adds that teammate. `want` is a count when the ask counts. `period` is the date range the items must fall in. `then` hands one part's result to another teammate.
 - steer({job, add?, replace?}): changes a running job's scope.
