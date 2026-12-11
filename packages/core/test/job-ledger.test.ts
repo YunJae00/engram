@@ -84,11 +84,11 @@ describe('the job\'s state comes from its parts and its record', () => {
 })
 
 describe('the one exit', () => {
-  it('closes as delivered only when no part works and every ending was told; otherwise the job closes as failed and says so in its log', () => {
+  it('closes as delivered only when every part was told, so not while one works, ended untold or is asking the person; otherwise the job closes as failed and says so in its log', () => {
     const told = job([found('a', { told: true })])
     expect(closeJob(told, 'delivered', 'Done')).toBe('delivered')
     expect(told).toMatchObject({ state: 'done', log: [{ line: 'Done' }] })
-    for (const members of [[found('a')], [part('a', 'working'), found('b', { told: true })], [part('a', 'done', { unfinished: true })]]) {
+    for (const members of [[found('a')], [part('a', 'working'), found('b', { told: true })], [part('a', 'done', { unfinished: true })], [part('a', 'waiting', { result: 'Which pier?' }), found('b', { told: true })]]) {
       const task = job(members)
       expect(closeJob(task, 'delivered', 'Done')).toBe('failed')
       expect(task.state).toBe('failed')

@@ -28,7 +28,6 @@ import {
   type ScheduleDeps,
   employeesAnswer,
   teamFiles,
-  lateShown,
   lateOwed,
   resultOwed,
   backgroundOpen,
@@ -1451,7 +1450,6 @@ export function registerIpc(ctx: VaultContext): void {
       const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: [request.message, ...attachments.codes].join('\n') }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const handedBack = employeesAnswer(reporting)
-      if (reporting && lateOwed(reporting)) await updateTask(paths, reporting.id, lateShown)
       const steered: string[] = []
       const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, request.message, {
         signal,

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createTask, jobParts, jobState, listTasks, partFate, resultOwed, settleMember, updateTask, type DelegatedTask, type PartFate, type TaskTeam, type TeamMember } from 'core'
+import { TASK_TOKEN_BUDGET, createTask, markLate, jobParts, jobState, listTasks, partFate, resultOwed, settleMember, updateTask, type DelegatedTask, type PartFate, type TaskTeam, type TeamMember } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
@@ -323,5 +323,63 @@ describe('a waiting job that the person\'s next message does not continue keeps 
     await s.chat('됐고, 내일 날씨는?')
     expect((await listTasks(s.paths)).map(t => t.state)).toEqual(['stopped', 'done'])
     expect(fixedLines(s)).toHaveLength(0)
+  })
+})
+
+describe('a part that is asking the person is never closed out as delivered', () => {
+  for (const limit of ['inside the turn', 'before the next turn']) {
+    it(`the task limit reached ${limit}, after the hand-off answer: the job closes failed with the fixed line`, async () => {
+      const s: World = await setup(async (_request, turn) => {
+        if (turn === 1) { await seedTeam(member('m1', { state: 'waiting', result: '어느 은행 기준으로 볼까요?' }))(s); return done('민수한테 맡겼어요.') }
+        return { ...done('국민은행으로 볼게요.'), tokensUsed: TASK_TOKEN_BUDGET, ...(limit === 'inside the turn' ? { budgetExhausted: true } : {}) }
+      })
+      await s.chat('적금 금리 비교, 민수한테 좀 넘겨줘')
+      expect(await job(s)).toMatchObject({ state: 'waiting', answered: true })
+      await s.chat('국민은행 기준으로')
+      if (limit !== 'inside the turn') await s.chat('그리고 1년 만기로')
+      const task = await ended(s)
+      expect(jobState(task)).toBe('failed')
+      expect(jobParts(task).map(m => m.told)).toEqual([undefined])
+      expect(fixedLines(s)).toHaveLength(1)
+    })
+  }
+})
+
+describe('an interim result that was not stored leaves the finished parts for the next card', () => {
+  for (const step of ['empty', 'throws', 'errors', 'unkept'] as Step[]) {
+    it(`the interim step ${step}: the late part's ending brings one card with both parts`, async () => {
+      const s = await scripted([step, 'answers'], seedTeam(member('m1'), member('m2'))).s
+      await s.chat('민수랑 가을한테 요번 주 환율이랑 금값 나눠서 알아봐 달라고 해줘')
+      const id = (await job(s)).id
+      await updateTask(s.paths, id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); markLate(t) })
+      await s.runner.report(id, CHANNEL)
+      await vi.waitFor(async () => { expect(await job(s)).toMatchObject({ state: 'waiting' }); expect(s.runner.activeChannels()).toEqual([]) })
+      expect((await job(s)).team!.lateTold).toBeUndefined()
+      expect(jobParts(await job(s)).map(m => m.told)).toEqual([undefined, undefined])
+      await endParts(s, ENDINGS['hands back done']!.end)
+      await s.runner.report(id, CHANNEL)
+      const task = await ended(s)
+      expect(reports(s)).toHaveLength(2)
+      expect(readCard(reports(s)[1]!.request.message).parts.map(part => [part.who, part.state])).toEqual([['민수', 'done'], ['가을', 'done']])
+      expect(jobState(task)).toBe('delivered')
+      expect(task.team).toMatchObject({ lateTold: true, lateDone: true })
+      expect(closing(s)).toHaveLength(step === 'unkept' ? 2 : 1)
+      expect(fixedLines(s)).toHaveLength(0)
+    })
+  }
+
+  it('an interim result that was stored marks the late part as owed, and the next card holds only that part', async () => {
+    const s = await scripted(['answers', 'answers'], seedTeam(member('m1'), member('m2'))).s
+    await s.chat('민수랑 가을한테 요번 주 환율이랑 금값 나눠서 알아봐 달라고 해줘')
+    const id = (await job(s)).id
+    await updateTask(s.paths, id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); markLate(t) })
+    await s.runner.report(id, CHANNEL)
+    await vi.waitFor(async () => expect((await job(s)).team).toMatchObject({ lateTold: true }))
+    expect((await job(s)).team!.lateDone).toBeUndefined()
+    await endParts(s, ENDINGS['hands back done']!.end)
+    await s.runner.report(id, CHANNEL)
+    const task = await ended(s)
+    expect(readCard(reports(s)[1]!.request.message).parts.map(part => part.who)).toEqual(['가을'])
+    expect(task.team).toMatchObject({ lateTold: true, lateDone: true })
   })
 })

@@ -55,7 +55,7 @@ it('the answer writer tells the turn\'s outcome when its write failed, and a sto
 it('the task runner counts parts as told in one place, only after a turn that spoke and was stored', () => {
   const runner = readFileSync(join(ROOT, 'apps/desktop/src/main/task-runner.ts'), 'utf8')
   expect(runner.match(/markTold\([^\n]*/g)).toHaveLength(1)
-  expect(runner).toContain('if (extra?.report && spoke) markTold(t, told)')
+  expect(runner).toContain('if (extra?.report && spoke) { markTold(t, told); if (lateOwed(t)) lateShown(t, started) }')
   expect(runner).toContain('const spoke = !!outcome && !outcome.unkept && !outcome.asked && !outcome.errored && !outcome.budgetExhausted && !!outcome.answer.trim()')
 })
 
@@ -65,4 +65,9 @@ it('every change that turns a task failed posts the fixed line unless its caller
   expect(runner).toContain('(outcome?.errored && !extra?.quiet)')
   expect(runner.match(/Replaced by a new message/g)).toHaveLength(1)
   expect(runner).toContain('if (!setAside(x, ')
+})
+
+it('the note that the late parts were shown is written only by the runner, after the interim answer is stored', () => {
+  const writers = DIRS.flatMap(dir => files(join(ROOT, dir))).filter(file => /lateShown\(|lateTold = /.test(readFileSync(file, 'utf8'))).map(file => relative(ROOT, file).split('\\').join('/'))
+  expect(writers.sort()).toEqual(['apps/desktop/src/main/task-runner.ts', 'packages/core/src/company-tools.ts'])
 })

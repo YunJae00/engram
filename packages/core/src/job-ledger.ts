@@ -55,7 +55,7 @@ export function runningFact(task: DelegatedTask): string {
 }
 
 export function closeJob(task: DelegatedTask, as: JobEnd, line: string): JobEnd {
-  const end = as === 'delivered' && (backgroundOpen(task) || resultOwed(task)) ? 'failed' : as
+  const end = as === 'delivered' && (backgroundOpen(task) || jobParts(task).some(m => !m.told)) ? 'failed' : as
   task.state = end === 'delivered' ? 'done' : end
   logTask(task, end === as ? line : `Failed: closed before its result was written. ${line}`)
   return end

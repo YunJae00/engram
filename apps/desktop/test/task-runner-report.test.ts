@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { employeesAnswer, lateShown, listTasks, logTask, markLate, updateTask, type TaskTeam, type TeamMember } from 'core'
+import { employeesAnswer, listTasks, logTask, markLate, updateTask, type TaskTeam, type TeamMember } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { awaitingEmployees } from '../src/shared/task-waits.js'
 import { inside } from '../../../packages/core/test/outside-text.js'
@@ -96,7 +96,6 @@ it('a part that ends while the report without it is being written still gets its
   const s: World = await setup(async (_request, turn, extra, runner) => {
     if (turn === 1) { await seed(s, teamOf(employee('working'), employee('working', { id: 'm2', role: '서연', brief: '슬랙 조사', botId: 'seo', sessionKey: 'team-x-m2' }))); return done('지민, 서연한테 나눠 맡겼어요.') }
     if (!extra?.report) return done('답')
-    await updateTask(s.paths, id, lateShown)
     if (!race) return done('보고')
     if (++reports === 1) await updateTask(s.paths, id, t => { Object.assign(t.team!.members[1]!, { state: 'done', result: '슬랙이 캔버스 공유를 냈어요 https://example.com/b' }) })
     else await runner.report(id, 'bot-bot-1')
@@ -133,7 +132,6 @@ it('an owed late part survives a restart: its hand-back reaches one report step 
     if (!extra?.report) return done('네, 알겠어요.')
     const task = (await listTasks(s.paths)).find(t => t.state === 'running')!
     handed.push(employeesAnswer(task) ?? '')
-    await updateTask(s.paths, task.id, lateShown)
     return done(said)
   }
   for (const died of [false, true]) {

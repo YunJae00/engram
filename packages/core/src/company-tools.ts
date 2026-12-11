@@ -176,11 +176,11 @@ export function markLate(task: DelegatedTask): string[] {
   for (const m of task.team?.members ?? []) if (ids.includes(m.id)) m.late = true
   return ids
 }
-export function lateShown(task: DelegatedTask): void {
+export function lateShown(task: DelegatedTask, seen: DelegatedTask = task): void {
   const team = task.team
   if (!team?.members.some(m => m.late)) return
   team.lateTold = true
-  if (!team.members.some(m => m.late && atWork(m) && !m.friend)) team.lateDone = true
+  if (!seen.team?.members.some(m => m.late && atWork(m) && !m.friend)) team.lateDone = true
 }
 export const lateOwed = (task: DelegatedTask): boolean => !!task.team?.members.some(m => m.late && !m.friend) && !task.team.lateDone
 
