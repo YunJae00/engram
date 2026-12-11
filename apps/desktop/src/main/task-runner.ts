@@ -100,6 +100,7 @@ export function taskRunner(deps: {
     t.state = 'waiting'; t.awaitingEmployees = true; logTask(t, EMPLOYEES_REPORT_LOG)
     if (again) reports.set(t.id, channelOf(t))
   }
+  const silent = (t: DelegatedTask): void => { if (jobOpen(t) || resultOwed(t)) rest(t, ENDED_LOG, false); else closeJob(t, 'failed', ENDED_LOG) }
   const stopped = new Set<string>()
   const waiting = new Map<string, number>()
   const owners = new Map<string, string>()
@@ -162,7 +163,7 @@ export function taskRunner(deps: {
       delete t.awaitingEmployees
       const pending = t.approvals.filter((a) => !a.answer)
       if ((extra?.report || (t.answered && before?.trim())) && (!outcome || !!outcome.errored || (!!extra?.report && (!!outcome.unkept || outcome.asked)) || (!outcome.answer.trim() && !outcome.unfinished))) { if (before !== undefined) t.result = before; continuations.delete(id); rest(t, 'Done; a later turn ended without a new answer after the answer.', !!extra?.report) }
-      else if (!outcome) closeJob(t, 'failed', ENDED_LOG)
+      else if (!outcome) silent(t)
       else if (outcome.errored) closeJob(t, 'failed', `Failed: ${outcome.errored}`)
       else if (outcome.budgetExhausted && t.answered && before?.trim()) { t.result = before; continuations.delete(id); closeJob(t, 'delivered', 'Done; the task token budget was reached after the answer.') }
       else if (outcome.budgetExhausted) closeJob(t, 'failed', 'Stopped at the task token budget.')
@@ -181,7 +182,7 @@ export function taskRunner(deps: {
           continuations.set(id, { count, reason })
           logTask(t, `Continuing unfinished work (${count}/${AUTO_CONTINUE_MAX})`)
         }
-      } else if (!outcome.answer.trim() && !t.scheduled) closeJob(t, 'failed', ENDED_LOG)
+      } else if (!outcome.answer.trim() && !t.scheduled) silent(t)
       else if (t.team?.members.some(m => m.state === 'waiting')) { t.state = 'waiting'; logTask(t, 'Waiting for your answer') }
       else { continuations.delete(id); rest(t, outcome.answer.trim() ? 'Done' : 'Done; nothing new to tell.', false) }
     }, t => t.state !== 'failed' || (outcome?.errored && !extra?.quiet) || (!!outcome?.answer.trim() && !outcome.unkept && !jobParts(t).some(m => !m.told)) ? undefined : {})

@@ -77,9 +77,12 @@ describe('the job\'s state comes from its parts and its record', () => {
     expect(task.team!.members[0]!.told).toBeUndefined()
   })
 
-  it('something was handed back only when a part brought words', () => {
+  it('something was handed back when a part handed back, with items or with the word that it found none; a part that only ended did not hand back', () => {
     expect(handedBackYet(job([part('a', 'working'), part('b', 'done', { unfinished: true })]))).toBe(false)
+    expect(handedBackYet(job([part('a', 'working'), part('b', 'failed', { ended: 'error' })]))).toBe(false)
     expect(handedBackYet(job([part('a', 'working'), found('b')]))).toBe(true)
+    for (const state of ['done', 'released'] as const) for (const result of [undefined, '']) expect(handedBackYet(job([part('a', 'working'), part('b', state, { result, handBack: { items: [], status: 'nothing' } })]))).toBe(true)
+    expect(handedBackYet(job([part('a', 'working'), part('b', 'done', { handBack: { items: [], status: 'done' } })]))).toBe(true)
   })
 })
 

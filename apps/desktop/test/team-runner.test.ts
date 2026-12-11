@@ -1261,6 +1261,22 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await slow.team.stop('bot-b1')
   })
 
+  it('a part that handed back that it found none counts as back at the cap: the result step runs with it and the slow part as late', async () => {
+    fakeClock()
+    const w = await staffed(async turn => {
+      if (turn.role === '서연') return new Promise((_resolve, reject) => turn.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+      for (;;) { if (JSON.parse(await use(turn.tools, 'hand_back', { items: [], status: 'nothing' })).accepted) return ''; await new Promise(resolve => setTimeout(resolve, 5)) }
+    }, { answerMs: 60 })
+    await w.assign({ ask: '강변 야시장 휴장일, 주차 요금', parts: [{ who: '지민', brief: '강변 야시장 휴장일' }, { who: '서연', brief: '강변 야시장 주차 요금' }] })
+    await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1))
+    const members = await w.members()
+    expect(members.map(m => [m.role, m.late])).toEqual([['지민', undefined], ['서연', true]])
+    expect(members[0]).toMatchObject({ handBack: { items: [], status: 'nothing' } })
+    expect(members[0]!.result ?? '').toBe('')
+    await w.team.stop('bot-b1')
+  })
+
   it('the after-launch resume leaves teammates that are at work in this run alone', async () => {
     let go!: () => void
     const gate = new Promise<void>(resolve => { go = resolve })

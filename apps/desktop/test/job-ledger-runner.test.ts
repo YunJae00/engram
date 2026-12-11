@@ -278,6 +278,36 @@ describe('a friend\'s bot that has not answered by the due time, or was away fro
     expect(fixedLines(s)).toHaveLength(1)
   })
 
+  it('an answer that lands after the result step failed twice reopens the job, and its card holds every part the fixed line never told', async () => {
+    const s = await scripted(['throws', 'throws', 'answers'], seedTeam(member('m1'), friend())).s
+    await s.chat('금리는 민수가 보고, 공방 휴무일은 달빛한테 물어봐줘')
+    const id = (await job(s)).id
+    await updateTask(s.paths, id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); markLate(t) })
+    await s.runner.report(id, CHANNEL)
+    expect(jobState(await ended(s))).toBe('failed')
+    expect(jobParts(await job(s)).map(m => m.told)).toEqual([undefined, undefined])
+    expect(await landed(s, { answer: '매주 화요일에 쉬어요.' })).toBe('late')
+    expect(jobParts(await job(s)).map(m => m.told)).toEqual([undefined, undefined])
+    await s.runner.report(id, CHANNEL)
+    const task = await vi.waitFor(async () => { const now = await job(s); expect(now.state).toBe('done'); return now })
+    expect(readCard(reports(s)[2]!.request.message).parts.map(part => [part.who, part.state])).toEqual([['민수', 'done'], ['달빛', 'done']])
+    expect(reports(s)[2]!.request.message).toContain(item.text)
+    expect(jobParts(task).map(m => m.told)).toEqual([true, true])
+    expect(closing(s)).toHaveLength(1)
+    expect(fixedLines(s)).toHaveLength(1)
+  })
+
+  for (const marked of [false, true]) it(`an answer that lands in a job saved as delivered ${marked ? 'with' : 'without'} its told marks brings a card with only itself`, async () => {
+    const s = await scripted(['answers', 'answers'], seedTeam(member('m1'), friend())).s
+    await s.chat('금리는 민수가 보고, 공방 휴무일은 달빛한테 물어봐줘')
+    const id = (await job(s)).id
+    await updateTask(s.paths, id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); if (marked) t.team!.members[0]!.told = true; t.team!.members[1]!.late = true; t.state = 'done' })
+    expect(await landed(s, { answer: '매주 화요일에 쉬어요.' })).toBe('late')
+    await s.runner.report(id, CHANNEL)
+    await vi.waitFor(async () => { expect(reports(s)).toHaveLength(1); expect((await job(s)).state).toBe('done') })
+    expect(readCard(reports(s)[0]!.request.message).parts.map(part => part.who)).toEqual(['달빛'])
+  })
+
   it('a job that waits only for a friend\'s bot is still waiting after the app starts again, with the part open and nothing said', async () => {
     const s = await scripted(['answers'], seedTeam(member('m1'), friend())).s
     await s.chat('환율은 민수가 보고, 공방 마감 시간은 달빛한테 물어봐줘')
@@ -356,6 +386,67 @@ describe('a job found open at the next launch is resumed or closed with a messag
       expect(fixedLines(next)).toHaveLength(answered ? 0 : 1)
     })
   }
+})
+
+describe('a lead that hands work out and then ends without a word', () => {
+  const quiet = (said: 'empty' | 'no outcome', before: (s: World) => Promise<void> = async () => {}) => {
+    const world: { s?: World } = {}
+    return setup(async (request, turn, extra) => {
+      if (turn === 1) { await seedTeam(member('m1'), member('m2'))(world.s!); await before(world.s!); return said === 'empty' ? done('') : undefined }
+      return done(extra?.report ? '결과: 정리했어요.' : `답: ${request.message}`)
+    }).then(made => world.s = made)
+  }
+
+  for (const said of ['empty', 'no outcome'] as const) {
+    it(`${said}, parts at work: the job stays open with no fixed line, and closes on the one card when the parts end`, async () => {
+      const s = await quiet(said)
+      await s.chat('지난달 전기요금 흐름, 민수랑 가을한테 나눠서 좀 부탁해줘')
+      const open = await job(s)
+      expect(open).toMatchObject({ state: 'waiting', awaitingEmployees: true })
+      expect(jobState(open)).toBe('running')
+      expect(open.team!.members.map(m => m.state)).toEqual(['working', 'working'])
+      expect(fixedLines(s)).toHaveLength(0)
+      expect(s.notified).toEqual([])
+      await endParts(s, ENDINGS['hands back done']!.end)
+      await s.runner.report(open.id, CHANNEL)
+      const task = await ended(s)
+      expect(jobState(task)).toBe('delivered')
+      expect(closing(s)).toHaveLength(1)
+      expect(fixedLines(s)).toHaveLength(0)
+    })
+
+    it(`${said}, parts already ended: the result step runs by itself and closes the job`, async () => {
+      const s = await quiet(said, world => endParts(world, ENDINGS['hands back nothing']!.end).then(() => undefined))
+      await s.chat('지난달 전기요금 흐름, 민수랑 가을한테 나눠서 좀 부탁해줘')
+      const task = await ended(s)
+      expect(reports(s)).toHaveLength(1)
+      expect(readCard(reports(s)[0]!.request.message).fact).toMatch(/^No part is running/)
+      expect(jobState(task)).toBe('delivered')
+      expect(closing(s)).toHaveLength(1)
+      expect(fixedLines(s)).toHaveLength(0)
+    })
+
+    it(`${said}, then the app starts again: the parts go back to work and the job closes on their card`, async () => {
+      const s = await quiet(said)
+      await s.chat('지난달 전기요금 흐름, 민수랑 가을한테 나눠서 좀 부탁해줘')
+      const next = await setup(async (_request, _turn, extra) => done(extra?.report ? '결과: 정리했어요.' : '다시 이어서 볼게요.'), undefined, s.paths)
+      await next.runner.resume()
+      await vi.waitFor(async () => { expect(next.sent).toHaveLength(1); expect(await job(next)).toMatchObject({ state: 'waiting', awaitingEmployees: true }) })
+      expect((await job(next)).team!.members.map(m => m.state)).toEqual(['hired', 'hired'])
+      await endParts(next, ENDINGS['hands back done']!.end)
+      await next.runner.report((await job(next)).id, CHANNEL)
+      expect(jobState(await ended(next))).toBe('delivered')
+      expect(closing(next)).toHaveLength(1)
+      expect(fixedLines(s).length + fixedLines(next).length).toBe(0)
+    })
+  }
+
+  it('with nothing handed out, the same ending still closes the job as failed with the fixed line', async () => {
+    const s = await setup(async () => done(''))
+    await s.chat('지난달 전기요금 흐름 좀 알려줘')
+    expect(jobState(await ended(s))).toBe('failed')
+    expect(fixedLines(s)).toHaveLength(1)
+  })
 })
 
 describe('limits and stops go through the same exit', () => {

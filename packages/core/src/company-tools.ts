@@ -205,9 +205,8 @@ export function friendLanded(task: DelegatedTask, part: string, back: { answer?:
   if (!m) return undefined
   Object.assign(m, back.answer !== undefined ? { state: 'done', result: back.answer } : { state: 'failed', ended: 'no-result', result: `Failed: ${REFUSED_WORDS[back.reason ?? ''] ?? REFUSED_WORDS['no_answer']}` }, { finishedAt: at })
   if (!m.late) return 'joined'
-  task.team!.lateTold = true
-  delete task.team!.lateDone
-  if (ENDED.includes(task.state)) { markTold(task, jobParts(task).filter(one => one.id !== part).map(one => one.id)); task.state = 'waiting'; task.awaitingEmployees = true }
+  if (task.state === 'done') markTold(task, jobParts(task).filter(one => one.id !== part).map(one => one.id))
+  if (ENDED.includes(task.state)) { task.state = 'waiting'; task.awaitingEmployees = true }
   return 'late'
 }
 
