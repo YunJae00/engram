@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { formatAsk, type AgentTool, type Engine, type ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
-import { answeredWith, choiceCommand, Choices, chosenText, openChoices } from '../src/renderer/src/components/Choices.js'
+import { answeredWith, choiceCommand, Choices, openChoices } from '../src/renderer/src/components/Choices.js'
 import { botChannel, createBotThreads, type BotMessage } from '../src/renderer/src/lib/botThreads.js'
 
 const scratch: string[] = []
@@ -69,18 +69,19 @@ describe('the choice card', () => {
 
   it('number keys, arrows and enter choose that option\'s exact text', () => {
     const options = ['오전', '오후', '저녁', '밤']
-    expect([1, 2, 3, 4].map(n => chosenText(options, String(n), 0))).toEqual(options)
+    const chosen = (list: string[], key: string, index: number) => { const at = choiceCommand(key, list.length, index).pick; return at === undefined ? undefined : list[at] }
+    expect([1, 2, 3, 4].map(n => chosen(options, String(n), 0))).toEqual(options)
     expect(choiceCommand('5', 4, 0)).toEqual({})
     const team = ['지우', '서연', '도윤', '하린', '민호', '예준']
-    expect([1, 2, 3, 4, 5, 6].map(n => chosenText(team, String(n), -1))).toEqual(team)
+    expect([1, 2, 3, 4, 5, 6].map(n => chosen(team, String(n), -1))).toEqual(team)
     expect(choiceCommand('7', 6, 0)).toEqual({})
     expect(choiceCommand('ArrowDown', 4, 0).move).toBe(1)
     expect(choiceCommand('ArrowUp', 4, 0).move).toBe(3)
     expect(choiceCommand('ArrowRight', 4, 1).move).toBe(2)
     expect(choiceCommand('ArrowLeft', 4, 0).move).toBe(3)
-    expect(chosenText(options, 'Enter', 2)).toBe('저녁')
+    expect(chosen(options, 'Enter', 2)).toBe('저녁')
     expect(choiceCommand('Escape', 4, 1)).toEqual({ exit: true })
-    expect(chosenText(options, 'Enter', -1)).toBeUndefined()
+    expect(chosen(options, 'Enter', -1)).toBeUndefined()
   })
 
   it('a live question and a reloaded one both carry their options on the row', () => {

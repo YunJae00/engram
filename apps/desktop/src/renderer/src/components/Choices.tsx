@@ -26,11 +26,6 @@ export function choiceCommand(key: string, count: number, index: number): { pick
   return {}
 }
 
-export function chosenText(options: readonly string[], key: string, index: number): string | undefined {
-  const command = choiceCommand(key, options.length, index)
-  return command.pick === undefined ? undefined : options[command.pick]
-}
-
 export function Choices({ room, question, options, loaded, draft, lang, onPick, focusComposer }: {
   room: string
   question: string
@@ -50,10 +45,8 @@ export function Choices({ room, question, options, loaded, draft, lang, onPick, 
   const t = threadT(lang)
   const pick = useRef(onPick)
   const back = useRef(focusComposer)
-  const optionsRef = useRef(options)
   pick.current = onPick
   back.current = focusComposer
-  optionsRef.current = options
   const choose = (text: string) => { pick.current(text); back.current() }
   useEffect(() => {
     if (roomSeen.current !== room) { roomSeen.current = room; armed.current = false; seen.current = null }
@@ -72,20 +65,6 @@ export function Choices({ room, question, options, loaded, draft, lang, onPick, 
     if (command.move !== undefined) { event.preventDefault(); buttons[command.move]?.focus(); return }
     if (command.pick !== undefined) { event.preventDefault(); choose(options[command.pick]!) }
   }
-  useEffect(() => {
-    if (!options.length) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return
-      if (listRef.current?.contains(event.target as Node)) return
-      if (!(event.target instanceof HTMLTextAreaElement) || event.target.value.trim()) return
-      const text = chosenText(optionsRef.current, event.key, -1)
-      if (text === undefined) return
-      event.preventDefault()
-      choose(text)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [signature])
   return <Leaving scope={room}>{options.length > 0 && <DecisionCard
     key={`${question}\n${signature}`}
     entered={entered}
