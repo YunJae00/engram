@@ -17,7 +17,7 @@ export function PermissionCard({ lane }: { lane: string }) {
   const entered = useEntered(held?.lane === lane ? lane : undefined, card ? [card.permission] : []).length > 0
   if (!card) return null
   return (
-    <div className="permission-card" lang={card.lang}>
+    <div lang={card.lang}>
       <DecisionCard entered={entered} testId="permission-card" tone="info" icon={<ShieldAlert size={14} />} label={card.label} title={card.title} sub={card.why}
         actions={<button className="primary" data-testid="permission-card-open" onClick={() => void api.desktopPermissionPane(card.permission).catch(() => undefined)}>{card.button}</button>} />
     </div>
