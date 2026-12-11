@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runBot, sessionShape, type AgentTool, type Engine, type NativeTools, type PromptContext, type ToolSessionJob } from 'core'
+import { jobFacts, runBot, sessionShape, type AgentTool, type Engine, type NativeTools, type PromptContext, type ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
 import { contextText, HELPER_PERSONA, PLAN_RULE, promptParts, sessionFlags, SPEAK_RULE, whoLine, type Persona, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
@@ -81,7 +81,9 @@ describe('one prompt builder: every role builds its system text from the four pa
     await answer(world, '날씨 정리해줘', { tools: web.slice(0, 2), context: () => context })
     const job = jobs[0]!
     expect(job.system, name).toBe(built(sessionFlags(job.tools.filter(one => one.name !== 'collect_results') as AgentTool[]), undefined, { name: 'Openus' }))
-    for (const value of Object.values(context).filter((value): value is string => typeof value === 'string')) {
+    expect(job.prompt, name).toContain(jobFacts([], 'b-none'))
+    expect(job.prompt, name).not.toContain(pieces.roster)
+    for (const value of Object.values({ ...context, roster: undefined }).filter((value): value is string => typeof value === 'string')) {
       expect(job.prompt, name).toContain(value)
       expect(job.system, name).not.toContain(value)
     }

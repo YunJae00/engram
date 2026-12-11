@@ -1,6 +1,8 @@
 {
   "cut": "eo64-latency",
-  "texts": [],
+  "texts": [
+    { "text": "Work handed out in this chat, from live state:\nNothing handed out is running now.\n\n", "replaces": "" }
+  ],
   "wireBefore": {
     "runner-lead": {
       "claude": { "system": 1898, "tools": 37, "toolChars": 17173, "turn": 372, "conversation": 34385, "fixedTypical": 19438, "fixedCap": 53825, "withMessage": 55825, "withAttachments": null },

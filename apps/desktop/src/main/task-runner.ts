@@ -1,12 +1,12 @@
 import { whenReady } from './answer.js'
 import { withModelCallContext } from './model-call-metrics.js'
 import { lendingSlot } from './worker-pool.js'
-import { EMPLOYEES_REPORT_LOG } from '../shared/task-waits.js'
 import { hasUnread } from './record-store.js'
 import { taskQueued } from './task-notify.js'
 import { ipcMain } from 'electron'
 import {
   backgroundOpen,
+  WAITING_ON_TEAM_LOG,
   closeJob,
   jobOpen,
   handedBackYet,
@@ -100,7 +100,7 @@ export function taskRunner(deps: {
     if (!again && t.team?.members.some(m => m.state === 'waiting')) { t.state = 'waiting'; logTask(t, 'Waiting for your answer'); return }
     if (!again && (resultOwed(t) || !jobOpen(t))) { closeJob(t, 'delivered', line); return }
     if (again && reportFailed) retried.add(t.id)
-    t.state = 'waiting'; t.awaitingEmployees = true; logTask(t, EMPLOYEES_REPORT_LOG)
+    t.state = 'waiting'; t.awaitingEmployees = true; logTask(t, WAITING_ON_TEAM_LOG)
     if (again) reports.set(t.id, channelOf(t))
   }
   const silent = (t: DelegatedTask): void => { if (jobOpen(t) || resultOwed(t)) rest(t, ENDED_LOG, false); else closeJob(t, 'failed', ENDED_LOG) }

@@ -39,7 +39,7 @@ const NOBODY = 'nobody is working on it'
 export function fateTag(m: TeamMember): string {
   const fate = partFate(m)
   if (fate.as === 'ended') return endedTag(m)!
-  return { running: 'still working', asking: 'waiting on the person', nothing: 'found nothing', found: m.handBack?.status === 'partial' ? 'partly done' : 'done' }[fate.as]
+  return { running: 'still working', asking: 'waiting on the person', nothing: `found nothing; ${NOBODY}`, found: m.handBack?.status === 'partial' ? `ended with part of what was asked; ${NOBODY}` : 'done' }[fate.as]
 }
 const JOB_WORDS: Record<JobState, string> = { running: 'still running', reporting: 'every part has ended; its one result is being written', delivered: `finished, its result is already in this chat; ${NOBODY}`, failed: `ended without its result; ${NOBODY}`, stopped: `stopped; ${NOBODY}` }
 
@@ -92,7 +92,6 @@ export function jobFacts(tasks: readonly DelegatedTask[], botId: string, now = n
   const jobs = tasks.filter(task => task.botId === botId && jobParts(task).length)
   const live = jobs.filter(task => !ENDED[task.state])
   const ended = jobs.filter(task => ENDED[task.state] && now.getTime() - Date.parse(task.updatedAt) < RECENT_MS).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_JOBS)
-  if (!live.length && !ended.length) return ''
   const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${JOB_WORDS[jobState(task)]}]: ${jobParts(task).map(m => `${partName(m)} [${fateTag(m)}]`).join('; ')}`
   return ['Work handed out in this chat, from live state:', ...live.map(line), ...(live.length ? [] : ['Nothing handed out is running now.']), ...ended.map(line)].join('\n')
 }

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { createTask, listTasks, restartJob, updateTask, type VaultPaths } from '../src/index.js'
+import { createTask, WAITING_ON_TEAM_LOG, listTasks, restartJob, updateTask, type VaultPaths } from '../src/index.js'
 import { cardParts, closeJob, resultOwed } from '../src/job-ledger.js'
 
 const at = '2026-12-10T03:00:00.000Z'
@@ -43,14 +43,15 @@ it('once the file is saved by this app, a room task that has no parts yet is nev
 })
 
 const lateTeam = () => ({ members: [part('m1', { state: 'done', result: 'first kiln: cone 6' }), part('m2', { state: 'done', result: 'second kiln: cone 10', late: true })], hires: 2, maxHires: 6, maxDepth: 2, big: false, lateTold: true, lateDone: true })
-const olderShapes = {
+const afterStep = { at, line: WAITING_ON_TEAM_LOG }
+const unproven = {
   'flag set, no closing turn stored': { state: 'waiting', awaitingEmployees: true },
-  'flag set, its result step failed': { state: 'waiting', awaitingEmployees: true, answered: true, result: 'Handing the two schedules to the team.', log: [{ at, line: 'Failed: the model call ended.' }] },
-  'flag set, its result step came back empty': { state: 'waiting', awaitingEmployees: true, answered: true, result: '' },
-  'flag set, a closing turn stored': { state: 'waiting', awaitingEmployees: true, answered: true, result: 'first kiln: cone 6; second kiln: cone 10' },
+  'flag set, its result step failed': { state: 'waiting', awaitingEmployees: true, answered: true, result: 'Handing the two schedules to the team.', log: [afterStep, { at, line: 'Failed: the model call ended.' }] },
+  'flag set, its result step came back empty': { state: 'waiting', awaitingEmployees: true, answered: true, result: '', log: [afterStep] },
+  'flag set, its result step still in flight at quit': { state: 'running', answered: true, result: 'Handing the two schedules to the team.', log: [afterStep] },
 }
 
-it.each(Object.entries(olderShapes))('a late-told team from an older app (%s) claims no part as told: every ended part stays owed on the next card and the job cannot close as delivered', async (_, shape) => {
+it.each(Object.entries(unproven))('a late-told team from an older app (%s) claims no part as told: every ended part stays owed on the next card and the job cannot close as delivered', async (_, shape) => {
   const older = { ...base, id: 't-late', goal: 'two kiln schedules', botId: 'b-lead', team: lateTeam(), ...shape }
   const [task] = await listTasks(await vault({ tasks: [older] }))
   expect(task!.team!.members.map(m => [m.id, m.told])).toEqual([['m1', undefined], ['m2', undefined]])
@@ -58,6 +59,19 @@ it.each(Object.entries(olderShapes))('a late-told team from an older app (%s) cl
   expect(cardParts(task!).map(m => m.id)).toEqual(['m1', 'm2'])
   expect(resultOwed(task!)).toBe(true)
   expect(closeJob(structuredClone(task!), 'delivered', 'Done')).toBe('failed')
+})
+
+const spoken = { state: 'waiting', awaitingEmployees: true, answered: true, result: 'first kiln: cone 6', log: [{ at, line: 'Assigned' }, afterStep] }
+const proven = {
+  'flag set, a closing turn stored after it, the late part ended': lateTeam(),
+  'flag set, a closing turn stored after it, the late part still working': { ...lateTeam(), members: [lateTeam().members[0], part('m2', { state: 'working', late: true })], lateDone: undefined },
+}
+
+it.each(Object.entries(proven))('a late-told team from an older app (%s) keeps the parts its stored closing turn told: only the late part is owed on the next card', async (_, team) => {
+  const [task] = await listTasks(await vault({ tasks: [{ ...base, id: 't-late', goal: 'two kiln schedules', botId: 'b-lead', ...spoken, team }] }))
+  expect(task!.team!.members.map(m => [m.id, m.told])).toEqual([['m1', true], ['m2', undefined]])
+  expect(cardParts(task!).map(m => m.id)).toEqual(['m2'])
+  expect(resultOwed(task!)).toBe(task!.team!.members[1]!.state === 'done')
 })
 
 it('a closed job from an older app stays closed, and a file this app saved is read as written', async () => {

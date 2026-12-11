@@ -1,7 +1,7 @@
 {
   "lead-runner": {
-    "size": 2005,
-    "ceiling": 2005
+    "size": 2088,
+    "ceiling": 2088
   },
   "lead-runner-tools": {
     "size": 16269,
@@ -48,12 +48,12 @@
     "ceiling": 295
   },
   "app-lead": {
-    "size": 2307,
-    "ceiling": 2307
+    "size": 2390,
+    "ceiling": 2390
   },
   "app-lead-full": {
-    "size": 2307,
-    "ceiling": 2307
+    "size": 2390,
+    "ceiling": 2390
   },
   "app-merge": {
     "size": 4199,

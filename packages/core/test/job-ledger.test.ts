@@ -244,8 +244,10 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
   })
 
   it('another chat\'s jobs, jobs without parts and jobs that ended over a day ago are left out, and at most three ended ones are listed', () => {
-    expect(jobFacts([job([found('a')], { botId: 'other' }), job([], { state: 'done' })], 'lead', NOW)).toBe('')
-    expect(jobFacts([job([found('a')], { state: 'done', updatedAt: '2026-12-09T01:00:00.000Z' })], 'lead', NOW)).toBe('')
+    const none = ['Work handed out in this chat, from live state:', 'Nothing handed out is running now.'].join('\n')
+    expect(jobFacts([], 'lead', NOW)).toBe(none)
+    expect(jobFacts([job([found('a')], { botId: 'other' }), job([], { state: 'done' })], 'lead', NOW)).toBe(none)
+    expect(jobFacts([job([found('a')], { state: 'done', updatedAt: '2026-12-09T01:00:00.000Z' })], 'lead', NOW)).toBe(none)
     const many = Array.from({ length: 5 }, (_, i) => job([found('a')], { id: `t-${i}`, state: 'done', updatedAt: `2026-12-11T01:2${i}:00.000Z` }))
     expect(jobFacts(many, 'lead', NOW).split('\n').filter(line => line.startsWith('- '))).toHaveLength(3)
   })
@@ -317,13 +319,13 @@ describe('every state says plainly whether anyone is still on it', () => {
     part('g', 'failed', { ended: 'stopped' }),
   ]
 
-  it('each part is still working, waiting on the person, done, partly done, found nothing, or ended with nobody on it, the same in the lead\'s job lines and the result card', () => {
+  it('each part is still working, waiting on the person, done, or ended with part of the ask, nothing or no result and nobody on it, the same in the lead\'s job lines and the result card', () => {
     expect(parts.map(fateTag)).toEqual([
       'still working',
       'waiting on the person',
       'done',
-      'partly done',
-      'found nothing',
+      'ended with part of what was asked; nobody is working on it',
+      'found nothing; nobody is working on it',
       'ended without a result: it finished empty-handed; nobody is working on it',
       'ended without a result: it was stopped; nobody is working on it',
     ])

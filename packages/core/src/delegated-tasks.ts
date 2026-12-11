@@ -8,7 +8,7 @@ import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 import { isRoom } from './friend-room.js'
-import { closeJob, endedTag, fateTag, jobParts, PART_REASONS, cardParts, resultOwed, runningFact, type PartReason } from './job-ledger.js'
+import { closeJob, endedTag, fateTag, jobParts, markTold, PART_REASONS, cardParts, resultOwed, runningFact, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -131,9 +131,15 @@ const file = (paths: VaultPaths) => join(paths.cache, 'tasks.json')
 
 const readable = (t: Partial<DelegatedTask> | null): t is DelegatedTask => typeof t?.id === 'string' && typeof t.goal === 'string' && typeof t.botId === 'string' && ['queued', 'running', 'waiting', 'done', 'failed', 'stopped'].includes(t.state!) && Number.isInteger(t.turns) && t.turns! >= 0 && (t.tokensUsed === undefined || Number.isSafeInteger(t.tokensUsed) && t.tokensUsed >= 0) && Number.isFinite(Date.parse(t.createdAt!)) && Number.isFinite(Date.parse(t.updatedAt!)) && Array.isArray(t.approvals) && Array.isArray(t.log) && (t.team === undefined || validTeam(t.team))
 
+export const WAITING_ON_TEAM_LOG = 'Waiting for the employees\' report'
+const spokeAfterLate = (task: DelegatedTask): boolean => task.state === 'waiting' && !!task.answered && !!task.result?.trim() && task.log.at(-1)?.line === WAITING_ON_TEAM_LOG
+
 function fromOlderApp(task: DelegatedTask): DelegatedTask {
   if (task.lent === undefined && isRoom(task.botId) && !task.team && !task.scheduled) task.lent = true
-  if (task.team) { delete task.team.lateTold; delete task.team.lateDone }
+  const team = task.team
+  if (!team?.lateTold || team.members.some(m => m.told)) return task
+  if (spokeAfterLate(task)) markTold(task, jobParts(task).filter(m => !m.late).map(m => m.id))
+  else { delete team.lateTold; delete team.lateDone }
   return task
 }
 
