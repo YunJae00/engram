@@ -1,4 +1,4 @@
-import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, classifyEngineError, closeJob, EngineCallError, hireRefusal, linkDecision, linkRoster, readLinks, recover, UNNAMED, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type HealReason, type MemberOutcome, type PartReason, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, classifyEngineError, EngineCallError, hireRefusal, linkDecision, linkRoster, readLinks, recover, UNNAMED, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type HealReason, type MemberOutcome, type PartReason, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -75,7 +75,6 @@ export function teamRunner(deps: {
   busy?(channel: string): boolean
   run?: typeof runBot
   answerMs?: number
-  blocked?(channel: string, error: unknown): void
   peer?(entry: { friend: string; bot?: string; text: string; from: 'bot'; thread: string; job: string; part: string }): Promise<{ reachable: boolean } | { refused: string }>
 }) {
   const { paths } = deps
@@ -84,7 +83,6 @@ export function teamRunner(deps: {
   const reading = new Map<string, Set<string>>()
   const live = new Map<string, { control: AbortController; channel: string; release(): void }>()
   const holds = new Map<string, number>()
-  const blockedJobs = new Set<string>()
   const holding = (key: string): boolean => (holds.get(key) ?? 0) > 0
   const hold = async <T>(key: string, work: () => Promise<T>): Promise<T> => {
     holds.set(key, (holds.get(key) ?? 0) + 1)
@@ -147,7 +145,7 @@ export function teamRunner(deps: {
     try {
       const me = await change(taskId, task => {
         const m = task.team?.members.find(one => one.id === id); goal = task.goal; due = taskDue(task)
-        if (blockedJobs.has(taskId) || halting.has(leadChannel) || control.signal.aborted) return undefined
+        if (halting.has(leadChannel) || control.signal.aborted) return undefined
         if (m?.state === 'hired' && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { m.attempts = (m.attempts ?? 0) + 1; return memberLifecycle.start(m)! }
         return undefined
       })
@@ -280,24 +278,21 @@ export function teamRunner(deps: {
       clearTimeout(reserve)
       watch?.release()
       const watched = watch?.reason()
-      const halted = halting.has(leadChannel) || blockedJobs.has(taskId)
+      const halted = halting.has(leadChannel)
       const back = (handed || candidate && handBackAttempted) && !halting.has(leadChannel) && !signal?.aborted ? handed ?? candidate : undefined
       const outcome: MemberOutcome = { ...(back ? { answer: '', handBack: back } : asked && !control.signal.aborted ? { answer, asked: true } : { answer: '' }), files: cards }
       clearTimeout(hardStop)
       reading.delete(key)
-      let reopen: string | undefined, drop: string[] = []
+      let reopen: string | undefined
       await change(taskId, task => {
         if (!charged) task.tokensUsed = (task.tokensUsed ?? 0) + used
         const m = task.team?.members.find(one => one.id === id)
         if (m && m.state !== 'released' && !(control.signal.aborted && !timedOut && halted)) {
           memberLifecycle.finish(m, outcome, now())
           const fate = partFate(m)
-          const reason: HealReason | undefined = provider ? provider : halted ? 'stopped' : watched ? watched : timedOut || answering ? 'timed-out' : errored ? 'error' : fate.as === 'ended' ? 'no-result' : undefined
-          if (provider) {
-            m.ended = 'error'
-            closeJob(task, 'failed', `Failed: ${caught instanceof Error ? caught.message : 'no model'}`)
-            drop = task.team ? memberLifecycle.cancel(task.team, now()) : []
-          } else if (reason && fate.as !== 'found' && fate.as !== 'asking' && fate.as !== 'running') {
+          const cutOff = control.signal.aborted && !timedOut && !watched
+          const reason: HealReason | undefined = provider ? provider : halted || cutOff ? 'stopped' : watched ? watched : timedOut || answering ? 'timed-out' : errored ? 'error' : fate.as === 'ended' ? 'no-result' : undefined
+          if (reason && fate.as !== 'found' && fate.as !== 'asking' && fate.as !== 'running') {
             const move = recover(reason, m.attempts ?? 1, (due + LATE_CEILING_MS * scale - Date.now()) / scale, m.botId ? 'named' : 'helper')
             const partReason: PartReason | undefined = reason === 'auth' || reason === 'quota' ? 'error' : reason
             if (move === 'fail' || halted) { if (fate.as !== 'nothing' && partReason) m.ended = partReason }
@@ -316,12 +311,6 @@ export function teamRunner(deps: {
         if (!retry && m?.botId && ended === 'done') done = { botId: m.botId, brief: m.brief, result: partOutcome(m) !== 'unfinished' ? m.result ?? '' : '', ...(m.title ? { title: m.title } : {}), ...(ended === 'done' && m.data ? { data: m.data } : {}) }
       })
       if (reopen) deps.closeSession(reopen)
-      for (const session of drop) deps.closeSession(session)
-      if (provider) {
-        blockedJobs.add(taskId)
-        for (const [liveKey, one] of live) if (liveKey.startsWith(`${taskId}/`) && liveKey !== key) { one.release(); one.control.abort() }
-        deps.blocked?.(leadChannel, caught)
-      }
       if (done) {
         const busy = () => deps.busy?.(`bot-${done!.botId}`) ?? false, wrote = employeeWriteBack(paths, done, undefined, busy).catch(error => flog('team', error))
         if (!busy()) await wrote
@@ -357,10 +346,10 @@ export function teamRunner(deps: {
   async function runPart(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, until?: number): Promise<void> {
     let current = id, cap = until
     for (;;) {
-      if (halting.has(leadChannel) || blockedJobs.has(taskId)) return
+      if (halting.has(leadChannel)) return
       const out = await runOne(taskId, leadChannel, current, signal, kit, budget, cap)
       if (out.next) { current = out.next; cap = undefined; continue }
-      if (!out.retry || halting.has(leadChannel) || blockedJobs.has(taskId)) return
+      if (!out.retry || halting.has(leadChannel)) return
     }
   }
 
@@ -420,7 +409,7 @@ export function teamRunner(deps: {
     if (!task.team) return
     if (TERMINAL.includes(task.state)) for (const [key, one] of live) if (key.startsWith(`${task.id}/`)) { one.release(); one.control.abort() }
     for (const m of task.team.members) deps.closeSession(m.sessionKey)
-    if (TERMINAL.includes(task.state)) { laterKits.delete(task.id); told.delete(task.id); blockedJobs.delete(task.id); if (task.team.members.some(m => m.state !== 'released')) await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now()) }); notes.delete(channelOf(task)) }
+    if (TERMINAL.includes(task.state)) { laterKits.delete(task.id); told.delete(task.id); if (task.team.members.some(m => m.state !== 'released')) await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now()) }); notes.delete(channelOf(task)) }
   }
 
   return {
