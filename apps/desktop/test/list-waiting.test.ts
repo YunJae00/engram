@@ -6,6 +6,7 @@ import { appendBotTurn, createBot, createTask, initVault, updateTask, type TeamM
 import { ko } from '../src/renderer/src/i18n-ko.js'
 import { readList, roomSeen } from '../src/main/rooms.js'
 import { rowLine } from '../src/renderer/src/list/rowLine.js'
+import { openApprovals } from '../src/shared/task-waits.js'
 
 const scratch: string[] = []
 afterEach(async () => { await Promise.all(scratch.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
@@ -47,4 +48,29 @@ it('the list line says the bot is waiting for each source, then returns to the p
   await updateTask(paths, task.id, value => { value.team!.members[0]!.state = 'done' })
   expect(await shown()).toEqual({ needsPerson: undefined, line: 'You: 오후' })
   expect(await flagged()).toEqual([])
+})
+
+it('a room row waits on the person exactly when its card offers an approval the person can still answer', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'list-waiting-')); scratch.push(dir)
+  const paths = await initVault(dir, { git: false })
+  const bot = await createBot(paths, { name: '바람' })
+  const seen = roomSeen(new Date('2026-12-10T00:00:00.000Z'))
+  await appendBotTurn(paths, bot.id, { role: 'user', text: '세탁소에 셔츠 맡겨줘', at: '2026-12-10T03:00:00.000Z' })
+  const task = await createTask(paths, '세탁 맡기기', bot.id)
+  const offered: Record<string, boolean> = {}
+  const flagged: Record<string, boolean> = {}
+  for (const state of ['queued', 'running', 'waiting', 'done', 'failed', 'stopped'] as const) {
+    for (const question of [undefined, '몇 시에 맡길까요?']) {
+      const stored = await updateTask(paths, task.id, value => {
+        value.state = state
+        if (question) value.question = question; else delete value.question
+        value.approvals = [{ id: 'a1', words: 'Book pickup', url: 'https://example.test/pickup', host: 'example.test', at: '2026-12-10T03:00:01.000Z' }]
+      })
+      const key = `${state}${question ? '+question' : ''}`
+      offered[key] = openApprovals(stored!).length > 0
+      flagged[key] = !!(await readList(paths, [], [], [], seen)).people[0]!.rows.find(one => one.room === bot.id)!.needsPerson
+    }
+  }
+  expect(flagged).toEqual(offered)
+  expect(Object.keys(offered).filter(key => offered[key])).toEqual(['running', 'waiting'])
 })

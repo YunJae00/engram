@@ -1,6 +1,7 @@
 import { readJsonFile, writeJsonFile, jobPart, listRows, listTasks, loadBots, onBotTurn, turnKey, readBotTranscript, type DelegatedTask, type ListPal, type ListRows, type VaultPaths, type WaitFacts } from 'core'
 import type { RoomRow } from './friends.js'
 import { roomFocused } from './room-window.js'
+import { openApprovals } from '../shared/task-waits.js'
 
 const TURNS = 40
 
@@ -32,12 +33,12 @@ export async function lookAt(paths: VaultPaths, seen: RoomSeen, room: string): P
 export const seeLanded = (paths: VaultPaths, seen: RoomSeen, changed: (room: string) => void): void => onBotTurn(room => { if (roomFocused(room)) void lookAt(paths, seen, room).then(moved => { if (moved) changed(room) }) })
 
 function personWaits(tasks: readonly DelegatedTask[]): Record<string, WaitFacts> {
-  const waits: Record<string, { approvals: { answer?: string }[]; parts: { state: string }[] }> = {}
+  const waits: Record<string, { approvals: object[]; parts: { state: string }[] }> = {}
   const slot = (room: string) => waits[room] ??= { approvals: [], parts: [] }
   for (const task of tasks) {
     if (task.state !== 'running' && task.state !== 'waiting') continue
     const owner = slot(task.botId)
-    for (const approval of task.approvals) owner.approvals.push(approval.answer ? { answer: approval.answer } : {})
+    owner.approvals.push(...openApprovals(task).map(() => ({})))
     for (const member of task.team?.members ?? []) if (jobPart(member)) owner.parts.push({ state: member.state })
   }
   return waits

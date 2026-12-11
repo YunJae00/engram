@@ -63,6 +63,13 @@ test('the chat shows localized approval and choice cards without overflow', asyn
       })).toBe(true)
     }
     await writeFile(join(root, 'release-066-split-cards.png'), await windowPng(app, page))
+    await updateTask(paths, task.id, value => { value.state = 'failed' })
+    await app.evaluate(({ ipcMain }, tasks) => {
+      ipcMain.removeHandler('tasks:list')
+      ipcMain.handle('tasks:list', () => tasks)
+    }, await listTasks(paths))
+    await sendEngramEvent(app, { type: 'tasks:changed' })
+    await expect(tile.getByRole('button', { name: '진행해 주세요' })).toHaveCount(0)
   } finally { await app.close() }
 })
 

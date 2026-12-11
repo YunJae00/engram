@@ -9,7 +9,7 @@ import { answerText } from '../markdown.js'
 import { renderMarkdown } from '../lib/markdown.js'
 import { useEntered } from '../lib/arrival.js'
 import { DecisionCard } from './DecisionCard.js'
-import { awaitingEmployees } from '../../../shared/task-waits.js'
+import { awaitingEmployees, openApprovals } from '../../../shared/task-waits.js'
 
 const OWNER_CARD = 'engram://friends/owner'
 
@@ -48,7 +48,7 @@ export function TaskApprovals({ botId, questionShown, failureShown }: { botId: s
   useEffect(() => {
     if (task?.state === 'waiting' && !awaitingEmployees(task)) webPane.attention(`bot-${botId}`)
   }, [task, botId])
-  const pending = task?.approvals.filter((a) => !a.answer) ?? []
+  const pending = task ? openApprovals(task) : []
   const hidden = !task || !['running', 'waiting', 'failed'].includes(task.state)
     || (task.state === 'failed' && (failureShown || questionShown !== undefined))
     || (!!task.question && answerText(task.question).trim() === answerText(questionShown ?? '').trim())
