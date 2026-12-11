@@ -11,6 +11,11 @@ export const openChoices = (messages: readonly BotMessage[], busy: boolean): str
   return !busy && last?.role === 'assistant' && !last.streaming && !last.error ? last.options ?? [] : []
 }
 
+export const answeredWith = (messages: readonly BotMessage[], at: number): string | undefined => {
+  const reply = messages.slice(at + 1).find(later => !later.aside)
+  return messages[at]?.options?.length && reply?.role === 'user' ? reply.text : undefined
+}
+
 export function choiceCommand(key: string, count: number, index: number): { pick?: number; move?: number; exit?: true } {
   if (!count) return {}
   if (key === 'Escape') return { exit: true }

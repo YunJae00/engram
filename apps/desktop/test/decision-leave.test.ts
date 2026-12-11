@@ -1,8 +1,10 @@
 import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { held } from '../src/renderer/src/components/Leaving.js'
+import { held, Leave } from '../src/renderer/src/components/Leaving.js'
+import { DecisionCard } from '../src/renderer/src/components/DecisionCard.js'
 
 const card = (key: string, title: string) => createElement('section', { key, title })
 
@@ -25,4 +27,13 @@ it('every card that asks the person is drawn through the one leave path', () => 
     expect(source, name).toContain('<Leaving scope=')
     expect(source, name).not.toMatch(/return null|leaving=|onMotionEnd/)
   }
+})
+
+it('a card on its way out takes no key, click or focus, so an answered ask cannot be answered twice', () => {
+  const card = (leave: (() => void) | null) => renderToStaticMarkup(createElement(Leave.Provider, { value: leave }, createElement(DecisionCard, {
+    icon: null, label: '확인', title: '꽃 배달 주문', entered: true,
+    actions: createElement('button', { onClick: () => undefined }, '주문'),
+  })))
+  expect(card(() => undefined)).toMatch(/^<section [^>]*inert=""/)
+  expect(card(null)).not.toContain('inert')
 })

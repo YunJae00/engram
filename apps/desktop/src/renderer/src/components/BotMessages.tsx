@@ -14,6 +14,7 @@ import { threadLang, threadT, threadWords, type ThreadLang } from '../lib/thread
 import { sameTurn } from '../lib/sameTurn.js'
 import { added, arrival, arrivedAt, type Arrival } from '../lib/arrival.js'
 import { bubbleTime, dividerBefore, dividerLabel } from '../lib/timeDivider.js'
+import { answeredWith } from './Choices.js'
 
 const failed = (message: BotMessage) => !!message.error || (message.role === 'assistant' && isProviderError(message.text))
 
@@ -103,7 +104,7 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))
       before = m
       const arrived = arrivedAt(open.current, firstKey + i), noted = arrived || arrivedAt(notes.current, firstKey + i)
-      const picked = m.options?.length ? shown.slice(i + 1).find(later => later.role === 'user' && !later.aside)?.text : undefined
+      const picked = answeredWith(shown, i)
       return <Fragment key={firstKey + i}><MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')} {...(picked ? { picked } : {})}

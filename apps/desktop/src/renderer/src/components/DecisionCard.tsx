@@ -18,7 +18,7 @@ export function DecisionCard({ icon, label, title, sub, actions, children, tone 
 }) {
   const leave = useLeave()
   return (
-    <section className={`decision-card ${tone}${choice ? ' choice' : ''}`} data-testid={testId} data-motion={leave ? 'leave' : entered ? 'enter' : undefined} aria-hidden={leave ? true : undefined} title={hint} role={role} aria-label={label} onKeyDown={leave ? undefined : onKeyDown} onAnimationEnd={event => { if (leave && event.target === event.currentTarget) leave() }}>
+    <section className={`decision-card ${tone}${choice ? ' choice' : ''}`} data-testid={testId} data-motion={leave ? 'leave' : entered ? 'enter' : undefined} {...leave ? { inert: '' } : {}} title={hint} role={role} aria-label={label} onKeyDown={onKeyDown} onAnimationEnd={event => { if (leave && event.target === event.currentTarget) leave() }}>
       <div className="decision-card-row">
         <span className="decision-card-icon" aria-hidden>{icon}</span>
         <span className="decision-card-text">

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { formatAsk, type AgentTool, type Engine, type ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
-import { choiceCommand, Choices, chosenText, openChoices } from '../src/renderer/src/components/Choices.js'
+import { answeredWith, choiceCommand, Choices, chosenText, openChoices } from '../src/renderer/src/components/Choices.js'
 import { botChannel, createBotThreads, type BotMessage } from '../src/renderer/src/lib/botThreads.js'
 
 const scratch: string[] = []
@@ -39,6 +39,15 @@ describe('a question\'s options are kept on its row', () => {
 describe('the choice card', () => {
   const asked: BotMessage = { role: 'assistant', text: '언제 받으실래요?', options: ['오전', '오후'] }
   const card = (options: readonly string[], question = '언제 받으실래요?') => renderToStaticMarkup(createElement(Choices, { room: 'room', question, options, loaded: true, draft: '', lang: 'ko', onPick: () => undefined, focusComposer: () => undefined }))
+  it('a question is answered only by the message that came straight after it, past any side remark', () => {
+    const asked: BotMessage = { role: 'assistant', text: '어느 지점으로 할까요?', options: ['강남점', '판교점'] }
+    expect(answeredWith([asked, { role: 'user', text: '판교점' }], 0)).toBe('판교점')
+    expect(answeredWith([asked, { role: 'user', text: '참 우산 챙겨', aside: true }, { role: 'user', text: '강남점' }], 0)).toBe('강남점')
+    expect(answeredWith([asked, { role: 'assistant', text: '내일 다시 여쭤볼게요.' }, { role: 'user', text: '주말 날씨 어때?' }], 0)).toBeUndefined()
+    expect(answeredWith([asked], 0)).toBeUndefined()
+    expect(answeredWith([{ role: 'assistant', text: '보냈어요.' }, { role: 'user', text: '고마워' }], 0)).toBeUndefined()
+  })
+
   it('shows only under the room\'s open question', () => {
     expect(openChoices([{ role: 'user', text: '보내줘' }, asked], false)).toEqual(['오전', '오후'])
     expect(openChoices([asked], true)).toEqual([])

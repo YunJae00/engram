@@ -3,7 +3,7 @@ import { motionMs } from '../lib/motion.js'
 
 export interface Held { key: string; node: ReactElement; leaving: boolean }
 
-const Leave = createContext<(() => void) | null>(null)
+export const Leave = createContext<(() => void) | null>(null)
 
 export const useLeave = (): (() => void) | null => useContext(Leave)
 
