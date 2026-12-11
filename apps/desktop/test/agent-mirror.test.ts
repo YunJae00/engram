@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createAgentMirror } from '../src/renderer/src/lib/agentMirror.js'
 
-const FRAME = { type: 'agent:frame' as const, data: 'aGk=', width: 1280, height: 800, url: 'https://x.example/one' }
+const FRAME = { type: 'agent:frame' as const, data: 'aGk=', width: 1280, height: 800, url: 'https://x.example/one', page: 'first' }
 
 describe('the browser picture outlives the view that showed it', () => {
   it('a new browser page forgets only its own retained picture', () => {
@@ -13,6 +13,15 @@ describe('the browser picture outlives the view that showed it', () => {
     expect(mirror.getSnapshot()).toMatchObject({ lane: 'browser', on: false, frame: false })
     expect(mirror.heldFor('browser')).toBeNull()
     expect(mirror.heldFor('bot-one')).not.toBeNull()
+  })
+  it('says which tab a painted picture shows only when it is the picture last received', () => {
+    const mirror = createAgentMirror({ watch: () => {}, ask: async () => ({ on: false }) })
+    mirror.handleEvent({ ...FRAME, lane: 'bot-one', data: 'b2xk' })
+    expect(mirror.pageOf('bot-one', 'data:image/jpeg;base64,b2xk')).toBe('first')
+    mirror.handleEvent({ ...FRAME, lane: 'bot-one', data: 'bmV3', page: 'second' })
+    expect(mirror.pageOf('bot-one', 'data:image/jpeg;base64,b2xk')).toBeNull()
+    expect(mirror.pageOf('bot-one', 'data:image/jpeg;base64,bmV3')).toBe('second')
+    expect(mirror.pageOf('bot-two', 'data:image/jpeg;base64,bmV3')).toBeNull()
   })
   it('holds late frames without letting them replace the selected chat', () => {
     const mirror = createAgentMirror({ watch: () => {}, ask: async () => ({ on: false }) })

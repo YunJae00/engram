@@ -52,7 +52,7 @@ test.afterAll(async () => { await closeTestApp(app) })
 async function pageWork(shown: Page) {
   const size = { width: 1280, height: 720 }
   const data = await app.evaluate(({ nativeImage }, size) => nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0x80), size).toPNG().toString('base64'), size)
-  for (const event of [{ type: 'agent:live', on: true, url: SITE, lane }, { type: 'agent:frame', lane, url: SITE, data, ...size }]) await sendEngramEvent(app, event)
+  for (const event of [{ type: 'agent:live', on: true, url: SITE, lane }, { type: 'agent:frame', lane, url: SITE, page: 'one', data, ...size }]) await sendEngramEvent(app, event)
   for (const line of ['excel_write: sheet', 'open_page: page']) await sendEngramEvent(app, { type: 'bot:step', channel: lane, line })
   await expandPreview(shown)
 }
@@ -115,8 +115,8 @@ const watch = (shown: Page) => shown.evaluate(() => {
   ;(window as unknown as { paneLog: Moved[] }).paneLog = log
   const seen = new Set<string>()
   new MutationObserver(() => {
-    for (const node of document.querySelectorAll<HTMLElement>('.web-pane[data-motion], .mirror-last:not([hidden])')) {
-      const what = node.dataset['motion'] ?? 'tab'
+    for (const node of document.querySelectorAll<HTMLElement>('.web-pane[data-motion], .mirror-last[data-motion]')) {
+      const what = node.dataset['motion']!
       if (seen.has(what)) continue
       seen.add(what)
       const all = node.getAnimations()
@@ -190,6 +190,15 @@ test('opening, changing tab and closing each play one token-length animation, th
     await expect(list.getByTestId('web-pane-waiting')).toBeHidden()
     await tabs('two')
     await expect(list.locator('.browser-tab[aria-selected="true"]')).toHaveText('Ferry times')
+    const left = list.locator('.mirror-last')
+    await expect(left).toBeVisible()
+    await list.evaluate(() => new Promise(resolve => setTimeout(resolve, 2 * parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--motion-slow')))))
+    await expect(left).toBeVisible()
+    expect(await left.evaluate((node: HTMLCanvasElement) => ({ motion: node.dataset['motion'], moving: node.getAnimations().length, opacity: getComputedStyle(node).opacity, wide: node.width }))).toEqual({ moving: 0, opacity: '1', wide: 1280 })
+    expect((await moved(list)).map(one => one.what)).toEqual(['enter'])
+    await sendEngramEvent(app, { type: 'agent:frame', lane, url: 'https://ferries.example.com/', page: 'two', data: await app.evaluate(({ nativeImage }) => nativeImage.createFromBuffer(Buffer.alloc(1000 * 600 * 4, 0x80), { width: 1000, height: 600 }).toPNG().toString('base64')), width: 1000, height: 600 })
+    await expect(left).toBeHidden()
+    expect(await list.locator('.mirror-screen canvas[data-painted]').evaluate((node: HTMLCanvasElement) => node.width)).toBe(1000)
     await list.getByTestId('web-pane-back').click()
     await expect(list.getByTestId('web-pane')).toHaveCount(0)
     await expect(list.getByTestId('bots-input')).toBeFocused()

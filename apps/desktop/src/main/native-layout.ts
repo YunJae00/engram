@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, screen } from 'electron'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { NativeSurfaceDto } from '../shared/types.js'
-import { lanePage } from './agent-browser.js'
+import { lanePage, laneTab } from './agent-browser.js'
 import { heldWindow, heldWindows } from './held-window.js'
 import { focusNativeOwner, isNativePage, nativeBrowserEnabled, nativeTarget, placeNativePages, setNativeBrowserOwner, type NativeHome } from './native-browser.js'
 
@@ -26,6 +26,7 @@ export function normalizeNativeSurfaces(value: unknown, width: number, height: n
     if (!item || typeof item !== 'object') continue
     const rect = item as NativeSurfaceDto
     if (typeof rect.lane !== 'string' || !rect.lane.length || rect.lane.length > 160) continue
+    const page = typeof rect.page === 'string' && rect.page.length && rect.page.length <= 160 ? { page: rect.page } : {}
     if (![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)) continue
     const x = Math.max(0, rect.x), y = Math.max(0, rect.y)
     const right = Math.min(width, rect.x + rect.width), bottom = Math.min(height, rect.y + rect.height)
@@ -36,8 +37,8 @@ export function normalizeNativeSurfaces(value: unknown, width: number, height: n
       const left = Math.max(x, rect.x + Math.max(0, clip.x)), top = Math.max(y, rect.y + Math.max(0, clip.y))
       const end = Math.min(right, rect.x + clip.x + clip.width), foot = Math.min(bottom, rect.y + clip.y + clip.height)
       if (end - left < 16 || foot - top < 16) continue
-      found.set(rect.lane, { lane: rect.lane, x: rect.x, y: rect.y, width: rect.width, height: rect.height, clip: { x: left - rect.x, y: top - rect.y, width: end - left, height: foot - top } })
-    } else found.set(rect.lane, { lane: rect.lane, x, y, width: right - x, height: bottom - y })
+      found.set(rect.lane, { lane: rect.lane, ...page, x: rect.x, y: rect.y, width: rect.width, height: rect.height, clip: { x: left - rect.x, y: top - rect.y, width: end - left, height: foot - top } })
+    } else found.set(rect.lane, { lane: rect.lane, ...page, x, y, width: right - x, height: bottom - y })
   }
   return [...found.values()].slice(-4)
 }
@@ -55,7 +56,7 @@ async function layout(requested: unknown): Promise<void> {
   const scale = screen.getDisplayMatching(win.getBounds()).scaleFactor * zoom
   const rects = normalizeNativeSurfaces(requested, width / zoom, height / zoom)
   const views = await Promise.all(rects.map(async (rect) => {
-    const page = lanePage(rect.lane)
+    const page = (rect.page && laneTab(rect.lane, rect.page)) || lanePage(rect.lane)
     if (!page || !isNativePage(page)) return null
     const target = await nativeTarget(page).catch(() => null)
     if (!target || page.isClosed()) return null
@@ -105,9 +106,10 @@ function registerNativeLayout(): void {
   if (registered) return
   registered = true
   ipcMain.handle('native:enabled', () => nativeBrowserEnabled())
-  ipcMain.handle('native:snapshot', async (event, lane: unknown) => {
-    if (!senderOf(event) || typeof lane !== 'string' || lane.length > 160) return null
-    const page = lanePage(lane)
+  ipcMain.handle('native:snapshot', async (event, lane: unknown, tab: unknown) => {
+    if (!senderOf(event) || typeof lane !== 'string' || lane.length > 160 || (tab !== undefined && (typeof tab !== 'string' || tab.length > 160))) return null
+    const shown = () => tab ? laneTab(lane, tab) : lanePage(lane)
+    const page = shown()
     if (!page || !isNativePage(page)) return null
     const url = page.url()
     const cdp = await page.context().newCDPSession(page).catch(() => null)
@@ -115,7 +117,7 @@ function registerNativeLayout(): void {
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const shot = await Promise.race([cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 85, fromSurface: true, captureBeyondViewport: false }), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('Preview timed out')), 3000) })])
-      return lanePage(lane) === page && page.url() === url ? `data:image/jpeg;base64,${shot.data}` : null
+      return shown() === page && page.url() === url ? `data:image/jpeg;base64,${shot.data}` : null
     } catch { return null } finally { clearTimeout(timer); await cdp.detach().catch(() => undefined) }
   })
   ipcMain.on('native:focus-shell', event => {

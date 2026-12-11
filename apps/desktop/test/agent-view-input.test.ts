@@ -11,6 +11,7 @@ vi.mock('../src/main/agent-browser.js', () => ({
   lanePage: (lane: string) => deps.pages.get(lane),
   ensureAgentPage: async (lane: string) => deps.pages.get(lane),
   laneOf: (page: unknown) => [...deps.pages].find(([, held]) => held === page)?.[0],
+  tabId: (page: unknown) => `tab-${[...deps.pages].find(([, held]) => held === page)?.[0]}`,
 }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: deps.broadcast }))
 vi.mock('../src/main/page-actions.js', () => ({ setPointerSink: vi.fn() }))
@@ -169,6 +170,6 @@ describe('browser view handoffs', () => {
     await vi.waitFor(() => expect(deps.broadcast).toHaveBeenCalledWith(expect.objectContaining({ type: 'agent:frame' })))
     deps.broadcast.mockClear()
     await view.agentViewInput({ kind: 'mouse', type: 'wheel', x: 0.5, y: 0.5, deltaY: 4000 }, 'bot-one')
-    expect(deps.broadcast).toHaveBeenCalledWith(expect.objectContaining({ type: 'agent:frame', data: 'frame', lane: 'bot-one' }))
+    expect(deps.broadcast).toHaveBeenCalledWith(expect.objectContaining({ type: 'agent:frame', data: 'frame', lane: 'bot-one', page: 'tab-bot-one' }))
   })
 })

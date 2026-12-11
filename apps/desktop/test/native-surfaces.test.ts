@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { mountNativeSurface } from '../src/renderer/src/lib/nativeSurfaces.js'
+import { crossFade, mountNativeSurface } from '../src/renderer/src/lib/nativeSurfaces.js'
 
 const layout = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('../src/renderer/src/api.js', () => ({ api: { nativeLayout: layout } }))
@@ -17,7 +17,7 @@ it('keeps idle layout work at heartbeat rate and coalesces resize events', async
   vi.stubGlobal('Element', FakeElement)
   const rect = vi.fn(() => ({ x: 0, y: 0, left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200 }))
   let moving = false
-  const element = { getBoundingClientRect: rect, parentElement: null, closest: (selector: string) => moving && selector.includes('[data-motion]') ? element : null }
+  const element = { dataset: {} as Record<string, string>, getBoundingClientRect: rect, parentElement: null, closest: (selector: string) => moving && selector.includes('[data-motion]') ? element : null }
   let modal = false
   vi.stubGlobal('getComputedStyle', () => ({ visibility: 'visible' }))
   vi.stubGlobal('innerWidth', 1000); vi.stubGlobal('innerHeight', 800)
@@ -57,6 +57,26 @@ it('keeps idle layout work at heartbeat rate and coalesces resize events', async
     moving = false; resize(); await vi.advanceTimersByTimeAsync(16)
     expect(hidden).toHaveBeenLastCalledWith(false)
     expect(layout).toHaveBeenLastCalledWith([expect.objectContaining({ lane: 'fixture' })])
+    expect(layout.mock.lastCall).toEqual([[expect.not.objectContaining({ page: expect.anything() })]])
+    element.dataset['page'] = 'outgoing'; resize(); await vi.advanceTimersByTimeAsync(16)
+    expect(layout).toHaveBeenLastCalledWith([expect.objectContaining({ lane: 'fixture', page: 'outgoing' })])
   } finally { unmount() }
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('a tab change shows the page being left before the new one, and the new one over it before the wait', async () => {
+  const steps: string[] = []
+  const shot = async (tab: string) => { steps.push(`shot ${tab}`); return `image of ${tab}` }
+  await crossFade('harbour', 'ferry', shot, images => steps.push(`show ${images.join(' + ')}`), async () => { steps.push('wait') })
+  expect(steps).toEqual(['shot harbour', 'show image of harbour', 'shot ferry', 'show image of harbour + image of ferry', 'wait'])
+})
+
+it('a tab change with no picture of the page being left shows nothing and does not wait, and one with no picture of the new page keeps the old picture and does not wait', async () => {
+  const shown: string[][] = []
+  const wait = vi.fn(async () => undefined)
+  await crossFade('harbour', 'ferry', async () => null, images => shown.push(images), wait)
+  expect(shown).toEqual([])
+  await crossFade('harbour', 'ferry', async tab => tab === 'harbour' ? 'kept' : null, images => shown.push(images), wait)
+  expect(shown).toEqual([['kept']])
+  expect(wait).not.toHaveBeenCalled()
 })

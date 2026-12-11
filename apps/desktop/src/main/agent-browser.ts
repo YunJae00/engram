@@ -1,6 +1,7 @@
 import { classifyWall } from './page-wall.js'
 import type { WebPage } from 'core'
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -214,6 +215,15 @@ export function lanePage(lane: string): Page | null {
 export function laneLastUrl(lane: string): string | undefined { return lanes.lastUrl(lane) }
 
 export function lanePages(lane: string): Page[] { return lanes.pages(lane).filter(page => !page.isClosed()) }
+
+const tabIds = new WeakMap<Page, string>()
+export function tabId(page: Page): string {
+  let id = tabIds.get(page)
+  if (!id) { id = randomUUID(); tabIds.set(page, id) }
+  return id
+}
+
+export function laneTab(lane: string, id: string): Page | undefined { return lanePages(lane).find(page => tabIds.get(page) === id) }
 
 export function showLanePage(lane: string, page: Page): void {
   if (lanes.owner(page) !== lane || page.isClosed() || lanePage(lane) === page) return

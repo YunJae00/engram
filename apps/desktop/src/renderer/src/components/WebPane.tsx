@@ -115,7 +115,8 @@ export function WebPane({ channel, busy, docked, onStop, children, toolbar }: { 
   }, [channel, active])
   const { on, url, frame, lane, tabs } = useSyncExternalStore(agentMirror.subscribe, agentMirror.getSnapshot)
   const mine = lane === channel
-  const shownPage = `${channel}:${mine ? (tabs.find(tab => tab.active)?.id ?? '') : ''}`
+  const shownTab = mine ? (tabs.find(tab => tab.active)?.id ?? '') : ''
+  const shownPage = `${channel}:${shownTab}`
   const loading = mine && tabs.some(tab => tab.active && tab.loading)
   const liveHere = on && mine
   const frameHere = frame && mine
@@ -211,7 +212,7 @@ export function WebPane({ channel, busy, docked, onStop, children, toolbar }: { 
         <div className="web-pane-stage" ref={stage} data-loading={loading || undefined}>
           {(!liveHere && !frameHere) || (mine && url === 'about:blank') ? <BrowserStart /> : <>
             {liveHere && <p className="web-pane-waiting" data-testid="web-pane-waiting"><LoaderCircle size={15} className="spin" aria-hidden />{t('live.waiting')}</p>}
-            {native ? <NativeSurface key={channel} lane={channel} page={shownPage} active={liveHere && active} /> : <MirrorSurface key={channel} lane={channel} page={shownPage} live={liveHere && !closing && active} hasFrame={frameHere} />}
+            {native ? <NativeSurface key={channel} lane={channel} tab={shownTab} active={liveHere && active} /> : <MirrorSurface key={channel} lane={channel} tab={shownTab} live={liveHere && !closing && active} hasFrame={frameHere} />}
           </>}
         </div>
         {frozen && <div className="web-pane-note">{t('live.closed')}</div>}

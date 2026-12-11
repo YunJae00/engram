@@ -64,7 +64,8 @@ function measure(): void {
       const top = document.elementFromPoint(rect.x + rect.width * fx, rect.y + rect.height * fy)
       return top === element || (top !== null && element.contains(top))
     }))
-    if (clear) result.push({ lane, x: full.x, y: full.y, width: full.width, height: full.height, clip: { x: left - full.x, y: top - full.y, width: rect.width, height: rect.height } })
+    const page = element.dataset['page']
+    if (clear) result.push({ lane, ...(page ? { page } : {}), x: full.x, y: full.y, width: full.width, height: full.height, clip: { x: left - full.x, y: top - full.y, width: rect.width, height: rect.height } })
   }
   const next = JSON.stringify(result)
   for (const [element, callback] of visibility) callback(!result.some(rect => rect.lane === surfaces.get(element)))
@@ -84,7 +85,7 @@ export function mountNativeSurface(element: HTMLElement, lane: string, onHidden?
     changes = new MutationObserver(records => {
       if (records.some(record => !(record.target instanceof Element) || !record.target.closest('.list-window'))) schedule()
     })
-    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'inert', 'role', 'open', 'data-motion'] })
+    changes.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'inert', 'role', 'open', 'data-motion', 'data-page'] })
     sizes = new ResizeObserver(schedule)
     window.addEventListener('focus', measure)
     window.addEventListener('resize', schedule)
@@ -112,4 +113,14 @@ export function mountNativeSurface(element: HTMLElement, lane: string, onHidden?
       document.removeEventListener('transitionend', schedule, true)
     }
   }
+}
+
+export async function crossFade(from: string, to: string, shot: (tab: string) => Promise<string | null>, show: (images: string[]) => void, wait: () => Promise<void>): Promise<void> {
+  const left = await shot(from)
+  if (!left) return
+  show([left])
+  const arrived = await shot(to)
+  if (!arrived) return
+  show([left, arrived])
+  await wait()
 }

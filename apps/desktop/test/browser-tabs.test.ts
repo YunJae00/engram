@@ -1,12 +1,14 @@
 import { EventEmitter } from 'node:events'
 import { expect, test, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ pages: [] as unknown[], selected: null as unknown, watch: null as unknown, broadcast: vi.fn(), show: vi.fn() }))
+const mocks = vi.hoisted(() => ({ pages: [] as unknown[], selected: null as unknown, watch: null as unknown, broadcast: vi.fn(), show: vi.fn(), ids: [] as unknown[], tabId: (page: unknown): string => `tab-${mocks.ids.includes(page) ? mocks.ids.indexOf(page) : mocks.ids.push(page) - 1}` }))
 vi.mock('../src/main/agent-browser.js', () => ({
   lanePages: (lane: string) => lane === 'one' ? mocks.pages : [],
   lanePage: () => mocks.selected,
   watchAgentPages: (fn: unknown) => { mocks.watch = fn },
   showLanePage: mocks.show,
+  tabId: mocks.tabId,
+  laneTab: (lane: string, id: string) => (lane === 'one' ? mocks.pages : []).find(page => mocks.tabId(page) === id),
 }))
 vi.mock('../src/main/native-layout.js', () => ({ refreshNativeLayout: vi.fn() }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: mocks.broadcast }))

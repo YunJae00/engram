@@ -18,7 +18,7 @@ export function createAgentMirror(deps: { watch(on: boolean): void; ask(): Promi
   let requestedLane: string | null = null
   let revision = 0
   let pixels: string | null = null
-  const held = new Map<string, { data: string; width: number; height: number; url: string }>()
+  const held = new Map<string, { data: string; width: number; height: number; url: string; page: string }>()
   const tabs = new Map<string, BrowserTabDto[]>()
   const listeners = new Set<() => void>()
   const watchers = new Set<(data: string) => void>()
@@ -80,7 +80,7 @@ export function createAgentMirror(deps: { watch(on: boolean): void; ask(): Promi
         if (event.on && !sameLane) pixels = null
         set(event.on ? { ...state, on: true, url: event.url, lane: event.lane ?? state.lane, frame: sameLane && state.frame } : { ...state, on: false })
       } else if (event.type === 'agent:frame') {
-        held.set(event.lane, { data: event.data, width: event.width, height: event.height, url: event.url })
+        held.set(event.lane, { data: event.data, width: event.width, height: event.height, url: event.url, page: event.page })
         if (held.size > 8) held.delete(held.keys().next().value!)
         if (requestedLane && event.lane !== requestedLane) return
         ++revision
@@ -91,6 +91,10 @@ export function createAgentMirror(deps: { watch(on: boolean): void; ask(): Promi
     },
     heldFor(lane: string): { data: string; width: number; height: number; url: string } | null {
       return held.get(lane) ?? null
+    },
+    pageOf(lane: string, image: string): string | null {
+      const kept = held.get(lane)
+      return kept && image.endsWith(`,${kept.data}`) ? kept.page : null
     },
     clearLane(lane: string): void {
       held.delete(lane)
