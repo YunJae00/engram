@@ -29,10 +29,11 @@ export function stopper(paths: VaultPaths, work: StopWork): (channel?: string) =
     const ends = work.ends(channel)
     const goal = work.goal(channel)
     const listed = liveJobs()
+    const halted = work.halt(channel)
     work.abort(channel)
     const held = (await listed).filter(task => `bot-${task.botId}` === channel).map(task => task.id)
     const live = ends.length > 0 || held.length > 0
-    await work.halt(channel)
+    await halted
     await Promise.all(ends)
     if (!live) return
     const transcript = channel.startsWith('bot-') ? await readBotTranscript(paths, channel.slice(4), 6).catch(() => []) : []

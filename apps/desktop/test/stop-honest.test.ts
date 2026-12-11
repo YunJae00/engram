@@ -118,6 +118,33 @@ describe('a stop line the thread could not keep', () => {
   })
 })
 
+describe('a turn that ends the moment it is aborted', () => {
+  it.each([['returns nothing', (end: { ok: () => void }) => end.ok()], ['throws', (end: { fail: () => void }) => end.fail()]] as const)('%s after an answer and still closes the job as stopped, with no banner, because the room is halted before the abort lands', async (_how, finish) => {
+    const order: string[] = []
+    const end: { ok: () => void; fail: () => void } = { ok: () => undefined, fail: () => undefined }
+    const ask = '주간 장보기 목록 만들고 가격 한 번 더 확인해줘'
+    const t = await setup(async (_request, turn) => {
+      if (turn === 1) return { answer: '장보기 목록 만들었어요.', asked: false, unfinished: true, unfinishedReason: 'Prices not checked', steps: 1 }
+      return new Promise((resolve, reject) => { end.ok = () => resolve(undefined); end.fail = () => reject(new Error('This operation was aborted')) })
+    })
+    await appendBotTurn(t.paths, 'b3', { role: 'user', text: ask, at: new Date().toISOString() })
+    const started = t.chat(ask, 'b3')
+    await vi.waitFor(() => expect(t.sent).toHaveLength(2))
+    const room = stopper(t.paths, {
+      ends: () => [started.catch(() => undefined)],
+      channels: () => [],
+      goal: () => ask,
+      abort: () => { order.push('abort'); finish(end as never) },
+      halt: channel => { order.push('halt'); return t.runner.stopChannel(channel) },
+    })
+    await room('bot-b3')
+    await started.catch(() => undefined)
+    expect(order).toEqual(['halt', 'abort'])
+    expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'stopped' })
+    expect(t.events.filter(e => e.type === 'chat:error')).toEqual([])
+  })
+})
+
 describe('the stored stop line', () => {
   it('is the fixed line in the thread language, never the step the bot was on, whatever reaches the stop', async () => {
     const t = await setup(async () => undefined)
