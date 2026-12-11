@@ -32,22 +32,22 @@ export async function lookAt(paths: VaultPaths, seen: RoomSeen, room: string): P
 
 export const seeLanded = (paths: VaultPaths, seen: RoomSeen, changed: (room: string) => void): void => onBotTurn(room => { if (roomFocused(room)) void lookAt(paths, seen, room).then(moved => { if (moved) changed(room) }) })
 
-function personWaits(tasks: readonly DelegatedTask[]): Record<string, WaitFacts> {
-  const waits: Record<string, { approvals: object[]; parts: { state: string }[] }> = {}
+function personWaits(tasks: readonly DelegatedTask[], rooms: readonly string[], gated: (room: string) => boolean): Record<string, WaitFacts> {
+  const waits: Record<string, { approvals: object[]; parts: { state: string }[]; gate?: true }> = {}
   const slot = (room: string) => waits[room] ??= { approvals: [], parts: [] }
+  for (const task of new Map(tasks.map(task => [task.botId, task])).values()) slot(task.botId).approvals.push(...openApprovals(task).map(() => ({})))
   for (const task of tasks) {
     if (task.state !== 'running' && task.state !== 'waiting') continue
-    const owner = slot(task.botId)
-    owner.approvals.push(...openApprovals(task).map(() => ({})))
-    for (const member of task.team?.members ?? []) if (jobPart(member)) owner.parts.push({ state: member.state })
+    for (const member of task.team?.members ?? []) if (jobPart(member)) slot(task.botId).parts.push({ state: member.state })
   }
+  for (const room of rooms) if (gated(room)) slot(room).gate = true
   return waits
 }
 
-export async function readList(paths: VaultPaths, circle: readonly ListPal[], friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen): Promise<ListRows> {
+export async function readList(paths: VaultPaths, circle: readonly ListPal[], friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen, gated: (room: string) => boolean = () => false): Promise<ListRows> {
   const turns = (room: string) => readBotTranscript(paths, room, TURNS).catch(() => [])
   const bots = await loadBots(paths)
-  const waits = personWaits(await listTasks(paths).catch(() => []))
+  const waits = personWaits(await listTasks(paths).catch(() => []), [...bots.map(bot => bot.id), ...friends.map(one => one.room)], gated)
   return listRows({
     bots: await Promise.all(bots.map(async bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, role: bot.purpose, ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {}, turns: await turns(bot.id) }))),
     circle,

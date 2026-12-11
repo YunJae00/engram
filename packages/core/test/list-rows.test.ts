@@ -101,7 +101,7 @@ it('a working row carries the sentence the bot said last, interim ones included,
   expect(asked.saying).toBeUndefined()
 })
 
-it('a room is waiting on the person for an open question, an unanswered approval, or a waiting part, and not once that one is resolved', () => {
+it('a room is waiting on the person for an open question, an unanswered approval, a waiting part or an open gate card, and not once that one is resolved', () => {
   const ask: ListTurn[] = [{ role: 'user', text: '보내줘', at: '2026-12-09T04:00:00.000Z' }, { role: 'assistant', text: '언제 받으실래요?', at: '2026-12-09T04:00:01.000Z', options: ['오전', '오후'] }]
   const answered: ListTurn[] = [...ask, { role: 'user', text: '오후', at: '2026-12-09T04:00:02.000Z' }]
   const row = (turns: ListTurn[], waits?: ListInput['waits']) => listRows(input({ bots: [bot('lead', '2026-01-01', { turns })], waits })).people[0]!.rows[0]!
@@ -117,6 +117,9 @@ it('a room is waiting on the person for an open question, an unanswered approval
   expect(row([], { lead: { parts: [{ state: 'waiting' }] } }).needsPerson).toBe(true)
   expect(waitingOnPerson([], { parts: [{ state: 'done' }] })).toBe(false)
   expect(row([], { lead: { parts: [{ state: 'done' }] } }).needsPerson).toBeUndefined()
+  expect(waitingOnPerson([], { gate: true })).toBe(true)
+  expect(row([], { lead: { gate: true } }).needsPerson).toBe(true)
+  expect(waitingOnPerson([], { gate: false })).toBe(false)
   expect(waitingOnPerson([{ role: 'assistant', text: '끝', at: '2026-12-09T04:00:03.000Z' }])).toBe(false)
 })
 

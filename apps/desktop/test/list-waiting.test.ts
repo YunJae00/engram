@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { appendBotTurn, createBot, createTask, initVault, updateTask, type TeamMember } from 'core'
+import { appendBotTurn, createBot, createTask, initVault, listTasks, updateTask, type TeamMember } from 'core'
 import { ko } from '../src/renderer/src/i18n-ko.js'
 import { readList, roomSeen } from '../src/main/rooms.js'
 import { rowLine } from '../src/renderer/src/list/rowLine.js'
@@ -50,7 +50,7 @@ it('the list line says the bot is waiting for each source, then returns to the p
   expect(await flagged()).toEqual([])
 })
 
-it('a room row waits on the person exactly when its card offers an approval the person can still answer', async () => {
+it('a room row waits on the person exactly when its task has an approval the person can still answer', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'list-waiting-')); scratch.push(dir)
   const paths = await initVault(dir, { git: false })
   const bot = await createBot(paths, { name: '바람' })
@@ -73,4 +73,29 @@ it('a room row waits on the person exactly when its card offers an approval the 
   }
   expect(flagged).toEqual(offered)
   expect(Object.keys(offered).filter(key => offered[key])).toEqual(['running', 'waiting'])
+})
+
+it('a row waits on the person only for what its room can show: the newest job approvals and any open gate card there', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'list-waiting-')); scratch.push(dir)
+  const paths = await initVault(dir, { git: false })
+  const bot = await createBot(paths, { name: '여울' })
+  const other = await createBot(paths, { name: '나래' })
+  const seen = roomSeen(new Date('2026-12-11T00:00:00.000Z'))
+  await appendBotTurn(paths, bot.id, { role: 'user', text: '꽃집에 화분 주문 넣어줘', at: '2026-12-11T02:00:00.000Z' })
+  const older = await createTask(paths, '화분 주문', bot.id)
+  await updateTask(paths, older.id, value => {
+    value.state = 'waiting'
+    value.approvals.push({ id: 'p1', words: 'Place order', url: 'https://example.test/order', host: 'example.test', at: '2026-12-11T02:00:01.000Z' })
+  })
+  const open: string[] = []
+  const flagged = async () => (await readList(paths, [], [], [], seen, room => open.includes(room))).people[0]!.rows.filter(one => one.needsPerson).map(one => one.room)
+  expect(await flagged()).toEqual([bot.id])
+  const newer = await createTask(paths, '배송 시간 확인', bot.id)
+  await updateTask(paths, newer.id, value => { value.state = 'done' })
+  expect((await listTasks(paths)).filter(one => one.botId === bot.id).at(-1)!.id).toBe(newer.id)
+  expect(await flagged()).toEqual([])
+  open.push(other.id)
+  expect(await flagged()).toEqual([other.id])
+  open.splice(0)
+  expect(await flagged()).toEqual([])
 })
