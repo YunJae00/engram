@@ -59,7 +59,7 @@ export function TaskApprovals({ botId, spoken, settled, failureShown }: { botId:
   const pending = task?.approvals.filter((a) => !a.answer) ?? []
   const hidden = taskCardHidden(task, pending.length, { spoken, settled, failureShown })
   const said = !pending.length || !!task?.question
-  const entered = useEntered(loaded ? botId : undefined, hidden ? [] : said ? [task.id] : pending.map((a) => a.id))
+  const entered = useEntered(loaded ? botId : undefined, !task || hidden ? [] : said ? [task.id] : pending.map((a) => a.id))
   if (!task || hidden) return <Leaving scope={botId} />
   if (said) {
     const log = task.log.at(-1)?.line
