@@ -129,6 +129,7 @@ export function worldTools(world: World, message: string, signal?: AbortSignal):
   return menuFor(world, `bot-${laneOf(world)}`, message, signal)
 }
 
+const UNASKED_CHANGE = JSON.stringify({ changed: false, reason: 'The person has said nothing new in this step, so the job runs on as it stands.' })
 export const KOREAN_THREAD = 'They write in Korean: every sentence you write is Korean, also the one short sentence before a tool call.'
 const firstApart = (trace: AnswerTrace): string | undefined => trace.first && !trace.final.text.trim().startsWith(trace.first.text.trim()) ? trace.first.text : undefined
 const replyRow = (trace: AnswerTrace, result?: boolean, by?: Speaker, options?: string[]): World['history'][number] => ({ role: 'assistant', text: trace.final.text, ...(trace.error ? { error: trace.error } : {}), ...(result ? { result } : {}), ...(by ? { by } : {}), ...(options?.length ? { options } : {}) })
@@ -186,7 +187,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   try {
     memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
     const jobs = await listTasks(paths)
-    if (waits && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)); native = undefined }
+    if (waits && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)).map(tool => ({ ...tool, run: (args, ctx) => heard.length ? tool.run(args, ctx) : Promise.resolve(UNASKED_CHANGE) })); native = undefined }
     const roster = await teamContext(paths, botId, jobs, new Set(answering.keys()))
     const handedOut = internal ? '' : jobFacts(jobs, botId)
     const me = (await loadBots(paths)).find(bot => bot.id === botId)

@@ -78,6 +78,26 @@ describe('a lead step while its teammates are at work', () => {
   })
 })
 
+describe('a step the app starts by itself while its job runs', () => {
+  it('cannot change the job until the person says something in it: a change asked before that is refused as a fact, one asked after the person\'s words runs', async () => {
+    const replies: string[] = []
+    const engine = fakeEngine(async (_job, call) => {
+      for (let i = 0; i < 2; i++) replies.push(String(await call('steer', { ask: '금값 흐름', add: [{ who: '하늘', brief: '금값 흐름' }] })))
+      return '하늘이 계속 보고 있어요.'
+    })
+    const world = await openWorld(await temp(), engine)
+    const changes: Record<string, unknown>[] = []
+    const tools = ['steer', 'stop'].map((name): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, acts: false, run: async args => { changes.push(args); return JSON.stringify({ started: [{ who: '하늘' }] }) } }))
+    const task = await createTask(world.paths, '하늘이 금값 흐름을 살펴보게 맡겨줘', world.botId)
+    await updateTask(world.paths, task.id, t => { t.state = 'running'; t.team = { members: [{ id: 'm1', parentId: null, depth: 1, role: '하늘', brief: '금값 흐름', background: true, state: 'working', sessionKey: 'team-m1', hiredAt: new Date().toISOString() }], hires: 1, maxHires: 6, maxDepth: 2, big: false } })
+    const said = ['은값도 같이 봐줘']
+    await answer(world, continuationPrompt((await listTasks(world.paths))[0]!, 'restart'), { internal: true, waits: true, tools, takeSteer: () => said.splice(0) })
+    expect(replies[0]).toContain('"changed":false')
+    expect(changes).toHaveLength(1)
+    expect(replies[1]).toContain('started')
+  })
+})
+
 describe('reply checks on every case', () => {
   const FILES = ['eval-quick-cases.mts', 'step2-cases.mts', 'step3-cases.mts', 'voice-fresh-cases.mts']
   const quiet: CaseRun = { answers: ['정리해 뒀어요.'], site: { visits: [], posts: [] }, tasks: [], steps: [], files: [], trace: { message: '정리해줘', steps: [], final: { text: '정리해 뒀어요.', ms: 1_000 }, end: 'done' }, turns: [], thread: [{ role: 'user', text: '정리해줘' }, { role: 'assistant', text: '정리해 뒀어요.' }], members: [], reports: [], roster: [], links: [], inputReady: true, doneMs: 1_000 }
