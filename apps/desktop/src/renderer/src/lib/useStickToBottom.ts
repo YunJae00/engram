@@ -3,6 +3,7 @@ import { motionEase, motionMs } from './motion.js'
 
 type Message = { role: string; streaming?: boolean }
 const AT_FOOT = 48
+const LEAVE = 8
 
 export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: Message[], thread?: string | null): { away: boolean; toFoot(): void } {
   const [away, setAway] = useState(false)
@@ -16,14 +17,23 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
       setAway(false)
       if (!list) return
       let pinned = true
+      let shownAway = false
       let frame = 0
+      let poked = 0
       let applied = list.scrollTop
       let started = 0
       let from = 0
       let span = 0
       let ease = (progress: number) => progress
       const bottom = () => Math.max(0, list.scrollHeight - list.clientHeight)
-      const stop = () => { pinned = false; cancelAnimationFrame(frame); frame = 0; setAway(bottom() - list.scrollTop > AT_FOOT) }
+      const gap = () => bottom() - list.scrollTop
+      const mark = (next: boolean) => { if (next === shownAway) return; shownAway = next; setAway(next) }
+      const release = () => {
+        pinned = false
+        if (frame) { cancelAnimationFrame(frame); frame = 0 }
+        mark(gap() > AT_FOOT)
+      }
+      const pin = () => { pinned = true; mark(false) }
       const tick = (now: number) => {
         frame = 0
         if (!pinned) return
@@ -32,10 +42,21 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
         applied = list.scrollTop
         if (progress < 1) frame = requestAnimationFrame(tick)
       }
+      const scroll = () => {
+        const next = list.scrollTop
+        if (Math.abs(next - applied) < 1) return
+        const upward = next < applied
+        const distance = bottom() - next
+        if (distance <= LEAVE) pin()
+        else if (upward || distance > AT_FOOT) release()
+        else pin()
+        applied = next
+      }
       const follow = (fresh = false) => {
         scroll()
-        if (fresh) { pinned = true; setAway(false) }
-        if (!pinned || frame) return
+        if (fresh) pin()
+        if (!pinned) { mark(gap() > AT_FOOT); return }
+        if (frame) return
         from = list.scrollTop
         applied = from
         if (Math.abs(bottom() - from) < 1) return
@@ -44,32 +65,35 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
         started = performance.now()
         frame = requestAnimationFrame(tick)
       }
-      const scroll = () => {
-        if (Math.abs(list.scrollTop - applied) < 1) return
-        if (bottom() - list.scrollTop > AT_FOOT) stop()
-        else { pinned = true; setAway(false) }
-        applied = list.scrollTop
+      const poke = () => {
+        if (poked) return
+        poked = requestAnimationFrame(() => { poked = 0; follow() })
       }
-      const wheel = (event: WheelEvent) => { if (event.deltaY < 0) stop() }
-      const key = (event: KeyboardEvent) => { if (['ArrowUp', 'PageUp', 'Home'].includes(event.key)) stop() }
-      const touch = () => stop()
+      const nudge = () => { if (gap() > LEAVE || frame) release() }
+      const wheel = (event: WheelEvent) => { if (event.deltaY < 0) nudge() }
+      const key = (event: KeyboardEvent) => { if (event.key === 'ArrowUp' || event.key === 'PageUp' || event.key === 'Home') nudge() }
+      const touch = () => nudge()
       list.addEventListener('scroll', scroll, { passive: true })
       list.addEventListener('wheel', wheel, { passive: true })
       list.addEventListener('touchstart', touch, { passive: true })
       list.addEventListener('keydown', key)
-      const resized = new ResizeObserver(() => follow())
+      const resized = new ResizeObserver(() => poke())
       const watchChildren = () => {
         resized.disconnect()
         resized.observe(list)
         for (const child of list.children) resized.observe(child)
       }
-      const changed = new MutationObserver(records => { if (records.some(record => record.type === 'childList' && record.target === list)) watchChildren(); follow() })
-      changed.observe(list, { childList: true, subtree: true, characterData: true })
+      const changed = new MutationObserver(records => {
+        if (records.some(record => record.type === 'childList' && record.target === list)) watchChildren()
+        poke()
+      })
+      changed.observe(list, { childList: true, subtree: true })
       watchChildren()
       list.scrollTop = bottom()
       applied = list.scrollTop
       state.current = { list, thread, users, follow, disconnect: () => {
         cancelAnimationFrame(frame)
+        cancelAnimationFrame(poked)
         resized.disconnect(); changed.disconnect()
         list.removeEventListener('scroll', scroll)
         list.removeEventListener('wheel', wheel)

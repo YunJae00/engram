@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { api } from '../api.js'
 
 const LINGER_MS = 2_500
@@ -24,7 +24,7 @@ export function HandGhost() {
   return (
     <div
       className={`hand-ghost${hand.kind === 'press' ? ' press' : ''}${gone ? ' gone' : ''}`}
-      style={{ left: `${hand.x * 100}%`, top: `${hand.y * 100}%` }}
+      style={{ '--hand-x': String(hand.x), '--hand-y': String(hand.y) } as CSSProperties}
       data-testid="hand-ghost"
       aria-hidden
     >

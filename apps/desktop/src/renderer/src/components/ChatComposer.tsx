@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import type { ChatAttachmentDto } from '../../../shared/types.js'
 import { ATTACHMENT_ACCEPT, ATTACHMENT_MAX_COUNT, batchRefusal, IMAGE_ACCEPT, type AttachmentRefusal } from '../../../shared/attachments.js'
 import { t } from '../i18n.js'
+import { enterSends, keyIsComposing, useComposingGuard } from '../lib/composing.js'
 import { useAutoGrow } from '../lib/useAutoGrow.js'
 import { handleOf, mentionMatches, mentionQuery, withMention, type Callable } from '../lib/mentionHelp.js'
 import { Avatar, avatarFace } from './Avatar.js'
@@ -43,6 +44,8 @@ export const ChatComposer = memo(
     const inputRef = useRef<HTMLTextAreaElement>(null)
     const fileRef = useRef<HTMLInputElement>(null)
     const attachingRef = useRef(false)
+    const sent = useRef(false)
+    const ime = useComposingGuard()
     const [attaching, setAttaching] = useState(false)
     const [refused, setRefused] = useState<AttachmentRefusal | 'failed' | null>(null)
     const [menu, setMenu] = useState(false)
@@ -84,9 +87,11 @@ export const ChatComposer = memo(
       }
     }
     const send = () => {
-      if ((busy && !canQueue) || disabled || attachingRef.current || (!value.trim() && !attachments.length)) return
+      if (sent.current || (busy && !canQueue) || disabled || attachingRef.current || (!value.trim() && !attachments.length)) return
+      sent.current = true
       onSend()
     }
+    useEffect(() => { sent.current = false }, [value, attachments])
 
     const typed = !!value.trim() || attachments.length > 0
     const attachRef = useRef(attach)
@@ -139,7 +144,10 @@ export const ChatComposer = memo(
     }
 
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-      if (event.nativeEvent.isComposing) return
+      if (ime.blocks(event)) {
+        if (event.key === 'Enter' && !keyIsComposing(event.nativeEvent)) event.preventDefault()
+        return
+      }
       if (matches.length && ['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(event.key)) {
         event.preventDefault()
         if (event.key === 'Escape') setShut(asked!.at)
@@ -150,7 +158,7 @@ export const ChatComposer = memo(
       if (event.key === 'Escape' && busy) { event.preventDefault(); onStop(); return }
       if (event.key !== 'Enter' || event.shiftKey) return
       event.preventDefault()
-      send()
+      if (enterSends(event)) send()
     }
 
     return (
@@ -176,6 +184,8 @@ export const ChatComposer = memo(
           onChange={(event) => { setCaret(event.target.selectionStart); setShut(-1); setAt(0); onChange(event.target.value) }}
           onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={onKeyDown}
+          onCompositionStart={ime.onCompositionStart}
+          onCompositionEnd={ime.onCompositionEnd}
           onPaste={event => {
             const files = Array.from(event.clipboardData.files)
             const text = event.clipboardData.getData('text/plain')

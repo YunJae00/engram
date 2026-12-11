@@ -147,5 +147,7 @@ it('the composer says sign in or check the connection only when no AI can answer
   expect(chatTrouble([{ installed: true, loggedIn: false }, ok], true)).toBeNull()
   expect(chatTrouble([{ installed: true, loggedIn: false, conclusive: false }], true)).toBeNull()
   expect(chatTrouble([{ ...ok, healthy: false, healthReason: 'network' }], true)).toBe('offline')
+  expect(chatTrouble([{ ...ok, healthy: false, healthReason: 'network' }, ok], true)).toBeNull()
+  expect(chatTrouble([{ ...ok, healthy: false, healthReason: 'network' }, { ...ok, healthy: false, healthReason: 'network' }], true)).toBe('offline')
   expect(chatTrouble([{ ...ok, healthy: false, healthReason: 'outage' }], true)).toBeNull()
 })

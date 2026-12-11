@@ -3,6 +3,7 @@ import type { AgentInputDto } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { FrameScreen } from './FrameScreen.js'
 import { HandGhost } from './HandGhost.js'
+import { keyIsComposing, useComposingGuard } from '../lib/composing.js'
 import { t } from '../i18n.js'
 import { motionMs } from '../lib/motion.js'
 import { agentMirror } from '../lib/agentMirrorLive.js'
@@ -43,6 +44,7 @@ export function MirrorSurface({ live, hasFrame, lane, tab }: { live: boolean; ha
   }, [left])
   const keys = useRef<HTMLTextAreaElement>(null)
   const lastMove = useRef(0)
+  const ime = useComposingGuard()
   const send = (input: AgentInputDto) => void api.agentInput(input, lane).catch(() => {})
   const at = (e: { clientX: number; clientY: number }): { x: number; y: number } | null => {
     const canvas = box.current?.querySelector('canvas')
@@ -69,7 +71,11 @@ export function MirrorSurface({ live, hasFrame, lane, tab }: { live: boolean; ha
     send({ kind: 'mouse', type, ...p, button: type === 'moved' ? 'none' : (BUTTON[e.button] ?? 'left'), clicks: e.detail, modifiers: modifiersOf(e) })
   }
   const key = (e: React.KeyboardEvent<HTMLTextAreaElement>, type: 'down' | 'up') => {
-    if (e.nativeEvent.isComposing || e.key === 'Process' || e.key === 'Escape') return
+    if (ime.blocks(e)) {
+      if (e.key === 'Enter' && !keyIsComposing(e.nativeEvent)) e.preventDefault()
+      return
+    }
+    if (e.key === 'Escape') return
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey
     const typed = type === 'down' && plain && e.key.length === 1 ? e.key : type === 'down' && e.key === 'Enter' ? '\r' : undefined
     if (!typed && !PRESSED_KEYS.has(e.key) && plain && e.key.length !== 1) return
@@ -120,7 +126,9 @@ export function MirrorSurface({ live, hasFrame, lane, tab }: { live: boolean; ha
         aria-label={t('live.hint')}
         onKeyDown={(e) => key(e, 'down')}
         onKeyUp={(e) => key(e, 'up')}
+        onCompositionStart={ime.onCompositionStart}
         onCompositionEnd={(e) => {
+          ime.onCompositionEnd()
           if (e.data && live) send({ kind: 'text', text: e.data })
           e.currentTarget.value = ''
         }}
