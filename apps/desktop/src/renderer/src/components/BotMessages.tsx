@@ -9,6 +9,9 @@ import { StreamingAnswer } from './StreamingAnswer.js'
 import { ErrorAnswer, isProviderError } from './ErrorAnswer.js'
 import { UserMessage } from './ChatAttachment.js'
 import { ActivityLine } from './ActivityLine.js'
+import { SentMarker } from './SentMarker.js'
+import { briefKey, markerState, partQuiet, placeSent } from '../lib/sentTurn.js'
+import type { RoomJobsDto } from '../../../shared/ipc-types-1.js'
 import { activityLabel } from '../lib/pendingStatus.js'
 import { threadLang, threadT, threadWords, type ThreadLang } from '../lib/threadLang.js'
 import { sameTurn } from '../lib/sameTurn.js'
@@ -48,7 +51,7 @@ const turnKinds = (messages: readonly BotMessage[], pending: number): TurnKind[]
 const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live, arrived, divider: label, lang, anchor, skipFiles, speaker, time, names, past, onResend }: TurnProps) {
   const divider = label !== null && <div className="bubble-time-divider" role="separator">{label}</div>
   const when = time ? { title: time, 'aria-description': time } : {}
-  if (m.role !== 'assistant') return <div className={`bubble-turn mine${arrived ? ' arrived' : ''}`}>{divider}<div className={`bubble-msg user${m.scheduled ? ' scheduled' : ''}`} {...when}>
+  if (m.role !== 'assistant') return <div className={`bubble-turn mine${arrived ? ' arrived' : ''}`}>{divider}{m.by && speaker && <div className="bubble-by" data-testid="sent-by"><Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={20} /><span>{threadT(lang)('sent.by', { name: speaker.name })}</span></div>}<div className={`bubble-msg user${m.by ? ' by-bot' : ''}${m.scheduled ? ' scheduled' : ''}`} {...(m.key ? { 'data-turn': m.key } : {})} {...when}>
     {m.scheduled && <small className="bubble-scheduled" data-testid="bubble-scheduled"><Clock size={11} aria-hidden /> {threadWords(lang).scheduled}</small>}
     <UserMessage text={m.text} attachments={m.attachments} lang={lang} names={names} />
   </div></div>
@@ -68,7 +71,7 @@ const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live
 
 const sender = (m: BotMessage | undefined): string => m ? m.role === 'assistant' ? `a:${m.by?.id ?? ''}` : 'u' : ''
 
-export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, busy, workLines, names, onResend, after, foot, children }: {
+export function BotMessages({ firstKey = 0, scope, messages: source, bots = [], self, busy, workLines, names, onResend, after, foot, children, jobs = { jobs: [] }, onOpen }: {
   firstKey?: number
   scope?: string | undefined
   bots?: readonly BotDto[]
@@ -81,7 +84,10 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
   after?: (message: BotMessage) => ReactNode
   foot?: ReactNode
   children?: ReactNode
+  jobs?: RoomJobsDto
+  onOpen?: (room: string, turn: string) => void
 }) {
+  const messages = placeSent(source)
   const open = useRef<Arrival | null>(null), notes = useRef<Arrival | null>(null)
   const pending = pendingAt(messages, busy)
   const shown = pending === messages.length ? [...messages, PENDING] : messages
@@ -89,13 +95,19 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
   open.current = arrival(open.current, scope, firstKey + messages.length, kinds.flatMap((kind, index) => kind === 'pending' ? [firstKey + index] : []))
   const trailing = shown.map(message => after?.(message))
   notes.current = added(notes.current, scope, [...trailing.flatMap((note, index) => note ? [] : [firstKey + index]), ...foot ? [] : [FOOT]])
-  const lastAssistant = shown.reduce((found, message, index) => message.role === 'assistant' ? index : found, -1)
+  const lastAssistant = shown.reduce((found, message, index) => message.role === 'assistant' && !message.sent ? index : found, -1)
   const lang = threadLang(messages)
   const anchorBase = `--copy-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const dividers = dividerBefore(shown), now = new Date(), skips = laterFiles(shown), restated = restatedAnswers(shown)
   let before: BotMessage | undefined
   return <ChatFiles.Provider value={linkedFiles(messages)}>
     {shown.map((m, i) => {
+      if (m.sent) {
+        const state = markerState(m.sent, jobs)
+        const go = m.sent.to && onOpen ? () => onOpen(m.sent!.to!.id, briefKey(m.sent!.job, m.sent!.parts[0] ?? '')) : undefined
+        const known = m.sent.to && bots.find(bot => bot.id === m.sent!.to!.id)
+        return <Fragment key={firstKey + i}><SentMarker mark={m.sent} state={state} lang={lang} face={known?.avatar} arrived={arrivedAt(open.current, firstKey + i)} {...(go ? { onOpen: go } : {})} /></Fragment>
+      }
       if (m.role === 'assistant' && kinds[i] !== 'pending' && (kinds[i] === 'narration' || m.streaming || restated[i] || (!m.text.trim() && !m.attachments?.length && !failed(m)))) return null
       const live = i === lastAssistant && busy && !m.by
       const known = m.by && bots.find(bot => bot.id === m.by!.id), speaker = m.by ? m.by.id === self?.id ? self : { id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) } : self
@@ -103,9 +115,9 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
       before = m
       const arrived = arrivedAt(open.current, firstKey + i), noted = arrived || arrivedAt(notes.current, firstKey + i)
       return <Fragment key={firstKey + i}><MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
-        skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
+        skipFiles={skips[i]!} {...((runStart || m.role === 'user' && m.by) && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')}
-        onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{trailing[i]}</div>}</Fragment>
+        onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{partQuiet(shown, i, jobs) && <p className={`sent-quiet${noted ? ' arrived' : ''}`} role="status" data-testid="sent-quiet">{threadT(lang)('sent.noResult')}</p>}{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{trailing[i]}</div>}</Fragment>
     })}
     {foot && <div className={arrivedAt(notes.current, FOOT) ? 'turn-after arrived' : 'turn-after'}>{foot}</div>}
     {children}

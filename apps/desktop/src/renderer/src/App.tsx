@@ -52,7 +52,7 @@ function RoomShell({ room }: { room: string }) {
   useEffect(() => api.onEvent((e) => {
     if (e.type === 'task:notice' && e.foreground?.lane === `bot-${room}`) showToast(takenNotice(room, e.foreground.app))
   }), [room, showToast])
-  return <Windowed testId="room-shell"><Suspense fallback={null}><RoomView room={room} rows={rows} /></Suspense></Windowed>
+  return <Windowed testId="room-shell"><Suspense fallback={null}><RoomView room={room} rows={rows} onOpen={next => { if (next !== room) void api.roomOpen(next) }} /></Suspense></Windowed>
 }
 
 const NARROW = '(max-width: 559px)', SIDEBAR_KEY = 'engram:sidebar-width', SIDEBAR = { least: 260, start: 300, most: 360 }
@@ -127,7 +127,7 @@ function MainPanes({ personName, notices, onSettings }: { personName: string; no
       <div className="main-divider" role="separator" aria-orientation="vertical" onMouseDown={drag} />
       <main className="main-room" data-testid="main-room">
         {selected
-          ? <Suspense fallback={null}><RoomView key={selected} room={selected} rows={rows} /></Suspense>
+          ? <Suspense fallback={null}><RoomView key={selected} room={selected} rows={rows} onOpen={pick} /></Suspense>
           : rows && <p className="main-empty" data-testid="main-empty">{t('main.pick')}</p>}
       </main>
     </>}

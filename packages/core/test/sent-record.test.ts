@@ -1,0 +1,103 @@
+import { expect, test } from 'vitest'
+import { appendBotTurn, createBot, readBotTranscript, updateBot } from '../src/bots.js'
+import { assignTool, type AssignHost } from '../src/company-tools.js'
+import { listRows } from '../src/list-rows.js'
+import { backKey, briefKey, notePartEnd, recordSent } from '../src/sent-record.js'
+import { TEAM_MAX_HIRES, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { initVault } from '../src/vault.js'
+import { tmpVaultRoot } from './helpers.js'
+
+const at = '2026-12-11T01:00:00.000Z'
+
+async function desk() {
+  const paths = await initVault(await tmpVaultRoot('sent-record'), { git: false })
+  const lead = await updateBot(paths, (await createBot(paths, { name: '엔그램' })).id, { primary: true })
+  const kim = await updateBot(paths, (await createBot(paths, { name: '지민' })).id, { label: '리서치 담당' })
+  const park = await updateBot(paths, (await createBot(paths, { name: '서연' })).id, { label: '카피 담당' })
+  const task = { id: 't1', goal: '숙소 조사', botId: lead.id, state: 'running', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [] } as DelegatedTask
+  const later: string[][] = []
+  const host: AssignHost = {
+    change: async work => work(task, [task]),
+    release: async () => undefined,
+    later: async ids => { later.push(ids) },
+    running: async () => [],
+    held: () => undefined,
+    job: () => ({ change: async work => work(task, [task]), later: async ids => { later.push(ids) } }),
+  }
+  return { paths, lead, kim, park, task, later, assign: (args: Record<string, unknown>) => assignTool(paths, host, () => {}).run(args, { task: '' }) }
+}
+
+const roomOf = (m: TeamMember) => m.botId ? { id: m.botId, name: m.role } : undefined
+
+test('assign stores one marker and the receiver\'s by-attributed brief, and two parts for one bot stay one marker', async () => {
+  const o = await desk()
+  await o.assign({ ask: '숙소', parts: [{ who: '지민', brief: '2월 2일 숙소' }, { who: '지민', brief: '2월 6일 숙소' }] })
+  const marker = (await readBotTranscript(o.paths, o.lead.id)).filter(turn => turn.sent)
+  expect(marker).toHaveLength(1)
+  expect(marker[0]!.sent).toMatchObject({ job: 't1', to: { id: o.kim.id, name: '지민' }, state: 'running' })
+  expect(marker[0]!.sent!.parts).toHaveLength(2)
+  const briefs = await readBotTranscript(o.paths, o.kim.id)
+  expect(briefs.map(turn => [turn.role, turn.text, turn.by?.name, turn.job, turn.part])).toEqual([
+    ['user', '2월 2일 숙소', '엔그램', 't1', 'm1'],
+    ['user', '2월 6일 숙소', '엔그램', 't1', 'm2'],
+  ])
+  expect(briefs.map(turn => turn.key)).toEqual([briefKey('t1', 'm1'), briefKey('t1', 'm2')])
+})
+
+test('a hand-back stores the receiver\'s answer linked to the part, and an empty end stores none', async () => {
+  const o = await desk()
+  await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: 't1', to: { id: o.kim.id, name: '지민' }, parts: [{ id: 'm1', brief: '노션 조사' }], at })
+  const done = { ...o.task, team: { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '노션 조사', botId: o.kim.id, background: true, state: 'done', result: '노션이 회의록을 냈습니다.', sessionKey: 's', hiredAt: at, finishedAt: at }], hires: 1, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } } as DelegatedTask
+  await notePartEnd(o.paths, done, 'm1', roomOf)
+  const answer = (await readBotTranscript(o.paths, o.kim.id)).find(turn => turn.role === 'assistant')
+  expect(answer).toMatchObject({ text: '노션이 회의록을 냈습니다.', job: 't1', part: 'm1', key: backKey('t1', 'm1') })
+  expect((await readBotTranscript(o.paths, o.lead.id))[0]!.sent!.state).toBe('done')
+  const empty = { ...done, team: { ...done.team!, members: [{ ...done.team!.members[0]!, id: 'm2', state: 'done', unfinished: true, result: '' }] } } as DelegatedTask
+  await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: 't2', to: { id: o.kim.id, name: '지민' }, parts: [{ id: 'm2', brief: '빈 조사' }], at })
+  await notePartEnd(o.paths, { ...empty, id: 't2' }, 'm2', roomOf)
+  expect((await readBotTranscript(o.paths, o.kim.id)).filter(turn => turn.part === 'm2').map(turn => turn.role)).toEqual(['user'])
+  expect((await readBotTranscript(o.paths, o.lead.id)).find(turn => turn.sent?.job === 't2')!.sent!.state).toBe('failed')
+})
+
+test('ask_peer and a then start use the same sent record', async () => {
+  const o = await desk()
+  await recordSent(o.paths, { from: { id: o.lead.id, name: '엔그램' }, job: 't9', to: { id: 'friend-abcdef01234567', name: '하늘' }, parts: [{ id: 'm1', brief: '주말 일정 물어볼게' }], at })
+  const peer = await readBotTranscript(o.paths, 'friend-abcdef01234567')
+  expect(peer[0]).toMatchObject({ role: 'user', by: { id: o.lead.id, name: '엔그램' }, job: 't9', part: 'm1' })
+  expect((await readBotTranscript(o.paths, o.lead.id))[0]!.sent!.to).toEqual({ id: 'friend-abcdef01234567', name: '하늘' })
+  await o.assign({ ask: '지민이 찾은 걸로 소개', parts: [{ who: '지민', brief: '공연 일정' }] })
+  o.task.team!.members[0]!.state = 'done'
+  o.task.team!.members[0]!.result = '토요일 공연'
+  await o.assign({ ask: '소개 글', then: { who: '서연', brief: '공연 소개 두 줄', after: '지민' } })
+  const fromKim = (await readBotTranscript(o.paths, o.kim.id)).filter(turn => turn.sent)
+  expect(fromKim).toHaveLength(1)
+  expect(fromKim[0]!.sent!.to!.name).toBe('서연')
+  expect((await readBotTranscript(o.paths, o.park.id)).at(-1)).toMatchObject({ role: 'user', by: { name: '지민' }, text: '공연 소개 두 줄' })
+})
+
+test('a transcript written before sent fields still loads as a plain turn', async () => {
+  const paths = await initVault(await tmpVaultRoot('sent-old'), { git: false })
+  const bot = await createBot(paths, { name: '옛봇' })
+  await appendBotTurn(paths, bot.id, { role: 'user', text: '예전 질문', at })
+  await appendBotTurn(paths, bot.id, { role: 'assistant', text: '예전 답', at })
+  expect(await readBotTranscript(paths, bot.id)).toEqual([
+    { role: 'user', text: '예전 질문', at },
+    { role: 'assistant', text: '예전 답', at },
+  ])
+})
+
+test('unnamed helpers share one marker and have no room', async () => {
+  const o = await desk()
+  await o.assign({ ask: '잡일', parts: [{ brief: '하나 찾아' }, { brief: '둘 찾아' }] })
+  const marker = (await readBotTranscript(o.paths, o.lead.id)).filter(turn => turn.sent)
+  expect(marker).toHaveLength(1)
+  expect(marker[0]!.sent).toMatchObject({ helpers: 2, state: 'running' })
+  expect(marker[0]!.sent!.to).toBeUndefined()
+  expect(marker[0]!.sent!.parts).toHaveLength(2)
+})
+
+test('a by-attributed brief is the row\'s last line and counts as unread', () => {
+  const turns = [{ role: 'user' as const, text: '하카타역 근처 숙소 후보를 찾아줘', at, by: { id: 'lead', name: 'Openus' } }]
+  const row = listRows({ bots: [{ id: 'scout', name: '숙소조사', createdAt: at, turns }], friends: [], circle: [], working: ['scout'], seen: {}, since: '2026-12-01T00:00:00.000Z' }).people[0]!.rows[0]!
+  expect(row).toMatchObject({ from: 'Openus', line: '하카타역 근처 숙소 후보를 찾아줘', working: true, mine: false, unread: 1 })
+})

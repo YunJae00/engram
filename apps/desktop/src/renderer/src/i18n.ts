@@ -69,6 +69,7 @@ export const en = {
   'list.settings': 'Settings',
   'list.working': 'Working on it',
   'list.you': 'You: {text}',
+  'list.from': '{name}: {text}',
   'list.noFriends': 'Add a friend to see their bots here.',
   'list.noChats': 'No conversations yet.',
   'list.noMatches': 'No bots or chats found',
@@ -950,6 +951,17 @@ export const en = {
   'settingsUi.manageAccounts2': 'Manage accounts',
   'onboard.aiLead': 'Sign in once to the AI that writes your answers.',
   'onboard.nameLead': 'Your bots will call you by this name.',
+  'sent.sent': 'Message sent',
+  'sent.arrow': '→',
+  'sent.helpers': '{n} helpers',
+  'sent.count': '{n}',
+  'sent.running': 'Working',
+  'sent.done': 'Done',
+  'sent.failed': 'Failed',
+  'sent.waiting': 'Waiting for an answer',
+  'sent.open': 'Open {name}, {state}',
+  'sent.by': '{name} sent this',
+  'sent.noResult': 'No result came back',
 } as const
 
 export type StringKey = keyof typeof en

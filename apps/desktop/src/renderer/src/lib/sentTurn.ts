@@ -1,0 +1,36 @@
+import type { SentMark } from 'core'
+import type { RoomJobsDto, RoomPartState } from '../../../shared/ipc-types-1.js'
+
+const fold = (states: readonly RoomPartState[]): RoomPartState => states.some(one => one === 'running') ? 'running' : states.some(one => one === 'waiting') ? 'waiting' : states.some(one => one === 'failed') ? 'failed' : 'done'
+
+export function markerState(mark: SentMark, jobs: RoomJobsDto): RoomPartState {
+  const job = jobs.jobs.find(one => one.id === mark.job)
+  if (!job) return mark.state
+  const parts = job.parts.filter(part => mark.parts.includes(part.id))
+  return parts.length ? fold(parts.map(part => part.state)) : mark.state
+}
+
+export function partQuiet(messages: readonly { role: string; job?: string; part?: string; by?: unknown; text: string }[], index: number, jobs: RoomJobsDto): boolean {
+  const message = messages[index]
+  if (!message || message.role !== 'user' || !message.by || !message.job || !message.part) return false
+  const part = jobs.jobs.flatMap(job => job.parts).find(one => one.id === message.part)
+  if (!part || part.state === 'running' || part.state === 'waiting' || part.result) return false
+  return !messages.slice(index + 1).some(later => later.role === 'assistant' && later.part === message.part && later.text.trim())
+}
+
+export function placeSent<T extends { sent?: unknown; role: string }>(messages: readonly T[]): T[] {
+  const out: T[] = []
+  for (let i = 0; i < messages.length; i++) {
+    const message = messages[i]!
+    if (!message.sent) { out.push(message); continue }
+    const held: T[] = [message]
+    let next = i + 1
+    while (next < messages.length && messages[next]!.sent) held.push(messages[next++]!)
+    const answer = messages[next]
+    if (answer && answer.role === 'assistant' && !answer.sent) { out.push(answer); out.push(...held); i = next }
+    else { out.push(...held); i = next - 1 }
+  }
+  return out
+}
+
+export const briefKey = (job: string, part: string): string => `brief:${job}:${part}`
