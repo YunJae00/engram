@@ -34,6 +34,22 @@ export function latencyRows(log: string): Turn[] {
   return turns
 }
 
+export interface Shown { id: string; firstMs: number | null; doneMs: number | null }
+export const LATENCY_CAPS = { firstMs: 6_000, doneMs: 120_000, heldMs: 1_000 }
+
+export function latencyFails(shown: readonly Shown[], log: string, caps = LATENCY_CAPS): string[] {
+  const turns = latencyRows(log), room = turns[0]?.channel, logged = turns.filter(turn => turn.channel === room)
+  return shown.flatMap((ask, at) => {
+    const first = logged[at]?.first
+    if (ask.firstMs === null) return [`${ask.id}: no words on screen`]
+    return [
+      ...ask.firstMs > caps.firstMs ? [`${ask.id}: first words on screen after ${ask.firstMs} ms (cap ${caps.firstMs})`] : [],
+      ...ask.doneMs === null || ask.doneMs > caps.doneMs ? [`${ask.id}: not done within ${caps.doneMs} ms`] : [],
+      ...first !== undefined && ask.firstMs - first > caps.heldMs ? [`${ask.id}: words reached the window at ${first} ms but showed at ${ask.firstMs} ms`] : [],
+    ]
+  })
+}
+
 export function latencyTable(log: string): string {
   const rows = latencyRows(log).map((turn, index) => `| ${index + 1} | ${turn.first ?? '-'} | ${turn.done ?? turn.released ?? '-'} | ${turn.thinking} | ${turn.rounds} | ${turn.start} | ${turn.prepared ?? '-'} |`)
   return ['| ask | first ms | done ms | thinking tokens | rounds | start | preparation ms |', '|---|---|---|---|---|---|---|', ...rows].join('\n') + '\n'

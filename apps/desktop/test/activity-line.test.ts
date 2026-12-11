@@ -96,18 +96,22 @@ describe('the live activity line', () => {
     expect(text(draw(store))).toContain('두 개 다 확인했어요. 목요일과 금요일에 와요.')
   })
 
-  it('stays the one line while words stream before any step, sits below a message sent mid-work, and the answer lands whole after that message', async () => {
+  it('draws words as they stream with the one line under them, hides them once a step follows, and the answer lands whole after a message sent mid-work', async () => {
     const store = createBotThreads()
     store.begin(id, '어제 동아리 모임 내용 간추려 줘')
     store.handleEvent({ type: 'chat:token', channel, text: '회의록부터 펼쳐 볼게요.' })
+    const streaming = text(draw(store))
     expect(lines(draw(store))).toEqual(['생각하는 중'])
-    expect(draw(store)).not.toContain('회의록부터')
-    expect(draw(store)).not.toContain('bubble-msg assistant')
+    expect(streaming.indexOf('회의록부터')).toBeGreaterThan(-1)
+    expect(streaming.indexOf('회의록부터')).toBeLessThan(streaming.indexOf('생각하는 중'))
     store.noteUser(id, '누가 맡는지도 붙여 줘', [], true)
     const steered = text(draw(store))
     expect(lines(draw(store))).toEqual(['생각하는 중'])
     expect(steered.indexOf('누가 맡는지도')).toBeLessThan(steered.indexOf('생각하는 중'))
     store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
+    store.handleEvent({ type: 'bot:step', channel, line: 'read_file: 동아리 회의록.md' })
+    expect(draw(store)).not.toContain('회의록부터')
+    expect(lines(draw(store))).toHaveLength(1)
     store.handleEvent({ type: 'chat:done', channel, text: '정해진 건 세 가지예요. 회비는 민서, 장소는 태오가 맡아요.' })
     await vi.waitFor(() => expect(store.thread(id).busy).toBe(false))
     const done = text(draw(store))
@@ -119,6 +123,20 @@ describe('the live activity line', () => {
     const back = text(draw(reread))
     expect(back).not.toContain('회의록부터')
     expect(back.indexOf('누가 맡는지도')).toBeLessThan(back.indexOf('정해진 건 세 가지예요.'))
+  })
+
+  it.each([
+    ['the first words of a turn', () => { const store = createBotThreads(); store.begin(id, '주차장 월 정기권 가격 비교해 줘'); return store }],
+    ['the answer after a step', working],
+    ['the answer after a message sent mid-work', () => { const store = createBotThreads(); store.begin(id, '오늘 저녁 메뉴 골라 줘'); store.noteUser(id, '매운 건 빼고', [], true); return store }],
+  ])('never holds back words that arrived before the turn ends: %s', async (_, reach) => {
+    const live = reach()
+    const words = '세 곳을 비교하면 이래요.'
+    live.handleEvent({ type: 'chat:token', channel, text: words })
+    await vi.waitFor(() => expect(live.thread(id).messages.at(-1)?.text).toBe(words))
+    expect(live.thread(id).busy).toBe(true)
+    expect(text(draw(live))).toContain(words)
+    expect(lines(draw(live))).toHaveLength(1)
   })
 
   it('stays while the bot keeps working after a finished reply, until the work ends', async () => {

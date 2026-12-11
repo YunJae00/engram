@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { latencyRows, latencyTable } from '../scripts/latency-table.mts'
+import { latencyFails, latencyRows, latencyTable } from '../scripts/latency-table.mts'
 
 const line = (at: string, tag: string, body: unknown): string => `2026-03-02T09:00:${at}Z [${tag}] ${typeof body === 'string' ? body : JSON.stringify(body)}`
 const LOG = [
@@ -28,4 +28,28 @@ it('reads one row per chat turn from a main log: first, done, thinking, rounds a
     { first: 700, done: 900, thinking: 0, rounds: 1, start: 'warmed', prepared: undefined },
   ])
   expect(latencyTable(LOG).split('\n')[2]).toBe('| 1 | 1400 | 3000 | 31 | 2 | cold | 10 |')
+})
+
+const turns = (...firsts: number[]): string => firsts.flatMap((first, at) => [
+  line(`${String(20 + at * 2).padStart(2, '0')}.000`, 'chat-phase', { channel: 'bot-reed', phase: 'started' }),
+  line(`${String(20 + at * 2).padStart(2, '0')}.500`, 'chat-phase', { channel: 'bot-reed', phase: 'first-token', ms: first }),
+  line(`${String(20 + at * 2).padStart(2, '0')}.900`, 'chat-phase', { channel: 'bot-reed', phase: 'answer-delivered', ms: first + 400 }),
+]).join('\n')
+
+it('passes words drawn as soon as the window has them, whatever the model took', () => {
+  expect(latencyFails([{ id: 'weather', firstMs: 840, doneMs: 11_600 }, { id: 'slow model', firstMs: 5_300, doneMs: 9_000 }], turns(810, 5_250))).toEqual([])
+})
+
+it('fails words the window holds back until the turn ends, a first line past 6 s, a turn past 2 min, and an ask with nothing on screen', () => {
+  expect(latencyFails([
+    { id: 'held', firstMs: 3_025, doneMs: 3_031 },
+    { id: 'late', firstMs: 6_400, doneMs: 7_000 },
+    { id: 'endless', firstMs: 900, doneMs: null },
+    { id: 'blank', firstMs: null, doneMs: null },
+  ], turns(780, 6_300, 880, 900))).toEqual([
+    'held: words reached the window at 780 ms but showed at 3025 ms',
+    'late: first words on screen after 6400 ms (cap 6000)',
+    'endless: not done within 120000 ms',
+    'blank: no words on screen',
+  ])
 })

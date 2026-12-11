@@ -6,7 +6,7 @@ import { liveDocumentCompose } from './live-document-compose.js'
 export function liveDocumentTools(run: (method: 'documentRead' | 'documentEdit' | 'documentCompose', args: Record<string, unknown>, context: AgentToolContext) => Promise<string>): AgentTool[] {
   const text = { type: 'string', maxLength: 8000 }
   return [{
-    name: 'read_live_document', acts: false,
+    name: 'read_live_document', acts: false, buildOnly: true,
     description: 'Read the document open in Word, PowerPoint or Excel on Windows, unsaved edits included. Returns its blocks with IDs and a snapshot for editing.',
     argsSchema: { type: 'object', additionalProperties: false, properties: { app: { type: 'string', maxLength: 80 }, range: { type: 'string', maxLength: 24 }, slide: { type: 'integer', minimum: 1, maximum: 10000 }, offset: { type: 'integer', minimum: 0, maximum: 100000 } } },
     async run(args, context) {

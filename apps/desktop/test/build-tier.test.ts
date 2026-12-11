@@ -30,21 +30,24 @@ const BUILD_CLASSES: Record<string, string[]> = {
   'how-to': ['find_skills', 'keep_how_to', 'open_skill'],
 }
 const ACTS = Object.values(BUILD_CLASSES).flat()
+const OFFICE_READS = ['excel_read', 'excel_workbooks', 'outlook_calendar', 'outlook_mail', 'outlook_read', 'ppt_read', 'read_live_document', 'word_read']
+const OFFICE = 'use Office'
 const READ_SHAPED = /_(read|mail|calendar|list)$|^app_text$|^list_|^read_/
 
-it('every tool says whether it acts on the computer, the chat menu is exactly the tools that do not, and a tool that writes a file never reaches it', async () => {
+it('every tool says whether it acts on the computer, the chat menu is exactly the tools that do not apart from the Office ones, and a tool that writes a file never reaches it', async () => {
   const root = await scratchRoot('build-tier-menu')
   for (const engineId of ['claude', 'codex'] as const) {
     const app = await appWorld(engineId, join(root, engineId))
     const full = await app.toolSet({ channel: app.channel, native: undefined, attachments: { ...noAttachments, tools: [{ name: 'read_attachment', acts: false, description: '', argsSchema: {}, run: async () => '' }] }, primary: true })
     expect(full.filter(tool => typeof tool.acts !== 'boolean').map(tool => tool.name), engineId).toEqual([])
     expect(Object.fromEntries(full.map(tool => [tool.name, tool.acts])), engineId).toEqual(Object.fromEntries([...READS.map(name => [name, false]), ...ACTS.map(name => [name, true])]))
-    expect(names(chatMenu(full)), engineId).toEqual([...READS].sort())
+    expect(names(chatMenu(full)), engineId).toEqual(READS.filter(name => !OFFICE_READS.includes(name)).sort())
+    expect(names(full.filter(tool => tool.buildOnly)), engineId).toEqual(expect.arrayContaining(OFFICE_READS))
     expect(full.find(tool => tool.name === 'capture_evidence')?.acts, engineId).toBe(true)
   }
 }, 60_000)
 
-it('no tool on the computer is out of the lead\'s reach: reading ones are on its own menu, and each acting one belongs to a kind build says it covers', async () => {
+it('no tool on the computer is out of the lead\'s reach: reading ones are on its own menu, Office ones and each acting one belong to a kind build says it covers', async () => {
   const root = await scratchRoot('build-tier-reach')
   for (const engineId of ['claude', 'codex'] as const) {
     const world = await appWorld(engineId, join(root, engineId))
@@ -58,9 +61,12 @@ it('no tool on the computer is out of the lead\'s reach: reading ones are on its
       expect(kind, `${engineId}: ${name} has no kind in build's description`).toBeDefined()
       expect(BUILD_TOOL.description, name).toContain(kind!)
     }
-    const reading = full.map(tool => tool.name).filter(name => READ_SHAPED.test(name))
-    const appReads = ['outlook_mail', 'outlook_read', 'outlook_calendar', 'excel_read', 'list_apps', 'read_desktop', 'app_read', 'app_text']
-    expect(reading, engineId).toEqual(expect.arrayContaining(appReads))
+    const office = full.filter(tool => tool.buildOnly).map(tool => tool.name)
+    expect(office, engineId).toEqual(expect.arrayContaining(OFFICE_READS))
+    expect(BUILD_TOOL.description).toContain(OFFICE)
+    for (const name of office) expect(lead, `${engineId}: ${name}`).not.toContain(name)
+    const reading = full.map(tool => tool.name).filter(name => READ_SHAPED.test(name) && !office.includes(name))
+    expect(reading, engineId).toEqual(expect.arrayContaining(['list_apps', 'read_desktop', 'app_read', 'app_text']))
     expect(names(chatMenu(full)), engineId).toEqual(expect.arrayContaining(reading))
     expect(lead, engineId).toEqual(expect.arrayContaining(reading))
   }
@@ -68,7 +74,7 @@ it('no tool on the computer is out of the lead\'s reach: reading ones are on its
 
 it('a tool that does not say whether it acts stays off the chat menu', () => {
   const unsaid = { name: 'save_summary', description: '', argsSchema: {}, run: async () => '' }
-  expect(chatMenu([unsaid, { ...unsaid, name: 'read_summary', acts: false }, { ...unsaid, name: 'write_summary', acts: true }]).map(tool => tool.name)).toEqual(['read_summary'])
+  expect(chatMenu([unsaid, { ...unsaid, name: 'read_summary', acts: false }, { ...unsaid, name: 'write_summary', acts: true }, { ...unsaid, name: 'read_sheet', acts: false, buildOnly: true }]).map(tool => tool.name)).toEqual(['read_summary'])
 })
 
 type Script = (job: ToolSessionJob) => Promise<ToolSessionResult>
