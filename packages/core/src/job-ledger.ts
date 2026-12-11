@@ -1,8 +1,22 @@
 import { backgroundOpen, delivered, jobPart, logTask, partName, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
-import { TAKEN_OFF } from './team-hire-tools.js'
+import { LOOKUP_ROUND_MS, TAKEN_OFF } from './team-hire-tools.js'
 
 export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped'] as const
 export type PartReason = typeof PART_REASONS[number]
+export type HealReason = PartReason | 'auth' | 'quota'
+export type PartKind = 'named' | 'helper'
+export type HealMove = 'retry' | 'reassign' | 'fail'
+const CLOSED: ReadonlySet<HealReason> = new Set(['auth', 'quota', 'stopped', 'timed-out'])
+export function recover(reason: HealReason, attempts: number, timeLeftMs: number, kind: PartKind): HealMove {
+  if (CLOSED.has(reason) || timeLeftMs < LOOKUP_ROUND_MS) return 'fail'
+  if (attempts <= 1) return 'retry'
+  if (attempts === 2 && kind === 'named') return 'reassign'
+  return 'fail'
+}
+export function partFacts(m: TeamMember): string {
+  const bits = [...(m.attempts && m.attempts > 1 ? ['retried'] : []), ...(m.givenOver ? [`given to a helper, meant for ${m.givenOver}`] : [])]
+  return bits.length ? `; ${bits.join('; ')}` : ''
+}
 export type PartFate = { as: 'running' | 'asking' | 'found' | 'nothing' } | { as: 'ended'; reason: PartReason }
 export type JobState = 'running' | 'reporting' | 'delivered' | 'failed' | 'stopped'
 type JobEnd = 'delivered' | 'failed' | 'stopped'
@@ -33,6 +47,10 @@ export function partFate(m: TeamMember): PartFate {
 export function endedTag(m: TeamMember): string | undefined {
   const fate = partFate(m)
   return fate.as === 'ended' ? `ended without a result: ${REASON_WORDS[fate.reason]}; nobody is working on it` : undefined
+}
+export function unstartedThen(m: TeamMember): string {
+  const fate = partFate(m)
+  return m.then && fate.as === 'ended' ? ` → ${m.then.who} [not started because the part before it ended without a result: ${REASON_WORDS[fate.reason]}]` : ''
 }
 
 export const jobOpen = (task: DelegatedTask): boolean => backgroundOpen(task) || jobParts(task).some(atWork)
