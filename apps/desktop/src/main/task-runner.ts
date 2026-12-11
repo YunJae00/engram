@@ -8,6 +8,7 @@ import { ipcMain } from 'electron'
 import {
   backgroundOpen,
   closeJob,
+  jobOpen,
   jobParts,
   lateOwed,
   lateShown,
@@ -90,11 +91,11 @@ export function taskRunner(deps: {
   }
   const reports = new Map<string, string>()
   const forPerson = (task: DelegatedTask) => !!task.question || task.approvals.some(a => !a.answer)
-  const parked = (task: DelegatedTask) => task.state === 'waiting' && !task.question && (backgroundOpen(task) || resultOwed(task) || reports.has(task.id))
+  const parked = (task: DelegatedTask) => task.state === 'waiting' && !task.question && (jobOpen(task) || resultOwed(task) || reports.has(task.id))
   const retried = new Set<string>()
   const rest = (t: DelegatedTask, line: string, reportFailed: boolean): void => {
     const again = resultOwed(t) && !(reportFailed && retried.has(t.id))
-    if (!backgroundOpen(t) && !again) { retried.delete(t.id); closeJob(t, 'delivered', line); return }
+    if (!again && (resultOwed(t) || !jobOpen(t))) { retried.delete(t.id); closeJob(t, 'delivered', line); return }
     if (again && reportFailed) retried.add(t.id)
     t.state = 'waiting'; t.awaitingEmployees = true; logTask(t, EMPLOYEES_REPORT_LOG)
     if (again) reports.set(t.id, channelOf(t))
@@ -262,7 +263,7 @@ export function taskRunner(deps: {
       const task = await edit(id, t => {
         if (t.state !== 'waiting' || forPerson(t)) return
         if (backgroundOpen(t) || resultOwed(t) || !jobParts(t).length) t.state = 'queued'
-        else if (t.awaitingEmployees && !t.team?.members.some(m => m.state === 'waiting')) closeJob(t, 'delivered', 'Done; every part was already reported.')
+        else if (!jobOpen(t) && t.awaitingEmployees && !t.team?.members.some(m => m.state === 'waiting')) closeJob(t, 'delivered', 'Done; every part was already reported.')
       })
       if (task?.state !== 'waiting' || !forPerson(task)) reports.delete(id)
       if (task?.state === 'done') await finished(task)

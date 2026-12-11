@@ -264,6 +264,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     await record({ ...entry, ...change }, view)
     await settleOutbox(deps.paths, entry.id, change)
   })
+  const endAsks = async (friend: Friend): Promise<void> => { for (const entry of await readOutbox(deps.paths)) if (entry.friend === friend.id && entry.from === 'bot' && isOpen(entry)) await land(entry, { refused: 'no_answer' }) }
   async function record(entry: OutboxEntry, view: { answer?: string; refused?: string } | 'not_delivered'): Promise<void> {
     const friend = (await readFriends(deps.paths)).friends.find(one => one.id === entry.friend)
     const state = view === 'not_delivered' ? view : view.answer !== undefined ? 'answered' : view.refused ?? 'no_answer'
@@ -438,6 +439,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       const at = all.findIndex(one => (one as Friend).id === friend.id)
       if (at >= 0) all.splice(at, 1)
     })
+    await endAsks(friend)
     await answering.halt(friend.id, 'removed')
     await reply(friend.id).finally(() => leaving.delete(friend.id))
     await book()
@@ -454,6 +456,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
       const found = friends.find(one => one.id === friend.id)
       if (found) { found.status = 'blocked'; delete found.link }
     })
+    await endAsks(friend)
     await answering.halt(friend.id, 'blocked')
     await reply(friend.id).finally(() => leaving.delete(friend.id))
     await book()

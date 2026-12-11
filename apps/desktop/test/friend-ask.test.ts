@@ -271,6 +271,19 @@ it('removing a friend drops its open entries and forgets its standing approval; 
   expect(await readOutbox(sodam.paths)).toEqual([])
 })
 
+it('a question my bot left for a friend who is then removed or blocked lands at once as not answered with its job and part, so the work waiting on it can close; what the person typed is not landed', async () => {
+  for (const leave of ['remove', 'block'] as const) {
+    const { hub, sodam, nuri, friend } = await shop(async () => '네.')
+    await away(hub, sodam, nuri, friend.id)
+    await ask(sodam, friend.id, '대패날 여분 있어요?')
+    await sodam.desk.queue({ friend: friend.id, text: '주말에 들를게요', from: 'person', thread: roomOf(friend) })
+    const [task] = await listTasks(sodam.paths)
+    await sodam.desk[leave](friend)
+    expect(sodam.landed.map(one => [one.text, one.state, one.job, one.part])).toEqual([['대패날 여분 있어요?', 'refused', task!.id, task!.team!.members[0]!.id]])
+    expect((await readOutbox(sodam.paths)).filter(one => isOpen(one) && one.from === 'bot')).toEqual([])
+  }
+})
+
 it('a new link made for a named friend reconnects the two with no new friend made, and a reply from any other bot is refused', async () => {
   const { hub, sodam, nuri, friend } = await shop(async () => '네.')
   const { link } = await sodam.desk.invite(friend) as { link: string }

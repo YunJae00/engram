@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { TASK_TOKEN_BUDGET, createTask, markLate, jobParts, jobState, listTasks, partFate, resultOwed, settleMember, updateTask, type DelegatedTask, type PartFate, type TaskTeam, type TeamMember } from 'core'
+import { TASK_TOKEN_BUDGET, createTask, friendLanded, markLate, jobParts, jobState, listTasks, partFate, resultOwed, settleMember, updateTask, type DelegatedTask, type PartFate, type TaskTeam, type TeamMember } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
@@ -164,6 +164,95 @@ describe('the due time and a part that lands after it', () => {
     expect(readCard(reports(s).at(-1)!.request.message).parts).toHaveLength(2)
     expect(jobState(task)).toBe('delivered')
     expect(closing(s)).toHaveLength(1)
+  })
+})
+
+describe('a friend\'s bot that has not answered by the due time, or was away from the start', () => {
+  const friend = (more: Partial<TeamMember> = {}): TeamMember => member('m2', { role: '달빛', friend: 'fr-1', brief: '공방 언제까지 여는지', botId: undefined, lookup: undefined, ...more })
+  const landed = async (s: World, back: { answer?: string; reason?: string }) => { let how: ReturnType<typeof friendLanded>; await updateTask(s.paths, (await job(s)).id, t => { how = friendLanded(t, 'm2', back, NOW()) }); return how }
+  const idle = async (s: World) => vi.waitFor(async () => { expect(s.runner.activeChannels()).toEqual([]); return job(s) })
+
+  it('the due-time card says the friend\'s bot is still out and the job stays open: no fixed line, nothing ends it, and the answer that lands later gets the one closing card', async () => {
+    const s = await scripted(['answers', 'answers'], seedTeam(member('m1'), friend())).s
+    await s.chat('환율은 민수가 보고, 공방 마감 시간은 달빛한테 물어봐줘')
+    const id = (await job(s)).id
+    await updateTask(s.paths, id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); markLate(t) })
+    await s.runner.report(id, CHANNEL)
+    await vi.waitFor(() => expect(reports(s)).toHaveLength(1))
+    const open = await idle(s)
+    const interim = readCard(reports(s)[0]!.request.message)
+    expect(interim.parts.map(part => [part.who, part.state])).toEqual([['민수', 'done'], ['달빛', 'waiting for their bot; its answer comes here by itself']])
+    expect(interim.fact).toMatch(/^Still running: 달빛\./)
+    expect(open).toMatchObject({ state: 'waiting', awaitingEmployees: true })
+    expect(jobState(open)).toBe('running')
+    expect(open.team!.members.map(m => [m.state, m.told])).toEqual([['done', true], ['working', undefined]])
+    expect(fixedLines(s)).toHaveLength(0)
+    expect(s.notified).toEqual([])
+    await s.runner.report(id, CHANNEL)
+    expect(await idle(s)).toMatchObject({ state: 'waiting' })
+    await s.chat('참, 내일 아침에 우산 챙겨야 해?')
+    expect((await listTasks(s.paths)).map(t => t.state)).toEqual(['waiting', 'done'])
+    expect(reports(s)).toHaveLength(1)
+    expect(await landed(s, { answer: '저녁 아홉 시까지 열어요.' })).toBe('late')
+    await s.runner.report(id, CHANNEL)
+    const task = await ended(s)
+    expect(readCard(reports(s)[1]!.request.message).parts.map(part => [part.who, part.state])).toEqual([['달빛', 'done']])
+    expect(jobState(task)).toBe('delivered')
+    expect(jobParts(task).map(m => m.told)).toEqual([true, true])
+    expect(closing(s)).toHaveLength(2)
+    expect(fixedLines(s)).toHaveLength(0)
+  })
+
+  it('a friend\'s bot that was away when asked, as the only part: the turn that asked leaves the job open with no fixed line, and it closes on the answer or on the word that none came', async () => {
+    for (const back of [{ answer: '저녁 아홉 시까지 열어요.' }, { reason: 'not_delivered' }]) {
+      const s = await scripted(['answers'], seedTeam(friend({ late: true }))).s
+      await s.chat('공방 마감 시간 좀 달빛한테 물어봐줘')
+      const open = await idle(s)
+      expect(open).toMatchObject({ state: 'waiting' })
+      expect(jobState(open)).toBe('running')
+      expect(reports(s)).toHaveLength(0)
+      expect(fixedLines(s)).toHaveLength(0)
+      expect(await landed(s, back)).toBe('late')
+      await s.runner.report(open.id, CHANNEL)
+      const task = await ended(s)
+      expect(readCard(reports(s)[0]!.request.message).fact).toMatch(/^No part is running/)
+      expect(jobState(task)).toBe('delivered')
+      expect(closing(s)).toHaveLength(1)
+      expect(fixedLines(s)).toHaveLength(0)
+    }
+  })
+
+  it('a due-time card that fails twice still closes the job as failed with the one fixed line, friend out or not', async () => {
+    const s = await scripted(['throws', 'throws'], seedTeam(member('m1'), friend())).s
+    await s.chat('환율은 민수가 보고, 공방 마감 시간은 달빛한테 물어봐줘')
+    const id = (await job(s)).id
+    await updateTask(s.paths, id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); markLate(t) })
+    await s.runner.report(id, CHANNEL)
+    const task = await ended(s)
+    expect(jobState(task)).toBe('failed')
+    expect(reports(s)).toHaveLength(2)
+    expect(fixedLines(s)).toHaveLength(1)
+  })
+
+  it('a job that waits only for a friend\'s bot is still waiting after the app starts again, with the part open and nothing said', async () => {
+    const s = await scripted(['answers'], seedTeam(member('m1'), friend())).s
+    await s.chat('환율은 민수가 보고, 공방 마감 시간은 달빛한테 물어봐줘')
+    const id = (await job(s)).id
+    await updateTask(s.paths, id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); markLate(t) })
+    await s.runner.report(id, CHANNEL)
+    await vi.waitFor(() => expect(reports(s)).toHaveLength(1))
+    await idle(s)
+    const next = await setup(async () => done('결과: 정리했어요.'), undefined, s.paths)
+    await next.runner.resume()
+    const open = await idle(next)
+    expect(open).toMatchObject({ state: 'waiting' })
+    expect(open.team!.members.map(m => m.state)).toEqual(['done', 'working'])
+    expect(next.sent).toHaveLength(0)
+    expect(fixedLines(next)).toHaveLength(0)
+    expect(await landed(next, { answer: '저녁 아홉 시까지 열어요.' })).toBe('late')
+    await next.runner.report(id, CHANNEL)
+    expect(jobState(await ended(next))).toBe('delivered')
+    expect(closing(next)).toHaveLength(1)
   })
 })
 
