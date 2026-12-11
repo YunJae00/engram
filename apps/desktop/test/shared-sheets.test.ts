@@ -70,3 +70,10 @@ it('nothing on a shared-info list is clipped: every rule for it lets a long titl
   for (const [, selector, body] of rules) expect(body, selector).not.toMatch(/nowrap|ellipsis|line-clamp|overflow:\s*hidden|max-height/)
   expect(rules.find(([, selector]) => selector!.trim() === '.shared')![2]).toMatch(/overflow-wrap:\s*anywhere/)
 })
+
+it('a decision card never clips its words: every rule lets a long question, label or option wrap in full', () => {
+  const css = readFileSync(new URL('../src/renderer/src/decision-card.css', import.meta.url), 'utf8')
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) => /\.decision-/.test(selector!))
+  expect(rules.length).toBeGreaterThan(10)
+  for (const [, selector, body] of rules) expect(body, selector).not.toMatch(/nowrap|ellipsis|line-clamp|overflow:\s*hidden/)
+})
