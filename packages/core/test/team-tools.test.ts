@@ -178,6 +178,6 @@ test('a rule can name a teammate added in the same call', async () => {
 
 test('a teammate just added is returned with the fact that no work was handed to them, whatever how-they-work text came with the add', async () => {
   const { run } = await team()
-  const out = await run({ add: [{ name: '보리', role: '전시 일정 담당', how: '다음 달 서울 전시 일정을 찾아 날짜순으로 정리한다' }] }) as { added: { name: string; work: string }[] }
+  const out = await run({ add: [{ name: '보리', role: '전시 일정 담당', how: '내달 부산 전시 일정을 찾아 날짜순으로 정리한다' }] }) as { added: { name: string; work: string }[] }
   expect(out.added).toEqual([{ name: '보리', role: '전시 일정 담당', work: WORK }])
 })

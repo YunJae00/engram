@@ -77,8 +77,8 @@ const NEW: EvalCase[] = [
   {
     id: 'handout-new-teammate',
     team: [],
-    ask: url => `하늘이라는 팀원 새로 두고 ${url}surf 안내 보고 이번 주말 파도 높이 좀 알아봐 달라고 해줘`,
-    page: path => path === '/surf' ? page('바다 안내', '이번 주말 강릉 앞바다 파도는 1.5미터예요.') : null,
+    ask: url => `하늘이라는 팀원 새로 두고 ${url}surf 안내 보고 토요일 파도 높이 좀 알아봐 달라고 해줘`,
+    page: path => path === '/surf' ? page('바다 안내', '토요일 속초 앞바다 파도는 1.5미터예요.') : null,
     grade: run => ({ handedOut: run.members.some(member => member.name === '하늘'), leadLeftIt: !run.trace.steps.some(step => /^(search_web|open_page|build):/.test(step.line)), result: exact(report(run), '1.5') }),
   },
   {
