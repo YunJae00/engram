@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { drawnOrder, nextRows, settled, type RowMotion } from '../src/renderer/src/list/rowMotion.js'
+import { drawnOrder, nextRows, sectionLeaving, settled, type RowMotion } from '../src/renderer/src/list/rowMotion.js'
 
 type Item = { room: string; line?: string }
 const items = (...rooms: string[]): Item[] => rooms.map(room => ({ room }))
@@ -55,6 +55,13 @@ it('keeps a section whose last row is leaving where it was drawn, between the se
   expect(order(['own', 'iris'], last)).toEqual(['own', 'iris', 'noor'])
   const both = nextRows(first, 'people\n', owned('own/lead'))
   expect(order(['own'], both)).toEqual(['own', 'iris', 'noor'])
+})
+
+it('a section is leaving only when every row it still shows is leaving', () => {
+  expect(sectionLeaving([])).toBe(false)
+  expect(sectionLeaving([{ motion: 'leave' }, { motion: 'leave' }])).toBe(true)
+  expect(sectionLeaving([{ motion: 'leave' }, {}])).toBe(false)
+  expect(sectionLeaving([{}])).toBe(false)
 })
 
 it('keeps a section with no rows in its live place while the section after it leaves', () => {

@@ -104,7 +104,7 @@ it('a line a room adds under the whole thread arrives when it is added, and one 
   expect(arrivedAt(added(null, 'jetty', [0]), -Infinity)).toBe(false)
   const source = readFileSync(new URL('../src/renderer/src/components/BotMessages.tsx', import.meta.url), 'utf8')
   expect(source).toMatch(/\.\.\.foot \? \[\] : \[FOOT\]/)
-  expect(source).toMatch(/\{foot && <div className=\{arrivedAt\(notes\.current, FOOT\) \? 'turn-after arrived' : 'turn-after'\}>\{foot\}<\/div>\}/)
+  expect(source).toMatch(/\{foot && <div className=\{arrivedAt\(notes\.current, FOOT\) \? 'turn-after arrived' : 'turn-after'\}>\{withRise\(foot, arrivedAt\(notes\.current, FOOT\)\)\}<\/div>\}/)
   const room = readFileSync(new URL('../src/renderer/src/views/RoomView.tsx', import.meta.url), 'utf8')
   expect(room).toMatch(/after=\{status\} foot=\{foot\}/)
 })
@@ -128,6 +128,21 @@ it('no sheet starts an entrance from a turn being live: only arrival does', () =
     if (/\.live(?![\w-])/.test(rule[1]!) && !/:not\([^)]*\.live/.test(rule[1]!)) expect(rule[2], `${name}: ${rule[1]!.trim()}`).not.toMatch(/\banimation/)
   }
   expect(readFileSync(new URL('room.css', dir), 'utf8')).toMatch(/\.arrived\s*>[^{]*\{[^}]*animation:\s*enter-up/)
+})
+
+it('a friend room state line rises on the slow token only when it arrives, and a selected new row settles on a lighter fill', () => {
+  const room = readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8')
+  expect(room).toMatch(/\.room-state\[data-motion='rise'\]\s*\{[^}]*animation:\s*enter-up var\(--motion-slow\) var\(--ease\)/)
+  expect(room).toMatch(/\.turn-after\.arrived\s*\{[^}]*display:\s*flex/)
+  const messages = readFileSync(new URL('../src/renderer/src/components/BotMessages.tsx', import.meta.url), 'utf8')
+  expect(messages).toMatch(/withRise\(trailing\[i\], noted\)/)
+  const list = readFileSync(new URL('../src/renderer/src/list.css', import.meta.url), 'utf8')
+  expect(list).toMatch(/\.list-row\[data-motion='enter'\] > \.list-row-main\[aria-current\]\s*\{[^}]*settle-current var\(--motion-settle\)/)
+  expect(list).toMatch(/\.list-section-head\[data-motion='leave'\]\s*\{[^}]*exit-up var\(--motion-slow\) var\(--ease-exit\)/)
+  const light = sheet.match(/\[data-theme='light'\]\s*\{([^}]+)\}/)![1]!
+  const settle = Number(light.match(/--fill-settle:\s*rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/)![1])
+  const current = Number(light.match(/--fill-settle-current:\s*rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/)![1])
+  expect(current).toBeLessThan(settle)
 })
 
 it('a waiting line drawn for the first time carries no motion mark, and its words fade only under the mark set when they change', () => {

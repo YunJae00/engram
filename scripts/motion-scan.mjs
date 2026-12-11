@@ -113,11 +113,23 @@ export function scanMotion(sheets, sources = []) {
     const at = match[0].search(new RegExp(`(?<![\\w-])${cls}(?![\\w-])`))
     if (at >= 0) hits.push(`${source.file}:${lineAt(source.text, match.index + at)} .${cls} ${BARE}`)
   }
+  const times = new Set()
+  const tokenSheet = sheets.find(sheet => basename(sheet.file) === TOKENS)
+  if (tokenSheet) for (const match of tokenSheet.text.matchAll(/(--motion[\w-]*):\s*(\d*\.?\d+)(ms|s)\b/g)) times.add(parseFloat(match[2]) * (match[3] === 's' ? 1000 : 1))
+  const named = new Map()
+  for (const source of sources) for (const match of source.text.matchAll(/\bconst\s+([A-Z][A-Z0-9_]*MS)\s*=\s*(\d+(?:\.\d+)?)\b/g)) named.set(`${source.file}:${match[1]}`, Number(match[2]))
   for (const source of sources) source.text.split('\n').forEach((line, index) => {
     const where = `${source.file}:${index + 1}`
     for (const match of line.matchAll(INLINE)) if (RAW.test(tokenless(match[2]))) hits.push(`${where} raw duration or easing in an inline style: use var(--motion*) and var(--ease*)`)
     if (SCRIPTED.test(line)) hits.push(`${where} scripted animation with its own duration or easing: use a class from ${SHARED}`)
     if (/prefers-reduced-motion/.test(line) && !/@media/.test(line) && !source.file.endsWith(HELPER)) hits.push(`${where} a script reads reduced motion itself: take the wait from motionMs in ${HELPER}, which reads the token and is zero under reduced motion`)
+    for (const match of line.matchAll(/\bconst\s+((?:[A-Z][A-Z0-9_]*)?(?:FOLD|EXIT|EASE|SCROLL|GLIDE|FADE|RISE|MOTION)_MS)\s*=\s*(\d+(?:\.\d+)?)\b/g)) if (times.has(Number(match[2]))) hits.push(`${where} ${match[1]} repeats a motion token (${match[2]}ms): read it with motionMs in ${HELPER}`)
+    for (const match of line.matchAll(/setTimeout\s*\([^;\n]*,\s*(\d+(?:\.\d+)?|(?:[A-Z][A-Z0-9_]*)?(?:FOLD|EXIT|EASE|SCROLL|GLIDE|FADE|RISE|MOTION)_MS)\s*\)/g)) {
+      const wait = /^\d/.test(match[1]) ? Number(match[1]) : named.get(`${source.file}:${match[1]}`)
+      if (wait !== undefined && times.has(wait)) hits.push(`${where} scripted wait repeats a motion token (${wait}ms): read it with motionMs in ${HELPER}`)
+    }
+    const glide = line.match(/\(\s*now\s*-\s*started\s*\)\s*\/\s*(\d+(?:\.\d+)?)\b/)
+    if (glide) hits.push(`${where} scripted scroll repeats a duration (${glide[1]}ms): read it with motionMs in ${HELPER}`)
   })
   return hits
 }

@@ -24,12 +24,18 @@ export function writeJsonFile(file: string, value: unknown, options: { space?: n
   const key = resolve(file)
   const next = (turns.get(key) ?? Promise.resolve()).then(async () => {
     const scratch = `${file}.${process.pid}.tmp`
+    let placed = false
     try {
       await mkdir(dirname(file), { recursive: true })
       await retryTransient(() => writeFile(scratch, text, options.mode === undefined ? {} : { mode: options.mode }))
       if (options.backup) await renameWithRetry(file, backupOf(file)).catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error })
       await renameWithRetry(scratch, file)
-    } finally { await retryTransient(() => rm(scratch, { force: true })) }
+      placed = true
+    } finally {
+      const clear = retryTransient(() => rm(scratch, { force: true }))
+      if (placed) await clear.catch(() => undefined)
+      else await clear
+    }
   })
   const tail = next.catch(() => undefined)
   track(turns, key, tail)

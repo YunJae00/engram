@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -69,6 +70,26 @@ test('an element that changes its size never fades or moves in the same animatio
   assert.match(pair[0], hit)
   assert.match(scan([{ file: 'src/a.css', text: '.a { transition: block-size var(--motion) var(--ease), opacity var(--motion) var(--ease); }' }])[0], hit)
   assert.deepEqual(scan([{ file: 'src/a.css', text: '@keyframes grow { from { height: 0; } }\n.a { animation: grow var(--motion) var(--ease); transition: width var(--motion) var(--ease); }\n.a > .inner { animation: rise var(--motion) var(--ease); transition: opacity var(--motion) var(--ease), transform var(--motion) var(--ease); }' }]), [])
+})
+
+test('a scripted wait or a scroll that repeats a motion token fails, and one that reads the token passes', () => {
+  const fold = { file: 'src/Pane.tsx', text: 'const FOLD_MS = 160\nconst TOAST_EXIT_MS = 160\nsetTimeout(fold, FOLD_MS)\nsetTimeout(leave, TOAST_EXIT_MS)\nconst progress = (now - started) / 280' }
+  const hits = scan([], [fold])
+  assert.match(hits[0], /FOLD_MS repeats a motion token \(160ms\)/)
+  assert.match(hits.join('\n'), /TOAST_EXIT_MS repeats a motion token/)
+  assert.match(hits.join('\n'), /scripted scroll repeats a duration \(280ms\)/)
+  assert.deepEqual(scan([], [{ file: 'src/Pane.tsx', text: "import { motionMs } from './motion.js'\nsetTimeout(fold, motionMs('--motion'))" }]), [])
+})
+
+test('index.html is scanned as a sheet and a script, and the page in this repo is clean', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const { sheets, sources } = motionFiles(root)
+  const page = 'apps/desktop/src/renderer/index.html'
+  assert.ok(sheets.some(sheet => sheet.file === page))
+  assert.ok(sources.some(source => source.file === page))
+  assert.deepEqual(scanMotion(sheets, sources).filter(hit => hit.includes('index.html')), [])
+  const dirty = sheets.map(sheet => sheet.file === page ? { ...sheet, text: sheet.text.replace('</style>', '.boot { transition: opacity 400ms ease; }\n</style>') } : sheet)
+  assert.match(scanMotion(dirty, sources).join('\n'), /index\.html:\d+ raw duration or easing in transition/)
 })
 
 test('a page beside the sources is read like a sheet and a script, in its style block, its style attributes and its inline script', () => {
