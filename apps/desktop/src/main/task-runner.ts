@@ -96,6 +96,7 @@ export function taskRunner(deps: {
   const retried = new Set<string>()
   const rest = (t: DelegatedTask, line: string, reportFailed: boolean): void => {
     const again = resultOwed(t) && !(reportFailed && retried.has(t.id))
+    if (!again && t.team?.members.some(m => m.state === 'waiting')) { t.state = 'waiting'; logTask(t, 'Waiting for your answer'); return }
     if (!again && (resultOwed(t) || !jobOpen(t))) { closeJob(t, 'delivered', line); return }
     if (again && reportFailed) retried.add(t.id)
     t.state = 'waiting'; t.awaitingEmployees = true; logTask(t, EMPLOYEES_REPORT_LOG)

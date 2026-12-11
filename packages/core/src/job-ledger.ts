@@ -55,7 +55,7 @@ export function markTold(task: DelegatedTask, ids: readonly string[]): void {
 }
 
 export function runningFact(task: DelegatedTask): string {
-  const open = jobParts(task).filter(atWork)
+  const open = jobParts(task).filter(m => !over(m))
   if (!open.length) return 'No part is running; nothing more will arrive. Promise no later result; a part that ended without a result gets a row saying so plainly.'
   return `Still running: ${open.map(m => partName(m)).join(', ')}. Each gets its row and one plain sentence that it is coming; its result is posted in this thread when it ends.`
 }

@@ -597,6 +597,22 @@ describe('a waiting job that the person\'s next message does not continue keeps 
 })
 
 describe('a part that is asking the person is never closed out as delivered', () => {
+  for (const step of ['answers', 'empty', 'throws', 'unkept', 'errors'] as Step[]) {
+    it(`one part handed back while another waits on the person, result step ${step}: the job keeps waiting for that answer, with no fixed line`, async () => {
+      const s = await scripted([step, step], seedTeam(member('m1'), member('m2', { state: 'waiting', result: '출발 공항은 어디로 할까요?' }))).s
+      await s.chat('항공권은 민수가, 렌터카는 가을이 알아봐 줘')
+      await endParts(s, ENDINGS['hands back done']!.end)
+      await s.runner.report((await job(s)).id, CHANNEL)
+      await vi.waitFor(async () => { expect(reports(s).length).toBeGreaterThan(0); expect(s.runner.activeChannels()).toEqual([]) })
+      const task = await job(s)
+      expect(task.state).toBe('waiting')
+      expect(jobParts(task).find(m => m.id === 'm2')).toMatchObject({ state: 'waiting' })
+      expect(jobParts(task).find(m => m.id === 'm2')!.told).toBeUndefined()
+      expect(readCard(reports(s)[0]!.request.message).fact).toMatch(/^Still running: 가을/)
+      expect(fixedLines(s)).toHaveLength(0)
+    })
+  }
+
   for (const limit of ['inside the turn', 'before the next turn']) {
     it(`the task limit reached ${limit}, after the hand-off answer: the job closes failed with the fixed line`, async () => {
       const s: World = await setup(async (_request, turn) => {
