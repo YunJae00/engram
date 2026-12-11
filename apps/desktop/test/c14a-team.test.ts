@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { continuationPrompt, createBot, createTask, listTasks, updateTask, type AgentTool, type DelegatedTask, type VaultPaths } from 'core'
-import { emptyRetryNote, teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { asides, turnGoals } from '../src/main/turn-state.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { assigned } from './assigned.js'
@@ -97,20 +97,21 @@ function helperWorld(tag: string, run: Run) {
   })()
 }
 
-it('E class: a part that found nothing runs once more from the person\'s own line, not from its garbled words, on the same deadline', async () => {
+it('E class: a part that found nothing is tried once more from a fresh start, and the second hand-back is kept', async () => {
   const prompts: string[] = []
   const w = await helperWorld('retry', async (deps, prompt, options = {}) => {
     prompts.push(prompt)
     options.onStart?.()
-    if (prompt.includes('- 광주도 넣어')) await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: '광주는 오늘 맑고 낮 최고 14도예요.', sources: ['https://weather.example/gwangju'] }], status: 'done' }, { task: '' })
-    return { answer: prompt.includes('- 광주도 넣어') ? '' : '관련 정보를 찾지 못했어요.', steps: [], fellBack: false }
+    if (prompts.length === 2) await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: '광주는 오늘 맑고 낮 최고 14도예요.', sources: ['https://weather.example/gwangju'] }], status: 'done' }, { task: '' })
+    return { answer: '', steps: [], fellBack: false }
   })
   const out = await w.job('광즈 오늘 날씨')
   expect(prompts).toHaveLength(2)
-  expect(prompts[1]).toContain('Your part came back with nothing.')
-  expect(prompts[1]).toContain('- 대전, 울산 오늘 날씨 알려줘\n- 광주도 넣어')
-  expect(prompts[1]).not.toContain('광주도 볼게요')
+  expect(prompts[1]).toContain('광즈 오늘 날씨')
+  expect(prompts[1]).not.toContain('Your previous result')
+  expect(prompts[1]).toBe(prompts[0])
   expect(out[0]).toMatchObject({ result: '광주는 오늘 맑고 낮 최고 14도예요.', sources: ['https://weather.example/gwangju'] })
+  expect(await w.member()).toMatchObject({ attempts: 2 })
   expect(await w.member()).not.toHaveProperty('unfinished')
 })
 
@@ -144,6 +145,3 @@ it('E class: a stop during the retry ends it at once, and no third run starts', 
   expect((await w.member()).state).toBe('released')
 })
 
-it('the retry brief is the person\'s lines and the other parts, with no host word list', () => {
-  expect(emptyRetryNote(['서울 부산 날씨', '목포도'], ['서울', '부산'])).toBe('Your part came back with nothing. What the person said for this work, a line each:\n- 서울 부산 날씨\n- 목포도\nThe other parts: 서울, 부산.\nYour part is the piece of their words your brief is about. Search for it again in their words: the place, thing or name exactly as the person wrote it, not as your brief or your last search spelled it.')
-})

@@ -94,7 +94,7 @@ export { addressable, changeLinks, linkDecision, linkRoster, readLinks, LINK_PER
 export * from './company-tools.js'
 export * from './job-ledger.js'
 export { checkedSearch } from './teammate-search.js'
-export { backgroundOpen, hireCap, hireRefusal, jobPart, partName, CALLED_IN_MAX, CALLED_IN_MS, CALLED_IN_STEPS } from './delegated-tasks.js'
+export { backgroundOpen, hireCap, hireRefusal, jobPart, partName, UNNAMED, CALLED_IN_MAX, CALLED_IN_MS, CALLED_IN_STEPS } from './delegated-tasks.js'
 export { calledIn, calledInTools, mentionRoster, mentions } from './mentions.js'
 export {
   factScore,

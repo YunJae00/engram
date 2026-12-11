@@ -90,10 +90,11 @@ async function measureLive(engine: EngineId): Promise<void> {
   await recordFacts(paths, bora.id, ['wrote a price notice last week'])
   const seen: { persona: Persona; task: string; job: ToolSessionJob; menu: string[] }[] = []
   const run = async (deps: { tools: AgentTool[] }, prompt: string, options: Record<string, unknown> = {}) => {
+    ;(options['onStart'] as (() => void) | undefined)?.()
     const jobs: ToolSessionJob[] = []
     await runBot({ engine: recorder(engine, jobs), workdir: { root: '/tmp/w' } as never, tools: deps.tools }, prompt, options as never)
     seen.push({ persona: options['persona'] as Persona, task: prompt, job: jobs[0]!, menu: deps.tools.map(one => one.name) })
-    if (seen.length === 1) await deps.tools.find(one => one.name === 'hand_back')!.run({ items: [{ text: 'Figma ships auto layout for slides', sources: ['https://figma.example/releases'] }], status: 'done' }, { task: '' })
+    await deps.tools.find(one => one.name === 'hand_back')!.run({ items: [{ text: 'Figma ships auto layout for slides', sources: ['https://figma.example/releases'] }], status: 'done' }, { task: '' })
     return { answer: '', steps: [], fellBack: false }
   }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: run as never })

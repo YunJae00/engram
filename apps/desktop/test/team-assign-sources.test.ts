@@ -47,7 +47,14 @@ async function world(run: Run, found = (query: string): string => `results for "
 }
 const handed = (card: string): CardPart[] => readCard(card).parts
 const TEAM = [['지민', '노션'], ['서연', '슬랙'], ['도윤', '리니어']] as const
-const stuck = (options: NonNullable<Parameters<Run>[2]>, draft: string) => new Promise<never>((_, reject) => { options.onToken?.(draft); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) })
+const stuck = (options: NonNullable<Parameters<Run>[2]>, draft: string) => new Promise<never>((_, reject) => {
+  options.onToken?.(draft)
+  const gap = Math.max(1, Math.floor(25_000 * (700 / 28_000) / 2))
+  let beat: ReturnType<typeof setTimeout> | undefined
+  const pulse = (): void => { options.onToken?.('.'); beat = setTimeout(pulse, gap) }
+  pulse()
+  options.signal!.addEventListener('abort', () => { clearTimeout(beat); reject(new Error('aborted')) })
+})
 
 it('every agent near its time limit is asked to hand back now with the hand-back tool alone, and the lead gets its own words and the page it gives, with no check turn after', async () => {
   const parts = new Map<string, string>()

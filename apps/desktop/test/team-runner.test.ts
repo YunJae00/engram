@@ -10,7 +10,7 @@ import { stopper } from '../src/main/turn-stop.js'
 import { withLease, WorkerPool } from '../src/main/worker-pool.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { fakeClock } from './helpers/fake-clock.js'
-type Back = { who: string; part?: string; state: string; result?: string; sources?: string[] }
+type Back = { who: string; part?: string; state: string; result?: string; sources?: string[]; retried?: true; meantFor?: string; notStarted?: string }
 const handed = (task: DelegatedTask): Back[] => readCard(continuationPrompt(task, 'report')).parts
 const NAMED = new Set(['who', 'part', 'from', 'to', 'thenTo', 'addedToTeam', 'takenOff'])
 const facts = (text: string): Record<string, unknown> & { started: unknown[] } => { expect(JSON.stringify(JSON.parse(text), (key, value: unknown) => NAMED.has(key) ? undefined : value)).not.toMatch(/[가-힣]/); return JSON.parse(text) }
@@ -26,6 +26,7 @@ const made = (...items: string[]) => items.join('\n')
 const three = [{ who: 'seoul', brief: 'Seoul weather', make: true }, { who: 'jeju', brief: 'Jeju weather', make: true }, { who: 'busan', brief: 'Busan weather', make: true }]
 
 async function world(base: number, script: (turn: Turn) => Promise<string | { answer: string; asked?: true; files?: FileCard[] }>, more: Partial<Parameters<typeof teamRunner>[0]> = {}, handsBack = true) {
+  const gap = Math.max(1, Math.floor(25_000 * ((more.answerMs ?? 28_000) / 28_000) / 2))
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const root = await mkdtemp(join(temporary, 'engram-team-')), paths = { cache: join(root, '.engram') } as unknown as VaultPaths
@@ -35,19 +36,24 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
   const closed: string[] = [], seen: Turn[] = [], ended: string[] = [], busy = new Set<string>()
   const peak = { running: 0, working: 0, top: 0 }
   const run: Run = async (deps, prompt, options = {}) => {
+    options.onStart?.()
+    const later = globalThis.setTimeout
+    let beat: ReturnType<typeof setTimeout> | undefined
+    const pulse = (): void => { options.onToken?.('.'); beat = later(pulse, gap) }
+    pulse()
     const lease = await pool.lease(options.signal)
-    if (!lease) throw new Error('aborted')
-    peak.running = Math.max(peak.running, pool.running)
-    const turn = { tools: deps.tools, prompt, signal: options.signal!, session: options.session!, role: /^You are (.+?),/.exec(options.persona?.who ?? '')?.[1] ?? '', usage: (tokens: number) => options.onUsage?.(tokens), waiting: () => options.waitingForPerson?.() ?? false }
-    seen.push(turn)
     try {
+      if (!lease) throw new Error('aborted')
+      peak.running = Math.max(peak.running, pool.running)
+      const turn = { tools: deps.tools, prompt, signal: options.signal!, session: options.session!, role: /^You are (.+?),/.exec(options.persona?.who ?? '')?.[1] ?? '', usage: (tokens: number) => options.onUsage?.(tokens), waiting: () => options.waitingForPerson?.() ?? false }
+      seen.push(turn)
       const out = await withLease(lease, async () => {
         peak.top = Math.max(peak.top, ++peak.working)
         try { return await script(turn) } finally { peak.working-- }
       })
       if (handsBack && typeof out === 'string' && out.trim() && turn.tools.some(tool => tool.name === 'hand_back')) await turn.tools.find(tool => tool.name === 'hand_back')!.run({ items: [{ text: out, sources: [`https://example.com/${encodeURIComponent(turn.role || 'part')}`] }], status: 'done' }, { task: '' })
       return typeof out === 'string' ? reply(out) : { ...reply(out.answer), ...(out.asked ? { asked: true } : {}), ...(out.files ? { files: out.files } : {}) }
-    } finally { lease.end() }
+    } finally { clearTimeout(beat); lease?.end() }
   }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: key => closed.push(key), endLane: lane => ended.push(lane), step: () => undefined, changed: () => undefined, busy: channel => busy.has(channel), run, ...more })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), { name: 'app_click', description: '', argsSchema: {}, run: async () => 'clicked' }, { name: 'team', description: '', argsSchema: {}, run: async () => '' }] }
@@ -275,12 +281,12 @@ describe('team runner', () => {
     const w = await world(1, async turn => { prompts.push(turn.prompt); return '완도항 첫배는 07:10이고 청산도까지 50분 걸려요.' }, { step: (_channel, line) => steps.push(line) }, false)
     await w.job([three[0]!])
     const [m] = await w.settled()
-    expect(m).toMatchObject({ state: 'done', unfinished: true })
+    expect(m).toMatchObject({ state: 'done', unfinished: true, role: 'helper', givenOver: 'seoul', attempts: 3 })
     expect(m!.result).toBeUndefined()
     expect(m!.handBack).toBeUndefined()
-    expect(prompts).toHaveLength(1)
+    expect(prompts).toHaveLength(3)
     expect(steps.join('\n')).not.toContain('완도항')
-    expect(handed(await w.task())).toEqual([{ who: 'seoul', part: 'Seoul weather', state: 'ended:no-result' }])
+    expect(handed(await w.task())[0]).toMatchObject({ state: 'ended:no-result', retried: true, meantFor: 'seoul' })
     expect(continuationPrompt(await w.task(), 'report')).not.toContain('완도항')
   })
 
@@ -306,7 +312,7 @@ describe('team runner', () => {
     }, {}, false)
     await w.job([{ who: '배치', brief: '주말 플리마켓 부스 배치도 만들기', make: true }, { who: '전단', brief: '플리마켓 홍보 전단지 초안', make: true }])
     const members = await w.settled()
-    expect(members.map(m => [m.role, m.unfinished, m.cards])).toEqual([['배치', undefined, [plan]], ['전단', true, [flyer]]])
+    expect(members.map(m => [m.role, m.unfinished, m.cards, m.givenOver])).toEqual([['배치', undefined, [plan], undefined], ['helper', true, [flyer], '전단']])
     expect(teamFiles(await w.task())).toEqual([plan, flyer])
   })
 
@@ -332,8 +338,8 @@ describe('team runner', () => {
       w.kit.engine = { id: engineId } as TurnKit['engine']
       await w.job([{ who: '도예', brief: '도예교실 재료 목록 파일 만들기', make: true }, { who: '가마', brief: '가마 소성 온도 조사' }])
       const members = await w.settled()
-      expect(members.map(m => [m.role, m.state, m.unfinished, m.result])).toEqual([['도예', 'done', true, undefined], ['가마', 'done', true, undefined]])
-      expect(handed(await w.task()).map(one => [one.who, one.state, one.result])).toEqual([['도예', 'ended:no-result', undefined], ['가마', 'ended:no-result', undefined]])
+      expect(members.map(m => [m.role, m.state, m.unfinished, m.result, m.givenOver])).toEqual([['helper', 'done', true, undefined, '도예'], ['helper', 'done', true, undefined, '가마']])
+      expect(handed(await w.task()).map(one => [one.state, one.meantFor, one.result])).toEqual([['ended:no-result', '도예', undefined], ['ended:no-result', '가마', undefined]])
     })
   }
 
@@ -443,22 +449,25 @@ describe('team runner', () => {
   })
 
   it('a failing part does not take its siblings down, and the one result says which is unfinished', async () => {
-    const w = await world(2, async turn => { if (turn.role === 'jeju') throw new Error('page would not load'); return 'ok' })
+    const w = await world(2, async turn => { if (turn.prompt.includes('Jeju weather')) throw new Error('page would not load'); return 'ok' })
     await w.job(three)
-    expect((await w.settled()).map(m => [m.state, m.unfinished])).toEqual([['done', undefined], ['done', true], ['done', undefined]])
-    expect(handed(await w.task()).map(one => [one.who, one.state, one.result])).toEqual([['seoul', 'done', 'ok'], ['jeju', 'ended:error', undefined], ['busan', 'done', 'ok']])
+    const members = await w.settled()
+    expect(members.map(m => [m.state, m.unfinished])).toEqual([['done', undefined], ['done', true], ['done', undefined]])
+    expect(members[1]).toMatchObject({ ended: 'error', attempts: 3, givenOver: 'jeju', role: 'helper' })
+    expect(handed(await w.task()).map(one => [one.state, one.retried, one.meantFor])).toEqual([['done', undefined, undefined], ['ended:error', true, 'jeju'], ['done', undefined, undefined]])
   })
 
-  it('an empty reading part is asked once more in the person\'s words with its previous result; its session closes when the job ends', async () => {
-    const w = await world(1, async turn => turn.prompt.includes('Your part came back with nothing') ? 'second try 14도 https://weather.example/seoul' : '')
+  it('an empty reading part is tried once more in a fresh session; its session closes when the job ends', async () => {
+    let runs = 0
+    const w = await world(1, async () => { runs++; return runs === 1 ? '' : 'second try 14도 https://weather.example/seoul' })
     await w.job([{ brief: 'Seoul weather' }])
     const [one] = await w.settled()
-    expect(one).toMatchObject({ state: 'done', result: 'second try 14도 https://weather.example/seoul' })
-    expect(w.seen.at(-1)!.prompt).toContain('Your previous result:\n(none)')
-    expect(w.seen).toHaveLength(2)
+    expect(one).toMatchObject({ state: 'done', result: 'second try 14도 https://weather.example/seoul', attempts: 2 })
+    expect(w.seen.at(-1)!.prompt).not.toContain('Your previous result')
+    expect(w.seen.map(turn => turn.session)).toEqual([`team-${w.id}-m1`, `team-${w.id}-m1~1`])
     await updateTask(w.paths, w.id, t => { t.state = 'done' })
     await w.team.settled(await w.task())
-    expect(w.closed).toContain(`team-${w.id}-m1`)
+    expect(w.closed).toEqual(expect.arrayContaining([`team-${w.id}-m1`, `team-${w.id}-m1~1`]))
     expect((await w.task()).team!.hires).toBe(1)
   })
 
@@ -765,13 +774,11 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect((await w.members())[1]).toMatchObject({ botId: w.park.id, role: '서연', background: true })
     expect(w.seen.map(turn => turn.role)).toEqual(['지민', '서연'])
     expect((await w.task()).team!.hires).toBe(2)
-    const failed = await staffed(async turn => { if (turn.role === '지민') throw new Error('no source'); return 'never' })
+    const failed = await staffed(async turn => { if (turn.role === '지민' || turn.prompt.includes('박람회 조사')) throw new Error('no source'); return 'never' })
     await failed.assign(handoff)
     await vi.waitFor(() => expect(failed.reported).toEqual([`bot-b1 ${failed.id}`]))
-    expect(handed(await failed.task()).map(one => [one.who, one.state, one.result, one.notStarted])).toEqual([['지민', 'ended:error', undefined, '서연']])
-    const { loadBotMemory } = await import('core')
-    await vi.waitFor(async () => expect((await loadBotMemory(failed.paths, '_team')).facts.map(fact => fact.text.replace(/\d{4}-\d\d-\d\d/, 'day'))).toEqual(['박람회 조사 → 다 못 끝냈어요 (지민, day)']))
-    expect(failed.seen.map(turn => turn.role)).toEqual(['지민'])
+    expect(handed(await failed.task()).map(one => [one.state, one.result, one.notStarted, one.retried, one.meantFor])).toEqual([['ended:error', undefined, '서연', true, '지민']])
+    expect(failed.seen.map(turn => turn.role)).toEqual(['지민', '지민', 'helper'])
   })
 
   it('c9: a hand-off nobody waits on reaches the result step once, after the second teammate hands back, with both hand-backs; a stop between leaves no result', async () => {

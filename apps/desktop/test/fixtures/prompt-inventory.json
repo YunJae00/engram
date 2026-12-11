@@ -101,7 +101,6 @@
   },
   "teammate.answer-from-this": "No further search or read will run. Hand back now what you have, in the person's language.",
   "teammate.answer-now": "Call no more search or reading tools. Finish now from what you have: what you found with its addresses, and in one plain clause what is not out yet.",
-  "teammate.empty-retry": "Your part came back with nothing. What the person said for this work, a line each:\n- {said}\nThe other parts: {other}.\nYour part is the piece of their words your brief is about. Search for it again in their words: the place, thing or name exactly as the person wrote it, not as your brief or your last search spelled it.",
   "teammate.handoff-brief": "{brief}\n\nHanded over by {from} (their job: {job}). Work from this result, and keep the facts you use from it as they are:\n{result}",
   "teammate.rule": "Hand back what you found, each item with the address it was read on and its date, or a short account and the files you made. A number is one you read; one only expected, or about something else, is labeled so. When one way fails try another, then say plainly what is missing. Time is short: hand back as soon as the results hold your part.",
   "teammate.taken-off": "Taken off: the person changed the ask while it worked.",

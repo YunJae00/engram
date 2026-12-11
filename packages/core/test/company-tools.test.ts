@@ -641,7 +641,7 @@ test('a job that ends before a promised hand-over starts gives that as a fact, t
   p.holding(true)
   await p.assign({ ask: '지민이 보던 공연 일정으로 소개 글', then: { who: '서연', brief: '공연 소개 두 줄', after: '지민' } })
   p.away.team!.members[0]!.state = 'failed'
-  expect(continuationPrompt(p.away, 'report')).toMatch(/- 지민 \[ended without a result: it hit an error; nobody is working on it\] → 서연 \[not started\]/)
+  expect(continuationPrompt(p.away, 'report')).toMatch(/- 지민 \[ended without a result: it hit an error; nobody is working on it\] → 서연 \[not started because the part before it ended without a result: it hit an error\]/)
 })
 
 test('a finished job is written to the agent\'s own conversation, their memory and the one team record', async () => {

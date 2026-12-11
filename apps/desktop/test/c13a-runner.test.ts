@@ -26,8 +26,13 @@ const teammate = (plan: Record<string, number | 'stall'>, calls: string[]): Run 
   await deps.tools.find(t => t.name === 'search_web')?.run({ query: who }, { task: '' })
   const at = plan[who]!
   return new Promise((resolve, reject) => {
-    options.signal!.addEventListener('abort', () => reject(new Error('aborted')))
-    if (at !== 'stall') setTimeout(() => { back[who] = Date.now(); resolve({ answer: '', steps: [], fellBack: false }); void deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: said(who), sources: [`https://garden.example/${encodeURIComponent(who)}`] }], status: 'done' }, { task: '' }) }, Math.max(0, started + at * S - Date.now()))
+    const gap = Math.max(1, Math.floor(25_000 * (MS / 28_000) / 2))
+    let beat: ReturnType<typeof setTimeout> | undefined
+    const pulse = (): void => { options.onToken?.('.'); beat = setTimeout(pulse, gap) }
+    pulse()
+    const stop = (): void => { clearTimeout(beat); reject(new Error('aborted')) }
+    options.signal!.addEventListener('abort', stop)
+    if (at !== 'stall') setTimeout(() => { clearTimeout(beat); back[who] = Date.now(); resolve({ answer: '', steps: [], fellBack: false }); void deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: said(who), sources: [`https://garden.example/${encodeURIComponent(who)}`] }], status: 'done' }, { task: '' }) }, Math.max(0, started + at * S - Date.now()))
   })
 }
 let started = 0

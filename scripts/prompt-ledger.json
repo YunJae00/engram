@@ -1023,10 +1023,6 @@
       "prose": 423,
       "owner": "step3-pgen-d"
     },
-    "apps/desktop/src/main/team-runner.ts": {
-      "prose": 201,
-      "owner": "step3-pgen-d"
-    },
     "apps/desktop/src/main/teammate-tools.ts": {
       "prose": 187,
       "owner": "step3-pgen-g"

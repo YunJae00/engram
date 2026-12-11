@@ -1,0 +1,205 @@
+import { mkdir, mkdtemp } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { AuthError, QuotaError, continuationPrompt, createBot, createTask, listTasks, updateTask, type AgentTool, type DelegatedTask, type VaultPaths } from 'core'
+import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { updateBot } from 'core/src/bots'
+import { readCard } from '../../../packages/core/test/result-card.js'
+import { fakeClock } from './helpers/fake-clock.js'
+
+beforeEach(() => { fakeClock() })
+
+const START_MS = 15_000
+const STALL_MS = 25_000
+type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
+const hang = (signal: AbortSignal | undefined): Promise<never> => new Promise((_, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted'))))
+const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => 'results for "pier" at https://search.example/?q=pier:\n- timetable — https://pier.example/times — Saturday — 2026-12-12' }
+
+async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamRunner>[0]> = {}) {
+  const root = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+  await mkdir(root, { recursive: true })
+  const paths = { cache: join(await mkdtemp(join(root, `engram-heal-${tag}-`)), '.engram') } as unknown as VaultPaths
+  for (const name of ['엔그램', '다온', '서연']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
+  const created = await createTask(paths, '목포 여객선 시간', 'b1')
+  await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
+  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, ...more })
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
+  const reported: string[] = []
+  team.reportTo(channel => { reported.push(channel) })
+  const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
+  const members = async () => (await task()).team?.members ?? []
+  const assign = (parts: Record<string, unknown>[], then?: Record<string, unknown>) => team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '목포 여객선', parts, ...(then ? { then } : {}) }, { task: '' })
+  const settled = async () => { await vi.waitFor(() => expect(reported).toEqual(['bot-b1'])); return members() }
+  return { team, task, members, assign, settled, reported }
+}
+
+const hand = (tools: readonly AgentTool[], text: string, page = 'https://pier.example/times') => tools.find(t => t.name === 'hand_back')!.run({ items: [{ text, sources: [page] }], status: 'done' }, { task: '' })
+const card = (task: DelegatedTask) => readCard(continuationPrompt(task, 'report'))
+
+it('a part that never calls onStart is aborted at the start window and tried again', async () => {
+  const at: number[] = []
+  const w = await desk('start', async (deps, _prompt, options = {}) => {
+    at.push(Date.now())
+    if (at.length === 1) return hang(options.signal)
+    options.onStart?.()
+    await hand(deps.tools, '목포 첫 배는 06:40이에요.')
+    return { answer: '', steps: [], fellBack: false }
+  })
+  await w.assign([{ brief: '목포 여객선 첫 배' }])
+  const [one] = await w.settled()
+  expect(at[1]! - at[0]!).toBe(START_MS)
+  expect(at).toHaveLength(2)
+  expect(one).toMatchObject({ state: 'done', attempts: 2, result: '목포 첫 배는 06:40이에요.' })
+})
+
+it('a part that goes silent mid-step is aborted at the stall window and tried again', async () => {
+  const at: number[] = []
+  const w = await desk('stall', async (deps, _prompt, options = {}) => {
+    at.push(Date.now())
+    options.onStart?.()
+    options.onStep?.('search_web: 목포 여객선')
+    if (at.length === 1) return hang(options.signal)
+    await hand(deps.tools, '목포 첫 배는 06:40이에요.')
+    return { answer: '', steps: [], fellBack: false }
+  })
+  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
+  const [one] = await w.settled()
+  expect(at[1]! - at[0]!).toBe(STALL_MS)
+  expect(one).toMatchObject({ attempts: 2, result: '목포 첫 배는 06:40이에요.' })
+})
+
+it('a throwing part is tried again, and the second hand-back is what the job delivers', async () => {
+  let runs = 0
+  const w = await desk('throw', async (deps, _prompt, options = {}) => {
+    runs++
+    options.onStart?.()
+    if (runs === 1) throw new Error('page would not load')
+    await hand(deps.tools, '목포 첫 배는 06:40이에요.')
+    return { answer: '', steps: [], fellBack: false }
+  })
+  await w.assign([{ brief: '목포 여객선 첫 배' }])
+  const [one] = await w.settled()
+  expect(runs).toBe(2)
+  expect(one).toMatchObject({ state: 'done', attempts: 2, result: '목포 첫 배는 06:40이에요.' })
+  expect(one!.ended).toBeUndefined()
+})
+
+it('a second failure of a named teammate starts a helper with the same brief, and the card says who it was for', async () => {
+  const briefs: string[] = [], roles: string[] = []
+  const w = await desk('reassign', async (deps, prompt, options = {}) => {
+    options.onStart?.()
+    roles.push(options.persona?.who ?? '')
+    briefs.push(prompt)
+    if (roles.length < 3) throw new Error('page would not load')
+    await hand(deps.tools, '목포 첫 배는 06:40이에요.')
+    return { answer: '', steps: [], fellBack: false }
+  })
+  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
+  const [one] = await w.settled()
+  expect(roles.map(who => /You are ([^,]+)/.exec(who)?.[1])).toEqual(['다온', '다온', 'helper'])
+  expect(briefs.every(brief => brief.includes('목포 여객선 첫 배'))).toBe(true)
+  expect(one).toMatchObject({ role: 'helper', givenOver: '다온', attempts: 3, result: '목포 첫 배는 06:40이에요.' })
+  expect(card(await w.task()).parts[0]).toMatchObject({ retried: true, meantFor: '다온', state: 'done' })
+})
+
+it('a third failure ends the part with the reason and does not start another', async () => {
+  let runs = 0
+  const w = await desk('third', async (_deps, _prompt, options = {}) => {
+    runs++
+    options.onStart?.()
+    throw new Error('page would not load')
+  })
+  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
+  const [one] = await w.settled()
+  expect(runs).toBe(3)
+  expect(one).toMatchObject({ state: 'done', unfinished: true, ended: 'error', attempts: 3, givenOver: '다온' })
+  expect(card(await w.task()).parts[0]).toMatchObject({ state: 'ended:error', retried: true, meantFor: '다온' })
+})
+
+it.each([['auth', () => new AuthError('not logged in')], ['quota', () => new QuotaError('usage limit reached')]] as const)('a %s error fails the part at once with no retry', async (_kind, fail) => {
+  let runs = 0
+  const w = await desk(_kind, async (_deps, _prompt, options = {}) => {
+    runs++
+    options.onStart?.()
+    throw fail()
+  })
+  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
+  const [one] = await w.settled()
+  expect(runs).toBe(1)
+  expect(one).toMatchObject({ ended: 'error', attempts: 1 })
+  expect(one?.givenOver).toBeUndefined()
+  expect((await w.task()).state).not.toBe('failed')
+})
+
+it('halt during a retry stops it and nothing runs afterwards', async () => {
+  let runs = 0, retrying!: () => void
+  const second = new Promise<void>(resolve => { retrying = resolve })
+  const w = await desk('halt', async (_deps, _prompt, options = {}) => {
+    runs++
+    options.onStart?.()
+    if (runs === 1) throw new Error('page would not load')
+    retrying()
+    return hang(options.signal)
+  })
+  void w.assign([{ brief: '목포 여객선 첫 배' }]).catch(() => undefined)
+  await second
+  const at = Date.now()
+  await w.team.stop('bot-b1')
+  await vi.waitFor(async () => expect((await w.members())[0]?.state).toBe('released'))
+  expect(Date.now() - at).toBeLessThan(3_000)
+  expect(runs).toBe(2)
+  await new Promise(resolve => setTimeout(resolve, START_MS))
+  expect(runs).toBe(2)
+})
+
+it('a healthy part is not aborted, and waiting on the person is not a stall', async () => {
+  let person = false, runs = 0
+  const w = await desk('healthy', async (deps, _prompt, options = {}) => {
+    runs++
+    options.onStart?.()
+    options.onStep?.('search_web: 목포')
+    person = true
+    await new Promise(resolve => setTimeout(resolve, STALL_MS + 15_000))
+    options.onStep?.('open_page: pier')
+    person = false
+    await hand(deps.tools, '목포 첫 배는 06:40이에요.')
+    return { answer: '', steps: [], fellBack: false }
+  }, { waitingForPerson: () => person })
+  await w.assign([{ brief: '목포 여객선 첫 배' }])
+  const [one] = await w.settled()
+  expect(runs).toBe(1)
+  expect(one).toMatchObject({ attempts: 1, state: 'done', result: '목포 첫 배는 06:40이에요.' })
+  expect(one).not.toHaveProperty('givenOver')
+})
+
+it('a then chain whose first part fails says the next part did not start', async () => {
+  const w = await desk('then', async (_deps, prompt, options = {}) => {
+    options.onStart?.()
+    if (prompt.includes('목포 여객선 첫 배') || prompt.includes('안내 한 줄')) throw new Error('page would not load')
+    return { answer: '', steps: [], fellBack: false }
+  })
+  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }], { who: '서연', brief: '안내 한 줄', after: '다온' })
+  await w.settled()
+  const parts = card(await w.task()).parts
+  expect(parts).toHaveLength(1)
+  expect(parts[0]).toMatchObject({ state: 'ended:error', notStarted: '서연' })
+  expect(continuationPrompt(await w.task(), 'report')).toContain('서연 [not started because the part before it ended without a result: it hit an error]')
+})
+
+it('a part forced to fail once still delivers, in wording no harness case uses', async () => {
+  const said = '울릉도 도동항 첫 배는 토요일 오전 6시 10분에 떠요.'
+  let runs = 0
+  const w = await desk('wording', async (deps, _prompt, options = {}) => {
+    runs++
+    options.onStart?.()
+    if (runs === 1) throw new Error('the harbour page did not answer')
+    await hand(deps.tools, said, 'https://ferry.ulleung.example/dodong')
+    return { answer: '', steps: [], fellBack: false }
+  })
+  await w.assign([{ brief: '울릉도 도동항 첫 배' }])
+  const [one] = await w.settled()
+  expect(runs).toBe(2)
+  expect(one).toMatchObject({ state: 'done', attempts: 2, result: said })
+  expect(card(await w.task()).parts[0]).toMatchObject({ state: 'done', retried: true, result: said })
+})

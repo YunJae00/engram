@@ -156,7 +156,7 @@ export type PartOutcome = 'found' | 'nothing-in-period' | 'working' | 'unfinishe
 export const partOutcome = (m: TeamMember): PartOutcome => atWork(m) ? 'working' : m.data?.nothing ? 'nothing-in-period' : m.data?.facts.length || m.data?.items?.length || (!m.unfinished && !m.data && !!delivered(m)) ? 'found' : 'unfinished'
 
 function partsOf(task: DelegatedTask | undefined, background: boolean): TeamMember[] {
-  const all = (task?.team?.members ?? []).filter(m => (!background || m.background) && !!m.botId && !(m.state === 'released' && !m.result))
+  const all = (task?.team?.members ?? []).filter(m => (!background || m.background) && (!!m.botId || m.role === UNNAMED) && !(m.state === 'released' && !m.result))
   const shown = task ? cardParts(task) : []
   return all.some(m => m.told) || task?.team?.lateTold ? all.filter(m => shown.includes(m)) : all
 }
