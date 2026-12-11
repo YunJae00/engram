@@ -115,8 +115,9 @@ export function mountNativeSurface(element: HTMLElement, lane: string, onHidden?
   }
 }
 
-export function tabChange(placed: string, tab: string, loading: boolean, active: boolean): 'stay' | 'cut' | 'fade' {
+export function tabChange(placed: string, tab: string, loading: boolean, active: boolean, open: boolean): 'stay' | 'drop' | 'cut' | 'fade' {
   if (placed === tab) return 'stay'
+  if (placed && !open) return 'drop'
   if (tab && loading) return 'stay'
   return active && placed && tab ? 'fade' : 'cut'
 }

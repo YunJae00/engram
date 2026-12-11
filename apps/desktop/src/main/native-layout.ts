@@ -43,6 +43,10 @@ export function normalizeNativeSurfaces(value: unknown, width: number, height: n
   return [...found.values()].slice(-4)
 }
 
+export function surfacePage<T>(rect: Pick<NativeSurfaceDto, 'lane' | 'page'>, named: (lane: string, id: string) => T | undefined, shown: (lane: string) => T | undefined): T | undefined {
+  return rect.page ? named(rect.lane, rect.page) : shown(rect.lane)
+}
+
 async function layout(requested: unknown): Promise<void> {
   const generation = ++revision
   const win = window.get()
@@ -56,7 +60,7 @@ async function layout(requested: unknown): Promise<void> {
   const scale = screen.getDisplayMatching(win.getBounds()).scaleFactor * zoom
   const rects = normalizeNativeSurfaces(requested, width / zoom, height / zoom)
   const views = await Promise.all(rects.map(async (rect) => {
-    const page = (rect.page && laneTab(rect.lane, rect.page)) || lanePage(rect.lane)
+    const page = surfacePage(rect, laneTab, lanePage)
     if (!page || !isNativePage(page)) return null
     const target = await nativeTarget(page).catch(() => null)
     if (!target || page.isClosed()) return null

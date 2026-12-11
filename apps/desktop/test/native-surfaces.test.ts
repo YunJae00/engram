@@ -85,24 +85,32 @@ it('a tab change with no picture of the page being left shows nothing and does n
 })
 
 it('a tab still loading is not placed or pictured: the page being left stays until the new one has loaded, then the two fade', () => {
-  expect(tabChange('harbour', 'ferry', true, true)).toBe('stay')
-  expect(tabChange('harbour', 'ferry', false, true)).toBe('fade')
-  expect(tabChange('harbour', 'harbour', false, true)).toBe('stay')
-  expect(tabChange('harbour', '', true, true)).toBe('cut')
-  expect(tabChange('harbour', 'ferry', false, false)).toBe('cut')
+  expect(tabChange('harbour', 'ferry', true, true, true)).toBe('stay')
+  expect(tabChange('harbour', 'ferry', false, true, true)).toBe('fade')
+  expect(tabChange('harbour', 'harbour', false, true, true)).toBe('stay')
+  expect(tabChange('harbour', '', true, true, true)).toBe('cut')
+  expect(tabChange('harbour', 'ferry', false, false, true)).toBe('cut')
 })
 
 it('a loading tab is never placed, whatever was up before: the first one, and one changed to out of sight, wait until loaded', () => {
-  expect(tabChange('', 'ferry', true, true)).toBe('stay')
-  expect(tabChange('', 'ferry', false, true)).toBe('cut')
-  expect(tabChange('harbour', 'ferry', true, false)).toBe('stay')
-  expect(tabChange('', 'ferry', true, false)).toBe('stay')
+  expect(tabChange('', 'ferry', true, true, true)).toBe('stay')
+  expect(tabChange('', 'ferry', false, true, true)).toBe('cut')
+  expect(tabChange('harbour', 'ferry', true, false, true)).toBe('stay')
+  expect(tabChange('', 'ferry', true, false, true)).toBe('stay')
 })
 
 it('the first tab, still loading, leaves the stage clear: the surface is out of the layout and names no page until the tab has loaded', () => {
-  const draw = (loading: boolean) => renderToStaticMarkup(createElement(NativeSurface, { lane: 'quay', tab: 'ferry', loading }))
+  const draw = (loading: boolean) => renderToStaticMarkup(createElement(NativeSurface, { lane: 'quay', tab: 'ferry', tabs: ['ferry'], loading }))
   expect(draw(true)).toMatch(/ hidden=""/)
   expect(draw(true)).not.toContain('data-page')
   expect(draw(false)).toContain('data-page="ferry"')
   expect(draw(false)).not.toMatch(/ hidden=""/)
+})
+
+it('a page that closed while the next tab loads is let go, whatever else is true, so nothing stale is asked for; once let go the surface waits like a first tab', () => {
+  for (const loading of [true, false]) for (const active of [true, false]) expect(tabChange('harbour', 'ferry', loading, active, false)).toBe('drop')
+  expect(tabChange('harbour', '', false, true, false)).toBe('drop')
+  expect(tabChange('', 'ferry', true, true, false)).toBe('stay')
+  expect(tabChange('', 'ferry', false, true, false)).toBe('cut')
+  expect(tabChange('', '', false, true, false)).toBe('stay')
 })

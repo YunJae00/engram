@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeNativeSurfaces } from '../src/main/native-layout.js'
+import { normalizeNativeSurfaces, surfacePage } from '../src/main/native-layout.js'
 
 describe('native surface bounds', () => {
   it('preserves the page viewport while cropping a partially visible native surface', () => {
@@ -31,5 +31,21 @@ describe('native surface bounds', () => {
   it('rejects malformed, empty, and off-screen requests', () => {
     expect(normalizeNativeSurfaces(null, 100, 100)).toEqual([])
     expect(normalizeNativeSurfaces([null, 1, {}, { lane: '', x: 0, y: 0, width: 50, height: 50 }, { lane: 'a', x: 110, y: 0, width: 50, height: 50 }], 100, 100)).toEqual([])
+  })
+})
+
+describe('the page a surface gets', () => {
+  const named = (lane: string, id: string) => lane === 'quay' && id === 'harbour' ? 'harbour page' : undefined
+  const shown = (lane: string) => lane === 'quay' ? 'ferry page' : undefined
+
+  it('a surface that names a tab gets that tab or nothing: a tab that has closed is never swapped for the one the lane shows now', () => {
+    expect(surfacePage({ lane: 'quay', page: 'harbour' }, named, shown)).toBe('harbour page')
+    expect(surfacePage({ lane: 'quay', page: 'lighthouse' }, named, shown)).toBeUndefined()
+    expect(surfacePage({ lane: 'pier', page: 'harbour' }, named, shown)).toBeUndefined()
+  })
+
+  it('a surface that names no tab gets the one its lane shows', () => {
+    expect(surfacePage({ lane: 'quay' }, named, shown)).toBe('ferry page')
+    expect(surfacePage({ lane: 'pier' }, named, shown)).toBeUndefined()
   })
 })
