@@ -1,0 +1,68 @@
+import { backgroundOpen, delivered, jobPart, logTask, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
+
+export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped'] as const
+export type PartReason = typeof PART_REASONS[number]
+export type PartFate = { as: 'running' | 'asking' | 'found' | 'nothing' } | { as: 'ended'; reason: PartReason }
+export type JobState = 'running' | 'reporting' | 'delivered' | 'failed' | 'stopped'
+type JobEnd = 'delivered' | 'failed' | 'stopped'
+
+const ENDED: Record<string, JobEnd> = { done: 'delivered', failed: 'failed', stopped: 'stopped' }
+const REASON_WORDS: Record<PartReason, string> = { 'never-started': 'it never started', stalled: 'it stalled', error: 'it hit an error', 'no-result': 'it finished empty-handed', 'timed-out': 'it ran out of time', stopped: 'it was stopped' }
+const RECENT_JOBS = 3
+const RECENT_MS = 24 * 60 * 60 * 1000
+const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
+const named = (m: TeamMember): string => m.topic ? `${m.role} (${m.topic})` : m.role
+
+export const jobParts = (task: DelegatedTask): TeamMember[] => (task.team?.members ?? []).filter(m => m.background && jobPart(m) && !(m.state === 'released' && !m.result))
+
+export function partFate(m: TeamMember): PartFate {
+  if (atWork(m)) return { as: 'running' }
+  if (m.state === 'waiting') return { as: 'asking' }
+  if (m.state === 'failed' || m.review?.ok === false) return { as: 'ended', reason: m.ended ?? 'error' }
+  if (m.unfinished || (!m.handBack && !delivered(m))) return { as: 'ended', reason: m.ended ?? 'no-result' }
+  return { as: m.handBack?.status === 'nothing' ? 'nothing' : 'found' }
+}
+
+export function endedTag(m: TeamMember): string | undefined {
+  const fate = partFate(m)
+  return fate.as === 'ended' ? `ended without a result: ${REASON_WORDS[fate.reason]}; nobody is working on it` : undefined
+}
+
+export function jobState(task: DelegatedTask): JobState {
+  return ENDED[task.state] ?? (backgroundOpen(task) || !jobParts(task).length ? 'running' : 'reporting')
+}
+
+export const resultOwed = (task: DelegatedTask): boolean => !backgroundOpen(task) && jobParts(task).some(m => !m.told && !atWork(m))
+export const handedBackYet = (task: DelegatedTask): boolean => jobParts(task).some(m => !!m.handBack || !!delivered(m))
+
+export function cardParts(task: DelegatedTask): TeamMember[] {
+  const parts = jobParts(task)
+  return parts.some(m => m.told) ? parts.filter(m => !m.told) : task.team?.lateTold ? parts.filter(m => m.late) : parts
+}
+
+export const toldBy = (task: DelegatedTask): string[] => cardParts(task).filter(m => !atWork(m)).map(m => m.id)
+export function markTold(task: DelegatedTask, ids: readonly string[]): void {
+  for (const m of task.team?.members ?? []) if (ids.includes(m.id) && !atWork(m)) m.told = true
+}
+
+export function runningFact(task: DelegatedTask): string {
+  const open = jobParts(task).filter(atWork)
+  if (!open.length) return 'No part is running; nothing more will arrive. Promise no later result; a part that ended without a result gets a row saying so plainly.'
+  return `Still running: ${open.map(named).join(', ')}. Each gets its row and one plain sentence that it is coming; its result is posted in this thread when it ends.`
+}
+
+export function closeJob(task: DelegatedTask, as: JobEnd, line: string): JobEnd {
+  const end = as === 'delivered' && (backgroundOpen(task) || resultOwed(task)) ? 'failed' : as
+  task.state = end === 'delivered' ? 'done' : end
+  logTask(task, end === as ? line : `Failed: closed before its result was written. ${line}`)
+  return end
+}
+
+export function jobFacts(tasks: readonly DelegatedTask[], botId: string, now = new Date()): string {
+  const jobs = tasks.filter(task => task.botId === botId && jobParts(task).length)
+  const live = jobs.filter(task => !ENDED[task.state])
+  const ended = jobs.filter(task => ENDED[task.state] && now.getTime() - Date.parse(task.updatedAt) < RECENT_MS).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_JOBS)
+  if (!live.length && !ended.length) return ''
+  const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${jobState(task)}]: ${jobParts(task).map(m => { const fate = partFate(m); return `${named(m)} [${endedTag(m) ?? fate.as}]` }).join('; ')}`
+  return ['Work handed out in this chat, from live state:', ...live.map(line), ...(live.length ? [] : ['Nothing handed out is running now.']), ...ended.map(line)].join('\n')
+}

@@ -65,7 +65,7 @@ describe('stack-15 merge: the repair keeps rule 7', () => {
   it('a part left missing reaches the lead with its name and part and no words; the parts with words keep every link', () => {
     const team = members(), got = handed(team)
     expect(team.map(partOutcome)).toEqual(['found', 'found', 'unfinished'])
-    expect(got.reports[2]).toEqual({ who: '이든', part: '거제', state: 'unfinished', result: '' })
+    expect(got.reports[2]).toEqual({ who: '이든', part: '거제', state: 'ended without a result: it finished empty-handed; nobody is working on it', result: '' })
     expect(got.reports.slice(0, 2).map(one => one.sources)).toEqual([[YEOSU], [TONGYEONG]])
     for (const url of [YEOSU, TONGYEONG]) expect(got.reports.map(one => one.result).join('\n')).toContain(url)
     expect(got.note).toBeUndefined()

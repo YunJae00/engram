@@ -7,6 +7,7 @@ import { outside } from './outside.js'
 import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
+import { endedTag, jobParts, PART_REASONS, cardParts, resultOwed, runningFact, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -26,7 +27,7 @@ export interface MemberData { facts: MemberFact[]; nothing?: { latest?: MemberFa
 interface HandBackItem { text: string; sources: string[]; date?: string }
 export interface HandBack { items: HandBackItem[]; status: 'done' | 'partial' | 'nothing' }
 export const handedText = (item: HandBackItem): string => item.date ? `${item.text} (${item.date})` : item.text
-export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; friendBot?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; topic?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; state: MemberState; result?: string; files?: string[]; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; finishedAt?: string }
+export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; friendBot?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; topic?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; state: MemberState; result?: string; files?: string[]; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; ended?: PartReason; told?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; finishedAt?: string }
 export interface TaskTeam { members: TeamMember[]; ask?: string; hires: number; maxHires: number; maxDepth: number; big: boolean; lateTold?: true; lateDone?: true }
 export const TEAM_MAX_HIRES = 6
 export const TEAM_MAX_DEPTH = 2
@@ -75,6 +76,7 @@ function validTeam(team: Partial<TaskTeam> | null): boolean {
     && (m.cards === undefined || Array.isArray(m.cards) && m.cards.every(card => typeof card?.name === 'string' && typeof card.href === 'string'))
     && (m.askedBy === undefined || typeof m.askedBy === 'string')
     && (m.want === undefined || Number.isInteger(m.want) && m.want > 0)
+    && (m.ended === undefined || PART_REASONS.includes(m.ended)) && (m.told === undefined || m.told === true)
     && (m.period === undefined || /^\d{4}-\d{2}-\d{2}$/.test(m.period.from) && /^\d{4}-\d{2}-\d{2}$/.test(m.period.to) && m.period.from <= m.period.to)
     && (m.handBack === undefined || Array.isArray(m.handBack.items) && ['done', 'partial', 'nothing'].includes(m.handBack.status) && m.handBack.items.every(item => typeof item.text === 'string' && Array.isArray(item.sources) && item.sources.every(source => typeof source === 'string') && (item.date === undefined || typeof item.date === 'string')))
     && Number.isFinite(Date.parse(m.hiredAt)))
@@ -217,8 +219,8 @@ type ResumeDecision = 'leave' | 'report' | 'resume' | 'park'
 function resumeDecision(task: DelegatedTask, now: Date): ResumeDecision {
   const parts = task.team?.members ?? []
   const open = parts.some(m => OPEN_PART.includes(m.state) && !m.friend)
-  if (!open && (task.question || task.approvals.some(a => !a.answer) || parts.some(m => m.state === 'waiting') || task.state === 'waiting' && !task.awaitingEmployees)) return 'leave'
-  if ((task.record?.resumes ?? 0) >= RESUME_MAX || now.getTime() - Date.parse(task.updatedAt) > RESUME_STALE_MS) return 'park'
+  if (!open && (task.question || task.approvals.some(a => !a.answer) || parts.some(m => m.state === 'waiting') || task.state === 'waiting' && !task.awaitingEmployees && !resultOwed(task))) return 'leave'
+  if ((task.record?.resumes ?? 0) >= RESUME_MAX || now.getTime() - Date.parse(task.updatedAt) > RESUME_STALE_MS) return jobParts(task).length ? 'report' : 'park'
   return parts.some(m => m.background) && !open ? 'report' : 'resume'
 }
 
@@ -231,7 +233,7 @@ export function restartJob(task: DelegatedTask, now: Date): ResumeDecision {
     if (!OPEN_PART.includes(m.state)) continue
     if (m.friend) { m.late = true; continue }
     if (decision === 'resume') Object.assign(m, { state: 'hired', hiredAt: at, background: true })
-    else Object.assign(m, { state: 'failed', result: 'Failed: the app restarted while this member was working.', finishedAt: at })
+    else Object.assign(m, { ended: m.state === 'hired' ? 'never-started' : 'stopped', state: 'failed', result: 'Failed: the app restarted while this member was working.', finishedAt: at })
   }
   if (decision === 'resume') { record.resumes = (record.resumes ?? 0) + 1; task.state = 'queued'; delete task.awaitingEmployees }
   else {
@@ -264,19 +266,19 @@ export function handedFrom(brief: string): { brief: string; from: string; job: s
   return at ? { brief: brief.slice(0, at.index), from: at[1]!, job: at[2] ?? '', result: brief.slice(at.index + at[0].length) } : undefined
 }
 function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly string[]) => string): string {
-  const state = atWork(m) ? m.friend ? 'waiting for their bot; its answer comes here by itself' : 'working' : m.state === 'waiting' ? 'asking' : m.state === 'failed' || m.review?.ok === false ? 'failed' : m.unfinished ? 'unfinished' : m.handBack?.status ?? 'done'
+  const ended = endedTag(m)
+  const state = atWork(m) ? m.friend ? 'waiting for their bot; its answer comes here by itself' : 'working' : m.state === 'waiting' ? 'asking' : ended ?? m.handBack?.status ?? 'done'
   const missing = m.handBack && m.want ? Math.max(0, m.want - new Set(m.handBack.items.map(item => item.text.trim())).size) : 0
   const tag = `[${state}${missing ? `, ${missing} missing` : ''}]`
   const said = state === 'working' ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources.filter(source => !m.files?.includes(source)))}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   const body = [said, ...(m.handBack && m.files?.length ? [`Files made: ${m.files.join(', ')}`] : [])].filter(Boolean).join('\n')
-  return `- ${m.role}${m.topic && (shared || !body) ? ` (${m.topic})` : ''} ${tag}${m.then && (m.state === 'failed' || m.unfinished) ? ` → ${m.then.who} [not started]` : ''}${body ? `:\n${outside(body, m.role)}` : ''}`
+  return `- ${m.role}${m.topic && (shared || !body) ? ` (${m.topic})` : ''} ${tag}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${body ? `:\n${outside(body, m.role)}` : ''}`
 }
 function resultCard(task: DelegatedTask): string[] {
-  const team = task.team, parts = (team?.members ?? []).filter(m => m.background && jobPart(m) && !(m.state === 'released' && !m.result))
-  const shown = team?.lateTold ? parts.filter(m => m.late) : parts
+  const shown = cardParts(task)
   const urls: string[] = []
   const cite = (sources: readonly string[]): string => sources.length ? `[${[...new Set(sources)].map(url => urls.includes(url) ? `${urls.indexOf(url) + 1}` : `${urls.push(url)}:${url}`).join(', ')}]` : ''
-  return ['', 'Results:', ...shown.map(m => partLine(m, shown.filter(one => one.role === m.role).length > 1, cite)), '', 'Ask card:', team?.ask ?? task.goal]
+  return ['', 'Results:', ...shown.map(m => partLine(m, shown.filter(one => one.role === m.role).length > 1, cite)), runningFact(task), '', 'Ask card:', task.team?.ask ?? task.goal]
 }
 
 export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'restart' | 'answer' | 'approved' | 'report', detail = ''): string {

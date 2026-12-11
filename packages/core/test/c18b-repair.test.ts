@@ -153,7 +153,7 @@ test('r2: a table is the lead\'s to write only when asked for; a part with no wo
   const none = part('d', '강서', '강서 수영장 요금', { topic: '강서', state: 'failed', result: 'Failed: it ended without an answer.', sources: ['https://pool.example/gangseo'] })
   const handed = handBacks([pool('a', '마포', '4,000원'), pool('b', '용산', '3,500원'), none])
   expect(back(handed).note).toBeUndefined()
-  expect(back(handed).reports[2]).toEqual({ who: '강서', part: '강서', state: 'nothing found', result: 'Failed: it ended without an answer.', sources: ['https://pool.example/gangseo'] })
+  expect(back(handed).reports[2]).toEqual({ who: '강서', part: '강서', state: 'ended without a result: it hit an error; nobody is working on it', result: 'Failed: it ended without an answer.', sources: ['https://pool.example/gangseo'] })
   expect(partOutcome(none)).toBe('unfinished')
   const draft = '마포랑 용산은 찾았고 강서는 못 찾았어요.\n\n| | 자유수영 요금 |\n|---|---|\n| 마포 | 4,000원 [구청](https://pool.example/a) |\n| 용산 | 3,500원 [구청](https://pool.example/b) |\n| 강서 | 못 찾았어요 |'
   const { answer, jobs } = await lead('수영장 세 곳 자유수영 값 표로 보여줘', draft, handed)

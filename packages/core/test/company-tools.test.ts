@@ -399,7 +399,7 @@ test('assign runs each agent as a member of their own, adds an unknown name on t
   expect(making.task.team!.members.map(m => [m.role, m.lookup, m.make])).toEqual([['지민', undefined, true], ['서연', true, undefined]])
   making.finish(making.later.at(-1)!)
   const out = card(making.task)
-  expect(out.backs.map(r => [r.who, r.state])).toEqual([['지민', 'unfinished'], ['서연', 'done']])
+  expect(out.backs.map(r => [r.who, r.state])).toEqual([['지민', 'ended:no-result'], ['서연', 'done']])
   expect(out.backs[1]!.result).toContain('https://example.com/m2')
   const step = continuationPrompt(making.task, 'report')
   expect(step).toContain('not how it was made')
@@ -423,7 +423,7 @@ test('a part that ended with no accepted hand-back is said as unfinished, and an
   await failing.assign({ ask: 'a, b', parts: [{ who: '지민', brief: 'a' }, { who: '서연', brief: 'b' }] })
   failing.finish(failing.later.at(-1)!)
   const out = card(failing.task)
-  expect(out.backs.map(r => [r.who, r.state])).toEqual([['지민', 'done'], ['서연', 'unfinished']])
+  expect(out.backs.map(r => [r.who, r.state])).toEqual([['지민', 'done'], ['서연', 'ended:no-result']])
   expect(out.backs[0]!.result).toBe('지민 결과 https://example.com/a')
   expect(continuationPrompt(failing.task, 'report')).toContain('what was handed back, crediting each named teammate or friend by name, not how it was made')
   expect(failing.task.team!.members.map(m => [m.state, m.unfinished, m.result])).toEqual([['done', undefined, '지민 결과 https://example.com/a'], ['done', true, undefined]])
@@ -641,7 +641,7 @@ test('a job that ends before a promised hand-over starts gives that as a fact, t
   p.holding(true)
   await p.assign({ ask: '지민이 보던 공연 일정으로 소개 글', then: { who: '서연', brief: '공연 소개 두 줄', after: '지민' } })
   p.away.team!.members[0]!.state = 'failed'
-  expect(continuationPrompt(p.away, 'report')).toMatch(/- 지민 \[failed\] → 서연 \[not started\]/)
+  expect(continuationPrompt(p.away, 'report')).toMatch(/- 지민 \[ended without a result: it hit an error; nobody is working on it\] → 서연 \[not started\]/)
 })
 
 test('a finished job is written to the agent\'s own conversation, their memory and the one team record', async () => {
@@ -675,7 +675,7 @@ test('the hand-back holds one report per agent with their words and their link, 
   const bread = part('m1', '하늘', '밀밭 빵집 개점일 알아봐', { topic: '빵집', result: `밀밭 빵집은 3월 4일에 문을 열어요. ${BAKERY}`, sources: [BAKERY], review: { ok: true, note: 'auto' } })
   const trail = part('m2', '보람', '둘레길 통제 구간 알아봐', { topic: '둘레길', state: 'failed', result: 'Failed: it ended without an answer.' })
   const out = handed([bread, trail])
-  expect(out.reports).toEqual([{ who: '하늘', part: '빵집', state: 'done', result: bread.result, sources: [BAKERY] }, { who: '보람', part: '둘레길', state: 'nothing found', result: trail.result }])
+  expect(out.reports).toEqual([{ who: '하늘', part: '빵집', state: 'done', result: bread.result, sources: [BAKERY] }, { who: '보람', part: '둘레길', state: 'ended without a result: it hit an error; nobody is working on it', result: trail.result }])
   expect(out.note).toBeUndefined()
 })
 
@@ -1112,7 +1112,7 @@ test('a part still at work when the others are handed back is in the hand-back a
 
 test('a part that searched and kept no words still hands back where it looked', () => {
   const search = 'https://search.naver.com/search.naver?query=bakery'
-  expect(handed([part('m1', '하늘', '빵집 개점일', { result: '', sources: [search] })]).reports[0]).toEqual({ who: '하늘', state: 'done', result: '', sources: [search] })
+  expect(handed([part('m1', '하늘', '빵집 개점일', { result: '', sources: [search] })]).reports[0]).toEqual({ who: '하늘', state: 'ended without a result: it finished empty-handed; nobody is working on it', result: '', sources: [search] })
 })
 
 test('an address handed back without its scheme is not taken for a file a teammate made', () => {
@@ -1228,7 +1228,7 @@ test('a late part that never came is handed back alone as failed, for the lead t
   lateShown(t)
   Object.assign(slow, { state: 'failed', result: 'Failed: it ran out of time before it reported anything.' })
   const out = JSON.parse(employeesAnswer(t)!) as Handed
-  expect(out.reports.map(r => [r.who, r.state])).toEqual([['보람', 'nothing found']])
+  expect(out.reports.map(r => [r.who, r.state])).toEqual([['보람', 'ended without a result: it hit an error; nobody is working on it']])
   expect(out.note).toBeUndefined()
   expect(partOutcome(slow)).toBe('unfinished')
 })

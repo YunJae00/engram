@@ -8,6 +8,7 @@ import { appendBotTurn } from './bots.js'
 import { REFUSED_WORDS } from './friend-exchange.js'
 import { createMember, delivered, jobPart, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
+import { endedTag, jobParts, markTold, cardParts } from './job-ledger.js'
 import type { VaultPaths } from './vault.js'
 export { handedFrom }
 
@@ -156,9 +157,8 @@ export const partOutcome = (m: TeamMember): PartOutcome => atWork(m) ? 'working'
 
 function partsOf(task: DelegatedTask | undefined, background: boolean): TeamMember[] {
   const all = (task?.team?.members ?? []).filter(m => (!background || m.background) && !!m.botId && !(m.state === 'released' && !m.result))
-  if (!all.some(m => m.late)) return all
-  if (task!.team!.lateTold) return all.filter(m => m.late)
-  return all.map(m => { if (!m.late) return m; const still: TeamMember = { ...m, state: 'working' }; delete still.result; delete still.cards; return still })
+  const shown = task ? cardParts(task) : []
+  return all.some(m => m.told) || task?.team?.lateTold ? all.filter(m => shown.includes(m)) : all
 }
 export const teamFiles = (task: DelegatedTask | undefined): FileCard[] => [...new Map(partsOf(task, true).flatMap(m => m.cards ?? []).map(card => [card.href, card])).values()]
 const handsIn = (members: readonly TeamMember[]): boolean => members.some(m => m.state === 'waiting' || !!m.files?.length || /\]\(engram-artifact:/.test(m.result ?? ''))
@@ -203,15 +203,15 @@ export function reopenFriendPart(task: DelegatedTask, part: string): void {
 export function friendLanded(task: DelegatedTask, part: string, back: { answer?: string; reason?: string }, at: string): 'joined' | 'late' | undefined {
   const m = openFriendPart(task, part)
   if (!m) return undefined
-  Object.assign(m, back.answer !== undefined ? { state: 'done', result: back.answer } : { state: 'failed', result: `Failed: ${REFUSED_WORDS[back.reason ?? ''] ?? REFUSED_WORDS['no_answer']}` }, { finishedAt: at })
+  Object.assign(m, back.answer !== undefined ? { state: 'done', result: back.answer } : { state: 'failed', ended: 'no-result', result: `Failed: ${REFUSED_WORDS[back.reason ?? ''] ?? REFUSED_WORDS['no_answer']}` }, { finishedAt: at })
   if (!m.late) return 'joined'
   task.team!.lateTold = true
   delete task.team!.lateDone
-  if (ENDED.includes(task.state)) { task.state = 'waiting'; task.awaitingEmployees = true }
+  if (ENDED.includes(task.state)) { markTold(task, jobParts(task).filter(one => one.id !== part).map(one => one.id)); task.state = 'waiting'; task.awaitingEmployees = true }
   return 'late'
 }
 
-const plainState = (m: TeamMember): string => atWork(m) ? 'still working' : m.unfinished ? 'unfinished' : (m.review ? m.review.ok : m.state !== 'failed') ? m.review ? 'done' : m.state : 'nothing found'
+const plainState = (m: TeamMember): string => atWork(m) ? 'still working' : endedTag(m) ?? (m.review ? 'done' : m.state)
 const handBack = (m: TeamMember): Record<string, unknown> => ({ who: m.role, ...(m.topic ? { part: m.topic } : {}), state: plainState(m), result: m.result ?? '', ...(m.sources?.length ? { sources: m.sources } : {}), ...(m.files?.length ? { files: m.files } : {}), ...(m.state === 'waiting' ? { id: m.id, ask: m.result ?? '' } : {}) })
 export function handBacks(members: readonly TeamMember[], added: readonly string[] = []): string {
   return JSON.stringify({ ...(added.length ? { added } : {}), reports: members.map(handBack) })

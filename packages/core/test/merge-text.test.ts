@@ -19,12 +19,12 @@ describe('the merge turn and the team tools: one result text in both merge turns
     const inContext = contextText({ handedBack: handBacks(parts) }), inReport = continuationPrompt(task, 'report')
     expect(inContext.split('\n')[0]).toBe(HANDED_BACK)
     expect(inReport.split('\n')[0]).toBe(HANDED_BACK)
-    expect(HANDED_BACK.length).toBe(446)
+    expect(HANDED_BACK.length).toBe(376)
     expect(HANDED_BACK).toContain('not how it was made. Send it as one message with no blank line: the answer first')
     const back = JSON.parse(handBacks(parts)) as { reports: { state: string }[]; note?: string }
     expect(back.note).toBeUndefined()
     expect(back.reports.map(one => one.state)).toEqual(['done', 'still working'])
-    expect(JSON.parse(handBacks([part('m3', '소라', { topic: '축제', state: 'failed', result: 'Failed: it ended without an answer.' })])).reports[0].state).toBe('nothing found')
+    expect(JSON.parse(handBacks([part('m3', '소라', { topic: '축제', state: 'failed', result: 'Failed: it ended without an answer.' })])).reports[0].state).toBe('ended without a result: it hit an error; nobody is working on it')
     expect(inReport).toContain('겨울 시립 전시와 공연 일정, 날짜와 링크')
   })
 

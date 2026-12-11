@@ -80,7 +80,7 @@ describe('stack-16: missing on the team path (c16c inside c16a)', () => {
     const members = await job(['강릉', '속초', '고성'])
     const out = JSON.parse(handBacks(members)) as Handed
     expect(out.reports.slice(0, 2).map(m => m.result)).toEqual([own('강릉'), own('속초')])
-    expect(out.reports[2]).toEqual({ who: members[2]!.role, part: members[2]!.topic, state: 'unfinished', result: '' })
+    expect(out.reports[2]).toEqual({ who: members[2]!.role, part: members[2]!.topic, state: 'ended without a result: it finished empty-handed; nobody is working on it', result: '' })
     expect(models.sort()).toEqual(['강릉', '고성', '고성', '속초'])
     expect(quick).toEqual([])
     expect(Object.keys(out)).toEqual(['reports'])
@@ -175,7 +175,7 @@ describe('stack-16: the person reads only a helper\'s own words', () => {
     settleMember(m, { answer: '여수 밤바다 유람선은 성인 2만 원이에요. [여수관광](https://yeosu.example/cruise) 주말엔 저녁 7시와 9시에 출항하고, 예약은 전화로' }, new Date().toISOString())
     expect(m).toMatchObject({ state: 'done', unfinished: true })
     expect(m.result).toBeUndefined()
-    expect((JSON.parse(handBacks([m])) as { reports: unknown[] }).reports[0]).toEqual({ who: '여수 조사', part: '여수', state: 'unfinished', result: '' })
+    expect((JSON.parse(handBacks([m])) as { reports: unknown[] }).reports[0]).toEqual({ who: '여수 조사', part: '여수', state: 'ended without a result: it finished empty-handed; nobody is working on it', result: '' })
     const draft = '여수 유람선은 아직 확인 중이에요.'
     const shown = (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, '여수 유람선 요금', {})).answer
     expect(shown).toBe(draft)

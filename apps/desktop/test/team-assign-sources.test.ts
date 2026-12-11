@@ -78,15 +78,15 @@ it('every agent near its time limit is asked to hand back now with the hand-back
   expect(TEAM_ANSWER_MS).toBe(28_000)
 })
 
-it('agents that reached no page reach the result step as still working at the due, then follow unfinished with no address, the lead is told to say so, and that hand-back is not re-checked either', async () => {
+it('agents that reached no page get no empty result step at the due; the one result step says each ended without a result, with no address, and that nothing is running, and that hand-back is not re-checked either', async () => {
   const w = await world(async (_deps, _prompt, options = {}) => { options.onStart?.(); return stuck(options, '') }, query => `the search for "${query}" did not run: the results page could not be loaded (offline).`)
-  const first = await w.assign()
-  expect(first.back.reports).toEqual(TEAM.map(([who, topic]) => ({ who, part: `${topic} 신기능`, state: 'working' })))
-  const { card: answer, back } = await first.late()
-  expect(back.reports.map(one => [one.who, one.state, one.sources])).toEqual(TEAM.map(([who]) => [who, 'unfinished', undefined]))
+  const { card: answer, back, ms } = await w.assign()
+  expect(ms).toBeGreaterThanOrEqual(700)
+  expect(back.reports.map(one => [one.who, one.state, one.sources])).toEqual(TEAM.map(([who]) => [who, 'ended:timed-out', undefined]))
+  expect(readCard(answer).fact).toMatch(/^No part is running; nothing more will arrive\./)
   expect(answer).not.toMatch(/https?:/)
   expect(answer).not.toContain('이번엔 못 찾았어요')
-  expect(answer).toContain('its name, what they found, its source link; nothing after it. A running part gets its row and one plain sentence that it is coming. Call no tools.')
+  expect(answer).toContain('its name, what they found, its source link; nothing after it. Call no tools.')
 })
 
 it('c4: agents stopped before they handed anything back are unfinished, with no row and none of their drafts written for them', async () => {
@@ -100,7 +100,7 @@ it('c4: agents stopped before they handed anything back are unfinished, with no 
   const { card: answer, back } = await w.assign()
   expect(answer).not.toMatch(/못 찾았어요|끝까지 못 봤어요|보던 곳은/)
   for (const [i, [who, topic]] of TEAM.entries()) {
-    expect(back.reports[i]).toEqual({ who, part: `${topic} 신기능`, state: 'unfinished' })
+    expect(back.reports[i]).toEqual({ who, part: `${topic} 신기능`, state: 'ended:timed-out' })
   }
   expect(answer).not.toMatch(/추가로 검색|\[출처\]/)
   expect((await w.task()).team!.members.map(m => [m.state, m.unfinished, m.result])).toEqual([['done', true, undefined], ['done', true, undefined], ['done', true, undefined]])

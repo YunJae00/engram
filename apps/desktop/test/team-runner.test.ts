@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { ANSWER_NOW, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
+import { ANSWER_NOW, jobState, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -175,7 +175,7 @@ describe('team runner', () => {
     const members = await w.settled()
     expect(members.map(m => [m.role, m.botId, m.lookup])).toEqual(towns.map(() => ['helper', undefined, true]))
     expect(w.peak.top).toBe(3)
-    expect(handed(await w.task()).map(one => [one.state, one.sources ?? []])).toEqual([['done', ['https://mapo.example/notice']], ['done', ['https://eunpyeong.example/notice']], ['unfinished', []]])
+    expect(handed(await w.task()).map(one => [one.state, one.sources ?? []])).toEqual([['done', ['https://mapo.example/notice']], ['done', ['https://eunpyeong.example/notice']], ['ended:error', []]])
   })
 
   it('runs three parts concurrently up to the pool target and the one result gets each one\'s words', async () => {
@@ -280,7 +280,7 @@ describe('team runner', () => {
     expect(m!.handBack).toBeUndefined()
     expect(prompts).toHaveLength(1)
     expect(steps.join('\n')).not.toContain('완도항')
-    expect(handed(await w.task())).toEqual([{ who: 'seoul', part: 'Seoul weather', state: 'unfinished' }])
+    expect(handed(await w.task())).toEqual([{ who: 'seoul', part: 'Seoul weather', state: 'ended:no-result' }])
     expect(continuationPrompt(await w.task(), 'report')).not.toContain('완도항')
   })
 
@@ -330,7 +330,7 @@ describe('team runner', () => {
       await w.job([{ who: '도예', brief: '도예교실 재료 목록 파일 만들기', make: true }, { who: '가마', brief: '가마 소성 온도 조사' }])
       const members = await w.settled()
       expect(members.map(m => [m.role, m.state, m.unfinished, m.result])).toEqual([['도예', 'done', true, undefined], ['가마', 'done', true, undefined]])
-      expect(handed(await w.task()).map(one => [one.who, one.state, one.result])).toEqual([['도예', 'unfinished', undefined], ['가마', 'unfinished', undefined]])
+      expect(handed(await w.task()).map(one => [one.who, one.state, one.result])).toEqual([['도예', 'ended:no-result', undefined], ['가마', 'ended:no-result', undefined]])
     })
   }
 
@@ -443,7 +443,7 @@ describe('team runner', () => {
     const w = await world(2, async turn => { if (turn.role === 'jeju') throw new Error('page would not load'); return 'ok' })
     await w.job(three)
     expect((await w.settled()).map(m => [m.state, m.unfinished])).toEqual([['done', undefined], ['done', true], ['done', undefined]])
-    expect(handed(await w.task()).map(one => [one.who, one.state, one.result])).toEqual([['seoul', 'done', 'ok'], ['jeju', 'unfinished', undefined], ['busan', 'done', 'ok']])
+    expect(handed(await w.task()).map(one => [one.who, one.state, one.result])).toEqual([['seoul', 'done', 'ok'], ['jeju', 'ended:error', undefined], ['busan', 'done', 'ok']])
   })
 
   it('an empty reading part is asked once more in the person\'s words with its previous result; its session closes when the job ends', async () => {
@@ -765,7 +765,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const failed = await staffed(async turn => { if (turn.role === '지민') throw new Error('no source'); return 'never' })
     await failed.assign(handoff)
     await vi.waitFor(() => expect(failed.reported).toEqual([`bot-b1 ${failed.id}`]))
-    expect(handed(await failed.task()).map(one => [one.who, one.state, one.result, one.notStarted])).toEqual([['지민', 'unfinished', undefined, '서연']])
+    expect(handed(await failed.task()).map(one => [one.who, one.state, one.result, one.notStarted])).toEqual([['지민', 'ended:error', undefined, '서연']])
     const { loadBotMemory } = await import('core')
     await vi.waitFor(async () => expect((await loadBotMemory(failed.paths, '_team')).facts.map(fact => fact.text.replace(/\d{4}-\d\d-\d\d/, 'day'))).toEqual(['박람회 조사 → 다 못 끝냈어요 (지민, day)']))
     expect(failed.seen.map(turn => turn.role)).toEqual(['지민'])
@@ -1239,7 +1239,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(lateOwed(written!)).toBe(false)
   })
 
-  it('nothing is reported early when everyone is back before the cap; with nothing back at the cap every part is labeled and follows', async () => {
+  it('nothing is reported early when everyone is back before the cap; with nothing back at the cap no result step runs and every part keeps working as late', async () => {
     fakeClock()
     const quick = await staffed(async turn => `${turn.role} 새 기능이 나왔어요 https://example.com/a`, { answerMs: 40 })
     await quick.assign({ ask: 'a, b', parts: [{ who: '지민', brief: 'a' }, { who: '서연', brief: 'b' }] })
@@ -1251,10 +1251,10 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const slow = await staffed(turn => new Promise((_resolve, reject) => turn.signal.addEventListener('abort', () => reject(new Error('aborted')))), { answerMs: 30 })
     await slow.assign({ ask: 'a, b', parts: [{ who: '지민', brief: 'a' }, { who: '서연', brief: 'b' }] })
     await updateTask(slow.paths, slow.id, t => { t.state = 'waiting' })
-    await vi.waitFor(() => expect(slow.reported).toHaveLength(1))
+    await vi.waitFor(async () => expect((await slow.members()).map(m => [m.state, m.late])).toEqual([['working', true], ['working', true]]))
     await new Promise(resolve => setTimeout(resolve, 60))
-    expect(slow.reported).toHaveLength(1)
-    expect((await slow.members()).map(m => [m.state, m.late])).toEqual([['working', true], ['working', true]])
+    expect(slow.reported).toHaveLength(0)
+    expect(jobState((await listTasks(slow.paths)).find(t => t.id === slow.id)!)).toBe('running')
     await slow.team.stop('bot-b1')
   })
 

@@ -5,6 +5,7 @@ import { openRuleLines } from './rules.js'
 import * as company from '../src/company-tools.js'
 import { employeeWriteBack, handBacks, partOutcome, teamRecord } from '../src/company-tools.js'
 import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
+import { markTold, toldBy } from '../src/job-ledger.js'
 import { periodSince } from '../src/search-template.js'
 import { periodSpans } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
@@ -39,7 +40,7 @@ test('the lead is given who did each part and where it stands as data: a finishe
   const out = back(handBacks([done, still, lost]))
   expect(out.reports[0]).toEqual({ who: '하람', part: '여수', state: 'done', result: done.result })
   expect(out.reports[1]).toEqual({ who: '이든', part: '통영', state: 'still working', result: '', sources: ['https://ferry.example.kr/tongyeong/'] })
-  expect(out.reports[2]).toMatchObject({ who: '소율', state: 'nothing found' })
+  expect(out.reports[2]).toMatchObject({ who: '소율', state: 'ended without a result: it hit an error; nobody is working on it' })
   expect(out.note).toBeUndefined()
 })
 
@@ -152,8 +153,9 @@ test('each file a part made is attached to the result that carries that part, on
   ] }
   const job = { id: 't10', goal: '봄 축제 포스터랑 예산표 만들어줘', botId: 'lead', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team } as DelegatedTask
   markLate(job)
-  Object.assign(job.team!.members[1]!, { state: 'done', result: '예산표를 만들었어요', cards: [budget] })
   expect(teamFiles(job)).toEqual([poster])
+  markTold(job, toldBy(job))
   lateShown(job)
+  Object.assign(job.team!.members[1]!, { state: 'done', result: '예산표를 만들었어요', cards: [budget] })
   expect(teamFiles(job)).toEqual([budget])
 })

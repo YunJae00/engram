@@ -166,7 +166,7 @@ describe('team hire tools', () => {
     expect(handed.note ?? '').not.toMatch(/"split"|took part \(|셋이 하나씩/)
     expect(handed.note).toBeUndefined()
     expect(handed.note).toBeUndefined()
-    expect(handed.reports.map(one => one.state)).toEqual(['done', 'nothing found', 'still working'])
+    expect(handed.reports.map(one => one.state)).toEqual(['done', 'ended without a result: it hit an error; nobody is working on it', 'still working'])
   })
 
   it('assign never waits: it returns while every part is still to start, and counts each part once', async () => {
@@ -494,7 +494,8 @@ describe('team hire tools', () => {
     expect(one.result).toBeUndefined()
     expect(one).toMatchObject({ state: 'done', unfinished: true })
     const card = continuationPrompt(task, 'report')
-    expect(card).toContain('- 파도 [unfinished]')
+    expect(card).toContain('- 파도 [ended without a result: it finished empty-handed; nobody is working on it]')
+    expect(card).toContain('\nNo part is running; nothing more will arrive.')
     expect(card).not.toContain('07:30')
   })
 })

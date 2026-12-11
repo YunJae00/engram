@@ -44,7 +44,7 @@ test('H5: a writer that ended with nothing did not "find" nothing: it is handed 
   expect(partOutcome(part('m3', '달', '뱃삯 알아봐', { state: 'done', unfinished: true }))).toBe('unfinished')
   expect(partOutcome(receiver({ state: 'done', result: '아침 6시 40분, 섬으로 가는 첫 배' }))).toBe('found')
   const [back] = (JSON.parse(handBacks([writer])) as Handed).reports
-  expect(back).toEqual({ who: '별', state: 'unfinished', result: '' })
+  expect(back).toEqual({ who: '별', state: 'ended without a result: it finished empty-handed; nobody is working on it', result: '' })
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 

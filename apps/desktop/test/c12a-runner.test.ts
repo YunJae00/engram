@@ -73,7 +73,7 @@ it('when the answer round stalls too, no other model writes a stand-in: the quic
   expect(quickAsked).toEqual([])
   expect(w.m.data).toBeUndefined()
   const back = handed(w.answer).reports[0]!
-  expect(back).toMatchObject({ who: '지아', state: 'working' })
+  expect(back).toMatchObject({ who: '지아', state: 'ended:timed-out' })
   expect(JSON.stringify(back)).not.toContain('장미는 짚으로 덮어요.')
 })
 

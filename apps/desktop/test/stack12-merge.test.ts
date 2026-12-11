@@ -65,7 +65,7 @@ describe('stack-12 merge: rule 7, a part at work or with no data is labeled (and
   it('the hand-back: the part at work is handed back as working with no words, and the part that read a page and handed nothing back as unfinished, never as done', () => {
     const members = parts(), got = handed(members)
     expect(members.map(partOutcome)).toEqual(['found', 'working', 'unfinished'])
-    expect(got.reports.map(one => [one.who, one.part, one.state, one.result])).toEqual([['라온', '북한산', 'done', '북한산 산악회가 11월 22일에 야간 산행을 열어요. https://bukhan.example/notice/1'], ['보람', '관악산', 'still working', ''], ['세찬', '도봉산', 'unfinished', '']])
+    expect(got.reports.map(one => [one.who, one.part, one.state, one.result])).toEqual([['라온', '북한산', 'done', '북한산 산악회가 11월 22일에 야간 산행을 열어요. https://bukhan.example/notice/1'], ['보람', '관악산', 'still working', ''], ['세찬', '도봉산', 'ended without a result: it finished empty-handed; nobody is working on it', '']])
     expect(members[2]).toMatchObject({ state: 'done', unfinished: true })
     expect(members[2]!.result).toBeUndefined()
   })

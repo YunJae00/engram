@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { writeJsonFile, PING_MISSES, addBotTask, addConnector, backgroundOpen, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths } from 'core'
+import { writeJsonFile, PING_MISSES, addBotTask, addConnector, backgroundOpen, markTold, runningFact, toldBy, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths } from 'core'
 import { answer, callIn, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
@@ -40,7 +40,7 @@ export interface CaseRun {
   choices: string[]
   rooms: Record<string, World['history']>
   members: { id: string; parentId: string | null; name: string; state: string; hiredAt: string; startedAt?: string; runs: string[]; finishedAt?: string; handoffFrom?: string; handoffTo?: string; result?: string; sources?: string[] }[]
-  reports: { text: string; members: { name: string; state: string }[]; ms: number }[]
+  reports: { text: string; members: { name: string; state: string }[]; fact: string; ms: number }[]
   roster: string[]
   links: { from: string; to: string; outcome: string; reason?: string }[]
   inputReady: boolean
@@ -578,8 +578,9 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
             const reportStartedAt = performance.now()
             const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal, internal: true, waits: true, result: true })).trace
             turns.push(result)
+            if (result.final.text.trim()) await updateTask(world.paths, id, job => markTold(job, toldBy(current)))
             if (result.first) reportVisibleAt = Math.min(reportVisibleAt, reportStartedAt + result.first.ms)
-            deliveries.push({ text: result.final.text, members: states, ms: Math.round((result.first ? reportStartedAt + result.first.ms : performance.now()) - startedAt) })
+            deliveries.push({ text: result.final.text, members: states, fact: runningFact(current), ms: Math.round((result.first ? reportStartedAt + result.first.ms : performance.now()) - startedAt) })
           }
         }
       }

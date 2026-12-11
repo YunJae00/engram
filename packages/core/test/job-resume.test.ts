@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { resultOwed } from '../src/job-ledger.js'
 import { continuationPrompt, hireRefusal, restartJob, TASK_TOKEN_BUDGET, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 
 const NOW = new Date('2026-12-06T09:00:00.000Z')
@@ -46,14 +47,24 @@ it('a job that waits for the person while a part is still open resumes that part
   }
 })
 
-it('parks a job on its third resume or after a day untouched, and starts nothing for it', () => {
-  const third = job({ record: { done: [], resumes: 2 }, team: team(part('m1', 'working')) })
-  expect(restartJob(third, NOW)).toBe('park')
-  expect(third).toMatchObject({ state: 'waiting', record: { resumes: 2 } })
-  expect(third.team!.members[0]).toMatchObject({ state: 'failed', result: 'Failed: the app restarted while this member was working.' })
+it('a job with parts on its third resume or after a day untouched starts no part again and owes its closing result, with why each part ended; a job with no parts is parked', () => {
+  const third = job({ record: { done: [], resumes: 2 }, team: team(part('m1', 'working'), part('m2', 'hired')) })
+  expect(restartJob(third, NOW)).toBe('report')
+  expect(third).toMatchObject({ state: 'waiting', awaitingEmployees: true, record: { resumes: 2 } })
+  expect(third.team!.members.map(m => [m.state, m.ended, m.result])).toEqual([['failed', 'stopped', 'Failed: the app restarted while this member was working.'], ['failed', 'never-started', 'Failed: the app restarted while this member was working.']])
+  expect(resultOwed(third)).toBe(true)
+  expect(continuationPrompt(third, 'report')).toContain('[ended without a result: it never started; nobody is working on it]')
   const stale = job({ updatedAt: new Date(NOW.getTime() - 25 * 60 * 60 * 1000).toISOString() })
   expect(restartJob(stale, NOW)).toBe('park')
   expect(stale.state).toBe('waiting')
+  expect(stale.awaitingEmployees).toBeUndefined()
+})
+
+it('a paused job whose parts ended with nobody told is not left: its closing result is owed at the next launch', () => {
+  const task = job({ state: 'waiting', team: team(part('m1', 'done', { unfinished: true })) })
+  expect(restartJob(task, NOW)).toBe('report')
+  task.team!.members[0]!.told = true
+  expect(restartJob(job({ state: 'waiting', team: task.team }), NOW)).toBe('leave')
 })
 
 it('settles every card answered before the restart so none of them grants anything after it', () => {

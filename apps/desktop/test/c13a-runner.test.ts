@@ -89,20 +89,16 @@ it('a slow part (40 s) reaches the result step as working at the deadline, keeps
   expect(w.reported).toHaveLength(2)
 })
 
-it('every part still at work at the deadline (34 s and 38 s): none is cut, all reach the result step as working, and their own answers follow together', async () => {
+it('every part still at work at the deadline (34 s and 38 s) with nothing handed back yet: none is cut, no empty result step runs at the cap, and the one result carries both answers and says nothing is running', async () => {
   const w = await world({ 하람: 34, 이든: 38 }, [['하람', '배추'], ['이든', '무']])
   await vi.waitFor(() => expect(w.reported).toHaveLength(1))
-  expect(w.reported[0]! - started).toBeLessThan(33 * S)
-  const at = await w.task()
-  expect(at.team!.members.map(m => [m.state, m.late])).toEqual([['working', true], ['working', true]])
-  expect(handed(at).map(r => [r.who, r.part, r.state])).toEqual([['하람', '배추 텃밭 소식', 'working'], ['이든', '무 텃밭 소식', 'working']])
-  await updateTask(w.paths, w.id, lateShown)
-  await vi.waitFor(() => expect(w.reported).toHaveLength(2))
-  expect(w.reported[1]! - started).toBeGreaterThanOrEqual(37 * S)
+  expect(w.reported[0]! - started).toBeGreaterThanOrEqual(37 * S)
   const last = await w.task()
+  expect(last.team!.members.map(m => [m.state, m.late])).toEqual([['done', true], ['done', true]])
   for (const who of ['하람', '이든']) expect(of(last, who)).toMatchObject({ state: 'done', result: expect.stringContaining(said(who)) })
+  expect(readCard(continuationPrompt(last, 'report')).fact).toMatch(/^No part is running; nothing more will arrive\./)
   await wait(60)
-  expect(w.reported).toHaveLength(2)
+  expect(w.reported).toHaveLength(1)
 })
 
 it('a job with a hand-off is due at 39 s (45 s cap less the result step): a plain part (44 s) still at work then follows; the hand-off\'s part reaches the result step by its state', async () => {
@@ -267,6 +263,7 @@ it('a ski-resort ask split between a named teammate and an unnamed helper: assig
     '스키 렌탈은 하루 4만 원이에요[2:https://ski.example/rental]',
     '헬멧 대여는 5천 원이에요[2]',
     '[end of outside text from helper, key K]',
+    'No part is running; nothing more will arrive. Promise no later result; a part that ended without a result gets a row saying so plainly.',
     '',
     'Ask card:',
   ].join('\n'))

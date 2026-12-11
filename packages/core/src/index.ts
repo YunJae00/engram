@@ -92,6 +92,7 @@ export { keptItem, scheduleTool, scheduleWords, type ScheduleDeps } from './sche
 export { teamTool, type Picture } from './team-tools.js'; export * from './team-hire-tools.js'
 export { addressable, changeLinks, linkDecision, linkRoster, readLinks, LINK_PER_DAY, LINK_PER_HOUR, type Asker, type LinkDecision, type LinkExchange, type LinkRule, type Mate, type StaffLinks } from './staff-link-policy.js'
 export * from './company-tools.js'
+export * from './job-ledger.js'
 export { checkedSearch } from './teammate-search.js'
 export { backgroundOpen, hireCap, hireRefusal, jobPart, CALLED_IN_MAX, CALLED_IN_MS, CALLED_IN_STEPS } from './delegated-tasks.js'
 export { calledIn, calledInTools, mentionRoster, mentions } from './mentions.js'

@@ -152,7 +152,7 @@ describe('c16a: the writer works to the answer\'s due (cause F2)', () => {
     const back = JSON.parse(employeesAnswer(task(m))!) as Back
     expect(m).toMatchObject({ state: 'done', unfinished: true })
     expect(m.result).toBeUndefined()
-    expect(back.reports).toEqual([{ who: '하람', part: '강릉 날씨', state: 'unfinished', result: '' }])
+    expect(back.reports).toEqual([{ who: '하람', part: '강릉 날씨', state: 'ended without a result: it finished empty-handed; nobody is working on it', result: '' }])
     expect(back.note).toBeUndefined()
   })
 })
@@ -250,16 +250,16 @@ describe('c16a r2: review findings', () => {
     expect(Object.keys(core)).toContain('handBacks')
   })
 
-  it('#2: past the due a part still out is handed back as working with no words; once it is told as late, its own words come back', () => {
-    const m = (): TeamMember => {
-      const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '하람', brief: '강릉 날씨', topic: '강릉', botId: 'bot-1', lookup: true, background: true, late: true, state: 'working', sessionKey: 's', hiredAt: '2026-01-05T01:00:00.000Z' }
-      settleMember(one, { answer: '', handBack: { items: [{ text: '강릉은 맑아요. [예보](https://weather.example.kr/g)', sources: ['https://weather.example.kr/g'] }], status: 'done' } }, '2026-01-05T01:00:30.000Z')
+  it('#2: a part marked late that has handed back is given to the result step with its own words at once, never as still working; one still out past the due is still working with no words', () => {
+    const m = (landed: boolean): TeamMember => {
+      const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '하람', brief: '강릉 날씨', topic: '강릉', botId: 'bot-1', lookup: true, background: true, late: true, state: 'working', sessionKey: 's', hiredAt: '2026-01-05T01:00:00.000Z', sources: ['https://weather.example.kr/g'] }
+      if (landed) settleMember(one, { answer: '', handBack: { items: [{ text: '강릉은 맑아요. [예보](https://weather.example.kr/g)', sources: ['https://weather.example.kr/g'] }], status: 'done' } }, '2026-01-05T01:00:30.000Z')
       return one
     }
-    const task = (lateTold: boolean) => ({ id: 't', botId: 'b1', goal: '하람이는 강릉 날씨 찾아봐', createdAt: '2026-01-05T01:00:00.000Z', team: { members: [m()], hires: 1, maxHires: 8, maxDepth: 2, big: false, ...(lateTold ? { lateTold: true as const } : {}) } }) as unknown as Parameters<typeof employeesAnswer>[0]
-    const early = JSON.parse(employeesAnswer(task(false))!) as Back, after = JSON.parse(employeesAnswer(task(true))!) as Back
-    expect(early.reports).toEqual([{ who: '하람', part: '강릉', state: 'still working', result: '', sources: ['https://weather.example.kr/g'] }])
-    expect(after.reports[0]).toMatchObject({ who: '하람', state: 'done', result: '강릉은 맑아요. [예보](https://weather.example.kr/g)' })
+    const task = (landed: boolean, lateTold: boolean) => ({ id: 't', botId: 'b1', goal: '하람이는 강릉 날씨 찾아봐', createdAt: '2026-01-05T01:00:00.000Z', team: { members: [m(landed)], hires: 1, maxHires: 8, maxDepth: 2, big: false, ...(lateTold ? { lateTold: true as const } : {}) } }) as unknown as Parameters<typeof employeesAnswer>[0]
+    const out = JSON.parse(employeesAnswer(task(false, false))!) as Back
+    expect(out.reports).toEqual([{ who: '하람', part: '강릉', state: 'still working', result: '', sources: ['https://weather.example.kr/g'] }])
+    for (const lateTold of [false, true]) expect((JSON.parse(employeesAnswer(task(true, lateTold))!) as Back).reports[0]).toMatchObject({ who: '하람', state: 'done', result: '강릉은 맑아요. [예보](https://weather.example.kr/g)' })
   })
 
   it('#4: a teammate writes a date as its results give it; its own note asks for no report block and the host shows no day of its own', async () => {

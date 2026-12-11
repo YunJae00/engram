@@ -152,7 +152,7 @@ test('a part that brought nothing is handed back with empty words and its own st
   expect(answer).toBe(draft)
   expect(jobs).toHaveLength(1)
   const back = JSON.parse(got[0]!) as HandBack
-  expect(back.reports[2]).toEqual({ who: '소윤', part: '별빛도서관', state: 'nothing found', result: 'Failed: it ended without an answer.' })
+  expect(back.reports[2]).toEqual({ who: '소윤', part: '별빛도서관', state: 'ended without a result: it hit an error; nobody is working on it', result: 'Failed: it ended without an answer.' })
   expect(members.map(partOutcome)).toEqual(['found', 'found', 'unfinished'])
   expect(back.note).toBeUndefined()
 })

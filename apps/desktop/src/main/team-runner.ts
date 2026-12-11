@@ -4,7 +4,7 @@ import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
 import { isKorean } from './task-closing.js'
 import { asides, turnGoals } from './turn-state.js'
-import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, type Friend, type FriendBot, type OutboxEntry } from 'core'
+import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFate, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { chatMenu } from './tool-kit.js'
 
 const MIN_PART_MS = TEAM_ANSWER_MS / 2
@@ -240,8 +240,9 @@ export function teamRunner(deps: {
         const m = task.team?.members.find(one => one.id === id)
         if (m && m.state !== 'released' && !(control.signal.aborted && !timedOut && halting.has(leadChannel))) {
           memberLifecycle.finish(m, outcome, now())
+          if (partFate(m).as === 'ended') m.ended = timedOut || answering ? 'timed-out' : control.signal.aborted ? 'stopped' : errored ? 'error' : 'no-result'
           if (!redo && me.lookup && !errored && !control.signal.aborted && !halting.has(leadChannel) && m.state === 'done' && noData(m) && due - Date.now() >= EMPTY_RETRY_MS * scale) {
-            for (const field of ['result', 'sources', 'files', 'cards', 'handBack', 'unfinished', 'review', 'finishedAt'] as const) delete m[field]
+            for (const field of ['result', 'sources', 'files', 'cards', 'handBack', 'unfinished', 'ended', 'review', 'finishedAt'] as const) delete m[field]
             m.state = 'hired'; retry = true
             looked.set(key, { sources: [...sources], kept: [...kept] })
           }
@@ -314,10 +315,10 @@ export function teamRunner(deps: {
       const late = await change(taskId, t => {
         const ids = markLate(t)
         for (const m of t.team?.members ?? []) { const read = reading.get(`${taskId}/${m.id}`); if (ids.includes(m.id) && read?.size) m.sources = [...read] }
-        return ids
+        return { ids, tell: handedBackYet(t) }
       })
-      for (const id of late ?? []) { const wait = friendWaits.get(`${taskId}/${id}`); friendWaits.delete(`${taskId}/${id}`); wait?.go() }
-      if (late?.length) void tell(taskId, leadChannel, true).catch(error => flog('team', error))
+      for (const id of late?.ids ?? []) { const wait = friendWaits.get(`${taskId}/${id}`); friendWaits.delete(`${taskId}/${id}`); wait?.go() }
+      if (late?.ids.length && late.tell) void tell(taskId, leadChannel, true).catch(error => flog('team', error))
     }
     await arm()
     let resolveReport!: () => void
