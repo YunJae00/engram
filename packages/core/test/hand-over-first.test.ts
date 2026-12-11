@@ -18,8 +18,10 @@ function turn() {
   const memory = stub('search_memory', () => 'facts')
   const [t, a, s, p, b, m] = [team, assign, search, page, build, memory].map(hold) as AgentTool[]
   const run = (tool: AgentTool, args: Record<string, unknown> = {}) => tool.run(args, { task: '' })
-  return { team: t!, assign: a!, search: s!, page: p!, build: b!, memory: m!, run, raw: { search, page, build } }
+  return { team: t!, assign: a!, search: s!, page: p!, build: b!, memory: m!, run, raw: { search, page, build }, hold }
 }
+
+const handOverFirstOwed = (one: ReturnType<typeof turn>): string | undefined => one.hold.owed()
 
 test('after a teammate joins with no work, the first reading call is refused once with the fact, and the next one runs', async () => {
   const one = turn()
@@ -73,4 +75,21 @@ test('with no teammate added, nothing is refused, and tools outside reading and 
   const hold = handOverFirst()
   const other = stub('search_memory', () => 'facts')
   expect(hold(other)).toBe(other)
+})
+
+test('a turn that ends while an added teammate holds no part owes the fact once, and owes nothing once assign gave them a part or they left', async () => {
+  const idle = turn()
+  expect(handOverFirstOwed(idle)).toBeUndefined()
+  await idle.run(idle.team, { add: [{ name: 'Moss', role: 'bus routes' }] })
+  const fact = JSON.parse(handOverFirstOwed(idle)!) as { unfinished: { added: string[] } }
+  expect(fact.unfinished.added).toEqual(['Moss'])
+  expect(handOverFirstOwed(idle)).toBeUndefined()
+  const handed = turn()
+  await handed.run(handed.team, { add: [{ name: 'Moss', role: 'bus routes' }] })
+  await handed.run(handed.assign, { parts: [{ who: 'Moss', brief: 'night bus routes' }] })
+  expect(handOverFirstOwed(handed)).toBeUndefined()
+  const left = turn()
+  await left.run(left.team, { add: [{ name: 'Moss', role: 'bus routes' }] })
+  await left.run(left.team, { remove: ['Moss'] })
+  expect(handOverFirstOwed(left)).toBeUndefined()
 })

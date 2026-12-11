@@ -250,7 +250,7 @@ it('a card in the friend\'s room never leaves an open job behind after a restart
   const room = roomOf((await readFriends(nuri.paths)).friends[0]!)
   const { createTask, updateTask } = await import('core')
   const task = await createTask(nuri.paths, '대패', room)
-  await updateTask(nuri.paths, task.id, one => { one.state = 'running' })
+  await updateTask(nuri.paths, task.id, one => { one.state = 'running'; one.lent = true })
   const again = friendDesk({ paths: nuri.paths, secrets: nuri.secrets, loopback: true, transport: allowed => pairedTransport(pairedHub(), '127.0.0.5', allowed), answer: { engine: async () => undefined, owner: async () => 'cancel' } })
   open.push(again)
   await again.ready

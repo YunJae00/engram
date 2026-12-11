@@ -137,20 +137,43 @@ it('a teammate added in the turn with no part blocks the first own reading or bu
   const seen: string[] = []
   const leadAdds: ToolSessionJob[] = []
   const lead = scripted(leadAdds, async job => {
+    if (job.prompt.includes('"unfinished"')) return { answer: '' }
     await run(job, 'team', { add: [{ name: 'Pine', role: 'fares' }] })
     seen.push(await run(job, 'build', { what: 'fare table' }))
     return { answer: 'ok' }
   }, async () => ({ answer: 'made' }))
   await answer(await world('build-tier-added-lead', lead), 'add Pine and have them compare ferry fares')
-  expect(leadAdds.map(job => job.tier)).toEqual(['small'])
+  expect(leadAdds.map(job => job.tier)).toEqual(['small', 'small'])
   expect(seen[0]).toMatch(/"refused".*"Pine"/)
   const buildAdds: ToolSessionJob[] = []
   const build = scripted(buildAdds, job => handOff(job, 'Starting.', 'fare table'), async job => {
+    if (job.prompt.includes('"unfinished"')) return { answer: '' }
     await run(job, 'team', { add: [{ name: 'Cedar', role: 'fares' }] })
     seen.push(await run(job, 'search_web', { query: 'ferry fares' }))
     return { answer: 'made' }
   })
   await answer(await world('build-tier-added-build', build), 'add Cedar and have them compare ferry fares')
-  expect(buildAdds.map(job => job.tier)).toEqual(['small', 'big'])
+  expect(buildAdds.map(job => job.tier)).toEqual(['small', 'big', 'big'])
   expect(seen[1]).toMatch(/"refused".*"Cedar"/)
+}, 60_000)
+
+it('a turn that ends while a teammate it added holds no part gets one more round with that fact, once; nothing said there keeps the answer, and a turn that added nobody gets no extra round', async () => {
+  const run = (job: ToolSessionJob, name: string, args: Record<string, unknown>) => job.tools.find(tool => tool.name === name)!.run(args, { task: '' })
+  const jobs: ToolSessionJob[] = []
+  const engine = scripted(jobs, async job => {
+    if (job.prompt.includes('"unfinished"')) return { answer: '' }
+    if (/Wren/.test(job.prompt)) await run(job, 'team', { add: [{ name: 'Wren', role: 'museum hours' }] })
+    await run(job, 'teammate_settings', { teammate: 'Wren', instructions: 'check the opening hours of two museums' })
+    job.onToken?.('Wren is on the team.')
+    return { answer: 'Wren is on the team.' }
+  }, async () => ({ answer: 'made' }))
+  const added = await answer(await world('build-tier-owed', engine), 'make a teammate called Wren and get them to look up two museums')
+  expect(jobs.length).toBe(2)
+  const fact = JSON.parse(jobs[1]!.prompt.slice(jobs[1]!.prompt.indexOf('{'))) as { unfinished: { added: string[]; work: string } }
+  expect(fact.unfinished.added).toEqual(['Wren'])
+  expect(jobs[1]!.prompt).not.toMatch(/[가-힣]/)
+  expect(added.trace.final.text).toBe('Wren is on the team.')
+  jobs.length = 0
+  await answer(await world('build-tier-owed-none', engine), 'what are museum hours like on Mondays')
+  expect(jobs.length).toBe(1)
 }, 60_000)

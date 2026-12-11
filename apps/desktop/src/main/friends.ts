@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
-import { closeJob, ruleCovers, ruleFor, saveArtifact, fileGuard, type FriendFile, allowedAddress, appendBotTurn, appendExchange, isOpen, changeFriends, dropOutbox, envelopeId, expireOutbox, friendPartOpen, presence, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sealed, sendable, settleOutbox, verified, type OutboxEntry, ackDraft, ackInbox, answerDraft, askDraft, dropInbox, openBody, readAsk, readBotTranscript, readInbox, readOutcome, sealBody, wireBytes, unacked, waitingDraft, type Draft, type Outcome, type Sent, DEFAULT_RANGES, cardFor, readFriendCard, friendBots, type FriendBot, type FriendCard, identity, INVITE_MINUTES, keepFriend, listTasks, loadBots, codeLink, makeCode, makeLink, readInvite, newToken, readFriends, updateTask, type BotTurn, type Envelope, type Friend, type FriendDesk, type Here, type Identity, type ListPal, type OpenedLink, type FriendSecrets, type Pairing, type Presence, type Routes, type Transport, type VaultPaths } from 'core'
-import { FRIEND_ROOM, isRoom, stateTurn, type RoomState } from '../shared/rooms.js'
+import { restartJob, ruleCovers, ruleFor, saveArtifact, fileGuard, type FriendFile, allowedAddress, appendBotTurn, appendExchange, isOpen, changeFriends, dropOutbox, envelopeId, expireOutbox, friendPartOpen, presence, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sealed, sendable, settleOutbox, verified, type OutboxEntry, ackDraft, ackInbox, answerDraft, askDraft, dropInbox, openBody, readAsk, readBotTranscript, readInbox, readOutcome, sealBody, wireBytes, unacked, waitingDraft, type Draft, type Outcome, type Sent, DEFAULT_RANGES, cardFor, readFriendCard, friendBots, type FriendBot, type FriendCard, identity, INVITE_MINUTES, keepFriend, listTasks, loadBots, codeLink, makeCode, makeLink, readInvite, newToken, readFriends, updateTask, type BotTurn, type Envelope, type Friend, type FriendDesk, type Here, type Identity, type ListPal, type OpenedLink, type FriendSecrets, type Pairing, type Presence, type Routes, type Transport, type VaultPaths } from 'core'
+import { FRIEND_ROOM, stateTurn, type RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 import { attachmentError } from '../shared/attachments.js'
 import { friendAnswer, sized, type AnswerPorts } from './friend-answer.js'
@@ -316,7 +316,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   const sweep = () => later(SWEEP_MS, () => { if (closed) return; sweep(); void expire().catch(() => undefined); void active().then(ids => { for (const id of ids) if (online(id)) back(id) }).catch(() => undefined) })
 
   const ready = book().then(async () => {
-    for (const task of await listTasks(deps.paths)) if (isRoom(task.botId) && ['queued', 'running', 'waiting'].includes(task.state)) await updateTask(deps.paths, task.id, open => { closeJob(open, 'stopped', 'Stopped: the app closed while this ran.') })
+    for (const task of await listTasks(deps.paths)) if (task.lent && ['queued', 'running', 'waiting'].includes(task.state)) await updateTask(deps.paths, task.id, open => { restartJob(open, now()) })
     await expire()
     const me = await identity(deps.secrets, false)
     if (me && me !== 'no_secure_storage') watch(me)

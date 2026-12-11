@@ -437,7 +437,7 @@ export function taskRunner(deps: {
       const channel = `bot-${botId}`
       if (channels.has(channel)) return 'cancel'
       const task = await createTask(paths, goal, botId)
-      await edit(task.id, t => { t.state = 'running' })
+      await edit(task.id, t => { t.state = 'running'; t.lent = true })
       owners.set(channel, task.id)
       acquire(channel)
       const stop = () => void edit(task.id, t => { if (t.state === 'running') closeJob(t, 'stopped', 'Stopped') })

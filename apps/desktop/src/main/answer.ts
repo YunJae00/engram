@@ -170,6 +170,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       ...(commands ? { native: commands } : {}),
       ...(ended ? { signal: ended } : {}),
       ...(steer ? { takeSteer: steer } : {}),
+      owed: handOver.owed,
       context: notes,
       onStep: line => { trace.steps.push({ line, ms: ms() }); onStep?.(line) },
       onToken: text => {

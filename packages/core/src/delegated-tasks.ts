@@ -7,7 +7,7 @@ import { outside } from './outside.js'
 import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
-import { endedTag, jobParts, PART_REASONS, cardParts, resultOwed, runningFact, type PartReason } from './job-ledger.js'
+import { closeJob, endedTag, jobParts, PART_REASONS, cardParts, resultOwed, runningFact, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -102,6 +102,7 @@ export interface DelegatedTask {
   awaitingEmployees?: boolean
   record?: JobRecord
   scheduled?: true
+  lent?: true
   context?: string
   answered?: true
 }
@@ -215,7 +216,7 @@ const RESUME_MAX = 2
 const RESUME_STALE_MS = 24 * 60 * 60 * 1000
 const RECORD_CARD_CHARS = 2000
 const OPEN_PART: readonly MemberState[] = ['hired', 'working', 'reviewing']
-type ResumeDecision = 'leave' | 'report' | 'resume' | 'park'
+type ResumeDecision = 'leave' | 'report' | 'resume' | 'park' | 'closed'
 function resumeDecision(task: DelegatedTask, now: Date): ResumeDecision {
   const parts = task.team?.members ?? []
   const open = parts.some(m => OPEN_PART.includes(m.state) && !m.friend)
@@ -225,6 +226,7 @@ function resumeDecision(task: DelegatedTask, now: Date): ResumeDecision {
 }
 
 export function restartJob(task: DelegatedTask, now: Date): ResumeDecision {
+  if (task.lent) { closeJob(task, 'stopped', 'Stopped: the app closed while its card waited; the step that raised it asks again.'); return 'closed' }
   const decision = resumeDecision(task, now), at = now.toISOString()
   const record = task.record ??= { done: [] }
   record.resumedAt = at

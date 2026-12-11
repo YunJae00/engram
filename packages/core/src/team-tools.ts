@@ -16,11 +16,16 @@ const end = { type: 'string', description: 'A teammate name or a role.' } as con
 const NO_WORK = 'none handed over yet; only assign hands a teammate work'
 const OWN_WORK = new Set([BUILD, 'search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'press_point', 'page_steps', 'page_each'])
 
-export function handOverFirst(): (tool: AgentTool) => AgentTool {
+export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined } {
   const idle = new Set<string>()
-  let refused = false
+  let refused = false, told = false
   const parsed = (out: string): Record<string, unknown> => { try { return JSON.parse(out) as Record<string, unknown> } catch { return {} } }
-  return tool => tool.name !== 'team' && tool.name !== 'assign' && !OWN_WORK.has(tool.name) ? tool : {
+  const owed = (): string | undefined => {
+    if (!idle.size || told) return undefined
+    told = true
+    return JSON.stringify({ unfinished: { added: [...idle], work: NO_WORK, reason: 'your answer ended while they hold no part: if the ask has work for them, hand it to them with assign now and say so in one line; if it has none, write nothing' } })
+  }
+  return Object.assign((tool: AgentTool): AgentTool => tool.name !== 'team' && tool.name !== 'assign' && !OWN_WORK.has(tool.name) ? tool : {
     ...tool,
     async run(args, context) {
       if (OWN_WORK.has(tool.name) && idle.size && !refused) {
@@ -33,7 +38,7 @@ export function handOverFirst(): (tool: AgentTool) => AgentTool {
       for (const one of [...names(back['removed']), ...rows(back['started']).map(row => said(row['who'], 60))]) idle.delete(one)
       return out
     },
-  }
+  }, { owed })
 }
 
 export type Picture = (image: string) => Promise<{ image: string } | { refused: string }>

@@ -630,6 +630,14 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       session = await Promise.race([runTools({ ...job, fresh: false, prompt: UNSAID_NOTE }), ended])
       await takeLate()
     }
+    const owed = closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked ? options.owed?.() : undefined
+    if (owed) {
+      const before = session.answer.trim(), stepsBefore = steps.length
+      working = Date.now()
+      session = await Promise.race([runTools({ ...job, fresh: false, prompt: owed }), ended])
+      if (steps.length === stepsBefore) session = { ...session, answer: [before, session.answer.trim()].filter(Boolean).join('\n\n') }
+      await takeLate()
+    }
   } finally {
     heard.abort()
     if (closed === undefined) closeGate()
