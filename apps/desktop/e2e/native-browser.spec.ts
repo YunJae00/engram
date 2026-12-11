@@ -296,9 +296,12 @@ test('right-clicking a list row while the live browser is open shows only the pr
   await windowPng(app, room, join(tmp, 'release-0710-split.png'))
 })
 
-test('a small window keeps the page behind the work chip, opens it full without a dialog and retains the page', async () => {
+test('a small window keeps the opened page in the chat\'s place, leaves it behind the work chip after going back, opens it full without a dialog and retains the page', async () => {
   await showBot(0, 960, 820)
   const chip = room.getByTestId('work-chip'), panel = room.getByTestId('work-panel'), preview = panel.getByTestId('preview-card')
+  await expect(pane()).toHaveAttribute('data-mode', 'full')
+  await room.getByTestId('web-pane-back').click()
+  await expect(pane()).toHaveCount(0)
   await expect(chip).toBeVisible()
   await expect(panel).toHaveCount(0)
   await chip.click()

@@ -115,3 +115,15 @@ it('shows a page in exactly one place: nowhere when there is none or it is folde
   webPane.fold('a')
   expect(shown(true)).toBeNull()
 })
+
+it('a page nobody opened by hand goes behind the chip when the room gets small and comes back beside the chat when it grows, while one opened by hand takes the chat\'s place', () => {
+  const shown = () => pageShown(webPane.getSnapshot('quay'), true)
+  expect(shown()).toBe('side')
+  webPane.resize('quay', true)
+  expect(shown()).toBe('card')
+  webPane.resize('quay', false)
+  expect(shown()).toBe('side')
+  webPane.open('quay')
+  webPane.resize('quay', true)
+  expect(shown()).toBe('full')
+})
