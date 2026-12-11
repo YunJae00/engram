@@ -112,7 +112,7 @@ test('messenger screen finish and empty state', async () => {
     expect(live.faces, 'the panel shows the screen and no face or image file').toBe(0)
     expect(overlaps(live.panel, live.composer), 'the work panel leaves the composer clear').toBe(false)
     expect(overlaps(live.card, live.last), 'the live card leaves the last message clear').toBe(false)
-    expect(live.motion.name).toBe('panel-in')
+    expect(live.motion.name).toBe('enter-side')
     expect(parseFloat(live.motion.duration) * 1000).toBe(parseFloat(live.motion.slow))
     expect(live.motion.timing.replace(/\s/g, '')).toBe(live.motion.ease.replace(/\s/g, ''))
     const curve = live.motion.timing.match(/-?\d*\.?\d+/g)!.map(Number)

@@ -139,7 +139,7 @@ test('small windows show the page behind a chip and expand only on request', asy
   await expect(page.getByTestId('web-pane')).toHaveCount(0)
   await chip.click()
   await expect(preview).toBeVisible()
-  await expect(panel).toHaveCSS('animation-name', 'panel-in')
+  await expect(panel).toHaveCSS('animation-name', 'enter-side')
   await expect(page.getByTestId('live-address')).toHaveCount(0)
   const main = await page.locator('.bots-main').boundingBox(), chat = await page.locator('.bots-chat').boundingBox()
   expect(Math.abs(main!.width - chat!.width)).toBeLessThan(2)
