@@ -69,6 +69,14 @@ describe('the job\'s state comes from its parts and its record', () => {
     expect(toldBy(task)).toEqual(['a'])
   })
 
+  it('a part asking the person is neither ended nor told: no result is owed for it and it is not marked', () => {
+    const task = job([part('a', 'waiting', { result: 'Which pier?' }), found('b', { told: true })])
+    expect(resultOwed(task)).toBe(false)
+    markTold(task, ['a'])
+    expect(toldBy(task)).toEqual([])
+    expect(task.team!.members[0]!.told).toBeUndefined()
+  })
+
   it('something was handed back only when a part brought words', () => {
     expect(handedBackYet(job([part('a', 'working'), part('b', 'done', { unfinished: true })]))).toBe(false)
     expect(handedBackYet(job([part('a', 'working'), found('b')]))).toBe(true)

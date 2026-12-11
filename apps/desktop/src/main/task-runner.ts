@@ -258,7 +258,7 @@ export function taskRunner(deps: {
       const task = await edit(id, t => {
         if (t.state !== 'waiting' || forPerson(t)) return
         if (backgroundOpen(t) || resultOwed(t) || !jobParts(t).length) t.state = 'queued'
-        else if (t.awaitingEmployees) closeJob(t, 'delivered', 'Done; every part was already reported.')
+        else if (t.awaitingEmployees && !t.team?.members.some(m => m.state === 'waiting')) closeJob(t, 'delivered', 'Done; every part was already reported.')
       })
       if (task?.state !== 'waiting' || !forPerson(task)) reports.delete(id)
       if (task?.state === 'done') await finished(task)

@@ -30,6 +30,7 @@ import {
   teamFiles,
   lateShown,
   lateOwed,
+  resultOwed,
   backgroundOpen,
   updateTask,
   jobEnded,
@@ -1498,7 +1499,7 @@ export function registerIpc(ctx: VaultContext): void {
         await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)
         flog('chat-phase', JSON.stringify({ channel, phase: 'answer-delivered', ms: Date.now() - nativeSince }))
       } else if (request.scheduled) {
-        if ((await listTasks(paths)).some(job => job.botId === bot.id && job.state === 'running' && (backgroundOpen(job) || lateOwed(job)))) await recordAsk()
+        if ((await listTasks(paths)).some(job => job.botId === bot.id && job.state === 'running' && (backgroundOpen(job) || lateOwed(job) || resultOwed(job)))) await recordAsk()
         else if (askShown) broadcast({ type: 'bot:quiet', botId: bot.id })
       } else if (!turn?.quiet) {
         const said = usageLimitMessage(threadKorean(request.message, savedHistory))

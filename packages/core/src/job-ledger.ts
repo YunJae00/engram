@@ -12,6 +12,7 @@ const REASON_WORDS: Record<PartReason, string> = { 'never-started': 'it never st
 const RECENT_JOBS = 3
 const RECENT_MS = 24 * 60 * 60 * 1000
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
+const over = (m: TeamMember): boolean => !atWork(m) && m.state !== 'waiting'
 const named = (m: TeamMember): string => m.topic ? `${m.role} (${m.topic})` : m.role
 
 const dropped = (m: TeamMember): boolean => m.state === 'released' && (m.review?.note === TAKEN_OFF || (!m.result && !m.unfinished && !m.ended && !m.handBack))
@@ -34,7 +35,7 @@ export function jobState(task: DelegatedTask): JobState {
   return ENDED[task.state] ?? (backgroundOpen(task) || !jobParts(task).length ? 'running' : 'reporting')
 }
 
-export const resultOwed = (task: DelegatedTask): boolean => !backgroundOpen(task) && jobParts(task).some(m => !m.told && !atWork(m))
+export const resultOwed = (task: DelegatedTask): boolean => !backgroundOpen(task) && jobParts(task).some(m => !m.told && over(m))
 export const handedBackYet = (task: DelegatedTask): boolean => jobParts(task).some(m => !!delivered(m))
 
 export function cardParts(task: DelegatedTask): TeamMember[] {
@@ -42,9 +43,9 @@ export function cardParts(task: DelegatedTask): TeamMember[] {
   return parts.some(m => m.told) ? parts.filter(m => !m.told) : task.team?.lateTold ? parts.filter(m => m.late) : parts
 }
 
-export const toldBy = (task: DelegatedTask): string[] => cardParts(task).filter(m => !atWork(m)).map(m => m.id)
+export const toldBy = (task: DelegatedTask): string[] => cardParts(task).filter(over).map(m => m.id)
 export function markTold(task: DelegatedTask, ids: readonly string[]): void {
-  for (const m of task.team?.members ?? []) if (ids.includes(m.id) && !atWork(m)) m.told = true
+  for (const m of task.team?.members ?? []) if (ids.includes(m.id) && over(m)) m.told = true
 }
 
 export function runningFact(task: DelegatedTask): string {
