@@ -7,7 +7,7 @@ import { t } from '../i18n.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import { rowTime } from './time.js'
 import { AddFriendSheet, MySheet, ProfileSheet } from './Sheets.js'
-import { rowPreview } from './rowLine.js'
+import { rowPreview, rowSearchText } from './rowLine.js'
 import { isNewBotShortcut } from '../lib/newBotShortcut.js'
 import { drawnOrder, useRowMotion, type Motion, type Moving } from './rowMotion.js'
 
@@ -16,7 +16,7 @@ const RELOAD_MS = 250
 
 export function matches(row: ListRow, query: string): boolean {
   const q = query.trim().toLocaleLowerCase()
-  return !q || row.name.toLocaleLowerCase().includes(q) || rowPreview(row).toLocaleLowerCase().includes(q)
+  return !q || row.name.toLocaleLowerCase().includes(q) || rowSearchText(row).toLocaleLowerCase().includes(q)
 }
 
 export function useListRows(): ListRows | null {
