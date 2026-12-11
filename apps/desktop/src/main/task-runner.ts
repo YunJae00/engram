@@ -146,7 +146,7 @@ export function taskRunner(deps: {
     const delivered = spoke && outcome.delivered === true && !extra?.report
     const after = await edit(id, (t) => {
       if (spoke) t.answered = true
-      if (extra?.report && (spoke || (t.scheduled && outcome && !outcome.errored && !outcome.asked && !outcome.budgetExhausted))) markTold(t, told)
+      if (extra?.report && spoke) markTold(t, told)
       if (t.state !== 'running') return
       if (stopped.has(channelOf(t))) { closeJob(t, 'stopped', 'Stopped by you'); return }
       t.tokensUsed = (t.tokensUsed ?? 0) + Math.max(0, outcome?.tokensUsed ?? 0)

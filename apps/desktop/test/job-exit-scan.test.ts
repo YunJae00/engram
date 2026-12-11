@@ -51,3 +51,10 @@ it('the answer writer tells the turn\'s outcome when its write failed, and a sto
   expect(stop).toContain('await Promise.all([...new Set([...work.channels(), ...await jobs()])].map(room))')
   expect(stop.match(/stopTurn\(/g)).toHaveLength(1)
 })
+
+it('the task runner counts parts as told in one place, only after a turn that spoke and was stored', () => {
+  const runner = readFileSync(join(ROOT, 'apps/desktop/src/main/task-runner.ts'), 'utf8')
+  expect(runner.match(/markTold\([^\n]*/g)).toHaveLength(1)
+  expect(runner).toContain('if (extra?.report && spoke) markTold(t, told)')
+  expect(runner).toContain('const spoke = !!outcome && !outcome.unkept && !outcome.asked && !outcome.errored && !outcome.budgetExhausted && !!outcome.answer.trim()')
+})

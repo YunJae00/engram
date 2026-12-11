@@ -249,10 +249,10 @@ describe('limits and stops go through the same exit', () => {
   })
 })
 
-describe('a closing turn that could not be stored in the thread is not a closing turn', () => {
-  for (const [steps, script] of Object.entries({ 'once, then stored': ['unkept', 'answers'], twice: ['unkept', 'unkept'] } satisfies Record<string, Step[]>)) {
-    it(`result step not stored ${steps}`, async () => {
-      const s = await scripted(script, seedTeam(member('m1'), member('m2'))).s
+describe('a closing turn that could not be stored in the thread, or said nothing, is not a closing turn', () => {
+  for (const scheduled of [false, true]) for (const [steps, script] of Object.entries({ 'not stored once, then stored': ['unkept', 'answers'], 'not stored twice': ['unkept', 'unkept'], 'empty, then not stored': ['empty', 'unkept'], 'empty twice': ['empty', 'empty'], 'empty once': ['empty', 'answers'] } satisfies Record<string, Step[]>)) {
+    it(`${scheduled ? 'scheduled job' : 'job'} × result step ${steps}`, async () => {
+      const s = await scripted(script, async world => { await seedTeam(member('m1'), member('m2'))(world); if (scheduled) await updateTask(world.paths, (await listTasks(world.paths)).at(-1)!.id, t => { t.scheduled = true }) }).s
       await s.chat('가을이랑 민수한테 요번 주 금값 흐름 조사 좀 부탁해줘')
       await endParts(s, ENDINGS['hands back done']!.end)
       await s.runner.report((await job(s)).id, CHANNEL)
@@ -261,6 +261,7 @@ describe('a closing turn that could not be stored in the thread is not a closing
       expect(reports(s)).toHaveLength(2)
       expect(jobState(task)).toBe(stored ? 'delivered' : 'failed')
       expect(jobParts(task).map(m => m.told)).toEqual(stored ? [true, true] : [undefined, undefined])
+      if (!script.includes('unkept')) expect(closing(s)).toHaveLength(stored ? 1 : 0)
       expect(fixedLines(s)).toHaveLength(stored ? 0 : 1)
     })
   }
