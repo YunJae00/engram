@@ -155,7 +155,7 @@ test('with reduced motion a new row is there at once, fully visible, and nothing
   expect(log.rows).toHaveLength(1)
   expect(log.rows[0]).toMatchObject({ motion: 'enter', names: [], running: false, inner: [] })
   expect(await page.evaluate(() => document.getAnimations().filter(one => Number(one.effect?.getComputedTiming().duration) > 1).length)).toBe(0)
-  expect(await row.evaluate(node => ({ opacity: getComputedStyle(node).opacity, height: node.offsetHeight }))).toEqual({ opacity: '1', height })
+  expect(await row.evaluate(node => ({ opacity: getComputedStyle(node).opacity, height: Math.round(node.getBoundingClientRect().height) }))).toEqual({ opacity: '1', height })
   expect(new Set(log.frames).size, 'what is below lands in one step').toBeLessThanOrEqual(2)
 })
 
