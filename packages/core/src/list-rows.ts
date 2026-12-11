@@ -2,7 +2,7 @@ import type { BotAvatar } from './bots.js'
 import { scriptLanguage } from './task-proposal.js'
 import { isUntitledBotName } from './untitled-bot.js'
 
-export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean }
+export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; by?: { id: string; name: string } }
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListPal { friend: string; owner: string; connected: boolean }
@@ -18,6 +18,7 @@ export interface ListRow {
   at?: string
   unread: number
   working: boolean
+  from?: string
   saying?: string
   failed?: true
   primary?: true
@@ -54,9 +55,10 @@ function row(room: string, kind: ListRow['kind'], name: string, turns: readonly 
     room, kind, name,
     line: last ? lineOf(last.text) : '',
     lang: scriptLanguage(asked) === 'Korean' ? 'ko' : 'en',
-    mine: last?.role === 'user',
+    mine: last?.role === 'user' && !last.by,
+    ...(last?.by ? { from: last.by.name } : {}),
     ...last ? { at: last.at } : {},
-    unread: fresh.filter(turn => turn.role === 'assistant' && said.includes(turn)).length,
+    unread: fresh.filter(turn => said.includes(turn) && (turn.role === 'assistant' || !!turn.by)).length,
     working,
     ...working && latest?.role === 'assistant' ? { saying: lineOf(latest.text) } : {},
     ...!working && turns.at(-1)?.error ? { failed: true as const } : {},
