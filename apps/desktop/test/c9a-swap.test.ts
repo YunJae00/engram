@@ -13,7 +13,7 @@ beforeEach(() => { fakeClock() })
 
 const engineOf = (lead: (job: ToolSessionJob, call: number) => Promise<string>): { engine: Engine; jobs: ToolSessionJob[] } => {
   const jobs: ToolSessionJob[] = []
-  const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: await lead(job, jobs.length) } } } as unknown as Engine
+  const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob) => { jobs.push(job); const answer = await lead(job, jobs.length); job.onToken?.(answer); return { answer } } } as unknown as Engine
   return { engine, jobs }
 }
 const searchText = async (job: ToolSessionJob, query: string): Promise<string> => {

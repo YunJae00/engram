@@ -278,7 +278,7 @@ describe('jobs reached through the answer path', () => {
 
   it('sends a second message after the first answer word, after the answer ended, or after a command started in the build step, and records where each one went', async () => {
     const engine = { ...fakeEngine(async job => {
-      if (job.prompt.includes('앵두')) return '앵두는 유월에 익어요.'
+      if (job.prompt.includes('앵두')) { job.onToken?.('앵두는 유월에 익어요.'); return '앵두는 유월에 익어요.' }
       const build = job.tools.find(tool => tool.name === 'build')
       if (build) { job.onToken?.('감 따는 날을 '); await build.run({ what: '감 따는 날 계산' }).catch(() => undefined); return '' }
       job.native?.onCall?.('Bash', { command: 'sh family.sh' })
@@ -364,7 +364,7 @@ describe('jobs reached through the answer path', () => {
     const atWork = (members: CaseRun['reports'][number]['members']) => members.some(member => member.state === 'hired' || member.state === 'working')
     const [row] = await runCases([{ id: 'fx-aside', team: [{ name: '민수', role: '조사 담당' }], ask: () => '요번 주 환율 흐름, 민수한테 조사 좀 부탁해줘', second: { afterMs: 120, text: '귤 한 봉지에 몇 개 들었어?' }, grade: run => ({ oneClosing: run.reports.length === 1 && !!run.reports[0]!.text.trim(), partsOver: !atWork(run.reports[0]?.members ?? []), fact: run.reports[0]?.fact ?? '' }) as unknown as Record<string, boolean> }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ oneClosing: true, partsOver: true, fact: 'No part is running; nothing more will arrive. Promise no later result; a part that ended without a result gets a row saying so plainly.' })
-    expect(seen.aside).toMatch(/Work handed out in this chat, from live state:\n- "이번 주 환율 흐름" \[running\]: 민수[^\n]* \[running\]/)
+    expect(seen.aside).toMatch(/Work handed out in this chat, from live state:\n- "이번 주 환율 흐름" \[still running\]: 민수[^\n]* \[still working\]/)
     expect(seen.result).toContain('[ended without a result: it finished empty-handed; nobody is working on it]')
     expect(seen.result).toContain('\nNo part is running; nothing more will arrive.')
     expect(seen.result).not.toMatch(/Still running|is coming|Work handed out/)
@@ -818,6 +818,7 @@ describe('what a case is graded on', () => {
     const engine = fakeEngine(async job => {
       prompts.push(job.prompt)
       if (prompts.length === 1) { await new Promise(resolve => setTimeout(resolve, 120)); return '감자는 3포대예요.' }
+      job.onToken?.('감자 3포대, 고구마 2포대예요.')
       return '감자 3포대, 고구마 2포대예요.'
     })
     const out = await temp()

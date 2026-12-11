@@ -7,7 +7,7 @@ import { outside } from './outside.js'
 import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
-import { closeJob, endedTag, jobParts, PART_REASONS, cardParts, resultOwed, runningFact, type PartReason } from './job-ledger.js'
+import { closeJob, endedTag, fateTag, jobParts, PART_REASONS, cardParts, resultOwed, runningFact, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -271,10 +271,10 @@ export function handedFrom(brief: string): { brief: string; from: string; job: s
 }
 function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly string[]) => string): string {
   const ended = endedTag(m)
-  const state = atWork(m) ? m.friend ? 'waiting for their bot; its answer comes here by itself' : 'working' : m.state === 'waiting' ? 'asking' : ended ?? m.handBack?.status ?? 'done'
+  const state = atWork(m) && m.friend ? 'waiting for their bot; its answer comes here by itself' : fateTag(m)
   const missing = m.handBack && m.want ? Math.max(0, m.want - new Set(m.handBack.items.map(item => item.text.trim())).size) : 0
   const tag = `[${state}${missing ? `, ${missing} missing` : ''}]`
-  const said = state === 'working' ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources.filter(source => !m.files?.includes(source)))}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
+  const said = atWork(m) && !m.friend ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources.filter(source => !m.files?.includes(source)))}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   const body = [said, ...(m.handBack && m.files?.length ? [`Files made: ${m.files.join(', ')}`] : [])].filter(Boolean).join('\n')
   return `- ${partName(m, shared || !body)} ${tag}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${body ? `:\n${outside(body, partName(m, false))}` : ''}`
 }
@@ -285,7 +285,7 @@ function resultCard(task: DelegatedTask): string[] {
   return ['', 'Results:', ...shown.map(m => partLine(m, shown.filter(one => one.role === m.role).length > 1, cite)), runningFact(task), '', 'Ask card:', task.team?.ask ?? task.goal]
 }
 
-export const APP_TURN = 'Reply in the person\'s language.'
+export const APP_TURN = 'The app wrote this; reply in the language the person writes in.'
 export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'restart' | 'answer' | 'approved' | 'report', detail = ''): string {
   const lead = {
     limit: 'Continue the delegated task where the last turn stopped. Do not repeat work already confirmed; re-read the current state first.',

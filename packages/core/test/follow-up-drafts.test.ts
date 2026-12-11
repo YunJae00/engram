@@ -9,11 +9,16 @@ beforeEach(() => { fakeClock() })
 const WORKDIR = 'C:/tmp' as EngineCwd
 const FIRST = 'Cedar joined to sort the garden seed orders.'
 
-function rounds(second: string, setup: (prompts: string[]) => AgentLoopOptions) {
+type Round = { before?: string; words: string }
+
+function rounds(second: string | Round, setup: (prompts: string[]) => AgentLoopOptions) {
   const prompts: string[] = []
   const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => {
     prompts.push(job.prompt)
-    return { answer: prompts.length === 1 ? FIRST : second }
+    const round: Round = prompts.length === 1 ? { words: FIRST } : typeof second === 'string' ? { words: second } : second
+    if (round.before) { job.onToken?.(round.before); job.onReset?.('search_web') }
+    if (round.words) job.onToken?.(round.words)
+    return round.before && !round.words ? { answer: '', note: round.before } : { answer: round.words }
   } } as unknown as Engine
   const search: AgentTool = { name: 'search_web', description: 'Search', argsSchema: {}, run: async () => 'results' }
   return { prompts, run: () => runToolSession({ engine, workdir: WORKDIR, tools: [search] }, 'add Cedar and sort the seed orders by supplier', setup(prompts)) }
@@ -37,4 +42,18 @@ it.each(paths)('after %s that writes nothing, the earlier draft stands exactly',
   const result = await run()
   expect(prompts).toHaveLength(2)
   expect(result.answer).toBe(FIRST)
+})
+
+it.each(paths)('after %s whose only words come before a tool call, the earlier draft stands exactly', async (_label, setup) => {
+  const { prompts, run } = rounds({ before: 'Checking the bulb orders first.', words: '' }, setup)
+  const result = await run()
+  expect(prompts).toHaveLength(2)
+  expect(result.answer).toBe(FIRST)
+})
+
+it.each(paths)('after %s that streams its own draft, that draft is the answer whatever it says', async (_label, setup) => {
+  const { prompts, run } = rounds({ words: ' ' }, setup)
+  const result = await run()
+  expect(prompts).toHaveLength(2)
+  expect(result.answer).toBe('')
 })

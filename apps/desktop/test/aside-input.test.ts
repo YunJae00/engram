@@ -215,7 +215,13 @@ const tempPaths = async (name: string): Promise<{ paths: VaultPaths; done(): Pro
   const cache = await mkdtemp(join(temporary, name))
   return { paths: { cache, workspace: join(cache, 'workspace'), privateDir: join(cache, 'workspace', '.engram') } as VaultPaths, done: () => rm(cache, { recursive: true, force: true }) }
 }
-const sessionDeps = (runTools: (job: ToolSessionJob) => Promise<{ answer: string }>, tools: AgentLoopDeps['tools'] = []): AgentLoopDeps => ({ engine: { id: 'claude', runTools } as unknown as Engine, workdir: '/w' as EngineCwd, tools })
+const streaming = (runTools: (job: ToolSessionJob) => Promise<{ answer: string }>) => async (job: ToolSessionJob): Promise<{ answer: string }> => {
+  let spoke = false
+  const result = await runTools({ ...job, onToken: text => { spoke = true; job.onToken?.(text) } })
+  if (!spoke && result.answer) job.onToken?.(result.answer)
+  return result
+}
+const sessionDeps = (runTools: (job: ToolSessionJob) => Promise<{ answer: string }>, tools: AgentLoopDeps['tools'] = []): AgentLoopDeps => ({ engine: { id: 'claude', runTools: streaming(runTools) } as unknown as Engine, workdir: '/w' as EngineCwd, tools })
 
 it('cuts the running model call at once for a message said mid-work and gives the message as its next input', async () => {
   const { paths, done } = await tempPaths('aside-live-')

@@ -120,6 +120,7 @@ it('takes words said after the last tool result as the next input of the same se
       waiting.push('그냥 애플로 바꿔')
       return { answer: '엔비디아는 189달러예요.' }
     }
+    job.onToken?.('애플로 바꿨어요. 애플은 230달러예요.')
     return { answer: '애플로 바꿨어요. 애플은 230달러예요.' }
   })
   const result = await runToolSession({ engine, workdir: WORKDIR, tools: [tool] }, '엔비디아 오늘 주가 알려줘', { takeSteer: () => waiting.splice(0), onReset: tool => resets.push(tool) })
@@ -229,6 +230,7 @@ it('takes words said while a lookup at its call or time limit writes its answer,
         return { answer: '엔비디아는 189달러예요.' }
       }
       seen.push(await search('애플 주가'))
+      job.onToken?.('애플은 230달러예요.')
       return { answer: '애플은 230달러예요.' }
     })
     const result = await runToolSession({ engine, workdir: WORKDIR, tools: [tool] }, '엔비디아 오늘 주가 알려줘', { lookup: true, ...limit, takeSteer: () => waiting.splice(0) })
@@ -249,7 +251,7 @@ it('writes the answer once when nothing was said, and leaves a question to the p
   expect(runs).toBe(1)
   runs = 0
   const taken: number[] = []
-  const chatty = sessionBrain(async () => ({ answer: `Answer ${++runs}` }))
+  const chatty = sessionBrain(async job => { const answer = `Answer ${++runs}`; job.onToken?.(answer); return { answer } })
   const result = await runToolSession({ engine: chatty, workdir: WORKDIR, tools: [] }, 'Say done', { takeSteer: () => { taken.push(runs); return ['more'] } })
   expect(result.answer).toBe('Answer 4')
   expect(taken).toEqual([1, 2, 3])
@@ -474,7 +476,7 @@ it.each([
 ])('never hands the hidden note to the person for %s; only the extra round\'s own answer is delivered', async (_label, ask, note, retried) => {
   let runs = 0
   const prompts: string[] = []
-  const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => { prompts.push(job.prompt); return ++runs === 1 ? { answer: '', note } : { answer: retried } } } as unknown as Engine
+  const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => { prompts.push(job.prompt); if (++runs === 1) return { answer: '', note }; job.onToken?.(retried); return { answer: retried } } } as unknown as Engine
   const search: AgentTool = { name: 'search_web', description: 'Search', argsSchema: {}, run: async () => 'results' }
   const result = await runToolSession({ engine, workdir: WORKDIR, tools: [search] }, ask, {})
   expect(runs).toBe(2)

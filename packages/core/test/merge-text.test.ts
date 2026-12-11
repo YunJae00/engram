@@ -15,13 +15,13 @@ const host = {} as Parameters<typeof assignTool>[1]
 const SCHEDULE = { list: async () => [], add: async () => { throw new Error('unused') }, remove: async () => false }
 
 describe('the merge turn and the team tools: one result text in both merge turns, facts in the hand-back, final descriptions', () => {
-  it('every turn the app starts by itself tells the lead, right under its instruction, to reply in the person\'s language', () => {
+  it('every turn the app starts by itself tells the lead, right under its instruction, to reply in the language the person writes in, not the note\'s', () => {
     for (const reason of ['limit', 'restart', 'answer', 'approved', 'report'] as const) for (const detail of ['', 'They approved the second press.']) {
       const lines = continuationPrompt(task, reason, detail).split('\n')
       expect(lines[1], reason).toBe(APP_TURN)
       expect(lines.filter(line => line === APP_TURN), reason).toHaveLength(1)
     }
-    expect(APP_TURN).toBe('Reply in the person\'s language.')
+    expect(APP_TURN).toBe('The app wrote this; reply in the language the person writes in.')
   })
 
   it('both merge turns open with the one constant, and the hand-back JSON carries no note and plain states', () => {

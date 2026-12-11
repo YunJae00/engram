@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { employeesAnswer, handBacks } from '../src/company-tools.js'
-import { backToWork, cardParts, closeJob, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, resultOwed, runningFact, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
+import { backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, resultOwed, runningFact, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
 import { TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
 import type { VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -234,13 +234,13 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
     const live = job([part('a', 'working'), part('b', 'done', { unfinished: true, ended: 'timed-out' })])
     expect(jobFacts([live], 'lead', NOW)).toBe([
       'Work handed out in this chat, from live state:',
-      '- "Ferry times to the three islands, one per mate" [running]: mate a [running]; mate b [ended without a result: it ran out of time; nobody is working on it]',
+      '- "Ferry times to the three islands, one per mate" [still running]: mate a [still working]; mate b [ended without a result: it ran out of time; nobody is working on it]',
     ].join('\n'))
     const ended = job([found('a', { state: 'released' }), part('b', 'released', { unfinished: true })], { state: 'done' })
     expect(jobFacts([ended], 'lead', NOW)).toBe([
       'Work handed out in this chat, from live state:',
       'Nothing handed out is running now.',
-      '- "Ferry times to the three islands, one per mate" [delivered]: mate a [found]; mate b [ended without a result: it finished empty-handed; nobody is working on it]',
+      '- "Ferry times to the three islands, one per mate" [finished, its result is already in this chat; nobody is working on it]: mate a [done]; mate b [ended without a result: it finished empty-handed; nobody is working on it]',
     ].join('\n'))
   })
 
@@ -304,5 +304,45 @@ describe('a part put back to work', () => {
     Object.assign(m, { state: 'done', result: 'Ferry leaves at 10', finishedAt: AT })
     expect(resultOwed(task)).toBe(true)
     expect(cardParts(task).map(one => one.id)).toEqual(['a'])
+  })
+})
+
+describe('every state says plainly whether anyone is still on it', () => {
+  const parts = [
+    part('a', 'working'),
+    part('b', 'waiting', { result: 'Which pier?' }),
+    found('c'),
+    found('d', { state: 'released', handBack: { items: [{ text: 'Last boat 18:40', sources: ['https://ferry.example/d'] }], status: 'partial' } }),
+    part('e', 'done', { handBack: { items: [], status: 'nothing' } }),
+    part('f', 'released', { unfinished: true }),
+    part('g', 'failed', { ended: 'stopped' }),
+  ]
+
+  it('each part is still working, waiting on the person, done, partly done, found nothing, or ended with nobody on it, the same in the lead\'s job lines and the result card', () => {
+    expect(parts.map(fateTag)).toEqual([
+      'still working',
+      'waiting on the person',
+      'done',
+      'partly done',
+      'found nothing',
+      'ended without a result: it finished empty-handed; nobody is working on it',
+      'ended without a result: it was stopped; nobody is working on it',
+    ])
+    const task = job(parts, { state: 'done' }), facts = jobFacts([task], 'lead', NOW), card = continuationPrompt(task, 'report')
+    for (const m of parts.slice(1)) {
+      expect(facts).toContain(`${partName(m)} [${fateTag(m)}]`)
+      expect(card).toContain(`- ${partName(m, false)} [${fateTag(m)}]`)
+    }
+    expect(`${facts}\n${card}`).not.toMatch(/\[(?:working|asking|partial|nothing|found|delivered|released)[\],]/)
+  })
+
+  it('a job that is over says nobody is on it whatever way it ended, and only a job with a part at work says it is running', () => {
+    const over = { done: 'finished, its result is already in this chat', failed: 'ended without its result', stopped: 'stopped' } as const
+    for (const [state, words] of Object.entries(over)) {
+      const line = jobFacts([job([found('a', { state: 'released' })], { state: state as DelegatedTask['state'] })], 'lead', NOW).split('\n').at(-1)!
+      expect(line).toContain(`[${words}; nobody is working on it]: mate a [done]`)
+    }
+    expect(jobFacts([job([part('a', 'working')])], 'lead', NOW)).toContain('[still running]: mate a [still working]')
+    expect(jobFacts([job([found('a')])], 'lead', NOW)).toContain('[every part has ended; its one result is being written]')
   })
 })

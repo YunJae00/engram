@@ -118,7 +118,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const runTools = pacedTools(engine.id, engine.runTools.bind(engine))
   const steps: AgentLoopStep[] = []
   let cutCall: ((text: string) => Promise<boolean>) | null = null
-  let shown = false, hosts = 0
+  let shown = false, spoke = false, hosts = 0
   const unread: string[] = []
   const line = options.lookup ? LINES.reading : LINES.lead
   type Response = { calls: number; waiting: boolean; started: boolean; applied: number; own?: number; ownAt: number; late: boolean; from: number; bytes: number; pictures: number; undecided: number; timer?: ReturnType<typeof setTimeout>; wakes: (() => void)[]; turned: Set<() => void> }
@@ -537,9 +537,9 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     onContextReset: () => { compactPage() },
     onStart: () => { working = Date.now(); options.onStart?.() },
     maxCalls: options.maxCalls ?? (browser ? CALL_CEILING : planned ? 120 : SESSION_MAX_CALLS),
-    onToken: (text: string) => { if (!text || closed !== undefined) return; if (text.trim()) shown = true; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
+    onToken: (text: string) => { if (!text || closed !== undefined) return; spoke = true; if (text.trim()) shown = true; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
     onSteerable: (next) => { cutCall = next; if (next) ready(); options.onSteerable?.(next) },
-    ...(options.onReset ? { onReset: (...args: Parameters<NonNullable<typeof options.onReset>>) => { if (closed !== undefined) return; if (held) held.push(() => options.onReset!(...args)); else options.onReset!(...args) } } : {}),
+    onReset: (...args: Parameters<NonNullable<typeof options.onReset>>) => { spoke = false; if (closed !== undefined || !options.onReset) return; if (held) held.push(() => options.onReset!(...args)); else options.onReset(...args) },
     signal: AbortSignal.any([signal, runEnd.signal]),
     ...(options.session && spent.delete(options.session) ? { fresh: true } : {}),
   }
@@ -611,10 +611,12 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     }
     if (closed !== undefined) { const stop = () => lifetime.abort(new Error('The tool session has ended.')), limit = setTimeout(stop, CLOSE_TAIL_MS); void run.catch(() => undefined).finally(() => { clearTimeout(limit); stop() }) }
     const followUp = async (prompt: string): Promise<void> => {
-      const earlier = session
+      const earlier = session, said = spoke
+      spoke = false
       working = Date.now()
       const next = await Promise.race([runTools({ ...job, fresh: false, prompt }), ended])
-      session = next.answer.trim() ? next : { ...next, answer: earlier.answer }
+      if (spoke) session = next
+      else { session = { ...earlier, ...(next.error ? { error: next.error } : {}) }; spoke = said }
     }
     let lateLeft = LATE_STEER_ROUNDS
     const takeLate = async (): Promise<boolean> => {
@@ -631,7 +633,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       return took
     }
     await takeLate()
-    if (closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked && !session.answer.trim() && session.note?.trim()) {
+    if (closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked && !spoke && session.note) {
       await followUp(UNSAID_NOTE)
       await takeLate()
     }

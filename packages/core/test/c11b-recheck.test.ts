@@ -7,7 +7,7 @@ import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 beforeEach(() => { fakeClock() })
 
 const WORKDIR = 'C:/tmp' as EngineCwd
-const brain = (script: (job: ToolSessionJob) => Promise<ToolSessionResult>): Engine => ({ id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: script } as unknown as Engine)
+const brain = (script: (job: ToolSessionJob) => Promise<ToolSessionResult>): Engine => ({ id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob) => { const result = await script(job); if (result.answer) job.onToken?.(result.answer); return result } } as unknown as Engine)
 const search: AgentTool = { name: 'search_web', description: 'Search', argsSchema: {}, run: async args => `${String(args['query'])} results` }
 
 it('c11b r2: words written only before a tool call are a note; the turn gets one round to say its answer, and the note is not shown', async () => {

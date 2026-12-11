@@ -319,7 +319,7 @@ test('the turns after the result: a later turn of the job carries no hand-back, 
   const ask = '이번 주 동네 도서관 두 곳 휴관일 알려줘', early = 'https://lib-a.example.kr/closed', late = 'https://lib-b.example.kr/closed'
   const task = { ...job([settled(member({ id: 'a', role: '도하', brief: '가람도서관 휴관일' }), '가람도서관은 월요일에 쉬어요', [early]), member({ id: 'b', role: '이안', brief: '누리도서관 휴관일', late: true })]), goal: ask }
   task.team!.ask = ask
-  expect(continuationPrompt(task, 'report')).toContain('- 이안 [working]')
+  expect(continuationPrompt(task, 'report')).toContain('- 이안 [still working]')
   task.team!.lateTold = true
   for (const reason of ['limit', 'restart', 'answer', 'approved'] as const) {
     const next = continuationPrompt(task, reason)

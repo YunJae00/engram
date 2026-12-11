@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTool, Engine, ToolSessionJob } from 'core'
 import { answer, KOREAN_THREAD, openWorld } from '../src/main/answer.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { calendarLine } from '../../../packages/core/src/team-hire-tools.js'
+import { APP_TURN, continuationPrompt, type DelegatedTask } from '../../../packages/core/src/delegated-tasks.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
@@ -50,6 +52,22 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(seen.map(job => job.prompt.includes(KOREAN_THREAD))).toEqual([true, false, true, true])
     expect(seen.some(job => job.system.includes(KOREAN_THREAD))).toBe(false)
     expect(seen[0]!.system).toBe(seen[1]!.system)
+  })
+
+  it('a turn the app starts by itself gets the same calendar, year rule and thread language as a turn the person starts, and its note says the person wrote nothing new', async () => {
+    const seen: ToolSessionJob[] = []
+    const engine = fake(async job => { seen.push(job); return '네.' })
+    const world = { ...await openWorld(await temp(), engine), history: [{ role: 'user' as const, text: '3월 4일 부두 야간 개방 여부 확인해 둬' }, { role: 'assistant' as const, text: '확인해 볼게요.' }] }
+    const note = continuationPrompt({ id: 't1', goal: '부두 야간 개방', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as unknown as DelegatedTask, 'restart')
+    await answer(world, '그거 어떻게 됐어?', { tools: [] })
+    await answer(world, note, { tools: [], internal: true })
+    expect(seen).toHaveLength(2)
+    for (const job of seen) {
+      expect(job.prompt).toContain(calendarLine())
+      expect(job.prompt).toContain('A yearless day is ahead')
+      expect(job.prompt).toContain(KOREAN_THREAD)
+    }
+    expect(seen[1]!.prompt).toContain(APP_TURN)
   })
 
   it('the lead\'s own first sentence is the first text: one model call, streamed as it comes, and the lead is told of no line sent for it', async () => {
