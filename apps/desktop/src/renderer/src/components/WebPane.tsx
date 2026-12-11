@@ -14,6 +14,7 @@ import { useShellState } from '../state-slices.js'
 import { BrowserActions } from './BrowserActions.js'
 import { useBrowserViewport } from '../lib/useBrowserViewport.js'
 import { browserAddress } from '../lib/browser-start.js'
+import { useComposingGuard } from '../lib/composing.js'
 import { keepTabInView } from '../lib/tabRow.js'
 import { motionMs } from '../lib/motion.js'
 
@@ -33,6 +34,7 @@ function BrowserAddress({ page, url, channel, loading }: { page: string; url?: s
   }
   const [pending, setPending] = useState(false)
   const navigating = useRef(false)
+  const ime = useComposingGuard()
   const field = useRef<HTMLInputElement>(null)
   const shown = draft ?? (url === 'about:blank' ? '' : (url ?? ''))
   useEffect(() => {
@@ -63,12 +65,14 @@ function BrowserAddress({ page, url, channel, loading }: { page: string; url?: s
           input.scrollLeft = 0
         })
       }}
+      onCompositionStart={ime.onCompositionStart}
+      onCompositionEnd={ime.onCompositionEnd}
       onKeyDown={(e) => {
         if (e.key === 'Escape') { setDraft(null); return }
-        if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+        if (e.key !== 'Enter' || ime.blocks(e)) return
         e.preventDefault()
         e.stopPropagation()
-        go()
+        if (!e.repeat) go()
       }}
     />{(pending || loading) && <LoaderCircle size={14} className="computer-spinner" aria-label={t('web.opening')} />}</div>
   )

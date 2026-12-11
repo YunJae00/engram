@@ -29,3 +29,13 @@ it('a reply that is still streaming is drawn with every word it has when it firs
   const html = renderToStaticMarkup(createElement(StreamingAnswer, { text: '모종은 토요일 아침에 옮겨 심을게요.', done: false }))
   expect(html).toContain('모종은 토요일 아침에 옮겨 심을게요.')
 })
+
+it('a streaming reply keeps a finished paragraph still while the open one grows', async () => {
+  ;(globalThis as { window?: unknown }).window ??= { engram: {} }
+  const { StreamingAnswer } = await import('../src/renderer/src/components/StreamingAnswer.js')
+  const html = renderToStaticMarkup(createElement(StreamingAnswer, { text: '모종은 토요일.\n\n아침에', done: false }))
+  const open = html.slice(html.indexOf('stream-open'))
+  expect(html).toContain('모종은 토요일.')
+  expect(open).toContain('아침에')
+  expect(open).not.toContain('모종은 토요일')
+})

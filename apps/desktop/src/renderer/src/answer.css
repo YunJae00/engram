@@ -69,4 +69,5 @@
 .avatar[data-hue='5'] { background: var(--avatar-5); color: var(--avatar-ink-5); }
 .avatar[data-hue='6'] { background: var(--avatar-6); color: var(--avatar-ink-6); }
 .avatar[data-hue='7'] { background: var(--avatar-7); color: var(--avatar-ink-7); }
+.bubble-msg-body .stream-open > :last-child { margin-bottom: 0; }
 

@@ -8,10 +8,11 @@ import { bubbleTime } from '../lib/timeDivider.js'
 import { useEscape } from '../lib/useEscape.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import { BotName } from '../components/BotName.js'
+import { armAddedClose } from './addedClose.js'
 import { elided, exchangeView, heard, refusalKey, type FriendExchange } from './friendExchange.js'
 import { rowLine } from './rowLine.js'
 
-const COPIED_MS = 2000, CLOSE_AFTER_MS = 1200
+const COPIED_MS = 2000
 
 function Sheet({ label, testId, onClose, children }: { label: string; testId: string; onClose(): void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
@@ -163,11 +164,9 @@ export function AddFriendSheet({ onClose }: { onClose(): void }) {
   const made = invite && 'code' in invite ? invite : null
   const over = useOver(made?.expires), replyOver = useOver(exchange.reply?.expires)
   const view = exchangeView(exchange, replyOver), added = exchange.added
-  useEffect(() => {
-    if (!added) return
-    const timer = window.setTimeout(onClose, CLOSE_AFTER_MS)
-    return () => window.clearTimeout(timer)
-  }, [added, onClose])
+  const dismiss = useRef(onClose)
+  dismiss.current = onClose
+  useEffect(() => armAddedClose(added, () => dismiss.current()), [added])
   const pick = (next: typeof side) => { setSide(next); setExchange({}) }
   const again = () => { setExchange({}); setSent(false); setInvite(null) }
   const refused = exchange.refused && <p className="friend-outcome" role="status" data-testid="friend-outcome" data-reason={exchange.refused}>{t(refusalKey(exchange.refused))}</p>

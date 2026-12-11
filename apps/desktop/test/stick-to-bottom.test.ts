@@ -78,3 +78,44 @@ it('keeps a reader where they moved the thread, up or down, even when the move l
   expect(list.scrollTop).toBe(1900)
   expect(paint).toBeUndefined()
 })
+
+it('a short move up stays put while words arrive, a wheel that does not leave the foot keeps following, and text changes do not watch every character', () => {
+  const events = new Map<string, (event?: { deltaY?: number }) => void>()
+  let paint: ((now: number) => void) | undefined
+  let observed: { characterData?: boolean; childList?: boolean; subtree?: boolean } | undefined
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  tokens()
+  vi.stubGlobal('requestAnimationFrame', (callback: (now: number) => void) => { paint = callback; return 1 })
+  vi.stubGlobal('cancelAnimationFrame', () => { paint = undefined })
+  vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn() })
+  vi.stubGlobal('MutationObserver', class { observe = (_node: unknown, options: { characterData?: boolean; childList?: boolean; subtree?: boolean }) => { observed = options }; disconnect = vi.fn() })
+  const list = {
+    scrollTop: 0, scrollHeight: 2000, clientHeight: 200, children: [],
+    addEventListener: (event: string, callback: (event?: { deltaY?: number }) => void) => events.set(event, callback), removeEventListener: vi.fn(),
+  }
+  const ref = { current: list as unknown as HTMLElement }
+  const turns = [{ role: 'user' }, { role: 'assistant', streaming: true }]
+  useStickToBottom(ref, turns, 'three')
+  expect(list.scrollTop).toBe(1800)
+  expect(observed).toEqual({ childList: true, subtree: true })
+  events.get('wheel')!({ deltaY: -20 })
+  list.scrollHeight = 2300
+  useStickToBottom(ref, turns, 'three')
+  expect(paint).toBeTypeOf('function')
+  paint!(performance.now() + 300)
+  expect(list.scrollTop).toBe(2100)
+  list.scrollTop = 2080
+  events.get('scroll')!()
+  expect(seen.away).toBe(false)
+  paint = undefined
+  list.scrollHeight = 2800
+  useStickToBottom(ref, turns, 'three')
+  expect(list.scrollTop).toBe(2080)
+  expect(paint).toBeUndefined()
+  expect(seen.away).toBe(true)
+  list.scrollTop = 2596
+  events.get('scroll')!()
+  list.scrollHeight = 3000
+  useStickToBottom(ref, turns, 'three')
+  expect(paint).toBeTypeOf('function')
+})

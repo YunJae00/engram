@@ -4,6 +4,7 @@ import { api, apiErrorText } from '../api.js'
 import type { AppSettingsDto, ChatAttachmentDto } from '../../../shared/types.js'
 import { ATTACHMENT_MAX_COUNT, batchRefusal } from '../../../shared/attachments.js'
 import { DEFAULT_THEME } from '../../../shared/theme.js'
+import { keyIsComposing, useComposingGuard } from '../lib/composing.js'
 import { t } from '../i18n.js'
 
 export function QuickCapture() {
@@ -19,6 +20,7 @@ export function QuickCapture() {
   const attachingRef = useRef(false)
   const sending = useRef(false)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const ime = useComposingGuard()
   useEffect(() => {
     document.body.classList.add('quick-host')
     return () => document.body.classList.remove('quick-host')
@@ -105,8 +107,16 @@ export function QuickCapture() {
     <button type="button" ref={addRef} className="quick-add" aria-label={t('quick.actions')} aria-controls="quick-actions" aria-expanded={menu} disabled={busy || attaching} onClick={() => setMenu(prior => !prior)} onKeyDown={event => { if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); setMenu(true) } }}>{attaching ? <LoaderCircle size={18} className="spin" aria-hidden /> : <Plus size={20} aria-hidden />}</button>
     <textarea ref={inputRef} autoFocus rows={Math.min(2, text.split('\n').length)} aria-label={t('quick.message')} data-testid="quick-input" placeholder={t('quick.placeholder')} maxLength={20_000} value={text} readOnly={busy}
       onChange={event => { setText(event.target.value); setError('') }}
+      onCompositionStart={ime.onCompositionStart}
+      onCompositionEnd={ime.onCompositionEnd}
       onKeyDown={event => {
-        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void submit() }
+        if (ime.blocks(event)) {
+          if (event.key === 'Enter' && !keyIsComposing(event.nativeEvent)) event.preventDefault()
+          return
+        }
+        if (event.key !== 'Enter' || event.shiftKey) return
+        event.preventDefault()
+        if (!event.repeat) void submit()
       }}
       onPaste={event => { if (event.clipboardData.files.length) { event.preventDefault(); void attach(Array.from(event.clipboardData.files)) } }} />
     <button className="quick-send" aria-label={t('quick.send')} title={t('quick.sendHint')} disabled={busy || attaching || !text.trim()} onClick={() => void submit()}>{busy ? <LoaderCircle size={17} className="spin" aria-hidden /> : <ArrowUp size={17} aria-hidden />}</button>

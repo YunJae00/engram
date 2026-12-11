@@ -140,7 +140,52 @@ const SAFE_HREF = /^(?:https?:\/\/|mailto:|engram-artifact:)/i
 const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, char => HTML_ESCAPES[char]!)
 
+const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})(.*)$/
+const HEADING = /^[ \t]{0,3}#{1,6}[ \t]+\S/
+const RULE = /^[ \t]{0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
+
+export function streamParts(text: string): { settled: string; tail: string } {
+  let open: { char: string; length: number } | null = null
+  let cut = 0
+  let offset = 0
+  const lines = text.split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    const hasBreak = i < lines.length - 1
+    const mark = FENCE.exec(line)
+    let closed = false
+    if (mark) {
+      const token = mark[1]!
+      if (!open) open = { char: token[0]!, length: token.length }
+      else if (token[0] === open.char && token.length >= open.length && (mark[2] ?? '').trim() === '') { open = null; closed = true }
+    }
+    const next = offset + line.length + (hasBreak ? 1 : 0)
+    if (!open && hasBreak && (line.trim() === '' || closed || HEADING.test(line) || RULE.test(line))) cut = next
+    offset = next
+  }
+  return cut > 0 && cut < text.length ? { settled: text.slice(0, cut), tail: text.slice(cut) } : { settled: '', tail: text }
+}
+
+type AnswerSlot = { label: string; urls: string; text: string; html: string }
+let lastAnswer: AnswerSlot | null = null
+let priorAnswer: AnswerSlot | null = null
+
+function cachedAnswer(label: string, sourceUrls: string[], text: string, build: () => string): string {
+  const urls = sourceUrls.join('\0')
+  const same = (slot: AnswerSlot | null): slot is AnswerSlot => slot !== null && slot.label === label && slot.urls === urls && slot.text === text
+  if (same(lastAnswer)) return lastAnswer.html
+  if (same(priorAnswer)) { const found = priorAnswer; priorAnswer = lastAnswer; lastAnswer = found; return found.html }
+  const html = build()
+  priorAnswer = lastAnswer
+  lastAnswer = { label, urls, text, html }
+  return html
+}
+
 export function answerHtml(text: string, sourceUrls: string[] = []): string {
+  return cachedAnswer(t('answer.copyCode'), sourceUrls, text, () => renderAnswerHtml(text, sourceUrls))
+}
+
+function renderAnswerHtml(text: string, sourceUrls: string[]): string {
   const visible = answerText(text)
   const renderer = new marked.Renderer()
   const link = renderer.link.bind(renderer)
