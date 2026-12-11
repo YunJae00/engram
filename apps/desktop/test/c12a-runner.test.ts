@@ -14,7 +14,13 @@ type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const PAGE = 'https://www.example-messenger.kr/notice/2026-11'
 const rows = (query: string): string => `results for "${query}" at https://search.naver.com/search.naver?query=x:\n- 메신저 11월 공지 — ${PAGE} — 사진 묶어 보내기가 생겼어요 — 11월 4일`
 const handBack = (tools: readonly AgentTool[], text: string, sources: string[]) => tools.find(t => t.name === 'hand_back')!.run({ items: [{ text, sources }], status: 'done' }, { task: '' })
-const stall = (options: NonNullable<Parameters<Run>[2]>) => new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
+const stall = (options: NonNullable<Parameters<Run>[2]>) => new Promise<never>((_, reject) => {
+  const gap = Math.max(1, Math.floor(25_000 * (300 / 28_000) / 2))
+  let beat: ReturnType<typeof setTimeout> | undefined
+  const pulse = (): void => { options.onToken?.('.'); beat = setTimeout(pulse, gap) }
+  pulse()
+  options.signal!.addEventListener('abort', () => { clearTimeout(beat); reject(new Error('aborted')) })
+})
 
 type HandBack = { who: string; part?: string; state: string; result?: string; sources?: string[] }
 const handed = (task: DelegatedTask): { reports: HandBack[] } => ({ reports: readCard(continuationPrompt(task, 'report')).parts })

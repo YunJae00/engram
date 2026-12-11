@@ -59,21 +59,24 @@ describe('stack-14 merge: one clock', () => {
 })
 
 describe('stack-14 merge: a part retried empty reaches the writer as a missing part', () => {
-  it('c14a retries the empty part once; it is then handed back as unfinished beside the part that has words, and nothing is written or asked by the host', async () => {
-    const runs: Record<string, number> = { 하람: 0, 이든: 0 }
+  it('c14a retries the empty part, then gives it to a helper; when that is empty too it is handed back unfinished beside the part that has words', async () => {
+    const runs: string[] = []
     const { assign, quick, report, task } = await crew('retry', async (deps, _prompt, options = {}) => {
       options.onStart?.()
-      const who = whoOf(options.persona?.who)
-      runs[who]!++
-      return who === '하람' ? back(deps.tools, GEOJE) : { answer: '', steps: [], fellBack: false }
+      const who = options.persona?.who ?? ''
+      const name = who.includes('이든') ? '이든' : who.includes('helper') ? 'helper' : '하람'
+      runs.push(name)
+      return name === '하람' ? back(deps.tools, GEOJE) : { answer: '', steps: [], fellBack: false }
     })
     await assign.run({ ask: ASK, parts: PARTS }, { task: ASK })
     await report
-    expect(runs).toEqual({ 하람: 1, 이든: 2 })
+    expect(runs.filter(name => name === '하람')).toHaveLength(1)
+    expect(runs.filter(name => name === '이든')).toHaveLength(2)
+    expect(runs.filter(name => name === 'helper')).toHaveLength(1)
     const backs = handed(await task())
-    expect(backs.map(one => [one.who, one.state])).toEqual([['하람', 'done'], ['이든', 'ended:no-result']])
+    expect(backs.map(one => one.state)).toEqual(['done', 'ended:no-result'])
     expect(backs[0]!.result).toBe(GEOJE)
-    expect(backs[1]!.result).toBeUndefined()
+    expect(continuationPrompt(await task(), 'report')).toContain('retried; given to a helper, meant for 이든')
     expect(continuationPrompt(await task(), 'report')).toContain('its name, what they found, its source link; nothing after it. Call no tools.')
     expect(quick).toEqual([])
   })
