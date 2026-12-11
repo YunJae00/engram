@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url'
 
 const loggedMs = (value: unknown): number | undefined => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
 
-interface Turn { channel: string; at: number; first?: number; done?: number; released?: number; prepared?: number; thinking: number; rounds: number; start: 'cold' | 'warmed' | 'warm' }
+interface Turn { channel: string; at: number; first?: number; firstAt?: number; done?: number; released?: number; prepared?: number; thinking: number; rounds: number; start: 'cold' | 'warmed' | 'warm' }
 
 export function latencyRows(log: string): Turn[] {
   const turns: Turn[] = [], open = new Map<string, Turn>()
@@ -19,7 +19,7 @@ export function latencyRows(log: string): Turn[] {
       const turn = open.get(channel)
       if (!turn) continue
       if (data['phase'] === 'runtime-starting') turn.prepared = loggedMs(data['preparationMs'])
-      if (data['phase'] === 'first-token') turn.first ??= loggedMs(data['ms'])
+      if (data['phase'] === 'first-token' && turn.first === undefined) { turn.first = loggedMs(data['ms']); turn.firstAt = at }
       if (data['phase'] === 'answer-delivered') turn.done = loggedMs(data['ms'])
       if (data['phase'] === 'released') { turn.released = loggedMs(data['ms']); open.delete(channel) }
     }
@@ -36,7 +36,7 @@ export function latencyRows(log: string): Turn[] {
   return turns
 }
 
-export interface Shown { id: string; sentAt: number; firstMs: number | null; doneMs: number | null }
+export interface Shown { id: string; channel: string; sentAt: number; firstMs: number | null; doneMs: number | null }
 export const LATENCY_CAPS = { firstMs: 6_000, doneMs: 120_000, heldMs: 1_000 }
 
 export function latencyFails(shown: readonly Shown[], log: string, caps = LATENCY_CAPS): string[] {
@@ -44,11 +44,11 @@ export function latencyFails(shown: readonly Shown[], log: string, caps = LATENC
   const turns = latencyRows(log)
   return shown.flatMap(ask => {
     if (ask.firstMs === null) return [`${ask.id}: no words on screen`]
-    const shownAt = ask.sentAt + ask.firstMs, turn = turns.find(one => one.at >= ask.sentAt && one.at <= shownAt)
+    const shownAt = ask.sentAt + ask.firstMs, turn = turns.find(one => one.channel === ask.channel && one.at >= ask.sentAt && one.at <= shownAt)
     return [
       ...ask.firstMs > caps.firstMs ? [`${ask.id}: first words on screen after ${ask.firstMs} ms (cap ${caps.firstMs})`] : [],
       ...ask.doneMs === null || ask.doneMs > caps.doneMs ? [`${ask.id}: not done within ${caps.doneMs} ms`] : [],
-      ...turn?.first === undefined ? [`${ask.id}: the main log has no turn with a first-token entry started between the send and the first words, so held-back words cannot be ruled out`] : ask.firstMs - turn.first > caps.heldMs ? [`${ask.id}: words reached the window at ${turn.first} ms but showed at ${ask.firstMs} ms`] : [],
+      ...turn?.first === undefined || turn.firstAt! > shownAt ? [`${ask.id}: the main log has no turn in this room started after the send with a first token before the first words, so held-back words cannot be ruled out`] : ask.firstMs - turn.first > caps.heldMs ? [`${ask.id}: words reached the window at ${turn.first} ms but showed at ${ask.firstMs} ms`] : [],
     ]
   })
 }

@@ -38,7 +38,7 @@ const WATCH = `(() => {
     if (m.first === null && said() > m.base) m.first = now - m.t0
   }).observe(document.body, { subtree: true, childList: true, characterData: true })
 })()`
-const rows: { id: string; sentAt: number; firstMs: number | null; doneMs: number | null; [key: string]: unknown }[] = []
+const rows: { id: string; channel: string; sentAt: number; firstMs: number | null; doneMs: number | null; [key: string]: unknown }[] = []
 try {
   let list: Page = await listWindow(app)
   if (await list.locator('[data-testid=onboarding]').count()) {
@@ -71,7 +71,7 @@ try {
     const seen = await meter<{ typing: number | null; first: number | null; bubbles: number }>('{ typing: m.typing, first: m.first, bubbles: m.said() - m.base }')
     await shot(`${ask.id}-done.png`, room)
     const tail = await room.evaluate<string>('[...document.querySelectorAll(".bubble-turn.theirs")].slice(-3).map(one => one.innerText).join("\\n---\\n").slice(-1500)')
-    rows.push({ id: ask.id, sentAt, ask: ask.text, typingMs: seen.typing && Math.round(seen.typing), firstMs: seen.first === null ? null : Math.round(seen.first), doneMs: done === null ? null : Math.round(done), bubbles: seen.bubbles, tail })
+    rows.push({ id: ask.id, channel: `bot-${decodeURIComponent(room.url().split('#room/')[1]!)}`, sentAt, ask: ask.text, typingMs: seen.typing && Math.round(seen.typing), firstMs: seen.first === null ? null : Math.round(seen.first), doneMs: done === null ? null : Math.round(done), bubbles: seen.bubbles, tail })
     console.log(JSON.stringify(rows.at(-1)).slice(0, 600))
   }
 } finally {
