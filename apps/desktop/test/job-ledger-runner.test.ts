@@ -266,6 +266,29 @@ describe('a friend\'s bot that has not answered by the due time, or was away fro
     }
   })
 
+  it('after a restart, a job whose only open part is a friend\'s bot and whose other parts ended empty-handed posts no card until something is handed back', async () => {
+    const before = await setup(async () => done(''))
+    const task = await createTask(before.paths, '도서관 휴관일은 민수가 보고, 근처 카페 영업시간은 달빛한테 물어봐줘', 'bot-1')
+    await updateTask(before.paths, task.id, t => { t.state = 'running'; t.team = teamOf(member('m1'), friend()); ENDINGS.throws!.end(t.team.members[0]!) })
+    const s = await setup(async (_request, _turn, extra) => done(extra?.report ? '결과: 정리했어요.' : ''), undefined, before.paths)
+    await s.runner.resume()
+    const open = await idle(s)
+    expect(open).toMatchObject({ state: 'waiting', awaitingEmployees: true })
+    expect(open.team!.members.map(m => [partFate(m).as, m.late])).toEqual([['ended', undefined], ['running', true]])
+    expect(reports(s)).toHaveLength(0)
+    expect(fixedLines(s)).toHaveLength(0)
+    await s.runner.report(task.id, CHANNEL)
+    expect(await idle(s)).toMatchObject({ state: 'waiting' })
+    expect(reports(s)).toHaveLength(0)
+    expect(await landed(s, { answer: '밤 열 시까지 해요.' })).toBe('late')
+    await s.runner.report(task.id, CHANNEL)
+    const after = await ended(s)
+    expect(reports(s)).toHaveLength(1)
+    expect(readCard(reports(s)[0]!.request.message).parts.map(part => part.who)).toEqual(['민수', '달빛'])
+    expect(jobState(after)).toBe('delivered')
+    expect(closing(s)).toHaveLength(1)
+  })
+
   it('a due-time card that fails twice still closes the job as failed with the one fixed line, friend out or not', async () => {
     const s = await scripted(['throws', 'throws'], seedTeam(member('m1'), friend())).s
     await s.chat('환율은 민수가 보고, 공방 마감 시간은 달빛한테 물어봐줘')
