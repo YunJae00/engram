@@ -150,8 +150,10 @@ test('a login wall pauses the replay, and the run resumes from that step once th
   await expect(page.getByTestId('routine-wall-done-live')).toBeVisible({ timeout: 90_000 })
   await expandPreview(page)
   await page.getByTestId('work-panel-bigger').click()
+  await expect(page.getByTestId('web-pane')).toHaveAttribute('data-mode', 'full')
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}gate`)
-  await page.getByRole('button', { name: 'Back to the small preview' }).click()
+  await page.getByRole('button', { name: 'Back to the chat' }).click()
+  await expect(page.getByTestId('web-pane')).toHaveCount(0)
 
   for (const width of [1180, 1050]) {
     await resizeForRoutine(width)
@@ -160,6 +162,7 @@ test('a login wall pauses the replay, and the run resumes from that step once th
   }
   for (const width of [948, 620, 360]) {
     await resizeForRoutine(width)
+    await expandPreview(page)
     await expect(page.getByTestId('work-panel')).toHaveAttribute('data-mode', 'sheet')
     await page.getByTestId('work-panel-close').click()
     await expect(page.getByTestId('preview-card')).toHaveCount(0)

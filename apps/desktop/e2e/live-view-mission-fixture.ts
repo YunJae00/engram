@@ -49,14 +49,14 @@ export async function checkMissionLiveView(app: ElectronApplication, list: Page,
   }, `bot-${bots[3]!.id}`)
   const sharpWidth = await page.locator('.web-pane-stage').evaluate((node) => Math.max(360, Math.min(1920, Math.round(node.getBoundingClientRect().width / 8) * 8)) * 2)
   try {
-    await expect.poll(() => page.getByTestId('web-pane').locator('canvas').evaluate((node) => {
+    await expect.poll(() => page.getByTestId('web-pane').locator('canvas[data-painted]').evaluate((node) => {
       const canvas = node as HTMLCanvasElement
       const pixel = canvas.getContext('2d')!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
       return { format: canvas.dataset.format, width: canvas.width, pixel: Array.from(pixel) }
     }), { timeout: 20000 }).toEqual({ format: 'png', width: sharpWidth, pixel: [240, 40, 40, 255] })
     expect((await page.evaluate(() => window.engram.agentState())).lane).toBe(`bot-${bots[3]!.id}`)
     await page.evaluate((id) => window.engram.agentInput({ kind: 'mouse', type: 'wheel', x: 0.5, y: 0.5, deltaY: 4000, deltaX: 0 }, `bot-${id}`), bots[3]!.id)
-    await expect.poll(() => page.getByTestId('web-pane').locator('canvas').evaluate((node, width) => {
+    await expect.poll(() => page.getByTestId('web-pane').locator('canvas[data-painted]').evaluate((node, width) => {
       const canvas = node as HTMLCanvasElement
       const pixel = canvas.getContext('2d')!.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data
       return canvas.dataset.format === 'png' && canvas.width === width && pixel[2]! > 180 && pixel[0]! < 60
@@ -70,7 +70,7 @@ export async function checkMissionLiveView(app: ElectronApplication, list: Page,
       const actual = browser.contexts()[0]!.pages().find((entry) => entry.url() === `${siteUrl}scroll`)!
       const cdp = await actual.context().newCDPSession(actual)
       console.log('capture diagnostics', JSON.stringify({ viewport: actual.viewportSize(), metrics: await cdp.send('Page.getLayoutMetrics'), document: await actual.evaluate(() => ({ width: innerWidth, height: innerHeight, y: scrollY, scale: devicePixelRatio, wheels: (window as unknown as { wheels?: number[][] }).wheels, html: document.body.innerHTML })) }))
-      const mirror = await page.getByTestId('web-pane').locator('canvas').evaluate((node) => (node as HTMLCanvasElement).toDataURL().split(',')[1]!)
+      const mirror = await page.getByTestId('web-pane').locator('canvas[data-painted]').evaluate((node) => (node as HTMLCanvasElement).toDataURL().split(',')[1]!)
       await test.info().attach('mirrored-page', { body: Buffer.from(mirror, 'base64'), contentType: 'image/png' })
       const shot = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true })
       await test.info().attach('direct-page', { body: Buffer.from(shot.data, 'base64'), contentType: 'image/png' })

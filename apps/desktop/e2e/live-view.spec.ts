@@ -168,7 +168,7 @@ test('the mirror is watchable and acted in: the address, the keys and the clicks
   const stage = page.getByTestId('web-pane').locator('.mirror-surface')
   await expect(stage.locator('canvas[data-painted]')).toBeVisible({ timeout: 15_000 })
 
-  const screen = stage.locator('canvas')
+  const screen = stage.locator('canvas[data-painted]')
   const box = (await screen.boundingBox())!
   await screen.click({ position: { x: box.width / 2, y: box.height * 0.2 } })
   await page.keyboard.type('hello')
