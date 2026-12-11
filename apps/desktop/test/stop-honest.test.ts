@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { chmod } from 'node:fs/promises'
+import { join } from 'node:path'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
 import { appendBotTurn, createTask, listTasks, readBotTranscript, updateTask, type AgentTool } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
@@ -91,6 +93,28 @@ describe('stop with three teammates working', () => {
     expect(reported).toEqual([])
     expect(t.events.filter(event => event.type === 'chat:error')).toEqual([])
     expect((await readBotTranscript(t.paths, 'b1')).map(turn => turn.text)).toEqual(transcript)
+  })
+})
+
+describe('a stop line the thread could not keep', () => {
+  it('is posted once at the next launch and the stopped job stays stopped', async () => {
+    const t = await setup(async () => undefined)
+    const ask = '아파트 분리수거 요일표 만들어줘'
+    const task = await createTask(t.paths, ask, 'b2')
+    await updateTask(t.paths, task.id, current => { current.state = 'running'; current.turns = 1 })
+    await appendBotTurn(t.paths, 'b2', { role: 'user', text: ask, at: new Date().toISOString() })
+    const file = join(t.paths.cache, 'bot-chats', 'b2.jsonl')
+    await chmod(file, 0o444)
+    const room = stopper(t.paths, { ends: () => [], channels: () => [], goal: () => ask, abort: () => undefined, halt: channel => t.runner.stopChannel(channel) })
+    await room('bot-b2')
+    await chmod(file, 0o644)
+    expect((await readBotTranscript(t.paths, 'b2')).map(turn => turn.text)).toEqual([ask])
+    const next = await setup(async () => undefined, undefined, t.paths)
+    await next.runner.resume()
+    await next.runner.resume()
+    expect(next.delivered).toEqual(['멈췄어요.'])
+    expect(next.sent).toEqual([])
+    expect((await listTasks(next.paths))[0]).toMatchObject({ state: 'stopped' })
   })
 })
 
