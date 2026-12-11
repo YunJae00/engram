@@ -3,7 +3,7 @@ import { initVault } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, expandPreview, expectTiled, sendEngramEvent, windowPng } from './navigation.js'
+import { closeTestApp, expandPreview, expectChatClear, expectTiled, sendEngramEvent, windowPng } from './navigation.js'
 import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -38,6 +38,13 @@ test.beforeAll(async () => {
   })
   await list.getByTestId(`list-row-${bot}`).locator('.list-row-main').click()
   await shownRoom(list, bot)
+  await app.evaluate(({ BrowserWindow, ipcMain, nativeImage }, lane) => {
+    const size = { width: 640, height: 400 }
+    const frames = [{ id: `${lane}:window:ledger`, lane, title: 'Ledger', at: 1, captureState: 'ready', current: false, data: nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0x60), size).toDataURL() }]
+    ipcMain.removeHandler('desktop:previews')
+    ipcMain.handle('desktop:previews', () => frames)
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', { type: 'desktop:preview', frames })
+  }, lane)
 })
 
 test.afterAll(async () => { await closeTestApp(app) })
@@ -55,15 +62,22 @@ const roomy = (shown: Page) => shown.locator('.bots-main').evaluate((main) => {
   return box.width >= 980 && box.height >= 560
 })
 
+async function openPage(shown: Page) {
+  await shown.locator(`.work-tab[data-frame^="${lane}:web:"]`).click()
+  await shown.getByTestId('work-panel-bigger').click()
+  await expect(shown.getByTestId('web-pane')).toBeVisible()
+  await expect(shown.getByTestId('work-panel').or(shown.getByTestId('work-chip'))).toHaveCount(0)
+}
+
 async function putAway(shown: Page) {
   const pane = shown.getByTestId('web-pane')
   if (await pane.getAttribute('data-mode') === 'side') await shown.getByTestId('web-pane-fold').click()
   else {
-    if (await roomy(shown)) await shown.getByTestId('web-pane-back').click()
     await shown.getByTestId('web-pane-back').click()
-    await shown.getByTestId('work-panel-close').click()
+    await expect(shown.getByTestId('work-panel')).toHaveCount(0)
   }
   await expect(pane).toHaveCount(0)
+  await expectChatClear(shown)
 }
 
 async function everySize(shown: Page) {
@@ -73,7 +87,7 @@ async function everySize(shown: Page) {
     await expectTiled(shown)
     await pageWork(shown)
     await expectTiled(shown)
-    await shown.getByTestId('work-panel-bigger').click()
+    await openPage(shown)
     const beside = await roomy(shown)
     await expect(pane).toHaveAttribute('data-mode', beside ? 'side' : 'full')
     await expectTiled(shown)
@@ -126,7 +140,7 @@ test('at the default main window size the opened page takes the whole room body,
   await list.setViewportSize({ width: 1040, height: 700 })
   await pageWork(list)
   await app.evaluate(() => { (globalThis as { asked?: number[][] }).asked = [] })
-  await list.getByTestId('work-panel-bigger').click()
+  await openPage(list)
   const pane = list.getByTestId('web-pane')
   await expect(pane).toHaveAttribute('data-mode', 'full')
   await expectTiled(list)
@@ -170,7 +184,7 @@ test('opening, changing tab and closing each play one token-length animation, th
     await pageWork(list)
     await tabs('one')
     await watch(list)
-    await list.getByTestId('work-panel-bigger').click()
+    await openPage(list)
     await expect(list.getByTestId('web-pane')).toHaveAttribute('data-mode', 'full')
     await expect(list.locator('.web-pane canvas[data-painted]').first()).toBeVisible()
     await expect(list.getByTestId('web-pane-waiting')).toBeHidden()
@@ -184,15 +198,16 @@ test('opening, changing tab and closing each play one token-length animation, th
     expect(log.map(one => one.what)).toEqual(['enter', 'tab', 'exit'])
     if (reduced) expect(log.flatMap(one => one.names)).toEqual([])
     else expect(log).toMatchObject([{ what: 'enter', names: ['enter-side'], durations: [slow] }, { what: 'tab', names: ['fade-out'], durations: [slow] }, { what: 'exit', names: ['exit-side'], durations: [slow], chat: 740 }])
+    await expect(list.getByTestId('work-panel')).toHaveCount(0)
+    await expectChatClear(list)
     await sendEngramEvent(app, { type: 'agent:tabs', lane, tabs: [] })
-    await list.getByTestId('work-panel-close').click()
   }
   await list.emulateMedia({ reducedMotion: 'no-preference' })
   await list.setViewportSize({ width: 1700, height: 900 })
   await pageWork(list)
   await watch(list)
   const card = (await list.locator('.bots-chat').boundingBox())!.width
-  await list.getByTestId('work-panel-bigger').click()
+  await openPage(list)
   await expect(list.getByTestId('web-pane')).toHaveAttribute('data-mode', 'side')
   await expectTiled(list)
   const beside = (await list.locator('.bots-chat').boundingBox())!.width
@@ -200,6 +215,8 @@ test('opening, changing tab and closing each play one token-length animation, th
   await writeFile(join(TMP, 'pane-fill-beside.png'), await windowPng(app, list))
   await list.getByTestId('web-pane-fold').click()
   await expect(list.getByTestId('web-pane')).toHaveCount(0)
+  await expectTiled(list)
+  expect((await list.locator('.bots-chat').boundingBox())!.width).toBe(card)
   expect(await moved(list)).toEqual([{ what: 'enter', names: ['pane-in'], durations: [slow], chat: Math.round(card) }, { what: 'exit', names: ['pane-out'], durations: [slow], chat: Math.round(beside) }])
   await thread.evaluate(node => node.firstElementChild!.remove())
 })

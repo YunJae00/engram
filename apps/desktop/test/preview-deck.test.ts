@@ -9,8 +9,8 @@ vi.mock('../src/renderer/src/lib/webPane.js', () => ({ webPane: {} }))
 vi.mock('../src/renderer/src/lib/appPreviewStream.js', () => ({ setAppPreviewVisible: () => undefined }))
 vi.mock('../src/renderer/src/lib/agentMirrorLive.js', () => ({ agentMirror: {} }))
 const frame = (id: string, at: number, source: 'web' | 'app' = 'app'): PreviewFrame => ({ id, at, source, title: id, phase: 'ready' })
-function Room({ frames, busy = true, compact = false, lane = 'unit-panel' }: { frames: PreviewFrame[]; busy?: boolean; compact?: boolean; lane?: string }) {
-  const panel = useWorkPanel(lane, frames, busy, compact)
+function Room({ frames, busy = true, compact = false, paged = false, lane = 'unit-panel' }: { frames: PreviewFrame[]; busy?: boolean; compact?: boolean; paged?: boolean; lane?: string }) {
+  const panel = useWorkPanel(lane, frames, busy, compact, paged)
   return createElement('div', null, createElement(WorkChip, { panel, lang: 'ko' }), createElement(WorkPanel, { panel, busy, lang: 'ko' }))
 }
 const room = (props: Parameters<typeof Room>[0]) => renderToStaticMarkup(createElement(Room, props))
@@ -60,6 +60,17 @@ it('gives every page and app its own tab with its own name and icon, with the ne
   expect(html.match(/data-testid="preview-card"/g)).toHaveLength(1)
   expect(html).toContain('data-testid="work-panel-bigger"')
   expect(room({ frames: [office('Excel', 'Working with documents', 2, true)] })).not.toContain('data-testid="work-panel-bigger"')
+})
+
+it('gives the one place beside the chat to the opened page: no panel and no chip while it is open, at any width', () => {
+  for (const compact of [false, true]) {
+    const html = room({ frames: [frame('sheet', 1), frame('ledger', 2)], compact, paged: true, lane: `unit-paged-${compact}` })
+    expect(html).not.toContain('work-panel')
+    expect(html).not.toContain('work-chip')
+  }
+  const css = readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8')
+  const pane = Number(/\.web-pane \{ --pane-width: clamp\((\d+)px/.exec(css)![1]), chat = Number(/calc\(100% - (\d+)px\)\)/.exec(css)![1])
+  expect(pane + chat).toBeLessThanOrEqual(980)
 })
 
 it('docks beside the chat when there is room and is a chip when there is not, never both, and never floats over a bubble', () => {

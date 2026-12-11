@@ -105,3 +105,10 @@ export async function expectTiled(page: Page): Promise<void> {
     return problems
   })).toEqual([])
 }
+
+export async function expectChatClear(page: Page): Promise<void> {
+  await expect.poll(() => page.locator('.bots-write').evaluate((write) => {
+    const box = write.getBoundingClientRect()
+    return [0.02, 0.5, 0.98].every(share => write.contains(document.elementFromPoint(box.left + box.width * share, box.top + box.height / 2)))
+  })).toBe(true)
+}

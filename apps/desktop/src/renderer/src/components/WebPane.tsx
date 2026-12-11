@@ -3,7 +3,8 @@ import type { BrowserTabDto } from '../../../shared/types.js'
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { api } from '../api.js'
 import { agentMirror } from '../lib/agentMirrorLive.js'
-import { paneMode, useWebPane, webPane } from '../lib/webPane.js'
+import { useWebPane, webPane } from '../lib/webPane.js'
+import { usePageShown } from './usePreviewFrames.js'
 import { BotMark } from './Avatar.js'
 import { MirrorSurface } from './MirrorSurface.js'
 import { NativeSurface } from './NativeSurface.js'
@@ -104,9 +105,8 @@ export function WebPane({ channel, busy, docked, onStop, children, toolbar }: { 
     document.addEventListener('visibilitychange', changed)
     return () => document.removeEventListener('visibilitychange', changed)
   }, [])
-  const pane = useWebPane(channel)
-  const { folded, wanted, phase, compact } = pane
-  const mode = paneMode(pane)
+  const { folded, phase, compact } = useWebPane(channel)
+  const paged = usePageShown(channel)
   useEffect(() => {
     if (!active) return
     agentMirror.select(channel)
@@ -120,7 +120,7 @@ export function WebPane({ channel, busy, docked, onStop, children, toolbar }: { 
   const liveHere = on && mine
   const frameHere = frame && mine
   const frozen = !on && frameHere
-  const target = (liveHere || frozen || wanted) && !folded && mode !== 'card' ? mode : null
+  const target = paged === 'card' ? null : paged
   const wasDocked = useRef(docked)
   const [held, setHeld] = useState<Held>({ mode: target })
   const closing = held.motion === 'exit'

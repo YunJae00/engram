@@ -16,7 +16,7 @@ import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
 import { BotMessages, type Speaker } from '../components/BotMessages.js'
 import { Choices, openChoices } from '../components/Choices.js'
 import { WorkChip, WorkPanel, useWorkPanel } from '../components/WorkPanel.js'
-import { usePreviewFrames } from '../components/usePreviewFrames.js'
+import { usePageShown, usePreviewFrames } from '../components/usePreviewFrames.js'
 import { useCompactBrowser } from '../lib/useCompactBrowser.js'
 import { WebPane } from '../components/WebPane.js'
 import { ThreadAsks } from '../components/ThreadAsks.js'
@@ -89,7 +89,8 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
   const choices = openChoices(messages, busy)
   const frames = usePreviewFrames(botChannel(room))
   const { compact, host } = useCompactBrowser(botChannel(room))
-  const panel = useWorkPanel(botChannel(room), frames, busy, compact)
+  const paged = usePageShown(botChannel(room))
+  const panel = useWorkPanel(botChannel(room), frames, busy, compact, paged === 'side' || paged === 'full')
   const lang = threadLang(messages)
   const [opened, setOpened] = useState<string | null>(null)
   useEffect(() => {

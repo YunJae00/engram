@@ -17,6 +17,9 @@ export function paneMode(pane: WebPaneState): 'card' | 'side' | 'full' {
   if (pane.floating || (pane.compact && !pane.wanted)) return 'card'
   return pane.compact || pane.expanded ? 'full' : 'side'
 }
+export function pageShown(pane: WebPaneState, present: boolean): 'card' | 'side' | 'full' | null {
+  return pane.folded || !(pane.wanted || present) ? null : paneMode(pane)
+}
 function state(lane: string): WebPaneState { return lanes.get(lane) ?? EMPTY }
 function set(lane: string, change: Partial<WebPaneState>): void {
   const before = state(lane)

@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 let webPane: typeof import('../src/renderer/src/lib/webPane.js').webPane
 let paneMode: typeof import('../src/renderer/src/lib/webPane.js').paneMode
-beforeEach(async () => { vi.resetModules(); ({ webPane, paneMode } = await import('../src/renderer/src/lib/webPane.js')) })
+let pageShown: typeof import('../src/renderer/src/lib/webPane.js').pageShown
+beforeEach(async () => { vi.resetModules(); ({ webPane, paneMode, pageShown } = await import('../src/renderer/src/lib/webPane.js')) })
 const step = (channel: string, tool: string) => webPane.handleEvent({ type: 'bot:step', channel, line: `${tool}: page` })
 it('opens actual browser tools in their own chat, preserving each fold and phase through parallel work', () => {
   expect(step('a', 'open_page')).toBe(true)
@@ -99,4 +100,18 @@ it('brings the chat back for a question when a compact room made the opened page
   webPane.open('a')
   webPane.handleEvent({ type: 'press:ask', channel: 'a', words: 'Publish', host: 'example.com' })
   expect(paneMode(webPane.getSnapshot('a'))).toBe('card')
+})
+
+it('shows a page in exactly one place: nowhere when there is none or it is folded, else the card, beside the chat or in place of it', () => {
+  const shown = (present: boolean) => pageShown(webPane.getSnapshot('a'), present)
+  expect(shown(false)).toBeNull()
+  expect(shown(true)).toBe('side')
+  webPane.preview('a')
+  expect(shown(false)).toBe('card')
+  webPane.open('a')
+  expect(shown(false)).toBe('side')
+  webPane.resize('a', true)
+  expect(shown(true)).toBe('full')
+  webPane.fold('a')
+  expect(shown(true)).toBeNull()
 })

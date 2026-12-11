@@ -1,5 +1,5 @@
 import { test, expect, chromium, _electron as electron, type ElectronApplication, type Browser, type Page } from '@playwright/test'
-import { expectTiled, windowPng, windowSize } from './navigation.js'
+import { expectChatClear, expectTiled, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { createBot, initVault, resetBotsToV2 } from 'core'
 import { createServer, type Server } from 'node:http'
@@ -320,8 +320,10 @@ test('a small window keeps the page behind the work chip, opens it full without 
   await windowPng(app, room, join(tmp, 'split-browser-modal.png'))
   await room.getByTestId('web-pane-back').click()
   await expect(pane()).toHaveCount(0)
+  await expect(panel).toHaveCount(0)
+  await expectChatClear(room)
+  await chip.click()
   await expect(preview).toBeVisible()
-  await expect(chip).toHaveCount(0)
   await expect(preview.locator('canvas[data-painted]')).toBeVisible()
   await expect(first.getByRole('textbox', { name: 'Entry' })).toHaveValue('Full page keeps this 한글')
   await expect.poll(() => preview.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.width / canvas.height)).toBeCloseTo(await first.evaluate(() => innerWidth / innerHeight), 1)

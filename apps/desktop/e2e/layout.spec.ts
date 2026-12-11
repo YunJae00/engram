@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { expandPreview, openSettings, sendEngramEvent, windowPng } from './navigation.js'
+import { expandPreview, expectChatClear, openSettings, sendEngramEvent, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { createNote, initVault } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
@@ -82,7 +82,8 @@ async function openAndPutAwayPage(width: number) {
   else {
     await expect(pane).toHaveAttribute('data-mode', 'full')
     await page.getByTestId('web-pane-back').click()
-    await expect(page.getByTestId('preview-card')).toBeVisible()
+    await expect(page.getByTestId('work-panel')).toHaveCount(0)
+    await expectChatClear(page)
   }
   await expect(pane).toHaveCount(0)
 }
@@ -190,7 +191,7 @@ test('the page address keeps room to read and type at every page pane width, wit
     if (width >= 980) await page.getByTestId('web-pane-fold').click()
     else {
       await page.getByTestId('web-pane-back').click()
-      await page.getByTestId('work-panel-close').click()
+      await expect(page.getByTestId('work-panel')).toHaveCount(0)
     }
     await expect(page.getByTestId('web-pane')).toHaveCount(0)
   }

@@ -30,7 +30,7 @@ export function previewAppVisible(frame: PreviewFrame | undefined, shown: boolea
   return shown && frame?.source === 'app' && frame.phase !== 'activity'
 }
 
-export function useWorkPanel(lane: string, all: PreviewFrame[], busy: boolean, compact: boolean) {
+export function useWorkPanel(lane: string, all: PreviewFrame[], busy: boolean, compact: boolean, paged: boolean) {
   const presence = useId()
   const frames = shownFrames(all, busy)
   const [choice, setChoice] = useState<Choice>(() => choices.get(lane) ?? 'auto')
@@ -39,7 +39,8 @@ export function useWorkPanel(lane: string, all: PreviewFrame[], busy: boolean, c
   useEffect(() => { setChoice(choices.get(lane) ?? 'auto'); setSelected(undefined) }, [lane])
   const working = busy && frames.length > 0
   useEffect(() => { if (working && choices.get(lane) === 'closed') choose('auto') }, [working, lane])
-  const shown = frames.length > 0 && panelShown(choice, compact)
+  useEffect(() => { if (paged && choices.get(lane) === 'open') choose('auto') }, [paged, lane])
+  const shown = !paged && frames.length > 0 && panelShown(choice, compact)
   const front = frontFrame(frames, selected)
   const live = frames.some(frame => previewAppVisible(frame, shown))
   useEffect(() => {
@@ -47,12 +48,12 @@ export function useWorkPanel(lane: string, all: PreviewFrame[], busy: boolean, c
     update(); document.addEventListener('visibilitychange', update)
     return () => { document.removeEventListener('visibilitychange', update); setAppPreviewVisible(lane, false, presence) }
   }, [lane, live, presence])
-  return { lane, frames, front, shown, compact, select: setSelected, open: () => choose('open'), close: () => choose('closed') }
+  return { lane, frames, front, shown, paged, compact, select: setSelected, open: () => choose('open'), close: () => choose('closed') }
 }
 type Panel = ReturnType<typeof useWorkPanel>
 
 export function WorkChip({ panel, lang }: { panel: Panel; lang: ThreadLang }) {
-  if (!panel.front || panel.shown) return null
+  if (!panel.front || panel.shown || panel.paged) return null
   const Icon = previewIcon(panel.front)
   return <button type="button" className="work-chip" data-testid="work-chip" onClick={panel.open}><Icon size={14} aria-hidden />{threadWords(lang).workPreview.show}</button>
 }

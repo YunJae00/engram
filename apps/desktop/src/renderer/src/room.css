@@ -160,7 +160,8 @@
 .web-pane[data-mode='full'] { flex: 1; width: auto; border-left: 0; }
 .web-pane[data-mode='full'][data-motion='enter'] { animation: enter-side var(--motion-slow) var(--ease); }
 .web-pane[data-mode='full'][data-motion='exit'] { position: absolute; inset: 0; animation: exit-side var(--motion-slow) var(--ease-exit) forwards; }
-.bots-main:has(> .web-pane[data-mode='full']:not([data-motion='exit'])) > :is(.bots-chat, .work-panel) { display: none; }
+.bots-main:has(> .web-pane[data-mode='full']:not([data-motion='exit'])) > .bots-chat { display: none; }
+.bots-main:has(> .web-pane[data-mode='side'][data-motion='exit']) > .work-panel { display: none; }
 .web-pane[data-motion='exit'] { pointer-events: none; }
 @keyframes pane-in { from { margin-right: calc(var(--pane-edge, 0px) - var(--pane-width)); } }
 @keyframes pane-out { to { margin-right: calc(var(--pane-edge, 0px) - var(--pane-width)); } }
