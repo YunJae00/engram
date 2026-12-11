@@ -2,13 +2,15 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createTask, handBacks, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { continuationPrompt, createTask, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { fakeClock } from './helpers/fake-clock.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
+const handed = (members: readonly TeamMember[]) => readCard(continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [...members], hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
 
 beforeEach(() => { fakeClock() })
 
@@ -58,9 +60,9 @@ describe('c18a: a first-hand read is the helper\'s evidence (4-part split)', () 
       expect(m.result).toBe(said(at, '어른 왕복 1만 8천 원'))
     }
     expect(quick).toHaveLength(0)
-    const back = JSON.parse(handBacks(members)) as { reports: { result: string }[] }
-    expect(back.reports.map(one => one.result)).toEqual(TOWNS.map(at => said(at, at === '안동' ? '왕복 1만 8천 원쯤' : '어른 왕복 1만 8천 원')))
+    const back = handed(members)
+    expect(back.map(one => one.result)).toEqual(TOWNS.map(at => said(at, at === '안동' ? '왕복 1만 8천 원쯤' : '어른 왕복 1만 8천 원')))
     expect('missing' in members.find(one => one.brief.startsWith('안동'))!).toBe(false)
-    expect(JSON.stringify(back.reports)).not.toContain('못 찾았어요')
+    expect(JSON.stringify(back)).not.toContain('못 찾았어요')
   }, 45_000)
 })

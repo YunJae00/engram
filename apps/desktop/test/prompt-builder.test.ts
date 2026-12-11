@@ -72,8 +72,8 @@ describe('one prompt builder: every role builds its system text from the four pa
 
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-11-26T09:00:00+09:00'))
-  const pieces = { roster: 'company note', handedBack: '지민: 서울 맑음', attachments: 'attached a.md', recovery: 'recovery note', turn: 'turn note', team: 'team note', outputs: 'outputs note' }
-  for (const [name, context] of [['context-full', { ...pieces, plan: true }], ['context-some', { handedBack: '서연: 부산 흐림', team: 'team note' }], ['context-none', {}]] as [string, PromptContext][]) {
+  const pieces = { roster: 'company note', attachments: 'attached a.md', recovery: 'recovery note', turn: 'turn note', team: 'team note', outputs: 'outputs note' }
+  for (const [name, context] of [['context-full', { ...pieces, plan: true }], ['context-some', { team: 'team note' }], ['context-none', {}]] as [string, PromptContext][]) {
     const jobs: ToolSessionJob[] = []
     const dir = await mkdtemp(join(tmpdir(), 'prompt-builder-'))
     scratch.push(dir)

@@ -2,14 +2,15 @@ import { expect, test } from 'vitest'
 import { runToolSession } from '../src/agent-session.js'
 import { recordFacts } from '../src/bot-memory.js'
 import { createBot, loadBots } from '../src/bots.js'
-import { employeesAnswer, handBacks, handedFrom, handoffBrief, partOutcome, teamContext, TEAM_MEMORY } from '../src/company-tools.js'
+import { handedFrom, handoffBrief, partOutcome, teamContext, TEAM_MEMORY } from '../src/company-tools.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { EngineCwd, ToolSessionResult } from '../src/engine/types.js'
-import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
+import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { MEMBER_RULE, memberPersona, settleMember } from '../src/team-hire-tools.js'
 import { teamTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
+import { inside } from './outside-text.js'
 
 class Typist extends MockEngine {
   constructor(private draft: string) { super() }
@@ -69,8 +70,6 @@ const answered = (m: TeamMember, answer: string, sources: string[] = []): TeamMe
   settleMember(one, { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } }, new Date().toISOString())
   return one
 }
-interface Back { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
-const back = (text: string | undefined): Back => JSON.parse(text!) as Back
 const SALE = 'https://shop.example.kr/year-end-sale'
 const FIND = `12월 20일부터 연말 할인이 시작돼요. ${SALE}`
 const LINES = ['올해 마지막 할인, 놓치지 마세요', '12월 20일, 장바구니를 채우세요']
@@ -79,34 +78,31 @@ function handOff(copy = LINES.join('\n')): TeamMember[] {
   const jun = answered(part('m2', '준', handoffBrief('프로모션 문구 두 개 쓰기', '하은', haeun.result!, haeun.brief), { background: true }), copy)
   return [haeun, jun]
 }
-const job = (members: TeamMember[]): DelegatedTask => ({ id: 't', goal: '할인 행사 찾아서 준한테 넘겨 문구 써줘', botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
+const job = (members: TeamMember[]): DelegatedTask => ({ id: 't', goal: '할인 행사 찾아서 준한테 넘겨 문구 써줘', botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
+const card = (members: TeamMember[]): string => continuationPrompt(job(members), 'report')
 
 test('a hand-off reaches the lead as the find with its page and the copy made from it, each as written; the host adds no link and no sentence to either', () => {
   const [haeun, jun] = handOff()
-  const out = back(employeesAnswer(job([haeun!, jun!])))
-  expect(out.reports.map(r => [r.who, r.result])).toEqual([['하은', FIND], ['준', LINES.join('\n')]])
-  expect(out.reports[0]!.sources).toEqual([SALE])
-  expect(out.reports[1]!.result).not.toContain('http')
-  expect(out.reports[1]!.sources).toBeUndefined()
-  expect(out.note).toBeUndefined()
+  const out = card([haeun!, jun!])
+  expect(out.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하은 [done]:', '- 준 [done]:'])
+  expect(inside(out, '하은')).toBe(`${FIND}[1:${SALE}]`)
+  expect(inside(out, '준')).toBe(LINES.join('\n'))
 })
 
 test('a hand-off part\'s answer that opens on a sentence about the work, before the items, is handed back as it was written (c19a: items-first is no longer a check)', () => {
   const narrated = `하은이 찾은 연말 할인으로 문구 두 개를 써 봤어요.\n\n${LINES.join('\n')}`
   const [haeun, jun] = handOff(narrated)
   expect(jun!.result).toBe(narrated)
-  expect(back(handBacks([haeun!, jun!])).reports[1]!.result).toBe(narrated)
+  expect(inside(card([haeun!, jun!]), '준')).toBe(narrated)
   expect(handedFrom(jun!.brief)).toMatchObject({ from: '하은', result: FIND })
   expect(memberPersona(jun!).rule).toBe(MEMBER_RULE)
 })
 
 test('copy that names nobody it was made from still reaches the lead with whose it is and whose find it came from as data; naming each of them is the lead\'s rule', () => {
-  const out = back(handBacks(handOff()))
-  expect(out.reports.map(r => r.who)).toEqual(['하은', '준'])
-  expect(out.reports[1]!.result).not.toMatch(/하은|준/)
-  expect(out.note).toBeUndefined()
-  expect(out.note).toBeUndefined()
-  expect(JSON.stringify(out.reports)).not.toMatch(/\(준|\(하은/)
+  const out = card(handOff())
+  expect(out.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하은 [done]:', '- 준 [done]:'])
+  expect(inside(out, '준')).not.toMatch(/하은|준/)
+  expect(out).not.toMatch(/\(준|\(하은/)
 })
 
 test('one part with no hand-off that writes lines: the lines it wrote are its result, as written, and count as found', () => {
@@ -115,16 +111,17 @@ test('one part with no hand-off that writes lines: the lines it wrote are its re
   expect(solo.result).toBe(lines)
   expect(solo.data).toBeUndefined()
   expect(partOutcome(solo)).toBe('found')
-  expect(back(handBacks([solo])).reports).toEqual([{ who: '다온', state: 'done', result: lines }])
+  const out = card([solo])
+  expect(out.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 다온 [done]:'])
+  expect(inside(out, '다온')).toBe(lines)
 })
 
 test('side by side, each part reaches the lead with its part name and who did it (rule 7)', () => {
   const a = answered(part('m1', '하은', '쿠팡 배송 정책 조사', { topic: '쿠팡' }), '쿠팡은 새벽 배송 기준을 바꿨어요. https://news.example.kr/coupang', ['https://news.example.kr/coupang'])
   const b = answered(part('m2', '준', '마켓컬리 배송 정책 조사', { topic: '마켓컬리' }), '마켓컬리는 무료 배송 기준을 올렸어요. https://news.example.kr/kurly', ['https://news.example.kr/kurly'])
-  const out = back(handBacks([a, b]))
-  expect(out.reports.map(r => [r.part, r.who, r.state])).toEqual([['쿠팡', '하은', 'done'], ['마켓컬리', '준', 'done']])
-  expect(out.reports.map(r => r.result)).toEqual([a.result, b.result])
-  expect(out.note).toBeUndefined()
+  const out = card([a, b])
+  expect(out.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하은 [done]:', '- 준 [done]:'])
+  expect([inside(out, '하은'), inside(out, '준')]).toEqual([`${a.result}[1:https://news.example.kr/coupang]`, `${b.result}[2:https://news.example.kr/kurly]`])
 })
 
 test('a job whose subject is part of another job\'s word is its own entry in what the lead is given, and an answer naming only the longer one is returned as written', async () => {

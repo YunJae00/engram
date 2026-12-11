@@ -102,7 +102,7 @@ export type ModelRole = 'lead' | 'teammate' | 'helper' | 'answer' | 'chore' | 'b
 export const MODEL_TIER: Record<ModelRole, Tier> = { lead: 'small', teammate: 'small', helper: 'small', answer: 'small', chore: 'small', build: 'big' }
 export const SESSION_BASE = 'You speak for an app in a messenger chat. The first message holds your rules, context and tools; follow it. Before your first tool call in a turn, send the person one short sentence that names your first step.'
 export const UTILITY_BASE = `You do one small background job for an app. Do only what the message asks and answer in the form it asks for. ${OUTSIDE_RULE}`
-export interface PromptContext { self?: Self; roster?: string; services?: readonly string[]; friends?: string; handedBack?: string; attachments?: string; recovery?: string; turn?: string; team?: string; outputs?: string; plan?: boolean; calendar?: string; build?: { what: string; said: string; heard: readonly string[] } }
+export interface PromptContext { self?: Self; roster?: string; services?: readonly string[]; friends?: string; attachments?: string; recovery?: string; turn?: string; team?: string; outputs?: string; plan?: boolean; calendar?: string; build?: { what: string; said: string; heard: readonly string[] } }
 export interface PromptInput {
   task: string
   flags: SessionFlags
@@ -122,7 +122,7 @@ function buildLine(build?: PromptContext['build']): string {
 }
 
 export function contextText(context: PromptContext = {}): string {
-  return [context.self?.brief ? `Their standing brief for you: ${context.self.brief}` : '', context.roster, context.services?.length ? `Connected services: ${context.services.join(', ')}.` : '', context.friends, context.handedBack ? `${HANDED_BACK}\n${outside(context.handedBack, 'teammates')}` : '', context.attachments ? outside(context.attachments, 'attached files') : '', context.recovery, context.turn, context.team, context.outputs, context.plan ? PLAN_RULE : '', context.calendar, buildLine(context.build)].filter(Boolean).join('\n\n')
+  return [context.self?.brief ? `Their standing brief for you: ${context.self.brief}` : '', context.roster, context.services?.length ? `Connected services: ${context.services.join(', ')}.` : '', context.friends, context.attachments ? outside(context.attachments, 'attached files') : '', context.recovery, context.turn, context.team, context.outputs, context.plan ? PLAN_RULE : '', context.calendar, buildLine(context.build)].filter(Boolean).join('\n\n')
 }
 
 export function promptFor(input: PromptInput): SessionPrompt {

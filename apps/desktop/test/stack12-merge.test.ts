@@ -3,11 +3,12 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { calendarLine, createBot, createTask, handBacks, LATE_CEILING_MS, MEMBER_RULE, memberPersona, memberTask, partOutcome, TEAM_ANSWER_MS, settleMember, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
+import { calendarLine, continuationPrompt, createBot, createTask, LATE_CEILING_MS, MEMBER_RULE, memberPersona, memberTask, partOutcome, TEAM_ANSWER_MS, settleMember, updateTask, type AgentTool, type TeamMember, type DelegatedTask, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 import { updateBot } from 'core/src/bots'
 import { fakeClock } from './helpers/fake-clock.js'
 
@@ -22,8 +23,7 @@ const settled = (m: TeamMember, answer: string, sources: string[] = []): TeamMem
 }
 const src = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
 const CHECK_FILES: string[] = []
-type Report = { who: string; part?: string; state: string; result: string; sources?: string[] }
-const handed = (members: TeamMember[]): { reports: Report[]; note: string } => JSON.parse(handBacks(members)) as { reports: Report[]; note: string }
+const handed = (members: TeamMember[]) => readCard(continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: AT, updatedAt: AT, approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask, 'report')).parts
 
 describe('stack-12 merge: one item judge', () => {
   it('no item judge reads a draft or a hand-back: no check file is left in core, the teammate\'s own search lives in its own file and is wired only in the team runner, and a teammate\'s lines reach the lead as written', () => {
@@ -35,7 +35,7 @@ describe('stack-12 merge: one item judge', () => {
     const lines = ['진주 남강 유등 전시가 12월 6일에 열려요. https://a.example/lantern', '진주 국악 한마당이 12월 13일에 열려요. https://c.example/gugak'].join('\n')
     const m = settled(member('m1', '라온', '다음 달 진주 공연 일정', '진주 공연'), lines, ['https://a.example/lantern', 'https://c.example/gugak'])
     expect(m.data).toBeUndefined()
-    expect(handed([m]).reports[0]).toMatchObject({ who: '라온', part: '진주 공연', state: 'done', result: lines })
+    expect(handed([m])[0]).toMatchObject({ who: '라온', state: 'done', result: lines })
   })
 })
 
@@ -65,14 +65,14 @@ describe('stack-12 merge: rule 7, a part at work or with no data is labeled (and
   it('the hand-back: the part at work is handed back as working with no words, and the part that read a page and handed nothing back as unfinished, never as done', () => {
     const members = parts(), got = handed(members)
     expect(members.map(partOutcome)).toEqual(['found', 'working', 'unfinished'])
-    expect(got.reports.map(one => [one.who, one.part, one.state, one.result])).toEqual([['라온', '북한산', 'done', '북한산 산악회가 11월 22일에 야간 산행을 열어요. https://bukhan.example/notice/1'], ['보람', '관악산', 'still working', ''], ['세찬', '도봉산', 'ended without a result: it finished empty-handed; nobody is working on it', '']])
+    expect(got.map(one => [one.who, one.part, one.state, one.result ?? ''])).toEqual([['라온', undefined, 'done', '북한산 산악회가 11월 22일에 야간 산행을 열어요. https://bukhan.example/notice/1'], ['보람', '관악산', 'working', ''], ['세찬', '도봉산', 'ended:no-result', '']])
     expect(members[2]).toMatchObject({ state: 'done', unfinished: true })
     expect(members[2]!.result).toBeUndefined()
   })
   it('the writer path: saying each such part in its place is the lead model\'s to write, told by the hand-back note and the voice rule; no host line is added', () => {
-    expect(handed(parts()).note).toBeUndefined()
+    expect(handed(parts())).toHaveLength(3)
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    expect(Object.keys(JSON.parse(handBacks(parts())) as object)).toEqual(['reports'])
+    expect(handed(parts()).map(one => one.result)).toEqual([parts()[0]!.result, undefined, undefined])
   })
 })
 
@@ -123,6 +123,6 @@ describe('stack-12: a find is of the time asked, and a count is of single items'
     expect(task).not.toContain('search and answer for that period')
     const old = '11월 2일에 좌석 예약 화면이 바뀌었어요. https://lib.example/1', fresh = '11월 17일에 반납 알림이 추가됐어요. https://lib.example/3'
     const m = settled(member('m1', '하람', brief, '도서관 앱'), `${old}\n${fresh}`)
-    expect(handed([m]).reports[0]!.result).toBe(`${old}\n${fresh}`)
+    expect(handed([m])[0]!.result).toBe(`${old}\n${fresh}`)
   })
 })

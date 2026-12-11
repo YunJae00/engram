@@ -3,39 +3,43 @@ import type { AgentTool } from '../src/agent-loop.js'
 import { runToolSession } from '../src/agent-session.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
-import { employeesAnswer, handBacks, handoffBrief, partOutcome } from '../src/company-tools.js'
-import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
+import { inside } from './outside-text.js'
+import { handoffBrief, partOutcome } from '../src/company-tools.js'
+import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { EngineCwd, ToolSessionResult } from '../src/engine/types.js'
 import { ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, settleMember, timeBoxed } from '../src/team-hire-tools.js'
 
-interface Handed { reports: { who: string; state: string; result: string; sources?: string[] }[]; note: string }
 class Typist extends MockEngine {
   constructor(private draft: string) { super() }
   runTools(): Promise<ToolSessionResult> { return Promise.resolve({ answer: this.draft }) }
 }
 const posted = async (draft: string, ask: string): Promise<string> => (await runToolSession({ engine: new Typist(draft), workdir: 'C:/tmp' as EngineCwd, tools: [] }, ask)).answer
 const part = (id: string, role: string, brief: string, rest: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role, brief, botId: `bot-${id}`, lookup: true, state: 'done', sessionKey: `s-${id}`, hiredAt: '', ...rest })
-const job = (members: TeamMember[]): DelegatedTask => ({ id: 't', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
+const job = (members: TeamMember[]): DelegatedTask => ({ id: 't', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
+const card = (members: TeamMember[]): string => continuationPrompt(job(members), 'report')
+const rows = (text: string): string[] => text.split('\n').filter(line => line.startsWith('- '))
 const PAGE = 'https://harbor.example/ferry'
 const FACT = '섬으로 가는 첫 배는 아침 6시 40분에 떠나요.'
 const giver = part('m1', '솔', '섬 가는 첫 배 시간 알아봐', { background: true, result: `${FACT} ${PAGE}`, then: { botId: 'bot-m2', who: '별', brief: '그걸로 안내판 글귀 하나 지어' } })
 const receiver = (rest: Partial<TeamMember>): TeamMember => part('m2', '별', handoffBrief('그걸로 안내판 글귀 하나 지어', '솔', `${FACT} ${PAGE}`, '섬 가는 첫 배 시간 알아봐'), { background: true, givenBy: { task: 't', part: 'm1' }, ...rest })
 
 test('H5 cause: while the receiver still writes, the giver\'s find and the receiver still at work are handed back together, and once the receiver is done both come back in one hand-back', () => {
-  const first = JSON.parse(employeesAnswer(job([giver, receiver({ state: 'working' })]))!) as Handed
-  expect(first.reports.map(r => [r.who, r.state])).toEqual([['솔', 'done'], ['별', 'still working']])
-  expect(first.reports[0]!.result).toBe(`${FACT} ${PAGE}`)
-  const next = JSON.parse(employeesAnswer(job([giver, receiver({ state: 'done', result: '첫 배는 6시 40분, 여유 있게 나오세요.' })]))!) as Handed
-  expect(next.reports.map(r => [r.who, r.state])).toEqual([['솔', 'done'], ['별', 'done']])
-  expect(next.note).toBeUndefined()
+  const first = card([giver, receiver({ state: 'working' })])
+  expect(rows(first)).toEqual(['- 솔 [done]:', '- 별 [still working]'])
+  expect(inside(first, '솔')).toBe(`${FACT} ${PAGE}`)
+  expect(inside(first, '별')).toBeUndefined()
+  const next = card([giver, receiver({ state: 'done', result: '첫 배는 6시 40분, 여유 있게 나오세요.' })])
+  expect(rows(next)).toEqual(['- 솔 [done]:', '- 별 [done]:'])
+  expect(inside(next, '별')).toBe('첫 배는 6시 40분, 여유 있게 나오세요.')
 })
 
 test('C5 cause: one teammate\'s hand-back needs no name check and no repair: the lead\'s draft goes out as written', async () => {
   const draft = `첫 배 시간 나왔어요.\n\n${FACT} [항만 안내](${PAGE})`
   expect(await posted(draft, '이거 솔한테 맡겨: 섬 가는 첫 배 시간')).toBe(draft)
-  const back = JSON.parse(employeesAnswer(job([{ ...giver, then: undefined }]))!) as Handed
-  expect(back.reports).toEqual([{ who: '솔', state: 'done', result: `${FACT} ${PAGE}` }])
+  const back = card([{ ...giver, then: undefined }])
+  expect(rows(back)).toEqual(['- 솔 [done]:'])
+  expect(inside(back, '솔')).toBe(`${FACT} ${PAGE}`)
 })
 
 test('H5: a writer that ended with nothing did not "find" nothing: it is handed back as unfinished work, never as an empty find', () => {
@@ -43,8 +47,9 @@ test('H5: a writer that ended with nothing did not "find" nothing: it is handed 
   expect(partOutcome(writer)).toBe('unfinished')
   expect(partOutcome(part('m3', '달', '뱃삯 알아봐', { state: 'done', unfinished: true }))).toBe('unfinished')
   expect(partOutcome(receiver({ state: 'done', result: '아침 6시 40분, 섬으로 가는 첫 배' }))).toBe('found')
-  const [back] = (JSON.parse(handBacks([writer])) as Handed).reports
-  expect(back).toEqual({ who: '별', state: 'ended without a result: it finished empty-handed; nobody is working on it', result: '' })
+  const back = card([writer])
+  expect(rows(back)).toEqual(['- 별 [ended without a result: it finished empty-handed; nobody is working on it]'])
+  expect(inside(back, '별')).toBeUndefined()
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 
@@ -60,18 +65,17 @@ const looker = (id: string, said: string, url: string): TeamMember => { const on
 test('c18a r3 #1: no blind meaning read runs and the host relabels nothing: "3% 올랐어요" stays the helper\'s sentence in what the lead is handed', () => {
   const water = looker('약수', '약수터 입장료는 지난달보다 3% 올랐어요. [공원](https://park.example/fee)', 'https://park.example/fee')
   const lake = looker('호수', '산정호수 둘레는 3.2킬로미터예요. [군청](https://county.example/lake)', 'https://county.example/lake')
-  const back = JSON.parse(handBacks([water, lake])) as Handed
-  expect(back.reports.map(r => r.result)).toEqual(['약수터 입장료는 지난달보다 3% 올랐어요. [공원](https://park.example/fee)', '산정호수 둘레는 3.2킬로미터예요. [군청](https://county.example/lake)'])
-  expect(JSON.stringify(back.reports)).not.toContain('못 찾았어요')
+  const back = card([water, lake])
+  expect([inside(back, '약수 조사'), inside(back, '호수 조사')]).toEqual(['약수터 입장료는 지난달보다 3% 올랐어요. [공원](https://park.example/fee)[1:https://park.example/fee]', '산정호수 둘레는 3.2킬로미터예요. [군청](https://county.example/lake)[2:https://county.example/lake]'])
+  expect(back).not.toContain('못 찾았어요')
 })
 
 test('c18a r3 #1: the reviewer\'s case needs no model at all: the helper\'s own sentence and its page are in the hand-back as settled', () => {
   const fare = looker('뱃삯', '오늘 뱃삯은 4% 내렸어요. [항만](https://harbor.example/fare)', 'https://harbor.example/fare')
   expect(fare).toMatchObject({ state: 'done', sources: ['https://harbor.example/fare'] })
-  expect(handBacks([fare])).toBe(handBacks([fare]))
-  const [back] = (JSON.parse(handBacks([fare])) as Handed).reports
-  expect(back!.result).toBe('오늘 뱃삯은 4% 내렸어요. [항만](https://harbor.example/fare)')
-  expect(back!.sources).toEqual(['https://harbor.example/fare'])
+  const back = inside(card([fare]), '뱃삯 조사')
+  expect(inside(card([fare]), '뱃삯 조사')).toBe(back)
+  expect(back).toBe('오늘 뱃삯은 4% 내렸어요. [항만](https://harbor.example/fare)[1:https://harbor.example/fare]')
 })
 
 test('c18a round fit: with a round left a search comes back as it is; with less it comes back with the word to answer now; with no call left none runs', async () => {

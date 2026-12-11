@@ -3,7 +3,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createTask, handBacks, handoffBrief, keepRead, keepSources, runToolSession, settleMember, skipWalls, timeBoxed, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
+import { continuationPrompt, createTask, handoffBrief, keepRead, keepSources, runToolSession, settleMember, skipWalls, timeBoxed, updateTask, type AgentTool, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
@@ -12,6 +12,9 @@ import { assigned } from './assigned.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 import { fakeClock } from './helpers/fake-clock.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
+
+const card = (members: TeamMember[]): string => continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask, 'report')
 
 beforeEach(() => { fakeClock() })
 
@@ -63,13 +66,13 @@ describe('T1 (stack17: 4 helpers all "found", the judge quotes paraphrased and r
     const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
     const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, toolsFor: async one => [...team.tools(one, kit, () => undefined), searchTool, open] }
     const members = (await assigned(paths, team, kit, created.id, CITIES.map(at => ({ brief: `${at} 오늘 날씨` })), ask)).filter(m => m.lookup)
-    const text = handBacks(members)
+    const text = card(members)
     console.log(`T1 replay: opened ${opened.length}\n${text}`)
     for (const at of CITIES) expect(opened).toContain(WEATHER(at))
     expect(opened).toHaveLength(2 * CITIES.length)
     expect(quick).toEqual([])
     for (const at of CITIES) expect(members.find(one => one.brief.startsWith(at))!.result).toBe(`${CITY[at]!.said}. [${at} 날씨](${WEATHER(at)})`)
-    expect((JSON.parse(text) as { reports: { result: string }[] }).reports.map(m => m.result)).toEqual(CITIES.map(at => `${CITY[at]!.said}. [${at} 날씨](${WEATHER(at)})`))
+    expect(readCard(text).parts.map(m => m.result)).toEqual(CITIES.map(at => `${CITY[at]!.said}. [${at} 날씨](${WEATHER(at)})`))
     for (const value of ['7.2도', '18도', '16.1도', '9.4도']) expect(text).toContain(value)
     expect(members.every(m => m.data === undefined)).toBe(true)
   }, 45_000)
@@ -139,12 +142,12 @@ describe('C6 (stack17: writer=fallback:items-first>items-first; "서연이 지�
     const jimin = settled({ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '12월 기술 모임 날짜 조사', topic: '기술 모임', botId: 'bot-m1', lookup: true, background: true, state: 'working', sessionKey: 's1', hiredAt: at, then: { botId: 'bot-m2', who: '서연', brief: '초대 글귀 세 줄 쓰기' } },
       `소프트웨이브 2026은 12월 2일부터 4일까지 코엑스에서 열려요. 입장료는 무료예요. ${COEX}\nACC 2026이 12월에 서울에서 열려요. ${ZDNET}\n네이버클라우드플랫폼이 12월에 서울에서 AI Expert 공인교육을 해요. ${NCLOUD}`, [COEX, ZDNET, NCLOUD])
     const seoyeon = settled({ id: 'm2', parentId: null, depth: 1, role: '서연', brief: handoffBrief('초대 글귀 세 줄 쓰기', '지민', jimin.result!, jimin.brief), botId: 'bot-m2', lookup: true, background: true, state: 'working', sessionKey: 's2', hiredAt: at }, COPY.join('\n'), [COEX, ZDNET, NCLOUD])
-    const out = JSON.parse(handBacks([jimin, seoyeon])) as { reports: { who: string; result: string }[]; note: string }
-    console.log(`C6 replay (after "${ACK}"):\n${out.reports[1]!.result}`)
-    expect(out.reports[1]).toMatchObject({ who: '서연', result: COPY.join('\n') })
-    expect(JSON.stringify(out.reports)).not.toMatch(/만든 거예요/)
-    for (const url of [COEX, ZDNET, NCLOUD]) expect(out.reports[0]!.result).toContain(url)
+    const out = readCard(card([jimin, seoyeon])).parts
+    console.log(`C6 replay (after "${ACK}"):\n${out[1]!.result}`)
+    expect(out[1]).toMatchObject({ who: '서연', result: COPY.join('\n') })
+    expect(JSON.stringify(out)).not.toMatch(/만든 거예요/)
+    for (const url of [COEX, ZDNET, NCLOUD]) expect(out[0]!.result).toContain(url)
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    expect(Object.keys(out)).toEqual(['reports'])
+    expect(out).toHaveLength(2)
   })
 })

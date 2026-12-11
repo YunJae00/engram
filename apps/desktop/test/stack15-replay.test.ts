@@ -2,7 +2,7 @@ import { cp, mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { continuationPrompt, createBot, createTask, handBacks, keepRead, keepSources, listTasks, runToolSession, skipWalls, teamContext, teamTool, timeBoxed, updateTask, vaultPaths, type AgentTool, type TeamMember, type VaultPaths } from 'core'
+import { continuationPrompt, createBot, createTask, keepRead, keepSources, listTasks, runToolSession, skipWalls, teamContext, teamTool, timeBoxed, updateTask, vaultPaths, type AgentTool, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { leadPrompt } from '../../../packages/core/test/rules.js'
@@ -22,19 +22,19 @@ describe('C3 replay', () => {
     서연: ['슬랙', '슬랙 Mac 앱 4.53.287 버전이 나왔는데, 새 기능 소개 없이 보안 개선 사항만 담은 업데이트였어요.', 'https://slack.com/release-notes/mac', '11월 9일'],
     도윤: ['리니어', "리니어는 이번 주엔 새 기능을 내지 않았고, 가장 최근 소식은 11월 12일에 나온 'Bring your own key(BYOK)' 기능이에요.", 'https://linear.app/changelog', '11월 12일'],
   } as const
-  const members = (): TeamMember[] => Object.entries(said).map(([role, [topic, text, url]], i) => ({ id: `m${i}`, parentId: null, depth: 1, role, brief: `${topic} 이번 주 신기능`, topic, botId: `b${i}`, lookup: true, state: 'done', sessionKey: `s${i}`, hiredAt: new Date().toISOString(), result: `${text} ${url}`, sources: [url] }))
+  const members = (): TeamMember[] => Object.entries(said).map(([role, [topic, text, url]], i) => ({ id: `m${i}`, parentId: null, depth: 1, role, brief: `${topic} 이번 주 신기능`, topic, botId: `b${i}`, lookup: true, background: true, state: 'done', sessionKey: `s${i}`, hiredAt: new Date().toISOString(), result: `${text} ${url}`, sources: [url] }))
   const ask = '이번 주 경쟁사 3곳(노션, 슬랙, 리니어) 신기능 조사해서 알려줘. 지민, 서연, 도윤한테 나눠서 시켜'
   it('all three names and pages reach the lead in the hand-back; a draft that leaves one name out is posted as written, and there is no host fallback to say the shared state', async () => {
-    const got = JSON.parse(handBacks(members())) as { reports: { who: string; part: string; result: string; sources: string[] }[]; note: string }
-    expect(got.reports.map(one => [one.who, one.part])).toEqual([['지민', '노션'], ['서연', '슬랙'], ['도윤', '리니어']])
-    for (const [role, [, text, url]] of Object.entries(said)) expect(got.reports.find(one => one.who === role)).toMatchObject({ result: `${text} ${url}`, sources: [url] })
-    expect(got.note).toBeUndefined()
+    const team = members()
+    const got = readCard(continuationPrompt({ id: 'job', goal: ask, botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: team, hires: team.length, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask, 'report')).parts
+    expect(got.map(one => one.who)).toEqual(['지민', '서연', '도윤'])
+    for (const [role, [, text, url]] of Object.entries(said)) expect(got.find(one => one.who === role)).toMatchObject({ result: `${text} ${url}`, sources: [url] })
     const draft = `세 곳 다 이번 주엔 조용했어요.\n\n노션은 지민이 봤는데 10월 19일 업데이트가 가장 최근이에요. [노션](${said.지민[2]})\n슬랙은 서연이 봤는데 11월 9일 보안 업데이트가 마지막이에요. [슬랙](${said.서연[2]})\n리니어는 11월 12일 BYOK가 가장 최근이에요. [리니어](${said.도윤[2]})`
     const shown = (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, ask, {})).answer
     console.log(`[replay C3] posted:\n${shown}`)
     expect(shown).toBe(draft)
     expect(shown).not.toContain('도윤')
-    expect(Object.keys(got)).toEqual(['reports'])
+    expect(got).toHaveLength(3)
   })
 })
 

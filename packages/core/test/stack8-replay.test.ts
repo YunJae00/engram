@@ -2,17 +2,16 @@ import { expect, test } from 'vitest'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
 import { createBot } from '../src/bots.js'
-import { assignTool, employeesAnswer, handBacks, partOutcome, type AssignHost } from '../src/company-tools.js'
+import { assignTool, partOutcome, type AssignHost } from '../src/company-tools.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
-import { readCard } from './result-card.js'
+import { readCard, type Card } from './result-card.js'
 
 const member = (id: string, role: string, brief: string, result: string, topic?: string): TeamMember =>
   ({ id, parentId: null, depth: 1, role, brief, ...(topic ? { topic } : {}), lookup: true, state: 'released', sessionKey: `s-${id}`, hiredAt: '2026-11-17T04:21:10.414Z', result, review: { ok: true, note: 'auto' } }) as TeamMember
-interface Back { added?: string[]; reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
-const back = (text: string | undefined): Back => JSON.parse(text!) as Back
+const card = (members: TeamMember[]): Card => readCard(continuationPrompt({ id: 't', goal: '', botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report'))
 const count = (text: string, piece: string): number => text.split(piece).length - 1
 
 test('C3 → k1: a teammate who found nothing new this week hands back their own sentence and link, in their place, and saying so is the writer\'s rule', () => {
@@ -21,10 +20,10 @@ test('C3 → k1: a teammate who found nothing new this week hands back their own
     member('m2', '나은', '이번 주 구립도서관 새 소식 찾아봐줘', '이번 주에 올라온 건 없고, 11월 2일 어린이 책 잔치 후기가 마지막이에요. [구립도서관](https://gu-lib.example.kr/news/88)', '구립도서관'),
     member('m3', '다솔', '이번 주 대학도서관 새 소식 찾아봐줘', '새 소식은 못 찾았어요. 지난달 휴관일 안내만 있어요. [대학도서관](https://univ-lib.example.kr/board/7)', '대학도서관'),
   ]
-  const out = back(handBacks(parts))
-  expect(out.reports.map(r => [r.who, r.part, r.result])).toEqual(parts.map(m => [m.role, m.topic, m.result]))
-  expect(out.reports.every(r => r.state === 'done')).toBe(true)
-  expect(count(JSON.stringify(out.reports), '](https://')).toBe(3)
+  const out = card(parts)
+  expect(out.parts.map(r => [r.who, r.result])).toEqual(parts.map(m => [m.role, m.result]))
+  expect(out.parts.every(r => r.state === 'done')).toBe(true)
+  expect(count(JSON.stringify(out.parts), '](https://')).toBe(3)
   expect(parts.map(partOutcome)).toEqual(['found', 'found', 'found'])
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
@@ -64,12 +63,11 @@ test('C3 (c8b run) → k1: when every teammate says nothing new was found, the l
   const words = ['이번 주 등산 모임 새 일정은 없어요. 10월 19일 억새 산행이 마지막이었어요. https://hike.example.kr/plan/1019', '둘레길 모임도 이번 주엔 새로 올라온 게 없어요. https://trail.example.kr/list', '암벽 모임은 새 소식을 못 찾았어요.']
   const members = words.map((result, i) => ({ ...member(`m${i + 1}`, ['가람', '나은', '다솔'][i]!, `이번 주 ${['등산', '둘레길', '암벽'][i]} 모임 새 일정 조사`, result, ['등산', '둘레길', '암벽'][i]), botId: `bot-${i}`, background: true as const, state: 'done' as const }))
   const task = { id: 't', goal: '이번 주 모임 세 곳 새 일정 알아봐', botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: 3, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask
-  const out = back(employeesAnswer(task))
-  expect(out.reports.map(r => r.result)).toEqual(words)
-  expect(out.reports.map(r => r.who)).toEqual(['가람', '나은', '다솔'])
-  expect(out.note).toBeUndefined()
-  expect(employeesAnswer(undefined)).toBeUndefined()
-  expect(employeesAnswer({ ...task, team: { ...task.team!, members: [] } })).toBeUndefined()
+  const out = readCard(continuationPrompt(task, 'report'))
+  expect(out.parts.map(r => r.result)).toEqual(words)
+  expect(out.parts.map(r => r.who)).toEqual(['가람', '나은', '다솔'])
+  expect(out.parts.every(r => r.state === 'done')).toBe(true)
+  expect(readCard(continuationPrompt({ ...task, team: { ...task.team!, members: [] } }, 'report')).parts).toEqual([])
 })
 
 test('C5 (c8b run) → k1: an item that ends on its link\'s own name is handed back once, as written, and the pages read are listed beside it, not written into it again', () => {
@@ -78,9 +76,9 @@ test('C5 (c8b run) → k1: an item that ends on its link\'s own name is handed b
   delete m.result
   settleMember(m, { answer: '', handBack: { status: 'done', items: [{ text: answer, sources: ['https://www.kintex.example/event/3', 'https://at.example.kr/2026'] }] } }, '2026-11-17T05:00:00.000Z')
   expect(m.result).toBe(answer)
-  const out = back(handBacks([m]))
-  expect(out.reports[0]!.result).toBe(answer)
-  expect(count(out.reports[0]!.result, '](https://')).toBe(2)
-  expect(count(out.reports[0]!.result, '킨텍스 [킨텍스]')).toBe(1)
-  expect(out.reports[0]!.sources).toEqual(['https://www.kintex.example/event/3', 'https://at.example.kr/2026'])
+  const [out] = card([m]).parts
+  expect(out!.result).toBe(answer)
+  expect(count(out!.result!, '](https://')).toBe(2)
+  expect(count(out!.result!, '킨텍스 [킨텍스]')).toBe(1)
+  expect(out!.sources).toEqual(['https://www.kintex.example/event/3', 'https://at.example.kr/2026'])
 })

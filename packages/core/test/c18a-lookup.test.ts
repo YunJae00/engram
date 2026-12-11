@@ -3,13 +3,13 @@ import type { AgentTool } from '../src/agent-loop.js'
 import { runBot } from '../src/agent-session.js'
 import { formatAsk } from '../src/ask.js'
 import { SPEAK_RULE } from '../src/prompt.js'
-import { handBacks, partOutcome } from '../src/company-tools.js'
-import type { TeamMember } from '../src/delegated-tasks.js'
+import { partOutcome } from '../src/company-tools.js'
+import { continuationPrompt, type TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, settleMember, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
-import { unwrapped } from './outside-text.js'
+import { inside, unwrapped } from './outside-text.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
@@ -62,7 +62,7 @@ const settled = (topic: string, brief: string, said: string, sources: string[] =
   settleMember(m, { answer: '', handBack: { items: [{ text: said, sources }], status: 'done' } }, at)
   return m
 }
-const handed = (members: TeamMember[]): { who: string; part?: string; state: string; result: string; sources?: string[] }[] => (JSON.parse(handBacks(members)) as { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[] }).reports
+const card = (members: TeamMember[]): string => continuationPrompt({ id: 't', goal: '', botId: 'lead', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 6, maxDepth: 2, big: false } }, 'report')
 
 describe('c18a rule 1 (c19a): what a row says reaches the reader whole; no host quote match decides it', () => {
   const ask = '광주 지금 날씨 어때?\n날씨: 기온이나 하늘 상태'
@@ -198,10 +198,11 @@ describe('c18a rule 3: a first-hand read is the helper\'s evidence', () => {
       settled('밀양', '밀양 케이블카 요금', '밀양 얼음골 케이블카는 왕복 1만 6천 원이에요 [검색 결과](https://news.example/my)', ['https://search.example/?q=y']),
       settled('여주', '여주 케이블카 요금', '여주 케이블카는 왕복 1만 5천 원이에요 [여주](https://cable.example/yj)', ['https://cable.example/yj']),
     ]
-    expect(handed(parts).map(one => one.result)).toEqual(['제천 청풍 케이블카는 어른 왕복 1만 8천 원이에요 [청풍](https://cable.example/jc)', '밀양 얼음골 케이블카는 왕복 1만 6천 원이에요 [검색 결과](https://news.example/my)', '여주 케이블카는 왕복 1만 5천 원이에요 [여주](https://cable.example/yj)'])
-    expect(handed(parts)[0]!.sources).toEqual(['https://cable.example/jc', 'https://search.example/?q=x'])
+    const all = card(parts)
+    expect(['제천 조사', '밀양 조사', '여주 조사'].map(who => inside(all, who))).toEqual(['제천 청풍 케이블카는 어른 왕복 1만 8천 원이에요 [청풍](https://cable.example/jc)[1:https://cable.example/jc, 2:https://search.example/?q=x]', '밀양 얼음골 케이블카는 왕복 1만 6천 원이에요 [검색 결과](https://news.example/my)[3:https://search.example/?q=y]', '여주 케이블카는 왕복 1만 5천 원이에요 [여주](https://cable.example/yj)[4:https://cable.example/yj]'])
+    for (const who of ['제천 조사', '밀양 조사', '여주 조사']) expect(all).toContain(`- ${who} [done]:`)
     expect(parts.map(partOutcome)).toEqual(['found', 'found', 'found'])
-    expect(JSON.stringify(handed(parts))).not.toContain('못 찾았어요')
+    expect(all).not.toContain('못 찾았어요')
   })
 })
 
@@ -236,7 +237,7 @@ describe('c18a r2 #2 (c19a): a page\'s fact is the helper\'s own sentence; the h
     const m = settled('에어북', '에어북 무게와 화면 크기', said, ['https://maker.example/air'])
     expect(m.result).toBe(said)
     expect(m.result).not.toContain('화면')
-    expect(handed([m])[0]!.result).toContain('[메이커](https://maker.example/air)')
+    expect(inside(card([m]), '에어북 조사')).toContain('[메이커](https://maker.example/air)')
   })
   it('a point the helper\'s words already state is not repeated', () => {
     const said = '에어북 무게는 980g, 화면 크기는 13.6인치예요. [메이커](https://maker.example/air)'

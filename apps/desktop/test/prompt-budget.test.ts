@@ -215,7 +215,7 @@ const caseIds = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\bid: '
 const caseRuns = [...new Set(caseFiles.flatMap(text => [...text.matchAll(/\p{Script=Hangul}{6,}/gu)].flatMap(match => Array.from({ length: match[0].length - 5 }, (_, at) => match[0].slice(at, at + 6)))))]
 const singleCase = (text: string) => quotedHangul(text) ?? caseIds.find(id => new RegExp(`(?<![\\w-])${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(text)) ?? caseRuns.find(run => text.includes(run))
 const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
-  G2: ['app-merge'],
+  G2: [],
   G3: ['app-merge', 'menu:app:build'],
   G4: ['page_steps'],
 }

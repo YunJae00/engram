@@ -3,13 +3,13 @@ import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
 import { createBot, updateBot } from '../src/bots.js'
 import * as company from '../src/company-tools.js'
-import { assignTool, employeesAnswer, handBacks, handedFrom, handoffBrief, lateParts, partOutcome, teammateOf, type AssignHost } from '../src/company-tools.js'
+import { assignTool, handedFrom, handoffBrief, lateParts, partOutcome, teammateOf, type AssignHost } from '../src/company-tools.js'
 import { MEMBER_RULE, memberPersona, teamNote } from '../src/team-hire-tools.js'
 import { continuationPrompt, handedText, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
-import { readCard } from './result-card.js'
+import { readCard, type CardPart } from './result-card.js'
 import { outside } from '../src/outside.js'
 
 const NOW = new Date('2026-11-18T03:00:00Z')
@@ -20,9 +20,8 @@ const settled = (m: TeamMember, answer: string, sources: string[] = []): TeamMem
   return m
 }
 const links = (text: string): string[] => [...text.matchAll(/\[([^\]]+)\]\((https?:[^)]+)\)/g)].map(one => one[1]!)
-interface Back { added?: string[]; reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
-const back = (text: string | undefined): Back => JSON.parse(text!) as Back
 const job = (members: TeamMember[]): DelegatedTask => ({ id: 't', goal: 'g', botId: 'lead', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
+const card = (members: TeamMember[]): CardPart[] => readCard(continuationPrompt(job(members), 'report')).parts
 
 const BRANCHES: Record<string, { topic: string; answer: string; page: string }> = {
   민준: { topic: '중앙도서관', answer: '중앙도서관은 11월 6일부터 열람실을 밤 10시까지 열어요. [중앙도서관](https://central-lib.example.kr/notice/1123)', page: 'https://central-lib.example.kr/notice/1123' },
@@ -88,12 +87,10 @@ test('a two-step chain: the result step gets the second teammate\'s finished tex
 })
 
 test('what the structure check refused is now asked of the lead in the hand-back note: no name-and-colon line, every teammate named, each source linked from what was handed back; no check is left to refuse an answer', () => {
-  const { note } = back(handBacks(Object.entries(BRANCHES).map(([who, one], i) => member({ id: `m${i + 1}`, role: who, brief: one.topic, topic: one.topic, state: 'done', result: one.answer }))))
-  expect(note).toBeUndefined()
-  expect(note).toBeUndefined()
-  expect(note).toBeUndefined()
-  expect(note).toBeUndefined()
-  expect(Object.entries(company).filter(([name, value]) => typeof value === 'function' && /report|answer|check|merge|written|kind|period/i.test(name)).map(([name]) => name).sort()).toEqual(['employeesAnswer'])
+  const parts = card(Object.entries(BRANCHES).map(([who, one], i) => member({ id: `m${i + 1}`, role: who, brief: one.topic, topic: one.topic, state: 'done', result: one.answer })))
+  expect(parts).toEqual(Object.entries(BRANCHES).map(([who, one]) => ({ who, state: 'done', result: one.answer })))
+  expect(parts.flatMap(r => links(r.result!))).toEqual(Object.values(BRANCHES).map(one => one.topic))
+  expect(Object.entries(company).filter(([name, value]) => typeof value === 'function' && /report|answer|check|merge|written|kind|period/i.test(name)).map(([name]) => name).sort()).toEqual([])
 })
 
 test('a handoff that makes copy: the copy\'s brief holds the find as written, and the receiver\'s hand-back is its result exactly, and the receiver works under the one member rule', () => {
@@ -106,14 +103,14 @@ test('a handoff that makes copy: the copy\'s brief holds the find as written, an
   const copy = settled(member({ id: 'm2', role: '지아', brief }), raw)
   expect(copy.result).toBe(raw)
   expect(copy.data).toBeUndefined()
-  expect(back(handBacks([giver, copy])).reports.map(r => r.result)).toEqual([find, raw])
+  expect(card([giver, copy]).map(r => r.result)).toEqual([find, raw])
   expect(memberPersona(copy).rule).toBe(MEMBER_RULE)
 })
 
 test('a list job: every item the teammate hands back reaches the lead as written, an item whose only link is a search page included', () => {
   const answer = ['12월 4일 한강 야간 달리기 모임 https://run.example.kr/events/5521', '12월 6일 강변 요가 모임 https://yoga.example.com/class/88', '12월 11일 새벽 달리기 모임 https://search.naver.com/search.naver?query=%EB%8B%AC%EB%A6%AC%EA%B8%B0', '12월 15일 초보 달리기 교실 https://www.meetup.com/han-run/events/77'].join('\n')
   const runs = settled(member({ id: 'm1', role: '하율', brief: '다음 달 한강 달리기 모임 일정 정리', topic: '한강 달리기' }), answer)
-  const handed = back(handBacks([runs])).reports[0]!.result
+  const handed = card([runs])[0]!.result!
   expect(handed).toBe(answer)
   expect(handed.match(/https:\/\/\S+/g)).toHaveLength(4)
   expect(handed).toContain('강변 요가 모임')
@@ -122,21 +119,22 @@ test('a list job: every item the teammate hands back reaches the lead as written
 test('a compare job: both parts reach the lead with their figures and pages, a table is the lead\'s choice only when asked to compare', () => {
   const a = settled(member({ id: 'm1', role: '민준', brief: '제주행 여객선 요금이랑 첫 배 시간', topic: '제주행' }), '요금은 3만 2천 원이에요. [한일고속](https://ferry-a.example.com/jeju)\n첫 배는 오전 9시예요. [항만공사](https://port.example.kr/timetable/jeju)')
   const b = settled(member({ id: 'm2', role: '지아', brief: '울릉도행 여객선 요금이랑 첫 배 시간', topic: '울릉도행' }), '요금은 6만 8천 원이에요. [ferry-b.example.com](https://ferry-b.example.com/ulleung)')
-  const out = back(handBacks([a, b]))
-  expect(out.reports.flatMap(r => links(r.result))).toEqual(['한일고속', '항만공사', 'ferry-b.example.com'])
-  for (const figure of ['3만 2천 원', '오전 9시', '6만 8천 원']) expect(JSON.stringify(out.reports)).toContain(figure)
-  expect(out.note).toBeUndefined()
+  const out = card([a, b])
+  expect(out.flatMap(r => links(r.result!))).toEqual(['한일고속', '항만공사', 'ferry-b.example.com'])
+  for (const figure of ['3만 2천 원', '오전 9시', '6만 8천 원']) expect(JSON.stringify(out)).toContain(figure)
 })
 
 test('no writer stands in for the lead: a part still at work is handed back as working with no words, a finished one with its words, and nothing is handed back while a part needs the person', () => {
   const done = settled(member({ id: 'm4', role: '도윤', brief: '이번 달 마을문고 변경 사항 조사', topic: '마을문고' }), '마을문고는 11월 9일에 토요일 운영을 시작했어요. https://village-lib.example.kr/x', ['https://village-lib.example.kr/x'])
   const still = member({ id: 'm5', role: '서아', brief: '이번 달 책마루 변경 사항 조사', topic: '책마루', state: 'working' })
-  const out = back(employeesAnswer(job([done, still])))
-  expect(out.reports.map(r => [r.part, r.who, r.state, r.result])).toEqual([['마을문고', '도윤', 'done', done.result], ['책마루', '서아', 'still working', '']])
+  const out = card([done, still])
+  expect(out.map(r => [r.part, r.who, r.state, r.result])).toEqual([[undefined, '도윤', 'done', done.result], ['책마루', '서아', 'working', undefined]])
   expect([done, still].map(partOutcome)).toEqual(['found', 'working'])
   const asking = member({ id: 'm6', role: '온유', brief: '대출 기록 확인', state: 'waiting', result: '어느 지점 기록을 볼까요?' })
-  expect(employeesAnswer(job([done, asking]))).toBeUndefined()
-  expect(employeesAnswer(job([]))).toBeUndefined()
+  const waits = readCard(continuationPrompt(job([done, asking]), 'report'))
+  expect(waits.parts[1]).toEqual({ who: '온유', state: 'asking', result: '어느 지점 기록을 볼까요?' })
+  expect(waits.fact).toContain("waiting on the person's answer: 온유")
+  expect(card([])).toEqual([])
 })
 
 test('persona: no temperament the host picked, never "in every sentence", and no teammate is asked for a report block', async () => {
@@ -166,7 +164,7 @@ test('r2: inner words a page used are not rewritten by the host: the teammate\'s
   const answer = '상담 AI 에이전트와 프롬프트 편집기가 나왔고, 대화 세션 기록이 길어졌어요. https://helpdesk.example.kr/blog/new'
   const m = settled(member({ id: 'm1', role: '소희', brief: '이번 주 고객센터 툴 신기능 조사', topic: '고객센터 툴' }), answer, ['https://helpdesk.example.kr/blog/new'])
   expect(m.result).toBe(answer)
-  expect(back(handBacks([m])).reports[0]!.result).toBe(answer)
+  expect(card([m])[0]!.result).toBe(answer)
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
   expect(openRuleLines().join('\n')).not.toContain('a non-developer uses')
 })
@@ -178,11 +176,10 @@ test('r2: a hand-off whose receiver ended with nothing still hands the lead the 
   settleMember(receiver, { answer: '' }, NOW.toISOString())
   expect([receiver.state, receiver.unfinished, receiver.result]).toEqual(['done', true, undefined])
   expect(partOutcome(receiver)).toBe('unfinished')
-  const out = back(handBacks([giver, receiver]))
-  expect(out.reports[0]).toMatchObject({ who: '태오', state: 'done', result: find })
-  expect(out.reports[0]!.result).toContain('https://popup.example.kr/seongsu/77')
-  expect(out.reports[1]).toMatchObject({ who: '윤서', result: '' })
-  expect(out.note).toBeUndefined()
+  const out = card([giver, receiver])
+  expect(out[0]).toMatchObject({ who: '태오', state: 'done', result: find })
+  expect(out[0]!.sources).toEqual(['https://popup.example.kr/seongsu/77'])
+  expect(out[1]).toEqual({ who: '윤서', state: 'ended:no-result' })
 })
 
 test('r2: nothing judges the kind of what a teammate brought (c19a r2: it drops nothing the teammate brought): each line with its own page stays', () => {
@@ -190,7 +187,7 @@ test('r2: nothing judges the kind of what a teammate brought (c19a r2: it drops 
   const lines = ['청담에서 내추럴 와인 시음회가 열려요. https://wine.example.kr/e/1', '자동차 셀프 정비 강좌가 열려요. https://car.example.kr/c/9', '논현에서 부르고뉴 와인 시음 모임이 있어요. https://wine.example.kr/e/2']
   const m = settled(member({ id: 'k', role: '다온', brief }), lines.join('\n'))
   expect(m.result).toBe(lines.join('\n'))
-  const text = back(handBacks([m])).reports[0]!.result
+  const text = card([m])[0]!.result!
   for (const word of ['내추럴 와인', '부르고뉴', '정비']) expect(text).toContain(word)
   expect(partOutcome(m)).toBe('found')
 })
@@ -198,7 +195,7 @@ test('r2: nothing judges the kind of what a teammate brought (c19a r2: it drops 
 test('r3: tool names, ids and paths in a teammate\'s words are not cut by the host; keeping them from the person is the voice rule, and a page address reaches the lead whole', () => {
   const answer = 'fetch_page_text 호출로 보니 task-9be1c 기록은 ~/notes/wiki_log.md에 있고 개편은 금요일이에요. https://wiki.example.kr/news/re_design'
   const m = settled(member({ id: 't', role: '하린', brief: '이번 주 사내 위키 개편 소식 조사' }), answer, ['https://wiki.example.kr/news/re_design'])
-  const handed = back(handBacks([m])).reports[0]!
+  const handed = card([m])[0]!
   expect(handed.result).toBe(answer)
   expect(handed.sources).toEqual(['https://wiki.example.kr/news/re_design'])
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)

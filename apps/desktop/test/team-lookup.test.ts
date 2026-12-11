@@ -2,10 +2,11 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it } from 'vitest'
-import { AUTO_REVIEW, createTask, handBacks, LATE_CEILING_MS, LOOKUP_MAX_CALLS, MEMBER_RULE, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { AUTO_REVIEW, continuationPrompt, createTask, LATE_CEILING_MS, LOOKUP_MAX_CALLS, MEMBER_RULE, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { fakeClock } from './helpers/fake-clock.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 
 beforeEach(() => { fakeClock() })
 
@@ -156,8 +157,8 @@ it('hands the lead each member\'s hand-back with its page and does not wait for 
     ['done', '제주 흐림 13도', [address('제주 날씨')], undefined],
   ])
   expect('cited' in team).toBe(false)
-  const back = JSON.parse(handBacks(stored)) as { reports: { result: string; sources: string[] }[] }
-  expect(back.reports.map(one => [one.result, one.sources])).toEqual(stored.map(m => [m.result ?? '', m.sources]))
+  const back = readCard(continuationPrompt({ ...created, team: { members: stored, hires: stored.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
+  expect(back.map(one => [one.result, one.sources])).toEqual(stored.map(m => [m.result, m.sources]))
 })
 
 it('c6: results early leave room for a second search; results late say to hand back now, the next call is not run, and the member ends done with its hand-back', async () => {

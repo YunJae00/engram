@@ -3,17 +3,19 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as core from 'core'
-import { AUTO_REVIEW, createBot, createTask, employeesAnswer, handBacks, listTasks, memberPersona, partOutcome, teammateOf, settleMember, TAKEN_OFF, updateTask, type TeamMember, type VaultPaths } from 'core'
+import { AUTO_REVIEW, continuationPrompt, createBot, createTask, listTasks, memberPersona, partOutcome, teammateOf, settleMember, TAKEN_OFF, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, sessionRules } from '../../../packages/core/test/rules.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 fakeClockEach()
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
-type Back = { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
+const jobOf = (members: readonly TeamMember[]): DelegatedTask => ({ id: 't', botId: 'b1', goal: '맡긴 일', createdAt: '', team: { members: members.map(m => ({ ...m, background: true })), hires: members.length, maxHires: 8, maxDepth: 2, big: false } }) as unknown as DelegatedTask
+const card = (task: DelegatedTask) => readCard(continuationPrompt(task, 'report'))
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporary, { recursive: true }); return { cache: join(await mkdtemp(join(temporary, `engram-c16a-${tag}-`)), '.engram') } as unknown as VaultPaths }
 const PAGE: Record<string, string> = { 교토: 'https://fx.example.jp/kyoto', 고베: 'https://fx.example.jp/kobe', 나라: 'https://fx.example.jp/nara', 센다이: 'https://fx.example.jp/sendai' }
@@ -53,7 +55,7 @@ describe('c16a: one writer for the helpers\' answer (cause M)', () => {
     const { job, assign, models, quick } = await lane('split', '교토 고베 나라 환율 영향 하나씩 살펴서 묶어줘')
     const members = await job(['교토', '고베', '나라'].map(city => ({ brief: `${city} 여행 경비에 엔화 환율이 주는 영향` })))
     expect(members.map(m => [m.role, m.state, m.review, m.result])).toEqual(['교토', '고베', '나라'].map(city => ['helper', 'done', { ok: true, note: AUTO_REVIEW }, SAID(city)]))
-    expect((JSON.parse(handBacks(members)) as Back).note).toBeUndefined()
+    expect(card(jobOf(members)).parts.map(p => [p.state, p.result])).toEqual(['교토', '고베', '나라'].map(city => ['done', SAID(city)]))
     expect(assign.closes).toBeUndefined()
     expect(models).toHaveLength(3)
     expect(quick).toHaveLength(0)
@@ -62,10 +64,10 @@ describe('c16a: one writer for the helpers\' answer (cause M)', () => {
   it('the table shape is a rule in the hand-back note, never a table the host builds: what is stored is each helper\'s own words', async () => {
     const { job, quick } = await lane('prose', '세 도시 엔화 흐름을 하나씩 살펴서 묶어줘')
     const stored = await job(three())
-    const text = handBacks(stored)
+    const text = continuationPrompt(jobOf(stored), 'report')
     expect(quick).toHaveLength(0)
     expect(text.split('\n').filter(line => /^\s*\|.*\|\s*$/.test(line))).toHaveLength(0)
-    expect((JSON.parse(text) as Back).note).toBeUndefined()
+    expect(readCard(text).parts.map(p => p.result)).toEqual(['교토', '고베', '나라'].map(SAID))
     expect(stored.map(m => m.result)).toEqual(['교토', '고베', '나라'].map(SAID))
     for (const m of stored) expect(m.data).toBeUndefined()
   })
@@ -111,10 +113,14 @@ describe('c16a: one writer for the helpers\' answer (cause M)', () => {
   it('a helper that asks the person or made a file leaves the answer to the lead (no hand-back turn)', () => {
     const at = Date.now(), base = { parentId: null, depth: 1, background: true as const, sessionKey: 's', hiredAt: new Date(at).toISOString() }
     const looked: TeamMember = { ...base, id: 'm1', role: '보람', botId: 'b-1', brief: '교토 환율', lookup: true, state: 'done', result: '교토는 조금 내렸어요. [환율 소식](https://fx.example.jp/kyoto)' }
-    const task = (members: TeamMember[]) => ({ id: 't', botId: 'b1', goal: '교토 엔화 시세를 살펴서 칸으로 나눠줘', createdAt: new Date(at).toISOString(), team: { members, hires: members.length, maxHires: 8, maxDepth: 2, big: false } }) as unknown as Parameters<typeof employeesAnswer>[0]
-    expect(employeesAnswer(task([looked, { ...base, id: 'm2', role: '누리', botId: 'b-2', brief: '표 만들기', state: 'done', result: '만들었어요', files: ['환율표.xlsx'] }]))).toBeUndefined()
-    expect(employeesAnswer(task([looked, { ...base, id: 'm2', role: '누리', botId: 'b-2', brief: '표 만들기', state: 'waiting', result: '어느 달 기준으로 할까요?' }]))).toBeUndefined()
-    expect((JSON.parse(employeesAnswer(task([looked]))!) as Back).reports.map(one => one.result)).toEqual([looked.result])
+    const task = (members: TeamMember[]) => ({ id: 't', botId: 'b1', goal: '교토 엔화 시세를 살펴서 칸으로 나눠줘', createdAt: new Date(at).toISOString(), team: { members, hires: members.length, maxHires: 8, maxDepth: 2, big: false } }) as unknown as DelegatedTask
+    const made = continuationPrompt(task([looked, { ...base, id: 'm2', role: '누리', botId: 'b-2', brief: '표 만들기', state: 'done', result: '만들었어요', files: ['환율표.xlsx'], handBack: { items: [{ text: '만들었어요', sources: ['환율표.xlsx'] }], status: 'done' } }]), 'report')
+    expect(made).toContain('Files made: 환율표.xlsx')
+    expect(readCard(made).parts.map(one => [one.who, one.state])).toEqual([['보람', 'done'], ['누리', 'done']])
+    const asking = card(task([looked, { ...base, id: 'm2', role: '누리', botId: 'b-2', brief: '표 만들기', state: 'waiting', result: '어느 달 기준으로 할까요?' }]))
+    expect(asking.parts.map(one => [one.who, one.state, one.result])).toEqual([['보람', 'done', looked.result], ['누리', 'asking', '어느 달 기준으로 할까요?']])
+    expect(asking.fact).toContain('waiting on the person\'s answer: 누리')
+    expect(card(task([looked])).parts.map(one => one.result)).toEqual([looked.result])
   })
 })
 
@@ -126,12 +132,11 @@ describe('c16a: the writer works to the answer\'s due (cause F2)', () => {
     settleMember(m, { answer: '', handBack: { items: [{ text: WORDS, sources: ['https://weather.example.kr/gangneung'] }], status: 'done' }, ...outcome }, new Date(T0 - 1000).toISOString())
     return m
   }
-  const task = (m: TeamMember) => ({ id: 't', botId: 'b1', goal: '하람이는 강릉 토요일 일요일 하늘 살펴봐', createdAt: new Date(T0 - 20_000).toISOString(), team: { members: [m], hires: 1, maxHires: 8, maxDepth: 2, big: false } }) as unknown as Parameters<typeof employeesAnswer>[0]
+  const task = (m: TeamMember) => ({ id: 't', botId: 'b1', goal: '하람이는 강릉 토요일 일요일 하늘 살펴봐', createdAt: new Date(T0 - 20_000).toISOString(), team: { members: [m], hires: 1, maxHires: 8, maxDepth: 2, big: false } }) as unknown as DelegatedTask
 
   it('a hand-off that came back: the lead step gets the teammate\'s words and page exactly, with no repair in between', () => {
     const m = handed()
-    const back = JSON.parse(employeesAnswer(task(m))!) as Back
-    expect(back.reports).toEqual([{ who: '하람', part: '강릉 날씨', state: 'done', result: WORDS, sources: ['https://weather.example.kr/gangneung'] }])
+    expect(card(task(m)).parts).toEqual([{ who: '하람', state: 'done', result: WORDS, sources: ['https://weather.example.kr/gangneung'] }])
     expect(m.result).toBe(WORDS)
     expect(m.data).toBeUndefined()
     expect(partOutcome(m)).toBe('found')
@@ -139,21 +144,17 @@ describe('c16a: the writer works to the answer\'s due (cause F2)', () => {
 
   it('the hand-back is ready the moment it is asked for: no writer argument, no timer, and the note leaves the writing to the lead', () => {
     vi.useFakeTimers({ now: T0 })
-    const out = employeesAnswer(task(handed()))
-    expect(typeof out).toBe('string')
+    const out = continuationPrompt(task(handed()), 'report')
     expect(Date.now()).toBe(T0)
     expect(vi.getTimerCount()).toBe(0)
-    expect(employeesAnswer).toHaveLength(1)
-    expect((JSON.parse(out!) as Back).note).toBeUndefined()
+    expect(readCard(out).parts.map(one => one.result)).toEqual([WORDS])
   })
 
   it('c16a r2: a teammate cut at its time limit with no hand-back reaches the lead as unfinished, with none of its words and no host line', () => {
     const m = handed({ handBack: undefined })
-    const back = JSON.parse(employeesAnswer(task(m))!) as Back
     expect(m).toMatchObject({ state: 'done', unfinished: true })
     expect(m.result).toBeUndefined()
-    expect(back.reports).toEqual([{ who: '하람', part: '강릉 날씨', state: 'ended without a result: it finished empty-handed; nobody is working on it', result: '' }])
-    expect(back.note).toBeUndefined()
+    expect(card(task(m)).parts).toEqual([{ who: '하람', part: '강릉 날씨', state: 'ended:no-result' }])
   })
 })
 
@@ -163,17 +164,16 @@ describe('c16a: the fallback reads like one person (cause F2, c15b r3 #1)', () =
     const lines = [`부산 불꽃축제는 11월 15일 밤 광안리 바닷가에서 시작해요. [수영구청](${GU})`, `블로그에도 11월 15일 광안리라고 나와요. [네이버 블로그](${BLOG})`, `유료 관람석 예매는 11월 3일부터 받아요. [수영구청](${TICKET})`]
     const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '이든', brief: '부산 불꽃축제 날짜 찾기', topic: '부산 불꽃축제', botId: 'bot-m1', lookup: true, state: 'working', sessionKey: 's1', hiredAt: new Date().toISOString() }
     settleMember(m, { answer: '', handBack: { items: lines.map((text, i) => ({ text, sources: [[GU, BLOG, TICKET][i]!] })), status: 'done' } }, new Date().toISOString())
-    const back = JSON.parse(handBacks([m])) as Back
-    expect(back.reports[0]!.result.split('\n')).toEqual(lines)
-    expect(back.reports[0]!.sources).toEqual([GU, BLOG, TICKET])
-    expect(JSON.stringify(back.reports)).not.toMatch(/이든이 찾아보니|\(이든\)/)
-    expect(back.note).toBeUndefined()
+    const back = card(jobOf([m]))
+    expect(back.parts[0]!.result!.split('\n')).toEqual(lines)
+    expect(back.parts[0]!.sources).toEqual([GU, BLOG, TICKET])
+    expect(JSON.stringify(back.parts)).not.toMatch(/이든이 찾아보니|\(이든\)/)
   })
 
   it('how a day is said is the model\'s rule; a teammate\'s dated sentence is handed back untouched', () => {
     const said = '판교 리액트 밋업이 12월 9일에 열려요. [밋업](https://meetup.example.kr/react)\n판교 개발자 모임은 12월 16일 저녁이에요. [밋업](https://meetup.example.kr/notice)'
     const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '이든', brief: '판교 코딩 모임 알아보기', botId: 'bot-m1', lookup: true, state: 'done', sessionKey: 's1', hiredAt: new Date().toISOString(), result: said }
-    expect((JSON.parse(handBacks([m])) as Back).reports[0]!.result).toBe(said)
+    expect(card(jobOf([m])).parts[0]!.result).toBe(said)
     expect(sessionRules({ engineId: 'claude', desktop: false, tools: ['assign', 'steer', 'stop'] })).toContain(SPEAK_RULE)
   })
 
@@ -184,9 +184,9 @@ describe('c16a: the fallback reads like one person (cause F2, c15b r3 #1)', () =
       return m
     })
     expect(quiet.map(m => m.handBack?.status)).toEqual(['nothing', 'nothing', 'nothing'])
-    const back = JSON.parse(handBacks(quiet)) as Back
-    expect(back.reports.map(one => [one.who, one.part, one.sources])).toEqual([['하은', '피그마', ['https://example.com/0']], ['준', '미로', ['https://example.com/1']], ['소윤', '캔바', ['https://example.com/2']]])
-    for (const [i, topic] of ['피그마', '미로', '캔바'].entries()) expect(back.reports[i]!.result).toContain(`${topic}는 이번 주에 새로 나온 기능을 찾지 못했어요.`)
+    const back = card(jobOf(quiet))
+    expect(back.parts.map(one => [one.who, one.state, one.sources])).toEqual([['하은', 'nothing', ['https://example.com/0']], ['준', 'nothing', ['https://example.com/1']], ['소윤', 'nothing', ['https://example.com/2']]])
+    for (const [i, topic] of ['피그마', '미로', '캔바'].entries()) expect(back.parts[i]!.result).toContain(`${topic}는 이번 주에 새로 나온 기능을 찾지 못했어요.`)
     expect(sessionRules({ engineId: 'claude', desktop: false, tools: ['assign', 'steer', 'stop'] })).toContain(SPEAK_RULE)
   })
 })
@@ -203,7 +203,7 @@ describe('c16a r2: review findings', () => {
     const member = (await members()).find(m => m.role === '나라')!
     expect(member).toMatchObject({ state: 'released', review: { ok: false, note: TAKEN_OFF } })
     expect(member.result).toBeUndefined()
-    expect(JSON.stringify(JSON.parse(handBacks((await members()).filter(m => m.state === 'done'))))).not.toContain('나라')
+    expect(continuationPrompt(jobOf(await members()), 'report')).not.toContain('나라')
   })
 
   it('c16a r3 (Codex r2 #2): a part the person replaces mid-work stops working at once, not only leaves the answer', async () => {
@@ -233,21 +233,21 @@ describe('c16a r2: review findings', () => {
     const helper: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '탭 조사', topic: '갤럭시 탭 S11', brief: '갤럭시 탭 S11 가격과 출시일', lookup: true, state: 'released', review: { ok: true, note: 'auto: sourced lookup' }, sessionKey: 's1', hiredAt: new Date(at).toISOString(),
       result: `가격: 기본 모델 국내 출고가 119만 9천 원이에요. [삼성닷컴](${SAM})\n출시일: 2026년 9월 5일에 국내 출시됐어요 ([연합뉴스](${YNA})).`, sources: [SAM, YNA] }
     const other: TeamMember = { ...helper, id: 'm2', topic: '아이패드', brief: '아이패드 가격', result: '아이패드 기본 모델은 59만 9천 원이에요. [애플](https://www.apple.com/kr/ipad/)', sources: ['https://www.apple.com/kr/ipad/'] }
-    const back = JSON.parse(handBacks([helper, other])) as Back
-    const tab = back.reports.find(one => one.part === '갤럭시 탭 S11')!
+    const back = card(jobOf([helper, other]))
+    const tab = back.parts.find(one => one.part === '갤럭시 탭 S11')!
     expect(tab.result).toBe(helper.result)
     expect(tab.sources).toEqual([SAM, YNA])
-    const lines = tab.result.split('\n')
+    const lines = tab.result!.split('\n')
     expect(lines.find(line => line.includes('119만 9천 원'))).toContain(`](${SAM})`)
     expect(lines.find(line => line.includes('9월 5일'))).toContain(`](${YNA})`)
-    expect(JSON.stringify(back.reports).match(/apple\.com/g)).toHaveLength(2)
-    expect(back.note).toBeUndefined()
+    expect(JSON.stringify(back.parts).match(/apple\.com/g)).toHaveLength(2)
   })
 
   it('#2: no host writer is left to give a due to: the written-report layer is gone from core and from the runner', () => {
     expect(Object.keys(core).filter(key => /report|merg|helper|written/i.test(key)).sort()).toEqual(['HELPER_PERSONA', 'hybridMerge', 'mergeBySubject', 'mergeInto', 'mergeMemory', 'mergeWorkspace', 'pageReport'])
     expect(core.TEAM_ANSWER_MS).toBe(28_000)
-    expect(Object.keys(core)).toContain('handBacks')
+    expect(Object.keys(core)).toContain('continuationPrompt')
+    expect(Object.keys(core)).not.toContain('handBacks')
   })
 
   it('#2: a part marked late that has handed back is given to the result step with its own words at once, never as still working; one still out past the due is still working with no words', () => {
@@ -256,10 +256,9 @@ describe('c16a r2: review findings', () => {
       if (landed) settleMember(one, { answer: '', handBack: { items: [{ text: '강릉은 맑아요. [예보](https://weather.example.kr/g)', sources: ['https://weather.example.kr/g'] }], status: 'done' } }, '2026-01-05T01:00:30.000Z')
       return one
     }
-    const task = (landed: boolean, lateTold: boolean) => ({ id: 't', botId: 'b1', goal: '하람이는 강릉 날씨 찾아봐', createdAt: '2026-01-05T01:00:00.000Z', team: { members: [m(landed)], hires: 1, maxHires: 8, maxDepth: 2, big: false, ...(lateTold ? { lateTold: true as const } : {}) } }) as unknown as Parameters<typeof employeesAnswer>[0]
-    const out = JSON.parse(employeesAnswer(task(false, false))!) as Back
-    expect(out.reports).toEqual([{ who: '하람', part: '강릉', state: 'still working', result: '', sources: ['https://weather.example.kr/g'] }])
-    for (const lateTold of [false, true]) expect((JSON.parse(employeesAnswer(task(true, lateTold))!) as Back).reports[0]).toMatchObject({ who: '하람', state: 'done', result: '강릉은 맑아요. [예보](https://weather.example.kr/g)' })
+    const task = (landed: boolean, lateTold: boolean) => ({ id: 't', botId: 'b1', goal: '하람이는 강릉 날씨 찾아봐', createdAt: '2026-01-05T01:00:00.000Z', team: { members: [m(landed)], hires: 1, maxHires: 8, maxDepth: 2, big: false, ...(lateTold ? { lateTold: true as const } : {}) } }) as unknown as DelegatedTask
+    expect(card(task(false, false)).parts).toEqual([{ who: '하람', part: '강릉', state: 'working' }])
+    for (const lateTold of [false, true]) expect(card(task(true, lateTold)).parts[0]).toMatchObject({ who: '하람', state: 'done', result: '강릉은 맑아요. [예보](https://weather.example.kr/g)' })
   })
 
   it('#4: a teammate writes a date as its results give it; its own note asks for no report block and the host shows no day of its own', async () => {

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AUTO_REVIEW, createBot, createTask, employeeWriteBack, handBacks, listTasks, loadBots, MockEngine, runToolSession, settleMember, teamTool, updateTask, type AgentTool, type EngineCwd, type TeamMember, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
+import { AUTO_REVIEW, continuationPrompt, createBot, createTask, employeeWriteBack, listTasks, loadBots, MockEngine, runToolSession, settleMember, teamTool, updateTask, type AgentTool, type DelegatedTask, type EngineCwd, type TeamMember, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
@@ -13,11 +13,13 @@ import { assigned } from './assigned.js'
 import { promptFor, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 import { fakeClock } from './helpers/fake-clock.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 
 beforeEach(() => { fakeClock() })
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
-type Handed = { reports: { who: string; state: string; result: string; sources?: string[] }[]; note: string }
+const card = (members: TeamMember[]): string => continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask, 'report')
+const handed = (members: TeamMember[]) => readCard(card(members)).parts
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporary, { recursive: true }); return { cache: join(await mkdtemp(join(temporary, `engram-s16-${tag}-`)), '.engram') } as unknown as VaultPaths }
 const PAGE: Record<string, string> = { 강릉: 'https://surf.example/gangneung', 속초: 'https://surf.example/sokcho', 양양: 'https://surf.example/yangyang', 고성: 'https://surf.example/goseong' }
@@ -63,14 +65,13 @@ describe('stack-16: judge fields reach the writer (c16b → c16a)', () => {
   it('no judge stands between a helper and the lead: each helper\'s own sentence, with its value and its page, is what the lead is handed, under the note that shapes the one answer', async () => {
     const { job, quick } = await lane('fields', '강릉 속초 이번 주말 파도 각각')
     const members = await job(['강릉', '속초'])
-    const out = JSON.parse(handBacks(members)) as Handed
-    expect(out.reports.map(m => m.result)).toEqual([own('강릉'), own('속초')])
-    expect(out.reports.map(m => m.sources)).toEqual(members.map(m => m.sources))
-    expect(out.reports.map(m => m.sources)).toEqual([[PAGE['강릉']], [PAGE['속초']]])
+    const out = handed(members)
+    expect(out.map(m => m.result)).toEqual([own('강릉'), own('속초')])
+    expect(out.map(m => m.sources)).toEqual(members.map(m => m.sources))
+    expect(out.map(m => m.sources)).toEqual([[PAGE['강릉']], [PAGE['속초']]])
     expect(members.map(m => m.review)).toEqual([{ ok: true, note: AUTO_REVIEW }, { ok: true, note: AUTO_REVIEW }])
-    expect(out.note).toBeUndefined()
     expect(quick).toEqual([])
-    expect(Object.keys(out)).toEqual(['reports'])
+    expect(out).toHaveLength(2)
   })
 })
 
@@ -78,19 +79,19 @@ describe('stack-16: missing on the team path (c16c inside c16a)', () => {
   it('a helper that hands nothing back is handed over as unfinished with no words, beside the others\' own words; the host makes up no sentence from what it read, writes no table and asks no check', async () => {
     const { job, quick, models } = await lane('missing', '강릉 속초 고성 파도 각각', { silent: '고성' })
     const members = await job(['강릉', '속초', '고성'])
-    const out = JSON.parse(handBacks(members)) as Handed
-    expect(out.reports.slice(0, 2).map(m => m.result)).toEqual([own('강릉'), own('속초')])
-    expect(out.reports[2]).toEqual({ part: members[2]!.topic, state: 'ended without a result: it finished empty-handed; nobody is working on it', result: '' })
+    const out = handed(members)
+    expect(out.slice(0, 2).map(m => m.result)).toEqual([own('강릉'), own('속초')])
+    expect(out[2]).toEqual({ who: members[2]!.topic, state: 'ended:no-result' })
     expect(models.sort()).toEqual(['강릉', '고성', '고성', '속초'])
     expect(quick).toEqual([])
-    expect(Object.keys(out)).toEqual(['reports'])
+    expect(out).toHaveLength(3)
   })
 })
 
 describe('stack-16: one clock, steer, stop and call counts on the anonymous split', () => {
   it('a 3-part split with slow searches and slow helpers hands over before 35 s with three model calls, one search of its own each and no host round', async () => {
     const { job, assign, quick, models, searches, since } = await lane('clock', SPLIT, { searchMs: 400, modelMs: 900 })
-    const text = handBacks(await job(['강릉', '속초', '양양']))
+    const text = card(await job(['강릉', '속초', '양양']))
     expect(Date.now() - since).toBeLessThan(35_000)
     for (const town of ['강릉', '속초', '양양']) { expect(text).toContain(own(town).slice(0, 12)); expect(text).toContain(PAGE[town]) }
     expect(assign.closes).toBeUndefined()
@@ -171,11 +172,11 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
 
 describe('stack-16: the person reads only a helper\'s own words', () => {
   it('a helper stopped at its limit before it hands back is unfinished: neither its unsent words nor what it read become a sentence, and the lead\'s draft is posted as written', async () => {
-    const m: TeamMember = { id: 'h1', parentId: null, depth: 1, role: '여수 조사', topic: '여수', brief: '여수 밤바다 유람선 요금', lookup: true, state: 'working', sessionKey: 's', hiredAt: new Date().toISOString() }
+    const m: TeamMember = { id: 'h1', parentId: null, depth: 1, role: '여수 조사', topic: '여수', brief: '여수 밤바다 유람선 요금', lookup: true, background: true, state: 'working', sessionKey: 's', hiredAt: new Date().toISOString() }
     settleMember(m, { answer: '여수 밤바다 유람선은 성인 2만 원이에요. [여수관광](https://yeosu.example/cruise) 주말엔 저녁 7시와 9시에 출항하고, 예약은 전화로' }, new Date().toISOString())
     expect(m).toMatchObject({ state: 'done', unfinished: true })
     expect(m.result).toBeUndefined()
-    expect((JSON.parse(handBacks([m])) as { reports: unknown[] }).reports[0]).toEqual({ who: '여수 조사', part: '여수', state: 'ended without a result: it finished empty-handed; nobody is working on it', result: '' })
+    expect(handed([m])).toEqual([{ who: '여수 조사', part: '여수', state: 'ended:no-result' }])
     const draft = '여수 유람선은 아직 확인 중이에요.'
     const shown = (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, '여수 유람선 요금', {})).answer
     expect(shown).toBe(draft)

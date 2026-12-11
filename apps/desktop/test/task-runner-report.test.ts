@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { employeesAnswer, listTasks, logTask, markLate, updateTask, type TaskTeam, type TeamMember } from 'core'
+import { continuationPrompt, listTasks, logTask, markLate, updateTask, type TaskTeam, type TeamMember } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { awaitingEmployees } from '../src/shared/task-waits.js'
 import { inside } from '../../../packages/core/test/outside-text.js'
@@ -131,7 +131,7 @@ it('an owed late part survives a restart: its hand-back reaches one report step 
   const lead = async (s: World, extra: { report?: true } | undefined, said: string) => {
     if (!extra?.report) return done('네, 알겠어요.')
     const task = (await listTasks(s.paths)).find(t => t.state === 'running')!
-    handed.push(employeesAnswer(task) ?? '')
+    handed.push(continuationPrompt(task, 'report'))
     return done(said)
   }
   for (const died of [false, true]) {
@@ -146,7 +146,7 @@ it('an owed late part survives a restart: its hand-back reaches one report step 
     await updateTask(before.paths, id, t => { Object.assign(t.team!.members[0]!, { state: 'done', result: '자전거 보관소는 지하 1층이에요. https://apt.example/bike' }); markLate(t) })
     await before.runner.report(id, 'bot-bot-1')
     await vi.waitFor(async () => expect(await first(before)).toMatchObject({ state: 'waiting', result: early, team: { lateTold: true } }))
-    expect(handed.at(-1)).toContain('"who":"민서"')
+    expect(handed.at(-1)).toContain('\n- 민서 [done]:\n')
     expect(handed.at(-1)).toContain('자전거 보관소는 지하 1층이에요. https://apt.example/bike')
     expect((await first(before)).result).toBe(early)
     const found = (t: { team?: { members: object[] } }) => Object.assign(t.team!.members[1]!, { state: 'done', result: '택배함은 정문 옆에 있어요. https://apt.example/map' })
@@ -162,7 +162,7 @@ it('an owed late part survives a restart: its hand-back reaches one report step 
     }
     await vi.waitFor(async () => expect(await first(after)).toMatchObject({ state: 'done', result: late, team: { lateDone: true } }))
     expect((await first(after)).question).toBeUndefined()
-    expect(handed.at(-1)).toContain('"who":"우진"')
+    expect(handed.at(-1)).toContain('\n- 우진 [done]:\n')
     expect(handed.at(-1)).toContain('택배함은 정문 옆에 있어요. https://apt.example/map')
     await after.runner.report(id, 'bot-bot-1')
     await vi.waitFor(() => expect(after.runner.activeChannels()).toEqual([]))

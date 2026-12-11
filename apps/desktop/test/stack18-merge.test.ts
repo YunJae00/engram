@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { createTask, handBacks, listTasks, runToolSession, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
+import { continuationPrompt, createTask, listTasks, runToolSession, updateTask, type AgentTool, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
@@ -11,16 +11,16 @@ import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 fakeClockEach()
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
-type Report = { who: string; part?: string; state: string; result: string; sources?: string[] }
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporary, { recursive: true }); return { cache: join(await mkdtemp(join(temporary, `engram-s18-${tag}-`)), '.engram') } as unknown as VaultPaths }
 const count = (text: string, part: string): number => text.split(part).length - 1
 const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-const handed = (members: TeamMember[]): { reports: Report[]; note: string } => JSON.parse(handBacks(members)) as { reports: Report[]; note: string }
+const handed = (members: TeamMember[]) => readCard(continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask, 'report')).parts
 const lead = async (draft: string, ask: string): Promise<{ answer: string; quick: number }> => {
   let quick = 0
   const out = await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }), quick: async () => { quick++; return '' } } as never, workdir: '/x', tools: [] }, ask, {})
@@ -28,7 +28,7 @@ const lead = async (draft: string, ask: string): Promise<{ answer: string; quick
 }
 
 const at = new Date().toISOString()
-const looker = (id: string, topic: string, rest: Partial<TeamMember>): TeamMember => ({ id, parentId: null, depth: 1, role: `${topic} 조사`, topic, brief: `${topic} 알아봐`, lookup: true, state: 'released', review: { ok: true, note: 'auto' }, sessionKey: `s-${id}`, hiredAt: at, result: 'x', ...rest })
+const looker = (id: string, topic: string, rest: Partial<TeamMember>): TeamMember => ({ id, parentId: null, depth: 1, role: `${topic} 조사`, topic, brief: `${topic} 알아봐`, lookup: true, background: true, state: 'released', review: { ok: true, note: 'auto' }, sessionKey: `s-${id}`, hiredAt: at, result: 'x', ...rest })
 const WEATHER = { 춘천: 'https://weather.example/chuncheon', 원주: 'https://weather.example/wonju' }
 
 describe('stack-18: kept facts reach the sentence fallback (c18a keep → c18b host sentences)', () => {
@@ -39,12 +39,12 @@ describe('stack-18: kept facts reach the sentence fallback (c18a keep → c18b h
   ]
   it.each([['released after its lookup was accepted', {}], ['done and not yet reviewed', { state: 'done', review: undefined }]] as const)('a helper %s: each part reaches the lead as its own sentences with every link it wrote, and no sentence is made by the host', (_what, state) => {
     const got = handed(members(state as Partial<TeamMember>))
-    expect(got.reports.map(one => one.result)).toEqual([CHUNCHEON, WONJU])
-    expect(got.reports[0]!.result).toContain('news.example/chuncheon-snow')
-    expect(got.reports.map(one => one.sources)).toEqual([[WEATHER.춘천, 'https://search.example/?q=%EC%B6%98%EC%B2%9C'], [WEATHER.원주]])
-    expect(got.reports.map(one => one.state)).toEqual(['done', 'done'])
-    expect(JSON.stringify(got.reports)).not.toMatch(/\|/)
-    expect(Object.keys(got)).toEqual(['reports'])
+    expect(got.map(one => one.result)).toEqual([CHUNCHEON, WONJU])
+    expect(got[0]!.result).toContain('news.example/chuncheon-snow')
+    expect(got.map(one => one.sources)).toEqual([[WEATHER.춘천, 'https://search.example/?q=%EC%B6%98%EC%B2%9C'], [WEATHER.원주]])
+    expect(got.map(one => one.state)).toEqual(['done', 'done'])
+    expect(JSON.stringify(got)).not.toMatch(/\|/)
+    expect(got).toHaveLength(2)
   })
 })
 
@@ -57,19 +57,19 @@ describe('stack-18: "못 찾았어요" agrees (c18a missing × c18b writer and f
   const ASK = '춘천 원주 시립미술관 관람료랑 운영시간 알려줘'
   it('the writer path: the missing point is said once, in the helper\'s own sentence of its part, and the lead\'s reply that says it once is posted as written', async () => {
     const got = handed(members())
-    expect(count(JSON.stringify(got.reports), '운영시간')).toBe(1)
-    expect(got.reports[1]!.result).toBe(WONJU)
-    expect(JSON.stringify(got.reports)).not.toContain('못 찾았어요')
+    expect(count(JSON.stringify(got), '운영시간')).toBe(1)
+    expect(got[1]!.result).toBe(WONJU)
+    expect(JSON.stringify(got)).not.toContain('못 찾았어요')
     const draft = '관람료는 두 곳 다 확인했고 원주 운영시간만 안내가 없었어요.\n\n춘천은 어른 3천 원이에요. [춘천 미술관](https://museum.example/chuncheon)\n원주는 어른 2천 원이에요. [원주 미술관](https://museum.example/wonju)'
     const shown = await lead(draft, ASK)
     expect(shown).toEqual({ answer: draft, quick: 0 })
     expect(count(shown.answer, '운영시간')).toBe(1)
   })
   it('there is no fallback text: the hand-back is given only to the lead\'s step in the turn context, and saying a missing point is the model\'s rule', () => {
-    expect(ipc).toContain('context: () => ({ handedBack, attachments: attachments.context')
-    expect(ipc.split('\n').filter(line => line.includes('handedBack')).every(line => !/broadcast\(|appendBotTurn\(/.test(line))).toBe(true)
+    expect(ipc).toContain('context: () => ({ attachments: attachments.context')
+    expect(ipc).not.toMatch(/handedBack|employeesAnswer/)
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    expect(handed(members()).note).toBeUndefined()
+    expect(handed(members())).toHaveLength(2)
   })
 })
 
@@ -132,7 +132,7 @@ describe('stack-18: one clock on the anonymous split (c18a page opens × c18b sc
     const took = Date.now() - since
     expect(took).toBeLessThan(bound)
     expect(assign.closes).toBeUndefined()
-    expect((JSON.parse(handBacks(members)) as { reports: { result: string }[] }).reports.map(m => m.result)).toEqual(TOWNS.slice(0, n).map(own))
+    expect(handed(members).map(m => m.result)).toEqual(TOWNS.slice(0, n).map(own))
     expect(calls.filter(c => c.kind === 'model')).toHaveLength(n)
     expect(calls.filter(c => c.kind === 'quick')).toHaveLength(0)
   }, 30_000)

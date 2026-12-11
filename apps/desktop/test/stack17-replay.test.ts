@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { createBot, handBacks, handoffBrief, initVault, keepRead, keepSources, MEMBER_RULE, memberPersona, recordFacts, runToolSession, settleMember, skipWalls, TEAM_MEMORY, teamTool, timeBoxed, type AgentTool, type TeamMember } from 'core'
+import { continuationPrompt, createBot, handoffBrief, initVault, keepRead, keepSources, MEMBER_RULE, memberPersona, recordFacts, runToolSession, settleMember, skipWalls, TEAM_MEMORY, teamTool, timeBoxed, type AgentTool, type DelegatedTask, type TeamMember } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { answer, openWorld } from '../src/main/answer.js'
 import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
 import { judged, JUDGED } from '../../../packages/core/test/rules.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 
 const looking = (tool: AgentTool): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(tool), new Set<string>()), []), () => 28_000)
 const page = (query: string, rows: string[]): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:`, ...rows].join('\n')
@@ -15,6 +16,7 @@ function search(outs: string[]): AgentTool & { queries: string[] } {
   const queries: string[] = []
   return { queries, name: 'search_web', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? page(String(args['query']), []) } }
 }
+const handed = (members: TeamMember[]) => readCard(continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask, 'report')).parts
 const urls = (out: string): string[] => out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1]!)
 
 describe('R1 (stack16: 서울 cell was the headline "서울 11월 18일 오늘 날씨 요약")', () => {
@@ -73,9 +75,9 @@ describe('R2 (stack16: prices only, 출시일 never looked for)', () => {
     const ask = '갤럭시 S27 가격이랑 출시일'
     expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
     const answer = '가격: 기본 모델 출고가 125만 4천 원 https://samsung.example/s27\n출시일: 아직 발표된 날짜가 없어요.'
-    const m: TeamMember = { id: 'h', parentId: null, depth: 1, role: '갤럭시 조사', topic: '갤럭시 S27', brief: ask, lookup: true, state: 'working', sessionKey: 's', hiredAt: new Date().toISOString() }
+    const m: TeamMember = { id: 'h', parentId: null, depth: 1, role: '갤럭시 조사', topic: '갤럭시 S27', brief: ask, lookup: true, background: true, state: 'working', sessionKey: 's', hiredAt: new Date().toISOString() }
     settleMember(m, { answer: '', handBack: { items: [{ text: answer, sources: ['https://samsung.example/s27'] }], status: 'done' } }, new Date().toISOString())
-    const out = (JSON.parse(handBacks([m])) as { reports: { result: string }[] }).reports[0]!.result
+    const out = handed([m])[0]!.result
     console.log(`R2 replay: handed back\n${out}`)
     expect(out).toBe(answer)
     expect(out).toContain('125만 4천 원')
@@ -131,15 +133,15 @@ describe('C6 (stack16: "(서연, 지민이 찾은 서울 IT 행사 일정) 코�
     const copy = ['12월 코엑스, 소프트웨이브에서 만나요', '연말 기술 모임, 한 달 미리 챙기세요', 'ACC 2026, 올해 마지막 기술 축제'].join('\n')
     const brief = handoffBrief('초대 글귀 세 줄 쓰기', '지민', jimin.result!, jimin.brief)
     const seoyeon = settled({ id: 'm2', parentId: null, depth: 1, role: '서연', brief, botId: 'bot-m2', lookup: true, background: true, state: 'working', sessionKey: 's2', hiredAt: at }, copy, [COEX, ZDNET])
-    const out = JSON.parse(handBacks([jimin, seoyeon])) as { reports: { who: string; result: string; sources?: string[] }[]; note: string }
-    console.log(`C6 replay:\n${JSON.stringify(out.reports, null, 1)}`)
-    expect(out.reports.map(one => one.who)).toEqual(['지민', '서연'])
-    expect(out.reports[1]!.result).toBe(copy)
-    expect(JSON.stringify(out.reports)).not.toMatch(/\(서연|\(지민/)
-    expect(out.reports[0]!.result).toContain(COEX)
-    expect(out.reports[0]!.sources).toEqual([COEX, ZDNET])
+    const out = handed([jimin, seoyeon])
+    console.log(`C6 replay:\n${JSON.stringify(out, null, 1)}`)
+    expect(out.map(one => one.who)).toEqual(['지민', '서연'])
+    expect(out[1]!.result).toBe(copy)
+    expect(JSON.stringify(out)).not.toMatch(/\(서연|\(지민/)
+    expect(out[0]!.result).toContain(COEX)
+    expect(out[0]!.sources).toEqual([COEX, ZDNET])
     expect(brief).toContain(`Handed over by 지민 (their job: 12월 기술 모임 날짜 조사)`)
     expect(brief).toContain(COEX)
-    expect(out.note).toBeUndefined()
+    expect(out).toHaveLength(2)
   })
 })

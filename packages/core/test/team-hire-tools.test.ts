@@ -7,16 +7,17 @@ import { continuationPrompt, hireRefusal, type HandBack } from '../src/delegated
 import { promptParts } from '../src/prompt.js'
 import { handBackTool, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, timeBoxed, calendarLine, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
-import { assignTool, handBacks, steerTool, type AssignHost } from '../src/company-tools.js'
+import { assignTool, steerTool, type AssignHost } from '../src/company-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import { judged, JUDGED, openRuleLines } from './rules.js'
+import { readCard, type Card } from './result-card.js'
 
 const reader = memberPersona({ role: 'r', lookup: true } as TeamMember)
 
 interface Started { started: { who: string; part: string }[]; refused?: { who: string; reason: string }[]; runs?: string; takenOff?: string[] }
-interface Back { reports: { who: string; part?: string; state: string; result: string; sources?: string[]; id?: string; ask?: string }[]; note: string; split?: unknown }
-const back = (members: readonly TeamMember[]): Back => JSON.parse(handBacks(members)) as Back
+const cardOf = (members: readonly TeamMember[]): string => continuationPrompt({ id: 't1', goal: 'g', botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 6, maxDepth: 2, big: false } }, 'report')
+const back = (members: readonly TeamMember[]): Card => readCard(cardOf(members))
 const part = (id: string, role: string, patch: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role, brief: role, state: 'working', sessionKey: `team-t1-${id}`, hiredAt: '', ...patch })
 
 async function job(goal: string) {
@@ -142,7 +143,7 @@ describe('team hire tools', () => {
     expect(asking.review).toBeUndefined()
 
     const parts = ['m1', 'm2', 'm3'].map(id => { const one = part(id, `${id} 수온`, { lookup: true }); settleMember(one, id === 'm3' ? { answer: '속초 15도' } : handed(`${id} 12도`, [`https://sea.example/${id}`]), 'now'); return one })
-    const reports = back(parts).reports
+    const reports = back(parts).parts
     expect(reports.slice(0, 2).map(one => [one.who, one.state, one.result])).toEqual([['m1 수온', 'done', 'm1 12도'], ['m2 수온', 'done', 'm2 12도']])
     expect(parts.map(one => [one.review?.note, one.unfinished])).toEqual([[AUTO_REVIEW, undefined], [AUTO_REVIEW, undefined], [undefined, true]])
     expect(JSON.stringify(reports)).not.toContain('속초 15도')
@@ -161,12 +162,9 @@ describe('team hire tools', () => {
   })
 
   it('c13b: the one result gets no head count and no split line, and is told to say which part is missing', () => {
-    const handed = back([part('m1', '목포', { state: 'done', result: '7시 출항이에요.' }), part('m2', '완도', { state: 'failed', result: 'Failed: it was stopped.' }), part('m3', '여수')])
-    expect(handed.split).toBeUndefined()
-    expect(handed.note ?? '').not.toMatch(/"split"|took part \(|셋이 하나씩/)
-    expect(handed.note).toBeUndefined()
-    expect(handed.note).toBeUndefined()
-    expect(handed.reports.map(one => one.state)).toEqual(['done', 'ended without a result: it hit an error; nobody is working on it', 'still working'])
+    const card = cardOf([part('m1', '목포', { state: 'done', result: '7시 출항이에요.' }), part('m2', '완도', { state: 'failed', result: 'Failed: it was stopped.' }), part('m3', '여수')])
+    expect(card).not.toMatch(/"split"|took part \(|셋이 하나씩/)
+    expect(readCard(card).parts.map(one => one.state)).toEqual(['done', 'ended:error', 'working'])
   })
 
   it('assign never waits: it returns while every part is still to start, and counts each part once', async () => {
@@ -263,16 +261,13 @@ describe('team hire tools', () => {
     const pages = { m1: ['https://weather.naver.com/today/09', 'https://search.naver.com/search.naver?query=seoul'], m2: ['https://search.naver.com/search.naver?query=busan'] } as Record<string, string[]>
     const members = ['m1', 'm2', 'm3'].map(id => { const one = part(id, `${id} 날씨`, { lookup: true }); settleMember(one, pages[id] ? { answer: '', handBack: { status: 'done', items: [{ text: `${id}: 14도, 비`, sources: pages[id] }] } } : { answer: `${id}: 14도, 비` }, 'now'); return one })
     const handed = back(members)
-    expect(handed.reports.map(one => one.sources)).toEqual([pages['m1'], pages['m2'], undefined])
-    expect(handed.reports.map(one => one.result)).toEqual(['m1: 14도, 비', 'm2: 14도, 비', ''])
-    expect(handed.note).toBeUndefined()
+    expect(handed.parts.map(one => one.sources)).toEqual([pages['m1'], pages['m2'], undefined])
+    expect(handed.parts.map(one => one.result)).toEqual(['m1: 14도, 비', 'm2: 14도, 비', undefined])
   })
   it('carries every member\'s page in its own report of the one hand-back, and a member with none carries none', () => {
     const part = (id: string, role: string, result: string, sources?: string[]): TeamMember => ({ id, parentId: null, depth: 1, role, brief: role, state: 'released', sessionKey: id, hiredAt: '', result, ...(sources ? { sources } : {}) })
     const members = [part('m1', '빵집', '3월 4일에 열어요.', ['https://bakery.example/open']), part('m2', '둘레길', '2구간이 막혔어요.', ['https://park.example/notice/7']), part('m3', '여객선', '시간표를 못 찾았어요.')]
-    const back = JSON.parse(handBacks(members)) as { reports: { who: string; sources?: string[] }[]; note: string }
-    expect(back.reports.map(r => [r.who, r.sources])).toEqual([['빵집', ['https://bakery.example/open']], ['둘레길', ['https://park.example/notice/7']], ['여객선', undefined]])
-    expect(back.note).toBeUndefined()
+    expect(back(members).parts.map(r => [r.who, r.sources])).toEqual([['빵집', ['https://bakery.example/open']], ['둘레길', ['https://park.example/notice/7']], ['여객선', undefined]])
   })
 
   it('an empty lookup part is sent back to keep looking while time is left, and its nothing is accepted once no round fits', async () => {
@@ -343,17 +338,17 @@ describe('team hire tools', () => {
 
   it('a part that needs the person reaches the one result with its question, and the lead is told to close with it', () => {
     const asking = part('m1', '조사팀', { state: 'waiting', result: '이 메일 보내도 될까요?' })
-    const handed = back([asking])
-    expect(handed.reports[0]).toMatchObject({ who: '조사팀', state: 'waiting', id: 'm1', ask: '이 메일 보내도 될까요?' })
-    expect(handed.note).toBeUndefined()
-    expect(handed.note ?? '').not.toContain('review_member')
+    const card = cardOf([asking])
+    expect(readCard(card).parts).toEqual([{ who: '조사팀', state: 'asking', result: '이 메일 보내도 될까요?' }])
+    expect(readCard(card).fact).toContain('waiting on the person\'s answer: 조사팀.')
+    expect(card).not.toContain('review_member')
   })
 
   it('returns what the others delivered when one part needs the person, instead of ending on the question alone', () => {
-    const handed = back([part('m1', '목포', { state: 'waiting', result: '어느 계정으로 볼까요?' }), part('m2', '완도', { state: 'done', result: '7시 출항이에요.', sources: ['https://port.example/wando'] }), part('m3', '여수', { state: 'done', result: '6시 50분 출항이에요.', sources: ['https://port.example/yeosu'] })])
-    expect(parseAsk(JSON.stringify(handed))).toBeNull()
-    expect(handed.reports.map(one => one.state)).toEqual(['waiting', 'done', 'done'])
-    expect(handed.reports.slice(1).map(one => one.sources)).toEqual([['https://port.example/wando'], ['https://port.example/yeosu']])
+    const card = cardOf([part('m1', '목포', { state: 'waiting', result: '어느 계정으로 볼까요?' }), part('m2', '완도', { state: 'done', result: '7시 출항이에요.', sources: ['https://port.example/wando'] }), part('m3', '여수', { state: 'done', result: '6시 50분 출항이에요.', sources: ['https://port.example/yeosu'] })])
+    expect(parseAsk(card)).toBeNull()
+    expect(readCard(card).parts.map(one => one.state)).toEqual(['asking', 'done', 'done'])
+    expect(readCard(card).parts.slice(1).map(one => one.sources)).toEqual([['https://port.example/wando'], ['https://port.example/yeosu']])
   })
 
   it('a lookup member skips a source that needs the person instead of asking about it; its own ask_person still asks', async () => {
@@ -437,7 +432,7 @@ describe('team hire tools', () => {
     await handBackTool(one, () => 0, got => { kept = got }).run({ items, status: 'done' }, { task: '' })
     memberLifecycle.finish(one, { answer: '', handBack: kept }, 'now')
     expect(one.handBack!.items).toEqual(items)
-    expect(back([one]).reports[0]!.sources).toEqual(['https://gone.example/b', 'https://a.example/a', 'http://localhost:3000/x'])
+    expect(back([one]).parts[0]!.sources).toEqual(['https://gone.example/b', 'https://a.example/a', 'http://localhost:3000/x'])
   })
 
   it('a part\'s result keeps a cited line whose page is gone exactly as written: nothing marks or swaps its source', () => {
@@ -466,7 +461,7 @@ describe('team hire tools', () => {
     const one = part('m1', '도서관', { lookup: true, brief: '도서관 여는 시간' })
     settleMember(one, { answer: '', handBack: { status: 'done', items: [{ text: '주말엔 10시예요. https://dead.example/blog', sources: ['https://ok.example/hours', 'https://gone.example/old'] }] } }, 'now')
     expect(one.result).toBe('주말엔 10시예요. https://dead.example/blog')
-    expect(back([one]).reports[0]!.sources).toEqual(['https://ok.example/hours', 'https://gone.example/old'])
+    expect(back([one]).parts[0]!.sources).toEqual(['https://ok.example/hours', 'https://gone.example/old'])
   })
 
   it('a ferry timetable handed back in wording no run uses reaches the result step byte for byte, with its address and day', () => {
@@ -581,9 +576,8 @@ it('c6: a lookup part is accepted by its hand-back alone; one cut short or faile
   const members = ['아이폰 18', '갤럭시 S27', '픽셀 11'].map((role, i) => { const one = part(`m${i + 1}`, role, { lookup: true, brief: `${role} 가격` }); settleMember(one, outcomes[i]!, 'now'); return one })
   const maker = part('m4', '표', { state: 'done', result: '표를 만들었어요' })
   expect(members.map(m => [m.state, m.review?.note, m.unfinished])).toEqual([['done', undefined, true], ['done', AUTO_REVIEW, undefined], ['done', undefined, true]])
-  const reports = back([...members, maker]).reports
+  const reports = back([...members, maker]).parts
   expect([reports[1], reports[3]].map(one => [one!.who, one!.state])).toEqual([['갤럭시 S27', 'done'], ['표', 'done']])
-  expect(back(members).note).toBeUndefined()
 })
 
 it('c6: a lone lookup keeps the address it handed back, and the results page it read is noted; nothing renames its link afterwards', async () => {
@@ -603,7 +597,7 @@ it('c6: the member rule keeps a row to the thing the person named, and the one r
   expect(MEMBER_RULE).not.toMatch(/\p{Script=Hangul}/u)
   expect(MEMBER_RULE).not.toMatch(/"[^"]*"/)
   const said = '가격: 미발표, 상위 모델 출시가 199만 원부터 https://phones.example/s27'
-  expect(back([part('m1', '갤럭시 S27', { state: 'done', result: said, sources: ['https://phones.example/s27'] })]).reports[0]!.result).toBe(said)
+  expect(back([part('m1', '갤럭시 S27', { state: 'done', result: said, sources: ['https://phones.example/s27'] })]).parts[0]!.result).toBe(said)
   expect(reader.rule).toBe(MEMBER_RULE)
 })
 
@@ -614,9 +608,9 @@ it('c7 R2: the run\'s three results reach the lead with their own pages, a blog 
     part('m2', 'trail', '둘레길 2구간은 4월까지 막혀요. https://park.example/notice/7', ['https://park.example/notice/7']),
     part('m3', 'ferry', '첫 배는 6시 40분이에요. https://ferry.example/timetable', ['https://ferry.example/timetable']),
   ]
-  const back = JSON.parse(handBacks(members)) as { reports: { who: string; result: string; sources: string[] }[] }
-  expect(back.reports.map(r => [r.who, r.result, r.sources])).toEqual(members.map(m => [m.role, m.result, m.sources]))
-  expect(new Set(back.reports.flatMap(r => r.sources).map(url => new URL(url).hostname)).size).toBe(3)
+  const { parts } = back(members)
+  expect(parts.map(r => [r.who, r.result, r.sources])).toEqual(members.map(m => [m.role, m.result, m.sources]))
+  expect(new Set(parts.flatMap(r => r.sources ?? []).map(url => new URL(url).hostname)).size).toBe(3)
 })
 
 describe('asking a teammate', () => {

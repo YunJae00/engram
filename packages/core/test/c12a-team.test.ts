@@ -1,11 +1,12 @@
 import { expect, test } from 'vitest'
 import { createBot } from '../src/bots.js'
 import { teamTool } from '../src/team-tools.js'
-import { askedCount, employeeWriteBack, handBacks, handoffBrief, partOutcome, teamRecord, topicOf } from '../src/company-tools.js'
-import type { TeamMember } from '../src/delegated-tasks.js'
+import { askedCount, employeeWriteBack, handoffBrief, partOutcome, teamRecord, topicOf } from '../src/company-tools.js'
+import { continuationPrompt, type TeamMember } from '../src/delegated-tasks.js'
 import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
+import { readCard, type CardPart } from './result-card.js'
 
 const NOW = new Date('2026-11-18T03:00:00Z')
 const at = new Date(NOW.getTime() - 5_000).toISOString()
@@ -18,8 +19,8 @@ const unhanded = (m: TeamMember, answer: string): TeamMember => {
   settleMember(m, { answer }, NOW.toISOString())
   return m
 }
-interface Back { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
-const back = (members: TeamMember[]): Back => JSON.parse(handBacks(members)) as Back
+const prompt = (members: TeamMember[]): string => continuationPrompt({ id: 't', goal: 'g', botId: 'lead', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')
+const back = (members: TeamMember[]): CardPart[] => readCard(prompt(members)).parts
 const count = (text: string, piece: string): number => text.split(piece).length - 1
 
 test('A2: a part that stopped mid-way without a hand-back reaches the lead as unfinished with no words, beside the finished parts; the host writes no line for it', () => {
@@ -27,15 +28,13 @@ test('A2: a part that stopped mid-way without a hand-back reaches the lead as un
   const mokpo = unhanded(member({ id: 'm2', role: '지아', brief: '이번 달 목포 여객선 시간표 변경 조사', topic: '목포' }), '목포 터미널 공지를 보고 있었는데')
   const tongyeong = settled(member({ id: 'm3', role: '하율', brief: '이번 달 통영 여객선 시간표 변경 조사', topic: '통영' }), '통영은 11월 3일부터 욕지도행이 한 편 늘었어요. https://ferry.example.kr/tongyeong/2026', ['https://ferry.example.kr/tongyeong/2026'])
   const out = back([yeosu, mokpo, tongyeong])
-  expect(out.reports.map(r => r.who)).toEqual(['민준', '지아', '하율'])
-  expect(out.reports[1]).toMatchObject({ who: '지아', part: '목포', result: '' })
-  expect(out.reports[1]!.sources).toBeUndefined()
+  expect(out.map(r => [r.who, r.state])).toEqual([['민준', 'done'], ['지아', 'ended:no-result'], ['하율', 'done']])
+  expect(out[1]).toEqual({ who: '지아', part: '목포', state: 'ended:no-result' })
   expect([mokpo.state, mokpo.unfinished, mokpo.result]).toEqual(['done', true, undefined])
   expect(mokpo.review).toBeUndefined()
   expect([yeosu.review?.ok, tongyeong.review?.ok]).toEqual([true, true])
-  expect(count(JSON.stringify(out.reports), '지아')).toBe(1)
+  expect(count(JSON.stringify(out), '지아')).toBe(1)
   expect(partOutcome(mokpo)).toBe('unfinished')
-  expect(out.note).toBeUndefined()
 })
 
 test('B1: a hand-off reaches the lead as who found what and who made what from it, with no job title in it', () => {
@@ -43,9 +42,9 @@ test('B1: a hand-off reaches the lead as who found what and who made what from i
   const giver = settled(member({ id: 'm1', role: '하율', brief: '이번 주 부산 맛집 찾아봐', title: '이번 주 부산 맛집 찾기', topic: topicOf('이번 주 부산 맛집 찾아봐'), then: { botId: 'bot-m2', who: '지아', brief: '소개 글 두 편 써줘' } }), find, ['https://busan.example.kr/eat/77'])
   const lines = '시원한 육수 한 모금에 여름이 물러가요\n줄 서도 아깝지 않은 한 그릇'
   const writer = settled(member({ id: 'm2', role: '지아', title: '소개 글 두 편 쓰기', brief: handoffBrief('소개 글 두 편 써줘', '하율', giver.result!, giver.brief) }), lines)
-  const out = back([giver, writer])
-  expect(out.reports).toEqual([{ who: '하율', part: '부산 맛집', state: 'done', result: find, sources: ['https://busan.example.kr/eat/77'] }, { who: '지아', state: 'done', result: lines }])
-  expect(JSON.stringify(out.reports)).not.toMatch(/쓰기|찾기/)
+  const text = prompt([giver, writer])
+  expect(readCard(text).parts).toEqual([{ who: '하율', state: 'done', result: find, sources: ['https://busan.example.kr/eat/77'] }, { who: '지아', state: 'done', result: lines }])
+  expect(text).not.toMatch(/쓰기|찾기/)
   expect(['다음 달 대전 보드게임 모임 일정', '이번 주 광주 날씨 알아봐', '지난달 판교 밋업 정리'].map(topicOf)).toEqual(['대전 보드게임 모임 일정', '광주 날씨', '판교 밋업'])
 })
 
@@ -58,7 +57,7 @@ test('B2: a date a teammate wrote once is there once, in the hand-off brief and 
   const m = member({ id: 'm1', role: '도윤', brief: '11월 축제 목록', topic: '11월 축제' })
   settleMember(m, { answer: '', handBack: { items, status: 'done' } }, NOW.toISOString())
   expect(m.result).toBe(`${items[0]!.text}\n${items[1]!.text}\n청주 북페어가 열려요. (11월 15일)`)
-  const shown = back([m]).reports[0]!.result
+  const shown = back([m])[0]!.result!
   for (const date of ['11월 8일', '11월 3', '11월 15일']) expect(shown.split(date)).toHaveLength(2)
   const brief = handoffBrief('홍보 문구 하나 써줘', '도윤', m.result!, m.brief)
   for (const date of ['11월 8일', '11월 3', '11월 15일']) expect(brief.split(date)).toHaveLength(2)
@@ -69,10 +68,10 @@ test('B3: a page that lists many, written beside the single items, stays in the 
   const answer = ['- 12월 6일 둔산동에서 보드게임 모임이 열려요. https://board.example.kr/daejeon/1206', '- 12월 27일 유성에서 보드게임 모임이 열려요. https://board.example.kr/daejeon/1227', '- 나머지 모임은 카페 일정 페이지에 모여 있어요. https://board.example.kr/daejeon/schedule'].join('\n')
   const m = settled(member({ id: 'm1', role: '서아', brief, topic: topicOf(brief) }), answer, ['https://board.example.kr/daejeon/schedule'])
   expect(m.result).toBe(answer)
-  const handed = back([m]).reports[0]!
-  expect(handed.result.split('\n')).toHaveLength(3)
+  const handed = back([m])[0]!
+  expect(handed.result!.split('\n')).toHaveLength(3)
   expect(handed.result).toContain('https://board.example.kr/daejeon/schedule')
-  expect(handed.part).toBe('대전 보드게임 모임 일정')
+  expect(handed).toMatchObject({ who: '서아', state: 'done', sources: ['https://board.example.kr/daejeon/schedule'] })
   expect(m.review).toEqual({ ok: true, note: 'auto: sourced lookup' })
 })
 
@@ -93,7 +92,7 @@ test('B4: the record line holds the job and one short clause; the team tool list
 test('A1 contract: a teammate cut off while it had only said what it was about to do is unfinished, and the host writes nothing for it', () => {
   const m = unhanded(member({ id: 'm1', role: '지아', brief: '이번 달 목포 여객선 시간표 변경 조사' }), '공지 게시판을 확인해 볼게요.')
   expect([m.state, m.unfinished, m.result, m.sources]).toEqual(['done', true, undefined, undefined])
-  expect(back([m]).reports[0]).toMatchObject({ who: '지아', result: '' })
+  expect(back([m])).toEqual([{ who: '지아', state: 'ended:no-result' }])
   expect(partOutcome(m)).toBe('unfinished')
 })
 
@@ -103,7 +102,7 @@ test('r2 B3: a lone page that lists many is handed back as the teammate wrote it
     const m = settled(member({ id: 'g', role: '하람', brief }), line, ['https://read.example.kr/gwangju/board'])
     expect(askedCount(brief)).toBe(asked)
     expect(m.result).toBe(line)
-    expect(back([m]).reports[0]!.result).toBe(line)
+    expect(back([m])[0]!.result).toBe(line)
     expect(partOutcome(m)).toBe('found')
   }
 })

@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
 import { createBot } from '../src/bots.js'
-import { employeeWriteBack, teamRecord, handBacks } from '../src/company-tools.js'
-import type { HandBack, TeamMember } from '../src/delegated-tasks.js'
+import { employeeWriteBack, teamRecord } from '../src/company-tools.js'
+import { continuationPrompt, type HandBack, type TeamMember } from '../src/delegated-tasks.js'
+import { inside } from './outside-text.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import { settleMember } from '../src/team-hire-tools.js'
@@ -25,9 +26,10 @@ test('a teammate who hands back a listing page beside its own items is passed on
     { text: '12월 14일 초보 라이딩 모임이 있어요.', sources: ['https://bikeshop.example/ride/14'] },
     { text: '그 밖의 모임은 이 목록에 모여 있어요.', sources: ['https://bikeshop.example/events'] },
   ] }
-  const m: TeamMember = { id: 'r1', parentId: null, depth: 1, role: '단비', brief: '다음 달 자전거 가게 행사 일정', state: 'working', sessionKey: 'r1', hiredAt: '2026-11-18T00:00:00Z', lookup: true }
+  const m: TeamMember = { id: 'r1', parentId: null, depth: 1, role: '단비', brief: '다음 달 자전거 가게 행사 일정', state: 'working', sessionKey: 'r1', hiredAt: '2026-11-18T00:00:00Z', lookup: true, background: true }
   settleMember(m, { answer: '', handBack: back }, '2026-11-18T00:00:09Z')
   expect(m.handBack).toEqual(back)
-  const [report] = (JSON.parse(handBacks([m])) as { reports: { result: string; sources?: string[] }[] }).reports
-  expect(report).toMatchObject({ result: back.items.map(item => item.text).join('\n'), sources: back.items.flatMap(item => item.sources) })
+  const card = continuationPrompt({ id: 't', goal: m.brief, botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [m], hires: 1, maxHires: 6, maxDepth: 2, big: false } }, 'report')
+  expect(card).toContain('- 단비 [done]:')
+  expect(inside(card, '단비')).toBe(back.items.map((item, i) => `${item.text}[${i + 1}:${item.sources[0]}]`).join('\n'))
 })

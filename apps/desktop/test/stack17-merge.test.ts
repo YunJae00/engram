@@ -3,7 +3,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { STEP_IDLE_MS, createBot, employeesAnswer, handBacks, initVault, partOutcome, recordFacts, runToolSession, settleMember, TEAM_ANSWER_MS, teamTool, TEAM_MEMORY, type AgentTool, type DelegatedTask, type EngineCwd, type TeamMember, type ToolSessionJob } from 'core'
+import { STEP_IDLE_MS, continuationPrompt, createBot, initVault, partOutcome, recordFacts, runToolSession, settleMember, TEAM_ANSWER_MS, teamTool, TEAM_MEMORY, type AgentTool, type DelegatedTask, type EngineCwd, type TeamMember, type ToolSessionJob } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
@@ -13,6 +13,7 @@ import { SessionPool, type SdkUserMessage, type SessionSdk } from '../src/main/e
 import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 fakeClockEach()
 
@@ -20,8 +21,7 @@ const src = (file: string): string => readFileSync(join(__dirname, '../src/main'
 const ipc = src('ipc.ts')
 const tick = (ms = 0): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
 const posted = async (draft: string, ask: string): Promise<string> => (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, ask, {})).answer
-type Report = { who: string; part?: string; state: string; result: string; sources?: string[] }
-const handed = (members: TeamMember[]): { reports: Report[]; note: string } => JSON.parse(handBacks(members)) as { reports: Report[]; note: string }
+const handed = (members: TeamMember[]) => readCard(continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
 afterEach(() => { vi.useRealTimers() })
 
 describe('stack-17: a correction after a lookup reaches the model as typed, with the earlier lookup in the history', () => {
@@ -52,7 +52,7 @@ describe('stack-17: a correction after a lookup reaches the model as typed, with
 describe('stack-17: evidence reaches the writer (c17a proof → c16a hand-back → c17c)', () => {
   const at = new Date().toISOString()
   const helper = (id: string, town: string, brief: string, answer: string, sources: string[]): TeamMember => {
-    const m: TeamMember = { id, parentId: null, depth: 1, role: `${town} 조사`, topic: town, brief, lookup: true, state: 'working', sessionKey: `s${id}`, hiredAt: at }
+    const m: TeamMember = { id, parentId: null, depth: 1, role: `${town} 조사`, topic: town, brief, lookup: true, background: true, state: 'working', sessionKey: `s${id}`, hiredAt: at }
     settleMember(m, { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } }, at)
     return m
   }
@@ -61,17 +61,16 @@ describe('stack-17: evidence reaches the writer (c17a proof → c16a hand-back �
   const parts = (): TeamMember[] => [helper('h1', '목동', '목동 수영장 자유수영 요금', MOKDONG, ['https://pool.example/mokdong']), helper('h2', '잠실', '잠실 수영장 자유수영 요금이랑 운영시간', JAMSIL, ['https://pool.example/jamsil'])]
   it('the lead is handed each helper\'s own sentences with the page each figure was read on, and the point a helper said it could not find, in that helper\'s words', () => {
     const got = handed(parts())
-    expect(got.reports.map(one => [one.who, one.part, one.result])).toEqual([['목동 조사', '목동', MOKDONG], ['잠실 조사', '잠실', JAMSIL]])
-    expect(got.reports.map(one => one.sources)).toEqual([['https://pool.example/mokdong'], ['https://pool.example/jamsil']])
+    expect(got.map(one => [one.who, one.result])).toEqual([['목동 조사', MOKDONG], ['잠실 조사', JAMSIL]])
+    expect(got.map(one => one.sources)).toEqual([['https://pool.example/mokdong'], ['https://pool.example/jamsil']])
     expect(parts().map(partOutcome)).toEqual(['found', 'found'])
-    expect(JSON.stringify(got.reports)).not.toContain('못 찾았어요')
-    expect(Object.keys(JSON.parse(handBacks(parts())) as object)).toEqual(['reports'])
+    expect(JSON.stringify(got)).not.toContain('못 찾았어요')
+    expect(got).toHaveLength(2)
   })
   it('one helper alone: what is handed back is its sentence and its page, with no row, label or name tag made by the host', () => {
     const [one] = parts()
     const got = handed([one!])
-    expect(got.reports).toEqual([{ who: '목동 조사', part: '목동', state: 'done', result: MOKDONG, sources: ['https://pool.example/mokdong'] }])
-    expect(got.note).toBeUndefined()
+    expect(got).toEqual([{ who: '목동 조사', state: 'done', result: MOKDONG, sources: ['https://pool.example/mokdong'] }])
   })
 })
 
@@ -152,13 +151,13 @@ describe('stack-17: one clock on a C3-shape split of three teammates (c17a due �
     }
     const members = [part('m1', '하윤', '스타벅스', '스타벅스는 이번 주 겨울 딸기 라떼를 냈어요.', 'https://menu.example/sb'), part('m2', '다인', '투썸', '투썸은 이번 주 밤 케이크를 냈어요.', 'https://menu.example/ts'), part('m3', '로운', '메가커피', '메가커피는 이번 주 새 메뉴가 없어요.', 'https://menu.example/mg')]
     const task: DelegatedTask = { id: 'job', goal: '카페 세 곳 이번 주 새 메뉴 하윤 다인 로운이 하나씩 확인', botId: 'lead', state: 'running', turns: 1, createdAt: new Date(T0).toISOString(), updatedAt: new Date(T0).toISOString(), approvals: [], log: [], team: { members, hires: 3, maxHires: 8, maxDepth: 3, big: false } }
-    const out = JSON.parse(employeesAnswer(task)!) as { reports: Report[]; note: string }
-    expect(out.reports.map(one => [one.who, one.part])).toEqual([['하윤', '스타벅스'], ['다인', '투썸'], ['로운', '메가커피']])
-    for (const link of ['sb', 'ts', 'mg']) expect(JSON.stringify(out.reports)).toContain(`menu.example/${link}`)
-    expect(out.note).toBeUndefined()
+    const out = readCard(continuationPrompt(task, 'report'))
+    expect(out.parts.map(one => [one.who, one.state])).toEqual([['하윤', 'done'], ['다인', 'done'], ['로운', 'done']])
+    for (const link of ['sb', 'ts', 'mg']) expect(JSON.stringify(out.parts)).toContain(`menu.example/${link}`)
+    expect(out.fact).toMatch(/^No part is running; nothing more will arrive\./)
     expect(vi.getTimerCount()).toBe(0)
     expect(Date.now() - T0).toBeLessThan(35_000)
-    expect(Object.keys(out)).toEqual(['reports'])
+    expect(out.parts).toHaveLength(3)
   })
 })
 

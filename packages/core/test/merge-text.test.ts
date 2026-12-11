@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { contextText, HANDED_BACK, promptFor } from '../src/prompt.js'
+import { HANDED_BACK, promptFor } from '../src/prompt.js'
 import { ANSWER_NOW } from '../src/agent-session.js'
 import { APP_TURN, continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { assignTool, handBacks, steerTool } from '../src/company-tools.js'
+import { assignTool, steerTool } from '../src/company-tools.js'
 import { scheduleTool } from '../src/schedule-tools.js'
 import type { VaultPaths } from '../src/vault.js'
 
@@ -37,16 +37,14 @@ describe('the merge turn and the team tools: one result text in both merge turns
     expect('Reply with "On it" first').toMatch(quoted)
   })
 
-  it('both merge turns open with the one constant, and the hand-back JSON carries no note and plain states', () => {
-    const inContext = contextText({ handedBack: handBacks(parts) }), inReport = continuationPrompt(task, 'report')
-    expect(inContext.split('\n')[0]).toBe(HANDED_BACK)
+  it('the merge turn opens with the one constant, and its result card says each part\'s state plainly', () => {
+    const inReport = continuationPrompt(task, 'report')
     expect(inReport.split('\n')[0]).toBe(HANDED_BACK)
     expect(HANDED_BACK.length).toBe(345)
     expect(HANDED_BACK).toContain('not how it was made. Send it as one message with no blank line: the answer first')
-    const back = JSON.parse(handBacks(parts)) as { reports: { state: string }[]; note?: string }
-    expect(back.note).toBeUndefined()
-    expect(back.reports.map(one => one.state)).toEqual(['done', 'still working'])
-    expect(JSON.parse(handBacks([part('m3', '소라', { topic: '축제', state: 'failed', result: 'Failed: it ended without an answer.' })])).reports[0].state).toBe('ended without a result: it hit an error; nobody is working on it')
+    expect(inReport.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하람 [done]:', '- 이든 (공연) [still working]'])
+    const failed = continuationPrompt({ ...task, team: { ...task.team!, members: [part('m3', '소라', { topic: '축제', state: 'failed', result: 'Failed: it ended without an answer.' })] } }, 'report')
+    expect(failed.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 소라 [ended without a result: it hit an error; nobody is working on it]:'])
     expect(inReport).toContain('겨울 시립 전시와 공연 일정, 날짜와 링크')
   })
 

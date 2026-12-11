@@ -2,13 +2,14 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AUTO_REVIEW, createTask, handBacks, listTasks, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { AUTO_REVIEW, continuationPrompt, createTask, listTasks, updateTask, type AgentTool, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { fakeClock } from './helpers/fake-clock.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 
 beforeEach(() => { fakeClock() })
 
@@ -19,7 +20,7 @@ const TOWNS = ['목포', '여수', '통영']
 const PAGE = (town: string): string => `https://cablecar.example/${encodeURIComponent(town)}`
 const tick = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
 const SAID = (town: string): string => `${town} 케이블카는 대인 왕복 2만 3천 원이에요. [${town} 케이블카](${PAGE(town)}/1)`
-type Back = { reports: { who: string; state: string; result: string; sources?: string[] }[]; note: string }
+const handed = (members: readonly TeamMember[]) => readCard(continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [...members], hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
 const results = (query: string, rows: string[]): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:`, ...rows].join('\n')
 
 async function lane(tag: string, opts: { searchMs: number; modelMs: number }) {
@@ -62,10 +63,10 @@ describe('c17a (B): one due for helpers on the merge path', () => {
     expect(quick).toHaveLength(0)
     expect(models).toHaveLength(3)
     expect(members.map(m => [m.state, m.review, m.result])).toEqual(TOWNS.map(town => ['done', { ok: true, note: AUTO_REVIEW }, SAID(town)]))
-    const back = JSON.parse(handBacks(members)) as Back
-    expect(back.reports.map(one => one.result)).toEqual(TOWNS.map(SAID))
-    for (const [i, town] of TOWNS.entries()) expect(back.reports[i]!.sources).toEqual([`${PAGE(town)}/1`])
-    expect(back.note).toBeUndefined()
+    const back = handed(members)
+    expect(back.map(one => one.result)).toEqual(TOWNS.map(SAID))
+    for (const [i, town] of TOWNS.entries()) expect(back[i]!.sources).toEqual([`${PAGE(town)}/1`])
+    expect(back).toHaveLength(TOWNS.length)
     expect(assign.closes).toBeUndefined()
     for (const m of (await listTasks(paths))[0]!.team!.members.filter(one => one.lookup)) { expect('proof' in m).toBe(false); expect(m.data).toBeUndefined() }
   }, 45_000)

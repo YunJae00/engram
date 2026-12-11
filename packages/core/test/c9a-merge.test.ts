@@ -1,33 +1,32 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { handBacks, isSearchPage, settleMember, type TeamMember } from '../src/index.js'
+import { continuationPrompt, isSearchPage, settleMember, type TeamMember } from '../src/index.js'
+import { readCard, type CardPart } from './result-card.js'
 
 const r2 = JSON.parse(readFileSync(new URL('./fixtures/c9a-r2-helpers.json', import.meta.url), 'utf8')) as { members: TeamMember[] }
 const host = (url: string): string => new URL(url).hostname
 const search = (words: string): string => `https://search.naver.com/search.naver?query=${encodeURIComponent(words)}`
 
-interface Handed { members: { role: string; state: string; result: string; sources?: string[] }[]; note: string }
-async function hired(helpers: readonly Pick<TeamMember, 'role' | 'brief' | 'result' | 'sources'>[]): Promise<Handed> {
+async function hired(helpers: readonly Pick<TeamMember, 'role' | 'brief' | 'result' | 'sources'>[]): Promise<CardPart[]> {
   const members = helpers.map((from, i): TeamMember => {
-    const m: TeamMember = { id: `m${i + 1}`, parentId: null, depth: 1, role: from.role, brief: from.brief, lookup: true, state: 'working', sessionKey: `s${i}`, hiredAt: '2026-11-17T00:00:00Z' }
+    const m: TeamMember = { id: `m${i + 1}`, parentId: null, depth: 1, role: from.role, brief: from.brief, lookup: true, background: true, state: 'working', sessionKey: `s${i}`, hiredAt: '2026-11-17T00:00:00Z' }
     Object.assign(m, { state: 'done', result: from.result, ...(from.sources ? { sources: from.sources } : {}) })
     return m
   })
-  const out = JSON.parse(handBacks(members)) as { reports: { who: string; state: string; result: string; sources?: string[] }[]; note: string }
-  return { members: out.reports.map(({ who, ...rest }) => ({ role: who, ...rest })), note: out.note }
+  return readCard(continuationPrompt({ id: 't', goal: '새 폰 세 대 가격과 출시일', botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
 }
 
 test('c9a R2 → k1: the stored three helpers reach the lead as three results with the pages each wrote, and a platform post is named by its platform', async () => {
   const out = await hired(r2.members)
-  expect(out.members.map(m => m.result)).toEqual(r2.members.map(m => m.result))
-  expect(out.members.map(m => m.sources)).toEqual(r2.members.map(m => m.sources))
-  const written = out.members.flatMap(m => m.result.match(/https?:\/\/[^\s),]+/g) ?? [])
+  expect(out.map(m => [m.who, m.state])).toEqual(r2.members.map(m => [m.role, 'done']))
+  expect(out.map(m => m.result)).toEqual(r2.members.map(m => m.result))
+  expect(out.map(m => m.sources)).toEqual(r2.members.map(m => m.sources))
+  const written = out.flatMap(m => m.result!.match(/https?:\/\/[^\s),]+/g) ?? [])
   expect(written).toContain('https://smartstore.naver.com/main/products/12990053235')
   expect(written).toContain('https://cafe.naver.com/appletouch/2303631')
   expect(written.some(isSearchPage)).toBe(false)
   expect(new Set(written.map(host)).size).toBeGreaterThanOrEqual(3)
-  for (const m of out.members) expect(m.result, m.role).toMatch(/\d.*(원|달러)/)
-  expect(out.note).toBeUndefined()
+  for (const m of out) expect(m.result, m.who).toMatch(/\d.*(원|달러)/)
 })
 
 test('c9a R2 → k1: a hand-back keeps its words and addresses byte for byte, in the order the teammate gave them', () => {

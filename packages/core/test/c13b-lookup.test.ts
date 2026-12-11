@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { judged, JUDGED } from './rules.js'
 import type { AgentTool } from '../src/agent-loop.js'
 import { runBot } from '../src/agent-session.js'
-import { assignTool, handBacks, type AssignHost } from '../src/company-tools.js'
-import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
+import { assignTool, type AssignHost } from '../src/company-tools.js'
+import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { createBot } from '../src/bots.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { ANSWER_FROM_THIS, handBackTool, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MEMBER_RULE, memberLifecycle, memberPersona, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
 import { unwrapped } from './outside-text.js'
+import { readCard, type CardPart } from './result-card.js'
 
 const page = (query: string, rows: string[]): string => [`results for "${query}" at https://search.naver.com/search.naver?where=news&query=x:`, 'Results, each as title — its own address — what it says — its date.', 'They asked for 4: list the 4 rows that are what they asked for.', ...rows, '', '이 페이지의 다른 글자들: 바이오 벤처투자 역대 최대, 정부 바이오 육성 계획'].join('\n')
 const BIO = '요즘 국내 바이오 스타트업 투자 소식 4개'
@@ -26,6 +27,7 @@ function search(outs: string[]): AgentTool & { queries: string[] } {
   const queries: string[] = []
   return { queries, name: 'search_web', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? '' } }
 }
+const card = (members: TeamMember[]): CardPart[] => readCard(continuationPrompt({ id: 't', goal: 'g', botId: 'lead', state: 'waiting', turns: 1, createdAt: 'now', updatedAt: 'now', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
 interface Move { tool: string; args: Record<string, unknown> }
 interface Looked { got: string[]; answer: string; jobs: ToolSessionJob[]; sources: string[]; kept: string[] }
 async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: string, left: () => number = () => 20_000): Promise<Looked> {
@@ -104,11 +106,10 @@ describe('c13b: a helper\'s cited page reaches the lead as it wrote it', () => {
   it('a dead article stays in the helper\'s result where it wrote it: no host step swaps it for another page or marks the value', () => {
     const fold = helper('m1', '갤럭시 Z 폴드8의 가격', '가격: 239만 원 — https://news-a.example/fold8\n폴드8 가격 239만 원부터 사전예약 — https://shop-b.example/fold8', ['https://search.naver.com/search.naver?query=fold8', 'https://news-a.example/fold8'])
     const mini = helper('m2', '아이패드 미니 8의 가격', '가격: 89만 원 — https://news-c.example/mini8', ['https://search.naver.com/search.naver?query=mini8'])
-    const handed = JSON.parse(handBacks([fold, mini])) as { reports: { who: string; result: string; sources?: string[] }[]; note: string }
-    expect(handed.reports.map(one => one.result)).toEqual([fold.result, mini.result])
-    expect(handed.reports.map(one => one.sources)).toEqual([fold.sources, mini.sources])
-    expect(JSON.stringify(handed.reports)).toMatch(/news-a\.example[^]*news-c\.example/)
-    expect(handed.note).toBeUndefined()
+    const handed = card([fold, mini])
+    expect(handed.map(one => [one.who, one.state, one.result])).toEqual([['m1', 'done', fold.result], ['m2', 'done', mini.result]])
+    expect(handed.map(one => one.sources)).toEqual([fold.sources, mini.sources])
+    expect(JSON.stringify(handed)).toMatch(/news-a\.example[^]*news-c\.example/)
   })
 
   it('through hand_back: the record and what the lead reads are the items as handed back, every address kept; the name of the asked thing is no figure', async () => {
@@ -120,9 +121,7 @@ describe('c13b: a helper\'s cited page reaches the lead as it wrote it', () => {
     memberLifecycle.finish(fold, { answer: '', handBack: kept }, 'now')
     expect(fold.result).toBe('폴드8 512GB 가격: 239만 원\n폴드8 512GB 출시일 8월')
     expect(fold.sources).toEqual(['https://gone.example/a', 'https://live.example/b'])
-    const out = JSON.parse(handBacks([fold])) as { reports: { result: string; sources?: string[] }[]; split?: unknown }
-    expect(out.reports[0]).toMatchObject({ result: fold.result, sources: fold.sources })
-    expect(out.split).toBeUndefined()
+    expect(card([fold])).toEqual([{ who: '폴드8', state: 'done', result: fold.result, sources: fold.sources }])
   })
 })
 
@@ -131,8 +130,7 @@ describe('c13b r2: a results page a helper cites is handed over as cited', () =>
   it('a results page a helper cites stays beside its article in the result and the sources, as the helper gave them', () => {
     const dyson = helper('m1', '다이슨 에어랩 2 가격', '가격: 749,000원 — https://search.daum.net/search?q=airwrap2\n에어랩 2 가격 749,000원 판매 시작 — https://store-x.example/airwrap2 https://search.naver.com/search.naver?query=airwrap', ['https://search.daum.net/search?q=airwrap2'])
     const kettle = helper('m2', '발뮤다 전기주전자 가격', '가격: 21만 원 — https://search.daum.net/search?q=balmuda', ['https://search.daum.net/search?q=balmuda'])
-    const handed = JSON.parse(handBacks([dyson, kettle])) as { reports: { result: string; sources?: string[] }[] }
-    expect(handed.reports.map(one => [one.result, one.sources])).toEqual([[dyson.result, dyson.sources], [kettle.result, kettle.sources]])
+    expect(card([dyson, kettle]).map(one => [one.result, one.sources])).toEqual([[dyson.result, dyson.sources], [kettle.result, kettle.sources]])
   })
 })
 
@@ -170,12 +168,12 @@ describe('c13b r3: a row out of the asked period is gone; a stand-in source must
   it('a line of another thing with the same figure never takes over a source: each line keeps the address it was written with', () => {
     const helper = (result: string): TeamMember => ({ id: 'm1', parentId: null, depth: 1, role: '이어폰', brief: '무선 이어폰 소니 가격', lookup: true, state: 'done', sessionKey: 's', hiredAt: 'now', result, sources: [] })
     const other = helper('소니 WF-1000XM6 가격: 359,000원 — https://gone.example/sony\n보스 QC 울트라 가격: 359,000원 — https://live.example/bose')
-    expect((JSON.parse(handBacks([other])) as { reports: { result: string }[] }).reports[0]!.result).toBe(other.result)
+    expect(card([other])[0]!.result).toBe(other.result)
   })
   it('stack-13 (c13b r3 #1): a line naming a longer model keeps its own address, and so does the asked model\'s line', () => {
     const helper = (brief: string, result: string): TeamMember => ({ id: 'm1', parentId: null, depth: 1, role: '청소기', brief, lookup: true, state: 'done', sessionKey: 's', hiredAt: 'now', result, sources: [] })
     const plus = helper('로보락 S9 가격', '로보락 S9 가격: 1,290,000원 — https://gone.example/s9\n로보락 S9 MaxV 가격: 1,290,000원 — https://live.example/maxv')
-    expect((JSON.parse(handBacks([plus])) as { reports: { result: string }[] }).reports[0]!.result.split('\n')).toEqual(['로보락 S9 가격: 1,290,000원 — https://gone.example/s9', '로보락 S9 MaxV 가격: 1,290,000원 — https://live.example/maxv'])
+    expect(card([plus])[0]!.result!.split('\n')).toEqual(['로보락 S9 가격: 1,290,000원 — https://gone.example/s9', '로보락 S9 MaxV 가격: 1,290,000원 — https://live.example/maxv'])
   })
 })
 
@@ -217,10 +215,9 @@ describe('separate lookups are unnamed parts of one job', () => {
       memberLifecycle.finish(m, { answer: '', handBack: kept }, 'now')
     }
     memberLifecycle.finish(members[2]!, { answer: 'the page did not open' }, 'now')
-    const handed = JSON.parse(handBacks(members)) as { reports: { state: string; result: string; sources?: string[] }[]; note: string }
-    expect(handed.reports.slice(0, 2).map(one => one.state)).toEqual(['done', 'done'])
-    expect([members[2]!.unfinished, members[2]!.result, handed.reports[2]!.result]).toEqual([true, undefined, ''])
-    expect(handed.reports.map(one => one.sources ?? [])).toEqual([['https://lib-1.example/notice'], ['https://lib-2.example/notice'], []])
-    expect(handed.note).toBeUndefined()
+    const handed = card(members)
+    expect(handed.slice(0, 2).map(one => one.state)).toEqual(['done', 'done'])
+    expect([members[2]!.unfinished, members[2]!.result, handed[2]!.state, handed[2]!.result]).toEqual([true, undefined, 'ended:no-result', undefined])
+    expect(handed.map(one => one.sources ?? [])).toEqual([['https://lib-1.example/notice'], ['https://lib-2.example/notice'], []])
   })
 })

@@ -3,54 +3,47 @@ import { archiveBot, createBot, updateBot } from '../src/bots.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
 import * as company from '../src/company-tools.js'
-import { employeeWriteBack, handBacks, partOutcome, teamRecord } from '../src/company-tools.js'
-import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
+import { employeeWriteBack, partOutcome, teamRecord } from '../src/company-tools.js'
+import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { markTold, toldBy } from '../src/job-ledger.js'
 import { periodSince } from '../src/search-template.js'
 import { periodSpans } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
+import { readCard, type CardPart } from './result-card.js'
 
 const WED = new Date(2026, 10, 18, 10, 0)
 const SAT = new Date(2026, 10, 21, 15, 0)
 const at = new Date(WED.getTime() - 5_000).toISOString()
 const member = (over: Partial<TeamMember> & Pick<TeamMember, 'id' | 'role' | 'brief'>): TeamMember => ({ parentId: null, depth: 1, botId: `bot-${over.id}`, lookup: true, background: true, state: 'done', sessionKey: `s-${over.id}`, hiredAt: at, ...over })
 const fact = (text: string, url: string, date?: string) => ({ text, url, site: new URL(url).host, ...(date ? { date } : {}) })
-interface Back { reports: Record<string, unknown>[]; note: string }
-const back = (text: string | undefined): Back => JSON.parse(text!) as Back
+const back = (members: TeamMember[]): CardPart[] => readCard(continuationPrompt({ id: 't', goal: 'g', botId: 'lead', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
 
 test('no process sentence → k1: the lead is handed each of two parts with who did it, its name and its words, no count and no ready-made lead line, and is told to write one lead-in and no sections', () => {
   const ferry = member({ id: 'm1', role: '하람', brief: '이번 주 여수 여객선 시간표 변경 조사', topic: '여수', result: '여수 거문도행 첫 배가 11월 17일부터 7시 40분으로 당겨졌어요. https://ferry.example.kr/yeosu/notice/1\n막배는 그대로 16시예요. https://ferry.example.kr/yeosu/notice/2' })
   const pier = member({ id: 'm2', role: '이든', brief: '이번 주 통영 여객선 시간표 변경 조사', topic: '통영', result: '통영 욕지도행은 11월 18일부터 하루 한 편 늘었어요. https://ferry.example.kr/tongyeong/1' })
   for (const parts of [[ferry, pier], [{ ...ferry, topic: undefined }, { ...pier, topic: undefined }]]) {
-    const out = back(handBacks(parts))
-    expect(out.reports.map(r => [r['who'], r['result']])).toEqual([['하람', ferry.result], ['이든', pier.result]])
-    for (const r of out.reports) expect(Object.keys(r).filter(key => !['who', 'part', 'state', 'result'].includes(key))).toEqual([])
-    expect(Object.keys(out).sort()).toEqual(['reports'])
+    expect(back(parts)).toEqual([{ who: '하람', state: 'done', result: ferry.result }, { who: '이든', state: 'done', result: pier.result }])
   }
-  const { note } = back(handBacks([ferry, pier]))
-  expect(note).toBeUndefined()
-  expect(note).toBeUndefined()
 })
 
 test('the lead is given who did each part and where it stands as data: a finished part with its words, a part at work as working with none', () => {
   const done = member({ id: 'm1', role: '하람', brief: '이번 주 여수 여객선 시간표 변경 3개 조사', topic: '여수', result: '거문도행 첫 배가 7시 40분으로 당겨졌어요. https://ferry.example.kr/yeosu/notice/1', review: { ok: true, note: 'auto: employee report' } })
   const still = member({ id: 'm2', role: '이든', brief: '이번 주 통영 여객선 시간표 변경 조사', topic: '통영', state: 'working', sources: ['https://ferry.example.kr/tongyeong/'] })
   const lost = member({ id: 'm3', role: '소율', brief: '이번 주 목포 여객선 시간표 변경 조사', topic: '목포', state: 'failed', result: 'Failed: it ended without an answer.', review: { ok: false, note: 'auto: employee report' } })
-  const out = back(handBacks([done, still, lost]))
-  expect(out.reports[0]).toEqual({ who: '하람', part: '여수', state: 'done', result: done.result })
-  expect(out.reports[1]).toEqual({ who: '이든', part: '통영', state: 'still working', result: '', sources: ['https://ferry.example.kr/tongyeong/'] })
-  expect(out.reports[2]).toMatchObject({ who: '소율', state: 'ended without a result: it hit an error; nobody is working on it' })
-  expect(out.note).toBeUndefined()
+  const out = back([done, still, lost])
+  expect(out[0]).toEqual({ who: '하람', state: 'done', result: done.result })
+  expect(out[1]).toEqual({ who: '이든', part: '통영', state: 'working' })
+  expect(out[2]).toMatchObject({ who: '소율', state: 'ended:error' })
 })
 
 test('rule 7\'s "still looking" and the rule-12 words are the writer\'s rules now: no check refuses a written answer, and the voice rule names every word', () => {
-  expect(Object.entries(company).filter(([name, value]) => typeof value === 'function' && /report|answer|check|merge|written|kind|period/i.test(name)).map(([name]) => name).sort()).toEqual(['employeesAnswer'])
+  expect(Object.entries(company).filter(([name, value]) => typeof value === 'function' && /report|answer|check|merge|written|kind|period/i.test(name)).map(([name]) => name).sort()).toEqual([])
   expect(openRuleLines().join('\n')).not.toContain('Do not call yourself or anyone on the team')
   expect(openRuleLines().join('\n')).not.toContain('A part still being worked on')
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
   const words = '소율이 본 목포 쪽은 에이전트 예약 창구가 새로 생겼대요. https://ferry.example.kr/mokpo/agent'
-  expect(back(handBacks([member({ id: 'm1', role: '소율', brief: '이번 주 목포 여객선 소식 조사', result: words })])).reports[0]!['result']).toBe(words)
+  expect(back([member({ id: 'm1', role: '소율', brief: '이번 주 목포 여객선 소식 조사', result: words })])[0]!.result).toBe(words)
 })
 
 test('each part has one outcome, from its state and words', () => {
@@ -121,7 +114,7 @@ test('the period searched matches the period asked, by date arithmetic, and the 
 })
 
 test('stack-13 (c13a r3 #1): a part added after the deadline answer is owed in the hand-back after it, with the late ones', async () => {
-  const { employeesAnswer, lateShown, lateOwed, markLate } = await import('../src/company-tools.js')
+  const { lateShown, lateOwed, markLate } = await import('../src/company-tools.js')
   const brief = (thing: string) => `이번 주 ${thing} 업데이트 조사`
   const team = { hires: 2, maxHires: 8, maxDepth: 2, big: false, members: [
     member({ id: 'm1', role: '하람', brief: brief('피그마'), topic: '피그마', result: '피그마에 슬라이드 자동 정렬이 생겼어요. https://www.figma.com/release-notes/1' }),
@@ -135,8 +128,8 @@ test('stack-13 (c13a r3 #1): a part added after the deadline answer is owed in t
   expect(added.late).toBe(true)
   Object.assign(job.team!.members[1]!, { state: 'done', result: '캔바가 표로 차트를 만드는 기능을 냈어요. https://www.canva.com/newsroom/1' })
   Object.assign(added, { state: 'done', result: '미로에 회의 요약이 생겼어요. https://miro.com/changelog/1' })
-  const after = employeesAnswer(job)!
-  expect(back(after).reports.map(r => r['who'])).toEqual(['이든', added.role])
+  const after = continuationPrompt(job, 'report')
+  expect(readCard(after).parts.map(r => [r.who, r.state])).toEqual([['이든', 'done'], [added.role, 'done']])
   expect(after).toContain('https://www.canva.com/newsroom/1')
   expect(after).toContain('https://miro.com/changelog/1')
   expect(after).not.toContain('https://www.figma.com/release-notes/1')

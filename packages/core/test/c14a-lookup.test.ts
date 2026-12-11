@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { navigationTools } from '../src/bot-navigation-tools.js'
 import type { BotToolDeps } from '../src/bot-tools.js'
-import { handBacks } from '../src/company-tools.js'
-import type { MemberData, TeamMember } from '../src/delegated-tasks.js'
+import { continuationPrompt, type MemberData, type TeamMember } from '../src/delegated-tasks.js'
 import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, settleMember, TEAM_ANSWER_MS, timeBoxed } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
+import { readCard, type CardPart } from './result-card.js'
 
 const ASK = '국내 로봇 스타트업 인수 뉴스 4개'
 const row = (n: number, title: string) => ({ title, url: `https://press-${n}.example/${n}`, says: `로봇 업계 소식 ${n}`, when: `${n}일 전` })
@@ -25,6 +25,8 @@ const member = (id: string, role: string, brief: string, data: MemberData): Team
   settleMember(m, { answer: '', handBack: { items: data.facts.map(f => ({ text: f.text, sources: [f.url] })), status: 'done' } }, new Date().toISOString())
   return m
 }
+
+const card = (members: TeamMember[]): CardPart[] => readCard(continuationPrompt({ id: 't', goal: 'g', botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
 
 describe('c14a: a counted lookup looks further only by the reader\'s own choice, on the one deadline', () => {
   it('4 rows seen for 4 asked: one search, and every row, a plain deal or a row that only touches the topic, goes to the reader', async () => {
@@ -57,11 +59,11 @@ describe('c14a: a counted lookup looks further only by the reader\'s own choice,
     expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
     expect(MEMBER_RULE).not.toMatch(/\p{Script=Hangul}/u)
     const facts = [1, 2].map(n => ({ text: `로봇 회사 ${n}곳이 인수됐어요.`, url: `https://press-${n}.example/${n}`, site: '로봇신문' }))
-    const { reports, note } = JSON.parse(handBacks([member('m1', '한결', ASK, { facts })])) as { reports: { who: string; result: string; sources: string[] }[]; note: string }
+    const reports = card([member('m1', '한결', ASK, { facts })])
     expect(reports[0]!.who).toBe('한결')
-    expect(reports[0]!.result.split('\n')).toHaveLength(2)
+    expect(reports[0]!.state).toBe('done')
+    expect(reports[0]!.result!.split('\n')).toHaveLength(2)
     expect(reports[0]!.sources).toEqual(facts.map(f => f.url))
-    expect(note).toBeUndefined()
   })
 
   it('every row a search returns is kept for the teammate in the search\'s order, and the results page is noted as read', async () => {
@@ -114,8 +116,8 @@ describe('a teammate\'s facts reach the result step one by one', () => {
       { text: '부산 봄 공연 모음이에요.', url: 'https://stage.example.kr/busan', site: '시립', listing: true, name: '공연 모음' },
     ] }
     const m = member('m1', '소담', '부산 봄 공연 일정', data)
-    const { reports } = JSON.parse(handBacks([m])) as { reports: { result: string; sources: string[] }[] }
-    expect(reports[0]!.result.split('\n')).toHaveLength(3)
+    const reports = card([m])
+    expect(reports[0]!.result!.split('\n')).toHaveLength(3)
     expect(reports[0]!.result).toBe(data.facts.map(f => f.text).join('\n'))
     expect(reports[0]!.sources).toEqual(data.facts.map(f => f.url))
   })

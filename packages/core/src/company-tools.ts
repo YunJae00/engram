@@ -8,7 +8,7 @@ import { appendBotTurn } from './bots.js'
 import { REFUSED_WORDS } from './friend-exchange.js'
 import { createMember, delivered, jobPart, partName, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
-import { backToWork, endedTag, jobParts, markTold, cardParts } from './job-ledger.js'
+import { backToWork, jobParts, markTold, cardParts } from './job-ledger.js'
 import type { VaultPaths } from './vault.js'
 export { handedFrom }
 
@@ -155,17 +155,12 @@ const runningNow = (members: readonly TeamMember[]): string => members.filter(m 
 export type PartOutcome = 'found' | 'nothing-in-period' | 'working' | 'unfinished'
 export const partOutcome = (m: TeamMember): PartOutcome => atWork(m) ? 'working' : m.data?.nothing ? 'nothing-in-period' : m.data?.facts.length || m.data?.items?.length || (!m.unfinished && !m.data && !!delivered(m)) ? 'found' : 'unfinished'
 
-function partsOf(task: DelegatedTask | undefined, background: boolean): TeamMember[] {
-  const all = (task?.team?.members ?? []).filter(m => (!background || m.background) && !!m.botId && !(m.state === 'released' && !m.result))
+function partsOf(task: DelegatedTask | undefined): TeamMember[] {
+  const all = (task?.team?.members ?? []).filter(m => m.background && !!m.botId && !(m.state === 'released' && !m.result))
   const shown = task ? cardParts(task) : []
   return all.some(m => m.told) || task?.team?.lateTold ? all.filter(m => shown.includes(m)) : all
 }
-export const teamFiles = (task: DelegatedTask | undefined): FileCard[] => [...new Map(partsOf(task, true).flatMap(m => m.cards ?? []).map(card => [card.href, card])).values()]
-const handsIn = (members: readonly TeamMember[]): boolean => members.some(m => m.state === 'waiting' || !!m.files?.length || /\]\(engram-artifact:/.test(m.result ?? ''))
-const reportable = (task: DelegatedTask | undefined): TeamMember[] | undefined => {
-  const members = partsOf(task, true)
-  return !members.length || handsIn(members) ? undefined : members
-}
+export const teamFiles = (task: DelegatedTask | undefined): FileCard[] => [...new Map(partsOf(task).flatMap(m => m.cards ?? []).map(card => [card.href, card])).values()]
 export function lateParts(task: DelegatedTask): string[] {
   const parts = (task.team?.members ?? []).filter(m => m.background && !!m.botId && jobPart(m))
   const open = parts.filter(atWork)
@@ -209,15 +204,6 @@ export function friendLanded(task: DelegatedTask, part: string, back: { answer?:
   return 'late'
 }
 
-const plainState = (m: TeamMember): string => atWork(m) ? 'still working' : endedTag(m) ?? (m.review ? 'done' : m.state)
-const handBack = (m: TeamMember): Record<string, unknown> => ({ ...(partName(m, false) === m.role ? { who: m.role, ...(m.topic ? { part: m.topic } : {}) } : { part: partName(m, false) }), state: plainState(m), result: m.result ?? '', ...(m.sources?.length ? { sources: m.sources } : {}), ...(m.files?.length ? { files: m.files } : {}), ...(m.state === 'waiting' ? { id: m.id, ask: m.result ?? '' } : {}) })
-export function handBacks(members: readonly TeamMember[], added: readonly string[] = []): string {
-  return JSON.stringify({ ...(added.length ? { added } : {}), reports: members.map(handBack) })
-}
-export function employeesAnswer(task: DelegatedTask | undefined): string | undefined {
-  const members = reportable(task)
-  return members && handBacks(members)
-}
 
 const ASSIGN_MAX = 4
 

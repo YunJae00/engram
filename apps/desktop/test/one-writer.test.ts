@@ -3,8 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { employeesAnswer, runBot, type AgentTool, type DelegatedTask, type Engine, type TeamMember, type ToolSessionJob } from 'core'
+import { continuationPrompt, runBot, type AgentTool, type DelegatedTask, type Engine, type TeamMember, type ToolSessionJob } from 'core'
 import { fakeClock } from './helpers/fake-clock.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 
 beforeEach(() => { fakeClock() })
 
@@ -96,16 +97,14 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
       part('m2', '나래', { topic: '방파제', result: '방파제 산책로는 공사로 닫혀 있어요.', sources: ['https://harbor.example/works'] }),
       part('m3', '다온', { topic: '유람선', state: 'working' }),
     ] } } as unknown as DelegatedTask
-    const handedBack = employeesAnswer(task)!
-    const back = JSON.parse(handedBack) as { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
-    expect(back.reports).toEqual([
-      { who: '가람', part: '등대', state: 'done', result: '등대는 토요일 9시에 열어요. https://harbor.example/notice/41', sources: ['https://harbor.example/notice/41'] },
-      { who: '나래', part: '방파제', state: 'done', result: '방파제 산책로는 공사로 닫혀 있어요.', sources: ['https://harbor.example/works'] },
-      { who: '다온', part: '유람선', state: 'still working', result: '' },
+    const card = continuationPrompt(task, 'report')
+    expect(readCard(card).parts).toEqual([
+      { who: '가람', state: 'done', result: '등대는 토요일 9시에 열어요. https://harbor.example/notice/41', sources: ['https://harbor.example/notice/41'] },
+      { who: '나래', state: 'done', result: '방파제 산책로는 공사로 닫혀 있어요.', sources: ['https://harbor.example/works'] },
+      { who: '다온', part: '유람선', state: 'working' },
     ])
-    expect(back.note).toBeUndefined()
     let seen = ''
-    const result = await runBot({ engine: brain(async job => { seen = `${job.system}\n${job.prompt}`; return DRAFT }), workdir: '.', tools: [] }, task.goal, { guided: false, modelHint: 'smart', context: { handedBack } })
+    const result = await runBot({ engine: brain(async job => { seen = `${job.system}\n${job.prompt}`; return DRAFT }), workdir: '.', tools: [] }, card, { guided: false, modelHint: 'smart' })
     for (const words of ['등대는 토요일 9시에 열어요.', 'https://harbor.example/notice/41', '방파제 산책로는 공사로 닫혀 있어요.', 'https://harbor.example/works', '다온']) expect(seen).toContain(words)
     expect(result.answer).toBe(DRAFT)
     expect(stored(result.answer)).toBe(DRAFT)
@@ -146,7 +145,7 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
     expect(ipc).not.toContain('answerDelivered')
     expect(ipc).toContain('const cleaned = finishProgress(channel, rawText)')
     expect(ipc).toContain("await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned,")
-    expect(ipc).toContain('context: () => ({ handedBack, attachments: attachments.context')
+    expect(ipc).toContain('context: () => ({ attachments: attachments.context')
     expect(ipc).not.toMatch(/\.replace\([^\n]*result\.answer|result\.answer\.replace\(/)
   })
 

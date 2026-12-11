@@ -5,7 +5,7 @@ import { openRuleLines } from './rules.js'
 import { recordFacts } from '../src/bot-memory.js'
 import { createBot, loadBots } from '../src/bots.js'
 import * as company from '../src/company-tools.js'
-import { assignTool, handBacks, teamContext, TEAM_MEMORY, type AssignHost } from '../src/company-tools.js'
+import { assignTool, teamContext, TEAM_MEMORY, type AssignHost } from '../src/company-tools.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { EngineCwd, ToolSessionResult } from '../src/engine/types.js'
@@ -15,7 +15,6 @@ import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import { readCard, type CardPart } from './result-card.js'
 
-interface Handed { added?: string[]; reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
 class Typist extends MockEngine {
   constructor(private draft: string) { super() }
   runTools(): Promise<ToolSessionResult> { return Promise.resolve({ answer: this.draft }) }
@@ -24,6 +23,7 @@ const session = (draft: string, ask: string) => runToolSession({ engine: new Typ
 const posted = async (draft: string, ask: string): Promise<string> => (await session(draft, ask)).answer
 
 const handedBack = (task: DelegatedTask): CardPart[] => readCard(continuationPrompt(task, 'report')).parts
+const jobOf = (members: TeamMember[]): DelegatedTask => ({ id: 't1', goal: ASK, botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
 const part = (id: string, role: string, brief: string, topic: string, rest: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role, brief, topic, botId: `bot-${id}`, lookup: true, state: 'done', sessionKey: `s-${id}`, hiredAt: '', ...rest })
 const OVEN = 'https://oven.example/news', CRUST = 'https://crust.example/notice', DOUGH = 'https://dough.example/board'
 const ASK = '동네 빵집 세 곳 새 메뉴 좀 봐줘. 솔, 별, 달이 한 곳씩 맡으면 돼'
@@ -41,16 +41,12 @@ async function week() {
 test('a team draft that leaves one teammate unnamed is posted as the lead wrote it; naming each one is the hand-back note\'s rule, not a repair', async () => {
   const draft = `세 곳 다 봤어요.\n\n오븐 빵집은 밤식빵을 냈어요. [오븐 소식](${OVEN})\n크러스트는 이번 주 새 메뉴가 없어요. [공지](${CRUST})`
   expect(await posted(draft, ASK)).toBe(draft)
-  expect((JSON.parse(handBacks([])) as Handed).note).toBeUndefined()
+  expect(continuationPrompt(jobOf([]), 'report')).toContain('crediting each named teammate or friend by name')
 })
 
 test('there is no host rendering to fall to: what the result step gets is data for the lead\'s next step, and assign never closes the turn', () => {
   const sol = part('m1', '솔', '오븐 빵집 새 메뉴', '오븐', { result: `밤식빵이 새로 나왔어요. ${OVEN}`, sources: [OVEN] })
-  const back = JSON.parse(handBacks([sol])) as Handed
-  expect(Object.keys(back)).toEqual(['reports'])
-  expect(back.reports).toEqual([{ who: '솔', part: '오븐', state: 'done', result: sol.result, sources: [OVEN] }])
-  const job: DelegatedTask = { id: 't1', goal: ASK, botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [{ ...sol, background: true }], hires: 1, maxHires: 8, maxDepth: 3, big: false } }
-  expect(handedBack(job)).toEqual([{ who: '솔', state: 'done', result: sol.result, sources: [OVEN] }])
+  expect(handedBack(jobOf([sol]))).toEqual([{ who: '솔', state: 'done', result: sol.result, sources: [OVEN] }])
   expect(assignTool({} as never, {} as never, () => undefined).closes).toBeUndefined()
 })
 
@@ -59,10 +55,10 @@ test('one part that found nothing new beside one that found something: both are 
   const none = part('m2', '별', '크러스트 새 메뉴', '크러스트', { state: 'working' })
   settleMember(none, { answer: '', handBack: { items: [{ text: '이번 주에 새로 나온 메뉴 소식은 없어요.', sources: [CRUST] }], status: 'nothing' } }, 'now')
   expect(none.handBack!.status).toBe('nothing')
-  const back = JSON.parse(handBacks([found, none])) as Handed
-  expect(back.reports.map(r => [r.who, r.part])).toEqual([['솔', '오븐'], ['별', '크러스트']])
-  expect(back.reports[1]!.result).toContain('이번 주에 새로 나온 메뉴 소식은 없어요.')
-  expect(back.reports[1]!.sources).toEqual([CRUST])
+  const back = handedBack(jobOf([found, none]))
+  expect(back.map(r => [r.who, r.state])).toEqual([['솔', 'done'], ['별', 'nothing']])
+  expect(back[1]!.result).toContain('이번 주에 새로 나온 메뉴 소식은 없어요.')
+  expect(back[1]!.sources).toEqual([CRUST])
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 

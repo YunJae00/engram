@@ -3,7 +3,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { calendarLine, createTask, handBacks, listTasks, updateTask, type AgentTool, type Engine, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { calendarLine, continuationPrompt, createTask, listTasks, updateTask, type AgentTool, type Engine, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
@@ -11,6 +11,7 @@ import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { assigned } from './assigned.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 fakeClockEach()
 
 const leadOnly = (lead: (job: ToolSessionJob) => Promise<string>): Engine => ({ id: 'mock', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob) => ({ answer: await lead(job) }) }) as unknown as Engine
@@ -72,7 +73,7 @@ const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporar
 const tick = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms))
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const PAGE = (town: string): string => `https://sunset.example/${encodeURIComponent(town)}`
-const handed = (members: readonly TeamMember[]) => JSON.parse(handBacks(members)) as { reports: { who: string; result: string }[] }
+const handed = (members: readonly TeamMember[]) => readCard(continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [...members], hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
 const MS = { search: 150, model: 600 }
 
 async function split(tag: string, towns: string[]) {
@@ -115,9 +116,9 @@ describe('9. each helper searches for itself; the split hands back inside the ca
     expect(firstPrompts).toHaveLength(3)
     for (const prompt of firstPrompts) expect(prompt).not.toMatch(/already run for you|https:\/\/sunset\.example\//)
     expect(seen.map(one => one.state)).toEqual(['done', 'done', 'done'])
-    const back = handed(seen).reports
+    const back = handed(seen)
     for (const c of ['태안', '보령', '서천']) expect(back.find(one => one.who === `${c}지기`)!.result).toContain(`](${PAGE(c)})`)
-    expect(back.some(one => one.result.includes('못 찾았어요'))).toBe(false)
+    expect(back.some(one => one.result?.includes('못 찾았어요'))).toBe(false)
     expect(quickCalls()).toBe(0)
   }, 45_000)
 
@@ -130,7 +131,7 @@ describe('9. each helper searches for itself; the split hands back inside the ca
     await vi.waitFor(async () => expect((await members()).map(one => one.state)).toEqual(['done', 'done', 'done', 'done']))
     expect(Date.now() - since).toBeLessThan(40_000)
     expect(seen.length).toBeGreaterThanOrEqual(3)
-    const back = handed(await members()).reports
+    const back = handed(await members())
     for (const c of ['태안', '보령', '서천', '군산']) expect(back.find(one => one.who === `${c}지기`)!.result).toContain(`](${PAGE(c)})`)
   }, 50_000)
 })

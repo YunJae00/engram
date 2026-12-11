@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { continuationPrompt, createBot, loadBotMemory, PERSON_MEMORY, createTask, employeesAnswer, handBacks, listTasks, officeTools, partOutcome, runToolSession, settleMember, TEAM_ANSWER_MS, updateTask, type AgentTool, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
+import { continuationPrompt, createBot, loadBotMemory, PERSON_MEMORY, createTask, listTasks, officeTools, partOutcome, runToolSession, settleMember, TEAM_ANSWER_MS, updateTask, type AgentTool, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
@@ -16,7 +16,6 @@ import { fakeClockEach } from './helpers/fake-clock.js'
 fakeClockEach()
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
-type Report = { who: string; part?: string; state: string; result: string; sources?: string[] }
 const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporary, { recursive: true }); return { cache: join(await mkdtemp(join(temporary, `engram-stack15-${tag}-`)), '.engram') } as unknown as VaultPaths }
 const T0 = Date.parse('2026-11-18T03:00:00Z')
@@ -27,7 +26,7 @@ const part = (id: string, role: string, topic: string, text: string, url: string
 }
 const empty = (id: string, role: string, topic: string): TeamMember => ({ id, parentId: null, depth: 1, role, brief: `${topic} 오늘 바다 날씨`, topic, botId: `bot-${id}`, lookup: true, background: true, state: 'done', sessionKey: `s-${id}`, hiredAt: new Date(T0).toISOString(), result: '', unfinished: true })
 const YEOSU = 'https://sea.example.kr/yeosu', TONGYEONG = 'https://sea.example.kr/tongyeong'
-const handed = (members: TeamMember[]): { reports: Report[]; note: string } => JSON.parse(handBacks(members)) as { reports: Report[]; note: string }
+const handed = (members: TeamMember[]) => readCard(continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
 const posted = async (draft: string, ask: string, quick?: () => Promise<string>): Promise<string> => (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }), ...(quick ? { quick } : {}) } as never, workdir: '/x', tools: [] }, ask, {})).answer
 const back = async (tools: readonly AgentTool[], text: string) => { await tools.find(t => t.name === 'hand_back')!.run({ items: [{ text, sources: [text.match(/https?:\/\/\S+/)![0]] }], status: 'done' }, { task: '' }); return { answer: '', steps: [], fellBack: false } }
 const crew = async (tag: string, names: string[], ask: string, run: Run) => {
@@ -51,11 +50,11 @@ describe('stack-15 merge: one clock', () => {
     vi.useFakeTimers({ now: T0 + TEAM_ANSWER_MS, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     const members = [part('m1', '하람', '여수', '여수 바다는 오늘 물결이 1미터로 잔잔해요.', YEOSU), part('m2', '이든', '통영', '통영 바다는 오늘 풍랑주의보가 있어요.', TONGYEONG)]
     const task: DelegatedTask = { id: 'job', goal: '여수 통영 오늘 바다 상태 둘이 하나씩 봐줘', botId: 'lead', state: 'running', turns: 1, createdAt: new Date(T0).toISOString(), updatedAt: new Date(T0).toISOString(), approvals: [], log: [], team: { members, hires: 2, maxHires: 8, maxDepth: 3, big: false } }
-    const out = employeesAnswer(task)
+    const out = readCard(continuationPrompt(task, 'report'))
     expect(Date.now() - T0).toBe(TEAM_ANSWER_MS)
     expect(vi.getTimerCount()).toBe(0)
-    expect((JSON.parse(out!) as { reports: Report[] }).reports.map(one => one.result)).toEqual([`여수 바다는 오늘 물결이 1미터로 잔잔해요. ${YEOSU}`, `통영 바다는 오늘 풍랑주의보가 있어요. ${TONGYEONG}`])
-    expect(Object.keys(JSON.parse(out!) as object)).toEqual(['reports'])
+    expect(out.parts.map(one => one.result)).toEqual([`여수 바다는 오늘 물결이 1미터로 잔잔해요. ${YEOSU}`, `통영 바다는 오늘 풍랑주의보가 있어요. ${TONGYEONG}`])
+    expect(out.fact).toMatch(/^No part is running; nothing more will arrive\./)
   })
 })
 
@@ -65,10 +64,9 @@ describe('stack-15 merge: the repair keeps rule 7', () => {
   it('a part left missing reaches the lead with its name and part and no words; the parts with words keep every link', () => {
     const team = members(), got = handed(team)
     expect(team.map(partOutcome)).toEqual(['found', 'found', 'unfinished'])
-    expect(got.reports[2]).toEqual({ who: '이든', part: '거제', state: 'ended without a result: it finished empty-handed; nobody is working on it', result: '' })
-    expect(got.reports.slice(0, 2).map(one => one.sources)).toEqual([[YEOSU], [TONGYEONG]])
-    for (const url of [YEOSU, TONGYEONG]) expect(got.reports.map(one => one.result).join('\n')).toContain(url)
-    expect(got.note).toBeUndefined()
+    expect(got[2]).toEqual({ who: '이든', part: '거제', state: 'ended:no-result' })
+    expect(got.slice(0, 2).map(one => one.sources)).toEqual([[YEOSU], [TONGYEONG]])
+    for (const url of [YEOSU, TONGYEONG]) expect(got.map(one => one.result).join('\n')).toContain(url)
   })
   it('a draft that leaves the missing part out is posted as written: no host line follows it, and saying the part is the model\'s rule', async () => {
     const draft = `여수는 잔잔하고 통영은 풍랑주의보가 있어요.\n\n여수는 하람이 봤어요. [바다 예보](${YEOSU})\n통영은 보라가 봤어요. [바다 예보](${TONGYEONG})`
@@ -76,7 +74,7 @@ describe('stack-15 merge: the repair keeps rule 7', () => {
     expect(out).toBe(draft)
     expect(out).not.toContain('거제')
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    expect(Object.keys(JSON.parse(handBacks(members())) as object)).toEqual(['reports'])
+    expect(handed(members()).map(one => one.result)).toEqual([`여수 바다는 오늘 물결이 1미터로 잔잔해요. ${YEOSU}`, `통영 바다는 오늘 풍랑주의보가 있어요. ${TONGYEONG}`, undefined])
   })
 })
 

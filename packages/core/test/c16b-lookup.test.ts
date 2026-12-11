@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { runBot } from '../src/agent-session.js'
-import { handBacks } from '../src/company-tools.js'
-import type { TeamMember } from '../src/delegated-tasks.js'
+import { continuationPrompt, type TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
-import { unwrapped } from './outside-text.js'
+import { inside, unwrapped } from './outside-text.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
@@ -139,10 +138,10 @@ describe('c16b (b): a single-value ask is answered by the model from the rows it
 
   it('team path: nothing reorders what a teammate reported; its lines reach the lead in its own order', () => {
     const words = '제주 감귤 축제 준비 한창 https://a.example/1\n제주 감귤 축제 12월 6일 개막 https://b.example/2'
-    const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '축제', brief: '제주 감귤 축제 언제 열려?', lookup: true, state: 'done', sessionKey: 's', hiredAt: 'now', result: words, sources: ['https://a.example/1', 'https://b.example/2'] }
-    const handed = JSON.parse(handBacks([m])) as { reports: { result: string; sources: string[] }[] }
-    expect(handed.reports[0]!.result).toBe(words)
-    expect(handed.reports[0]!.sources).toEqual(['https://a.example/1', 'https://b.example/2'])
+    const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '축제', brief: '제주 감귤 축제 언제 열려?', lookup: true, background: true, state: 'done', sessionKey: 's', hiredAt: 'now', result: words, sources: ['https://a.example/1', 'https://b.example/2'] }
+    const card = continuationPrompt({ id: 't', goal: m.brief, botId: 'lead', state: 'waiting', turns: 1, createdAt: 'now', updatedAt: 'now', approvals: [], log: [], team: { members: [m], hires: 1, maxHires: 6, maxDepth: 2, big: false } }, 'report')
+    expect(card).toContain('- 축제 [done]:')
+    expect(inside(card, '축제')).toBe(`${words}[1:https://a.example/1, 2:https://b.example/2]`)
   })
 })
 

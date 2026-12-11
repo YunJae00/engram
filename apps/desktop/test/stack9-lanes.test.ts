@@ -5,9 +5,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import * as core from 'core'
-import { handBacks, isSearchPage, type AgentTool, type Engine, type TeamMember, type ToolSessionJob } from 'core'
+import { continuationPrompt, isSearchPage, type AgentTool, type DelegatedTask, type Engine, type TeamMember, type ToolSessionJob } from 'core'
 import { answer as answerAsk, openWorld } from '../src/main/answer.js'
 import { inside } from '../../../packages/core/test/outside-text.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 
 const source = (file: string) => readFileSync(fileURLToPath(new URL(`../src/main/${file}`, import.meta.url)), 'utf8')
 const ipc = source('ipc.ts'), runner = source('team-runner.ts')
@@ -59,10 +60,9 @@ it('stack-9: a teammate\'s line on how many there are is handed to the lead once
   const m = { id: 'm1', parentId: null, depth: 1, role: '지민', brief: '다음 달 서울 IT 행사 일정 정리', botId: 'bot-1', voice: '차분하고 또박또박', title: '다음 달 서울 IT 행사 일정 정리', lookup: true as const, query: '2026년 12월 서울 IT 행사 일정', background: true as const, state: 'released' as const, sessionKey: 's', hiredAt: '2026-11-17T07:55:08.846Z', finishedAt: '2026-11-17T07:55:17.834Z',
     result: '12월 2일~4일: 소프트웨이브 2026(제11회 대한민국 소프트웨어 대전) - COEX Hall A, AI·SW 비즈니스 전시회 — https://www.coex.co.kr/exhibitions/sw-2026/\n\n확실한 일정은 이거 하나예요. 나머지 검색 결과는 날짜가 2026년 12월로 명시되지 않거나 서울 IT 행사와 직접 관련이 없었어요.',
     sources: ['https://search.naver.com/search.naver?query=x'], review: { ok: true, note: 'auto' } }
-  const out = handBacks([m as TeamMember]), back = JSON.parse(out) as { reports: { who: string; state: string; result: string; sources: string[] }[]; note: string }
-  expect(back.reports).toEqual([{ who: '지민', state: 'done', result: m.result, sources: m.sources }])
+  const task = { id: 't', goal: m.brief, botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [m as TeamMember], hires: 1, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask
+  const out = continuationPrompt(task, 'report')
+  expect(readCard(out).parts).toEqual([{ who: '지민', state: 'done', result: m.result, sources: m.sources }])
   expect(out.match(/확실한 일정은 이거 하나예요/g)).toHaveLength(1)
   expect(out).not.toMatch(/지민이 찾아보니|\[출처\]/)
-  expect(back.note).toBeUndefined()
-  expect(back.note).toBeUndefined()
 })

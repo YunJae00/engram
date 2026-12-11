@@ -1,33 +1,29 @@
 import { expect, test } from 'vitest'
-import type { AgentTool } from '../src/agent-loop.js'
 import { runAgentLoop } from '../src/agent-loop.js'
 import { runBot } from '../src/agent-session.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
-import { handBacks, handedFrom, handoffBrief, partOutcome } from '../src/company-tools.js'
-import type { TeamMember } from '../src/delegated-tasks.js'
+import { handedFrom, handoffBrief, partOutcome } from '../src/company-tools.js'
+import { continuationPrompt, type TeamMember } from '../src/delegated-tasks.js'
 import { deckChecked, officeTools } from '../src/office-tools.js'
 import { MockEngine } from '../src/engine/mock.js'
 import { engineCwd, type Engine, type EngineCwd, type ToolSessionJob, type ToolSessionResult } from '../src/engine/types.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
-import { unwrapped } from './outside-text.js'
+import { inside } from './outside-text.js'
 
-interface HandBack { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
-async function lead(ask: string, draft: string, handed?: string): Promise<{ answer: string; jobs: ToolSessionJob[]; got: string[] }> {
-  const jobs: ToolSessionJob[] = [], got: string[] = []
-  const assign: AgentTool = { name: 'assign', description: 'hands parts to teammates', argsSchema: { type: 'object' }, run: async () => handed ?? '' }
+async function lead(message: string, draft: string): Promise<{ answer: string; jobs: ToolSessionJob[]; got: string[] }> {
+  const jobs: ToolSessionJob[] = []
   const engine = {
     id: 'mock', detect: async () => ({ installed: true, loggedIn: true }),
     run: async function* () { yield { type: 'result', text: '' } },
     runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => {
       jobs.push(job)
-      if (handed !== undefined) { const out = await job.tools.find(tool => tool.name === 'assign')!.run({ wait: true }); got.push(unwrapped(typeof out === 'string' ? out : out.text)) }
       return { answer: draft }
     },
   } as unknown as Engine
-  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: handed === undefined ? [] : [assign] }, ask, { guided: false })
-  return { answer: result.answer, jobs, got }
+  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [] }, message, { guided: false })
+  return { answer: result.answer, jobs, got: jobs.map(job => job.prompt) }
 }
 async function stepped(ask: string, draft: string): Promise<{ answer: string; prompts: string[] }> {
   const prompts: string[] = []
@@ -35,7 +31,8 @@ async function stepped(ask: string, draft: string): Promise<{ answer: string; pr
   const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [] }, ask, { guided: false })
   return { answer: result.answer, prompts }
 }
-const back = (handed: string): HandBack => JSON.parse(handed) as HandBack
+const card = (ask: string, members: TeamMember[]): string => continuationPrompt({ id: 't', goal: ask, botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 2, big: false } }, 'report')
+const rows = (text: string): string[] => text.split('\n').filter(line => line.startsWith('- '))
 
 const MEETING = ['영업팀 11월 월간 회의를 주요 결정 위주로 정리했어요.', '', '주요 결정', '- 1월 신규 요금제 출시로 확정', '- 대리점 수수료는 동결', '- 지방 순회 설명회는 2월로 미룸', '', '미결', '- 판촉물 업체는 다음 주에 확정한다.'].join('\n')
 
@@ -71,9 +68,9 @@ test('a sentence that claims more than was found is not taken out: the whole dra
   expect(jobs[0]!.system).toContain(SPEAK_RULE)
 })
 
-test('nothing withholds the draft: with or without tools on the turn, and on either path, it is delivered as written', async () => {
+test('nothing withholds the draft: with or without a result card on the turn, and on either path, it is delivered as written', async () => {
   expect((await lead('a', '초안이에요.')).answer).toBe('초안이에요.')
-  expect((await lead('a', '초안이에요.', handBacks([]))).answer).toBe('초안이에요.')
+  expect((await lead(card('a', []), '초안이에요.')).answer).toBe('초안이에요.')
   expect((await stepped('a', '초안이에요.')).answer).toBe('초안이에요.')
 })
 
@@ -87,17 +84,18 @@ const OPENS_WITH_WORK = `하늘이 민지가 찾은 겨울 마켓으로 문구 �
 const HANDOFF_ASK = '민지가 다 찾으면 하늘이 문구 두 개 쓰게 해줘'
 
 test('a draft that opens on its lead before the items is shown as written, from the two hand-backs the lead model read', async () => {
-  const handed = handBacks([minji, haneul])
-  const { answer, jobs, got } = await lead(HANDOFF_ASK, OPENS_WITH_WORK, handed)
+  const handed = card(HANDOFF_ASK, [minji, haneul])
+  const { answer, jobs, got } = await lead(handed, OPENS_WITH_WORK)
   expect(answer).toBe(OPENS_WITH_WORK)
-  expect(got).toEqual([handed])
-  expect(back(handed).reports.map(one => [one.who, one.result])).toEqual([['민지', FOUND], ['하늘', `1. ${ITEMS[0]}\n2. ${ITEMS[1]}`]])
-  expect(back(handed).reports[0]!.sources).toEqual([SOURCE])
+  expect(got).toHaveLength(1)
+  expect(got[0]).toContain(handed)
+  expect(rows(handed)).toEqual(['- 민지 [done]:', '- 하늘 [done]:'])
+  expect([inside(handed, '민지'), inside(handed, '하늘')]).toEqual([`${FOUND}[1:${SOURCE}]`, `1. ${ITEMS[0]}\n2. ${ITEMS[1]}`])
   expect(jobs).toHaveLength(1)
 })
 
 test('the lead sentence stays where the writer put it, before the items; no host template takes the draft\'s place', async () => {
-  const { answer } = await lead(HANDOFF_ASK, OPENS_WITH_WORK, handBacks([minji, haneul]))
+  const { answer } = await lead(card(HANDOFF_ASK, [minji, haneul]), OPENS_WITH_WORK)
   expect(answer.split('\n')[0]).toBe('하늘이 민지가 찾은 겨울 마켓으로 문구 두 개를 썼어요.')
   expect(answer.indexOf('하늘이 민지가')).toBeLessThan(answer.indexOf(ITEMS[0]!))
   expect(answer.split('\n').slice(2)).toEqual([`1. ${ITEMS[0]}`, `2. ${ITEMS[1]}`])
@@ -106,57 +104,52 @@ test('the lead sentence stays where the writer put it, before the items; no host
 test('a sentence the teammate never reported is not cut from the draft; the lead was handed only what the teammate said, and told not to cite what it did not read', async () => {
   const draft = `민지가 찾아보니 12월 20일 성수동 겨울 마켓이 열려요. [이벤트](${SOURCE}) 입장료는 1만 원이에요.`
   const solo = part('m1', '민지', '연말 이벤트 조사', { result: FOUND, sources: [SOURCE] })
-  const { answer, jobs, got } = await lead('연말 이벤트 찾아줘', draft, handBacks([solo]))
+  const { answer, jobs, got } = await lead(card('연말 이벤트 찾아줘', [solo]), draft)
   expect(answer).toBe(draft)
-  expect(back(got[0]!).reports[0]!.result).toBe(FOUND)
+  expect(inside(got[0]!, '민지')).toBe(`${FOUND}[1:${SOURCE}]`)
   expect(got[0]).not.toContain('입장료')
   expect(jobs[0]!.system).toContain(SPEAK_RULE)
 })
 
-test('who it was made from travels in the second teammate\'s brief and in the hand-back note, so the lead can say it once', () => {
+test('who it was made from travels in the second teammate\'s brief, and the result card names each teammate, so the lead can say it once', () => {
   const from = handedFrom(haneul.brief)!
   expect(from.from).toBe('민지')
   expect(from.job).toBe('연말 이벤트 조사')
   expect(from.result).toBe(FOUND)
   expect(from.brief).toBe('이벤트 문구 2개')
-  const handed = back(handBacks([minji, haneul]))
-  expect(handed.note).toBeUndefined()
-  expect(handed.reports.map(one => one.who)).toEqual(['민지', '하늘'])
+  expect(rows(card(HANDOFF_ASK, [minji, haneul]))).toEqual(['- 민지 [done]:', '- 하늘 [done]:'])
 })
 
 test('a draft of the items alone gets no made-from sentence added by a repair; the prompt is where telling it as a team is asked', async () => {
   const items = `1. ${ITEMS[0]}\n2. ${ITEMS[1]}`
-  const { answer, jobs } = await lead(HANDOFF_ASK, items, handBacks([minji, haneul]))
+  const { answer, jobs } = await lead(card(HANDOFF_ASK, [minji, haneul]), items)
   expect(answer).toBe(items)
   expect(jobs).toHaveLength(1)
   expect(jobs[0]!.system).toContain(SPEAK_RULE)
 })
 
 const cable = (id: string, topic: string, text: string, url: string): TeamMember => part(id, `${topic}요금`, `${topic} 케이블카 요금`, { topic, result: `${text} ${url}`, sources: [url] })
-test('three parts come back as three reports, each with its own words and its own address, and the note asks for a link after what it backs', () => {
+test('three parts come back as three rows of the result card, each with its own words and its own address', () => {
   const members = [
     cable('h1', '울산', '요금: 대왕암공원 해상케이블카 일반 왕복 요금은 성인 기준 15,000원으로 책정되어 운영되고 있다', 'https://a.example/ulsan'),
     cable('h2', '포항', '요금: 12,000원', 'https://b.example/pohang'),
     cable('h3', '경주', '경주 케이블카는 성인 왕복 1만 원이에요.', 'https://c.example/gyeongju'),
   ]
-  const handed = back(handBacks(members))
-  expect(handed.reports).toHaveLength(3)
-  expect(handed.reports.map(one => one.part)).toEqual(['울산', '포항', '경주'])
-  expect(handed.reports.map(one => one.result)).toEqual(members.map(m => m.result))
-  expect(handed.reports.map(one => one.sources)).toEqual([['https://a.example/ulsan'], ['https://b.example/pohang'], ['https://c.example/gyeongju']])
-  expect(handed.note).toBeUndefined()
+  const handed = card('케이블카 요금', members)
+  expect(rows(handed)).toEqual(['- 울산요금 [done]:', '- 포항요금 [done]:', '- 경주요금 [done]:'])
+  expect(members.map(m => inside(handed, m.role))).toEqual(members.map((m, i) => `${m.result}[${i + 1}:${m.sources![0]}]`))
   expect(members.map(partOutcome)).toEqual(['found', 'found', 'found'])
 })
 
 test('r2: a table is the lead\'s to write only when asked for; a part with no words is handed back as it is and its table row is delivered as written', async () => {
   const pool = (id: string, topic: string, fee: string): TeamMember => part(id, topic, `${topic} 수영장 요금`, { topic, result: `자유수영 요금: ${fee} https://pool.example/${id}`, sources: [`https://pool.example/${id}`] })
   const none = part('d', '강서', '강서 수영장 요금', { topic: '강서', state: 'failed', result: 'Failed: it ended without an answer.', sources: ['https://pool.example/gangseo'] })
-  const handed = handBacks([pool('a', '마포', '4,000원'), pool('b', '용산', '3,500원'), none])
-  expect(back(handed).note).toBeUndefined()
-  expect(back(handed).reports[2]).toEqual({ who: '강서', part: '강서', state: 'ended without a result: it hit an error; nobody is working on it', result: 'Failed: it ended without an answer.', sources: ['https://pool.example/gangseo'] })
+  const handed = card('수영장 세 곳 자유수영 값 표로 보여줘', [pool('a', '마포', '4,000원'), pool('b', '용산', '3,500원'), none])
+  expect(rows(handed)[2]).toBe('- 강서 [ended without a result: it hit an error; nobody is working on it]:')
+  expect(inside(handed, '강서')).toBe('Failed: it ended without an answer.[3:https://pool.example/gangseo]')
   expect(partOutcome(none)).toBe('unfinished')
   const draft = '마포랑 용산은 찾았고 강서는 못 찾았어요.\n\n| | 자유수영 요금 |\n|---|---|\n| 마포 | 4,000원 [구청](https://pool.example/a) |\n| 용산 | 3,500원 [구청](https://pool.example/b) |\n| 강서 | 못 찾았어요 |'
-  const { answer, jobs } = await lead('수영장 세 곳 자유수영 값 표로 보여줘', draft, handed)
+  const { answer, jobs } = await lead(handed, draft)
   expect(answer).toBe(draft)
   expect(jobs).toHaveLength(1)
 })
@@ -214,20 +207,24 @@ const library = (id: string, role: string, text: string, url: string): TeamMembe
 test('r2: a one-teammate draft that names nobody is shown as written, with no host attribution', async () => {
   const yuna = library('y', '유나', '주말에는 오후 5시까지 열어요.', 'https://lib.example/weekend')
   const draft = `주말에는 오후 5시까지 열어요. [도서관](https://lib.example/weekend)`
-  const { answer, got } = await lead('유나가 도서관 토·일 여는 시간 봐 줬으면 해', draft, handBacks([yuna]))
+  const handed = card('유나가 도서관 토·일 여는 시간 봐 줬으면 해', [yuna])
+  const { answer, got } = await lead(handed, draft)
   expect(answer).toBe('주말에는 오후 5시까지 열어요. [도서관](https://lib.example/weekend)')
-  expect(back(got[0]!).reports).toEqual([{ who: '유나', state: 'done', result: yuna.result, sources: ['https://lib.example/weekend'] }])
+  expect(got[0]).toContain(handed)
+  expect(rows(handed)).toEqual(['- 유나 [done]:'])
+  expect(inside(handed, '유나')).toBe(`${yuna.result}[1:https://lib.example/weekend]`)
 })
 
-test('r2: naming each teammate is asked for in the hand-back note; a merged draft that leaves one unnamed is delivered as it is', async () => {
+test('r2: the result card names each teammate; a merged draft that leaves one unnamed is delivered as it is', async () => {
   const yuna = library('y', '유나', '평일은 밤 9시까지예요.', 'https://lib.example/weekday'), taeo = library('t', '태오', '월요일은 쉬어요.', 'https://lib.example/closed')
   const text = '- 평일은 밤 9시까지예요. [도서관](https://lib.example/weekday)\n태오 말로는 월요일은 쉬어요. [도서관](https://lib.example/closed)'
-  const { answer, jobs, got } = await lead('도서관 평일 시간은 유나, 쉬는 날은 태오가 봐줘', text, handBacks([yuna, taeo]))
+  const handed = card('도서관 평일 시간은 유나, 쉬는 날은 태오가 봐줘', [yuna, taeo])
+  const { answer, jobs, got } = await lead(handed, text)
   expect(answer).toBe(text)
   expect(answer).not.toContain('유나')
   expect(jobs).toHaveLength(1)
-  expect(back(got[0]!).note).toBeUndefined()
-  expect(back(got[0]!).reports.map(one => one.who)).toEqual(['유나', '태오'])
+  expect(got[0]).toContain(handed)
+  expect(rows(handed)).toEqual(['- 유나 [done]:', '- 태오 [done]:'])
 })
 
 const garden = (id: string, role: string, text: string): TeamMember => part(id, role, '수목원 운영 조사', { result: `${text} https://garden.example/hours`, sources: ['https://garden.example/hours'] })
@@ -235,10 +232,12 @@ test('r3: two teammates citing one page are two reports with that page each, in 
   const draft = '정기 휴관일은 매주 화요일이에요. [수목원](https://garden.example/hours)\n야간 개장은 금요일 저녁 9시까지예요. [수목원](https://garden.example/hours)'
   const a = garden('a', '다온', '정기 휴관일은 매주 화요일이에요.'), b = garden('b', '시우', '야간 개장은 금요일 저녁 9시까지예요.')
   for (const order of [[a, b], [b, a]]) {
-    const { answer, got } = await lead('수목원 휴관일은 다온, 야간 개장은 시우가 봐줘', draft, handBacks(order))
+    const handed = card('수목원 휴관일은 다온, 야간 개장은 시우가 봐줘', order)
+    const { answer, got } = await lead(handed, draft)
     expect(answer).toBe(draft)
-    expect(back(got[0]!).reports.map(one => one.who)).toEqual(order.map(m => m.role))
-    expect(back(got[0]!).reports.map(one => one.sources)).toEqual([['https://garden.example/hours'], ['https://garden.example/hours']])
+    expect(got[0]).toContain(handed)
+    expect(rows(handed)).toEqual(order.map(m => `- ${m.role} [done]:`))
+    expect(order.map(m => inside(handed, m.role))).toEqual([`${order[0]!.result}[1:https://garden.example/hours]`, `${order[1]!.result}[1]`])
   }
 })
 
@@ -258,10 +257,10 @@ test('r3: items after a sentence about who made them stay where the writer put t
   const draft = '루아가 축제 슬로건을 두 개 뽑았어요.\n\n1. 가을밤, 강가에서 만나요\n2. 불빛 따라 걷는 축제\n\n마음에 드는 걸로 쓰시면 돼요.'
   const ready = '1. 가을밤, 강가에서 만나요\n2. 불빛 따라 걷는 축제\n\n루아가 뽑았어요.'
   for (const text of [draft, ready]) {
-    const { answer, jobs, got } = await lead('루아한테 축제 슬로건 두 개 뽑게 해', text, handBacks([slogan]))
+    const { answer, jobs, got } = await lead(card('루아한테 축제 슬로건 두 개 뽑게 해', [slogan]), text)
     expect(answer).toBe(text)
     expect(jobs).toHaveLength(1)
-    expect(back(got[0]!).reports[0]!.result).toBe(slogan.result)
+    expect(inside(got[0]!, '루아')).toBe(slogan.result)
   }
 })
 

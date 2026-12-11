@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { employeesAnswer, handBacks } from '../src/company-tools.js'
 import { backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, resultOwed, runningFact, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
 import { TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -125,7 +124,7 @@ describe('a part with no teammate behind it is named by its work, never by the i
     expect(partName(part('a', 'working', { role: UNNAMED }))).toBe(UNNAMED)
   })
 
-  it('no fact the lead is shown holds the word: the result card, the hand-backs, the running line, the chat\'s job list, the restart card and the team note, for every ending', () => {
+  it('no fact the lead is shown holds the word: the result card, the running line, the chat\'s job list, the restart card and the team note, for every ending', () => {
     const endings: TeamMember[][] = [
       [bare('a', 'working'), bare('b', 'hired')],
       [bare('a', 'waiting', { result: 'Which pier?' }), bare('b', 'working', { late: true })],
@@ -135,7 +134,7 @@ describe('a part with no teammate behind it is named by its work, never by the i
     ]
     for (const members of endings) for (const state of ['waiting', 'running', 'done'] as const) {
       const task = job(members, { state })
-      const shown = [continuationPrompt(task, 'report'), continuationPrompt(task, 'restart'), continuationPrompt(task, 'limit'), handBacks(members), runningFact(task), jobFacts([task], 'lead', NOW), teamNote(task.team)]
+      const shown = [continuationPrompt(task, 'report'), continuationPrompt(task, 'restart'), continuationPrompt(task, 'limit'), runningFact(task), jobFacts([task], 'lead', NOW), teamNote(task.team)]
       for (const text of shown) expect(text).not.toMatch(inner)
       expect(shown[0]).toContain(partName(members[0]!))
     }
@@ -191,7 +190,7 @@ describe('the facts handed to the result step', () => {
     expect(card.parts.map(one => [one.who, one.state])).toEqual([['mate a', 'ended:timed-out'], ['mate b', 'ended:error'], ['mate c', 'done']])
     expect(card.fact).toBe('No part is running; nothing more will arrive. Promise no later result; a part that ended without a result gets a row saying so plainly.')
     expect(card.fact).toBe(runningFact(task))
-    const states = (JSON.parse(employeesAnswer(task)!) as { reports: { state: string }[] }).reports.map(one => one.state)
+    const states = continuationPrompt(task, 'report').split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(line.indexOf(' [') + 2, line.lastIndexOf(']')))
     expect(states[0]).toMatch(NOBODY)
     expect(states[1]).toMatch(NOBODY)
     expect(states[2]).toBe('done')

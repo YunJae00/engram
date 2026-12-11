@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { createTask, handBacks, listTasks, officeTools, runToolSession, updateTask, type AgentTool, type Engine, type EngineCwd, type TeamMember, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
+import { continuationPrompt, createTask, listTasks, officeTools, runToolSession, updateTask, type AgentTool, type DelegatedTask, type Engine, type EngineCwd, type TeamMember, type ToolSessionJob, type ToolSessionResult, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
@@ -14,9 +14,11 @@ import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 fakeClockEach()
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
+const handed = (members: TeamMember[]) => readCard(continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask, 'report')).parts
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const temporary = join(root, 'tmp')
 const vault = async (tag: string): Promise<VaultPaths> => { await mkdir(temporary, { recursive: true }); return { cache: join(await mkdtemp(join(temporary, `engram-s19-${tag}-`)), '.engram') } as unknown as VaultPaths }
@@ -104,11 +106,11 @@ describe('stack-19: one clock (fake time) across both branches', () => {
     const { job, assign, since, quick } = await split('three', ['순천', '여수', '광양'])
     const members = await job(['순천', '여수', '광양'])
     expect(Date.now() - since).toBeLessThan(35_000)
-    const text = handBacks(members)
-    expect((JSON.parse(text) as { reports: { result: string }[] }).reports.map(m => m.result)).toEqual(['순천', '여수', '광양'].map(own))
+    const got = handed(members)
+    expect(got.map(m => m.result)).toEqual(['순천', '여수', '광양'].map(own))
     expect(quick).toEqual([])
     expect(assign.closes).toBeUndefined()
-    expect(Object.keys(JSON.parse(text) as object)).toEqual(['reports'])
+    expect(got).toHaveLength(3)
   }, 30_000)
 
   it('a 4-part split with one part added mid-work: one hand-over with all four under 40 s', async () => {
@@ -158,7 +160,7 @@ describe('stack-19: one clock (fake time) across both branches', () => {
 
 describe('stack-19: a team answer goes through c19b\'s fence split and invariant', () => {
   const at = new Date().toISOString()
-  const teammate = (id: string, role: string, result: string, url: string): TeamMember => ({ id, parentId: null, depth: 1, role, brief: `${role} 조사`, botId: `bot-${id}`, lookup: true, state: 'done', sessionKey: `s-${id}`, hiredAt: at, result, sources: [url] })
+  const teammate = (id: string, role: string, result: string, url: string): TeamMember => ({ id, parentId: null, depth: 1, role, brief: `${role} 조사`, botId: `bot-${id}`, lookup: true, background: true, state: 'done', sessionKey: `s-${id}`, hiredAt: at, result, sources: [url] })
   const members = [teammate('m1', '하람', `순천 첫차는 오전 5시 30분이에요. ${PAGE('순천')}`, PAGE('순천')), teammate('m2', '누리', `여수 첫차는 오전 5시 40분이에요. ${PAGE('여수')}`, PAGE('여수'))]
   const LINES = ['하람이 보니 순천 첫차는 오전 5시 30분이에요. [순천 시간표](' + PAGE('순천') + ')', '누리가 보니 여수 첫차는 오전 5시 40분이에요. [여수 시간표](' + PAGE('여수') + ')']
   const posted = async (draft: string): Promise<string> => (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, '하람이랑 누리한테 순천 여수 첫차 알아보게 해', {})).answer
@@ -171,9 +173,9 @@ describe('stack-19: a team answer goes through c19b\'s fence split and invariant
     expect(drawnBubbles({ text: out }, 'ko')).toEqual([draft])
   })
   it('each part is handed to the lead once, and a draft that says each part once is posted with each page linked once', async () => {
-    const got = JSON.parse(handBacks(members)) as { reports: { who: string; result: string; sources: string[] }[] }
-    expect(got.reports.map(one => one.who)).toEqual(['하람', '누리'])
-    for (const c of ['순천', '여수']) expect(JSON.stringify(got.reports.map(one => one.result)).split(PAGE(c))).toHaveLength(2)
+    const got = handed(members)
+    expect(got.map(one => one.who)).toEqual(['하람', '누리'])
+    for (const c of ['순천', '여수']) expect(JSON.stringify(got.map(one => one.result)).split(PAGE(c))).toHaveLength(2)
     const out = await posted(LINES.join('\n'))
     expect(out.split(`](${PAGE('순천')})`)).toHaveLength(2)
     expect(out.split(`](${PAGE('여수')})`)).toHaveLength(2)
@@ -181,9 +183,9 @@ describe('stack-19: a team answer goes through c19b\'s fence split and invariant
   })
   it('a teammate that read two facts on one page hands both back, and a draft that links that page after each is posted as written', async () => {
     const two = teammate('m1', '하람', `순천 첫차는 오전 5시 30분이에요. ${PAGE('순천')}\n순천 막차는 밤 11시예요. ${PAGE('순천')}`, PAGE('순천'))
-    const got = JSON.parse(handBacks([two])) as { reports: { result: string; sources: string[] }[] }
-    expect(got.reports[0]!.result).toContain('막차는 밤 11시예요.')
-    expect(got.reports[0]!.sources).toEqual([PAGE('순천')])
+    const got = handed([two])
+    expect(got[0]!.result).toContain('막차는 밤 11시예요.')
+    expect(got[0]!.sources).toEqual([PAGE('순천')])
     const draft = `하람이 보니 순천 첫차는 오전 5시 30분이에요. [순천 시간표](${PAGE('순천')})\n막차는 밤 11시예요. [순천 시간표](${PAGE('순천')})`
     const out = await posted(draft)
     expect(out).toBe(draft)
@@ -291,11 +293,10 @@ describe('stack-19: Codex-cap decisions', () => {
   it('c19a r3 #1: two facts read on one page are both in the hand-back, each on its own line, and linking each fact is the model\'s rule', () => {
     const page = 'https://fest.example/gangwon', at = new Date().toISOString()
     const result = `강릉 커피축제는 토요일에 열려요. ${page}\n속초 오징어축제는 일요일에 열려요. ${page}`
-    const member: TeamMember = { id: 'm', parentId: null, depth: 1, role: '하람', brief: '강원 축제 두 개', botId: 'bot-m', lookup: true, state: 'done', sessionKey: 's', hiredAt: at, result, sources: [page] }
-    const got = JSON.parse(handBacks([member])) as { reports: { result: string }[]; note: string }
-    expect(got.reports[0]!.result.split('\n')).toEqual(result.split('\n'))
-    expect(got.note).toBeUndefined()
+    const member: TeamMember = { id: 'm', parentId: null, depth: 1, role: '하람', brief: '강원 축제 두 개', botId: 'bot-m', lookup: true, background: true, state: 'done', sessionKey: 's', hiredAt: at, result, sources: [page] }
+    const got = handed([member])
+    expect(got[0]!.result!.split('\n')).toEqual(result.split('\n'))
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
-    expect(Object.keys(got)).toEqual(['reports'])
+    expect(got).toHaveLength(1)
   })
 })

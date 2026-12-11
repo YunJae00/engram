@@ -26,7 +26,6 @@ import {
   listCards,
   readRuns,
   type ScheduleDeps,
-  employeesAnswer,
   teamFiles,
   lateOwed,
   resultOwed,
@@ -1448,14 +1447,13 @@ export function registerIpc(ctx: VaultContext): void {
       let tokensUsed = 0
       const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: [request.message, ...attachments.codes].join('\n') }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
-      const handedBack = employeesAnswer(reporting)
       const steered: string[] = []
       const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, request.message, {
         signal,
         internal: !!turn?.quiet,
         waits: !!turn?.waits,
         scheduled: !!request.scheduled,
-        ...leadJobOptions({ tools: everyTool, context: () => ({ handedBack, attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
+        ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
         onUsage: tokens => { tokensUsed += tokens },
         waitingForPerson: () => tasks.waitingForPerson(channel) || pressAskWaiters.has(channel) || routineWaiting.has(channel) || permissionWaiting(channel),
         onToolStart: () => { toolStarted = true },

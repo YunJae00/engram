@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { navigationTools } from '../src/bot-navigation-tools.js'
 import type { BotToolDeps } from '../src/bot-tools.js'
-import { askedCount as partCount, handBacks } from '../src/company-tools.js'
-import type { TeamMember } from '../src/delegated-tasks.js'
+import { askedCount as partCount } from '../src/company-tools.js'
+import { continuationPrompt, type TeamMember } from '../src/delegated-tasks.js'
 import { askedCount, searchResults, withoutRepeats } from '../src/search-template.js'
 import { ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, settleMember, timeBoxed } from '../src/team-hire-tools.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+import { readCard } from './result-card.js'
 
 beforeEach(() => { fakeClock() })
 
@@ -67,8 +68,8 @@ describe('c15a: a counted lookup hands on every row; which ones count is the rea
     const other = { text: '해맞이 체육관은 6월에 공사를 마쳐요.', url: 'https://city.example/news/4', site: '구청' }
     const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '이든', brief: '구립 체육시설 재개장 소식', botId: 'bot-m1', lookup: true, state: 'working', sessionKey: 's', hiredAt: new Date().toISOString() }
     settleMember(m, { answer: '', handBack: { items: [blog, city, other].map(f => ({ text: f.text, sources: [f.url] })), status: 'done' } }, new Date().toISOString())
-    const { reports } = JSON.parse(handBacks([m])) as { reports: { result: string; sources: string[] }[] }
-    expect(reports[0]!.result.split('\n')).toEqual([blog.text, city.text, other.text])
+    const reports = readCard(continuationPrompt({ id: 't', goal: 'g', botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [{ ...m, background: true }], hires: 1, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
+    expect(reports[0]!.result!.split('\n')).toEqual([blog.text, city.text, other.text])
     expect(reports[0]!.sources).toEqual([blog.url, city.url, other.url])
     for (const fact of [blog, city, other]) expect(reports[0]!.result).toContain(fact.text)
   })

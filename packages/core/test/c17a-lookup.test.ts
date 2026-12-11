@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { runBot } from '../src/agent-session.js'
-import { handBacks, partOutcome } from '../src/company-tools.js'
-import type { TeamMember } from '../src/delegated-tasks.js'
+import { partOutcome } from '../src/company-tools.js'
+import { continuationPrompt, type TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { keepRead, keepSources, MEMBER_RULE, memberPersona, settleMember, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
 import { judged } from './rules.js'
-import { unwrapped } from './outside-text.js'
+import { inside, unwrapped } from './outside-text.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
@@ -53,7 +53,7 @@ const settled = (brief: string, said: string, sources: string[] = [], topic = '�
   settleMember(m, { answer: '', handBack: { items: [{ text: said, sources }], status: 'done' } }, at)
   return m
 }
-const handed = (members: TeamMember[]): { who: string; part?: string; state: string; result: string; sources?: string[] }[] => (JSON.parse(handBacks(members)) as { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[] }).reports
+const card = (members: TeamMember[]): string => continuationPrompt({ id: 't', goal: '', botId: 'lead', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 6, maxDepth: 2, big: false } }, 'report')
 
 describe('c17a: whether a headline states the value is the reader\'s to tell', () => {
   it('no host test decides it: the row goes to the reader, and the page it opens for it comes back whole and is kept as read', async () => {
@@ -150,8 +150,11 @@ describe('c17a: two points (맥북 에어 M6 가격이랑 출시일)', () => {
     expect(own.result!.match(/출시일/g)).toHaveLength(1)
     expect(own.data).toBeUndefined()
     const galaxy = settled('갤럭시북 6 값과 나오는 날', '갤럭시북 6는 159만 원이고 3월 6일 나와요. [삼성](https://samsung.example/1)', ['https://samsung.example/1'], '갤럭시북 6')
-    expect(handed([own, galaxy]).map(one => [one.part, one.result])).toEqual([['맥북 에어 M6', said], ['갤럭시북 6', '갤럭시북 6는 159만 원이고 3월 6일 나와요. [삼성](https://samsung.example/1)']])
-    expect(JSON.stringify(handed([own, galaxy]))).not.toContain('못 찾았어요')
+    const both = card([own, galaxy])
+    const order = ['- 조사 (맥북 에어 M6) [done]:', said, '- 조사 (갤럭시북 6) [done]:', '갤럭시북 6는 159만 원이고 3월 6일 나와요. [삼성](https://samsung.example/1)'].map(line => both.indexOf(line))
+    expect(order).not.toContain(-1)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(both).not.toContain('못 찾았어요')
   })
 })
 
@@ -162,8 +165,8 @@ describe('c17a r2 (c19a): a helper\'s words stand, links and all', () => {
     const m = settled(brief, said, ['https://search.example/?q=pollen'])
     expect(m.result).toBe(said)
     expect(partOutcome(m)).toBe('found')
-    expect(handed([m])[0]!.result).toContain('낮음')
-    expect(handed([m])[0]!.result).not.toContain('못 찾았어요')
+    expect(inside(card([m]), '조사')).toContain('낮음')
+    expect(card([m])).not.toContain('못 찾았어요')
   })
   it('of two cited facts, each stays as the helper wrote it with its own link (a trailing slash aside); nothing is labelled missing', () => {
     const said = '수원은 주말 꽃가루 \'보통\'이에요 [기상청](https://weather.example/pollen/). 일요일엔 비 소식이 있어요 [카페](https://cafe.example/3).'
@@ -171,7 +174,7 @@ describe('c17a r2 (c19a): a helper\'s words stand, links and all', () => {
     expect(m.result).toBe(said)
     expect(m.result).toContain('(https://weather.example/pollen/)')
     expect(m.result).toContain('(https://cafe.example/3)')
-    expect(handed([m])[0]!.sources).toEqual(['https://weather.example/pollen'])
+    expect(inside(card([m]), '조사')).toBe(`${said}[1:https://weather.example/pollen]`)
   })
   it('the sources a helper hands back stay in the order it gave them', () => {
     const said = '수원은 주말 꽃가루 \'높음\'이에요 [기상청](https://weather.example/pollen). 토요일이 제일 심해요 [뉴스](https://news.example/9).'
@@ -184,7 +187,8 @@ describe('c17a r2 (c19a): a helper\'s words stand, links and all', () => {
     const said = '수원은 주말 꽃가루가 낮음이에요. [블로그](https://blog.example/7)'
     const m = settled(brief, said)
     expect(m.result).toBe(said)
-    expect(handed([m])[0]).toEqual({ who: '조사', part: '대상', state: 'done', result: said })
+    expect(card([m])).toContain('- 조사 [done]:')
+    expect(inside(card([m]), '조사')).toBe(said)
   })
 })
 
@@ -222,7 +226,7 @@ describe('c17a r3 (c19a): a helper\'s part is its own sentences; the host relabe
     const said = '제주 렌터카는 하루 4만 2천 원, 보험은 1만 5천 원이에요 [업체](https://rent.example/jeju)'
     const m = settled('제주 렌터카 하루 요금이랑 보험료', said, ['https://rent.example/jeju'])
     expect(m.result).toBe(said)
-    expect(handed([m])[0]!.result).toBe(said)
+    expect(inside(card([m]), '조사')).toBe(`${said}[1:https://rent.example/jeju]`)
   })
   it('prose cited to a page other than the results page stays as written; the part is found, never said not found', () => {
     const said = '수원 꽃가루는 낮음이에요. [기사](https://example.com/a)'
@@ -240,6 +244,6 @@ describe('c17a r3 (c19a): a helper\'s part is its own sentences; the host relabe
     const said = '해운대 수온은 22도예요 [해양청](https://sea.example/busan)'
     const m = settled('부산 해수욕장 수온이랑 파고', said, ['https://sea.example/busan'])
     expect(m.result).toBe(said)
-    expect(handed([m])[0]!.result).toBe(said)
+    expect(inside(card([m]), '조사')).toBe(`${said}[1:https://sea.example/busan]`)
   })
 })

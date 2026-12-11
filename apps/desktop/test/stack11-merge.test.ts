@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
-import { handBacks, handoffBrief, isSearchPage, runToolSession, settleMember, type DelegatedTask, type TeamMember } from 'core'
+import { continuationPrompt, handoffBrief, isSearchPage, runToolSession, settleMember, type DelegatedTask, type TeamMember } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { JUDGED, judged, openRuleLines } from '../../../packages/core/test/rules.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 
 const AT = '2026-11-18T03:00:00.000Z'
 const member = (id: string, role: string, brief: string, topic: string, over: Partial<TeamMember> = {}): TeamMember =>
@@ -13,8 +14,7 @@ const settled = (m: TeamMember, answer: string, sources: string[] = []): TeamMem
   return m
 }
 const job = (members: TeamMember[], goal: string): DelegatedTask => ({ id: 'job', goal, botId: 'lead', state: 'running', turns: 1, createdAt: AT, updatedAt: AT, approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
-type Report = { who: string; part?: string; state: string; result: string; sources?: string[] }
-const handed = (members: TeamMember[]): { reports: Report[]; note: string } => JSON.parse(handBacks(members)) as { reports: Report[]; note: string }
+const handed = (members: TeamMember[]) => readCard(continuationPrompt(job(members, ''), 'report')).parts
 const posted = async (draft: string, ask: string): Promise<string> => (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, ask, {})).answer
 const ipc = (): string => readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
 const ipcTurn = (): string => { const all = ipc(), from = all.indexOf('const ran = await answer({'); return all.slice(from, all.indexOf('afterAnswer = async () => {', from)) }
@@ -26,8 +26,8 @@ describe('stack-11 merge: a team answer is never cut by wording on its way throu
   const hodu = () => settled(member('m2', '시우', '이번 달 호두당 새 빵 조사', '호두당'), `호두당에 11월 11일부터 Maple Walnut Morning Roll이 나와요. ${HODU}`, [HODU])
 
   it('keeps an English product name the writer quotes from the data, through the writer check and the ipc chain', async () => {
-    const got = handed([mil(), hodu()]).reports
-    expect(got.map(one => [one.who, one.part, one.state, one.sources])).toEqual([['다온', '밀밭제과', 'done', [MIL]], ['시우', '호두당', 'done', [HODU]]])
+    const got = handed([mil(), hodu()])
+    expect(got.map(one => [one.who, one.state, one.sources])).toEqual([['다온', 'done', [MIL]], ['시우', 'done', [HODU]]])
     expect(got[0]!.result).toContain('"Slow Rye Country Loaf Batch Two"')
     expect(got[1]!.result).toContain('Maple Walnut Morning Roll')
     const draft = `이번 달엔 두 곳 다 새 빵이 나왔어요.\n\n밀밭제과는 다온이 봤는데 11월 6일에 "Slow Rye Country Loaf Batch Two"가 나왔어요. [밀밭제과](${MIL})\n호두당은 시우가 봤는데 11월 11일부터 Maple Walnut Morning Roll이 나와요. [호두당](${HODU})`
@@ -40,7 +40,7 @@ describe('stack-11 merge: a team answer is never cut by wording on its way throu
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
     expect(ipcTurn().match(/result\.answer = /g)).toBeNull()
-    expect(Object.keys(JSON.parse(handBacks([mil(), hodu()])) as object)).toEqual(['reports'])
+    expect(handed([mil(), hodu()]).map(one => one.result)).toEqual([mil().result, hodu().result])
     expect(job([mil(), hodu()], ASK).team!.members.every(m => m.data === undefined)).toBe(true)
   })
 })
@@ -51,7 +51,7 @@ describe('stack-11 merge: one helper each', () => {
     for (const url of ['https://search.daum.net/search?q=x', 'https://m.search.naver.com/search.naver?query=x', 'https://www.google.com/search?q=x', 'https://shop.example.com/list?search=chair']) expect(isSearchPage(url), url).toBe(true)
     expect(isSearchPage('https://www.hankyung.com/article/2026111712345')).toBe(false)
     const m = { ...member('m1', '수주', '요즘 조선업 수주 기사 2개', '조선업'), state: 'done' as const, result: '1. 첫 소식 — https://news.example/a\n2. 둘째 — https://shop.example.com/list?search=ship', sources: ['https://shop.example.com/list?search=ship'] }
-    expect(handed([m]).reports[0]).toMatchObject({ result: m.result, sources: m.sources })
+    expect(handed([m])[0]).toMatchObject({ result: m.result, sources: m.sources })
   })
 })
 
@@ -59,10 +59,10 @@ describe('stack-11: Codex-cap findings', () => {
   it('c11a r3 #1: the host names no page: a teammate\'s page reaches the lead as the address it handed back', () => {
     const night = 'https://unlisted-garden.example.net/night'
     const m = settled(member('m1', '다온', '수목원 행사 조사', '수목원'), `수목원 야간 개장이 있어요. ${night}`, [night])
-    expect(handed([m]).reports[0]).toMatchObject({ result: `수목원 야간 개장이 있어요. ${night}`, sources: [night] })
+    expect(handed([m])[0]).toMatchObject({ result: `수목원 야간 개장이 있어요. ${night}`, sources: [night] })
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(openRuleLines().join('\n').split(SPEAK_RULE)).toHaveLength(2)
-    expect(Object.keys(JSON.parse(handBacks([m])) as object)).toEqual(['reports'])
+    expect(handed([m])).toHaveLength(1)
   })
 
   it('c11b r3 #1: on a lookup or any other turn, words said before a call never stand in as the answer', async () => {
@@ -79,8 +79,8 @@ describe('stack-11: Codex-cap findings', () => {
   it('c13b (c11b r3 #2): a dead page stays in a teammate\'s hand-back as it wrote it, and no list loses a line or gains a host label on the way out', async () => {
     const gone = 'https://closed.example/ferry-a', live = 'https://harbor.example/ferry-b'
     const m = settled(member('m1', '다온', '이번 달 여객선 시간표 소식 2개', '여객선'), `1. 통영 첫 배가 30분 당겨졌어요. ${gone}\n2. 욕지도 막배가 저녁 6시로 늦춰졌어요. ${live}`, [gone, live])
-    expect(handed([m]).reports[0]!.result).toBe(`1. 통영 첫 배가 30분 당겨졌어요. ${gone}\n2. 욕지도 막배가 저녁 6시로 늦춰졌어요. ${live}`)
-    expect(handed([m]).reports[0]!.sources).toEqual([gone, live])
+    expect(handed([m])[0]!.result).toBe(`1. 통영 첫 배가 30분 당겨졌어요. ${gone}\n2. 욕지도 막배가 저녁 6시로 늦춰졌어요. ${live}`)
+    expect(handed([m])[0]!.sources).toEqual([gone, live])
     const answer = `이번 달엔 한 건만 확인됐어요.\n\n1. 욕지도 막배가 저녁 6시로 늦춰졌어요. [항만 공지](${live})`
     expect(await posted(answer, '이번 달 여객선 시간표 소식 2개만')).toBe(answer)
     expect(ipc()).not.toMatch(/listShortfall|shortfall: \(answer: string\) =>/)
@@ -140,9 +140,8 @@ describe('stack-11: one deliverable line from a handed-over teammate', () => {
       expect(brief).toContain(fact)
       const copy = settled(member('m2', '시우', brief, '보령 문구'), written, [tide])
       const got = handed([giver, copy])
-      expect(got.reports.map(one => one.result)).toEqual([fact, written])
-      expect(got.reports.map(one => one.sources)).toEqual([[tide], [tide]])
-      expect(got.note).toBeUndefined()
+      expect(got.map(one => one.result)).toEqual([fact, written])
+      expect(got.map(one => one.sources)).toEqual([[tide], [tide]])
     }
   })
 })

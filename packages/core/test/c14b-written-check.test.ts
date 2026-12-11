@@ -5,19 +5,19 @@ import { runBot } from '../src/agent-session.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { recordFacts } from '../src/bot-memory.js'
 import { createBot, loadBots } from '../src/bots.js'
-import { employeesAnswer, handBacks, partOutcome, teamContext, teamDone, TEAM_MEMORY } from '../src/company-tools.js'
+import { partOutcome, teamContext, teamDone, TEAM_MEMORY } from '../src/company-tools.js'
 import { teamTool } from '../src/team-tools.js'
-import type { DelegatedTask, TeamMember } from '../src/delegated-tasks.js'
+import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import { unwrapped } from './outside-text.js'
+import { readCard } from './result-card.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
 
-interface HandBack { reports: { who: string; part?: string; state: string; result: string; sources?: string[] }[]; note: string }
 async function lead(ask: string, draft: string, handed?: string): Promise<{ answer: string; jobs: ToolSessionJob[]; got: string[] }> {
   const jobs: ToolSessionJob[] = [], got: string[] = []
   const assign: AgentTool = { name: 'assign', description: 'hands parts to teammates', argsSchema: { type: 'object' }, run: async () => handed ?? '' }
@@ -47,37 +47,38 @@ const libraries = (): TeamMember[] => [
   reported(part('m3', '소윤', '이번 주말 별빛도서관 운영 확인', '별빛도서관'), '별빛도서관은 이번 주말 휴관이에요.', C),
 ]
 const ASK = '동네 도서관 세 곳 이번 주말에 여는지 나눠서 알아봐줘'
+const job = (members: TeamMember[]): DelegatedTask => ({ id: 't', goal: ASK, botId: 'chief', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
+const report = (members: TeamMember[]): string => continuationPrompt(job(members), 'report')
 const body = `중앙도서관은 하은이 봤는데 휴관이에요. [a](${A})\n해맑은도서관은 준이 봤는데 토요일 오전 9시부터 열어요. [b](${B})\n별빛도서관은 소윤이 봤는데 휴관이에요. [c](${C})`
 
 test('a merged answer whose lead contradicts a row is not rewritten: the lead model reads every teammate\'s own words and its draft is what the person gets', async () => {
-  const members = libraries(), handed = handBacks(members)
+  const members = libraries(), handed = report(members)
   const draft = `세 곳 모두 이번 주말엔 문을 닫았어요.\n\n${body}`
   const { answer, jobs, got } = await lead(ASK, draft, handed)
   expect(answer).toBe(draft)
   expect(jobs).toHaveLength(1)
   expect(got).toEqual([handed])
-  const back = JSON.parse(got[0]!) as HandBack
-  expect(back.reports.map(one => [one.who, one.part, one.state])).toEqual([['하은', '중앙도서관', 'done'], ['준', '해맑은도서관', 'done'], ['소윤', '별빛도서관', 'done']])
-  expect(back.reports[1]!.result).toBe(`해맑은도서관은 토요일 오전 9시부터 정상 운영해요. ${B}`)
-  expect(back.reports.map(one => one.sources)).toEqual([[A], [B], [C]])
+  const back = readCard(got[0]!).parts
+  expect(back.map(one => [one.who, one.state])).toEqual([['하은', 'done'], ['준', 'done'], ['소윤', 'done']])
+  expect(back[1]!.result).toBe(`해맑은도서관은 토요일 오전 9시부터 정상 운영해요. ${B}`)
+  expect(back.map(one => one.sources)).toEqual([[A], [B], [C]])
   expect(jobs[0]!.prompt).toContain(ASK)
 })
 
 test('a question back to the person stays in the draft as written; the hand-back note is what asks for no closing question', async () => {
   const members = libraries()
   const asking = `${body}\n\n별빛도서관은 다시 찾아볼까요, 아니면 다른 도서관 이름을 알려주실래요?`
-  const { answer, jobs, got } = await lead(ASK, asking, handBacks(members))
+  const { answer, jobs, got } = await lead(ASK, asking, report(members))
   expect(answer).toBe(asking)
   expect(jobs).toHaveLength(1)
-  const note = (JSON.parse(got[0]!) as HandBack).note
-  expect(note).toBeUndefined()
+  expect(got[0]!.split('\n')[0]).toBe(HANDED_BACK)
   expect(HANDED_BACK).toContain('; nothing after it.')
 })
 
 test('no checker is waited for: the turn is over when the one model call is, and the text is unchanged', async () => {
   const draft = `해맑은도서관만 열어요.\n\n${body}`
   const began = Date.now()
-  const { answer, jobs } = await lead(ASK, draft, handBacks(libraries()))
+  const { answer, jobs } = await lead(ASK, draft, report(libraries()))
   expect(Date.now() - began).toBeLessThan(1000)
   expect(answer).toBe(draft)
   expect(jobs).toHaveLength(1)
@@ -134,11 +135,12 @@ test('a nothing-new part\'s latest change reaches the lead in the teammate\'s ow
   const list = '그림판 앱에 레이어 묶기, 자동 배경 지우기, 새 붓 세트, 공유 링크 권한, 팀 폴더 기능이 들어갔어요.'
   const said = `이번 주엔 새로 나온 게 없어요. 가장 최근엔 10월 2일에 ${list}`
   const m = reported(part('m1', '하은', '이번 주 그림판 앱 신기능 조사', '그림판'), said, 'https://paint.example.com/notes')
-  const back = JSON.parse(handBacks([m])) as HandBack
-  expect(back.reports).toHaveLength(1)
-  expect(back.reports[0]!.result).toBe(`${said} https://paint.example.com/notes`)
-  expect(back.reports[0]!.result).toContain('팀 폴더 기능')
-  expect(back.reports[0]!.sources).toEqual(['https://paint.example.com/notes'])
+  const back = readCard(report([m])).parts
+  expect(back).toHaveLength(1)
+  expect(back[0]!.state).toBe('done')
+  expect(back[0]!.result).toBe(`${said} https://paint.example.com/notes`)
+  expect(back[0]!.result).toContain('팀 폴더 기능')
+  expect(back[0]!.sources).toEqual(['https://paint.example.com/notes'])
   expect(m.data).toBeUndefined()
   expect(partOutcome(m)).toBe('found')
 })
@@ -148,22 +150,21 @@ test('a part that brought nothing is handed back with empty words and its own st
   const members = [libraries()[0]!, libraries()[1]!, empty]
   const two = `중앙도서관은 하은이 봤는데 휴관이에요. [a](${A})\n해맑은도서관은 준이 봤는데 토요일 오전 9시부터 열어요. [b](${B})`
   const draft = `세 곳 다 확인했는데 해맑은도서관만 열어요.\n\n${two}`
-  const { answer, jobs, got } = await lead(ASK, draft, handBacks(members))
+  const { answer, jobs, got } = await lead(ASK, draft, report(members))
   expect(answer).toBe(draft)
   expect(jobs).toHaveLength(1)
-  const back = JSON.parse(got[0]!) as HandBack
-  expect(back.reports[2]).toEqual({ who: '소윤', part: '별빛도서관', state: 'ended without a result: it hit an error; nobody is working on it', result: 'Failed: it ended without an answer.' })
+  expect(readCard(got[0]!).parts[2]).toEqual({ who: '소윤', state: 'ended:error', result: 'Failed: it ended without an answer.' })
+  expect(got[0]).toContain('[ended without a result: it hit an error; nobody is working on it]')
   expect(members.map(partOutcome)).toEqual(['found', 'found', 'unfinished'])
-  expect(back.note).toBeUndefined()
 })
 
 test('work that comes back later reaches the lead step as the same hand-back and nothing else; with nobody to report there is none', () => {
-  const at = new Date().toISOString()
-  const members = libraries().map(m => ({ ...m, background: true as const }))
-  const task: DelegatedTask = { id: 't', goal: ASK, botId: 'chief', state: 'done', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team: { members, hires: 3, maxHires: 8, maxDepth: 3, big: false } }
-  expect(employeesAnswer(task)).toBe(handBacks(members))
-  const back = JSON.parse(employeesAnswer(task)!) as HandBack
-  expect(back.reports.map(one => one.result)).toEqual(members.map(m => m.result))
-  expect(employeesAnswer({ ...task, team: { ...task.team!, members: [] } })).toBeUndefined()
-  expect(employeesAnswer(undefined)).toBeUndefined()
+  const members = libraries(), task = job(members)
+  const card = readCard(continuationPrompt(task, 'report'))
+  expect(card.parts).toEqual(readCard(report(members)).parts)
+  expect(card.parts.map(one => one.result)).toEqual(members.map(m => m.result))
+  expect(card.ask).toBe(ASK)
+  const none = readCard(continuationPrompt({ ...task, team: { ...task.team!, members: [] } }, 'report'))
+  expect(none.parts).toEqual([])
+  expect(none.fact).toMatch(/^No part is running; nothing more will arrive\./)
 })

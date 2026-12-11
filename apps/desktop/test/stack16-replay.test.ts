@@ -3,19 +3,21 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { ANSWER_FROM_THIS, handBacks, keepRead, keepSources, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, runToolSession, skipWalls, timeBoxed, type AgentTool, type TeamMember } from 'core'
+import { ANSWER_FROM_THIS, continuationPrompt, keepRead, keepSources, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, runToolSession, skipWalls, timeBoxed, type AgentTool, type DelegatedTask, type TeamMember } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { answer, openWorld } from '../src/main/answer.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { JUDGED, judged, openRuleLines } from '../../../packages/core/test/rules.js'
+import { readCard } from '../../../packages/core/test/result-card.js'
 
 const posted = async (draft: string, ask: string): Promise<string> => (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, ask, {})).answer
 const looking = (search: AgentTool, left = 28_000): { tool: AgentTool; seen: Set<string>; kept: string[] } => { const seen = new Set<string>(), kept: string[] = []; return { tool: timeBoxed(keepRead(keepSources(skipWalls(search), seen), kept), () => left), seen, kept } }
 const at = new Date().toISOString()
+const handed = (members: TeamMember[]) => readCard(continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask, 'report')).parts
 const tableRows = (text: string): string[] => text.split('\n').filter(line => /^\s*\|.*\|\s*$/.test(line) && !/^[\s|:-]+$/.test(line)).slice(1)
-const helper = (i: number, topic: string, result: string, url: string): TeamMember => ({ id: `m${i}`, parentId: null, depth: 1, role: `${topic} 날씨 조사`, topic, brief: `${topic} 오늘 날씨`, lookup: true, state: 'released', review: { ok: true, note: 'auto: sourced lookup' }, sessionKey: `s${i}`, hiredAt: at, result, sources: [url] })
+const helper = (i: number, topic: string, result: string, url: string): TeamMember => ({ id: `m${i}`, parentId: null, depth: 1, role: `${topic} 날씨 조사`, topic, brief: `${topic} 오늘 날씨`, lookup: true, background: true, state: 'released', review: { ok: true, note: 'auto: sourced lookup' }, sessionKey: `s${i}`, hiredAt: at, result, sources: [url] })
 const R1 = [
   helper(1, '서울', '서울은 현재 6.1도로 흐리고 체감 3.8도예요. 오후엔 흐리다가 밤부터 비가 오고 밤 늦게 다시 맑아지며 기온이 많이 떨어져요. [네이버 날씨](https://search.naver.com/search.naver?query=서울+날씨)', 'https://search.naver.com/search.naver?query=서울+날씨'),
   helper(2, '부산', '부산은 현재 15.7도로 맑고, 오후 한때 비가 지나간 뒤 저녁엔 다시 맑아져요. [네이버 날씨](https://search.naver.com/search.naver?query=부산+날씨)', 'https://search.naver.com/search.naver?query=부산+날씨'),
@@ -25,17 +27,17 @@ const R1_ASK = '봇 3개 생성해서 서울 부산 제주 날씨 조사해서 �
 
 describe('stack-16 replays', () => {
   it('R1: three helper results reach the lead whole, each with its link; the one table the lead writes from them is posted as written, and the host writes none', async () => {
-    const got = JSON.parse(handBacks(R1)) as { reports: { who: string; part: string; result: string; sources: string[] }[] }
-    expect(got.reports.map(one => one.result)).toEqual(R1.map(m => m.result))
-    expect(got.reports.map(one => one.part)).toEqual(['서울', '부산', '제주'])
-    expect(JSON.stringify(got.reports.map(one => one.result)).match(/https:\/\/search\.naver\.com/g)).toHaveLength(3)
-    expect(JSON.stringify(got.reports)).not.toContain('|')
+    const got = handed(R1)
+    expect(got.map(one => one.result)).toEqual(R1.map(m => m.result))
+    expect(got.map(one => one.who)).toEqual(['서울', '부산', '제주'].map(city => `${city} 날씨 조사`))
+    expect(JSON.stringify(got.map(one => one.result)).match(/https:\/\/search\.naver\.com/g)).toHaveLength(3)
+    expect(JSON.stringify(got)).not.toContain('|')
     const draft = ['오늘 세 곳 날씨예요.', '', '| 지역 | 날씨 | 출처 |', '|---|---|---|', ...R1.map(m => `| ${m.topic} | ${m.result!.split('. ')[0]}. | [네이버 날씨](${m.sources![0]}) |`)].join('\n')
     const out = await posted(draft, R1_ASK)
     console.log(`R1 posted:\n${out}`)
     expect(out).toBe(draft)
     expect(tableRows(out)).toHaveLength(3)
-    expect(Object.keys(got)).toEqual(['reports'])
+    expect(got).toHaveLength(3)
   })
 
   it('R3: stack15\'s first round (4 fits and 1 other) reaches the looking-up model as five rows in the search\'s order: no judge drops or holds a row, and the host runs no round of its own', async () => {
@@ -76,14 +78,14 @@ describe('stack-16 replays', () => {
       '토요일과 일요일 서울 기온이 영하 4도까지 떨어지며 추위가 절정에 달할 것으로 전했어요. https://news.sbs.co.kr/1',
       '주말 서울 아침 기온이 영하 4도까지 떨어질 전망이라고 전했어요. https://www.yonhapnewstv.co.kr/2',
     ]
-    const jimin: TeamMember = { id: 'j', parentId: null, depth: 1, role: '지민', botId: 'bot-j', topic: '주말 한강 공원 날씨', brief: '주말 한강 공원 날씨 확인', lookup: true, state: 'released', review: { ok: true, note: 'auto' }, sessionKey: 'sj', hiredAt: at, result: lines.join('\n') }
-    const out = (JSON.parse(handBacks([jimin])) as { reports: { who: string; result: string }[] }).reports[0]!
+    const jimin: TeamMember = { id: 'j', parentId: null, depth: 1, role: '지민', botId: 'bot-j', topic: '주말 한강 공원 날씨', brief: '주말 한강 공원 날씨 확인', lookup: true, background: true, state: 'released', review: { ok: true, note: 'auto' }, sessionKey: 'sj', hiredAt: at, result: lines.join('\n') }
+    const out = handed([jimin])[0]!
     console.log(`H5 handed back:\n${out.result}`)
     expect(out.who).toBe('지민')
-    expect(out.result.split('\n')).toEqual(lines)
+    expect(out.result!.split('\n')).toEqual(lines)
     expect(out.result).not.toContain('(지민)')
     expect(out.result).not.toMatch(/기상청 중기예보[^\n]*\(11월 1/)
-    expect(out.result.indexOf('weather.go.kr')).toBeLessThan(out.result.indexOf('sbs.co.kr'))
+    expect(out.result!.indexOf('weather.go.kr')).toBeLessThan(out.result!.indexOf('sbs.co.kr'))
   })
 
   it('D1: the fixture and stack15\'s draft (no 할 일) → nothing checks the draft after the model; what belongs in a summary is told to the model by the shared rules before it writes', async () => {

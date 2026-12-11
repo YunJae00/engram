@@ -169,11 +169,10 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   const native = await botNativeTools({ paths, channel, home: homeFolders(), cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: attachments.paths, named, onStep: () => undefined, audit: () => undefined })
   const earlierOutputs = await linkedOutputs(artifactDirectory(paths), history)
   const everyTool = await world.toolSet({ channel, native, attachments, primary: bot.primary === true, named })
-  const handedBack = core.employeesAnswer(report)
   const from = world.jobs.length
   await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), history: history.map(turn => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}) })) }, message, {
     internal: !!report,
-    ...leadJobOptions({ tools: everyTool, context: () => ({ handedBack, attachments: attachments.context, recovery: undefined, turn: undefined, team: team.note(channel), outputs: core.priorOutputLines(earlierOutputs), plan: false }), tokenBudget: undefined, skills: async () => await skillShortlist(core.annotateStaleCards(await core.listSkills(paths), await core.readSkillsLedger(paths), []), await core.readSkillsLedger(paths), message), reportTurn: !!report, resume, bot, guided: false, memory, onScreen, native }),
+    ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery: undefined, turn: undefined, team: team.note(channel), outputs: core.priorOutputLines(earlierOutputs), plan: false }), tokenBudget: undefined, skills: async () => await skillShortlist(core.annotateStaleCards(await core.listSkills(paths), await core.readSkillsLedger(paths), []), await core.readSkillsLedger(paths), message), reportTurn: !!report, resume, bot, guided: false, memory, onScreen, native }),
     onStep: () => undefined,
   })
   return { job: world.jobs[from]! }
