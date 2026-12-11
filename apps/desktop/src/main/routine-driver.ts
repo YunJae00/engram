@@ -18,8 +18,8 @@ async function settle(page: Page): Promise<void> {
 }
 
 async function wallOf(page: Page, signal?: AbortSignal): Promise<'login' | 'captcha' | undefined> {
-  await page.waitForLoadState('domcontentloaded').catch(() => undefined)
-  await page.waitForFunction(() => document.readyState !== 'loading').catch(() => undefined)
+  await page.waitForLoadState?.('domcontentloaded')?.catch(() => undefined)
+  await page.waitForFunction?.(() => document.readyState !== 'loading')?.catch(() => undefined)
   const reading = await readAgentPage(page, signal).catch(() => null)
   return reading?.wall
 }
