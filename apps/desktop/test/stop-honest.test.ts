@@ -119,8 +119,8 @@ describe('a stop line the thread could not keep', () => {
 
   it('is kept once and posted once when the room had several live jobs at the stop', async () => {
     const t = await setup(async () => undefined)
-    const ask = '주말 캠핑 준비물 정리해줘'
-    for (const goal of [ask, '근처 캠핑장 예약 가능한 곳도 찾아줘', '날씨도 같이 봐줘']) {
+    const ask = '시험 작업 하나'
+    for (const goal of [ask, '시험 작업 둘', '시험 작업 셋']) {
       const task = await createTask(t.paths, goal, 'b4')
       await updateTask(t.paths, task.id, current => { current.state = 'running'; current.turns = 1 })
     }
@@ -140,7 +140,7 @@ describe('a stop line the thread could not keep', () => {
 
   it('is posted once per room at launch even when several stopped jobs of that room still hold it', async () => {
     const t = await setup(async () => undefined)
-    for (const [bot, goal] of [['b5', '동네 헬스장 가격 비교해줘'], ['b5', '요가원도 같이 봐줘'], ['b6', 'Find cheap flights to Osaka']]) {
+    for (const [bot, goal] of [['b5', '시험 작업 넷'], ['b5', '시험 작업 다섯'], ['b6', 'Test job six']]) {
       const task = await createTask(t.paths, goal, bot)
       await updateTask(t.paths, task.id, current => { current.state = 'stopped'; current.unshown = bot === 'b5' ? '멈췄어요.' : 'Stopped.' })
     }
