@@ -4,7 +4,8 @@ import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
 import { isKorean } from './task-closing.js'
 import { asides, turnGoals } from './turn-state.js'
-import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFate, backToWork, type Friend, type FriendBot, type OutboxEntry } from 'core'
+import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFate, backToWork, loadBots, notePartEnd, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
+import { FRIEND_ROOM } from '../shared/rooms.js'
 import { chatMenu } from './tool-kit.js'
 
 const MIN_PART_MS = TEAM_ANSWER_MS / 2
@@ -24,6 +25,7 @@ export const emptyRetryNote = (words: readonly string[], others: readonly string
 type Deps = Parameters<typeof runBot>[0]
 export const memberLane = (channel: string, id: string): string => `${channel}~team-${id}`
 const laneMember = (lane: string): RegExpExecArray | null => /^(bot-[^~]+)~team-(m\d+)$/.exec(lane)
+const receiverOf = (m: { botId?: string; role: string; friend?: string; friendBot?: string }): { id: string; name: string } | undefined => m.friend ? { id: `${FRIEND_ROOM}${m.friend.slice(0, 16)}${m.friendBot ? `-${m.friendBot}` : ''}`, name: m.role } : m.botId ? { id: m.botId, name: m.role } : undefined
 export const leadOf = (lane: string): string => laneMember(lane)?.[1] ?? lane
 
 export interface TurnKit {
@@ -48,6 +50,7 @@ export function teamRunner(deps: {
   run?: typeof runBot
   answerMs?: number
   peer?(entry: { friend: string; bot?: string; text: string; from: 'bot'; thread: string; job: string; part: string }): Promise<{ reachable: boolean } | { refused: string }>
+  owner?(channel: string, working: boolean): void
 }) {
   const { paths } = deps
   const answerMs = deps.answerMs ?? TEAM_ANSWER_MS, scale = answerMs / TEAM_ANSWER_MS
@@ -105,11 +108,13 @@ export function teamRunner(deps: {
     const control = new AbortController(), stop = () => control.abort()
     if (signal?.aborted) control.abort(); else signal?.addEventListener('abort', stop, { once: true })
     live.set(key, { control, channel: leadChannel })
-    let retry = false, next: string | undefined, used = 0, role = id, goal = '', due = Date.now() + answerMs, ended: TeamMember['state'] | undefined, done: { botId: string; brief: string; result: string; title?: string } | undefined
+    let retry = false, next: string | undefined, used = 0, role = id, goal = '', due = Date.now() + answerMs, ended: TeamMember['state'] | undefined, ownerId = '', done: { botId: string; brief: string; result: string; title?: string; data?: TeamMember['data'] } | undefined
+    let chained: { from: { id: string; name: string }; to: { id: string; name: string }; brief: string; part: string } | undefined
     let charged = leads.has(leadChannel)
     try {
       const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; due = taskDue(task); if (m?.state === 'hired' && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) return memberLifecycle.start(m)!; return undefined })
       if (!me) return { retry }
+      if (me.botId) { ownerId = me.botId; deps.owner?.(`bot-${me.botId}`, true) }
       if (until) due = until
       deps.memberStarted?.(taskId, id)
       role = partName(me, false); roles.set(key, role)
@@ -210,7 +215,7 @@ export function teamRunner(deps: {
             onStart: begun,
             onUsage: tokens => { begun(); used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
             waitingForPerson: () => deps.waitingForPerson(leadChannel),
-            onStep: line => deps.step(leadChannel, line),
+            onStep: line => { if (me.botId) deps.step(`bot-${me.botId}`, line) },
             ...(me.lookup ? { lookup: true, maxCalls: LOOKUP_MAX_CALLS, deadlineMs: soft(), onToken: begun } : {}),
           })
           if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} answered=${!!result.answer.trim()}`)
@@ -248,18 +253,25 @@ export function teamRunner(deps: {
         }
         ended = m?.state
         if (m && !retry && m.state !== 'hired') noteDone(task, 'part', `${partName(m, false)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
-        if (!retry && m?.state === 'done' && !m.unfinished && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === taskId && one.givenBy.part === id)) next = chainPart(task, { ...m, then: m.then }, now())
+        if (!retry && m?.state === 'done' && !m.unfinished && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === taskId && one.givenBy.part === id)) {
+          next = chainPart(task, { ...m, then: m.then }, now())
+          if (m.botId) chained = { from: { id: m.botId, name: m.role }, to: { id: m.then.botId, name: m.then.who }, brief: m.then.brief, part: next }
+        }
         if (m?.botId && ended === 'done') done = { botId: m.botId, brief: m.brief, result: partOutcome(m) !== 'unfinished' ? m.result ?? '' : '', ...(m.title ? { title: m.title } : {}), ...(ended === 'done' && m.data ? { data: m.data } : {}) }
       })
       if (done) {
         const busy = () => deps.busy?.(`bot-${done!.botId}`) ?? false, wrote = employeeWriteBack(paths, done, undefined, busy).catch(error => flog('team', error))
         if (!busy()) await wrote
       }
+      const endedTask = await find(taskId)
+      if (endedTask) await notePartEnd(paths, endedTask, id, receiverOf).catch(error => flog('team', error))
+      if (chained) await recordSent(paths, { from: chained.from, job: taskId, to: chained.to, parts: [{ id: chained.part, brief: chained.brief }] }).catch(error => flog('team', error))
     } catch (error) { await endPart(taskId, id, error) } finally {
       signal?.removeEventListener('abort', stop)
       live.delete(key)
       if (!charged) { const left = (inflight.get(taskId) ?? 0) - used; if (left > 0) inflight.set(taskId, left); else inflight.delete(taskId) }
       deps.endLane(lane)
+      if (!retry && ownerId) deps.owner?.(`bot-${ownerId}`, false)
       if (!retry) deps.step(leadChannel, isKorean(goal) ? `${role} 끝` : `${role} finished`)
     }
     return { retry, ...(next ? { next } : {}) }
@@ -407,6 +419,9 @@ export function teamRunner(deps: {
       if (!task || !deps.peer || laneMember(channel)) return { refused: 'No running work in this thread to bring the answer back to.' }
       const made = await change(task.id, (t, all) => friendPart(t, friend, bot, question, now(), all, !reachable)) ?? { refused: 'The work in this thread ended.' }
       if ('refused' in made) return made
+      const lead = (await loadBots(paths)).find(one => one.id === task.botId)
+      const to = receiverOf({ role: bot.name, friend: friend.id, ...(bot.lead ? {} : { friendBot: bot.id }) })
+      if (lead && to) await recordSent(paths, { from: { id: lead.id, name: lead.name.trim() }, job: task.id, to, parts: [{ id: made.id, brief: question }] }).catch(error => flog('team', error))
       if (reachable) { await later(task.id, leadChannel, [made.id], kit); return made }
       const queued = await sendFriend({ friend: friend.id, ...bot.lead ? {} : { bot: bot.id }, text: question, from: 'bot', thread: leadChannel, job: task.id, part: made.id })
       return 'refused' in queued ? queued : made

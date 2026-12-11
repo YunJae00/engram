@@ -1,0 +1,129 @@
+import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { createBot, initVault } from 'core'
+import { updateBot } from '../../../packages/core/src/bots.js'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { closeTestApp } from './navigation.js'
+import { listWindow } from './room-window.mjs'
+
+const TMP = join(fileURLToPath(new URL('../../../tmp', import.meta.url)))
+const MAIN = fileURLToPath(new URL('../out/main/index.js', import.meta.url))
+
+const ASK = '숙소조사 봇 만들어서 하카타역 근처 숙소 조사 시켜줘'
+const BRIEF = '하카타역 근처 숙소 후보를 찾아줘'
+const LINE = '숙소조사를 맡길게요.'
+const FOUND = '하카타 호텔은 역에서 5분이에요.'
+
+const script = (part: unknown[]) => JSON.stringify({
+  lead: [
+    { say: LINE },
+    { tool: 'assign', args: { ask: '하카타역 근처 숙소', parts: [{ who: '숙소조사', brief: BRIEF }] } },
+  ],
+  part,
+})
+
+const handBack = { tool: 'hand_back', args: { items: [{ text: FOUND, sources: ['https://stay.example/hakata'] }], status: 'done' } }
+
+let app: ElectronApplication | undefined
+const dirs: string[] = []
+
+async function launch(part: unknown[]): Promise<{ list: Page; vault: string; profile: string }> {
+  await mkdir(TMP, { recursive: true })
+  const vault = await mkdtemp(join(TMP, 'e2e-sent-')), profile = await mkdtemp(join(TMP, 'e2e-sent-profile-')), mock = await mkdtemp(join(TMP, 'e2e-sent-mock-'))
+  dirs.push(vault, profile, mock)
+  const paths = await initVault(vault, { git: false })
+  await updateBot(paths, (await createBot(paths, { name: 'Openus' })).id, { primary: true })
+  await writeFile(join(profile, 'settings.json'), JSON.stringify({ theme: 'light', uiLanguage: 'ko' }))
+  await writeFile(join(mock, 'script.json'), script(part))
+  await writeFile(join(mock, 'default.md'), '네.')
+  app = await electron.launch({ args: [MAIN, '--no-sandbox'], env: {
+    ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile, ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock,
+    ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
+  } })
+  const list = await listWindow(app)
+  await expect(list.getByTestId('list-plus')).toBeEnabled()
+  return { list, vault, profile }
+}
+
+async function relaunch(vault: string, profile: string): Promise<Page> {
+  await closeTestApp(app)
+  app = await electron.launch({ args: [MAIN, '--no-sandbox'], env: {
+    ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile, ENGRAM_ENGINE: 'none',
+    ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
+  } })
+  const list = await listWindow(app)
+  await expect(list.getByTestId('list-plus')).toBeEnabled()
+  return list
+}
+
+const watch = (page: Page) => page.evaluate(() => {
+  const log: { kind: string; motion: string; names: string[] }[] = []
+  ;(window as unknown as { sentMotion: typeof log }).sentMotion = log
+  new MutationObserver(() => {
+    for (const node of document.querySelectorAll<HTMLElement>('[data-testid=sent-marker], .list-row[data-motion]')) {
+      const kind = node.getAttribute('data-testid') === 'sent-marker' ? 'marker' : 'row'
+      const motion = node.getAttribute('data-motion') ?? (node.classList.contains('arrived') ? 'arrived' : '')
+      const names = [...node.getAnimations()].map(one => (one as CSSAnimation).animationName)
+      if (log.some(one => one.kind === kind && one.motion === motion && one.names.join() === names.join())) continue
+      log.push({ kind, motion, names })
+    }
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-motion'] })
+})
+
+test.afterEach(async () => {
+  await closeTestApp(app)
+  app = undefined
+  for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true })
+})
+
+test('a handover shows a marker and a working row, opens the brief, then keeps the finished state', async () => {
+  const { list, vault, profile } = await launch([{ wait: 4000 }, handBack])
+  const room = list.locator('[data-testid=main-room]')
+  await expect(room.getByTestId('bots-input')).toBeVisible()
+  await watch(list)
+  await room.getByTestId('bots-input').fill(ASK)
+  await room.getByTestId('bots-input').press('Enter')
+  const marker = room.getByTestId('sent-marker')
+  await expect(marker).toBeVisible({ timeout: 30_000 })
+  await expect(marker).toHaveAttribute('data-state', 'running')
+  await expect(room.getByText(LINE)).toBeVisible()
+  const row = list.locator('.list-row').filter({ has: list.locator('.list-row-name', { hasText: /^숙소조사$/ }) })
+  await expect(row).toBeVisible()
+  await expect(row.locator('[data-working]')).toBeVisible()
+  await expect(row).toContainText('Openus:')
+  await expect(row).toContainText('하카타')
+  const motion = await list.evaluate(() => (window as unknown as { sentMotion: { kind: string; motion: string; names: string[] }[] }).sentMotion)
+  expect(motion.some(one => one.kind === 'marker' && (one.names.includes('enter-up') || one.motion === 'arrived'))).toBe(true)
+  expect(motion.some(one => one.kind === 'row' && one.motion === 'enter')).toBe(true)
+  await marker.getByRole('button').click()
+  await expect(room.getByTestId('sent-by')).toContainText('보냄')
+  await expect(room.getByText(BRIEF)).toBeVisible()
+  await expect(room.locator('.bubble-msg.user.by-bot')).toBeVisible()
+  await expect(room.getByText(FOUND)).toBeVisible({ timeout: 30_000 })
+  const caption = await room.getByTestId('sent-by').innerText()
+  expect(caption).toMatch(/보냄/)
+  expect(caption).not.toMatch(/파트|[0-9a-f]{8,}/)
+  await list.locator('.list-row', { hasText: 'Openus' }).click()
+  const back = room.getByTestId('sent-marker')
+  await expect(back).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
+  const shown = await back.innerText()
+  expect(shown).not.toMatch(/파트|\brunning\b|\bfailed\b|\bdone\b|waiting|[0-9a-f]{8,}/i)
+  const again = await relaunch(vault, profile)
+  await expect(again.locator('[data-testid=main-room]').getByTestId('sent-marker')).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
+})
+
+test('a part that ends without a result shows 실패 and a quiet line', async () => {
+  const { list } = await launch([])
+  const room = list.locator('[data-testid=main-room]')
+  await room.getByTestId('bots-input').fill(ASK)
+  await room.getByTestId('bots-input').press('Enter')
+  const marker = room.getByTestId('sent-marker')
+  await expect(marker).toHaveAttribute('data-state', 'failed', { timeout: 45_000 })
+  await marker.getByRole('button').click()
+  await expect(room.getByTestId('sent-quiet')).toHaveCount(1)
+  await expect(room.getByTestId('sent-quiet')).toHaveText('결과를 가져오지 못했어요')
+  await expect(room.locator('.bubble-msg.assistant')).toHaveCount(0)
+  const text = await room.getByTestId('sent-quiet').innerText()
+  expect(text).not.toMatch(/[A-Za-z]/)
+})

@@ -87,6 +87,7 @@ const api: EngramApi = {
   firstSetupSkip: () => ipcRenderer.invoke('firstSetup:skip'),
   taskDecide: (id: string, approvalId: string, answer: 'approve' | 'approve-task' | 'decline') => ipcRenderer.invoke('tasks:decide', id, approvalId, answer),
   roomsList: () => ipcRenderer.invoke('rooms:list'),
+  roomJobs: (room: string) => ipcRenderer.invoke('rooms:jobs', room),
   roomOpen: (room: string) => ipcRenderer.invoke('rooms:open', room),
   roomShow: (room: string | null) => ipcRenderer.invoke('rooms:show', room),
   roomWindows: () => ipcRenderer.invoke('rooms:windows'),

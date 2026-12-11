@@ -2,7 +2,7 @@ import { ArrowDown } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { ListRow, ListRows } from 'core'
 import { isRoom, stateTurn, type RoomState } from '../../../shared/rooms.js'
-import type { BotDto, ChatAttachmentDto } from '../../../shared/types.js'
+import type { BotDto, ChatAttachmentDto, RoomJobsDto } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { t } from '../i18n.js'
 import { resendFailed, sendBotMessage } from '../lib/attachments.js'
@@ -43,6 +43,33 @@ function RoomHead({ row, naming, children }: { row: ListRow | undefined; naming?
   </header>
 }
 
+const SENT_TURN = 'engram:sent-turn'
+
+function useRoomJobs(room: string): RoomJobsDto {
+  const [jobs, setJobs] = useState<RoomJobsDto>({ jobs: [] })
+  useEffect(() => {
+    let live = true
+    const load = () => void api.roomJobs(room).then(next => { if (live) setJobs(next) }).catch(() => undefined)
+    load()
+    const off = api.onEvent(event => { if (event.type === 'tasks:changed') load() })
+    return () => { live = false; off() }
+  }, [room])
+  return jobs
+}
+
+function scrollSent(room: string, root: HTMLElement | null): void {
+  if (!root) return
+  const raw = sessionStorage.getItem(SENT_TURN)
+  if (!raw) return
+  let goal: { room?: string; turn?: string }
+  try { goal = JSON.parse(raw) as { room?: string; turn?: string } } catch { return }
+  if (goal.room !== room || !goal.turn) return
+  const node = root.querySelector(`[data-turn="${CSS.escape(goal.turn)}"]`)
+  if (!node) return
+  node.scrollIntoView({ block: 'center' })
+  sessionStorage.removeItem(SENT_TURN)
+}
+
 function useBots(): BotDto[] {
   const [bots, setBots] = useState<BotDto[]>([])
   useEffect(() => {
@@ -75,7 +102,7 @@ function ChatNotice() {
   </p>
 }
 
-function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; rows: ListRows | null }) {
+function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | undefined; rows: ListRows | null; onOpen?: (room: string) => void }) {
   const bots = useBots()
   const roster = useRoster(room, bots, rows)
   const poke = useCallback(() => { for (const one of roster) if (one.owner !== undefined) void api.friendPoke(one.id).catch(() => undefined) }, [roster])
@@ -85,6 +112,7 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
   const bot = bots.find(one => one.id === room)
   const listRef = useRef<HTMLDivElement | null>(null)
   const thread = () => botThreads.thread(room)
+  const jobs = useRoomJobs(room)
   const { messages, loaded, busy, workLines, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
   const choices = openChoices(messages, busy)
   const frames = usePreviewFrames(botChannel(room))
@@ -100,6 +128,17 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
   }, [room])
   const { away, toFoot } = useStickToBottom(listRef, messages.slice(older), room)
   useLoadEarlier(listRef, room, older)
+  useEffect(() => { scrollSent(room, listRef.current) }, [room, messages])
+  useEffect(() => {
+    const go = () => scrollSent(room, listRef.current)
+    window.addEventListener('storage', go)
+    return () => window.removeEventListener('storage', go)
+  }, [room])
+  const openSent = (next: string, turn: string) => {
+    sessionStorage.setItem(SENT_TURN, JSON.stringify({ room: next, turn }))
+    if (next === room) scrollSent(room, listRef.current)
+    else onOpen?.(next)
+  }
   const send = (message: string, attachments: ChatAttachmentDto[] = []) => {
     if (message || attachments.length) void sendBotMessage(api, botThreads, room, message, attachments)
   }
@@ -115,7 +154,7 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && bot && <BotEmpty bot={bot} />}
-          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} busy={busy} workLines={workLines} names={names} onResend={resend}>
+          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} busy={busy} workLines={workLines} names={names} onResend={resend} jobs={jobs} onOpen={openSent}>
             <Choices options={choices} onPick={text => send(text)} />
             <ThreadAsks botId={room} questionShown={!busy && messages.at(-1)?.role === 'assistant' && !messages.at(-1)?.streaming ? messages.at(-1)?.text : undefined} failureShown={!!messages.at(-1)?.error} />
             <PermissionCard lane={botChannel(room)} />
@@ -131,6 +170,7 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
 }
 
 function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
+  const jobs = useRoomJobs(room)
   const shown = () => botThreads.thread(room).messages
   const turns = useSyncExternalStore(botThreads.subscribe, shown, shown)
   const [local, setLocal] = useState<RoomState | null>(null)
@@ -172,7 +212,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
             <h2 className="bot-empty-name">{row.name}</h2>
             <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
           </div>}
-          <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} after={status} foot={foot}>
+          <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} jobs={jobs} after={status} foot={foot}>
             <TaskApprovals botId={room} />
           </BotMessages>
         </div>
@@ -182,9 +222,9 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
   </>
 }
 
-export function RoomView({ room, rows }: { room: string; rows: ListRows | null }) {
+export function RoomView({ room, rows, onOpen }: { room: string; rows: ListRows | null; onOpen?: (room: string) => void }) {
   const row = rows?.people.flatMap(section => section.rows).find(one => one.room === room)
   return <div className="room-window bots-view" data-testid="room-view" data-kind={isRoom(room) ? 'friend' : 'bot'}>
-    {isRoom(room) ? <FriendRoom room={room} row={row} /> : <BotRoom room={room} row={row} rows={rows} />}
+    {isRoom(room) ? <FriendRoom room={room} row={row} /> : <BotRoom room={room} row={row} rows={rows} onOpen={onOpen} />}
   </div>
 }

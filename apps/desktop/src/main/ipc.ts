@@ -138,6 +138,7 @@ import { connectorSecrets } from './connector-secrets.js'
 import { friendDesk, friendStanding, qrImage } from './friends.js'
 import { OWNER_MS } from './friend-answer.js'
 import { isRoom } from '../shared/rooms.js'
+import { livePartRooms, roomJobs } from './room-jobs.js'
 import { isOwnRoom, lookAt, readList, seeLanded, storedSeen } from './rooms.js'
 import { showUnread } from './unread-badge.js'
 import { closeRoom, onRoomFocus, onRoomWindows, openRoom, roomWindows, showInMain } from './room-window.js'
@@ -702,7 +703,7 @@ export function registerIpc(ctx: VaultContext): void {
   void loadSettings().then(settings => { person = settings.personName?.trim() ?? '' })
   onSettingsSaved(settings => { person = settings.personName?.trim() ?? '' })
   const friends = friendDesk({ paths, secrets: connectorSecrets(paths, 'friend-key.json'), transport: friendWindowTransport, avatar: repainted, loopback: friendLoopback(), get person() { return person }, answer: {
-    engine: async () => { const engine = await chatEngine(ctx.engines); return engine ? { engine, guided: engine.id !== 'claude' && engine.id !== 'codex' } : undefined },
+    engine: async () => { const engine = await chatEngine(ctx.engines); return engine ? { engine, guided: !engine.runTools && engine.id !== 'claude' && engine.id !== 'codex' } : undefined },
     owner: (room, friend, card, signal) => tasks.lend(room, friend.name, { words: card.asked, url: ownerCard(friend.owner || friend.name, card.item === undefined ? { says: card.says } : { item: card.item }) }, OWNER_MS, signal),
     left: room => closeRoom(room),
     room: room => broadcast({ type: 'room:changed', room }),
@@ -725,7 +726,11 @@ export function registerIpc(ctx: VaultContext): void {
   }
   for (const link of heardLinks.splice(0)) void hearLink(link).catch(error => flog('friends', error))
   const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
-  ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), seen)))
+  ipcMain.handle('rooms:list', async () => {
+    const live = [...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4))
+    return showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...live, ...livePartRooms(await listTasks(paths))])], seen))
+  })
+  ipcMain.handle('rooms:jobs', async (_e, room: unknown) => typeof room === 'string' ? roomJobs(await listTasks(paths), room) : { jobs: [] })
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) await openRoom(open) })
   ipcMain.handle('rooms:windows', () => roomWindows())
   ipcMain.handle('rooms:show', async (_e, room: unknown) => { const open = await anyRoom(room); return room === null ? showInMain(null) : !!open && showInMain(open) })
@@ -979,7 +984,7 @@ export function registerIpc(ctx: VaultContext): void {
     runPrompt: async ({ room, name, goal, context }) => {
       const channel = `bot-${room}`
       if (answering.has(channel) || tasks.activeChannels().includes(channel) || routineLanes.has(channel) || (await listTasks(paths)).some(job => job.botId === room && ['queued', 'running', 'waiting'].includes(job.state))) return { ok: false }
-      const history = (await readBotTranscript(paths, room)).filter(turn => !turn.progress && !turn.error).map(turn => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments }))
+      const history = (await readBotTranscript(paths, room)).filter(turn => !turn.progress && !turn.error && !turn.sent).map(turn => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments }))
       const item = await addNotice(paths, { kind: 'scheduled', title: name, text: goal, botId: room, running: true })
       broadcast({ type: 'bots:changed' })
       broadcast({ type: 'notices:changed' })
@@ -1008,7 +1013,7 @@ export function registerIpc(ctx: VaultContext): void {
   }, !app.isPackaged && process.env['ENGRAM_ENGINE'] === 'mock' && process.env['ENGRAM_USERDATA'] && process.env['ENGRAM_TEST_FAST_SCHEDULE'] === '1' ? 100 : undefined)
 
   const told = taskNotices(paths, broadcast)
-  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => { broadcast({ type: 'tasks:changed' }); told.team() }, stop: channel => stopChat(channel), busy: c => answering.has(c) || tasks.activeChannels().includes(c) || routineLanes.has(c), peer: entry => friends.queue(entry) })
+  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => { broadcast({ type: 'tasks:changed' }); told.team() }, stop: channel => stopChat(channel), busy: c => answering.has(c) || tasks.activeChannels().includes(c) || routineLanes.has(c), peer: entry => friends.queue(entry), owner: (channel, working) => broadcast({ type: 'bot:working', channel, working }) })
   const tasks = taskRunner({
     paths,
     send: (request, turn) => { takeOutcome(request.channel ?? ''); return sendChat(request, undefined, undefined, turn) },
@@ -1184,7 +1189,7 @@ export function registerIpc(ctx: VaultContext): void {
     if (!calledIn(request.message, await loadBots(paths), request.botId).length) return false
     const engine = await chatEngine(ctx.engines)
     if (!engine || isLimited('claude', channel)) return false
-    const saved = (await readBotTranscript(paths, request.botId)).filter(turn => !turn.progress && !turn.error)
+    const saved = (await readBotTranscript(paths, request.botId)).filter(turn => !turn.progress && !turn.error && !turn.sent)
     const world: World = { paths, botId: request.botId, engine, history: saved.map(turn => ({ role: turn.role, text: turn.text, at: turn.at, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }
     const settings = await loadSettings()
     const run = { controller: new AbortController(), channel, ended: Promise.resolve() }
@@ -1371,7 +1376,7 @@ export function registerIpc(ctx: VaultContext): void {
     const engine = await chatEngine(ctx.engines)
     try { assertDesktopChatEngine(channel, engine) }
     catch (error) { if (turn?.quiet) throw error; broadcast({ type: 'chat:error', channel, message: error instanceof Error ? error.message : 'Computer access is unavailable for this connection.' }); return }
-    const savedHistory = (await readBotTranscript(paths, bot.id)).filter(turn => !turn.progress && !turn.error).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
+    const savedHistory = (await readBotTranscript(paths, bot.id)).filter(turn => !turn.progress && !turn.error && !turn.sent).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
     if (!request.scheduled) await recordAsk()
     const sayHeld = async (said: string, resend: boolean): Promise<void> => {
       await recordAsk()
@@ -1415,7 +1420,7 @@ export function registerIpc(ctx: VaultContext): void {
     }
 
     releaseWallHold(channel)
-    const guided = engine.id !== 'claude' && engine.id !== 'codex'
+    const guided = !engine.runTools && engine.id !== 'claude' && engine.id !== 'codex'
     await syncPersonNote(paths).catch((error) => flog('bot-memory', error))
     const memory = [await workGuide(paths), await workMapShortcuts(ctx), taskRecall(ctx.store, request.message)].filter(Boolean).join('\n\n')
     const audit = (kind: AuditKind, rest: { tool?: string; url?: string; detail?: string }): void => {

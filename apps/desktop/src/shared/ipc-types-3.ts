@@ -1,6 +1,6 @@
 import type { CharacterId } from '../../../../packages/core/src/bot-character.js'
 import type { InviteReason } from '../../../../packages/core/src/friend-invite.js'
-import type { ChatTurnDto, NoteDto, CardDto, InboxDto, BotDto, BotTurnDto, RoutineBlockDto, UpdateCheckDto, EngineStatusDto, DelegatedTaskDto, ChatRequestDto, ChatAttachmentDto, ChatAttachmentPreviewDto, SweepReportDto, SearchHitDto, BrainFabricDto, AbsorbStatusDto, PendingWorkDto, EngramEvent, AgentInputDto, NativeSurfaceDto, BrowserTabDto } from './types.js'
+import type { ChatTurnDto, NoteDto, CardDto, InboxDto, BotDto, BotTurnDto, RoutineBlockDto, UpdateCheckDto, EngineStatusDto, DelegatedTaskDto, ChatRequestDto, ChatAttachmentDto, ChatAttachmentPreviewDto, SweepReportDto, SearchHitDto, BrainFabricDto, AbsorbStatusDto, PendingWorkDto, EngramEvent, AgentInputDto, NativeSurfaceDto, BrowserTabDto, RoomJobsDto } from './types.js'
 import type { DesktopApi } from './desktop.js'
 import type { DevelopersApi } from './developers.js'
 
@@ -46,6 +46,7 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   firstSetupSkip(): Promise<void>
   taskDecide(id: string, approvalId: string, answer: 'approve' | 'approve-task' | 'decline'): Promise<void>
   roomsList(): Promise<import('core').ListRows>
+  roomJobs(room: string): Promise<RoomJobsDto>
   friendInvite(): Promise<FriendSheetDto>
   friendAccept(text: string): Promise<FriendSheetDto | null>
   friendShared(room?: string): Promise<import('core').SharedView>
