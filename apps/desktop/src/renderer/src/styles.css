@@ -111,8 +111,10 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .mirror-surface { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; cursor: default; }
 .mirror-screen { position: relative; display: flex; align-items: flex-start; justify-content: center; width: 100%; height: 100%; }
 .hand-ghost {
-  position: absolute; width: 0; height: 0; pointer-events: none; z-index: 3;
-  transition: left var(--motion-slow) var(--ease), top var(--motion-slow) var(--ease), opacity var(--motion-enter) var(--ease);
+  --hand-x: 0; --hand-y: 0;
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3;
+  transform: translate3d(calc(var(--hand-x) * 100%), calc(var(--hand-y) * 100%), 0);
+  transition: transform var(--motion-slow) var(--ease), opacity var(--motion-enter) var(--ease);
 }
 .hand-ghost.gone { opacity: 0; }
 .hand-ghost svg { position: absolute; left: -2px; top: -2px; filter: drop-shadow(var(--shadow-raised)); }

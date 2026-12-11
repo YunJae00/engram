@@ -6,8 +6,10 @@ export function connectionConfirmed(state: Connection | undefined): boolean {
   return !!state?.installed && state.loggedIn && state.conclusive !== false && !(state.healthy === false && state.healthReason === 'auth')
 }
 const signedOut = (state: Connection): boolean => state.conclusive !== false && (!state.installed || !state.loggedIn || (state.healthy === false && state.healthReason === 'auth'))
+const answering = (state: Connection): boolean => !!state.installed && !!state.loggedIn && state.conclusive !== false && state.healthy !== false
 export function chatTrouble(engines: readonly Connection[], detected: boolean): 'signIn' | 'offline' | null {
   if (!detected || !engines.length) return null
+  if (engines.some(answering)) return null
   if (engines.some(engine => engine.healthy === false && engine.healthReason === 'network')) return 'offline'
   return engines.every(signedOut) ? 'signIn' : null
 }
