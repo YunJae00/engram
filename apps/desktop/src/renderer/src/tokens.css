@@ -53,9 +53,17 @@
   --panel-gutter: 12px;
   --dialog-gutter: 24px;
 
+  --motion-fast: 120ms;
   --motion: 160ms;
   --motion-slow: 220ms;
+  --motion-enter: 320ms;
+  --motion-glide: 600ms;
+  --motion-loop: 1200ms;
+  --motion-settle: 1600ms;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.45, 0, 0.25, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-linear: linear;
 
   --shade: #000000;
   --paper: #FFFFFF;
@@ -87,6 +95,7 @@
   --fill-control: rgba(32, 33, 36, 0.06);
   --fill-hover: rgba(32, 33, 36, 0.04);
   --fill-selected: rgba(32, 33, 36, 0.08);
+  --fill-settle: rgba(32, 33, 36, 0.14);
   --text: #202124;
   --text-2: #4A4B50;
   --text-3: #626369;
@@ -125,6 +134,7 @@
   --fill-control: rgba(241, 241, 242, 0.08);
   --fill-hover: rgba(241, 241, 242, 0.05);
   --fill-selected: rgba(241, 241, 242, 0.11);
+  --fill-settle: rgba(241, 241, 242, 0.18);
   --text: #F1F1F2;
   --text-2: #C9C9CD;
   --text-3: #AEAEB4;

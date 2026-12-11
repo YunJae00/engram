@@ -1,5 +1,5 @@
 import { Clock } from 'lucide-react'
-import { Fragment, memo, useId, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, memo, useId, useRef, type CSSProperties, type ReactNode } from 'react'
 import { failedTurnAsks, type BotMessage } from '../lib/botThreads.js'
 import type { BotDto } from '../../../shared/types.js'
 import { Avatar, avatarFace } from './Avatar.js'
@@ -18,7 +18,7 @@ const failed = (message: BotMessage) => !!message.error || (message.role === 'as
 
 export type Speaker = { id: string; name: string; avatar?: BotDto['avatar'] }
 type TurnKind = 'narration' | 'ended' | 'card' | 'pending'
-type TurnProps = { message: BotMessage; kind: TurnKind; activity: string | null; live: boolean; divider: string | null; lang: ThreadLang; anchor: string; skipFiles: string; speaker?: Speaker; time: string | null; names?: readonly string[] | undefined; past: boolean; onResend?: (() => void) | undefined }
+type TurnProps = { message: BotMessage; kind: TurnKind; activity: string | null; live: boolean; arrived: boolean; divider: string | null; lang: ThreadLang; anchor: string; skipFiles: string; speaker?: Speaker; time: string | null; names?: readonly string[] | undefined; past: boolean; onResend?: (() => void) | undefined }
 
 const PENDING: BotMessage = { role: 'assistant', text: '', streaming: true }
 
@@ -43,14 +43,14 @@ const turnKinds = (messages: readonly BotMessage[], pending: number): TurnKind[]
   messages.map((message, index) => index === pending || (message.by && message.streaming) ? 'pending'
     : message.role === 'assistant' && message.progress ? followedUp(messages, index) ? 'narration' : 'ended' : 'card')
 
-const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live, divider: label, lang, anchor, skipFiles, speaker, time, names, past, onResend }: TurnProps) {
+const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live, arrived, divider: label, lang, anchor, skipFiles, speaker, time, names, past, onResend }: TurnProps) {
   const divider = label !== null && <div className="bubble-time-divider" role="separator">{label}</div>
   const when = time ? { title: time, 'aria-description': time } : {}
-  if (m.role !== 'assistant') return <div className="bubble-turn mine">{divider}<div className={`bubble-msg user${m.scheduled ? ' scheduled' : ''}`} {...when}>
+  if (m.role !== 'assistant') return <div className={`bubble-turn mine${arrived ? ' arrived' : ''}`}>{divider}<div className={`bubble-msg user${m.scheduled ? ' scheduled' : ''}`} {...when}>
     {m.scheduled && <small className="bubble-scheduled" data-testid="bubble-scheduled"><Clock size={11} aria-hidden /> {threadWords(lang).scheduled}</small>}
     <UserMessage text={m.text} attachments={m.attachments} lang={lang} names={names} />
   </div></div>
-  return <div className={`bubble-turn theirs${m.streaming || live ? ' live' : ''}${speaker ? ' run-start' : ''}`}>
+  return <div className={`bubble-turn theirs${m.streaming || live ? ' live' : ''}${arrived ? ' arrived' : ''}${speaker ? ' run-start' : ''}`}>
     {divider}
     {speaker && !failed(m) && <div className="bubble-speaker" data-testid="bubble-speaker"><Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={28} /><span>{speaker.name}</span></div>}
     {failed(m)
@@ -66,8 +66,9 @@ const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live
 
 const sender = (m: BotMessage | undefined): string => m ? m.role === 'assistant' ? `a:${m.by?.id ?? ''}` : 'u' : ''
 
-export function BotMessages({ firstKey = 0, messages, bots = [], self, busy, workLines, names, onResend, after, children }: {
+export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, busy, workLines, names, onResend, after, children }: {
   firstKey?: number
+  scope?: string | undefined
   bots?: readonly BotDto[]
   self?: Speaker | undefined
   messages: BotMessage[]
@@ -78,6 +79,10 @@ export function BotMessages({ firstKey = 0, messages, bots = [], self, busy, wor
   after?: (message: BotMessage) => ReactNode
   children?: ReactNode
 }) {
+  const open = useRef<{ scope: string; from: number } | null>(null)
+  if (scope === undefined) open.current = null
+  else if (open.current?.scope !== scope) open.current = { scope, from: firstKey + messages.length }
+  const from = open.current?.from ?? Infinity
   const pending = pendingAt(messages, busy)
   const shown = pending === messages.length ? [...messages, PENDING] : messages
   const lastAssistant = shown.reduce((found, message, index) => message.role === 'assistant' ? index : found, -1)
@@ -92,7 +97,7 @@ export function BotMessages({ firstKey = 0, messages, bots = [], self, busy, wor
       const known = m.by && bots.find(bot => bot.id === m.by!.id), speaker = m.by ? m.by.id === self?.id ? self : { id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) } : self
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))
       before = m
-      return <Fragment key={firstKey + i}><MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} live={live} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
+      return <Fragment key={firstKey + i}><MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} live={live} arrived={firstKey + i >= from} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')}
         onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{after?.(m)}</Fragment>

@@ -37,7 +37,8 @@ it('keeps the frame at its own aspect from one ratio variable, narrower when the
   expect(rule('.preview-card-stage')).toContain('width: min(100%, calc(min(70vh, 640px) * var(--pc-ratio, 1.6)))')
   expect(rule('.preview-card-stage')).not.toMatch(/[^-]height:|max-height|animation/)
   expect(rule('.preview-card-stage :is(img, canvas)')).toContain('object-fit: cover')
-  expect(css).toMatch(/prefers-reduced-motion: reduce\) \{[\s\S]*\.preview-card-stage canvas \{ transition: none; \}/)
+  expect(rule('.preview-card-stage canvas')).toContain('transition: opacity var(--motion) var(--ease)')
+  expect(readFileSync(new URL('../src/renderer/src/motion.css', import.meta.url), 'utf8')).toMatch(/prefers-reduced-motion: reduce\) \{\s*\*[^{]*\{ animation: none !important; transition: none !important; \}/)
 })
 
 it('holds the last picture under a front that has not painted, and none for a frame with no picture', () => {

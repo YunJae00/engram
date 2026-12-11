@@ -149,7 +149,7 @@ function Step({ n, title, state, children }: { n: number; title: string; state: 
   </li>
 }
 
-export function AddFriendSheet({ onClose }: { onClose(added?: string): void }) {
+export function AddFriendSheet({ onClose }: { onClose(): void }) {
   const [side, setSide] = useState<'give' | 'take'>('give')
   const [invite, setInvite] = useState<FriendSheetDto | null>(null)
   const [exchange, setExchange] = useState<FriendExchange>({})
@@ -165,19 +165,19 @@ export function AddFriendSheet({ onClose }: { onClose(added?: string): void }) {
   const view = exchangeView(exchange, replyOver), added = exchange.added
   useEffect(() => {
     if (!added) return
-    const timer = window.setTimeout(() => onClose(added), CLOSE_AFTER_MS)
+    const timer = window.setTimeout(onClose, CLOSE_AFTER_MS)
     return () => window.clearTimeout(timer)
   }, [added, onClose])
   const pick = (next: typeof side) => { setSide(next); setExchange({}) }
   const again = () => { setExchange({}); setSent(false); setInvite(null) }
   const refused = exchange.refused && <p className="friend-outcome" role="status" data-testid="friend-outcome" data-reason={exchange.refused}>{t(refusalKey(exchange.refused))}</p>
-  return <Sheet label={t('friendSheet.title')} testId="add-friend-sheet" onClose={() => onClose(added)}>
+  return <Sheet label={t('friendSheet.title')} testId="add-friend-sheet" onClose={onClose}>
     <h2 className="sheet-title">{t('friendSheet.title')}</h2>
     {added
       ? <div className="friend-done" role="status" data-testid="friend-outcome" data-ok>
         <Avatar name={added} seed={added} size={72} />
         <p>{t('friendSheet.added', { name: added })}</p>
-        <button className="list-pill tint" data-testid="friend-done" onClick={() => onClose(added)}>{t('friendSheet.done')}</button>
+        <button className="list-pill tint" data-testid="friend-done" onClick={onClose}>{t('friendSheet.done')}</button>
       </div>
       : <>
         <div className="segmented" role="tablist">

@@ -1,0 +1,17 @@
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes enter-up { from { opacity: 0; transform: translateY(4px); } }
+@keyframes enter-down { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes exit-up { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes enter-side { from { opacity: 0; transform: translateX(12px); } }
+@keyframes enter-row { from { height: 0; opacity: 0; transform: translateY(-6px); } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@keyframes settle { from { background: var(--fill-settle); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes breathe { 50% { opacity: 0.45; } }
+
+.spin { animation: spin var(--motion-loop) var(--ease-linear) infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, *::backdrop, *::-webkit-progress-value { animation: none !important; transition: none !important; }
+}

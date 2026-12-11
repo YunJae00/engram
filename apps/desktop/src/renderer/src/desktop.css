@@ -1,6 +1,5 @@
 
-.computer-spinner { animation: computer-turn 1.1s linear infinite; }
-@keyframes computer-turn { to { transform: rotate(360deg); } }
+.computer-spinner { animation: spin var(--motion-loop) var(--ease-linear) infinite; }
 .computer-error { margin: 0; padding: 9px 14px; color: var(--danger-text); font-size: var(--fs-small); line-height: 1.5; overflow-wrap: anywhere; }
 
 .artifact-sheet { box-sizing: border-box; width: min(92vw, 820px); max-height: 85dvh; margin: auto; padding: var(--space-6) var(--dialog-gutter); overflow: hidden; color: var(--text); background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-composer); box-shadow: var(--shadow-float); }
@@ -11,15 +10,12 @@
 .artifact-sheet-head button { flex: none; }
 .artifact-sheet-body { min-height: 0; overflow: auto; overflow-wrap: anywhere; }
 .artifact-sheet pre { white-space: pre-wrap; word-break: break-word; font-size: var(--fs-small); }
-@media (prefers-reduced-motion: reduce) {
-  .computer-spinner { animation: none; }
-}
 
 .control-host { background: transparent; }
 .control-overlay[data-state='paused'], .control-pill[data-state='paused'] { --control-tint: var(--control-tint-paused); }
 .control-overlay { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
 .control-overlay-glow {
-  position: absolute; inset: 0; opacity: 0; transition: opacity 220ms ease;
+  position: absolute; inset: 0; opacity: 0; transition: opacity var(--motion-slow) var(--ease);
   box-shadow:
     inset 0 0 80px -14px color-mix(in srgb, var(--control-tint) 80%, transparent),
     inset 0 0 28px color-mix(in srgb, var(--control-tint) 55%, transparent),
@@ -28,14 +24,14 @@
 .control-overlay-glow[data-visible='true'] { opacity: 1; }
 .control-overlay[data-scope='application'] .control-overlay-glow { box-shadow: inset 0 0 0 1px var(--control-glow), inset 0 0 22px color-mix(in srgb, var(--control-glow) 38%, transparent), 0 0 24px color-mix(in srgb, var(--control-glow) 47%, transparent); will-change: transform; }
 .control-overlay[data-state='paused'] .control-overlay-glow[data-visible='true'] { opacity: 0.6; }
-.control-overlay-cursor { position: absolute; left: 0; top: 0; color: var(--control-tint); opacity: 0; transition: opacity 200ms ease; }
+.control-overlay-cursor { position: absolute; left: 0; top: 0; color: var(--control-tint); opacity: 0; transition: opacity var(--motion-slow) var(--ease); }
 .control-overlay-cursor[data-awake='true'] { opacity: 1; }
 .control-overlay-mark { position: absolute; left: 0; top: 0; display: block; width: 22px; height: 22px; line-height: 0; will-change: transform; }
 .control-overlay-mark {
   filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--control-tint) 45%, transparent));
 }
-.control-overlay-mark > [data-pressed] { display: block; animation: control-press 260ms var(--ease); }
-.control-pill-stage { position: fixed; inset: 0; padding: 4px 8px 12px; display: flex; justify-content: center; align-items: flex-start; pointer-events: none; opacity: 0; transform: translateY(-5px); transition: opacity 220ms ease, transform 220ms var(--ease); }
+.control-overlay-mark > [data-pressed] { display: block; animation: control-press var(--motion-slow) var(--ease); }
+.control-pill-stage { position: fixed; inset: 0; padding: 4px 8px 12px; display: flex; justify-content: center; align-items: flex-start; pointer-events: none; opacity: 0; transform: translateY(-5px); transition: opacity var(--motion-slow) var(--ease), transform var(--motion-slow) var(--ease); }
 .control-pill-stage[data-visible='true'] { opacity: 1; transform: none; }
 .control-pill-stage[data-visible='false'] .control-pill { pointer-events: none; }
 @starting-style { .control-pill-stage[data-visible='true'] { opacity: 0; transform: translateY(-5px); } }
@@ -56,20 +52,16 @@
 .control-pill-copy span { font-size: 12px; color: var(--control-pill-dim); }
 .control-pill-stop, .control-pill-resume {
   flex: none; height: 34px; padding: 0 13px; border: 0; border-radius: 12px; font: inherit; font-size: 12px; font-weight: 600;
-  cursor: pointer; transition: background 100ms ease, color 100ms ease, opacity 100ms ease;
+  cursor: pointer; transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease), opacity var(--motion-fast) var(--ease);
 }
 .control-pill-stop { background: color-mix(in srgb, var(--paper) 13%, transparent); color: var(--paper); }
 .control-pill-stop:hover { background: color-mix(in srgb, var(--paper) 21%, transparent); }
 .control-pill-resume { background: var(--control-pill-resume); color: var(--control-pill); }
 .control-pill-resume:hover { opacity: 0.88; }
 @keyframes control-press { 0% { scale: 0.9; } 55% { scale: 1.15; } 100% { scale: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .control-overlay[data-state='running'] .control-overlay-glow, .control-overlay-mark > [data-pressed], .control-pill { animation: none; }
-  .control-overlay-glow, .control-pill-stage, .control-overlay-mark, .control-overlay-cursor, .control-pill-stop, .control-pill-resume { transition: none; }
-}
 
 body.quick-host { background: transparent; }
-.quick-capture { display: flex; flex-direction: column; justify-content: flex-end; height: 100vh; padding: 10px; background: transparent; animation: bubble-in var(--motion) var(--ease); }
+.quick-capture { display: flex; flex-direction: column; justify-content: flex-end; height: 100vh; padding: 10px; background: transparent; animation: enter-up var(--motion) var(--ease); }
 .quick-content { display: flex; flex-direction: column; gap: var(--space-2); }
 .quick-bar { position: relative; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-composer); background: var(--bg-raised); box-shadow: var(--shadow-float); }
 .quick-row { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; padding-right: 22px; }
@@ -90,4 +82,3 @@ body.quick-host { background: transparent; }
 .quick-files button { flex: none; display: flex; align-items: center; gap: 6px; max-width: 190px; height: 26px; padding: 0 var(--space-2); border-radius: var(--radius-chip); background: var(--fill-control); color: var(--text-2); font: var(--t-caption); }
 .quick-files span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-error { display: block; padding: 2px var(--space-2) 2px 42px; color: var(--danger-text); font: var(--t-caption); }
-@media (prefers-reduced-motion: reduce) { .quick-capture { animation: none; } .quick-add, .quick-send { transition: none; } }

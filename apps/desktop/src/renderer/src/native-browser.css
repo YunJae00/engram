@@ -44,4 +44,3 @@
   .browser-actions { margin-right: auto; }
   .browser-address-field { order: 1; flex-basis: 100%; }
 }
-@media (prefers-reduced-motion: reduce) { .web-work-status, .live-dock-act { transition: none; } }

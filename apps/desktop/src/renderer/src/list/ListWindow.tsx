@@ -9,6 +9,7 @@ import { rowTime } from './time.js'
 import { AddFriendSheet, MySheet, ProfileSheet } from './Sheets.js'
 import { rowPreview } from './rowLine.js'
 import { isNewBotShortcut } from '../lib/newBotShortcut.js'
+import { useRowMotion, type Motion, type Moving } from './rowMotion.js'
 
 const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'bot:quiet', 'tasks:changed'])
 const RELOAD_MS = 250
@@ -44,11 +45,21 @@ function Found({ text, query, clipped }: { text: string; query: string; clipped?
   return <>{from > 0 && '…'}{text.slice(from, at)}<mark>{text.slice(at, at + q.length)}</mark>{text.slice(at + q.length)}</>
 }
 
-interface RowActions { query: string; selected: string | null; onPick(room: string): void; onDetach(room: string): void; onProfile(row: ListRow): void }
+interface RowActions { query: string; selected: string | null; onPick(room: string): void; onDetach(room: string): void; onProfile(row: ListRow): void; onSettled(room: string): void }
+interface Shown { room: string; row: ListRow; section?: ListSection }
 
-function Row({ row, query, selected, onPick, onDetach, onProfile }: { row: ListRow } & RowActions) {
+function Row({ row, motion, query, selected, onPick, onDetach, onProfile, onSettled }: { row: ListRow; motion: Motion | undefined } & RowActions) {
+  const box = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    const node = box.current
+    if (!motion || !node) return
+    let live = true
+    if (motion === 'enter') node.scrollIntoView({ block: 'nearest' })
+    void Promise.all(node.getAnimations().map(one => one.finished)).then(() => { if (live) onSettled(row.room) }, () => undefined)
+    return () => { live = false }
+  }, [motion, row.room, onSettled])
   const click = (event: MouseEvent) => { if (event.metaKey || event.ctrlKey) onDetach(row.room); else onPick(row.room) }
-  return <li className="list-row" data-testid={`list-row-${row.room}`} data-kind={row.kind}>
+  return <li ref={box} className="list-row" data-testid={`list-row-${row.room}`} data-kind={row.kind} data-motion={motion}>
     <button className="list-row-main" aria-current={selected === row.room || undefined} onClick={click} onDoubleClick={() => onDetach(row.room)} onContextMenu={event => { event.preventDefault(); onProfile(row) }} aria-label={row.unread ? `${row.name}, ${t('list.unread', { n: row.unread })}` : row.name}>
       <span className="list-row-face" onClick={event => { event.stopPropagation(); onProfile(row) }}><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={40} />{row.kind === 'friend' && <i className="list-dot" data-on={row.connected || undefined} role="img" aria-label={t(row.connected ? 'list.online' : 'list.offline')} />}</span>
       <span className="list-row-text">
@@ -65,13 +76,11 @@ function Row({ row, query, selected, onPick, onDetach, onProfile }: { row: ListR
   </li>
 }
 
-function Section({ section, rows, fresh, ...actions }: { section: ListSection; rows: ListRow[]; fresh: boolean } & RowActions) {
+function Section({ section, rows, ...actions }: { section: ListSection; rows: Moving<Shown>[] } & RowActions) {
   const title = section.owner === undefined ? t('list.mine') : t('list.friendBots', { owner: section.owner })
-  const box = useRef<HTMLElement>(null)
-  useEffect(() => { if (fresh) box.current?.scrollIntoView({ block: 'nearest' }) }, [fresh])
-  return <section ref={box} className="list-section" data-fresh={fresh || undefined} data-testid={section.owner === undefined ? 'list-section-mine' : 'list-section-friend'} aria-label={title}>
+  return <section className="list-section" data-testid={section.owner === undefined ? 'list-section-mine' : 'list-section-friend'} aria-label={title}>
     <h2 className="list-section-head">{section.owner !== undefined && <i className="list-dot" data-on={section.connected || undefined} role="img" aria-label={t(section.connected ? 'list.online' : 'list.offline')} />}{title}</h2>
-    <ul className="list-rows">{rows.map(row => <Row key={row.room} row={row} {...actions} />)}</ul>
+    <ul className="list-rows">{rows.map(one => <Row key={one.item.room} row={one.item.row} motion={one.motion} {...actions} />)}</ul>
   </section>
 }
 
@@ -101,7 +110,6 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState(false)
   const [sheet, setSheet] = useState<'friend' | 'me' | ListRow | null>(null)
-  const [fresh, setFresh] = useState('')
   const root = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null)
   const me = personName.trim() || t('list.me')
   const newBot = async () => {
@@ -126,9 +134,12 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
     else if (event.key === 'Enter' && typing) { event.preventDefault(); items[0]?.click() }
     else if (event.key === 'Escape' && (query || typing)) { event.preventDefault(); setQuery(''); search.current?.blur() }
   }
-  const actions: RowActions = { query, selected, onPick, onDetach, onProfile: setSheet }
   const people = rows?.people.map(section => ({ section, rows: section.rows.filter(row => matches(row, query)) })).filter(one => one.rows.length > 0 || (!query && one.section.owner === undefined)) ?? []
   const chats = rows?.chats.filter(row => matches(row, query)) ?? []
+  const live: Shown[] = tab === 'people' ? people.flatMap(one => one.rows.map(row => ({ room: row.room, row, section: one.section }))) : chats.map(row => ({ room: row.room, row }))
+  const { rows: shownRows, settle } = useRowMotion(rows ? `${tab}\n${query}` : '', live)
+  const sections = [...people.map(one => one.section), ...shownRows.flatMap(one => one.item.section ?? [])].filter((section, at, all) => all.findIndex(other => other.friend === section.friend) === at)
+  const actions: RowActions = { query, selected, onPick, onDetach, onProfile: setSheet, onSettled: settle }
   const friendless = rows !== null && rows.people.length === 1
   const mine = rows?.people[0]?.rows ?? []
   const shown = sheet && typeof sheet === 'object' ? rows?.people.flatMap(one => one.rows).find(one => one.room === sheet.room) ?? sheet : null
@@ -156,10 +167,10 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
       <div className="list-panel" role="tabpanel">
       {tab === 'people'
         ? <>
-          {people.map(one => <Section key={one.section.friend ?? ''} section={one.section} rows={one.rows} fresh={!!fresh && one.section.owner === fresh} {...actions} />)}
+          {sections.map(section => <Section key={section.friend ?? ''} section={section} rows={shownRows.filter(one => one.item.section?.friend === section.friend)} {...actions} />)}
           {friendless && !query && <div className="list-empty" data-testid="list-no-friends"><p>{t('list.noFriends')}</p><button className="list-pill" onClick={() => setSheet('friend')}>{t('list.addFriend')}</button></div>}
         </>
-        : chats.length ? <ul className="list-rows list-chats" data-testid="list-chats">{chats.map(row => <Row key={row.room} row={row} {...actions} />)}</ul>
+        : shownRows.length ? <ul className="list-rows list-chats" data-testid="list-chats">{shownRows.map(one => <Row key={one.item.room} row={one.item.row} motion={one.motion} {...actions} />)}</ul>
           : <p className="list-empty">{query ? t('list.noMatches') : t('list.noChats')}</p>}
       {query && tab === 'people' && people.every(one => !one.rows.length) && <p className="list-empty">{t('list.noMatches')}</p>}
       </div>
@@ -168,7 +179,7 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
       <button className="list-chip" data-testid="list-me" aria-label={t('list.profile')} title={me} onClick={() => setSheet('me')}><Avatar name={me} seed={me} size={28} /></button>
       <button className="list-icon" data-testid="list-settings" aria-label={t('list.settings')} title={t('list.settings')} onClick={onSettings}><Settings size={17} aria-hidden /></button>
     </footer>
-    {sheet === 'friend' && <AddFriendSheet onClose={added => { setSheet(null); if (added) setFresh(added) }} />}
+    {sheet === 'friend' && <AddFriendSheet onClose={() => setSheet(null)} />}
     {sheet === 'me' && <MySheet name={me} bots={mine.length} friends={(rows?.people.length ?? 1) - 1} onClose={() => setSheet(null)} />}
     {shown && <ProfileSheet row={shown} taken={mine.filter(one => one.room !== shown.room).map(one => one.name.trim())} onClose={() => setSheet(null)} onChat={() => { onPick(shown.room); setSheet(null) }} />}
   </div>

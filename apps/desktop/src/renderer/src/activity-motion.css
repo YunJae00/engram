@@ -1,6 +1,0 @@
-::view-transition-group(conversation-list) { animation-duration: 200ms; animation-timing-function: ease-out; }
-::view-transition-old(conversation-list), ::view-transition-new(conversation-list) { animation-duration: 160ms; }
-::view-transition-old(root), ::view-transition-new(root) { animation: none; }
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(conversation-list), ::view-transition-old(conversation-list), ::view-transition-new(conversation-list) { animation: none; }
-}

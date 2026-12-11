@@ -91,7 +91,12 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
   const { compact } = useCompactBrowser()
   const panel = useWorkPanel(botChannel(room), frames, busy, compact)
   const lang = threadLang(messages)
-  useEffect(() => { void loadBotThread(room).catch(() => undefined) }, [room])
+  const [opened, setOpened] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    void loadBotThread(room).catch(() => undefined).then(() => { if (live) setOpened(room) })
+    return () => { live = false }
+  }, [room])
   const { away, toFoot } = useStickToBottom(listRef, messages.slice(older), room)
   useLoadEarlier(listRef, room, older)
   const send = (message: string, attachments: ChatAttachmentDto[] = []) => {
@@ -109,7 +114,7 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && bot && <BotEmpty bot={bot} />}
-          <BotMessages firstKey={-older} messages={messages} bots={bots} self={self} busy={busy} workLines={workLines} names={names} onResend={resend}>
+          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} busy={busy} workLines={workLines} names={names} onResend={resend}>
             <Choices options={choices} onPick={text => send(text)} />
             <ThreadAsks botId={room} questionShown={!busy && messages.at(-1)?.role === 'assistant' && !messages.at(-1)?.streaming ? messages.at(-1)?.text : undefined} failureShown={!!messages.at(-1)?.error} />
             <PermissionCard lane={botChannel(room)} />
@@ -128,12 +133,13 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
   const shown = () => botThreads.thread(room).messages
   const turns = useSyncExternalStore(botThreads.subscribe, shown, shown)
   const [local, setLocal] = useState<RoomState | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const zone = useRef<HTMLDivElement | null>(null)
   useEffect(() => { void api.friendPoke(room).catch(() => undefined) }, [room])
   useEffect(() => {
     let live = true
-    const load = () => void api.roomTurns(room).then(next => { if (live) botThreads.load(room, next) }).catch(() => undefined)
+    const load = () => void api.roomTurns(room).then(next => { if (live) { botThreads.load(room, next); setOpened(room) } }).catch(() => undefined)
     load()
     const off = api.onEvent(event => { if (event.type === 'room:changed' && event.room === room) load() })
     return () => { live = false; off() }
@@ -164,7 +170,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
             <h2 className="bot-empty-name">{row.name}</h2>
             <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
           </div>}
-          <BotMessages messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} after={status}>
+          <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} after={status}>
             {state && state !== 'sent' && <p className="bubble-caption room-state" role="status" data-testid="room-state">{tt(`room.${state}`)}</p>}
             <TaskApprovals botId={room} />
           </BotMessages>

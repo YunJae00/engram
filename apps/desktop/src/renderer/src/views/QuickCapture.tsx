@@ -28,7 +28,11 @@ export function QuickCapture() {
       setMenu(false)
       if (barRef.current) void api.quickLayout(Math.ceil(barRef.current.scrollHeight) + 20).catch(() => undefined)
       inputRef.current?.focus()
-      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) inputRef.current?.parentElement?.animate([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 140, easing: 'ease-out' })
+      const stage = barRef.current?.parentElement
+      if (!stage) return
+      stage.style.animation = 'none'
+      void stage.offsetWidth
+      stage.style.animation = ''
     }
     window.addEventListener('focus', focus)
     return () => window.removeEventListener('focus', focus)

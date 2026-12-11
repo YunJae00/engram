@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { scanMotion } from './motion-scan.mjs'
+
+const GLOBAL = '@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }'
+const shared = (extra = '') => ({ file: 'src/motion.css', text: `@keyframes rise { from { opacity: 0; } }\n.rise { animation: rise var(--motion) var(--ease); }\n${extra}\n${GLOBAL}` })
+const tokens = { file: 'src/tokens.css', text: ':root { --motion: 160ms; --ease: cubic-bezier(0.2, 0.8, 0.2, 1); --ease-linear: linear; transition: none; }' }
+const scan = (sheets, sources) => scanMotion([tokens, shared(), ...sheets], sources)
+
+test('a sheet that moves only through the tokens and shared keyframes passes', () => {
+  const panel = { file: 'src/panel.css', text: '.panel { animation: rise var(--motion-slow) var(--ease) both; transition: opacity var(--motion) var(--ease-in-out), transform var(--motion) var(--ease); }\n.dot { animation: blink var(--motion-loop) var(--ease-linear) infinite; animation-delay: calc(var(--motion) * 2); }\n@keyframes blink { 50% { opacity: 0; } }\n@media (prefers-reduced-motion: reduce) { .dot { opacity: 0.6; } }' }
+  assert.deepEqual(scan([panel], [{ file: 'src/Panel.tsx', text: "node.style.animation = 'none'\nconst style = { transition: 'opacity var(--motion) var(--ease)' }" }]), [])
+})
+
+test('a duration or an easing written out in an animation or transition fails, in every spelling', () => {
+  for (const value of ['opacity 200ms var(--ease)', 'opacity var(--motion) ease-out', 'left var(--motion) cubic-bezier(0.2, 0.8, 0.2, 1)', 'width 0.9s var(--ease)', 'opacity var(--motion) steps(4)', 'opacity var(--motion) linear']) {
+    const hits = scan([{ file: 'src/card.css', text: `.card { transition: ${value}; }` }])
+    assert.equal(hits.length, 1, value)
+    assert.match(hits[0], /src\/card\.css:1 raw duration or easing in transition/)
+  }
+  assert.match(scan([{ file: 'src/card.css', text: '.card {\n  animation-duration: 1.6s;\n}' }])[0], /card\.css:2 raw duration or easing in animation-duration/)
+  assert.match(scan([{ file: 'src/card.css', text: '.card { animation-delay: 320ms; }' }])[0], /animation-delay/)
+})
+
+test('a component that writes its own timing in an inline style or a scripted animation fails', () => {
+  assert.match(scan([], [{ file: 'src/Card.tsx', text: "const style = { transition: 'opacity 180ms ease' }" }])[0], /Card\.tsx:1 raw duration or easing in an inline style/)
+  assert.match(scan([], [{ file: 'src/Card.tsx', text: "\nnode.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, easing: 'ease-out' })" }])[0], /Card\.tsx:2 scripted animation/)
+})
+
+test('keyframes are defined once, used, known, and shared ones live in the shared sheet', () => {
+  assert.match(scan([{ file: 'src/a.css', text: '@keyframes rise { from { opacity: 0; } }\n.a { animation: rise var(--motion) var(--ease); }' }]).join('\n'), /@keyframes rise is defined 2 times: src\/motion\.css, src\/a\.css/)
+  const local = { file: 'src/a.css', text: '@keyframes wave { to { opacity: 0; } }\n.a { animation: wave var(--motion) var(--ease); }' }
+  assert.deepEqual(scan([local]), [])
+  assert.match(scan([local, { file: 'src/b.css', text: '.b { animation: wave var(--motion) var(--ease); }' }])[0], /@keyframes wave is used outside src\/a\.css: move it to motion\.css/)
+  assert.match(scan([{ file: 'src/a.css', text: '@keyframes idle { to { opacity: 0; } }' }])[0], /@keyframes idle in src\/a\.css is used by no animation/)
+  assert.match(scan([{ file: 'src/a.css', text: '.a { animation: gone var(--motion) var(--ease); }' }])[0], /src\/a\.css:1 animation gone has no @keyframes/)
+})
+
+test('a reduced-motion block outside the shared sheet may restyle but never cancels motion itself', () => {
+  const hits = scan([{ file: 'src/a.css', text: '.a { transition: opacity var(--motion) var(--ease); }\n@media (prefers-reduced-motion: reduce) {\n  .a { transition: none; }\n  .b { animation: none; opacity: 0.6; }\n}\n.c { transition: none; }' }])
+  assert.equal(hits.length, 2)
+  assert.match(hits[0], /a\.css:3 transition inside a reduced-motion block/)
+  assert.match(hits[1], /a\.css:4 animation inside a reduced-motion block/)
+})
+
+test('the global reduced-motion rule must exist in the shared sheet and cancel both kinds for every element', () => {
+  const without = (text) => scanMotion([tokens, { file: 'src/motion.css', text }])
+  assert.match(without('.x { color: inherit; }')[0], /no global reduced-motion rule/)
+  assert.match(without('@media (prefers-reduced-motion: reduce) { .spin { animation: none !important; transition: none !important; } }')[0], /no global reduced-motion rule/)
+  assert.match(without('@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }')[0], /no global reduced-motion rule/)
+  assert.deepEqual(without(GLOBAL), [])
+})

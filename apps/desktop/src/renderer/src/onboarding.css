@@ -28,4 +28,3 @@
 .onboard-actions { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-6); }
 .onboard-actions > .secondary { margin-right: auto; }
 .onboard-actions > button { min-width: 88px; height: 36px; }
-@media (prefers-reduced-motion: reduce) { .onboard-card { animation: none; } .onboard-dots i { transition: none; } }

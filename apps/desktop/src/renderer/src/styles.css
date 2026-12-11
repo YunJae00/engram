@@ -9,7 +9,7 @@
 @import './settings.css';
 @import './onboarding.css';
 @import './native-browser.css';
-@import './activity-motion.css';
+@import './motion.css';
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -59,11 +59,8 @@ input:focus, textarea:focus, select:focus { border-color: var(--ring); box-shado
 input::placeholder, textarea::placeholder { color: var(--text-3); }
 
 .shell { position: relative; display: flex; flex-direction: column; height: 100%; background: var(--bg-window); overflow: hidden; }
-@keyframes engram-spin { to { transform: rotate(360deg); } }
-.spin { animation: engram-spin 1s linear infinite; }
-@keyframes view-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-.routine-submit { animation: view-in 160ms ease-out; }
-.mirror-screen { transition: opacity 180ms ease; }
+.routine-submit { animation: enter-up var(--motion) var(--ease); }
+.mirror-screen { transition: opacity var(--motion) var(--ease); }
 .notices {
   position: relative; z-index: 30; flex: none;
   width: 100%; padding: var(--space-1) var(--page-gutter);
@@ -78,7 +75,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   padding: var(--space-1) 0; border-radius: 0;
   background: transparent;
   color: var(--text-2); font-size: var(--fs-small); line-height: 1.35;
-  animation: fade-in 200ms ease-out;
+  animation: fade-in var(--motion-slow) var(--ease);
 }
 .connect-banner svg { color: var(--accent-text); flex-shrink: 0; }
 .connect-banner > span { flex: 1; min-width: 0; }
@@ -90,11 +87,9 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .connect-banner-btn:hover { background: var(--accent-strong); }
 .update-banner { color: var(--text); }
 .update-banner svg { color: var(--text-2); }
-@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 
 .empty-view { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-2); padding: 24px; font-size: var(--fs-body); }
-.vault-opening { animation: skeleton-pulse 1.8s ease-in-out infinite; }
+.vault-opening { animation: breathe var(--motion-settle) var(--ease-in-out) infinite; }
 .vault-failed {
   flex-direction: column; gap: 10px; max-width: 520px; margin: 0 auto; text-align: center;
 }
@@ -118,7 +113,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .mirror-screen { position: relative; display: flex; align-items: flex-start; justify-content: center; width: 100%; height: 100%; }
 .hand-ghost {
   position: absolute; width: 0; height: 0; pointer-events: none; z-index: 3;
-  transition: left 260ms cubic-bezier(0.2, 0.8, 0.2, 1), top 260ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 400ms ease;
+  transition: left var(--motion-slow) var(--ease), top var(--motion-slow) var(--ease), opacity var(--motion-enter) var(--ease);
 }
 .hand-ghost.gone { opacity: 0; }
 .hand-ghost svg { position: absolute; left: -2px; top: -2px; filter: drop-shadow(var(--shadow-raised)); }
@@ -127,14 +122,10 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%;
   border: 2px solid var(--accent-strong); opacity: 0; transform: scale(0.4);
 }
-.hand-ghost.press .hand-ghost-ring { animation: hand-ring 520ms ease-out; }
+.hand-ghost.press .hand-ghost-ring { animation: hand-ring var(--motion-glide) var(--ease); }
 @keyframes hand-ring {
   0% { opacity: 0.9; transform: scale(0.4); }
   100% { opacity: 0; transform: scale(1.4); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hand-ghost { transition: opacity 200ms ease; }
-  .hand-ghost.press .hand-ghost-ring { animation: none; }
 }
 .mirror-screen canvas { width: 100%; height: 100%; object-fit: contain; }
 .mirror-screen canvas:not([data-painted]) { visibility: hidden; }
@@ -168,11 +159,9 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
 .settings-load-error p { margin: 0 0 var(--space-4); }
 .skeleton-line {
   display: block; height: 12px; border-radius: 999px; background: var(--fill-selected);
-  animation: skeleton-breathe 1.4s ease-in-out infinite;
+  animation: breathe var(--motion-settle) var(--ease-in-out) infinite;
 }
 .skeleton-line.short { width: 64px; }
-@keyframes skeleton-breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .skeleton-line { animation: none; } }
 .live-waiting {
   display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 10;
   font-size: var(--fs-small); color: var(--text-3);
@@ -182,11 +171,3 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   border: 0; padding: 0; background: transparent; caret-color: transparent;
   pointer-events: none;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .spin { animation: none; }
-  .routine-submit { animation: none; }
-  .toast, .vault-opening { animation: none; }
-  .mirror-screen { transition: none; }
-}
-@media (prefers-reduced-motion: reduce) { .computer-spinner { animation: none; } }

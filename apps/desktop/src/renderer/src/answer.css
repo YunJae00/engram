@@ -70,4 +70,3 @@
 .avatar[data-hue='6'] { background: var(--avatar-6); color: var(--avatar-ink-6); }
 .avatar[data-hue='7'] { background: var(--avatar-7); color: var(--avatar-ink-7); }
 
-@media (prefers-reduced-motion: reduce) { .answer-actions, .answer-code-head button, .answer-file { transition: none; } }
