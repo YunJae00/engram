@@ -1,5 +1,5 @@
 import { test, expect, chromium, _electron as electron, type ElectronApplication, type Browser, type Page } from '@playwright/test'
-import { windowPng, windowSize } from './navigation.js'
+import { expectTiled, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { createBot, initVault, resetBotsToV2 } from 'core'
 import { createServer, type Server } from 'node:http'
@@ -229,7 +229,7 @@ test('making the page bigger and bringing the chat back keep the draft and the n
   await room.getByTestId('web-pane-expand').click()
   await expect(draft).toBeHidden()
   await expect.poll(() => first.evaluate(() => innerWidth)).toBeGreaterThan(before + 30)
-  await room.getByTestId('web-pane-expand').click()
+  await room.getByTestId('web-pane-back').click()
   await expect(draft).toHaveValue('Keep the conversation draft')
   await expect.poll(() => first.evaluate(() => innerWidth)).toBeLessThanOrEqual(before + 2)
   await expect(room.getByTestId('mission-add-menu')).toHaveCount(0)
@@ -311,12 +311,14 @@ test('a small window keeps the page behind the work chip, opens it full without 
   await room.getByTestId('work-panel-bigger').click()
   await expect(room.getByTestId('mission-browser-dialog')).toHaveCount(0)
   await expect(room.getByRole('dialog')).toHaveCount(0)
-  await expect(pane()).toHaveClass(/expanded/)
+  await expect(pane()).toHaveAttribute('data-mode', 'full')
   await expect(pane().getByTestId('native-browser-surface')).toBeVisible()
   const first = browser.contexts()[0]!.pages().find(page => page.url().startsWith(`${url}/?pane=0`))!
+  await expectTiled(room)
+  await expect.poll(async () => Math.abs(await first.evaluate(() => innerHeight) - (await pane().getByTestId('native-browser-surface').boundingBox())!.height)).toBeLessThanOrEqual(8)
   await first.getByRole('textbox', { name: 'Entry' }).fill('Full page keeps this 한글')
   await windowPng(app, room, join(tmp, 'split-browser-modal.png'))
-  await room.getByTestId('web-pane-expand').click()
+  await room.getByTestId('web-pane-back').click()
   await expect(pane()).toHaveCount(0)
   await expect(preview).toBeVisible()
   await expect(chip).toHaveCount(0)

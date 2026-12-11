@@ -80,3 +80,28 @@ export async function sendEngramEvent(app: ElectronApplication, event: Record<st
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', payload)
   }, event)
 }
+
+export async function expectTiled(page: Page): Promise<void> {
+  await expect.poll(() => page.locator('.bots-main').evaluate(async (main) => {
+    await Promise.all(main.getAnimations({ subtree: true }).filter(one => Number.isFinite(Number(one.effect?.getComputedTiming().endTime))).map(one => one.finished.catch(() => undefined)))
+    const room = main.getBoundingClientRect(), problems: string[] = []
+    const name = (node: Element) => node.getAttribute('data-testid') ?? node.className
+    const shown = [...main.children].filter((node) => {
+      const style = getComputedStyle(node)
+      return style.display !== 'none' && style.visibility !== 'hidden'
+    })
+    const flow = shown.filter(node => !/absolute|fixed/.test(getComputedStyle(node).position)).map(node => ({ node, box: node.getBoundingClientRect() }))
+    for (const node of shown) {
+      const box = node.getBoundingClientRect(), style = getComputedStyle(node)
+      if (box.left < room.left - 1 || box.right > room.right + 1 || box.top < room.top - 1 || box.bottom > room.bottom + 1) problems.push(`${name(node)} leaves the room body`)
+      if (box.width < Math.max(150, parseFloat(style.minWidth) || 0) - 1 || box.height < Math.max(150, parseFloat(style.minHeight) || 0) - 1) problems.push(`${name(node)} is ${Math.round(box.width)}x${Math.round(box.height)}, under its minimum size`)
+    }
+    flow.forEach((one, at) => flow.slice(at + 1).forEach((other) => {
+      const wide = Math.min(one.box.right, other.box.right) - Math.max(one.box.left, other.box.left), tall = Math.min(one.box.bottom, other.box.bottom) - Math.max(one.box.top, other.box.top)
+      if (wide > 1 && tall > 1) problems.push(`${name(one.node)} overlaps ${name(other.node)}`)
+    }))
+    const empty = room.width * room.height - flow.reduce((sum, one) => sum + one.box.width * one.box.height, 0)
+    if (empty > room.width + room.height) problems.push(`${Math.round(empty)} square px of the ${Math.round(room.width)}x${Math.round(room.height)} room body is empty`)
+    return problems
+  })).toEqual([])
+}
