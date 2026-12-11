@@ -120,7 +120,7 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
             {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
             <div className="decision-pin" data-needs-person={row?.needsPerson || undefined}>
               <Choices room={room} question={choices.length ? messages.at(-1)?.text ?? '' : ''} options={choices} loaded={loaded} draft={draft} lang={lang} onPick={text => send(text)} focusComposer={() => zone.current?.querySelector('textarea')?.focus()} />
-              <ThreadAsks botId={room} questionShown={!busy && messages.at(-1)?.role === 'assistant' && !messages.at(-1)?.streaming ? messages.at(-1)?.text : undefined} failureShown={!!messages.at(-1)?.error} />
+              <ThreadAsks botId={room} spoken={messages.filter(one => one.role === 'assistant' && !one.streaming).map(one => one.text)} settled={!busy && messages.at(-1)?.role === 'assistant' && !messages.at(-1)?.streaming} failureShown={!!messages.at(-1)?.error} />
               <PermissionCard lane={botChannel(room)} />
             </div>
           </div>
