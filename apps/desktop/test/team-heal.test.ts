@@ -23,8 +23,7 @@ async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamR
   for (const name of ['엔그램', '다온', '서연']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
   const created = await createTask(paths, '목포 여객선 시간', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
-  const blocked: unknown[] = []
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, blocked: (_channel, error) => { blocked.push(error) }, ...more })
+  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, ...more })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   const reported: string[] = []
   team.reportTo(channel => { reported.push(channel) })
@@ -32,7 +31,7 @@ async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamR
   const members = async () => (await task()).team?.members ?? []
   const assign = (parts: Record<string, unknown>[], then?: Record<string, unknown>) => team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '목포 여객선', parts, ...(then ? { then } : {}) }, { task: '' })
   const settled = async () => { await vi.waitFor(() => expect(reported).toEqual(['bot-b1'])); return members() }
-  return { team, task, members, assign, settled, blocked, reported }
+  return { team, task, members, assign, settled, reported }
 }
 
 const hand = (tools: readonly AgentTool[], text: string, page = 'https://pier.example/times') => tools.find(t => t.name === 'hand_back')!.run({ items: [{ text, sources: [page] }], status: 'done' }, { task: '' })
@@ -118,19 +117,19 @@ it('a third failure ends the part with the reason and does not start another', a
   expect(card(await w.task()).parts[0]).toMatchObject({ state: 'ended:error', retried: true, meantFor: '다온' })
 })
 
-it.each([['auth', () => new AuthError('not logged in')], ['quota', () => new QuotaError('usage limit reached')]] as const)('a %s error fails at once with no retry and closes the job', async (kind, fail) => {
+it.each([['auth', () => new AuthError('not logged in')], ['quota', () => new QuotaError('usage limit reached')]] as const)('a %s error fails the part at once with no retry', async (_kind, fail) => {
   let runs = 0
-  const w = await desk(kind, async (_deps, _prompt, options = {}) => {
+  const w = await desk(_kind, async (_deps, _prompt, options = {}) => {
     runs++
     options.onStart?.()
     throw fail()
   })
   await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
-  await vi.waitFor(async () => expect((await w.task()).state).toBe('failed'))
+  const [one] = await w.settled()
   expect(runs).toBe(1)
-  expect(w.blocked).toHaveLength(1)
-  expect(w.blocked[0]).toBeInstanceOf(kind === 'auth' ? AuthError : QuotaError)
-  expect(w.reported).toEqual([])
+  expect(one).toMatchObject({ ended: 'error', attempts: 1 })
+  expect(one?.givenOver).toBeUndefined()
+  expect((await w.task()).state).not.toBe('failed')
 })
 
 it('halt during a retry stops it and nothing runs afterwards', async () => {
