@@ -1,4 +1,4 @@
-import { expect, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { expect, type ElectronApplication, type FileChooser, type Locator, type Page } from '@playwright/test'
 import { createBot, vaultPaths, type Bot } from 'core'
 import { writeFile } from 'node:fs/promises'
 import { listWindow, roomWindow } from './room-window.mjs'
@@ -73,6 +73,17 @@ export async function windowPng(app: ElectronApplication, target: Page | Locator
   }, [page.url(), rect] as const), 'base64')
   if (path) await writeFile(path, png)
   return png
+}
+
+const choosers = new WeakMap<Page, (chooser: FileChooser) => void>()
+
+export async function chooseFile(page: Page, open: () => Promise<unknown>): Promise<FileChooser> {
+  const listening = choosers.has(page)
+  const opened = new Promise<FileChooser>(resolve => choosers.set(page, resolve))
+  if (!listening) page.on('filechooser', chooser => choosers.get(page)!(chooser))
+  await page.evaluate(() => undefined)
+  await open()
+  return opened
 }
 
 export async function sendEngramEvent(app: ElectronApplication, event: Record<string, unknown>): Promise<void> {

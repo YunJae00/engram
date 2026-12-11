@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { closeTestApp, seededRoom, openSettings, sendEngramEvent, windowPng, windowSize } from './navigation.js'
+import { chooseFile, closeTestApp, seededRoom, openSettings, sendEngramEvent, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
 import { appendBotTurn, createBot, createNote, initVault, recordBotSites, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
@@ -151,9 +151,7 @@ test('the composer + only attaches files, and the room has no sidebar, title pil
   await expect(page.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Add to conversation')
   await page.getByTestId('bots-input-add').click()
   await expect(page.getByTestId('composer-menu').getByRole('menuitem')).toHaveText(['Attach files', 'Attach photos'])
-  const chooser = page.waitForEvent('filechooser')
-  await page.getByTestId('composer-add-file').click()
-  await chooser
+  await chooseFile(page, () => page.getByTestId('composer-add-file').click())
   await expect(page.getByTestId('composer-menu')).toHaveCount(0)
   await expect(page.locator(':popover-open')).toHaveCount(0)
   for (const id of ['bots-title-pill', 'bot-info-pane', 'bots-memory', 'app-sidebar', 'topbar']) await expect(page.getByTestId(id)).toHaveCount(0)

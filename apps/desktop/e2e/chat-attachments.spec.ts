@@ -3,7 +3,7 @@ import { createBot, initVault, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { windowPng } from './navigation.js'
+import { chooseFile, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 test.describe.configure({ mode: 'serial' })
@@ -51,9 +51,7 @@ test('one-line composer keeps one keyboard-accessible add button whose menu offe
     await expect(page.getByTestId('bots-input')).toBeFocused()
     await add.focus(); await page.keyboard.press('Enter')
     await expect(page.getByTestId('composer-add-file')).toBeFocused()
-    const chooser = page.waitForEvent('filechooser')
-    await page.keyboard.press('Enter')
-    await (await chooser).setFiles([])
+    await (await chooseFile(page, () => page.keyboard.press('Enter'))).setFiles([])
     await expect(menu).toHaveCount(0)
     await add.click()
     await expect(menu).toBeVisible()
@@ -73,9 +71,7 @@ test('one-line composer keeps one keyboard-accessible add button whose menu offe
 
 test('native picker attaches a file to a new bot room without importing it into the notes', async () => {
   await page.getByTestId('bots-input-add').click()
-  const chooser = page.waitForEvent('filechooser')
-  await page.getByTestId('composer-add-file').click()
-  await (await chooser).setFiles(input)
+  await (await chooseFile(page, () => page.getByTestId('composer-add-file').click())).setFiles(input)
   await expect(page.getByLabel('Attached files')).toContainText('request.txt')
   await expect(page.getByTestId('bots-input-send')).toBeEnabled()
   await page.getByTestId('bots-input-send').click()

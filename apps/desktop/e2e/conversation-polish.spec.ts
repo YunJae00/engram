@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { openSettings, windowPng } from './navigation.js'
+import { chooseFile, openSettings, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 test.describe.configure({ mode: 'serial' })
@@ -81,9 +81,7 @@ test('a new bot room composer has no web button, bookmarks or import: its + atta
   await expect(add).toHaveAttribute('aria-label', 'Add to conversation')
   await add.click()
   await expect(page.getByTestId('composer-menu').getByRole('menuitem')).toHaveText(['Attach files', 'Attach photos'])
-  const chooser = page.waitForEvent('filechooser')
-  await page.getByTestId('composer-add-file').click()
-  await (await chooser).setFiles([])
+  await (await chooseFile(page, () => page.getByTestId('composer-add-file').click())).setFiles([])
   await expect(page.getByTestId('composer-menu')).toHaveCount(0)
   for (const id of ['welcome-web', 'chat-add-menu', 'welcome-input']) await expect(page.getByTestId(id)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Bookmarks', exact: true })).toHaveCount(0)
