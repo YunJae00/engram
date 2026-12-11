@@ -282,6 +282,7 @@ export function taskRunner(deps: {
       try {
         const history = (await listTasks(paths)).filter(t => t.botId === botId)
         const active = history.filter(t => ['queued', 'running', 'waiting'].includes(t.state) && !parked(t))
+        for (const t of history) if (t.state === 'waiting' && !forPerson(t) && resultOwed(t)) reports.set(t.id, channel)
         if (active.some((t) => t.state !== 'waiting')) throw new Error('This conversation is still working. Stop it or wait for it to finish.')
         const asked = active.find((t) => t.question)
         const resumed = asked ?? active.find(t => t.approvals.every(a => a.answer))

@@ -63,6 +63,17 @@ const NEW: EvalCase[] = [
     grade: run => ({ assigned: run.members.some(member => member.name === '지민'), separateReply: run.turns.some(turn => turn.message === '잠깐, 1년은 몇 주야?' && exact(turn.final.text, '52주')), sameRoomResult: exact(report(run), '10시'), liveInput: run.inputReady, source: linked(report(run), '/orchard') }),
   },
   {
+    id: 'handout-closing',
+    ask: url => `민수라는 팀원 만들어서 ${url}fx 안내에서 이번 주 환율 흐름 좀 알아보라고 해줘`,
+    second: { afterMs: 500, text: '참, 귤 열 개에 삼천 원이면 한 개에 얼마야?' },
+    page: path => path === '/fx' ? page('환율 안내', '이번 주 원달러 환율은 1,380원에서 1,392원으로 올랐어요.') : null,
+    grade: run => {
+      const atWork = (members: CaseRun['reports'][number]['members']) => members.some(member => member.state === 'hired' || member.state === 'working')
+      const last = run.reports.at(-1)
+      return { handedOut: run.members.some(member => member.name === '민수'), asideAnswered: run.turns.some(turn => turn.message === '참, 귤 열 개에 삼천 원이면 한 개에 얼마야?' && exact(turn.final.text, '300')), closingTurn: !!last?.text.trim() && !atWork(last.members), factsTrue: run.reports.length > 0 && run.reports.every(one => one.fact.startsWith('No part is running') === !atWork(one.members)) }
+    },
+  },
+  {
     id: 'split-three',
     team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }, { name: '도윤', role: '조사 담당' }],
     ask: url => `${weekendHours.map(({ name, path }) => `${name}은 ${url}${path.slice(1)}`).join(', ')}의 주말 운영 시간을 각자 찾아서 한 표로 합쳐줘`,
@@ -185,6 +196,7 @@ NEW.push(
 
 const LIMITS: Record<string, number> = {
   'background-aside': 35_000,
+  'handout-closing': 35_000,
   'split-three': 35_000,
   'counted-period': 35_000,
   'mid-add': 40_000,

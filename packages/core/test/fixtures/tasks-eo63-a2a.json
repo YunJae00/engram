@@ -1,0 +1,162 @@
+{
+  "tasks": [
+    {
+      "id": "t-mxiand7j-29d0e5",
+      "goal": "숙소조사라는 봇 하나 만들어서, 2월 2일 출발이랑 2월 6일 출발 기준으로 후쿠오카 하카타역 근처 숙소 후보 3곳씩 조사하라고 시켜줘",
+      "botId": "bot-mxianap7-6384",
+      "state": "done",
+      "turns": 3,
+      "createdAt": "2026-12-11T01:15:04.735Z",
+      "updatedAt": "2026-12-11T01:16:34.462Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-12-11T01:15:10.559Z",
+          "line": "Assigned 숙소조사, 숙소조사"
+        },
+        {
+          "at": "2026-12-11T01:15:12.179Z",
+          "line": "Waiting for the employees' report"
+        },
+        {
+          "at": "2026-12-11T01:15:41.491Z",
+          "line": "Waiting for the employees' report"
+        },
+        {
+          "at": "2026-12-11T01:16:34.458Z",
+          "line": "Done"
+        }
+      ],
+      "record": {
+        "done": [
+          {
+            "at": "2026-12-11T01:15:12.179Z",
+            "kind": "answer",
+            "text": "숙소조사 봇을 만들었고, 지금 2월 2일 출발 기준과 2월 6일 출발 기준으로 하카타역 근처 숙소 후보를 각각 3곳씩 조사하고 있어요.\n\n각 후보마다 숙소명, 하카타역에서의 도보 거리, 가격 정보, 출처 링크를 적게 했어요. 가격이나 날짜를 확인하지 못한 곳은 그렇다고 표시하라고 해 두었어요. 결과가 나오면 이 대화로 바로 보내드릴게요."
+          },
+          {
+            "at": "2026-12-11T01:16:29.554Z",
+            "kind": "part",
+            "text": "숙소조사: partial, 0 items"
+          },
+          {
+            "at": "2026-12-11T01:16:31.915Z",
+            "kind": "part",
+            "text": "숙소조사: partial, 0 items"
+          }
+        ],
+        "at": "2026-12-11T01:16:34.456Z",
+        "request": "Parts are back or out of time. Write the one result from the ask card and what was handed back, crediting each named teammate or friend by name, not how it was made. Send it as one message with no blank line: the answer first in a line or two, then, for two or more parts, one table, a row per part: its name, what they found, its source link; nothing after it. A running part gets its row and one plain sentence that it is coming. Call no tools.\n\nResults:\n- 숙소조사 (2월 2일 출발 기준 하카타역 근처 ) [partial, 3 missing]\n- 숙소조사 (2월 6일 출발 기준 하카타역 근처 ) [partial, 3 missing]\n\nAsk card:\n후쿠오카 하카타역 근처 숙소 후보를 2월 2일 출발 기준 3곳, 2월 6일 출발 기준 3곳 조사해서 정리해 주세요. 각 후보마다 숙소명, 위치(하카타역에서 도보 거리), 가격 정보, 출처 링크를 적어 주세요. 가격이나 날짜를 확인하지 못한 항목은 확인 못 했다고 표시해 주세요.",
+        "next": "No pending work reported. Do not repeat completed actions.",
+        "last": "숙소 조사는 두 파트 모두 끝났지만, 확인된 숙소 후보는 아직 없어요.\n\n| 담당 | 조사 내용 | 출처 링크 |\n|---|---|---|\n| 숙소조사 | 2월 2일 출발 기준 하카타역 근처 후보 3곳: 숙소명·도보 거리·가격을 확인하지 못했어요 (3곳 모두 미확인) | 없음 |\n| 숙소조사 | 2월 6일 출발 기준 하카타역 근처 후보 3곳: 숙소명·도보 거리·가격을 확인하지 못했어요 (3곳 모두 미확인) | 없음 |\n\n결과가 비어 있어서 두 파트 모두 다시 돌려야 해요. 다시 시킬까요?"
+      },
+      "team": {
+        "members": [
+          {
+            "role": "숙소조사",
+            "brief": "2월 2일 출발 기준 하카타역 근처 숙소 후보 3곳. 숙소명, 도보 거리, 가격, 출처 링크를 정리한다.",
+            "botId": "bot-mxianeul-eb11",
+            "title": "2월 2일 출발 기준 하카타역 근처 숙소 후보 3곳. 숙소명, 도보 거리…",
+            "topic": "2월 2일 출발 기준 하카타역 근처 ",
+            "lookup": true,
+            "want": 3,
+            "background": true,
+            "id": "m1",
+            "parentId": null,
+            "depth": 1,
+            "state": "released",
+            "sessionKey": "team-t-mxiand7j-29d0e5-m1",
+            "hiredAt": "2026-12-11T01:15:10.558Z",
+            "late": true,
+            "finishedAt": "2026-12-11T01:16:29.554Z",
+            "handBack": {
+              "items": [],
+              "status": "partial"
+            },
+            "result": "",
+            "sources": [],
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          },
+          {
+            "role": "숙소조사",
+            "brief": "2월 6일 출발 기준 하카타역 근처 숙소 후보 3곳. 숙소명, 도보 거리, 가격, 출처 링크를 정리한다.",
+            "botId": "bot-mxianeul-eb11",
+            "title": "2월 6일 출발 기준 하카타역 근처 숙소 후보 3곳. 숙소명, 도보 거리…",
+            "topic": "2월 6일 출발 기준 하카타역 근처 ",
+            "lookup": true,
+            "want": 3,
+            "background": true,
+            "id": "m2",
+            "parentId": null,
+            "depth": 1,
+            "state": "released",
+            "sessionKey": "team-t-mxiand7j-29d0e5-m2",
+            "hiredAt": "2026-12-11T01:15:10.558Z",
+            "late": true,
+            "finishedAt": "2026-12-11T01:16:31.915Z",
+            "handBack": {
+              "items": [],
+              "status": "partial"
+            },
+            "result": "",
+            "sources": [],
+            "review": {
+              "ok": true,
+              "note": "auto: sourced lookup"
+            }
+          }
+        ],
+        "hires": 2,
+        "maxHires": 6,
+        "maxDepth": 2,
+        "big": false,
+        "ask": "후쿠오카 하카타역 근처 숙소 후보를 2월 2일 출발 기준 3곳, 2월 6일 출발 기준 3곳 조사해서 정리해 주세요. 각 후보마다 숙소명, 위치(하카타역에서 도보 거리), 가격 정보, 출처 링크를 적어 주세요. 가격이나 날짜를 확인하지 못한 항목은 확인 못 했다고 표시해 주세요.",
+        "lateTold": true,
+        "lateDone": true
+      },
+      "answered": true,
+      "tokensUsed": 79009,
+      "work": 2,
+      "result": "숙소 조사는 두 파트 모두 끝났지만, 확인된 숙소 후보는 아직 없어요.\n\n| 담당 | 조사 내용 | 출처 링크 |\n|---|---|---|\n| 숙소조사 | 2월 2일 출발 기준 하카타역 근처 후보 3곳: 숙소명·도보 거리·가격을 확인하지 못했어요 (3곳 모두 미확인) | 없음 |\n| 숙소조사 | 2월 6일 출발 기준 하카타역 근처 후보 3곳: 숙소명·도보 거리·가격을 확인하지 못했어요 (3곳 모두 미확인) | 없음 |\n\n결과가 비어 있어서 두 파트 모두 다시 돌려야 해요. 다시 시킬까요?",
+      "finishedAt": "2026-12-11T01:16:34.457Z"
+    },
+    {
+      "id": "t-mxiaryse-cb2f19",
+      "goal": "아직도 하고 있어?",
+      "botId": "bot-mxianap7-6384",
+      "state": "done",
+      "turns": 1,
+      "createdAt": "2026-12-11T01:18:39.326Z",
+      "updatedAt": "2026-12-11T01:18:40.876Z",
+      "approvals": [],
+      "log": [
+        {
+          "at": "2026-12-11T01:18:40.877Z",
+          "line": "Done"
+        }
+      ],
+      "record": {
+        "done": [
+          {
+            "at": "2026-12-11T01:18:40.877Z",
+            "kind": "answer",
+            "text": "아니요, 이미 끝났어요. 다만 결과가 비어 있어서 다시 돌려야 해요.\n\n| 담당 | 조사 내용 | 출처 링크 |\n|---|---|---|\n| 숙소조사 | 2월 2일 출발 기준 하카타역 근처 후보 3곳: 숙소명, 도보 거리, 가격 모두 확인 못 했어요 | 없음 |\n| 숙소조사 | 2월 6일 출발 기준 하카타역 근처 후보 3곳: 숙소명, 도보 거리, 가격 모두 확인 못 했어요 | 없음 |\n\n다시 시킬까요?"
+          }
+        ],
+        "at": "2026-12-11T01:18:40.875Z",
+        "request": "아직도 하고 있어?",
+        "next": "No pending work reported. Do not repeat completed actions.",
+        "last": "아니요, 이미 끝났어요. 다만 결과가 비어 있어서 다시 돌려야 해요.\n\n| 담당 | 조사 내용 | 출처 링크 |\n|---|---|---|\n| 숙소조사 | 2월 2일 출발 기준 하카타역 근처 후보 3곳: 숙소명, 도보 거리, 가격 모두 확인 못 했어요 | 없음 |\n| 숙소조사 | 2월 6일 출발 기준 하카타역 근처 후보 3곳: 숙소명, 도보 거리, 가격 모두 확인 못 했어요 | 없음 |\n\n다시 시킬까요?",
+        "recent": []
+      },
+      "answered": true,
+      "tokensUsed": 1787,
+      "work": 0,
+      "result": "아니요, 이미 끝났어요. 다만 결과가 비어 있어서 다시 돌려야 해요.\n\n| 담당 | 조사 내용 | 출처 링크 |\n|---|---|---|\n| 숙소조사 | 2월 2일 출발 기준 하카타역 근처 후보 3곳: 숙소명, 도보 거리, 가격 모두 확인 못 했어요 | 없음 |\n| 숙소조사 | 2월 6일 출발 기준 하카타역 근처 후보 3곳: 숙소명, 도보 거리, 가격 모두 확인 못 했어요 | 없음 |\n\n다시 시킬까요?",
+      "finishedAt": "2026-12-11T01:18:40.876Z"
+    }
+  ]
+}

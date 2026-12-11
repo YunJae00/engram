@@ -1,4 +1,5 @@
 import { backgroundOpen, delivered, jobPart, logTask, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
+import { TAKEN_OFF } from './team-hire-tools.js'
 
 export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped'] as const
 export type PartReason = typeof PART_REASONS[number]
@@ -13,14 +14,15 @@ const RECENT_MS = 24 * 60 * 60 * 1000
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
 const named = (m: TeamMember): string => m.topic ? `${m.role} (${m.topic})` : m.role
 
-export const jobParts = (task: DelegatedTask): TeamMember[] => (task.team?.members ?? []).filter(m => m.background && jobPart(m) && !(m.state === 'released' && !m.result))
+const dropped = (m: TeamMember): boolean => m.state === 'released' && (m.review?.note === TAKEN_OFF || (!m.result && !m.unfinished && !m.ended && !m.handBack))
+export const jobParts = (task: DelegatedTask): TeamMember[] => (task.team?.members ?? []).filter(m => m.background && jobPart(m) && !dropped(m))
 
 export function partFate(m: TeamMember): PartFate {
   if (atWork(m)) return { as: 'running' }
   if (m.state === 'waiting') return { as: 'asking' }
   if (m.state === 'failed' || m.review?.ok === false) return { as: 'ended', reason: m.ended ?? 'error' }
   if (m.unfinished || (!m.handBack && !delivered(m))) return { as: 'ended', reason: m.ended ?? 'no-result' }
-  return { as: m.handBack?.status === 'nothing' ? 'nothing' : 'found' }
+  return { as: m.handBack && (m.handBack.status === 'nothing' || !m.handBack.items.length) ? 'nothing' : 'found' }
 }
 
 export function endedTag(m: TeamMember): string | undefined {
@@ -33,7 +35,7 @@ export function jobState(task: DelegatedTask): JobState {
 }
 
 export const resultOwed = (task: DelegatedTask): boolean => !backgroundOpen(task) && jobParts(task).some(m => !m.told && !atWork(m))
-export const handedBackYet = (task: DelegatedTask): boolean => jobParts(task).some(m => !!m.handBack || !!delivered(m))
+export const handedBackYet = (task: DelegatedTask): boolean => jobParts(task).some(m => !!delivered(m))
 
 export function cardParts(task: DelegatedTask): TeamMember[] {
   const parts = jobParts(task)

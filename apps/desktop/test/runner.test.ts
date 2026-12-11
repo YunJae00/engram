@@ -332,6 +332,24 @@ describe('jobs reached through the answer path', () => {
     expect(row.checks).toEqual({ live: true, result: true })
   })
 
+  it('a hand-out whose part ends empty-handed while the person asks something else: the aside is given the job as running from the ledger, and the one result step is told the part ended and that nothing is running', async () => {
+    const seen: Record<'aside' | 'result', string> = { aside: '', result: '' }
+    const engine = fakeEngine(async (job, call) => {
+      if (!job.tools.some(tool => tool.name === 'assign')) { await new Promise(resolve => setTimeout(resolve, 350)); return '환율 안내를 보고 있었어요.' }
+      if (job.prompt.includes('봉지')) { seen.aside = job.prompt; return '열두 개예요.' }
+      if (job.prompt.includes(HANDED_BACK.slice(0, 50))) { seen.result = job.prompt; return '민수가 이번엔 결과 없이 끝냈어요.' }
+      await call('assign', { ask: '이번 주 환율 흐름', parts: [{ who: '민수', brief: '이번 주 환율 흐름 알아보기', make: true }] })
+      return '민수한테 맡겼어요.'
+    })
+    const atWork = (members: CaseRun['reports'][number]['members']) => members.some(member => member.state === 'hired' || member.state === 'working')
+    const [row] = await runCases([{ id: 'fx-aside', team: [{ name: '민수', role: '조사 담당' }], ask: () => '민수한테 이번 주 환율 흐름 좀 알아보라고 해줘', second: { afterMs: 120, text: '귤 한 봉지에 몇 개 들었어?' }, grade: run => ({ oneClosing: run.reports.length === 1 && !!run.reports[0]!.text.trim(), partsOver: !atWork(run.reports[0]?.members ?? []), fact: run.reports[0]?.fact ?? '' }) as unknown as Record<string, boolean> }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(row.checks).toEqual({ oneClosing: true, partsOver: true, fact: 'No part is running; nothing more will arrive. Promise no later result; a part that ended without a result gets a row saying so plainly.' })
+    expect(seen.aside).toMatch(/Work handed out in this chat, from live state:\n- "이번 주 환율 흐름" \[running\]: 민수[^\n]* \[running\]/)
+    expect(seen.result).toContain('[ended without a result: it finished empty-handed; nobody is working on it]')
+    expect(seen.result).toContain('\nNo part is running; nothing more will arrive.')
+    expect(seen.result).not.toMatch(/Still running|is coming|Work handed out/)
+  })
+
   it.each([
     { id: 'visible-before-report', second: { afterMs: 0, from: 'part' as const }, live: true },
     { id: 'visible-after-report', second: { afterMs: 360 }, live: false },
@@ -398,7 +416,7 @@ describe('jobs reached through the answer path', () => {
     expect(persimmonTries).toBe(2)
     expect(tangerineTries).toBe(1)
     expect(result).toMatch(/- 하율 \[done\]:[\s\S]*감은 시월에 따요/)
-    expect(result).toMatch(/- 다빈 \(귤 따는 시기\) \[unfinished\]/)
+    expect(result).toMatch(/- 다빈 \(귤 따는 시기\) \[ended without a result: it hit an error; nobody is working on it\]\nNo part is running; nothing more will arrive\./)
   })
 
   it('dates a background report when its first text appears', async () => {

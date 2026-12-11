@@ -1,0 +1,182 @@
+import { copyFile, mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import { continuationPrompt, listTasks, restartJob, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { employeesAnswer } from '../src/company-tools.js'
+import { cardParts, closeJob, handedBackYet, jobFacts, jobParts, jobState, markTold, partFate, resultOwed, runningFact, toldBy, PART_REASONS } from '../src/job-ledger.js'
+import { TAKEN_OFF } from '../src/team-hire-tools.js'
+import type { VaultPaths } from '../src/vault.js'
+import { tmpVaultRoot } from './helpers.js'
+import { readCard } from './result-card.js'
+
+const AT = '2026-12-11T01:20:14.000Z'
+const NOW = new Date('2026-12-11T01:30:00.000Z')
+const part = (id: string, state: TeamMember['state'], more: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: `mate ${id}`, brief: `ferry times ${id}`, botId: `bot-${id}`, lookup: true, background: true, state, sessionKey: `team-t-${id}`, hiredAt: AT, ...more })
+const job = (members: TeamMember[], more: Partial<DelegatedTask> = {}): DelegatedTask => ({ id: 't-1', goal: 'Ferry times to the three islands', botId: 'lead', state: 'waiting', turns: 1, createdAt: AT, updatedAt: AT, approvals: [], log: [], team: { members, ask: 'Ferry times to the three islands, one per mate', hires: members.length, maxHires: 6, maxDepth: 2, big: false }, ...more })
+const found = (id: string, more: Partial<TeamMember> = {}): TeamMember => part(id, 'done', { result: 'First boat 07:10', handBack: { items: [{ text: 'First boat 07:10', sources: ['https://ferry.example/a'] }], status: 'done' }, ...more })
+const NOBODY = /^ended without a result: .+; nobody is working on it$/
+
+describe('a part has exactly one ending, with a reason when it brought nothing', () => {
+  it('reads each stored shape as running, asking, found, nothing or ended with its reason', () => {
+    expect(partFate(part('a', 'hired'))).toEqual({ as: 'running' })
+    expect(partFate(part('a', 'working'))).toEqual({ as: 'running' })
+    expect(partFate(part('a', 'waiting', { result: 'Which pier?' }))).toEqual({ as: 'asking' })
+    expect(partFate(found('a'))).toEqual({ as: 'found' })
+    expect(partFate(part('a', 'done', { result: '', handBack: { items: [], status: 'nothing' } }))).toEqual({ as: 'nothing' })
+    expect(partFate(part('a', 'done', { result: '', want: 3, handBack: { items: [], status: 'partial' } }))).toEqual({ as: 'nothing' })
+    expect(partFate(part('a', 'done', { unfinished: true }))).toEqual({ as: 'ended', reason: 'no-result' })
+    expect(partFate(part('a', 'done', { result: '' }))).toEqual({ as: 'ended', reason: 'no-result' })
+    expect(partFate(part('a', 'failed', { result: 'Failed: page gone' }))).toEqual({ as: 'ended', reason: 'error' })
+    expect(partFate(part('a', 'done', { result: 'half', review: { ok: false, note: 'x' } }))).toEqual({ as: 'ended', reason: 'error' })
+    for (const reason of PART_REASONS) expect(partFate(part('a', 'done', { unfinished: true, ended: reason }))).toEqual({ as: 'ended', reason })
+  })
+
+  it('a part taken off or released before it finished is no part of the job; one that finished and was released at the job\'s end still is', () => {
+    const task = job([part('a', 'released'), part('b', 'released', { unfinished: true, review: { ok: false, note: TAKEN_OFF } }), part('c', 'released', { unfinished: true }), found('d', { state: 'released' }), part('e', 'working', { background: undefined })])
+    expect(jobParts(task).map(m => m.id)).toEqual(['c', 'd'])
+  })
+})
+
+describe('the job\'s state comes from its parts and its record', () => {
+  it('is running while a part works, reporting once they ended, and its closed state after', () => {
+    expect(jobState(job([part('a', 'working'), found('b')]))).toBe('running')
+    expect(jobState(job([part('a', 'done', { unfinished: true }), found('b')]))).toBe('reporting')
+    expect(jobState(job([], { state: 'running' }))).toBe('running')
+    expect(jobState(job([found('a')], { state: 'done' }))).toBe('delivered')
+    expect(jobState(job([found('a')], { state: 'failed' }))).toBe('failed')
+    expect(jobState(job([found('a')], { state: 'stopped' }))).toBe('stopped')
+  })
+
+  it('a result is owed for every ended part nobody was told about, and for none while a part still works', () => {
+    const task = job([part('a', 'working'), found('b')])
+    expect(resultOwed(task)).toBe(false)
+    task.team!.members[0] = part('a', 'done', { unfinished: true })
+    expect(resultOwed(task)).toBe(true)
+    markTold(task, ['a'])
+    expect(resultOwed(task)).toBe(true)
+    markTold(task, toldBy(task))
+    expect(resultOwed(task)).toBe(false)
+    expect(task.team!.members.map(m => m.told)).toEqual([true, true])
+  })
+
+  it('a running part is never marked told, and the next card holds only what was not told', () => {
+    const task = job([part('a', 'working'), found('b')])
+    markTold(task, ['a', 'b'])
+    expect(task.team!.members.map(m => m.told)).toEqual([undefined, true])
+    Object.assign(task.team!.members[0]!, { state: 'done', unfinished: true })
+    expect(cardParts(task).map(m => m.id)).toEqual(['a'])
+    expect(toldBy(task)).toEqual(['a'])
+  })
+
+  it('something was handed back only when a part brought words', () => {
+    expect(handedBackYet(job([part('a', 'working'), part('b', 'done', { unfinished: true })]))).toBe(false)
+    expect(handedBackYet(job([part('a', 'working'), found('b')]))).toBe(true)
+  })
+})
+
+describe('the one exit', () => {
+  it('closes as delivered only when no part works and every ending was told; otherwise the job closes as failed and says so in its log', () => {
+    const told = job([found('a', { told: true })])
+    expect(closeJob(told, 'delivered', 'Done')).toBe('delivered')
+    expect(told).toMatchObject({ state: 'done', log: [{ line: 'Done' }] })
+    for (const members of [[found('a')], [part('a', 'working'), found('b', { told: true })], [part('a', 'done', { unfinished: true })]]) {
+      const task = job(members)
+      expect(closeJob(task, 'delivered', 'Done')).toBe('failed')
+      expect(task.state).toBe('failed')
+      expect(task.log.at(-1)!.line).toBe('Failed: closed before its result was written. Done')
+    }
+    const plain = job([], { state: 'running' })
+    expect(closeJob(plain, 'delivered', 'Done')).toBe('delivered')
+    const stopped = job([part('a', 'working')])
+    expect(closeJob(stopped, 'stopped', 'Stopped by you')).toBe('stopped')
+    expect(stopped.state).toBe('stopped')
+  })
+})
+
+describe('the facts handed to the result step', () => {
+  it('an ended part carries its reason and that nobody works on it, and the last line says nothing is running and nothing more will arrive', () => {
+    const task = job([part('a', 'done', { unfinished: true, ended: 'timed-out' }), part('b', 'failed', { result: 'Failed: page gone', ended: 'error' }), found('c')])
+    const card = readCard(continuationPrompt(task, 'report'))
+    expect(card.parts.map(one => [one.who, one.state])).toEqual([['mate a', 'ended:timed-out'], ['mate b', 'ended:error'], ['mate c', 'done']])
+    expect(card.fact).toBe('No part is running; nothing more will arrive. Promise no later result; a part that ended without a result gets a row saying so plainly.')
+    expect(card.fact).toBe(runningFact(task))
+    const states = (JSON.parse(employeesAnswer(task)!) as { reports: { state: string }[] }).reports.map(one => one.state)
+    expect(states[0]).toMatch(NOBODY)
+    expect(states[1]).toMatch(NOBODY)
+    expect(states[2]).toBe('done')
+  })
+
+  it('a part at work is named in the last line as still running, and only then is a later result promised', () => {
+    const task = job([part('a', 'working', { topic: 'Ulleung' }), found('b')])
+    const card = readCard(continuationPrompt(task, 'report'))
+    expect(card.parts.map(one => one.state)).toEqual(['working', 'done'])
+    expect(card.fact).toBe('Still running: mate a (Ulleung). Each gets its row and one plain sentence that it is coming; its result is posted in this thread when it ends.')
+    expect(continuationPrompt(task, 'report')).not.toContain('nothing more will arrive')
+    expect(continuationPrompt(job([part('a', 'done', { unfinished: true })]), 'report')).not.toMatch(/Still running|is coming/)
+  })
+
+  it('no fact text holds Hangul, and the instruction promises a later result nowhere by itself', () => {
+    const prompt = continuationPrompt(job([part('a', 'done', { unfinished: true })], { goal: 'Ferry times' }), 'report')
+    expect(prompt.replace(/Ferry times[^\n]*/g, '')).not.toMatch(/[가-힣]/)
+    expect(prompt.split('\n')[0]).not.toMatch(/coming|running/)
+  })
+})
+
+describe('the lead\'s own context lists this chat\'s jobs from the ledger', () => {
+  it('a running job is listed with each part\'s state; with none running that is said as a fact beside the last ended jobs and how each part ended', () => {
+    const live = job([part('a', 'working'), part('b', 'done', { unfinished: true, ended: 'timed-out' })])
+    expect(jobFacts([live], 'lead', NOW)).toBe([
+      'Work handed out in this chat, from live state:',
+      '- "Ferry times to the three islands, one per mate" [running]: mate a [running]; mate b [ended without a result: it ran out of time; nobody is working on it]',
+    ].join('\n'))
+    const ended = job([found('a', { state: 'released' }), part('b', 'released', { unfinished: true })], { state: 'done' })
+    expect(jobFacts([ended], 'lead', NOW)).toBe([
+      'Work handed out in this chat, from live state:',
+      'Nothing handed out is running now.',
+      '- "Ferry times to the three islands, one per mate" [delivered]: mate a [found]; mate b [ended without a result: it finished empty-handed; nobody is working on it]',
+    ].join('\n'))
+  })
+
+  it('another chat\'s jobs, jobs without parts and jobs that ended over a day ago are left out, and at most three ended ones are listed', () => {
+    expect(jobFacts([job([found('a')], { botId: 'other' }), job([], { state: 'done' })], 'lead', NOW)).toBe('')
+    expect(jobFacts([job([found('a')], { state: 'done', updatedAt: '2026-12-09T01:00:00.000Z' })], 'lead', NOW)).toBe('')
+    const many = Array.from({ length: 5 }, (_, i) => job([found('a')], { id: `t-${i}`, state: 'done', updatedAt: `2026-12-11T01:2${i}:00.000Z` }))
+    expect(jobFacts(many, 'lead', NOW).split('\n').filter(line => line.startsWith('- '))).toHaveLength(3)
+  })
+})
+
+describe('tasks stored before the ledger still load and read as their closest state', () => {
+  const stored = async (name: string): Promise<DelegatedTask[]> => {
+    const root = await tmpVaultRoot('engram-ledger'), paths = { cache: join(root, '.engram') } as unknown as VaultPaths
+    await mkdir(paths.cache, { recursive: true })
+    await copyFile(fileURLToPath(new URL(`fixtures/${name}`, import.meta.url)), join(paths.cache, 'tasks.json'))
+    return listTasks(paths)
+  }
+
+  it('the job whose parts ended without a result reads as delivered, with both parts ended and nobody working', async () => {
+    const tasks = await stored('tasks-eo63-aside.json')
+    expect(tasks.map(jobState)).toEqual(['delivered', 'delivered'])
+    const [handed] = tasks
+    expect(jobParts(handed!).map(m => [m.told, m.ended, partFate(m)])).toEqual([[undefined, undefined, { as: 'ended', reason: 'no-result' }], [undefined, undefined, { as: 'ended', reason: 'no-result' }]])
+    const facts = jobFacts(tasks, handed!.botId, new Date(Date.parse(handed!.updatedAt) + 150_000))
+    expect(facts).toContain('Nothing handed out is running now.')
+    expect(facts.match(/ended without a result: it finished empty-handed; nobody is working on it/g)).toHaveLength(2)
+  })
+
+  it('the job that was told at the due and again at the end reads as delivered, and its parts that handed back no item read as nothing found', async () => {
+    const tasks = await stored('tasks-eo63-a2a.json')
+    expect(tasks.map(jobState)).toEqual(['delivered', 'delivered'])
+    expect(jobParts(tasks[0]!).map(m => partFate(m).as)).toEqual(['nothing', 'nothing'])
+    expect(tasks[0]!.team).toMatchObject({ lateTold: true, lateDone: true })
+  })
+
+  it('such a job found open at launch owes its closing result, with the parts that never ran said as never started', async () => {
+    const [handed] = await stored('tasks-eo63-aside.json')
+    const open: DelegatedTask = { ...handed!, state: 'running', team: { ...handed!.team!, members: handed!.team!.members.map(m => ({ ...m, state: 'hired' as const, unfinished: undefined })).map(({ unfinished: _gone, finishedAt: _at, ...m }) => m) }, record: { done: [], resumes: 2 } }
+    expect(restartJob(open, new Date(Date.parse(handed!.updatedAt) + 60_000))).toBe('report')
+    expect(jobState(open)).toBe('reporting')
+    expect(resultOwed(open)).toBe(true)
+    expect(jobParts(open).map(partFate)).toEqual([{ as: 'ended', reason: 'never-started' }, { as: 'ended', reason: 'never-started' }])
+  })
+})
