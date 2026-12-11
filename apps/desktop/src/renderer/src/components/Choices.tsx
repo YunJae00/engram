@@ -12,7 +12,7 @@ export const openChoices = (messages: readonly BotMessage[], busy: boolean): str
 }
 
 export const questionShown = (messages: readonly BotMessage[], busy: boolean): string | undefined => {
-  const at = messages.findLastIndex(one => one.role === 'assistant'), said = messages[at], after = messages.slice(at + 1)
+  const at = messages.map(one => one.role).lastIndexOf('assistant'), said = messages[at], after = messages.slice(at + 1)
   return said && !said.streaming && (after.length ? after.every(one => one.role === 'user') : !busy) ? said.text : undefined
 }
 
