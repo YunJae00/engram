@@ -349,7 +349,7 @@ describe('an interim result that was not stored leaves the finished parts for th
   for (const step of ['empty', 'throws', 'errors', 'unkept'] as Step[]) {
     it(`the interim step ${step}: the late part's ending brings one card with both parts`, async () => {
       const s = await scripted([step, 'answers'], seedTeam(member('m1'), member('m2'))).s
-      await s.chat('민수랑 가을한테 요번 주 환율이랑 금값 나눠서 알아봐 달라고 해줘')
+      await s.chat('요번 주 환율은 민수가, 금값은 가을이 보게 해줘')
       const id = (await job(s)).id
       await updateTask(s.paths, id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); markLate(t) })
       await s.runner.report(id, CHANNEL)
@@ -370,7 +370,7 @@ describe('an interim result that was not stored leaves the finished parts for th
 
   it('an interim result that was stored marks the late part as owed, and the next card holds only that part', async () => {
     const s = await scripted(['answers', 'answers'], seedTeam(member('m1'), member('m2'))).s
-    await s.chat('민수랑 가을한테 요번 주 환율이랑 금값 나눠서 알아봐 달라고 해줘')
+    await s.chat('요번 주 환율은 민수가, 금값은 가을이 보게 해줘')
     const id = (await job(s)).id
     await updateTask(s.paths, id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); markLate(t) })
     await s.runner.report(id, CHANNEL)
