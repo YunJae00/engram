@@ -1,9 +1,8 @@
-import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, hireRefusal, linkDecision, linkRoster, readLinks, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type MemberOutcome, type MemberRedo, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, classifyEngineError, closeJob, EngineCallError, hireRefusal, linkDecision, linkRoster, readLinks, recover, UNNAMED, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type HealReason, type MemberOutcome, type PartReason, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
 import { isKorean } from './task-closing.js'
-import { asides, turnGoals } from './turn-state.js'
 import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFate, backToWork, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { chatMenu } from './tool-kit.js'
 
@@ -11,15 +10,44 @@ const MIN_PART_MS = TEAM_ANSWER_MS / 2
 const SOFT_SHARE = 0.5
 const RESERVE_SHARE = 0.25
 const REPORT_ROUND_MS = 6_000
-const EMPTY_RETRY_MS = 10_000
+const PART_START_MS = 15_000
+const PART_STALL_MS = 25_000
 const ASK_MS = 12_000
 const MIN_ASK_MS = 4_000
-const noData = (m: TeamMember): boolean => !m.result?.trim()
-export const emptyRetryNote = (words: readonly string[], others: readonly string[]): string => [
-  'Your part came back with nothing. What the person said for this work, a line each:', ...words.map(line => `- ${line.slice(0, 400)}`),
-  ...(others.length ? [`The other parts: ${others.join(', ')}.`] : []),
-  'Your part is the piece of their words your brief is about. Search for it again in their words: the place, thing or name exactly as the person wrote it, not as your brief or your last search spelled it.',
-].join('\n')
+const providerKind = (error: unknown): 'auth' | 'quota' | undefined => {
+  if (error instanceof EngineCallError) return error.kind === 'auth' || error.kind === 'quota' ? error.kind : undefined
+  if (!(error instanceof Error)) return undefined
+  const kind = classifyEngineError(error.message)
+  return kind === 'auth' || kind === 'quota' ? kind : undefined
+}
+const tapped = (tool: AgentTool, progressed: () => void): AgentTool => ({
+  ...tool,
+  run: async (args, context) => { try { return await tool.run(args, context) } finally { progressed() } },
+  ...(tool.runRich ? { runRich: async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]) => { try { return await tool.runRich!(args, context) } finally { progressed() } } } : {}),
+})
+function supervise(control: AbortController, scale: number, held: () => boolean): { started(): void; progressed(): void; release(): void; reason(): 'never-started' | 'stalled' | undefined } {
+  let why: 'never-started' | 'stalled' | undefined, alive = false, stallTimer: ReturnType<typeof setTimeout> | undefined
+  const stall = (): void => {
+    clearTimeout(stallTimer)
+    stallTimer = setTimeout(() => {
+      if (control.signal.aborted || why) return
+      if (held()) { stall(); return }
+      why = 'stalled'
+      control.abort()
+    }, PART_STALL_MS * scale)
+  }
+  const startTimer = setTimeout(() => {
+    if (control.signal.aborted || alive || why) return
+    why = 'never-started'
+    control.abort()
+  }, PART_START_MS * scale)
+  return {
+    started() { if (alive || control.signal.aborted || why) return; alive = true; clearTimeout(startTimer); stall() },
+    progressed() { if (alive && !control.signal.aborted && !why) stall() },
+    release() { clearTimeout(startTimer); clearTimeout(stallTimer) },
+    reason: () => why,
+  }
+}
 
 type Deps = Parameters<typeof runBot>[0]
 export const memberLane = (channel: string, id: string): string => `${channel}~team-${id}`
@@ -47,13 +75,21 @@ export function teamRunner(deps: {
   busy?(channel: string): boolean
   run?: typeof runBot
   answerMs?: number
+  blocked?(channel: string, error: unknown): void
   peer?(entry: { friend: string; bot?: string; text: string; from: 'bot'; thread: string; job: string; part: string }): Promise<{ reachable: boolean } | { refused: string }>
 }) {
   const { paths } = deps
   const answerMs = deps.answerMs ?? TEAM_ANSWER_MS, scale = answerMs / TEAM_ANSWER_MS
   const taskDue = (task: DelegatedTask): number => Math.max(Date.parse(task.record?.resumedAt ?? task.createdAt) + (task.team?.members.some(m => m.background) ? jobDueMs(task.team.members) * scale : answerMs), ...(task.team?.members ?? []).filter(m => m.parentId === null && !!m.botId && m.background && !m.givenBy).map(m => Date.parse(m.hiredAt) + answerMs))
   const reading = new Map<string, Set<string>>()
-  const live = new Map<string, { control: AbortController; channel: string }>()
+  const live = new Map<string, { control: AbortController; channel: string; release(): void }>()
+  const holds = new Map<string, number>()
+  const blockedJobs = new Set<string>()
+  const holding = (key: string): boolean => (holds.get(key) ?? 0) > 0
+  const hold = async <T>(key: string, work: () => Promise<T>): Promise<T> => {
+    holds.set(key, (holds.get(key) ?? 0) + 1)
+    try { return await work() } finally { const left = (holds.get(key) ?? 1) - 1; if (left > 0) holds.set(key, left); else holds.delete(key) }
+  }
   const inflight = new Map<string, number>()
   const notes = new Map<string, string>()
   const roles = new Map<string, string>()
@@ -67,7 +103,6 @@ export function teamRunner(deps: {
   const charge = (leadChannel: string, tokens: number) => { const lead = leads.get(leadChannel); if (!lead) return false; lead.spent += tokens; lead.job.onUsage?.(tokens); return true }
   const channelOf = (task: DelegatedTask) => `bot-${task.botId}`
   const now = () => new Date().toISOString()
-  const looked = new Map<string, { sources: string[]; kept: string[] }>()
   const find = async (taskId: string) => (await listTasks(paths)).find(t => t.id === taskId)
   const remember = (task: DelegatedTask) => { if (task.team && !TERMINAL.includes(task.state)) notes.set(channelOf(task), teamNote(task.team)); else notes.delete(channelOf(task)) }
   async function change<T>(taskId: string, work: (task: DelegatedTask, tasks: readonly DelegatedTask[]) => T): Promise<T | undefined> {
@@ -97,18 +132,25 @@ export function teamRunner(deps: {
     if (!ids.length) return
     const keys = await change(taskId, task => (task.team?.members ?? []).filter(m => ids.includes(m.id)).map(m => { memberLifecycle.release(m, now()); return m.sessionKey }))
     for (const key of keys ?? []) deps.closeSession(key)
-    for (const id of ids) live.get(`${taskId}/${id}`)?.control.abort()
+    for (const id of ids) { const one = live.get(`${taskId}/${id}`); one?.release(); one?.control.abort() }
   }
 
-  async function runOne(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, redo?: MemberRedo, until?: number): Promise<{ retry: boolean; next?: string }> {
+  async function runOne(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, until?: number): Promise<{ retry: boolean; next?: string }> {
     const key = `${taskId}/${id}`, lane = memberLane(leadChannel, id)
     const control = new AbortController(), stop = () => control.abort()
     if (signal?.aborted) control.abort(); else signal?.addEventListener('abort', stop, { once: true })
-    live.set(key, { control, channel: leadChannel })
+    let watch: ReturnType<typeof supervise> | undefined
+    live.set(key, { control, channel: leadChannel, release: () => watch?.release() })
     let retry = false, next: string | undefined, used = 0, role = id, goal = '', due = Date.now() + answerMs, ended: TeamMember['state'] | undefined, done: { botId: string; brief: string; result: string; title?: string } | undefined
     let charged = leads.has(leadChannel)
+    const partKey = `${leadChannel}/${id}`
     try {
-      const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; due = taskDue(task); if (m?.state === 'hired' && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) return memberLifecycle.start(m)!; return undefined })
+      const me = await change(taskId, task => {
+        const m = task.team?.members.find(one => one.id === id); goal = task.goal; due = taskDue(task)
+        if (blockedJobs.has(taskId) || halting.has(leadChannel) || control.signal.aborted) return undefined
+        if (m?.state === 'hired' && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { m.attempts = (m.attempts ?? 0) + 1; return memberLifecycle.start(m)! }
+        return undefined
+      })
       if (!me) return { retry }
       if (until) due = until
       deps.memberStarted?.(taskId, id)
@@ -116,12 +158,10 @@ export function teamRunner(deps: {
       if (me.background) charged = false
       const mate = me.botId ? await teammateOf(paths, me.botId, me.brief) : {}
       const persona = memberPersona(me, mate)
-      let answer = '', asked = false, errored = false
+      let answer = '', asked = false, errored = false, caught: unknown
       let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = ''
       let timedOut = false, hardStop: ReturnType<typeof setTimeout> | undefined
       const sources = new Set<string>(), kept: string[] = []
-      const before = redo && looked.get(key)
-      if (before) { looked.delete(key); for (const url of before.sources) sources.add(url); kept.push(...before.kept) }
       reading.set(key, sources)
       let startedAt: number | undefined, reserveMs = 0
       const toolRound = new AbortController()
@@ -142,7 +182,7 @@ export function teamRunner(deps: {
       const begun = () => {
         if (!me.lookup || startedAt !== undefined) return
         startedAt = Date.now()
-        if (!redo && !until) due = Math.max(due, startedAt + (me.botId && me.background ? answerMs : MIN_PART_MS * scale))
+        if ((me.attempts ?? 1) <= 1 && !until) due = Math.max(due, startedAt + (me.botId && me.background ? answerMs : MIN_PART_MS * scale))
         const window = due - startedAt
         reserveMs = Math.min(window, Math.max(REPORT_ROUND_MS * scale, window * RESERVE_SHARE))
         hardStop = setTimeout(() => void atDue(), window)
@@ -171,7 +211,7 @@ export function teamRunner(deps: {
         if (!job || full) return refuse(full ?? 'job gone')
         if (peek.rule.approve) {
           const card = deps.askFor(leadChannel, async () => 'approve', window)
-          const said = card ? await card({ words: `${partName(me, false)} → ${target.name}: ${question}`, url: 'engram://team/ask' }).catch(() => 'cancel' as const) : 'cancel'
+          const said = card ? await hold(partKey, () => card({ words: `${partName(me, false)} → ${target.name}: ${question}`, url: 'engram://team/ask' }).catch(() => 'cancel' as const)) : 'cancel'
           if (said !== 'approve' && said !== 'always') return refuse('declined')
         }
         const part = await changeLinks(paths, async l => {
@@ -182,7 +222,7 @@ export function teamRunner(deps: {
           return made
         })
         if ('refused' in part) return JSON.stringify({ delivered: false, reason: part.refused })
-        await runOne(taskId, leadChannel, part.id, AbortSignal.any([control.signal, ...(toolSignal ? [toolSignal] : [])]), kit, Math.max(0, budget - used), undefined, Date.now() + window)
+        await runPart(taskId, leadChannel, part.id, AbortSignal.any([control.signal, ...(toolSignal ? [toolSignal] : [])]), kit, Math.max(0, budget - used), Date.now() + window)
         const answered = (await find(taskId))?.team?.members.find(one => one.id === part.id)
         for (const item of answered?.handBack?.items ?? []) { kept.push([item.text, ...item.sources].join('\n')); for (const source of item.sources) sources.add(source) }
         return JSON.stringify({ delivered: true, from: target.name, ...(answered?.handBack ? { status: answered.handBack.status, items: answered.handBack.items } : { answered: false }) })
@@ -195,23 +235,26 @@ export function teamRunner(deps: {
         if (open) opener = keepRead(keepSources(skipWalls(open), sources), kept)
         const boxed = (tool: AgentTool): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(helperJudged(tool)), sources), kept), left)
         const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } })
-        tools = [...menu.map(tool => me.lookup ? boxed(tool) : tool), ...(askable.length ? [askTeammateTool({ ask })] : []), { ...handBack, run: async (args, context) => {
+        const roundTools: AgentTool[] = [...menu.map(tool => me.lookup ? boxed(tool) : tool), ...(askable.length ? [askTeammateTool({ ask })] : []), { ...handBack, run: async (args, context) => {
           handBackAttempted = true
           const out = await handBack.run(args, context)
           handBackRefusal = out
           return out
         } }]
-        let prompt = memberTask(me, goal, redo, undefined, mate, askable)
+        tools = roundTools.map(tool => tapped(tool, () => watch?.progressed()))
+        let prompt = memberTask(me, goal, undefined, undefined, mate, askable)
+        watch = supervise(control, scale, () => holding(partKey) || deps.waitingForPerson(leadChannel))
         control.signal.throwIfAborted()
         for (let round = 0; ; round++) {
           const stepAt = Date.now()
           const result = await (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
             signal: toolRound.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate',
-            onStart: begun,
-            onUsage: tokens => { begun(); used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
+            onStart: () => { begun(); watch?.started() },
+            onToken: () => { begun(); watch?.started(); watch?.progressed() },
+            onUsage: tokens => { used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
             waitingForPerson: () => deps.waitingForPerson(leadChannel),
-            onStep: line => deps.step(leadChannel, line),
-            ...(me.lookup ? { lookup: true, maxCalls: LOOKUP_MAX_CALLS, deadlineMs: soft(), onToken: begun } : {}),
+            onStep: line => { watch?.progressed(); deps.step(leadChannel, line) },
+            ...(me.lookup ? { lookup: true, maxCalls: LOOKUP_MAX_CALLS, deadlineMs: soft() } : {}),
           })
           if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} answered=${!!result.answer.trim()}`)
           answer = result.answer; asked = !!result.asked; cards.push(...result.files ?? [])
@@ -221,41 +264,70 @@ export function teamRunner(deps: {
           }
           break
         }
-      } catch (error) { errored = true; flog('team', error) }
+      } catch (error) { caught = error; errored = true; flog('team', error) }
+      const provider = providerKind(caught)
       const turn = (task: string, roundTools: AgentTool[]) => (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools: roundTools }, task, {
         signal: control.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate' as const,
+        onStart: () => { watch?.started() },
+        onToken: () => { watch?.started(); watch?.progressed() },
+        onStep: line => { watch?.progressed(); deps.step(leadChannel, line) },
         onUsage: tokens => { used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
       })
-      if (answering && !control.signal.aborted && !handed) {
+      if (answering && !control.signal.aborted && !handed && !provider) {
         asked = false
         await turn(`${ANSWER_NOW} What you read:\n${kept.join('\n\n').slice(0, 6000)}`, tools.filter(tool => tool.name === 'hand_back')).then(result => { cards.push(...result.files ?? []) }, error => flog('team', error))
       }
       clearTimeout(reserve)
+      watch?.release()
+      const watched = watch?.reason()
+      const halted = halting.has(leadChannel) || blockedJobs.has(taskId)
       const back = (handed || candidate && handBackAttempted) && !halting.has(leadChannel) && !signal?.aborted ? handed ?? candidate : undefined
       const outcome: MemberOutcome = { ...(back ? { answer: '', handBack: back } : asked && !control.signal.aborted ? { answer, asked: true } : { answer: '' }), files: cards }
       clearTimeout(hardStop)
       reading.delete(key)
+      let reopen: string | undefined, drop: string[] = []
       await change(taskId, task => {
         if (!charged) task.tokensUsed = (task.tokensUsed ?? 0) + used
         const m = task.team?.members.find(one => one.id === id)
-        if (m && m.state !== 'released' && !(control.signal.aborted && !timedOut && halting.has(leadChannel))) {
+        if (m && m.state !== 'released' && !(control.signal.aborted && !timedOut && halted)) {
           memberLifecycle.finish(m, outcome, now())
-          if (partFate(m).as === 'ended') m.ended = timedOut || answering ? 'timed-out' : control.signal.aborted ? 'stopped' : errored ? 'error' : 'no-result'
-          if (!redo && me.lookup && !errored && !control.signal.aborted && !halting.has(leadChannel) && m.state === 'done' && noData(m) && due - Date.now() >= EMPTY_RETRY_MS * scale) {
-            backToWork(m, 'hired'); retry = true
-            looked.set(key, { sources: [...sources], kept: [...kept] })
+          const fate = partFate(m)
+          const reason: HealReason | undefined = provider ? provider : halted ? 'stopped' : watched ? watched : timedOut || answering ? 'timed-out' : errored ? 'error' : fate.as === 'ended' ? 'no-result' : undefined
+          if (provider) {
+            m.ended = 'error'
+            closeJob(task, 'failed', `Failed: ${caught instanceof Error ? caught.message : 'no model'}`)
+            drop = task.team ? memberLifecycle.cancel(task.team, now()) : []
+          } else if (reason && fate.as !== 'found' && fate.as !== 'asking' && fate.as !== 'running') {
+            const move = recover(reason, m.attempts ?? 1, (due + LATE_CEILING_MS * scale - Date.now()) / scale, m.botId ? 'named' : 'helper')
+            const partReason: PartReason | undefined = reason === 'auth' || reason === 'quota' ? 'error' : reason
+            if (move === 'fail' || halted) { if (fate.as !== 'nothing' && partReason) m.ended = partReason }
+            else {
+              reopen = m.sessionKey
+              if (move === 'reassign') { m.givenOver = m.role; m.role = UNNAMED; delete m.botId; delete m.voice }
+              m.sessionKey = `team-${taskId}-${m.id}~${m.attempts ?? 1}`
+              backToWork(m, 'hired')
+              retry = true
+            }
           }
         }
         ended = m?.state
-        if (m && !retry && m.state !== 'hired') noteDone(task, 'part', `${partName(m, false)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
+        if (m && !retry && m.state !== 'hired' && m.state !== 'released') noteDone(task, 'part', `${partName(m, false)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
         if (!retry && m?.state === 'done' && !m.unfinished && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === taskId && one.givenBy.part === id)) next = chainPart(task, { ...m, then: m.then }, now())
-        if (m?.botId && ended === 'done') done = { botId: m.botId, brief: m.brief, result: partOutcome(m) !== 'unfinished' ? m.result ?? '' : '', ...(m.title ? { title: m.title } : {}), ...(ended === 'done' && m.data ? { data: m.data } : {}) }
+        if (!retry && m?.botId && ended === 'done') done = { botId: m.botId, brief: m.brief, result: partOutcome(m) !== 'unfinished' ? m.result ?? '' : '', ...(m.title ? { title: m.title } : {}), ...(ended === 'done' && m.data ? { data: m.data } : {}) }
       })
+      if (reopen) deps.closeSession(reopen)
+      for (const session of drop) deps.closeSession(session)
+      if (provider) {
+        blockedJobs.add(taskId)
+        for (const [liveKey, one] of live) if (liveKey.startsWith(`${taskId}/`) && liveKey !== key) { one.release(); one.control.abort() }
+        deps.blocked?.(leadChannel, caught)
+      }
       if (done) {
         const busy = () => deps.busy?.(`bot-${done!.botId}`) ?? false, wrote = employeeWriteBack(paths, done, undefined, busy).catch(error => flog('team', error))
         if (!busy()) await wrote
       }
     } catch (error) { flog('team', error) } finally {
+      watch?.release()
       signal?.removeEventListener('abort', stop)
       live.delete(key)
       if (!charged) { const left = (inflight.get(taskId) ?? 0) - used; if (left > 0) inflight.set(taskId, left); else inflight.delete(taskId) }
@@ -282,15 +354,14 @@ export function teamRunner(deps: {
     await waited
   }
 
-  async function chain(taskId: string, leadChannel: string, id: string, kit: TurnKit, budget: number): Promise<void> {
-    const first = await runOne(taskId, leadChannel, id, undefined, kit, budget)
-    let next = first.next
-    if (first.retry && !halting.has(leadChannel)) {
-      const task = await find(taskId), others = (task?.team?.members ?? []).filter(m => m.id !== id && m.lookup).map(m => m.role)
-      const words = [...new Set([turnGoals.get(leadChannel) || task?.goal || '', ...(asides.get(leadChannel) ?? []).filter(one => one.role === 'user').map(one => one.text)].map(line => line.trim()).filter(Boolean))]
-      next = (await runOne(taskId, leadChannel, id, undefined, kit, budget, { note: emptyRetryNote(words, others) })).next
+  async function runPart(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, until?: number): Promise<void> {
+    let current = id, cap = until
+    for (;;) {
+      if (halting.has(leadChannel) || blockedJobs.has(taskId)) return
+      const out = await runOne(taskId, leadChannel, current, signal, kit, budget, cap)
+      if (out.next) { current = out.next; cap = undefined; continue }
+      if (!out.retry || halting.has(leadChannel) || blockedJobs.has(taskId)) return
     }
-    if (next) await runOne(taskId, leadChannel, next, undefined, kit, budget)
   }
 
   async function dispatch(taskId: string, leadChannel: string, ids: string[], kit: TurnKit): Promise<() => Promise<void[]>> {
@@ -298,7 +369,7 @@ export function teamRunner(deps: {
     const members = (await find(taskId))?.team?.members ?? []
     const light = new Set(members.filter(m => m.lookup && ids.includes(m.id)).map(m => m.id))
     const friend = (id: string) => deps.peer ? members.find(m => m.id === id && m.friend) : undefined
-    return () => Promise.all(ids.map(id => friend(id) ? waitFriend(taskId, leadChannel, friend(id)!) : (light.has(id) ? inCallerSlot : asBackground)(() => chain(taskId, leadChannel, id, kit, share))))
+    return () => Promise.all(ids.map(id => friend(id) ? waitFriend(taskId, leadChannel, friend(id)!) : (light.has(id) ? inCallerSlot : asBackground)(() => runPart(taskId, leadChannel, id, undefined, kit, share))))
   }
 
   async function later(taskId: string, leadChannel: string, ids: string[], kit: TurnKit): Promise<void> {
@@ -329,7 +400,7 @@ export function teamRunner(deps: {
     const stopped: string[] = []
     halting.add(channel)
     try {
-      for (const one of live.values()) if (one.channel === channel) one.control.abort()
+      for (const one of live.values()) if (one.channel === channel) { one.release(); one.control.abort() }
       for (const task of (await listTasks(paths)).filter(t => channelOf(t) === channel && t.team?.members.some(m => m.state !== 'released'))) {
         told.add(task.id)
         const keys = await change(task.id, t => {
@@ -347,8 +418,9 @@ export function teamRunner(deps: {
 
   async function settle(task: DelegatedTask): Promise<void> {
     if (!task.team) return
+    if (TERMINAL.includes(task.state)) for (const [key, one] of live) if (key.startsWith(`${task.id}/`)) { one.release(); one.control.abort() }
     for (const m of task.team.members) deps.closeSession(m.sessionKey)
-    if (TERMINAL.includes(task.state)) { laterKits.delete(task.id); told.delete(task.id); if (task.team.members.some(m => m.state !== 'released')) await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now()) }); notes.delete(channelOf(task)) }
+    if (TERMINAL.includes(task.state)) { laterKits.delete(task.id); told.delete(task.id); blockedJobs.delete(task.id); if (task.team.members.some(m => m.state !== 'released')) await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now()) }); notes.delete(channelOf(task)) }
   }
 
   return {
@@ -413,7 +485,7 @@ export function teamRunner(deps: {
         const task = (await listTasks(paths)).find(t => t.state === 'running' && channelOf(t) === leadChannel)
         const part = task?.team?.members.find(m => m.id === id), prefix = `${part ? partName(part, false) : id}: `
         const ask = deps.askFor(leadChannel, own => confirm({ ...own, words: own.words.startsWith(prefix) ? own.words.slice(prefix.length) : own.words }), waitMs)
-        return ask ? ask({ ...what, words: `${prefix}${what.words}` }) : 'cancel'
+        return hold(`${leadChannel}/${id}`, async () => ask ? ask({ ...what, words: `${prefix}${what.words}` }) : 'cancel')
       }) as Ask
     },
     reportTo(tell: (channel: string, taskId: string) => void | Promise<void>): void { report = tell },

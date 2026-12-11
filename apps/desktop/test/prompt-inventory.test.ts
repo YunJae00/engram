@@ -67,7 +67,6 @@ import { taskRecall } from '../src/main/bot-memory.js'
 import { titleFor } from '../src/main/bot-title.js'
 import { PERMISSION_STATE_DESCRIPTION } from '../src/main/desktop-opt-in.js'
 import { verifySetupConnection } from '../src/main/setup-connection.js'
-import { emptyRetryNote } from '../src/main/team-runner.js'
 
 type Entry = string | { unreachable: string } | { length: number; sha256: string }
 const FIXTURE = new URL('fixtures/prompt-inventory.json', import.meta.url)
@@ -173,7 +172,6 @@ async function inventory(): Promise<Record<string, string>> {
   add('teammate.turn', memberTask({ ...member, want: 3, period: { from: '{from}', to: '{to}' } }, '{ask card}', undefined, NOW, { work: '{work}', how: '{how}', memory: '{memory}' }, ['{name 1}', '{name 2}']))
   add('teammate.answer-from-this', ANSWER_FROM_THIS)
   add('teammate.taken-off', TAKEN_OFF)
-  add('teammate.empty-retry', emptyRetryNote(['{said}'], ['{other}']))
   add('teammate.answer-now', ANSWER_NOW)
   add('session.retry-step', RETRY_STEP)
   add('session.commands-allowed', COMMANDS_ALLOWED)
