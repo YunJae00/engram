@@ -28,6 +28,10 @@ it('the list line says the bot is waiting for each source, then returns to the p
   expect(await shown()).toEqual({ needsPerson: true, line: 'Waiting for your answer' })
   await appendBotTurn(paths, bot.id, { role: 'user', text: '오후', at: '2026-12-09T04:00:02.000Z' })
   expect(await shown()).toEqual({ needsPerson: undefined, line: 'You: 오후' })
+  await appendBotTurn(paths, bot.id, { role: 'assistant', text: '포장은 어떻게 할까요?', at: '2026-12-09T04:00:03.000Z', question: true })
+  expect(await shown()).toEqual({ needsPerson: true, line: 'Waiting for your answer' })
+  await appendBotTurn(paths, bot.id, { role: 'user', text: '선물 포장', at: '2026-12-09T04:00:04.000Z' })
+  expect(await shown()).toEqual({ needsPerson: undefined, line: 'You: 선물 포장' })
 
   const task = await createTask(paths, '보내기', bot.id)
   await updateTask(paths, task.id, value => {
@@ -36,7 +40,7 @@ it('the list line says the bot is waiting for each source, then returns to the p
   })
   expect(await shown()).toEqual({ needsPerson: true, line: 'Waiting for your answer' })
   await updateTask(paths, task.id, value => { value.approvals[0]!.answer = 'approve' })
-  expect(await shown()).toEqual({ needsPerson: undefined, line: 'You: 오후' })
+  expect(await shown()).toEqual({ needsPerson: undefined, line: 'You: 선물 포장' })
 
   const helper = await createBot(paths, { name: '도담' })
   const flagged = async () => (await readList(paths, [], [], [], seen)).people[0]!.rows.filter(one => one.needsPerson).map(one => one.room)
@@ -46,7 +50,7 @@ it('the list line says the bot is waiting for each source, then returns to the p
   expect(await shown()).toEqual({ needsPerson: true, line: 'Waiting for your answer' })
   expect(await flagged()).toEqual([bot.id])
   await updateTask(paths, task.id, value => { value.team!.members[0]!.state = 'done' })
-  expect(await shown()).toEqual({ needsPerson: undefined, line: 'You: 오후' })
+  expect(await shown()).toEqual({ needsPerson: undefined, line: 'You: 선물 포장' })
   expect(await flagged()).toEqual([])
 })
 

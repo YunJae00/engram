@@ -2,7 +2,7 @@ import type { BotAvatar } from './bots.js'
 import { scriptLanguage } from './task-proposal.js'
 import { isUntitledBotName } from './untitled-bot.js'
 
-export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; options?: readonly string[] }
+export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; options?: readonly string[]; question?: boolean }
 export interface WaitFacts { approvals?: readonly { answer?: string }[]; parts?: readonly { state?: string }[]; gate?: boolean; asked?: boolean }
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
@@ -41,7 +41,7 @@ const LINE_SCAN = 40
 
 export function waitingOnPerson(turns: readonly ListTurn[], facts: WaitFacts = {}): boolean {
   const last = turns.at(-1)
-  const asked = !!last && !last.progress && !last.error && last.role === 'assistant' && !!last.options?.length
+  const asked = !!last && !last.progress && !last.error && last.role === 'assistant' && (!!last.question || !!last.options?.length)
   return asked || !!facts.gate || !!facts.asked || !!facts.approvals?.some(one => !one.answer) || !!facts.parts?.some(one => one.state === 'waiting')
 }
 

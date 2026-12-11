@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import { formatAsk } from '../src/ask.js'
+import { readTurn } from '../src/bots.js'
 import { lineOf, listRows, turnKey, waitingOnPerson, type ListBot, type ListInput, type ListPal, type ListTurn } from '../src/list-rows.js'
 
 const since = '2026-12-08T00:00:00.000Z'
@@ -121,6 +123,17 @@ it('a room is waiting on the person for an open question, an unanswered approval
   expect(row([], { lead: { gate: true } }).needsPerson).toBe(true)
   expect(waitingOnPerson([], { gate: false })).toBe(false)
   expect(waitingOnPerson([{ role: 'assistant', text: '끝', at: '2026-12-09T04:00:03.000Z' }])).toBe(false)
+})
+
+it('a typed question with no offered answers waits on the person too, whether it was stored with the question mark or written as the ask block', () => {
+  const open: ListTurn[] = [{ role: 'user', text: '창고 재고 맞춰줘', at: '2026-12-10T02:00:00.000Z' }, { role: 'assistant', text: '어느 창고 기준으로 맞출까요?', at: '2026-12-10T02:00:01.000Z', question: true }]
+  expect(waitingOnPerson(open)).toBe(true)
+  expect(listRows(input({ bots: [bot('lead', '2026-01-01', { turns: open })] })).people[0]!.rows[0]!.needsPerson).toBe(true)
+  expect(waitingOnPerson([...open, { role: 'user', text: '2창고', at: '2026-12-10T02:00:02.000Z' }])).toBe(false)
+  const block = readTurn({ role: 'assistant', text: formatAsk('받는 분 성함이 뭐예요?', []), at: '2026-12-10T02:00:03.000Z' })
+  expect(block.question).toBe(true)
+  expect(waitingOnPerson([block])).toBe(true)
+  expect(readTurn({ role: 'assistant', text: '재고 맞췄어요.', at: '2026-12-10T02:00:04.000Z' }).question).toBeUndefined()
 })
 
 it('a row whose last turn failed says so once the work has ended, and not after a later answer', () => {

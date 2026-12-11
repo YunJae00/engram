@@ -76,6 +76,7 @@ export interface BotTurn {
   by?: { id: string; name: string }
   mentions?: string[]
   options?: string[]
+  question?: boolean
   turn?: string
   key?: string
 }
@@ -438,16 +439,16 @@ export function archiveBotTranscript(paths: VaultPaths, botId: string, now: Date
 const speaker = (value: unknown): value is { id: string; name: string } => !!value && typeof (value as { id?: unknown }).id === 'string' && typeof (value as { name?: unknown }).name === 'string'
 const texts = (value: unknown): value is string[] => Array.isArray(value) && value.every(one => typeof one === 'string')
 
-function said({ role, text }: Pick<BotTurn, 'role' | 'text'>): { text: string; options?: string[] } {
+function said({ role, text }: Pick<BotTurn, 'role' | 'text'>): { text: string; options?: string[]; question?: true } {
   if (role !== 'assistant') return { text }
   const ask = parseAsk(text)
-  if (ask) return { text: ask.question, ...(ask.options.length ? { options: ask.options } : {}) }
+  if (ask) return { text: ask.question, question: true, ...(ask.options.length ? { options: ask.options } : {}) }
   return { text: withoutReplies(text) }
 }
 
 export function readTurn({ by, mentions, options, ...turn }: BotTurn): BotTurn {
   const shown = said(turn)
-  return { ...turn, text: shown.text, ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : shown.options ? { options: shown.options } : {}) }
+  return { ...turn, text: shown.text, ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : shown.options ? { options: shown.options } : {}), ...shown.question ? { question: true } : {} }
 }
 
 async function storedRows(paths: VaultPaths, botId: string, limit: number): Promise<BotTurn[]> {
