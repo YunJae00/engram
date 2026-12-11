@@ -1,4 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { NativeSurface } from '../src/renderer/src/components/NativeSurface.js'
 import { crossFade, mountNativeSurface, tabChange } from '../src/renderer/src/lib/nativeSurfaces.js'
 
 const layout = vi.hoisted(() => vi.fn(async () => undefined))
@@ -85,7 +88,21 @@ it('a tab still loading is not placed or pictured: the page being left stays unt
   expect(tabChange('harbour', 'ferry', true, true)).toBe('stay')
   expect(tabChange('harbour', 'ferry', false, true)).toBe('fade')
   expect(tabChange('harbour', 'harbour', false, true)).toBe('stay')
-  expect(tabChange('', 'ferry', true, true)).toBe('cut')
   expect(tabChange('harbour', '', true, true)).toBe('cut')
-  expect(tabChange('harbour', 'ferry', true, false)).toBe('cut')
+  expect(tabChange('harbour', 'ferry', false, false)).toBe('cut')
+})
+
+it('a loading tab is never placed, whatever was up before: the first one, and one changed to out of sight, wait until loaded', () => {
+  expect(tabChange('', 'ferry', true, true)).toBe('stay')
+  expect(tabChange('', 'ferry', false, true)).toBe('cut')
+  expect(tabChange('harbour', 'ferry', true, false)).toBe('stay')
+  expect(tabChange('', 'ferry', true, false)).toBe('stay')
+})
+
+it('the first tab, still loading, leaves the stage clear: the surface is out of the layout and names no page until the tab has loaded', () => {
+  const draw = (loading: boolean) => renderToStaticMarkup(createElement(NativeSurface, { lane: 'quay', tab: 'ferry', loading }))
+  expect(draw(true)).toMatch(/ hidden=""/)
+  expect(draw(true)).not.toContain('data-page')
+  expect(draw(false)).toContain('data-page="ferry"')
+  expect(draw(false)).not.toMatch(/ hidden=""/)
 })

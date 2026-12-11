@@ -117,8 +117,8 @@ export function mountNativeSurface(element: HTMLElement, lane: string, onHidden?
 
 export function tabChange(placed: string, tab: string, loading: boolean, active: boolean): 'stay' | 'cut' | 'fade' {
   if (placed === tab) return 'stay'
-  if (!active || !placed || !tab) return 'cut'
-  return loading ? 'stay' : 'fade'
+  if (tab && loading) return 'stay'
+  return active && placed && tab ? 'fade' : 'cut'
 }
 
 export async function crossFade(from: string, to: string, shot: (tab: string) => Promise<string | null>, show: (images: string[]) => void, wait: () => Promise<void>): Promise<void> {
