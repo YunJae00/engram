@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined } }))
 import { motionEase, motionMs } from '../src/renderer/src/lib/motion.js'
 import { BotMessages } from '../src/renderer/src/components/BotMessages.js'
-import { arrival, arrivedAt } from '../src/renderer/src/lib/arrival.js'
+import { added, arrival, arrivedAt } from '../src/renderer/src/lib/arrival.js'
 
 const sheet = readFileSync(new URL('../src/renderer/src/tokens.css', import.meta.url), 'utf8')
 const declared = new Map([...sheet.matchAll(/(--(?:motion|ease)[\w-]*):\s*([^;]+);/g)].map(match => [match[1]!, match[2]!]))
@@ -71,6 +71,24 @@ it('what comes after the open has arrived: the answer that takes a waiting line\
   expect(arrivedAt(quietOpen, 4)).toBe(true)
   const reopened = arrival(answered, 'pier', 5, [5])
   expect([4, 5].map(key => arrivedAt(reopened, key))).toEqual([false, false])
+})
+
+it('a note a room adds under a turn it had already drawn arrives on its own, and a note drawn when the room opens does not', () => {
+  const open = added(null, 'jetty', [0, 2])
+  expect([0, 1, 2].map(key => arrivedAt(open, key))).toEqual([false, false, false])
+  const same = added(open, 'jetty', [0, 2])
+  expect(same).toBe(open)
+  const noted = added(same, 'jetty', [2])
+  expect([0, 1, 2].map(key => arrivedAt(noted, key))).toEqual([true, false, false])
+  const cleared = added(noted, 'jetty', [0, 1, 2, 3])
+  expect([0, 1, 3].map(key => arrivedAt(cleared, key))).toEqual([true, false, false])
+  expect(arrivedAt(added(cleared, 'jetty', [0, 2, 3]), 1)).toBe(false)
+  expect(arrivedAt(added(noted, 'slip', [2]), 0)).toBe(false)
+  expect(added(noted, undefined, [])).toBeNull()
+  const source = readFileSync(new URL('../src/renderer/src/components/BotMessages.tsx', import.meta.url), 'utf8')
+  expect(source.match(/turn-after/g)).toHaveLength(2)
+  expect(source).toMatch(/noted = arrived \|\| arrivedAt\(notes\.current, firstKey \+ i\)/)
+  expect(source).toMatch(/className=\{noted \? 'turn-after arrived' : 'turn-after'\}/)
 })
 
 it('a busy room opened on a turn in flight draws every waiting line live and at rest', () => {

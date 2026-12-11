@@ -8,3 +8,5 @@ export function arrival(prev: Arrival | null, scope: string | undefined, end: nu
 }
 
 export const arrivedAt = (state: Arrival | null, key: number): boolean => !!state && (state.landed.includes(key) || (key >= state.from && !state.held.includes(key)))
+
+export const added = (prev: Arrival | null, scope: string | undefined, bare: readonly number[]): Arrival | null => arrival(prev, scope, Infinity, bare)

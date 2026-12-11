@@ -12,7 +12,7 @@ import { ActivityLine } from './ActivityLine.js'
 import { activityLabel } from '../lib/pendingStatus.js'
 import { threadLang, threadT, threadWords, type ThreadLang } from '../lib/threadLang.js'
 import { sameTurn } from '../lib/sameTurn.js'
-import { arrival, arrivedAt, type Arrival } from '../lib/arrival.js'
+import { added, arrival, arrivedAt, type Arrival } from '../lib/arrival.js'
 import { bubbleTime, dividerBefore, dividerLabel } from '../lib/timeDivider.js'
 
 const failed = (message: BotMessage) => !!message.error || (message.role === 'assistant' && isProviderError(message.text))
@@ -80,11 +80,13 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
   after?: (message: BotMessage) => ReactNode
   children?: ReactNode
 }) {
-  const open = useRef<Arrival | null>(null)
+  const open = useRef<Arrival | null>(null), notes = useRef<Arrival | null>(null)
   const pending = pendingAt(messages, busy)
   const shown = pending === messages.length ? [...messages, PENDING] : messages
   const kinds = turnKinds(shown, pending)
   open.current = arrival(open.current, scope, firstKey + messages.length, kinds.flatMap((kind, index) => kind === 'pending' ? [firstKey + index] : []))
+  const trailing = shown.map(message => after?.(message))
+  notes.current = added(notes.current, scope, trailing.flatMap((note, index) => note ? [] : [firstKey + index]))
   const lastAssistant = shown.reduce((found, message, index) => message.role === 'assistant' ? index : found, -1)
   const lang = threadLang(messages)
   const anchorBase = `--copy-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
@@ -97,11 +99,11 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
       const known = m.by && bots.find(bot => bot.id === m.by!.id), speaker = m.by ? m.by.id === self?.id ? self : { id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) } : self
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))
       before = m
-      const arrived = arrivedAt(open.current, firstKey + i), trailing = after?.(m)
+      const arrived = arrivedAt(open.current, firstKey + i), noted = arrived || arrivedAt(notes.current, firstKey + i)
       return <Fragment key={firstKey + i}><MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')}
-        onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{trailing && <div className={arrived ? 'turn-after arrived' : 'turn-after'}>{trailing}</div>}</Fragment>
+        onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{trailing[i]}</div>}</Fragment>
     })}
     {children}
   </ChatFiles.Provider>
