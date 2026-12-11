@@ -94,6 +94,11 @@ export interface BotTurnDto {
   work?: string[]
   at: string
   attachments?: string[]
+  by?: TurnSpeaker
+  key?: string
+  job?: string
+  part?: string
+  sent?: ChatTurnDto['sent']
 }
 
 export type RoutineBlockDto = 'already-ran-today' | 'unfinished-write'
@@ -134,6 +139,23 @@ export interface ChatTurnDto {
   mentions?: string[]
   options?: string[]
   turn?: string
+  key?: string
+  job?: string
+  part?: string
+  sent?: { job: string; parts: string[]; to?: TurnSpeaker; helpers?: number; state: RoomPartState }
+}
+
+export type RoomPartState = 'running' | 'done' | 'failed' | 'waiting'
+
+export interface RoomPartDto {
+  id: string
+  receiver?: TurnSpeaker
+  state: RoomPartState
+  result?: string
+}
+
+export interface RoomJobsDto {
+  jobs: { id: string; parts: RoomPartDto[] }[]
 }
 
 export interface TurnSpeaker { id: string; name: string }
