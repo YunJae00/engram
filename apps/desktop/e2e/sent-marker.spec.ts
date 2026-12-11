@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { createBot, initVault } from 'core'
+import { createBot, initVault, resetBotsToV2 } from 'core'
 import { updateBot } from '../../../packages/core/src/bots.js'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -33,6 +33,7 @@ async function launch(part: unknown[]): Promise<{ list: Page; vault: string; pro
   const vault = await mkdtemp(join(TMP, 'e2e-sent-')), profile = await mkdtemp(join(TMP, 'e2e-sent-profile-')), mock = await mkdtemp(join(TMP, 'e2e-sent-mock-'))
   dirs.push(vault, profile, mock)
   const paths = await initVault(vault, { git: false })
+  await resetBotsToV2(paths)
   await updateBot(paths, (await createBot(paths, { name: 'Openus' })).id, { primary: true })
   await writeFile(join(profile, 'settings.json'), JSON.stringify({ theme: 'light', uiLanguage: 'ko' }))
   await writeFile(join(mock, 'script.json'), script(part))
@@ -104,7 +105,7 @@ test('a handover shows a marker and a working row, opens the brief, then keeps t
   const caption = await room.getByTestId('sent-by').innerText()
   expect(caption).toMatch(/보냄/)
   expect(caption).not.toMatch(/파트|[0-9a-f]{8,}/)
-  await list.locator('.list-row', { hasText: 'Openus' }).click()
+  await list.locator('.list-row').filter({ has: list.locator('.list-row-name', { hasText: /^Openus$/ }) }).click()
   const back = room.getByTestId('sent-marker')
   await expect(back).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
   const shown = await back.innerText()
