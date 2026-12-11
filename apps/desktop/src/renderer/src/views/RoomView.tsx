@@ -114,14 +114,15 @@ function BotRoom({ room, row, rows }: { room: string; row: ListRow | undefined; 
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && bot && <BotEmpty bot={bot} />}
-          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} busy={busy} workLines={workLines} names={names} onResend={resend}>
-            <Choices options={choices} onPick={text => send(text)} />
-            <ThreadAsks botId={room} questionShown={!busy && messages.at(-1)?.role === 'assistant' && !messages.at(-1)?.streaming ? messages.at(-1)?.text : undefined} failureShown={!!messages.at(-1)?.error} />
-            <PermissionCard lane={botChannel(room)} />
-          </BotMessages>
+          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} busy={busy} workLines={workLines} names={names} onResend={resend} />
         </div>
         {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
-        <BotComposer botId={room} initialDraft={draft} busy={busy} placeholder={t('bots.placeholder')} notice={<><MentionAway room={room} roster={roster} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
+        <div className="decision-pin" data-needs-person={row?.needsPerson || undefined}>
+          <Choices room={room} question={choices.length ? messages.at(-1)?.text ?? '' : ''} options={choices} loaded={loaded} draft={draft} lang={lang} onPick={text => send(text)} focusComposer={() => zone.current?.querySelector('textarea')?.focus()} />
+          <ThreadAsks botId={room} questionShown={!busy && messages.at(-1)?.role === 'assistant' && !messages.at(-1)?.streaming ? messages.at(-1)?.text : undefined} failureShown={!!messages.at(-1)?.error} />
+          <PermissionCard lane={botChannel(room)} />
+        </div>
+        <BotComposer botId={room} initialDraft={draft} busy={busy} placeholder={choices.length ? t('composer.choice') : t('bots.placeholder')} notice={<><MentionAway room={room} roster={roster} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
       </div>
       <WorkPanel panel={panel} busy={busy} lang={lang} />
       <WebPane key={botChannel(room)} channel={botChannel(room)} busy={busy} onStop={stop} />
@@ -171,9 +172,10 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
             <h2 className="bot-empty-name">{row.name}</h2>
             <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
           </div>}
-          <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} after={status} foot={foot}>
-            <TaskApprovals botId={room} />
-          </BotMessages>
+          <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} after={status} foot={foot} />
+        </div>
+        <div className="decision-pin" data-needs-person={row?.needsPerson || undefined}>
+          <TaskApprovals botId={room} />
         </div>
         <BotComposer botId={room} initialDraft="" busy={false} placeholder={t('room.friendPlaceholder', { name: row?.name ?? '' })} notice={row?.connected === false && <p className="chat-notice" role="status" data-testid="friend-away"><span>{t('room.friendAway')}</span></p>} dropZone={zone} onSend={send} onStop={() => undefined} />
       </div>

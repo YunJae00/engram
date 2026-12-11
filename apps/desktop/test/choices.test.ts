@@ -1,10 +1,12 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { formatAsk, type AgentTool, type Engine, type ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
-import { Choices, openChoices } from '../src/renderer/src/components/Choices.js'
+import { choiceCommand, Choices, chosenText, openChoices } from '../src/renderer/src/components/Choices.js'
 import { botChannel, createBotThreads, type BotMessage } from '../src/renderer/src/lib/botThreads.js'
 
 const scratch: string[] = []
@@ -34,9 +36,10 @@ describe('a question\'s options are kept on its row', () => {
   })
 })
 
-describe('chips in the renderer', () => {
+describe('the choice card', () => {
   const asked: BotMessage = { role: 'assistant', text: '언제 받으실래요?', options: ['오전', '오후'] }
-  it('show only under the room\'s open question', () => {
+  const card = (options: readonly string[], question = '언제 받으실래요?') => renderToStaticMarkup(createElement(Choices, { room: 'room', question, options, loaded: true, draft: '', lang: 'ko', onPick: () => undefined, focusComposer: () => undefined }))
+  it('shows only under the room\'s open question', () => {
     expect(openChoices([{ role: 'user', text: '보내줘' }, asked], false)).toEqual(['오전', '오후'])
     expect(openChoices([asked], true)).toEqual([])
     expect(openChoices([asked, { role: 'user', text: '오후' }], false)).toEqual([])
@@ -44,13 +47,28 @@ describe('chips in the renderer', () => {
     expect(openChoices([{ role: 'assistant', text: '언제 받으실래요?\n\n- 오전\n- 오후' }], false)).toEqual([])
   })
 
-  it('a tap sends that option\'s text and nothing else', () => {
-    const pick = vi.fn()
-    const chips = Choices({ options: ['오전', '오후'], onPick: pick }) as { props: { children: { props: { onClick(): void; children: string } }[] } }
-    expect(chips.props.children.map(chip => chip.props.children)).toEqual(['오전', '오후'])
-    chips.props.children[1]!.props.onClick()
-    expect(pick).toHaveBeenCalledExactlyOnceWith('오후')
-    expect(Choices({ options: [], onPick: pick })).toBeNull()
+  it('renders two, three and four options, and a long label in full, as buttons', () => {
+    for (const options of [['오전', '오후'], ['오전', '오후', '저녁'], ['오전', '오후', '저녁', '밤']]) {
+      const html = card(options)
+      expect(html).toContain('role="group"')
+      expect([...html.matchAll(/class="decision-option"[^>]*>([^<]*)</g)].map(match => match[1])).toEqual(options)
+    }
+    const long = '이 라벨은 한 줄을 넘어 버튼 안에서 이어집니다 오늘 오후'
+    expect(card([long, '짧게'])).toContain(long)
+    expect(card([])).toBe('')
+  })
+
+  it('number keys, arrows and enter choose that option\'s exact text', () => {
+    const options = ['오전', '오후', '저녁', '밤']
+    expect([1, 2, 3, 4].map(n => chosenText(options, String(n), 0))).toEqual(options)
+    expect(choiceCommand('5', 4, 0)).toEqual({})
+    expect(choiceCommand('ArrowDown', 4, 0).move).toBe(1)
+    expect(choiceCommand('ArrowUp', 4, 0).move).toBe(3)
+    expect(choiceCommand('ArrowRight', 4, 1).move).toBe(2)
+    expect(choiceCommand('ArrowLeft', 4, 0).move).toBe(3)
+    expect(chosenText(options, 'Enter', 2)).toBe('저녁')
+    expect(choiceCommand('Escape', 4, 1)).toEqual({ exit: true })
+    expect(chosenText(options, 'Enter', -1)).toBeUndefined()
   })
 
   it('a live question and a reloaded one both carry their options on the row', () => {

@@ -56,9 +56,8 @@
 .bot-empty-name { max-width: min(320px, 100%); margin-top: var(--space-3); overflow: hidden; font: var(--t-title); text-overflow: ellipsis; white-space: nowrap; }
 .bot-empty-label { max-width: min(320px, 100%); color: var(--text-2); font: var(--t-secondary); }
 
-.reply-chips { display: flex; flex-wrap: wrap; gap: 6px; max-width: min(calc(100% - 2 * var(--avatar-gutter)), var(--card-max)); margin: var(--space-1) 0 var(--space-2) var(--avatar-gutter); }
-.reply-chip { padding: 6px 12px; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text); font: var(--t-secondary); transition: background var(--motion) var(--ease); }
-.reply-chip:hover { background: var(--fill-selected); }
+.decision-pin { flex: none; display: flex; flex-direction: column; gap: 6px; margin: 0 var(--gutter) var(--space-2); }
+.decision-pin:empty { display: none; }
 
 .room-jump { position: relative; z-index: 2; align-self: center; display: grid; place-items: center; width: 36px; height: 36px; margin: -44px 0 var(--space-2); border-radius: 50%; background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); color: var(--text-2); animation: enter-up var(--motion) var(--ease); }
 .room-jump:hover { color: var(--text); }
