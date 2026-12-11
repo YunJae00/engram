@@ -5,7 +5,7 @@ import { ROOM_STATES } from '../src/shared/rooms.js'
 
 const fake = vi.hoisted(() => ({ api: { roomTurns: vi.fn(async () => []), roomSend: vi.fn(async () => undefined), tasksList: vi.fn(async () => []), onEvent: vi.fn(() => () => {}) } }))
 vi.mock('../src/renderer/src/api.js', () => ({ api: fake.api }))
-vi.mock('../src/renderer/src/components/BotMessages.js', async () => { const react = await import('react'); return { BotMessages: ({ messages, after, children }: { messages: unknown[]; after?: (message: unknown) => unknown; children?: unknown }) => react.createElement('div', { 'data-testid': 'bot-messages' }, ...messages.map(message => after?.(message) as never), children as never) } })
+vi.mock('../src/renderer/src/components/BotMessages.js', async () => { const react = await import('react'); return { BotMessages: ({ messages, after, foot, children }: { messages: unknown[]; after?: (message: unknown) => unknown; foot?: unknown; children?: unknown }) => react.createElement('div', { 'data-testid': 'bot-messages' }, ...messages.map(message => after?.(message) as never), foot as never, children as never) } })
 vi.mock('../src/renderer/src/components/TaskApprovals.js', async () => { const react = await import('react'); return { TaskApprovals: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'room-cards', 'data-room': botId }) } })
 vi.mock('../src/renderer/src/components/BotComposer.js', async () => { const react = await import('react'); return { BotComposer: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'bots-input', 'data-room': botId }) } })
 import { RoomView } from '../src/renderer/src/views/RoomView.js'
