@@ -13,6 +13,7 @@ vi.mock('../src/renderer/src/api.js', () => ({ api: {
   chatSend: fixture.chatSend,
   chatActive: async () => [],
   tasksList: async () => [],
+  roomJobs: async () => ({ jobs: [] }),
 } }))
 vi.mock('../src/renderer/src/lib/webPane.js', () => ({ webPane: { handleEvent: () => {} } }))
 import { botThreads, loadBotThread } from '../src/renderer/src/lib/botThreadsLive.js'
@@ -83,6 +84,23 @@ it('a shown scheduled run that streamed a line before a step and then ends with 
   fixture.receive({ type: 'chat:token', channel: 'bot-silent-step', text: 'Still' })
   fixture.receive({ type: 'bot:quiet', botId: 'silent-step' })
   expect(botThreads.thread('silent-step').messages.map(m => m.text)).toEqual(['Sort the receipts', 'Sorted'])
+})
+
+it('a turn the room already started keeps its finished line when work ends', () => {
+  botThreads.begin('kept-line', 'Check the result')
+  fixture.receive({ type: 'bot:working', channel: 'bot-kept-line', working: true })
+  fixture.receive({ type: 'chat:done', channel: 'bot-kept-line', text: 'One final checked result.' })
+  fixture.receive({ type: 'bot:working', channel: 'bot-kept-line', working: false })
+  expect(botThreads.thread('kept-line').messages.map(m => m.text)).toEqual(['Check the result', 'One final checked result.'])
+})
+
+it('a room that starts work on its own reloads the hand-back when the work ends', async () => {
+  const brief = { role: 'user' as const, text: '하카타', by: { id: 'lead', name: 'Openus' } }
+  botThreads.load('handed', [brief])
+  fixture.botTranscript.mockResolvedValue([brief, { role: 'assistant', text: '하카타 숙소' }])
+  fixture.receive({ type: 'bot:working', channel: 'bot-handed', working: true })
+  fixture.receive({ type: 'bot:working', channel: 'bot-handed', working: false })
+  await vi.waitFor(() => expect(botThreads.thread('handed').messages.map(m => m.text)).toEqual(['하카타', '하카타 숙소']))
 })
 
 it('what the person sends during a scheduled run that ends with nothing to say stays on screen', () => {

@@ -727,10 +727,7 @@ export function registerIpc(ctx: VaultContext): void {
   }
   for (const link of heardLinks.splice(0)) void hearLink(link).catch(error => flog('friends', error))
   const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
-  ipcMain.handle('rooms:list', async () => {
-    const live = [...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4))
-    return showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...live, ...livePartRooms(await listTasks(paths))])], seen))
-  })
+  ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...[...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), ...livePartRooms(await listTasks(paths))])], seen)))
   ipcMain.handle('rooms:jobs', async (_e, room: unknown) => typeof room === 'string' ? roomJobs(await listTasks(paths), room) : { jobs: [] })
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) await openRoom(open) })
   ipcMain.handle('rooms:windows', () => roomWindows())

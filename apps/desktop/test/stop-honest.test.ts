@@ -81,7 +81,7 @@ describe('stop with three teammates working', () => {
     const at = performance.now()
     await room('bot-b1')
     const stoppedIn = performance.now() - at
-    const transcript = (await readBotTranscript(t.paths, 'b1')).map(turn => turn.text)
+    const transcript = (await readBotTranscript(t.paths, 'b1')).filter(turn => !turn.sent).map(turn => turn.text)
     expect(stoppedIn).toBeLessThan(3_000)
     expect(signals.every(signal => signal.aborted)).toBe(true)
     expect(transcript).toEqual([ask, '그만', '멈췄어요.'])
@@ -92,7 +92,8 @@ describe('stop with three teammates working', () => {
     await new Promise(resolve => setTimeout(resolve, 50))
     expect(reported).toEqual([])
     expect(t.events.filter(event => event.type === 'chat:error')).toEqual([])
-    expect((await readBotTranscript(t.paths, 'b1')).map(turn => turn.text)).toEqual(transcript)
+    expect((await readBotTranscript(t.paths, 'b1')).filter(turn => !turn.sent).map(turn => turn.text)).toEqual(transcript)
+    expect((await readBotTranscript(t.paths, 'b1')).filter(turn => turn.sent)).toHaveLength(3)
   })
 })
 
