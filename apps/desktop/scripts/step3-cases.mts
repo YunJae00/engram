@@ -64,7 +64,8 @@ const NEW: EvalCase[] = [
   },
   {
     id: 'handout-closing',
-    ask: url => `민수라는 팀원 만들어서 ${url}fx 안내에서 이번 주 환율 흐름 좀 알아보라고 해줘`,
+    team: [{ name: '민수', role: '조사 담당' }],
+    ask: url => `민수한테 ${url}fx 안내 보고 이번 주 환율 흐름 좀 알아봐 달라고 전해줘`,
     second: { afterMs: 500, text: '참, 귤 열 개에 삼천 원이면 한 개에 얼마야?' },
     page: path => path === '/fx' ? page('환율 안내', '이번 주 원달러 환율은 1,380원에서 1,392원으로 올랐어요.') : null,
     grade: run => {
