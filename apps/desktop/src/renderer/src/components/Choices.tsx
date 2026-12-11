@@ -11,9 +11,9 @@ export const openChoices = (messages: readonly BotMessage[], busy: boolean): str
   return !busy && last?.role === 'assistant' && !last.streaming && !last.error ? last.options ?? [] : []
 }
 
-export const questionShown = (messages: readonly BotMessage[], busy: boolean): string | undefined => {
-  const at = messages.map(one => one.role).lastIndexOf('assistant'), said = messages[at], after = messages.slice(at + 1)
-  return said && !said.streaming && (after.length ? after.every(one => one.role === 'user') : !busy) ? said.text : undefined
+export const questionShown = (messages: readonly BotMessage[]): string | undefined => {
+  const at = messages.map(one => one.role === 'assistant' && !one.streaming).lastIndexOf(true)
+  return at >= 0 && messages.slice(at + 1).every(one => one.role === 'user' || one.streaming) ? messages[at]!.text : undefined
 }
 
 export const answeredWith = (messages: readonly BotMessage[], at: number): string | undefined => {
