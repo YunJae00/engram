@@ -37,10 +37,14 @@ it('the list line says the bot is waiting for each source, then returns to the p
   await updateTask(paths, task.id, value => { value.approvals[0]!.answer = 'approve' })
   expect(await shown()).toEqual({ needsPerson: undefined, line: 'You: 오후' })
 
+  const helper = await createBot(paths, { name: '도담' })
+  const flagged = async () => (await readList(paths, [], [], [], seen)).people[0]!.rows.filter(one => one.needsPerson).map(one => one.room)
   await updateTask(paths, task.id, value => {
-    value.team = { members: [{ ...member('waiting'), botId: bot.id }], hires: 1, maxHires: 6, maxDepth: 2, big: false }
+    value.team = { members: [{ ...member('waiting'), botId: helper.id }], hires: 1, maxHires: 6, maxDepth: 2, big: false }
   })
   expect(await shown()).toEqual({ needsPerson: true, line: 'Waiting for your answer' })
+  expect(await flagged()).toEqual([bot.id])
   await updateTask(paths, task.id, value => { value.team!.members[0]!.state = 'done' })
   expect(await shown()).toEqual({ needsPerson: undefined, line: 'You: 오후' })
+  expect(await flagged()).toEqual([])
 })

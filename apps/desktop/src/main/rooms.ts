@@ -38,7 +38,7 @@ function personWaits(tasks: readonly DelegatedTask[]): Record<string, WaitFacts>
     if (task.state !== 'running' && task.state !== 'waiting') continue
     const owner = slot(task.botId)
     for (const approval of task.approvals) owner.approvals.push(approval.answer ? { answer: approval.answer } : {})
-    for (const member of task.team?.members ?? []) if (jobPart(member)) slot(member.botId || task.botId).parts.push({ state: member.state })
+    for (const member of task.team?.members ?? []) if (jobPart(member)) owner.parts.push({ state: member.state })
   }
   return waits
 }
