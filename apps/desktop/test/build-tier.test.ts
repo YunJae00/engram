@@ -131,3 +131,26 @@ it('stop ends the turn in either step: during the small lead no build runs, and 
   expect([second.trace.end, late.map(job => job.tier)]).toEqual(['stop', ['small', 'big']])
   expect(second.trace.built?.said).toBe('엑셀 파일 만들게요.')
 }, 60_000)
+
+it('a teammate added in the turn with no part blocks the first own reading or build call of either step once, with the fact', async () => {
+  const run = (job: ToolSessionJob, name: string, args: Record<string, unknown>) => job.tools.find(tool => tool.name === name)!.run(args, { task: '' })
+  const seen: string[] = []
+  const leadAdds: ToolSessionJob[] = []
+  const lead = scripted(leadAdds, async job => {
+    await run(job, 'team', { add: [{ name: 'Pine', role: 'fares' }] })
+    seen.push(await run(job, 'build', { what: 'fare table' }))
+    return { answer: 'ok' }
+  }, async () => ({ answer: 'made' }))
+  await answer(await world('build-tier-added-lead', lead), 'add Pine and have them compare ferry fares')
+  expect(leadAdds.map(job => job.tier)).toEqual(['small'])
+  expect(seen[0]).toMatch(/"refused".*"Pine"/)
+  const buildAdds: ToolSessionJob[] = []
+  const build = scripted(buildAdds, job => handOff(job, 'Starting.', 'fare table'), async job => {
+    await run(job, 'team', { add: [{ name: 'Cedar', role: 'fares' }] })
+    seen.push(await run(job, 'search_web', { query: 'ferry fares' }))
+    return { answer: 'made' }
+  })
+  await answer(await world('build-tier-added-build', build), 'add Cedar and have them compare ferry fares')
+  expect(buildAdds.map(job => job.tier)).toEqual(['small', 'big'])
+  expect(seen[1]).toMatch(/"refused".*"Cedar"/)
+}, 60_000)

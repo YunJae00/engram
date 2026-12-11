@@ -5,6 +5,7 @@ import { resolveCharacter } from './bot-character.js'
 import { employees, teamDone, voiceOf, withVoice, workOf } from './company-tools.js'
 import { changeLinks, linkRoster, readLinks, validRule, type LinkRule } from './staff-link-policy.js'
 import type { VaultPaths } from './vault.js'
+import { BUILD } from './prompt.js'
 
 const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter((one): one is Record<string, unknown> => typeof one === 'object' && one !== null) : []
@@ -13,6 +14,27 @@ const text = { type: 'string' } as const
 const end = { type: 'string', description: 'A teammate name or a role.' } as const
 
 const NO_WORK = 'none handed over yet; only assign hands a teammate work'
+const OWN_WORK = new Set([BUILD, 'search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'press_point', 'page_steps', 'page_each'])
+
+export function handOverFirst(): (tool: AgentTool) => AgentTool {
+  const idle = new Set<string>()
+  let refused = false
+  const parsed = (out: string): Record<string, unknown> => { try { return JSON.parse(out) as Record<string, unknown> } catch { return {} } }
+  return tool => tool.name !== 'team' && tool.name !== 'assign' && !OWN_WORK.has(tool.name) ? tool : {
+    ...tool,
+    async run(args, context) {
+      if (OWN_WORK.has(tool.name) && idle.size && !refused) {
+        refused = true
+        return JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'their part of the ask is theirs: hand it to them with assign before reading or making anything yourself' } })
+      }
+      const out = await tool.run(args, context), back = parsed(out)
+      for (const one of rows(back['added'])) idle.add(said(one['name'], 60))
+      for (const one of rows(back['changedTeammates'])) if (idle.delete(said(one['was'], 60))) idle.add(said(one['name'] ?? one['was'], 60))
+      for (const one of [...names(back['removed']), ...rows(back['started']).map(row => said(row['who'], 60))]) idle.delete(one)
+      return out
+    },
+  }
+}
 
 export type Picture = (image: string) => Promise<{ image: string } | { refused: string }>
 

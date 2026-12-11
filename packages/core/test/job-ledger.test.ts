@@ -206,6 +206,22 @@ describe('the facts handed to the result step', () => {
     expect(continuationPrompt(job([part('a', 'done', { unfinished: true })]), 'report')).not.toMatch(/Still running|is coming/)
   })
 
+  it('a part waiting on the person is never counted as running, and with nothing at work no result is promised', () => {
+    const task = job([part('a', 'waiting', { topic: 'Ulleung', result: 'Which date?' }), found('b')])
+    const fact = runningFact(task)
+    expect(fact).not.toMatch(/Still running|is coming|is posted/)
+    expect(fact).toMatch(/^No part is running; nothing more will arrive by itself\./)
+    expect(fact).toContain("Not running, waiting on the person's answer: mate a (Ulleung).")
+    expect(readCard(continuationPrompt(task, 'report')).fact).toBe(fact)
+  })
+
+  it('with one part at work and one waiting on the person, only the one at work is promised', () => {
+    const fact = runningFact(job([part('a', 'working', { topic: 'Ulleung' }), part('b', 'waiting', { topic: 'Jeju', result: 'Which hotel?' }), found('c')]))
+    expect(fact).toMatch(/^Still running: mate a \(Ulleung\)\./)
+    expect(fact.slice(0, fact.indexOf('Not running'))).not.toContain('Jeju')
+    expect(fact).toContain("waiting on the person's answer: mate b (Jeju).")
+  })
+
   it('no fact text holds Hangul, and the instruction promises a later result nowhere by itself', () => {
     const prompt = continuationPrompt(job([part('a', 'done', { unfinished: true })], { goal: 'Ferry times' }), 'report')
     expect(prompt.replace(/Ferry times[^\n]*/g, '')).not.toMatch(/[가-힣]/)

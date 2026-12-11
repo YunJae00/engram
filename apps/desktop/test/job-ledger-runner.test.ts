@@ -627,7 +627,9 @@ describe('a part that is asking the person is never closed out as delivered', ()
       expect(task.state).toBe('waiting')
       expect(jobParts(task).find(m => m.id === 'm2')).toMatchObject({ state: 'waiting' })
       expect(jobParts(task).find(m => m.id === 'm2')!.told).toBeUndefined()
-      expect(readCard(reports(s)[0]!.request.message).fact).toMatch(/^Still running: 가을/)
+      const fact = readCard(reports(s)[0]!.request.message).fact
+      expect(fact).not.toMatch(/Still running|is coming|is posted/)
+      expect(fact).toContain("Not running, waiting on the person's answer: 가을.")
       expect(fixedLines(s)).toHaveLength(0)
     })
   }
