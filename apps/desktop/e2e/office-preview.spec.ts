@@ -149,13 +149,23 @@ for (const length of ['long', 'short'] as const) test(`Office activity card arri
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
     })
     await settle()
-    const scroll = await thread.evaluate((node, long) => {
-      if (long) node.scrollTop = Math.round((node.scrollHeight - node.clientHeight) / 2)
+    const near = (now: number[], then: number[]) => now.every((value, index) => Math.abs(value - then[index]!) <= 1)
+    const steady = async (read: () => Promise<number[]>) => {
+      for (let last = await read(); ; ) {
+        await settle()
+        const now = await read()
+        if (near(now, last)) return now
+        last = now
+      }
+    }
+    if (length === 'long') await thread.evaluate(node => { node.scrollTop = Math.round((node.scrollHeight - node.clientHeight) / 2) })
+    await steady(() => thread.evaluate(node => [node.scrollTop, node.scrollHeight]))
+    const scroll = await thread.evaluate((node) => {
       const view = node.getBoundingClientRect()
       const bubble = [...node.querySelectorAll<HTMLElement>('.bubble-msg')].find(one => { const box = one.getBoundingClientRect(); return box.top >= view.top && box.bottom <= view.bottom })!
       bubble.dataset.probe = ''
       return { top: node.scrollTop, overflows: node.scrollHeight > node.clientHeight }
-    }, length === 'long')
+    })
     if (length === 'long') expect(scroll.top).toBeGreaterThan(0)
     else expect(scroll).toEqual({ top: 0, overflows: false })
     const probe = thread.locator('[data-probe]')
@@ -164,16 +174,7 @@ for (const length of ['long', 'short'] as const) test(`Office activity card arri
       const box = thread.getBoundingClientRect()
       return [document.querySelector('[data-probe]')!.getBoundingClientRect().top, box.top, box.height, thread.scrollTop, document.querySelector('.bots-chat > .bots-write')!.getBoundingClientRect().top]
     })
-    const near = (now: number[], then: number[]) => now.every((value, index) => Math.abs(value - then[index]!) <= 1)
-    const steady = async () => {
-      for (let last = await geometry(); ; ) {
-        await settle()
-        const now = await geometry()
-        if (near(now, last)) return now
-        last = now
-      }
-    }
-    const before = await steady()
+    const before = await steady(geometry)
     const card = page.getByTestId('preview-card')
     await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
     await sendEngramEvent(app, { type: 'desktop:preview', frames: [{ id: `office:${lane}`, lane, title: 'Outlook', activity: 'Checking your mail', captureState: 'activity', current: true, at: Date.now() }] })
