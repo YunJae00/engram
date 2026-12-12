@@ -1,4 +1,3 @@
-import { BOT_NAME_CHARS } from './bot-fields.js'
 import { normalizeProse } from './prose.js'
 
 export interface Ask {
@@ -9,19 +8,7 @@ export interface Ask {
 export const DECISION_BUTTON_LIMIT = 4
 
 export function cleanOptions(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return []
-  const seen = new Set<string>()
-  const kept: string[] = []
-  for (const one of raw) {
-    if (typeof one !== 'string') continue
-    const label = one.replace(/\s+/g, ' ').trim().replace(/[.!?]+$/, '')
-    if (!label || [...label].length > BOT_NAME_CHARS) continue
-    const key = label.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    kept.push(label)
-  }
-  return kept
+  return Array.isArray(raw) ? raw.filter((one): one is string => typeof one === 'string') : []
 }
 
 export function presentAsk(question: string, candidates: unknown): Ask {

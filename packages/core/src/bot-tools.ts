@@ -8,7 +8,7 @@ import { listRoutines, routineSlotExamples, routineSlots, routineStepLabel } fro
 import { annotateStaleCards, listSkills, relevantSkillCards, readSkillFile, readSkillsLedger, staleSkills } from './skills.js'
 import type { WebCourier } from './web-types.js'
 import { answersTheQuestion, SEMANTIC_NOISE, SEMANTIC_SURE } from './search-template.js'
-import { cleanOptions, DECISION_BUTTON_LIMIT, formatAsk } from './ask.js'
+import { cleanOptions, formatAsk } from './ask.js'
 import { isUntitledBotName } from './untitled-bot.js'
 import { loadBots } from './bots.js'
 import { carriesSecret } from './secrets.js'
@@ -275,7 +275,7 @@ ${note.body.slice(0, 2_000)}`
     name: 'ask_person', acts: false,
     facts: true,
     description:
-      `Ask only what the person can answer; show up to ${DECISION_BUTTON_LIMIT} buttons, list the rest for typing.`,
+      'Ask the person something only they can answer; options holds up to four short answers.',
     argsSchema: {
       type: 'object',
       properties: { question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, who: { type: 'boolean', description: 'Which teammate: the team names become the options.' } },

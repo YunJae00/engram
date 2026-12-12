@@ -11,8 +11,19 @@ import { tmpVaultRoot } from './helpers.js'
 const six = ['하늘', '도담', '여름', '나무', '이슬', '바람']
 
 describe('no count drops an offered option, and history keeps everything that was offered', () => {
-  it('cleaning keeps all six', () => {
-    expect(cleanOptions(six)).toEqual(six)
+  it('keeps every string at every count and length, including repeated and empty labels', () => {
+    for (let count = 0; count <= 12; count++) for (let length = 0; length <= 200; length++) {
+      const candidates = Array.from({ length: count }, (_, index) => index % 2 ? ' x '.repeat(length) : 'x'.repeat(length))
+      const shown = presentAsk('어느 답이 좋아요?', candidates)
+      expect(cleanOptions(candidates)).toEqual(candidates)
+      expect(shown.options).toEqual(candidates.slice(0, DECISION_BUTTON_LIMIT))
+      expect(shown.question).toBe(candidates.length > DECISION_BUTTON_LIMIT ? `어느 답이 좋아요?\n\n${candidates.slice(DECISION_BUTTON_LIMIT).map(one => `- ${one}`).join('\n')}` : '어느 답이 좋아요?')
+    }
+  })
+
+  it('pins the original when-to-ask wording', () => {
+    const source = botTools.toString()
+    expect(source).toContain('Ask the person something only they can answer; options holds up to four short answers.')
   })
 
   it('every producer yields all six names or answers', async () => {

@@ -11,7 +11,7 @@ import { useEntered } from '../lib/arrival.js'
 import { DecisionCard } from './DecisionCard.js'
 import { Leaving } from './Leaving.js'
 import { Choices, type ChoiceAsk } from './Choices.js'
-import { awaitingEmployees } from '../../../shared/task-waits.js'
+import { awaitingEmployees, workState } from '../../../shared/task-waits.js'
 
 const OWNER_CARD = 'engram://friends/owner'
 const ASK = 'ask'
@@ -55,7 +55,7 @@ export function TaskApprovals({ botId, held: { loaded, task }, ask, questionShow
   const [error, setError] = useState('')
   const t = useThreadT(botId)
   useEffect(() => {
-    if (task?.state === 'waiting' && !awaitingEmployees(task)) webPane.attention(`bot-${botId}`)
+    if (task && !awaitingEmployees(task) && (task.state === 'waiting' || task.state === 'running' && workState(task.team?.members ?? []) === 'waiting')) webPane.attention(`bot-${botId}`)
   }, [task, botId])
   const pending = task?.approvals.filter((a) => !a.answer) ?? []
   const hidden = !task || !['running', 'waiting', 'failed'].includes(task.state)

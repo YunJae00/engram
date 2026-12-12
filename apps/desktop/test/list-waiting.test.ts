@@ -186,3 +186,42 @@ it('the list row and the room it opens agree for every thread and job state: a f
   expect([...seenFlags].sort()).toEqual(['choice', 'plain', 'quiet', 'replied', 'sent', 'typed'])
   expect(readFileSync(new URL('../src/renderer/src/components/TaskApprovals.tsx', import.meta.url), 'utf8')).toContain('task: tasks.filter((one) => one.botId === botId).at(-1) ?? null')
 })
+
+it('the list, room card and handoff marker agree on mixed part states', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'list-part-state-')); scratch.push(dir)
+  const paths = await initVault(dir, { git: false })
+  const bot = await createBot(paths, { name: '모아' })
+  const helper = await createBot(paths, { name: '도담' })
+  const seen = roomSeen(new Date('2026-12-10T00:00:00.000Z'))
+  const task = await createTask(paths, '일정 찾기', bot.id)
+  const { roomJobs } = await import('../src/main/room-jobs.js')
+  const { markerState } = await import('../src/renderer/src/lib/sentTurn.js')
+  for (const [first, second, expected] of [
+    ['working', 'waiting', 'waiting'],
+    ['waiting', 'waiting', 'waiting'],
+    ['working', 'working', 'running'],
+    ['failed', 'waiting', 'waiting'],
+    ['failed', 'working', 'running'],
+    ['failed', 'failed', 'failed'],
+  ] as const) {
+    await updateTask(paths, task.id, value => {
+      value.state = 'running'
+      value.team = { members: [{ ...member(first), botId: helper.id, background: true }, { ...member(second), id: 'm2', botId: helper.id, background: true }], hires: 2, maxHires: 6, maxDepth: 2, big: false }
+    })
+    const current = (await listTasks(paths)).find(one => one.id === task.id)!
+    const row = (await readList(paths, [], [], [], seen)).people[0]!.rows.find(one => one.room === bot.id)!
+    const card = roomPin([], false, current as DelegatedTaskDto, false, false, { draft: '', onPick: () => undefined, focusComposer: () => undefined }).slot
+    const marker = markerState({ job: task.id, parts: ['m1', 'm2'], state: 'running' }, roomJobs([current], bot.id))
+    expect(marker).toBe(expected)
+    expect(!!row.needsPerson).toBe(expected === 'waiting')
+    expect(!!card).toBe(expected === 'waiting')
+  }
+})
+
+it('part state is folded only in the shared decision', () => {
+  const state = readFileSync(new URL('../src/shared/task-waits.ts', import.meta.url), 'utf8')
+  const marker = readFileSync(new URL('../src/renderer/src/lib/sentTurn.ts', import.meta.url), 'utf8')
+  expect(state).toContain('export function workState(')
+  expect(marker).toContain('workState(parts)')
+  expect(marker).not.toMatch(/const fold|states\.some\(/)
+})

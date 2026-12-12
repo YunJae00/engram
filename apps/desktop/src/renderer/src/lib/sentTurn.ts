@@ -1,17 +1,16 @@
 import { useEffect, type RefObject } from 'react'
 import type { SentMark } from 'core'
 import type { RoomJobsDto, RoomPartState } from '../../../shared/ipc-types-1.js'
-
-const fold = (states: readonly RoomPartState[]): RoomPartState => states.some(one => one === 'running') ? 'running' : states.some(one => one === 'waiting') ? 'waiting' : states.some(one => one === 'failed') ? 'failed' : states.some(one => one === 'partial') ? 'partial' : 'done'
+import { workState } from '../../../shared/task-waits.js'
 
 export function markerState(mark: SentMark, jobs: RoomJobsDto): RoomPartState {
   const job = jobs.jobs.find(one => one.id === mark.job)
   if (!job) return mark.state
   const parts = job.parts.filter(part => mark.parts.includes(part.id))
-  return parts.length ? fold(parts.map(part => part.state)) : mark.state
+  return parts.length ? workState(parts) : mark.state
 }
 
-export const runsIn = (jobs: RoomJobsDto, room: string): boolean => jobs.jobs.some(job => job.parts.some(part => part.receiver?.id === room && part.state === 'running'))
+export const runsIn = (jobs: RoomJobsDto, room: string): boolean => jobs.jobs.some(job => job.parts.some(part => part.receiver?.id === room && workState([part]) === 'running'))
 
 export type RoomWork = { busy: boolean; workLines: string[]; jobs: RoomJobsDto }
 
