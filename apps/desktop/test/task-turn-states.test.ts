@@ -18,7 +18,8 @@ async function room(ask: string, step: Step) {
   let running: Promise<void> | undefined
   const say = (text: string) => appendBotTurn(t.paths, BOT, { role: 'assistant', text, at: new Date().toISOString() })
   const wait = () => new Promise<void>(resolve => { wake = resolve })
-  const t: Room = await setup(async (_request, turn) => {
+  const t: Room = await setup(async (_request, turn, extra) => {
+    if (extra?.closing) return done('일을 마무리하지 못했어요.')
     const now = step({ say, wait }, turn)
     running = now.then(() => undefined, () => undefined).finally(() => { running = undefined })
     return now
@@ -152,7 +153,7 @@ for (const row of failures) {
     void before.chat(sale)
     await vi.waitFor(() => expect(before.sent).toHaveLength(2))
     const disk: { state: string; texts: string[] }[] = []
-    const reopened = await setup(async () => row.fail(), undefined, before.paths, event => { if (event.type === 'tasks:changed') disk.push(onDisk(before.paths.cache)) })
+    const reopened = await setup(async (_request, _turn, extra) => extra?.closing ? done('일을 마무리하지 못했어요.') : row.fail(), undefined, before.paths, event => { if (event.type === 'tasks:changed') disk.push(onDisk(before.paths.cache)) })
     await reopened.runner.resume()
     const task = await reopened.settle(row.after ? 'done' : 'failed')
     const stored = (await readBotTranscript(reopened.paths, BOT)).map(turn => turn.text)

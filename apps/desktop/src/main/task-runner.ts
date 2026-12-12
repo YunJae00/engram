@@ -6,6 +6,8 @@ import { taskQueued } from './task-notify.js'
 import { ipcMain } from 'electron'
 import {
   backgroundOpen,
+  classifyEngineError,
+  EngineCallError,
   WAITING_ON_TEAM_LOG,
   closeJob,
   jobOpen,
@@ -51,7 +53,7 @@ import { closeTask, closingLang, ENDED_LOG } from './task-closing.js'
 import { backLine } from './locale/back-line.js'
 
 export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string }
-export interface TaskTurn { asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
+export interface TaskTurn { asked?: string; report?: true; closing?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
 type Reason = Parameters<typeof continuationPrompt>[1]
 const AUTO_CONTINUE_MAX = 3
 const savedFile = (text = '') => /\]\(engram-artifact:/.test(text)
@@ -93,6 +95,7 @@ export function taskRunner(deps: {
     if (next) void report(next[0], channel).catch(error => flog('tasks', error))
   }
   const reports = new Map<string, string>()
+  const closingDeferred = new Set<string>()
   const forPerson = (task: DelegatedTask) => !!task.question || task.approvals.some(a => !a.answer)
   const parked = (task: DelegatedTask) => task.state === 'waiting' && !task.question && (jobOpen(task) || resultOwed(task) || reports.has(task.id))
   const retried = new Set<string>()
@@ -127,12 +130,37 @@ export function taskRunner(deps: {
   const hold = (id: string, cardId: string, url: string, words: string) => { const byCard = held.get(id) ?? new Map<string, { url: string; words: string }[]>(); byCard.set(cardId, [...(byCard.get(cardId) ?? []).filter(h => h.url !== url || h.words !== words), { url, words }]); held.set(id, byCard) }
   const changed = () => deps.broadcast({ type: 'tasks:changed' })
   const channelOf = (task: DelegatedTask) => `bot-${task.botId}`
-  const close = async (task: DelegatedTask | undefined, channel = task && channelOf(task), error?: unknown, goal = task?.goal) => { if (!deps.closing?.()) await closeTask(paths, deps.broadcast, { task, channel, error, goal }) }
+  const close = async (task: DelegatedTask | undefined, channel = task && channelOf(task), error?: unknown, goal = task?.goal): Promise<boolean> => {
+    if (deps.closing?.() || !channel) return false
+    const kind = error === undefined ? undefined : error instanceof EngineCallError ? error.kind : classifyEngineError(error instanceof Error ? error.message : String(error))
+    if (kind === 'auth' || kind === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error, goal }); return true }
+    if (task?.answered && !task.team?.members.some(m => !m.told)) return true
+    const botId = task?.botId ?? channel.replace(/^bot-/, '')
+    let history: NonNullable<ChatRequestDto['history']>
+    try { history = (await readBotTranscript(paths, botId)).filter(one => !one.error && !one.sent).map(one => ({ role: one.role, text: one.text })) } catch { return false }
+    const context = task?.team?.members.length ? continuationPrompt(task, 'report') : `The earlier request could not be completed. Tell the person plainly in their language. Original request: ${goal ?? task?.goal ?? ''}`
+    try {
+      await deps.send({ engineId: '', botId, channel, message: goal ?? task?.goal ?? '', history }, { quiet: true, closing: true, context, asked: goal ?? task?.goal })
+      const outcome = deps.outcome(channel)
+      return !!outcome?.answer.trim() && !outcome.unkept && !outcome.errored && !outcome.asked
+    } catch (failure) {
+      const blocked = failure instanceof EngineCallError ? failure.kind : classifyEngineError(failure instanceof Error ? failure.message : String(failure))
+      if (blocked === 'auth' || blocked === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error: failure, goal }); return true }
+      flog('tasks', failure)
+      return false
+    }
+  }
   type Ending = { channel?: string; error?: unknown; goal?: string }
   const edit = async (id: string, change: (task: DelegatedTask) => void, ending?: (task: DelegatedTask) => Ending | undefined) => {
     if (deps.closing?.()) return undefined
-    let was: string | undefined
-    const task = await updateTask(paths, id, (t) => { was = t.state; change(t) }, undefined, async (t) => { const end = ending ? ending(t) : t.state === 'failed' && was !== 'failed' ? {} : undefined; if (end) await close(t, end.channel, end.error, end.goal) })
+    let was: string | undefined, failed = false, end: Ending | undefined
+    let task = await updateTask(paths, id, (t) => { was = t.state; change(t); failed = t.state === 'failed' && was !== 'failed'; end = ending ? ending(t) : failed ? {} : undefined; if (failed && end) t.state = t.team?.members.length ? 'waiting' : 'queued' })
+    if (task && end) {
+      if (await close(task, end.channel, end.error, end.goal)) {
+        closingDeferred.delete(id)
+        if (failed) task = await updateTask(paths, id, t => { if (t.state === 'waiting' || t.state === 'queued') closeJob(t, 'failed', t.log.at(-1)?.line ?? ENDED_LOG) })
+      } else { closingDeferred.add(id); reports.delete(id) }
+    }
     changed()
     return task
   }
@@ -191,7 +219,7 @@ export function taskRunner(deps: {
       else if (t.team?.members.some(m => m.state === 'waiting')) { t.state = 'waiting'; logTask(t, 'Waiting for your answer') }
       else { continuations.delete(id); rest(t, outcome.answer.trim() ? 'Done' : 'Done; nothing new to tell.', false) }
     }, t => t.state !== 'failed' || (outcome?.errored && !extra?.quiet) || (!!outcome?.answer.trim() && !outcome.unkept && !jobParts(t).some(m => !m.told)) ? undefined : {})
-    if (after?.state === 'waiting' && !forPerson(after) && resultOwed(after)) reports.set(id, channelOf(after))
+    if (after?.state === 'waiting' && !closingDeferred.has(id) && !forPerson(after) && resultOwed(after)) reports.set(id, channelOf(after))
     return after
   }
 
@@ -209,7 +237,7 @@ export function taskRunner(deps: {
 
   async function finished(task: DelegatedTask | undefined): Promise<void> {
     if (!task) return
-    if (['done', 'failed', 'stopped'].includes(task.state)) { retried.delete(task.id); approvalScopes.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); approved.delete(task.id); continuations.delete(task.id) }
+    if (['done', 'failed', 'stopped'].includes(task.state)) { closingDeferred.delete(task.id); retried.delete(task.id); approvalScopes.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); approved.delete(task.id); continuations.delete(task.id) }
     const trail = trails.get(task.id) ?? []
     if (task.state !== 'waiting') trails.delete(task.id)
     if (['done', 'waiting', 'failed'].includes(task.state) && !parked(task) && !(task.scheduled && task.state === 'done' && !task.result?.trim())) {

@@ -6,33 +6,31 @@ import { closeTask } from '../src/main/task-closing.js'
 
 const said = (events: EngramEvent[]) => events.flatMap(e => e.type === 'chat:error' ? [e.message] : e.type === 'chat:done' ? [e.text] : [])
 
-it('an unknown error before the task exists closes plainly in the language of the last thing the person said, stored once', async () => {
-  for (const [said_, line] of [['재고 엑셀 합쳐줘', '일을 마무리하지 못했어요.'], ['Merge the stock sheets', 'I could not finish the work.']] as const) {
+it('an unknown error never becomes a host-written answer', async () => {
+  for (const said_ of ['재고 엑셀 합쳐줘', 'Merge the stock sheets']) {
     const t = await setup(async () => undefined)
     await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: said_, at: new Date().toISOString() })
     const events: EngramEvent[] = []
     await closeTask(t.paths, e => events.push(e), { channel: 'bot-bot-1', goal: said_, error: new Error('socket hang up') })
-    expect(said(events)).toEqual([line])
-    expect(events.map(event => event.type)).toEqual(['chat:done'])
-    expect((await readBotTranscript(t.paths, 'bot-1')).filter(turn => turn.role === 'assistant').map(turn => turn.text)).toEqual(said(events))
+    expect(said(events)).toEqual([])
+    expect((await readBotTranscript(t.paths, 'bot-1')).filter(turn => turn.role === 'assistant')).toEqual([])
   }
 })
 
-it('a failed task without an account error closes as a normal reply in the language of the last thing the person said', async () => {
+it('a failed task without an account error adds no host-written reply', async () => {
   const t = await setup(async () => undefined)
   const task = await createTask(t.paths, 'Match the delivery dates', 'bot-1')
   const failed = await updateTask(t.paths, task.id, x => { x.state = 'failed' }) as DelegatedTask
   await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '납품 날짜 맞춰줘', at: new Date().toISOString() })
   const events: EngramEvent[] = []
   await closeTask(t.paths, e => events.push(e), { task: failed, channel: 'bot-bot-1' })
-  expect(said(events)).toEqual(['일을 마무리하지 못했어요.'])
-  expect(events.map(event => event.type)).toEqual(['chat:done'])
+  expect(said(events)).toEqual([])
   const running: EngramEvent[] = []
   await closeTask(t.paths, e => running.push(e), { task: { ...failed, state: 'running' }, channel: 'bot-bot-1' })
   expect(running).toEqual([])
 })
 
-it('an exhausted delegated part names the unfinished work, retry, helper, and blocked handoff without claiming a usage limit', async () => {
+it('an exhausted delegated part does not let the host compose the result', async () => {
   const t = await setup(async () => undefined)
   const task = await createTask(t.paths, '여수 항로 조사', 'bot-1')
   const failed = await updateTask(t.paths, task.id, x => {
@@ -42,7 +40,6 @@ it('an exhausted delegated part names the unfinished work, retry, helper, and bl
   await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '여수 항로 조사해 줘', at: new Date().toISOString() })
   const events: EngramEvent[] = []
   await closeTask(t.paths, e => events.push(e), { task: failed, channel: 'bot-bot-1' })
-  expect(said(events)).toEqual(['다온: 결과 없이 끝났어요. 다른 팀원에게도 맡겼지만 마무리하지 못했어요. 이어받을 일도 시작하지 못했어요.'])
-  expect(events.map(event => event.type)).toEqual(['chat:done'])
+  expect(said(events)).toEqual([])
   expect((await readBotTranscript(t.paths, 'bot-1')).at(-1)).not.toHaveProperty('error', true)
 })

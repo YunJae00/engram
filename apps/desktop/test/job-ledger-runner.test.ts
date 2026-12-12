@@ -37,6 +37,7 @@ function scripted(steps: Step[], ack: (s: World) => Promise<void>): { s: Promise
   const world: { s?: World } = {}
   const s = setup(async (request, turn, extra) => {
     if (turn === 1) { await ack(world.s!); return done('민수한테 맡겼어요.') }
+    if (extra?.closing) return done('이번 주 환율 흐름은 마무리하지 못했어요.')
     if (!extra?.report) return done(`답: ${request.message}`)
     const step = left.shift() ?? 'answers'
     if (step === 'throws') throw new Error('the model call failed')
@@ -400,6 +401,7 @@ describe('a job found open at the next launch is resumed or closed with a messag
   const relaunch = async (s: World, steps: Step[]) => {
     let left = [...steps]
     const next = await setup(async (_request, _turn, extra) => {
+      if (extra?.closing) return done('마무리하지 못했어요.')
       if (!extra?.report) return done('다시 이어서 볼게요.')
       const step = left.shift() ?? 'answers'
       if (step === 'throws') throw new Error('the model call failed')
@@ -459,6 +461,7 @@ describe('a lead that hands work out and then ends without a word', () => {
     const world: { s?: World } = {}
     return setup(async (request, turn, extra) => {
       if (turn === 1) { await seedTeam(member('m1'), member('m2'))(world.s!); await before(world.s!); return said === 'empty' ? done('') : undefined }
+      if (extra?.closing) return done('마무리하지 못했어요.')
       return done(extra?.report ? '결과: 정리했어요.' : `답: ${request.message}`)
     }).then(made => world.s = made)
   }
@@ -508,7 +511,7 @@ describe('a lead that hands work out and then ends without a word', () => {
   }
 
   it('with nothing handed out, the same ending still closes the job as failed with the fixed line', async () => {
-    const s = await setup(async () => done(''))
+    const s = await setup(async (_request, _turn, extra) => done(extra?.closing ? '마무리하지 못했어요.' : ''))
     await s.chat('지난달 전기요금 흐름 좀 알려줘')
     expect(jobState(await ended(s))).toBe('failed')
     expect(fixedLines(s)).toHaveLength(1)
@@ -580,6 +583,7 @@ describe('a waiting job that the person\'s next message does not continue keeps 
     it(`a second waiting job with a part at work is set aside, not stopped: the part works on and the result step ${steps}`, async () => {
       let left = [...script]
       const s = await setup(async (request, _turn, extra) => {
+        if (extra?.closing) return done('마무리하지 못했어요.')
         if (!extra?.report) return done(`답: ${request.message}`)
         const step = left.shift() ?? 'answers'
         return step === 'errors' ? { ...done(''), unfinished: true, errored: 'the model call failed' } : done('결과: 정리했어요.')
@@ -637,7 +641,8 @@ describe('a part that is asking the person is never closed out as delivered', ()
 
   for (const limit of ['inside the turn', 'before the next turn']) {
     it(`the task limit reached ${limit}, after the hand-off answer: the job closes failed with the fixed line`, async () => {
-      const s: World = await setup(async (_request, turn) => {
+      const s: World = await setup(async (_request, turn, extra) => {
+        if (extra?.closing) return done('마무리하지 못했어요.')
         if (turn === 1) { await seedTeam(member('m1', { state: 'waiting', result: '어느 은행 기준으로 볼까요?' }))(s); return done('민수한테 맡겼어요.') }
         return { ...done('국민은행으로 볼게요.'), tokensUsed: TASK_TOKEN_BUDGET, ...(limit === 'inside the turn' ? { budgetExhausted: true } : {}) }
       })
@@ -720,11 +725,11 @@ describe('a job is never saved as failed without its fixed line in the thread', 
       await rm(join(s.paths.cache, 'bot-chats'))
       const again = await setup(async () => { if (later === 'throws') throw new Error('the model call failed'); return done('결과: 정리했어요.') }, undefined, s.paths)
       await again.runner.resume()
-      const task = await ended(again)
-      expect(jobState(task)).toBe(later === 'answers' ? 'delivered' : 'failed')
+      const task = later === 'answers' ? await ended(again) : await vi.waitFor(async () => { expect(again.sent.length).toBeGreaterThan(0); expect(again.runner.activeChannels()).toEqual([]); return job(again) })
+      expect(jobState(task)).toBe(later === 'answers' ? 'delivered' : parts ? 'reporting' : 'running')
       expect(closing(again)).toHaveLength(later === 'answers' ? 1 : 0)
-      expect(fixedLines(again)).toHaveLength(later === 'answers' ? 0 : 1)
-      expect(await fixedRows(again)).toHaveLength(later === 'answers' ? 0 : 1)
+      expect(fixedLines(again)).toHaveLength(0)
+      expect(await fixedRows(again)).toHaveLength(0)
     })
   }
 })

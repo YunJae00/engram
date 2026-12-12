@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, vi } from 'vitest'
-import { listTasks, writeCapture, type VaultPaths } from 'core'
+import { appendBotTurn, listTasks, writeCapture, type VaultPaths } from 'core'
 import type { ChatRequestDto, EngramEvent } from '../src/shared/types.js'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
@@ -25,7 +25,11 @@ export async function setup(script: Script, offered?: (channel: string) => boole
     send: async (request, extra) => {
       sent.push({ request, extra }); last = await script(request, sent.length, extra, runner)
       if (!last) return
-      if (!last.errored && last.answer.trim()) { delivered.push(last.answer); deliveredAsked.push(extra?.asked); events.push({ type: 'chat:done', channel: request.channel ?? '', text: last.answer }) }
+      if (extra?.closing && !last.errored && last.answer.trim()) {
+        try { await appendBotTurn(paths, request.botId!, { role: 'assistant', text: last.answer, at: new Date().toISOString() }) }
+        catch { last = { ...last, unkept: true } }
+      }
+      if (!last.errored && (!extra?.closing || !last.unkept) && last.answer.trim()) { delivered.push(last.answer); deliveredAsked.push(extra?.asked); events.push({ type: 'chat:done', channel: request.channel ?? '', text: last.answer }) }
     },
     outcome: () => { const o = last; last = undefined; return o },
     abort: () => { aborted.resolve?.() },

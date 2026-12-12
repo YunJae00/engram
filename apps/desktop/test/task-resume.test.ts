@@ -94,7 +94,7 @@ it('a resumed scheduled job keeps its schedule flag, a message from the person s
   const scheduled = await crashed(t.paths, '매일 아침 환율 정리해줘', task => { task.scheduled = true; task.tokensUsed = TASK_TOKEN_BUDGET; addUnread(task, '엔화도 같이 봐줘') })
   await t.runner.resume()
   await vi.waitFor(async () => expect((await stateOf(t.paths, scheduled)).state).toBe('failed'))
-  expect(t.sent).toEqual([])
+  expect(t.sent.map(one => one.extra?.closing)).toEqual([true])
   expect(await stateOf(t.paths, scheduled)).toMatchObject({ scheduled: true, record: { resumes: 1 } })
   const other = await setup(async () => done('unused'))
   await crashed(other.paths, '매일 아침 환율 정리해줘', task => { addUnread(task, '엔화도 같이 봐줘') })
