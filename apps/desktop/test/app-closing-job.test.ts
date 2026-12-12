@@ -16,7 +16,7 @@ it('a result step cut off by the app closing leaves the job for the next launch,
     quitting = true
     throw new Error('process terminated by signal SIGTERM')
   }, undefined, undefined, undefined, () => quitting)
-  await s.chat('하늘이한테 역 앞 주차장 요금 좀 알아보라고 해')
+  await s.chat('하늘이한테 역 앞 주차장 요금 좀 찾아 달라고 전해')
   const id = (await listTasks(s.paths))[0]!.id
   await updateTask(s.paths, id, t => { settleMember(t.team!.members[0]!, { answer: '', handBack: { items: [{ text: '1시간 2,000원', sources: ['https://park.example/fee'] }], status: 'done' } }, NOW()) })
   await s.runner.report(id, 'bot-bot-1')
