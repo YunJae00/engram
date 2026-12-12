@@ -68,13 +68,30 @@ test('a teammate renamed or removed in the same turn is followed by its new name
   expect(await removed.run(removed.search)).toBe('rows')
 })
 
-test('with no teammate added, nothing is refused, and tools outside reading and making are passed through untouched', async () => {
+test('with no teammate added, nothing is refused, and tools that return host facts are passed through untouched', async () => {
   const one = turn()
   expect(await one.run(one.search)).toBe('rows')
   expect(await one.run(one.build)).toBe('Passed on.')
   const hold = handOverFirst()
-  const other = stub('search_memory', () => 'facts')
+  const other = { ...stub('schedule', () => 'listed'), facts: true as const }
   expect(hold(other)).toBe(other)
+})
+
+test('every tool that does the ask itself is held once, whatever it is called, so working a sum or reading a file is not done in place of the added teammate', async () => {
+  for (const name of ['work_calculate', 'file_read', 'search_chats', 'a_tool_added_later']) {
+    const one = turn()
+    const raw = stub(name, () => 'worked')
+    const held = one.hold(raw)
+    await one.run(one.team, { add: [{ name: 'Birch', role: 'arithmetic' }] })
+    expect(await one.run(held, {})).toMatch(/"refused"/)
+    expect(raw.calls).toBe(0)
+    await one.run(one.assign, { parts: [{ who: 'Birch', brief: 'seconds in a leap year' }] })
+    expect(await one.run(held, {})).toBe('worked')
+  }
+  const one = turn()
+  const ask = { ...stub('ask_person', () => 'asked'), facts: true as const }
+  await one.run(one.team, { add: [{ name: 'Birch', role: 'arithmetic' }] })
+  expect(await one.run(one.hold(ask), {})).toBe('asked')
 })
 
 test('a turn that ends while an added teammate holds no part owes the fact once, and owes nothing once assign gave them a part or they left', async () => {

@@ -5,7 +5,6 @@ import { resolveCharacter } from './bot-character.js'
 import { employees, teamDone, voiceOf, withVoice, workOf } from './company-tools.js'
 import { changeLinks, linkRoster, readLinks, validRule, type LinkRule } from './staff-link-policy.js'
 import type { VaultPaths } from './vault.js'
-import { BUILD } from './prompt.js'
 
 const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter((one): one is Record<string, unknown> => typeof one === 'object' && one !== null) : []
@@ -17,7 +16,7 @@ const NO_WORK = 'none handed over yet; a teammate works only on a part handed to
 const ROLE_WORDS = 4
 const LONG_ROLE = `A role is what they do in general, in at most ${ROLE_WORDS} words; a job is handed over as a part.`
 const longRole = (role: string): boolean => role.split(' ').length > ROLE_WORDS
-const OWN_WORK = new Set([BUILD, 'search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'press_point', 'page_steps', 'page_each'])
+const ownWork = (tool: AgentTool): boolean => !tool.facts && tool.name !== 'team' && tool.name !== 'assign'
 
 export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined } {
   const idle = new Set<string>()
@@ -29,10 +28,10 @@ export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): st
     told = true
     return JSON.stringify({ unfinished: { added: [...idle], work: NO_WORK, reason: 'your answer ended while they hold no part: if the ask has work for them, hand their part over now and say so in one line; if it has none, write nothing' } })
   }
-  return Object.assign((tool: AgentTool): AgentTool => tool.name !== 'team' && tool.name !== 'assign' && !OWN_WORK.has(tool.name) ? tool : {
+  return Object.assign((tool: AgentTool): AgentTool => tool.name !== 'team' && tool.name !== 'assign' && !ownWork(tool) ? tool : {
     ...tool,
     async run(args, context) {
-      if (OWN_WORK.has(tool.name) && idle.size && !refused.has('own')) {
+      if (ownWork(tool) && idle.size && !refused.has('own')) {
         refused.add('own')
         return JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'their part of the ask is theirs: hand their part over before reading or making anything yourself' } })
       }
