@@ -308,6 +308,11 @@ describe('team hire tools', () => {
     expect(openRuleLines().join('\n')).toContain('as the new value only')
   })
 
+  it('a teammate is told its items are the answer the person reads in its own room, not notes on how it read', () => {
+    const persona = memberPersona({ role: '정원 담당', lookup: true } as TeamMember)
+    expect(persona.rule).toContain('The person reads items as your answer: no notes on how you read.')
+  })
+
   it('a part asked again gets its previous result and the reason, with no review wording', () => {
     const one = part('m1', '흑산도', { lookup: true, result: '못 찾았어요' })
     const task = memberTask(one, '흑산도 배편', { note: 'Search again in the person\'s words.' })
