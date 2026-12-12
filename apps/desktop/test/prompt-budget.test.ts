@@ -298,12 +298,14 @@ describe('plan-pinned texts move a ceiling by exactly their own growth', () => {
     for (const name of Object.keys(CEILINGS_BEFORE)) if (!pinned.texts.some(one => texts.claude[name]!.includes(one.text))) expect(repinned(`${texts.claude[name]}x`, texts.claude[name]!.length), name).toBeUndefined()
     for (const { text, replaces } of pinned.texts) {
       const holder = Object.keys(CEILINGS_BEFORE).find(name => texts.claude[name]!.includes(text))!
-      const before = texts.claude[holder]!.length - (text.length - replaces.length)
+      const before = texts.claude[holder]!.length - allowance(texts.claude[holder]!)
       expect(repinned(texts.claude[holder]!, before)).toBe(texts.claude[holder]!.length)
       expect(repinned(`${texts.claude[holder]}x`, before)).toBeUndefined()
       if (replaces) expect(repinned(`${texts.claude[holder]}${replaces}`, before)).toBeUndefined()
-      expect(repinned('x'.repeat(CEILINGS_BEFORE['app-teammate']! + text.length - replaces.length), CEILINGS_BEFORE['app-teammate']!)).toBeUndefined()
-      expect(repinned(`${text}${'x'.repeat(CEILINGS_BEFORE['app-teammate']! - replaces.length + 1)}`, CEILINGS_BEFORE['app-teammate']!)).toBeUndefined()
+      if (text.length > replaces.length) {
+        expect(repinned('x'.repeat(CEILINGS_BEFORE['app-teammate']! + text.length - replaces.length), CEILINGS_BEFORE['app-teammate']!)).toBeUndefined()
+        expect(repinned(`${text}${'x'.repeat(CEILINGS_BEFORE['app-teammate']! - replaces.length + 1)}`, CEILINGS_BEFORE['app-teammate']!)).toBeUndefined()
+      }
     }
   })
 })
@@ -549,7 +551,7 @@ describe('the speak block', () => {
   const LEADS = ['lead-bare', 'lead-lookup', 'lead-runner', 'lead-full'] as const
   const USE_RULE = 'A fact you remember or that was said earlier goes into an answer only when'
   it('is one text at its pinned size, said once in every lead system on the runner and the app, on both engines', () => {
-    expect(SPEAK_RULE.length).toBe(1172)
+    expect(SPEAK_RULE.length).toBe(1143)
     const systems = [...ENGINES.flatMap(engine => LEADS.map(name => shapes[engine][name]!.system)), ...Object.values(identity).map(one => one.system)]
     expect(systems).toHaveLength(LEADS.length * ENGINES.length + Object.keys(identity).length)
     for (const system of systems) expect(system.split(SPEAK_RULE)).toHaveLength(2)
@@ -562,7 +564,7 @@ describe('the speak block', () => {
     expect(turn).toContain('- 아침 7시에 출근해요')
     expect(turn).toContain('우리 집 강아지 이름은 콩이야')
     expect(turn.split(USE_RULE).length - 1).toBe(0)
-    expect(SPEAK_RULE).toContain('use what you remember without saying so')
+    expect(SPEAK_RULE).toContain('use memory silently')
     expect(job.system).not.toContain(USE_RULE)
   })
 })

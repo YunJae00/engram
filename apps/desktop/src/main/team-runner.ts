@@ -220,7 +220,7 @@ export function teamRunner(deps: {
         ...(opener ? { read: (url: string, signal?: AbortSignal) => opener!.run({ url }, { task: me.brief, ...(signal ? { signal } : {}) }) } : {}),
       }) : tool
       const soft = (): number => { const from = startedAt ?? Date.now(); return Math.max(0, (Math.max(due, from + MIN_PART_MS * scale) - from) * SOFT_SHARE) }
-      let tools: AgentTool[] = []
+      let tools: AgentTool[] = [], readTool = false
       const cards: FileCard[] = []
       const asker = { id: me.botId ?? '', depth: me.depth, ...(me.askedBy ? { askedBy: me.askedBy } : {}) }
       const ask = async (who: string, question: string, toolSignal?: AbortSignal): Promise<string> => {
@@ -268,7 +268,7 @@ export function teamRunner(deps: {
           handBackRefusal = out
           return out
         } }]
-        tools = roundTools.map(tool => tapped(tool, () => watch?.progressed()))
+        tools = roundTools.map(tool => tapped(tool, () => { if (LOOKUP_TOOLS.has(tool.name)) readTool = true; watch?.progressed() }))
         let prompt = memberTask(me, goal, undefined, undefined, mate, askable)
         control.signal.throwIfAborted()
         for (let round = 0; ; round++) {
@@ -309,7 +309,7 @@ export function teamRunner(deps: {
       const watched = watch?.reason()
       const halted = halting.has(leadChannel)
       const back = (handed || candidate && handBackAttempted) && !halting.has(leadChannel) && !signal?.aborted ? handed ?? candidate : undefined
-      const outcome: MemberOutcome = { ...(back ? { answer: '', handBack: back } : asked && !control.signal.aborted ? { answer, asked: true } : { answer: '' }), files: cards }
+      const outcome: MemberOutcome = { ...(back ? { answer: '', handBack: back } : asked && !control.signal.aborted ? { answer, asked: true } : !readTool && !handBackAttempted && !control.signal.aborted && !errored ? { answer } : { answer: '' }), files: cards }
       clearTimeout(hardStop)
       clearTimeout(ceiling)
       reading.delete(key)

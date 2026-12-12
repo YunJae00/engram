@@ -21,7 +21,7 @@ describe('a remembered fact is data in the turn, and the one speak block says ho
     const lines2 = conversation(history).join('\n')
     expect(lines2).toContain('해산물 알레르기')
     expect(lines2).not.toMatch(RULE_WORDS)
-    expect(SPEAK_RULE).toContain('use what you remember without saying so')
+    expect(SPEAK_RULE).toContain('use memory silently')
   })
   it('a follow-up that points back keeps every fact of the thread in front of the model', () => {
     const history = [{ role: 'user' as const, text: '이번 주말에 어머니랑 저녁 먹어. 어머니가 해산물 알레르기 있으셔' }, { role: 'assistant' as const, text: '좋은 시간 보내세요.' }, { role: 'user' as const, text: '그 저녁 식당 추천해줘' }]

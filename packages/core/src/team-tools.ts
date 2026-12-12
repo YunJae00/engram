@@ -27,7 +27,7 @@ export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): st
   const owed = (): string | undefined => {
     if (!idle.size || told) return undefined
     told = true
-    return JSON.stringify({ unfinished: { added: [...idle], work: NO_WORK, reason: 'your answer ended while they hold no part: if the ask has work for them, hand their part over now and say so in one line; if it has none, write nothing' } })
+    return JSON.stringify({ unfinished: { added: [...idle], work: NO_WORK, reason: 'read the person\'s ask again: if it asks a teammate to do work, hand that part over now, even if you already know or did the work yourself; if it only asks to add them, say they joined' } })
   }
   const track = async (tool: AgentTool, args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]): Promise<string> => {
     const named = rows(args['parts']).map(part => said(part['who'], 60))
@@ -55,7 +55,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
   return {
     name: 'team', acts: false,
     facts: true,
-    description: 'The person\'s team: no args reads it; add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD lists jobs; link rules.',
+    description: 'Team list and changes; add only without work. To give work to a new teammate, use assign, which adds them. Rename, remove, restore, list done, links.',
     argsSchema: {
       type: 'object', additionalProperties: false,
       properties: {

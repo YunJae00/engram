@@ -214,12 +214,12 @@ const periodOf = (value: unknown): { period: { from: string; to: string } } | Re
 }
 const wantOf = (value: unknown): { want: number } | Record<string, never> => Number.isInteger(value) && (value as number) > 0 ? { want: value as number } : {}
 
-type Part = { who: string; brief: string; make: boolean; want?: number; period?: { from: string; to: string } }
+type Part = { who: string; brief: string; make: boolean; lookup: boolean; want?: number; period?: { from: string; to: string } }
 type Then = { who: string; brief: string; after: string }
 type Running = Awaited<ReturnType<AssignHost['running']>>[number]
-const partOf = (row: Record<string, unknown>): Part => ({ who: said(row['who'], 60), brief: String(row['brief'] ?? '').trim().slice(0, 1500), make: row['make'] === true, ...wantOf(row['want']), ...periodOf(row['period']) })
+const partOf = (row: Record<string, unknown>): Part => ({ who: said(row['who'], 60), brief: String(row['brief'] ?? '').trim().slice(0, 1500), make: row['make'] === true, lookup: row['lookup'] !== false, ...wantOf(row['want']), ...periodOf(row['period']) })
 const changes = { type: 'array', items: { type: 'object' } } as const
-const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', required: ['brief'], properties: { who: { type: 'string', description: 'A teammate\'s name exactly as on the team; empty for an unnamed helper.' }, brief: { type: 'string', description: 'This part only, at most 3 lines.' }, want: { type: 'integer', minimum: 1, description: 'The count, when the ask counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Dates the items must fall in, from and to as YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'True only to make or change a file or act on a page.' } } } } as const
+const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', required: ['brief', 'lookup'], properties: { who: { type: 'string', description: 'A teammate\'s name exactly as on the team; empty for an unnamed helper.' }, brief: { type: 'string', description: 'This part only, at most 3 lines.' }, want: { type: 'integer', minimum: 1, description: 'The count, when the ask counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Dates the items must fall in, from and to as YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'True only to make or change a file or act on a page.' }, lookup: { type: 'boolean', description: 'False only for reasoning or calculation from the ask itself, with no outside source needed; true for research or reading' } } } } as const
 
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
@@ -247,7 +247,7 @@ interface AssignPlan {
   staff: Map<string, Bot>; added: { addedToTeam?: string[] }; wanted: Wanted[]; ids: string[] | undefined
   taskId?: string; lead?: { id: string; name: string }
 }
-type Wanted = { bot?: Bot; brief: string; make: boolean; want?: number; period?: { from: string; to: string }; then?: NonNullable<TeamMember['then']>; givenBy?: TeamMember['givenBy'] }
+type Wanted = { bot?: Bot; brief: string; make: boolean; lookup?: boolean; want?: number; period?: { from: string; to: string }; then?: NonNullable<TeamMember['then']>; givenBy?: TeamMember['givenBy'] }
 const NOTHING_TO_HAND = 'Has no finished work yet, so there is nothing to hand over.'
 const ENDED = ['done', 'failed', 'stopped']
 const lastWork = (tasks: readonly DelegatedTask[], thread: string, botId: string): { task: string; m: TeamMember } | undefined =>
@@ -298,7 +298,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
       const topic = topicOf(one.brief), voice = one.bot && voiceOf(one.bot)
       return createMember(task, null, {
         role: one.bot?.name ?? UNNAMED, brief: one.brief, ...(one.bot ? { botId: one.bot.id } : {}), ...(voice ? { voice } : {}), title: jobTitle(one.brief), ...(topic ? { topic } : {}),
-        ...(one.make ? { make: true as const } : { lookup: true as const }),
+        ...(one.make ? { make: true as const } : one.lookup === false ? {} : { lookup: true as const }),
         ...(one.want ? { want: one.want } : {}), ...(one.period ? { period: one.period } : {}),
         background: true as const, ...(team.lateTold && !team.lateDone ? { late: true as const } : {}), ...(one.then ? { then: one.then } : {}), ...(one.givenBy ? { givenBy: one.givenBy } : {}),
       }, at, true).id
@@ -380,7 +380,7 @@ async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan
     ...added,
     ...handsOver,
     ...(taken.length ? { takenOff: taken.map(m => m.topic || m.role) } : {}),
-    runs: 'in the background; the one result comes back to this thread by itself',
+    runs: 'in the background; this turn only acknowledges who has the work, without giving its answer; the one result comes back to this thread by itself',
   })
 }
 

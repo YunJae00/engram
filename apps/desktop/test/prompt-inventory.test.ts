@@ -170,6 +170,7 @@ async function inventory(): Promise<Record<string, string>> {
   add('teammate.who', memberPersona(member, { role: '{role on the team}' }).who)
   add('teammate.rule', MEMBER_RULE)
   add('teammate.turn', memberTask({ ...member, want: 3, period: { from: '{from}', to: '{to}' } }, '{ask card}', undefined, NOW, { work: '{work}', how: '{how}', memory: '{memory}' }, ['{name 1}', '{name 2}']))
+  add('teammate.turn-source-free', memberTask(member, '{ask card}', undefined, NOW))
   add('teammate.answer-from-this', ANSWER_FROM_THIS)
   add('teammate.taken-off', TAKEN_OFF)
   add('teammate.answer-now', ANSWER_NOW)

@@ -41,7 +41,7 @@ async function job(goal: string) {
 
 describe('team hire tools', () => {
   it('keeps a counted dated library search within the base prompt length', () => {
-    const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: 'Library', brief: 'Find two library notices', want: 2, period: { from: '2026-11-01', to: '2026-11-30' }, state: 'hired', sessionKey: 's', hiredAt: '' }
+    const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: 'Library', brief: 'Find two library notices', lookup: true, want: 2, period: { from: '2026-11-01', to: '2026-11-30' }, state: 'hired', sessionKey: 's', hiredAt: '' }
     const persona = memberPersona(one), prompt = persona.who + persona.rule + memberTask(one, 'Compare notices', undefined, new Date('2026-11-30T00:00:00Z'))
     expect(prompt).toContain('Count: 2.\nDates: 2026-11-01–2026-11-30.')
     expect(prompt.length).toBeLessThanOrEqual(909)
@@ -108,6 +108,7 @@ describe('team hire tools', () => {
     const out = await w.assign({ ask: '목포, 완도, 여수 첫 배 시간', parts: [{ who: '하늘', brief: '목포 첫 배 시간' }, { who: '바다', brief: '완도 첫 배 시간' }, { brief: '여수 첫 배 시간' }] })
     expect(out.started.map(one => one.who)).toEqual(['하늘', '바다', undefined])
     expect(out.runs).toContain('in the background')
+    expect(out.runs).toContain('without giving its answer')
     expect(w.later).toEqual([['m1', 'm2', 'm3']])
     expect(w.members().map(m => [m.id, m.parentId, m.depth, m.state, m.background, m.lookup])).toEqual([['m1', null, 1, 'hired', true, true], ['m2', null, 1, 'hired', true, true], ['m3', null, 1, 'hired', true, true]])
     expect(w.members()[0]).toMatchObject({ role: '하늘', sessionKey: 'team-t1-m1' })
@@ -116,9 +117,12 @@ describe('team hire tools', () => {
 
   it('hands a part the lead\'s brief as written, an optional extra included, and marks only a reading part as a lookup', async () => {
     const w = await job('강릉 바다 수온 표로')
-    await w.assign({ ask: '강릉 바다 수온을 표로', parts: [{ brief: '강릉 바다 수온 조사. 가능하면 파고도.' }, { brief: '수온 표 만들기', make: true }] })
+    await w.assign({ ask: '강릉 바다 수온을 표로', parts: [{ brief: '강릉 바다 수온 조사. 가능하면 파고도.' }, { brief: '수온 표 만들기', make: true }, { brief: '주어진 숫자만 곱하기', lookup: false }] })
     expect(w.members()[0]).toMatchObject({ brief: '강릉 바다 수온 조사. 가능하면 파고도.', lookup: true })
     expect(w.members()[1]!.lookup).toBeUndefined()
+    expect(w.members()[2]!.lookup).toBeUndefined()
+    expect(memberTask(w.members()[2]!, '강릉 바다 수온을 표로')).toContain('Give your final answer directly.')
+    expect(memberTask(w.members()[0]!, '강릉 바다 수온을 표로')).not.toContain('Give your final answer directly.')
     expect(memberPersona(w.members()[0]!).rule).toBe(MEMBER_RULE)
     expect(memberPersona(w.members()[1]!).rule).toBe(MEMBER_RULE)
   })

@@ -18,7 +18,7 @@ type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const hang = (signal: AbortSignal | undefined): Promise<never> => new Promise((_, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted'))))
 const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => 'results for "pier" at https://search.example/?q=pier:\n- timetable — https://pier.example/times — Saturday — 2026-12-12' }
 
-async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamRunner>[0]> = {}, before: () => Promise<void> = async () => undefined) {
+async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamRunner>[0]> = {}, before: () => Promise<void> = async () => undefined, extraTools: AgentTool[] = []) {
   const root = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(root, { recursive: true })
   const paths = { cache: join(await mkdtemp(join(root, `engram-heal-${tag}-`)), '.engram') } as unknown as VaultPaths
@@ -26,7 +26,7 @@ async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamR
   const created = await createTask(paths, '목포 여객선 시간', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, ...more })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => { await before(); return [...team.tools(lane, kit, () => undefined), search] } }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => { await before(); return [...team.tools(lane, kit, () => undefined), search, ...extraTools] } }
   const reported: string[] = []
   team.reportTo(channel => { reported.push(channel) })
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
@@ -38,6 +38,37 @@ async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamR
 
 const hand = (tools: readonly AgentTool[], text: string, page = 'https://pier.example/times') => tools.find(t => t.name === 'hand_back')!.run({ items: [{ text, sources: [page] }], status: 'done' }, { task: '' })
 const card = (task: DelegatedTask) => readCard(continuationPrompt(task, 'report'))
+
+it('a teammate who answers a simple arithmetic brief directly finishes once without a retry or helper', async () => {
+  let runs = 0
+  const w = await desk('direct', async (deps, _prompt, options = {}) => {
+    runs++
+    options.onStart?.()
+    expect(await deps.tools.find(tool => tool.name === 'work_calculate')!.run({ calculations: [] }, { task: '' })).toBe('86400')
+    return { answer: '윤년의 하루는 86,400초예요.', steps: [], fellBack: false }
+  }, {}, async () => undefined, [{ name: 'work_calculate', acts: false, description: '', argsSchema: {}, run: async () => '86400' }])
+  await w.assign([{ who: '다온', brief: '윤년의 하루가 몇 초인지 계산해 줘', lookup: false }])
+  const [one] = await w.settled()
+  expect(runs).toBe(1)
+  expect(one).toMatchObject({ state: 'done', attempts: 1, result: '윤년의 하루는 86,400초예요.' })
+  expect(one).not.toHaveProperty('givenOver')
+  expect(card(await w.task()).parts).toMatchObject([{ state: 'done' }])
+})
+
+it('a direct claim after a refused hand-back cannot bypass the sourced hand-back contract', async () => {
+  let runs = 0
+  const w = await desk('unsourced', async (deps, _prompt, options = {}) => {
+    runs++
+    options.onStart?.()
+    await deps.tools.find(tool => tool.name === 'hand_back')!.run({ items: [{ text: '목포 첫 배는 아침 6시예요.', sources: [] }], status: 'done' }, { task: '' })
+    return { answer: '목포 첫 배는 아침 6시예요.', steps: [], fellBack: false }
+  }, { answerMs: 9_000 })
+  await w.assign([{ who: '다온', brief: '목포 첫 배 시간을 조사해 줘' }])
+  const [one] = await w.settled()
+  expect(runs).toBeGreaterThan(1)
+  expect(one).toMatchObject({ unfinished: true, ended: 'no-result' })
+  expect(one?.result).toBeUndefined()
+})
 
 it('a part that never calls onStart is aborted at the start window and tried again', async () => {
   const at: number[] = []
@@ -378,7 +409,7 @@ it('a try again gets only the tokens its part has left, never the first share on
   const w = await desk('budget', async (deps, _prompt, options = {}) => {
     budgets.push(options.tokenBudget!)
     options.onStart?.()
-    if (budgets.length === 1) { options.onUsage?.(4_321); return { answer: '못 찾았어요', steps: [], fellBack: false } }
+    if (budgets.length === 1) { options.onUsage?.(4_321); return { answer: '', steps: [], fellBack: false } }
     await hand(deps.tools, '군산 첫 배는 07:10이에요.')
     return { answer: '', steps: [], fellBack: false }
   })

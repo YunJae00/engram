@@ -65,7 +65,7 @@ describe('a bot the person calls in with @ answers in the room as itself', () =>
       expect(own.split('\n')[0]).toMatch(/only your part/)
       expect(own.split('\n')[0]).not.toMatch(/in a few words/)
     }
-    expect(room).toMatch(/Markdown link/)
+    expect(room).toMatch(/Link every web fact to its page/)
   })
 
   it('a called-in teammate answers on the teammate tier, and the others called in with it read as busy until they finish', async () => {
