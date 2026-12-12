@@ -36,6 +36,7 @@ export function skipWalls(tool: AgentTool): AgentTool {
 }
 
 export interface MemberOutcome { answer: string; asked?: boolean; handBack?: HandBack; files?: FileCard[] }
+export const directPart = (member: TeamMember): boolean => !member.lookup && !member.make && (member.want ?? 0) <= 1 && !member.period
 export function handBackTool(member: TeamMember, left: () => number, receive: (back: HandBack, ready: boolean) => void, made: () => ReadonlySet<string> = () => new Set()): AgentTool {
   return {
     name: 'hand_back',
@@ -128,7 +129,7 @@ export function settleMember(member: TeamMember, outcome: MemberOutcome, at: str
     return
   }
   if (outcome.asked) { member.state = 'waiting'; member.result = outcome.answer.trim().slice(0, MEMBER_RESULT_CHARS); return }
-  if (!member.lookup && !member.make && !member.want && !member.period && !outcome.files?.length && outcome.answer.trim()) {
+  if (directPart(member) && !outcome.files?.length && outcome.answer.trim()) {
     member.result = outcome.answer.trim().slice(0, MEMBER_RESULT_CHARS)
     member.state = 'done'
     return
@@ -186,7 +187,7 @@ export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, 
   return [
     calendarLine(now), '',
     'Your part:', handedPart(member.brief),
-    ...(!member.lookup && !member.make && !member.want && !member.period ? ['', 'This part needs no outside source. Give your final answer directly.'] : []),
+    ...(directPart(member) ? ['', 'This part needs no outside source. Give your final answer directly.'] : []),
     ...(member.want ? ['', `Count: ${member.want}.`] : []),
     ...(member.period ? [`Dates: ${member.period.from}–${member.period.to}.`] : []),
     ...(member.deliverable ? ['', 'Deliver:', member.deliverable] : []),

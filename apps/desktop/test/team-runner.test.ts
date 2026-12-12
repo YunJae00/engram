@@ -71,6 +71,25 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
 }
 
 describe('team runner', () => {
+  it('a one-value calculation finishes from its answer while every outside reading tool stays unavailable', async () => {
+    const menus: string[][] = []
+    const w = await world(1, async turn => {
+      menus.push(turn.tools.map(tool => tool.name))
+      const result = JSON.parse(await use(turn.tools, 'work_calculate', { calculations: [{ id: 'total', operation: 'multiply', values: [37, 24] }] }))
+      return `37일은 ${result.calculations[0].result}시간이에요.`
+    })
+    w.kit.toolsFor = async () => [
+      { name: 'work_calculate', acts: false, description: '', argsSchema: {}, run: async args => JSON.stringify({ calculations: [{ result: (args.calculations as { values: number[] }[])[0]!.values.reduce((a, b) => a * b) }] }) },
+      ...['desk_activity', 'notifications', 'future_read'].map(name => ({ name, acts: false, description: '', argsSchema: {}, run: async () => 'outside facts' })),
+    ]
+    const assigned = await w.job([{ brief: '37일에 24시간을 곱한 값을 계산해 줘', lookup: false, want: 1 }])
+    expect(assigned.started).toHaveLength(1)
+    const [one] = await w.settled()
+    expect(menus).toEqual([['work_calculate']])
+    expect(one).toMatchObject({ state: 'done', attempts: 1, result: '37일은 888시간이에요.' })
+    expect(one!.misses).toBeUndefined()
+    expect(handed(await w.task())[0]).toMatchObject({ state: 'done', result: '37일은 888시간이에요.' })
+  })
   it('continues when two sourced museum entries describe the same opening slot', async () => {
     let rounds = 0
     const w = await world(2, async turn => {

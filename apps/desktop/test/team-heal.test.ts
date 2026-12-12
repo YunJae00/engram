@@ -70,11 +70,11 @@ it('a direct claim after a refused hand-back cannot bypass the sourced hand-back
   expect(one?.result).toBeUndefined()
 })
 
-it.each(['file_read', 'file_read_package', 'file_read_workbook', 'find_files'])('a direct claim after %s cannot bypass the sourced hand-back contract', async name => {
+it.each(['file_read', 'file_read_package', 'file_read_workbook', 'find_files'])('a source-free calculation cannot use %s to bypass the sourced hand-back contract', async name => {
   const w = await desk(`read-${name}`, async (deps, _prompt, options = {}) => {
     options.onStart?.()
-    await deps.tools.find(tool => tool.name === name)!.run({}, { task: '' })
-    return { answer: '동백 축제 안내문에는 오전 10시 개장이라고 적혀 있어요.', steps: [], fellBack: false }
+    expect(deps.tools.find(tool => tool.name === name)).toBeUndefined()
+    return { answer: '', steps: [], fellBack: false }
   }, { answerMs: 9_000 }, async () => undefined, [{ name, acts: false, description: '', argsSchema: {}, run: async () => '동백 축제 개장: 오전 10시' }])
   await w.assign([{ brief: '동백 축제 안내문을 읽고 개장 시간을 알려줘', lookup: false }])
   const [one] = await w.settled()
@@ -82,11 +82,11 @@ it.each(['file_read', 'file_read_package', 'file_read_workbook', 'find_files'])(
   expect(one?.result).toBeUndefined()
 })
 
-it.each(['read_desktop', 'look_desktop', 'app_read', 'app_text', 'read_live_document', 'outlook_read'])('a direct claim after %s cannot bypass the sourced hand-back contract', async name => {
+it.each(['read_desktop', 'look_desktop', 'app_read', 'app_text', 'read_live_document', 'outlook_read', 'desk_activity', 'notifications', 'future_read'])('a source-free calculation cannot use %s to bypass the sourced hand-back contract', async name => {
   const w = await desk(`observe-${name}`, async (deps, _prompt, options = {}) => {
     options.onStart?.()
-    await deps.tools.find(tool => tool.name === name)!.run({}, { task: '' })
-    return { answer: '동백 축제 안내문에는 오전 10시 개장이라고 적혀 있어요.', steps: [], fellBack: false }
+    expect(deps.tools.find(tool => tool.name === name)).toBeUndefined()
+    return { answer: '', steps: [], fellBack: false }
   }, { answerMs: 9_000 }, async () => undefined, [{ name, acts: false, description: '', argsSchema: {}, run: async () => '동백 축제 개장: 오전 10시' }])
   await w.assign([{ brief: '동백 축제 안내문을 읽고 개장 시간을 알려줘', lookup: false }])
   const [one] = await w.settled()

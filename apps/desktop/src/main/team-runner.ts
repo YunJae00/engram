@@ -1,4 +1,4 @@
-import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, classifyEngineError, closeJob, EngineCallError, jobParts, hireRefusal, linkDecision, linkRoster, readLinks, recover, UNNAMED, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, SOURCE_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type HealReason, type MemberOutcome, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, classifyEngineError, closeJob, directPart, EngineCallError, jobParts, hireRefusal, linkDecision, linkRoster, readLinks, recover, UNNAMED, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type HealReason, type MemberOutcome, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -257,18 +257,20 @@ export function teamRunner(deps: {
         if (me.botId) { mate = await ready(teammateOf(paths, me.botId, me.brief)); persona = memberPersona(me, mate) }
         const links = me.botId ? await ready(readLinks(paths).catch(() => ({ rules: [], log: [] }))) : { rules: [], log: [] }
         const askable = links.rules.length ? addressable(links.rules, await ready(linkRoster(paths)), links.log, asker).map(one => one.name) : []
-        const menu = chatMenu(await ready(kit.toolsFor(lane))).filter(tool => !MEMBER_BLOCKED.test(tool.name) && (!me.lookup || LOOKUP_TOOLS.has(tool.name)))
+        const pure = directPart(me)
+        const menu = chatMenu(await ready(kit.toolsFor(lane))).filter(tool => !MEMBER_BLOCKED.test(tool.name) && (pure ? tool.name === 'work_calculate' : !me.lookup || LOOKUP_TOOLS.has(tool.name)))
         const open = menu.find(tool => tool.name === 'open_page')
         if (open) opener = keepRead(keepSources(skipWalls(open), sources), kept)
         const boxed = (tool: AgentTool): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(helperJudged(tool)), sources), kept), left)
         const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } })
-        const roundTools: AgentTool[] = [...menu.map(tool => me.lookup ? boxed(tool) : tool), ...(askable.length ? [askTeammateTool({ ask })] : []), { ...handBack, run: async (args, context) => {
+        const backTool: AgentTool = { ...handBack, run: async (args, context) => {
           handBackAttempted = true
           const out = await handBack.run(args, context)
           handBackRefusal = out
           return out
-        } }]
-        tools = roundTools.map(tool => tapped(tool, () => { if (SOURCE_TOOLS.has(tool.name)) readTool = true; watch?.progressed() }))
+        } }
+        const roundTools: AgentTool[] = [...menu.map(tool => me.lookup ? boxed(tool) : tool), ...(!pure && askable.length ? [askTeammateTool({ ask })] : []), ...(pure ? [] : [backTool])]
+        tools = roundTools.map(tool => tapped(tool, () => { if (tool.name !== 'hand_back' && tool.name !== 'work_calculate') readTool = true; watch?.progressed() }))
         let prompt = memberTask(me, goal, undefined, undefined, mate, askable)
         control.signal.throwIfAborted()
         for (let round = 0; ; round++) {
