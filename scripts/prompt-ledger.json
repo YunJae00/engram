@@ -873,11 +873,31 @@
       ],
       "owner": "none"
     },
-    "packages/core/src/task-proposal.ts#scriptLanguage": {
+    "packages/core/src/task-proposal.ts#SCRIPTS": {
       "hits": 1,
       "class": "debt",
+      "against": [],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/task-proposal.ts#scriptLanguage": {
+      "hits": 2,
+      "class": "debt",
       "against": [
+        "language",
+        "packages/core/src/delegated-tasks.ts#appTurn(goal)",
         "packages/core/src/list-rows.ts#row(asked)",
+        "packages/core/src/team-hire-tools.ts#handBackTool(member.brief)",
+        "text"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "packages/core/src/task-proposal.ts#writtenIn": {
+      "hits": 3,
+      "class": "debt",
+      "against": [
+        "language",
+        "packages/core/src/team-hire-tools.ts#handBackTool(item.text)",
+        "packages/core/src/team-hire-tools.ts#handBackTool(language)",
         "text"
       ],
       "owner": "step3-pgen-e"
