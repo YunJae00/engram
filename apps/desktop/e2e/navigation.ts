@@ -1,5 +1,6 @@
 import { expect, type ElectronApplication, type FileChooser, type Locator, type Page } from '@playwright/test'
 import { createBot, vaultPaths, type Bot } from 'core'
+import { spawnSync, type ChildProcess } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { listWindow, roomWindow } from './room-window.mjs'
 
@@ -8,6 +9,11 @@ export async function openSettings(app: ElectronApplication): Promise<Page> {
   await list.getByTestId('list-settings').click()
   await expect(list.getByTestId('settings-view')).toBeVisible()
   return list
+}
+
+export function killAppTree(child: Pick<ChildProcess, 'pid' | 'kill'>): void {
+  if (process.platform === 'win32' && child.pid !== undefined) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore', timeout: 10000, windowsHide: true })
+  child.kill('SIGKILL')
 }
 
 export async function closeTestApp(app: ElectronApplication | undefined): Promise<void> {
@@ -24,7 +30,7 @@ export async function closeTestApp(app: ElectronApplication | undefined): Promis
       timer = setTimeout(() => reject(new Error('The test app did not shut down within 45 seconds.')), 45000)
     })])
   } catch (error) {
-    app.process().kill('SIGKILL')
+    killAppTree(child)
     throw error
   } finally { clearTimeout(timer) }
 }

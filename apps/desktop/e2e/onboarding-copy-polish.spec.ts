@@ -73,7 +73,7 @@ async function launch(uiLanguage: 'en' | 'ko' = 'en') {
   await expect(page.getByTestId('onboard-step-1')).toBeVisible()
 }
 
-test.beforeEach(async () => { await launch() })
+test.beforeEach(async ({}, info) => { await launch(info.tags.includes('@ko') ? 'ko' : 'en') })
 
 test.afterEach(async () => {
   await closeTestApp(app)
@@ -149,9 +149,7 @@ test('both steps fit without clipping at normal and narrow sizes', async () => {
   }
 })
 
-test('a Korean UI shows Korean onboarding chrome on both steps', async () => {
-  await closeTestApp(app)
-  await launch('ko')
+test('a Korean UI shows Korean onboarding chrome on both steps', { tag: '@ko' }, async () => {
   const leftovers = () => page.getByTestId('onboarding').evaluate(root => [...root.querySelectorAll('*')].flatMap(el => {
     const own = [...el.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent ?? '').join(' ')
     return [own, el.getAttribute('aria-label') ?? '', el.getAttribute('title') ?? '', el.getAttribute('placeholder') ?? '']
