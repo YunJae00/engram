@@ -75,6 +75,7 @@ export function taskRunner(deps: {
   meaning?: MeaningScores
   reviewRules?: () => Promise<readonly ReviewRule[]>
   now?: () => number
+  closing?: () => boolean
 }) {
   const { paths } = deps
   const running = new Set<string>()
@@ -126,9 +127,10 @@ export function taskRunner(deps: {
   const hold = (id: string, cardId: string, url: string, words: string) => { const byCard = held.get(id) ?? new Map<string, { url: string; words: string }[]>(); byCard.set(cardId, [...(byCard.get(cardId) ?? []).filter(h => h.url !== url || h.words !== words), { url, words }]); held.set(id, byCard) }
   const changed = () => deps.broadcast({ type: 'tasks:changed' })
   const channelOf = (task: DelegatedTask) => `bot-${task.botId}`
-  const close = (task: DelegatedTask | undefined, channel = task && channelOf(task), error?: unknown, goal = task?.goal) => closeTask(paths, deps.broadcast, { task, channel, error, goal })
+  const close = async (task: DelegatedTask | undefined, channel = task && channelOf(task), error?: unknown, goal = task?.goal) => { if (!deps.closing?.()) await closeTask(paths, deps.broadcast, { task, channel, error, goal }) }
   type Ending = { channel?: string; error?: unknown; goal?: string }
   const edit = async (id: string, change: (task: DelegatedTask) => void, ending?: (task: DelegatedTask) => Ending | undefined) => {
+    if (deps.closing?.()) return undefined
     let was: string | undefined
     const task = await updateTask(paths, id, (t) => { was = t.state; change(t) }, undefined, async (t) => { const end = ending ? ending(t) : t.state === 'failed' && was !== 'failed' ? {} : undefined; if (end) await close(t, end.channel, end.error, end.goal) })
     changed()

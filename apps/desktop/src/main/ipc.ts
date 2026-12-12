@@ -1010,9 +1010,12 @@ export function registerIpc(ctx: VaultContext): void {
   }, !app.isPackaged && process.env['ENGRAM_ENGINE'] === 'mock' && process.env['ENGRAM_USERDATA'] && process.env['ENGRAM_TEST_FAST_SCHEDULE'] === '1' ? 100 : undefined)
 
   const told = taskNotices(paths, broadcast)
-  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => { broadcast({ type: 'tasks:changed' }); told.team() }, stop: channel => stopChat(channel), busy: c => answering.has(c) || tasks.activeChannels().includes(c) || routineLanes.has(c), peer: entry => friends.queue(entry), owner: (channel, working) => broadcast({ type: 'bot:working', channel, working }) })
+  let closing = false
+  app.once('before-quit', () => { closing = true })
+  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => { broadcast({ type: 'tasks:changed' }); told.team() }, stop: channel => stopChat(channel), busy: c => answering.has(c) || tasks.activeChannels().includes(c) || routineLanes.has(c), peer: entry => friends.queue(entry), owner: (channel, working) => broadcast({ type: 'bot:working', channel, working }), closing: () => closing })
   const tasks = taskRunner({
     paths,
+    closing: () => closing,
     send: (request, turn) => { takeOutcome(request.channel ?? ''); return sendChat(request, undefined, undefined, turn) },
     outcome: takeOutcome,
     abort: (channel) => { abortAllChat(channel); void team.stop(channel).catch(error => flog('team', error)) },

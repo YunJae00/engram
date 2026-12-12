@@ -51,6 +51,7 @@ export function teamRunner(deps: {
   answerMs?: number
   peer?(entry: { friend: string; bot?: string; text: string; from: 'bot'; thread: string; job: string; part: string }): Promise<{ reachable: boolean } | { refused: string }>
   owner?(channel: string, working: boolean): void
+  closing?(): boolean
 }) {
   const { paths } = deps
   const answerMs = deps.answerMs ?? TEAM_ANSWER_MS, scale = answerMs / TEAM_ANSWER_MS
@@ -74,6 +75,7 @@ export function teamRunner(deps: {
   const find = async (taskId: string) => (await listTasks(paths)).find(t => t.id === taskId)
   const remember = (task: DelegatedTask) => { if (task.team && !TERMINAL.includes(task.state)) notes.set(channelOf(task), teamNote(task.team)); else notes.delete(channelOf(task)) }
   async function change<T>(taskId: string, work: (task: DelegatedTask, tasks: readonly DelegatedTask[]) => T): Promise<T | undefined> {
+    if (deps.closing?.()) return undefined
     let out: T | undefined
     const task = await updateTask(paths, taskId, (t, all) => { out = work(t, all) })
     if (task) remember(task)
