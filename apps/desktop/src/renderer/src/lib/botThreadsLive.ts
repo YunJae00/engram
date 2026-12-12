@@ -86,7 +86,7 @@ api.onEvent((event) => {
     const id = event.room
     if (!botThreads.thread(id).busy) { void reloadFromDisk(id); return }
     void api.botTranscript(id).then(turns => {
-      for (const turn of turns) if (turn.sent && turn.key) botThreads.put(id, toMessage(turn))
+      for (const turn of turns) if (turn.key) botThreads.put(id, toMessage(turn))
     }).catch(() => undefined)
   }
   if (event.type === 'chat:done' || event.type === 'chat:error') {

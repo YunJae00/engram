@@ -120,3 +120,14 @@ it('a busy room takes a changed marker in place when another part goes to the sa
   await vi.waitFor(() => expect(botThreads.thread('sender').messages.filter(m => m.sent).map(m => m.sent!.parts)).toEqual([['m1', 'm2']]))
   expect(botThreads.thread('sender').busy).toBe(true)
 })
+
+it('a busy room shows a brief handed to it while its own turn still runs', async () => {
+  botThreads.begin('receiver', 'Plan the picnic')
+  fixture.receive({ type: 'bot:working', channel: 'bot-receiver', working: true })
+  const brief = { role: 'user' as const, text: 'Find a park with shade', key: 'brief:j9:p1', by: { id: 'lead', name: 'Hana' }, job: 'j9', part: 'p1' }
+  fixture.botTranscript.mockResolvedValue([{ role: 'user', text: 'Plan the picnic' }, brief])
+  fixture.receive({ type: 'room:changed', room: 'receiver' })
+  await vi.waitFor(() => expect(botThreads.thread('receiver').messages.map(m => m.text)).toContain('Find a park with shade'))
+  expect(botThreads.thread('receiver').messages.filter(m => m.text === 'Plan the picnic')).toHaveLength(1)
+  expect(botThreads.thread('receiver').busy).toBe(true)
+})
