@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, readBotTranscript, updateBot } from '../src/b
 import { assignTool, type AssignHost } from '../src/company-tools.js'
 import { listRows } from '../src/list-rows.js'
 import { backKey, briefKey, handBackText, notePartEnd, recordSent } from '../src/sent-record.js'
-import { releaseMember, TEAM_MAX_HIRES, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { createTask, releaseMember, TEAM_MAX_HIRES, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { handBackTool, memberLifecycle } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -42,6 +42,14 @@ test('assign stores one marker and the receiver\'s by-attributed brief, and two 
     ['user', '2월 6일 숙소', '엔그램', 't1', 'm2'],
   ])
   expect(briefs.map(turn => turn.key)).toEqual([briefKey('t1', 'm1'), briefKey('t1', 'm2')])
+})
+
+test('a generated English brief is shown in the receiving room as the person’s Korean ask', async () => {
+  const o = await desk()
+  const task = await createTask(o.paths, '여수 출항 시간을 확인해 줘', o.lead.id)
+  await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: task.id, to: { id: o.kim.id, name: o.kim.name }, parts: [{ id: 'm1', brief: 'Calculation (no outside source needed): departure time' }], at })
+  const turn = (await readBotTranscript(o.paths, o.kim.id)).at(-1)
+  expect(turn).toMatchObject({ role: 'user', text: '여수 출항 시간을 확인해 줘', by: { name: '엔그램' } })
 })
 
 test('a hand-back stores the receiver\'s answer linked to the part, and an empty end stores none', async () => {
