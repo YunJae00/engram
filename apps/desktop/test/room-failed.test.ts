@@ -79,7 +79,7 @@ const cases = Object.entries(shapes).flatMap(([shape, one]) => [[shape, 'live', 
 it.each(cases)('a turn that failed %s (%s): sending again removes no row and sends each thing I said in that turn once, in order', async (_shape, how, { rows, asks }) => {
   const api = { onEvent: () => () => undefined, chatSend: vi.fn(async () => undefined) }
   const store = createBotThreads()
-  if (how === 'live') for (const row of rows) store.append('bot-1', row)
+  if (how === 'live') for (const row of rows) store.put('bot-1', row)
   else store.load('bot-1', rows.map((row, at) => ({ ...row, at: new Date(Date.UTC(2026, 2, 4, 1, 0, at)).toISOString() })))
   const before = store.thread('bot-1').messages
   expect(count(draw(before), 'data-testid="bubble-resend"')).toBe(1)

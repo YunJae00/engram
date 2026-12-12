@@ -284,8 +284,9 @@ export function createBotThreads(initialSelected: string | null = null) {
       patch(id, { attachments, ...(changed && thread(id).restored ? { restored: false } : {}) })
       if (changed) for (const listener of draftListeners) listener()
     },
-    append(id: string, message: BotMessage): void {
-      patch(id, { messages: [...thread(id).messages, message] })
+    put(id: string, message: BotMessage): void {
+      const messages = thread(id).messages, at = message.key ? messages.findIndex(one => one.key === message.key) : -1
+      patch(id, { messages: at < 0 ? [...messages, message] : messages.map((one, index) => index === at ? message : one) })
     },
     forget(id: string): void {
       pageTokens.delete(id)

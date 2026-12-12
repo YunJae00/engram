@@ -110,3 +110,13 @@ it('what the person sends during a scheduled run that ends with nothing to say s
   fixture.receive({ type: 'bot:quiet', botId: 'silent-reply' })
   expect(botThreads.thread('silent-reply').messages.map(m => m.text)).toEqual(['Morning', 'Also look at Friday'])
 })
+
+it('a busy room takes a changed marker in place when another part goes to the same bot', async () => {
+  const mark = (parts: string[]) => ({ role: 'assistant' as const, text: '', key: 'sent:j1:b2', sent: { job: 'j1', parts, state: 'running' as const, to: { id: 'b2', name: '가람' } } })
+  botThreads.load('sender', [{ role: 'user', text: '가람한테 두 군데 알아보라고 해줘' }, mark(['m1'])])
+  fixture.receive({ type: 'bot:working', channel: 'bot-sender', working: true })
+  fixture.botTranscript.mockResolvedValue([{ role: 'user', text: '가람한테 두 군데 알아보라고 해줘' }, mark(['m1', 'm2'])])
+  fixture.receive({ type: 'room:changed', room: 'sender' })
+  await vi.waitFor(() => expect(botThreads.thread('sender').messages.filter(m => m.sent).map(m => m.sent!.parts)).toEqual([['m1', 'm2']]))
+  expect(botThreads.thread('sender').busy).toBe(true)
+})
