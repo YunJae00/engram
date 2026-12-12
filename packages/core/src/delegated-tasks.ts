@@ -94,6 +94,7 @@ export interface DelegatedTask {
   state: TaskState
   turns: number
   tokensUsed?: number
+  closingCalls?: number
   work?: number
   createdAt: string
   updatedAt: string
@@ -114,6 +115,7 @@ export interface DelegatedTask {
 
 export const TASK_MAX_TURNS = 50
 export const TASK_TOKEN_BUDGET = 300_000
+export const TASK_CLOSING_RESERVE = { turns: 1, tokens: 8_192 } as const
 const AT_WORK: readonly MemberState[] = ['hired', 'working', 'waiting', 'reviewing']
 export function hireRefusal(task: DelegatedTask, parentId: string | null, parts: number, own: number, tasks: readonly DelegatedTask[]): string | undefined {
   const team = task.team!, parent = team.members.find(m => m.id === parentId), depth = (parent?.depth ?? 0) + 1
@@ -125,7 +127,7 @@ export function hireRefusal(task: DelegatedTask, parentId: string | null, parts:
   if (parts > left) return `Hire budget: ${team.hires} of ${cap} used, ${left} left. Hire at most ${left} or do the work yourself.`
   if (own && selfOpen + own > SELF_MAX_PARTS) return `Own part limit: ${selfOpen} of ${SELF_MAX_PARTS} of your own parts are working. Wait for one to finish or do this part now.`
   if (open.length + parts > TEAM_MAX_RUNNING) return `Running limit: ${open.length} of ${TEAM_MAX_RUNNING} parts are working across the app. Hire at most ${Math.max(0, TEAM_MAX_RUNNING - open.length)} or do the work yourself.`
-  if ((task.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET || task.turns >= TASK_MAX_TURNS) return `Job limit: this job used its ${TASK_TOKEN_BUDGET} tokens or ${TASK_MAX_TURNS} steps. Finish with what exists.`
+  if ((task.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET - TASK_CLOSING_RESERVE.tokens || task.turns >= TASK_MAX_TURNS - TASK_CLOSING_RESERVE.turns) return 'Job limit: the work allowance is used. Finish with what exists.'
   return undefined
 }
 const LOG_LINES = 60
@@ -133,7 +135,7 @@ const KEEP_FINISHED = 100
 
 const file = (paths: VaultPaths) => join(paths.cache, 'tasks.json')
 
-const readable = (t: Partial<DelegatedTask> | null): t is DelegatedTask => typeof t?.id === 'string' && typeof t.goal === 'string' && typeof t.botId === 'string' && ['queued', 'running', 'waiting', 'done', 'failed', 'stopped'].includes(t.state!) && Number.isInteger(t.turns) && t.turns! >= 0 && (t.tokensUsed === undefined || Number.isSafeInteger(t.tokensUsed) && t.tokensUsed >= 0) && Number.isFinite(Date.parse(t.createdAt!)) && Number.isFinite(Date.parse(t.updatedAt!)) && Array.isArray(t.approvals) && Array.isArray(t.log) && (t.team === undefined || validTeam(t.team))
+const readable = (t: Partial<DelegatedTask> | null): t is DelegatedTask => typeof t?.id === 'string' && typeof t.goal === 'string' && typeof t.botId === 'string' && ['queued', 'running', 'waiting', 'done', 'failed', 'stopped'].includes(t.state!) && Number.isInteger(t.turns) && t.turns! >= 0 && (t.tokensUsed === undefined || Number.isSafeInteger(t.tokensUsed) && t.tokensUsed >= 0) && (t.closingCalls === undefined || Number.isInteger(t.closingCalls) && t.closingCalls >= 0) && Number.isFinite(Date.parse(t.createdAt!)) && Number.isFinite(Date.parse(t.updatedAt!)) && Array.isArray(t.approvals) && Array.isArray(t.log) && (t.team === undefined || validTeam(t.team))
 
 export const WAITING_ON_TEAM_LOG = 'Waiting for the employees\' report'
 const spokeAfterLate = (task: DelegatedTask): boolean => task.state === 'waiting' && !!task.answered && !!task.result?.trim() && task.log.at(-1)?.line === WAITING_ON_TEAM_LOG

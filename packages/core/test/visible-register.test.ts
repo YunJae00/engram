@@ -13,8 +13,8 @@ describe('every text that writes what the person sees sets one register, and the
   })
 
   it('the result rule puts each part on a row of its own with its name, what was found and the source link, in that order', () => {
-    const row = HANDED_BACK.slice(HANDED_BACK.indexOf('a row per part'))
-    const at = ['its name', 'what they found', 'source link'].map(word => row.indexOf(word))
+    const row = HANDED_BACK.slice(HANDED_BACK.indexOf('a row for each'))
+    const at = ['its name', 'finding', 'source link'].map(word => row.indexOf(word))
     expect(at.every(one => one > 0)).toBe(true)
     expect([...at].sort((a, b) => a - b)).toEqual(at)
   })

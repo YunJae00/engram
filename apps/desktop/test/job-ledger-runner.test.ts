@@ -27,12 +27,12 @@ const RESULT_STEPS: Record<string, Step[]> = { answers: ['answers'], 'empty once
 
 const job = async (s: World): Promise<DelegatedTask> => (await listTasks(s.paths))[0]!
 const reports = (s: World) => s.sent.filter(one => one.extra?.report)
-const failedLine = (text: string) => ['마무리하지 못했어요.', '결과 없이 끝났어요.', '문제가 생겼어요.', '시작하지 못했어요.', '진행이 멈췄어요.', '시간 안에 끝내지 못했어요.'].some(line => text.includes(line))
+const failedLine = (text: string) => ['마무리하지 못했어요.', '결과 없이 끝났어요.', '문제가 생겼어요.', '시작하지 못했어요.', '진행이 멈췄어요.', '시간 안에 끝내지 못했어요.', '이 일은 여기까지밖에 못 했어요.'].some(line => text.includes(line))
 const fixedLines = (s: World) => s.events.filter(event => event.type === 'chat:done' && failedLine(event.text))
 const closing = (s: World) => s.events.filter(event => event.type === 'chat:done' && event.text.startsWith('결과:'))
 const ended = async (s: World) => vi.waitFor(async () => { const task = await job(s); expect(['done', 'failed', 'stopped']).toContain(task.state); expect(s.runner.activeChannels()).toEqual([]); return task })
 
-function scripted(steps: Step[], ack: (s: World) => Promise<void>): { s: Promise<World> } {
+function scripted(steps: Step[], ack: (s: World) => Promise<void>, persistDelivery = false): { s: Promise<World> } {
   let left = [...steps]
   const world: { s?: World } = {}
   const s = setup(async (request, turn, extra) => {
@@ -44,7 +44,7 @@ function scripted(steps: Step[], ack: (s: World) => Promise<void>): { s: Promise
     if (step === 'errors') return { ...done(''), unfinished: true, errored: 'the model call failed' }
     if (step === 'asks') return { ...done(QUESTION), asked: true, unfinished: true }
     return step === 'unkept' ? { ...done('결과: 정리했어요.'), unkept: true } : done(step === 'answers' ? '결과: 정리했어요.' : '')
-  }).then(made => { world.s = made; return made })
+  }, undefined, undefined, undefined, undefined, persistDelivery).then(made => { world.s = made; return made })
   void left
   left = [...steps]
   return { s }
@@ -709,8 +709,8 @@ describe('a job is never saved as failed without its fixed line in the thread', 
   for (const [exit, { steps, parts, first }] of Object.entries(EXITS)) for (const later of ['answers', 'throws'] as Step[]) {
     it(`${exit} while the thread cannot be written; after a restart the next step ${later}`, async () => {
       const s = first
-        ? await setup(async () => { throw new Error('the model call failed') })
-        : await scripted(steps, seedTeam(member('m1'), member('m2'))).s
+        ? await setup(async () => { throw new Error('the model call failed') }, undefined, undefined, undefined, undefined, true)
+        : await scripted(steps, seedTeam(member('m1'), member('m2')), true).s
       await blocked(s)
       await s.chat('민수랑 가을한테 요번 달 전기 요금 변화 좀 알아봐 달라고 해줘').catch(() => undefined)
       if (parts) {
@@ -723,13 +723,14 @@ describe('a job is never saved as failed without its fixed line in the thread', 
       expect(['queued', 'running', 'waiting']).toContain((await job(s)).state)
       expect(fixedLines(s)).toHaveLength(0)
       await rm(join(s.paths.cache, 'bot-chats'))
-      const again = await setup(async () => { if (later === 'throws') throw new Error('the model call failed'); return done('결과: 정리했어요.') }, undefined, s.paths)
+      const again = await setup(async () => { if (later === 'throws') throw new Error('the model call failed'); return done('결과: 정리했어요.') }, undefined, s.paths, undefined, undefined, true)
       await again.runner.resume()
-      const task = later === 'answers' ? await ended(again) : await vi.waitFor(async () => { expect(again.sent.length).toBeGreaterThan(0); expect(again.runner.activeChannels()).toEqual([]); return job(again) })
-      expect(jobState(task)).toBe(later === 'answers' ? 'delivered' : parts ? 'reporting' : 'running')
+      const task = await ended(again)
+      expect(jobState(task)).toBe(later === 'answers' ? 'delivered' : 'failed')
+      expect(again.sent).toHaveLength(later === 'answers' ? 1 : parts ? 3 : 2)
       expect(closing(again)).toHaveLength(later === 'answers' ? 1 : 0)
-      expect(fixedLines(again)).toHaveLength(0)
-      expect(await fixedRows(again)).toHaveLength(0)
+      expect(fixedLines(again)).toHaveLength(later === 'answers' ? 0 : 1)
+      expect(await fixedRows(again)).toHaveLength(later === 'answers' ? 0 : 1)
     })
   }
 })

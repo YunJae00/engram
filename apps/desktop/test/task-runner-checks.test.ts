@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { listTasks, TASK_TOKEN_BUDGET } from 'core'
 import { done, setup, pressed } from './task-runner-fixture.js'
 
@@ -117,19 +117,19 @@ it('still stops a working turn at the budget', async () => {
   expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', result: budgetStop.answer })
 })
 
-it('retries an empty closing step once and settles the task when the lead answers', async () => {
-  const t = await setup(async (_request, turn) => turn < 3 ? done('') : done('배송 날짜는 아직 확인하지 못했어요.'))
+it('uses the one reserved closing call and settles with the fixed line if it is empty', async () => {
+  const t = await setup(async () => done(''))
   await t.chat('배송 날짜를 확인해 줘')
-  expect(t.sent.map(one => one.extra?.closing === true)).toEqual([false, true, true])
-  expect(t.delivered).toEqual(['배송 날짜는 아직 확인하지 못했어요.'])
+  expect(t.sent.map(one => one.extra?.closing === true)).toEqual([false, true])
+  expect(t.delivered).toEqual(['이 일은 여기까지밖에 못 했어요.'])
   expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed' })
 })
 
-it('keeps an unwritten closing answer open for recovery after the bounded retries', async () => {
+it('does not leave an unwritten closing answer queued for recovery', async () => {
   const t = await setup(async () => done(''))
   await t.chat('보관함 위치를 확인해 줘')
-  await vi.waitFor(() => expect(t.sent.map(one => one.extra?.closing === true)).toEqual([false, true, true, true, true]))
-  expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'queued' })
+  expect(t.sent.map(one => one.extra?.closing === true)).toEqual([false, true])
+  expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed' })
   expect(t.runner.activeChannels()).toEqual([])
 })
 

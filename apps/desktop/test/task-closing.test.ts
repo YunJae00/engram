@@ -18,18 +18,42 @@ describe('a task that ends without the model answering', () => {
   })
 
   it('shows and stores a plain closing once, in the thread language, when the task is over its limit before a model runs', async () => {
-    for (const [asked, line] of [['이 순서로 진행해', '일을 마무리하지 못했어요.'], ['Go in this order', 'I could not finish the work.']] as const) {
-      const t = await setup(async (_request, _turn, extra) => done(extra?.closing ? line : 'never'))
+    for (const [asked, line] of [['이 순서로 진행해', '이 일은 여기까지밖에 못 했어요.'], ['Go in this order', 'I could only get this far on this task.']] as const) {
+      const t = await setup(async (_request, _turn, extra) => done(extra?.closing ? line : 'never'), undefined, undefined, undefined, undefined, true)
       const task = await createTask(t.paths, asked, 'bot-1')
       await updateTask(t.paths, task.id, x => { x.state = 'waiting'; x.question = 'Which?'; x.turns = TASK_MAX_TURNS })
       await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: asked, at: new Date().toISOString() })
       await t.chat(asked)
-      expect(t.sent.map(one => one.extra?.closing)).toEqual([true])
+      expect(t.sent).toEqual([])
       expect((await listTasks(t.paths)).at(-1)!.state).toBe('failed')
       expect(texts(t.events, 'chat:error')).toEqual([])
       expect(texts(t.events, 'chat:done')).toEqual([line])
       expect((await assistant(t.paths)).map(turn => turn.text)).toEqual([line])
+      await t.runner.resume()
+      expect((await assistant(t.paths)).map(turn => turn.text)).toEqual([line])
     }
+  })
+
+  it('reserves a closing call for a new task that uses its work budget', async () => {
+    const t = await setup(async (_request, _turn, extra) => extra?.closing
+      ? { ...done('다른 주소는 아직 확인하지 못했어요.'), tokensUsed: 256 }
+      : { ...done(''), tokensUsed: extra!.tokenBudget!, budgetExhausted: true })
+    await t.chat('항구 주변의 다른 주소도 확인해 줘')
+    const task = (await listTasks(t.paths))[0]!
+    expect(t.sent.map(one => [one.extra?.closing === true, one.extra?.tokenBudget])).toEqual([[false, TASK_TOKEN_BUDGET - 8_192], [true, 8_192]])
+    expect(task).toMatchObject({ state: 'failed', turns: 2, tokensUsed: TASK_TOKEN_BUDGET - 8_192 + 256 })
+    expect(t.delivered).toEqual(['다른 주소는 아직 확인하지 못했어요.'])
+    expect((await assistant(t.paths)).map(turn => turn.text)).toEqual(t.delivered)
+  })
+
+  it('uses the final reserved turn for a stored task that has one turn left', async () => {
+    const t = await setup(async (_request, _turn, extra) => done(extra?.closing ? '다른 역의 시간표는 아직 확인하지 못했어요.' : 'unexpected'))
+    const task = await createTask(t.paths, '다른 역 시간표도 모아 줘', 'bot-1')
+    await updateTask(t.paths, task.id, x => { x.state = 'waiting'; x.question = 'Continue?'; x.turns = TASK_MAX_TURNS - 1 })
+    await t.chat('확인해 줘')
+    expect(t.sent.map(one => one.extra?.closing)).toEqual([true])
+    expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', turns: TASK_MAX_TURNS })
+    expect(t.delivered).toEqual(['다른 역의 시간표는 아직 확인하지 못했어요.'])
   })
 
   it('a Korean thread whose engine throws an English error closes in Korean, never with the raw error', async () => {

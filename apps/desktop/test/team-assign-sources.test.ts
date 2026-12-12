@@ -80,7 +80,7 @@ it('every agent near its time limit is asked to hand back now with the hand-back
     expect(back.reports[i]!.sources).toEqual([address(`${topic} 신기능`)])
   }
   expect(answer).not.toContain('[네이버 검색](')
-  expect(answer).toContain('its source link')
+  expect(answer).toContain('finding and source link')
   expect((await w.task()).team!.members.map(m => m.sources)).toEqual(back.reports.map(one => one.sources))
   expect(TEAM_ANSWER_MS).toBe(28_000)
 })
@@ -93,7 +93,7 @@ it('agents that reached no page get no empty result step at the due; the one res
   expect(readCard(answer).fact).toMatch(/^No part is running; nothing more will arrive\./)
   expect(answer).not.toMatch(/https?:/)
   expect(answer).not.toContain('이번엔 못 찾았어요')
-  expect(answer).toContain('its name, what they found, its source link; nothing after it. Call no tools.')
+  expect(answer).toContain('its name, finding and source link. Never mention internal work units')
 })
 
 it('c4: agents stopped before they handed anything back are unfinished, with no row and none of their drafts written for them', async () => {

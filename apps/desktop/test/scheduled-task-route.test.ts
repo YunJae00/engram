@@ -16,7 +16,7 @@ it('starts scheduled work from a saved route and explicitly waits for expired lo
   expect(t.sent[0]?.extra?.context?.split('\n\n')[0]).not.toMatch(/\b[a-z]+_[a-z_]+\b/)
 })
 
-it('a scheduled run that says nothing ends done with no notice, while a plain empty turn stays recoverable', async () => {
+it('a scheduled run that says nothing ends done with no notice, while a plain empty turn closes with the fixed line', async () => {
   const t = await setup(async request => done(request.message.includes('우편함') ? '' : '택배 두 개가 도착했어요.'))
   await t.runner.chat({ botId: 'bot-1', engineId: '', message: '우편함에 새로 온 거 있으면 말해줘', history: [], scheduled: true })
   expect((await listTasks(t.paths)).at(-1)).toMatchObject({ state: 'done', result: '' })
@@ -24,7 +24,7 @@ it('a scheduled run that says nothing ends done with no notice, while a plain em
   await t.runner.chat({ botId: 'bot-1', engineId: '', message: '택배 온 거 있어?', history: [], scheduled: true })
   expect(t.notified).toEqual(['done: 택배 온 거 있어?'])
   await t.runner.chat({ botId: 'bot-2', engineId: '', message: '우편함 정리해줘', history: [] })
-  expect((await listTasks(t.paths)).at(-1)!.state).toBe('queued')
+  expect((await listTasks(t.paths)).at(-1)!.state).toBe('failed')
 })
 
 it('a scheduled run that says nothing but handed work to a teammate waits for it, and the teammate\'s result is told then', async () => {

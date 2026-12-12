@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { ANSWER_NOW, UNNAMED, jobState, partName, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
+import { ANSWER_NOW, UNNAMED, jobState, partName, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, TASK_CLOSING_RESERVE, TASK_TOKEN_BUDGET, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -16,7 +16,7 @@ const NAMED = new Set(['who', 'part', 'from', 'to', 'thenTo', 'addedToTeam', 'ta
 const facts = (text: string): Record<string, unknown> & { started: unknown[] } => { expect(JSON.stringify(JSON.parse(text), (key, value: unknown) => NAMED.has(key) ? undefined : value)).not.toMatch(/[가-힣]/); return JSON.parse(text) }
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
-type Turn = { tools: AgentTool[]; prompt: string; signal: AbortSignal; session: string; role: string; usage(tokens: number): void; waiting(): boolean }
+type Turn = { tools: AgentTool[]; prompt: string; signal: AbortSignal; session: string; role: string; budget?: number; usage(tokens: number): void; waiting(): boolean }
 const reply = (answer: string) => ({ answer, steps: [], fellBack: false })
 const use = (tools: AgentTool[], name: string, args: Record<string, unknown> = {}) => tools.find(tool => tool.name === name)!.run(args, { task: '' })
 const member = (id: string, state: TeamMember['state'], more: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: `role ${id}`, brief: 'part', state, sessionKey: `team-x-${id}`, hiredAt: new Date().toISOString(), ...more })
@@ -47,7 +47,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
     try {
       if (!lease) throw new Error('aborted')
       peak.running = Math.max(peak.running, pool.running)
-      const turn = { tools: deps.tools, prompt, signal: options.signal!, session: options.session!, role: /^You are (.+?),/.exec(options.persona?.who ?? '')?.[1] ?? '', usage: (tokens: number) => options.onUsage?.(tokens), waiting: () => options.waitingForPerson?.() ?? false }
+      const turn = { tools: deps.tools, prompt, signal: options.signal!, session: options.session!, role: /^You are (.+?),/.exec(options.persona?.who ?? '')?.[1] ?? '', budget: options.tokenBudget, usage: (tokens: number) => options.onUsage?.(tokens), waiting: () => options.waitingForPerson?.() ?? false }
       seen.push(turn)
       const out = await withLease(lease, async () => {
         peak.top = Math.max(peak.top, ++peak.working)
@@ -476,6 +476,15 @@ describe('team runner', () => {
     expect(leadSaw).toBe(0)
     expect((await w.task()).tokensUsed).toBe(30_000)
     expect(w.team.leadEngine('bot-b1~team-m1', engine)).toBe(engine)
+  })
+
+  it('leaves the closing allowance when a teammate uses the last work tokens', async () => {
+    const w = await world(1, async turn => { turn.usage(turn.budget!); return 'A new ferry stop is listed' })
+    await updateTask(w.paths, w.id, task => { task.tokensUsed = TASK_TOKEN_BUDGET - TASK_CLOSING_RESERVE.tokens - 900 })
+    await w.job([{ who: 'ferry', brief: 'Find another ferry stop', make: true }])
+    await w.settled()
+    expect(w.seen[0]!.budget).toBe(900)
+    expect((await w.task()).tokensUsed).toBe(TASK_TOKEN_BUDGET - TASK_CLOSING_RESERVE.tokens)
   })
 
   it('a failing part does not take its siblings down, and the one result says which is unfinished', async () => {

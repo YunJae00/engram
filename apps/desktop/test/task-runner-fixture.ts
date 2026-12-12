@@ -12,7 +12,7 @@ import { taskRunner, type TaskTurn, type TurnOutcome } from '../src/main/task-ru
 
 type Script = (request: ChatRequestDto, turn: number, extra: TaskTurn | undefined, runner: ReturnType<typeof taskRunner>) => Promise<TurnOutcome | undefined>
 export const done = (answer: string, steps = 0): TurnOutcome => ({ answer, asked: false, unfinished: false, steps })
-export async function setup(script: Script, offered?: (channel: string) => boolean, at?: VaultPaths, heard?: (event: EngramEvent) => void, closing?: () => boolean) {
+export async function setup(script: Script, offered?: (channel: string) => boolean, at?: VaultPaths, heard?: (event: EngramEvent) => void, closing?: () => boolean, persistDelivery = false) {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const root = at?.root ?? await mkdtemp(join(temporary, 'engram-task-runner-')), paths = { root, workspace: root, cache: join(root, '.engram'), privateDir: join(root, 'private'), inbox: join(root, 'inbox') } as unknown as VaultPaths
@@ -38,7 +38,7 @@ export async function setup(script: Script, offered?: (channel: string) => boole
     remember: async (text) => { remembered.push(text); await writeCapture(paths.inbox, text) },
     notify: (task) => notified.push(`${task.state}: ${task.goal}`),
     learn: (question, answer) => learned.push([question, answer]),
-    deliver: async (channel, text, asked) => { delivered.push(text); deliveredAsked.push(asked); events.push({ type: 'chat:done', channel, text }) },
+    deliver: async (channel, text, asked) => { if (persistDelivery) await appendBotTurn(paths, channel.replace(/^bot-/, ''), { role: 'assistant', text, at: new Date().toISOString() }); delivered.push(text); deliveredAsked.push(asked); events.push({ type: 'chat:done', channel, text }) },
     ...(closing ? { closing } : {}),
   })
   handlers.clear()

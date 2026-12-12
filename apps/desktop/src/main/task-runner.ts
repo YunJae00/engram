@@ -33,6 +33,7 @@ import {
   recordPlaybook,
   restartJob,
   routineCardExpired,
+  TASK_CLOSING_RESERVE,
   TASK_MAX_TURNS,
   TASK_TOKEN_BUDGET,
   updateTask,
@@ -51,6 +52,7 @@ import { READ_CARD } from './read-card.js'
 import { allowedByRule, readRules, reviewAction } from './review-gate.js'
 import { closeTask, closingLang, ENDED_LOG } from './task-closing.js'
 import { backLine } from './locale/back-line.js'
+import { taskLimitLine } from './locale/task-limit-line.js'
 
 export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string }
 export interface TaskTurn { asked?: string; report?: true; closing?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
@@ -131,6 +133,37 @@ export function taskRunner(deps: {
   const hold = (id: string, cardId: string, url: string, words: string) => { const byCard = held.get(id) ?? new Map<string, { url: string; words: string }[]>(); byCard.set(cardId, [...(byCard.get(cardId) ?? []).filter(h => h.url !== url || h.words !== words), { url, words }]); held.set(id, byCard) }
   const changed = () => deps.broadcast({ type: 'tasks:changed' })
   const channelOf = (task: DelegatedTask) => `bot-${task.botId}`
+  const remaining = (task: DelegatedTask) => ({ turns: TASK_MAX_TURNS - task.turns, tokens: TASK_TOKEN_BUDGET - (task.tokensUsed ?? 0) })
+  const callModel = async (task: DelegatedTask | undefined, request: ChatRequestDto, extra: TaskTurn, closing = false): Promise<{ task?: DelegatedTask; outcome?: TurnOutcome } | undefined> => {
+    let budget: number | undefined
+    if (task) {
+      const limit = closing ? { turns: 0, tokens: 0 } : TASK_CLOSING_RESERVE
+      let allowed = false
+      task = await updateTask(paths, task.id, t => {
+        const left = remaining(t)
+        if (stopped.has(channelOf(t)) || (!closing && t.state !== 'running') || (closing && (t.closingCalls ?? 0) >= TASK_CLOSING_RESERVE.turns) || left.turns <= limit.turns || left.tokens <= limit.tokens) return
+        allowed = true
+        budget = left.tokens - limit.tokens
+        t.turns++
+        if (closing) t.closingCalls = (t.closingCalls ?? 0) + 1
+        else delete t.closingCalls
+      })
+      if (!task || !allowed) return undefined
+    }
+    let outcome: TurnOutcome | undefined
+    try {
+      await withModelCallContext({ channel: request.channel ?? '', ...(task ? { task: task.id, turn: task.turns } : {}), purpose: 'task' }, () => deps.send(request, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra), ...(budget === undefined ? {} : { tokenBudget: { value: budget, enumerable: true } }) })))
+    } finally {
+      outcome = deps.outcome(request.channel ?? '')
+      if (task) await updateTask(paths, task.id, t => { t.tokensUsed = (t.tokensUsed ?? 0) + Math.max(0, outcome?.tokensUsed ?? 0) })
+    }
+    return { task, outcome }
+  }
+  const limitLine = async (task: DelegatedTask, history: readonly { role: string; text: string }[]): Promise<boolean> => {
+    if (task.answered && !task.team?.members.some(m => !m.told)) return true
+    try { await deps.deliver(channelOf(task), taskLimitLine(closingLang(history, task.goal) === 'ko'), task.goal); return true }
+    catch (error) { flog('tasks', error); return false }
+  }
   const close = async (task: DelegatedTask | undefined, channel = task && channelOf(task), error?: unknown, goal = task?.goal): Promise<boolean> => {
     if (deps.closing?.() || !channel) return false
     const kind = error === undefined ? undefined : error instanceof EngineCallError ? error.kind : classifyEngineError(error instanceof Error ? error.message : String(error))
@@ -140,10 +173,12 @@ export function taskRunner(deps: {
     let history: NonNullable<ChatRequestDto['history']>
     try { history = (await readBotTranscript(paths, botId)).filter(one => !one.error && !one.sent).map(one => ({ role: one.role, text: one.text })) } catch { return false }
     const context = task?.team?.members.length ? continuationPrompt(task, 'report') : `The earlier request could not be completed. Tell the person plainly in their language. Original request: ${goal ?? task?.goal ?? ''}`
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < (task ? TASK_CLOSING_RESERVE.turns : 2); attempt++) {
       try {
-        await deps.send({ engineId: '', botId, channel, message: goal ?? task?.goal ?? '', history }, { quiet: true, closing: true, context, asked: goal ?? task?.goal })
-        const outcome = deps.outcome(channel)
+        const called = await callModel(task, { engineId: '', botId, channel, message: goal ?? task?.goal ?? '', history }, { quiet: true, closing: true, context, asked: goal ?? task?.goal }, true)
+        if (!called) return task ? limitLine(task, history) : false
+        task = called.task
+        const outcome = called.outcome
         if (outcome?.answer.trim() && !outcome.unkept && !outcome.errored && !outcome.asked) return true
         if (outcome?.unkept || outcome?.asked) return false
       } catch (failure) {
@@ -152,6 +187,7 @@ export function taskRunner(deps: {
         flog('tasks', failure)
       }
     }
+    if (task) return limitLine(task, history)
     return false
   }
   type Ending = { channel?: string; error?: unknown; goal?: string }
@@ -177,19 +213,20 @@ export function taskRunner(deps: {
   }
 
   async function turn(id: string, request: ChatRequestDto, extra?: TaskTurn, told: readonly string[] = []): Promise<DelegatedTask | undefined> {
-    const started = await edit(id, (t) => {
+    let started = await edit(id, (t) => {
       if (stopped.has(channelOf(t)) || !['queued', 'running', 'waiting'].includes(t.state)) { closeJob(t, 'stopped', stopped.has(channelOf(t)) ? 'Stopped by you' : 'Stopped: it had already ended.'); return }
-      if ((t.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET || t.turns >= TASK_MAX_TURNS) { closeJob(t, t.answered ? 'delivered' : 'failed', t.answered ? 'Done; the task limit was reached after the answer.' : 'Stopped at the task budget or fallback turn limit.'); return }
-      t.state = 'running'; if (!extra?.waits) delete t.question; t.turns++
+      t.state = 'running'; if (!extra?.waits) delete t.question
     }, t => t.state === 'failed' ? {} : undefined)
     if (!started || started.state !== 'running' || stopped.has(channelOf(started))) return started
     if (extra?.quiet) deps.broadcast({ type: 'bot:continue', channel: channelOf(started), botId: started.botId })
     const earlier = trails.get(id) ?? []
     refusedThisTurn.delete(id)
-    await withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(request, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), tokenBudget: { value: Math.max(0, TASK_TOKEN_BUDGET - (started.tokensUsed ?? 0)), enumerable: true } })))
+    const called = await callModel(started, request, extra ?? {})
+    if (!called) return edit(id, t => closeJob(t, t.answered ? 'delivered' : 'failed', t.answered ? 'Done; the task limit was reached after the answer.' : 'Stopped at the task budget or fallback turn limit.'), t => t.state === 'failed' ? {} : undefined)
+    started = called.task!
+    const outcome = called.outcome
     const refused = refusedThisTurn.delete(id)
     approved.set(id, (approved.get(id) ?? []).filter(grant => !grant.url.startsWith('engram://app/')))
-    const outcome = deps.outcome(request.channel ?? '')
     const trail = [...earlier, ...(outcome?.trail ?? [])]
     trails.set(id, trail)
     const spoke = !!outcome && !outcome.unkept && !outcome.asked && !outcome.errored && !outcome.budgetExhausted && !!outcome.answer.trim()
@@ -199,7 +236,6 @@ export function taskRunner(deps: {
       if (extra?.report && spoke) { markTold(t, told); if (lateOwed(t)) lateShown(t, started) }
       if (t.state !== 'running') return
       if (stopped.has(channelOf(t))) { closeJob(t, 'stopped', 'Stopped by you'); return }
-      t.tokensUsed = (t.tokensUsed ?? 0) + Math.max(0, outcome?.tokensUsed ?? 0)
       t.work = (t.work ?? 0) + (outcome?.steps ?? 0)
       const before = t.result
       if (outcome) t.result = outcome.answer
