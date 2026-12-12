@@ -29,7 +29,7 @@ export interface MemberData { facts: MemberFact[]; nothing?: { latest?: MemberFa
 interface HandBackItem { text: string; sources: string[]; date?: string }
 export interface HandBack { items: HandBackItem[]; status: 'done' | 'partial' | 'nothing' }
 export const handedText = (item: HandBackItem): string => item.date ? `${item.text} (${item.date})` : item.text
-export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; friendBot?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string; botId?: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; topic?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; state: MemberState; result?: string; files?: string[]; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; ended?: PartReason; attempts?: number; givenOver?: string; told?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; finishedAt?: string }
+export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; friendBot?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string; botId?: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; topic?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; state: MemberState; result?: string; files?: string[]; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; ended?: PartReason; attempts?: number; givenOver?: string; misses?: PartReason[]; told?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; finishedAt?: string }
 export interface TaskTeam { members: TeamMember[]; ask?: string; hires: number; maxHires: number; maxDepth: number; big: boolean; lateTold?: true; lateDone?: true }
 export const TEAM_MAX_HIRES = 6
 export const TEAM_MAX_DEPTH = 2
@@ -81,6 +81,7 @@ function validTeam(team: Partial<TaskTeam> | null): boolean {
     && (m.ended === undefined || PART_REASONS.includes(m.ended)) && (m.told === undefined || m.told === true)
     && (m.attempts === undefined || Number.isInteger(m.attempts) && m.attempts >= 0)
     && (m.givenOver === undefined || typeof m.givenOver === 'string')
+    && (m.misses === undefined || Array.isArray(m.misses) && m.misses.every(r => PART_REASONS.includes(r)))
     && (m.period === undefined || /^\d{4}-\d{2}-\d{2}$/.test(m.period.from) && /^\d{4}-\d{2}-\d{2}$/.test(m.period.to) && m.period.from <= m.period.to)
     && (m.handBack === undefined || Array.isArray(m.handBack.items) && ['done', 'partial', 'nothing'].includes(m.handBack.status) && m.handBack.items.every(item => typeof item.text === 'string' && Array.isArray(item.sources) && item.sources.every(source => typeof source === 'string') && (item.date === undefined || typeof item.date === 'string')))
     && Number.isFinite(Date.parse(m.hiredAt)))

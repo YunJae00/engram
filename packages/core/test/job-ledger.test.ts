@@ -251,19 +251,23 @@ describe('the facts handed to the result step', () => {
   it('a part tried again says how many times in the past tense, one given to a helper names who it was for in the past tense, a helper that also failed says so, and a hand-off that never started says why', () => {
     const retried = found('a', { attempts: 2 })
     const helper = found('b', { botId: undefined, role: UNNAMED, topic: 'pier b', attempts: 3, givenOver: 'mate b' })
-    const blocked = part('c', 'done', { unfinished: true, ended: 'error', attempts: 3, givenOver: 'mate c', then: { botId: 'bot-d', who: 'mate d', brief: 'write the notice' } })
-    const task = job([retried, helper, blocked])
+    const blocked = part('c', 'done', { unfinished: true, ended: 'error', attempts: 3, misses: ['never-started', 'stalled'], givenOver: 'mate c', then: { botId: 'bot-d', who: 'mate d', brief: 'write the notice' } })
+    const empty = part('e', 'done', { botId: undefined, role: UNNAMED, topic: 'pier e', attempts: 3, misses: ['no-result', 'no-result'], givenOver: 'mate e', handBack: { items: [], status: 'nothing' } })
+    const task = job([retried, helper, blocked, empty])
     expect(partFacts(retried)).toBe('; tried 2 times')
     expect(partFacts(helper)).toBe('; tried 3 times; a helper did it in place of mate b')
-    expect(partFacts(blocked)).toBe('; tried 3 times; a helper tried it in place of mate c and also got no result')
+    expect(partFacts(blocked)).toBe('; tried 3 times, earlier tries ended because it never started, then it stalled; a helper took it over from mate c and also got no result')
+    expect(partFacts(empty)).toBe('; tried 3 times, earlier tries ended because it finished empty-handed, then it finished empty-handed; a helper took it over from mate e and also got no result')
     expect(unstartedThen(blocked)).toBe(' → mate d [not started because the part before it ended without a result: it hit an error]')
     const prompt = continuationPrompt(task, 'report')
     const card = readCard(prompt)
-    expect(card.parts.map(one => [one.who, one.retried, one.meantFor, one.notStarted])).toEqual([
-      ['mate a', true, undefined, undefined],
-      ['pier b', true, 'mate b', undefined],
-      ['mate c', true, 'mate c', 'mate d'],
+    expect(card.parts.map(one => [one.who, one.retried, one.missed, one.meantFor, one.notStarted])).toEqual([
+      ['mate a', true, undefined, undefined, undefined],
+      ['pier b', true, undefined, 'mate b', undefined],
+      ['mate c', true, ['never-started', 'stalled'], 'mate c', 'mate d'],
+      ['pier e', true, ['no-result', 'no-result'], 'mate e', undefined],
     ])
+    expect(prompt).not.toContain('a helper did it in place of mate e')
     expect(prompt).toContain('tried 3 times; a helper did it in place of mate b')
     expect(prompt).not.toMatch(/\bretried\b/)
     expect(prompt).not.toContain('given to')

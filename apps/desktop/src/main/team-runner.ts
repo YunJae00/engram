@@ -153,7 +153,7 @@ export function teamRunner(deps: {
     await noteEnded(taskId, ids)
   }
 
-  async function runOne(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, until?: number): Promise<{ retry: boolean; next?: string }> {
+  async function runOne(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, until?: number): Promise<{ retry: boolean; used: number; next?: string }> {
     const key = `${taskId}/${id}`, lane = memberLane(leadChannel, id)
     const control = new AbortController(), stop = () => control.abort()
     if (signal?.aborted) control.abort(); else signal?.addEventListener('abort', stop, { once: true })
@@ -170,7 +170,7 @@ export function teamRunner(deps: {
         if (m?.state === 'hired' && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { m.attempts = (m.attempts ?? 0) + 1; if (until !== undefined || m.attempts > 1) limit = ends(task, m, until); return memberLifecycle.start(m)! }
         return undefined
       })
-      if (!me) return { retry }
+      if (!me) return { retry, used }
       if (me.botId) { ownerId = me.botId; own(me.botId, key, true) }
       if (until) due = until
       deps.memberStarted?.(taskId, id)
@@ -272,7 +272,8 @@ export function teamRunner(deps: {
         control.signal.throwIfAborted()
         for (let round = 0; ; round++) {
           const stepAt = Date.now()
-          const result = await (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
+          handBackRefusal = ''
+          const result = await ready((deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
             signal: toolRound.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate',
             onStart: () => { begun(); watch?.started() },
             onToken: () => { begun(); watch?.started(); watch?.progressed() },
@@ -280,12 +281,12 @@ export function teamRunner(deps: {
             waitingForPerson: () => deps.waitingForPerson(leadChannel),
             onStep: line => { watch?.progressed(); if (me.botId) deps.step(`bot-${me.botId}`, line) },
             ...(me.lookup ? { lookup: true, maxCalls: LOOKUP_MAX_CALLS, deadlineMs: soft() } : {}),
-          })
+          }))
           if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} answered=${!!result.answer.trim()}`)
           answer = result.answer; asked = !!result.asked; cards.push(...result.files ?? [])
           if (handed) break
           if (round < Math.floor(left() / REPORT_ROUND_MS) && !control.signal.aborted && !result.asked && !result.budgetExhausted) {
-            if (handBackAttempted) { prompt = handBackRefusal; continue }
+            if (handBackRefusal) { prompt = handBackRefusal; continue }
           }
           break
         }
@@ -300,7 +301,7 @@ export function teamRunner(deps: {
       })
       if (answering && !control.signal.aborted && !handed && !provider) {
         asked = false
-        await turn(`${ANSWER_NOW} What you read:\n${kept.join('\n\n').slice(0, 6000)}`, tools.filter(tool => tool.name === 'hand_back')).then(result => { cards.push(...result.files ?? []) }, error => flog('team', error))
+        await ready(turn(`${ANSWER_NOW} What you read:\n${kept.join('\n\n').slice(0, 6000)}`, tools.filter(tool => tool.name === 'hand_back'))).then(result => { cards.push(...result.files ?? []) }, error => flog('team', error))
       }
       clearTimeout(reserve)
       watch?.release()
@@ -331,6 +332,7 @@ export function teamRunner(deps: {
             } else if (move === 'fail' || halted) { if (fate.as !== 'nothing') m.ended = reason }
             else {
               reopen = m.sessionKey
+              m.misses = [...m.misses ?? [], reason]
               if (move === 'reassign') { m.givenOver = m.role; m.role = UNNAMED; delete m.botId; delete m.voice; handedOn = true }
               m.sessionKey = `team-${taskId}-${m.id}~${m.attempts ?? 1}`
               backToWork(task, m, 'hired')
@@ -365,7 +367,7 @@ export function teamRunner(deps: {
       if (ownerId && (!retry || handedOn)) own(ownerId, key, false)
       if (!retry) deps.step(leadChannel, isKorean(goal) ? `${role} 끝` : `${role} finished`)
     }
-    return { retry, ...(next ? { next } : {}) }
+    return { retry, used, ...(next ? { next } : {}) }
   }
 
   const friendWaits = new Map<string, { channel: string; go(): void }>()
@@ -403,10 +405,11 @@ export function teamRunner(deps: {
   }
 
   async function runPart(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, until?: number): Promise<void> {
-    let current = id, cap = until
+    let current = id, cap = until, left = budget
     for (;;) {
       if (halting.has(leadChannel)) return
-      const out = await runOne(taskId, leadChannel, current, signal, kit, budget, cap)
+      const out = await runOne(taskId, leadChannel, current, signal, kit, left, cap)
+      left = Math.max(0, left - out.used)
       if (out.next) { current = out.next; cap = undefined; continue }
       if (!out.retry || halting.has(leadChannel)) return
     }

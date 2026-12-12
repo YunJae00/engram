@@ -14,8 +14,9 @@ export function recover(reason: HealReason, attempts: number, left: number, kind
 }
 export const slotNamed = (m: TeamMember): boolean => !!m.botId || !!m.givenOver
 export function partFacts(m: TeamMember): string {
-  const helper = m.givenOver ? (partFate(m).as === 'ended' ? `a helper tried it in place of ${m.givenOver} and also got no result` : `a helper did it in place of ${m.givenOver}`) : undefined
-  const bits = [...(m.attempts && m.attempts > 1 ? [`tried ${m.attempts} times`] : []), ...(helper ? [helper] : [])]
+  const helper = m.givenOver ? (handsOn(m) ? `a helper did it in place of ${m.givenOver}` : `a helper took it over from ${m.givenOver} and also got no result`) : undefined
+  const why = m.misses?.length ? `, earlier tries ended because ${m.misses.map(r => REASON_WORDS[r]).join(', then ')}` : ''
+  const bits = [...(m.attempts && m.attempts > 1 ? [`tried ${m.attempts} times${why}`] : []), ...(helper ? [helper] : [])]
   return bits.length ? `; ${bits.join('; ')}` : ''
 }
 export type PartFate = { as: 'running' | 'asking' | 'found' | 'nothing' } | { as: 'ended'; reason: PartReason }

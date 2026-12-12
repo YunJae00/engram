@@ -259,13 +259,13 @@ it('a healthy part is not aborted, and waiting on the person is not a stall', as
     options.onStart?.()
     options.onStep?.('search_web: 목포')
     person = true
-    await new Promise(resolve => setTimeout(resolve, STALL_MS + 15_000))
+    await new Promise(resolve => setTimeout(resolve, STALL_MS + 2_000))
     options.onStep?.('open_page: pier')
     person = false
     await hand(deps.tools, '목포 첫 배는 06:40이에요.')
     return { answer: '', steps: [], fellBack: false }
   }, { waitingForPerson: () => person })
-  await w.assign([{ brief: '목포 여객선 첫 배' }])
+  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
   const [one] = await w.settled()
   expect(runs).toBe(1)
   expect(one).toMatchObject({ attempts: 1, state: 'done', result: '목포 첫 배는 06:40이에요.' })
@@ -335,4 +335,34 @@ it('a part forced to fail once still delivers, in wording no harness case uses',
   expect(runs).toBe(2)
   expect(one).toMatchObject({ state: 'done', attempts: 2, result: said })
   expect(card(await w.task()).parts[0]).toMatchObject({ state: 'done', retried: true, result: said })
+})
+
+it('a run that ignores the abort and never settles is still left behind at the start window, and the part is tried again', async () => {
+  let runs = 0
+  const w = await desk('deaf', async (deps, _prompt, options = {}) => {
+    runs++
+    if (runs === 1) return new Promise<never>(() => undefined)
+    options.onStart?.()
+    await hand(deps.tools, '군산 첫 배는 07:10이에요.')
+    return { answer: '', steps: [], fellBack: false }
+  })
+  await w.assign([{ who: '다온', brief: '군산 여객선 첫 배' }])
+  const [one] = await w.settled()
+  expect(runs).toBe(2)
+  expect(one).toMatchObject({ state: 'done', attempts: 2, misses: ['never-started'], result: '군산 첫 배는 07:10이에요.' })
+})
+
+it('a try again gets only the tokens its part has left, never the first share once more', async () => {
+  const budgets: number[] = []
+  const w = await desk('budget', async (deps, _prompt, options = {}) => {
+    budgets.push(options.tokenBudget!)
+    options.onStart?.()
+    if (budgets.length === 1) { options.onUsage?.(4_321); return { answer: '못 찾았어요', steps: [], fellBack: false } }
+    await hand(deps.tools, '군산 첫 배는 07:10이에요.')
+    return { answer: '', steps: [], fellBack: false }
+  })
+  await w.assign([{ who: '다온', brief: '군산 여객선 첫 배' }])
+  await w.settled()
+  expect(budgets).toHaveLength(2)
+  expect(budgets[1]).toBe(budgets[0]! - 4_321)
 })
