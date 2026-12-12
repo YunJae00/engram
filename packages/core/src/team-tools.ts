@@ -18,7 +18,8 @@ const OWN_WORK = new Set([BUILD, 'search_web', 'read_pages', 'open_page', 'read_
 
 export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined } {
   const idle = new Set<string>()
-  let refused = false, told = false
+  const refused = new Set<string>()
+  let told = false
   const parsed = (out: string): Record<string, unknown> => { try { return JSON.parse(out) as Record<string, unknown> } catch { return {} } }
   const owed = (): string | undefined => {
     if (!idle.size || told) return undefined
@@ -28,9 +29,14 @@ export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): st
   return Object.assign((tool: AgentTool): AgentTool => tool.name !== 'team' && tool.name !== 'assign' && !OWN_WORK.has(tool.name) ? tool : {
     ...tool,
     async run(args, context) {
-      if (OWN_WORK.has(tool.name) && idle.size && !refused) {
-        refused = true
+      if (OWN_WORK.has(tool.name) && idle.size && !refused.has('own')) {
+        refused.add('own')
         return JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'their part of the ask is theirs: hand it to them with assign before reading or making anything yourself' } })
+      }
+      const named = rows(args['parts']).map(part => said(part['who'], 60))
+      if (tool.name === 'assign' && !refused.has('helper') && named.includes('') && [...idle].some(name => !named.includes(name))) {
+        refused.add('helper')
+        return JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'a part with no who goes to an unnamed helper, not to them: put their name in who for their part' } })
       }
       const out = await tool.run(args, context), back = parsed(out)
       for (const one of rows(back['added'])) idle.add(said(one['name'], 60))

@@ -93,3 +93,16 @@ test('a turn that ends while an added teammate holds no part owes the fact once,
   await left.run(left.team, { remove: ['Moss'] })
   expect(handOverFirstOwed(left)).toBeUndefined()
 })
+
+test('a job handed to an unnamed helper right after a teammate joined idle is refused once with the fact, and runs as asked the second time', async () => {
+  const one = turn()
+  await one.run(one.team, { add: [{ name: 'Fern', role: 'ferry times' }] })
+  const refused = JSON.parse(await one.run(one.assign, { ask: 'ferry times', parts: [{ brief: 'morning ferries to the island' }] })) as { refused: { added: string[]; reason: string } }
+  expect(refused.refused.added).toEqual(['Fern'])
+  expect(refused.refused.reason).toMatch(/who/)
+  expect(JSON.stringify(refused)).not.toMatch(/[가-힣]/)
+  expect(JSON.parse(await one.run(one.assign, { ask: 'ferry times', parts: [{ brief: 'morning ferries to the island' }] }))).toEqual({ started: [{ part: 'x' }] })
+  const named = turn()
+  await named.run(named.team, { add: [{ name: 'Fern', role: 'ferry times' }] })
+  expect(JSON.parse(await named.run(named.assign, { ask: 'ferry times', parts: [{ who: 'Fern', brief: 'morning ferries' }, { brief: 'evening ferries' }] }))).toEqual({ started: [{ who: 'Fern', part: 'x' }, { part: 'x' }] })
+})
