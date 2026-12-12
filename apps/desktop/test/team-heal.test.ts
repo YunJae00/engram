@@ -16,7 +16,7 @@ type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const hang = (signal: AbortSignal | undefined): Promise<never> => new Promise((_, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted'))))
 const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => 'results for "pier" at https://search.example/?q=pier:\n- timetable — https://pier.example/times — Saturday — 2026-12-12' }
 
-async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamRunner>[0]> = {}) {
+async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamRunner>[0]> = {}, before: () => Promise<void> = async () => undefined) {
   const root = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(root, { recursive: true })
   const paths = { cache: join(await mkdtemp(join(root, `engram-heal-${tag}-`)), '.engram') } as unknown as VaultPaths
@@ -24,7 +24,7 @@ async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamR
   const created = await createTask(paths, '목포 여객선 시간', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, ...more })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => { await before(); return [...team.tools(lane, kit, () => undefined), search] } }
   const reported: string[] = []
   team.reportTo(channel => { reported.push(channel) })
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
@@ -46,11 +46,75 @@ it('a part that never calls onStart is aborted at the start window and tried aga
     await hand(deps.tools, '목포 첫 배는 06:40이에요.')
     return { answer: '', steps: [], fellBack: false }
   })
-  await w.assign([{ brief: '목포 여객선 첫 배' }])
+  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
   const [one] = await w.settled()
   expect(at[1]! - at[0]!).toBe(START_MS)
   expect(at).toHaveLength(2)
   expect(one).toMatchObject({ state: 'done', attempts: 2, result: '목포 첫 배는 06:40이에요.' })
+})
+
+it('a part stuck before its first model call is caught by the same start window and tried again', async () => {
+  let setups = 0, runs = 0
+  const w = await desk('setup', async (deps, _prompt, options = {}) => {
+    runs++
+    options.onStart?.()
+    await hand(deps.tools, '목포 첫 배는 06:40이에요.')
+    return { answer: '', steps: [], fellBack: false }
+  }, {}, () => ++setups === 1 ? new Promise<void>(() => undefined) : Promise.resolve())
+  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
+  const [one] = await w.settled()
+  expect(setups).toBe(2)
+  expect(runs).toBe(1)
+  expect(one).toMatchObject({ state: 'done', attempts: 2, result: '목포 첫 배는 06:40이에요.' })
+})
+
+it('a part that hands back nothing and then stops is tried again like any empty ending', async () => {
+  let runs = 0
+  const w = await desk('nothing', async (deps, _prompt, options = {}) => {
+    runs++
+    options.onStart?.()
+    if (!options.session?.includes('~')) { await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [], status: 'nothing' }, { task: '' }); return { answer: '', steps: [], fellBack: false } }
+    await hand(deps.tools, '목포 첫 배는 06:40이에요.')
+    return { answer: '', steps: [], fellBack: false }
+  })
+  await w.assign([{ brief: '목포 여객선 첫 배' }])
+  const [one] = await w.settled()
+  expect(runs).toBeGreaterThan(1)
+  expect(one).toMatchObject({ state: 'done', attempts: 2, result: '목포 첫 배는 06:40이에요.' })
+})
+
+it('a part left with less than a search round before its own deadline is not retried or handed on, and ends with its reason', async () => {
+  let runs = 0
+  const helper = await desk('late-helper', async (_deps, _prompt, options = {}) => { runs++; return hang(options.signal) })
+  await helper.assign([{ brief: '목포 여객선 첫 배' }])
+  const [alone] = await helper.settled()
+  expect(runs).toBe(1)
+  expect(alone).toMatchObject({ ended: 'never-started', attempts: 1 })
+  runs = 0
+  const named = await desk('late-named', async (_deps, _prompt, options = {}) => { runs++; return hang(options.signal) })
+  await named.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
+  const [mine] = await named.settled()
+  expect(runs).toBe(2)
+  expect(mine).toMatchObject({ ended: 'never-started', attempts: 2, role: '다온' })
+  expect(mine?.givenOver).toBeUndefined()
+})
+
+it('a retried part that is not a lookup is still cut at the job deadline', async () => {
+  let runs = 0, cutAt = 0
+  const w = await desk('ceiling', async (_deps, _prompt, options = {}) => {
+    runs++
+    options.onStart?.()
+    if (runs === 1) throw new Error('page would not load')
+    while (!options.signal?.aborted) { options.onStep?.('write_file: notice'); await new Promise(resolve => setTimeout(resolve, 10_000)) }
+    cutAt = Date.now()
+    return { answer: '', steps: [], fellBack: false }
+  })
+  const from = Date.now()
+  await w.assign([{ brief: '목포 여객선 안내문', make: true }])
+  const [one] = await w.settled()
+  expect(runs).toBe(2)
+  expect(one).toMatchObject({ ended: 'timed-out', attempts: 2 })
+  expect(cutAt - from).toBeLessThanOrEqual(35_000)
 })
 
 it('a part that goes silent mid-step is aborted at the stall window and tried again', async () => {
@@ -117,19 +181,26 @@ it('a third failure ends the part with the reason and does not start another', a
   expect(card(await w.task()).parts[0]).toMatchObject({ state: 'ended:error', retried: true, meantFor: '다온' })
 })
 
-it.each([['auth', () => new AuthError('not logged in')], ['quota', () => new QuotaError('usage limit reached')]] as const)('a %s error fails the part at once with no retry', async (_kind, fail) => {
-  let runs = 0
-  const w = await desk(_kind, async (_deps, _prompt, options = {}) => {
+it.each([['auth', () => new AuthError('not logged in')], ['quota', () => new QuotaError('usage limit reached')]] as const)('a %s error fails at once with no retry, stops the other parts and closes the job with the fixed line', async (kind, fail) => {
+  let runs = 0, otherStopped = false
+  const blocked: unknown[] = []
+  const w = await desk(kind, async (_deps, prompt, options = {}) => {
     runs++
     options.onStart?.()
+    if (prompt.includes('마지막 배')) { await hang(options.signal).catch(() => { otherStopped = true }); return { answer: '', steps: [], fellBack: false } }
+    await new Promise(resolve => setTimeout(resolve, 1_000))
     throw fail()
-  })
-  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
-  const [one] = await w.settled()
-  expect(runs).toBe(1)
-  expect(one).toMatchObject({ ended: 'error', attempts: 1 })
-  expect(one?.givenOver).toBeUndefined()
-  expect((await w.task()).state).not.toBe('failed')
+  }, { blocked: (_channel, error) => { blocked.push(error) } })
+  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }, { who: '서연', brief: '목포 여객선 마지막 배' }])
+  await vi.waitFor(async () => expect((await w.task()).state).toBe('failed'))
+  await vi.waitFor(() => expect(otherStopped).toBe(true))
+  expect(runs).toBe(2)
+  expect(blocked).toHaveLength(1)
+  expect(blocked[0]).toBeInstanceOf(kind === 'auth' ? AuthError : QuotaError)
+  expect((await w.members()).every(m => m.state === 'released' && !m.givenOver)).toBe(true)
+  await new Promise(resolve => setTimeout(resolve, START_MS))
+  expect(runs).toBe(2)
+  expect(w.reported).toEqual([])
 })
 
 it('halt during a retry stops it and nothing runs afterwards', async () => {

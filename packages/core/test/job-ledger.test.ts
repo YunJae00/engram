@@ -185,27 +185,28 @@ describe('a job passed over by the next message', () => {
   })
 })
 
-describe('recovery picks one move from the reason, the attempts so far, the time left and who held the part', () => {
+describe('recovery picks one move from the reason, the attempts so far, the time each next holder would have and who held the part', () => {
   const round = LOOKUP_ROUND_MS
-  const rows: [HealReason, number, number, PartKind, HealMove][] = [
-    ['never-started', 1, round, 'named', 'retry'],
-    ['stalled', 1, round, 'helper', 'retry'],
-    ['error', 1, round, 'named', 'retry'],
-    ['no-result', 1, round, 'helper', 'retry'],
-    ['error', 1, round - 1, 'named', 'fail'],
-    ['no-result', 2, round, 'named', 'reassign'],
-    ['stalled', 2, round, 'helper', 'fail'],
-    ['never-started', 2, round - 1, 'named', 'fail'],
-    ['error', 3, round, 'named', 'fail'],
-    ['no-result', 3, round, 'helper', 'fail'],
-    ['auth', 1, round * 10, 'named', 'fail'],
-    ['quota', 1, round * 10, 'helper', 'fail'],
-    ['auth', 2, round, 'named', 'fail'],
-    ['stopped', 1, round, 'named', 'fail'],
-    ['timed-out', 1, round, 'named', 'fail'],
+  const rows: [HealReason, number, number, number, PartKind, HealMove][] = [
+    ['never-started', 1, round, round, 'named', 'retry'],
+    ['stalled', 1, round, round, 'helper', 'retry'],
+    ['error', 1, round, round, 'named', 'retry'],
+    ['no-result', 1, round, round, 'helper', 'retry'],
+    ['error', 1, round - 1, round * 10, 'named', 'fail'],
+    ['no-result', 2, round, round, 'named', 'reassign'],
+    ['no-result', 2, round * 10, round - 1, 'named', 'fail'],
+    ['stalled', 2, round, round, 'helper', 'fail'],
+    ['never-started', 2, round * 10, round - 1, 'named', 'fail'],
+    ['error', 3, round, round, 'named', 'fail'],
+    ['no-result', 3, round, round, 'helper', 'fail'],
+    ['auth', 1, round * 10, round * 10, 'named', 'fail'],
+    ['quota', 1, round * 10, round * 10, 'helper', 'fail'],
+    ['auth', 2, round, round, 'named', 'fail'],
+    ['stopped', 1, round, round, 'named', 'fail'],
+    ['timed-out', 1, round, round, 'named', 'fail'],
   ]
-  it.each(rows)('%s after %i tries with %i ms left for a %s part → %s', (reason, attempts, timeLeftMs, kind, move) => {
-    expect(recover(reason, attempts, timeLeftMs, kind)).toBe(move)
+  it.each(rows)('%s after %i tries with %i ms left for the same holder and %i ms for a helper, for a %s part → %s', (reason, attempts, self, helper, kind, move) => {
+    expect(recover(reason, attempts, { self, helper }, kind)).toBe(move)
   })
 })
 
@@ -247,13 +248,14 @@ describe('the facts handed to the result step', () => {
     expect(fact).toContain("waiting on the person's answer: mate b (Jeju).")
   })
 
-  it('a part tried again says so, one given to a helper names who it was for, and a hand-off that never started says why', () => {
+  it('a part tried again says so, one given to a helper names who it was for in the past tense, a helper that also failed says so, and a hand-off that never started says why', () => {
     const retried = found('a', { attempts: 2 })
     const helper = found('b', { botId: undefined, role: UNNAMED, topic: 'pier b', attempts: 3, givenOver: 'mate b' })
     const blocked = part('c', 'done', { unfinished: true, ended: 'error', attempts: 3, givenOver: 'mate c', then: { botId: 'bot-d', who: 'mate d', brief: 'write the notice' } })
     const task = job([retried, helper, blocked])
     expect(partFacts(retried)).toBe('; retried')
-    expect(partFacts(helper)).toBe('; retried; given to a helper, meant for mate b')
+    expect(partFacts(helper)).toBe('; retried; a helper did it in place of mate b')
+    expect(partFacts(blocked)).toBe('; retried; a helper tried it in place of mate c and also got no result')
     expect(unstartedThen(blocked)).toBe(' → mate d [not started because the part before it ended without a result: it hit an error]')
     const prompt = continuationPrompt(task, 'report')
     const card = readCard(prompt)
@@ -262,7 +264,8 @@ describe('the facts handed to the result step', () => {
       ['pier b', true, 'mate b', undefined],
       ['mate c', true, 'mate c', 'mate d'],
     ])
-    expect(prompt).toContain('retried; given to a helper, meant for mate b')
+    expect(prompt).toContain('retried; a helper did it in place of mate b')
+    expect(prompt).not.toContain('given to')
     expect(prompt).toContain('not started because the part before it ended without a result: it hit an error')
   })
 

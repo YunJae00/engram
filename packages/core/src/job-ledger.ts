@@ -7,14 +7,14 @@ export type HealReason = PartReason | 'auth' | 'quota'
 export type PartKind = 'named' | 'helper'
 export type HealMove = 'retry' | 'reassign' | 'fail'
 const CLOSED: ReadonlySet<HealReason> = new Set(['auth', 'quota', 'stopped', 'timed-out'])
-export function recover(reason: HealReason, attempts: number, timeLeftMs: number, kind: PartKind): HealMove {
-  if (CLOSED.has(reason) || timeLeftMs < LOOKUP_ROUND_MS) return 'fail'
-  if (attempts <= 1) return 'retry'
-  if (attempts === 2 && kind === 'named') return 'reassign'
-  return 'fail'
+export function recover(reason: HealReason, attempts: number, left: { self: number; helper: number }, kind: PartKind): HealMove {
+  if (CLOSED.has(reason)) return 'fail'
+  if (attempts <= 1) return left.self >= LOOKUP_ROUND_MS ? 'retry' : 'fail'
+  return attempts === 2 && kind === 'named' && left.helper >= LOOKUP_ROUND_MS ? 'reassign' : 'fail'
 }
 export function partFacts(m: TeamMember): string {
-  const bits = [...(m.attempts && m.attempts > 1 ? ['retried'] : []), ...(m.givenOver ? [`given to a helper, meant for ${m.givenOver}`] : [])]
+  const helper = m.givenOver ? (partFate(m).as === 'ended' ? `a helper tried it in place of ${m.givenOver} and also got no result` : `a helper did it in place of ${m.givenOver}`) : undefined
+  const bits = [...(m.attempts && m.attempts > 1 ? ['retried'] : []), ...(helper ? [helper] : [])]
   return bits.length ? `; ${bits.join('; ')}` : ''
 }
 export type PartFate = { as: 'running' | 'asking' | 'found' | 'nothing' } | { as: 'ended'; reason: PartReason }
