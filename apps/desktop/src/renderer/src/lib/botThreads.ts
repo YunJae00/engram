@@ -206,13 +206,16 @@ export function createBotThreads(initialSelected: string | null = null) {
     load(id: string, turns: ChatTurnDto[], seenDone?: number): void {
       const current = thread(id)
       if (seenDone !== undefined && seenDone !== current.doneSeen) return
-      const tail = current.busy ? pendingTail(current.messages) : []
+      const stored = new Map(turns.flatMap(turn => turn.key ? [[turn.key, turn] as const] : []))
+      const tail = current.busy ? pendingTail(current.messages).map(message => message.key && stored.has(message.key) ? toMessage(stored.get(message.key)!) : message) : []
       const last = turns.at(-1)
       const asked: string[] = []
       for (let at = turns.length - 2; at >= 0 && turns[at]!.role === 'user'; at--) asked.push(turns[at]!.text)
       let shown = askOrder(turns)
       if (tail[0]?.role === 'user' && last?.role === 'assistant' && asked.includes(tail[0].text) && turns.length >= current.messages.length) tail.length = 0
       else {
+        const live = new Set(tail.flatMap(message => message.key ? [message.key] : []))
+        shown = shown.filter(turn => !turn.key || !live.has(turn.key))
         let cut = shown.length
         for (let at = tail.length - 1; at >= 0 && cut > 0; at--) {
           if (tail[at]!.role !== 'user') continue
