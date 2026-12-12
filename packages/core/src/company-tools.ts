@@ -8,7 +8,7 @@ import { recordSent } from './sent-record.js'
 import { REFUSED_WORDS } from './friend-exchange.js'
 import { createMember, delivered, jobPart, partName, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
-import { backToWork, jobParts, markTold, cardParts } from './job-ledger.js'
+import { backToWork, handsOn, jobParts, markTold, cardParts, partFate, slotNamed } from './job-ledger.js'
 import type { VaultPaths } from './vault.js'
 export { handedFrom }
 
@@ -157,7 +157,7 @@ function partsOf(task: DelegatedTask | undefined): TeamMember[] {
 }
 export const teamFiles = (task: DelegatedTask | undefined): FileCard[] => [...new Map(partsOf(task).flatMap(m => m.cards ?? []).map(card => [card.href, card])).values()]
 export function lateParts(task: DelegatedTask): string[] {
-  const parts = (task.team?.members ?? []).filter(m => m.background && !!m.botId && jobPart(m))
+  const parts = (task.team?.members ?? []).filter(m => m.background && slotNamed(m) && jobPart(m))
   const open = parts.filter(atWork)
   return task.team?.lateTold || parts.some(m => m.late) ? [] : open.map(m => m.id)
 }
@@ -258,9 +258,10 @@ const jobRefusal = (job: Running | undefined, count: number, task: DelegatedTask
 function attachTo(task: DelegatedTask, id: string, then: NonNullable<TeamMember['then']>, at: string): string | boolean {
   const m = task.team?.members.find(one => one.id === id)
   if (!m?.then || m.then.botId) return false
-  if (ENDED.includes(task.state) || m.state === 'failed' || m.state === 'released') { delete m.then; task.team!.hires--; return false }
+  const fate = partFate(m).as
+  if (ENDED.includes(task.state) || fate === 'ended' || fate === 'nothing' || m.state === 'released') { delete m.then; task.team!.hires--; return false }
   m.then = then
-  return m.state === 'done' ? chainPart(task, { ...m, then }, at) : true
+  return handsOn(m) ? chainPart(task, { ...m, then }, at) : true
 }
 
 async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => void, card: string, parts: Part[], then?: Then, job?: Running, off?: (m: TeamMember) => boolean): Promise<AssignPlan | string> {

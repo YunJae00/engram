@@ -3,7 +3,7 @@ import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
 import { isKorean } from './task-closing.js'
-import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFate, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
+import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, handedBackYet, handsOn, partFate, slotNamed, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { chatMenu } from './tool-kit.js'
 
 const MIN_PART_MS = TEAM_ANSWER_MS / 2
@@ -81,11 +81,11 @@ export function teamRunner(deps: {
 }) {
   const { paths } = deps
   const answerMs = deps.answerMs ?? TEAM_ANSWER_MS, scale = answerMs / TEAM_ANSWER_MS
-  const taskDue = (task: DelegatedTask): number => Math.max(Date.parse(task.record?.resumedAt ?? task.createdAt) + (task.team?.members.some(m => m.background) ? jobDueMs(task.team.members) * scale : answerMs), ...(task.team?.members ?? []).filter(m => m.parentId === null && !!m.botId && m.background && !m.givenBy).map(m => Date.parse(m.hiredAt) + answerMs))
-  const ends = (task: DelegatedTask, m: TeamMember, until?: number): { self: number; helper: number } => {
-    const base = until ?? taskDue(task), helper = base - RESULT_STEP_MS * scale
-    const late = !!m.botId && !!m.background && until === undefined && (!!m.late || !(task.team?.lateTold || task.team?.members.some(one => one.late)))
-    return { self: !m.botId ? helper : late ? base + LATE_CEILING_MS * scale : base, helper }
+  const taskDue = (task: DelegatedTask): number => Math.max(Date.parse(task.record?.resumedAt ?? task.createdAt) + (task.team?.members.some(m => m.background) ? jobDueMs(task.team.members) * scale : answerMs), ...(task.team?.members ?? []).filter(m => m.parentId === null && (!!m.botId || !!m.givenOver) && m.background && !m.givenBy).map(m => Date.parse(m.hiredAt) + answerMs))
+  const ends = (task: DelegatedTask, m: TeamMember, until?: number): number => {
+    const base = until ?? taskDue(task)
+    if (!slotNamed(m)) return base - RESULT_STEP_MS * scale
+    return m.background && until === undefined && (m.late || !(task.team?.lateTold || task.team?.members.some(one => one.late))) ? base + LATE_CEILING_MS * scale : base
   }
   const reading = new Map<string, Set<string>>()
   const live = new Map<string, { control: AbortController; channel: string; release(): void }>()
@@ -167,7 +167,7 @@ export function teamRunner(deps: {
       const me = await change(taskId, task => {
         const m = task.team?.members.find(one => one.id === id); goal = task.goal; due = taskDue(task)
         if (halting.has(leadChannel) || control.signal.aborted) return undefined
-        if (m?.state === 'hired' && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { m.attempts = (m.attempts ?? 0) + 1; if (until !== undefined || m.attempts > 1) limit = ends(task, m, until).self; return memberLifecycle.start(m)! }
+        if (m?.state === 'hired' && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { m.attempts = (m.attempts ?? 0) + 1; if (until !== undefined || m.attempts > 1) limit = ends(task, m, until); return memberLifecycle.start(m)! }
         return undefined
       })
       if (!me) return { retry }
@@ -189,7 +189,7 @@ export function teamRunner(deps: {
       let startedAt: number | undefined, reserveMs = 0
       const toolRound = new AbortController()
       control.signal.addEventListener('abort', () => toolRound.abort(), { once: true })
-      if (!me.botId) due -= RESULT_STEP_MS * scale
+      if (!slotNamed(me)) due -= RESULT_STEP_MS * scale
       let answering = false, reserve: ReturnType<typeof setTimeout> | undefined
       const readSome = (): boolean => kept.length > 0 || [...sources].some(url => !isSearchPage(url))
       const answerNow = () => {
@@ -200,7 +200,7 @@ export function teamRunner(deps: {
       const ceiling = limit === undefined ? undefined : setTimeout(cut, Math.max(0, limit - Date.now()))
       const atDue = async (): Promise<void> => {
         const task = await find(taskId).catch(() => undefined), m = task?.team?.members.find(one => one.id === id)
-        if (!task || !m?.background || !me.botId || control.signal.aborted || !(m.late || lateParts(task).includes(id))) return cut()
+        if (!task || !m?.background || !slotNamed(me) || control.signal.aborted || !(m.late || lateParts(task).includes(id))) return cut()
         hardStop = setTimeout(cut, Math.max(0, due + LATE_CEILING_MS * scale - Date.now()))
       }
       const begun = () => {
@@ -321,8 +321,7 @@ export function teamRunner(deps: {
           const cutOff = control.signal.aborted && !timedOut && !watched
           const reason: HealReason | undefined = provider ?? (halted || cutOff ? 'stopped' : watched ?? (timedOut || answering ? 'timed-out' : errored ? 'error' : fate.as === 'ended' || fate.as === 'nothing' ? 'no-result' : undefined))
           if (reason && fate.as !== 'found' && fate.as !== 'asking' && fate.as !== 'running') {
-            const end = ends(task, m, until)
-            const move = recover(reason, m.attempts ?? 1, { self: (end.self - Date.now()) / scale, helper: (end.helper - Date.now()) / scale }, m.botId ? 'named' : 'helper')
+            const move = recover(reason, m.attempts ?? 1, (ends(task, m, until) - Date.now()) / scale, m.botId ? 'named' : 'helper')
             if (reason === 'auth' || reason === 'quota') {
               m.ended = 'error'
               if (!jobParts(task).some(one => one !== m && ['running', 'asking', 'found'].includes(partFate(one).as))) {
@@ -341,7 +340,7 @@ export function teamRunner(deps: {
         }
         ended = m?.state
         if (m && !retry && m.state !== 'hired' && m.state !== 'released') noteDone(task, 'part', `${partName(m, false)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
-        if (!retry && m?.state === 'done' && !m.unfinished && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === taskId && one.givenBy.part === id)) {
+        if (!retry && m && handsOn(m) && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === taskId && one.givenBy.part === id)) {
           next = chainPart(task, { ...m, then: m.then }, now())
           if (m.botId) chained = { from: { id: m.botId, name: m.role }, to: { id: m.then.botId, name: m.then.who }, brief: m.then.brief, part: next }
         }

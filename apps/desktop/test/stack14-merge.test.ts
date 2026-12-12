@@ -76,7 +76,7 @@ describe('stack-14 merge: a part retried empty reaches the writer as a missing p
     const backs = handed(await task())
     expect(backs.map(one => one.state)).toEqual(['done', 'ended:no-result'])
     expect(backs[0]!.result).toBe(GEOJE)
-    expect(continuationPrompt(await task(), 'report')).toContain('retried; a helper tried it in place of 이든 and also got no result')
+    expect(continuationPrompt(await task(), 'report')).toContain('tried 3 times; a helper tried it in place of 이든 and also got no result')
     expect(continuationPrompt(await task(), 'report')).toContain('its name, what they found, its source link; nothing after it. Call no tools.')
     expect(quick).toEqual([])
   })

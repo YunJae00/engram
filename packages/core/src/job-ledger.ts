@@ -7,14 +7,15 @@ export type HealReason = PartReason | 'auth' | 'quota'
 export type PartKind = 'named' | 'helper'
 export type HealMove = 'retry' | 'reassign' | 'fail'
 const CLOSED: ReadonlySet<HealReason> = new Set(['auth', 'quota', 'stopped', 'timed-out'])
-export function recover(reason: HealReason, attempts: number, left: { self: number; helper: number }, kind: PartKind): HealMove {
-  if (CLOSED.has(reason)) return 'fail'
-  if (attempts <= 1) return left.self >= LOOKUP_ROUND_MS ? 'retry' : 'fail'
-  return attempts === 2 && kind === 'named' && left.helper >= LOOKUP_ROUND_MS ? 'reassign' : 'fail'
+export function recover(reason: HealReason, attempts: number, left: number, kind: PartKind): HealMove {
+  if (CLOSED.has(reason) || left < LOOKUP_ROUND_MS) return 'fail'
+  if (attempts <= 1) return 'retry'
+  return attempts === 2 && kind === 'named' ? 'reassign' : 'fail'
 }
+export const slotNamed = (m: TeamMember): boolean => !!m.botId || !!m.givenOver
 export function partFacts(m: TeamMember): string {
   const helper = m.givenOver ? (partFate(m).as === 'ended' ? `a helper tried it in place of ${m.givenOver} and also got no result` : `a helper did it in place of ${m.givenOver}`) : undefined
-  const bits = [...(m.attempts && m.attempts > 1 ? ['retried'] : []), ...(helper ? [helper] : [])]
+  const bits = [...(m.attempts && m.attempts > 1 ? [`tried ${m.attempts} times`] : []), ...(helper ? [helper] : [])]
   return bits.length ? `; ${bits.join('; ')}` : ''
 }
 export type PartFate = { as: 'running' | 'asking' | 'found' | 'nothing' } | { as: 'ended'; reason: PartReason }
@@ -62,9 +63,11 @@ export function endedTag(m: TeamMember): string | undefined {
   const fate = partFate(m)
   return fate.as === 'ended' ? `ended without a result: ${REASON_WORDS[fate.reason]}; nobody is working on it` : undefined
 }
+export const handsOn = (m: TeamMember): boolean => partFate(m).as === 'found'
 export function unstartedThen(m: TeamMember): string {
   const fate = partFate(m)
-  return m.then && fate.as === 'ended' ? ` → ${m.then.who} [not started because the part before it ended without a result: ${REASON_WORDS[fate.reason]}]` : ''
+  const why = fate.as === 'ended' ? REASON_WORDS[fate.reason] : fate.as === 'nothing' ? 'it found nothing' : undefined
+  return m.then && why ? ` → ${m.then.who} [not started because the part before it ended without a result: ${why}]` : ''
 }
 
 const NOBODY = 'nobody is working on it'

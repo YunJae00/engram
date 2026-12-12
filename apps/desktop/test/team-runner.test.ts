@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { ANSWER_NOW, jobState, partName, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
+import { ANSWER_NOW, UNNAMED, jobState, partName, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -1307,7 +1307,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await slow.team.stop('bot-b1')
   })
 
-  it('a part that handed back that it found none counts as back at the cap: the result step runs with it and the slow part as late', async () => {
+  it('a part that keeps handing back that it found none is tried again and by a helper, then counts as back at the cap: the result step runs with it and the slow part as late', async () => {
     fakeClock()
     const w = await staffed(async turn => {
       if (turn.role === '서연') return new Promise((_resolve, reject) => turn.signal.addEventListener('abort', () => reject(new Error('aborted'))))
@@ -1317,8 +1317,8 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
     await vi.waitFor(() => expect(w.reported).toHaveLength(1))
     const members = await w.members()
-    expect(members.map(m => [m.role, m.late])).toEqual([['지민', undefined], ['서연', true]])
-    expect(members[0]).toMatchObject({ handBack: { items: [], status: 'nothing' } })
+    expect(members.map(m => [m.role, m.late])).toEqual([[UNNAMED, undefined], ['서연', true]])
+    expect(members[0]).toMatchObject({ givenOver: '지민', attempts: 3, handBack: { items: [], status: 'nothing' } })
     expect(members[0]!.result ?? '').toBe('')
     await w.team.stop('bot-b1')
   })

@@ -271,6 +271,7 @@ async function agentLoop(
     tools = menu(steps)
     let raw: string
     const modelStarted = performance.now()
+    options.onStart?.()
     try {
       raw = await collectText(deps.engine, {
         prompt: screenPrompt(stepPrompt(task, tools, steps, options.persona, options.history, options.memory, guided, options.skills, options.resume), options.onScreen, contextText(options.context)),

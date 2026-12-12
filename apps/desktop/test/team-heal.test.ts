@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { AuthError, QuotaError, continuationPrompt, createBot, createTask, listTasks, updateTask, type AgentTool, type DelegatedTask, type VaultPaths } from 'core'
+import { AuthError, QuotaError, continuationPrompt, createBot, createTask, listTasks, runBot, updateTask, type AgentTool, type DelegatedTask, type Engine, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { updateBot } from 'core/src/bots'
 import { readCard } from '../../../packages/core/test/result-card.js'
@@ -90,13 +90,25 @@ it('a part left with less than a search round before its own deadline is not ret
   const [alone] = await helper.settled()
   expect(runs).toBe(1)
   expect(alone).toMatchObject({ ended: 'never-started', attempts: 1 })
-  runs = 0
-  const named = await desk('late-named', async (_deps, _prompt, options = {}) => { runs++; return hang(options.signal) })
-  await named.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
-  const [mine] = await named.settled()
-  expect(runs).toBe(2)
-  expect(mine).toMatchObject({ ended: 'never-started', attempts: 2, role: '다온' })
-  expect(mine?.givenOver).toBeUndefined()
+})
+
+it('a named part that never starts twice still reaches a helper, which keeps the named part\'s own time to land late in the same thread', async () => {
+  const at: number[] = []
+  let landed: number | undefined
+  const w = await desk('late-named', async (deps, _prompt, options = {}) => {
+    at.push(Date.now())
+    if (at.length < 3) return hang(options.signal)
+    options.onStart?.()
+    await hand(deps.tools, '목포 첫 배는 06:40이에요.')
+    landed = Date.now()
+    return { answer: '', steps: [], fellBack: false }
+  })
+  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
+  await vi.waitFor(() => expect(landed).toBeDefined())
+  expect(at).toHaveLength(3)
+  expect(at[2]! - at[0]!).toBe(2 * START_MS)
+  expect((await w.members())[0]).toMatchObject({ attempts: 3, givenOver: '다온', result: '목포 첫 배는 06:40이에요.' })
+  expect(card(await w.task()).parts[0]).toMatchObject({ retried: true, meantFor: '다온' })
 })
 
 it('a retried part that is not a lookup is still cut at the job deadline', async () => {
@@ -272,6 +284,40 @@ it('a then chain whose first part fails says the next part did not start', async
   expect(parts).toHaveLength(1)
   expect(parts[0]).toMatchObject({ state: 'ended:error', notStarted: '서연' })
   expect(continuationPrompt(await w.task(), 'report')).toContain('서연 [not started because the part before it ended without a result: it hit an error]')
+})
+
+it('a hand-off after a part that only ever found nothing never starts, and the closing facts say why', async () => {
+  const briefs: string[] = []
+  const w = await desk('then-nothing', async (deps, prompt, options = {}) => {
+    briefs.push(prompt)
+    options.onStart?.()
+    await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [], status: 'nothing' }, { task: '' })
+    return { answer: '', steps: [], fellBack: false }
+  })
+  await w.assign([{ who: '다온', brief: '진도 쏠비치 겨울 휴관일' }], { who: '서연', brief: '휴관 안내 문자', after: '다온' })
+  await w.settled()
+  expect(briefs.some(one => one.includes('휴관 안내 문자') && !one.includes('진도 쏠비치'))).toBe(false)
+  expect((await w.members()).filter(m => m.role === '서연')).toEqual([])
+  expect(card(await w.task()).parts[0]).toMatchObject({ state: 'nothing', notStarted: '서연' })
+  expect(continuationPrompt(await w.task(), 'report')).toContain('서연 [not started because the part before it ended without a result: it found nothing]')
+})
+
+it('a teammate on the step-by-step engine path whose first model answer takes longer than the start window is not aborted', async () => {
+  const workdir = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+  let calls = 0
+  const slow = {
+    id: 'mock', detect: async () => ({ installed: true, loggedIn: true }),
+    async *run(job: { signal?: AbortSignal }) {
+      calls++
+      await Promise.race([new Promise(resolve => setTimeout(resolve, START_MS + 5_000)), hang(job.signal)])
+      yield { type: 'result' as const, text: JSON.stringify({ tool: 'hand_back', args: { items: [{ text: '완도 첫 배는 07:00이에요.', sources: ['https://pier.example/wando'] }], status: 'done' } }) }
+    },
+  } as unknown as Engine
+  const w = await desk('guided', (deps, prompt, options = {}) => runBot({ ...deps, engine: slow, workdir: workdir as typeof deps.workdir }, prompt, { ...options, guided: true }))
+  await w.assign([{ brief: '완도 여객선 첫 배' }])
+  const [one] = await w.settled()
+  expect(calls).toBe(1)
+  expect(one).toMatchObject({ attempts: 1, state: 'done', result: '완도 첫 배는 07:00이에요.' })
 })
 
 it('a part forced to fail once still delivers, in wording no harness case uses', async () => {
