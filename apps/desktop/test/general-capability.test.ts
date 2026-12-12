@@ -45,7 +45,7 @@ it('gives the build step the task folder and no teammate a folder of its own, si
   expect((await lead.decide('Read', { file_path: join(lead.cwd, 'brief.md') })).behavior).toBe('allow')
   const source = (file: string) => readFileSync(new URL(`../src/main/${file}`, import.meta.url), 'utf8')
   for (const file of ['ipc.ts', 'team-runner.ts']) expect(source(file)).not.toMatch(/\bmember:|nativeFor/)
-  expect(source('team-runner.ts')).toContain('const menu = chatMenu(await kit.toolsFor(lane))')
+  expect(source('team-runner.ts')).toContain('const menu = chatMenu(await ready(kit.toolsFor(lane)))')
   expect(source('team-runner.ts')).not.toMatch(/\bnative\b/)
 })
 
