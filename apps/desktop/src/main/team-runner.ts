@@ -310,7 +310,10 @@ export function teamRunner(deps: {
   }
   async function sendFriend(entry: Parameters<NonNullable<typeof deps.peer>>[0]): Promise<{ reachable: boolean } | { refused: string }> {
     const queued = await deps.peer!(entry).catch((error: unknown) => { flog('team', error); return { refused: 'no_answer' } })
-    if ('refused' in queued) await settleFriend(entry.job, entry.part, { reason: 'no_answer' })
+    if ('refused' in queued) { await settleFriend(entry.job, entry.part, { reason: 'no_answer' }); return queued }
+    const task = await find(entry.job), m = task?.team?.members.find(one => one.id === entry.part)
+    const lead = task && (await loadBots(paths)).find(one => one.id === task.botId), to = m && receiverOf(m)
+    if (lead && m && to) await recordSent(paths, { from: { id: lead.id, name: lead.name.trim() }, job: entry.job, to, parts: [{ id: m.id, brief: m.brief }] }).then(() => noteEnded(entry.job, [m.id])).catch(error => flog('team', error))
     return queued
   }
   async function waitFriend(taskId: string, leadChannel: string, m: TeamMember): Promise<void> {
@@ -434,9 +437,6 @@ export function teamRunner(deps: {
       if (!task || !deps.peer || laneMember(channel)) return { refused: 'No running work in this thread to bring the answer back to.' }
       const made = await change(task.id, (t, all) => friendPart(t, friend, bot, question, now(), all, !reachable)) ?? { refused: 'The work in this thread ended.' }
       if ('refused' in made) return made
-      const lead = (await loadBots(paths)).find(one => one.id === task.botId)
-      const to = receiverOf({ role: bot.name, friend: friend.id, ...(bot.lead ? {} : { friendBot: bot.id }) })
-      if (lead && to) await recordSent(paths, { from: { id: lead.id, name: lead.name.trim() }, job: task.id, to, parts: [{ id: made.id, brief: question }] }).catch(error => flog('team', error))
       if (reachable) { await later(task.id, leadChannel, [made.id], kit); return made }
       const queued = await sendFriend({ friend: friend.id, ...bot.lead ? {} : { bot: bot.id }, text: question, from: 'bot', thread: leadChannel, job: task.id, part: made.id })
       return 'refused' in queued ? queued : made

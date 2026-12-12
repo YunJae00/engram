@@ -1492,6 +1492,22 @@ describe('a part owned by a friend\'s bot', () => {
     }
   })
 
+  it('a friend question shows as sent in either room only once the outbox takes it, reachable or away', async () => {
+    const room = `friend-${'f'.repeat(16)}`
+    for (const away of [false, true]) for (const taken of [true, false]) {
+      const w = await world(2, async () => '', { peer: async () => taken ? { reachable: !away } : { refused: 'too_long' } })
+      const { createBot } = await import('core'), asker = await createBot(w.paths, { name: '하루' })
+      await updateTask(w.paths, w.id, t => { t.botId = asker.id })
+      const made = await w.team.askFriend(`bot-${asker.id}`, w.kit, daepae, lead, '자전거 체인 기름은 어떤 걸 써요?', !away)
+      expect('refused' in made).toBe(!taken && away)
+      await vi.waitFor(async () => expect(taken ? (await readBotTranscript(w.paths, room)).length : (await w.members())[0]?.state).toBe(taken ? 1 : 'failed'))
+      const marker = (await readBotTranscript(w.paths, asker.id)).find(turn => turn.sent)
+      const brief = (await readBotTranscript(w.paths, room)).map(turn => turn.text)
+      expect(marker?.sent?.state).toBe(taken ? 'running' : undefined)
+      expect(brief).toEqual(taken ? ['자전거 체인 기름은 어떤 걸 써요?'] : [])
+    }
+  })
+
   it('a part asked of a friend\'s other bot is sent to that bot and named after it, reachable or away', async () => {
     const queued: Entry[] = []
     let reachable = true
