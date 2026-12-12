@@ -138,6 +138,7 @@ export interface ChatTurnDto {
   by?: TurnSpeaker
   mentions?: string[]
   options?: string[]
+  question?: boolean
   turn?: string
   key?: string
   job?: string
@@ -175,6 +176,7 @@ export interface DelegatedTaskDto {
   result?: string
   log: { at: string; line: string }[]
   awaitingEmployees?: boolean
+  team?: { members: { parentId: string | null; askedBy?: string; state: string }[] }
 }
 
 export interface ChatRequestDto {

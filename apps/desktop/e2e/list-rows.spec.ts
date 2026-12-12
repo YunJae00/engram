@@ -244,3 +244,14 @@ test('the chats tab follows the latest activity whatever the old pins, live and 
   await expect.poll(() => chats(ids)).toEqual([a.id, b.id, pinned.id])
   await expect(page.locator('[data-pinned]')).toHaveCount(0)
 })
+
+test('a row waiting on a choice says so, then shows the preview again once it is answered', async () => {
+  await page.getByTestId('list-tab-people').click()
+  const id = bots[3]!.id
+  await appendBotTurn(paths, id, { role: 'assistant', text: 'Which day?', options: ['Monday', 'Tuesday'], at: new Date().toISOString() })
+  await sendEngramEvent(app, { type: 'bots:changed' })
+  await expect(row(id).locator('.list-row-line')).toHaveText('Waiting for your answer')
+  await appendBotTurn(paths, id, { role: 'user', text: 'Monday', at: new Date().toISOString() })
+  await sendEngramEvent(app, { type: 'bots:changed' })
+  await expect(row(id).locator('.list-row-line')).toHaveText('You: Monday')
+})

@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parseAsk, formatAsk } from '../src/ask.js'
+import { parseAsk, formatAsk, presentAsk } from '../src/ask.js'
 import { botTools } from '../src/bot-tools.js'
 import { createBot, readBotTranscript } from '../src/bots.js'
 import { teamTool } from '../src/team-tools.js'
@@ -22,13 +22,15 @@ describe('ask_person who', () => {
     expect(parseAsk(await ask({ question: '누구한테 맡길까요?', who: true, options: ['아무나', '없는사람'] }))).toEqual({ question: '누구한테 맡길까요?', options: ['한결', '새솔', '보람'] })
   })
 
-  it('asks nothing with fewer than two teammates, and asks with no options past six', async () => {
+  it('asks nothing with fewer than two teammates, and offers every teammate past four', async () => {
     const one = await crew(['한결'])
     const refused = await one.ask({ question: '누구한테 맡길까요?', who: true })
     expect(parseAsk(refused)).toBeNull()
     expect(refused).not.toMatch(/\p{Script=Hangul}/u)
-    const seven = await crew(['가온', '나래', '다솜', '라온', '마루', '바다', '사랑'])
-    expect(parseAsk(await seven.ask({ question: '누구한테 맡길까요?', who: true }))).toEqual({ question: '누구한테 맡길까요?', options: [] })
+    const four = await crew(['가온', '나래', '다솜', '라온'])
+    expect(parseAsk(await four.ask({ question: '누구한테 맡길까요?', who: true }))?.options).toEqual(['가온', '나래', '다솜', '라온'])
+    const five = await crew(['가온', '나래', '다솜', '라온', '마루'])
+    expect(parseAsk(await five.ask({ question: '누구한테 맡길까요?', who: true }))).toEqual(presentAsk('누구한테 맡길까요?', ['가온', '나래', '다솜', '라온', '마루']))
   })
 
   it('keeps the model\'s own options in an English room as written', () => {

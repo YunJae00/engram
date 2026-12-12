@@ -5,13 +5,16 @@ import { appGateTitle, commandGate, displayTaskAnswer, threadWords, type ThreadT
 import { api } from '../api.js'
 import { webPane } from '../lib/webPane.js'
 import { useThreadT } from '../lib/useThreadT.js'
-import { answerText } from '../markdown.js'
+import { answerText } from '../../../shared/answer-text.js'
 import { renderMarkdown } from '../lib/markdown.js'
 import { useEntered } from '../lib/arrival.js'
 import { DecisionCard } from './DecisionCard.js'
+import { Leaving } from './Leaving.js'
+import { Choices, type ChoiceAsk } from './Choices.js'
 import { awaitingEmployees } from '../../../shared/task-waits.js'
 
 const OWNER_CARD = 'engram://friends/owner'
+const ASK = 'ask'
 
 function OwnerCard({ t, id, url, words, busy, entered, decide }: { t: ThreadTranslate; id: string; url: string; words: string; busy: boolean; entered: boolean; decide(id: string, answer: 'approve' | 'approve-task' | 'decline'): Promise<void> }) {
   const asked = new URL(url).searchParams, item = asked.get('item')
@@ -30,11 +33,10 @@ function OwnerCard({ t, id, url, words, busy, entered, decide }: { t: ThreadTran
   />
 }
 
-export function TaskApprovals({ botId, questionShown, failureShown }: { botId: string; questionShown?: string; failureShown?: boolean }) {
+export interface GateHeld { loaded: boolean; task: DelegatedTaskDto | null }
+
+export function useGateTask(botId: string): GateHeld {
   const [held, setHeld] = useState<{ botId: string; task: DelegatedTaskDto | null }>()
-  const [pendingDecision, setPendingDecision] = useState(false)
-  const [error, setError] = useState('')
-  const t = useThreadT(botId)
   useEffect(() => {
     let live = true
     const load = () => void api.tasksList().then((tasks) => {
@@ -44,7 +46,14 @@ export function TaskApprovals({ botId, questionShown, failureShown }: { botId: s
     const off = api.onEvent((event) => { if (event.type === 'tasks:changed') load() })
     return () => { live = false; off() }
   }, [botId])
-  const loaded = held?.botId === botId, task = loaded ? held.task : null
+  const loaded = held?.botId === botId
+  return { loaded, task: loaded ? held.task : null }
+}
+
+export function TaskApprovals({ botId, held: { loaded, task }, ask, questionShown, failureShown }: { botId: string; held: GateHeld; ask?: ChoiceAsk | undefined; questionShown?: string; failureShown?: boolean }) {
+  const [pendingDecision, setPendingDecision] = useState(false)
+  const [error, setError] = useState('')
+  const t = useThreadT(botId)
   useEffect(() => {
     if (task?.state === 'waiting' && !awaitingEmployees(task)) webPane.attention(`bot-${botId}`)
   }, [task, botId])
@@ -55,14 +64,20 @@ export function TaskApprovals({ botId, questionShown, failureShown }: { botId: s
     || (task.state === 'running' && !pending.length)
     || awaitingEmployees(task)
   const said = !pending.length || !!task?.question
-  const entered = useEntered(loaded ? botId : undefined, hidden ? [] : said ? [task.id] : pending.map((a) => a.id))
-  if (!task || hidden) return null
+  const slotted = !!ask && (hidden || said)
+  const entered = useEntered(loaded ? botId : undefined, slotted ? [ASK] : hidden ? [] : said ? [task.id] : pending.map((a) => a.id))
+  if (slotted) return <Leaving scope={botId}>
+    <div key={ASK} className="chat-approval decision-stack">
+      <Choices room={botId} entered={entered.includes(ASK)} lang={t.lang} {...ask} question={displayTaskAnswer(answerText(ask.question).trim(), t.lang)} />
+    </div>
+  </Leaving>
+  if (!task || hidden) return <Leaving scope={botId} />
   if (said) {
     const log = task.log.at(-1)?.line
     const said = displayTaskAnswer(answerText(task.question ?? (log === 'Stopped at the task token budget.' ? threadWords(t.lang).budgetStop : log) ?? 'Task paused.').trim(), t.lang)
     const short = !said.includes('\n') && said.length <= 140
-    return (
-      <div className="chat-approval decision-stack">
+    return <Leaving scope={botId}>
+      <div key={`said-${task.id}`} className="chat-approval decision-stack">
         <DecisionCard
           entered={entered.includes(task.id)}
           role="status"
@@ -74,7 +89,7 @@ export function TaskApprovals({ botId, questionShown, failureShown }: { botId: s
           {!short && <div className="bubble-msg-body">{renderMarkdown(said)}</div>}
         </DecisionCard>
       </div>
-    )
+    </Leaving>
   }
   const decide = async (id: string, answer: 'approve' | 'approve-task' | 'decline') => {
     setPendingDecision(true); setError('')
@@ -82,10 +97,10 @@ export function TaskApprovals({ botId, questionShown, failureShown }: { botId: s
     catch (cause) { setError(String(cause)) }
     finally { setPendingDecision(false) }
   }
-  return (
-    <div className="chat-approval decision-stack" data-testid="task-approvals" role="region" aria-label={t('approvals.region')}>
+  return <Leaving scope={botId}>
+    <div key={`asks-${task.id}`} className="chat-approval decision-stack" data-testid="task-approvals" role="region" aria-label={t('approvals.region')}>
       {error && <p role="alert">{error}</p>}
-      {pending.map((a) => a.url.startsWith(OWNER_CARD) ? <OwnerCard key={a.id} t={t} id={a.id} url={a.url} words={a.words} busy={pendingDecision} entered={entered.includes(a.id)} decide={decide} /> : (
+      <Leaving scope={task.id}>{pending.map((a) => a.url.startsWith(OWNER_CARD) ? <OwnerCard key={a.id} t={t} id={a.id} url={a.url} words={a.words} busy={pendingDecision} entered={entered.includes(a.id)} decide={decide} /> : (
         <DecisionCard
           key={a.id}
           entered={entered.includes(a.id)}
@@ -103,7 +118,7 @@ export function TaskApprovals({ botId, questionShown, failureShown }: { botId: s
         >
           {a.url.startsWith('file:') && commandGate(a.words, t.lang).body && <pre className="approval-command">{commandGate(a.words, t.lang).body}</pre>}
         </DecisionCard>
-      ))}
+      ))}</Leaving>
     </div>
-  )
+  </Leaving>
 }

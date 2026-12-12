@@ -160,9 +160,14 @@ it('a card that is there when its room has loaded stays at rest, and one that tu
   for (const name of readdirSync(dir).filter(name => name.endsWith('.css'))) for (const rule of readFileSync(new URL(name, dir), 'utf8').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (/\.(?:decision|permission)-card(?![\w-])/.test(rule[1]!) && !/\[data-motion/.test(rule[1]!)) expect(rule[2], `${name}: ${rule[1]!.trim()}`).not.toMatch(/\banimation/)
   }
-  expect(readFileSync(new URL('decision-card.css', dir), 'utf8')).toMatch(/\.decision-card\[data-motion='enter'\]\s*\{[^}]*animation:\s*fade-in/)
+  expect(readFileSync(new URL('decision-card.css', dir), 'utf8')).toMatch(/\.decision-card\[data-motion='enter'\]\s*\{[^}]*animation:\s*enter-up/)
   const cards = readdirSync(new URL('components/', dir)).map(name => readFileSync(new URL(`components/${name}`, dir), 'utf8')).filter(text => /<DecisionCard\b/.test(text))
-  expect(cards).toHaveLength(5)
-  for (const text of cards) expect(text).toMatch(/useEntered\(/)
+  expect(cards).toHaveLength(6)
+  const slotOwner = readFileSync(new URL('components/TaskApprovals.tsx', dir), 'utf8')
+  for (const text of cards) if (!/useEntered\(/.test(text)) {
+    expect(text).toMatch(/export function Choices\(\{ room, entered,/)
+    expect(slotOwner).toMatch(/useEntered\([^\n]*slotted \? \[ASK\]/)
+    expect(slotOwner).toContain('<Choices room={botId} entered={entered.includes(ASK)}')
+  }
 })
 

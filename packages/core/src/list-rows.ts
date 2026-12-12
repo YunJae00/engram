@@ -6,7 +6,7 @@ export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListPal { friend: string; owner: string; connected: boolean }
-export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; working: readonly string[]; seen: Readonly<Record<string, string>>; since: string }
+export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; working: readonly string[]; seen: Readonly<Record<string, string>>; since: string; needs?: readonly string[] }
 
 export interface ListRow {
   room: string
@@ -29,6 +29,7 @@ export interface ListRow {
   connected?: boolean
   seen?: string
   tells?: boolean
+  needsPerson?: true
 }
 export interface ListSection { friend?: string; owner?: string; connected?: boolean; rows: ListRow[] }
 export interface ListRows { people: ListSection[]; chats: ListRow[] }
@@ -60,6 +61,7 @@ function row(room: string, kind: ListRow['kind'], name: string, turns: readonly 
     ...last ? { at: last.at } : {},
     unread: fresh.filter(turn => said.includes(turn) && (turn.role === 'assistant' || !!turn.by)).length,
     working,
+    ...input.needs?.includes(room) ? { needsPerson: true as const } : {},
     ...working && latest?.role === 'assistant' ? { saying: lineOf(latest.text) } : {},
     ...!working && turns.at(-1)?.error ? { failed: true as const } : {},
   }

@@ -1,14 +1,15 @@
 .decision-card { container-type: inline-size; display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 10px 10px 12px; border-radius: 16px; background: var(--bg-raised); box-shadow: inset 0 0 0 1px var(--line); text-align: left; }
-.decision-card[data-motion='enter'] { animation: fade-in var(--motion) var(--ease); }
+.decision-card[data-motion='enter'] { animation: enter-up var(--motion-slow) var(--ease); }
+.decision-card[data-motion='leave'] { animation: exit-up var(--motion-slow) var(--ease-exit) forwards; pointer-events: none; }
 .decision-card-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .decision-card-icon { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 9px; background: var(--fill-hover); color: var(--danger-text); }
 .decision-card.info .decision-card-icon { color: var(--text-2); }
 .decision-card-text { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.35; }
 .decision-card-label { color: var(--danger-text); font-weight: 600; font-size: var(--fs-micro, 11px); }
 .decision-card.info .decision-card-label { color: var(--text-3); }
-.decision-card-title { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--text); font-size: var(--fs-small); font-weight: 600; overflow-wrap: anywhere; }
+.decision-card-title { color: var(--text); font-size: var(--fs-small); font-weight: 600; overflow-wrap: anywhere; }
 .decision-card-title:empty { display: none; }
-.decision-card-sub { overflow: hidden; color: var(--text-3); font-size: var(--fs-micro, 11px); text-overflow: ellipsis; white-space: nowrap; }
+.decision-card-sub { color: var(--text-3); font-size: var(--fs-micro, 11px); overflow-wrap: anywhere; }
 .decision-card-actions { display: flex; flex: none; align-items: center; gap: 6px; }
 .decision-card-actions button { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 999px; font-size: var(--fs-small); }
 .decision-card-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-left: 42px; font-size: var(--fs-small); }
@@ -25,3 +26,8 @@
   .decision-card-body { padding-left: 0; }
 }
 .decision-card > .decision-card-actions { justify-content: flex-end; }
+.decision-card.choice .decision-card-body { padding-left: 0; }
+.decision-options { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
+.decision-option { display: block; width: 100%; padding: 8px 12px; border-radius: var(--radius-row); background: var(--fill-control); color: var(--text); font: var(--t-secondary); text-align: left; white-space: normal; overflow-wrap: anywhere; transition: background var(--motion) var(--ease); }
+.decision-option:hover { background: var(--fill-selected); }
+.decision-option:disabled { cursor: default; }

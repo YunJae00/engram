@@ -1,6 +1,7 @@
-import { readJsonFile, writeJsonFile, listRows, loadBots, onBotTurn, turnKey, readBotTranscript, type ListPal, type ListRows, type VaultPaths } from 'core'
+import { readJsonFile, writeJsonFile, listRows, listTasks, loadBots, onBotTurn, openAsk, turnKey, readBotTranscript, type BotTurn, type DelegatedTask, type ListPal, type ListRows, type VaultPaths } from 'core'
 import type { RoomRow } from './friends.js'
 import { roomFocused } from './room-window.js'
+import { asksPerson, gateTask, repliedTo, roomAsk } from '../shared/task-waits.js'
 
 const TURNS = 40
 
@@ -31,16 +32,25 @@ export async function lookAt(paths: VaultPaths, seen: RoomSeen, room: string): P
 
 export const seeLanded = (paths: VaultPaths, seen: RoomSeen, changed: (room: string) => void): void => onBotTurn(room => { void (roomFocused(room) ? lookAt(paths, seen, room) : Promise.resolve(false)).then(() => changed(room)) })
 
-export async function readList(paths: VaultPaths, circle: readonly ListPal[], friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen): Promise<ListRows> {
+const asked = (tasks: readonly DelegatedTask[], room: string, turns: readonly BotTurn[], gate: boolean): boolean => {
+  const task = gateTask(tasks, room), last = turns.at(-1)
+  return asksPerson(roomAsk({ asking: openAsk(last), task, replied: !!task && repliedTo(task, turns), settled: last?.role === 'assistant' ? last.text : undefined, failed: !!last?.error, gate }))
+}
+
+export async function readList(paths: VaultPaths, circle: readonly ListPal[], friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen, gated: (room: string) => boolean = () => false): Promise<ListRows> {
   const turns = (room: string) => readBotTranscript(paths, room, TURNS).catch(() => [])
-  const bots = await loadBots(paths)
+  const bots = await Promise.all((await loadBots(paths)).map(async bot => ({ bot, turns: await turns(bot.id) })))
+  const pals = await Promise.all(friends.map(async one => ({ ...one, turns: await turns(one.room) })))
+  const tasks = await listTasks(paths).catch(() => [])
   return listRows({
-    bots: await Promise.all(bots.map(async bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, role: bot.purpose, ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {}, turns: await turns(bot.id) }))),
+    bots: bots.map(({ bot, turns }) => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, role: bot.purpose, ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {}, turns })),
     circle,
-    friends: await Promise.all(friends.map(async one => ({ ...one, turns: await turns(one.room) }))),
+    friends: pals,
     working,
     seen: Object.fromEntries(seen.seen),
     since: seen.since,
+    needs: [...bots.map(({ bot, turns }) => ({ room: bot.id, turns })), ...pals.map(one => ({ room: one.room, turns: [] }))]
+      .filter(one => asked(tasks, one.room, one.turns, gated(one.room))).map(one => one.room),
   })
 }
 

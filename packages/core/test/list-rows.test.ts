@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
-import { lineOf, listRows, turnKey, type ListBot, type ListInput, type ListPal } from '../src/list-rows.js'
+import { formatAsk, openAsk } from '../src/ask.js'
+import { readTurn } from '../src/bots.js'
+import { lineOf, listRows, turnKey, type ListBot, type ListInput, type ListPal, type ListTurn } from '../src/list-rows.js'
 
 const since = '2026-12-08T00:00:00.000Z'
 const bot = (id: string, createdAt: string, extra: Partial<ListBot> = {}): ListBot => ({ id, name: id, createdAt, turns: [], ...extra })
@@ -99,6 +101,23 @@ it('a working row carries the sentence the bot said last, interim ones included,
   expect(rest.saying).toBeUndefined()
   const asked = listRows(input({ bots: [bot('lead', '2026-01-01', { turns: turns.slice(0, 1) })], working: ['lead'] })).people[0]!.rows[0]!
   expect(asked.saying).toBeUndefined()
+})
+
+it('a row says it waits on the person exactly for the rooms it is told need them, and an open ask reads the same on a stored row as on a reloaded ask block', () => {
+  const turns: ListTurn[] = [{ role: 'user', text: '보내줘', at: '2026-12-09T04:00:00.000Z' }]
+  const rows = (needs?: string[]) => listRows(input({ bots: [bot('lead', '2026-01-01', { turns }), bot('mate', '2026-01-02', { turns })], ...needs ? { needs } : {} })).people[0]!.rows.map(one => [one.room, one.needsPerson])
+  expect(rows()).toEqual([['lead', undefined], ['mate', undefined]])
+  expect(rows(['mate'])).toEqual([['lead', undefined], ['mate', true]])
+  const said = (turn: Parameters<typeof openAsk>[0] & { text: string }) => openAsk(turn)
+  expect(openAsk(readTurn({ role: 'assistant', text: formatAsk('받는 분 성함이 뭐예요?', []), at: '2026-12-10T02:00:03.000Z' }))).toBe(true)
+  expect(openAsk(readTurn({ role: 'assistant', text: formatAsk('어느 쪽이요?', ['왼쪽', '오른쪽']), at: '2026-12-10T02:00:04.000Z' }))).toBe(true)
+  expect(said({ role: 'assistant', text: '누구한테 맡길까요?', options: ['하린', '도겸'] })).toBe(true)
+  expect(openAsk(readTurn({ role: 'assistant', text: '재고 맞췄어요.', at: '2026-12-10T02:00:05.000Z' }))).toBe(false)
+  expect(said({ role: 'assistant', text: '어느 쪽이요?', question: true, error: true })).toBe(false)
+  expect(said({ role: 'assistant', text: '어느 쪽이요?', question: true, progress: true })).toBe(false)
+  expect(said({ role: 'assistant', text: '어느 쪽이요?', question: true, streaming: true })).toBe(false)
+  expect(said({ role: 'user', text: '어느 쪽이요?', question: true })).toBe(false)
+  expect(openAsk(undefined)).toBe(false)
 })
 
 it('a row whose last turn failed says so once the work has ended, and not after a later answer', () => {

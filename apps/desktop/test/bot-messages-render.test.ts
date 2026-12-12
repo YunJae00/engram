@@ -14,7 +14,7 @@ describe('MessageTurn comparator', () => {
 
   it('sameTurn compares the drawn kind, the live step line, live, divider, lang, anchor and the time stamp', () => {
     const changes: Partial<TurnKeys>[] = [
-      { live: true }, { divider: 'Today' }, { lang: 'ko' }, { anchor: '--copy-a-1' }, { skipFiles: 'a.pptx' }, { kind: 'narration' }, { activity: '메일 읽는 중' }, { time: '오전 9:00' },
+      { live: true }, { divider: 'Today' }, { lang: 'ko' }, { anchor: '--copy-a-1' }, { skipFiles: 'a.pptx' }, { kind: 'narration' }, { activity: '메일 읽는 중' }, { time: '오전 9:00' }, { carded: true },
     ]
     for (const change of changes) expect(sameTurn(base(), { ...base(), ...change })).toBe(false)
     expect(sameTurn({ ...base(), divider: 'Today' }, { ...base(), divider: 'Yesterday' })).toBe(false)

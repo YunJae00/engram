@@ -92,10 +92,26 @@ export async function chooseFile(page: Page, open: () => Promise<unknown>): Prom
   return opened
 }
 
+export async function threadAtFoot(thread: Locator): Promise<void> {
+  await expect.poll(() => thread.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight)).toBeLessThanOrEqual(2)
+}
+
 export async function sendEngramEvent(app: ElectronApplication, event: Record<string, unknown>): Promise<void> {
   await app.evaluate(({ BrowserWindow }, payload) => {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', payload)
   }, event)
+}
+
+export async function watchRemoval(page: Page, testId: string): Promise<() => Promise<(string | null)[]>> {
+  await page.evaluate(id => {
+    const gone: (string | null)[] = []
+    ;(globalThis as typeof globalThis & { removedCards?: Record<string, (string | null)[]> }).removedCards = { ...(globalThis as typeof globalThis & { removedCards?: Record<string, (string | null)[]> }).removedCards, [id]: gone }
+    new MutationObserver(records => {
+      for (const record of records) for (const node of record.removedNodes) if (node instanceof HTMLElement)
+        for (const one of [node, ...node.querySelectorAll<HTMLElement>('[data-testid]')]) if (one.dataset['testid'] === id) gone.push(one.dataset['motion'] ?? null)
+    }).observe(document.body, { childList: true, subtree: true })
+  }, testId)
+  return () => page.evaluate(id => (globalThis as typeof globalThis & { removedCards: Record<string, (string | null)[]> }).removedCards[id]!, testId)
 }
 
 type Box = { left: number, top: number, right: number, bottom: number }

@@ -15,17 +15,17 @@ import { botChannel, type BotMessage } from '../lib/botThreads.js'
 import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
 import { aimSent, roomWork, scrollSent, useSentTurn, type RoomWork } from '../lib/sentTurn.js'
 import { BotMessages, type Speaker } from '../components/BotMessages.js'
-import { Choices, openChoices } from '../components/Choices.js'
+import { roomPin, useReplied } from '../components/Choices.js'
 import { WorkChip, WorkPanel, useWorkPanel } from '../components/WorkPanel.js'
 import { usePageShown, usePreviewFrames } from '../components/usePreviewFrames.js'
 import { useCompactBrowser } from '../lib/useCompactBrowser.js'
 import { WebPane } from '../components/WebPane.js'
-import { ThreadAsks } from '../components/ThreadAsks.js'
-import { PermissionCard } from '../components/PermissionCard.js'
+import { ThreadAsks, useGateOpen } from '../components/ThreadAsks.js'
+import { PermissionCard, usePermissionCard } from '../components/PermissionCard.js'
 import { BotComposer } from '../components/BotComposer.js'
 import { BotEmpty } from '../components/BotEmpty.js'
 import { BotName } from '../components/BotName.js'
-import { TaskApprovals } from '../components/TaskApprovals.js'
+import { TaskApprovals, useGateTask } from '../components/TaskApprovals.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import type { Mentionable } from '../components/ChatComposer.js'
 import { awayMentioned, friendBotsOf, handleOf, withHandles } from '../lib/mentionHelp.js'
@@ -102,7 +102,10 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const thread = () => botThreads.thread(room)
   const work = useRoomWork(room), { busy } = work
   const { messages, loaded, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
-  const choices = openChoices(messages, busy)
+  const held = useGateTask(room)
+  const permission = usePermissionCard(botChannel(room))
+  const gate = useGateOpen(botChannel(room), permission)
+  const pin = roomPin(messages, busy, held.task, useReplied(held.task, messages), gate, { draft, onPick: text => send(text), focusComposer: () => zone.current?.querySelector('textarea')?.focus() })
   const frames = usePreviewFrames(botChannel(room))
   const { compact, host } = useCompactBrowser(botChannel(room))
   const paged = usePageShown(botChannel(room))
@@ -137,14 +140,16 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && bot && <BotEmpty bot={bot} />}
-          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} onOpen={openSent}>
-            <Choices options={choices} onPick={text => send(text)} />
-            <ThreadAsks botId={room} questionShown={!busy && messages.at(-1)?.role === 'assistant' && !messages.at(-1)?.streaming ? messages.at(-1)?.text : undefined} failureShown={!!messages.at(-1)?.error} />
-            <PermissionCard lane={botChannel(room)} />
-          </BotMessages>
+          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} onOpen={openSent} />
+          <div className="room-foot">
+            {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
+            <div className="decision-pin">
+              <ThreadAsks botId={room} held={held} ask={pin.slot} questionShown={pin.questionShown} failureShown={pin.failureShown} />
+              <PermissionCard lane={botChannel(room)} held={permission} />
+            </div>
+          </div>
         </div>
-        {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
-        <BotComposer botId={room} initialDraft={draft} busy={busy} placeholder={t('bots.placeholder')} notice={<><MentionAway room={room} roster={roster} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
+        <BotComposer botId={room} initialDraft={draft} busy={busy} placeholder={pin.slot?.options.length ? t('composer.choice') : t('bots.placeholder')} notice={<><MentionAway room={room} roster={roster} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
       </div>
       <WorkPanel panel={panel} busy={busy} lang={lang} />
       <WebPane key={botChannel(room)} channel={botChannel(room)} busy={busy} docked={panel.shown && !compact} onStop={stop} />
@@ -157,6 +162,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
   const shown = () => botThreads.thread(room).messages
   const turns = useSyncExternalStore(botThreads.subscribe, shown, shown)
   const [local, setLocal] = useState<RoomState | null>(null)
+  const held = useGateTask(room)
   const [opened, setOpened] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const zone = useRef<HTMLDivElement | null>(null)
@@ -196,9 +202,12 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
             <h2 className="bot-empty-name">{row.name}</h2>
             <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
           </div>}
-          <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} {...work} after={status} foot={foot}>
-            <TaskApprovals botId={room} />
-          </BotMessages>
+          <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} {...work} after={status} foot={foot} />
+          <div className="room-foot">
+            <div className="decision-pin">
+              <TaskApprovals botId={room} held={held} />
+            </div>
+          </div>
         </div>
         <BotComposer botId={room} initialDraft="" busy={false} placeholder={t('room.friendPlaceholder', { name: row?.name ?? '' })} notice={row?.connected === false && <p className="chat-notice" role="status" data-testid="friend-away"><span>{t('room.friendAway')}</span></p>} dropZone={zone} onSend={send} onStop={() => undefined} />
       </div>

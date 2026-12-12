@@ -83,7 +83,7 @@ export { listRows, lineOf, turnKey, type ListBot, type ListFriend, type ListInpu
 export { recordBotSites } from './bots.js'
 export { isUntitledBotName } from './untitled-bot.js'
 export { botTools, toRetrievedNote, type BotToolDeps } from './bot-tools.js'
-export { formatAsk, parseAsk, type Ask } from './ask.js'
+export { formatAsk, openAsk, parseAsk, type Ask } from './ask.js'
 export { fingerprintOf, hostOf, parseRule, ruleCovers, ruleFor, type ApprovalRule, type GatedAction } from './approval.js'
 export { addReviewRule, evaluate, parseReviewRules, ROUTINE_CARD_TTL_MS, routineCardExpired, type ReviewAction, type ReviewRule } from './review-rules.js'
 export { isSchedule, keptAt, keptRunLine, lateLine, LATE_MS, localDay, owed, scheduledTurn, type Schedule } from './schedule.js'

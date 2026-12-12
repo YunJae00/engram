@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as markdown from '../src/renderer/src/markdown.js'
-import { drawnBubbles, withFiles, staleLinks, linkedFiles, laterFiles, restatedAnswers, answerFiles, answerHtml, answerText } from '../src/renderer/src/markdown.js'
+import { drawnBubbles, withFiles, staleLinks, linkedFiles, laterFiles, restatedAnswers, answerFiles, answerHtml } from '../src/renderer/src/markdown.js'
+import { answerText } from '../src/shared/answer-text.js'
 import { displayTaskAnswer, type ThreadLang } from '../src/renderer/src/lib/threadLang.js'
 
 const answerBubbles = (text: string) => drawnBubbles({ text }, 'en')

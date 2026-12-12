@@ -26,7 +26,7 @@ const READS = [
 ]
 const BUILD_CLASSES: Record<string, string[]> = {
   'document or file': ['capture_evidence', 'compose_live_document', 'edit_live_document', 'excel_write', 'file_create_copy', 'file_create_workbook', 'file_edit_package', 'ppt_build', 'ppt_edit', 'render_file', 'word_edit', 'word_write'],
-  'an app on this computer': ['app_press', 'app_set', 'desktop_action', 'desktop_sequence', 'open_app', 'outlook_draft', 'system_volume'],
+  'a desktop app': ['app_press', 'app_set', 'desktop_action', 'desktop_sequence', 'open_app', 'outlook_draft', 'system_volume'],
   'how-to': ['find_skills', 'keep_how_to', 'open_skill'],
 }
 const ACTS = Object.values(BUILD_CLASSES).flat()
@@ -47,7 +47,7 @@ it('every tool says whether it acts on the computer, the chat menu is exactly th
   }
 }, 60_000)
 
-it('no tool on the computer is out of the lead\'s reach: reading ones are on its own menu, Office ones and each acting one belong to a kind build says it covers', async () => {
+it('no tool on the computer is out of the lead\'s reach: reading ones are on its own menu, Office ones and each acting one belong to a kind build says it covers, and deleting, which only the maker\'s approved commands can do, is named too', async () => {
   const root = await scratchRoot('build-tier-reach')
   for (const engineId of ['claude', 'codex'] as const) {
     const world = await appWorld(engineId, join(root, engineId))
@@ -61,6 +61,8 @@ it('no tool on the computer is out of the lead\'s reach: reading ones are on its
       expect(kind, `${engineId}: ${name} has no kind in build's description`).toBeDefined()
       expect(BUILD_TOOL.description, name).toContain(kind!)
     }
+    expect(lead.filter(name => /delete|remove|trash/.test(name)), engineId).toEqual([])
+    expect(BUILD_TOOL.description).toContain('delete a document or file')
     const office = full.filter(tool => tool.buildOnly).map(tool => tool.name)
     expect(office, engineId).toEqual(expect.arrayContaining(OFFICE_READS))
     expect(BUILD_TOOL.description).toContain(OFFICE)

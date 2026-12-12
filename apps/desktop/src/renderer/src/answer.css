@@ -1,3 +1,5 @@
+.choice-record { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-2); color: var(--text-2); font: var(--t-secondary); }
+.choice-record p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .bubble-msg-body > :first-child { margin-top: 0; }
 .bubble-msg-body > :last-child { margin-bottom: 0; }
 .bubble-msg-body :is(p, ul, ol) { margin: 0 0 10px; }

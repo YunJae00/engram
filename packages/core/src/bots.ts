@@ -86,6 +86,7 @@ export interface BotTurn {
   by?: { id: string; name: string }
   mentions?: string[]
   options?: string[]
+  question?: boolean
   turn?: string
   key?: string
   sent?: SentMark
@@ -486,17 +487,18 @@ function sentMark(value: unknown): SentMark | undefined {
   return { job: one.job, parts: [...one.parts], state: one.state, ...(to ? { to } : {}), ...(helpers ? { helpers } : {}) }
 }
 
-function said({ role, text }: Pick<BotTurn, 'role' | 'text'>): { text: string; options?: string[] } {
+function said({ role, text }: Pick<BotTurn, 'role' | 'text'>): { text: string; options?: string[]; question?: true } {
   if (role !== 'assistant') return { text }
   const ask = parseAsk(text)
-  if (ask) return { text: ask.question, ...(ask.options.length ? { options: ask.options } : {}) }
+  if (ask) return { text: ask.question, question: true, ...(ask.options.length ? { options: ask.options } : {}) }
   return { text: withoutReplies(text) }
 }
 
 export function readTurn({ by, mentions, options, sent, job, part, ...turn }: BotTurn): BotTurn {
   const shown = said(turn)
   const mark = sentMark(sent)
-  return { ...turn, text: shown.text, ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : shown.options ? { options: shown.options } : {}), ...(mark ? { sent: mark } : {}), ...(typeof job === 'string' ? { job } : {}), ...(typeof part === 'string' ? { part } : {}) }
+  return { ...turn, text: shown.text, ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : shown.options ? { options: shown.options } : {}), ...shown.question ? { question: true } : {}, ...(mark ? { sent: mark } : {}), ...(typeof job === 'string' ? { job } : {}), ...(typeof part === 'string' ? { part } : {}) }
+
 }
 
 async function storedRows(paths: VaultPaths, botId: string, limit: number): Promise<BotTurn[]> {

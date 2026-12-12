@@ -52,6 +52,7 @@ export type EngramEvent =
       files?: import('core').FileCard[]
       by?: TurnSpeaker
       options?: string[]
+      question?: boolean
       resend?: boolean
     }
   | { type: 'chat:error'; channel: string; message: string; kind?: EngineHealthReason; provider?: string; by?: TurnSpeaker }

@@ -17,12 +17,13 @@ import { threadLang, threadT, threadWords, type ThreadLang } from '../lib/thread
 import { sameTurn } from '../lib/sameTurn.js'
 import { added, arrival, arrivedAt, type Arrival } from '../lib/arrival.js'
 import { bubbleTime, dividerBefore, dividerLabel } from '../lib/timeDivider.js'
+import { answeredWith, openChoiceAt } from './Choices.js'
 
 const failed = (message: BotMessage) => !!message.error || (message.role === 'assistant' && isProviderError(message.text))
 
 export type Speaker = { id: string; name: string; avatar?: BotDto['avatar'] }
 type TurnKind = 'narration' | 'ended' | 'card' | 'pending'
-type TurnProps = { message: BotMessage; kind: TurnKind; activity: string | null; live: boolean; arrived: boolean; divider: string | null; lang: ThreadLang; anchor: string; skipFiles: string; speaker?: Speaker; time: string | null; names?: readonly string[] | undefined; past: boolean; onResend?: (() => void) | undefined }
+type TurnProps = { message: BotMessage; kind: TurnKind; activity: string | null; live: boolean; arrived: boolean; divider: string | null; lang: ThreadLang; anchor: string; skipFiles: string; speaker?: Speaker; time: string | null; names?: readonly string[] | undefined; past: boolean; carded: boolean; picked?: string; onResend?: (() => void) | undefined }
 
 const PENDING: BotMessage = { role: 'assistant', text: '', streaming: true }
 const FOOT = -Infinity
@@ -48,7 +49,7 @@ const turnKinds = (messages: readonly BotMessage[], pending: number): TurnKind[]
   messages.map((message, index) => index === pending || (message.by && message.streaming && !message.text.trim()) ? 'pending'
     : message.role === 'assistant' && message.progress ? followedUp(messages, index) ? 'narration' : 'ended' : 'card')
 
-const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live, arrived, divider: label, lang, anchor, skipFiles, speaker, time, names, past, onResend }: TurnProps) {
+const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live, arrived, divider: label, lang, anchor, skipFiles, speaker, time, names, past, carded, picked, onResend }: TurnProps) {
   const divider = label !== null && <div className="bubble-time-divider" role="separator">{label}</div>
   const when = time ? { title: time, 'aria-description': time } : {}
   if (m.role !== 'assistant') return <div className={`bubble-turn mine${arrived ? ' arrived' : ''}`}>{divider}{m.by && speaker && <div className="bubble-by" data-testid="sent-by"><Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={20} /><span>{threadT(lang)('sent.by', { name: speaker.name })}</span></div>}<div className={`bubble-msg user${m.by ? ' by-bot' : ''}${m.scheduled ? ' scheduled' : ''}`} {...(m.key ? { 'data-turn': m.key } : {})} {...when}>
@@ -64,6 +65,7 @@ const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live
         ? <ActivityLine label={activity ?? ''} />
         : (kind === 'ended' ? [threadWords(lang).noAnswer] : drawnBubbles(m, lang)).map(text => <div key="answer" className="bubble-msg assistant" style={{ '--copy-anchor': anchor } as CSSProperties} {...when}>
             <StreamingAnswer text={text} done={!m.streaming} skipFiles={skipFiles} staleLinks={staleLinks(m)} />
+            {!!m.options?.length && !carded && <div className="choice-record" data-testid="choice-record"><p>{m.options.join('\n')}</p>{picked && <p>{threadT(lang)('choices.picked', { text: picked })}</p>}</div>}
           </div>)}
     {!!m.attachments?.length && <div className="bubble-msg assistant"><UserMessage text="" attachments={m.attachments} lang={lang} /></div>}
   </div>
@@ -98,7 +100,7 @@ export function BotMessages({ firstKey = 0, scope, messages: source, bots = [], 
   const lastAssistant = shown.reduce((found, message, index) => message.role === 'assistant' && !message.sent ? index : found, -1)
   const lang = threadLang(messages)
   const anchorBase = `--copy-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
-  const dividers = dividerBefore(shown), now = new Date(), skips = laterFiles(shown), restated = restatedAnswers(shown)
+  const dividers = dividerBefore(shown), now = new Date(), skips = laterFiles(shown), restated = restatedAnswers(shown), carded = openChoiceAt(messages, busy)
   let before: BotMessage | undefined
   return <ChatFiles.Provider value={linkedFiles(messages)}>
     {shown.map((m, i) => {
@@ -114,9 +116,10 @@ export function BotMessages({ firstKey = 0, scope, messages: source, bots = [], 
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))
       before = m
       const arrived = arrivedAt(open.current, firstKey + i), noted = arrived || arrivedAt(notes.current, firstKey + i)
+      const picked = answeredWith(shown, i)
       return <Fragment key={firstKey + i}><MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...((runStart || m.role === 'user' && m.by) && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
-        past={shown.slice(i + 1).some(later => later.role === 'user')}
+        past={shown.slice(i + 1).some(later => later.role === 'user')} carded={i === carded} {...(picked ? { picked } : {})}
         onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{partQuiet(shown, i, jobs) && <p className={`sent-quiet${noted ? ' arrived' : ''}`} role="status" data-testid="sent-quiet">{threadT(lang)('sent.noResult')}</p>}{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{trailing[i]}</div>}</Fragment>
     })}
     {foot && <div className={arrivedAt(notes.current, FOOT) ? 'turn-after arrived' : 'turn-after'}>{foot}</div>}

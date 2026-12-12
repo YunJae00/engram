@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
+import { useLeave } from './Leaving.js'
 
-export function DecisionCard({ icon, label, title, sub, actions, children, tone = 'ask', testId, hint, role = 'region', entered }: {
+export function DecisionCard({ icon, label, title, sub, actions, children, tone = 'ask', testId, hint, role = 'region', entered, choice = false, onKeyDown }: {
   icon: ReactNode
   label: string
   title: ReactNode
@@ -10,11 +11,14 @@ export function DecisionCard({ icon, label, title, sub, actions, children, tone 
   tone?: 'ask' | 'info'
   testId?: string
   hint?: string
-  role?: 'region' | 'status'
+  role?: 'region' | 'status' | 'group'
   entered: boolean
+  choice?: boolean
+  onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void
 }) {
+  const leave = useLeave()
   return (
-    <section className={`decision-card ${tone}`} data-testid={testId} data-motion={entered ? 'enter' : undefined} title={hint} role={role} aria-label={label}>
+    <section className={`decision-card ${tone}${choice ? ' choice' : ''}`} data-testid={testId} data-motion={leave ? 'leave' : entered ? 'enter' : undefined} {...leave ? { inert: '' } : {}} title={hint} role={role} aria-label={label} onKeyDown={onKeyDown} onAnimationEnd={event => { if (leave && event.target === event.currentTarget) leave() }}>
       <div className="decision-card-row">
         <span className="decision-card-icon" aria-hidden>{icon}</span>
         <span className="decision-card-text">

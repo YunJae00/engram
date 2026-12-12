@@ -48,14 +48,15 @@ it('a friend\'s profile shows what that friend can ask my bots, read only: work 
 it('the owner card in a friend\'s room says whose bot asked, the friend\'s own question, and what would go out; always tell is offered only for an ask-first item it can remember', () => {
   const card = (url: string): DelegatedTaskDto => ({ id: 't1', goal: '대패', botId: 'friend-aa', state: 'running', turns: 0, createdAt: '', updatedAt: '', log: [], approvals: [{ id: 'a1', words: '합판 얼마 주고 샀어요?', host: '', url, at: '' }] })
   const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(one => one[1])
-  held.states = [{ botId: 'friend-aa', task: card(ownerCard('누리', { item: '목재 단가' })) }, false, '']
-  const html = renderToStaticMarkup(createElement(TaskApprovals, { botId: 'friend-aa' }))
+  const friendCard = (task: DelegatedTaskDto) => createElement(TaskApprovals, { botId: 'friend-aa', held: { loaded: true, task } })
+  held.states = [false, '']
+  const html = renderToStaticMarkup(friendCard(card(ownerCard('누리', { item: '목재 단가' }))))
   expect(html).toContain('누리&#x27;s bot asked')
   expect(html).toContain('합판 얼마 주고 샀어요?')
   expect(html).toContain('May I tell them “목재 단가”?')
   expect(buttons(html)).toEqual(['Don&#x27;t tell', 'Always tell', 'Tell'])
-  held.states = [{ botId: 'friend-aa', task: card(ownerCard('누리', { says: '합판은 한 장 삼만 원에 샀다고 해도 될까요?' })) }, false, '']
-  const plain = renderToStaticMarkup(createElement(TaskApprovals, { botId: 'friend-aa' }))
+  held.states = [false, '']
+  const plain = renderToStaticMarkup(friendCard(card(ownerCard('누리', { says: '합판은 한 장 삼만 원에 샀다고 해도 될까요?' }))))
   expect(plain).toContain('누리&#x27;s bot asked')
   expect(plain).toContain('합판 얼마 주고 샀어요?')
   expect(plain).toContain('합판은 한 장 삼만 원에 샀다고 해도 될까요?')
@@ -69,4 +70,11 @@ it('nothing on a shared-info list is clipped: every rule for it lets a long titl
   expect(rules.length).toBeGreaterThan(3)
   for (const [, selector, body] of rules) expect(body, selector).not.toMatch(/nowrap|ellipsis|line-clamp|overflow:\s*hidden|max-height/)
   expect(rules.find(([, selector]) => selector!.trim() === '.shared')![2]).toMatch(/overflow-wrap:\s*anywhere/)
+})
+
+it('a decision card never clips its words: every rule lets a long question, label or option wrap in full', () => {
+  const css = readFileSync(new URL('../src/renderer/src/decision-card.css', import.meta.url), 'utf8')
+  const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) => /\.decision-/.test(selector!))
+  expect(rules.length).toBeGreaterThan(10)
+  for (const [, selector, body] of rules) expect(body, selector).not.toMatch(/nowrap|ellipsis|line-clamp|overflow:\s*hidden/)
 })

@@ -1,5 +1,6 @@
 import { memo, useState } from 'react'
-import { answerFiles, answerHtml, answerText } from '../markdown.js'
+import { answerFiles, answerHtml } from '../markdown.js'
+import { answerText } from '../../../shared/answer-text.js'
 import { AnswerFiles } from './AnswerFiles.js'
 import { Copy, Check } from 'lucide-react'
 import { answerSites, SiteIcon } from './SiteIcon.js'

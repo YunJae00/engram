@@ -7,16 +7,16 @@ import { t } from '../i18n.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import { rowTime } from './time.js'
 import { AddFriendSheet, MySheet, ProfileSheet } from './Sheets.js'
-import { rowPreview } from './rowLine.js'
+import { rowPreview, rowSearchText } from './rowLine.js'
 import { isNewBotShortcut } from '../lib/newBotShortcut.js'
 import { drawnOrder, useRowMotion, type Motion, type Moving } from './rowMotion.js'
 
-const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'bot:quiet', 'tasks:changed'])
+const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'bot:quiet', 'tasks:changed', 'press:ask', 'routine:wall', 'routine:submit', 'routine:logged'])
 const RELOAD_MS = 250
 
 export function matches(row: ListRow, query: string): boolean {
   const q = query.trim().toLocaleLowerCase()
-  return !q || row.name.toLocaleLowerCase().includes(q) || rowPreview(row).toLocaleLowerCase().includes(q)
+  return !q || row.name.toLocaleLowerCase().includes(q) || rowSearchText(row).toLocaleLowerCase().includes(q)
 }
 
 export function useListRows(): ListRows | null {
@@ -25,13 +25,11 @@ export function useListRows(): ListRows | null {
     let alive = true, timer: number | undefined
     const load = () => void api.roomsList().then(next => { if (alive) setRows(next) }).catch(() => undefined)
     load()
-    const off = api.onEvent(event => {
-      if (!RELOAD_ON.has(event.type)) return
-      window.clearTimeout(timer)
-      timer = window.setTimeout(load, RELOAD_MS)
-    })
+    const soon = () => { window.clearTimeout(timer); timer = window.setTimeout(load, RELOAD_MS) }
+    const off = api.onEvent(event => { if (RELOAD_ON.has(event.type)) soon() })
+    const offCard = api.onPermissionCard(soon)
     window.addEventListener('focus', load)
-    return () => { alive = false; off(); window.clearTimeout(timer); window.removeEventListener('focus', load) }
+    return () => { alive = false; off(); offCard(); window.clearTimeout(timer); window.removeEventListener('focus', load) }
   }, [])
   return rows
 }
@@ -68,7 +66,7 @@ function Row({ row, motion, query, selected, onPick, onDetach, onProfile, onSett
           <time className="list-row-time">{rowTime(row.at)}</time>
         </span>
         <span className="list-row-top">
-          <span className="list-row-line" data-working={row.working || undefined}><Found text={rowPreview(row)} query={query} clipped /></span>
+          <span className="list-row-line" data-working={!row.needsPerson && row.working || undefined} data-needs-you={row.needsPerson || undefined}><Found text={rowPreview(row)} query={query} clipped /></span>
           {row.unread > 0 && <span className="list-badge" data-testid="list-unread">{row.unread > 99 ? '99+' : row.unread}</span>}
         </span>
       </span>

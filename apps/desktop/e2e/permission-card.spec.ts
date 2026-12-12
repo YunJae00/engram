@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault } from 'core'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, windowPng, windowSize } from './navigation.js'
+import { closeTestApp, threadAtFoot, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -66,6 +66,7 @@ test('a missing permission shows one card with a settings button', async () => {
   const { app, page, bot, lane, cleanup } = await launch('show')
   try {
     const thread = page.locator('.bots-thread')
+    await threadAtFoot(thread)
     await thread.evaluate(node => { node.scrollTop = 0 })
     const before = await thread.evaluate(node => node.scrollTop)
     await startStep(app, lane)

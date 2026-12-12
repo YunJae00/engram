@@ -45,7 +45,7 @@ test.afterEach(async () => { await app?.close() })
 
 const requests = () => app.evaluate(() => (globalThis as Fixture).requests)
 const resolveAll = () => app.evaluate(() => { const fixture = globalThis as Fixture; for (const one of fixture.pending.splice(0)) one.resolve() })
-const done = (text: string) => sendEngramEvent(app, { type: 'chat:done', channel: `bot-${botId}`, text })
+const done = (text: string, options?: string[]) => sendEngramEvent(app, { type: 'chat:done', channel: `bot-${botId}`, text, ...(options?.length ? { options } : {}) })
 const offer = (options: string[]) => sendEngramEvent(app, { type: 'chat:offer', channel: `bot-${botId}`, offer: { kind: 'asked', question: QUESTION, options } })
 const bubbles = (scope: Locator, text: string) => scope.locator('.bubble-msg.user').filter({ hasText: new RegExp(`^${text}$`) })
 
@@ -76,11 +76,13 @@ async function clarifyThenAnswer(scope: Locator, kind: 'replies' | 'asked') {
   await expect(scope.locator('.bubble-msg.assistant').last()).toContainText('금요일 마감이에요.')
   await say(scope, FIRST)
   await expect.poll(requests).toEqual([FIRST])
-  await done(kind === 'replies' ? `${QUESTION}\n\n\`\`\`replies\n${SAME}\n다른 날로\n\`\`\`` : QUESTION)
-  if (kind === 'asked') await offer([SAME, '다른 날로'])
+  await done(kind === 'replies' ? `${QUESTION}\n\n\`\`\`replies\n${SAME}\n다른 날로\n\`\`\`` : QUESTION, kind === 'asked' ? [SAME, '다른 날로'] : undefined)
   await resolveAll()
   await expect(scope.locator('.bubble-msg.assistant').last()).toContainText('다른 날로 할지')
-  await expect(scope.getByRole('button', { name: SAME })).toHaveCount(0)
+  if (kind === 'asked') {
+    await expect(scope.getByTestId('decision-choice').getByRole('button', { name: SAME })).toBeVisible()
+    await expect(scope.getByTestId('reply-chips')).toHaveCount(0)
+  } else await expect(scope.getByRole('button', { name: SAME })).toHaveCount(0)
   await say(scope, SAME)
   await expect(input).toHaveValue('')
   await expect(bubbles(scope, SAME)).toHaveCount(1)
@@ -100,7 +102,7 @@ test('full view: a typed reply to a clarifying answer sends once; no reply chip 
   await clarifyThenAnswer(await openFull(), 'replies')
 })
 
-test('full view: an asked question draws no choice button and its typed answer sends once', async () => {
+test('full view: an asked question shows a choice card, and a typed answer still sends once', async () => {
   await clarifyThenAnswer(await openFull(), 'asked')
 })
 
@@ -108,11 +110,11 @@ test('narrow window: a typed reply to a clarifying answer sends once; no tile or
   await clarifyThenAnswer(await openNarrow(), 'replies')
 })
 
-test('narrow window: an asked question draws no choice button and its typed answer sends once', async () => {
+test('narrow window: an asked question shows a choice card, and a typed answer still sends once', async () => {
   await clarifyThenAnswer(await openNarrow(), 'asked')
 })
 
-test('offered options never become buttons: a typed answer behind an unresolved send, a repeated answer and a failed send are never silent', async () => {
+test('a chat offer never becomes buttons: a typed answer behind an unresolved send, a repeated answer and a failed send are never silent', async () => {
   const scope = await openFull()
   await say(scope, FIRST)
   await expect.poll(requests).toEqual([FIRST])

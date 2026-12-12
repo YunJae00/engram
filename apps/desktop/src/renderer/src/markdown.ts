@@ -3,7 +3,7 @@ import { t } from './i18n.js'
 import { displayTaskAnswer, type ThreadLang } from './lib/threadLang.js'
 import type { FileCard } from 'core'
 import { replacedLinks, withCards } from '../../shared/file-cards.js'
-import { normalizeProse } from '../../../../../packages/core/src/prose.js'
+import { answerText } from '../../shared/answer-text.js'
 
 function dedent(text: string): string {
   const lines = text.split('\n')
@@ -15,17 +15,6 @@ function dedent(text: string): string {
     if (/^\s*(```|~~~)/.test(line)) { fenced = !fenced; return line }
     return !fenced && /^ {4,}\S/.test(line) ? line.trimStart() : line
   }).join('\n')
-}
-
-function unfence(text: string): string {
-  const lines = text.split('\n')
-  const open = lines.findIndex((l) => l.trim() !== '')
-  if (open < 0 || !/^\s*```(?:markdown|md)\s*$/i.test(lines[open] ?? '')) return text
-  const fences = lines.filter((l) => /^\s*```/.test(l)).length
-  const lastText = lines.reduce((at, l, i) => (l.trim() === '' ? at : i), -1)
-  if (fences === 1) return lines.slice(open + 1).join('\n')
-  if (fences === 2 && /^\s*```\s*$/.test(lines[lastText] ?? '')) return lines.slice(open + 1, lastText).join('\n')
-  return text
 }
 
 class DoubleTildeTokenizer extends marked.Tokenizer {
@@ -41,16 +30,6 @@ class DoubleTildeTokenizer extends marked.Tokenizer {
 const PARTICLE_AFTER_CLOSER = /([^\s*\p{L}\p{N}]\*{2,})\p{Script=Hangul}/gu
 export const markdownTokenizer = (): InstanceType<typeof marked.Tokenizer> => new DoubleTildeTokenizer()
 
-const REPLIES_OPEN = /^[ \t]*```[ \t]*replies[ \t]*$/im
-
-function withoutReplies(text: string): string {
-  const open = text.search(REPLIES_OPEN)
-  if (open < 0) return text
-  const rest = text.slice(open).split('\n')
-  const close = rest.findIndex((line, index) => index > 0 && /^\s*```\s*$/.test(line))
-  return (text.slice(0, open) + (close < 0 ? '' : rest.slice(close + 1).join('\n'))).trimEnd()
-}
-
 type Filed = { text: string; files?: readonly FileCard[] }
 export const withFiles = (message: Filed): string => withCards(message.text, message.files)
 export const staleLinks = (message: Filed): string => replacedLinks(message.files).join('\n')
@@ -58,10 +37,6 @@ export const staleLinks = (message: Filed): string => replacedLinks(message.file
 export function drawnBubbles(message: Filed, lang: ThreadLang): string[] {
   const visible = answerText(displayTaskAnswer(withFiles(message), lang)).trim()
   return visible ? [visible] : []
-}
-
-export function answerText(text: string): string {
-  return normalizeProse(withoutReplies(unfence(text)))
 }
 
 const SHORT_CELL = 16

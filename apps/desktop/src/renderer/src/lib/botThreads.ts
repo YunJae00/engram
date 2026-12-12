@@ -49,7 +49,8 @@ type PageRead = (id: string, before: number, limit: number) => Promise<ChatTurnD
 
 const identity = (turn: { role: string; at?: string; text: string }): string => `${turn.role}\n${turn.at ?? ''}\n${turn.text}`
 
-export const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.aside ? { aside: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}), ...(turn.by ? { by: turn.by } : {}), ...(turn.options?.length ? { options: turn.options } : {}), ...(turn.turn ? { turn: turn.turn } : {}), ...(turn.key ? { key: turn.key } : {}), ...(turn.job ? { job: turn.job } : {}), ...(turn.part ? { part: turn.part } : {}), ...(turn.sent ? { sent: turn.sent } : {}) })
+export const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.aside ? { aside: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}), ...(turn.by ? { by: turn.by } : {}), ...(turn.options?.length ? { options: turn.options } : {}), ...(turn.question ? { question: true } : {}), ...(turn.turn ? { turn: turn.turn } : {}), ...(turn.key ? { key: turn.key } : {}), ...(turn.job ? { job: turn.job } : {}), ...(turn.part ? { part: turn.part } : {}), ...(turn.sent ? { sent: turn.sent } : {}) })
+
 
 function alignAt(coverage: string[], next: string[]): number {
   for (let start = 0; start < coverage.length; start++) {
@@ -432,7 +433,7 @@ export function createBotThreads(initialSelected: string | null = null) {
       }
       if (event.type === 'chat:done') {
         const at = streamingAt(current.messages), next = [...current.messages]
-        if (at >= 0) next[at] = { ...next[at]!, text: event.text || next[at]!.text, streaming: false, ...(event.evidence ? { evidence: event.evidence } : {}), ...(event.files?.length ? { files: event.files } : {}), ...(event.options?.length ? { options: event.options } : {}) }
+        if (at >= 0) next[at] = { ...next[at]!, text: event.text || next[at]!.text, streaming: false, ...(event.evidence ? { evidence: event.evidence } : {}), ...(event.files?.length ? { files: event.files } : {}), ...(event.options?.length ? { options: event.options } : {}), ...(event.question ? { question: true } : {}) }
         settle(id, at >= 0 ? underAsides(next, at) : next)
         return id
       }

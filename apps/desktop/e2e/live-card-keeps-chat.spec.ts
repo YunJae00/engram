@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault } from 'core'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, sendEngramEvent, windowSize } from './navigation.js'
+import { closeTestApp, sendEngramEvent, threadAtFoot, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -76,6 +76,7 @@ test('the work panel leaves earlier messages readable', async () => {
       }, band), `${theme}: a message is readable left of the panel's top half`).toBe(true)
 
       const thread = page.locator('.bots-thread')
+      await threadAtFoot(thread)
       await thread.evaluate(node => { node.scrollTop = 0 })
       await expect.poll(() => thread.evaluate((node, text) => {
         const view = node.getBoundingClientRect()

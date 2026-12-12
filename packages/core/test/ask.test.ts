@@ -5,8 +5,8 @@ import { conversation } from '../src/agent-history.js'
 const askText = (question: string, options?: string[]): string => conversation([{ role: 'assistant', text: question, ...(options ? { options } : {}) }]).at(-1)!.replace(/^You: /, '')
 
 describe('cleanOptions', () => {
-  it('keeps short distinct ways forward, at most four', () => {
-    expect(cleanOptions(['Staging', 'Production', 'staging ', 'Both', 'Neither', 'Extra'])).toEqual(['Staging', 'Production', 'Both', 'Neither'])
+  it('keeps every short distinct way forward, however many', () => {
+    expect(cleanOptions(['Staging', 'Production', 'staging ', 'Both', 'Neither', 'Extra'])).toEqual(['Staging', 'Production', 'Both', 'Neither', 'Extra'])
   })
   it('keeps every short option the model gave, whatever its words, drops junk, and gives up below two', () => {
     expect(cleanOptions(['Cancel', 'Do it yourself', 'Staging'])).toEqual(['Cancel', 'Do it yourself', 'Staging'])

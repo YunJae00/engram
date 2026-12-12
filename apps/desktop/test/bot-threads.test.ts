@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { botChannel, botOfChannel, createBotThreads } from '../src/renderer/src/lib/botThreads.js'
-import { answerText, drawnBubbles } from '../src/renderer/src/markdown.js'
+import { drawnBubbles } from '../src/renderer/src/markdown.js'
+import { answerText } from '../src/shared/answer-text.js'
 
 const BOT = 'bot-abc-1'
 const channel = botChannel(BOT)

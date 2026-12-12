@@ -559,6 +559,7 @@ let manualRoutineClaimed = false
 const routineWallWaiters = new Map<string, (verdict: 'resolved' | 'skip') => void>()
 const routineSubmitWaiters = new Map<string, (verdict: 'approve' | 'always' | 'cancel') => void>()
 const pressAskWaiters = new Map<string, (verdict: 'approve' | 'always' | 'cancel') => void>()
+const gateOpen = (channel: string): boolean => pressAskWaiters.has(channel) || routineWaiting.has(channel) || permissionWaiting(channel)
 
 function askBeforePress(channel: string, approvals: ReturnType<typeof approvalsStore>, note: (detail: string) => void) {
   return async (what: { words: string; url: string }): Promise<'approve' | 'always' | 'cancel'> => {
@@ -726,7 +727,7 @@ export function registerIpc(ctx: VaultContext): void {
   }
   for (const link of heardLinks.splice(0)) void hearLink(link).catch(error => flog('friends', error))
   const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
-  ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...[...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), ...livePartRooms(await listTasks(paths))])], seen)))
+  ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...[...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), ...livePartRooms(await listTasks(paths))])], seen, room => gateOpen(`bot-${room}`))))
   ipcMain.handle('rooms:jobs', async (_e, room: unknown) => typeof room === 'string' ? roomJobs(await listTasks(paths), room) : { jobs: [] })
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) await openRoom(open) })
   ipcMain.handle('rooms:windows', () => roomWindows())
@@ -966,11 +967,13 @@ export function registerIpc(ctx: VaultContext): void {
 
   ipcMain.handle('press:askDone', (_e, channel: string, verdict: 'approve' | 'always' | 'cancel') => {
     pressAskWaiters.get(String(channel))?.(verdict === 'approve' || verdict === 'always' ? verdict : 'cancel')
+    broadcast({ type: 'room:changed', room: '' })
   })
   ipcMain.handle('agent:lane', (_e, lane: string) => lookAtLane(String(lane)))
 
   ipcMain.handle('routines:submitDone', (_e, routineId: string, verdict: 'approve' | 'always' | 'cancel') => {
     routineSubmitWaiters.get(String(routineId))?.(verdict === 'approve' || verdict === 'always' ? verdict : 'cancel')
+    broadcast({ type: 'room:changed', room: '' })
   })
   startStanding({
     paths,
@@ -1085,6 +1088,7 @@ export function registerIpc(ctx: VaultContext): void {
 
   ipcMain.handle('routines:wallDone', (_e, routineId: string, verdict: 'resolved' | 'skip') => {
     routineWallWaiters.get(String(routineId))?.(verdict === 'resolved' ? 'resolved' : 'skip')
+    broadcast({ type: 'room:changed', room: '' })
   })
 
   ipcMain.handle('notes:list', () => ctx.store.getAll().map(toDto))
@@ -1397,10 +1401,11 @@ export function registerIpc(ctx: VaultContext): void {
       rawText: string,
       options: readonly string[] = [],
       files: readonly FileCard[] = [],
+      question = false,
     ): Promise<void> => {
       const cleaned = finishProgress(channel, rawText)
       await recordAsk()
-      const kept = await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}) }).then(() => true, error => { flog('chat-answer-save', error); return false })
+      const kept = await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}), ...(question ? { question } : {}) }).then(() => true, error => { flog('chat-answer-save', error); return false })
       const outcome = turnOutcomes.get(channel)
       if (!kept && outcome) turnOutcomes.set(channel, { ...outcome, unkept: true })
       if (firstTitle) {
@@ -1415,7 +1420,7 @@ export function registerIpc(ctx: VaultContext): void {
           .catch(() => undefined)
       }
       answering.delete(channel)
-      broadcast({ type: 'chat:done', channel, text: cleaned, ...(options.length ? { options: [...options] } : {}), ...(files.length ? { files: [...files] } : {}) })
+      broadcast({ type: 'chat:done', channel, text: cleaned, ...(options.length ? { options: [...options] } : {}), ...(question ? { question } : {}), ...(files.length ? { files: [...files] } : {}) })
       markEngineOk(engine.id, (engine as Engine & { accountProfile?: string }).accountProfile)
     }
 
@@ -1460,7 +1465,7 @@ export function registerIpc(ctx: VaultContext): void {
         scheduled: !!request.scheduled,
         ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
         onUsage: tokens => { tokensUsed += tokens },
-        waitingForPerson: () => tasks.waitingForPerson(channel) || pressAskWaiters.has(channel) || routineWaiting.has(channel) || permissionWaiting(channel),
+        waitingForPerson: () => tasks.waitingForPerson(channel) || gateOpen(channel),
         onToolStart: () => { toolStarted = true },
         takeSteer: () => { const said = takeFollowUps(channel); steered.push(...said); return said }, steered: signal => followUpSaid(channel, signal),
         compactObservations: process.env.ENGRAM_COMPACT_OBSERVATIONS !== '0',
@@ -1496,7 +1501,7 @@ export function registerIpc(ctx: VaultContext): void {
       const finished = canLearnTurn(result)
       turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && result.answer.trim() ? { delivered: true } : {}) })
       if (result.answer.trim() || result.files.length) {
-        await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)
+        await deliverAnswer(result.answer, result.asked ? result.options : [], result.files, !!result.asked)
         flog('chat-phase', JSON.stringify({ channel, phase: 'answer-delivered', ms: Date.now() - nativeSince }))
       } else if (request.scheduled) {
         if ((await listTasks(paths)).some(job => job.botId === bot.id && job.state === 'running' && (backgroundOpen(job) || lateOwed(job) || resultOwed(job)))) await recordAsk()

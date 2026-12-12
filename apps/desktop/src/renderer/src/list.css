@@ -59,6 +59,7 @@
 .list-row-name { flex: 1; min-width: 0; font: var(--t-name); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-row-line { flex: 1; min-width: 0; font: var(--t-secondary); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-row-line[data-working] { color: var(--text); font-weight: 500; }
+.list-row-line[data-needs-you] { color: var(--text-3); }
 .list-row-text mark { background: none; color: inherit; font-weight: 700; }
 .list-row-time { flex: none; font: var(--t-caption); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .list-row-time:empty { display: none; }

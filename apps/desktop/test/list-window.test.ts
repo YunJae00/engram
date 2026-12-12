@@ -81,6 +81,18 @@ it('search looks at exactly the words a row shows: its working, failed, own-mess
   expect(matches(idle, '화분')).toBe(true)
 })
 
+it('a row waiting on the person shows the waiting label, and search still finds it by its last message as well as by that label', async () => {
+  const { rowPreview } = await import('../src/renderer/src/list/rowLine.js')
+  const own = row({ name: '하랑', line: '세탁소 몇 시에 들를래요?', needsPerson: true }), mineToo = row({ name: '하랑', line: '셔츠 두 벌 맡겨', mine: true, needsPerson: true })
+  for (const one of [own, mineToo]) {
+    expect(rowPreview(one)).not.toContain(one.line)
+    expect(matches(one, rowPreview(one).slice(0, 3))).toBe(true)
+  }
+  expect(matches(own, '세탁소')).toBe(true)
+  expect(matches(mineToo, '셔츠 두 벌')).toBe(true)
+  expect(matches(own, '구두')).toBe(false)
+})
+
 it('a profile shows who it is and one button to chat; my own bot\'s name has a rename button and nothing else on it is editable, and a friend\'s bot has no rename', () => {
   for (const one of [rows.people[0]!.rows[0]!, rows.people[1]!.rows[0]!]) {
     const html = renderToStaticMarkup(createElement(ProfileSheet, { row: one, onClose: () => undefined, onChat: () => undefined }))

@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { expandPreview, expectChatClear, openSettings, sendEngramEvent, windowPng } from './navigation.js'
+import { expandPreview, expectChatClear, openSettings, sendEngramEvent, threadAtFoot, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { createNote, initVault } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
@@ -414,6 +414,7 @@ test('the last answer stays above the composer and its soft scroll edge as the d
     })).toMatchObject({ aboveFade: true, aboveComposer: true, insideThread: true })
   }
   await screenshot('conversation-compact.png')
+  await threadAtFoot(page.locator('.bots-thread'))
   await page.locator('.bots-thread').evaluate((node) => { node.scrollTop = 0 })
   await expect.poll(() => page.locator('.bots-thread').evaluate((node) => node.scrollTop)).toBe(0)
   await input.fill('Reading an earlier answer')
@@ -429,7 +430,7 @@ test('tool activity follows smoothly, readers keep their place, and sending retu
   await input.fill('Continue with a new task')
   await input.press('Enter')
   await expect(thread).toHaveAttribute('data-room', scout)
-  await expect.poll(() => thread.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight)).toBeLessThanOrEqual(2)
+  await threadAtFoot(thread)
   await thread.evaluate(node => {
     const work = document.createElement('ol')
     work.dataset.scrollFixture = 'work'
@@ -437,7 +438,7 @@ test('tool activity follows smoothly, readers keep their place, and sending retu
     work.textContent = 'Tool activity grew'
     node.append(work)
   })
-  await expect.poll(() => thread.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight)).toBeLessThanOrEqual(2)
+  await threadAtFoot(thread)
   await thread.evaluate(node => { node.scrollTop = 100 })
   await expect.poll(() => thread.evaluate(node => node.scrollTop)).toBe(100)
   await thread.evaluate(node => { (node.querySelector('[data-scroll-fixture]') as HTMLElement).style.height = '1800px' })
@@ -447,7 +448,7 @@ test('tool activity follows smoothly, readers keep their place, and sending retu
   await thread.evaluate(node => { node.scrollTop = 100 })
   await input.fill('One more task')
   await input.press('Enter')
-  await expect.poll(() => thread.evaluate(node => node.scrollHeight - node.scrollTop - node.clientHeight)).toBeLessThanOrEqual(2)
+  await threadAtFoot(thread)
   await sendEngramEvent(app, { type: 'chat:done', channel: `bot-${scout}`, text: 'Finished.' })
   await thread.evaluate(node => node.querySelector('[data-scroll-fixture]')?.remove())
 })
