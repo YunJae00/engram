@@ -13,7 +13,15 @@ function finalOf(value: string): Final {
     return jong === 0 ? 'none' : jong === 8 ? 'rieul' : 'other'
   }
   if (/[0-9]/.test(last)) return DIGITS_WITH_RIEUL.includes(last) ? 'rieul' : DIGITS_WITH_FINAL.includes(last) ? 'other' : 'none'
+  if (/[A-Za-z]/.test(last)) return latinFinal(value.replace(/[”’"')\]]+$/, '').match(/[A-Za-z]+$/)![0])
   return 'unknown'
+}
+
+function latinFinal(word: string): Final {
+  if (word.length <= 4 && word === word.toUpperCase()) return /[LR]$/.test(word) ? 'rieul' : /[MN]$/.test(word) ? 'other' : 'none'
+  const lower = word.toLowerCase()
+  if (lower.endsWith('l')) return 'rieul'
+  return /(?:[mn]|ng|ck|[aeiou][bckpt])$/.test(lower) ? 'other' : 'none'
 }
 
 function resolve(particle: string, final: Final): string {

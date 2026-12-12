@@ -1,5 +1,6 @@
 import { tIn, uiLanguage, type Translate } from '../i18n.js'
 import { KO, KO_WORDS } from './threadLangKo.js'
+import { withParticles } from './koParticle.js'
 
 export type ThreadLang = 'en' | 'ko'
 
@@ -15,7 +16,7 @@ export function threadT(lang: ThreadLang): ThreadTranslate {
   const translate = ((key, vars) => {
     const template = lang === 'ko' ? KO[key] : undefined
     if (!template) return tIn(lang, key, vars)
-    return vars ? template.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match)) : template
+    return vars ? withParticles(template, vars) : template
   }) as ThreadTranslate
   translate.lang = lang
   return translate
