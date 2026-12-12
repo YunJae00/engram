@@ -7,6 +7,8 @@ import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { updateBot } from 'core/src/bots'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { fakeClock } from './helpers/fake-clock.js'
+import { gateModelCalls } from '../src/main/model-call-gate.js'
+import { withModelCallContext } from '../src/main/model-call-metrics.js'
 
 beforeEach(() => { fakeClock() })
 
@@ -51,6 +53,25 @@ it('a part that never calls onStart is aborted at the start window and tried aga
   expect(at[1]! - at[0]!).toBe(START_MS)
   expect(at).toHaveLength(2)
   expect(one).toMatchObject({ state: 'done', attempts: 2, result: '목포 첫 배는 06:40이에요.' })
+})
+
+it('a model call made for a part counts as the person\'s work, so it starts at once right after the lead\'s own call instead of waiting out the quiet time kept for background chores', async () => {
+  const engine = gateModelCalls({ id: 'heal-gate', run: async function* () {}, runTools: async () => ({ answer: '' }) } as unknown as Engine)
+  const job = { prompt: '', system: '', tools: [], workdir: '' } as unknown as Parameters<NonNullable<Engine['runTools']>>[0]
+  await withModelCallContext({ channel: 'bot-b1', task: 'lead', purpose: 'task' }, () => engine.runTools!(job))
+  let waited = -1
+  const w = await desk('gate', async (deps, _prompt, options = {}) => {
+    const from = Date.now()
+    await engine.runTools!({ ...job, signal: options.signal })
+    waited = Date.now() - from
+    options.onStart?.()
+    await hand(deps.tools, '목포 첫 배는 06:40이에요.')
+    return { answer: '', steps: [], fellBack: false }
+  })
+  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
+  const [one] = await w.settled()
+  expect(waited).toBe(0)
+  expect(one).toMatchObject({ state: 'done', attempts: 1, result: '목포 첫 배는 06:40이에요.' })
 })
 
 it('a part stuck before its first model call is caught by the same start window and tried again', async () => {

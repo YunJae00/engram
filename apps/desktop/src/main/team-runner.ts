@@ -2,6 +2,7 @@ import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, 
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
+import { withModelCallContext } from './model-call-metrics.js'
 import { isKorean } from './task-closing.js'
 import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, handedBackYet, handsOn, partFate, slotNamed, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { chatMenu } from './tool-kit.js'
@@ -408,7 +409,7 @@ export function teamRunner(deps: {
     let current = id, cap = until, left = budget
     for (;;) {
       if (halting.has(leadChannel)) return
-      const out = await runOne(taskId, leadChannel, current, signal, kit, left, cap)
+      const out = await withModelCallContext({ channel: memberLane(leadChannel, current), task: taskId, purpose: 'task' }, () => runOne(taskId, leadChannel, current, signal, kit, left, cap))
       left = Math.max(0, left - out.used)
       if (out.next) { current = out.next; cap = undefined; continue }
       if (!out.retry || halting.has(leadChannel)) return
