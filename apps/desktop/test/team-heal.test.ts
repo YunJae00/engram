@@ -181,26 +181,42 @@ it('a third failure ends the part with the reason and does not start another', a
   expect(card(await w.task()).parts[0]).toMatchObject({ state: 'ended:error', retried: true, meantFor: '다온' })
 })
 
-it.each([['auth', () => new AuthError('not logged in')], ['quota', () => new QuotaError('usage limit reached')]] as const)('a %s error fails at once with no retry, stops the other parts and closes the job with the fixed line', async (kind, fail) => {
-  let runs = 0, otherStopped = false
+it.each([['auth', () => new AuthError('not logged in')], ['quota', () => new QuotaError('usage limit reached')]] as const)('a %s error with nothing else in the job able to answer fails at once with no retry and closes the job with the fixed line', async (kind, fail) => {
+  let runs = 0
   const blocked: unknown[] = []
-  const w = await desk(kind, async (_deps, prompt, options = {}) => {
+  const w = await desk(kind, async (_deps, _prompt, options = {}) => {
     runs++
     options.onStart?.()
-    if (prompt.includes('마지막 배')) { await hang(options.signal).catch(() => { otherStopped = true }); return { answer: '', steps: [], fellBack: false } }
-    await new Promise(resolve => setTimeout(resolve, 1_000))
     throw fail()
   }, { blocked: (_channel, error) => { blocked.push(error) } })
-  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }, { who: '서연', brief: '목포 여객선 마지막 배' }])
+  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
   await vi.waitFor(async () => expect((await w.task()).state).toBe('failed'))
-  await vi.waitFor(() => expect(otherStopped).toBe(true))
-  expect(runs).toBe(2)
+  expect(runs).toBe(1)
   expect(blocked).toHaveLength(1)
   expect(blocked[0]).toBeInstanceOf(kind === 'auth' ? AuthError : QuotaError)
   expect((await w.members()).every(m => m.state === 'released' && !m.givenOver)).toBe(true)
   await new Promise(resolve => setTimeout(resolve, START_MS))
-  expect(runs).toBe(2)
+  expect(runs).toBe(1)
   expect(w.reported).toEqual([])
+})
+
+it('a usage limit on one part while another part still works ends only that part, and the job reports what the other found', async () => {
+  const blocked: unknown[] = []
+  let limited = 0
+  const w = await desk('limit-sibling', async (deps, prompt, options = {}) => {
+    options.onStart?.()
+    if (prompt.includes('마지막 배')) { limited++; throw new QuotaError('usage limit reached') }
+    await new Promise(resolve => setTimeout(resolve, 2_000))
+    await hand(deps.tools, '목포 첫 배는 06:40이에요.')
+    return { answer: '', steps: [], fellBack: false }
+  }, { blocked: (_channel, error) => { blocked.push(error) } })
+  await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }, { who: '서연', brief: '목포 여객선 마지막 배' }])
+  const parts = await w.settled()
+  expect(limited).toBe(1)
+  expect(blocked).toEqual([])
+  expect((await w.task()).state).not.toBe('failed')
+  expect(parts.find(m => m.role === '서연')).toMatchObject({ ended: 'error', attempts: 1 })
+  expect(parts.find(m => m.role === '다온')).toMatchObject({ state: 'done', result: '목포 첫 배는 06:40이에요.' })
 })
 
 it('halt during a retry stops it and nothing runs afterwards', async () => {

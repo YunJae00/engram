@@ -1,4 +1,4 @@
-import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, classifyEngineError, closeJob, EngineCallError, hireRefusal, linkDecision, linkRoster, readLinks, recover, UNNAMED, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type HealReason, type MemberOutcome, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, classifyEngineError, closeJob, EngineCallError, jobParts, hireRefusal, linkDecision, linkRoster, readLinks, recover, UNNAMED, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type HealReason, type MemberOutcome, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -325,8 +325,10 @@ export function teamRunner(deps: {
             const move = recover(reason, m.attempts ?? 1, { self: (end.self - Date.now()) / scale, helper: (end.helper - Date.now()) / scale }, m.botId ? 'named' : 'helper')
             if (reason === 'auth' || reason === 'quota') {
               m.ended = 'error'
-              closeJob(task, 'failed', 'No model can answer.')
-              drop = task.team ? memberLifecycle.cancel(task.team, now()) : []
+              if (!jobParts(task).some(one => one !== m && ['running', 'asking', 'found'].includes(partFate(one).as))) {
+                closeJob(task, 'failed', 'No model can answer.')
+                drop = task.team ? memberLifecycle.cancel(task.team, now()) : []
+              }
             } else if (move === 'fail' || halted) { if (fate.as !== 'nothing') m.ended = reason }
             else {
               reopen = m.sessionKey
@@ -348,7 +350,6 @@ export function teamRunner(deps: {
       if (reopen) deps.closeSession(reopen)
       if (drop) {
         for (const session of drop) deps.closeSession(session)
-        for (const [other, one] of live) if (other.startsWith(`${taskId}/`) && other !== key) { one.release(); one.control.abort() }
         deps.blocked?.(leadChannel, caught)
       }
       if (!retry) {
