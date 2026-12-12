@@ -190,7 +190,7 @@ test('a role that is a whole job rather than a few words is refused with the rea
   expect(await named('구름')).toBeUndefined()
   expect(await named('들판')).toBeUndefined()
   await run({ add: [{ name: '들판', role: '꽃시장 담당' }] })
-  const renamed = await run({ rename: [{ who: '들판', role: '다음 주 화요일 양재 꽃시장 장미 도매가 조사' }] })
+  const renamed = await run({ rename: [{ who: '들판', role: '양재 꽃시장 장미 도매가 매일 아침 정리' }] })
   expect(renamed).toMatchObject({ changed: false, refused: [{ who: '들판', reason: expect.stringMatching(/at most 4 words/) }] })
   expect(await named('들판')).toMatchObject({ label: '꽃시장 담당' })
 })
