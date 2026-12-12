@@ -53,6 +53,20 @@ describe('a step the app starts gets one copy of what it works from, and the thr
     expect(sent.prompt).toContain(KOREAN_THREAD)
   }, 60_000)
 
+  it('a single finding still gets the same result instruction without a format explanation', async () => {
+    const root = await scratchRoot('app-step-single')
+    scratch.push(root)
+    const world = await appWorld('claude', root)
+    const task = job(world.bot.id)
+    task.goal = '북쪽 창고 의자 재고 확인해줘'
+    task.team!.ask = task.goal
+    task.team!.members = [part('m1', '북쪽', ITEMS.north)]
+    const { job: sent } = await appLeadJob(world, { report: task, history: [{ role: 'user', text: task.goal }] })
+    expect(count(seenBy(sent), HANDED_BACK)).toBe(1)
+    expect(sent.prompt).toContain(ITEMS.north.text)
+    expect(HANDED_BACK).toContain('Never mention internal work units, formatting choices or omitted sections.')
+  }, 60_000)
+
   it('every kind of step the app starts, through the entry the app and the runner share, holds each part once and the thread\'s language', async () => {
     const jobs: ToolSessionJob[] = []
     const world = { ...await openWorld(await temp(), scripted(jobs)), history: HISTORY }
