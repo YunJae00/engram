@@ -39,7 +39,8 @@ export async function recordSent(paths: VaultPaths, sent: { from: SentWho; job: 
   if (kept) await replaceBotTurn(paths, sent.from.id, key, mark)
   else await appendBotTurn(paths, sent.from.id, mark)
   if (!sent.to) return
-  const ask = !isRoom(sent.to.id) ? (await listTasks(paths)).find(one => one.id === sent.job)?.goal : undefined
+  const job = !isRoom(sent.to.id) ? (await listTasks(paths)).find(one => one.id === sent.job) : undefined
+  const ask = job?.botId === sent.from.id ? job.goal : undefined
   for (const part of sent.parts) {
     await appendBotTurn(paths, sent.to.id, { role: 'user', text: ask ?? shownBrief(part.brief), at, by: sent.from, job: sent.job, part: part.id, key: briefKey(sent.job, part.id) })
   }

@@ -52,6 +52,13 @@ test('a generated English brief is shown in the receiving room as the person’s
   expect(turn).toMatchObject({ role: 'user', text: '여수 출항 시간을 확인해 줘', by: { name: '엔그램' } })
 })
 
+test('a teammate passing a question writes that question in the receiving room, even when the job has a different ask', async () => {
+  const o = await desk()
+  const task = await createTask(o.paths, '해안 산책로 운영 시간을 정리해 줘', o.lead.id)
+  await recordSent(o.paths, { from: { id: o.kim.id, name: '지민' }, job: task.id, to: { id: o.park.id, name: '서연' }, parts: [{ id: 'm1', brief: '동쪽 출입구는 몇 시에 닫아?' }], at })
+  expect((await readBotTranscript(o.paths, o.park.id)).find(turn => turn.part === 'm1')?.text).toBe('동쪽 출입구는 몇 시에 닫아?')
+})
+
 test('a hand-back stores the receiver\'s answer linked to the part, and an empty end stores none', async () => {
   const o = await desk()
   await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: 't1', to: { id: o.kim.id, name: '지민' }, parts: [{ id: 'm1', brief: '노션 조사' }], at })
