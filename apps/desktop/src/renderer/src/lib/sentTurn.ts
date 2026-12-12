@@ -13,9 +13,9 @@ export function markerState(mark: SentMark, jobs: RoomJobsDto): RoomPartState {
 export function partQuiet(messages: readonly { role: string; job?: string; part?: string; by?: unknown; text: string }[], index: number, jobs: RoomJobsDto): boolean {
   const message = messages[index]
   if (!message || message.role !== 'user' || !message.by || !message.job || !message.part) return false
-  const part = jobs.jobs.flatMap(job => job.parts).find(one => one.id === message.part)
+  const part = jobs.jobs.find(job => job.id === message.job)?.parts.find(one => one.id === message.part)
   if (!part || part.state === 'running' || part.state === 'waiting' || part.result) return false
-  return !messages.slice(index + 1).some(later => later.role === 'assistant' && later.part === message.part && later.text.trim())
+  return !messages.slice(index + 1).some(later => later.role === 'assistant' && later.job === message.job && later.part === message.part && later.text.trim())
 }
 
 export function placeSent<T extends { sent?: unknown; role: string }>(messages: readonly T[]): T[] {
