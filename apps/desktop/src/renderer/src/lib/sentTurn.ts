@@ -1,7 +1,7 @@
 import type { SentMark } from 'core'
 import type { RoomJobsDto, RoomPartState } from '../../../shared/ipc-types-1.js'
 
-const fold = (states: readonly RoomPartState[]): RoomPartState => states.some(one => one === 'running') ? 'running' : states.some(one => one === 'waiting') ? 'waiting' : states.some(one => one === 'failed') ? 'failed' : 'done'
+const fold = (states: readonly RoomPartState[]): RoomPartState => states.some(one => one === 'running') ? 'running' : states.some(one => one === 'waiting') ? 'waiting' : states.some(one => one === 'failed') ? 'failed' : states.some(one => one === 'partial') ? 'partial' : 'done'
 
 export function markerState(mark: SentMark, jobs: RoomJobsDto): RoomPartState {
   const job = jobs.jobs.find(one => one.id === mark.job)

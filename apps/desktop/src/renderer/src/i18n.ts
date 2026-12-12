@@ -958,6 +958,7 @@ export const en = {
   'sent.count': '{n}',
   'sent.running': 'Working',
   'sent.done': 'Done',
+  'sent.partial': 'Not all found',
   'sent.failed': 'Failed',
   'sent.waiting': 'Waiting for an answer',
   'sent.open': 'Open {name}, {state}',

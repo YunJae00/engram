@@ -5,7 +5,7 @@ import { threadT, type ThreadLang } from '../lib/threadLang.js'
 import { Avatar, avatarFace } from './Avatar.js'
 import type { BotDto } from '../../../shared/types.js'
 
-const STATE = { running: 'sent.running', done: 'sent.done', failed: 'sent.failed', waiting: 'sent.waiting' } as const
+const STATE = { running: 'sent.running', done: 'sent.done', partial: 'sent.partial', failed: 'sent.failed', waiting: 'sent.waiting' } as const
 
 export function SentMarker({ mark, state, lang, face, arrived, onOpen }: {
   mark: SentMark

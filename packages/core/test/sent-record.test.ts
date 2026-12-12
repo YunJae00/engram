@@ -101,3 +101,18 @@ test('a by-attributed brief is the row\'s last line and counts as unread', () =>
   const row = listRows({ bots: [{ id: 'scout', name: '숙소조사', createdAt: at, turns }], friends: [], circle: [], working: ['scout'], seen: {}, since: '2026-12-01T00:00:00.000Z' }).people[0]!.rows[0]!
   expect(row).toMatchObject({ from: 'Openus', line: '하카타역 근처 숙소 후보를 찾아줘', working: true, mine: false, unread: 1 })
 })
+
+test('a hand-back with fewer items than wanted, or one that says it is not complete, never marks the sender\'s marker done', async () => {
+  const o = await desk()
+  const member = (id: string, handBack: NonNullable<TeamMember['handBack']>, want?: number): TeamMember => ({ id, parentId: null, depth: 1, role: '지민', brief: '찻집 세 곳', botId: o.kim.id, background: true, state: 'done', handBack, result: handBack.items.map(item => item.text).join('\n'), ...(want ? { want } : {}), sessionKey: id, hiredAt: at, finishedAt: at })
+  const ended = async (job: string, m: TeamMember) => {
+    await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job, to: { id: o.kim.id, name: '지민' }, parts: [{ id: m.id, brief: m.brief }], at })
+    await notePartEnd(o.paths, { ...o.task, id: job, team: { members: [m], hires: 1, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } }, m.id, roomOf)
+    return (await readBotTranscript(o.paths, o.lead.id)).find(turn => turn.sent?.job === job)!.sent!.state
+  }
+  const one = { text: '연남동 찻집', sources: ['https://example.com/tea'] }
+  expect(await ended('short', member('m1', { items: [one], status: 'done' }, 3))).toBe('partial')
+  expect(await ended('said', member('m2', { items: [one], status: 'partial' }))).toBe('partial')
+  expect(await ended('none', member('m3', { items: [], status: 'nothing' }))).toBe('partial')
+  expect(await ended('full', member('m4', { items: [one, { ...one, text: '망원동 찻집' }], status: 'done' }, 2))).toBe('done')
+})

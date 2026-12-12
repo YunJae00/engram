@@ -145,7 +145,7 @@ export interface ChatTurnDto {
   sent?: { job: string; parts: string[]; to?: TurnSpeaker; helpers?: number; state: RoomPartState }
 }
 
-export type RoomPartState = 'running' | 'done' | 'failed' | 'waiting'
+export type RoomPartState = 'running' | 'done' | 'partial' | 'failed' | 'waiting'
 
 export interface RoomPartDto {
   id: string

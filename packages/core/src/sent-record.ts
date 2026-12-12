@@ -15,6 +15,7 @@ export function sentState(states: readonly PartViewState[]): SentState {
   if (states.some(one => one === 'running')) return 'running'
   if (states.some(one => one === 'waiting')) return 'waiting'
   if (states.some(one => one === 'failed')) return 'failed'
+  if (states.some(one => one === 'partial')) return 'partial'
   return 'done'
 }
 

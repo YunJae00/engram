@@ -27,13 +27,13 @@ export function backToWork(task: DelegatedTask, m: TeamMember, state: 'hired' | 
 const dropped = (m: TeamMember): boolean => m.state === 'released' && (m.review?.note === TAKEN_OFF || (!m.result && !m.unfinished && !m.ended && !m.handBack))
 export const jobParts = (task: DelegatedTask): TeamMember[] => (task.team?.members ?? []).filter(m => m.background && jobPart(m) && !dropped(m))
 
-export type PartViewState = 'running' | 'done' | 'failed' | 'waiting'
+export type PartViewState = 'running' | 'done' | 'partial' | 'failed' | 'waiting'
 
 export function partView(m: TeamMember): PartViewState {
   if (atWork(m) || m.state === 'reviewing') return 'running'
   if (m.state === 'waiting') return 'waiting'
   if (m.state === 'failed' || m.unfinished || m.review?.ok === false || (!m.handBack && !delivered(m))) return 'failed'
-  return 'done'
+  return m.handBack && (m.handBack.status !== 'done' || (m.want ?? 0) > m.handBack.items.length) ? 'partial' : 'done'
 }
 
 export function partFate(m: TeamMember): PartFate {
