@@ -14,6 +14,9 @@ const text = { type: 'string' } as const
 const end = { type: 'string', description: 'A teammate name or a role.' } as const
 
 const NO_WORK = 'none handed over yet; only assign hands a teammate work'
+const ROLE_WORDS = 4
+const LONG_ROLE = `A role is what they do in general, in at most ${ROLE_WORDS} words; a job goes to assign.`
+const longRole = (role: string): boolean => role.split(' ').length > ROLE_WORDS
 const OWN_WORK = new Set([BUILD, 'search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'press_point', 'page_steps', 'page_each'])
 
 export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined } {
@@ -97,6 +100,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
         const name = cleanName(row['name']), role = said(row['role'], BOT_LABEL_CHARS), how = String(row['how'] ?? '').trim().slice(0, 1900), spoken = said(row['voice'], 80)
         if (!bot) { nobody(from); continue }
         if (!team.includes(bot)) { refused.push({ who: from, reason: 'This is one of the person\'s own chats, not a teammate.' }); continue }
+        if (role && longRole(role)) { refused.push({ who: from, reason: LONG_ROLE }); continue }
         if (name && name !== from) {
           if (clashes(name, bot)) { taken(name); continue }
           held.delete(from); held.set(name, bot)
@@ -118,6 +122,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
       for (const row of rows(args['add'])) {
         const name = cleanName(row['name']), role = said(row['role'], BOT_LABEL_CHARS)
         if (!name || !role) throw new Error('add needs a name and a role for each teammate.')
+        if (longRole(role)) { refused.push({ who: name, reason: LONG_ROLE }); continue }
         if (clashes(name)) { taken(name); continue }
         const back = gone.filter(one => one.name.trim() === name).at(-1)
         const spoken = said(row['voice'], 80)
