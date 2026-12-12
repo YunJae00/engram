@@ -946,6 +946,21 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(handed(await w.task()).find(one => one.who === '서연')).toMatchObject({ state: 'done', result: '체험 안내 <- 지민 자료' })
   })
 
+  it('a teammate holding two parts of one job stays working until the later part ends', async () => {
+    const working: [string, boolean][] = []
+    let finishSlow!: () => void
+    const slow = new Promise<void>(resolve => { finishSlow = resolve })
+    const w = await staffed(async turn => {
+      if (turn.prompt.includes('도서관 휴관일')) await slow
+      return found('찾았어요.', 'https://library.example/hours')
+    }, { owner: (channel, on) => working.push([channel, on]) })
+    await w.assign({ ask: '동네 도서관 두 곳', parts: [{ who: '지민', brief: '시립 도서관 개관 시간' }, { who: '지민', brief: '구립 도서관 휴관일' }] })
+    await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'working']))
+    expect(working).toEqual([[`bot-${w.kim.id}`, true]])
+    finishSlow()
+    await vi.waitFor(() => expect(working).toEqual([[`bot-${w.kim.id}`, true], [`bot-${w.kim.id}`, false]]))
+  })
+
   it('an agent mid-turn in their own conversation gets the job on their record after that turn, and the lead has the hand-back without waiting', async () => {
     const w = await staffed(async () => found('피그마 결과예요.', 'https://figma.example/releases'))
     const { appendBotTurn, readBotTranscript } = await import('core')

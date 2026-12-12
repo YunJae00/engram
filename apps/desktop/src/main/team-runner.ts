@@ -60,6 +60,13 @@ export function teamRunner(deps: {
   const inflight = new Map<string, number>()
   const notes = new Map<string, string>()
   const roles = new Map<string, string>()
+  const owning = new Map<string, Set<string>>()
+  const own = (botId: string, key: string, working: boolean) => {
+    const parts = owning.get(botId) ?? new Set<string>(), was = parts.size > 0
+    if (working) parts.add(key); else parts.delete(key)
+    if (parts.size) owning.set(botId, parts); else owning.delete(botId)
+    if (was !== parts.size > 0) deps.owner?.(`bot-${botId}`, working)
+  }
   const halting = new Set<string>()
   const leads = new Map<string, { job: ToolSessionJob; spent: number }>()
   let report: ((channel: string, taskId: string) => void | Promise<void>) | undefined
@@ -120,7 +127,7 @@ export function teamRunner(deps: {
     try {
       const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; due = taskDue(task); if (m?.state === 'hired' && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) return memberLifecycle.start(m)!; return undefined })
       if (!me) return { retry }
-      if (me.botId) { ownerId = me.botId; deps.owner?.(`bot-${me.botId}`, true) }
+      if (me.botId) { ownerId = me.botId; own(me.botId, key, true) }
       if (until) due = until
       deps.memberStarted?.(taskId, id)
       role = partName(me, false); roles.set(key, role)
@@ -275,7 +282,7 @@ export function teamRunner(deps: {
       live.delete(key)
       if (!charged) { const left = (inflight.get(taskId) ?? 0) - used; if (left > 0) inflight.set(taskId, left); else inflight.delete(taskId) }
       deps.endLane(lane)
-      if (!retry && ownerId) deps.owner?.(`bot-${ownerId}`, false)
+      if (!retry && ownerId) own(ownerId, key, false)
       if (!retry) deps.step(leadChannel, isKorean(goal) ? `${role} 끝` : `${role} finished`)
     }
     return { retry, ...(next ? { next } : {}) }
