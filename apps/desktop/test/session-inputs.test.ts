@@ -339,7 +339,7 @@ describe('the session counter (test 11)', () => {
 
 const SCANNED = ['packages/core/src/agent-session.ts', 'packages/core/src/team-hire-tools.ts', 'packages/core/src/engine/types.ts', 'apps/desktop/src/main/engine-claude-session.ts', 'apps/desktop/src/main/engine-codex.ts', 'apps/desktop/src/main/codex-native.ts']
 const FIRST_CALL = [
-  'Hand back what you found, each item with the address that co',
+  'Hand back what you found, each item with the confirming addr',
   'Everything this part needs is in the brief; you look nothing',
   'Your price has no figure. Results of a search for the previo',
   ", on this person's team. A colleague who talks with the pers",

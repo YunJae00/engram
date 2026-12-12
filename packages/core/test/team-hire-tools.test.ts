@@ -311,7 +311,7 @@ describe('team hire tools', () => {
   it('a teammate is told only its items reach the person, not notes on how it read, and that a worked-out item still carries the address confirming it', () => {
     const persona = memberPersona({ role: '정원 담당', lookup: true } as TeamMember)
     expect(persona.rule).toContain('Only items reach the person: no notes on how you read.')
-    expect(persona.rule).toContain('each item with the address that confirms it')
+    expect(persona.rule).toContain('each item with the confirming address')
   })
 
   it('a part asked again gets its previous result and the reason, with no review wording', () => {

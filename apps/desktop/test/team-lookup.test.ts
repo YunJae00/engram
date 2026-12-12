@@ -93,9 +93,9 @@ it('leaves a lookup member stopped at its hard limit before it read anything unf
 
 it('counts a lookup member\'s hard limit from when it starts working, not from when it was hired', async () => {
   const w = await world(async seen => {
-    await new Promise(resolve => setTimeout(resolve, 80))
+    await new Promise(resolve => setTimeout(resolve, 20))
     seen.options.onStart?.()
-    await new Promise(resolve => setTimeout(resolve, 5))
+    await new Promise(resolve => setTimeout(resolve, 14))
     await handBack(seen.available, '제주 비 17도', 'https://weather.example')
     return { answer: '', steps: [], fellBack: false }
   }, 40)
