@@ -3,7 +3,7 @@ import { promptFor, SPEAK_RULE } from '../src/prompt.js'
 
 describe('the button a finished job proposes', () => {
   it('is gone: no prompt asks a model to write one and no reader parses one', async () => {
-    expect(Object.keys(await import('../src/task-proposal.js'))).toEqual(['scriptLanguage'])
+    expect(Object.keys(await import('../src/task-proposal.js'))).toEqual(['writtenIn', 'scriptLanguage'])
   })
 })
 

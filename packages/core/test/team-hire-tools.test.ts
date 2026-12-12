@@ -53,7 +53,7 @@ describe('team hire tools', () => {
     const received: { back: Parameters<Parameters<typeof handBackTool>[2]>[0]; ready: boolean }[] = []
     let left = 9000
     const tool = handBackTool(one, () => left, (back, ready) => received.push({ back, ready }))
-    const item = { text: '  09:15  울릉도 → 포항  ', sources: ['https://ferry.example/schedule?day=01&boat=A', 'https://port.example/notice'], date: '2026-11-10' }
+    const item = { text: '  09:15  Ulleungdo → Pohang  ', sources: ['https://ferry.example/schedule?day=01&boat=A', 'https://port.example/notice'], date: '2026-11-10' }
     const call = (items: unknown[], status = 'done') => tool.run({ items, status }, { task: '' }).then(JSON.parse)
     expect((await call([{ ...item, sources: [] }])).reason).toContain('source')
     expect((await call([{ ...item, date: '2026-12-01' }])).reason).toContain('period')

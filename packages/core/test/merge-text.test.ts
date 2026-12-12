@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { HANDED_BACK, promptFor } from '../src/prompt.js'
 import { ANSWER_NOW } from '../src/agent-session.js'
-import { APP_TURN, continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { appTurn, continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { assignTool, steerTool } from '../src/company-tools.js'
 import { scheduleTool } from '../src/schedule-tools.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -19,16 +19,18 @@ describe('the merge turn and the team tools: one result text in both merge turns
   it('every turn the app starts by itself tells the lead, right under its instruction, to reply in the language the person writes in, not the note\'s', () => {
     for (const reason of ['limit', 'restart', 'answer', 'approved', 'report'] as const) for (const detail of ['', 'They approved the second press.']) {
       const lines = continuationPrompt(task, reason, detail).split('\n')
-      expect(lines[1], reason).toBe(APP_TURN)
-      expect(lines.filter(line => line === APP_TURN), reason).toHaveLength(1)
+      expect(lines[1], reason).toBe(appTurn(task.goal))
+      expect(lines.filter(line => line === appTurn(task.goal)), reason).toHaveLength(1)
     }
-    expect(APP_TURN).toBe('The app wrote this; reply in the language the person writes in.')
+    expect(appTurn(task.goal)).toBe('The app wrote this; write every sentence for the person in Korean, whatever language the results are in.')
+    expect(appTurn('Gather the winter exhibition dates')).toContain(' in English, ')
+    expect(appTurn('')).toContain(' in their language, ')
   })
 
   it('a turn the app starts by itself describes what to say and never hands the lead English words to repeat: no quoted phrase, no sentence dictated in the first person', () => {
     const quoted = /(^|[\s(:])["'“‘][A-Za-z][^"'”’\n]*["'”’]/
     const dictated = /\b(say|tell|write|reply|answer)\b[^.;\n]{0,40}\bthat (you|we|i|it)('re| are| is| am)\b/i
-    const texts = [APP_TURN, HANDED_BACK, ANSWER_NOW, ...(['limit', 'restart', 'answer', 'approved', 'report'] as const).map(reason => continuationPrompt(task, reason))]
+    const texts = [appTurn(task.goal), HANDED_BACK, ANSWER_NOW, ...(['limit', 'restart', 'answer', 'approved', 'report'] as const).map(reason => continuationPrompt(task, reason))]
     for (const text of texts) {
       expect(text).not.toMatch(quoted)
       expect(text).not.toMatch(dictated)

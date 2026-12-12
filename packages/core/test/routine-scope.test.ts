@@ -27,7 +27,7 @@ it('saves the reviewed goal without old conversation or approval context', () =>
 
 it('no menu offers a routine draft tool: the fallback list does not name it and no module builds it', async () => {
   expect(ALWAYS_ON_MENU).not.toContain('draft_routine')
-  expect(Object.keys(await import('../src/task-proposal.js'))).toEqual(['scriptLanguage'])
+  expect(Object.keys(await import('../src/task-proposal.js'))).toEqual(['writtenIn', 'scriptLanguage'])
 })
 
 it('accepts only a bounded viewport region, including after a resize', () => {

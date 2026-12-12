@@ -1,7 +1,6 @@
+const SCRIPTS: Record<string, RegExp> = { Korean: /[\uac00-\ud7a3]/, Japanese: /[\u3040-\u30ff]/, Chinese: /[\u4e00-\u9fff]/, English: /[a-z]/i }
+export const writtenIn = (text: string, language: string): boolean => !SCRIPTS[language] || SCRIPTS[language].test(text)
 export function scriptLanguage(text: string): string {
-  const hangul = /[\uac00-\ud7a3]/.test(text)
-  const kana = /[\u3040-\u30ff]/.test(text)
-  const han = /[\u4e00-\u9fff]/.test(text)
-  const latin = /[a-z]/i.test(text)
+  const [hangul, kana, han, latin] = ['Korean', 'Japanese', 'Chinese', 'English'].map(language => SCRIPTS[language]!.test(text))
   return hangul ? 'Korean' : kana ? 'Japanese' : han && !latin ? 'Chinese' : latin && !han ? 'English' : ''
 }

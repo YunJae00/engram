@@ -7,7 +7,7 @@ import type { AgentTool, Engine, ToolSessionJob } from 'core'
 import { answer, KOREAN_THREAD, openWorld } from '../src/main/answer.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { calendarLine } from '../../../packages/core/src/team-hire-tools.js'
-import { APP_TURN, continuationPrompt, type DelegatedTask } from '../../../packages/core/src/delegated-tasks.js'
+import { appTurn, continuationPrompt, type DelegatedTask } from '../../../packages/core/src/delegated-tasks.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
@@ -67,7 +67,7 @@ describe('answer is the one entry the app and the runner share', () => {
       expect(job.prompt).toContain('A yearless day is ahead')
       expect(job.prompt).toContain(KOREAN_THREAD)
     }
-    expect(seen[1]!.prompt).toContain(APP_TURN)
+    expect(seen[1]!.prompt).toContain(appTurn('부두 야간 개방'))
   })
 
   it('the lead\'s own first sentence is the first text: one model call, streamed as it comes, and the lead is told of no line sent for it', async () => {

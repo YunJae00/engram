@@ -3,6 +3,7 @@ import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
 import { createMember, handedFrom, handedText, hireCap, hireRefusal, jobPart, partName, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import type { Mate } from './staff-link-policy.js'
+import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
 
 export const MEMBER_RULE = 'Hand back what you found, each item with the address it was read on and its date, or a short account and the files you made. A number is one you read; one only expected, or about something else, is labeled so. When one way fails try another, then say plainly what is missing. Time is short: hand back as soon as the results hold your part.'
@@ -47,6 +48,8 @@ export function handBackTool(member: TeamMember, left: () => number, receive: (b
       if (back.items.some(item => !item || typeof item.text !== 'string' || !item.text.trim() || !Array.isArray(item.sources) || !item.sources.length || item.sources.some(source => typeof source !== 'string'))) return JSON.stringify({ accepted: false, reason: 'Every item needs text and sources.' })
       const unmade = back.items.flatMap(item => item.sources).find(source => !/^https?:\/\/\S+$/.test(source) && !made().has(source))
       if (unmade !== undefined) return JSON.stringify({ accepted: false, reason: `Not an address and not a file you made in this part: ${JSON.stringify(unmade)}. Give the address, or the file name your file tool returned.` })
+      const language = scriptLanguage(member.brief)
+      if (back.items.some(item => !writtenIn(item.text, language))) return JSON.stringify({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief; names stay as written.` })
       if (member.period && back.items.some(item => typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || item.date < member.period!.from || item.date > member.period!.to)) return JSON.stringify({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
       if (back.items.map(item => item.text).join('\n').length > MEMBER_RESULT_CHARS) return JSON.stringify({ accepted: false, reason: 'Hand-back text is too long.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
