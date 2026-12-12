@@ -88,6 +88,11 @@ test('every tool that does the ask itself is held once, whatever it is called, s
     await one.run(one.assign, { parts: [{ who: 'Birch', brief: 'seconds in a leap year' }] })
     expect(await one.run(held, {})).toBe('worked')
   }
+  const maker = turn()
+  const handOff = { ...stub(BUILD, () => 'Passed on.'), facts: true as const }
+  await maker.run(maker.team, { add: [{ name: 'Birch', role: 'arithmetic' }] })
+  expect(await maker.run(maker.hold(handOff), { what: 'a sum table' })).toMatch(/"refused"/)
+  expect(handOff.calls).toBe(0)
   const one = turn()
   const ask = { ...stub('ask_person', () => 'asked'), facts: true as const }
   await one.run(one.team, { add: [{ name: 'Birch', role: 'arithmetic' }] })

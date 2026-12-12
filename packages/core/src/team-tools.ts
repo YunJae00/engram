@@ -5,6 +5,7 @@ import { resolveCharacter } from './bot-character.js'
 import { employees, teamDone, voiceOf, withVoice, workOf } from './company-tools.js'
 import { changeLinks, linkRoster, readLinks, validRule, type LinkRule } from './staff-link-policy.js'
 import type { VaultPaths } from './vault.js'
+import { BUILD } from './prompt.js'
 
 const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter((one): one is Record<string, unknown> => typeof one === 'object' && one !== null) : []
@@ -16,7 +17,7 @@ const NO_WORK = 'none handed over yet; a teammate works only on a part handed to
 const ROLE_WORDS = 4
 const LONG_ROLE = `A role is what they do in general, in at most ${ROLE_WORDS} words; a job is handed over as a part.`
 const longRole = (role: string): boolean => role.split(' ').length > ROLE_WORDS
-const ownWork = (tool: AgentTool): boolean => !tool.facts && tool.name !== 'team' && tool.name !== 'assign'
+const ownWork = (tool: AgentTool): boolean => tool.name === BUILD || (!tool.facts && tool.name !== 'team' && tool.name !== 'assign')
 
 export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined } {
   const idle = new Set<string>()
@@ -28,22 +29,24 @@ export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): st
     told = true
     return JSON.stringify({ unfinished: { added: [...idle], work: NO_WORK, reason: 'your answer ended while they hold no part: if the ask has work for them, hand their part over now and say so in one line; if it has none, write nothing' } })
   }
-  return Object.assign((tool: AgentTool): AgentTool => tool.name !== 'team' && tool.name !== 'assign' && !ownWork(tool) ? tool : {
+  const track = async (tool: AgentTool, args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]): Promise<string> => {
+    const named = rows(args['parts']).map(part => said(part['who'], 60))
+    if (tool.name === 'assign' && named.includes('') && [...idle].some(name => !named.includes(name))) return JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'a part with no who goes to an unnamed helper, not to them: put their name in who for their part' } })
+    const out = await tool.run(args, context), back = parsed(out)
+    for (const one of rows(back['added'])) idle.add(said(one['name'], 60))
+    for (const one of rows(back['changedTeammates'])) if (idle.delete(said(one['was'], 60))) idle.add(said(one['name'] ?? one['was'], 60))
+    for (const one of [...names(back['removed']), ...rows(back['started']).map(row => said(row['who'], 60))]) idle.delete(one)
+    return out
+  }
+  return Object.assign((tool: AgentTool): AgentTool => tool.name !== 'team' && tool.name !== 'assign' && !ownWork(tool) ? tool : ({
     ...tool,
-    async run(args, context) {
-      if (ownWork(tool) && idle.size && !refused.has('own')) {
-        refused.add('own')
-        return JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'their part of the ask is theirs: hand their part over before reading or making anything yourself' } })
-      }
-      const named = rows(args['parts']).map(part => said(part['who'], 60))
-      if (tool.name === 'assign' && named.includes('') && [...idle].some(name => !named.includes(name))) return JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'a part with no who goes to an unnamed helper, not to them: put their name in who for their part' } })
-      const out = await tool.run(args, context), back = parsed(out)
-      for (const one of rows(back['added'])) idle.add(said(one['name'], 60))
-      for (const one of rows(back['changedTeammates'])) if (idle.delete(said(one['was'], 60))) idle.add(said(one['name'] ?? one['was'], 60))
-      for (const one of [...names(back['removed']), ...rows(back['started']).map(row => said(row['who'], 60))]) idle.delete(one)
-      return out
+    run(args, context) {
+      if (!ownWork(tool)) return track(tool, args, context)
+      if (!idle.size || refused.has('own')) return tool.run(args, context)
+      refused.add('own')
+      return Promise.resolve(JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'their part of the ask is theirs: hand their part over before reading or making anything yourself' } }))
     },
-  }, { owed })
+  }), { owed })
 }
 
 export type Picture = (image: string) => Promise<{ image: string } | { refused: string }>
