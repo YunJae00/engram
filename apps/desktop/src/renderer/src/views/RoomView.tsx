@@ -13,7 +13,7 @@ import { useStickToBottom } from '../lib/useStickToBottom.js'
 import { useLoadEarlier } from '../lib/useLoadEarlier.js'
 import { botChannel, type BotMessage } from '../lib/botThreads.js'
 import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
-import { aimSent, scrollSent, useSentTurn } from '../lib/sentTurn.js'
+import { aimSent, roomWork, scrollSent, useSentTurn, type RoomWork } from '../lib/sentTurn.js'
 import { BotMessages, type Speaker } from '../components/BotMessages.js'
 import { Choices, openChoices } from '../components/Choices.js'
 import { WorkChip, WorkPanel, useWorkPanel } from '../components/WorkPanel.js'
@@ -44,7 +44,7 @@ function RoomHead({ row, naming, children }: { row: ListRow | undefined; naming?
   </header>
 }
 
-function useRoomJobs(room: string): RoomJobsDto {
+function useRoomWork(room: string): RoomWork {
   const [jobs, setJobs] = useState<RoomJobsDto>({ jobs: [] })
   useEffect(() => {
     let live = true
@@ -53,7 +53,9 @@ function useRoomJobs(room: string): RoomJobsDto {
     const off = api.onEvent(event => { if (event.type === 'tasks:changed') load() })
     return () => { live = false; off() }
   }, [room])
-  return jobs
+  const thread = () => botThreads.thread(room)
+  const { busy, workLines } = useSyncExternalStore(botThreads.subscribe, thread, thread)
+  return useMemo(() => roomWork({ busy, workLines }, jobs, room), [busy, workLines, jobs, room])
 }
 
 function useBots(): BotDto[] {
@@ -98,8 +100,8 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const bot = bots.find(one => one.id === room)
   const listRef = useRef<HTMLDivElement | null>(null)
   const thread = () => botThreads.thread(room)
-  const jobs = useRoomJobs(room)
-  const { messages, loaded, busy, workLines, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
+  const work = useRoomWork(room), { busy } = work
+  const { messages, loaded, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
   const choices = openChoices(messages, busy)
   const frames = usePreviewFrames(botChannel(room))
   const { compact, host } = useCompactBrowser(botChannel(room))
@@ -135,7 +137,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && bot && <BotEmpty bot={bot} />}
-          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} busy={busy} workLines={workLines} names={names} onResend={resend} jobs={jobs} onOpen={openSent}>
+          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} onOpen={openSent}>
             <Choices options={choices} onPick={text => send(text)} />
             <ThreadAsks botId={room} questionShown={!busy && messages.at(-1)?.role === 'assistant' && !messages.at(-1)?.streaming ? messages.at(-1)?.text : undefined} failureShown={!!messages.at(-1)?.error} />
             <PermissionCard lane={botChannel(room)} />
@@ -151,7 +153,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
 }
 
 function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
-  const jobs = useRoomJobs(room)
+  const work = useRoomWork(room)
   const shown = () => botThreads.thread(room).messages
   const turns = useSyncExternalStore(botThreads.subscribe, shown, shown)
   const [local, setLocal] = useState<RoomState | null>(null)
@@ -194,7 +196,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
             <h2 className="bot-empty-name">{row.name}</h2>
             <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
           </div>}
-          <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} busy={false} workLines={[]} jobs={jobs} after={status} foot={foot}>
+          <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} {...work} after={status} foot={foot}>
             <TaskApprovals botId={room} />
           </BotMessages>
         </div>

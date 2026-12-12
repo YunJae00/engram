@@ -2,6 +2,7 @@ import { appendBotTurn, keptTurn, replaceBotTurn, type BotTurn, type SentState }
 import { CUT_SHORT } from './company-tools.js'
 import { handedFrom, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
 import { partView, type PartViewState } from './job-ledger.js'
+import { friendRoom } from './friend-room.js'
 import type { VaultPaths } from './vault.js'
 
 export interface SentWho { id: string; name: string }
@@ -45,15 +46,17 @@ export async function recordSent(paths: VaultPaths, sent: { from: SentWho; job: 
   }
 }
 
-const senderId = (task: DelegatedTask, m: TeamMember): string => m.askedBy ?? m.givenBy?.botId ?? task.botId
+export const partRoom = (m: Pick<TeamMember, 'botId' | 'role' | 'friend' | 'friendBot'>): SentWho | undefined => m.friend ? { id: friendRoom(m.friend, m.friendBot), name: m.role } : m.botId ? { id: m.botId, name: m.role } : undefined
 
-export async function notePartEnd(paths: VaultPaths, task: DelegatedTask, id: string, roomOf: (m: TeamMember) => SentWho | undefined): Promise<void> {
+export const senderId = (task: DelegatedTask, m: TeamMember): string => m.askedBy ?? m.givenBy?.botId ?? task.botId
+
+export async function notePartEnd(paths: VaultPaths, task: DelegatedTask, id: string): Promise<void> {
   const members = task.team?.members ?? []
   const mine = members.find(one => one.id === id)
   if (!mine || mine.state === 'hired' || mine.state === 'working' || mine.state === 'reviewing') return
-  const to = roomOf(mine)
+  const to = partRoom(mine)
   const from = senderId(task, mine)
-  const siblings = members.filter(one => senderId(task, one) === from && (roomOf(one)?.id ?? '') === (to?.id ?? '') && (to ? true : !roomOf(one)))
+  const siblings = members.filter(one => senderId(task, one) === from && (partRoom(one)?.id ?? '') === (to?.id ?? '') && (to ? true : !partRoom(one)))
   const state = sentState(siblings.map(partView))
   const key = markerKey(task.id, to?.id)
   const kept = await keptTurn(paths, from, key)

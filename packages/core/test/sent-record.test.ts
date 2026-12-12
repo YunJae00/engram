@@ -27,7 +27,6 @@ async function desk() {
   return { paths, lead, kim, park, task, later, assign: (args: Record<string, unknown>) => assignTool(paths, host, () => {}).run(args, { task: '' }) }
 }
 
-const roomOf = (m: TeamMember) => m.botId ? { id: m.botId, name: m.role } : undefined
 
 test('assign stores one marker and the receiver\'s by-attributed brief, and two parts for one bot stay one marker', async () => {
   const o = await desk()
@@ -48,13 +47,13 @@ test('a hand-back stores the receiver\'s answer linked to the part, and an empty
   const o = await desk()
   await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: 't1', to: { id: o.kim.id, name: '지민' }, parts: [{ id: 'm1', brief: '노션 조사' }], at })
   const done = { ...o.task, team: { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '노션 조사', botId: o.kim.id, background: true, state: 'done', result: '노션이 회의록을 냈습니다.', sessionKey: 's', hiredAt: at, finishedAt: at }], hires: 1, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } } as DelegatedTask
-  await notePartEnd(o.paths, done, 'm1', roomOf)
+  await notePartEnd(o.paths, done, 'm1')
   const answer = (await readBotTranscript(o.paths, o.kim.id)).find(turn => turn.role === 'assistant')
   expect(answer).toMatchObject({ text: '노션이 회의록을 냈습니다.', job: 't1', part: 'm1', key: backKey('t1', 'm1') })
   expect((await readBotTranscript(o.paths, o.lead.id))[0]!.sent!.state).toBe('done')
   const empty = { ...done, team: { ...done.team!, members: [{ ...done.team!.members[0]!, id: 'm2', state: 'done', unfinished: true, result: '' }] } } as DelegatedTask
   await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: 't2', to: { id: o.kim.id, name: '지민' }, parts: [{ id: 'm2', brief: '빈 조사' }], at })
-  await notePartEnd(o.paths, { ...empty, id: 't2' }, 'm2', roomOf)
+  await notePartEnd(o.paths, { ...empty, id: 't2' }, 'm2')
   expect((await readBotTranscript(o.paths, o.kim.id)).filter(turn => turn.part === 'm2').map(turn => turn.role)).toEqual(['user'])
   expect((await readBotTranscript(o.paths, o.lead.id)).find(turn => turn.sent?.job === 't2')!.sent!.state).toBe('failed')
 })
@@ -107,7 +106,7 @@ test('a hand-back with fewer items than wanted, or one that says it is not compl
   const member = (id: string, handBack: NonNullable<TeamMember['handBack']>, want?: number): TeamMember => ({ id, parentId: null, depth: 1, role: '지민', brief: '찻집 세 곳', botId: o.kim.id, background: true, state: 'done', handBack, result: handBack.items.map(item => item.text).join('\n'), ...(want ? { want } : {}), sessionKey: id, hiredAt: at, finishedAt: at })
   const ended = async (job: string, m: TeamMember) => {
     await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job, to: { id: o.kim.id, name: '지민' }, parts: [{ id: m.id, brief: m.brief }], at })
-    await notePartEnd(o.paths, { ...o.task, id: job, team: { members: [m], hires: 1, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } }, m.id, roomOf)
+    await notePartEnd(o.paths, { ...o.task, id: job, team: { members: [m], hires: 1, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } }, m.id)
     return (await readBotTranscript(o.paths, o.lead.id)).find(turn => turn.sent?.job === job)!.sent!.state
   }
   const one = { text: '연남동 찻집', sources: ['https://example.com/tea'] }
@@ -124,7 +123,7 @@ test('a part handed over from an earlier job ends on the giver\'s marker even wh
     { id: 'm1', parentId: null, depth: 1, role: '엔그램', brief: '전시 일정', botId: o.lead.id, background: true, state: 'working', sessionKey: 'a', hiredAt: at },
     { id: 'm2', parentId: null, depth: 1, role: '서연', brief: '도서관 안내 두 줄', botId: o.park.id, givenBy: { task: 't4', part: 'm1', botId: o.kim.id }, background: true, state: 'done', result: '도서관은 9시에 열어요.', sessionKey: 'b', hiredAt: at, finishedAt: at },
   ] as TeamMember[]
-  await notePartEnd(o.paths, { ...o.task, id: 't5', team: { members, hires: 2, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } } as DelegatedTask, 'm2', roomOf)
+  await notePartEnd(o.paths, { ...o.task, id: 't5', team: { members, hires: 2, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } } as DelegatedTask, 'm2')
   expect((await readBotTranscript(o.paths, o.kim.id)).find(turn => turn.sent)!.sent!.state).toBe('done')
   expect((await readBotTranscript(o.paths, o.lead.id)).filter(turn => turn.sent)).toEqual([])
 })

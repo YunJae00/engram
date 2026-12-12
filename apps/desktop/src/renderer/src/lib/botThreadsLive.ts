@@ -2,6 +2,7 @@ import { api } from '../api.js'
 import { botChannel, botOfChannel, createBotThreads, toMessage } from './botThreads.js'
 import { webPane } from './webPane.js'
 import { flushQueuedBotMessages } from './attachments.js'
+import { runsIn } from './sentTurn.js'
 
 export const botThreads = createBotThreads()
 const pendingReloads = new Set<string>()
@@ -27,7 +28,7 @@ export async function loadBotThread(id: string): Promise<void> {
   const active = await api.chatActive().catch(() => [] as string[])
   const tasks = await api.tasksList().catch(() => [])
   const jobs = await (api.roomJobs?.(id) ?? Promise.resolve({ jobs: [] })).catch(() => ({ jobs: [] }))
-  const running = jobs.jobs.some(job => job.parts.some(part => part.receiver?.id === id && part.state === 'running'))
+  const running = runsIn(jobs, id)
   if (!botThreads.thread(id).stopped && botThreads.thread(id).doneSeen === seenBefore && (running || active.includes(botChannel(id)))) {
     if (running) {
       botThreads.handleEvent({ type: 'bot:working', channel: botChannel(id), working: true })

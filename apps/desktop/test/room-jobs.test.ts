@@ -4,6 +4,7 @@ import { createTask, listTasks, updateTask } from '../../../packages/core/src/de
 import { initVault } from '../../../packages/core/src/vault.js'
 import { livePartRooms, roomJobs } from '../src/main/room-jobs.js'
 import { readList, roomSeen } from '../src/main/rooms.js'
+import { roomOf } from '../src/main/friends.js'
 import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
 
 test('room jobs follow the ledger, and a bot with a live part is working until it ends', async () => {
@@ -53,4 +54,24 @@ test('a part handed over from an earlier job shows in the giver\'s room even whe
     ], hires: 2, maxHires: 6, maxDepth: 2, big: false }
   })
   expect(roomJobs(await listTasks(paths), giver.id).jobs.map(job => job.id)).toEqual([task.id])
+})
+
+test('a part one bot asked of another lists in the asker\'s room, and a friend\'s part names the same room the friend list opens', async () => {
+  const paths = await initVault(await tmpVaultRoot('room-jobs-asked'), { git: false })
+  const lead = await updateBot(paths, (await createBot(paths, { name: 'Openus' })).id, { primary: true })
+  const asker = await createBot(paths, { name: '보람' })
+  const helper = await createBot(paths, { name: '단비' })
+  const task = await createTask(paths, '도서관 휴관일', lead.id)
+  await updateTask(paths, task.id, one => {
+    one.state = 'running'
+    one.team = { members: [
+      { id: 'm1', parentId: null, depth: 1, role: '단비', brief: '휴관일 확인', botId: helper.id, askedBy: asker.id, background: true, state: 'working', sessionKey: 's1', hiredAt: task.createdAt },
+      { id: 'm2', parentId: null, depth: 1, role: '모래', brief: '열람실 시간', friend: 'f0123456789abcdef-long', friendBot: 'b7', background: true, state: 'working', sessionKey: 's2', hiredAt: task.createdAt },
+    ], hires: 2, maxHires: 6, maxDepth: 2, big: false }
+  })
+  const live = await listTasks(paths)
+  expect(roomJobs(live, asker.id).jobs.map(job => job.id)).toEqual([task.id])
+  const friendRoomId = roomOf({ id: 'f0123456789abcdef-long' }, { id: 'b7', lead: false })
+  expect(roomJobs(live, friendRoomId).jobs[0]!.parts.find(part => part.id === 'm2')).toMatchObject({ receiver: { id: friendRoomId }, state: 'running' })
+  expect(livePartRooms(live)).toEqual([helper.id, friendRoomId])
 })

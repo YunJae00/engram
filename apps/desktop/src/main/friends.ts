@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
 import { restartJob, ruleCovers, ruleFor, saveArtifact, fileGuard, type FriendFile, allowedAddress, appendBotTurn, appendExchange, isOpen, changeFriends, dropOutbox, envelopeId, expireOutbox, friendPartOpen, presence, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sealed, sendable, settleOutbox, verified, type OutboxEntry, ackDraft, ackInbox, answerDraft, askDraft, dropInbox, openBody, readAsk, readBotTranscript, readInbox, readOutcome, sealBody, wireBytes, unacked, waitingDraft, type Draft, type Outcome, type Sent, DEFAULT_RANGES, cardFor, readFriendCard, friendBots, type FriendBot, type FriendCard, identity, INVITE_MINUTES, keepFriend, listTasks, loadBots, codeLink, makeCode, makeLink, readInvite, newToken, readFriends, updateTask, type BotTurn, type Envelope, type Friend, type FriendDesk, type Here, type Identity, type ListPal, type OpenedLink, type FriendSecrets, type Pairing, type Presence, type Routes, type Transport, type VaultPaths } from 'core'
-import { FRIEND_ROOM, stateTurn, type RoomState } from '../shared/rooms.js'
+import { friendRoom, stateTurn, type RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 import { attachmentError } from '../shared/attachments.js'
 import { friendAnswer, sized, type AnswerPorts } from './friend-answer.js'
@@ -14,7 +14,7 @@ const NO_KEY = { refused: 'This computer has no secure place to keep a friend ke
 const FAR = { refused: 'The other bot could not be reached from this computer.', reason: 'unreachable' }
 const UNPROVEN = { refused: 'The other bot could not be reached or could not prove it made this reply, so nobody was added.', reason: 'unreachable' }
 const TOO_LARGE = 'The question with its files is too large to send to this friend.'
-export const roomOf = (friend: Pick<Friend, 'id'>, bot?: Pick<FriendBot, 'id' | 'lead'>): string => `${FRIEND_ROOM}${friend.id.slice(0, 16)}${bot && !bot.lead ? `-${bot.id}` : ''}`
+export const roomOf = (friend: Pick<Friend, 'id'>, bot?: Pick<FriendBot, 'id' | 'lead'>): string => friendRoom(friend.id, bot && !bot.lead ? bot.id : undefined)
 
 const askedKey = (entry: OutboxEntry) => `asked:${entry.id}:${entry.at}`
 

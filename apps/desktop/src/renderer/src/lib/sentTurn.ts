@@ -11,6 +11,12 @@ export function markerState(mark: SentMark, jobs: RoomJobsDto): RoomPartState {
   return parts.length ? fold(parts.map(part => part.state)) : mark.state
 }
 
+export const runsIn = (jobs: RoomJobsDto, room: string): boolean => jobs.jobs.some(job => job.parts.some(part => part.receiver?.id === room && part.state === 'running'))
+
+export type RoomWork = { busy: boolean; workLines: string[]; jobs: RoomJobsDto }
+
+export const roomWork = (thread: { busy: boolean; workLines: string[] }, jobs: RoomJobsDto, room: string): RoomWork => ({ busy: thread.busy || runsIn(jobs, room), workLines: thread.workLines, jobs })
+
 export function partQuiet(messages: readonly { role: string; job?: string; part?: string; by?: unknown; text: string }[], index: number, jobs: RoomJobsDto): boolean {
   const message = messages[index]
   if (!message || message.role !== 'user' || !message.by || !message.job || !message.part) return false

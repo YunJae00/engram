@@ -4,8 +4,7 @@ import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
 import { isKorean } from './task-closing.js'
 import { asides, turnGoals } from './turn-state.js'
-import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFate, backToWork, loadBots, notePartEnd, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
-import { FRIEND_ROOM } from '../shared/rooms.js'
+import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFate, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { chatMenu } from './tool-kit.js'
 
 const MIN_PART_MS = TEAM_ANSWER_MS / 2
@@ -25,7 +24,6 @@ export const emptyRetryNote = (words: readonly string[], others: readonly string
 type Deps = Parameters<typeof runBot>[0]
 export const memberLane = (channel: string, id: string): string => `${channel}~team-${id}`
 const laneMember = (lane: string): RegExpExecArray | null => /^(bot-[^~]+)~team-(m\d+)$/.exec(lane)
-const receiverOf = (m: { botId?: string; role: string; friend?: string; friendBot?: string }): { id: string; name: string } | undefined => m.friend ? { id: `${FRIEND_ROOM}${m.friend.slice(0, 16)}${m.friendBot ? `-${m.friendBot}` : ''}`, name: m.role } : m.botId ? { id: m.botId, name: m.role } : undefined
 export const leadOf = (lane: string): string => laneMember(lane)?.[1] ?? lane
 
 export interface TurnKit {
@@ -106,7 +104,7 @@ export function teamRunner(deps: {
 
   async function noteEnded(taskId: string, ids: readonly string[]): Promise<void> {
     const task = await find(taskId)
-    if (task) for (const id of ids) await notePartEnd(paths, task, id, receiverOf).catch(error => flog('team', error))
+    if (task) for (const id of ids) await notePartEnd(paths, task, id).catch(error => flog('team', error))
   }
   async function release(taskId: string, ids: string[]): Promise<void> {
     if (!ids.length) return
@@ -312,7 +310,7 @@ export function teamRunner(deps: {
     const queued = await deps.peer!(entry).catch((error: unknown) => { flog('team', error); return { refused: 'no_answer' } })
     if ('refused' in queued) { await settleFriend(entry.job, entry.part, { reason: 'no_answer' }); return queued }
     const task = await find(entry.job), m = task?.team?.members.find(one => one.id === entry.part)
-    const lead = task && (await loadBots(paths)).find(one => one.id === task.botId), to = m && receiverOf(m)
+    const lead = task && (await loadBots(paths)).find(one => one.id === task.botId), to = m && partRoom(m)
     if (lead && m && to) await recordSent(paths, { from: { id: lead.id, name: lead.name.trim() }, job: entry.job, to, parts: [{ id: m.id, brief: m.brief }] }).then(() => noteEnded(entry.job, [m.id])).catch(error => flog('team', error))
     return queued
   }
