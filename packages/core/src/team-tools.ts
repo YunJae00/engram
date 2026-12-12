@@ -117,9 +117,9 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
       }
       const adding: { name: string; role: string; how: string; voice?: string; back?: Bot }[] = []
       for (const row of rows(args['add'])) {
-        const name = cleanName(row['name']), role = said(row['role'], BOT_LABEL_CHARS)
-        if (!name || !role) throw new Error('add needs a name and a role for each teammate.')
-        if (longRole(role)) { refused.push({ who: name, reason: LONG_ROLE }); continue }
+        const name = cleanName(row['name']), asked = said(row['role'], BOT_LABEL_CHARS)
+        if (!name || !asked) throw new Error('add needs a name and a role for each teammate.')
+        const role = longRole(asked) ? name : asked
         if (clashes(name)) { taken(name); continue }
         const back = gone.filter(one => one.name.trim() === name).at(-1)
         const spoken = said(row['voice'], 80)

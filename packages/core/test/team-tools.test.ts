@@ -182,15 +182,15 @@ test('a teammate just added is returned with the fact that no work was handed to
   expect(out.added).toEqual([{ name: '보리', role: '전시 일정 담당', work: WORK }])
 })
 
-test('a role that is a whole job rather than a few words is refused with the reason, on add and on rename, and the call changes nothing', async () => {
+test('a whole job given as a new teammate\'s role adds them with their name as the role and nothing refused, while a rename to a whole job is refused with the reason', async () => {
   const { run, named } = await team()
   const added = await run({ add: [{ name: '구름', role: '강릉 안목해변 근처 카페 다섯 곳 영업시간 확인' }, { name: '들판', role: '꽃시장 담당' }] })
-  expect(added).toMatchObject({ changed: false, refused: [{ who: '구름', reason: expect.stringMatching(/at most 4 words/) }] })
-  expect((added['refused'] as { reason: string }[])[0]!.reason).not.toMatch(HANGUL)
-  expect(await named('구름')).toBeUndefined()
-  expect(await named('들판')).toBeUndefined()
-  await run({ add: [{ name: '들판', role: '꽃시장 담당' }] })
+  expect(added).toMatchObject({ changed: true, added: [{ name: '구름', role: '구름' }, { name: '들판', role: '꽃시장 담당' }] })
+  expect(added['refused']).toBeUndefined()
+  expect(await named('구름')).toMatchObject({ label: '구름' })
+  expect(await named('들판')).toMatchObject({ label: '꽃시장 담당' })
   const renamed = await run({ rename: [{ who: '들판', role: '양재 꽃시장 장미 도매가 매일 아침 정리' }] })
   expect(renamed).toMatchObject({ changed: false, refused: [{ who: '들판', reason: expect.stringMatching(/at most 4 words/) }] })
+  expect((renamed['refused'] as { reason: string }[])[0]!.reason).not.toMatch(HANGUL)
   expect(await named('들판')).toMatchObject({ label: '꽃시장 담당' })
 })
