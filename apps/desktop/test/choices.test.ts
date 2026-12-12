@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { formatAsk, type AgentTool, type Engine, type ToolSessionJob } from 'core'
+import { DECISION_BUTTON_LIMIT } from '../../../packages/core/src/ask.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { answeredWith, cardOptions, choiceCard, choiceCommand, Choices, openAskAt, openChoiceAt, roomPin } from '../src/renderer/src/components/Choices.js'
 
@@ -83,6 +84,10 @@ describe('the choice card', () => {
     expect(openChoices([stored(6)], false)).toEqual(offered)
     expect(openAskAt([stored(6)], false)).toBe(0)
     expect(answeredWith([stored(6), { role: 'user', text: '이슬' }], 0)).toBe('이슬')
+    const slot = roomPin([stored(6)], false, null, false, false, { draft: '', onPick: () => undefined, focusComposer: () => undefined }).slot!
+    expect(slot.options).toEqual(offered.slice(0, DECISION_BUTTON_LIMIT))
+    expect(slot.question).toContain('- 이슬\n- 바람')
+    expect(card(offered, '누가 물 줄까요?').match(/class="decision-option"/g)).toHaveLength(DECISION_BUTTON_LIMIT)
   })
 
   it('renders two, three and four options, and a long label in full, as buttons', () => {
