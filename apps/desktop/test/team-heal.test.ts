@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { AuthError, QuotaError, RESULT_STEP_MS, TEAM_ANSWER_MS, continuationPrompt, createBot, createTask, jobDueMs, listTasks, runBot, updateTask, type AgentTool, type DelegatedTask, type Engine, type VaultPaths } from 'core'
+import { AuthError, QuotaError, RESULT_STEP_MS, TEAM_ANSWER_MS, briefKey, continuationPrompt, createBot, createTask, jobDueMs, listTasks, readBotTranscript, runBot, updateTask, type AgentTool, type DelegatedTask, type Engine, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { updateBot } from 'core/src/bots'
 import { readCard } from '../../../packages/core/test/result-card.js'
@@ -33,7 +33,7 @@ async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamR
   const members = async () => (await task()).team?.members ?? []
   const assign = (parts: Record<string, unknown>[], then?: Record<string, unknown>) => team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '목포 여객선', parts, ...(then ? { then } : {}) }, { task: '' })
   const settled = async () => { await vi.waitFor(() => expect(reported).toEqual(['bot-b1'])); return members() }
-  return { team, task, members, assign, settled, reported }
+  return { team, task, members, assign, settled, reported, paths }
 }
 
 const hand = (tools: readonly AgentTool[], text: string, page = 'https://pier.example/times') => tools.find(t => t.name === 'hand_back')!.run({ items: [{ text, sources: [page] }], status: 'done' }, { task: '' })
@@ -72,6 +72,18 @@ it('a direct claim after a refused hand-back cannot bypass the sourced hand-back
 
 it.each(['file_read', 'file_read_package', 'file_read_workbook', 'find_files'])('a direct claim after %s cannot bypass the sourced hand-back contract', async name => {
   const w = await desk(`read-${name}`, async (deps, _prompt, options = {}) => {
+    options.onStart?.()
+    await deps.tools.find(tool => tool.name === name)!.run({}, { task: '' })
+    return { answer: '동백 축제 안내문에는 오전 10시 개장이라고 적혀 있어요.', steps: [], fellBack: false }
+  }, { answerMs: 9_000 }, async () => undefined, [{ name, acts: false, description: '', argsSchema: {}, run: async () => '동백 축제 개장: 오전 10시' }])
+  await w.assign([{ brief: '동백 축제 안내문을 읽고 개장 시간을 알려줘', lookup: false }])
+  const [one] = await w.settled()
+  expect(one).toMatchObject({ unfinished: true, ended: 'no-result' })
+  expect(one?.result).toBeUndefined()
+})
+
+it.each(['read_desktop', 'look_desktop', 'app_read', 'app_text', 'read_live_document', 'outlook_read'])('a direct claim after %s cannot bypass the sourced hand-back contract', async name => {
+  const w = await desk(`observe-${name}`, async (deps, _prompt, options = {}) => {
     options.onStart?.()
     await deps.tools.find(tool => tool.name === name)!.run({}, { task: '' })
     return { answer: '동백 축제 안내문에는 오전 10시 개장이라고 적혀 있어요.', steps: [], fellBack: false }
@@ -258,6 +270,24 @@ it('a second failure of a named teammate starts a helper with the same brief, an
   expect(briefs.every(brief => brief.includes('목포 여객선 첫 배'))).toBe(true)
   expect(one).toMatchObject({ role: 'helper', givenOver: '다온', attempts: 3, result: '목포 첫 배는 06:40이에요.' })
   expect(card(await w.task()).parts[0]).toMatchObject({ retried: true, meantFor: '다온', state: 'done' })
+})
+
+it('a helper who completes a failed teammate handoff leaves the next brief in the receiving room', async () => {
+  let runs = 0
+  const w = await desk('helper-handoff', async (deps, _prompt, options = {}) => {
+    runs++
+    options.onStart?.()
+    if (runs < 3) throw new Error('page would not load')
+    await hand(deps.tools, '여수 첫 배는 06:40이에요.')
+    return { answer: '', steps: [], fellBack: false }
+  })
+  await w.assign([{ who: '다온', brief: '여수 여객선 첫 배를 확인해 줘' }], { who: '서연', brief: '첫 배 시간으로 안내문을 써 줘' })
+  const members = await w.settled()
+  const next = members.find(one => one.role === '서연')!
+  const task = await w.task()
+  const room = (await readBotTranscript(w.paths, next.botId!)).find(turn => turn.key === briefKey(task.id, next.id))
+  expect(room?.text).toContain('목포 여객선')
+  expect(room?.by).toBeDefined()
 })
 
 it('a third failure ends the part with the reason and does not start another', async () => {

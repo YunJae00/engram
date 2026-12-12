@@ -345,7 +345,7 @@ export function teamRunner(deps: {
         if (m && !retry && m.state !== 'hired' && m.state !== 'released') noteDone(task, 'part', `${partName(m, false)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
         if (!retry && m && handsOn(m) && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === taskId && one.givenBy.part === id)) {
           next = chainPart(task, { ...m, then: m.then }, now())
-          if (m.botId) chained = { from: { id: m.botId, name: m.role }, to: { id: m.then.botId, name: m.then.who }, brief: m.then.brief, part: next }
+          chained = { from: { id: m.botId ?? task.botId, name: m.botId ? m.role : '' }, to: { id: m.then.botId, name: m.then.who }, brief: m.then.brief, part: next }
         }
         if (!retry && m?.botId && ended === 'done') done = { botId: m.botId, brief: m.brief, result: partOutcome(m) !== 'unfinished' ? m.result ?? '' : '', ...(m.title ? { title: m.title } : {}), ...(ended === 'done' && m.data ? { data: m.data } : {}) }
       })
@@ -357,7 +357,10 @@ export function teamRunner(deps: {
       if (!retry) {
         if (done) await employeeWriteBack(paths, done).catch(error => flog('team', error))
         await noteEnded(taskId, [id])
-        if (chained) await recordSent(paths, { from: chained.from, job: taskId, to: chained.to, parts: [{ id: chained.part, brief: chained.brief }] }).catch(error => flog('team', error))
+        if (chained) {
+          if (!chained.from.name) chained.from.name = (await loadBots(paths)).find(bot => bot.id === chained!.from.id)?.name ?? '팀'
+          await recordSent(paths, { from: chained.from, job: taskId, to: chained.to, parts: [{ id: chained.part, brief: chained.brief }] }).catch(error => flog('team', error))
+        }
       }
     } catch (error) { await endPart(taskId, id, error) } finally {
       watch?.release()

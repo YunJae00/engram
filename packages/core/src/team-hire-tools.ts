@@ -12,7 +12,7 @@ export const SCREEN_TOOL = /^(app_|desktop_|open_app|look_desktop|read_desktop|l
 export const AUTO_REVIEW = 'auto: sourced lookup'
 
 export const LOOKUP_TOOLS = new Set(['search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'search_memory', 'read_note', 'search_chats', 'ask_person'])
-export const SOURCE_TOOLS = new Set([...LOOKUP_TOOLS, 'file_read', 'file_read_package', 'file_read_workbook', 'find_files'].filter(name => name !== 'ask_person'))
+export const SOURCE_TOOLS = new Set([...LOOKUP_TOOLS, 'file_read', 'file_read_package', 'file_read_workbook', 'find_files', 'read_desktop', 'look_desktop', 'app_read', 'app_text', 'read_live_document', 'outlook_read', 'outlook_mail', 'outlook_calendar'].filter(name => name !== 'ask_person'))
 export const TEAM_ANSWER_MS = 28_000
 export const RESULT_STEP_MS = 6_000
 const SPLIT_CAP_MS = 35_000
