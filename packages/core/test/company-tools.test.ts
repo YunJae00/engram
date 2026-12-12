@@ -1331,7 +1331,7 @@ import type { ToolSessionJob } from '../src/engine/types.js'
 import { scheduleTool } from '../src/schedule-tools.js'
 import { readCard } from './result-card.js'
 
-const WORK = 'none handed over yet; only assign hands a teammate work'
+const WORK = 'none handed over yet; a teammate works only on a part handed to them'
 
 test('s1a: a status ask or a question about what the team did over a span is answered from the same live team lines in the primary bot\'s thread and in a teammate\'s own room', async () => {
   const { paths, run, chief, named } = await company()

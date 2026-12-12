@@ -13,9 +13,9 @@ const names = (value: unknown): string[] => Array.isArray(value) ? value.map(one
 const text = { type: 'string' } as const
 const end = { type: 'string', description: 'A teammate name or a role.' } as const
 
-const NO_WORK = 'none handed over yet; only assign hands a teammate work'
+const NO_WORK = 'none handed over yet; a teammate works only on a part handed to them'
 const ROLE_WORDS = 4
-const LONG_ROLE = `A role is what they do in general, in at most ${ROLE_WORDS} words; a job goes to assign.`
+const LONG_ROLE = `A role is what they do in general, in at most ${ROLE_WORDS} words; a job is handed over as a part.`
 const longRole = (role: string): boolean => role.split(' ').length > ROLE_WORDS
 const OWN_WORK = new Set([BUILD, 'search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'press_point', 'page_steps', 'page_each'])
 
@@ -27,14 +27,14 @@ export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): st
   const owed = (): string | undefined => {
     if (!idle.size || told) return undefined
     told = true
-    return JSON.stringify({ unfinished: { added: [...idle], work: NO_WORK, reason: 'your answer ended while they hold no part: if the ask has work for them, hand it to them with assign now and say so in one line; if it has none, write nothing' } })
+    return JSON.stringify({ unfinished: { added: [...idle], work: NO_WORK, reason: 'your answer ended while they hold no part: if the ask has work for them, hand their part over now and say so in one line; if it has none, write nothing' } })
   }
   return Object.assign((tool: AgentTool): AgentTool => tool.name !== 'team' && tool.name !== 'assign' && !OWN_WORK.has(tool.name) ? tool : {
     ...tool,
     async run(args, context) {
       if (OWN_WORK.has(tool.name) && idle.size && !refused.has('own')) {
         refused.add('own')
-        return JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'their part of the ask is theirs: hand it to them with assign before reading or making anything yourself' } })
+        return JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'their part of the ask is theirs: hand their part over before reading or making anything yourself' } })
       }
       const named = rows(args['parts']).map(part => said(part['who'], 60))
       if (tool.name === 'assign' && !refused.has('helper') && named.includes('') && [...idle].some(name => !named.includes(name))) {

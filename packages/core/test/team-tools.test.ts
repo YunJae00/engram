@@ -7,7 +7,7 @@ import { teamTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
-const WORK = 'none handed over yet; only assign hands a teammate work'
+const WORK = 'none handed over yet; a teammate works only on a part handed to them'
 
 const HANGUL = /[가-힣]/
 
