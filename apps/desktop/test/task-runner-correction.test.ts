@@ -38,13 +38,14 @@ it('keeps a delivered answer and adds no error line when a later call of the sam
 })
 
 it('closes plainly when a task fails before any answer was delivered', async () => {
-  const t = await setup(async (_request, turn) => {
+  const t = await setup(async (_request, turn, extra) => {
+    if (extra?.closing) return done('일을 마무리하지 못했어요.')
     if (turn === 1) return { ...done('', 1), unfinished: true, unfinishedReason: 'List not built yet' }
     throw new Error('socket hang up')
   })
   await t.chat('주간 장보기 목록 정리해줘')
   await t.settle('failed')
-  expect(t.delivered).toEqual([])
+  expect(t.delivered).toEqual(['일을 마무리하지 못했어요.'])
   expect(t.events.filter(e => e.type === 'chat:done' && e.text === '일을 마무리하지 못했어요.')).toHaveLength(1)
 })
 

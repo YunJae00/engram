@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { listTasks, TASK_TOKEN_BUDGET } from 'core'
 import { done, setup, pressed } from './task-runner-fixture.js'
 
@@ -100,7 +100,7 @@ it('ends a delivered answer that names a sign-in done, and keeps continuing work
 
 const budgetStop = { answer: '리드 목록 세 개 중 두 개까지 합쳤어요.', asked: false, unfinished: true, unfinishedReason: 'The task token budget (56,032 new tokens available for this turn) was reached.', steps: 1, budgetExhausted: true, tokensUsed: 56_032 }
 it('closes plainly when a task ends at its limit with nothing delivered, and says nothing when the answer is already there', async () => {
-  const nothing = await setup(async () => ({ ...budgetStop, answer: '' }))
+  const nothing = await setup(async (_request, _turn, extra) => extra?.closing ? done('일을 마무리하지 못했어요.') : { ...budgetStop, answer: '' })
   await nothing.chat('리드 목록 합쳐줘')
   expect((await listTasks(nothing.paths))[0]).toMatchObject({ state: 'failed' })
   expect(nothing.events.filter(e => e.type === 'chat:error')).toEqual([])
@@ -115,6 +115,22 @@ it('still stops a working turn at the budget', async () => {
   const t = await setup(async () => budgetStop)
   await t.chat('Merge the leads')
   expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', result: budgetStop.answer })
+})
+
+it('retries an empty closing step once and settles the task when the lead answers', async () => {
+  const t = await setup(async (_request, turn) => turn < 3 ? done('') : done('배송 날짜는 아직 확인하지 못했어요.'))
+  await t.chat('배송 날짜를 확인해 줘')
+  expect(t.sent.map(one => one.extra?.closing === true)).toEqual([false, true, true])
+  expect(t.delivered).toEqual(['배송 날짜는 아직 확인하지 못했어요.'])
+  expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed' })
+})
+
+it('keeps an unwritten closing answer open for recovery after the bounded retries', async () => {
+  const t = await setup(async () => done(''))
+  await t.chat('보관함 위치를 확인해 줘')
+  await vi.waitFor(() => expect(t.sent.map(one => one.extra?.closing === true)).toEqual([false, true, true, true, true]))
+  expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'queued' })
+  expect(t.runner.activeChannels()).toEqual([])
 })
 
 const hireLeads = async (paths: Parameters<typeof listTasks>[0]) => {

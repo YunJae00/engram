@@ -98,7 +98,7 @@ it('stores no interim words in any language when a step follows them or the turn
 
 it('an interrupted turn shows and stores one truthful closing line', async () => {
   for (const asked of ['Tell me more', '더 알려줘']) {
-    const t = await setup(async () => undefined)
+    const t = await setup(async (_request, _turn, extra) => extra?.closing ? { answer: asked === '더 알려줘' ? '일을 마무리하지 못했어요.' : 'I could not finish the work.', asked: false, unfinished: false, steps: 0 } : undefined)
     await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: asked, at: 'a' })
     await t.chat(asked)
     await t.settle('failed')
