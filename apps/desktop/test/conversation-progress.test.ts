@@ -64,6 +64,7 @@ it('a stop after the first text stores only the stop line, not the streamed word
   await appendBotTurn(paths, 'x', { role: 'user', text: '지난달 택배비 영수증 다 더해줘', at: 'a' })
   progress.observe({ type: 'chat:token', channel: 'bot-x', text: '영수증 열두 장 중 일곱 장까지 더했어요' })
   await stopTurn(paths, 'bot-x', '멈췄어요.')
+  expect(heard.events.some(event => (event as EngramEvent).type === 'chat:token' && (event as { reset?: boolean }).reset)).toBe(false)
   expect((await readBotTranscript(paths, 'x')).map(t => [t.role, t.text, !!t.progress])).toEqual([
     ['user', '지난달 택배비 영수증 다 더해줘', false], ['assistant', '멈췄어요.', false],
   ])
