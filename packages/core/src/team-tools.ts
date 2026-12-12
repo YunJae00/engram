@@ -37,10 +37,7 @@ export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): st
         return JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'their part of the ask is theirs: hand their part over before reading or making anything yourself' } })
       }
       const named = rows(args['parts']).map(part => said(part['who'], 60))
-      if (tool.name === 'assign' && !refused.has('helper') && named.includes('') && [...idle].some(name => !named.includes(name))) {
-        refused.add('helper')
-        return JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'a part with no who goes to an unnamed helper, not to them: put their name in who for their part' } })
-      }
+      if (tool.name === 'assign' && named.includes('') && [...idle].some(name => !named.includes(name))) return JSON.stringify({ refused: { added: [...idle], work: NO_WORK, reason: 'a part with no who goes to an unnamed helper, not to them: put their name in who for their part' } })
       const out = await tool.run(args, context), back = parsed(out)
       for (const one of rows(back['added'])) idle.add(said(one['name'], 60))
       for (const one of rows(back['changedTeammates'])) if (idle.delete(said(one['was'], 60))) idle.add(said(one['name'] ?? one['was'], 60))
