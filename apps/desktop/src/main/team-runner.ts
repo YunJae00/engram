@@ -200,6 +200,7 @@ export function teamRunner(deps: {
           return made
         })
         if ('refused' in part) return JSON.stringify({ delivered: false, reason: part.refused })
+        await recordSent(paths, { from: { id: asker.id, name: me.role }, job: taskId, to: { id: target.id, name: target.name }, parts: [{ id: part.id, brief: question }] }).catch(error => flog('team', error))
         await runOne(taskId, leadChannel, part.id, AbortSignal.any([control.signal, ...(toolSignal ? [toolSignal] : [])]), kit, Math.max(0, budget - used), undefined, Date.now() + window)
         const answered = (await find(taskId))?.team?.members.find(one => one.id === part.id)
         for (const item of answered?.handBack?.items ?? []) { kept.push([item.text, ...item.sources].join('\n')); for (const source of item.sources) sources.add(source) }

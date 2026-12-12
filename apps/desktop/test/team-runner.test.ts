@@ -582,6 +582,18 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(handed(await w.task()).map(one => [one.who, one.result, one.sources])).toEqual([['지민', expect.any(String), expect.any(Array)], ['서연', '오븐은 밤 9시에 끈다 (2026-12-01)', ['https://bakery.example/oven']]])
   })
 
+  it('a teammate asking another leaves the same sent record as any handover: a marker in the asker\'s room and the brief signed by the asker in the other\'s room', async () => {
+    const outs: string[] = []
+    const w = await linked({}, askOnce(outs, '창고 셔터 내리는 시간 알려줘'))
+    await w.assign({ ask: '창고 셔터 시간', parts: [{ who: '지민', brief: '창고 셔터 시간 찾기' }] })
+    await vi.waitFor(() => expect(w.reported).toHaveLength(1))
+    const asked = (await w.members()).find(m => m.askedBy === w.kim.id)!
+    await vi.waitFor(async () => expect((await readBotTranscript(w.paths, w.kim.id)).find(turn => turn.sent)?.sent).toMatchObject({ parts: [asked.id], to: { id: w.park.id, name: '서연' }, state: 'done' }))
+    const room = await readBotTranscript(w.paths, w.park.id)
+    expect(room.find(turn => turn.part === asked.id && turn.role === 'user')).toMatchObject({ text: '창고 셔터 내리는 시간 알려줘', by: { id: w.kim.id, name: '지민' } })
+    expect(room.find(turn => turn.part === asked.id && turn.role === 'assistant')?.text).toBeTruthy()
+  })
+
   it('what an asked teammate hands back counts as read by the asker, so its reserve round answers from it instead of reading on', async () => {
     fakeClock()
     const shelf = { items: [{ text: '열람실은 토요일 6시에 닫는다', sources: ['https://library.example/hours'], date: '2026-12-02' }], status: 'done' }
