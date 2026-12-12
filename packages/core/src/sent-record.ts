@@ -45,10 +45,7 @@ export async function recordSent(paths: VaultPaths, sent: { from: SentWho; job: 
   }
 }
 
-function senderId(task: DelegatedTask, m: TeamMember): string {
-  const source = m.givenBy ? task.team?.members.find(one => one.id === m.givenBy!.part) : undefined
-  return m.askedBy ?? source?.botId ?? task.botId
-}
+const senderId = (task: DelegatedTask, m: TeamMember): string => m.askedBy ?? m.givenBy?.botId ?? task.botId
 
 export async function notePartEnd(paths: VaultPaths, task: DelegatedTask, id: string, roomOf: (m: TeamMember) => SentWho | undefined): Promise<void> {
   const members = task.team?.members ?? []

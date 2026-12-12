@@ -4,10 +4,7 @@ import { FRIEND_ROOM } from '../shared/rooms.js'
 
 const receiver = (m: TeamMember): RoomPartDto['receiver'] => m.friend ? { id: `${FRIEND_ROOM}${m.friend.slice(0, 16)}${m.friendBot ? `-${m.friendBot}` : ''}`, name: m.role } : m.botId ? { id: m.botId, name: m.role } : undefined
 
-const senderRoom = (task: DelegatedTask, m: TeamMember): string => {
-  const source = m.givenBy ? task.team?.members.find(one => one.id === m.givenBy!.part) : undefined
-  return source?.botId ?? task.botId
-}
+const senderRoom = (task: DelegatedTask, m: TeamMember): string => m.givenBy?.botId ?? task.botId
 
 export function livePartRooms(tasks: readonly DelegatedTask[]): string[] {
   return [...new Set(tasks.flatMap(task => (task.team?.members ?? []).filter(m => m.state === 'hired' || m.state === 'working' || m.state === 'reviewing').map(m => receiver(m)?.id).filter((id): id is string => !!id)))]

@@ -582,7 +582,7 @@ test('a source that finishes while assign brings someone back hands over that fi
   expect(await o.named('서연')).toBeDefined()
   const next = o.away.team!.members.find(m => m.role === '서연')!
   expect(handedFrom(next.brief)).toMatchObject({ from: '지민', result: JSON.stringify(kim.handBack) })
-  expect(next.givenBy).toEqual({ task: o.away.id, part: kim.id })
+  expect(next.givenBy).toEqual({ task: o.away.id, part: kim.id, botId: kim.botId })
   expect(o.later.at(-1)).toEqual([next.id])
   expect(o.away.team!.hires).toBe(2)
 

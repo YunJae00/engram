@@ -116,3 +116,15 @@ test('a hand-back with fewer items than wanted, or one that says it is not compl
   expect(await ended('none', member('m3', { items: [], status: 'nothing' }))).toBe('partial')
   expect(await ended('full', member('m4', { items: [one, { ...one, text: '망원동 찻집' }], status: 'done' }, 2))).toBe('done')
 })
+
+test('a part handed over from an earlier job ends on the giver\'s marker even when this job reuses the part id', async () => {
+  const o = await desk()
+  await recordSent(o.paths, { from: { id: o.kim.id, name: '지민' }, job: 't5', to: { id: o.park.id, name: '서연' }, parts: [{ id: 'm2', brief: '도서관 안내 두 줄' }], at })
+  const members = [
+    { id: 'm1', parentId: null, depth: 1, role: '엔그램', brief: '전시 일정', botId: o.lead.id, background: true, state: 'working', sessionKey: 'a', hiredAt: at },
+    { id: 'm2', parentId: null, depth: 1, role: '서연', brief: '도서관 안내 두 줄', botId: o.park.id, givenBy: { task: 't4', part: 'm1', botId: o.kim.id }, background: true, state: 'done', result: '도서관은 9시에 열어요.', sessionKey: 'b', hiredAt: at, finishedAt: at },
+  ] as TeamMember[]
+  await notePartEnd(o.paths, { ...o.task, id: 't5', team: { members, hires: 2, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } } as DelegatedTask, 'm2', roomOf)
+  expect((await readBotTranscript(o.paths, o.kim.id)).find(turn => turn.sent)!.sent!.state).toBe('done')
+  expect((await readBotTranscript(o.paths, o.lead.id)).filter(turn => turn.sent)).toEqual([])
+})

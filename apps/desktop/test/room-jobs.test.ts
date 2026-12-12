@@ -38,3 +38,19 @@ test('room jobs follow the ledger, and a bot with a live part is working until i
   expect(roomJobs(await listTasks(paths), scout.id).jobs[0]!.parts[0]).toMatchObject({ state: 'done', result: `back:${task.id}:m1` })
   expect(await readBotTranscript(paths, scout.id)).toHaveLength(1)
 })
+
+test('a part handed over from an earlier job shows in the giver\'s room even when this job reuses the part id', async () => {
+  const paths = await initVault(await tmpVaultRoot('room-jobs-given'), { git: false })
+  const lead = await updateBot(paths, (await createBot(paths, { name: 'Openus' })).id, { primary: true })
+  const giver = await createBot(paths, { name: '하루' })
+  const taker = await createBot(paths, { name: '나래' })
+  const task = await createTask(paths, '전시 안내', lead.id)
+  await updateTask(paths, task.id, one => {
+    one.state = 'running'
+    one.team = { members: [
+      { id: 'm1', parentId: null, depth: 1, role: 'Openus', brief: '전시 일정', botId: lead.id, background: true, state: 'working', sessionKey: 's1', hiredAt: task.createdAt },
+      { id: 'm2', parentId: null, depth: 1, role: '나래', brief: '전시 안내 두 줄', botId: taker.id, givenBy: { task: 'earlier', part: 'm1', botId: giver.id }, background: true, state: 'working', sessionKey: 's2', hiredAt: task.createdAt },
+    ], hires: 2, maxHires: 6, maxDepth: 2, big: false }
+  })
+  expect(roomJobs(await listTasks(paths), giver.id).jobs.map(job => job.id)).toEqual([task.id])
+})
