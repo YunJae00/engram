@@ -32,7 +32,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
   const pool = new WorkerPool({ base, sample: async () => ({ freePct: 60, swapGrowthBytes: 0, cpuBusyPct: 10 }), log: () => undefined })
   const created = await createTask(paths, 'Research the weather in Seoul, Jeju and Busan', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
-  const closed: string[] = [], seen: Turn[] = [], ended: string[] = [], busy = new Set<string>()
+  const closed: string[] = [], seen: Turn[] = [], ended: string[] = []
   const peak = { running: 0, working: 0, top: 0 }
   const run: Run = async (deps, prompt, options = {}) => {
     const lease = await pool.lease(options.signal)
@@ -49,7 +49,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
       return typeof out === 'string' ? reply(out) : { ...reply(out.answer), ...(out.asked ? { asked: true } : {}), ...(out.files ? { files: out.files } : {}) }
     } finally { lease.end() }
   }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: key => closed.push(key), endLane: lane => ended.push(lane), step: () => undefined, changed: () => undefined, busy: channel => busy.has(channel), run, ...more })
+  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: key => closed.push(key), endLane: lane => ended.push(lane), step: () => undefined, changed: () => undefined, run, ...more })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), { name: 'app_click', description: '', argsSchema: {}, run: async () => 'clicked' }, { name: 'team', description: '', argsSchema: {}, run: async () => '' }] }
   const lead = async (name: string, args: Record<string, unknown> = {}) => {
     const lease = (await pool.lease())!
@@ -61,7 +61,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
   team.reportTo((channel, taskId) => { reported.push(`${channel} ${taskId}`) })
   const job = async (parts: Record<string, unknown>[], channel = 'bot-b1') => JSON.parse(await use(team.tools(channel, kit, () => undefined), 'assign', { ask: 'parts', parts })) as { started: { who: string }[]; refused?: { who: string; reason: string }[] }
   const settled = async () => { await vi.waitFor(() => expect(reported).toEqual([`bot-b1 ${created.id}`])); return members() }
-  return { paths, pool, team, kit, lead, task, members, closed, seen, ended, peak, busy, reported, job, settled, id: created.id }
+  return { paths, pool, team, kit, lead, task, members, closed, seen, ended, peak, reported, job, settled, id: created.id }
 }
 
 describe('team runner', () => {
@@ -950,7 +950,6 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const w = await staffed(async () => found('피그마 결과예요.', 'https://figma.example/releases'))
     const { appendBotTurn, readBotTranscript } = await import('core')
     const texts = async () => (await readBotTranscript(w.paths, w.kim.id)).map(turn => turn.text)
-    w.busy.add(`bot-${w.kim.id}`)
     await appendBotTurn(w.paths, w.kim.id, { role: 'user', text: '제 질문이에요', at: new Date().toISOString() })
     await w.assign({ ask: '피그마 새 기능 알려줘', parts: [{ who: '지민', brief: '피그마 새 기능 조사' }] })
     await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]))

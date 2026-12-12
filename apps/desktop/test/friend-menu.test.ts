@@ -20,7 +20,7 @@ it('the lead menu of the app and of the runner each hold the friend tool and ask
   const app = await appWorld('claude', root)
   const appMenu = await app.toolSet({ channel: app.channel, native: undefined, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true })
   const world = await openWorld(join(root, 'runner'), recorder('claude', []))
-  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined, busy: () => false })
+  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined })
   await fitMachine(world, join(root, 'runner'), {}, [], () => undefined)
   const runnerMenu = worldTools(world, '대패질 순서 알려줘')
   const names = (tools: { name: string }[]) => tools.map(one => one.name).filter(name => FRIEND.includes(name))
@@ -41,7 +41,7 @@ it('the lead\'s context holds one line per friend from live state, name, whose b
   const root = await scratchRoot('friend-line')
   const jobs: import('core').ToolSessionJob[] = []
   const world = await openWorld(join(root, 'runner'), recorder('claude', jobs))
-  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined, busy: () => false })
+  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined })
   await fitMachine(world, join(root, 'runner'), {}, [], () => undefined)
   await answer(world, '공방 일정 알려줘')
   const before = jobs.at(-1)!

@@ -118,7 +118,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
   const engine = recorder(engineId, jobs)
   const ctx = { paths, git: null, engines: [engine], store: { getAll: () => [], search: () => [], get: () => undefined } } as unknown as VaultContext
   const approvals = approvalsStore(host.home)
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined, busy: () => false })
+  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined })
   const offline = async (): Promise<never> => { throw new Error('offline') }
   const toolSet: AppWorld['toolSet'] = async input => {
     const { channel, native, attachments } = input

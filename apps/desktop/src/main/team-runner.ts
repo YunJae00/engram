@@ -46,7 +46,6 @@ export function teamRunner(deps: {
   changed(): void
   memberStarted?(taskId: string, id: string): void
   stop?(channel: string): Promise<void>
-  busy?(channel: string): boolean
   run?: typeof runBot
   answerMs?: number
   peer?(entry: { friend: string; bot?: string; text: string; from: 'bot'; thread: string; job: string; part: string }): Promise<{ reachable: boolean } | { refused: string }>
@@ -267,10 +266,7 @@ export function teamRunner(deps: {
         if (m?.botId && ended === 'done') done = { botId: m.botId, brief: m.brief, result: partOutcome(m) !== 'unfinished' ? m.result ?? '' : '', ...(m.title ? { title: m.title } : {}), ...(ended === 'done' && m.data ? { data: m.data } : {}) }
       })
       if (!retry) {
-        if (done) {
-          const busy = () => deps.busy?.(`bot-${done!.botId}`) ?? false, wrote = employeeWriteBack(paths, done, undefined, busy).catch(error => flog('team', error))
-          if (!busy()) await wrote
-        }
+        if (done) await employeeWriteBack(paths, done).catch(error => flog('team', error))
         await noteEnded(taskId, [id])
         if (chained) await recordSent(paths, { from: chained.from, job: taskId, to: chained.to, parts: [{ id: chained.part, brief: chained.brief }] }).catch(error => flog('team', error))
       }

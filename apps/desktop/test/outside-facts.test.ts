@@ -15,7 +15,7 @@ it('the tools whose whole result the host writes are exactly the pinned list, ov
   const app = await appWorld('claude', root)
   const appMenu = await app.toolSet({ channel: app.channel, native: undefined, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true })
   const world = await openWorld(join(root, 'runner'), recorder('claude', []))
-  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined, busy: () => false })
+  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined })
   const runnerMenu = worldTools(world, '막배 시간 알려줘')
   const hand = handBackTool({ role: '다온' } as never, () => 60, () => undefined, () => new Set())
   const facts = [...new Set([...appMenu, ...runnerMenu, hand].filter(tool => tool.facts).map(tool => tool.name))].sort()

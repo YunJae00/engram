@@ -21,7 +21,7 @@ const BROWSER_LANE = ['run_procedure', 'wait_for', 'verify', 'capture_evidence',
 
 async function runnerWorld(root: string, machine?: World['machine']): Promise<World> {
   const world = await openWorld(root, recorder('claude', []))
-  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined, busy: () => false })
+  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined })
   if (machine) world.machine = machine
   return world
 }
