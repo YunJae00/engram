@@ -34,3 +34,19 @@ export function placeSent<T extends { sent?: unknown; role: string }>(messages: 
 }
 
 export const briefKey = (job: string, part: string): string => `brief:${job}:${part}`
+
+const SENT_TURN = 'engram:sent-turn'
+
+export const aimSent = (room: string, turn: string): void => localStorage.setItem(SENT_TURN, JSON.stringify({ room, turn }))
+
+export function scrollSent(room: string, root: ParentNode | null): void {
+  const raw = root && localStorage.getItem(SENT_TURN)
+  if (!raw) return
+  let goal: { room?: string; turn?: string }
+  try { goal = JSON.parse(raw) as { room?: string; turn?: string } } catch { return }
+  if (goal.room !== room || !goal.turn) return
+  const node = [...root.querySelectorAll('[data-turn]')].find(one => one.getAttribute('data-turn') === goal.turn)
+  if (!node) return
+  node.scrollIntoView({ block: 'center' })
+  localStorage.removeItem(SENT_TURN)
+}

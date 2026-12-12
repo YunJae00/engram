@@ -13,6 +13,7 @@ import { useStickToBottom } from '../lib/useStickToBottom.js'
 import { useLoadEarlier } from '../lib/useLoadEarlier.js'
 import { botChannel, type BotMessage } from '../lib/botThreads.js'
 import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
+import { aimSent, scrollSent } from '../lib/sentTurn.js'
 import { BotMessages, type Speaker } from '../components/BotMessages.js'
 import { Choices, openChoices } from '../components/Choices.js'
 import { WorkChip, WorkPanel, useWorkPanel } from '../components/WorkPanel.js'
@@ -43,8 +44,6 @@ function RoomHead({ row, naming, children }: { row: ListRow | undefined; naming?
   </header>
 }
 
-const SENT_TURN = 'engram:sent-turn'
-
 function useRoomJobs(room: string): RoomJobsDto {
   const [jobs, setJobs] = useState<RoomJobsDto>({ jobs: [] })
   useEffect(() => {
@@ -55,19 +54,6 @@ function useRoomJobs(room: string): RoomJobsDto {
     return () => { live = false; off() }
   }, [room])
   return jobs
-}
-
-function scrollSent(room: string, root: HTMLElement | null): void {
-  if (!root) return
-  const raw = sessionStorage.getItem(SENT_TURN)
-  if (!raw) return
-  let goal: { room?: string; turn?: string }
-  try { goal = JSON.parse(raw) as { room?: string; turn?: string } } catch { return }
-  if (goal.room !== room || !goal.turn) return
-  const node = root.querySelector(`[data-turn="${CSS.escape(goal.turn)}"]`)
-  if (!node) return
-  node.scrollIntoView({ block: 'center' })
-  sessionStorage.removeItem(SENT_TURN)
 }
 
 function useBots(): BotDto[] {
@@ -135,7 +121,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
     return () => window.removeEventListener('storage', go)
   }, [room])
   const openSent = (next: string, turn: string) => {
-    sessionStorage.setItem(SENT_TURN, JSON.stringify({ room: next, turn }))
+    aimSent(next, turn)
     if (next === room) scrollSent(room, listRef.current)
     else onOpen?.(next)
   }
