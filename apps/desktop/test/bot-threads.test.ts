@@ -428,3 +428,11 @@ it('shows a saved failed turn as an error after a reload and keeps it out of the
   expect(store.thread(BOT).messages.at(-1)).toMatchObject({ role: 'assistant', text: 'Invalid model', error: true, errorKind: 'unknown', provider: 'Claude' })
   expect(store.begin(BOT, '다시').map(turn => turn.text)).toEqual(['회의록 정리해줘'])
 })
+
+it('a turn that ends on its own working release still closes its streaming row when no handed-over job is involved', () => {
+  const store = createBotThreads('own-release')
+  store.begin('own-release', 'Ask the planner bot')
+  store.handleEvent({ type: 'bot:working', channel: 'bot-own-release', working: false })
+  expect(store.thread('own-release').busy).toBe(false)
+  expect(store.thread('own-release').messages.some(m => m.streaming)).toBe(false)
+})

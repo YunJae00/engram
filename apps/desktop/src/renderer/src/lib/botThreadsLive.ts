@@ -76,7 +76,7 @@ api.onEvent((event) => {
       void reloadFromDisk(handled).then(() => flushQueuedBotMessages(api, botThreads, handled))
     }
     if (event.type === 'bot:working' && event.working && !busyBefore && botThreads.thread(handled).busy) partBusy.add(handled)
-    if (event.type === 'bot:working' && !event.working && (pendingReloads.delete(handled) || partBusy.delete(handled)) && !botThreads.thread(handled).stopped)
+    if (event.type === 'bot:working' && !event.working && (pendingReloads.delete(handled) || partBusy.delete(handled)) && !botThreads.thread(handled).stopped && !botThreads.thread(handled).busy)
       void reloadFromDisk(handled).then(() => flushQueuedBotMessages(api, botThreads, handled))
     else if ((event.type === 'chat:done' && !adoptedBefore) || (event.type === 'bot:working' && !event.working))
       void flushQueuedBotMessages(api, botThreads, handled)

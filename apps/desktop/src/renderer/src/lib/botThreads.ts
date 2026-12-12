@@ -384,6 +384,10 @@ export function createBotThreads(initialSelected: string | null = null) {
       const current = thread(id)
       if (event.type === 'bot:working') {
         if (current.stopped && event.working) return id
+        if (event.part && !event.working && !current.adopted && streamingAt(current.messages) >= 0) {
+          patch(id, { taskWorking: false })
+          return id
+        }
         patch(id, {
           taskWorking: event.working, busy: event.working,
           startedAt: event.working ? current.startedAt ?? Date.now() : null,
