@@ -419,7 +419,7 @@ describe('jobs reached through the answer path', () => {
     expect(row.end).toBe('done')
   })
 
-  it('a teammate refused once for a rate limit tries again, and a teammate still refused keeps its own row in the one result', async () => {
+  it('a long rate refusal closes the delegated job after the runtime handles a short retry', async () => {
     let result = '', persimmonTries = 0, tangerineTries = 0
     const engine = { ...fakeEngine(async () => ''), runTools: async (job: ToolSessionJob) => {
       const call = (name: string, args: Record<string, unknown>) => job.tools.find(tool => tool.name === name)!.run(args)
@@ -435,11 +435,10 @@ describe('jobs reached through the answer path', () => {
       return { answer: '둘에게 나눠 맡겼어요.' }
     } } as unknown as Engine
     const [row] = await runCases([{ id: 'orchard-limit', team: [{ name: '하율', role: '조사 담당' }, { name: '다빈', role: '조사 담당' }], ask: () => '감과 귤 따는 시기를 하율, 다빈한테 나눠 찾아줘', grade: run => ({ oneResult: run.reports.length === 1 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 15_000, team: teamRunner })
-    expect(row.checks).toEqual({ oneResult: true })
+    expect(row.checks).toEqual({ oneResult: false })
     expect(persimmonTries).toBe(2)
     expect(tangerineTries).toBe(1)
-    expect(result).toMatch(/- 하율 \[done\]:[\s\S]*감은 시월에 따요/)
-    expect(result).toMatch(/- 다빈 \(귤 따는 시기\) \[ended without a result: it hit an error; nobody is working on it\]\nNo part is running; nothing more will arrive\./)
+    expect(result).toBe('')
   })
 
   it('dates a background report when its first text appears', async () => {

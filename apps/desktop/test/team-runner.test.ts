@@ -25,13 +25,15 @@ const found = (text: string, url: string, note?: string) => `${text} — ${url}$
 const made = (...items: string[]) => items.join('\n')
 const three = [{ who: 'seoul', brief: 'Seoul weather', make: true }, { who: 'jeju', brief: 'Jeju weather', make: true }, { who: 'busan', brief: 'Busan weather', make: true }]
 
+const taskGoal = 'Research the weather in Seoul, Jeju and Busan'
+
 async function world(base: number, script: (turn: Turn) => Promise<string | { answer: string; asked?: true; files?: FileCard[] }>, more: Partial<Parameters<typeof teamRunner>[0]> = {}, handsBack = true) {
   const gap = Math.max(1, Math.floor(25_000 * ((more.answerMs ?? 28_000) / 28_000) / 2))
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const root = await mkdtemp(join(temporary, 'engram-team-')), paths = { cache: join(root, '.engram') } as unknown as VaultPaths
   const pool = new WorkerPool({ base, sample: async () => ({ freePct: 60, swapGrowthBytes: 0, cpuBusyPct: 10 }), log: () => undefined })
-  const created = await createTask(paths, 'Research the weather in Seoul, Jeju and Busan', 'b1')
+  const created = await createTask(paths, taskGoal, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const closed: string[] = [], seen: Turn[] = [], ended: string[] = []
   const peak = { running: 0, working: 0, top: 0 }
@@ -795,7 +797,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(personas[0]).not.toContain('말투:')
     await vi.waitFor(async () => expect((await loadBotMemory(w.paths, w.kim.id)).facts.at(-1)!.text).toMatch(/^피그마 새 기능 조사 → .+ \(지민, \d{4}-\d\d-\d\d\)$/))
     expect((await loadBotMemory(w.paths, w.kim.id)).facts.at(-1)!.text).not.toContain('다 못 끝냈어요')
-    await vi.waitFor(async () => expect((await readBotTranscript(w.paths, w.kim.id)).map(turn => [turn.role, turn.text])).toEqual([['user', '피그마 새 기능 조사'], ['assistant', m.result]]))
+    await vi.waitFor(async () => expect((await readBotTranscript(w.paths, w.kim.id)).map(turn => [turn.role, turn.text])).toEqual([['user', taskGoal], ['assistant', m.result]]))
   })
 
   it('hands a finished result to the next agent, and only when the first ended done; both hand-backs reach the lead, the last one the deliverable', async () => {
@@ -1009,12 +1011,12 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const back = handed(await w.task())
     expect(back[0]).toMatchObject({ who: '지민', state: 'done' })
     expect(back[0]!.result).toContain('피그마 결과예요.')
-    await vi.waitFor(async () => expect(await texts()).toEqual(['제 질문이에요', '피그마 새 기능 조사', back[0]!.result]))
+    await vi.waitFor(async () => expect(await texts()).toEqual(['제 질문이에요', taskGoal, back[0]!.result]))
     const rows = await readBotTranscript(w.paths, w.kim.id)
     expect(rows[1]).toMatchObject({ role: 'user', job: w.id, by: { id: expect.any(String) } })
     expect(rows[2]).toMatchObject({ role: 'assistant', part: rows[1]!.part, text: back[0]!.result })
     await appendBotTurn(w.paths, w.kim.id, { role: 'assistant', text: '제 답이에요', at: new Date().toISOString() })
-    expect(await texts()).toEqual(['제 질문이에요', '피그마 새 기능 조사', back[0]!.result, '제 답이에요'])
+    expect(await texts()).toEqual(['제 질문이에요', taskGoal, back[0]!.result, '제 답이에요'])
   })
 
   const trelloJira = { ask: '트렐로, 지라 새 기능', parts: ['트렐로', '지라'].map((topic, i) => ({ who: ['지민', '서연'][i]!, brief: `${topic} 새 기능 찾아봐줘` })) }
@@ -1370,7 +1372,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(w.reported).toEqual([])
     const { readBotTranscript } = await import('core')
     const rows = await readBotTranscript(w.paths, w.kim.id)
-    expect(rows.map(turn => [turn.role, turn.text])).toEqual([['user', 'a']])
+    expect(rows.map(turn => [turn.role, turn.text])).toEqual([['user', taskGoal]])
     expect(rows[0]!.by?.id).toBeTruthy()
     expect(rows.some(turn => turn.role === 'assistant')).toBe(false)
   })

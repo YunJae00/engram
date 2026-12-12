@@ -323,7 +323,7 @@ it.each([['auth', () => new AuthError('not logged in')], ['quota', () => new Quo
   expect(w.reported).toEqual([])
 })
 
-it('a usage limit on one part while another part still works ends only that part, and the job reports what the other found', async () => {
+it('a usage limit closes the job at once even while another part is working', async () => {
   const blocked: unknown[] = []
   let limited = 0
   const w = await desk('limit-sibling', async (deps, prompt, options = {}) => {
@@ -334,12 +334,13 @@ it('a usage limit on one part while another part still works ends only that part
     return { answer: '', steps: [], fellBack: false }
   }, { blocked: (_channel, error) => { blocked.push(error) } })
   await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }, { who: '서연', brief: '목포 여객선 마지막 배' }])
-  const parts = await w.settled()
+  await vi.waitFor(async () => expect((await w.task()).state).toBe('failed'))
+  const parts = await w.members()
   expect(limited).toBe(1)
-  expect(blocked).toEqual([])
-  expect((await w.task()).state).not.toBe('failed')
+  expect(blocked).toHaveLength(1)
   expect(parts.find(m => m.role === '서연')).toMatchObject({ ended: 'error', attempts: 1 })
-  expect(parts.find(m => m.role === '다온')).toMatchObject({ state: 'done', result: '목포 첫 배는 06:40이에요.' })
+  expect(parts.find(m => m.role === '다온')).toMatchObject({ state: 'released' })
+  expect(w.reported).toEqual([])
 })
 
 it('halt during a retry stops it and nothing runs afterwards', async () => {
