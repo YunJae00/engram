@@ -17,6 +17,7 @@ export function sentState(states: readonly PartViewState[]): SentState {
   if (states.some(one => one === 'waiting')) return 'waiting'
   if (states.some(one => one === 'failed')) return 'failed'
   if (states.some(one => one === 'partial')) return 'partial'
+  if (states.some(one => one === 'stopped')) return 'stopped'
   return 'done'
 }
 
@@ -57,7 +58,7 @@ export async function notePartEnd(paths: VaultPaths, task: DelegatedTask, id: st
   const to = partRoom(mine)
   const from = senderId(task, mine)
   const siblings = members.filter(one => senderId(task, one) === from && (partRoom(one)?.id ?? '') === (to?.id ?? '') && (to ? true : !partRoom(one)))
-  const state = sentState(siblings.map(partView))
+  const state = sentState(siblings.map(one => partView(one, task.state)))
   const key = markerKey(task.id, to?.id)
   const kept = await keptTurn(paths, from, key)
   if (kept?.sent) {

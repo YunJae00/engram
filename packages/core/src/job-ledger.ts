@@ -43,9 +43,10 @@ export function backToWork(task: DelegatedTask, m: TeamMember, state: 'hired' | 
 const dropped = (m: TeamMember): boolean => m.state === 'released' && (m.review?.note === TAKEN_OFF || (!m.result && !m.unfinished && !m.ended && !m.handBack))
 export const jobParts = (task: DelegatedTask): TeamMember[] => (task.team?.members ?? []).filter(m => m.background && jobPart(m) && !dropped(m))
 
-export type PartViewState = 'running' | 'done' | 'partial' | 'failed' | 'waiting'
+export type PartViewState = 'running' | 'done' | 'partial' | 'failed' | 'waiting' | 'stopped'
 
-export function partView(m: TeamMember): PartViewState {
+export function partView(m: TeamMember, taskState?: DelegatedTask['state']): PartViewState {
+  if (taskState === 'stopped') return 'stopped'
   if (atWork(m) || m.state === 'reviewing') return 'running'
   if (m.state === 'waiting') return 'waiting'
   if (m.state === 'failed' || m.unfinished || m.review?.ok === false || (!m.handBack && !delivered(m))) return 'failed'

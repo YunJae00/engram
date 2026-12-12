@@ -6,9 +6,9 @@ import { BotMessages } from '../src/renderer/src/components/BotMessages.js'
 import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 import type { RoomJobsDto } from '../src/shared/ipc-types-1.js'
 
-const jobs = (state: 'running' | 'done' | 'partial' | 'failed', result?: string): RoomJobsDto => ({ jobs: [{ id: 'j1', parts: [{ id: 'm1', receiver: { id: 'scout', name: '숙소조사' }, state, ...(result ? { result } : {}) }] }] })
+const jobs = (state: 'running' | 'done' | 'partial' | 'failed' | 'stopped', result?: string): RoomJobsDto => ({ jobs: [{ id: 'j1', parts: [{ id: 'm1', receiver: { id: 'scout', name: '숙소조사' }, state, ...(result ? { result } : {}) }] }] })
 
-const marker = (state: 'running' | 'done' | 'partial' | 'failed' | 'waiting' = 'running'): BotMessage => ({ role: 'assistant', text: '', at: '2026-12-11T00:00:02.000Z', key: 'sent:j1:scout', sent: { job: 'j1', parts: ['m1'], to: { id: 'scout', name: '숙소조사' }, state } })
+const marker = (state: 'running' | 'done' | 'partial' | 'failed' | 'waiting' | 'stopped' = 'running'): BotMessage => ({ role: 'assistant', text: '', at: '2026-12-11T00:00:02.000Z', key: 'sent:j1:scout', sent: { job: 'j1', parts: ['m1'], to: { id: 'scout', name: '숙소조사' }, state } })
 
 describe('sent marker', () => {
   it('names the room it opens and the live state, with no id in the text', () => {
@@ -21,6 +21,9 @@ describe('sent marker', () => {
     expect(done).toContain('aria-label="숙소조사 대화 열기, 완료"')
     const failed = renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [{ role: 'user', text: '숙소 조사해줘' }, marker('failed')], busy: false, workLines: [], jobs: jobs('failed'), onOpen: () => undefined }))
     expect(failed).toContain('aria-label="숙소조사 대화 열기, 실패"')
+    const stopped = renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [{ role: 'user', text: '수원 전시 찾아줘' }, marker('failed')], busy: false, workLines: [], jobs: jobs('stopped'), onOpen: () => undefined }))
+    expect(stopped).toContain('aria-label="숙소조사 대화 열기, 멈춤"')
+    expect(stopped).not.toContain('>실패<')
     const short = renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [{ role: 'user', text: '숙소 조사해줘' }, marker('running')], busy: false, workLines: [], jobs: jobs('partial', 'back:j1:m1'), onOpen: () => undefined }))
     expect(short).toContain('aria-label="숙소조사 대화 열기, 다 못 찾음"')
     expect(short).not.toContain('완료')

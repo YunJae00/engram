@@ -2,7 +2,7 @@ import { useEffect, type RefObject } from 'react'
 import type { SentMark } from 'core'
 import type { RoomJobsDto, RoomPartState } from '../../../shared/ipc-types-1.js'
 
-const fold = (states: readonly RoomPartState[]): RoomPartState => states.some(one => one === 'running') ? 'running' : states.some(one => one === 'waiting') ? 'waiting' : states.some(one => one === 'failed') ? 'failed' : states.some(one => one === 'partial') ? 'partial' : 'done'
+const fold = (states: readonly RoomPartState[]): RoomPartState => states.some(one => one === 'running') ? 'running' : states.some(one => one === 'waiting') ? 'waiting' : states.some(one => one === 'failed') ? 'failed' : states.some(one => one === 'partial') ? 'partial' : states.some(one => one === 'stopped') ? 'stopped' : 'done'
 
 export function markerState(mark: SentMark, jobs: RoomJobsDto): RoomPartState {
   const job = jobs.jobs.find(one => one.id === mark.job)
@@ -21,7 +21,7 @@ export function partQuiet(messages: readonly { role: string; job?: string; part?
   const message = messages[index]
   if (!message || message.role !== 'user' || !message.by || !message.job || !message.part) return false
   const part = jobs.jobs.find(job => job.id === message.job)?.parts.find(one => one.id === message.part)
-  if (!part || part.state === 'running' || part.state === 'waiting' || part.result) return false
+  if (!part || part.state === 'running' || part.state === 'waiting' || part.state === 'stopped' || part.result) return false
   return !messages.slice(index + 1).some(later => later.role === 'assistant' && later.job === message.job && later.part === message.part && later.text.trim())
 }
 

@@ -74,6 +74,15 @@ test('a hand-back stores the receiver\'s answer linked to the part, and an empty
   expect((await readBotTranscript(o.paths, o.lead.id)).find(turn => turn.sent?.job === 't2')!.sent!.state).toBe('failed')
 })
 
+test('stopping a delegated concert search keeps its sent marker stopped after the part is released', async () => {
+  const o = await desk()
+  await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: 'concert', to: { id: o.kim.id, name: '지민' }, parts: [{ id: 'm1', brief: '대전 공연 일정' }], at })
+  const part = { id: 'm1', parentId: null, depth: 1, role: '지민', brief: '대전 공연 일정', botId: o.kim.id, background: true, state: 'released', sessionKey: 's', hiredAt: at } as TeamMember
+  await notePartEnd(o.paths, { ...o.task, id: 'concert', state: 'stopped', team: { members: [part], hires: 1, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } }, part.id)
+  expect((await readBotTranscript(o.paths, o.lead.id)).find(turn => turn.sent?.job === 'concert')?.sent?.state).toBe('stopped')
+  expect((await readBotTranscript(o.paths, o.kim.id)).map(turn => turn.role)).toEqual(['user'])
+})
+
 test('ask_peer and a then start use the same sent record', async () => {
   const o = await desk()
   await recordSent(o.paths, { from: { id: o.lead.id, name: '엔그램' }, job: 't9', to: { id: 'friend-abcdef01234567', name: '하늘' }, parts: [{ id: 'm1', brief: '주말 일정 물어볼게' }], at })

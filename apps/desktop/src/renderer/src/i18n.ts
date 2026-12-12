@@ -960,6 +960,7 @@ export const en = {
   'sent.done': 'Done',
   'sent.partial': 'Not all found',
   'sent.failed': 'Failed',
+  'sent.stopped': 'Stopped',
   'sent.waiting': 'Waiting for an answer',
   'sent.open': 'Open {name}, {state}',
   'sent.by': '{name} sent this',

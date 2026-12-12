@@ -22,4 +22,8 @@ describe('quiet line for a brief whose part id repeats across jobs', () => {
     expect(partQuiet([brief('old'), brief('new'), back('old')], 1, two('done', 'failed'))).toBe(true)
     expect(partQuiet([brief('old'), brief('new'), back('new')], 1, two('done', 'failed'))).toBe(false)
   })
+
+  it('does not show a missing-result line for a job the person stopped', () => {
+    expect(partQuiet([brief('new')], 0, two('failed', 'stopped'))).toBe(false)
+  })
 })

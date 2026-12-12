@@ -38,6 +38,9 @@ test('room jobs follow the ledger, and a bot with a live part is working until i
   await updateTask(paths, task.id, one => { const member = one.team!.members[0]!; member.state = 'done'; member.result = '찾았어요' })
   expect(roomJobs(await listTasks(paths), scout.id).jobs[0]!.parts[0]).toMatchObject({ state: 'done', result: `back:${task.id}:m1` })
   expect(await readBotTranscript(paths, scout.id)).toHaveLength(1)
+  await updateTask(paths, task.id, one => { one.state = 'stopped'; for (const member of one.team!.members) member.state = 'released' })
+  expect(roomJobs(await listTasks(paths), lead.id).jobs[0]!.parts.map(part => part.state)).toEqual(['stopped', 'stopped'])
+  expect(livePartRooms(await listTasks(paths))).toEqual([])
 })
 
 test('a part handed over from an earlier job shows in the giver\'s room even when this job reuses the part id', async () => {
