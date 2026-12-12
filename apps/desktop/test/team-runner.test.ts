@@ -1447,6 +1447,25 @@ describe('a part owned by a friend\'s bot', () => {
     expect(w.reported).toHaveLength(2)
   })
 
+  it('however a friend part ends, the asking room\'s marker leaves running and an answer lands in the friend\'s room', async () => {
+    const { recordSent } = await import('core')
+    const room = `friend-${'f'.repeat(16)}`, mark = async (w: Awaited<ReturnType<typeof world>>) => (await readBotTranscript(w.paths, 'b1')).find(turn => turn.sent)?.sent?.state
+    for (const end of ['answer', 'refused', 'stop'] as const) {
+      const queued: Entry[] = []
+      const w = await world(2, async () => '', { peer: async entry => { queued.push(entry); return { reachable: true } } })
+      const made = await w.team.askFriend('bot-b1', w.kit, daepae, lead, '작업대 사포 남았어요?', true) as { id: string }
+      await recordSent(w.paths, { from: { id: 'b1', name: '오늘' }, job: w.id, to: { id: room, name: '대패' }, parts: [{ id: made.id, brief: '작업대 사포 남았어요?' }] })
+      await vi.waitFor(() => expect(queued).toHaveLength(1))
+      expect(await mark(w)).toBe('running')
+      if (end === 'answer') await w.team.landed(answered(queued[0]!, '사포는 두 장 남았어요.'))
+      else if (end === 'refused') await w.team.landed({ ...answered(queued[0]!, ''), state: 'refused' as never, answer: undefined as never, reason: 'no_answer' } as never)
+      else await w.team.stop('bot-b1')
+      expect(await mark(w)).toBe(end === 'answer' ? 'done' : 'failed')
+      const texts = (await readBotTranscript(w.paths, room)).map(turn => turn.text)
+      expect(texts).toEqual(end === 'answer' ? ['작업대 사포 남았어요?', '사포는 두 장 남았어요.'] : ['작업대 사포 남았어요?'])
+    }
+  })
+
   it('a part asked of a friend\'s other bot is sent to that bot and named after it, reachable or away', async () => {
     const queued: Entry[] = []
     let reachable = true

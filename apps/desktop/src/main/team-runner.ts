@@ -96,11 +96,16 @@ export function teamRunner(deps: {
   }
   const tokensLeft = async (taskId: string) => { const task = await find(taskId); return TASK_TOKEN_BUDGET - (task?.tokensUsed ?? 0) - (task ? leads.get(channelOf(task))?.spent ?? 0 : 0) - (inflight.get(taskId) ?? 0) }
 
+  async function noteEnded(taskId: string, ids: readonly string[]): Promise<void> {
+    const task = await find(taskId)
+    if (task) for (const id of ids) await notePartEnd(paths, task, id, receiverOf).catch(error => flog('team', error))
+  }
   async function release(taskId: string, ids: string[]): Promise<void> {
     if (!ids.length) return
     const keys = await change(taskId, task => (task.team?.members ?? []).filter(m => ids.includes(m.id)).map(m => { memberLifecycle.release(m, now()); return m.sessionKey }))
     for (const key of keys ?? []) deps.closeSession(key)
     for (const id of ids) live.get(`${taskId}/${id}`)?.control.abort()
+    await noteEnded(taskId, ids)
   }
 
   async function runOne(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, redo?: MemberRedo, until?: number): Promise<{ retry: boolean; next?: string }> {
@@ -264,8 +269,7 @@ export function teamRunner(deps: {
           const busy = () => deps.busy?.(`bot-${done!.botId}`) ?? false, wrote = employeeWriteBack(paths, done, undefined, busy).catch(error => flog('team', error))
           if (!busy()) await wrote
         }
-        const endedTask = await find(taskId)
-        if (endedTask) await notePartEnd(paths, endedTask, id, receiverOf).catch(error => flog('team', error))
+        await noteEnded(taskId, [id])
         if (chained) await recordSent(paths, { from: chained.from, job: taskId, to: chained.to, parts: [{ id: chained.part, brief: chained.brief }] }).catch(error => flog('team', error))
       }
     } catch (error) { await endPart(taskId, id, error) } finally {
@@ -287,10 +291,12 @@ export function teamRunner(deps: {
       const m = task.team?.members.find(one => one.id === id)
       if (m?.state === 'hired' || m?.state === 'working') { memberLifecycle.finish(m, { answer: '' }, now()); m.ended = 'error' }
     })
+    await noteEnded(taskId, [id])
   }
   async function settleFriend(taskId: string, part: string, back: { answer?: string; reason?: string }): Promise<void> {
     let landed: ReturnType<typeof friendLanded>, channel = ''
     await change(taskId, task => { landed = friendLanded(task, part, back, now()); channel = channelOf(task) })
+    await noteEnded(taskId, [part])
     const wait = friendWaits.get(`${taskId}/${part}`)
     friendWaits.delete(`${taskId}/${part}`)
     wait?.go()
@@ -365,6 +371,7 @@ export function teamRunner(deps: {
           return memberLifecycle.cancel(t.team, now())
         })
         for (const key of keys ?? []) deps.closeSession(key)
+        await noteEnded(task.id, (task.team?.members ?? []).map(m => m.id))
       }
       notes.delete(channel)
       for (const [key, wait] of friendWaits) if (wait.channel === channel) { friendWaits.delete(key); wait.go() }
@@ -375,7 +382,7 @@ export function teamRunner(deps: {
   async function settle(task: DelegatedTask): Promise<void> {
     if (!task.team) return
     for (const m of task.team.members) deps.closeSession(m.sessionKey)
-    if (TERMINAL.includes(task.state)) { laterKits.delete(task.id); told.delete(task.id); if (task.team.members.some(m => m.state !== 'released')) await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now()) }); notes.delete(channelOf(task)) }
+    if (TERMINAL.includes(task.state)) { laterKits.delete(task.id); told.delete(task.id); if (task.team.members.some(m => m.state !== 'released')) { await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now()) }); await noteEnded(task.id, task.team.members.map(m => m.id)) } notes.delete(channelOf(task)) }
   }
 
   return {
