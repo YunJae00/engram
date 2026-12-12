@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { AuthError, QuotaError, continuationPrompt, createBot, createTask, listTasks, runBot, updateTask, type AgentTool, type DelegatedTask, type Engine, type VaultPaths } from 'core'
+import { AuthError, QuotaError, RESULT_STEP_MS, TEAM_ANSWER_MS, continuationPrompt, createBot, createTask, jobDueMs, listTasks, runBot, updateTask, type AgentTool, type DelegatedTask, type Engine, type VaultPaths } from 'core'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { updateBot } from 'core/src/bots'
 import { readCard } from '../../../packages/core/test/result-card.js'
@@ -66,6 +66,18 @@ it('a direct claim after a refused hand-back cannot bypass the sourced hand-back
   await w.assign([{ who: '다온', brief: '목포 첫 배 시간을 조사해 줘' }])
   const [one] = await w.settled()
   expect(runs).toBeGreaterThan(1)
+  expect(one).toMatchObject({ unfinished: true, ended: 'no-result' })
+  expect(one?.result).toBeUndefined()
+})
+
+it.each(['file_read', 'file_read_package', 'file_read_workbook', 'find_files'])('a direct claim after %s cannot bypass the sourced hand-back contract', async name => {
+  const w = await desk(`read-${name}`, async (deps, _prompt, options = {}) => {
+    options.onStart?.()
+    await deps.tools.find(tool => tool.name === name)!.run({}, { task: '' })
+    return { answer: '동백 축제 안내문에는 오전 10시 개장이라고 적혀 있어요.', steps: [], fellBack: false }
+  }, { answerMs: 9_000 }, async () => undefined, [{ name, acts: false, description: '', argsSchema: {}, run: async () => '동백 축제 개장: 오전 10시' }])
+  await w.assign([{ brief: '동백 축제 안내문을 읽고 개장 시간을 알려줘', lookup: false }])
+  const [one] = await w.settled()
   expect(one).toMatchObject({ unfinished: true, ended: 'no-result' })
   expect(one?.result).toBeUndefined()
 })
@@ -179,6 +191,23 @@ it('a retried part that is not a lookup is still cut at the job deadline', async
   expect(runs).toBe(2)
   expect(one).toMatchObject({ ended: 'timed-out', attempts: 2 })
   expect(cutAt - from).toBeLessThanOrEqual(35_000)
+})
+
+it('the first source-free attempt is cut at its deadline even while it keeps producing steps', async () => {
+  let runs = 0, stoppedAt = 0
+  const w = await desk('first-ceiling', async (_deps, _prompt, options = {}) => {
+    runs++
+    options.onStart?.()
+    const pulse = setInterval(() => options.onStep?.('drafting'), 1_000)
+    try { return await hang(options.signal) } finally { clearInterval(pulse); stoppedAt = Date.now() }
+  }, { answerMs: 10_000 })
+  await w.assign([{ brief: '동백 축제 안내 한 줄을 써 줘', lookup: false }])
+  const task = await w.task()
+  const deadline = Date.parse(task.createdAt) + (jobDueMs(task.team!.members) - RESULT_STEP_MS) * 10_000 / TEAM_ANSWER_MS
+  const [one] = await w.settled()
+  expect(runs).toBe(1)
+  expect(one).toMatchObject({ attempts: 1, ended: 'timed-out' })
+  expect(stoppedAt).toBeLessThanOrEqual(deadline + 1)
 })
 
 it('a part that goes silent mid-step is aborted at the stall window and tried again', async () => {

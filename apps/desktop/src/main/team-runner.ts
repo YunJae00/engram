@@ -1,4 +1,4 @@
-import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, classifyEngineError, closeJob, EngineCallError, jobParts, hireRefusal, linkDecision, linkRoster, readLinks, recover, UNNAMED, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type HealReason, type MemberOutcome, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, classifyEngineError, closeJob, EngineCallError, jobParts, hireRefusal, linkDecision, linkRoster, readLinks, recover, UNNAMED, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, SOURCE_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type HealReason, type MemberOutcome, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -168,7 +168,7 @@ export function teamRunner(deps: {
       const me = await change(taskId, task => {
         const m = task.team?.members.find(one => one.id === id); goal = task.goal; due = taskDue(task)
         if (halting.has(leadChannel) || control.signal.aborted) return undefined
-        if (m?.state === 'hired' && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { m.attempts = (m.attempts ?? 0) + 1; if (until !== undefined || m.attempts > 1) limit = ends(task, m, until); return memberLifecycle.start(m)! }
+        if (m?.state === 'hired' && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { m.attempts = (m.attempts ?? 0) + 1; if (!m.lookup || until !== undefined || m.attempts > 1) limit = ends(task, m, until); return memberLifecycle.start(m)! }
         return undefined
       })
       if (!me) return { retry, used }
@@ -268,7 +268,7 @@ export function teamRunner(deps: {
           handBackRefusal = out
           return out
         } }]
-        tools = roundTools.map(tool => tapped(tool, () => { if (LOOKUP_TOOLS.has(tool.name)) readTool = true; watch?.progressed() }))
+        tools = roundTools.map(tool => tapped(tool, () => { if (SOURCE_TOOLS.has(tool.name)) readTool = true; watch?.progressed() }))
         let prompt = memberTask(me, goal, undefined, undefined, mate, askable)
         control.signal.throwIfAborted()
         for (let round = 0; ; round++) {
