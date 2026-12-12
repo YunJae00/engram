@@ -98,7 +98,7 @@ async function measureLive(engine: EngineId): Promise<void> {
   }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: run as never })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), ...web.slice(0, 3)] }
-  await team.tools('bot-b1', kit, () => undefined).find(one => one.name === 'assign')!.run({ ask, parts: [{ who: 'Haneul', brief: '피그마 새 기능 조사' }], then: { who: 'Bora', brief: '광고 문구를 3개 뽑기' } }, { task: '' })
+  await team.tools('bot-b1', kit, () => undefined).find(one => one.name === 'assign')!.run({ ask, parts: [{ who: 'Haneul', brief: 'Look into new Figma features' }], then: { who: 'Bora', brief: '광고 문구를 3개 뽑기' } }, { task: '' })
   await vi.waitFor(() => expect(seen.length).toBe(2))
   for (const [at, name] of LIVE.entries()) {
     const one = seen[at]!

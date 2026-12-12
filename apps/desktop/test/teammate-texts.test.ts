@@ -58,7 +58,7 @@ describe('what a teammate, a handed-over teammate and a helper read: section 2.5
   it('sizes after section 2.5, the same on both engines\' turns', () => {
     const sizes = (engine: EngineId) => Object.fromEntries(Object.entries(seen[engine]).map(([name, job]) => [name, [job.system.length, job.prompt.length]]))
     const rule = OUTSIDE_RULE.length - 143, wrapper = outside('', 'Haneul').length
-    expect(sizes('claude')).toEqual({ reading: [742 + rule, 337], handed: [736 + rule, 608 + wrapper], helper: [415 + rule, 100] })
+    expect(sizes('claude')).toEqual({ reading: [742 + rule, 354], handed: [736 + rule, 629 + wrapper], helper: [415 + rule, 100] })
     for (const name of ['reading', 'handed', 'helper'] as const) expect(seen.codex[name].system).toBe(seen.claude[name].system)
     const keyless = (text: string) => text.replace(/, key [0-9a-f]{8}\]/g, ', key ________]')
     for (const name of ['reading', 'handed', 'helper'] as const) expect(keyless(seen.codex[name].prompt)).toBe(keyless(seen.claude[name].prompt))

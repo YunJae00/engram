@@ -32,11 +32,11 @@
     "ceiling": 786
   },
   "teammate-live-lookup": {
-    "size": 1051,
+    "size": 1068,
     "ceiling": 1137
   },
   "teammate-live-writer": {
-    "size": 1346,
+    "size": 1363,
     "ceiling": 1432
   },
   "helper": {
@@ -56,15 +56,15 @@
     "ceiling": 2390
   },
   "app-merge": {
-    "size": 4199,
+    "size": 4258,
     "ceiling": 5162
   },
   "app-teammate": {
-    "size": 1085,
+    "size": 1102,
     "ceiling": 1199
   },
   "app-writer": {
-    "size": 1439,
+    "size": 1460,
     "ceiling": 1525
   },
   "utility-base": {

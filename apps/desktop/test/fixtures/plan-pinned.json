@@ -1,7 +1,8 @@
 {
   "cut": "eo64-latency",
   "texts": [
-    { "text": "Work handed out in this chat, from live state:\nNothing handed out is running now.\n\n", "replaces": "" }
+    { "text": "Work handed out in this chat, from live state:\nNothing handed out is running now.\n\n", "replaces": "" },
+    { "text": "The app wrote this; write every sentence for the person in Korean, whatever language the results are in.", "replaces": "The app wrote this; reply in the language the person writes in." }
   ],
   "wireBefore": {
     "runner-lead": {
@@ -21,20 +22,20 @@
       "codex": { "system": 1856, "tools": 41, "toolChars": 21288, "turn": 372, "conversation": 34385, "fixedTypical": 23513, "fixedCap": 57900, "withMessage": 59900, "withAttachments": 53959 }
     },
     "app-lead-merge": {
-      "claude": { "system": 1935, "tools": 55, "toolChars": 26354, "turn": 3227, "conversation": 34385, "fixedTypical": 31516, "fixedCap": 66009, "withMessage": null, "withAttachments": null },
-      "codex": { "system": 1935, "tools": 55, "toolChars": 25639, "turn": 3227, "conversation": 34385, "fixedTypical": 30803, "fixedCap": 65296, "withMessage": null, "withAttachments": null }
+      "claude": { "system": 1935, "tools": 55, "toolChars": 26354, "turn": 3245, "conversation": 34385, "fixedTypical": 31534, "fixedCap": 66027, "withMessage": null, "withAttachments": null },
+      "codex": { "system": 1935, "tools": 55, "toolChars": 25639, "turn": 3245, "conversation": 34385, "fixedTypical": 30821, "fixedCap": 65314, "withMessage": null, "withAttachments": null }
     },
     "teammate-reading": {
-      "claude": { "system": 748, "tools": 11, "toolChars": 3429, "turn": 337, "conversation": 0, "fixedTypical": 4514, "fixedCap": 4514, "withMessage": null, "withAttachments": null },
-      "codex": { "system": 748, "tools": 11, "toolChars": 3286, "turn": 337, "conversation": 0, "fixedTypical": 4373, "fixedCap": 4373, "withMessage": null, "withAttachments": null }
+      "claude": { "system": 748, "tools": 11, "toolChars": 3429, "turn": 354, "conversation": 0, "fixedTypical": 4531, "fixedCap": 4531, "withMessage": null, "withAttachments": null },
+      "codex": { "system": 748, "tools": 11, "toolChars": 3286, "turn": 354, "conversation": 0, "fixedTypical": 4390, "fixedCap": 4390, "withMessage": null, "withAttachments": null }
     },
     "teammate-maker": {
-      "claude": { "system": 1137, "tools": 45, "toolChars": 18083, "turn": 348, "conversation": 0, "fixedTypical": 19568, "fixedCap": 19568, "withMessage": null, "withAttachments": null },
-      "codex": { "system": 1137, "tools": 45, "toolChars": 17498, "turn": 348, "conversation": 0, "fixedTypical": 18985, "fixedCap": 18985, "withMessage": null, "withAttachments": null }
+      "claude": { "system": 1137, "tools": 45, "toolChars": 18083, "turn": 371, "conversation": 0, "fixedTypical": 19591, "fixedCap": 19591, "withMessage": null, "withAttachments": null },
+      "codex": { "system": 1137, "tools": 45, "toolChars": 17498, "turn": 371, "conversation": 0, "fixedTypical": 19008, "fixedCap": 19008, "withMessage": null, "withAttachments": null }
     },
     "teammate-writer": {
-      "claude": { "system": 742, "tools": 11, "toolChars": 3429, "turn": 697, "conversation": 0, "fixedTypical": 4868, "fixedCap": 4868, "withMessage": null, "withAttachments": null },
-      "codex": { "system": 742, "tools": 11, "toolChars": 3286, "turn": 697, "conversation": 0, "fixedTypical": 4727, "fixedCap": 4727, "withMessage": null, "withAttachments": null }
+      "claude": { "system": 742, "tools": 11, "toolChars": 3429, "turn": 718, "conversation": 0, "fixedTypical": 4889, "fixedCap": 4889, "withMessage": null, "withAttachments": null },
+      "codex": { "system": 742, "tools": 11, "toolChars": 3286, "turn": 718, "conversation": 0, "fixedTypical": 4748, "fixedCap": 4748, "withMessage": null, "withAttachments": null }
     },
     "helper": {
       "claude": { "system": 421, "tools": 9, "toolChars": 2529, "turn": 97, "conversation": 0, "fixedTypical": 3047, "fixedCap": 3047, "withMessage": null, "withAttachments": null },

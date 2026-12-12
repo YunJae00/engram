@@ -1541,7 +1541,7 @@ describe('a part owned by a friend\'s bot', () => {
 
   it('a friend part whose send throws next to a teammate part still ends in one result with the teammate\'s work and the friend part said as ended', async () => {
     const w = await world(2, async () => '창고 선반은 3단이에요', { peer: async () => { throw new Error('link down') } })
-    await w.job([{ brief: 'Measure the storage shelves' }])
+    await w.job([{ brief: '창고 선반 치수 재기' }])
     await w.team.askFriend('bot-b1', w.kit, daepae, lead, '선반 색은요?', true)
     await vi.waitFor(() => expect(w.reported.length).toBeGreaterThan(0))
     await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'failed']))
