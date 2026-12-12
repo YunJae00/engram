@@ -465,7 +465,7 @@ export function teamRunner(deps: {
       for (const task of (await listTasks(paths)).filter(t => channelOf(t) === channel && t.team)) {
         if (TERMINAL.includes(task.state)) { if (task.team!.members.some(m => m.state !== 'released')) await settle(task); continue }
         const lost = task.team!.members.filter(m => ['hired', 'working'].includes(m.state) && !m.background && !live.has(`${task.id}/${m.id}`))
-        if (lost.length) await change(task.id, t => { for (const m of t.team?.members ?? []) if (lost.some(l => l.id === m.id) && ['hired', 'working'].includes(m.state)) { m.state = 'failed'; m.result = 'Failed: its lead\'s turn ended.'; m.finishedAt = now() } })
+        if (lost.length) await change(task.id, t => { for (const m of t.team?.members ?? []) if (lost.some(l => l.id === m.id) && ['hired', 'working'].includes(m.state)) { m.state = 'failed'; m.ended = 'stopped'; m.result = 'Failed: its lead\'s turn ended.'; m.finishedAt = now() } })
       }
     },
     async resume(): Promise<void> {

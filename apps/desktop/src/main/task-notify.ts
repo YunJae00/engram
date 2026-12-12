@@ -87,7 +87,7 @@ function tell(task: DelegatedTask, broadcast: (event: EngramEvent) => void, leve
 const MILESTONE_MS = 10 * 60_000
 const reported = new Map<string, Set<string>>()
 const milestoneAt = new Map<string, number>()
-const hasReported = (m: TeamMember): boolean => m.state === 'done' || m.state === 'released' && !m.result?.startsWith('Failed:')
+const hasReported = (m: TeamMember): boolean => m.state === 'done' || m.state === 'released' && !m.ended
 interface BotVoice { name: string | undefined; level: string | undefined; transcript: Said }
 
 export async function teamReported(tasks: readonly DelegatedTask[], voice: (botId: string) => Promise<BotVoice>, broadcast: (event: EngramEvent) => void, now = Date.now()): Promise<void> {

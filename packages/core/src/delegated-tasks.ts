@@ -279,7 +279,7 @@ export const jobPart = (m: TeamMember): boolean => m.parentId === null || !!m.as
 export const UNNAMED = 'helper'
 export const partName = (m: TeamMember, topic = true): string => m.botId || m.role !== UNNAMED ? `${m.role}${topic && m.topic ? ` (${m.topic})` : ''}` : m.topic || m.title || m.brief.split('\n', 1)[0]!.slice(0, 40)
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
-export const delivered = (m: TeamMember): string => m.state === 'failed' || m.state === 'hired' || m.state === 'working' || !m.result?.trim() || m.result.startsWith('Failed: ') ? '' : m.result.trim()
+export const delivered = (m: TeamMember): string => m.state === 'failed' || m.state === 'hired' || m.state === 'working' || m.ended || !m.result?.trim() ? '' : m.result.trim()
 const HANDED = /\n\nHanded over by (.+?)(?: \(their job: ([^)\n]*)\))?\. Work from this result[^\n]*:\n/
 export function handedFrom(brief: string): { brief: string; from: string; job: string; result: string } | undefined {
   const at = HANDED.exec(brief)

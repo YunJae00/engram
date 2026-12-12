@@ -21,9 +21,7 @@ export function sentState(states: readonly PartViewState[]): SentState {
 }
 
 export function handBackText(m: TeamMember): string {
-  if (m.state !== 'done' && m.state !== 'released') return ''
-  const text = (m.result ?? '').replace(CUT_SHORT, '').trim()
-  return !text || text.startsWith('Failed:') ? '' : text
+  return (m.state === 'done' || m.state === 'released') && !m.ended ? (m.result ?? '').replace(CUT_SHORT, '').trim() : ''
 }
 
 const shownBrief = (brief: string): string => handedFrom(brief)?.brief || brief

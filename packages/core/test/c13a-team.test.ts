@@ -46,7 +46,7 @@ test('rule 7\'s "still looking" and the rule-12 words are the writer\'s rules no
   expect(back([member({ id: 'm1', role: '소율', brief: '이번 주 목포 여객선 소식 조사', result: words })])[0]!.result).toBe(words)
 })
 
-test('each part has one outcome, from its state and words', () => {
+test('each part has one outcome, from its recorded state and end, never from how its result is worded', () => {
   expect(partOutcome(member({ id: 'a', role: '하람', brief: 'x', state: 'working' }))).toBe('working')
   expect(partOutcome(member({ id: 'a', role: '하람', brief: 'x', state: 'hired', result: '어제 본 것' }))).toBe('working')
   expect(partOutcome(member({ id: 'a', role: '하람', brief: 'x', data: { facts: [], nothing: {} } }))).toBe('nothing-in-period')
@@ -54,7 +54,8 @@ test('each part has one outcome, from its state and words', () => {
   expect(partOutcome(member({ id: 'a', role: '하람', brief: 'x', result: '첫 배는 7시 40분이에요.' }))).toBe('found')
   expect(partOutcome(member({ id: 'a', role: '하람', brief: 'x', result: '보고 있었는데', unfinished: true }))).toBe('unfinished')
   expect(partOutcome(member({ id: 'a', role: '하람', brief: 'x' }))).toBe('unfinished')
-  expect(partOutcome(member({ id: 'a', role: '하람', brief: 'x', state: 'released', result: 'Failed: it was stopped.' }))).toBe('unfinished')
+  expect(partOutcome(member({ id: 'a', role: '하람', brief: 'x', state: 'released', result: 'Failed: it was stopped.', ended: 'stopped' }))).toBe('unfinished')
+  expect(partOutcome(member({ id: 'a', role: '하람', brief: 'x', state: 'released', result: 'Failed: 배편 예약 사이트가 점검 중이라 오늘 표는 현장 발권만 돼요.' }))).toBe('found')
 })
 
 test('the live team lines name a part still at work as working, and one the runner marked not finished as left unfinished, never as finished', async () => {

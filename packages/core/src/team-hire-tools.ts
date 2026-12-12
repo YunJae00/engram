@@ -49,7 +49,7 @@ export function handBackTool(member: TeamMember, left: () => number, receive: (b
       const unmade = back.items.flatMap(item => item.sources).find(source => !/^https?:\/\/\S+$/.test(source) && !made().has(source))
       if (unmade !== undefined) return JSON.stringify({ accepted: false, reason: `Not an address and not a file you made in this part: ${JSON.stringify(unmade)}. Give the address, or the file name your file tool returned.` })
       const language = scriptLanguage(member.brief)
-      if (back.items.some(item => !writtenIn(item.text, language))) return JSON.stringify({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief; names stay as written.` })
+      if (back.items.some(item => !writtenIn(item.text, language))) return JSON.stringify({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief. A name in another language stays as written inside that text.` })
       if (member.period && back.items.some(item => typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || item.date < member.period!.from || item.date > member.period!.to)) return JSON.stringify({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
       if (back.items.map(item => item.text).join('\n').length > MEMBER_RESULT_CHARS) return JSON.stringify({ accepted: false, reason: 'Hand-back text is too long.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)

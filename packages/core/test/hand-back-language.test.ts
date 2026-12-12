@@ -17,10 +17,14 @@ it.each([
   ['Find one bean roaster near Anmok beach', '빈브라더스: 오전 9시부터 오후 6시까지 영업', 'English'],
   ['남해 독일마을 근처 숙소 한 곳 찾아 주세요', 'Quiet rooms with a sea view and breakfast', 'Korean'],
   ['남해 독일마을 근처 숙소 한 곳 찾아 주세요', 'Sea view, breakfast', 'Korean'],
-])('a hand-back written in another language than its brief is refused with the language to use, and nothing is kept (%s)', async (brief, text, language) => {
+  ['남해 독일마을 근처 숙소 한 곳 찾아 주세요', 'We booked two rooms', 'Korean'],
+  ['남해 독일마을 근처 숙소 한 곳 찾아 주세요', 'Haus Edelweiss Pension', 'Korean'],
+  ['Find one guesthouse near the German village in Namhae', '남해 독일마을 펜션', 'English'],
+])('a hand-back written in another language than its brief is refused with the language to use and where a name goes, whatever its length, and nothing is kept (%s)', async (brief, text, language) => {
   const { out, kept } = await handIn(brief, text)
   expect(out.accepted).toBe(false)
   expect(out.reason).toContain(language)
+  expect(out.reason).toContain('A name in another language stays as written inside that text.')
   expect(out.reason).not.toMatch(/[가-힣]/)
   expect(kept).toEqual([])
 })
@@ -29,9 +33,10 @@ it.each([
   ['강릉 안목해변 근처 원두 로스터리 한 곳 찾아 주세요', 'ビーンブラザーズ 江陵店: 오전 9시부터 오후 6시까지, 핸드드립 5,000원'],
   ['Find one bean roaster near Anmok beach', '빈브라더스 (Bean Brothers): open 9 to 6'],
   ['1, 2', '3'],
-  ['남해 독일마을 근처 숙소 한 곳 찾아 주세요', 'Haus Edelweiss Pension'],
+  ['남해 독일마을 근처 숙소 한 곳 찾아 주세요', 'Haus Edelweiss Pension, 독일마을 광장 옆 펜션'],
   ['남해 독일마을 근처 숙소 한 곳 찾아 주세요', '89,000'],
-  ['Find one guesthouse near the German village in Namhae', '남해 독일마을 펜션'],
+  ['Find one guesthouse near the German village in Namhae', '남해 독일마을 펜션, by the square'],
+  ['남해 독일마을 근처 숙소 한 곳 찾아 주세요', '2026-12-24 → 12-26'],
 ])('a hand-back in its brief\'s language goes through, with names kept as written', async (brief, text) => {
   const { out, kept } = await handIn(brief, text)
   expect(out.accepted).toBe(true)

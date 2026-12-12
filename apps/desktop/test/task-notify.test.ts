@@ -186,7 +186,7 @@ it('stays quiet about members that had reported before this start, failed, or re
   await teamReported([team('ms-d', one)], voice(), vi.fn(), 0)
   await teamReported([team('ms-d', one)], voice(), vi.fn(), 20 * MIN)
   const sub = team('ms-e', idle), failed = team('ms-e', ['failed', 'released', 'working', 'working'])
-  failed.team!.members[1]!.result = 'Failed: no access'
+  Object.assign(failed.team!.members[1]!, { result: 'Failed: no access', ended: 'error' })
   failed.team!.members[2] = { ...failed.team!.members[2]!, parentId: 'm1', state: 'done' }
   await teamReported([sub], voice(), vi.fn(), 0)
   await teamReported([failed], voice(), vi.fn(), 0)

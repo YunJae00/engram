@@ -843,7 +843,7 @@ test('the team record gets a line for every finished part: a hand-off says whose
   await employeeWriteBack(o.paths, { botId: park.id, brief: '슬랙의 이번 주 신기능을 조사해서 정리해줘.', result: '' }, at)
   const empty = quiet(c3[1]!)
   await employeeWriteBack(o.paths, { botId: kim.id, brief: empty.brief, result: '', data: empty.data }, at)
-  await employeeWriteBack(o.paths, { botId: kim.id, brief: '리니어 조사', result: 'Failed: it ran out of time before it reported anything.' }, at)
+  await employeeWriteBack(o.paths, { botId: kim.id, brief: '리니어 조사', result: '' }, at)
   const lines = (await loadBotMemory(o.paths, TEAM_MEMORY)).facts.map(fact => fact.text)
   expect(lines).toEqual([
     '홍보 문구 3개 뽑기 (지민한테 받아서) → 1. 일은 에이전트에게 2. 하루를 맡기세요 (서연, 2026-11-16)',

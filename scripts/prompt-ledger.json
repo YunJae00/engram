@@ -403,7 +403,8 @@
       "hits": 1,
       "class": "owned",
       "against": [
-        "result"
+        "apps/desktop/src/main/team-runner.ts#teamRunner(done)",
+        "job.result.trim()"
       ],
       "owner": "step3-10"
     },
@@ -790,10 +791,9 @@
       "owner": "none"
     },
     "packages/core/src/sent-record.ts#handBackText": {
-      "hits": 2,
+      "hits": 1,
       "class": "debt",
       "against": [
-        "'Failed:'",
         "(m.result ?? '')"
       ],
       "owner": "step3-pgen-e"

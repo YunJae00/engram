@@ -2,8 +2,9 @@ import { expect, test } from 'vitest'
 import { appendBotTurn, createBot, readBotTranscript, updateBot } from '../src/bots.js'
 import { assignTool, type AssignHost } from '../src/company-tools.js'
 import { listRows } from '../src/list-rows.js'
-import { backKey, briefKey, notePartEnd, recordSent } from '../src/sent-record.js'
-import { TEAM_MAX_HIRES, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { backKey, briefKey, handBackText, notePartEnd, recordSent } from '../src/sent-record.js'
+import { releaseMember, TEAM_MAX_HIRES, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { handBackTool, memberLifecycle } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -126,4 +127,25 @@ test('a part handed over from an earlier job ends on the giver\'s marker even wh
   await notePartEnd(o.paths, { ...o.task, id: 't5', team: { members, hires: 2, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } } as DelegatedTask, 'm2')
   expect((await readBotTranscript(o.paths, o.kim.id)).find(turn => turn.sent)!.sent!.state).toBe('done')
   expect((await readBotTranscript(o.paths, o.lead.id)).filter(turn => turn.sent)).toEqual([])
+})
+
+test('a part that handed back is shown in the receiving room whatever its words begin with, and a part that ended without one is not, from its recorded end alone', async () => {
+  const o = await desk()
+  const brief = 'List the deploys that failed this week'
+  const task = { ...o.task, team: { members: [], hires: 0, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } } as DelegatedTask
+  const m = memberLifecycle.create(task, null, { role: '지민', brief, botId: o.kim.id, background: true }, at)
+  memberLifecycle.start(m)
+  await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: 't1', to: { id: o.kim.id, name: '지민' }, parts: [{ id: m.id, brief }], at })
+  const words = 'Failed: the billing rollout on Dec 9, rolled back within ten minutes'
+  const out = JSON.parse(await handBackTool(m, () => 1000, back => memberLifecycle.finish(m, { answer: '', handBack: back }, at)).run({ items: [{ text: words, sources: ['https://status.example/billing'] }], status: 'done' }, { task: '' }))
+  expect(out.accepted).toBe(true)
+  await notePartEnd(o.paths, task, m.id)
+  expect((await readBotTranscript(o.paths, o.kim.id)).find(turn => turn.role === 'assistant')?.text).toBe(words)
+  expect((await readBotTranscript(o.paths, o.lead.id)).find(turn => turn.sent)!.sent!.state).toBe('done')
+  releaseMember(m, at)
+  expect(handBackText(m)).toBe(words)
+  const lost = { ...m, id: 'm9', handBack: undefined, state: 'failed', ended: 'stopped', result: 'the lead stopped before it handed back' } as TeamMember
+  expect(handBackText(lost)).toBe('')
+  releaseMember(lost, at)
+  expect(handBackText(lost)).toBe('')
 })
