@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { appendBotTurn, createTask, listTasks, readBotTranscript, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask } from 'core'
+import { appendBotTurn, AuthError, createTask, listTasks, readBotTranscript, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { noticeText } from '../src/main/task-notify.js'
 
@@ -69,7 +69,7 @@ describe('a task that ends without the model answering', () => {
   })
 
   it('a sign-in error ends the task with the sign-in line in the thread language', async () => {
-    const t = await setup(async () => { throw new Error('401 Unauthorized: invalid api key') })
+    const t = await setup(async () => { throw new AuthError('401 Unauthorized: invalid api key') })
     await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '주간 회의 안건 뽑아줘', at: new Date().toISOString() })
     await expect(t.chat('주간 회의 안건 뽑아줘')).rejects.toThrow('Unauthorized')
     expect(texts(t.events, 'chat:error')).toEqual([expect.stringMatching(/^AI가 아직 연결되지 않았어요/)])

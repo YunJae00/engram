@@ -28,7 +28,7 @@ const teammate = (plan: Record<string, number | 'stall'>, calls: string[]): Run 
   return new Promise((resolve, reject) => {
     const gap = Math.max(1, Math.floor(25_000 * (MS / 28_000) / 2))
     let beat: ReturnType<typeof setTimeout> | undefined
-    const pulse = (): void => { options.onToken?.('.'); beat = setTimeout(pulse, gap) }
+    const pulse = (): void => { options.onProgress?.(); beat = setTimeout(pulse, gap) }
     pulse()
     const stop = (): void => { clearTimeout(beat); reject(new Error('aborted')) }
     options.signal!.addEventListener('abort', stop)

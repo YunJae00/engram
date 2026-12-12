@@ -459,3 +459,11 @@ it('the after-launch resume continues leftovers of the last run with one lead st
   expect(t.sent.at(-1)!.request).toMatchObject({ botId: 'bot-2', message: expect.stringContaining('The app restarted mid-job.') })
   expect((await listTasks(t.paths)).find(x => x.id === left.id)!.question).toBeUndefined()
 })
+
+it.each(['auth', 'quota'] as const)('closes a returned %s end reason without another model call', async kind => {
+  const t = await setup(async () => ({ ...done('', 1), endReason: kind, unfinished: true }))
+  await t.chat('Check the ferry timetable')
+  await t.settle('failed')
+  expect(t.sent).toHaveLength(1)
+  expect(t.events.filter(event => event.type === 'chat:error')).toHaveLength(1)
+})

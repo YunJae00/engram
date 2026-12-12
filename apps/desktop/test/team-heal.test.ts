@@ -193,7 +193,7 @@ it('a retried part that is not a lookup is still cut at the job deadline', async
     runs++
     options.onStart?.()
     if (runs === 1) throw new Error('page would not load')
-    while (!options.signal?.aborted) { options.onStep?.('write_file: notice'); await new Promise(resolve => setTimeout(resolve, 10_000)) }
+    while (!options.signal?.aborted) { options.onProgress?.(); await new Promise(resolve => setTimeout(resolve, 10_000)) }
     cutAt = Date.now()
     return { answer: '', steps: [], fellBack: false }
   })
@@ -210,7 +210,7 @@ it('the first source-free attempt is cut at its deadline even while it keeps pro
   const w = await desk('first-ceiling', async (_deps, _prompt, options = {}) => {
     runs++
     options.onStart?.()
-    const pulse = setInterval(() => options.onStep?.('drafting'), 1_000)
+    const pulse = setInterval(() => options.onProgress?.(), 1_000)
     try { return await hang(options.signal) } finally { clearInterval(pulse); stoppedAt = Date.now() }
   }, { answerMs: 10_000 })
   await w.assign([{ brief: '동백 축제 안내 한 줄을 써 줘', lookup: false }])
@@ -227,7 +227,7 @@ it('a part that goes silent mid-step is aborted at the stall window and tried ag
   const w = await desk('stall', async (deps, _prompt, options = {}) => {
     at.push(Date.now())
     options.onStart?.()
-    options.onStep?.('search_web: 목포 여객선')
+    options.onProgress?.()
     if (at.length === 1) return hang(options.signal)
     await hand(deps.tools, '목포 첫 배는 06:40이에요.')
     return { answer: '', steps: [], fellBack: false }
@@ -236,6 +236,44 @@ it('a part that goes silent mid-step is aborted at the stall window and tried ag
   const [one] = await w.settled()
   expect(at[1]! - at[0]!).toBe(STALL_MS)
   expect(one).toMatchObject({ attempts: 2, result: '목포 첫 배는 06:40이에요.' })
+})
+
+it('a part whose model streams beyond the idle window finishes once without a tool step between tokens', async () => {
+  let runs = 0
+  const engine = {
+    id: 'mock', detect: async () => ({ installed: true, loggedIn: true }),
+    async *run() {
+      runs++
+      for (let i = 0; i < 36; i++) {
+        await new Promise(resolve => setTimeout(resolve, 1_000))
+        yield { type: 'token' as const, text: ' ' }
+      }
+      yield { type: 'result' as const, text: JSON.stringify({ tool: 'hand_back', args: { items: [{ text: '춘천 도서관은 오전 9시에 열어요.', sources: ['https://library.example/opening'] }], status: 'done' } }) }
+    },
+  } as unknown as Engine
+  const workdir = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+  const w = await desk('streaming', (deps, prompt, options = {}) => runBot({ ...deps, engine, workdir: workdir as typeof deps.workdir }, prompt, { ...options, guided: true }), { answerMs: 50_000 })
+  await w.assign([{ who: '다온', brief: '춘천 도서관 개관 시간을 찾아줘' }])
+  const [one] = await w.settled()
+  expect(runs).toBe(1)
+  expect(one).toMatchObject({ attempts: 1, result: '춘천 도서관은 오전 9시에 열어요.' })
+})
+
+it.each(['auth', 'quota'] as const)('a returned %s end after a tool step closes without retry', async kind => {
+  let runs = 0
+  const blocked: unknown[] = []
+  const w = await desk(`returned-${kind}`, async (_deps, _prompt, options = {}) => {
+    runs++
+    options.onStart?.()
+    options.onProgress?.()
+    return { answer: '', steps: [{ tool: 'search_web', args: {}, observation: 'A page was read.' }], fellBack: false, endReason: kind, incomplete: 'unfinished' }
+  }, { blocked: (_channel, error) => blocked.push(error) })
+  await w.assign([{ who: '다온', brief: '춘천 도서관 개관 시간을 찾아줘' }])
+  await vi.waitFor(async () => expect((await w.task()).state).toBe('failed'))
+  expect(runs).toBe(1)
+  expect(blocked).toHaveLength(1)
+  expect(blocked[0]).toMatchObject({ kind })
+  expect((await w.members()).every(m => m.state === 'released' && !m.givenOver)).toBe(true)
 })
 
 it('a throwing part is tried again, and the second hand-back is what the job delivers', async () => {
@@ -369,10 +407,10 @@ it('a healthy part is not aborted, and waiting on the person is not a stall', as
   const w = await desk('healthy', async (deps, _prompt, options = {}) => {
     runs++
     options.onStart?.()
-    options.onStep?.('search_web: 목포')
+    options.onProgress?.()
     person = true
     await new Promise(resolve => setTimeout(resolve, STALL_MS + 2_000))
-    options.onStep?.('open_page: pier')
+    options.onProgress?.()
     person = false
     await hand(deps.tools, '목포 첫 배는 06:40이에요.')
     return { answer: '', steps: [], fellBack: false }

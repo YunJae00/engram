@@ -17,7 +17,7 @@ const handBack = (tools: readonly AgentTool[], text: string, sources: string[]) 
 const stall = (options: NonNullable<Parameters<Run>[2]>) => new Promise<never>((_, reject) => {
   const gap = Math.max(1, Math.floor(25_000 * (300 / 28_000) / 2))
   let beat: ReturnType<typeof setTimeout> | undefined
-  const pulse = (): void => { options.onToken?.('.'); beat = setTimeout(pulse, gap) }
+  const pulse = (): void => { options.onProgress?.(); beat = setTimeout(pulse, gap) }
   pulse()
   options.signal!.addEventListener('abort', () => { clearTimeout(beat); reject(new Error('aborted')) })
 })

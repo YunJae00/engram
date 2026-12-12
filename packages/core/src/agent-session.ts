@@ -6,7 +6,7 @@ import { withinBudget, toolBudgetMs, ToolOverBudget } from './tool-budget.js'
 import { sessionMenu } from './session-menu.js'
 import { runAgentLoop, said } from './agent-loop.js'
 import { parseAsk } from './ask.js'
-import { DESKTOP_TOOL_ISOLATION_MESSAGE, NATIVE_OUTPUT_BYTES, type ToolSessionCall } from './engine/types.js'
+import { DESKTOP_TOOL_ISOLATION_MESSAGE, NATIVE_OUTPUT_BYTES, EngineCallError, classifyEngineError, type ToolSessionCall } from './engine/types.js'
 import { MODEL_TIER, promptFor, sessionFlags } from './prompt.js'
 import { withoutSecrets } from './secrets.js'
 import { desktopScopeTools, desktopStepArgs, desktopStepSummary, isDesktopTool } from './desktop-tools.js'
@@ -115,7 +115,14 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   deps = { ...deps, tools: sessionMenu(desktopScopeTools(deps.tools)) }
   const engine = deps.engine
   if (!engine.runTools) throw new Error('this brain has no tool session')
-  const runTools = pacedTools(engine.id, engine.runTools.bind(engine))
+  const paced = pacedTools(engine.id, engine.runTools.bind(engine))
+  const runTools = async (job: ToolSessionJob): Promise<ToolSessionResult> => {
+    try { return await paced(job) } catch (error) {
+      if (error instanceof EngineCallError || job.signal?.aborted) throw error
+      const message = error instanceof Error ? error.message : String(error)
+      throw new EngineCallError(message, classifyEngineError(message))
+    }
+  }
   const steps: AgentLoopStep[] = []
   let cutCall: ((text: string) => Promise<boolean>) | null = null
   let shown = false, spoke = false, hosts = 0
@@ -537,7 +544,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     onContextReset: () => { compactPage() },
     onStart: () => { working = Date.now(); options.onStart?.() },
     maxCalls: options.maxCalls ?? (browser ? CALL_CEILING : planned ? 120 : SESSION_MAX_CALLS),
-    onToken: (text: string) => { if (!text || closed !== undefined) return; spoke = true; if (text.trim()) shown = true; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
+    onToken: (text: string) => { options.onProgress?.(); if (!text || closed !== undefined) return; spoke = true; if (text.trim()) shown = true; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
     onSteerable: (next) => { cutCall = next; if (next) ready(); options.onSteerable?.(next) },
     onReset: (...args: Parameters<NonNullable<typeof options.onReset>>) => { spoke = false; if (closed !== undefined || !options.onReset) return; if (held) held.push(() => options.onReset!(...args)); else options.onReset(...args) },
     signal: AbortSignal.any([signal, runEnd.signal]),
@@ -667,7 +674,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     const text = session.answer.trim()
     return { answer: withoutSecrets(text, task), steps, files: outputCards(steps, text, deps.workdir), fellBack: false, incomplete: stallNote }
   }
-  if (session.error) throw new Error(session.error)
+  if (session.error) throw new EngineCallError(session.error, classifyEngineError(session.error))
   const finish = collection.finish()
   if (finish?.status === 'blocked') { const text = session.answer.trim() || finish.summary; return { answer: withoutSecrets(text, task), steps, files: outputCards(steps, text, deps.workdir), fellBack: false, asked: true } }
   const incomplete = [collection.unverified(), finish?.status === 'partial' ? finish.summary : undefined].filter(Boolean).join('\n\n') || (!finish && collection.open() ? 'Registered collection items remain unverified.' : unfinishedCalls ? 'The session ended before all requested tool results were verified.' : (options.lookup ? undefined : finalDesktopFailure(steps)) ?? evidenceFault(steps) ?? officeWriteUnverified(steps) ?? officeArithmeticFault(steps))
@@ -677,6 +684,9 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
 }
 
 export async function runBot(deps: AgentLoopDeps, task: string, options: AgentLoopOptions = {}): Promise<AgentLoopResult> {
+  const onStep = options.onStep
+  const onObservation = options.onObservation
+  options = { ...options, onStep: line => { options.onProgress?.(); onStep?.(line) }, onObservation: (tool, observation, committed) => { options.onProgress?.(); return onObservation?.(tool, observation, committed) } }
   if (options.onToolStart) deps = { ...deps, tools: deps.tools.map((tool): AgentLoopDeps['tools'][number] => ({
     ...tool,
     run: (args, context) => { options.onToolStart!(tool.name); return tool.run(args, context) },

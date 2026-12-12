@@ -1,4 +1,4 @@
-import { appendBotTurn, classifyEngineError, EngineCallError, readBotTranscript, type DelegatedTask, type VaultPaths } from 'core'
+import { appendBotTurn, EngineCallError, readBotTranscript, type DelegatedTask, type VaultPaths } from 'core'
 import type { EngramEvent } from '../shared/types.js'
 import { signInMessage, usageLimitMessage } from './usage-limit.js'
 
@@ -18,7 +18,7 @@ export async function closeTask(paths: VaultPaths, broadcast: (event: EngramEven
   const botId = task?.botId ?? (channel.startsWith('bot-') ? channel.slice(4) : undefined)
   const transcript = botId ? await readBotTranscript(paths, botId).catch(() => []) : []
   const korean = closingLang(transcript, goal) === 'ko'
-  const kind = error instanceof EngineCallError ? error.kind : classifyEngineError(error instanceof Error ? error.message : String(error))
+  const kind = error instanceof EngineCallError ? error.kind : undefined
   if (kind !== 'auth' && kind !== 'quota') return
   const message = kind === 'auth' ? signInMessage(korean) : usageLimitMessage(korean)
   if (botId) await appendBotTurn(paths, botId, { role: 'assistant', text: message, at: new Date().toISOString(), error: true, errorKind: kind })

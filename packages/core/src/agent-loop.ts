@@ -4,7 +4,7 @@ import { parseAsk } from './ask.js'
 import { withoutSecrets } from './secrets.js'
 import { desktopScopeTools, desktopStepArgs, desktopStepSummary, isDesktopTool } from './desktop-tools.js'
 import { screenPrompt, textStepTools } from './agent-screen.js'
-import { collectText, DESKTOP_TOOL_ISOLATION_MESSAGE, extractJson, type Engine, type EngineCwd } from './engine/types.js'
+import { collectText, DESKTOP_TOOL_ISOLATION_MESSAGE, extractJson, EngineCallError, type Engine, type EngineCwd, type EngineErrorKind } from './engine/types.js'
 import { checkOfficeResult } from './office-verification.js'
 import type { WebPage } from './web-types.js'
 import type { HarnessMetric } from './harness-metrics.js'
@@ -75,6 +75,7 @@ export interface AgentLoopOptions {
   plan?: JobPlan
   onPlan?(plan: JobPlan, finding?: string): void
   onToken?(text: string): void
+  onProgress?(): void
   onReset?(tool?: string): void
   maxCalls?: number
   lookup?: boolean
@@ -107,6 +108,7 @@ export interface AgentLoopResult {
   options?: string[]
   pending?: string
   incomplete?: string
+  endReason?: EngineErrorKind
 }
 
 const MAX_CALLS = 6
@@ -193,6 +195,7 @@ async function answerText(deps: AgentLoopDeps, task: string, steps: AgentLoopSte
     workdir: deps.workdir,
     timeoutMs: CALL_TIMEOUT_MS,
     tier: MODEL_TIER[options.role ?? 'lead'],
+    onProgress: () => options.onProgress?.(),
     ...(options.signal ? { signal: options.signal } : {}),
   })
 }
@@ -279,13 +282,16 @@ async function agentLoop(
         timeoutMs: CALL_TIMEOUT_MS,
         tier: MODEL_TIER[options.role ?? 'lead'],
         jsonSchema: guided ? stepSchema(tools) : openStepSchema(tools),
+        onProgress: () => options.onProgress?.(),
         ...(options.signal ? { signal: options.signal } : {}),
       })
     } catch (err) {
       if (options.signal?.aborted || steps.length === 0) throw err
+      const endReason = err instanceof EngineCallError ? err.kind : 'unknown'
+      if (endReason === 'auth' || endReason === 'quota') return { answer: '', steps, fellBack: false, endReason, incomplete: 'The model could not continue.' }
       const reason = withoutSecrets(err instanceof Error ? err.message : String(err), task).slice(0, 1200)
       const result = await wrapUp('calls').catch(() => ({ answer: 'The task did not finish.', steps, fellBack: false, stopped: 'calls' as const }))
-      return { ...result, incomplete: `The model could not continue: ${reason}`, answer: `${result.answer}\n\nStopped: ${reason}` }
+      return { ...result, endReason, incomplete: `The model could not continue: ${reason}`, answer: `${result.answer}\n\nStopped: ${reason}` }
     }
     options.onMetric?.({ kind: 'model', operation: 'step', ms: Math.round(performance.now() - modelStarted) })
     if (!raw.trim()) return { answer: '', steps, fellBack: false }

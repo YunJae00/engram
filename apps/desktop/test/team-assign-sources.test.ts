@@ -48,10 +48,10 @@ async function world(run: Run, found = (query: string): string => `results for "
 const handed = (card: string): CardPart[] => readCard(card).parts
 const TEAM = [['지민', '노션'], ['서연', '슬랙'], ['도윤', '리니어']] as const
 const stuck = (options: NonNullable<Parameters<Run>[2]>, draft: string) => new Promise<never>((_, reject) => {
-  options.onToken?.(draft)
+  options.onToken?.(draft); options.onProgress?.()
   const gap = Math.max(1, Math.floor(25_000 * (700 / 28_000) / 2))
   let beat: ReturnType<typeof setTimeout> | undefined
-  const pulse = (): void => { options.onToken?.('.'); beat = setTimeout(pulse, gap) }
+  const pulse = (): void => { options.onProgress?.(); beat = setTimeout(pulse, gap) }
   pulse()
   options.signal!.addEventListener('abort', () => { clearTimeout(beat); reject(new Error('aborted')) })
 })

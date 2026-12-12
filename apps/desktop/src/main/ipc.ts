@@ -17,7 +17,6 @@ import {
   calledIn,
   mentionRoster,
   badgeOf,
-  classifyEngineError,
   engineBackoff,
   EngineCallError,
   QuotaError,
@@ -1486,6 +1485,7 @@ export function registerIpc(ctx: VaultContext): void {
       })
       if (!ran.result) throw ran.failure
       const { result } = ran
+      if (result.endReason === 'auth' || result.endReason === 'quota') throw new EngineCallError(result.endReason, result.endReason)
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-finished', ms: Date.now() - nativeSince }))
       signal.throwIfAborted()
       clearApplicationWork(channel)
@@ -1547,7 +1547,7 @@ export function registerIpc(ctx: VaultContext): void {
     } catch (err) {
       if (signal.aborted) return
       const said = err instanceof Error ? err.message : String(err)
-      const kind = err instanceof EngineCallError ? err.kind : classifyEngineError(said)
+      const kind = err instanceof EngineCallError ? err.kind : 'unknown'
       if (kind === 'quota') noteLimited(engine.id, channel, (err instanceof QuotaError ? err.retryAfterMs : undefined) ?? claudeRetryAfterMs(said))
       if (turn?.quiet) { void noteEngineFailure(engine, kind, ctx).then(() => revalidateEngines(ctx)); throw err }
       const korean = threadKorean(request.message, savedHistory)

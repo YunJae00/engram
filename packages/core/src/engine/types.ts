@@ -64,6 +64,7 @@ export interface EngineJobInput {
   signal?: AbortSignal
   tier?: Tier
   jsonSchema?: object
+  onProgress?(): void
 }
 
 export type EngineEvent =
@@ -177,25 +178,31 @@ export class OutageError extends EngineCallError {
 }
 
 export async function collectResult(engine: Engine, job: EngineJobInput): Promise<string> {
-  const text = await collectText(engine, job)
+  const text = await collectText(engine, { ...job, onProgress: job.onProgress ?? (() => undefined) })
   if (text.trim().length === 0) throw new EngineCallError(`[${engine.id}] empty engine result`, 'crash')
   return text
 }
 
-export async function collectText(engine: Engine, job: EngineJobInput): Promise<string> {
+export async function collectText(engine: Engine, job: EngineJobInput & { onProgress(): void }): Promise<string> {
   assertEngineCwd(job.workdir)
   let tokens = ''
   let result: string | null = null
-  for await (const event of engine.run(job)) {
-    if (event.type === 'token') tokens += event.text
-    else if (event.type === 'result') result = event.text
-    else if (event.type === 'error') {
-      const kind = event.kind ?? classifyEngineError(event.message)
-      if (kind === 'quota') throw new QuotaError(event.message, event.retryAfterMs)
-      if (kind === 'auth') throw new AuthError(`[${engine.id}] ${event.message}`)
-      if (kind === 'outage') throw new OutageError(`[${engine.id}] ${event.message}`)
-      throw new EngineCallError(`[${engine.id}] ${event.message}`, kind)
+  try {
+    for await (const event of engine.run(job)) {
+      if (event.type === 'token') { tokens += event.text; job.onProgress() }
+      else if (event.type === 'result') result = event.text
+      else if (event.type === 'error') {
+        const kind = event.kind ?? classifyEngineError(event.message)
+        if (kind === 'quota') throw new QuotaError(event.message, event.retryAfterMs)
+        if (kind === 'auth') throw new AuthError(`[${engine.id}] ${event.message}`)
+        if (kind === 'outage') throw new OutageError(`[${engine.id}] ${event.message}`)
+        throw new EngineCallError(`[${engine.id}] ${event.message}`, kind)
+      }
     }
+  } catch (error) {
+    if (error instanceof EngineCallError || job.signal?.aborted) throw error
+    const message = error instanceof Error ? error.message : String(error)
+    throw new EngineCallError(message, classifyEngineError(message))
   }
   return result ?? tokens
 }

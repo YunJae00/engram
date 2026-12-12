@@ -41,7 +41,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
     options.onStart?.()
     const later = globalThis.setTimeout
     let beat: ReturnType<typeof setTimeout> | undefined
-    const pulse = (): void => { options.onToken?.('.'); beat = later(pulse, gap) }
+    const pulse = (): void => { options.onProgress?.(); beat = later(pulse, gap) }
     pulse()
     const lease = await pool.lease(options.signal)
     try {

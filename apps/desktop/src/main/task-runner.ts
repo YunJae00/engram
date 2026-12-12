@@ -6,7 +6,6 @@ import { taskQueued } from './task-notify.js'
 import { ipcMain } from 'electron'
 import {
   backgroundOpen,
-  classifyEngineError,
   EngineCallError,
   WAITING_ON_TEAM_LOG,
   closeJob,
@@ -40,6 +39,7 @@ import {
   withoutReplies,
   withoutSecrets,
   type DelegatedTask,
+  type EngineErrorKind,
   type MeaningScores,
   type ReviewRule,
   type TurnStep,
@@ -54,7 +54,7 @@ import { closeTask, closingLang, ENDED_LOG } from './task-closing.js'
 import { backLine } from './locale/back-line.js'
 import { taskLimitLine } from './locale/task-limit-line.js'
 
-export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string }
+export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; endReason?: EngineErrorKind }
 export interface TaskTurn { asked?: string; report?: true; closing?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
 type Reason = Parameters<typeof continuationPrompt>[1]
 const AUTO_CONTINUE_MAX = 3
@@ -166,7 +166,7 @@ export function taskRunner(deps: {
   }
   const close = async (task: DelegatedTask | undefined, channel = task && channelOf(task), error?: unknown, goal = task?.goal): Promise<boolean> => {
     if (deps.closing?.() || !channel) return false
-    const kind = error === undefined ? undefined : error instanceof EngineCallError ? error.kind : classifyEngineError(error instanceof Error ? error.message : String(error))
+    const kind = error instanceof EngineCallError ? error.kind : undefined
     if (kind === 'auth' || kind === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error, goal }); return true }
     if (task?.answered && !task.team?.members.some(m => !m.told)) return true
     const botId = task?.botId ?? channel.replace(/^bot-/, '')
@@ -179,10 +179,11 @@ export function taskRunner(deps: {
         if (!called) return task ? limitLine(task, history) : false
         task = called.task
         const outcome = called.outcome
+        if (outcome?.endReason === 'auth' || outcome?.endReason === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error: new EngineCallError(outcome.endReason, outcome.endReason), goal }); return true }
         if (outcome?.answer.trim() && !outcome.unkept && !outcome.errored && !outcome.asked) return true
         if (outcome?.unkept || outcome?.asked) return false
       } catch (failure) {
-        const blocked = failure instanceof EngineCallError ? failure.kind : classifyEngineError(failure instanceof Error ? failure.message : String(failure))
+        const blocked = failure instanceof EngineCallError ? failure.kind : undefined
         if (blocked === 'auth' || blocked === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error: failure, goal }); return true }
         flog('tasks', failure)
       }
@@ -225,6 +226,10 @@ export function taskRunner(deps: {
     if (!called) return edit(id, t => closeJob(t, t.answered ? 'delivered' : 'failed', t.answered ? 'Done; the task limit was reached after the answer.' : 'Stopped at the task budget or fallback turn limit.'), t => t.state === 'failed' ? {} : undefined)
     started = called.task!
     const outcome = called.outcome
+    if (outcome?.endReason === 'auth' || outcome?.endReason === 'quota') {
+      await closeTask(paths, deps.broadcast, { task: started, channel: channelOf(started), error: new EngineCallError(outcome.endReason, outcome.endReason) })
+      return edit(id, t => closeJob(t, 'failed', 'No model can answer.'), () => undefined)
+    }
     const refused = refusedThisTurn.delete(id)
     approved.set(id, (approved.get(id) ?? []).filter(grant => !grant.url.startsWith('engram://app/')))
     const trail = [...earlier, ...(outcome?.trail ?? [])]
