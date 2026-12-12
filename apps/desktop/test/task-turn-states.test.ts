@@ -106,8 +106,8 @@ const failures: { id: string; after: boolean; fail: () => Promise<TurnOutcome | 
   { id: 'F4', after: true, fail: async () => undefined },
   { id: 'F5', after: false, fail: async () => { throw new QuotaError('usage limit reached', 60_000) }, line: usageLimitMessage(true) },
   { id: 'F6', after: false, fail: async () => { throw new AuthError() }, line: signInMessage(true) },
-  { id: 'F7', after: false, fail: async () => { throw new Error('socket hang up') }, line: usageLimitMessage(true) },
-  { id: 'F8', after: false, fail: async () => undefined, line: usageLimitMessage(true) },
+  { id: 'F7', after: false, fail: async () => { throw new Error('socket hang up') }, line: '일을 마무리하지 못했어요.' },
+  { id: 'F8', after: false, fail: async () => undefined, line: '일을 마무리하지 못했어요.' },
 ]
 
 for (const row of failures) {
@@ -126,7 +126,8 @@ for (const row of failures) {
       expect(errors).toEqual([])
       expect(await r.stored()).toEqual([ask, answer])
     } else {
-      expect(errors.map(e => 'message' in e ? e.message : '')).toEqual([row.line])
+      const closes = r.t.events.filter(e => e.type === 'chat:error' || e.type === 'chat:done' && e.text === row.line)
+      expect(closes.map(e => e.type === 'chat:error' ? e.message : e.text)).toEqual([row.line])
       expect(await r.stored()).toEqual([ask, row.line])
     }
   })

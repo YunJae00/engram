@@ -17,8 +17,8 @@ describe('a task that ends without the model answering', () => {
     expect(await assistant(t.paths)).toEqual([])
   })
 
-  it('shows and stores the usage line once, in the thread language, when the task is over its limit before a model runs', async () => {
-    for (const [asked, line] of [['이 순서로 진행해', 'AI 사용 한도에 도달했어요'], ['Go in this order', 'AI usage limit reached']] as const) {
+  it('shows and stores a plain closing once, in the thread language, when the task is over its limit before a model runs', async () => {
+    for (const [asked, line] of [['이 순서로 진행해', '일을 마무리하지 못했어요.'], ['Go in this order', 'I could not finish the work.']] as const) {
       const t = await setup(async () => done('never'))
       const task = await createTask(t.paths, asked, 'bot-1')
       await updateTask(t.paths, task.id, x => { x.state = 'waiting'; x.question = 'Which?'; x.turns = TASK_MAX_TURNS })
@@ -26,18 +26,19 @@ describe('a task that ends without the model answering', () => {
       await t.chat(asked)
       expect(t.sent).toHaveLength(0)
       expect((await listTasks(t.paths)).at(-1)!.state).toBe('failed')
-      expect(texts(t.events, 'chat:error')).toEqual([expect.stringContaining(line)])
-      expect(texts(t.events, 'chat:done')).toEqual([])
-      expect((await assistant(t.paths)).map(turn => turn.text)).toEqual([expect.stringContaining(line)])
+      expect(texts(t.events, 'chat:error')).toEqual([])
+      expect(texts(t.events, 'chat:done')).toEqual([line])
+      expect((await assistant(t.paths)).map(turn => turn.text)).toEqual([line])
     }
   })
 
-  it('a Korean thread whose engine throws an English error shows and keeps the Korean usage line, never the raw error', async () => {
+  it('a Korean thread whose engine throws an English error closes in Korean, never with the raw error', async () => {
     const t = await setup(async () => { throw new Error('Upstream gateway closed the stream') })
     await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '택배 송장 번호 모아줘', at: new Date().toISOString() })
     await expect(t.chat('택배 송장 번호 모아줘')).rejects.toThrow('Upstream gateway')
-    const shown = texts(t.events, 'chat:error')
-    expect(shown).toEqual([expect.stringMatching(/^AI 사용 한도에 도달했어요/)])
+    const shown = texts(t.events, 'chat:done')
+    expect(shown).toEqual(['일을 마무리하지 못했어요.'])
+    expect(texts(t.events, 'chat:error')).toEqual([])
     expect(shown.join('')).not.toMatch(/[A-Za-z]{4,}/)
     expect((await assistant(t.paths)).map(turn => turn.text)).toEqual(shown)
     expect((await listTasks(t.paths)).at(-1)!.state).toBe('failed')
@@ -51,26 +52,27 @@ describe('a task that ends without the model answering', () => {
     expect((await assistant(t.paths)).map(turn => turn.text)).toEqual(texts(t.events, 'chat:error'))
   })
 
-  it('shows and stores the usage line, never an empty bubble, when a turn ends with no text at all', async () => {
+  it('shows and stores a plain closing, never an empty bubble, when a turn ends with no text at all', async () => {
     const t = await setup(async () => done(''))
     await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '출장비 영수증 합쳐줘', at: new Date().toISOString() })
     await t.chat('출장비 영수증 합쳐줘')
     await t.settle('failed')
-    expect(texts(t.events, 'chat:error')).toEqual([expect.stringContaining('AI 사용 한도에 도달했어요')])
-    expect(texts(t.events, 'chat:done')).toEqual([])
-    expect((await assistant(t.paths)).map(turn => turn.text)).toEqual(texts(t.events, 'chat:error'))
+    expect(texts(t.events, 'chat:error')).toEqual([])
+    expect(texts(t.events, 'chat:done')).toEqual(['일을 마무리하지 못했어요.'])
+    expect((await assistant(t.paths)).map(turn => turn.text)).toEqual(texts(t.events, 'chat:done'))
     await t.runner.resume()
-    expect((await assistant(t.paths)).map(turn => turn.text)).toEqual(texts(t.events, 'chat:error'))
+    expect((await assistant(t.paths)).map(turn => turn.text)).toEqual(texts(t.events, 'chat:done'))
   })
 
-  it('an error raised before the task exists shows the Korean usage line in a Korean thread, not the English host error', async () => {
+  it('an error raised before the task exists shows a plain Korean closing, not the English host error', async () => {
     const t = await setup(async () => done('never'))
     const task = await createTask(t.paths, '다른 작업', 'bot-1')
     await updateTask(t.paths, task.id, x => { x.state = 'running' })
     await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '회의실 예약 바꿔줘', at: new Date().toISOString() })
     await expect(t.chat('회의실 예약 바꿔줘')).rejects.toThrow('still working')
-    expect(texts(t.events, 'chat:error')).toEqual([expect.stringMatching(/^AI 사용 한도에 도달했어요/)])
-    expect((await assistant(t.paths)).map(turn => turn.text)).toEqual(texts(t.events, 'chat:error'))
+    expect(texts(t.events, 'chat:error')).toEqual([])
+    expect(texts(t.events, 'chat:done')).toEqual(['일을 마무리하지 못했어요.'])
+    expect((await assistant(t.paths)).map(turn => turn.text)).toEqual(texts(t.events, 'chat:done'))
   })
 
   it('after a restart the task carries on by itself with no host question and no host line, and nothing is learned', async () => {

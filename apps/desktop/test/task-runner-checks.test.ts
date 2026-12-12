@@ -99,12 +99,12 @@ it('ends a delivered answer that names a sign-in done, and keeps continuing work
 })
 
 const budgetStop = { answer: '리드 목록 세 개 중 두 개까지 합쳤어요.', asked: false, unfinished: true, unfinishedReason: 'The task token budget (56,032 new tokens available for this turn) was reached.', steps: 1, budgetExhausted: true, tokensUsed: 56_032 }
-it('shows the usage line when a task ends at its limit with nothing delivered, and says nothing when the answer is already there', async () => {
+it('closes plainly when a task ends at its limit with nothing delivered, and says nothing when the answer is already there', async () => {
   const nothing = await setup(async () => ({ ...budgetStop, answer: '' }))
   await nothing.chat('리드 목록 합쳐줘')
   expect((await listTasks(nothing.paths))[0]).toMatchObject({ state: 'failed' })
-  expect(nothing.events.filter(e => e.type === 'chat:error')).toEqual([expect.objectContaining({ message: expect.stringContaining('AI 사용 한도에 도달했어요') })])
-  expect(nothing.events.filter(e => e.type === 'chat:done')).toEqual([])
+  expect(nothing.events.filter(e => e.type === 'chat:error')).toEqual([])
+  expect(nothing.events.filter(e => e.type === 'chat:done')).toEqual([expect.objectContaining({ text: '일을 마무리하지 못했어요.' })])
   const answered = await setup(async (_request, turn) => turn === 1 ? { ...done(deck, 4), unfinished: true, unfinishedReason: 'Slide 5 not written yet', tokensUsed: 240_000 } : budgetStop)
   await answered.chat('3분기 실적 PPT 5장 만들어줘')
   expect((await listTasks(answered.paths))[0]).toMatchObject({ state: 'done', result: deck })

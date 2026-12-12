@@ -37,7 +37,7 @@ it('keeps a delivered answer and adds no error line when a later call of the sam
   expect((await readBotTranscript(t.paths, 'bot-1')).filter(turn => turn.error)).toEqual([])
 })
 
-it('still shows the usage line when a task fails before any answer was delivered', async () => {
+it('closes plainly when a task fails before any answer was delivered', async () => {
   const t = await setup(async (_request, turn) => {
     if (turn === 1) return { ...done('', 1), unfinished: true, unfinishedReason: 'List not built yet' }
     throw new Error('socket hang up')
@@ -45,7 +45,7 @@ it('still shows the usage line when a task fails before any answer was delivered
   await t.chat('주간 장보기 목록 정리해줘')
   await t.settle('failed')
   expect(t.delivered).toEqual([])
-  expect(t.events.filter(e => e.type === 'chat:error')).toHaveLength(1)
+  expect(t.events.filter(e => e.type === 'chat:done' && e.text === '일을 마무리하지 못했어요.')).toHaveLength(1)
 })
 
 it('keeps a delivered answer, ends done and adds no limit line when a later call of the same task runs out of usage', async () => {

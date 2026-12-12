@@ -96,16 +96,17 @@ it('stores no interim words in any language when a step follows them or the turn
   heard.tap = undefined
 })
 
-it('an interrupted turn shows and stores the usage line once, and no other host closing', async () => {
+it('an interrupted turn shows and stores one truthful closing line', async () => {
   for (const asked of ['Tell me more', '더 알려줘']) {
     const t = await setup(async () => undefined)
     await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: asked, at: 'a' })
     await t.chat(asked)
     await t.settle('failed')
-    const shown = t.events.flatMap(e => e.type === 'chat:error' ? [e.message] : [])
+    const shown = t.events.flatMap(e => e.type === 'chat:done' ? [e.text] : [])
     expect(shown).toHaveLength(1)
+    expect(shown[0]).toBe(asked === '더 알려줘' ? '일을 마무리하지 못했어요.' : 'I could not finish the work.')
     expect((await readBotTranscript(t.paths, 'bot-1')).map(turn => [turn.role, turn.text])).toEqual([['user', asked], ['assistant', shown[0]]])
-    expect(t.events.filter(e => e.type === 'chat:done')).toEqual([])
+    expect(t.events.filter(e => e.type === 'chat:error')).toEqual([])
   }
 })
 
