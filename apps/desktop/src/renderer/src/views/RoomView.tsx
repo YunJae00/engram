@@ -13,7 +13,7 @@ import { useStickToBottom } from '../lib/useStickToBottom.js'
 import { useLoadEarlier } from '../lib/useLoadEarlier.js'
 import { botChannel, type BotMessage } from '../lib/botThreads.js'
 import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
-import { aimSent, scrollSent } from '../lib/sentTurn.js'
+import { aimSent, scrollSent, useSentTurn } from '../lib/sentTurn.js'
 import { BotMessages, type Speaker } from '../components/BotMessages.js'
 import { Choices, openChoices } from '../components/Choices.js'
 import { WorkChip, WorkPanel, useWorkPanel } from '../components/WorkPanel.js'
@@ -114,12 +114,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   }, [room])
   const { away, toFoot } = useStickToBottom(listRef, messages.slice(older), room)
   useLoadEarlier(listRef, room, older)
-  useEffect(() => { scrollSent(room, listRef.current) }, [room, messages])
-  useEffect(() => {
-    const go = () => scrollSent(room, listRef.current)
-    window.addEventListener('storage', go)
-    return () => window.removeEventListener('storage', go)
-  }, [room])
+  useSentTurn(room, listRef, messages)
   const openSent = (next: string, turn: string) => {
     aimSent(next, turn)
     if (next === room) scrollSent(room, listRef.current)
@@ -173,6 +168,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
   }, [room])
   const messages = turns.filter(turn => !stateTurn(turn))
   useStickToBottom(listRef, messages, room)
+  useSentTurn(room, listRef, messages)
   const tt = threadT(threadLang(turns))
   const last = turns.at(-1), state = local ?? (last && !last.turn ? stateTurn(last) : undefined)
   const asked = new Map(turns.filter(turn => turn.role === 'assistant' && turn.turn).map(turn => [turn.turn!, stateTurn(turn)]))

@@ -3,11 +3,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { ROOM_STATES } from '../src/shared/rooms.js'
 
-const fake = vi.hoisted(() => ({ api: { roomTurns: vi.fn(async () => []), roomSend: vi.fn(async () => undefined), tasksList: vi.fn(async () => []), onEvent: vi.fn(() => () => {}) } }))
+const fake = vi.hoisted(() => ({ aimed: vi.fn(), api: { roomTurns: vi.fn(async () => []), roomSend: vi.fn(async () => undefined), tasksList: vi.fn(async () => []), onEvent: vi.fn(() => () => {}) } }))
 vi.mock('../src/renderer/src/api.js', () => ({ api: fake.api }))
 vi.mock('../src/renderer/src/components/BotMessages.js', async () => { const react = await import('react'); return { BotMessages: ({ messages, after, foot, children }: { messages: unknown[]; after?: (message: unknown) => unknown; foot?: unknown; children?: unknown }) => react.createElement('div', { 'data-testid': 'bot-messages' }, ...messages.map(message => after?.(message) as never), foot as never, children as never) } })
 vi.mock('../src/renderer/src/components/TaskApprovals.js', async () => { const react = await import('react'); return { TaskApprovals: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'room-cards', 'data-room': botId }) } })
 vi.mock('../src/renderer/src/components/BotComposer.js', async () => { const react = await import('react'); return { BotComposer: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'bots-input', 'data-room': botId }) } })
+vi.mock('../src/renderer/src/lib/sentTurn.js', async original => ({ ...await original<object>(), useSentTurn: fake.aimed }))
 import { RoomView } from '../src/renderer/src/views/RoomView.js'
 import { tIn } from '../src/renderer/src/i18n.js'
 import { closeRoom, openRoom, setRoomShell } from '../src/main/room-window.js'
@@ -86,4 +87,10 @@ it('every question to a friend that is still open shows its own state line under
   expect(html.split(tIn('ko', 'room.queued')).length - 1).toBe(2)
   expect(html.split(tIn('ko', 'room.rate')).length - 1).toBe(1)
   expect(html.split('data-testid="room-state"').length - 1).toBe(3)
+})
+
+it('a friend\'s room follows a clicked marker to the brief it links, through the same hook a bot\'s room uses', () => {
+  fake.aimed.mockClear()
+  renderToStaticMarkup(createElement(RoomView, { room: 'friend-0123456789abcdef', rows: null }))
+  expect(fake.aimed.mock.calls.map(call => call[0])).toEqual(['friend-0123456789abcdef'])
 })

@@ -1,3 +1,4 @@
+import { useEffect, type RefObject } from 'react'
 import type { SentMark } from 'core'
 import type { RoomJobsDto, RoomPartState } from '../../../shared/ipc-types-1.js'
 
@@ -49,4 +50,13 @@ export function scrollSent(room: string, root: ParentNode | null): void {
   if (!node) return
   node.scrollIntoView({ block: 'center' })
   localStorage.removeItem(SENT_TURN)
+}
+
+export function useSentTurn(room: string, list: RefObject<HTMLElement | null>, messages: unknown): void {
+  useEffect(() => { scrollSent(room, list.current) }, [room, list, messages])
+  useEffect(() => {
+    const go = () => scrollSent(room, list.current)
+    window.addEventListener('storage', go)
+    return () => window.removeEventListener('storage', go)
+  }, [room, list])
 }
