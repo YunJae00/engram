@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest'
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, roomsList: async () => ({ people: [], chats: [] }), botsList: async () => [], botTranscript: async () => [], tasksList: async () => [], chatActive: async () => [] } }))
 vi.mock('../src/renderer/src/components/usePreviewFrames.js', () => ({ usePreviewFrames: () => [], usePageShown: () => null }))
 vi.mock('../src/renderer/src/lib/useCompactBrowser.js', () => ({ useCompactBrowser: () => ({ compact: false }) }))
-vi.mock('../src/renderer/src/components/ThreadAsks.js', async () => { const react = await import('react'); const { TaskApprovals } = await import('../src/renderer/src/components/TaskApprovals.js'); return { ThreadAsks: (props: Parameters<typeof TaskApprovals>[0]) => react.createElement(TaskApprovals, props), useGateOpen: () => false } })
+vi.mock('../src/renderer/src/components/ThreadAsks.js', async () => { const actual = await vi.importActual<typeof import('../src/renderer/src/components/ThreadAsks.js')>('../src/renderer/src/components/ThreadAsks.js'); return { ...actual, ThreadAsks: (props: Parameters<typeof actual.DecisionCards>[0]) => createElement(actual.DecisionCards, props), useGateOpen: () => false } })
 vi.mock('../src/renderer/src/components/PermissionCard.js', () => ({ PermissionCard: () => null, usePermissionCard: () => undefined }))
 vi.mock('../src/renderer/src/components/BotComposer.js', async () => { const react = await import('react'); return { BotComposer: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'bots-input', 'data-room': botId }) } })
 vi.mock('../src/renderer/src/components/WebPane.js', () => ({ WebPane: () => null }))

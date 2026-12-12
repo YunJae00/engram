@@ -20,7 +20,7 @@ it('a resolved card stays as it was and leaves, a new one enters beside it, and 
 
 it('every card that asks the person is drawn through the one leave path: each exported card component returns a Leaving hold on every path, so an answered card cannot vanish without its exit motion', () => {
   const dir = join(__dirname, '../src/renderer/src/components')
-  const drawing = readdirSync(dir).filter(name => name.endsWith('.tsx') && name !== 'DecisionCard.tsx' && readFileSync(join(dir, name), 'utf8').includes('<DecisionCard'))
+  const drawing = readdirSync(dir).filter(name => name.endsWith('.tsx') && name !== 'DecisionCard.tsx' && /<DecisionCard\b/.test(readFileSync(join(dir, name), 'utf8')))
   expect(drawing).toContain('TaskApprovals.tsx')
   expect(drawing.length).toBeGreaterThan(5)
   for (const name of drawing) {

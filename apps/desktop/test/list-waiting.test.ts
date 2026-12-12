@@ -15,7 +15,7 @@ import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 
 vi.mock('../src/renderer/src/api.js', () => ({ api: { tasksList: async () => [], onEvent: () => () => undefined } }))
 const { roomPin, seeReply } = await import('../src/renderer/src/components/Choices.js')
-const { TaskApprovals } = await import('../src/renderer/src/components/TaskApprovals.js')
+const { DecisionCards } = await import('../src/renderer/src/components/ThreadAsks.js')
 
 const scratch: string[] = []
 afterEach(async () => { await Promise.all(scratch.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
@@ -174,7 +174,7 @@ it('the list row and the room it opens agree for every thread and job state: a f
       const messages = (await readBotTranscript(paths, bot.id)) as BotMessage[]
       const task = stored as unknown as DelegatedTaskDto
       const pin = roomPin(messages, messages.at(-1)?.role === 'user', task, seeReply({}, task, messages).replied, gate, { draft: '', onPick: () => undefined, focusComposer: () => undefined })
-      const html = renderToStaticMarkup(createElement(TaskApprovals, { botId: bot.id, held: { loaded: true, task }, ask: pin.slot, ...pin.questionShown === undefined ? {} : { questionShown: pin.questionShown }, failureShown: pin.failureShown }))
+      const html = renderToStaticMarkup(createElement(DecisionCards, { botId: bot.id, held: { loaded: true, task }, ask: pin.slot, questionShown: pin.questionShown, failureShown: pin.failureShown }))
       const cards = [...html.matchAll(/<section class="decision-card[^>]*>/g)].map(one => one[0]).filter(tag => /data-testid="(decision-choice|task-approval-[^"]*)"/.test(tag) || asking.has(/aria-label="([^"]*)"/.exec(tag)?.[1] ?? '')).length
       const where = `${name}/${state}/${question ? 'q' : '-'}/${approval ? 'a' : '-'}/${part ?? '-'}/${gate ? 'g' : '-'}`
       if (flagged) seenFlags.add(name)

@@ -163,11 +163,11 @@ it('a card that is there when its room has loaded stays at rest, and one that tu
   expect(readFileSync(new URL('decision-card.css', dir), 'utf8')).toMatch(/\.decision-card\[data-motion='enter'\]\s*\{[^}]*animation:\s*enter-up/)
   const cards = readdirSync(new URL('components/', dir)).map(name => readFileSync(new URL(`components/${name}`, dir), 'utf8')).filter(text => /<DecisionCard\b/.test(text))
   expect(cards).toHaveLength(6)
-  const slotOwner = readFileSync(new URL('components/TaskApprovals.tsx', dir), 'utf8')
+  const slotOwner = readFileSync(new URL('components/ThreadAsks.tsx', dir), 'utf8')
   for (const text of cards) if (!/useEntered\(/.test(text)) {
     expect(text).toMatch(/export function Choices\(\{ room, entered,/)
-    expect(slotOwner).toMatch(/useEntered\([^\n]*slotted \? \[ASK\]/)
-    expect(slotOwner).toContain('<Choices room={botId} entered={entered.includes(ASK)}')
+    expect(slotOwner).toContain("useEntered(botId, ask ? ['ask'] : [])")
+    expect(slotOwner).toContain("<Choices room={botId} entered={entered.includes('ask')}")
   }
 })
 

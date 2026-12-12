@@ -10,11 +10,9 @@ import { renderMarkdown } from '../lib/markdown.js'
 import { useEntered } from '../lib/arrival.js'
 import { DecisionCard } from './DecisionCard.js'
 import { Leaving } from './Leaving.js'
-import { Choices, type ChoiceAsk } from './Choices.js'
 import { awaitingEmployees, workState } from '../../../shared/task-waits.js'
 
 const OWNER_CARD = 'engram://friends/owner'
-const ASK = 'ask'
 
 function OwnerCard({ t, id, url, words, busy, entered, decide }: { t: ThreadTranslate; id: string; url: string; words: string; busy: boolean; entered: boolean; decide(id: string, answer: 'approve' | 'approve-task' | 'decline'): Promise<void> }) {
   const asked = new URL(url).searchParams, item = asked.get('item')
@@ -50,7 +48,7 @@ export function useGateTask(botId: string): GateHeld {
   return { loaded, task: loaded ? held.task : null }
 }
 
-export function TaskApprovals({ botId, held: { loaded, task }, ask, questionShown, failureShown }: { botId: string; held: GateHeld; ask?: ChoiceAsk | undefined; questionShown?: string; failureShown?: boolean }) {
+export function TaskApprovals({ botId, held: { loaded, task }, questionShown, failureShown }: { botId: string; held: GateHeld; questionShown?: string; failureShown?: boolean }) {
   const [pendingDecision, setPendingDecision] = useState(false)
   const [error, setError] = useState('')
   const t = useThreadT(botId)
@@ -64,13 +62,7 @@ export function TaskApprovals({ botId, held: { loaded, task }, ask, questionShow
     || (task.state === 'running' && !pending.length)
     || awaitingEmployees(task)
   const said = !pending.length || !!task?.question
-  const slotted = !!ask && (hidden || said)
-  const entered = useEntered(loaded ? botId : undefined, slotted ? [ASK] : hidden ? [] : said ? [task.id] : pending.map((a) => a.id))
-  if (slotted) return <Leaving scope={botId}>
-    <div key={ASK} className="chat-approval decision-stack">
-      <Choices room={botId} entered={entered.includes(ASK)} lang={t.lang} {...ask} question={displayTaskAnswer(answerText(ask.question).trim(), t.lang)} />
-    </div>
-  </Leaving>
+  const entered = useEntered(loaded ? botId : undefined, hidden ? [] : said ? [task.id] : pending.map((a) => a.id))
   if (!task || hidden) return <Leaving scope={botId} />
   if (said) {
     const log = task.log.at(-1)?.line

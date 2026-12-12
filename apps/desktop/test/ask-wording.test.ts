@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
+import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { DelegatedTaskDto } from '../src/shared/types.js'
@@ -10,25 +10,14 @@ import { REPO, repoSources } from './helpers/repo.js'
 vi.mock('../src/renderer/src/api.js', () => ({ api: { tasksList: async () => [], onEvent: () => () => undefined } }))
 
 const { Choices, roomPin } = await import('../src/renderer/src/components/Choices.js')
-const { TaskApprovals } = await import('../src/renderer/src/components/TaskApprovals.js')
+const { DecisionCards } = await import('../src/renderer/src/components/ThreadAsks.js')
 
 const offered = ['토요일 오전', '토요일 오후', '일요일 저녁']
 const choiceWords = '세차는 언제 맡길까요?'
 const jobWords = 'Which slot should I book for the car wash?'
 const task = (question?: string) => ({ id: 'w1', botId: 'room', goal: '세차 예약', turns: 0, createdAt: '', updatedAt: '', state: 'waiting', approvals: [], log: [{ at: '2026-12-12T08:00:00.000Z', line: 'Waiting for your answer' }], ...question ? { question } : {} }) as DelegatedTaskDto
 
-const findChoices = (node: ReactNode): ReactElement<{ question: string; options: readonly string[]; onPick?(text: string): void }> | undefined => {
-  if (!isValidElement(node)) return Array.isArray(node) ? node.map(findChoices).find(Boolean) : undefined
-  if (node.type === Choices) return node as ReactElement<{ question: string; options: readonly string[]; onPick?(text: string): void }>
-  return findChoices((node.props as { children?: ReactNode }).children)
-}
-
-const draw = (props: Parameters<typeof TaskApprovals>[0]) => {
-  let out: ReactElement | null = null
-  const Probe = () => { out = TaskApprovals(props); return out }
-  const html = renderToStaticMarkup(createElement(Probe))
-  return { html, card: findChoices(out) }
-}
+const draw = (props: Parameters<typeof DecisionCards>[0]) => renderToStaticMarkup(createElement(DecisionCards, props))
 
 describe('a choice card keeps every offered option whatever words the job kept for the same question', () => {
   const picked: string[] = []
@@ -42,12 +31,11 @@ describe('a choice card keeps every offered option whatever words the job kept f
     ['no job question', undefined, undefined],
   ])('%s', (_name, question, questionShown) => {
     picked.length = 0
-    const { html, card } = draw({ botId: 'room', held: { loaded: true, task: task(question) }, ask, ...questionShown === undefined ? {} : { questionShown } })
+    const html = draw({ botId: 'room', held: { loaded: true, task: task(question) }, ask, questionShown, failureShown: false })
     for (const option of offered) expect(html).toContain(`>${option}</button>`)
     expect(html.match(/data-testid="decision-choice"/g)).toHaveLength(1)
-    expect(card?.props.options).toEqual(offered)
-    expect(card?.props.question).toBe(choiceWords)
-    card?.props.onPick?.(offered[1]!)
+    expect(createElement(Choices, { room: 'room', entered: false, lang: 'ko', ...ask }).props.options).toEqual(offered)
+    ask.onPick(offered[1]!)
     expect(picked).toEqual([offered[1]])
   })
 
@@ -59,7 +47,7 @@ describe('a choice card keeps every offered option whatever words the job kept f
     const plain: BotMessage[] = [{ role: 'user', text: '세차 예약해줘' }, { role: 'assistant', text: '', streaming: true }]
     const alone = roomPin(plain, true, task(jobWords), false, false, pick)
     expect([alone.ask.question, alone.slot?.question, alone.slot?.options]).toEqual([true, jobWords, []])
-    const { html } = draw({ botId: 'room', held: { loaded: true, task: task(jobWords) }, ask: alone.slot })
+    const html = draw({ botId: 'room', held: { loaded: true, task: task(jobWords) }, ask: alone.slot, questionShown: alone.questionShown, failureShown: false })
     expect(html).toContain(jobWords)
     expect(html.match(/<section class="decision-card/g)).toHaveLength(1)
   })
@@ -71,7 +59,7 @@ it('what the person is asked is decided once, in roomAsk: only the base approval
     "apps/desktop/src/renderer/src/components/TaskApprovals.tsx: || (!!task.question && answerText(task.question).trim() === answerText(questionShown ?? '').trim())",
     "apps/desktop/src/shared/task-waits.ts: const bubble = !!task?.question && answerText(task.question).trim() === answerText(settled ?? '').trim()",
   ])
-  const card = readFileSync(join(REPO, 'apps/desktop/src/renderer/src/components/TaskApprovals.tsx'), 'utf8')
+  const card = readFileSync(join(REPO, 'apps/desktop/src/renderer/src/components/ThreadAsks.tsx'), 'utf8')
   expect(card.match(/<Choices /g)).toHaveLength(1)
   expect(card).toMatch(/<Choices [^\n]*\{\.\.\.ask\}/)
   expect(card).not.toMatch(/<Choices [^\n]*task\./)

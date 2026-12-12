@@ -6,8 +6,9 @@ import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 
 vi.mock('../src/renderer/src/api.js', () => ({ api: { tasksList: async () => [], onEvent: () => () => undefined } }))
 
-const { Choices, choiceCommand, roomPin, seeReply } = await import('../src/renderer/src/components/Choices.js')
+const { choiceCommand, roomPin, seeReply } = await import('../src/renderer/src/components/Choices.js')
 const { TaskApprovals } = await import('../src/renderer/src/components/TaskApprovals.js')
+const { DecisionCards } = await import('../src/renderer/src/components/ThreadAsks.js')
 const { held } = await import('../src/renderer/src/components/Leaving.js')
 const { threadT } = await import('../src/renderer/src/lib/threadLang.js')
 const { asksPerson } = await import('../src/shared/task-waits.js')
@@ -28,7 +29,7 @@ const room = () => {
     seen = reply.seen
     const pin = roomPin(messages, busy, now, reply.replied, false, pick)
     const nodes: ReactElement[] = [
-      createElement(TaskApprovals, { key: 'task', botId: 'room', held: { loaded: true, task: now }, ask: pin.slot, ...pin.questionShown === undefined ? {} : { questionShown: pin.questionShown }, failureShown: pin.failureShown }),
+      createElement(DecisionCards, { key: 'task', botId: 'room', held: { loaded: true, task: now }, ask: pin.slot, questionShown: pin.questionShown, failureShown: pin.failureShown }),
     ]
     return { ask: pin.ask, nodes }
   }
@@ -138,7 +139,7 @@ describe('a plain question becoming a choice is one card in one place', () => {
     seen.current = reply.seen
     const pin = roomPin(messages, busy, now, reply.replied, false, pick)
     let out: ReactElement | null = null
-    const Probe = () => { out = TaskApprovals({ botId: 'room', held: { loaded: true, task: now }, ask: pin.slot, ...pin.questionShown === undefined ? {} : { questionShown: pin.questionShown }, failureShown: pin.failureShown }); return out }
+    const Probe = () => { out = DecisionCards({ botId: 'room', held: { loaded: true, task: now }, ask: pin.slot, questionShown: pin.questionShown, failureShown: pin.failureShown }); return out }
     renderToStaticMarkup(createElement(Probe))
     return Children.toArray((out as unknown as ReactElement<{ children?: ReactNode }>).props.children).filter(isValidElement)
   }
@@ -157,18 +158,17 @@ describe('a plain question becoming a choice is one card in one place', () => {
       const now$ = capture(messages, busy, now, seen)
       shown = held(shown, now$, () => true)
       expect([name, shown.length, shown.some(one => one.leaving)]).toEqual([name, count, false])
-      expect([name, shown[0]!.key]).toEqual([name, '.$ask'])
-      expect([name, (shown[0]!.node.props as { children: ReactElement }).children.type]).toEqual([name, Choices])
+      expect([name, shown[0]!.key]).toEqual([name, '.1'])
+      expect(renderToStaticMarkup(createElement('div', null, now$))).toContain('data-testid="decision-choice"')
     }
     const answered = capture([...steps[2]![1], { role: 'user', text: options[1]!, turn: 'u2' }], true, task('waiting', asked), seen)
-    shown = held(shown, answered, () => true)
-    expect(shown.map(one => one.leaving)).toEqual([true])
+    expect(renderToStaticMarkup(createElement('div', null, answered))).not.toContain('data-testid="decision-choice"')
   })
 
   it('a waiting part of a job still running shows the part\'s own question in that same place', () => {
     const part = task('running', undefined, { team: { members: [{ parentId: null, state: 'waiting', result: '책은 몇 권 준비할까요?' }] } } as Extra)
     const nodes = capture([{ role: 'user', text: '독서 모임 준비해줘' }, { role: 'assistant', text: '서연한테 맡겼어요.' }], false, part, { current: {} })
-    expect(nodes.map(one => String(one.key))).toEqual(['.$ask'])
+    expect(nodes.map(one => String(one.key))).toEqual(['.1'])
     expect(renderToStaticMarkup(createElement('div', null, nodes))).toContain('책은 몇 권 준비할까요?')
   })
 })
@@ -194,4 +194,13 @@ describe('the approval card shows exactly what the base rule shows for the same 
     }
     expect(wrong).toEqual([])
   })
+})
+
+it('an open choice and a pending approval keep their own cards', () => {
+  const ask = { question: '배송은 어디로 할까요?', options: ['집', '사무실'], ...pick }
+  const now = task('waiting', undefined, { approvals: [gate] })
+  const html = renderToStaticMarkup(createElement(DecisionCards, { botId: 'room', held: { loaded: true, task: now }, ask, questionShown: undefined, failureShown: false }))
+  expect(html.match(/data-testid="decision-choice"/g)).toHaveLength(1)
+  expect(html.match(/data-testid="task-approval-g1"/g)).toHaveLength(1)
+  expect(html.match(/<section class="decision-card/g)).toHaveLength(2)
 })
