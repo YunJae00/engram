@@ -73,7 +73,7 @@ async function launch(uiLanguage: 'en' | 'ko' = 'en') {
   await expect(page.getByTestId('onboard-step-1')).toBeVisible()
 }
 
-test.beforeEach(async ({}, info) => { await launch(info.tags.includes('@ko') ? 'ko' : 'en') })
+test.beforeEach(async () => { await launch(test.info().tags.includes('@ko') ? 'ko' : 'en') })
 
 test.afterEach(async () => {
   await closeTestApp(app)
