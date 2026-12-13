@@ -223,8 +223,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const allowance = () => Math.min(options.maxCalls ?? 120, 120, baseCalls + plan.completed() * 20)
   const started = Date.now()
   let working = started
-  let modelActivity = false
-  const activity = (): void => { if (!modelActivity) { modelActivity = true; options.onStart?.() }; options.onProgress?.() }
+  const activity = (): void => { options.onProgress?.() }
   const lifetime = new AbortController()
   const runEnd = new AbortController()
   const signal = options.signal ? AbortSignal.any([options.signal, lifetime.signal]) : lifetime.signal
@@ -545,7 +544,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     },
     give: (row, text) => give(row, text),
     onContextReset: () => { compactPage() },
-    onStart: () => { working = Date.now() },
+    onStart: () => { working = Date.now(); options.onStart?.() },
     maxCalls: options.maxCalls ?? (browser ? CALL_CEILING : planned ? 120 : SESSION_MAX_CALLS),
     onToken: (text: string) => { activity(); if (!text || closed !== undefined) return; spoke = true; if (text.trim()) shown = true; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
     onSteerable: (next) => { cutCall = next; if (next) ready(); options.onSteerable?.(next) },

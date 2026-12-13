@@ -116,7 +116,8 @@ export class CodexEngine implements CloudEngine {
       if (!(error instanceof VoiceLost)) throw error
       const left = options.timeoutMs === undefined ? undefined : options.timeoutMs - (Date.now() - started)
       if (left !== undefined && left <= 0) throw error
-      return (await this.voiceFor(workdir)).ask(words, { ...options, ...(left === undefined ? {} : { timeoutMs: left }) })
+      const again = await this.voiceFor(workdir)
+      return again.ask(words, { ...options, ...(left === undefined ? {} : { timeoutMs: left }) })
     }
   }
   private async voiceFor(workdir: string): Promise<CodexVoice> {
@@ -200,6 +201,7 @@ export class CodexEngine implements CloudEngine {
         signal: abort.signal, ...(selected.effort ? { effort: selected.effort } : {}), ...(selected.model ? { model: selected.model } : {}),
         ...(job.jsonSchema ? { outputSchema: strictSchema(job.jsonSchema) } : {}),
         onText: delta => { metric.token(); said.push(delta); wake?.() },
+        onStart: job.onStart,
       })
       const settle = (): void => { done = true; wake?.() }
       reply.then(settle, settle)

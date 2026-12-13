@@ -71,7 +71,7 @@ it('a lookup member that stops at its call limit with no hand-back is unfinished
 
 it('stops a lookup member at its hard limit and keeps no word of what it was writing', async () => {
   const w = await world(seen => new Promise((_, reject) => {
-    seen.options.onToken?.('thinking aloud'); seen.options.onReset?.(); seen.options.onStep?.('search_web: 제주 날씨'); seen.options.onToken?.('제주 비 17도')
+    seen.options.onStart?.(); seen.options.onToken?.('thinking aloud'); seen.options.onReset?.(); seen.options.onStep?.('search_web: 제주 날씨'); seen.options.onToken?.('제주 비 17도')
     seen.options.signal!.addEventListener('abort', () => reject(new Error('aborted')))
   }), 30)
   const started = Date.now()

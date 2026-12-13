@@ -419,7 +419,7 @@ describe('jobs reached through the answer path', () => {
     expect(row.end).toBe('done')
   })
 
-  it('a long rate refusal closes the delegated job after the runtime handles a short retry', async () => {
+  it('a long rate refusal leaves one cited result with the missing part labeled after a short retry', async () => {
     let result = '', persimmonTries = 0, tangerineTries = 0
     const engine = { ...fakeEngine(async () => ''), runTools: async (job: ToolSessionJob) => {
       const call = (name: string, args: Record<string, unknown>) => job.tools.find(tool => tool.name === name)!.run(args)
@@ -430,15 +430,16 @@ describe('jobs reached through the answer path', () => {
         await call('hand_back', { items: [{ text: '감은 시월에 따요.', sources: ['http://example.org/persimmon'] }], status: 'done' })
         return { answer: '감은 시월에 따요.' }
       }
-      if (job.prompt.includes(HANDED_BACK.slice(0, 50))) { result = job.prompt; return { answer: '감은 시월에 따요.' } }
+      if (job.prompt.includes(HANDED_BACK.slice(0, 50))) { result = job.prompt; return { answer: '| 맡은 사람 | 결과 |\n|---|---|\n| 하율 | 감은 시월에 따요. [자료](http://example.org/persimmon) |\n| 다빈 | 귤은 이번에 확인하지 못했어요. |' } }
       await call('assign', { ask: '감과 귤 따는 시기를 나눠 찾아줘', parts: [{ who: '하율', brief: '감 따는 시기 확인' }, { who: '다빈', brief: '귤 따는 시기 확인' }] })
       return { answer: '둘에게 나눠 맡겼어요.' }
     } } as unknown as Engine
-    const [row] = await runCases([{ id: 'orchard-limit', team: [{ name: '하율', role: '조사 담당' }, { name: '다빈', role: '조사 담당' }], ask: () => '감과 귤 따는 시기를 하율, 다빈한테 나눠 찾아줘', grade: run => ({ oneResult: run.reports.length === 1 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 15_000, team: teamRunner })
-    expect(row.checks).toEqual({ oneResult: false })
+    const out = await temp()
+    const [row] = await runCases([{ id: 'orchard-limit', team: [{ name: '하율', role: '조사 담당' }, { name: '다빈', role: '조사 담당' }], ask: () => '감과 귤 따는 시기를 하율, 다빈한테 나눠 찾아줘', grade: run => ({ oneResult: run.reports.length === 1, cited: run.reports[0]?.text.includes('[자료](http://example.org/persimmon)') ?? false, missingLabeled: run.reports[0]?.text.includes('다빈 | 귤은 이번에 확인하지 못했어요.') ?? false }) }], engine, { out, workers: 1, deadlineMs: 15_000, team: teamRunner })
+    expect(row.checks).toEqual({ oneResult: true, cited: true, missingLabeled: true })
     expect(persimmonTries).toBe(2)
     expect(tangerineTries).toBe(1)
-    expect(result).toBe('')
+    expect(result).toContain('다빈 (귤 따는 시기) [ended without a result')
   })
 
   it('dates a background report when its first text appears', async () => {

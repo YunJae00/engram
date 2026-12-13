@@ -16,6 +16,7 @@ it.each([
   let held = false
   const watch = stallWatch(control, 15_000, 25_000, () => held)
   watch.started()
+  watch.progressed()
   let now = 0
   for (const [at, action] of actions) {
     await vi.advanceTimersByTimeAsync(at - now)

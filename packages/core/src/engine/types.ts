@@ -65,6 +65,7 @@ export interface EngineJobInput {
   tier?: Tier
   jsonSchema?: object
   onProgress?(): void
+  onStart?(): void
 }
 
 export type EngineEvent =
@@ -187,10 +188,8 @@ export async function collectText(engine: Engine, job: EngineJobInput & { onProg
   assertEngineCwd(job.workdir)
   let tokens = ''
   let result: string | null = null
-  let started = false
   try {
     for await (const event of engine.run(job)) {
-      if (!started) { started = true; job.onStart?.() }
       job.onProgress()
       if (event.type === 'token') tokens += event.text
       else if (event.type === 'result') result = event.text

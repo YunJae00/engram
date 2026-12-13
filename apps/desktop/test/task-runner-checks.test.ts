@@ -1,7 +1,41 @@
 import { readFileSync } from 'node:fs'
-import { expect, it, vi } from 'vitest'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
 import { listTasks, TASK_TOKEN_BUDGET } from 'core'
 import { done, setup, pressed } from './task-runner-fixture.js'
+import { closingTransition } from '../src/main/task-runner.js'
+
+it.each([
+  ['answer', true, 'closed'], ['answer', false, 'closed'],
+  ['empty', true, 'retry'], ['empty', false, 'failed'],
+  ['failed', true, 'retry'], ['failed', false, 'failed'],
+  ['aborted', true, 'retry'], ['aborted', false, 'failed'],
+] as const)('settles a %s closing call with allowance %s as %s', (result, allowance, expected) => {
+  expect(closingTransition(result, allowance)).toBe(expected)
+})
+
+it.each(['empty', 'failed', 'aborted'] as const)('keeps a live line retry when a %s closing has no allowance and the thread cannot be written', result => {
+  expect(closingTransition(result, false, false)).toBe('retry-line')
+})
+
+afterEach(() => vi.useRealTimers())
+
+it('keeps a scheduled line delivery while the thread is blocked and closes after storage recovers', async () => {
+  const t = await setup(async () => done(''), undefined, undefined, undefined, undefined, true)
+  await mkdir(t.paths.cache, { recursive: true })
+  const blocked = join(t.paths.cache, 'bot-chats')
+  await writeFile(blocked, '')
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  await t.chat('울진항 운항 시간을 확인해 줘')
+  await vi.advanceTimersByTimeAsync(0)
+  expect((await listTasks(t.paths))[0]!.state).toBe('queued')
+  expect(vi.getTimerCount()).toBeGreaterThan(0)
+  await rm(blocked)
+  await vi.advanceTimersByTimeAsync(30_000)
+  await vi.waitFor(async () => expect((await listTasks(t.paths))[0]!.state).toBe('failed'))
+  expect(t.delivered).toEqual(['결과를 마무리하지 못했어요.'])
+})
 
 it.each(['Saved', '[Report](engram-artifact:report.md)'])('delivers %s on its one turn, with no turn after it', async answer => {
   const t = await setup(async () => ({ ...done(answer, 1), trail: [pressed('Save')] }))

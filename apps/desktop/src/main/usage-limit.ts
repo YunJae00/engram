@@ -26,6 +26,10 @@ export function usageLimitMessage(korean: boolean, until?: number, now = Date.no
   return `AI usage limit reached. I can pick this up again around ${clock}.`
 }
 
+export function taskLimitMessage(korean: boolean): string {
+  return korean ? '결과를 마무리하지 못했어요.' : 'I could not finish the result.'
+}
+
 export function signInMessage(korean: boolean): string {
   return korean ? 'AI가 아직 연결되지 않았어요. 설정에서 AI에 로그인하면 바로 이어서 할게요.' : 'No AI is connected yet. Sign in to an AI in Settings and I will pick this up right away.'
 }

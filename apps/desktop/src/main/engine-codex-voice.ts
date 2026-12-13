@@ -15,6 +15,7 @@ export interface VoiceAsk {
   model?: string
   outputSchema?: unknown
   onText?(delta: string): void
+  onStart?(): void
 }
 export interface VoiceReply { text: string }
 export class VoiceLost extends Error {}
@@ -75,6 +76,7 @@ export class CodexVoice {
             ...(options.effort ? { effort: options.effort } : {}), ...(options.model ? { model: options.model } : {}), ...(options.outputSchema ? { outputSchema: options.outputSchema } : {}),
           })
           asking.turnId = text(object(started['turn'])['id'])
+          if (asking.turnId) options.onStart?.()
           if (settled) this.interrupt(threadId, asking.turnId)
         } catch (error) {
           asking.done(this.closed && !asking.said ? new VoiceLost('The voice closed.') : error instanceof Error ? error : new Error(String(error)))

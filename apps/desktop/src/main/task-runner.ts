@@ -53,6 +53,7 @@ import { READ_CARD } from './read-card.js'
 import { allowedByRule, readRules, reviewAction } from './review-gate.js'
 import { closeTask, closingAnswer, closingLang, ENDED_LOG } from './task-closing.js'
 import { backLine } from './locale/back-line.js'
+import { taskLimitMessage, usageLimitMessage } from './usage-limit.js'
 
 export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; endReason?: EngineErrorKind }
 export interface TaskTurn { asked?: string; report?: true; closing?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
@@ -64,6 +65,17 @@ const exactKey = (url: string, words: string) => `${url}\n${words}`
 const kindOf = (url: string, words: string): string => {
   if (!url.startsWith('file:')) return exactKey(url, words)
   try { const u = new URL(url); return u.hash === READ_CARD ? url : `file://${u.host}${u.hash ? '#' : ''}` } catch { return exactKey(url, words) }
+}
+
+type ClosingResult = 'answer' | 'empty' | 'failed' | 'aborted'
+export const closingTransition = (result: ClosingResult, allowance: boolean, lineKept = true): 'closed' | 'retry' | 'retry-line' | 'failed' => {
+  switch (result) {
+    case 'answer': return 'closed'
+    case 'empty':
+    case 'failed':
+    case 'aborted': return allowance ? 'retry' : lineKept ? 'failed' : 'retry-line'
+    default: { const unreachable: never = result; return unreachable }
+  }
 }
 
 export function taskRunner(deps: {
@@ -99,6 +111,8 @@ export function taskRunner(deps: {
   const reports = new Map<string, string>()
   const closingDeferred = new Set<string>()
   const closingRetried = new Set<string>()
+  const closingLineTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const deliveredClosingLines = new Set<string>()
   const forPerson = (task: DelegatedTask) => !!task.question || task.approvals.some(a => !a.answer)
   const parked = (task: DelegatedTask) => task.state === 'waiting' && !task.question && (jobOpen(task) || resultOwed(task) || reports.has(task.id))
   const retried = new Set<string>()
@@ -159,14 +173,18 @@ export function taskRunner(deps: {
     }
     return { task, outcome }
   }
-  const limitLine = async (task: DelegatedTask, history: readonly { role: string; text: string }[]): Promise<boolean> => {
-    if (task.answered && !task.team?.members.some(m => !m.told)) return true
+  const closingNotice = (task: DelegatedTask, history: readonly { role: string; text: string }[]): string => {
     const left = remaining(task)
     const reason = left.tokens <= 0 ? 'token-cap' : left.turns <= 0 ? 'turn-cap' : task.closingFailure ?? task.endReason ?? 'failed'
-    if (left.tokens <= 0 || left.turns <= 0) await updateTask(paths, task.id, t => { t.endReason = reason })
-    const answer = closingAnswer(reason, task, closingLang(history, task.goal) === 'ko')
-    if (!answer) return false
-    try { await deps.deliver(channelOf(task), answer, task.goal); return true }
+    const korean = closingLang(history, task.goal) === 'ko'
+    return closingAnswer(reason, task, korean) ?? (reason === 'token-cap' || reason === 'turn-cap' ? usageLimitMessage(korean) : taskLimitMessage(korean))
+  }
+  const limitLine = async (task: DelegatedTask, history: readonly { role: string; text: string }[]): Promise<boolean> => {
+    if (task.answered && !task.team?.members.some(m => !m.told)) return true
+    if (deliveredClosingLines.has(task.id)) return true
+    const left = remaining(task)
+    if (left.tokens <= 0 || left.turns <= 0) await updateTask(paths, task.id, t => { t.endReason = left.tokens <= 0 ? 'token-cap' : 'turn-cap' })
+    try { await deps.deliver(channelOf(task), closingNotice(task, history), task.goal); deliveredClosingLines.add(task.id); return true }
     catch (error) { flog('tasks', error); return false }
   }
   const close = async (task: DelegatedTask | undefined, channel = task && channelOf(task), error?: unknown, goal = task?.goal): Promise<boolean> => {
@@ -181,7 +199,7 @@ export function taskRunner(deps: {
     for (let attempt = 0; attempt < (task ? TASK_CLOSING_RESERVE.turns : 2); attempt++) {
       try {
         const called = await callModel(task, { engineId: '', botId, channel, message: goal ?? task?.goal ?? '', history }, { quiet: true, closing: true, context, asked: goal ?? task?.goal }, true)
-        if (!called) return task ? limitLine(task, history) : false
+        if (!called) return false
         task = called.task
         const outcome = called.outcome
         if (outcome?.endReason === 'auth' || outcome?.endReason === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error: new EngineCallError(outcome.endReason, outcome.endReason), goal }); return true }
@@ -195,8 +213,26 @@ export function taskRunner(deps: {
         if (task) task = await updateTask(paths, task.id, t => { t.closingFailure = 'closing-call-failed' })
       }
     }
-    if (task) return limitLine(task, history)
     return false
+  }
+  const closingLine = async (task: DelegatedTask): Promise<boolean> => {
+    const history = await readBotTranscript(paths, task.botId).catch(() => [])
+    const turns = history.filter(one => !one.error && !one.sent).map(one => ({ role: one.role, text: one.text }))
+    return limitLine(task, turns)
+  }
+  const retryClosingLine = (id: string): void => {
+    closingDeferred.add(id)
+    const timer = setTimeout(() => void (async () => {
+      closingLineTimers.delete(id)
+      const task = (await listTasks(paths)).find(one => one.id === id)
+      if (!task || (task.state !== 'waiting' && task.state !== 'queued')) { closingDeferred.delete(id); return }
+      if (await closingLine(task)) {
+        closingDeferred.delete(id)
+        await updateTask(paths, id, t => { if (t.state === 'waiting' || t.state === 'queued') closeJob(t, 'failed', t.log.at(-1)?.line ?? ENDED_LOG) })
+        changed()
+      } else retryClosingLine(id)
+    })().catch(error => { flog('tasks', error); retryClosingLine(id) }), 30_000)
+    closingLineTimers.set(id, timer)
   }
   type Ending = { channel?: string; error?: unknown; goal?: string }
   const edit = async (id: string, change: (task: DelegatedTask) => void, ending?: (task: DelegatedTask) => Ending | undefined) => {
@@ -204,16 +240,27 @@ export function taskRunner(deps: {
     let was: string | undefined, failed = false, end: Ending | undefined
     let task = await updateTask(paths, id, (t) => { was = t.state; change(t); failed = t.state === 'failed' && was !== 'failed'; end = ending ? ending(t) : failed ? {} : undefined; if (failed && end) { t.endReason ??= jobParts(t).map(m => partFate(m)).find(fate => fate.as === 'ended')?.reason ?? 'failed'; t.state = t.team?.members.length ? 'waiting' : 'queued' } })
     if (task && end) {
-      if (await close(task, end.channel, end.error, end.goal)) {
-        closingDeferred.delete(id)
-        task = await updateTask(paths, id, t => { if (t.state === 'waiting' || t.state === 'queued') closeJob(t, 'failed', t.log.at(-1)?.line ?? ENDED_LOG) })
-      } else {
+      const closed = await close(task, end.channel, end.error, end.goal)
+      const current = (await listTasks(paths)).find(one => one.id === id) ?? task
+      const allowance = !deps.closing?.() && !stopped.has(channelOf(current)) && (current.state === 'waiting' || current.state === 'queued') && !closingRetried.has(id) && (current.closingCalls ?? 0) < TASK_CLOSING_RESERVE.turns && remaining(current).turns > 0 && remaining(current).tokens > 0
+      const result: ClosingResult = closed ? 'answer' : stopped.has(channelOf(current)) ? 'aborted' : current.closingFailure === 'closing-call-failed' ? 'failed' : 'empty'
+      const lineKept = result === 'answer' || result === 'aborted' || allowance || await closingLine(current)
+      const transition = closingTransition(result, allowance, lineKept)
+      if (transition === 'retry') {
         closingDeferred.add(id)
         reports.delete(id)
-        if (!closingRetried.has(id)) {
-          closingRetried.add(id)
-          setTimeout(() => void edit(id, () => undefined, t => t.state === 'waiting' || t.state === 'queued' ? {} : undefined).catch(error => flog('tasks', error)), 0)
-        }
+        closingRetried.add(id)
+        setTimeout(() => void edit(id, () => undefined, t => t.state === 'waiting' || t.state === 'queued' ? {} : undefined).catch(error => flog('tasks', error)), 0)
+      } else if (transition === 'retry-line') {
+        reports.delete(id)
+        retryClosingLine(id)
+      } else {
+        closingDeferred.delete(id)
+        closingRetried.delete(id)
+        const timer = closingLineTimers.get(id)
+        if (timer) clearTimeout(timer)
+        closingLineTimers.delete(id)
+        task = await updateTask(paths, id, t => { if (t.state === 'waiting' || t.state === 'queued') closeJob(t, 'failed', t.log.at(-1)?.line ?? ENDED_LOG) })
       }
     }
     changed()
@@ -298,7 +345,7 @@ export function taskRunner(deps: {
 
   async function finished(task: DelegatedTask | undefined): Promise<void> {
     if (!task) return
-    if (['done', 'failed', 'stopped'].includes(task.state)) { closingDeferred.delete(task.id); closingRetried.delete(task.id); retried.delete(task.id); approvalScopes.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); approved.delete(task.id); continuations.delete(task.id) }
+    if (['done', 'failed', 'stopped'].includes(task.state)) { const timer = closingLineTimers.get(task.id); if (timer) clearTimeout(timer); closingLineTimers.delete(task.id); deliveredClosingLines.delete(task.id); closingDeferred.delete(task.id); closingRetried.delete(task.id); retried.delete(task.id); approvalScopes.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); approved.delete(task.id); continuations.delete(task.id) }
     const trail = trails.get(task.id) ?? []
     if (task.state !== 'waiting') trails.delete(task.id)
     if (['done', 'waiting', 'failed'].includes(task.state) && !parked(task) && !(task.scheduled && task.state === 'done' && !task.result?.trim())) {

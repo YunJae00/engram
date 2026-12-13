@@ -122,6 +122,7 @@ export class ClaudeEngine implements CloudEngine {
     const picked = tier(runPurpose(), job.tier)
     const metric = modelCall('claude', job.prompt.length, job.effort ?? picked.effort)
     try {
+      job.onStart?.()
       const stream = sdk.query({
         prompt: job.prompt,
         options: {
@@ -184,7 +185,7 @@ export class ClaudeEngine implements CloudEngine {
     const metric = modelCall('claude', job.prompt.length + job.system.length, job.effort ?? effort, job.tools.length)
     const onToken = job.onToken
     job = { ...job, effort: job.effort ?? effort, onToken: text => { metric.token(); onToken?.(text) } }
-    return Promise.all([this.sdk(), this.inputs.loadConnections()]).then(([sdk]) => { this.inputs.logTools(job); return withLease(lease, () => this.inputs.sessions.run({ ...job, sessionKey: `${this.accountProfile}:${job.sessionKey ?? 'default'}` }, { sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started })) }).finally(() => { lease.end(); trimWarm(this.inputs); metric.end() })
+    return Promise.all([this.sdk(), this.inputs.loadConnections()]).then(([sdk]) => { this.inputs.logTools(job); job.onStart?.(); return withLease(lease, () => this.inputs.sessions.run({ ...job, sessionKey: `${this.accountProfile}:${job.sessionKey ?? 'default'}` }, { sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started })) }).finally(() => { lease.end(); trimWarm(this.inputs); metric.end() })
   }
 
   async warm(job: ToolSessionJob): Promise<void> {

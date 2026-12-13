@@ -12,7 +12,7 @@ const MIN_PART_MS = TEAM_ANSWER_MS / 2
 const SOFT_SHARE = 0.5
 const RESERVE_SHARE = 0.25
 const REPORT_ROUND_MS = 6_000
-const PART_START_MS = 15_000
+const PART_START_MS = 25_000
 const PART_STALL_MS = 25_000
 const ASK_MS = 12_000
 const MIN_ASK_MS = 4_000
@@ -250,6 +250,7 @@ export function teamRunner(deps: {
         for (let round = 0; ; round++) {
           const stepAt = Date.now()
           handBackRefusal = ''
+          watch?.dispatched()
           const result = await ready((deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
             signal: toolRound.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate',
             onStart: () => { begun(); watch?.started() },
@@ -268,13 +269,13 @@ export function teamRunner(deps: {
           break
         }
       } catch (error) { errored = true; provider = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota') ? error.kind : undefined; flog('team', error) }
-      const turn = (task: string, roundTools: AgentTool[]) => (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools: roundTools }, task, {
+      const turn = (task: string, roundTools: AgentTool[]) => { watch?.dispatched(); return (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools: roundTools }, task, {
         signal: control.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate' as const,
         onStart: () => { begun(); watch?.started() },
         onProgress: () => { watch?.progressed() },
         onStep: line => { if (me.botId) deps.step(`bot-${me.botId}`, line) },
         onUsage: tokens => { used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
-      })
+      }) }
       if (answering && !control.signal.aborted && !handed && !provider) {
         asked = false
         await ready(turn(`${ANSWER_NOW} What you read:\n${kept.join('\n\n').slice(0, 6000)}`, tools.filter(tool => tool.name === 'hand_back'))).then(result => { cards.push(...result.files ?? []) }, error => flog('team', error))

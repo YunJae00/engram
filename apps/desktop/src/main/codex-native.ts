@@ -164,6 +164,7 @@ class CodexSession {
       ...(turn.job.effort ? { effort: turn.job.effort } : {}),
     })
     turn.turnId = text(object(started['turn'])['id'])
+    if (turn.turnId) turn.job.onStart?.()
     if (turn.turnId && !turn.settled) turn.job.onSteerable?.((words) => this.cut(turn, words))
     this.watch(turn)
   }
