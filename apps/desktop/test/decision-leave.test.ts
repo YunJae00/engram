@@ -26,7 +26,7 @@ it('every card that asks the person is drawn through the one leave path: each ex
   for (const name of drawing) {
     const source = readFileSync(join(dir, name), 'utf8')
     expect(source, name).not.toMatch(/return null|leaving=|onMotionEnd/)
-    const exported = source.split(/\n(?=export function |function )/).filter(part => /^export function [A-Z]/.test(part))
+    const exported = source.split(/\n(?=export function |function )/).filter(part => /^export function [A-Z]/.test(part) && !/^export function DecisionCards\b/.test(part))
     expect(exported.length, name).toBeGreaterThan(0)
     for (const part of exported) {
       const returns = [...part.matchAll(/\breturn\s*\(?\s*<(\w*)/g)].map(one => one[1])

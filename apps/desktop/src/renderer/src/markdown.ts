@@ -4,6 +4,7 @@ import { displayTaskAnswer, type ThreadLang } from './lib/threadLang.js'
 import type { FileCard } from 'core'
 import { replacedLinks, withCards } from '../../shared/file-cards.js'
 import { answerText } from '../../shared/answer-text.js'
+export { answerText } from '../../shared/answer-text.js'
 
 function dedent(text: string): string {
   const lines = text.split('\n')

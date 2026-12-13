@@ -2,8 +2,6 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
-import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
 import { appendBotTurn, createBot, createTask, initVault, listTasks, readBotTranscript, updateTask, type TeamMember } from 'core'
 import { ko } from '../src/renderer/src/i18n-ko.js'
@@ -14,8 +12,7 @@ import type { DelegatedTaskDto } from '../src/shared/types.js'
 import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 
 vi.mock('../src/renderer/src/api.js', () => ({ api: { tasksList: async () => [], onEvent: () => () => undefined } }))
-const { roomPin, seeReply } = await import('../src/renderer/src/components/Choices.js')
-const { DecisionCards } = await import('../src/renderer/src/components/ThreadAsks.js')
+const { decisionPlacement, roomPin, seeReply } = await import('../src/renderer/src/components/Choices.js')
 
 const scratch: string[] = []
 afterEach(async () => { await Promise.all(scratch.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
@@ -147,7 +144,6 @@ it('the list row and the room it opens agree for every thread and job state: a f
   const paths = await initVault(dir, { git: false })
   const helper = await createBot(paths, { name: '별' })
   const seen = roomSeen(new Date('2026-12-12T00:00:00.000Z'))
-  const asking = new Set(['답이 필요해요', 'Your answer is needed'])
   const threads: Record<string, Parameters<typeof appendBotTurn>[2][]> = {
     quiet: [{ role: 'user', text: '캠핑 장비 빌릴 곳 찾아줘', at: '2026-12-12T05:00:00.000Z' }, { role: 'assistant', text: '두 곳 찾았어요.', at: '2026-12-12T05:00:02.000Z' }],
     choice: [{ role: 'user', text: '캠핑 장비 빌릴 곳 찾아줘', at: '2026-12-12T05:00:00.000Z' }, { role: 'assistant', text: 'ASK: {"question":"어느 쪽으로 빌릴까요?","options":["성수","망원"]}', at: '2026-12-12T05:00:02.000Z' }],
@@ -174,8 +170,8 @@ it('the list row and the room it opens agree for every thread and job state: a f
       const messages = (await readBotTranscript(paths, bot.id)) as BotMessage[]
       const task = stored as unknown as DelegatedTaskDto
       const pin = roomPin(messages, messages.at(-1)?.role === 'user', task, seeReply({}, task, messages).replied, gate, { draft: '', onPick: () => undefined, focusComposer: () => undefined })
-      const html = renderToStaticMarkup(createElement(DecisionCards, { botId: bot.id, held: { loaded: true, task }, ask: pin.slot, questionShown: pin.questionShown, failureShown: pin.failureShown }))
-      const cards = [...html.matchAll(/<section class="decision-card[^>]*>/g)].map(one => one[0]).filter(tag => /data-testid="(decision-choice|task-approval-[^"]*)"/.test(tag) || asking.has(/aria-label="([^"]*)"/.exec(tag)?.[1] ?? '')).length
+      const place = decisionPlacement(pin.slot, task, gate)
+      const cards = Number(place.choice) + Number(place.thread && (pin.ask.approvals || pin.ask.question || pin.ask.part !== undefined))
       const where = `${name}/${state}/${question ? 'q' : '-'}/${approval ? 'a' : '-'}/${part ?? '-'}/${gate ? 'g' : '-'}`
       if (flagged) seenFlags.add(name)
       if (gate ? !flagged || cards > 1 : cards !== (flagged ? 1 : 0)) disagree.push(`${where}: row ${flagged}, cards ${cards}`)

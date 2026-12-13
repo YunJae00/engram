@@ -48,15 +48,16 @@ it('a friend\'s profile shows what that friend can ask my bots, read only: work 
 it('the owner card in a friend\'s room says whose bot asked, the friend\'s own question, and what would go out; always tell is offered only for an ask-first item it can remember', () => {
   const card = (url: string): DelegatedTaskDto => ({ id: 't1', goal: '대패', botId: 'friend-aa', state: 'running', turns: 0, createdAt: '', updatedAt: '', log: [], approvals: [{ id: 'a1', words: '합판 얼마 주고 샀어요?', host: '', url, at: '' }] })
   const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(one => one[1])
-  const friendCard = (task: DelegatedTaskDto) => createElement(TaskApprovals, { botId: 'friend-aa', held: { loaded: true, task } })
-  held.states = [false, '']
-  const html = renderToStaticMarkup(friendCard(card(ownerCard('누리', { item: '목재 단가' }))))
+  const friendCard = (task: DelegatedTaskDto) => {
+    held.states = [{ botId: 'friend-aa', task }, false, '']
+    return renderToStaticMarkup(createElement(TaskApprovals, { botId: 'friend-aa' }))
+  }
+  const html = friendCard(card(ownerCard('누리', { item: '목재 단가' })))
   expect(html).toContain('누리&#x27;s bot asked')
   expect(html).toContain('합판 얼마 주고 샀어요?')
   expect(html).toContain('May I tell them “목재 단가”?')
   expect(buttons(html)).toEqual(['Don&#x27;t tell', 'Always tell', 'Tell'])
-  held.states = [false, '']
-  const plain = renderToStaticMarkup(friendCard(card(ownerCard('누리', { says: '합판은 한 장 삼만 원에 샀다고 해도 될까요?' }))))
+  const plain = friendCard(card(ownerCard('누리', { says: '합판은 한 장 삼만 원에 샀다고 해도 될까요?' })))
   expect(plain).toContain('누리&#x27;s bot asked')
   expect(plain).toContain('합판 얼마 주고 샀어요?')
   expect(plain).toContain('합판은 한 장 삼만 원에 샀다고 해도 될까요?')

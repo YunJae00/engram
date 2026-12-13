@@ -10,6 +10,11 @@ import { DECISION_BUTTON_LIMIT, openAsk, presentAsk } from '../../../../../../pa
 import { askKey, repliedTo, roomAsk, type RoomAsk } from '../../../shared/task-waits.js'
 import type { DelegatedTaskDto } from '../../../shared/types.js'
 
+export function decisionPlacement(slot: ChoiceAsk | undefined, task: DelegatedTaskDto | null | undefined, gate: boolean): { thread: boolean; choice: boolean } {
+  const approval = !task?.question && !!task?.approvals.some(one => !one.answer)
+  return { thread: !slot || gate || approval, choice: !!slot && !gate }
+}
+
 export const openAskAt = (messages: readonly BotMessage[], busy: boolean): number => !busy && openAsk(messages.at(-1)) ? messages.length - 1 : -1
 
 export const cardOptions = (turn: BotMessage | undefined): string[] => turn?.options ? [...turn.options] : []

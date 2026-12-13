@@ -5,12 +5,12 @@ import { appGateTitle, commandGate, displayTaskAnswer, threadWords, type ThreadT
 import { api } from '../api.js'
 import { webPane } from '../lib/webPane.js'
 import { useThreadT } from '../lib/useThreadT.js'
-import { answerText } from '../../../shared/answer-text.js'
+import { answerText } from '../markdown.js'
 import { renderMarkdown } from '../lib/markdown.js'
 import { useEntered } from '../lib/arrival.js'
 import { DecisionCard } from './DecisionCard.js'
 import { Leaving } from './Leaving.js'
-import { awaitingEmployees, workState } from '../../../shared/task-waits.js'
+import { awaitingEmployees } from '../../../shared/task-waits.js'
 
 const OWNER_CARD = 'engram://friends/owner'
 
@@ -31,10 +31,11 @@ function OwnerCard({ t, id, url, words, busy, entered, decide }: { t: ThreadTran
   />
 }
 
-export interface GateHeld { loaded: boolean; task: DelegatedTaskDto | null }
-
-export function useGateTask(botId: string): GateHeld {
+export function TaskApprovals({ botId, questionShown, failureShown }: { botId: string; questionShown?: string; failureShown?: boolean }) {
   const [held, setHeld] = useState<{ botId: string; task: DelegatedTaskDto | null }>()
+  const [pendingDecision, setPendingDecision] = useState(false)
+  const [error, setError] = useState('')
+  const t = useThreadT(botId)
   useEffect(() => {
     let live = true
     const load = () => void api.tasksList().then((tasks) => {
@@ -44,16 +45,9 @@ export function useGateTask(botId: string): GateHeld {
     const off = api.onEvent((event) => { if (event.type === 'tasks:changed') load() })
     return () => { live = false; off() }
   }, [botId])
-  const loaded = held?.botId === botId
-  return { loaded, task: loaded ? held.task : null }
-}
-
-export function TaskApprovals({ botId, held: { loaded, task }, questionShown, failureShown }: { botId: string; held: GateHeld; questionShown?: string; failureShown?: boolean }) {
-  const [pendingDecision, setPendingDecision] = useState(false)
-  const [error, setError] = useState('')
-  const t = useThreadT(botId)
+  const loaded = held?.botId === botId, task = loaded ? held.task : null
   useEffect(() => {
-    if (task && !awaitingEmployees(task) && (task.state === 'waiting' || task.state === 'running' && workState(task.team?.members ?? []) === 'waiting')) webPane.attention(`bot-${botId}`)
+    if (task?.state === 'waiting' && !awaitingEmployees(task)) webPane.attention(`bot-${botId}`)
   }, [task, botId])
   const pending = task?.approvals.filter((a) => !a.answer) ?? []
   const hidden = !task || !['running', 'waiting', 'failed'].includes(task.state)

@@ -16,16 +16,16 @@ import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
 import { aimSent, roomWork, scrollSent, useSentTurn, type RoomWork } from '../lib/sentTurn.js'
 import { BotMessages, type Speaker } from '../components/BotMessages.js'
 import { roomPin, useReplied } from '../components/Choices.js'
+import { DecisionCards, useGateOpen, useGateTask } from '../components/DecisionCards.js'
 import { WorkChip, WorkPanel, useWorkPanel } from '../components/WorkPanel.js'
 import { usePageShown, usePreviewFrames } from '../components/usePreviewFrames.js'
 import { useCompactBrowser } from '../lib/useCompactBrowser.js'
 import { WebPane } from '../components/WebPane.js'
-import { ThreadAsks, useGateOpen } from '../components/ThreadAsks.js'
 import { PermissionCard, usePermissionCard } from '../components/PermissionCard.js'
 import { BotComposer } from '../components/BotComposer.js'
 import { BotEmpty } from '../components/BotEmpty.js'
 import { BotName } from '../components/BotName.js'
-import { TaskApprovals, useGateTask } from '../components/TaskApprovals.js'
+import { TaskApprovals } from '../components/TaskApprovals.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import type { Mentionable } from '../components/ChatComposer.js'
 import { awayMentioned, friendBotsOf, handleOf, withHandles } from '../lib/mentionHelp.js'
@@ -102,10 +102,10 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const thread = () => botThreads.thread(room)
   const work = useRoomWork(room), { busy } = work
   const { messages, loaded, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
-  const held = useGateTask(room)
+  const task = useGateTask(room)
   const permission = usePermissionCard(botChannel(room))
   const gate = useGateOpen(botChannel(room), permission)
-  const pin = roomPin(messages, busy, held.task, useReplied(held.task, messages), gate, { draft, onPick: text => send(text), focusComposer: () => zone.current?.querySelector('textarea')?.focus() })
+  const pin = roomPin(messages, busy, task, useReplied(task, messages), gate, { draft, onPick: text => send(text), focusComposer: () => zone.current?.querySelector('textarea')?.focus() })
   const frames = usePreviewFrames(botChannel(room))
   const { compact, host } = useCompactBrowser(botChannel(room))
   const paged = usePageShown(botChannel(room))
@@ -144,7 +144,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
           <div className="room-foot">
             {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
             <div className="decision-pin">
-              <ThreadAsks botId={room} held={held} ask={pin.slot} questionShown={pin.questionShown} failureShown={pin.failureShown} />
+              <DecisionCards botId={room} task={task} ask={pin.slot} gate={gate} questionShown={pin.questionShown} failureShown={pin.failureShown} />
               <PermissionCard lane={botChannel(room)} held={permission} />
             </div>
           </div>
@@ -162,7 +162,6 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
   const shown = () => botThreads.thread(room).messages
   const turns = useSyncExternalStore(botThreads.subscribe, shown, shown)
   const [local, setLocal] = useState<RoomState | null>(null)
-  const held = useGateTask(room)
   const [opened, setOpened] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const zone = useRef<HTMLDivElement | null>(null)
@@ -205,7 +204,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
           <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} {...work} after={status} foot={foot} />
           <div className="room-foot">
             <div className="decision-pin">
-              <TaskApprovals botId={room} held={held} />
+              <TaskApprovals botId={room} />
             </div>
           </div>
         </div>
