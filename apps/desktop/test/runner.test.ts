@@ -425,8 +425,8 @@ describe('jobs reached through the answer path', () => {
       const call = (name: string, args: Record<string, unknown>) => job.tools.find(tool => tool.name === name)!.run(args)
       const words = `${job.system}\n${job.prompt}`
       if (!job.tools.some(tool => tool.name === 'assign')) {
-        if (words.includes('귤 따는 시기 확인')) { tangerineTries++; return { answer: '', error: 'API Error: 429 rate_limit_error, retry-after: 3600' } }
-        if (++persimmonTries === 1) return { answer: '', error: 'exceeded retry limit, last status: 429 Too Many Requests' }
+        if (words.includes('귤 따는 시기 확인')) { tangerineTries++; return { answer: '', error: 'API Error: 429 rate_limit_error, retry-after: 3600', errorKind: 'quota', retryAfterMs: 3_600_000 } }
+        if (++persimmonTries === 1) return { answer: '', error: 'exceeded retry limit, last status: 429 Too Many Requests', errorKind: 'quota' }
         await call('hand_back', { items: [{ text: '감은 시월에 따요.', sources: ['http://example.org/persimmon'] }], status: 'done' })
         return { answer: '감은 시월에 따요.' }
       }

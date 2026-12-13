@@ -1,6 +1,6 @@
-import { appendBotTurn, EngineCallError, readBotTranscript, type DelegatedTask, type TaskEndReason, type VaultPaths } from 'core'
+import { appendBotTurn, EngineCallError, jobPart, partActor, partFate, readBotTranscript, type DelegatedTask, type TaskEndReason, type VaultPaths } from 'core'
 import type { EngramEvent } from '../shared/types.js'
-import { signInMessage, taskLimitMessage, usageLimitMessage } from './usage-limit.js'
+import { signInMessage, usageLimitMessage } from './usage-limit.js'
 import { stopLine } from './locale/stop-words.js'
 
 export type ClosingLang = 'en' | 'ko'
@@ -15,8 +15,14 @@ export function closingLang(transcript: readonly Turn[], goal: string): ClosingL
 
 export type { TaskEndReason } from 'core'
 
-export function closingAnswer(reason: TaskEndReason, _task: DelegatedTask | undefined, korean: boolean, draft = '', noCallFits = false): string | undefined {
+export function closingAnswer(reason: TaskEndReason, _task: DelegatedTask | undefined, korean: boolean, draft = ''): string | undefined {
   const written = draft.trim()
+  const missing = (_task?.team?.members ?? []).filter(part => jobPart(part) && !part.told).map(part => {
+    const fate = partFate(part)
+    const actor = partActor(part, korean)
+    return korean ? `${actor}: ${fate.as === 'found' ? '결과를 받았지만 전달하지 못했어요.' : '결과를 받지 못했어요.'}` : `${actor}: ${fate.as === 'found' ? 'the result was found but not delivered.' : 'no result was received.'}`
+  })
+  const recorded = missing.length ? missing.join('\n') : _task ? korean ? `“${_task.goal}” 요청은 끝내지 못했어요.` : `Could not finish “${_task.goal}”.` : undefined
   switch (reason) {
     case 'stopped': return stopLine(korean)
     case 'auth': return signInMessage(korean)
@@ -32,7 +38,7 @@ export function closingAnswer(reason: TaskEndReason, _task: DelegatedTask | unde
     case 'timed-out':
     case 'unknown':
     case 'empty-closing-call':
-    case 'closing-call-failed': return written || (noCallFits ? taskLimitMessage(korean) : undefined)
+    case 'closing-call-failed': return written || recorded
     default: { const unreachable: never = reason; return unreachable }
   }
 }
@@ -45,10 +51,10 @@ export async function closeTask(paths: VaultPaths, broadcast: (event: EngramEven
   const korean = closingLang(transcript, goal) === 'ko'
   const kind = error instanceof EngineCallError ? error.kind : undefined
   if (kind !== 'auth' && kind !== 'quota') return
-  const message = closingAnswer(kind, task, korean)!
+  const notice = closingAnswer(kind, task, korean)!
   let from = 0
   for (let i = 0; i < transcript.length; i++) if (transcript[i]?.role === 'user') from = i + 1
   if (transcript.slice(from).some(turn => turn.role === 'assistant' && turn.errorKind === kind && turn.error)) return
-  if (botId) await appendBotTurn(paths, botId, { role: 'assistant', text: message, at: new Date().toISOString(), error: true, errorKind: kind })
-  broadcast({ type: 'chat:error', channel, message, kind })
+  if (botId) await appendBotTurn(paths, botId, { role: 'assistant', text: notice, at: new Date().toISOString(), error: true, errorKind: kind })
+  broadcast({ type: 'chat:error', channel, message: notice, kind })
 }

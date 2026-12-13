@@ -55,14 +55,13 @@ describe('readLoginStatus', () => {
 })
 
 describe('cloudErrorKind', () => {
-  it('tells a sign-in problem from a limit from a crash', () => {
-    expect(cloudErrorKind('Not logged in. Please run login.')).toBe('auth')
-    expect(cloudErrorKind('HTTP 401 unauthorized')).toBe('auth')
-    expect(cloudErrorKind('rate limit exceeded, retry later')).toBe('quota')
-    expect(cloudErrorKind('Third-party apps now draw from your extra usage')).not.toBe('quota')
-    expect(cloudErrorKind('Credit service unavailable')).not.toBe('quota')
-    expect(cloudErrorKind('Insufficient credits')).toBe('quota')
-    expect(cloudErrorKind('segmentation fault')).not.toBe('auth')
+  it('tells a recorded sign-in problem from a limit without reading the words', () => {
+    expect(cloudErrorKind({ status: 401 })).toBe('auth')
+    expect(cloudErrorKind({ status: 403 })).toBe('auth')
+    expect(cloudErrorKind({ status: 429 })).toBe('quota')
+    expect(cloudErrorKind({ status: 503 })).toBe('outage')
+    expect(cloudErrorKind(new Error('rate limit exceeded'))).toBe('unknown')
+    expect(cloudErrorKind(new Error('Not logged in'))).toBe('unknown')
   })
 })
 
@@ -282,7 +281,7 @@ describe('the schema handed to the strict runtime', () => {
       .toEqual({ step: { tool: 'read_page', args: { target: 'Notes', explicit: null, rows: [{ label: 'A' }, { label: 'B', selected: false }] } } })
     expect(restoreOptionalFields({ target: null, count: 0, explicit: null }, argsSchema)).toEqual({ target: null, count: 0, explicit: null })
     expect((argsSchema.properties.count as { type: string }).type).toBe('integer')
-    expect(cloudErrorKind('invalid_json_schema: Missing text, status 400')).not.toBe('quota')
+    expect(cloudErrorKind({ status: 400 })).not.toBe('quota')
   })
 })
 
@@ -299,8 +298,8 @@ describe('a call refused for sign-in drops the remembered sign-in at once', () =
   }
   it.each([
     ['a streamed refusal marked as sign-in', { run: async function* () { yield { type: 'error' as const, message: 'the harbour office turned the pass away', kind: 'auth' as const } } }],
-    ['a streamed refusal known only by its words', { run: async function* () { yield { type: 'error' as const, message: 'OAuth token revoked · Please run /login' } } }],
-    ['a tool turn that ends with the refusal', { run: async function* () {}, runTools: async () => ({ answer: '', error: 'API Error: 401 {"type":"error","error":{"type":"authentication_error"}}' }) }],
+    ['a streamed refusal recorded as sign-in', { run: async function* () { yield { type: 'error' as const, message: 'OAuth token revoked · Please run /login', kind: 'auth' as const } } }],
+    ['a tool turn that ends with the refusal', { run: async function* () {}, runTools: async () => ({ answer: '', error: 'API Error: 401 {"type":"error","error":{"type":"authentication_error"}}', errorKind: 'auth' as const }) }],
     ['a tool turn that throws the refusal', { run: async function* () {}, runTools: async () => { throw new AuthError('the pass was withdrawn') } }],
   ])('%s: the very next read waits for a new check, two minutes into the kept window', async (_name, engine) => {
     const cache = new StatusCache()

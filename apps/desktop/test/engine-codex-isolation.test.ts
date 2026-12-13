@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { MODEL_TIER, pickEngineTier, type EngineCwd, type EngineEvent } from 'core'
+import { AuthError, MODEL_TIER, pickEngineTier, type EngineCwd, type EngineEvent } from 'core'
 
 const fixture = vi.hoisted(() => ({
   ready: vi.fn(), ask: vi.fn(), openSpare: vi.fn(), binary: vi.fn(), settings: vi.fn(), query: vi.fn(), catalog: vi.fn(), native: vi.fn(), warmNative: vi.fn(), spareCount: vi.fn(), voice: vi.fn(), providerConfig: vi.fn(), connectionEnv: vi.fn(), connection: vi.fn(),
@@ -336,11 +336,11 @@ describe('a sign-in withdrawn outside the app, while the last check is still rem
       return collect(engine.run({ prompt: turn.prompt, workdir: WORKDIR }))
     }],
     ['engine 2, a plain call', () => new CodexEngine(), async engine => {
-      fixture.ask.mockRejectedValue(new Error('refresh token was revoked; not logged in'))
+      fixture.ask.mockRejectedValue(new AuthError('refresh token was revoked; not logged in'))
       return collect(engine.run({ prompt: turn.prompt, workdir: WORKDIR }))
     }],
     ['engine 2, a tool turn', () => new CodexEngine(), async engine => {
-      fixture.native.mockResolvedValue({ answer: '', error: 'unexpected status 401 Unauthorized' })
+      fixture.native.mockResolvedValue({ answer: '', error: 'unexpected status 401 Unauthorized', errorKind: 'auth' })
       return engine.runTools(turn)
     }],
   ]

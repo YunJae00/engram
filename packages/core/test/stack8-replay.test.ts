@@ -10,7 +10,7 @@ import { tmpVaultRoot } from './helpers.js'
 import { readCard, type Card } from './result-card.js'
 
 const member = (id: string, role: string, brief: string, result: string, topic?: string): TeamMember =>
-  ({ id, parentId: null, depth: 1, role, brief, ...(topic ? { topic } : {}), lookup: true, state: 'released', sessionKey: `s-${id}`, hiredAt: '2026-11-17T04:21:10.414Z', result, review: { ok: true, note: 'auto' } }) as TeamMember
+  ({ id, parentId: null, depth: 1, role, botId: `bot-${id}`, brief, ...(topic ? { topic } : {}), lookup: true, state: 'released', sessionKey: `s-${id}`, hiredAt: '2026-11-17T04:21:10.414Z', result, review: { ok: true, note: 'auto' } }) as TeamMember
 const card = (members: TeamMember[]): Card => readCard(continuationPrompt({ id: 't', goal: '', botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report'))
 const count = (text: string, piece: string): number => text.split(piece).length - 1
 

@@ -1,8 +1,8 @@
 import { isAbsolute, relative, resolve, sep } from 'node:path'
-import { classifyEngineError, type EngineErrorKind } from './classify.js'
+import { engineFailureKind, type EngineErrorKind } from './classify.js'
 import type { Tier } from '../prompt.js'
 
-export { classifyEngineError, type EngineErrorKind } from './classify.js'
+export { engineFailureKind, type EngineErrorKind } from './classify.js'
 
 export type EngineId = 'claude' | 'codex' | 'mock'
 export type ReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra'
@@ -141,6 +141,8 @@ export interface ToolSessionJob {
 export interface ToolSessionResult {
   answer: string
   error?: string
+  errorKind?: EngineErrorKind
+  retryAfterMs?: number
   note?: string
 }
 
@@ -194,7 +196,7 @@ export async function collectText(engine: Engine, job: EngineJobInput & { onProg
       if (event.type === 'token') tokens += event.text
       else if (event.type === 'result') result = event.text
       else if (event.type === 'error') {
-        const kind = event.kind ?? classifyEngineError(event.message)
+        const kind = event.kind ?? 'unknown'
         if (kind === 'quota') throw new QuotaError(event.message, event.retryAfterMs)
         if (kind === 'auth') throw new AuthError(`[${engine.id}] ${event.message}`)
         if (kind === 'outage') throw new OutageError(`[${engine.id}] ${event.message}`)
@@ -204,7 +206,7 @@ export async function collectText(engine: Engine, job: EngineJobInput & { onProg
   } catch (error) {
     if (error instanceof EngineCallError || job.signal?.aborted) throw error
     const message = error instanceof Error ? error.message : String(error)
-    throw new EngineCallError(message, classifyEngineError(message))
+    throw new EngineCallError(message, engineFailureKind(error))
   }
   return result ?? tokens
 }

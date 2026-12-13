@@ -508,6 +508,15 @@ test('a teammate taken off earlier and named in assign is back on the team with 
   expect(o.later).toHaveLength(1)
 })
 
+test('a newly named colleague is created before taking a calculation part', async () => {
+  const o = await office()
+  const ask = '새 동료 다온을 들여서 평년 하루가 몇 초인지 계산해 줘'
+  expect(facts(await o.assign({ ask, parts: [{ who: '다온', brief: '평년 하루의 초를 계산해 줘', lookup: false }] }))).toEqual({ started: [{ who: '다온', part: expect.any(String) as string }], addedToTeam: ['다온'], ...RUNS })
+  const bot = (await o.named('다온'))!
+  expect(o.task.team!.members[0]).toMatchObject({ role: bot.name, botId: bot.id })
+  expect(card(o.task).backs[0]?.who).toBe(bot.name)
+})
+
 test('every refusal assign can give leaves the team, the removed teammates and the jobs as they were', async () => {
   const cases: { why: string; setup?: (o: Awaited<ReturnType<typeof office>>) => void; args: Record<string, unknown>; throws?: true; steer?: true }[] = [
     { why: 'own bot', args: { ask: '꽃집, 빵집', parts: [{ who: '서연', brief: '시장 꽃집 영업시간' }, { who: '엔그램', brief: '시장 빵집 영업시간' }] } },

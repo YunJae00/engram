@@ -3,7 +3,7 @@ import { OPENINGS_AT_ONCE, QUOTA_TRIES, pacedTools } from '../src/engine/pace.js
 import type { EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 
 const job = (over: Partial<ToolSessionJob> = {}): ToolSessionJob => ({ workdir: '/w' as EngineCwd, system: 's', prompt: 'p', tools: [], maxCalls: 5, ...over })
-const busy = (said = 'exceeded retry limit, last status: 429 Too Many Requests'): ToolSessionResult => ({ answer: '', error: said })
+const busy = (said = 'exceeded retry limit, last status: 429 Too Many Requests', retryAfterMs?: number): ToolSessionResult => ({ answer: '', error: said, errorKind: 'quota', retryAfterMs })
 let vendor = 0
 const fresh = (): string => `pace-${++vendor}`
 
@@ -21,9 +21,9 @@ it('a rate-limited start waits and tries again until the vendor answers', async 
   expect(starts[2]! - starts[1]!).toBeGreaterThanOrEqual(4_000)
 })
 
-it('honours the wait the vendor names, for either vendor\'s wording', async () => {
+it('honours the vendor\'s recorded wait regardless of its wording', async () => {
   const starts: number[] = []
-  const run = pacedTools(fresh(), async () => { starts.push(Date.now()); return starts.length === 1 ? busy('API Error: 429 rate_limit_error, retry-after: 7') : { answer: 'ok' } })
+  const run = pacedTools(fresh(), async () => { starts.push(Date.now()); return starts.length === 1 ? busy('all good', 7_000) : { answer: 'ok' } })
   const done = run(job())
   await vi.advanceTimersByTimeAsync(8_000)
   expect(await done).toEqual({ answer: 'ok' })
@@ -38,7 +38,7 @@ it('stops trying after the last try, or when the named wait is too long, and pas
   expect((await out).error).toMatch(/429/)
   expect(calls).toBe(QUOTA_TRIES)
   let once = 0
-  const long = pacedTools(fresh(), async () => { once++; return busy('usage limit reached, retry-after: 3600') })
+  const long = pacedTools(fresh(), async () => { once++; return busy('usage limit reached', 3_600_000) })
   expect((await long(job())).error).toMatch(/usage limit/)
   expect(once).toBe(1)
 })

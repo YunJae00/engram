@@ -6,7 +6,7 @@ import type { CloudEngine } from './engine-cloud.js'
 import { LOGIN_TIMEOUT_MS, runText, STATUS_TIMEOUT_MS, StatusCache, type CloudLoginOptions } from './run-text.js'
 import { flog } from './flog.js'
 import { withLease, workerPool } from './worker-pool.js'
-import { claudeRetryAfterMs, cloudErrorKind } from './usage-limit.js'
+import { cloudErrorKind } from './usage-limit.js'
 import { CLAUDE_RUNTIME_VERSION, HAIKU_55, workModelFor } from './claude-runtime-version.js'
 import { spawnRuntime } from './process-client.js'
 
@@ -152,8 +152,8 @@ export class ClaudeEngine implements CloudEngine {
         const result = message as Extract<SdkMessage, { type: 'result' }>
         if (result.is_error || result.subtype !== 'success') {
           const said = (result.errors?.length ? result.errors.join('; ') : result.result) || result.subtype
-          const kind = result.api_error_status === 401 || result.api_error_status === 403 ? 'auth' : result.api_error_status === 429 ? 'quota' : cloudErrorKind(said)
-          yield { type: 'error', message: said, kind, ...(kind === 'quota' ? { retryAfterMs: claudeRetryAfterMs(said) } : {}) }
+          const kind = cloudErrorKind({ status: result.api_error_status })
+          yield { type: 'error', message: said, kind }
           return
         }
         yield { type: 'result', text: result.structured_output !== undefined ? JSON.stringify(result.structured_output) : (result.result ?? '') }
@@ -166,7 +166,7 @@ export class ClaudeEngine implements CloudEngine {
         return
       }
       const message = err instanceof Error ? err.message : String(err)
-      yield { type: 'error', message, kind: cloudErrorKind(message) }
+      yield { type: 'error', message, kind: cloudErrorKind(err) }
     } finally {
       lease.end()
       trimWarm(this.inputs)

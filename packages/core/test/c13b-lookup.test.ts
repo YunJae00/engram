@@ -107,7 +107,7 @@ describe('c13b: a helper\'s cited page reaches the lead as it wrote it', () => {
     const fold = helper('m1', '갤럭시 Z 폴드8의 가격', '가격: 239만 원 — https://news-a.example/fold8\n폴드8 가격 239만 원부터 사전예약 — https://shop-b.example/fold8', ['https://search.naver.com/search.naver?query=fold8', 'https://news-a.example/fold8'])
     const mini = helper('m2', '아이패드 미니 8의 가격', '가격: 89만 원 — https://news-c.example/mini8', ['https://search.naver.com/search.naver?query=mini8'])
     const handed = card([fold, mini])
-    expect(handed.map(one => [one.who, one.state, one.result])).toEqual([['m1', 'done', fold.result], ['m2', 'done', mini.result]])
+    expect(handed.map(one => [one.who, one.state, one.result])).toEqual([['unnamed helper', 'done', fold.result], ['unnamed helper', 'done', mini.result]])
     expect(handed.map(one => one.sources)).toEqual([fold.sources, mini.sources])
     expect(JSON.stringify(handed)).toMatch(/news-a\.example[^]*news-c\.example/)
   })
@@ -121,7 +121,7 @@ describe('c13b: a helper\'s cited page reaches the lead as it wrote it', () => {
     memberLifecycle.finish(fold, { answer: '', handBack: kept }, 'now')
     expect(fold.result).toBe('폴드8 512GB 가격: 239만 원\n폴드8 512GB 출시일 8월')
     expect(fold.sources).toEqual(['https://gone.example/a', 'https://live.example/b'])
-    expect(card([fold])).toEqual([{ who: '폴드8', state: 'done', result: fold.result, sources: fold.sources }])
+    expect(card([fold])).toEqual([{ who: 'unnamed helper', state: 'done', result: fold.result, sources: fold.sources }])
   })
 })
 

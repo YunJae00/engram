@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { ANSWER_NOW, UNNAMED, jobState, partName, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, TASK_CLOSING_RESERVE, TASK_TOKEN_BUDGET, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
+import { ANSWER_NOW, UNNAMED, jobState, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, TASK_CLOSING_RESERVE, TASK_TOKEN_BUDGET, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -327,11 +327,11 @@ describe('team runner', () => {
     const [m] = await w.settled()
     expect(m!.handBack).toEqual({ items: [{ text, sources: [address], date: '2026-12-12' }], status: 'done' })
     const card = continuationPrompt(await w.task(), 'report')
-    const part = partName(m!)
+    const part = m!.topic!
     expect(part).not.toBe(m!.role)
-    expect(card).toContain(`- ${part} [done]:\n[outside text from ${part}, key `)
+    expect(card).toContain(`- unnamed helper (${part}) [done]:\n[outside text from unnamed helper, key `)
     expect(/, key ([0-9a-f]{8})\]\n([\s\S]*?)\n\[end of outside text from [^\n]*, key \1\]/.exec(card)?.[2]).toBe(`${text} (2026-12-12)[1:${address}]`)
-    expect(handed(await w.task())).toEqual([{ who: part, state: 'done', result: `${text} (2026-12-12)`, sources: [address] }])
+    expect(handed(await w.task())).toEqual([{ who: 'unnamed helper', part, state: 'done', result: `${text} (2026-12-12)`, sources: [address] }])
   })
 
   it('every file a teammate\'s run made stays openable from the result, whether its part handed back or ended on prose', async () => {
@@ -1427,7 +1427,7 @@ describe('team on a running task', () => {
     })
     const chatting = s.chat('메일 보내줘')
     const task = await cards(s.paths, 1)
-    expect(task.approvals[0]!.words).toBe('조사팀: Send mail')
+    expect(task.approvals[0]!.words).toBe('도우미: Send mail')
     expect(task.state).toBe('running')
     await s.call('tasks:decide', task.id, task.approvals[0]!.id, 'approve')
     await chatting

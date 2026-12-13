@@ -222,7 +222,7 @@ export class CodexEngine implements CloudEngine {
         return
       }
       const message = err instanceof Error ? err.message : String(err)
-      yield { type: 'error', message, kind: cloudErrorKind(message) }
+      yield { type: 'error', message, kind: cloudErrorKind(err) }
     } finally {
       metric.end()
       clearTimeout(timer)
@@ -313,7 +313,7 @@ export class CodexEngine implements CloudEngine {
       return result
     } catch (err) {
       if (job.signal?.aborted) return { answer: '', error: 'canceled' }
-      return { answer: '', error: err instanceof Error ? err.message : String(err) }
+      return { answer: '', error: err instanceof Error ? err.message : String(err), errorKind: cloudErrorKind(err) }
     } finally {
       metric.end()
       job.signal?.removeEventListener('abort', onAbort)

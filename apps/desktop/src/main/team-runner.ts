@@ -1,4 +1,4 @@
-import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, closeJob, directPart, EngineCallError, hireRefusal, linkDecision, linkRoster, readLinks, recover, UNNAMED, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_CLOSING_RESERVE, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, updateTask, type AgentTool, type DelegatedTask, type Engine, type HealReason, type MemberOutcome, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { addressable, askPart, jobPart, partActor, askTeammateTool, changeLinks, closeJob, directPart, EngineCallError, hireRefusal, linkDecision, linkRoster, readLinks, recover, UNNAMED, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_CLOSING_RESERVE, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, updateTask, type AgentTool, type DelegatedTask, type Engine, type HealReason, type MemberOutcome, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -68,7 +68,6 @@ export function teamRunner(deps: {
     try { return await work() } finally { const left = (holds.get(key) ?? 1) - 1; if (left > 0) holds.set(key, left); else holds.delete(key); watches.get(key)?.sync() }
   }
   const inflight = new Map<string, number>()
-  const roles = new Map<string, string>()
   const owning = new Map<string, Set<string>>()
   const own = (botId: string, key: string, working: boolean) => {
     const parts = owning.get(botId) ?? new Set<string>(), was = parts.size > 0
@@ -128,7 +127,7 @@ export function teamRunner(deps: {
     if (signal?.aborted) control.abort(); else signal?.addEventListener('abort', stop, { once: true })
     let watch: ReturnType<typeof stallWatch> | undefined
     live.set(key, { control, channel: leadChannel, release: () => watch?.release() })
-    let retry = false, limit: number | undefined, next: string | undefined, used = 0, role = id, goal = '', due = Date.now() + answerMs, ended: TeamMember['state'] | undefined, ownerId = '', handedOn = false, done: { botId: string; brief: string; result: string; title?: string; data?: TeamMember['data'] } | undefined
+    let retry = false, limit: number | undefined, next: string | undefined, used = 0, role = '', goal = '', due = Date.now() + answerMs, ended: TeamMember['state'] | undefined, ownerId = '', handedOn = false, done: { botId: string; brief: string; result: string; title?: string; data?: TeamMember['data'] } | undefined
     let chained: { from: { id: string; name: string }; to: { id: string; name: string }; brief: string; part: string } | undefined
     let charged = leads.has(leadChannel)
     const partKey = `${leadChannel}/${id}`
@@ -143,7 +142,7 @@ export function teamRunner(deps: {
       if (me.botId) { ownerId = me.botId; own(me.botId, key, true) }
       if (until) due = until
       deps.memberStarted?.(taskId, id)
-      role = partName(me, false); roles.set(key, role)
+      role = partActor(me, isKorean(goal))
       if (me.background) charged = false
       watch = stallWatch(control, { start: PART_WATCH_LIMITS.start * scale, silence: PART_WATCH_LIMITS.silence * scale }, () => holding(partKey) || deps.waitingForPerson(leadChannel))
       watches.set(partKey, watch)
@@ -205,7 +204,7 @@ export function teamRunner(deps: {
         if (!job || full) return refuse(full ?? 'job gone')
         if (peek.rule.approve) {
           const card = deps.askFor(leadChannel, async () => 'approve', window)
-          const said = card ? await hold(partKey, () => card({ words: `${partName(me, false)} → ${target.name}: ${question}`, url: 'engram://team/ask' }).catch(() => 'cancel' as const)) : 'cancel'
+          const said = card ? await hold(partKey, () => card({ words: `${partActor(me, isKorean(goal))} → ${target.name}: ${question}`, url: 'engram://team/ask' }).catch(() => 'cancel' as const)) : 'cancel'
           if (said !== 'approve' && said !== 'always') return refuse('declined')
         }
         const part = await changeLinks(paths, async l => {
@@ -313,7 +312,7 @@ export function teamRunner(deps: {
         blocked = !retry && !TERMINAL.includes(task.state) && !halting.has(leadChannel) && parts.every(part => !['hired', 'working', 'waiting', 'reviewing'].includes(part.state)) && !parts.some(part => partFate(part).as === 'found') && (task.endReason === 'auth' || task.endReason === 'quota') ? task.endReason : undefined
         if (blocked) { task.endReason = blocked; closeJob(task, 'failed', 'No model can answer.'); drop = memberLifecycle.cancel(task.team!, now(), 'unknown') }
         ended = m?.state
-        if (m && !retry && m.state !== 'hired' && m.state !== 'released') noteDone(task, 'part', `${partName(m, false)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
+        if (m && !retry && m.state !== 'hired' && m.state !== 'released') noteDone(task, 'part', `${partActor(m)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
         if (!retry && m && handsOn(m) && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === taskId && one.givenBy.part === id)) {
           next = chainPart(task, { ...m, then: m.then }, now())
           chained = { from: { id: m.botId ?? task.botId, name: m.botId ? m.role : '' }, to: { id: m.then.botId, name: m.then.who }, brief: m.then.brief, part: next }
@@ -433,7 +432,7 @@ export function teamRunner(deps: {
         told.add(task.id)
         const keys = await change(task.id, t => {
           if (!t.team) return []
-          stopped.push(...t.team.members.filter(m => jobPart(m) && ['hired', 'working', 'waiting', 'reviewing'].includes(m.state)).map(m => m.topic || partName(m, false)))
+          stopped.push(...t.team.members.filter(m => jobPart(m) && ['hired', 'working', 'waiting', 'reviewing'].includes(m.state)).map(m => partActor(m, isKorean(t.goal))))
           return memberLifecycle.cancel(t.team, now())
         })
         for (const key of keys ?? []) deps.closeSession(key)
@@ -510,7 +509,7 @@ export function teamRunner(deps: {
       const [, leadChannel, id] = lane as unknown as [string, string, string]
       return (async what => {
         const task = (await listTasks(paths)).find(t => t.state === 'running' && channelOf(t) === leadChannel)
-        const part = task?.team?.members.find(m => m.id === id), prefix = `${part ? partName(part, false) : id}: `
+        const part = task?.team?.members.find(m => m.id === id), prefix = part ? `${partActor(part, isKorean(task?.goal))}: ` : ''
         const ask = deps.askFor(leadChannel, own => confirm({ ...own, words: own.words.startsWith(prefix) ? own.words.slice(prefix.length) : own.words }), waitMs)
         return hold(`${leadChannel}/${id}`, async () => ask ? ask({ ...what, words: `${prefix}${what.words}` }) : 'cancel')
       }) as Ask

@@ -1,5 +1,7 @@
-import { backgroundOpen, delivered, endOpenMembers, jobPart, logTask, partName, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
+import { backgroundOpen, delivered, endOpenMembers, jobPart, logTask, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
 import { LOOKUP_ROUND_MS, TAKEN_OFF } from './team-hire-tools.js'
+import { scriptLanguage } from './task-proposal.js'
+import { helperActor } from './locale/actor.js'
 
 export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped', 'unknown'] as const
 export type PartReason = typeof PART_REASONS[number]
@@ -15,18 +17,20 @@ export function recover(reason: HealReason, attempts: number, left: number, kind
   return attempts === 2 && kind === 'named' ? 'reassign' : 'fail'
 }
 export const slotNamed = (m: TeamMember): boolean => !!m.botId || !!m.givenOver
+export const partActor = (m: TeamMember, korean = false): string => m.botId || m.friend ? m.role : helperActor(korean)
 export type PartAttribution = { attempts: { who: string; outcome: string }[]; actors: string[]; facts: string }
 export function partAttribution(m: TeamMember, endCause?: TaskEndReason): PartAttribution {
-  const earlier = (m.misses ?? []).map(outcome => ({ who: m.givenOver ?? m.role, outcome }))
+  const actor = m.botId || m.friend ? m.role : 'helper'
+  const earlier = (m.misses ?? []).map(outcome => ({ who: m.givenOver ?? actor, outcome }))
   const fate = partFate(m)
   const active = fate.as === 'running' || fate.as === 'asking'
   const stoppedActive = active && endCause === 'stopped'
-  const showAttempts = !!(m.misses?.length || m.givenOver || m.role === 'helper' || stoppedActive)
+  const showAttempts = !!(m.misses?.length || m.givenOver || !m.botId || stoppedActive)
   const facts = (attempts: PartAttribution['attempts'], show: boolean): string => attempts.length && show ? `; attempts: ${attempts.map((one, at) => `${at + 1}. ${one.who === 'helper' ? 'unnamed bot' : one.who}: ${one.outcome}`).join('; ')}` : ''
   if (active && !stoppedActive) return { attempts: earlier, actors: [...new Set(earlier.map(one => one.who))], facts: facts(earlier, showAttempts) }
   const outcome = stoppedActive ? 'stopped' : fate.as === 'ended' ? fate.reason : fate.as === 'nothing' ? 'no-result' : 'result'
-  const attempts = [...earlier, { who: m.role, outcome }]
-  return { attempts, actors: [...new Set(attempts.map(one => one.who))], facts: facts(attempts, showAttempts && (m.role !== 'helper' || outcome !== 'result' || !!m.givenOver || !!m.misses?.length)) }
+  const attempts = [...earlier, { who: actor, outcome }]
+  return { attempts, actors: [...new Set(attempts.map(one => one.who))], facts: facts(attempts, showAttempts && (!!m.botId || outcome !== 'result' || !!m.givenOver || !!m.misses?.length)) }
 }
 export const attemptLedger = (m: TeamMember): PartAttribution['attempts'] => partAttribution(m).attempts
 export const partFacts = (m: TeamMember, endCause?: TaskEndReason): string => partAttribution(m, endCause).facts
@@ -116,7 +120,7 @@ export function markTold(task: DelegatedTask, ids: readonly string[]): void {
 }
 
 export function runningFact(task: DelegatedTask): string {
-  const parts = jobParts(task), names = (as: PartFate['as']): string => parts.filter(m => partFate(m).as === as).map(m => partName(m)).join(', ')
+  const parts = jobParts(task), names = (as: PartFate['as']): string => parts.filter(m => partFate(m).as === as).map(m => `${partActor(m, scriptLanguage(task.goal) === 'Korean')}${m.topic ? ` (${m.topic})` : ''}`).join(', ')
   const running = names('running'), asking = names('asking')
   const asked = asking ? ` Not running, waiting on the person's answer: ${asking}. Its row says what it needs from them; nothing from it comes until they answer.` : ''
   if (running) return `Still running: ${running}. Each gets its row and one plain sentence that it is coming; its result is posted in this thread when it ends.${asked}`
@@ -155,7 +159,7 @@ export function jobFacts(tasks: readonly DelegatedTask[], botId: string, now = n
   const line = (task: DelegatedTask): string => {
     const parts = ENDED[task.state] ? task.team?.members.filter(m => m.background && jobPart(m) && m.review?.note !== TAKEN_OFF) ?? [] : jobParts(task)
     const status = task.state === 'stopped' && !parts.some(m => m.told) ? `stopped without a result delivered; ${NOBODY}` : JOB_WORDS[jobState(task)]
-    return `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${status}]: ${parts.map(m => `${partName(m)} [${task.state === 'stopped' && partView(m, task.state) === 'stopped' ? 'stopped; no result delivered' : fateTag(m)}]${partFacts(m, task.endReason)}`).join('; ')}${task.state === 'done' && task.result?.trim() ? `; delivered answer: ${JSON.stringify(task.result.trim().slice(0, 300))}` : ''}`
+    return `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${status}]: ${parts.map(m => `${partActor(m, scriptLanguage(task.goal) === 'Korean')} [${task.state === 'stopped' && partView(m, task.state) === 'stopped' ? 'stopped; no result delivered' : fateTag(m)}]${partFacts(m, task.endReason)}`).join('; ')}${task.state === 'done' && task.result?.trim() ? `; delivered answer: ${JSON.stringify(task.result.trim().slice(0, 300))}` : ''}`
   }
   return ['Work handed out in this chat, from live state:', ...live.map(line), ...(live.length ? [] : ['Nothing handed out is running now.']), ...ended.map(line)].join('\n')
 }

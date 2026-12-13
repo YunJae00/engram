@@ -212,7 +212,7 @@ it('does not exceed the call ceiling when continuing after a question', async ()
   await t.chat('Continue')
   expect(t.sent).toHaveLength(0)
   expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', turns: TASK_MAX_TURNS })
-  expect(t.delivered).toEqual(['I could not finish the result.'])
+  expect(t.delivered).toEqual(['Could not finish “Long job”.'])
 })
 
 it('continues unfinished work despite an offered alternative, then waits on a repeated reason', async () => {

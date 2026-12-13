@@ -39,7 +39,7 @@ describe('one prompt builder: every role builds its system text from the four pa
     })
     await answer(world, '7 곱하기 8은?', { tools: [] })
     expect(jobs[0]!.prompt).toContain('stopped without a result delivered')
-    expect(jobs[0]!.prompt).toContain('지민 [stopped; no result delivered]')
+    expect(jobs[0]!.prompt).toContain('unnamed helper [stopped; no result delivered]')
     expect(jobs[0]!.prompt).not.toContain('its result is already in this chat')
   })
   it('lead, lookup, desk, codex, teammate, warm and helper prompts are the four parts of their own menu, and every turn note is data carried in the turn', async () => {

@@ -3,7 +3,7 @@ import type { AgentTool } from '../src/agent-loop.js'
 import { runToolSession } from '../src/agent-session.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
-import { inside } from './outside-text.js'
+import { inside, insidePart } from './outside-text.js'
 import { handoffBrief, partOutcome } from '../src/company-tools.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
@@ -66,15 +66,15 @@ test('c18a r3 #1: no blind meaning read runs and the host relabels nothing: "3% 
   const water = looker('약수', '약수터 입장료는 지난달보다 3% 올랐어요. [공원](https://park.example/fee)', 'https://park.example/fee')
   const lake = looker('호수', '산정호수 둘레는 3.2킬로미터예요. [군청](https://county.example/lake)', 'https://county.example/lake')
   const back = card([water, lake])
-  expect([inside(back, '약수 조사'), inside(back, '호수 조사')]).toEqual(['약수터 입장료는 지난달보다 3% 올랐어요. [공원](https://park.example/fee)[1:https://park.example/fee]', '산정호수 둘레는 3.2킬로미터예요. [군청](https://county.example/lake)[2:https://county.example/lake]'])
+  expect([insidePart(back, 'unnamed helper', '약수'), insidePart(back, 'unnamed helper', '호수')]).toEqual(['약수터 입장료는 지난달보다 3% 올랐어요. [공원](https://park.example/fee)[1:https://park.example/fee]', '산정호수 둘레는 3.2킬로미터예요. [군청](https://county.example/lake)[2:https://county.example/lake]'])
   expect(back).not.toContain('못 찾았어요')
 })
 
 test('c18a r3 #1: the reviewer\'s case needs no model at all: the helper\'s own sentence and its page are in the hand-back as settled', () => {
   const fare = looker('뱃삯', '오늘 뱃삯은 4% 내렸어요. [항만](https://harbor.example/fare)', 'https://harbor.example/fare')
   expect(fare).toMatchObject({ state: 'done', sources: ['https://harbor.example/fare'] })
-  const back = inside(card([fare]), '뱃삯 조사')
-  expect(inside(card([fare]), '뱃삯 조사')).toBe(back)
+  const back = insidePart(card([fare]), 'unnamed helper', '뱃삯')
+  expect(insidePart(card([fare]), 'unnamed helper', '뱃삯')).toBe(back)
   expect(back).toBe('오늘 뱃삯은 4% 내렸어요. [항만](https://harbor.example/fare)[1:https://harbor.example/fare]')
 })
 

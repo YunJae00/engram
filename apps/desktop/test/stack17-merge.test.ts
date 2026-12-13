@@ -61,7 +61,7 @@ describe('stack-17: evidence reaches the writer (c17a proof → c16a hand-back �
   const parts = (): TeamMember[] => [helper('h1', '목동', '목동 수영장 자유수영 요금', MOKDONG, ['https://pool.example/mokdong']), helper('h2', '잠실', '잠실 수영장 자유수영 요금이랑 운영시간', JAMSIL, ['https://pool.example/jamsil'])]
   it('the lead is handed each helper\'s own sentences with the page each figure was read on, and the point a helper said it could not find, in that helper\'s words', () => {
     const got = handed(parts())
-    expect(got.map(one => [one.who, one.result])).toEqual([['목동 조사', MOKDONG], ['잠실 조사', JAMSIL]])
+    expect(got.map(one => [one.who, one.result])).toEqual([['unnamed helper', MOKDONG], ['unnamed helper', JAMSIL]])
     expect(got.map(one => one.sources)).toEqual([['https://pool.example/mokdong'], ['https://pool.example/jamsil']])
     expect(parts().map(partOutcome)).toEqual(['found', 'found'])
     expect(JSON.stringify(got)).not.toContain('못 찾았어요')
@@ -70,7 +70,7 @@ describe('stack-17: evidence reaches the writer (c17a proof → c16a hand-back �
   it('one helper alone: what is handed back is its sentence and its page, with no row, label or name tag made by the host', () => {
     const [one] = parts()
     const got = handed([one!])
-    expect(got).toEqual([{ who: '목동 조사', state: 'done', result: MOKDONG, sources: ['https://pool.example/mokdong'] }])
+    expect(got).toEqual([{ who: 'unnamed helper', part: '목동', state: 'done', result: MOKDONG, sources: ['https://pool.example/mokdong'] }])
   })
 })
 

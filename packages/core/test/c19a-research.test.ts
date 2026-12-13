@@ -3,7 +3,7 @@ import type { AgentTool } from '../src/agent-loop.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { judged, JUDGED, openRuleLines } from './rules.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { inside } from './outside-text.js'
+import { inside, insidePart } from './outside-text.js'
 import { withoutRepeats } from '../src/search-template.js'
 import { keepRead, keepSources, LOOKUP_MAX_CALLS, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, settleMember, timeBoxed } from '../src/team-hire-tools.js'
 
@@ -12,6 +12,7 @@ const settled = (id: string, topic: string, answer: string, sources: string[] = 
 const job = (members: TeamMember[]): DelegatedTask => ({ id: 't', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
 const card = (members: TeamMember[]): string => continuationPrompt(job(members), 'report')
 const rows = (text: string): string[] => text.split('\n').filter(line => line.startsWith('- '))
+const byTopic = (text: string, topic: string): string | undefined => insidePart(text, 'unnamed helper', topic)
 const page = (name: string): string => `https://${name}.example/info`
 const searching = (out: string): AgentTool => ({ name: 'search_web', description: '', argsSchema: {}, run: async () => out })
 
@@ -19,8 +20,8 @@ test('1. four helpers each citing a page they were shown: four values and four l
   const topics = [['약수터', '입장은 무료예요.'], ['케이블카', '왕복 1만 5천 원이에요.'], ['여객선', '첫 배는 6시 40분이에요.'], ['도서관', '평일 9시에 열어요.']] as const
   const members = topics.map(([topic, said], i) => settled(`m${i + 1}`, topic, `${said} [${topic}](${page(`p${i}`)})`, [page(`p${i}`)]))
   const back = card(members)
-  expect(rows(back)).toEqual(topics.map(([topic]) => `- ${topic} 조사 [done]:`))
-  expect(topics.map(([topic]) => inside(back, `${topic} 조사`))).toEqual(topics.map(([topic, said], i) => `${said} [${topic}](${page(`p${i}`)})[${i + 1}:${page(`p${i}`)}]`))
+  expect(rows(back)).toEqual(topics.map(([topic]) => `- unnamed helper (${topic}) [done]:`))
+  expect(topics.map(([topic]) => byTopic(back, topic))).toEqual(topics.map(([topic, said], i) => `${said} [${topic}](${page(`p${i}`)})[${i + 1}:${page(`p${i}`)}]`))
   expect(back).not.toContain('못 찾았어요')
 })
 
@@ -28,17 +29,17 @@ test('2. a part added mid-work is on the result card with the others: nothing is
   const first = settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [page('spring')])
   const added = settled('m2', '둘레길', `2구간은 4월까지 막혀요. ${page('trail')}`, [page('trail')])
   const back = card([first, added])
-  expect(rows(back)).toEqual(['- 약수터 조사 [done]:', '- 둘레길 조사 [done]:'])
-  expect(inside(back, '둘레길 조사')).toBe(`2구간은 4월까지 막혀요. ${page('trail')}[2:${page('trail')}]`)
+  expect(rows(back)).toEqual(['- unnamed helper (약수터) [done]:', '- unnamed helper (둘레길) [done]:'])
+  expect(byTopic(back, '둘레길')).toBe(`2구간은 4월까지 막혀요. ${page('trail')}[2:${page('trail')}]`)
 })
 
 test('3. one helper that handed back nothing is in the hand-back once, as unfinished with no words, beside the others; the lead\'s "모두" is the lead\'s to write', () => {
   const none = helper('m2', '케이블카')
   settleMember(none, { answer: '' }, 'now')
   const back = card([settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [page('spring')]), none])
-  expect(rows(back)).toEqual(['- 약수터 조사 [done]:', '- 케이블카 조사 (케이블카) [ended without a result: it finished empty-handed; nobody is working on it]'])
-  expect(inside(back, '약수터 조사')).toBe(`입장은 무료예요. ${page('spring')}[1:${page('spring')}]`)
-  expect(inside(back, '케이블카 조사')).toBeUndefined()
+  expect(rows(back)).toEqual(['- unnamed helper (약수터) [done]:', '- unnamed helper (케이블카) [ended without a result: it finished empty-handed; nobody is working on it]; attempts: 1. unnamed bot: no-result'])
+  expect(byTopic(back, '약수터')).toBe(`입장은 무료예요. ${page('spring')}[1:${page('spring')}]`)
+  expect(byTopic(back, '케이블카')).toBeUndefined()
   expect([none.state, none.unfinished]).toEqual(['done', true])
 })
 
@@ -66,7 +67,7 @@ test('6. a helper\'s "3% 올랐어요" is its own sentence: settled and handed b
   const said = `여객선 요금은 지난달보다 3% 올랐어요. [항만](${page('harbor')})`
   const one = settled('m1', '여객선 요금', said, [page('harbor')])
   expect(one.result).toBe(said)
-  expect(inside(card([one]), '여객선 요금 조사')).toBe(`${said}[1:${page('harbor')}]`)
+  expect(byTopic(card([one]), '여객선 요금')).toBe(`${said}[1:${page('harbor')}]`)
 })
 
 test('8. one teammate\'s hand-back gets no host attribution: the words are theirs alone, under their name', () => {
@@ -79,26 +80,26 @@ test('8. one teammate\'s hand-back gets no host attribution: the words are their
 
 test('rule 7: a part still at work is handed back as still working with no words and no source', () => {
   const still = card([helper('m1', '케이블카', { sources: undefined })])
-  expect(rows(still)).toEqual(['- 케이블카 조사 (케이블카) [still working]'])
-  expect(inside(still, '케이블카 조사')).toBeUndefined()
-  expect(still).toContain('Still running: 케이블카 조사 (케이블카).')
+  expect(rows(still)).toEqual(['- unnamed helper (케이블카) [still working]'])
+  expect(byTopic(still, '케이블카')).toBeUndefined()
+  expect(still).toContain('Still running: unnamed helper (케이블카).')
   expect(openRuleLines().join('\n')).not.toContain('A part still being worked on')
 })
 
 test('r2 #1: no kind check stands between a teammate and the lead: every line they brought is handed back', () => {
   const lines = [`밀밭 빵집이 3월 4일에 열어요. ${page('a')}`, `호두 과자점이 3월 9일에 열어요. ${page('b')}`, `빵 굽기 통계가 나왔어요. ${page('c')}`]
   const one = settled('m1', '새 빵집', lines.join('\n'), [page('a')])
-  expect(inside(card([one]), '새 빵집 조사')).toBe(`${lines.join('\n')}[1:${page('a')}]`)
+  expect(byTopic(card([one]), '새 빵집')).toBe(`${lines.join('\n')}[1:${page('a')}]`)
 })
 
 test('r2 #2: a teammate with three finds on three pages hands back all three with their links, whatever a draft later keeps', () => {
   const lines = ['a', 'b', 'c'].map(name => `- ${name} 구간 소식이에요. [공지](${page(name)})`)
-  const back = inside(card([settled('m1', '둘레길', lines.join('\n'), [page('a')])]), '둘레길 조사')
+  const back = byTopic(card([settled('m1', '둘레길', lines.join('\n'), [page('a')])]), '둘레길')
   for (const name of ['a', 'b', 'c']) expect(back).toContain(`](${page(name)})`)
 })
 
 test('r2 #3: in a merged hand-back every find sits under its own teammate\'s name, and the note has the lead name each one', () => {
-  const sol = settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [], { role: '솔' }), byeol = settled('m2', '여객선', `첫 배는 6시 40분이에요. ${page('harbor')}`, [], { role: '별' })
+  const sol = settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [], { role: '솔', botId: 'bot-sol' }), byeol = settled('m2', '여객선', `첫 배는 6시 40분이에요. ${page('harbor')}`, [], { role: '별', botId: 'bot-byeol' })
   const back = card([sol, byeol])
   expect(rows(back)).toEqual(['- 솔 [done]:', '- 별 [done]:'])
   expect(['솔', '별'].map(who => inside(back, who)).map(said => [said!.includes(page('spring')), said!.includes(page('harbor'))])).toEqual([[true, false], [false, true]])
@@ -116,7 +117,7 @@ test('r2 #4: a later search\'s rows are kept in the order the search gave them: 
 test('r2 #5: a helper whose only citation is a page it was never shown keeps its words and its own link; no page it merely saw is put in its place', () => {
   const said = `산정호수 둘레는 3.2킬로미터예요. [군청](${page('county')})`
   const one = settled('m1', '호수 둘레', said, [page('blog')])
-  const back = inside(card([one]), '호수 둘레 조사')
+  const back = byTopic(card([one]), '호수 둘레')
   expect(back).toBe(`${said}[1:${page('blog')}]`)
   expect(back!.slice(0, said.length)).not.toContain(page('blog'))
 })
@@ -129,12 +130,12 @@ test('r3 #1: two different events stay two rows of a search, and only the same e
 
 test('r3 #2: two facts read on one page carry its link twice in what the teammate hands back', () => {
   const said = `첫 배는 6시 40분이에요. [항만](${page('harbor')})\n막배는 저녁 7시예요. [항만](${page('harbor')})`
-  const back = inside(card([settled('m1', '여객선', said, [page('harbor')])]), '여객선 조사')
+  const back = byTopic(card([settled('m1', '여객선', said, [page('harbor')])]), '여객선')
   expect(back!.split(`](${page('harbor')})`)).toHaveLength(3)
   expect(back).toBe(`${said}[1:${page('harbor')}]`)
 })
 
 test('r3 #3: a sentence whose page turned out dead keeps that page in what the teammate hands back, never the page of the sentence next to it', () => {
   const one = settled('m1', '케이블카', `왕복 요금은 15,000원이에요. ${page('gone')}\n운행은 오전 9시부터예요. ${page('live')}`, [page('live')])
-  expect(inside(card([one]), '케이블카 조사')).toBe(`왕복 요금은 15,000원이에요. ${page('gone')}\n운행은 오전 9시부터예요. ${page('live')}[1:${page('live')}]`)
+  expect(byTopic(card([one]), '케이블카')).toBe(`왕복 요금은 15,000원이에요. ${page('gone')}\n운행은 오전 9시부터예요. ${page('live')}[1:${page('live')}]`)
 })

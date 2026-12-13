@@ -2,9 +2,30 @@ import { readFileSync } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { listTasks, TASK_TOKEN_BUDGET } from 'core'
+import { listTasks, readBotTranscript, TASK_TOKEN_BUDGET } from 'core'
 import { done, setup, pressed } from './task-runner-fixture.js'
 import { closingAnswer } from '../src/main/task-closing.js'
+import { CLOSING_TRIES, nextClosing } from '../src/main/closing-ledger.js'
+
+it('moves closing through every legal state, caps attempts, and rejects duplicate delivery', () => {
+  const pending = nextClosing(undefined, 'start')
+  expect(pending).toEqual({ state: 'pending', attempts: 0 })
+  const first = nextClosing(pending, 'attempt')
+  expect(first).toEqual({ state: 'retrying', attempts: 1 })
+  const deferred = nextClosing(first, 'defer')
+  expect(deferred).toEqual({ state: 'deferred', attempts: 1 })
+  const second = nextClosing(deferred, 'attempt')
+  const third = nextClosing(nextClosing(second, 'defer'), 'attempt')
+  expect(third).toEqual({ state: 'retrying', attempts: CLOSING_TRIES })
+  expect(() => nextClosing(third, 'defer')).toThrow()
+  const delivered = nextClosing(third, 'deliver')
+  expect(delivered).toEqual({ state: 'delivered', attempts: CLOSING_TRIES })
+  expect(() => nextClosing(delivered, 'deliver')).toThrow()
+  expect(() => nextClosing(delivered, 'attempt')).toThrow()
+  expect(nextClosing(first, 'give-up')).toEqual({ state: 'given-up', attempts: 1 })
+  expect(() => nextClosing(nextClosing(first, 'give-up'), 'attempt')).toThrow()
+  expect(() => nextClosing(undefined, 'deliver')).toThrow()
+})
 
 it.each([
   ['done', 'reply', 'reply'], ['failed', 'reply', 'reply'],
@@ -19,7 +40,30 @@ it.each([
 
 afterEach(() => vi.useRealTimers())
 
-it('keeps the closing notice pending until the thread can store it', async () => {
+it.each(['transcript once', 'transcript always', 'closing once', 'closing always', 'storage fails', 'stop during closing'] as const)('bounds %s to one terminal state with no timer', async fault => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  let reads = 0, closes = 0
+  const t = await setup(async (request, _turn, extra, runner) => {
+    if (!extra?.closing) return done('')
+    closes++
+    if (fault === 'stop during closing') { await runner.stopChannel(request.channel!); return done('') }
+    if (fault === 'closing always' || fault === 'closing once' && closes === 1) throw new Error('provider closed')
+    return done('물품 수량은 확인하지 못했어요.')
+  }, undefined, undefined, undefined, undefined, fault === 'storage fails', async (...args) => {
+    reads++
+    if (fault === 'transcript always' || fault === 'transcript once' && reads === 1) throw new Error('transcript unavailable')
+    return readBotTranscript(...args)
+  })
+  if (fault === 'storage fails') { await mkdir(t.paths.cache, { recursive: true }); await writeFile(join(t.paths.cache, 'bot-chats'), '') }
+  await t.chat('창고 물품 수량을 알려줘')
+  const task = (await listTasks(t.paths))[0]!
+  expect(task.state).toBe(fault === 'stop during closing' ? 'stopped' : 'failed')
+  expect(t.delivered).toHaveLength(fault === 'stop during closing' || fault === 'storage fails' ? 0 : 1)
+  expect(vi.getTimerCount()).toBe(0)
+  expect(closes).toBeLessThanOrEqual(1)
+})
+
+it('ends a closing attempt when storage remains unavailable without leaving a timer', async () => {
   const t = await setup(async () => done(''), undefined, undefined, undefined, undefined, true)
   await mkdir(t.paths.cache, { recursive: true })
   const blocked = join(t.paths.cache, 'bot-chats')
@@ -27,12 +71,10 @@ it('keeps the closing notice pending until the thread can store it', async () =>
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   await t.chat('울진항 운항 시간을 확인해 줘')
   await vi.advanceTimersByTimeAsync(0)
-  expect((await listTasks(t.paths))[0]!.state).toBe('queued')
-  expect(vi.getTimerCount()).toBeGreaterThan(0)
+  expect((await listTasks(t.paths))[0]!.state).toBe('failed')
+  expect(vi.getTimerCount()).toBe(0)
   await rm(blocked)
-  await vi.advanceTimersByTimeAsync(30_000)
-  await vi.waitFor(async () => expect((await listTasks(t.paths))[0]!.state).toBe('failed'))
-  expect(t.delivered).toEqual(['결과를 마무리하지 못했어요.'])
+  expect(t.delivered).toEqual([])
 })
 
 it.each(['Saved', '[Report](engram-artifact:report.md)'])('delivers %s on its one turn, with no turn after it', async answer => {
@@ -153,7 +195,7 @@ it('uses the one reserved closing call and leaves a visible closing notice', asy
   const t = await setup(async () => done(''))
   await t.chat('배송 날짜를 확인해 줘')
   expect(t.sent.map(one => one.extra?.closing === true)).toEqual([false, true])
-  expect(t.delivered).toEqual(['결과를 마무리하지 못했어요.'])
+  expect(t.delivered).toEqual(['“배송 날짜를 확인해 줘” 요청은 끝내지 못했어요.'])
   expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', endReason: 'no-result', closingFailure: 'empty-closing-call' })
 })
 
@@ -162,7 +204,7 @@ it('closes an empty answer with the task limit notice', async () => {
   await t.chat('보관함 위치를 확인해 줘')
   expect(t.sent.map(one => one.extra?.closing === true)).toEqual([false, true])
   await vi.waitFor(async () => expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed' }))
-  expect(t.delivered).toEqual(['결과를 마무리하지 못했어요.'])
+  expect(t.delivered).toEqual(['“보관함 위치를 확인해 줘” 요청은 끝내지 못했어요.'])
   expect(t.runner.activeChannels()).toEqual([])
 })
 
@@ -174,7 +216,7 @@ it.each(['empty', 'throw', 'unkept'] as const)('never treats a %s closing call a
   })
   await t.chat('공원 개방 시간을 비교해 줘')
   await vi.waitFor(async () => expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed' }))
-  expect(t.delivered).toEqual(['결과를 마무리하지 못했어요.'])
+  expect(t.delivered).toEqual(['“공원 개방 시간을 비교해 줘” 요청은 끝내지 못했어요.'])
 })
 
 it('a stopped question and approval cannot hold the next request', async () => {

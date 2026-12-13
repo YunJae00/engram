@@ -27,7 +27,7 @@ const RESULT_STEPS: Record<string, Step[]> = { answers: ['answers'], 'empty once
 
 const job = async (s: World): Promise<DelegatedTask> => (await listTasks(s.paths))[0]!
 const reports = (s: World) => s.sent.filter(one => one.extra?.report)
-const failedLine = (text: string) => ['마무리하지 못했어요.', '결과 없이 끝났어요.', '문제가 생겼어요.', '시작하지 못했어요.', '진행이 멈췄어요.', '시간 안에 끝내지 못했어요.', 'AI 사용 한도에 도달했어요. 잠시 후에 다시 이어서 할 수 있어요.', '멈췄어요.'].some(line => text.includes(line))
+const failedLine = (text: string) => ['마무리하지 못했어요.', '결과 없이 끝났어요.', '결과를 받지 못했어요.', '결과를 받았지만 전달하지 못했어요.', '문제가 생겼어요.', '시작하지 못했어요.', '진행이 멈췄어요.', '시간 안에 끝내지 못했어요.', '끝내지 못했어요.', '멈췄어요.'].some(line => text.includes(line))
 const fixedLines = (s: World) => s.events.filter(event => event.type === 'chat:done' && failedLine(event.text))
 const closing = (s: World) => s.events.filter(event => event.type === 'chat:done' && event.text.startsWith('결과:'))
 const ended = async (s: World) => vi.waitFor(async () => { const task = await job(s); expect(['done', 'failed', 'stopped']).toContain(task.state); expect(s.runner.activeChannels()).toEqual([]); return task })
@@ -697,7 +697,7 @@ describe('an interim result that was not stored leaves the finished parts for th
   })
 })
 
-describe('a closing interrupted before its notice is stored resumes visibly', () => {
+describe('a closing interrupted before its notice is stored ends without a retry loop', () => {
   const blocked = async (s: World) => { await mkdir(s.paths.cache, { recursive: true }); await writeFile(join(s.paths.cache, 'bot-chats'), '') }
   const fixedRows = async (s: World) => (await readBotTranscript(s.paths, 'bot-1')).filter(turn => failedLine(turn.text))
   const EXITS: Record<string, { steps: Step[]; parts: boolean; first?: true }> = {
@@ -720,7 +720,7 @@ describe('a closing interrupted before its notice is stored resumes visibly', ()
       await vi.waitFor(() => { expect(reports(s)).toHaveLength(parts ? 2 : 0); expect(s.runner.activeChannels()).toEqual([]) })
       for (let round = 0; round < 8; round++) await updateTask(s.paths, (await job(s)).id, () => undefined)
       expect(reports(s)).toHaveLength(parts ? 2 : 0)
-      expect((await job(s)).state).toBe(parts ? 'waiting' : 'queued')
+      expect((await job(s)).state).toBe('failed')
       expect(fixedLines(s)).toHaveLength(0)
       await rm(join(s.paths.cache, 'bot-chats'))
       const again = await setup(async () => { if (later === 'throws') throw new Error('the model call failed'); return done('결과: 정리했어요.') }, undefined, s.paths, undefined, undefined, true)
@@ -728,10 +728,9 @@ describe('a closing interrupted before its notice is stored resumes visibly', ()
       expect((await job(again)).state).toBe('failed')
       expect(again.sent).toHaveLength(0)
       expect(closing(again)).toHaveLength(0)
-      expect(again.delivered).toHaveLength(1)
-      expect(again.delivered[0]).toBe('결과를 마무리하지 못했어요.')
-      expect(fixedLines(again)).toHaveLength(1)
-      expect(await fixedRows(again)).toHaveLength(1)
+      expect(again.delivered).toHaveLength(0)
+      expect(fixedLines(again)).toHaveLength(0)
+      expect(await fixedRows(again)).toHaveLength(0)
     })
   }
 })

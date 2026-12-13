@@ -19,9 +19,9 @@ function engineOf(id: string, handler: (prompt: string) => EngineEvent[]): Engin
 }
 
 const ok = (text: string) => [{ type: 'result', text } as EngineEvent]
-const quota = () => [{ type: 'error', message: '429 rate limit' } as EngineEvent]
+const quota = () => [{ type: 'error', message: '429 rate limit', kind: 'quota' } as EngineEvent]
 const boom = () => [{ type: 'error', message: 'engine crashed' } as EngineEvent]
-const deadLogin = () => [{ type: 'error', message: 'Invalid API key · Please run /login' } as EngineEvent]
+const deadLogin = () => [{ type: 'error', message: 'Invalid API key · Please run /login', kind: 'auth' } as EngineEvent]
 
 function job(kind: 'J1' | 'J5', key: string, applied: string[]): JobSpec {
   return {
@@ -119,7 +119,7 @@ describe('job runner', () => {
 
   it('stops the run when the provider fails on its side instead of failing every job', async () => {
     let calls = 0
-    const cut = () => { calls++; return [{ type: 'error', message: 'stream disconnected before completion: stream closed before response.completed' } as EngineEvent] }
+    const cut = () => { calls++; return [{ type: 'error', message: 'stream disconnected before completion: stream closed before response.completed', kind: 'outage' } as EngineEvent] }
     const report = await new JobRunner(paths, [engineOf('codex', cut)]).runAll([job('J1', 'one', []), job('J1', 'two', []), job('J1', 'three', [])])
     expect(report.haltReason).toBe('outage')
     expect(report.failed).toHaveLength(0)

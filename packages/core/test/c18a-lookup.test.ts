@@ -9,7 +9,7 @@ import { MockEngine } from '../src/engine/mock.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, settleMember, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
-import { inside, unwrapped } from './outside-text.js'
+import { insidePart, unwrapped } from './outside-text.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
@@ -199,8 +199,8 @@ describe('c18a rule 3: a first-hand read is the helper\'s evidence', () => {
       settled('여주', '여주 케이블카 요금', '여주 케이블카는 왕복 1만 5천 원이에요 [여주](https://cable.example/yj)', ['https://cable.example/yj']),
     ]
     const all = card(parts)
-    expect(['제천 조사', '밀양 조사', '여주 조사'].map(who => inside(all, who))).toEqual(['제천 청풍 케이블카는 어른 왕복 1만 8천 원이에요 [청풍](https://cable.example/jc)[1:https://cable.example/jc, 2:https://search.example/?q=x]', '밀양 얼음골 케이블카는 왕복 1만 6천 원이에요 [검색 결과](https://news.example/my)[3:https://search.example/?q=y]', '여주 케이블카는 왕복 1만 5천 원이에요 [여주](https://cable.example/yj)[4:https://cable.example/yj]'])
-    for (const who of ['제천 조사', '밀양 조사', '여주 조사']) expect(all).toContain(`- ${who} [done]:`)
+    expect(['제천', '밀양', '여주'].map(topic => insidePart(all, 'unnamed helper', topic))).toEqual(['제천 청풍 케이블카는 어른 왕복 1만 8천 원이에요 [청풍](https://cable.example/jc)[1:https://cable.example/jc, 2:https://search.example/?q=x]', '밀양 얼음골 케이블카는 왕복 1만 6천 원이에요 [검색 결과](https://news.example/my)[3:https://search.example/?q=y]', '여주 케이블카는 왕복 1만 5천 원이에요 [여주](https://cable.example/yj)[4:https://cable.example/yj]'])
+    for (const topic of ['제천', '밀양', '여주']) expect(all).toContain(`- unnamed helper (${topic}) [done]:`)
     expect(parts.map(partOutcome)).toEqual(['found', 'found', 'found'])
     expect(all).not.toContain('못 찾았어요')
   })
@@ -237,7 +237,7 @@ describe('c18a r2 #2 (c19a): a page\'s fact is the helper\'s own sentence; the h
     const m = settled('에어북', '에어북 무게와 화면 크기', said, ['https://maker.example/air'])
     expect(m.result).toBe(said)
     expect(m.result).not.toContain('화면')
-    expect(inside(card([m]), '에어북 조사')).toContain('[메이커](https://maker.example/air)')
+    expect(insidePart(card([m]), 'unnamed helper', '에어북')).toContain('[메이커](https://maker.example/air)')
   })
   it('a point the helper\'s words already state is not repeated', () => {
     const said = '에어북 무게는 980g, 화면 크기는 13.6인치예요. [메이커](https://maker.example/air)'

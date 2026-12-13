@@ -1,4 +1,3 @@
-import { classifyEngineError, parseRetryAfterMs } from './classify.js'
 import type { ToolSessionJob, ToolSessionResult } from './types.js'
 
 export const OPENINGS_AT_ONCE = 3
@@ -57,8 +56,8 @@ export function pacedTools(vendor: string, runTools: (job: ToolSessionJob) => Pr
         onToken: text => { act(); job.onToken?.(text) },
         tools: job.tools.map(tool => ({ ...tool, run: args => { act(); return tool.run(args) } })),
       }).finally(open)
-      if (!result.error || acted || job.signal?.aborted || attempt >= QUOTA_TRIES || classifyEngineError(result.error) !== 'quota') return result
-      const wait = parseRetryAfterMs(result.error) ?? QUOTA_FIRST_WAIT_MS * 2 ** (attempt - 1)
+      if (!result.error || acted || job.signal?.aborted || attempt >= QUOTA_TRIES || result.errorKind !== 'quota') return result
+      const wait = result.retryAfterMs ?? QUOTA_FIRST_WAIT_MS * 2 ** (attempt - 1)
       if (wait > QUOTA_LONGEST_WAIT_MS) return result
       lane.until = Math.max(lane.until, Date.now() + wait)
     }

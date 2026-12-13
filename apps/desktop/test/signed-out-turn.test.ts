@@ -1,7 +1,7 @@
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
-import { readBotTranscript, type Engine, type ToolSessionJob } from 'core'
+import { AuthError, readBotTranscript, type Engine, type ToolSessionJob } from 'core'
 
 const chosen = vi.hoisted(() => ({ engine: undefined as unknown }))
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
@@ -19,8 +19,8 @@ beforeAll(async () => { base = await scratchRoot('signed-out-turn') })
 afterAll(async () => { await rm(base, { recursive: true, force: true }) })
 
 it.each([
-  ['claude', '옥상 텃밭 상추 언제 심으면 좋아?', true, async () => ({ answer: '', error: 'API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"OAuth token has been revoked."}}' })],
-  ['codex', 'When should I plant lettuce on the roof?', false, async () => { throw new Error('unexpected status 401 Unauthorized: not logged in') }],
+  ['claude', '옥상 텃밭 상추 언제 심으면 좋아?', true, async () => ({ answer: '', error: 'API Error: 401 {"type":"error","error":{"type":"authentication_error","message":"OAuth token has been revoked."}}', errorKind: 'auth' as const })],
+  ['codex', 'When should I plant lettuce on the roof?', false, async () => { throw new AuthError('unexpected status 401 Unauthorized: not logged in') }],
 ] as const)('%s: a turn refused for sign-in makes one call, says the signed-out line as a plain reply, and hands the words back to be sent again', async (id, ask, korean, refuse) => {
   const world = await appWorld(id, join(base, id))
   await mkdir(join(host.home, 'userData'), { recursive: true })

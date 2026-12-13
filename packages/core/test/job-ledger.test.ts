@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { friendLanded, reopenFriendPart } from '../src/company-tools.js'
-import { continuationPrompt, endOpenMembers, listTasks, partName, releaseMembers, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { attemptLedger, partAttribution, backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, partFacts, partView, recover, resultOwed, runningFact, setAside, toldBy, unstartedThen, PART_REASONS, type HealMove, type HealReason, type PartKind } from '../src/job-ledger.js'
+import { continuationPrompt, endOpenMembers, listTasks, releaseMembers, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { attemptLedger, partActor, partAttribution, backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, partFacts, partView, recover, resultOwed, runningFact, setAside, toldBy, unstartedThen, PART_REASONS, type HealMove, type HealReason, type PartKind } from '../src/job-ledger.js'
 import { LOOKUP_ROUND_MS } from '../src/team-hire-tools.js'
 import { TAKEN_OFF } from '../src/team-hire-tools.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -18,6 +18,28 @@ const part = (id: string, state: TeamMember['state'], more: Partial<TeamMember> 
 const job = (members: TeamMember[], more: Partial<DelegatedTask> = {}): DelegatedTask => ({ id: 't-1', goal: 'Ferry times to the three islands', botId: 'lead', state: 'waiting', turns: 1, createdAt: AT, updatedAt: AT, approvals: [], log: [], team: { members, ask: 'Ferry times to the three islands, one per mate', hires: members.length, maxHires: 6, maxDepth: 2, big: false }, ...more })
 const found = (id: string, more: Partial<TeamMember> = {}): TeamMember => part(id, 'done', { result: 'First boat 07:10', handBack: { items: [{ text: 'First boat 07:10', sources: ['https://ferry.example/a'] }], status: 'done' }, ...more })
 const NOBODY = /^ended without a result: .+; nobody is working on it$/
+
+it('credits only a recorded teammate, independent of names in the request', () => {
+  const helper = found('a', { botId: undefined, role: '지민', topic: '계산' })
+  const named = found('b', { botId: 'bot-b', role: '서연' })
+  const task = job([helper, named], { goal: '지민에게 일 년의 초를 구해 달라고 해줘' })
+  const card = readCard(continuationPrompt(task, 'report'))
+  expect(partActor(helper)).toBe('unnamed helper')
+  expect(partAttribution(helper).actors).toEqual(['helper'])
+  expect(card.parts[0]?.who).toBe('도우미')
+  expect(partActor(named)).toBe('서연')
+  expect(card.parts[1]?.who).toBe('서연')
+})
+
+it('uses the recorded actor in every part credit and never a part title as a person', () => {
+  const files = ['../src/delegated-tasks.ts', '../src/job-ledger.ts', '../src/company-tools.ts', '../../../apps/desktop/src/main/team-runner.ts', '../../../apps/desktop/src/main/task-closing.ts']
+  for (const file of files) {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8')
+    expect(source).not.toContain('partName(')
+    expect(source).not.toMatch(/\$\{(?:m|part|member)\.role\}|\.map\(\s*(?:m|part|member)\s*=>\s*(?:m|part|member)\.role\s*\)/)
+    expect(source).toContain('partActor')
+  }
+})
 
 it('keeps attempt actors and counts in the one recorded attribution function', () => {
   const ledger = readFileSync(new URL('../src/job-ledger.ts', import.meta.url), 'utf8')
@@ -122,21 +144,20 @@ describe('a friend\'s part that is still out keeps the job open', () => {
   })
 })
 
-describe('a part with no teammate behind it is named by its work, never by the internal word', () => {
+describe('a part with no teammate behind it has a neutral actor and a separate work topic', () => {
   const bare = (id: string, state: TeamMember['state'], more: Partial<TeamMember> = {}): TeamMember => part(id, state, { botId: undefined, role: UNNAMED, topic: `pier ${id}`, title: `pier ${id} timetable`, ...more })
-  const inner = new RegExp(`\\b${UNNAMED}s?\\b`, 'i')
 
-  it('the name is the part\'s topic, then its title, then the first line of its brief; a teammate, a friend\'s bot and a teammate the person named with that word keep their names', () => {
-    expect(partName(bare('a', 'working'))).toBe('pier a')
-    expect(partName(bare('a', 'working', { topic: undefined }))).toBe('pier a timetable')
-    expect(partName(bare('a', 'working', { topic: undefined, title: undefined, brief: 'night boats from the east pier\nwith prices' }))).toBe('night boats from the east pier')
-    expect(partName(part('a', 'working', { topic: 'pier a' }))).toBe('mate a (pier a)')
-    expect(partName(part('a', 'working', { topic: 'pier a' }), false)).toBe('mate a')
-    expect(partName(part('a', 'working', { botId: undefined, friend: 'fr-1', role: 'Dalbit' }))).toBe('Dalbit')
-    expect(partName(part('a', 'working', { role: UNNAMED }))).toBe(UNNAMED)
+  it('the topic never becomes a teammate credit; recorded teammates and friends keep their names', () => {
+    expect(partActor(bare('a', 'working'))).toBe('unnamed helper')
+    expect(partActor(bare('a', 'working', { topic: undefined }))).toBe('unnamed helper')
+    expect(partActor(bare('a', 'working', { topic: undefined, title: undefined, brief: 'night boats from the east pier\nwith prices' }))).toBe('unnamed helper')
+    expect(readCard(continuationPrompt(job([bare('a', 'working')]), 'report')).parts[0]).toMatchObject({ who: 'unnamed helper', part: 'pier a' })
+    expect(partActor(part('a', 'working', { topic: 'pier a' }))).toBe('mate a')
+    expect(partActor(part('a', 'working', { botId: undefined, friend: 'fr-1', role: 'Dalbit' }))).toBe('Dalbit')
+    expect(partActor(part('a', 'working', { role: UNNAMED }))).toBe(UNNAMED)
   })
 
-  it('no fact the lead is shown holds the word: the result card, the running line, the chat\'s job list, the restart card and the team note, for every ending', () => {
+  it('a result credits the helper without inventing a teammate name for every ending', () => {
     const endings: TeamMember[][] = [
       [bare('a', 'working'), bare('b', 'hired')],
       [bare('a', 'waiting', { result: 'Which pier?' }), bare('b', 'working', { late: true })],
@@ -147,8 +168,8 @@ describe('a part with no teammate behind it is named by its work, never by the i
     for (const members of endings) for (const state of ['waiting', 'running', 'done'] as const) {
       const task = job(members, { state })
       const shown = [continuationPrompt(task, 'report'), continuationPrompt(task, 'restart'), continuationPrompt(task, 'limit'), runningFact(task), jobFacts([task], 'lead', NOW)]
-      for (const text of shown) expect(text).not.toMatch(inner)
-      expect(shown[0]).toContain(partName(members[0]!))
+      expect(shown[0]).toContain('unnamed helper')
+      expect(shown[0]).not.toContain('- mate a')
     }
   })
 })
@@ -492,8 +513,8 @@ describe('every state says plainly whether anyone is still on it', () => {
     ])
     const task = job(parts, { state: 'done' }), facts = jobFacts([task], 'lead', NOW), card = continuationPrompt(task, 'report')
     for (const m of parts.slice(1)) {
-      expect(facts).toContain(`${partName(m)} [${fateTag(m)}]`)
-      expect(card).toContain(`- ${partName(m, false)} [${fateTag(m)}]`)
+      expect(facts).toContain(`${partActor(m)} [${fateTag(m)}]`)
+      expect(card).toContain(`- ${partActor(m)} [${fateTag(m)}]`)
     }
     expect(`${facts}\n${card}`).not.toMatch(/\[(?:working|asking|partial|nothing|found|delivered|released)[\],]/)
   })

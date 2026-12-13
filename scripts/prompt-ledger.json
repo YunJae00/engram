@@ -239,6 +239,8 @@
         "apps/desktop/src/main/ipc.ts#registerIpc(turnGoals.get(channel) ?? turnGoals.get(leadOf(channel)))",
         "apps/desktop/src/main/task-closing.ts#closingLang(asked ?? goal)",
         "apps/desktop/src/main/team-runner.ts#teamRunner(goal)",
+        "apps/desktop/src/main/team-runner.ts#teamRunner(t.goal)",
+        "apps/desktop/src/main/team-runner.ts#teamRunner(task?.goal)",
         "text"
       ],
       "owner": "step3-pgen-e"
@@ -257,6 +259,14 @@
       "class": "debt",
       "against": [
         "ko ? 'ko' : 'en'"
+      ],
+      "owner": "step3-pgen-e"
+    },
+    "apps/desktop/src/main/team-runner.ts#teamRunner": {
+      "hits": 1,
+      "class": "debt",
+      "against": [
+        "own.words"
       ],
       "owner": "step3-pgen-e"
     },
@@ -885,6 +895,10 @@
       "against": [
         "language",
         "packages/core/src/delegated-tasks.ts#appTurn(goal)",
+        "packages/core/src/delegated-tasks.ts#recordCard(task.goal)",
+        "packages/core/src/delegated-tasks.ts#resultCard(task.goal)",
+        "packages/core/src/job-ledger.ts#jobFacts(task.goal)",
+        "packages/core/src/job-ledger.ts#runningFact(task.goal)",
         "packages/core/src/list-rows.ts#row(asked)",
         "packages/core/src/team-hire-tools.ts#handBackTool(member.brief)",
         "text"

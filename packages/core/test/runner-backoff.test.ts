@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { EngineBackoff } from '../src/engine/backoff.js'
-import { parseRetryAfterMs } from '../src/engine/classify.js'
 import type { Engine, EngineEvent } from '../src/engine/types.js'
 import { JobRunner, type JobSpec } from '../src/jobs/runner.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
@@ -21,14 +20,14 @@ const job = (inputKey: string): JobSpec => ({
   apply: async () => ['ok'],
 })
 
-function quotaEngine(message: string): Engine & { calls: number } {
+function quotaEngine(message: string, retryAfterMs?: number): Engine & { calls: number } {
   const engine = {
     id: 'mock' as const,
     calls: 0,
     detect: async () => ({ installed: true, loggedIn: true }),
     async *run(): AsyncIterable<EngineEvent> {
       engine.calls += 1
-      yield { type: 'error', message, kind: 'quota', retryAfterMs: parseRetryAfterMs(message, T) }
+      yield { type: 'error', message, kind: 'quota', retryAfterMs }
     },
   }
   return engine
@@ -36,7 +35,7 @@ function quotaEngine(message: string): Engine & { calls: number } {
 
 describe('the shared quota gate', () => {
   it('a quota halt carries the CLI retry-after out on the report', async () => {
-    const engine = quotaEngine('429 rate limit — retry after 600 seconds')
+    const engine = quotaEngine('429 rate limit — retry after 600 seconds', 600_000)
     const runner = new JobRunner(paths, [engine], { retryDelayMs: 0 })
     const report = await runner.runAll([job('a'), job('b'), job('c')])
     expect(engine.calls).toBe(1)
@@ -83,12 +82,13 @@ describe('the shared quota gate', () => {
   })
 })
 
-describe('parseRetryAfterMs', () => {
-  it('reads seconds, epochs, and garbage honestly', () => {
-    expect(parseRetryAfterMs('retry after 3600 seconds')).toBe(3_600_000)
-    expect(parseRetryAfterMs('Retry-After: 120')).toBe(120_000)
-    expect(parseRetryAfterMs(`usage limit — resets at ${Math.floor(T / 1000) + 600}`, T)).toBe(600_000)
-    expect(parseRetryAfterMs('quota exhausted, come back later')).toBeUndefined()
-    expect(parseRetryAfterMs(`resets at ${Math.floor(T / 1000) - 600}`, T)).toBeUndefined()
+describe('recorded retry time', () => {
+  it('keeps the structured delay independent of the error message', async () => {
+    const first = quotaEngine('all good', 600_000)
+    const second = quotaEngine('retry after 3600 seconds', 600_000)
+    const a = await new JobRunner(paths, [first], { retryDelayMs: 0 }).runAll([job('a')])
+    const b = await new JobRunner(paths, [second], { retryDelayMs: 0 }).runAll([job('b')])
+    expect(a.quotaRetryAfterMs).toBe(600_000)
+    expect(b.quotaRetryAfterMs).toBe(600_000)
   })
 })

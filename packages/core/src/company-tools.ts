@@ -6,9 +6,9 @@ import type { DelegatedTask } from './delegated-tasks.js'
 import { recordFacts } from './bot-memory.js'
 import { recordSent } from './sent-record.js'
 import { REFUSED_WORDS } from './friend-exchange.js'
-import { createMember, delivered, jobPart, partName, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, delivered, jobPart, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
-import { backToWork, handsOn, jobParts, markTold, cardParts, partFate, slotNamed } from './job-ledger.js'
+import { backToWork, handsOn, jobParts, markTold, cardParts, partActor, partFate, slotNamed } from './job-ledger.js'
 import type { VaultPaths } from './vault.js'
 export { handedFrom }
 
@@ -110,8 +110,8 @@ export const handoffBrief = (brief: string, from: string, result: string, job = 
   return `${brief}\n\nHanded over by ${from}${what ? ` (their job: ${what})` : ''}. Work from this result, and keep the facts you use from it as they are:\n${result.replace(CUT_SHORT, '')}`
 }
 export function chainPart(task: DelegatedTask, m: TeamMember & { then: NonNullable<TeamMember['then']> }, at: string): string {
-  const to = createMember(task, m.parentId, { role: m.then.who, brief: handoffBrief(m.then.brief, m.role, m.handBack ? JSON.stringify(m.handBack) : m.result ?? '', m.brief), botId: m.then.botId, givenBy: { task: task.id, part: m.id, ...(m.botId ? { botId: m.botId } : {}) }, ...(m.then.voice ? { voice: m.then.voice } : {}), title: jobTitle(m.then.brief), lookup: true, ...(m.background ? { background: true as const } : {}), ...(m.late ? { late: true as const } : {}) }, at, true).id
-  logTask(task, `${m.role} handed over to ${m.then.who}`)
+  const to = createMember(task, m.parentId, { role: m.then.who, brief: handoffBrief(m.then.brief, partActor(m), m.handBack ? JSON.stringify(m.handBack) : m.result ?? '', m.brief), botId: m.then.botId, givenBy: { task: task.id, part: m.id, ...(m.botId ? { botId: m.botId } : {}) }, ...(m.then.voice ? { voice: m.then.voice } : {}), title: jobTitle(m.then.brief), lookup: true, ...(m.background ? { background: true as const } : {}), ...(m.late ? { late: true as const } : {}) }, at, true).id
+  logTask(task, `${partActor(m)} handed over to ${m.then.who}`)
   return to
 }
 
@@ -146,7 +146,7 @@ const ADDRESS = /https?:\/\/[^\s)\]>"'|]+/g
 export const CUT_SHORT = /\n\((?:[^()\n]*한도에서 멈춤[^()\n]*|stopped at [^()\n]*)\)$/
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
 const named = (m: TeamMember, name: string): boolean => jobPart(m) && (name === m.id || name === m.topic || name === m.role)
-const runningNow = (members: readonly TeamMember[]): string => members.filter(m => jobPart(m) && atWork(m)).map(m => partName(m)).join(', ')
+const runningNow = (members: readonly TeamMember[]): string => members.filter(m => jobPart(m) && atWork(m)).map(m => `${partActor(m)}${m.topic ? ` (${m.topic})` : ''}`).join(', ')
 export type PartOutcome = 'found' | 'nothing-in-period' | 'working' | 'unfinished'
 export const partOutcome = (m: TeamMember): PartOutcome => atWork(m) ? 'working' : m.data?.nothing ? 'nothing-in-period' : m.data?.facts.length || m.data?.items?.length || (!m.unfinished && !m.data && !!delivered(m)) ? 'found' : 'unfinished'
 
@@ -303,7 +303,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
         background: true as const, ...(team.lateTold && !team.lateDone ? { late: true as const } : {}), ...(one.then ? { then: one.then } : {}), ...(one.givenBy ? { givenBy: one.givenBy } : {}),
       }, at, true).id
     })
-    logTask(task, job ? `Changed while working: added ${wanted.map(one => one.bot?.name ?? UNNAMED).join(', ') || 'nobody'}, took off ${taken.map(m => m.role).join(', ') || 'nothing'}` : `Assigned ${wanted.map(one => one.bot?.name ?? UNNAMED).join(', ')}`)
+    logTask(task, job ? `Changed while working: added ${wanted.map(one => one.bot?.name ?? UNNAMED).join(', ') || 'nobody'}, took off ${taken.map(m => partActor(m)).join(', ') || 'nothing'}` : `Assigned ${wanted.map(one => one.bot?.name ?? UNNAMED).join(', ')}`)
     return ids
   }
   const decide = (book: boolean) => (task: DelegatedTask, tasks: readonly DelegatedTask[] = [task]): { who: string; why: string } | Pick<AssignPlan, 'held' | 'taken' | 'wanted' | 'ids' | 'taskId' | 'lead'> => {
@@ -379,7 +379,7 @@ async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan
     started: wanted.map(one => ({ ...(one.bot ? { who: one.bot.name } : {}), part: partWords(one), ...(one.then ? { thenTo: one.then.who } : {}), ...(handedFrom(one.brief) ? { from: handedFrom(one.brief)!.from } : {}) })),
     ...added,
     ...handsOver,
-    ...(taken.length ? { takenOff: taken.map(m => m.topic || m.role) } : {}),
+    ...(taken.length ? { takenOff: taken.map(m => m.topic || partActor(m)) } : {}),
     runs: 'in the background; this turn only acknowledges who has the work, without giving its answer; the one result comes back to this thread by itself',
   })
 }

@@ -90,11 +90,11 @@ export class StatusCache {
   }
 
   guard(engine: Pick<Engine, 'run' | 'runTools'>): void {
-    const heard = (said: string, kind?: EngineErrorKind): void => { if ((kind ?? cloudErrorKind(said)) === 'auth') this.forget() }
+    const heard = (kind?: EngineErrorKind): void => { if (kind === 'auth') this.forget() }
     const run = engine.run.bind(engine)
     engine.run = async function* (job) {
       for await (const event of run(job)) {
-        if (event.type === 'error') heard(event.message, event.kind)
+        if (event.type === 'error') heard(event.kind)
         yield event
       }
     }
@@ -102,10 +102,10 @@ export class StatusCache {
     if (tools) engine.runTools = async (job) => {
       try {
         const result = await tools(job)
-        if (result.error) heard(result.error)
+        if (result.error) heard(result.errorKind)
         return result
       } catch (error) {
-        heard(error instanceof Error ? error.message : String(error), error instanceof EngineCallError ? error.kind : undefined)
+        heard(error instanceof EngineCallError ? error.kind : cloudErrorKind(error))
         throw error
       }
     }

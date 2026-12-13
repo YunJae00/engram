@@ -153,7 +153,7 @@ import { assertDesktopChatEngine, assertDesktopTurnNotStopped, setDesktopEngineR
 import { endQuietTurn } from './desktop-quiet.js'
 import { botChatRequest } from './chat-request.js'
 import { aiSelection, brainName, chatEngine, isLimited, limitedAt, noteLimited, rememberSelections, withModel } from './ai-selection.js'
-import { claudeRetryAfterMs, signInMessage, threadKorean, usageLimitMessage } from './usage-limit.js'
+import { signInMessage, threadKorean, usageLimitMessage } from './usage-limit.js'
 import { withModelCallContext } from './model-call-metrics.js'
 import { asBackground, withTurnPriority } from './worker-pool.js'
 import { releaseDesktop, setDesktopLaneWorking } from './desktop-access.js'
@@ -1548,7 +1548,7 @@ export function registerIpc(ctx: VaultContext): void {
       if (signal.aborted) return
       const said = err instanceof Error ? err.message : String(err)
       const kind = err instanceof EngineCallError ? err.kind : 'unknown'
-      if (kind === 'quota') noteLimited(engine.id, channel, (err instanceof QuotaError ? err.retryAfterMs : undefined) ?? claudeRetryAfterMs(said))
+      if (kind === 'quota') noteLimited(engine.id, channel, err instanceof QuotaError ? err.retryAfterMs : undefined)
       if (turn?.quiet) { void noteEngineFailure(engine, kind, ctx).then(() => revalidateEngines(ctx)); throw err }
       const korean = threadKorean(request.message, savedHistory)
       if (kind === 'quota') {

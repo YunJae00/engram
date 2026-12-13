@@ -64,7 +64,7 @@ it.each(['no-result', 'empty-closing-call', 'closing-call-failed', 'token-cap', 
   task.team = { ask: task.goal, hires: 1, maxHires: 4, maxDepth: 2, big: false, members: [
     { id: 'a', parentId: null, depth: 0, role: '서연', brief: '조수 시간', state: 'failed', ended: 'no-result', sessionKey: 'a', hiredAt: task.createdAt },
   ] }
-  expect(closingAnswer(reason, task, true)).toBeUndefined()
+  expect(closingAnswer(reason, task, true)).toBe('도우미: 결과를 받지 못했어요.')
 })
 
 it('does not turn an unrecorded classifier fallback into a concrete failure cause', () => {
@@ -85,9 +85,23 @@ it('does not turn an unrecorded classifier fallback into a concrete failure caus
   expect("const cause = event.reason ?? 'stopped'".match(concreteFallback)).toHaveLength(1)
   expect(runner).not.toMatch(/closingCalls[^\n]*\?\s*'turn-cap'/)
   expect(runner).not.toContain('taskLimitMessage(')
+  expect(closing).not.toContain('taskLimitMessage')
   expect(runner).toContain("closingAnswer(task.closingFailure ?? task.endReason ?? 'unknown'")
   expect(runner).not.toMatch(/deps\.deliver\([^,]+,\s*['"`]/)
   expect(closingAnswer('unknown', undefined, true)).toBeUndefined()
+})
+
+it('all closing retries use the capped ledger and never schedule themselves', () => {
+  const source = readFileSync(new URL('../src/main/task-runner.ts', import.meta.url), 'utf8')
+  const closing = source.slice(source.indexOf('const failureLine ='), source.indexOf('type Ending ='))
+  const ledger = readFileSync(new URL('../src/main/closing-ledger.ts', import.meta.url), 'utf8')
+  expect(ledger).toContain('const CLOSING_TRIES = 3')
+  expect(source).toContain('const closingLedger = new Map<string, ClosingEntry>()')
+  expect(closing).toContain('attempt < CLOSING_TRIES')
+  expect(source).toContain('nextClosing(closingLedger.get(key), move)')
+  expect(source).toContain('jobParts(task).filter(part => !part.told).map(part => `${task.id}/${part.id}`)')
+  expect(closing).not.toMatch(/setTimeout\(|retryClosingLine|closingLineTimers|closingDeferred|closingRetried/)
+  expect('setTimeout(() => retryClosingLine(id), 30_000)').toMatch(/setTimeout\(|retryClosingLine/)
 })
 
 it('every task-runner fallback delivery comes from the typed closing mapper', () => {

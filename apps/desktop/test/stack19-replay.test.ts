@@ -31,7 +31,7 @@ describe('stack-19 replay T1 (cleanup run, tasks.json t-mwm6fgpt): four found he
     const team = members.map(m => m.id === 'h4' ? { ...m, hiredAt } : m)
     const out = handed(team)
     console.log(`stack-19 replay T1 (${_what}):\n${out.map(one => one.result).join('\n')}`)
-    expect(out.map(one => one.who)).toEqual(['서울', '부산', '제주', '대구'])
+    expect(out.map(one => [one.who, one.part])).toEqual([['unnamed helper', '서울 날씨'], ['unnamed helper', '부산 날씨'], ['unnamed helper', '제주 날씨'], ['unnamed helper', '대구 날씨']])
     expect(out.map(one => one.result)).toEqual(members.map(m => m.result))
     expect(team.map(partOutcome)).toEqual(['found', 'found', 'found', 'found'])
     expect(out[0]!.result).toContain('3.7')
@@ -51,7 +51,7 @@ describe('stack-19 replay R2 shape: three found helpers, the writer late', () =>
     const began = Date.now(), out = handed(members)
     console.log(`stack-19 replay R2:\n${out.map(one => one.result).join('\n')}`)
     expect(Date.now() - began).toBeLessThan(300)
-    expect(out.map(one => one.who)).toEqual(['iphone18', 'galaxyS27', 'pixel11'])
+    expect(out.map(one => [one.who, one.part])).toEqual([['unnamed helper', '아이폰 18'], ['unnamed helper', '갤럭시 S27'], ['unnamed helper', '픽셀 11']])
     for (const [i, text, url] of [[0, '125만 원', S.iphone], [1, '120만 원대', S.galaxy], [2, '799달러', S.pixel]] as const) { expect(out[i]!.result).toContain(text); expect(out[i]!.result).toContain(url); expect(out[i]!.sources).toEqual([url]) }
     expect(JSON.stringify(out)).not.toContain('못 찾았어요')
     expect(out).toHaveLength(3)

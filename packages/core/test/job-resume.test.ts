@@ -4,7 +4,7 @@ import { continuationPrompt, hireRefusal, restartJob, TASK_TOKEN_BUDGET, type De
 
 const NOW = new Date('2026-12-06T09:00:00.000Z')
 const EARLIER = '2026-12-06T08:59:00.000Z'
-const part = (id: string, state: TeamMember['state'], more: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: `mate ${id}`, brief: `look up bakery ${id}`, background: true, state, sessionKey: `team-t-${id}`, hiredAt: EARLIER, ...more })
+const part = (id: string, state: TeamMember['state'], more: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: `mate ${id}`, botId: `bot-${id}`, brief: `look up bakery ${id}`, background: true, state, sessionKey: `team-t-${id}`, hiredAt: EARLIER, ...more })
 const job = (more: Partial<DelegatedTask> = {}): DelegatedTask => ({ id: 't-1', goal: 'Find three bakeries open before seven', botId: 'b', state: 'running', turns: 3, tokensUsed: 4_000, createdAt: EARLIER, updatedAt: EARLIER, approvals: [], log: [], ...more })
 const team = (...members: TeamMember[]) => ({ members, ask: 'Three bakeries open before seven, one per mate', hires: members.length, maxHires: 6, maxDepth: 2, big: false })
 

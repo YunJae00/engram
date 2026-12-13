@@ -39,7 +39,7 @@ it('c12b → k1: the lead is handed every value its helpers reported, labeled, f
   const fold = helper('폴드', '갤럭시 Z 폴드 8의 가격과 출시일 조사', '기본형은 아직 미발표예요. 울트라는 지난달 출시됐어요.\n가격: 울트라 출시가 289만 원부터 (https://news.example.kr/fold8-ultra)\n출시일: 기본형 2027년 7월 예상 (https://news.example.kr/fold8)')
   const razr = helper('레이저', '모토로라 레이저 70의 가격과 출시일 조사', '가격: 출시가 129만 원 (https://moto.example.com/razr70)\n출시일: 2026년 6월 5일 (https://moto.example.com/razr70)')
   const out = await hired([fold, razr])
-  expect(out.members.map(m => [m.who, m.result])).toEqual([['폴드', fold.result], ['레이저', razr.result]])
+  expect(out.members.map(m => [m.who, m.result])).toEqual([['unnamed helper', fold.result], ['unnamed helper', razr.result]])
   const handed = JSON.stringify(out.members)
   for (const figure of ['289만 원', '2027년 7월', '129만 원', '2026년 6월 5일', 'https://news.example.kr/fold8-ultra', 'https://moto.example.com/razr70']) expect(handed).toContain(figure)
 })

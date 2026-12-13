@@ -1,4 +1,4 @@
-import { classifyEngineError, collectResult, engineBackoff, EngineCallError, ENGINE_BUDGETS, type Engine, type EngineCwd } from 'core'
+import { collectResult, engineBackoff, EngineCallError, engineFailureKind, ENGINE_BUDGETS, type Engine, type EngineCwd } from 'core'
 import { connectionProbe } from './connection-probe.js'
 import { markEngineOk, noteEngineFailure } from './engine-health.js'
 import { cloudEngine } from './engine-cloud.js'
@@ -20,7 +20,7 @@ export async function verifySetupConnection(engine: Engine, workdir: EngineCwd, 
     signal.throwIfAborted()
   } catch (error) {
     if (signal.aborted && signal.reason instanceof Error && signal.reason.name === 'AbortError') throw signal.reason
-    const kind = error instanceof EngineCallError ? error.kind : classifyEngineError(error instanceof Error ? error.message : String(error))
+    const kind = error instanceof EngineCallError ? error.kind : engineFailureKind(error)
     await noteEngineFailure(engine, kind)
     const reason = kind === 'auth' ? 'Sign in again in AI settings.' : kind === 'quota' ? 'The provider limited this request. Reported account limits may differ. Retry later or choose another model or AI.' : 'It did not answer the connection check. Check your network and retry.'
     throw new Error(`${name} is not ready. ${reason}`)

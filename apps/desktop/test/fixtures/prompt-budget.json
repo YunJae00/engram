@@ -1,7 +1,7 @@
 {
   "lead-runner": {
-    "size": 2059,
-    "ceiling": 2059
+    "size": 2101,
+    "ceiling": 2101
   },
   "lead-runner-tools": {
     "size": 16261,
@@ -16,16 +16,16 @@
     "ceiling": 2412
   },
   "lead-full": {
-    "size": 2183,
-    "ceiling": 2212
+    "size": 2225,
+    "ceiling": 2225
   },
   "lead-bare": {
-    "size": 1388,
-    "ceiling": 1417
+    "size": 1430,
+    "ceiling": 1430
   },
   "lead-lookup": {
-    "size": 1616,
-    "ceiling": 1657
+    "size": 1658,
+    "ceiling": 1658
   },
   "teammate": {
     "size": 700,
@@ -48,15 +48,15 @@
     "ceiling": 295
   },
   "app-lead": {
-    "size": 2361,
-    "ceiling": 2361
+    "size": 2403,
+    "ceiling": 2403
   },
   "app-lead-full": {
-    "size": 2361,
-    "ceiling": 2361
+    "size": 2403,
+    "ceiling": 2403
   },
   "app-merge": {
-    "size": 3639,
+    "size": 3673,
     "ceiling": 5162
   },
   "app-teammate": {

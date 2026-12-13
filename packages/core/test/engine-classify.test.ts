@@ -1,107 +1,51 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { classifyEngineError } from '../src/engine/classify.js'
-import {
-  AuthError,
-  collectResult,
-  EngineCallError,
-  OutageError,
-  QuotaError,
-  type Engine,
-  type EngineCwd,
-  type EngineEvent,
-} from '../src/engine/types.js'
+import { engineFailureKind } from '../src/engine/classify.js'
+import { AuthError, collectResult, EngineCallError, OutageError, QuotaError, type Engine, type EngineCwd, type EngineErrorKind, type EngineEvent } from '../src/engine/types.js'
 
 const CWD = 'workspace' as EngineCwd
 
 function engineOf(events: EngineEvent[]): Engine {
-  return {
-    id: 'mock',
-    detect: async () => ({ installed: true, loggedIn: true }),
-    async *run() {
-      yield* events
-    },
-  }
+  return { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), async *run() { yield* events } }
 }
 
-describe('classifyEngineError', () => {
-  it('reads a usage limit as quota, whatever wording the CLI used', () => {
-    expect(classifyEngineError('Error: 429 Too Many Requests')).toBe('quota')
-    expect(classifyEngineError('rate_limit_error: please slow down')).toBe('quota')
-    expect(classifyEngineError('You have reached your usage limit for this 5-hour window')).toBe('quota')
-    expect(classifyEngineError('quota exceeded')).toBe('quota')
+describe('typed engine failures', () => {
+  it('never branches on exception message words in the answering path', () => {
+    for (const path of ['../src/engine/classify.ts', '../src/engine/types.ts', '../src/engine/pace.ts', '../src/agent-session.ts', '../../../apps/desktop/src/main/engine-claude.ts', '../../../apps/desktop/src/main/engine-codex.ts', '../../../apps/desktop/src/main/run-text.ts', '../../../apps/desktop/src/main/setup-connection.ts', '../../../apps/desktop/src/main/usage-limit.ts', '../../../apps/desktop/src/main/ipc.ts']) {
+      const source = readFileSync(new URL(path, import.meta.url), 'utf8')
+      expect(source).not.toMatch(/classifyEngineError\(|cloudErrorKind\((?:message|said|result\.error|error\.message)\)/)
+      expect(source).not.toMatch(/parseRetryAfterMs|claudeRetryAfterMs/)
+      expect(source).not.toMatch(/\b(?:test|includes|startsWith|match)\(\s*(?:error|err|failure|result)\.message\b/)
+    }
+  })
+  it.each([
+    [{ status: 401 }, 'auth'], [{ statusCode: 403 }, 'auth'], [{ status: 429 }, 'quota'],
+    [{ status: 500 }, 'outage'], [{ status: 502 }, 'outage'], [{ status: 503 }, 'outage'], [{ status: 504 }, 'outage'],
+    [{ code: 'ETIMEDOUT' }, 'timeout'], [{ code: 'ENOTFOUND' }, 'network'], [{ code: 'EAI_AGAIN' }, 'network'],
+    [{ code: 'ECONNREFUSED' }, 'network'], [{ code: 'ECONNRESET' }, 'network'],
+    [{ kind: 'crash' }, 'crash'], [{ status: 418 }, 'unknown'], [{}, 'unknown'],
+  ] as const)('classifies structured cause %j as %s', (cause, kind) => {
+    expect(engineFailureKind(cause)).toBe(kind)
   })
 
-  it('reads a dead or missing login as auth', () => {
-    expect(classifyEngineError('Invalid API key · Please run /login')).toBe('auth')
-    expect(classifyEngineError('claude exited 1: Not logged in', 1)).toBe('auth')
-    expect(classifyEngineError('HTTP 401 Unauthorized')).toBe('auth')
-    expect(classifyEngineError('OAuth token expired — session expired')).toBe('auth')
+  it('ignores words in an exception message', () => {
+    for (const words of ['401 unauthorized', 'rate limit exceeded', 'timed out', 'network error']) expect(engineFailureKind(new Error(words))).toBe('unknown')
   })
 
-  it('reads DNS/TCP/proxy/TLS trouble as network', () => {
-    expect(classifyEngineError('getaddrinfo ENOTFOUND api.anthropic.com')).toBe('network')
-    expect(classifyEngineError('connect ECONNREFUSED 127.0.0.1:8080')).toBe('network')
-    expect(classifyEngineError('unable to verify the first certificate')).toBe('network')
-    expect(classifyEngineError('fetch failed')).toBe('network')
+  it.each([
+    ['quota', QuotaError], ['auth', AuthError], ['outage', OutageError], ['network', EngineCallError], ['timeout', EngineCallError], ['crash', EngineCallError],
+  ] as const)('carries a %s event as a typed error', async (kind, expected) => {
+    const engine = engineOf([{ type: 'error', message: 'provider said something', kind: kind as EngineErrorKind }])
+    await expect(collectResult(engine, { prompt: '', workdir: CWD })).rejects.toBeInstanceOf(expected)
   })
 
-  it('reads a call WE ended for slowness as timeout, not crash (RELY-3)', () => {
-    expect(classifyEngineError('claude exited null: [engram] timed out after 300000ms', null)).toBe('timeout')
-    expect(classifyEngineError('[engram] stalled: no output for 120000ms')).toBe('timeout')
-    expect(classifyEngineError('job timeout after 300000ms')).toBe('timeout')
-  })
-
-  it('reads a dead or empty process as crash', () => {
-    expect(classifyEngineError('[claude] empty engine result')).toBe('crash')
-    expect(classifyEngineError("'claude' is not recognized as an internal or external command")).toBe('crash')
-    expect(classifyEngineError('claude exited 1: something opaque', 1)).toBe('crash')
-  })
-
-  it('falls back to the exit code before giving up', () => {
-    expect(classifyEngineError('', 1)).toBe('crash')
-    expect(classifyEngineError('something odd happened')).toBe('unknown')
-    expect(classifyEngineError('something odd happened', 0)).toBe('unknown')
-  })
-
-  it('prefers quota over auth and auth over network when both appear', () => {
-    expect(classifyEngineError('401 unauthorized: rate limit exceeded')).toBe('quota')
-    expect(classifyEngineError('fetch failed: 403 unauthorized')).toBe('auth')
-  })
-})
-
-describe('collectResult carries the kind through as a typed error', () => {
-  it('turns a quota event into QuotaError', async () => {
-    const engine = engineOf([{ type: 'error', message: 'usage limit reached', kind: 'quota' }])
-    await expect(collectResult(engine, { prompt: '', workdir: CWD })).rejects.toBeInstanceOf(QuotaError)
-  })
-
-  it('turns an auth event into AuthError — which the runner must not retry', async () => {
-    const engine = engineOf([{ type: 'error', message: 'Please run /login', kind: 'auth' }])
-    await expect(collectResult(engine, { prompt: '', workdir: CWD })).rejects.toBeInstanceOf(AuthError)
-  })
-
-  it('classifies the message when an engine emits a bare error event', async () => {
+  it('does not infer authorization from a bare error message', async () => {
     const engine = engineOf([{ type: 'error', message: 'HTTP 401 Unauthorized' }])
-    await expect(collectResult(engine, { prompt: '', workdir: CWD })).rejects.toBeInstanceOf(AuthError)
+    await expect(collectResult(engine, { prompt: '', workdir: CWD })).rejects.toMatchObject({ kind: 'unknown' })
   })
 
-  it('keeps network and crash distinguishable instead of flattening them', async () => {
-    const net = engineOf([{ type: 'error', message: 'getaddrinfo EAI_AGAIN', kind: 'network' }])
-    await expect(collectResult(net, { prompt: '', workdir: CWD })).rejects.toMatchObject({ kind: 'network' })
-    const empty = engineOf([{ type: 'result', text: '   ' }])
-    await expect(collectResult(empty, { prompt: '', workdir: CWD })).rejects.toMatchObject({ kind: 'crash' })
-  })
-
-  it('reads a provider failing on its side as an outage, not a network fault', async () => {
-    const cut = engineOf([{ type: 'error', message: 'stream disconnected before completion: stream closed before response.completed' }])
-    await expect(collectResult(cut, { prompt: '', workdir: CWD })).rejects.toBeInstanceOf(OutageError)
-    expect(classifyEngineError('502 Bad Gateway')).toBe('outage')
-    expect(classifyEngineError('The server is overloaded')).toBe('outage')
-    expect(classifyEngineError('getaddrinfo ENOTFOUND api.openai.com')).toBe('network')
-  })
-
-  it('still throws an EngineCallError for an unrecognisable failure', async () => {
-    const engine = engineOf([{ type: 'error', message: 'weird' }])
-    await expect(collectResult(engine, { prompt: '', workdir: CWD })).rejects.toBeInstanceOf(EngineCallError)
+  it('records an empty result as a crash', async () => {
+    const engine = engineOf([{ type: 'result', text: '   ' }])
+    await expect(collectResult(engine, { prompt: '', workdir: CWD })).rejects.toMatchObject({ kind: 'crash' })
   })
 })

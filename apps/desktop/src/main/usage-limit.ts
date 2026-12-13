@@ -1,17 +1,4 @@
-import { classifyEngineError, parseRetryAfterMs, type EngineErrorKind } from 'core'
-
-export function claudeRetryAfterMs(text: string, now = Date.now()): number | undefined {
-  const generic = parseRetryAfterMs(text, now)
-  if (generic && generic > 0) return generic
-  const epoch = /limit reached\s*\|\s*(\d{10})\b/i.exec(text)?.[1]
-  if (epoch && Number(epoch) * 1000 > now) return Number(epoch) * 1000 - now
-  const clock = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(text)
-  if (!clock) return undefined
-  const at = new Date(now)
-  at.setHours((Number(clock[1]) % 12) + (clock[3]!.toLowerCase() === 'pm' ? 12 : 0), Number(clock[2] ?? 0), 0, 0)
-  if (at.getTime() <= now) at.setDate(at.getDate() + 1)
-  return at.getTime() - now
-}
+import { engineFailureKind } from 'core'
 
 export function usageLimitMessage(korean: boolean, until?: number, now = Date.now()): string {
   const at = until && until > now ? new Date(until) : undefined
@@ -26,10 +13,6 @@ export function usageLimitMessage(korean: boolean, until?: number, now = Date.no
   return `AI usage limit reached. I can pick this up again around ${clock}.`
 }
 
-export function taskLimitMessage(korean: boolean): string {
-  return korean ? '결과를 마무리하지 못했어요.' : 'I could not finish the result.'
-}
-
 export function signInMessage(korean: boolean): string {
   return korean ? 'AI가 아직 연결되지 않았어요. 설정에서 AI에 로그인하면 바로 이어서 할게요.' : 'No AI is connected yet. Sign in to an AI in Settings and I will pick this up right away.'
 }
@@ -40,8 +23,6 @@ export function threadKorean(message: string, history: { text: string }[]): bool
   return history.slice(-6).some(turn => /[가-힣]/.test(turn.text))
 }
 
-export function cloudErrorKind(message: string): EngineErrorKind {
-  if (/not logged in|not authenticated|log ?in|sign ?in|invalid api key|unauthorized|\b40[13]\b/i.test(message)) return 'auth'
-  if (/rate limit|too many requests|\b429\b|quota|usage limit|(?:insufficient|exhausted|not enough|out of) credits?/i.test(message)) return 'quota'
-  return classifyEngineError(message)
+export function cloudErrorKind(error: unknown): ReturnType<typeof engineFailureKind> {
+  return engineFailureKind(error)
 }

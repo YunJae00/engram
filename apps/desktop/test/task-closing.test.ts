@@ -18,7 +18,7 @@ describe('a task that ends without the model answering', () => {
   })
 
   it('uses the task cap line once when no model call fits', async () => {
-    for (const [asked, line] of [['이 순서로 진행해', '결과를 마무리하지 못했어요.'], ['Go in this order', 'I could not finish the result.']] as const) {
+    for (const [asked, line] of [['이 순서로 진행해', '“이 순서로 진행해” 요청은 끝내지 못했어요.'], ['Go in this order', 'Could not finish “Go in this order”.']] as const) {
       const t = await setup(async (_request, _turn, extra) => done(extra?.closing ? line : 'never'), undefined, undefined, undefined, undefined, true)
       const task = await createTask(t.paths, asked, 'bot-1')
       await updateTask(t.paths, task.id, x => { x.state = 'waiting'; x.question = 'Which?'; x.turns = TASK_MAX_TURNS })

@@ -18,7 +18,7 @@ async function hired(helpers: readonly Pick<TeamMember, 'role' | 'brief' | 'resu
 
 test('c9a R2 → k1: the stored three helpers reach the lead as three results with the pages each wrote, and a platform post is named by its platform', async () => {
   const out = await hired(r2.members)
-  expect(out.map(m => [m.who, m.state])).toEqual(r2.members.map(m => [m.role, 'done']))
+  expect(out.map(m => [m.who, m.state])).toEqual(r2.members.map(() => ['도우미', 'done']))
   expect(out.map(m => m.result)).toEqual(r2.members.map(m => m.result))
   expect(out.map(m => m.sources)).toEqual(r2.members.map(m => m.sources))
   const written = out.flatMap(m => m.result!.match(/https?:\/\/[^\s),]+/g) ?? [])

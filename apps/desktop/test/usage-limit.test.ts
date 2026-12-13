@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { claudeRetryAfterMs, signInMessage, threadKorean, usageLimitMessage } from '../src/main/usage-limit.js'
+import { cloudErrorKind, signInMessage, threadKorean, usageLimitMessage } from '../src/main/usage-limit.js'
 
 it('says in the thread language when Claude can pick the work up again', () => {
   const now = new Date(2026, 10, 14, 13, 0).getTime()
@@ -12,13 +12,10 @@ it('says in the thread language when Claude can pick the work up again', () => {
   expect(usageLimitMessage(false, undefined, now)).not.toMatch(/ChatGPT|Codex/)
 })
 
-it('reads the reset time from Claude\'s own limit text, and nothing when it gives none', () => {
-  const now = new Date(2026, 10, 14, 13, 0).getTime()
-  expect(claudeRetryAfterMs(`Claude AI usage limit reached|${Math.floor(now / 1000) + 7200}`, now)).toBe(7_200_000)
-  expect(claudeRetryAfterMs('5-hour limit reached ∙ resets 3pm', now)).toBe(7_200_000)
-  expect(claudeRetryAfterMs('limit reached, resets 9:30am', now)).toBe(20.5 * 3_600_000)
-  expect(claudeRetryAfterMs('rate limited, retry after 120', now)).toBe(120_000)
-  expect(claudeRetryAfterMs('usage limit reached', now)).toBeUndefined()
+it('takes the failure cause from a structured field regardless of its message', () => {
+  expect(cloudErrorKind({ status: 429, message: 'all good' })).toBe('quota')
+  expect(cloudErrorKind({ status: 401, message: 'rate limited' })).toBe('auth')
+  expect(cloudErrorKind(new Error('rate limited'))).toBe('unknown')
 })
 
 it('keeps the thread language when the latest reply has no letters', () => {

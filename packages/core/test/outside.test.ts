@@ -107,13 +107,13 @@ describe('every result reaches the model through the one wrapper', () => {
   })
 })
 
-const member = (over: Partial<TeamMember>): TeamMember => ({ id: 'm1', parentId: null, depth: 1, role: '다온', brief: '막배 시간', state: 'done', hiredAt: '2026-12-01T00:00:00.000Z', background: true, ...over }) as TeamMember
+const member = (over: Partial<TeamMember>): TeamMember => ({ id: 'm1', parentId: null, depth: 1, role: '다온', botId: 'bot-daon', brief: '막배 시간', state: 'done', hiredAt: '2026-12-01T00:00:00.000Z', background: true, ...over }) as TeamMember
 
 describe('teammates\' words reach the lead and the next teammate wrapped, unchanged inside', () => {
   it('the result step gets each teammate\'s hand-back inside a block named for them', () => {
     const task = { id: 't1', goal: '막배랑 주문서 같이 봐줘', state: 'running', team: { members: [
       member({ handBack: { items: [{ text: '막배는 21:40이에요.', sources: ['https://ferry.example/times'] }], status: 'done' } }),
-      member({ id: 'm2', role: '해솔', handBack: { items: [{ text: '크루아상 12개 주문이에요.', sources: ['https://bakery.example/order'] }], status: 'done' } }),
+      member({ id: 'm2', role: '해솔', botId: 'bot-haesol', handBack: { items: [{ text: '크루아상 12개 주문이에요.', sources: ['https://bakery.example/order'] }], status: 'done' } }),
     ], hires: 2, maxHires: 6, maxDepth: 2, big: false } } as unknown as DelegatedTask
     const prompt = continuationPrompt(task, 'report')
     expect(between(prompt, '다온')).toBe('막배는 21:40이에요.[1:https://ferry.example/times]')

@@ -26,7 +26,7 @@ test('a teammate who hands back a listing page beside its own items is passed on
     { text: '12월 14일 초보 라이딩 모임이 있어요.', sources: ['https://bikeshop.example/ride/14'] },
     { text: '그 밖의 모임은 이 목록에 모여 있어요.', sources: ['https://bikeshop.example/events'] },
   ] }
-  const m: TeamMember = { id: 'r1', parentId: null, depth: 1, role: '단비', brief: '다음 달 자전거 가게 행사 일정', state: 'working', sessionKey: 'r1', hiredAt: '2026-11-18T00:00:00Z', lookup: true, background: true }
+  const m: TeamMember = { id: 'r1', parentId: null, depth: 1, role: '단비', botId: 'bot-danbi', brief: '다음 달 자전거 가게 행사 일정', state: 'working', sessionKey: 'r1', hiredAt: '2026-11-18T00:00:00Z', lookup: true, background: true }
   settleMember(m, { answer: '', handBack: back }, '2026-11-18T00:00:09Z')
   expect(m.handBack).toEqual(back)
   const card = continuationPrompt({ id: 't', goal: m.brief, botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [m], hires: 1, maxHires: 6, maxDepth: 2, big: false } }, 'report')

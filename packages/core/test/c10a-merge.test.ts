@@ -21,7 +21,7 @@ const r2 = JSON.parse(readFileSync(new URL('./fixtures/c10a-r2-helpers.json', im
 
 test('c10a R2 (c12b: every value stays, labeled) → k1: the stored helpers reach the lead with every word and page they reported, and the lead is told to keep each value and to name each page by its site', async () => {
   const out = await hired(r2.members)
-  expect(out.map(m => [m.who, m.state])).toEqual(r2.members.map(m => [m.role, 'done']))
+  expect(out.map(m => [m.who, m.state])).toEqual(r2.members.map(() => ['unnamed helper', 'done']))
   expect(out.map(m => m.result)).toEqual(r2.members.map(m => m.result))
   expect(out.map(m => m.sources)).toEqual(r2.members.map(m => m.sources))
   for (const figure of ['999달러', '187만원', '999유로', '199만 원']) expect(JSON.stringify(out)).toContain(figure)
@@ -62,7 +62,7 @@ test('c10a r3 (c12b: no page is dropped for being another model\'s) → k1: a te
   const oven = member('오븐', '미니 오븐 5 가격', '미니 오븐 5는 18만 원부터 — https://news.example.kr/oven5\n미니 오븐 5 스팀은 27만 원 — https://review.example.kr/oven-5-steam')
   const mixer = member('반죽기', '반죽기 8 가격', '반죽기 8 대용량 모델 96만 원 — https://blog.example.kr/mixer8-a\n반죽기 8 가정용은 58만 원 — https://blog.example.kr/mixer8-b')
   const out = card([oven, mixer])
-  expect(out.map(r => [r.who, r.result])).toEqual([['오븐', oven.result], ['반죽기', mixer.result]])
+  expect(out.map(r => [r.who, r.result])).toEqual([['unnamed helper', oven.result], ['unnamed helper', mixer.result]])
   expect(out[0]!.result).toMatch(/oven5[^]*oven-5-steam/)
   expect(out[1]!.result).toMatch(/mixer8-a[^]*mixer8-b/)
   expect(out.map(r => r.sources)).toEqual([oven.sources, mixer.sources])

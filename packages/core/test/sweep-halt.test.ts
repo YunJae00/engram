@@ -16,8 +16,8 @@ function engineOf(events: () => EngineEvent[]): Engine {
   }
 }
 
-const deadLogin = (): EngineEvent[] => [{ type: 'error', message: 'Invalid API key · Please run /login' }]
-const overLimit = (): EngineEvent[] => [{ type: 'error', message: '429 rate limit' }]
+const deadLogin = (): EngineEvent[] => [{ type: 'error', message: 'Invalid API key · Please run /login', kind: 'auth' }]
+const overLimit = (): EngineEvent[] => [{ type: 'error', message: '429 rate limit', kind: 'quota' }]
 
 let paths: VaultPaths
 

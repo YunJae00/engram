@@ -1,4 +1,4 @@
-import { NATIVE_OUTPUT_BYTES, RETRY_STEP, STEP_IDLE_MS, stalledEnd, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { engineFailureKind, NATIVE_OUTPUT_BYTES, RETRY_STEP, STEP_IDLE_MS, stalledEnd, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { nativeOptions } from './engine-claude-native.js'
 import { allowedToolNames, toolSchema, TOOL_SERVER } from './engine-claude-tools.js'
 import { inputSchemaOf } from './codex-tool-server.js'
@@ -18,7 +18,7 @@ export interface SdkUserMessage {
 
 type SdkMessage =
   | { type: 'assistant'; message: { content: unknown } }
-  | { type: 'result'; subtype: string; is_error?: boolean; result?: string; errors?: string[] }
+  | { type: 'result'; subtype: string; is_error?: boolean; result?: string; errors?: string[]; api_error_status?: number }
   | { type: string }
 
 export interface SessionSdk {
@@ -283,14 +283,14 @@ class WarmSession {
         const spoken = this.turn?.answer ?? ''
         if (result.is_error || (result.subtype !== 'success' && !spoken)) {
           const said = (result.errors?.length ? result.errors.join('; ') : result.result) || result.subtype
-          this.finish({ answer: spoken, error: said })
+          this.finish({ answer: spoken, error: said, errorKind: engineFailureKind({ status: result.api_error_status }) })
           continue
         }
         const last = result.result?.trim() ?? '', note = this.turn?.note
         this.finish({ answer: (last !== note ? last : '') || spoken, ...(note && !spoken && (!last || last === note) ? { note } : {}) })
       }
     } catch (err) {
-      this.finish({ answer: this.turn?.answer ?? '', error: err instanceof Error ? err.message : String(err) })
+      this.finish({ answer: this.turn?.answer ?? '', error: err instanceof Error ? err.message : String(err), errorKind: engineFailureKind(err) })
     } finally {
       this.closed = true
       this.finish({ answer: this.turn?.answer ?? '', error: 'the session ended' })

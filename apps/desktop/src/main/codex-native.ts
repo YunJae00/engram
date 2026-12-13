@@ -1,4 +1,4 @@
-import { COMMANDS_ALLOWED, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { COMMANDS_ALLOWED, engineFailureKind, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
 import { logCallInputs } from './session-diagnostics.js'
@@ -447,6 +447,6 @@ export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec,
     return result
   } catch (error) {
     current.close()
-    return { answer: '', error: job.signal?.aborted ? 'canceled' : error instanceof Error ? error.message : String(error) }
+    return { answer: '', error: job.signal?.aborted ? 'canceled' : error instanceof Error ? error.message : String(error), errorKind: engineFailureKind(error) }
   } finally { job.signal?.removeEventListener('abort', cancel) }
 }

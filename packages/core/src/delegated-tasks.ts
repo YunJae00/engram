@@ -9,7 +9,7 @@ import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 import { isRoom } from './friend-room.js'
-import { closeJob, fateTag, jobParts, markTold, partFacts, PART_REASONS, TASK_END_REASONS, cardParts, resultOwed, runningFact, unstartedThen, type PartReason, type TaskEndReason } from './job-ledger.js'
+import { closeJob, fateTag, jobParts, markTold, partActor, partFacts, PART_REASONS, TASK_END_REASONS, cardParts, resultOwed, runningFact, unstartedThen, type PartReason, type TaskEndReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -286,14 +286,13 @@ function recordCard(task: DelegatedTask): string[] {
     ...(record?.done.length ? ['Done:', ...record.done.slice(-12).map(line => `- ${line.text}`)] : []),
     ...(record?.next ? [`Left: ${record.next}`] : []),
     ...(record?.actions?.length ? ['Committed actions, already made:', ...record.actions.map(one => `- ${one.tool} ${JSON.stringify(one.args)}`)] : []),
-    ...(open.length ? [`In the background again; their one result comes here by itself: ${open.map(m => partName(m)).join(', ')}`] : []),
+    ...(open.length ? [`In the background again; their one result comes here by itself: ${open.map(m => `${partActor(m, scriptLanguage(task.goal) === 'Korean')}${m.topic ? ` (${m.topic})` : ''}`).join(', ')}`] : []),
   ].join('\n').slice(0, RECORD_CARD_CHARS)
   return [card, '', 'The delegated task, verbatim:', task.goal]
 }
 
 export const jobPart = (m: TeamMember): boolean => m.parentId === null || !!m.askedBy
 export const UNNAMED = 'helper'
-export const partName = (m: TeamMember, topic = true): string => m.botId || m.role !== UNNAMED ? `${m.role}${topic && m.topic ? ` (${m.topic})` : ''}` : m.topic || m.title || m.brief.split('\n', 1)[0]!.slice(0, 40)
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
 export const delivered = (m: TeamMember): string => m.state === 'failed' || m.state === 'hired' || m.state === 'working' || m.ended || !m.result?.trim() ? '' : m.result.trim()
 const HANDED = /\n\nHanded over by (.+?)(?: \(their job: ([^)\n]*)\))?\. Work from this result[^\n]*:\n/
@@ -301,19 +300,19 @@ export function handedFrom(brief: string): { brief: string; from: string; job: s
   const at = HANDED.exec(brief)
   return at ? { brief: brief.slice(0, at.index), from: at[1]!, job: at[2] ?? '', result: brief.slice(at.index + at[0].length) } : undefined
 }
-function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly string[]) => string, endCause?: TaskEndReason): string {
+function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly string[]) => string, endCause?: TaskEndReason, korean = false): string {
   const state = atWork(m) && m.friend ? 'waiting for their bot; its answer comes here by itself' : fateTag(m)
   const missing = m.handBack && m.want ? Math.max(0, m.want - new Set(m.handBack.items.map(item => item.text.trim())).size) : 0
   const tag = `[${state}${missing ? `, ${missing} missing` : ''}]`
   const said = atWork(m) && !m.friend ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources.filter(source => !m.files?.includes(source)))}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   const body = [said, ...(m.handBack && m.files?.length ? [`Files made: ${m.files.join(', ')}`] : [])].filter(Boolean).join('\n')
-  return `- ${partName(m, shared || !body)} ${tag}${partFacts(m, endCause)}${unstartedThen(m)}${body ? `:\n${outside(body, partName(m, false))}` : ''}`
+  return `- ${partActor(m, korean)}${m.topic && (!m.botId || shared || !body) ? ` (${m.topic})` : ''} ${tag}${partFacts(m, endCause)}${unstartedThen(m)}${body ? `:\n${outside(body, partActor(m, korean))}` : ''}`
 }
 function resultCard(task: DelegatedTask): string[] {
   const shown = cardParts(task)
   const urls: string[] = []
   const cite = (sources: readonly string[]): string => sources.length ? `[${[...new Set(sources)].map(url => urls.includes(url) ? `${urls.indexOf(url) + 1}` : `${urls.push(url)}:${url}`).join(', ')}]` : ''
-  return ['', 'Results:', ...shown.map(m => partLine(m, shown.filter(one => one.role === m.role).length > 1, cite, task.endReason)), runningFact(task), '', 'Ask card:', task.team?.ask ?? task.goal]
+  return ['', 'Results:', ...shown.map(m => partLine(m, shown.filter(one => one.role === m.role).length > 1, cite, task.endReason, scriptLanguage(task.goal) === 'Korean')), runningFact(task), '', 'Ask card:', task.team?.ask ?? task.goal]
 }
 
 export const appTurn = (goal: string): string => `The app wrote this; write every sentence for the person in ${scriptLanguage(goal) || 'their language'}, whatever language the results are in.`
