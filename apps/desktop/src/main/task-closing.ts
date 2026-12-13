@@ -1,6 +1,6 @@
 import { appendBotTurn, EngineCallError, readBotTranscript, type DelegatedTask, type TaskEndReason, type VaultPaths } from 'core'
 import type { EngramEvent } from '../shared/types.js'
-import { signInMessage, usageLimitMessage } from './usage-limit.js'
+import { signInMessage, taskLimitMessage, usageLimitMessage } from './usage-limit.js'
 import { stopLine } from './locale/stop-words.js'
 
 export type ClosingLang = 'en' | 'ko'
@@ -15,13 +15,14 @@ export function closingLang(transcript: readonly Turn[], goal: string): ClosingL
 
 export type { TaskEndReason } from 'core'
 
-export function closingAnswer(reason: TaskEndReason, task: DelegatedTask | undefined, korean: boolean, draft = ''): string | undefined {
+export function closingAnswer(reason: TaskEndReason, _task: DelegatedTask | undefined, korean: boolean, draft = ''): string | undefined {
+  const written = draft.trim()
   switch (reason) {
     case 'stopped': return stopLine(korean)
     case 'auth': return signInMessage(korean)
     case 'quota': return usageLimitMessage(korean)
     case 'token-cap':
-    case 'turn-cap': return draft.trim() || undefined
+    case 'turn-cap': return written ? written : taskLimitMessage(korean)
     case 'done':
     case 'failed':
     case 'never-started':
@@ -29,9 +30,9 @@ export function closingAnswer(reason: TaskEndReason, task: DelegatedTask | undef
     case 'error':
     case 'no-result':
     case 'timed-out':
-    case 'unknown': return draft.trim() || (task?.answered && !task.team?.members.some(m => !m.told) ? task.result?.trim() || undefined : undefined)
+    case 'unknown':
     case 'empty-closing-call':
-    case 'closing-call-failed': return draft.trim() || undefined
+    case 'closing-call-failed': return written || undefined
     default: { const unreachable: never = reason; return unreachable }
   }
 }

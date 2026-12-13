@@ -12,7 +12,7 @@ import { withModelCallContext } from '../src/main/model-call-metrics.js'
 
 beforeEach(() => { fakeClock() })
 
-const START_MS = 25_000
+const START_MS = 15_000
 const STALL_MS = 25_000
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const hang = (signal: AbortSignal | undefined): Promise<never> => new Promise((_, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted'))))
@@ -94,7 +94,7 @@ it.each(['read_desktop', 'look_desktop', 'app_read', 'app_text', 'read_live_docu
   expect(one?.result).toBeUndefined()
 })
 
-it('an accepted part that never emits is aborted at the start window and tried again', async () => {
+it('a started part that never emits is aborted at the silence window and tried again', async () => {
   const at: number[] = []
   let firstAborts = 0
   const w = await desk('start', async (deps, _prompt, options = {}) => {
@@ -107,18 +107,18 @@ it('an accepted part that never emits is aborted at the start window and tried a
   })
   await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
   const [one] = await w.settled()
-  expect(at[1]! - at[0]!).toBe(START_MS)
+  expect(at[1]! - at[0]!).toBe(STALL_MS)
   expect(at).toHaveLength(2)
   expect(firstAborts).toBe(1)
   expect(one).toMatchObject({ state: 'done', attempts: 2, result: '목포 첫 배는 06:40이에요.' })
 })
 
-it.each(['startup', 'first token'] as const)('keeps a healthy %s beyond the old start window without aborting', async phase => {
+it.each(['startup', 'first token'] as const)('keeps a healthy %s within its watch window without aborting', async phase => {
   let runs = 0, aborts = 0, abortedBeforeResult = false
   const w = await desk(`slow-${phase}`, async (deps, _prompt, options = {}) => {
     runs++
     options.signal?.addEventListener('abort', () => { aborts++ })
-    if (phase === 'startup') await new Promise(resolve => setTimeout(resolve, 20_000))
+    if (phase === 'startup') await new Promise(resolve => setTimeout(resolve, 10_000))
     options.onStart?.()
     if (phase === 'first token') await new Promise(resolve => setTimeout(resolve, 20_000))
     options.onProgress?.()
@@ -151,6 +151,26 @@ it('a model call made for a part counts as the person\'s work, so it starts at o
   const [one] = await w.settled()
   expect(waited).toBe(0)
   expect(one).toMatchObject({ state: 'done', attempts: 1, result: '목포 첫 배는 06:40이에요.' })
+})
+
+it('a dispatched engine with no start event is aborted once at 15 seconds and retried', async () => {
+  const at: number[] = []
+  let aborts = 0
+  const w = await desk('unstarted', async (deps, _prompt, options = {}) => {
+    at.push(Date.now())
+    if (at.length === 1) {
+      options.signal?.addEventListener('abort', () => { aborts++ })
+      return hang(options.signal)
+    }
+    options.onStart?.()
+    await hand(deps.tools, '속초항 안내는 오전 8시에 시작해요.')
+    return { answer: '', steps: [], fellBack: false }
+  })
+  await w.assign([{ who: '다온', brief: '속초항 안내 시작 시간' }])
+  const [one] = await w.settled()
+  expect(at[1]! - at[0]!).toBe(START_MS)
+  expect(aborts).toBe(1)
+  expect(one).toMatchObject({ attempts: 2, misses: ['never-started'], state: 'done' })
 })
 
 it('a part stuck before its first model call is caught by the same start window and tried again', async () => {
@@ -207,7 +227,7 @@ it('a named part that never starts twice still reaches a helper, which keeps the
   await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }])
   await vi.waitFor(() => expect(landed).toBeDefined())
   expect(at).toHaveLength(3)
-  expect(at[2]! - at[0]!).toBe(2 * START_MS)
+  expect(at[2]! - at[0]!).toBe(2 * STALL_MS)
   expect((await w.members())[0]).toMatchObject({ attempts: 3, givenOver: '다온', result: '목포 첫 배는 06:40이에요.' })
   expect(card(await w.task()).parts[0]).toMatchObject({ retried: true, meantFor: '다온' })
 })
@@ -483,7 +503,7 @@ it('a hand-off after a part that only ever found nothing never starts, and the c
   expect(continuationPrompt(await w.task(), 'report')).toContain('서연 [not started because the part before it ended without a result: it found nothing]')
 })
 
-it('a teammate on the step-by-step engine path retries when its first model answer has no activity before the start window', async () => {
+it('a teammate on the step-by-step engine path retries after silence following start', async () => {
   const workdir = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   let calls = 0
   const slow = {
@@ -491,7 +511,7 @@ it('a teammate on the step-by-step engine path retries when its first model answ
     async *run(job: { signal?: AbortSignal; onStart?: () => void }) {
       calls++
       job.onStart?.()
-      if (calls === 1) await Promise.race([new Promise(resolve => setTimeout(resolve, START_MS + 5_000)), hang(job.signal)])
+      if (calls === 1) await Promise.race([new Promise(resolve => setTimeout(resolve, STALL_MS + 5_000)), hang(job.signal)])
       yield { type: 'result' as const, text: JSON.stringify({ tool: 'hand_back', args: { items: [{ text: '완도 첫 배는 07:00이에요.', sources: ['https://pier.example/wando'] }], status: 'done' } }) }
     },
   } as unknown as Engine
@@ -499,7 +519,7 @@ it('a teammate on the step-by-step engine path retries when its first model answ
   await w.assign([{ who: '다온', brief: '완도 여객선 첫 배' }])
   const [one] = await w.settled()
   expect(calls).toBe(2)
-  expect(one).toMatchObject({ attempts: 2, misses: ['never-started'], state: 'done', result: '완도 첫 배는 07:00이에요.' })
+  expect(one).toMatchObject({ attempts: 2, misses: ['stalled'], state: 'done', result: '완도 첫 배는 07:00이에요.' })
 })
 
 it('a part forced to fail once still delivers, in wording no harness case uses', async () => {
@@ -519,7 +539,7 @@ it('a part forced to fail once still delivers, in wording no harness case uses',
   expect(card(await w.task()).parts[0]).toMatchObject({ state: 'done', retried: true, result: said })
 })
 
-it('a run that ignores the abort and never settles is still left behind at the start window, and the part is tried again', async () => {
+it('a run that ignores the abort and never settles is left behind at the silence window, and tried again', async () => {
   let runs = 0
   const w = await desk('deaf', async (deps, _prompt, options = {}) => {
     runs++
@@ -532,7 +552,7 @@ it('a run that ignores the abort and never settles is still left behind at the s
   await w.assign([{ who: '다온', brief: '군산 여객선 첫 배' }])
   const [one] = await w.settled()
   expect(runs).toBe(2)
-  expect(one).toMatchObject({ state: 'done', attempts: 2, misses: ['never-started'], result: '군산 첫 배는 07:10이에요.' })
+  expect(one).toMatchObject({ state: 'done', attempts: 2, misses: ['stalled'], result: '군산 첫 배는 07:10이에요.' })
 })
 
 it('a try again gets only the tokens its part has left, never the first share once more', async () => {

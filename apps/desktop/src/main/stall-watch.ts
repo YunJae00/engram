@@ -1,35 +1,51 @@
-export function stallWatch(control: AbortController, startMs: number, stallMs: number, held: () => boolean): { dispatched(): void; started(): void; progressed(): void; sync(): void; release(): void; reason(): 'never-started' | 'stalled' | undefined } {
+export const PART_WATCH_LIMITS = { start: 15_000, silence: 25_000 } as const
+
+type Phase = 'idle' | 'dispatching' | 'started' | 'progressing' | 'finished' | 'aborted'
+type Event = 'dispatched' | 'started' | 'progressed' | 'finished' | 'abort'
+const PHASES: Record<Phase, { limit: keyof typeof PART_WATCH_LIMITS | null; eventThatAdvances: readonly Event[] }> = {
+  idle: { limit: 'start', eventThatAdvances: ['dispatched'] },
+  dispatching: { limit: 'start', eventThatAdvances: ['dispatched', 'started', 'progressed'] },
+  started: { limit: 'silence', eventThatAdvances: ['dispatched', 'progressed'] },
+  progressing: { limit: 'silence', eventThatAdvances: ['dispatched', 'progressed'] },
+  finished: { limit: null, eventThatAdvances: [] },
+  aborted: { limit: null, eventThatAdvances: [] },
+}
+
+export function stallWatch(control: AbortController, limits: Readonly<{ start: number; silence: number }>, held: () => boolean): { dispatched(): void; started(): void; progressed(): void; sync(): void; release(): void; reason(): 'never-started' | 'stalled' | undefined; phase(): Phase; armed(): boolean } {
   let reason: 'never-started' | 'stalled' | undefined
-  let phase: 'preparing' | 'dispatching' | 'accepted' | 'active' = 'preparing'
+  let phase: Phase = 'idle'
   let paused = held()
   let timer: ReturnType<typeof setTimeout> | undefined
-  const expire = (): void => {
-    sync()
-    if (paused || control.signal.aborted || reason) return
-    reason = phase === 'active' ? 'stalled' : 'never-started'
-    control.abort()
-  }
-  const arm = (): void => {
+  let poll: ReturnType<typeof setInterval> | undefined
+  const transition = (next: Phase): void => {
     clearTimeout(timer)
-    if (!paused && !control.signal.aborted && !reason && phase !== 'dispatching') timer = setTimeout(expire, phase === 'active' ? stallMs : startMs)
+    timer = undefined
+    phase = next
+    const limit = PHASES[phase].limit
+    if (!paused && limit && !control.signal.aborted) timer = setTimeout(() => {
+      sync()
+      if (paused || control.signal.aborted) return
+      reason = phase === 'idle' || phase === 'dispatching' ? 'never-started' : 'stalled'
+      control.abort()
+    }, limits[limit])
+    if (!limit && poll) { clearInterval(poll); poll = undefined }
   }
   const sync = (): void => {
-    if (control.signal.aborted || reason) return
+    if (control.signal.aborted || PHASES[phase].limit === null) return
     const waiting = held()
-    if (waiting === paused) return
-    paused = waiting
-    arm()
+    if (waiting !== paused) { paused = waiting; transition(phase) }
   }
-  arm()
-  const poll = setInterval(sync, 50)
-  const release = (): void => { clearTimeout(timer); clearInterval(poll) }
-  control.signal.addEventListener('abort', release, { once: true })
+  control.signal.addEventListener('abort', () => { if (phase !== 'finished') transition('aborted') }, { once: true })
+  transition('idle')
+  poll = setInterval(sync, 50)
   return {
-    dispatched() { if (control.signal.aborted || reason) return; phase = 'dispatching'; arm() },
-    started() { if (control.signal.aborted || reason || phase === 'active') return; phase = 'accepted'; arm() },
-    progressed() { if (control.signal.aborted || reason) return; phase = 'active'; arm() },
+    dispatched() { if (PHASES[phase].eventThatAdvances.includes('dispatched')) transition('dispatching') },
+    started() { if (PHASES[phase].eventThatAdvances.includes('started')) transition('started') },
+    progressed() { if (PHASES[phase].eventThatAdvances.includes('progressed')) transition('progressing') },
     sync,
-    release,
+    release() { if (phase !== 'aborted') transition('finished') },
     reason: () => reason,
+    phase: () => phase,
+    armed: () => timer !== undefined,
   }
 }

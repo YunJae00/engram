@@ -6,7 +6,7 @@ import { friendLanded, reopenFriendPart } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { attemptLedger, backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, partFacts, recover, resultOwed, runningFact, setAside, toldBy, unstartedThen, PART_REASONS, type HealMove, type HealReason, type PartKind } from '../src/job-ledger.js'
 import { LOOKUP_ROUND_MS } from '../src/team-hire-tools.js'
-import { TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
+import { TAKEN_OFF } from '../src/team-hire-tools.js'
 import type { VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import { readCard } from './result-card.js'
@@ -136,7 +136,7 @@ describe('a part with no teammate behind it is named by its work, never by the i
     ]
     for (const members of endings) for (const state of ['waiting', 'running', 'done'] as const) {
       const task = job(members, { state })
-      const shown = [continuationPrompt(task, 'report'), continuationPrompt(task, 'restart'), continuationPrompt(task, 'limit'), runningFact(task), jobFacts([task], 'lead', NOW), teamNote(task.team)]
+      const shown = [continuationPrompt(task, 'report'), continuationPrompt(task, 'restart'), continuationPrompt(task, 'limit'), runningFact(task), jobFacts([task], 'lead', NOW)]
       for (const text of shown) expect(text).not.toMatch(inner)
       expect(shown[0]).toContain(partName(members[0]!))
     }
@@ -448,4 +448,30 @@ describe('every state says plainly whether anyone is still on it', () => {
     expect(jobFacts([job([part('a', 'working')])], 'lead', NOW)).toContain('[still running]: mate a [still working]')
     expect(jobFacts([job([found('a')])], 'lead', NOW)).toContain('[every part has ended; its one result is being written]')
   })
+})
+
+it.each([
+  ['running', 'still running', 'still working'],
+  ['waiting', 'every part has ended; its one result is being written', 'done'],
+  ['done', 'finished, its result is already in this chat', 'done'],
+  ['failed', 'ended without its result', 'done'],
+  ['stopped', 'stopped without a result delivered', 'stopped; no result delivered'],
+] as const)('describes recorded %s work without a pending promise after delivery', (state, status, partStatus) => {
+  const member = state === 'running' ? part('a', 'working') : found('a', { state: 'released', told: state === 'done' ? true : undefined })
+  const task = job([member], { state, result: state === 'done' ? 'The bridge opens at dawn.' : undefined })
+  const context = jobFacts([task], 'lead', NOW)
+  expect(context).toContain(status)
+  expect(context).toContain(`mate a [${partStatus}]`)
+  expect(context.includes('delivered answer:')).toBe(state === 'done')
+  if (state === 'done' || state === 'stopped' || state === 'failed') expect(context).not.toContain('still running')
+  if (state === 'stopped') expect(context).not.toContain('The bridge opens at dawn.')
+})
+
+it('takes retry history from the saved part when explaining finished work', () => {
+  const member = found('a', { state: 'released', told: true, attempts: 2, misses: ['never-started'] })
+  const task = job([member], { state: 'done', result: 'The dock office opens at six.' })
+  const context = jobFacts([task], 'lead', NOW)
+  expect(context).toContain('attempts: 1. mate a: never-started; 2. mate a: result')
+  expect(context).toContain('delivered answer: "The dock office opens at six."')
+  expect(context).not.toContain('still running')
 })

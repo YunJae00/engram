@@ -53,7 +53,6 @@ import { READ_CARD } from './read-card.js'
 import { allowedByRule, readRules, reviewAction } from './review-gate.js'
 import { closeTask, closingAnswer, closingLang, ENDED_LOG } from './task-closing.js'
 import { backLine } from './locale/back-line.js'
-import { taskLimitMessage, usageLimitMessage } from './usage-limit.js'
 
 export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; endReason?: EngineErrorKind }
 export interface TaskTurn { asked?: string; report?: true; closing?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
@@ -173,18 +172,20 @@ export function taskRunner(deps: {
     }
     return { task, outcome }
   }
-  const closingNotice = (task: DelegatedTask, history: readonly { role: string; text: string }[]): string => {
+  const closingNotice = (task: DelegatedTask, history: readonly { role: string; text: string }[]): string | undefined => {
     const left = remaining(task)
-    const reason = left.tokens <= 0 ? 'token-cap' : left.turns <= 0 ? 'turn-cap' : task.closingFailure ?? task.endReason ?? 'failed'
+    const reason = left.tokens <= 0 ? 'token-cap' : left.turns <= 0 ? 'turn-cap' : task.closingFailure ?? task.endReason
     const korean = closingLang(history, task.goal) === 'ko'
-    return closingAnswer(reason, task, korean) ?? (reason === 'token-cap' || reason === 'turn-cap' ? usageLimitMessage(korean) : taskLimitMessage(korean))
+    return reason ? closingAnswer(reason, task, korean) : undefined
   }
   const limitLine = async (task: DelegatedTask, history: readonly { role: string; text: string }[]): Promise<boolean> => {
     if (task.answered && !task.team?.members.some(m => !m.told)) return true
     if (deliveredClosingLines.has(task.id)) return true
     const left = remaining(task)
     if (left.tokens <= 0 || left.turns <= 0) await updateTask(paths, task.id, t => { t.endReason = left.tokens <= 0 ? 'token-cap' : 'turn-cap' })
-    try { await deps.deliver(channelOf(task), closingNotice(task, history), task.goal); deliveredClosingLines.add(task.id); return true }
+    const notice = closingNotice(task, history)
+    if (!notice) return true
+    try { await deps.deliver(channelOf(task), notice, task.goal); deliveredClosingLines.add(task.id); return true }
     catch (error) { flog('tasks', error); return false }
   }
   const close = async (task: DelegatedTask | undefined, channel = task && channelOf(task), error?: unknown, goal = task?.goal): Promise<boolean> => {

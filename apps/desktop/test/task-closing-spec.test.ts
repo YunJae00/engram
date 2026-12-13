@@ -63,7 +63,7 @@ it.each(['no-result', 'empty-closing-call', 'closing-call-failed', 'token-cap', 
   task.team = { ask: task.goal, hires: 1, maxHires: 4, maxDepth: 2, big: false, members: [
     { id: 'a', parentId: null, depth: 0, role: '서연', brief: '조수 시간', state: 'failed', ended: 'no-result', sessionKey: 'a', hiredAt: task.createdAt },
   ] }
-  expect(closingAnswer(reason, task, true)).toBeUndefined()
+  expect(closingAnswer(reason, task, true)).toBe(reason === 'token-cap' || reason === 'turn-cap' ? '결과를 마무리하지 못했어요.' : undefined)
 })
 
 it('does not turn an unrecorded classifier fallback into a concrete failure cause', () => {
@@ -80,8 +80,11 @@ it('does not turn an unrecorded classifier fallback into a concrete failure caus
   expect(mapper).not.toMatch(inventedLine)
   expect("return draft || 'I finished it.'").toMatch(inventedLine)
   expect('default: return usageLimitMessage(true)').toMatch(inventedLine)
-  expect(mapper).not.toMatch(/case '(?:token-cap|turn-cap|empty-closing-call|closing-call-failed)'[^\n]*return\s+(?:['"`]|\w*Message\()/)
+  expect(mapper).not.toMatch(/case '(?:empty-closing-call|closing-call-failed)'[^\n]*return\s+(?:['"`]|\w*Message\()/)
   expect("const cause = event.reason ?? 'stopped'".match(concreteFallback)).toHaveLength(1)
   expect(runner).not.toMatch(/closingCalls[^\n]*\?\s*'turn-cap'/)
+  expect(runner).not.toMatch(/(?:usageLimitMessage|taskLimitMessage)\(/)
+  expect(runner).not.toMatch(/task\.closingFailure\s*\?\?\s*task\.endReason\s*\?\?/)
+  expect(runner).not.toMatch(/deps\.deliver\([^,]+,\s*['"`]/)
   expect(closingAnswer('unknown', undefined, true)).toBeUndefined()
 })

@@ -4,7 +4,7 @@ import { openRuleLines } from './rules.js'
 import { createBot, updateBot } from '../src/bots.js'
 import * as company from '../src/company-tools.js'
 import { assignTool, handedFrom, handoffBrief, lateParts, partOutcome, teammateOf, type AssignHost } from '../src/company-tools.js'
-import { MEMBER_RULE, memberPersona, teamNote } from '../src/team-hire-tools.js'
+import { MEMBER_RULE, memberPersona } from '../src/team-hire-tools.js'
 import { continuationPrompt, handedText, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
@@ -437,9 +437,8 @@ test('a part one teammate asked of another is a part of the job: the result step
   for (const one of [asker, asked, helper]) one.state = 'done'
   const task = job([asker, asked, helper]), { parts } = readCard(continuationPrompt(task, 'report'))
   expect(parts.map(part => [part.who, part.result, part.sources])).toEqual([['하린', '토마토 모종은 4월 9일에 들어와요.', [nursery]], ['도경', '배양토는 14포대 남았어요.', [soil]]])
-  const note = teamNote(task.team)
-  expect(note).toContain('도경 handed back:\n배양토는 14포대 남았어요.')
-  expect(note).not.toContain('helper handed back')
+  expect(task.team!.members.find(one => one.role === '도경')?.result).toBe('배양토는 14포대 남았어요.')
+  expect(parts.map(part => part.who)).not.toContain('helper')
 })
 
 test('a job with one part, a friend\'s bot, reaches the result step under its name with the rule to credit it by name', async () => {

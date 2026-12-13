@@ -151,7 +151,7 @@ export function jobFacts(tasks: readonly DelegatedTask[], botId: string, now = n
   const line = (task: DelegatedTask): string => {
     const parts = ENDED[task.state] ? task.team?.members.filter(m => m.background && jobPart(m) && m.review?.note !== TAKEN_OFF) ?? [] : jobParts(task)
     const status = task.state === 'stopped' && !parts.some(m => m.told) ? `stopped without a result delivered; ${NOBODY}` : JOB_WORDS[jobState(task)]
-    return `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${status}]: ${parts.map(m => `${partName(m)} [${task.state === 'stopped' && !m.told ? 'stopped; no result delivered' : fateTag(m)}]`).join('; ')}`
+    return `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${status}]: ${parts.map(m => `${partName(m)} [${task.state === 'stopped' && !m.told ? 'stopped; no result delivered' : fateTag(m)}]${partFacts(m)}`).join('; ')}${task.state === 'done' && task.result?.trim() ? `; delivered answer: ${JSON.stringify(task.result.trim().slice(0, 300))}` : ''}`
   }
   return ['Work handed out in this chat, from live state:', ...live.map(line), ...(live.length ? [] : ['Nothing handed out is running now.']), ...ended.map(line)].join('\n')
 }

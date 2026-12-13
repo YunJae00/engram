@@ -95,7 +95,7 @@ it('a resumed scheduled job keeps its schedule flag, a message from the person s
   await t.runner.resume()
   await vi.waitFor(async () => expect((await stateOf(t.paths, scheduled)).state).toBe('failed'))
   expect(t.sent).toEqual([])
-  expect(t.delivered).toContain('AI 사용 한도에 도달했어요. 잠시 후에 다시 이어서 할 수 있어요.')
+  expect(t.delivered).toContain('결과를 마무리하지 못했어요.')
   expect(await stateOf(t.paths, scheduled)).toMatchObject({ scheduled: true, record: { resumes: 1 } })
   const other = await setup(async () => done('unused'))
   await crashed(other.paths, '매일 아침 환율 정리해줘', task => { addUnread(task, '엔화도 같이 봐줘') })

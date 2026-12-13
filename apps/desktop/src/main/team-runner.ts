@@ -1,4 +1,4 @@
-import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, closeJob, directPart, EngineCallError, hireRefusal, linkDecision, linkRoster, readLinks, recover, UNNAMED, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_CLOSING_RESERVE, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type HealReason, type MemberOutcome, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { addressable, askPart, jobPart, partName, askTeammateTool, changeLinks, closeJob, directPart, EngineCallError, hireRefusal, linkDecision, linkRoster, readLinks, recover, UNNAMED, ANSWER_NOW, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepRead, timeBoxed, keepSources, LATE_CEILING_MS, listTasks, LOOKUP_MAX_CALLS, LOOKUP_TOOLS, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, noteDone, runBot, skipWalls, TASK_CLOSING_RESERVE, TASK_TOKEN_BUDGET, TEAM_ANSWER_MS, updateTask, type AgentTool, type DelegatedTask, type Engine, type HealReason, type MemberOutcome, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -6,14 +6,12 @@ import { withModelCallContext } from './model-call-metrics.js'
 import { isKorean } from './task-closing.js'
 import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, handedBackYet, handsOn, partFate, slotNamed, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { chatMenu } from './tool-kit.js'
-import { stallWatch } from './stall-watch.js'
+import { PART_WATCH_LIMITS, stallWatch } from './stall-watch.js'
 
 const MIN_PART_MS = TEAM_ANSWER_MS / 2
 const SOFT_SHARE = 0.5
 const RESERVE_SHARE = 0.25
 const REPORT_ROUND_MS = 6_000
-const PART_START_MS = 25_000
-const PART_STALL_MS = 25_000
 const ASK_MS = 12_000
 const MIN_ASK_MS = 4_000
 const tapped = (tool: AgentTool, observed: () => void): AgentTool => ({
@@ -70,7 +68,6 @@ export function teamRunner(deps: {
     try { return await work() } finally { const left = (holds.get(key) ?? 1) - 1; if (left > 0) holds.set(key, left); else holds.delete(key); watches.get(key)?.sync() }
   }
   const inflight = new Map<string, number>()
-  const notes = new Map<string, string>()
   const roles = new Map<string, string>()
   const owning = new Map<string, Set<string>>()
   const own = (botId: string, key: string, working: boolean) => {
@@ -90,12 +87,10 @@ export function teamRunner(deps: {
   const channelOf = (task: DelegatedTask) => `bot-${task.botId}`
   const now = () => new Date().toISOString()
   const find = async (taskId: string) => (await listTasks(paths)).find(t => t.id === taskId)
-  const remember = (task: DelegatedTask) => { if (task.team && !TERMINAL.includes(task.state)) notes.set(channelOf(task), teamNote(task.team)); else notes.delete(channelOf(task)) }
   async function change<T>(taskId: string, work: (task: DelegatedTask, tasks: readonly DelegatedTask[]) => T): Promise<T | undefined> {
     if (deps.closing?.()) return undefined
     let out: T | undefined
     const task = await updateTask(paths, taskId, (t, all) => { out = work(t, all) })
-    if (task) remember(task)
     deps.changed()
     return task ? out : undefined
   }
@@ -150,7 +145,7 @@ export function teamRunner(deps: {
       deps.memberStarted?.(taskId, id)
       role = partName(me, false); roles.set(key, role)
       if (me.background) charged = false
-      watch = stallWatch(control, PART_START_MS * scale, PART_STALL_MS * scale, () => holding(partKey) || deps.waitingForPerson(leadChannel))
+      watch = stallWatch(control, { start: PART_WATCH_LIMITS.start * scale, silence: PART_WATCH_LIMITS.silence * scale }, () => holding(partKey) || deps.waitingForPerson(leadChannel))
       watches.set(partKey, watch)
       const gone = new Promise<never>((_, fail) => { const go = () => fail(control.signal.reason); if (control.signal.aborted) go(); else control.signal.addEventListener('abort', go, { once: true }) })
       gone.catch(() => undefined)
@@ -444,7 +439,6 @@ export function teamRunner(deps: {
         for (const key of keys ?? []) deps.closeSession(key)
         await noteEnded(task.id, (task.team?.members ?? []).map(m => m.id))
       }
-      notes.delete(channel)
       for (const [key, wait] of friendWaits) if (wait.channel === channel) { friendWaits.delete(key); wait.go() }
     } finally { halting.delete(channel) }
     return stopped
@@ -454,7 +448,7 @@ export function teamRunner(deps: {
     if (!task.team) return
     if (TERMINAL.includes(task.state)) for (const [key, one] of live) if (key.startsWith(`${task.id}/`)) { one.release(); one.control.abort() }
     for (const m of task.team.members) deps.closeSession(m.sessionKey)
-    if (TERMINAL.includes(task.state)) { laterKits.delete(task.id); told.delete(task.id); if (task.team.members.some(m => m.state !== 'released')) { await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now()) }); await noteEnded(task.id, task.team.members.map(m => m.id)) } notes.delete(channelOf(task)) }
+    if (TERMINAL.includes(task.state)) { laterKits.delete(task.id); told.delete(task.id); if (task.team.members.some(m => m.state !== 'released')) { await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now()) }); await noteEnded(task.id, task.team.members.map(m => m.id)) } }
   }
 
   return {
@@ -523,7 +517,6 @@ export function teamRunner(deps: {
     },
     reportTo(tell: (channel: string, taskId: string) => void | Promise<void>): void { report = tell },
     reportPending(taskId: string): Promise<void> | undefined { return pendingReports.get(taskId) },
-    note: (channel: string): string => notes.get(channel) ?? '',
     async stop(channel: string): Promise<void> { await halt(channel) },
     settled: settle,
     async turnEnded(channel: string): Promise<void> {
@@ -537,8 +530,7 @@ export function teamRunner(deps: {
       for (const task of (await listTasks(paths)).filter(t => t.team)) {
         if (laterKits.has(task.id) || task.team!.members.some(m => live.has(`${task.id}/${m.id}`))) continue
         for (const m of task.team!.members) deps.closeSession(m.sessionKey)
-        if (!TERMINAL.includes(task.state)) remember(task)
-        else if (task.team!.members.some(m => m.state !== 'released')) await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now()) })
+        if (TERMINAL.includes(task.state) && task.team!.members.some(m => m.state !== 'released')) await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now()) })
       }
     },
   }

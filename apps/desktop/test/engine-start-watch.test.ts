@@ -7,7 +7,7 @@ afterEach(() => vi.useRealTimers())
 it.each(['guided', 'open'] as const)('%s waits for observed engine activity before changing watchdog phases', async path => {
   vi.useFakeTimers()
   const controller = new AbortController()
-  const watch = stallWatch(controller, 25_000, 25_000, () => false)
+  const watch = stallWatch(controller, { start: 25_000, silence: 25_000 }, () => false)
   let starts = 0
   const engine = {
     id: 'mock',
@@ -33,7 +33,7 @@ it.each(['guided', 'open'] as const)('%s waits for observed engine activity befo
   expect(starts).toBe(1)
   expect(controller.signal.aborted).toBe(false)
   await vi.advanceTimersByTimeAsync(1)
-  expect(watch.reason()).toBe('never-started')
+  expect(watch.reason()).toBe('stalled')
   await pending
   watch.release()
 })
@@ -41,7 +41,7 @@ it.each(['guided', 'open'] as const)('%s waits for observed engine activity befo
 it.each(['guided', 'open'] as const)('%s applies the stall window from its first observed activity', async path => {
   vi.useFakeTimers()
   const controller = new AbortController()
-  const watch = stallWatch(controller, 25_000, 25_000, () => false)
+  const watch = stallWatch(controller, { start: 25_000, silence: 25_000 }, () => false)
   let starts = 0
   const engine = {
     id: 'mock',
@@ -78,7 +78,7 @@ it.each(['guided', 'open'] as const)('%s applies the stall window from its first
 it.each([['guided', 'startup'], ['guided', 'first event'], ['open', 'startup'], ['open', 'first event']] as const)('%s keeps a slow %s alive until the engine emits', async (path, phase) => {
   vi.useFakeTimers()
   const controller = new AbortController()
-  const watch = stallWatch(controller, 25_000, 25_000, () => false)
+  const watch = stallWatch(controller, { start: 25_000, silence: 25_000 }, () => false)
   let starts = 0, aborts = 0
   controller.signal.addEventListener('abort', () => { aborts++ })
   const engine = {

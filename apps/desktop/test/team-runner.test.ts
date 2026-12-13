@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { ANSWER_NOW, UNNAMED, jobState, partName, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, TASK_CLOSING_RESERVE, TASK_TOKEN_BUDGET, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
+import { ANSWER_NOW, UNNAMED, jobState, partName, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, TASK_CLOSING_RESERVE, TASK_TOKEN_BUDGET, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -303,7 +303,7 @@ describe('team runner', () => {
     expect(menus[0]).not.toEqual(expect.arrayContaining(['assign']))
     expect(menus[0]!.filter(name => ['assign', 'steer', 'stop', 'team'].includes(name))).toEqual([])
     expect(w.peak.running).toBe(1)
-    expect(teamTree((await w.task()).team)).toContain('- seoul (m1) [done]')
+    expect(continuationPrompt(await w.task(), 'report')).toContain('seoul [')
   })
 
   it('a part that ends on prose with no hand-back is unfinished with no words of the host or the teammate, and with no reminder round', async () => {
@@ -377,8 +377,7 @@ describe('team runner', () => {
     const w = await world(1, async () => ({ answer: 'Which city first?', asked: true }))
     await w.job([three[0]!])
     await vi.waitFor(async () => expect((await w.members())[0]).toMatchObject({ state: 'waiting', result: 'Which city first?' }))
-    expect(w.team.note('bot-b1')).toContain('seoul asked the person: Which city first?')
-    expect(w.team.note('bot-b1')).not.toMatch(/review_member|hire_members/)
+    expect(continuationPrompt(await w.task(), 'report')).toContain('Which city first?')
   })
 
   it('the person\'s reply to a part that asked them reaches that part through steer, and the job ends in one result', async () => {
@@ -534,7 +533,7 @@ describe('team runner', () => {
     await w.team.resume()
     expect((await w.members()).map(m => [m.state, m.result])).toEqual([['hired', undefined], ['waiting', 'Which branch office?'], ['done', 'kept']])
     expect(w.closed).toEqual(['team-x-m1', 'team-x-m2', 'team-x-m3'])
-    expect(w.team.note('bot-b1')).toContain('role m3 (m3) [done] — kept')
+    expect((await w.task()).team?.members.find(m => m.id === 'm3')?.result).toBe('kept')
     await updateTask(w.paths, w.id, t => { t.state = 'running' })
     w.team.tools('bot-b1', w.kit, () => undefined)
     await vi.waitFor(async () => expect((await w.members()).map(m => [m.state, m.result])).toEqual([['done', 'the harbour office opens at eight'], ['waiting', 'Which branch office?'], ['done', 'kept']]))

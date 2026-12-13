@@ -697,7 +697,7 @@ describe('an interim result that was not stored leaves the finished parts for th
   })
 })
 
-describe('a job is never saved as failed without its fixed line in the thread', () => {
+describe('a job with no model answer never invents a host closing line', () => {
   const blocked = async (s: World) => { await mkdir(s.paths.cache, { recursive: true }); await writeFile(join(s.paths.cache, 'bot-chats'), '') }
   const fixedRows = async (s: World) => (await readBotTranscript(s.paths, 'bot-1')).filter(turn => failedLine(turn.text))
   const EXITS: Record<string, { steps: Step[]; parts: boolean; first?: true }> = {
@@ -720,17 +720,16 @@ describe('a job is never saved as failed without its fixed line in the thread', 
       await vi.waitFor(() => { expect(reports(s)).toHaveLength(parts ? 2 : 0); expect(s.runner.activeChannels()).toEqual([]) })
       for (let round = 0; round < 8; round++) await updateTask(s.paths, (await job(s)).id, () => undefined)
       expect(reports(s)).toHaveLength(parts ? 2 : 0)
-      expect(['queued', 'running', 'waiting']).toContain((await job(s)).state)
+      expect((await job(s)).state).toBe('failed')
       expect(fixedLines(s)).toHaveLength(0)
       await rm(join(s.paths.cache, 'bot-chats'))
       const again = await setup(async () => { if (later === 'throws') throw new Error('the model call failed'); return done('결과: 정리했어요.') }, undefined, s.paths, undefined, undefined, true)
       await again.runner.resume()
-      const task = await ended(again)
-      expect(jobState(task)).toBe(later === 'answers' ? 'delivered' : 'failed')
-      expect(again.sent).toHaveLength(later === 'answers' ? 1 : parts ? 3 : 2)
-      expect(closing(again)).toHaveLength(later === 'answers' ? 1 : 0)
-      expect(fixedLines(again)).toHaveLength(later === 'answers' ? 0 : 1)
-      expect(await fixedRows(again)).toHaveLength(later === 'answers' ? 0 : 1)
+      expect((await job(again)).state).toBe('failed')
+      expect(again.sent).toHaveLength(0)
+      expect(closing(again)).toHaveLength(0)
+      expect(fixedLines(again)).toHaveLength(0)
+      expect(await fixedRows(again)).toHaveLength(0)
     })
   }
 })

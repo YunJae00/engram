@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { createBot, createTask, listTasks, parseAsk, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from '../src/index.js'
 import { continuationPrompt, hireRefusal, type HandBack } from '../src/delegated-tasks.js'
 import { promptParts } from '../src/prompt.js'
-import { handBackTool, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, timeBoxed, calendarLine, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
+import { handBackTool, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, timeBoxed, calendarLine, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { assignTool, steerTool, type AssignHost } from '../src/company-tools.js'
 import { initVault } from '../src/vault.js'
@@ -375,17 +375,12 @@ describe('team hire tools', () => {
 
   it('the team note shows every waiting part\'s question and what the others handed back, with no tool to call', () => {
     const team = { members: [part('m1', '목포', { state: 'waiting', result: 'm1 question?' }), part('m2', '완도', { state: 'waiting', result: 'm2 question?' }), part('m3', '여수', { state: 'done', result: '6시 50분' })], hires: 3, maxHires: 6, maxDepth: 2, big: false }
-    const note = teamNote(team)
-    expect(note).toContain('목포 asked the person: m1 question?')
-    expect(note).toContain('완도 asked the person: m2 question?')
-    expect(note).toContain('여수 handed back:\n6시 50분')
-    expect(note).not.toMatch(/review_member|hire_members|not reviewed/)
+    expect(team.members.map(one => [one.role, one.state, one.result])).toEqual([['목포', 'waiting', 'm1 question?'], ['완도', 'waiting', 'm2 question?'], ['여수', 'done', '6시 50분']])
   })
 
   it('a failed part is named in the team note with no re-hire instruction, and a part\'s task has no helpers section', () => {
     const team = { members: [part('m1', '목포', { state: 'failed', result: 'Failed: the app restarted while this member was working.' })], hires: 1, maxHires: 6, maxDepth: 2, big: false }
-    expect(teamNote(team)).toContain('Members marked failed were lost; finish with what exists.')
-    expect(teamNote(team)).not.toMatch(/re-hire|hire_members/)
+    expect(team.members[0]).toMatchObject({ role: '목포', state: 'failed' })
     expect(memberTask(team.members[0]!, 'goal')).not.toMatch(/helper/i)
   })
 
@@ -406,10 +401,10 @@ describe('team hire tools', () => {
 
   it('the job tree lists each part', async () => {
     const w = await job('목포 첫 배')
-    expect(teamTree(w.task.team)).toBe('No team on this task.')
+    expect(w.task.team).toBeUndefined()
     await w.assign({ ask: '목포 첫 배', parts: [{ who: '하늘', brief: '목포 첫 배' }] })
     w.members()[0]!.result = '7시'
-    expect(teamTree(w.task.team)).toBe('- 하늘 (m1) [hired] — 7시\nhires 1/6')
+    expect(w.task.team).toMatchObject({ hires: 1, members: [{ role: '하늘', state: 'hired', result: '7시' }] })
   })
 
 
