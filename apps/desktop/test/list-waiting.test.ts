@@ -139,7 +139,7 @@ it('a question is answered by a reply after that ask only: a new job asking the 
   expect(await waits()).toBe(true)
 })
 
-it('the list row and the room it opens agree for every thread and job state: a flagged room shows exactly one card that asks, an unflagged room none', async () => {
+it('the list row and room agree on one visible request across thread and job states', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'list-waiting-')); scratch.push(dir)
   const paths = await initVault(dir, { git: false })
   const helper = await createBot(paths, { name: '별' })
@@ -171,7 +171,7 @@ it('the list row and the room it opens agree for every thread and job state: a f
       const task = stored as unknown as DelegatedTaskDto
       const pin = roomPin(messages, messages.at(-1)?.role === 'user', task, seeReply({}, task, messages).replied, gate, { draft: '', onPick: () => undefined, focusComposer: () => undefined })
       const place = decisionPlacement(pin.slot, task, gate)
-      const cards = Number(place.choice) + Number(place.thread && (pin.ask.approvals || pin.ask.question || pin.ask.part !== undefined))
+      const cards = Number(place.choice) + Number(place.thread && (pin.ask.approvals || pin.ask.question || pin.ask.part !== undefined)) + Number(pin.ask.choice && !place.choice && !!messages.at(-1)?.question)
       const where = `${name}/${state}/${question ? 'q' : '-'}/${approval ? 'a' : '-'}/${part ?? '-'}/${gate ? 'g' : '-'}`
       if (flagged) seenFlags.add(name)
       if (gate ? !flagged || cards > 1 : cards !== (flagged ? 1 : 0)) disagree.push(`${where}: row ${flagged}, cards ${cards}`)

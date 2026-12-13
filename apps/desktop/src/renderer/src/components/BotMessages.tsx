@@ -73,7 +73,7 @@ const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live
 
 const sender = (m: BotMessage | undefined): string => m ? m.role === 'assistant' ? `a:${m.by?.id ?? ''}` : 'u' : ''
 
-export function BotMessages({ firstKey = 0, scope, messages: source, bots = [], self, busy, workLines, names, onResend, after, foot, children, jobs = { jobs: [] }, onOpen }: {
+export function BotMessages({ firstKey = 0, scope, messages: source, bots = [], self, busy, workLines, names, onResend, after, foot, children, jobs, onOpen }: {
   firstKey?: number
   scope?: string | undefined
   bots?: readonly BotDto[]

@@ -45,16 +45,17 @@ function RoomHead({ row, naming, children }: { row: ListRow | undefined; naming?
 }
 
 function useRoomWork(room: string): RoomWork {
-  const [jobs, setJobs] = useState<RoomJobsDto>({ jobs: [] })
+  const [held, setHeld] = useState<{ room: string; jobs: RoomJobsDto }>()
   useEffect(() => {
     let live = true
-    const load = () => void api.roomJobs(room).then(next => { if (live) setJobs(next) }).catch(() => undefined)
+    const load = () => void api.roomJobs(room).then(jobs => { if (live) setHeld({ room, jobs }) }).catch(() => undefined)
     load()
     const off = api.onEvent(event => { if (event.type === 'tasks:changed') load() })
     return () => { live = false; off() }
   }, [room])
   const thread = () => botThreads.thread(room)
   const { busy, workLines } = useSyncExternalStore(botThreads.subscribe, thread, thread)
+  const jobs = held?.room === room ? held.jobs : undefined
   return useMemo(() => roomWork({ busy, workLines }, jobs, room), [busy, workLines, jobs, room])
 }
 

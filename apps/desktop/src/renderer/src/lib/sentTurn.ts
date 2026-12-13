@@ -3,22 +3,22 @@ import type { SentMark } from 'core'
 import type { RoomJobsDto, RoomPartState } from '../../../shared/ipc-types-1.js'
 import { waitingParts, workState } from '../../../shared/task-waits.js'
 
-export function markerState(mark: SentMark, jobs: RoomJobsDto): RoomPartState {
-  const job = jobs.jobs.find(one => one.id === mark.job)
+export function markerState(mark: SentMark, jobs: RoomJobsDto | undefined): RoomPartState {
+  const job = jobs?.jobs.find(one => one.id === mark.job)
   const parts = job?.parts.filter(part => mark.parts.includes(part.id)) ?? []
-  return parts.length ? workState(parts) : 'done'
+  return parts.length ? workState(parts) : mark.state
 }
 
-export const runsIn = (jobs: RoomJobsDto, room: string): boolean => jobs.jobs.some(job => job.parts.some(part => part.receiver?.id === room && workState([part]) === 'running'))
+export const runsIn = (jobs: RoomJobsDto | undefined, room: string): boolean => !!jobs?.jobs.some(job => job.parts.some(part => part.receiver?.id === room && workState([part]) === 'running'))
 
-export type RoomWork = { busy: boolean; workLines: string[]; jobs: RoomJobsDto }
+export type RoomWork = { busy: boolean; workLines: string[]; jobs: RoomJobsDto | undefined }
 
-export const roomWork = (thread: { busy: boolean; workLines: string[] }, jobs: RoomJobsDto, room: string): RoomWork => ({ busy: thread.busy || runsIn(jobs, room), workLines: thread.workLines, jobs })
+export const roomWork = (thread: { busy: boolean; workLines: string[] }, jobs: RoomJobsDto | undefined, room: string): RoomWork => ({ busy: thread.busy || runsIn(jobs, room), workLines: thread.workLines, jobs })
 
-export function partQuiet(messages: readonly { role: string; job?: string; part?: string; by?: unknown; text: string }[], index: number, jobs: RoomJobsDto): boolean {
+export function partQuiet(messages: readonly { role: string; job?: string; part?: string; by?: unknown; text: string }[], index: number, jobs: RoomJobsDto | undefined): boolean {
   const message = messages[index]
   if (!message || message.role !== 'user' || !message.by || !message.job || !message.part) return false
-  const part = jobs.jobs.find(job => job.id === message.job)?.parts.find(one => one.id === message.part)
+  const part = jobs?.jobs.find(job => job.id === message.job)?.parts.find(one => one.id === message.part)
   if (!part || part.state === 'running' || waitingParts([part]).length || part.result) return false
   return !messages.slice(index + 1).some(later => later.role === 'assistant' && later.job === message.job && later.part === message.part && later.text.trim())
 }

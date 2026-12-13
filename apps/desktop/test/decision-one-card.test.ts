@@ -6,7 +6,7 @@ import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 
 vi.mock('../src/renderer/src/api.js', () => ({ api: { tasksList: async () => [], onEvent: () => () => undefined } }))
 
-const { choiceCommand, decisionPlacement, roomPin, seeReply } = await import('../src/renderer/src/components/Choices.js')
+const { choiceCommand, decisionCardEligible, decisionPlacement, roomPin, seeReply } = await import('../src/renderer/src/components/Choices.js')
 const { OpenChoice } = await import('../src/renderer/src/components/DecisionCards.js')
 const { held } = await import('../src/renderer/src/components/Leaving.js')
 const { asksPerson } = await import('../src/shared/task-waits.js')
@@ -25,6 +25,20 @@ const placed = (messages: BotMessage[], busy: boolean, current: DelegatedTaskDto
 const choiceHtml = (ask: ReturnType<typeof placed>['pin']['slot']) => renderToStaticMarkup(createElement(OpenChoice, { botId: 'room', ask }))
 
 describe('one decision surface', () => {
+  it.each([
+    ['offered options', open, null, false, true],
+    ['plain question', [{ role: 'assistant', text: '몇 분 오세요?', question: true }] as BotMessage[], null, false, false],
+    ['empty options', [{ role: 'assistant', text: '몇 분 오세요?', question: true, options: [] }] as BotMessage[], null, false, false],
+    ['answered question', [...open, { role: 'user', text: options[0]! }] as BotMessage[], null, false, false],
+    ['repeated question', [{ role: 'assistant', text: asked, options, question: true }] as BotMessage[], null, false, true],
+    ['approval present', open, task('waiting', undefined, { approvals: [approval] }), false, false],
+    ['gate present', open, null, true, false],
+  ] as const)('%s has a choice card only for an open offered choice', (_name, messages, current, gate, expected) => {
+    const pin = roomPin(messages, false, current, false, gate, pick)
+    expect(!!pin.slot).toBe(expected)
+    expect(decisionCardEligible(messages.at(-1), pin.ask)).toBe(expected)
+  })
+
   it.each([
     ['open choice only', true, false, { thread: false, choice: true }],
     ['approval only', false, true, { thread: true, choice: false }],

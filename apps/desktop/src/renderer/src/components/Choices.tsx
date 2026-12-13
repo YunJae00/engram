@@ -19,9 +19,11 @@ export const openAskAt = (messages: readonly BotMessage[], busy: boolean): numbe
 
 export const cardOptions = (turn: BotMessage | undefined): string[] => turn?.options ? [...turn.options] : []
 
+export const decisionCardEligible = (turn: BotMessage | undefined, ask?: RoomAsk): boolean => turn ? (ask?.choice ?? true) && cardOptions(turn).length > 0 : !!ask && (ask.question || ask.part !== undefined)
+
 export const openChoiceAt = (messages: readonly BotMessage[], busy: boolean): number => {
   const at = openAskAt(messages, busy)
-  return cardOptions(messages[at]).length ? at : -1
+  return decisionCardEligible(messages[at]) ? at : -1
 }
 
 export const choiceCard = (question: string, options: readonly string[]): string => question ? `${question}\n${options.join('\0')}` : ''
@@ -53,7 +55,7 @@ export interface RoomPin { ask: RoomAsk; slot: ChoiceAsk | undefined; questionSh
 export function roomPin(messages: readonly BotMessage[], busy: boolean, task: DelegatedTaskDto | null | undefined, replied: boolean, gate: boolean, pick: Omit<ChoiceAsk, 'question' | 'options'>): RoomPin {
   const last = messages.at(-1), turn = messages[openAskAt(messages, busy)]
   const ask = roomAsk({ asking: !!turn, task, replied, settled: !busy && last?.role === 'assistant' && !last.streaming ? last.text : undefined, failed: !!last?.error, gate })
-  const slot = ask.choice ? { ...pick, ...presentAsk(turn?.text ?? '', cardOptions(turn)) } : ask.question ? { ...pick, ...presentAsk(task?.question ?? '', []) } : ask.part === undefined ? undefined : { ...pick, ...presentAsk(ask.part, []) }
+  const slot = !decisionCardEligible(turn, ask) ? undefined : ask.choice ? { ...pick, ...presentAsk(turn?.text ?? '', cardOptions(turn)) } : ask.question ? { ...pick, ...presentAsk(task?.question ?? '', []) } : { ...pick, ...presentAsk(ask.part ?? '', []) }
   return { ask, slot, questionShown: ask.questionShown, failureShown: !!last?.error }
 }
 
