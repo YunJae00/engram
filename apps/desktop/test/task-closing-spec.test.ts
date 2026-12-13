@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
-import { createTask, type DelegatedTask } from 'core'
+import { createTask, TASK_END_REASONS, type DelegatedTask } from 'core'
 import { expect, it } from 'vitest'
 import { closingAnswer, type TaskEndReason } from '../src/main/task-closing.js'
 import { setup } from './task-runner-fixture.js'
@@ -35,4 +35,32 @@ it.each(['done', 'failed', 'stopped', 'token-cap', 'turn-cap', 'auth', 'quota'] 
     expect(answer).toContain('오류')
   }
   expect(t.sent).toHaveLength(0)
+})
+
+it.each(TASK_END_REASONS)('keeps the recorded closing cause for %s', async reason => {
+  const t = await setup(async () => { throw new Error('No model call is allowed here') })
+  const task = await createTask(t.paths, '서해안 조수 시간을 확인해 줘', 'bot-1') as DelegatedTask
+  task.endReason = reason
+  task.team = { ask: task.goal, hires: 1, maxHires: 4, maxDepth: 2, big: false, members: [
+    { id: 'a', parentId: null, depth: 0, role: '다온', brief: '조수 시간', state: 'failed', ended: 'no-result', sessionKey: 'a', hiredAt: task.createdAt },
+  ] }
+  const draft = `다온: ${reason} 때문에 결과가 없어요.`
+  const answer = closingAnswer(reason, task, true, draft)
+  if (reason === 'auth') expect(answer).toContain('AI가 아직 연결되지 않았어요.')
+  else if (reason === 'stopped') expect(answer).toBe('멈췄어요.')
+  else if (reason === 'quota' || reason === 'token-cap' || reason === 'turn-cap') expect(answer).toContain('AI 사용 한도에 도달했어요.')
+  else { expect(answer).toBe(draft); expect(answer).toContain('다온') }
+  if (reason !== 'quota' && reason !== 'token-cap' && reason !== 'turn-cap') expect(answer).not.toContain('AI 사용 한도에 도달했어요.')
+  expect(t.sent).toHaveLength(0)
+})
+
+it.each(['no-result', 'empty-closing-call', 'closing-call-failed'] as const)('does not invent a cause after %s', async reason => {
+  const t = await setup(async () => { throw new Error('No model call is allowed here') })
+  const task = await createTask(t.paths, '동해안 조수 시간을 확인해 줘', 'bot-1') as DelegatedTask
+  task.answered = true
+  task.result = '확인할게요.'
+  task.team = { ask: task.goal, hires: 1, maxHires: 4, maxDepth: 2, big: false, members: [
+    { id: 'a', parentId: null, depth: 0, role: '서연', brief: '조수 시간', state: 'failed', ended: 'no-result', sessionKey: 'a', hiredAt: task.createdAt },
+  ] }
+  expect(closingAnswer(reason, task, true)).toBeUndefined()
 })

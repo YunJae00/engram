@@ -117,12 +117,12 @@ it('still stops a working turn at the budget', async () => {
   expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', result: budgetStop.answer })
 })
 
-it('uses the one reserved closing call and settles with the fixed line if it is empty', async () => {
+it('uses the one reserved closing call and does not invent a usage error if it is empty', async () => {
   const t = await setup(async () => done(''))
   await t.chat('배송 날짜를 확인해 줘')
   expect(t.sent.map(one => one.extra?.closing === true)).toEqual([false, true])
-  expect(t.delivered).toEqual(['AI 사용 한도에 도달했어요. 잠시 후에 다시 이어서 할 수 있어요.'])
-  expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed' })
+  expect(t.delivered).toEqual([])
+  expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', endReason: 'no-result', closingFailure: 'empty-closing-call' })
 })
 
 it('does not leave an unwritten closing answer queued for recovery', async () => {

@@ -27,6 +27,7 @@ import {
   localDay,
   logTask,
   noteDone,
+  partFate,
   playbookContext,
   readBotTranscript,
   recordPlaybook,
@@ -109,7 +110,7 @@ export function taskRunner(deps: {
     t.state = 'waiting'; t.awaitingEmployees = true; logTask(t, WAITING_ON_TEAM_LOG)
     if (again) reports.set(t.id, channelOf(t))
   }
-  const silent = (t: DelegatedTask): void => { if (jobOpen(t) || resultOwed(t)) rest(t, ENDED_LOG, false); else closeJob(t, 'failed', ENDED_LOG) }
+  const silent = (t: DelegatedTask): void => { if (jobOpen(t) || resultOwed(t)) rest(t, ENDED_LOG, false); else { t.endReason = 'no-result'; closeJob(t, 'failed', ENDED_LOG) } }
   const stopped = new Set<string>()
   const waiting = new Map<string, number>()
   const owners = new Map<string, string>()
@@ -145,7 +146,7 @@ export function taskRunner(deps: {
         budget = left.tokens - limit.tokens
         t.turns++
         if (closing) t.closingCalls = (t.closingCalls ?? 0) + 1
-        else delete t.closingCalls
+        else { delete t.closingCalls; delete t.endReason; delete t.closingFailure }
       })
       if (!task || !allowed) return undefined
     }
@@ -161,7 +162,9 @@ export function taskRunner(deps: {
   const limitLine = async (task: DelegatedTask, history: readonly { role: string; text: string }[]): Promise<boolean> => {
     if (task.answered && !task.team?.members.some(m => !m.told)) return true
     const left = remaining(task)
-    const answer = closingAnswer(left.tokens <= 0 ? 'token-cap' : 'turn-cap', task, closingLang(history, task.goal) === 'ko')
+    const reason = left.tokens <= 0 ? 'token-cap' : left.turns <= 0 ? 'turn-cap' : task.endReason ?? 'failed'
+    if (reason === 'token-cap' || reason === 'turn-cap') await updateTask(paths, task.id, t => { t.endReason = reason })
+    const answer = closingAnswer(reason, task, closingLang(history, task.goal) === 'ko')
     if (!answer) return false
     try { await deps.deliver(channelOf(task), answer, task.goal); return true }
     catch (error) { flog('tasks', error); return false }
@@ -178,26 +181,28 @@ export function taskRunner(deps: {
     for (let attempt = 0; attempt < (task ? TASK_CLOSING_RESERVE.turns : 2); attempt++) {
       try {
         const called = await callModel(task, { engineId: '', botId, channel, message: goal ?? task?.goal ?? '', history }, { quiet: true, closing: true, context, asked: goal ?? task?.goal }, true)
-        if (!called) return task ? limitLine(task, history) : false
+        if (!called) return task ? await limitLine(task, history) || !!task.closingFailure : false
         task = called.task
         const outcome = called.outcome
         if (outcome?.endReason === 'auth' || outcome?.endReason === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error: new EngineCallError(outcome.endReason, outcome.endReason), goal }); return true }
         if (outcome?.answer.trim() && !outcome.unkept && !outcome.errored && !outcome.asked) return true
         if (outcome?.unkept || outcome?.asked) return false
+        if (task) task = await updateTask(paths, task.id, t => { t.closingFailure = 'empty-closing-call' })
       } catch (failure) {
         const blocked = failure instanceof EngineCallError ? failure.kind : undefined
         if (blocked === 'auth' || blocked === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error: failure, goal }); return true }
         flog('tasks', failure)
+        if (task) task = await updateTask(paths, task.id, t => { t.closingFailure = 'closing-call-failed' })
       }
     }
-    if (task) return limitLine(task, history)
+    if (task) return await limitLine(task, history) || !!task.closingFailure
     return false
   }
   type Ending = { channel?: string; error?: unknown; goal?: string }
   const edit = async (id: string, change: (task: DelegatedTask) => void, ending?: (task: DelegatedTask) => Ending | undefined) => {
     if (deps.closing?.()) return undefined
     let was: string | undefined, failed = false, end: Ending | undefined
-    let task = await updateTask(paths, id, (t) => { was = t.state; change(t); failed = t.state === 'failed' && was !== 'failed'; end = ending ? ending(t) : failed ? {} : undefined; if (failed && end) t.state = t.team?.members.length ? 'waiting' : 'queued' })
+    let task = await updateTask(paths, id, (t) => { was = t.state; change(t); failed = t.state === 'failed' && was !== 'failed'; end = ending ? ending(t) : failed ? {} : undefined; if (failed && end) { t.endReason ??= jobParts(t).map(m => partFate(m)).find(fate => fate.as === 'ended')?.reason ?? 'failed'; t.state = t.team?.members.length ? 'waiting' : 'queued' } })
     if (task && end) {
       if (await close(task, end.channel, end.error, end.goal)) {
         closingDeferred.delete(id)
@@ -225,12 +230,13 @@ export function taskRunner(deps: {
     const earlier = trails.get(id) ?? []
     refusedThisTurn.delete(id)
     const called = await callModel(started, request, extra ?? {})
-    if (!called) return edit(id, t => closeJob(t, t.answered ? 'delivered' : 'failed', t.answered ? 'Done; the task limit was reached after the answer.' : 'Stopped at the task budget or fallback turn limit.'), t => t.state === 'failed' ? {} : undefined)
+    if (!called) return edit(id, t => { const left = remaining(t); t.endReason = left.tokens <= TASK_CLOSING_RESERVE.tokens ? 'token-cap' : 'turn-cap'; closeJob(t, t.answered ? 'delivered' : 'failed', t.answered ? 'Done; the task limit was reached after the answer.' : 'Stopped at the task budget or fallback turn limit.') }, t => t.state === 'failed' ? {} : undefined)
     started = called.task!
     const outcome = called.outcome
     if (outcome?.endReason === 'auth' || outcome?.endReason === 'quota') {
-      await closeTask(paths, deps.broadcast, { task: started, channel: channelOf(started), error: new EngineCallError(outcome.endReason, outcome.endReason) })
-      return edit(id, t => closeJob(t, 'failed', 'No model can answer.'), () => undefined)
+      const reason = outcome.endReason
+      await closeTask(paths, deps.broadcast, { task: started, channel: channelOf(started), error: new EngineCallError(reason, reason) })
+      return edit(id, t => { t.endReason = reason; closeJob(t, 'failed', 'No model can answer.') }, () => undefined)
     }
     const refused = refusedThisTurn.delete(id)
     approved.set(id, (approved.get(id) ?? []).filter(grant => !grant.url.startsWith('engram://app/')))
@@ -251,9 +257,9 @@ export function taskRunner(deps: {
       const pending = t.approvals.filter((a) => !a.answer)
       if ((extra?.report || (t.answered && before?.trim())) && (!outcome || !!outcome.errored || (!!extra?.report && (!!outcome.unkept || outcome.asked)) || (!outcome.answer.trim() && !outcome.unfinished))) { if (before !== undefined) t.result = before; continuations.delete(id); rest(t, 'Done; a later turn ended without a new answer after the answer.', !!extra?.report) }
       else if (!outcome) silent(t)
-      else if (outcome.errored) closeJob(t, 'failed', `Failed: ${outcome.errored}`)
+      else if (outcome.errored) { t.endReason = 'error'; closeJob(t, 'failed', `Failed: ${outcome.errored}`) }
       else if (outcome.budgetExhausted && t.answered && before?.trim()) { t.result = before; continuations.delete(id); closeJob(t, 'delivered', 'Done; the task token budget was reached after the answer.') }
-      else if (outcome.budgetExhausted) closeJob(t, 'failed', 'Stopped at the task token budget.')
+      else if (outcome.budgetExhausted) { t.endReason = 'token-cap'; closeJob(t, 'failed', 'Stopped at the task token budget.') }
       else if (outcome.asked || t.question) { t.state = 'waiting'; t.question = outcome.asked ? outcome.answer : t.question; logTask(t, 'Waiting for your answer') }
       else if (refused && outcome.unfinished) { t.state = 'waiting'; logTask(t, 'You declined a command, so this turn stopped. Waiting for your next instruction.') }
       else if (pending.length) { t.state = 'waiting'; logTask(t, `Waiting for your approval (${pending.length})`) }
@@ -333,7 +339,7 @@ export function taskRunner(deps: {
         if (t.state !== 'running') return
         if (cancelled) closeJob(t, 'stopped', 'Stopped by you')
         else if (why === 'report' || (t.answered && t.result?.trim())) rest(t, `Done; a later turn failed after the answer: ${said}`, why === 'report')
-        else closeJob(t, 'failed', `Failed: ${said}`)
+        else { t.endReason = 'error'; closeJob(t, 'failed', `Failed: ${said}`) }
       }, t => cancelled || t.state === 'done' || t.state === 'waiting' ? undefined : { channel, error })
       if (!after && !cancelled) await close(after, channel, error).catch(failure => flog('tasks', failure))
       await finished(after)

@@ -6,6 +6,7 @@ import { withModelCallContext } from './model-call-metrics.js'
 import { isKorean } from './task-closing.js'
 import { assignTool, steerTool, stopTool, type AssignHost, checkedSearch, teammateOf, employeeWriteBack, isSearchPage, chainPart, lateParts, partOutcome, markLate, friendPart, friendLanded, handedBackYet, handsOn, partFate, slotNamed, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { chatMenu } from './tool-kit.js'
+import { stallWatch } from './stall-watch.js'
 
 const MIN_PART_MS = TEAM_ANSWER_MS / 2
 const SOFT_SHARE = 0.5
@@ -20,30 +21,6 @@ const tapped = (tool: AgentTool, observed: () => void): AgentTool => ({
   run: async (args, context) => { try { return await tool.run(args, context) } finally { observed() } },
   ...(tool.runRich ? { runRich: async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]) => { try { return await tool.runRich!(args, context) } finally { observed() } } } : {}),
 })
-function supervise(control: AbortController, scale: number, held: () => boolean): { started(): void; progressed(): void; release(): void; reason(): 'never-started' | 'stalled' | undefined } {
-  let why: 'never-started' | 'stalled' | undefined, alive = false, stallTimer: ReturnType<typeof setTimeout> | undefined
-  const stall = (): void => {
-    clearTimeout(stallTimer)
-    stallTimer = setTimeout(() => {
-      if (control.signal.aborted || why) return
-      if (held()) { stall(); return }
-      why = 'stalled'
-      control.abort()
-    }, PART_STALL_MS * scale)
-  }
-  const startTimer = setTimeout(() => {
-    if (control.signal.aborted || alive || why) return
-    why = 'never-started'
-    control.abort()
-  }, PART_START_MS * scale)
-  return {
-    started() { if (alive || control.signal.aborted || why) return; alive = true; clearTimeout(startTimer); stall() },
-    progressed() { if (alive && !control.signal.aborted && !why) stall() },
-    release() { clearTimeout(startTimer); clearTimeout(stallTimer) },
-    reason: () => why,
-  }
-}
-
 type Deps = Parameters<typeof runBot>[0]
 export const memberLane = (channel: string, id: string): string => `${channel}~team-${id}`
 const laneMember = (lane: string): RegExpExecArray | null => /^(bot-[^~]+)~team-(m\d+)$/.exec(lane)
@@ -85,10 +62,12 @@ export function teamRunner(deps: {
   const reading = new Map<string, Set<string>>()
   const live = new Map<string, { control: AbortController; channel: string; release(): void }>()
   const holds = new Map<string, number>()
+  const watches = new Map<string, ReturnType<typeof stallWatch>>()
   const holding = (key: string): boolean => (holds.get(key) ?? 0) > 0
   const hold = async <T>(key: string, work: () => Promise<T>): Promise<T> => {
     holds.set(key, (holds.get(key) ?? 0) + 1)
-    try { return await work() } finally { const left = (holds.get(key) ?? 1) - 1; if (left > 0) holds.set(key, left); else holds.delete(key) }
+    watches.get(key)?.sync()
+    try { return await work() } finally { const left = (holds.get(key) ?? 1) - 1; if (left > 0) holds.set(key, left); else holds.delete(key); watches.get(key)?.sync() }
   }
   const inflight = new Map<string, number>()
   const notes = new Map<string, string>()
@@ -152,7 +131,7 @@ export function teamRunner(deps: {
     const key = `${taskId}/${id}`, lane = memberLane(leadChannel, id)
     const control = new AbortController(), stop = () => control.abort()
     if (signal?.aborted) control.abort(); else signal?.addEventListener('abort', stop, { once: true })
-    let watch: ReturnType<typeof supervise> | undefined
+    let watch: ReturnType<typeof stallWatch> | undefined
     live.set(key, { control, channel: leadChannel, release: () => watch?.release() })
     let retry = false, limit: number | undefined, next: string | undefined, used = 0, role = id, goal = '', due = Date.now() + answerMs, ended: TeamMember['state'] | undefined, ownerId = '', handedOn = false, done: { botId: string; brief: string; result: string; title?: string; data?: TeamMember['data'] } | undefined
     let chained: { from: { id: string; name: string }; to: { id: string; name: string }; brief: string; part: string } | undefined
@@ -171,7 +150,8 @@ export function teamRunner(deps: {
       deps.memberStarted?.(taskId, id)
       role = partName(me, false); roles.set(key, role)
       if (me.background) charged = false
-      watch = supervise(control, scale, () => holding(partKey) || deps.waitingForPerson(leadChannel))
+      watch = stallWatch(control, PART_START_MS * scale, PART_STALL_MS * scale, () => holding(partKey) || deps.waitingForPerson(leadChannel))
+      watches.set(partKey, watch)
       const gone = new Promise<never>((_, fail) => { const go = () => fail(control.signal.reason); if (control.signal.aborted) go(); else control.signal.addEventListener('abort', go, { once: true }) })
       gone.catch(() => undefined)
       const ready = <T>(work: Promise<T>): Promise<T> => Promise.race([work, gone])
@@ -321,6 +301,7 @@ export function teamRunner(deps: {
             const move = recover(reason, m.attempts ?? 1, (ends(task, m, until) - Date.now()) / scale, m.botId ? 'named' : 'helper')
             if (reason === 'auth' || reason === 'quota') {
               m.ended = 'error'
+              task.endReason = reason
               closeJob(task, 'failed', 'No model can answer.')
               drop = task.team ? memberLifecycle.cancel(task.team, now()) : []
             } else if (move === 'fail' || halted) { if (fate.as !== 'nothing') m.ended = reason }
@@ -357,6 +338,7 @@ export function teamRunner(deps: {
       }
     } catch (error) { await endPart(taskId, id, error) } finally {
       watch?.release()
+      watches.delete(partKey)
       signal?.removeEventListener('abort', stop)
       live.delete(key)
       if (!charged) { const left = (inflight.get(taskId) ?? 0) - used; if (left > 0) inflight.set(taskId, left); else inflight.delete(taskId) }

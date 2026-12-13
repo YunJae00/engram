@@ -3,6 +3,8 @@ import { LOOKUP_ROUND_MS, TAKEN_OFF } from './team-hire-tools.js'
 
 export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped'] as const
 export type PartReason = typeof PART_REASONS[number]
+export const TASK_END_REASONS = ['done', 'failed', 'stopped', 'token-cap', 'turn-cap', 'auth', 'quota', 'never-started', 'stalled', 'error', 'no-result', 'timed-out', 'empty-closing-call', 'closing-call-failed'] as const
+export type TaskEndReason = typeof TASK_END_REASONS[number]
 export type HealReason = PartReason | 'auth' | 'quota'
 export type PartKind = 'named' | 'helper'
 export type HealMove = 'retry' | 'reassign' | 'fail'
@@ -36,6 +38,8 @@ export function backToWork(task: DelegatedTask, m: TeamMember, state: 'hired' | 
   if (!ENDED[task.state]) return
   if (task.state === 'done') markTold(task, jobParts(task).filter(one => one !== m).map(one => one.id))
   task.state = 'waiting'
+  delete task.endReason
+  delete task.closingFailure
   task.awaitingEmployees = true
   delete task.finishedAt
 }
@@ -110,6 +114,7 @@ export function runningFact(task: DelegatedTask): string {
 export function closeJob(task: DelegatedTask, as: JobEnd, line: string): JobEnd {
   const end = as === 'delivered' && (backgroundOpen(task) || jobParts(task).some(m => !m.told)) ? 'failed' : as
   task.state = end === 'delivered' ? 'done' : end
+  task.endReason ??= end === 'delivered' ? 'done' : end === 'failed' ? jobParts(task).map(partFate).map(fate => fate.as === 'ended' ? fate.reason : fate.as === 'nothing' ? 'no-result' : undefined).find(Boolean) ?? 'failed' : 'stopped'
   logTask(task, end === as ? line : `Failed: closed before its result was written. ${line}`)
   return end
 }

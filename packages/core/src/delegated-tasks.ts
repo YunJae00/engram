@@ -9,7 +9,7 @@ import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 import { isRoom } from './friend-room.js'
-import { closeJob, fateTag, jobParts, markTold, partFacts, PART_REASONS, cardParts, resultOwed, runningFact, unstartedThen, type PartReason } from './job-ledger.js'
+import { closeJob, fateTag, jobParts, markTold, partFacts, PART_REASONS, TASK_END_REASONS, cardParts, resultOwed, runningFact, unstartedThen, type PartReason, type TaskEndReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -95,6 +95,8 @@ export interface DelegatedTask {
   turns: number
   tokensUsed?: number
   closingCalls?: number
+  endReason?: TaskEndReason
+  closingFailure?: 'empty-closing-call' | 'closing-call-failed'
   work?: number
   createdAt: string
   updatedAt: string
@@ -135,7 +137,7 @@ const KEEP_FINISHED = 100
 
 const file = (paths: VaultPaths) => join(paths.cache, 'tasks.json')
 
-const readable = (t: Partial<DelegatedTask> | null): t is DelegatedTask => typeof t?.id === 'string' && typeof t.goal === 'string' && typeof t.botId === 'string' && ['queued', 'running', 'waiting', 'done', 'failed', 'stopped'].includes(t.state!) && Number.isInteger(t.turns) && t.turns! >= 0 && (t.tokensUsed === undefined || Number.isSafeInteger(t.tokensUsed) && t.tokensUsed >= 0) && (t.closingCalls === undefined || Number.isInteger(t.closingCalls) && t.closingCalls >= 0) && Number.isFinite(Date.parse(t.createdAt!)) && Number.isFinite(Date.parse(t.updatedAt!)) && Array.isArray(t.approvals) && Array.isArray(t.log) && (t.team === undefined || validTeam(t.team))
+const readable = (t: Partial<DelegatedTask> | null): t is DelegatedTask => typeof t?.id === 'string' && typeof t.goal === 'string' && typeof t.botId === 'string' && ['queued', 'running', 'waiting', 'done', 'failed', 'stopped'].includes(t.state!) && Number.isInteger(t.turns) && t.turns! >= 0 && (t.tokensUsed === undefined || Number.isSafeInteger(t.tokensUsed) && t.tokensUsed >= 0) && (t.closingCalls === undefined || Number.isInteger(t.closingCalls) && t.closingCalls >= 0) && (t.endReason === undefined || TASK_END_REASONS.includes(t.endReason)) && (t.closingFailure === undefined || t.closingFailure === 'empty-closing-call' || t.closingFailure === 'closing-call-failed') && Number.isFinite(Date.parse(t.createdAt!)) && Number.isFinite(Date.parse(t.updatedAt!)) && Array.isArray(t.approvals) && Array.isArray(t.log) && (t.team === undefined || validTeam(t.team))
 
 export const WAITING_ON_TEAM_LOG = 'Waiting for the employees\' report'
 const spokeAfterLate = (task: DelegatedTask): boolean => task.state === 'waiting' && !!task.answered && !!task.result?.trim() && task.log.at(-1)?.line === WAITING_ON_TEAM_LOG
