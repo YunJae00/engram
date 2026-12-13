@@ -1,0 +1,38 @@
+import { createHash } from 'node:crypto'
+import { readFileSync, readdirSync } from 'node:fs'
+import { createTask, type DelegatedTask } from 'core'
+import { expect, it } from 'vitest'
+import { closingAnswer, type TaskEndReason } from '../src/main/task-closing.js'
+import { setup } from './task-runner-fixture.js'
+
+const spec = readFileSync(new URL('../../../docs/spec/ANSWER-SPEC.md', import.meta.url), 'utf8')
+
+it('keeps the answer spec identical to the cut base and limits host closing lines to its catalog', () => {
+  expect(createHash('sha256').update(spec).digest('hex')).toBe('0744b24d287735f9fa78ce2bf4f146dcf61afc9483e725ed57ecaf560e476a24')
+  expect(spec).toContain('Two fixed lines are the only host text')
+  expect(readdirSync(new URL('../src/main/locale/', import.meta.url)).sort()).toEqual(['back-line.ts', 'stop-words.ts'])
+  const stopSource = readFileSync(new URL('../src/main/locale/stop-words.ts', import.meta.url))
+  expect(createHash('sha256').update(stopSource).digest('hex')).toBe('a607be1dbe21cd2d904b8a0f506c54fdf42f2e9ad19eefc391b7815d86ddb95b')
+  expect(closingAnswer('stopped', undefined, true)).toBe('멈췄어요.')
+  expect(closingAnswer('auth', undefined, true)).toContain('AI가 아직 연결되지 않았어요.')
+  expect(closingAnswer('quota', undefined, true)).toContain('AI 사용 한도에 도달했어요.')
+})
+
+it.each(['done', 'failed', 'stopped', 'token-cap', 'turn-cap', 'auth', 'quota'] as const)('selects one closing answer for %s without creating a model call', async reason => {
+  const t = await setup(async () => { throw new Error('No model call is allowed here') })
+  const task = await createTask(t.paths, '항만별 안전 점검 결과를 비교해 줘', 'bot-1') as DelegatedTask
+  task.team = { ask: task.goal, hires: 2, maxHires: 4, maxDepth: 2, big: false, members: [
+    { id: 'a', parentId: null, depth: 0, role: '지민', brief: '동쪽 항만', state: 'failed', ended: 'error', sessionKey: 'a', hiredAt: task.createdAt },
+    { id: 'b', parentId: null, depth: 0, role: '서연', brief: '서쪽 항만', state: 'failed', ended: 'no-result', sessionKey: 'b', hiredAt: task.createdAt },
+  ] }
+  const draft = '지민은 오류로, 서연은 자료를 찾지 못해 결과가 없어요.'
+  const answer = closingAnswer(reason as TaskEndReason, task, true, draft)
+  expect(answer).toBeTruthy()
+  expect(typeof answer).toBe('string')
+  if (reason === 'done' || reason === 'failed') {
+    expect(answer).toContain('지민')
+    expect(answer).toContain('서연')
+    expect(answer).toContain('오류')
+  }
+  expect(t.sent).toHaveLength(0)
+})

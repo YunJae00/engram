@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { appendBotTurn, createTask, readBotTranscript, updateTask, type DelegatedTask } from 'core'
+import { appendBotTurn, createTask, EngineCallError, readBotTranscript, updateTask, type DelegatedTask } from 'core'
 import type { EngramEvent } from 'core'
 import { setup } from './task-runner-fixture.js'
 import { closeTask } from '../src/main/task-closing.js'
@@ -42,4 +42,18 @@ it('an exhausted delegated part does not let the host compose the result', async
   await closeTask(t.paths, e => events.push(e), { task: failed, channel: 'bot-bot-1' })
   expect(said(events)).toEqual([])
   expect((await readBotTranscript(t.paths, 'bot-1')).at(-1)).not.toHaveProperty('error', true)
+})
+
+it('stores an account closing only once when two endings race', async () => {
+  const t = await setup(async () => undefined)
+  await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '항만별 점검 결과를 모아 줘', at: new Date().toISOString() })
+  const events: EngramEvent[] = []
+  const end = { channel: 'bot-bot-1', error: new EngineCallError('auth', 'auth') }
+  await closeTask(t.paths, e => events.push(e), end)
+  await closeTask(t.paths, e => events.push(e), end)
+  expect(said(events)).toHaveLength(1)
+  expect((await readBotTranscript(t.paths, 'bot-1')).filter(turn => turn.role === 'assistant')).toHaveLength(1)
+  await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '서쪽 항만도 확인해 줘', at: new Date().toISOString() })
+  await closeTask(t.paths, e => events.push(e), end)
+  expect(said(events)).toHaveLength(2)
 })

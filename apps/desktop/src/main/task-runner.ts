@@ -50,9 +50,8 @@ import type { Ask } from './page-actions.js'
 import { flog } from './flog.js'
 import { READ_CARD } from './read-card.js'
 import { allowedByRule, readRules, reviewAction } from './review-gate.js'
-import { closeTask, closingLang, ENDED_LOG } from './task-closing.js'
+import { closeTask, closingAnswer, closingLang, ENDED_LOG } from './task-closing.js'
 import { backLine } from './locale/back-line.js'
-import { taskLimitLine } from './locale/task-limit-line.js'
 
 export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; endReason?: EngineErrorKind }
 export interface TaskTurn { asked?: string; report?: true; closing?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
@@ -161,7 +160,10 @@ export function taskRunner(deps: {
   }
   const limitLine = async (task: DelegatedTask, history: readonly { role: string; text: string }[]): Promise<boolean> => {
     if (task.answered && !task.team?.members.some(m => !m.told)) return true
-    try { await deps.deliver(channelOf(task), taskLimitLine(closingLang(history, task.goal) === 'ko'), task.goal); return true }
+    const left = remaining(task)
+    const answer = closingAnswer(left.tokens <= 0 ? 'token-cap' : 'turn-cap', task, closingLang(history, task.goal) === 'ko')
+    if (!answer) return false
+    try { await deps.deliver(channelOf(task), answer, task.goal); return true }
     catch (error) { flog('tasks', error); return false }
   }
   const close = async (task: DelegatedTask | undefined, channel = task && channelOf(task), error?: unknown, goal = task?.goal): Promise<boolean> => {

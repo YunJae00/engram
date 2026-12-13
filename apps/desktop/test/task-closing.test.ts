@@ -17,8 +17,8 @@ describe('a task that ends without the model answering', () => {
     expect(await assistant(t.paths)).toEqual([])
   })
 
-  it('shows and stores a plain closing once, in the thread language, when the task is over its limit before a model runs', async () => {
-    for (const [asked, line] of [['이 순서로 진행해', '이 일은 여기까지밖에 못 했어요.'], ['Go in this order', 'I could only get this far on this task.']] as const) {
+  it('uses the existing usage line once when no model call fits the task cap', async () => {
+    for (const [asked, line] of [['이 순서로 진행해', 'AI 사용 한도에 도달했어요. 잠시 후에 다시 이어서 할 수 있어요.'], ['Go in this order', 'AI usage limit reached. I can pick this up again in a while.']] as const) {
       const t = await setup(async (_request, _turn, extra) => done(extra?.closing ? line : 'never'), undefined, undefined, undefined, undefined, true)
       const task = await createTask(t.paths, asked, 'bot-1')
       await updateTask(t.paths, task.id, x => { x.state = 'waiting'; x.question = 'Which?'; x.turns = TASK_MAX_TURNS })

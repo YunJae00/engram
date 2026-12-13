@@ -58,7 +58,7 @@ Exactly these three things. Anything else is a spec violation.
 2. Draw the lead's final text of a turn as one answer card. A sentence the lead wrote before a tool call streams as it arrives and, once the call starts, moves into the live line: it is never drawn as a bubble and never stored. While the bot works, also after an earlier reply has landed, one live line at the end of the thread shows the bot's newest sentence until the next step, then the step the bot is on, in the thread's language; it is gone when the work ends, by answer, error or stop.
 3. Attach a file card for each file a tool created or changed in this job.
 The host never writes, deletes, reorders, rewords or templates a sentence, and never adds, removes or changes a link, with one exception: a link the app itself made for the person to pass on (a friend invite or reply link in a tool result of this turn) is put in exactly when the reply lacks it or carries a damaged copy. A source is a normal Markdown link the model writes itself, with an address copied from its source table. The host runs no model call that reads the draft.
-Three fixed lines are the only host text, from the locale catalog: the stop line ("멈췄어요."), the sign-in/usage line when no model can answer, and the task-limit line when a task has no closing answer and no model call fits within its hard caps. The task-limit line is stored and shown once in the brief's language.
+Two fixed lines are the only host text, from the locale catalog: the stop line ("멈췄어요.") and the sign-in/usage line when no model can answer.
 
 ## 6. Jobs, teammates and the one result
 - Parts run at the same time. A handoff (`then`) starts the next part when the first hands back, with no input from the person.
