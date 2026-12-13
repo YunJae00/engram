@@ -287,7 +287,8 @@ ${note.body.slice(0, 2_000)}`
       const offered = args['who'] === true ? (await loadBots(deps.paths)).filter(bot => !bot.primary && !bot.hidden && !isUntitledBotName(bot.name.trim())).map(bot => bot.name) : args['options']
       const options = cleanOptions(offered)
       if (args['who'] === true && options.length < 2) return 'Not asked: fewer than two teammates, so choose yourself.'
-      return formatAsk(question, options)
+      if (args['options'] !== undefined && args['who'] !== true && !options.length) return 'ask_person needs a question or readable options'
+      return formatAsk(question, offered as string[])
     },
   })
 

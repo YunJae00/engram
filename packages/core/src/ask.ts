@@ -7,16 +7,18 @@ export interface Ask {
 
 export const DECISION_BUTTON_LIMIT = 4
 
-export function cleanOptions(raw: unknown): string[] {
-  return Array.isArray(raw) ? raw.filter((one): one is string => typeof one === 'string') : []
+export function normalizeAskOptions(raw: unknown): { options: string[]; remaining: string[] } {
+  const all = Array.isArray(raw) ? [...new Set(raw.filter((one): one is string => typeof one === 'string').map(one => one.trim()).filter(Boolean))] : []
+  return { options: all.slice(0, DECISION_BUTTON_LIMIT), remaining: all.slice(DECISION_BUTTON_LIMIT) }
 }
 
+export const cleanOptions = (raw: unknown): string[] => normalizeAskOptions(raw).options
+
 export function presentAsk(question: string, candidates: unknown): Ask {
-  const options = cleanOptions(candidates)
-  const remaining = options.slice(DECISION_BUTTON_LIMIT)
+  const { options, remaining } = normalizeAskOptions(candidates)
   return {
     question: remaining.length ? `${question}\n\n${remaining.map(option => `- ${option}`).join('\n')}` : question,
-    options: options.slice(0, DECISION_BUTTON_LIMIT),
+    options,
   }
 }
 
@@ -46,7 +48,7 @@ export function parseAsk(observation: string): Ask | null {
   let options: string[] = []
   if (line) {
     try {
-      options = cleanOptions(JSON.parse(line.slice(OPTIONS_HEAD.length)))
+      options = JSON.parse(line.slice(OPTIONS_HEAD.length)) as string[]
     } catch {
       options = []
     }

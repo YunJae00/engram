@@ -11,7 +11,7 @@ export function roomJobs(tasks: readonly DelegatedTask[], room: string): RoomJob
     const parts = jobParts(task).map((m): RoomPartDto => {
       const to = partRoom(m)
       const text = handBackText(m)
-      return { id: m.id, state: partView(m), ...(to ? { receiver: to } : {}), ...(text ? { result: backKey(task.id, m.id) } : {}) }
+      return { id: m.id, parentId: m.parentId, ...(m.askedBy ? { askedBy: m.askedBy } : {}), state: partView(m), ...(to ? { receiver: to } : {}), ...(text ? { result: backKey(task.id, m.id) } : {}) }
     })
     return parts.length ? [{ id: task.id, parts }] : []
   }) }

@@ -9,7 +9,7 @@ import { appendBotTurn, createBot, createTask, initVault, listTasks, readBotTran
 import { ko } from '../src/renderer/src/i18n-ko.js'
 import { readList, roomSeen } from '../src/main/rooms.js'
 import { rowLine } from '../src/renderer/src/list/rowLine.js'
-import { gateTask } from '../src/shared/task-waits.js'
+import { asksPerson, gateTask, roomAsk, waitingParts } from '../src/shared/task-waits.js'
 import type { DelegatedTaskDto } from '../src/shared/types.js'
 import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 
@@ -222,6 +222,31 @@ it('part state is folded only in the shared decision', () => {
   const state = readFileSync(new URL('../src/shared/task-waits.ts', import.meta.url), 'utf8')
   const marker = readFileSync(new URL('../src/renderer/src/lib/sentTurn.ts', import.meta.url), 'utf8')
   expect(state).toContain('export function workState(')
+  expect(state).toContain('export const waitingParts =')
   expect(marker).toContain('workState(parts)')
-  expect(marker).not.toMatch(/const fold|states\.some\(/)
+  expect(marker).not.toMatch(/const fold|states\.some\(|state === 'waiting'/)
+  for (const file of ['../src/main/rooms.ts', '../src/renderer/src/components/Choices.tsx', '../src/renderer/src/lib/sentTurn.ts']) {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8')
+    expect(source).not.toMatch(/(?:part|member)\.state\s*===\s*'waiting'|\.filter\([^\n]*(?:parentId|askedBy)/)
+  }
+})
+
+it('a nested wait only counts when the person asked for it', async () => {
+  const { markerState } = await import('../src/renderer/src/lib/sentTurn.js')
+  for (const [state, parentId, askedBy, waiting] of [
+    ['waiting', null, undefined, true],
+    ['waiting', 'parent', undefined, false],
+    ['waiting', 'parent', 'person', true],
+    ['running', null, undefined, false],
+    ['done', null, undefined, false],
+    ['failed', null, undefined, false],
+  ] as const) {
+    const part = { id: 'child', state, parentId, ...(askedBy ? { askedBy } : {}) }
+    const task = { id: 'job', state: 'running', approvals: [], log: [], team: { members: [part] } }
+    const room = roomAsk({ asking: false, task, replied: false, settled: undefined, failed: false, gate: false })
+    const marker = markerState({ job: 'job', parts: ['child'], state: 'running' }, { jobs: [{ id: 'job', parts: [part] }] })
+    expect(waitingParts([part]).length > 0).toBe(waiting)
+    expect(asksPerson(room)).toBe(waiting)
+    expect(marker === 'waiting').toBe(waiting)
+  }
 })

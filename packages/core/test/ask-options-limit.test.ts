@@ -1,4 +1,5 @@
 import { mkdir, writeFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { cleanOptions, DECISION_BUTTON_LIMIT, formatAsk, parseAsk, presentAsk } from '../src/ask.js'
@@ -11,13 +12,33 @@ import { tmpVaultRoot } from './helpers.js'
 const six = ['하늘', '도담', '여름', '나무', '이슬', '바람']
 
 describe('no count drops an offered option, and history keeps everything that was offered', () => {
-  it('keeps every string at every count and length, including repeated and empty labels', () => {
+  it('normalizes tool, stored, formatted and displayed choices the same way', async () => {
+    const candidates = ['  Cedar ', '', '   ', 'Birch', 'Cedar', 'Elm', 'Pine', 'Willow']
+    const expected = { options: ['Cedar', 'Birch', 'Elm', 'Pine'], question: 'Which wood?\n\n- Willow' }
+    const paths = await initVault(await tmpVaultRoot('ask-clean'), { git: false })
+    const tool = botTools({ paths, retrieve: async () => [] }).find(one => one.name === 'ask_person')!
+    expect(presentAsk('Which wood?', candidates)).toEqual(expected)
+    expect(parseAsk(formatAsk('Which wood?', candidates))).toEqual(expected)
+    expect(parseAsk(`ASK: ${JSON.stringify({ question: 'Which wood?', options: candidates })}`)).toEqual(expected)
+    expect(parseAsk(`ASK: Which wood?\nOPTIONS: ${JSON.stringify(candidates)}`)).toEqual(expected)
+    expect(parseAsk(await tool.run({ question: 'Which wood?', options: candidates }, { task: '' }))).toEqual(expected)
+    expect(parseAsk(await tool.run({ question: 'Which wood?', options: [' ', ''] }, { task: '' }))).toBeNull()
+  })
+
+  it('keeps ask option cleanup inside its one owner', () => {
+    for (const file of ['../src/bot-tools.ts', '../../../apps/desktop/src/renderer/src/components/Choices.tsx']) {
+      const source = readFileSync(new URL(file, import.meta.url), 'utf8')
+      expect(source).not.toMatch(/(?:options|offered|cardOptions\([^)]*\))\.(?:split|filter|slice)\s*\(/)
+    }
+  })
+  it('keeps every distinct readable candidate, with overflow in the question', () => {
     for (let count = 0; count <= 12; count++) for (let length = 0; length <= 200; length++) {
       const candidates = Array.from({ length: count }, (_, index) => index % 2 ? ' x '.repeat(length) : 'x'.repeat(length))
       const shown = presentAsk('어느 답이 좋아요?', candidates)
-      expect(cleanOptions(candidates)).toEqual(candidates)
-      expect(shown.options).toEqual(candidates.slice(0, DECISION_BUTTON_LIMIT))
-      expect(shown.question).toBe(candidates.length > DECISION_BUTTON_LIMIT ? `어느 답이 좋아요?\n\n${candidates.slice(DECISION_BUTTON_LIMIT).map(one => `- ${one}`).join('\n')}` : '어느 답이 좋아요?')
+      const valid = [...new Set(candidates.map(one => one.trim()).filter(Boolean))]
+      expect(cleanOptions(candidates)).toEqual(valid.slice(0, DECISION_BUTTON_LIMIT))
+      expect(shown.options).toEqual(valid.slice(0, DECISION_BUTTON_LIMIT))
+      expect(shown.question).toBe(valid.length > DECISION_BUTTON_LIMIT ? `어느 답이 좋아요?\n\n${valid.slice(DECISION_BUTTON_LIMIT).map(one => `- ${one}`).join('\n')}` : '어느 답이 좋아요?')
     }
   })
 

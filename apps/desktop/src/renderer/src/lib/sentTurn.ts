@@ -1,13 +1,12 @@
 import { useEffect, type RefObject } from 'react'
 import type { SentMark } from 'core'
 import type { RoomJobsDto, RoomPartState } from '../../../shared/ipc-types-1.js'
-import { workState } from '../../../shared/task-waits.js'
+import { waitingParts, workState } from '../../../shared/task-waits.js'
 
 export function markerState(mark: SentMark, jobs: RoomJobsDto): RoomPartState {
   const job = jobs.jobs.find(one => one.id === mark.job)
-  if (!job) return mark.state
-  const parts = job.parts.filter(part => mark.parts.includes(part.id))
-  return parts.length ? workState(parts) : mark.state
+  const parts = job?.parts.filter(part => mark.parts.includes(part.id)) ?? []
+  return parts.length ? workState(parts) : 'done'
 }
 
 export const runsIn = (jobs: RoomJobsDto, room: string): boolean => jobs.jobs.some(job => job.parts.some(part => part.receiver?.id === room && workState([part]) === 'running'))
@@ -20,7 +19,7 @@ export function partQuiet(messages: readonly { role: string; job?: string; part?
   const message = messages[index]
   if (!message || message.role !== 'user' || !message.by || !message.job || !message.part) return false
   const part = jobs.jobs.find(job => job.id === message.job)?.parts.find(one => one.id === message.part)
-  if (!part || part.state === 'running' || part.state === 'waiting' || part.result) return false
+  if (!part || part.state === 'running' || waitingParts([part]).length || part.result) return false
   return !messages.slice(index + 1).some(later => later.role === 'assistant' && later.job === message.job && later.part === message.part && later.text.trim())
 }
 

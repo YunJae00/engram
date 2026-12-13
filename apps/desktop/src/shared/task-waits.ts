@@ -2,9 +2,12 @@ import { answerText } from './answer-text.js'
 
 export type WorkState = 'running' | 'waiting' | 'failed' | 'partial' | 'done'
 
-export function workState(parts: readonly { state: string }[]): WorkState {
+interface WaitingPart { state: string; parentId?: string | null; askedBy?: string | undefined }
+export const waitingParts = <T extends WaitingPart>(parts: readonly T[]): T[] => parts.filter(part => part.state === 'waiting' && (part.parentId === undefined || part.parentId === null || !!part.askedBy))
+
+export function workState(parts: readonly WaitingPart[]): WorkState {
   const states = parts.map(part => part.state)
-  return states.some(state => state === 'waiting') ? 'waiting'
+  return waitingParts(parts).length ? 'waiting'
     : states.some(state => state === 'running' || state === 'working') ? 'running'
       : states.some(state => state === 'failed') ? 'failed'
         : states.some(state => state === 'partial') ? 'partial' : 'done'
@@ -17,7 +20,7 @@ export const awaitingEmployees = (task: WaitingTask): boolean =>
 interface Part { parentId: string | null; askedBy?: string | undefined; state: string; result?: string | undefined }
 interface PartTask { state: string; team?: { members: readonly Part[] } | undefined }
 const waitingPart = (task: PartTask): Part | undefined =>
-  task.state === 'running' || task.state === 'waiting' ? (task.team?.members ?? []).filter(member => member.parentId === null || !!member.askedBy).find(member => workState([member]) === 'waiting') : undefined
+  task.state === 'running' || task.state === 'waiting' ? waitingParts(task.team?.members ?? [])[0] : undefined
 
 export const gateTask = <T extends { botId: string }>(tasks: readonly T[], room: string): T | undefined => tasks.filter(task => task.botId === room).at(-1)
 
