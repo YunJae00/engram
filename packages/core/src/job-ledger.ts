@@ -145,9 +145,13 @@ export function setAside(task: DelegatedTask, line: string, now = new Date()): b
 }
 
 export function jobFacts(tasks: readonly DelegatedTask[], botId: string, now = new Date()): string {
-  const jobs = tasks.filter(task => task.botId === botId && jobParts(task).length)
+  const jobs = tasks.filter(task => task.botId === botId && (task.team?.members.some(m => m.background && jobPart(m)) ?? false))
   const live = jobs.filter(task => !ENDED[task.state])
   const ended = jobs.filter(task => ENDED[task.state] && now.getTime() - Date.parse(task.updatedAt) < RECENT_MS).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_JOBS)
-  const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${JOB_WORDS[jobState(task)]}]: ${jobParts(task).map(m => `${partName(m)} [${fateTag(m)}]`).join('; ')}`
+  const line = (task: DelegatedTask): string => {
+    const parts = ENDED[task.state] ? task.team?.members.filter(m => m.background && jobPart(m) && m.review?.note !== TAKEN_OFF) ?? [] : jobParts(task)
+    const status = task.state === 'stopped' && !parts.some(m => m.told) ? `stopped without a result delivered; ${NOBODY}` : JOB_WORDS[jobState(task)]
+    return `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${status}]: ${parts.map(m => `${partName(m)} [${task.state === 'stopped' && !m.told ? 'stopped; no result delivered' : fateTag(m)}]`).join('; ')}`
+  }
   return ['Work handed out in this chat, from live state:', ...live.map(line), ...(live.length ? [] : ['Nothing handed out is running now.']), ...ended.map(line)].join('\n')
 }

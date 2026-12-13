@@ -299,6 +299,28 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
     const many = Array.from({ length: 5 }, (_, i) => job([found('a')], { id: `t-${i}`, state: 'done', updatedAt: `2026-12-11T01:2${i}:00.000Z` }))
     expect(jobFacts(many, 'lead', NOW).split('\n').filter(line => line.startsWith('- '))).toHaveLength(3)
   })
+
+  it.each(['stopped', 'failed', 'done', 'running'] as const)('shows the recorded %s outcome from the stored parts', state => {
+    const member = state === 'done' ? found('a', { state: 'released', told: true }) : part('a', state === 'running' ? 'working' : 'released')
+    const task = job([member], { state, goal: 'Compare rail routes to the museum', team: { ...job([]).team!, members: [member], ask: 'Compare rail routes to the museum' } })
+    const facts = jobFacts([task], 'lead', NOW)
+    expect(facts).toContain('Compare rail routes to the museum')
+    if (state === 'stopped') {
+      expect(facts).toContain('stopped without a result delivered')
+      expect(facts).toContain('mate a [stopped; no result delivered]')
+      expect(facts).not.toContain('its result is already in this chat')
+    } else if (state === 'failed') expect(facts).toContain('ended without its result')
+    else if (state === 'done') expect(facts).toContain('finished, its result is already in this chat')
+    else expect(facts).toContain('still running')
+  })
+
+  it('keeps a delivered part visible when the rest of its job was stopped', () => {
+    const task = job([found('a', { told: true }), part('b', 'released')], { state: 'stopped' })
+    const facts = jobFacts([task], 'lead', NOW)
+    expect(facts).toContain('mate a [done]')
+    expect(facts).toContain('mate b [stopped; no result delivered]')
+    expect(facts).not.toContain('stopped without a result delivered')
+  })
 })
 
 describe('tasks stored before the ledger still load and read as their closest state', () => {
@@ -418,10 +440,10 @@ describe('every state says plainly whether anyone is still on it', () => {
   })
 
   it('a job that is over says nobody is on it whatever way it ended, and only a job with a part at work says it is running', () => {
-    const over = { done: 'finished, its result is already in this chat', failed: 'ended without its result', stopped: 'stopped' } as const
+    const over = { done: 'finished, its result is already in this chat', failed: 'ended without its result', stopped: 'stopped without a result delivered' } as const
     for (const [state, words] of Object.entries(over)) {
       const line = jobFacts([job([found('a', { state: 'released' })], { state: state as DelegatedTask['state'] })], 'lead', NOW).split('\n').at(-1)!
-      expect(line).toContain(`[${words}; nobody is working on it]: mate a [done]`)
+      expect(line).toContain(`[${words}; nobody is working on it]: mate a [${state === 'stopped' ? 'stopped; no result delivered' : 'done'}]`)
     }
     expect(jobFacts([job([part('a', 'working')])], 'lead', NOW)).toContain('[still running]: mate a [still working]')
     expect(jobFacts([job([found('a')])], 'lead', NOW)).toContain('[every part has ended; its one result is being written]')

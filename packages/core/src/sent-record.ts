@@ -1,8 +1,8 @@
 import { appendBotTurn, keptTurn, replaceBotTurn, type BotTurn, type SentState } from './bots.js'
 import { CUT_SHORT } from './company-tools.js'
-import { handedFrom, listTasks, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
+import { handedFrom, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
 import { partView, type PartViewState } from './job-ledger.js'
-import { friendRoom, isRoom } from './friend-room.js'
+import { friendRoom } from './friend-room.js'
 import type { VaultPaths } from './vault.js'
 
 export interface SentWho { id: string; name: string }
@@ -40,10 +40,8 @@ export async function recordSent(paths: VaultPaths, sent: { from: SentWho; job: 
   if (kept) await replaceBotTurn(paths, sent.from.id, key, mark)
   else await appendBotTurn(paths, sent.from.id, mark)
   if (!sent.to) return
-  const job = !isRoom(sent.to.id) ? (await listTasks(paths)).find(one => one.id === sent.job) : undefined
-  const ask = job?.botId === sent.from.id ? job.goal : undefined
   for (const part of sent.parts) {
-    await appendBotTurn(paths, sent.to.id, { role: 'user', text: ask ?? shownBrief(part.brief), at, by: sent.from, job: sent.job, part: part.id, key: briefKey(sent.job, part.id) })
+    await appendBotTurn(paths, sent.to.id, { role: 'user', text: shownBrief(part.brief), at, by: sent.from, job: sent.job, part: part.id, key: briefKey(sent.job, part.id) })
   }
 }
 

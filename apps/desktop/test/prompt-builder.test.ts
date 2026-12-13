@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { jobFacts, runBot, sessionShape, type AgentTool, type Engine, type NativeTools, type PromptContext, type ToolSessionJob } from 'core'
+import { closeJob, createTask, jobFacts, runBot, sessionShape, updateTask, type AgentTool, type Engine, type NativeTools, type PromptContext, type ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
 import { contextText, HELPER_PERSONA, PLAN_RULE, promptParts, sessionFlags, SPEAK_RULE, whoLine, type Persona, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
@@ -26,6 +26,22 @@ const lineOf = (text: string, from: string): string => text.slice(text.indexOf(f
 const built = (flags: SessionFlags, persona?: Persona, self?: { name: string }): string => { const { who, canDo, speak, gates } = promptParts(flags, persona, self); return [who, canDo, speak, gates].filter(Boolean).join('\n') }
 
 describe('one prompt builder: every role builds its system text from the four parts of the menu it is offered', () => {
+  it('a fresh question sees that an interrupted job delivered no result', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'prompt-builder-'))
+    scratch.push(dir)
+    const jobs: ToolSessionJob[] = []
+    const world = await openWorld(dir, recorder('mock', jobs))
+    const task = await createTask(world.paths, 'Compare ferry routes around the bay', world.botId)
+    await updateTask(world.paths, task.id, row => {
+      row.awaitingEmployees = true
+      row.team = { ask: row.goal, hires: 1, maxHires: 4, maxDepth: 2, big: false, members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: 'Check the west route', background: true, state: 'released', sessionKey: 'member-1', hiredAt: row.createdAt }] }
+      closeJob(row, 'stopped', 'Stopped by the person')
+    })
+    await answer(world, '7 곱하기 8은?', { tools: [] })
+    expect(jobs[0]!.prompt).toContain('stopped without a result delivered')
+    expect(jobs[0]!.prompt).toContain('지민 [stopped; no result delivered]')
+    expect(jobs[0]!.prompt).not.toContain('its result is already in this chat')
+  })
   it('lead, lookup, desk, codex, teammate, warm and helper prompts are the four parts of their own menu, and every turn note is data carried in the turn', async () => {
   const out: Record<string, { system: string; prompt: string; persona?: Persona }> = {}
   const lead = async (name: string, engineId: string, tools: AgentTool[], task: string, options: Parameters<typeof runBot>[2]) => {

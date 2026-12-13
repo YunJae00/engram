@@ -48,14 +48,14 @@ it.each(TASK_END_REASONS)('keeps the recorded closing cause for %s', async reaso
   const answer = closingAnswer(reason, task, true, draft)
   if (reason === 'auth') expect(answer).toContain('AI가 아직 연결되지 않았어요.')
   else if (reason === 'stopped') expect(answer).toBe('멈췄어요.')
-  else if (reason === 'quota' || reason === 'token-cap' || reason === 'turn-cap') expect(answer).toContain('AI 사용 한도에 도달했어요.')
+  else if (reason === 'quota') expect(answer).toContain('AI 사용 한도에 도달했어요.')
   else if (reason === 'empty-closing-call' || reason === 'closing-call-failed') expect(answer).toBe(draft)
   else { expect(answer).toBe(draft); expect(answer).toContain('다온') }
-  if (reason !== 'quota' && reason !== 'token-cap' && reason !== 'turn-cap') expect(answer).not.toContain('AI 사용 한도에 도달했어요.')
+  if (reason !== 'quota') expect(answer).not.toContain('AI 사용 한도에 도달했어요.')
   expect(t.sent).toHaveLength(0)
 })
 
-it.each(['no-result', 'empty-closing-call', 'closing-call-failed'] as const)('does not invent a cause after %s', async reason => {
+it.each(['no-result', 'empty-closing-call', 'closing-call-failed', 'token-cap', 'turn-cap'] as const)('does not invent a cause after %s', async reason => {
   const t = await setup(async () => { throw new Error('No model call is allowed here') })
   const task = await createTask(t.paths, '동해안 조수 시간을 확인해 줘', 'bot-1') as DelegatedTask
   task.answered = true
@@ -63,17 +63,24 @@ it.each(['no-result', 'empty-closing-call', 'closing-call-failed'] as const)('do
   task.team = { ask: task.goal, hires: 1, maxHires: 4, maxDepth: 2, big: false, members: [
     { id: 'a', parentId: null, depth: 0, role: '서연', brief: '조수 시간', state: 'failed', ended: 'no-result', sessionKey: 'a', hiredAt: task.createdAt },
   ] }
-  if (reason === 'no-result') expect(closingAnswer(reason, task, true)).toBeUndefined()
-  else expect(closingAnswer(reason, task, true)).toBe('결과를 마무리하지 못했어요.')
+  expect(closingAnswer(reason, task, true)).toBeUndefined()
 })
 
 it('does not turn an unrecorded classifier fallback into a concrete failure cause', () => {
   const ledger = readFileSync(new URL('../../../packages/core/src/job-ledger.ts', import.meta.url), 'utf8')
   const runner = readFileSync(new URL('../src/main/task-runner.ts', import.meta.url), 'utf8')
+  const closing = readFileSync(new URL('../src/main/task-closing.ts', import.meta.url), 'utf8')
+  const mapper = closing.slice(closing.indexOf('export function closingAnswer'), closing.indexOf('export async function closeTask'))
   expect(ledger).not.toMatch(/m\.ended\s*\?\?\s*'(?:error|no-result|timed-out)'/)
   const concreteFallback = /\?\?\s*'(?:stopped|never-started|stalled|timed-out|error|no-result)'/g
   expect(ledger.match(concreteFallback)).toBeNull()
   expect(runner.match(concreteFallback)).toBeNull()
+  expect(mapper.match(concreteFallback)).toBeNull()
+  const inventedLine = /(?:\?\?|\|\||default:\s*return)\s*(?:['"`]|\w*(?:Line|Message)\()/
+  expect(mapper).not.toMatch(inventedLine)
+  expect("return draft || 'I finished it.'").toMatch(inventedLine)
+  expect('default: return usageLimitMessage(true)').toMatch(inventedLine)
+  expect(mapper).not.toMatch(/case '(?:token-cap|turn-cap|empty-closing-call|closing-call-failed)'[^\n]*return\s+(?:['"`]|\w*Message\()/)
   expect("const cause = event.reason ?? 'stopped'".match(concreteFallback)).toHaveLength(1)
   expect(runner).not.toMatch(/closingCalls[^\n]*\?\s*'turn-cap'/)
   expect(closingAnswer('unknown', undefined, true)).toBeUndefined()

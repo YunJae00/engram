@@ -34,8 +34,7 @@ describe('fixed copy a person reads in a conversation', () => {
   it('has no jargon, English run or ending outside the -요 form in any Korean conversation string', () => {
     const tables = { KO, KO_WORDS, WORK_KO, GROUP_KO }
     for (const [table, value] of Object.entries(tables)) for (const text of strings(value)) expect([...jargon(text), ...register(text)], `${table}: ${text}`).toEqual([])
-    const capped = closingAnswer('token-cap', undefined, true)!
-    expect([...jargon(capped), ...register(capped)]).toEqual([])
+    expect(closingAnswer('token-cap', undefined, true)).toBeUndefined()
   })
 
   it('says every step in plain Korean, also one nobody wrote a line for', () => {

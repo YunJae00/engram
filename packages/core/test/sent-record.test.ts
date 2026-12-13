@@ -44,12 +44,13 @@ test('assign stores one marker and the receiver\'s by-attributed brief, and two 
   expect(briefs.map(turn => turn.key)).toEqual([briefKey('t1', 'm1'), briefKey('t1', 'm2')])
 })
 
-test('a generated English brief is shown in the receiving room as the person’s Korean ask', async () => {
+test('each receiving room records the exact part sent to it', async () => {
   const o = await desk()
-  const task = await createTask(o.paths, '여수 출항 시간을 확인해 줘', o.lead.id)
-  await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: task.id, to: { id: o.kim.id, name: o.kim.name }, parts: [{ id: 'm1', brief: 'Calculation (no outside source needed): departure time' }], at })
-  const turn = (await readBotTranscript(o.paths, o.kim.id)).at(-1)
-  expect(turn).toMatchObject({ role: 'user', text: '여수 출항 시간을 확인해 줘', by: { name: '엔그램' } })
+  const task = await createTask(o.paths, '두 항구의 다른 정보를 확인해 줘', o.lead.id)
+  await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: task.id, to: { id: o.kim.id, name: o.kim.name }, parts: [{ id: 'm1', brief: '서쪽 항구의 첫 배 시간을 찾아줘' }], at })
+  await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: task.id, to: { id: o.park.id, name: o.park.name }, parts: [{ id: 'm2', brief: '동쪽 항구의 마지막 배 시간을 찾아줘' }], at })
+  expect((await readBotTranscript(o.paths, o.kim.id)).at(-1)).toMatchObject({ role: 'user', text: '서쪽 항구의 첫 배 시간을 찾아줘', by: { name: '엔그램' } })
+  expect((await readBotTranscript(o.paths, o.park.id)).at(-1)).toMatchObject({ role: 'user', text: '동쪽 항구의 마지막 배 시간을 찾아줘', by: { name: '엔그램' } })
 })
 
 test('a teammate passing a question writes that question in the receiving room, even when the job has a different ask', async () => {

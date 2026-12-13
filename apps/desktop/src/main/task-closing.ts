@@ -19,9 +19,9 @@ export function closingAnswer(reason: TaskEndReason, task: DelegatedTask | undef
   switch (reason) {
     case 'stopped': return stopLine(korean)
     case 'auth': return signInMessage(korean)
-    case 'quota':
+    case 'quota': return usageLimitMessage(korean)
     case 'token-cap':
-    case 'turn-cap': return usageLimitMessage(korean)
+    case 'turn-cap': return draft.trim() || undefined
     case 'done':
     case 'failed':
     case 'never-started':
@@ -31,7 +31,7 @@ export function closingAnswer(reason: TaskEndReason, task: DelegatedTask | undef
     case 'timed-out':
     case 'unknown': return draft.trim() || (task?.answered && !task.team?.members.some(m => !m.told) ? task.result?.trim() || undefined : undefined)
     case 'empty-closing-call':
-    case 'closing-call-failed': return draft.trim() || (korean ? '결과를 마무리하지 못했어요.' : 'I could not finish the answer.')
+    case 'closing-call-failed': return draft.trim() || undefined
     default: { const unreachable: never = reason; return unreachable }
   }
 }
