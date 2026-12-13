@@ -106,7 +106,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const task = useGateTask(room)
   const permission = usePermissionCard(botChannel(room))
   const gate = useGateOpen(botChannel(room), permission)
-  const pin = roomPin(messages, busy, task, useReplied(task, messages), gate, { draft, onPick: text => send(text), focusComposer: () => zone.current?.querySelector('textarea')?.focus() })
+  const pin = roomPin(messages, busy, task, useReplied(task, messages), gate, { draft, onPick: text => send(text, [], 'picked'), focusComposer: () => zone.current?.querySelector('textarea')?.focus() })
   const frames = usePreviewFrames(botChannel(room))
   const { compact, host } = useCompactBrowser(botChannel(room))
   const paged = usePageShown(botChannel(room))
@@ -126,8 +126,8 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
     if (next === room) scrollSent(room, listRef.current)
     else onOpen?.(next)
   }
-  const send = (message: string, attachments: ChatAttachmentDto[] = []) => {
-    if (message || attachments.length) void sendBotMessage(api, botThreads, room, message, attachments)
+  const send = (message: string, attachments: ChatAttachmentDto[] = [], choiceSource?: 'picked') => {
+    if (message || attachments.length) void sendBotMessage(api, botThreads, room, message, attachments, choiceSource)
   }
   const stop = () => {
     const line = threadT(lang)('bubble.stopped')

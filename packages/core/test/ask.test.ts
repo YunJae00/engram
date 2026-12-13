@@ -32,21 +32,21 @@ describe('formatAsk / parseAsk', () => {
     expect(parseAsk('ASK: First line\n\nSecond line?')).toEqual({ question: 'First line\n\nSecond line?', options: [] })
     expect(parseAsk('ASK: First line\nSecond line?\nOPTIONS: ["A", "B"]')).toEqual({ question: 'First line\nSecond line?', options: ['A', 'B'] })
   })
-  it('repairs double-escaped paragraph breaks in new and saved questions', () => {
+  it('keeps literal escape sequences in the model question unchanged', () => {
     const question = String.raw`Today is empty.\n\n1) Draft items\n\nWhich option?`
-    const expected = { question: 'Today is empty.\n\n1) Draft items\n\nWhich option?', options: [] }
+    const expected = { question, options: [] }
     expect(parseAsk(formatAsk(question, []))).toEqual(expected)
     expect(parseAsk(`ASK: ${question}`)).toEqual(expected)
   })
 })
 
 describe('a stored question as the model reads it', () => {
-  it('puts the ways forward under the question as plain lines', () => {
-    expect(askText('어느 쪽으로 할까요?', ['포털', '메일'])).toBe('어느 쪽으로 할까요?\n\n- 포털\n- 메일')
+  it('keeps the question unchanged and gives offered choices as a separate fact', () => {
+    expect(askText('어느 쪽으로 할까요?', ['포털', '메일'])).toBe('어느 쪽으로 할까요?\nOptions offered: ["포털","메일"].')
   })
-  it('does not repeat a way forward the question already names, and leaves a plain question alone', () => {
-    expect(askText('Staging or Production?', ['staging', 'Production'])).toBe('Staging or Production?')
-    expect(askText('포털로 할까요?', ['포털', '메일'])).toBe('포털로 할까요?\n\n- 메일')
+  it('keeps every offered choice as data, and leaves a plain question alone', () => {
+    expect(askText('Staging or Production?', ['staging', 'Production'])).toBe('Staging or Production?\nOptions offered: ["staging","Production"].')
+    expect(askText('포털로 할까요?', ['포털', '메일'])).toBe('포털로 할까요?\nOptions offered: ["포털","메일"].')
     expect(askText('언제로 할까요?')).toBe('언제로 할까요?')
   })
 })

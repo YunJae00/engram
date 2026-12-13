@@ -57,7 +57,7 @@ export async function flushQueuedBotMessages(api: ChatApi, store: BotThreadsStor
   finally { seats(draining, store).delete(botId); queueWatches.get(store)?.(); if (!store.thread(botId).busy && store.thread(botId).queued.length) setTimeout(() => void flushQueuedBotMessages(api, store, botId), retry ? 500 : 0) }
 }
 
-export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[] = []): Promise<void> {
+export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[] = [], choiceSource?: 'picked'): Promise<void> {
   watchQueue(api, store)
   if (!chatMessage(draft, attachments)) return
   if (store.thread(botId).busy) {
@@ -94,7 +94,7 @@ export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId
     void flushQueuedBotMessages(api, store, botId)
     return
   }
-  await sendNow(api, store, botId, draft, attachments)
+  await sendNow(api, store, botId, draft, attachments, false, false, choiceSource)
 }
 
 export async function resendFailed(api: ChatApi, store: BotThreadsStore, botId: string): Promise<void> {
@@ -106,14 +106,14 @@ export async function resendFailed(api: ChatApi, store: BotThreadsStore, botId: 
   if (asks.length) await sendBotMessage(api, store, botId, asks.map(ask => ask.draft).filter(Boolean).join('\n\n'), asks.flatMap(ask => ask.files))
 }
 
-async function sendNow(api: ChatApi, store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[], queued = false, shown = false): Promise<void> {
+async function sendNow(api: ChatApi, store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[], queued = false, shown = false, choiceSource?: 'picked'): Promise<void> {
   const message = chatMessage(draft, attachments)
   seats(active, store).add(botId)
   const ids = attachments.map(one => one.id)
   const again = !!store.thread(botId).restored
   const nextDraft = store.thread(botId).draft
   const nextFiles = store.thread(botId).attachments
-  const history = store.begin(botId, message, ids, false, shown), turn = store.thread(botId).turn
+  const history = store.begin(botId, message, ids, false, shown, choiceSource), turn = store.thread(botId).turn
   if (queued) { store.setDraft(botId, nextDraft); store.setAttachments(botId, nextFiles) }
   let settled = false
   const putBack = () => {
@@ -131,7 +131,7 @@ async function sendNow(api: ChatApi, store: BotThreadsStore, botId: string, draf
     else if (event.type === 'chat:error' && event.channel === channel) fail(event.message)
   })
   try {
-    await api.chatSend({ engineId: '', message, history, attachments: ids, channel, botId, ...(turn ? { turn } : {}) })
+    await api.chatSend({ engineId: '', message, history, attachments: ids, channel, botId, ...(turn ? { turn } : {}), ...(choiceSource ? { choiceSource } : {}) })
   } catch (cause) { fail(cause instanceof Error ? cause.message : String(cause)) }
   finally { unsubscribe(); seats(active, store).delete(botId); void flushQueuedBotMessages(api, store, botId) }
 }

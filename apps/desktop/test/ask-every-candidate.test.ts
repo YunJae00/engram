@@ -36,12 +36,11 @@ describe('every candidate stays reachable with a bounded card', () => {
     const history = await asked({ question: '누가 배달 갈까요?', who: true }, count)
     const slot = roomPin(history, false, null, false, false, pick).slot
     if (count < 2) { expect(slot).toBeUndefined(); return }
-    expect(slot?.options).toEqual(crew.slice(0, Math.min(count, DECISION_BUTTON_LIMIT)))
-    expect(buttons(slot!.question, slot!.options)).toEqual(slot!.options)
-    expect(slot!.options.length).toBeLessThanOrEqual(DECISION_BUTTON_LIMIT)
+    expect(slot?.options).toEqual(crew.slice(0, count))
+    expect(buttons(slot!.question, slot!.options)).toEqual(slot!.options.slice(0, DECISION_BUTTON_LIMIT))
     for (const [index, name] of crew.slice(0, count).entries()) {
       if (index < DECISION_BUTTON_LIMIT) expect(chosen(slot!.options, index)).toBe(name)
-      else expect(slot!.question).toContain(`- ${name}`)
+      else expect(renderToStaticMarkup(createElement(Choices, { room: 'r', entered: false, question: slot!.question, options: slot!.options, lang: 'ko', ...pick }))).toContain(name)
     }
   })
 
@@ -55,11 +54,11 @@ describe('every candidate stays reachable with a bounded card', () => {
     const own = crew.slice(0, count)
     const slot = roomPin(await asked({ question: '몇 시에 갈까요?', options: own }, 0), false, null, false, false, pick).slot
     if (!count) { expect(slot).toBeUndefined(); return }
-    expect(slot?.options).toEqual(own.slice(0, DECISION_BUTTON_LIMIT))
-    expect(buttons(slot!.question, slot!.options)).toEqual(slot!.options)
+    expect(slot?.options).toEqual(own)
+    expect(buttons(slot!.question, slot!.options)).toEqual(slot!.options.slice(0, DECISION_BUTTON_LIMIT))
     for (const [index, name] of own.entries()) {
       if (index < DECISION_BUTTON_LIMIT) expect(chosen(slot!.options, index)).toBe(name)
-      else expect(slot!.question).toContain(`- ${name}`)
+      else expect(renderToStaticMarkup(createElement(Choices, { room: 'r', entered: false, question: slot!.question, options: slot!.options, lang: 'ko', ...pick }))).toContain(name)
     }
     if (count) expect(slot!.options.length).toBeGreaterThan(0)
   })
@@ -67,8 +66,8 @@ describe('every candidate stays reachable with a bounded card', () => {
   it('the shared presentation bounds buttons while preserving names for typed replies', () => {
     for (let count = 0; count <= crew.length; count++) {
       const shown = presentAsk('누구 차례예요?', crew.slice(0, count))
-      expect(shown.options).toEqual(crew.slice(0, Math.min(count, DECISION_BUTTON_LIMIT)))
-      expect(shown.question).toContain(crew.slice(DECISION_BUTTON_LIMIT, count).map(name => `- ${name}`).join('\n'))
+      expect(shown.options).toEqual(crew.slice(0, count))
+      expect(shown.question).toBe('누구 차례예요?')
     }
   })
 

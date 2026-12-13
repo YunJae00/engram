@@ -34,8 +34,8 @@ describe('a question\'s options are kept on its row', () => {
     const world = await openWorld(dir, engine)
     await answer(world, '수국 꽃다발 집으로 보내줘', { tools: [ask] })
     expect(world.history.at(-1)).toMatchObject({ role: 'assistant', text: '언제 받으실래요?', options: ['오전', '오후'] })
-    await answer(world, '오후', { tools: [ask] })
-    expect(told).toContain('You: 언제 받으실래요?\n\n- 오전\n- 오후')
+    await answer(world, '오후', { tools: [ask], askAnswer: 'typed' })
+    expect(told).toContain('Recorded decision: The person answered "오후" to "언제 받으실래요?" (typed freely)')
   })
 })
 
@@ -44,8 +44,8 @@ describe('the choice card', () => {
   const card = (options: readonly string[], question = '언제 받으실래요?') => renderToStaticMarkup(createElement(Choices, { room: 'room', entered: false, question, options, draft: '', lang: 'ko', onPick: () => undefined, focusComposer: () => undefined }))
   it('a question is answered only by the message that came straight after it, past any side remark', () => {
     const asked: BotMessage = { role: 'assistant', text: '어느 지점으로 할까요?', options: ['강남점', '판교점'] }
-    expect(answeredWith([asked, { role: 'user', text: '판교점' }], 0)).toBe('판교점')
-    expect(answeredWith([asked, { role: 'user', text: '참 우산 챙겨', aside: true }, { role: 'user', text: '강남점' }], 0)).toBe('강남점')
+    expect(answeredWith([asked, { role: 'user', text: '판교점', askAnswer: 'picked' }], 0)).toBe('판교점')
+    expect(answeredWith([asked, { role: 'user', text: '참 우산 챙겨', aside: true }, { role: 'user', text: '강남점', askAnswer: 'typed' }], 0)).toBe('강남점')
     expect(answeredWith([asked, { role: 'assistant', text: '내일 다시 여쭤볼게요.' }, { role: 'user', text: '주말 날씨 어때?' }], 0)).toBeUndefined()
     expect(answeredWith([asked], 0)).toBeUndefined()
     expect(answeredWith([{ role: 'assistant', text: '보냈어요.' }, { role: 'user', text: '고마워' }], 0)).toBeUndefined()
@@ -83,10 +83,11 @@ describe('the choice card', () => {
     expect(openChoices([stored(5)], false)).toEqual(offered.slice(0, 5))
     expect(openChoices([stored(6)], false)).toEqual(offered)
     expect(openAskAt([stored(6)], false)).toBe(0)
-    expect(answeredWith([stored(6), { role: 'user', text: '이슬' }], 0)).toBe('이슬')
+    expect(answeredWith([stored(6), { role: 'user', text: '이슬', askAnswer: 'typed' }], 0)).toBe('이슬')
     const slot = roomPin([stored(6)], false, null, false, false, { draft: '', onPick: () => undefined, focusComposer: () => undefined }).slot!
-    expect(slot.options).toEqual(offered.slice(0, DECISION_BUTTON_LIMIT))
-    expect(slot.question).toContain('- 이슬\n- 바람')
+    expect(slot.options).toEqual(offered)
+    expect(slot.question).toBe('누가 물 줄까요?')
+    expect(card(offered, slot.question)).toContain('이슬 · 바람')
     expect(card(offered, '누가 물 줄까요?').match(/class="decision-option"/g)).toHaveLength(DECISION_BUTTON_LIMIT)
   })
 

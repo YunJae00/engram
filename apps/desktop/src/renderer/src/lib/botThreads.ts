@@ -1,4 +1,5 @@
 import type { ChatAttachmentDto, ChatTurnDto, EngramEvent } from '../../../shared/types.js'
+import { openAsk } from '../../../../../../packages/core/src/ask.js'
 import { askOrder, shownTurns } from './transcriptOrder.js'
 
 export interface BotMessage extends ChatTurnDto {
@@ -49,7 +50,7 @@ type PageRead = (id: string, before: number, limit: number) => Promise<ChatTurnD
 
 const identity = (turn: { role: string; at?: string; text: string }): string => `${turn.role}\n${turn.at ?? ''}\n${turn.text}`
 
-export const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.aside ? { aside: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}), ...(turn.by ? { by: turn.by } : {}), ...(turn.options?.length ? { options: turn.options } : {}), ...(turn.question ? { question: true } : {}), ...(turn.turn ? { turn: turn.turn } : {}), ...(turn.key ? { key: turn.key } : {}), ...(turn.job ? { job: turn.job } : {}), ...(turn.part ? { part: turn.part } : {}), ...(turn.sent ? { sent: turn.sent } : {}) })
+export const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.aside ? { aside: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}), ...(turn.by ? { by: turn.by } : {}), ...(turn.options?.length ? { options: turn.options } : {}), ...(turn.question ? { question: true } : {}), ...(turn.askAnswer ? { askAnswer: turn.askAnswer } : {}), ...(turn.turn ? { turn: turn.turn } : {}), ...(turn.key ? { key: turn.key } : {}), ...(turn.job ? { job: turn.job } : {}), ...(turn.part ? { part: turn.part } : {}), ...(turn.sent ? { sent: turn.sent } : {}) })
 
 
 function alignAt(coverage: string[], next: string[]): number {
@@ -298,8 +299,9 @@ export function createBotThreads(initialSelected: string | null = null) {
       snapshot = { ...snapshot, threads: rest, selectedId: snapshot.selectedId === id ? null : snapshot.selectedId }
       emit()
     },
-    begin(id: string, message: string, attachments: string[] = [], scheduled = false, alreadyShown = false): ChatTurnDto[] {
+    begin(id: string, message: string, attachments: string[] = [], scheduled = false, alreadyShown = false, choiceSource?: 'picked'): ChatTurnDto[] {
       const current = thread(id), turn = `t-${Date.now().toString(36)}-${++queueSerial}`
+      const askAnswer = openAsk(current.messages.at(-1)) ? choiceSource ?? 'typed' : undefined
       const history = current.messages
         .filter((m) => !m.streaming && !m.error && !m.progress)
         .map((m) => ({ role: m.role, text: m.text, ...(m.attachments?.length ? { attachments: m.attachments } : {}) }))
@@ -312,7 +314,7 @@ export function createBotThreads(initialSelected: string | null = null) {
         workLines: [],
         turn,
         ...(scheduled ? {} : { draft: '', attachments: [], restored: false }),
-        messages: alreadyShown ? seated(current.messages, turn) : [...current.messages, { role: 'user' as const, text: message, turn, ...(attachments.length ? { attachments } : {}), ...(scheduled ? { scheduled: true } : {}) }, { role: 'assistant', text: '', streaming: true }],
+        messages: alreadyShown ? seated(current.messages, turn) : [...current.messages, { role: 'user' as const, text: message, turn, ...(askAnswer ? { askAnswer } : {}), ...(attachments.length ? { attachments } : {}), ...(scheduled ? { scheduled: true } : {}) }, { role: 'assistant', text: '', streaming: true }],
       })
       return history
     },

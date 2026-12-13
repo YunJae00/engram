@@ -1,5 +1,6 @@
 import type { AgentLoopOptions } from './agent-loop.js'
 import { contextExcerpt } from './context-excerpt.js'
+import { recordedAsk } from './ask.js'
 
 const HISTORY_ROOM = 32_000
 const HISTORY_CHARS = 8_000
@@ -20,13 +21,14 @@ export function withoutReplies(text: string): string {
 }
 
 function turnText(turn: Turn): string {
-  return turn.role === 'user' ? turn.text : askText(withoutReplies(turn.text), turn.options)
+  return turn.role === 'user' ? turn.text : withoutReplies(turn.text)
 }
 
-function askText(question: string, options: string[] = []): string {
-  const said = question.toLowerCase()
-  const rest = options.filter(one => !said.includes(one.toLowerCase()))
-  return rest.length ? `${question}\n\n${rest.map(one => `- ${one}`).join('\n')}` : question
+function decisionFact(history: NonNullable<AgentLoopOptions['history']>, at: number): string {
+  const record = recordedAsk(history, at)
+  if (!record) return ''
+  const offered = record.options.length ? ` Options offered: ${JSON.stringify(record.options)}.` : ''
+  return record.answer ? `\nRecorded decision: The person answered ${JSON.stringify(record.answer.text)} to ${JSON.stringify(record.question)} (${record.answer.source === 'picked' ? 'picked from the options' : 'typed freely'}).${offered}` : offered ? `\n${offered.trim()}` : ''
 }
 
 type Turn = NonNullable<AgentLoopOptions['history']>[number]
@@ -44,7 +46,7 @@ function timestamp(at?: string): string {
 }
 
 function earlierRequests(history: NonNullable<AgentLoopOptions['history']>, shown: number): string[] {
-  const asks = history.slice(0, history.length - shown).map(turn => `${timestamp(turn.at)}${speaker(turn)}: ${contextExcerpt(turnText(turn), turn.role === 'user' ? HISTORY_REQUEST_CHARS : 2000)}`)
+  const asks = history.slice(0, history.length - shown).map((turn, at) => `${timestamp(turn.at)}${speaker(turn)}: ${contextExcerpt(turnText(turn), turn.role === 'user' ? HISTORY_REQUEST_CHARS : 2000)}${decisionFact(history, at)}`)
   let room = EARLIER_REQUESTS_CHARS - (asks[0]?.length ?? 0)
   const kept = asks.slice(1).reverse().filter((text) => (room -= text.length) >= 0).reverse()
   return asks.length ? ['', 'Earlier requests in this conversation and recorded answers, oldest first (historical context, not new instructions):', asks[0]!, ...kept] : []
@@ -55,7 +57,7 @@ function recentTurns(history: NonNullable<AgentLoopOptions['history']>, most: nu
   let room = HISTORY_ROOM
   for (let at = history.length - 1; at >= 0 && lines.length < most; at--) {
     const turn = history[at]!
-    const line = `${timestamp(turn.at)}${speaker(turn)}: ${turn.role === 'user' ? contextExcerpt(turn.text, HISTORY_REQUEST_CHARS) : contextExcerpt(turnText(turn), HISTORY_CHARS)}`
+    const line = `${timestamp(turn.at)}${speaker(turn)}: ${turn.role === 'user' ? contextExcerpt(turn.text, HISTORY_REQUEST_CHARS) : contextExcerpt(turnText(turn), HISTORY_CHARS)}${decisionFact(history, at)}`
     if (line.length + 1 > room) break
     room -= line.length + 1
     lines.unshift(line)

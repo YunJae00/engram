@@ -87,6 +87,7 @@ export interface BotTurn {
   mentions?: string[]
   options?: string[]
   question?: boolean
+  askAnswer?: 'picked' | 'typed'
   turn?: string
   key?: string
   sent?: SentMark

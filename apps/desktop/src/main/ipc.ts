@@ -1194,7 +1194,7 @@ export function registerIpc(ctx: VaultContext): void {
     const engine = await chatEngine(ctx.engines)
     if (!engine || isLimited('claude', channel)) return false
     const saved = (await readBotTranscript(paths, request.botId)).filter(turn => !turn.progress && !turn.error && !turn.sent)
-    const world: World = { paths, botId: request.botId, engine, history: saved.map(turn => ({ role: turn.role, text: turn.text, at: turn.at, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }
+    const world: World = { paths, botId: request.botId, engine, history: saved.map(turn => ({ role: turn.role, text: turn.text, at: turn.at, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}), ...(turn.question ? { question: true } : {}), ...(turn.askAnswer ? { askAnswer: turn.askAnswer } : {}) })) }
     const settings = await loadSettings()
     const run = { controller: new AbortController(), channel, ended: Promise.resolve() }
     const called = await callIn(world, request.message, {
@@ -1374,13 +1374,15 @@ export function registerIpc(ctx: VaultContext): void {
       if (recordedRequests.has(request)) return
       recordedRequests.add(request)
       if (recovery || turn?.quiet || storedUnread(channel, request.message)) return
-      await appendBotTurn(paths, bot.id, { role: 'user', text: withoutSecrets(request.message, request.message), at: requestReceived.get(request) ?? new Date().toISOString(), ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.turn ? { turn: request.turn } : {}) })
+      await appendBotTurn(paths, bot.id, { role: 'user', text: withoutSecrets(request.message, request.message), at: requestReceived.get(request) ?? new Date().toISOString(), ...(askAnswer ? { askAnswer } : {}), ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.turn ? { turn: request.turn } : {}) })
     }
     const settings = await loadSettings()
     const engine = await chatEngine(ctx.engines)
     try { assertDesktopChatEngine(channel, engine) }
     catch (error) { if (turn?.quiet) throw error; broadcast({ type: 'chat:error', channel, message: error instanceof Error ? error.message : 'Computer access is unavailable for this connection.' }); return }
     const savedHistory = (await readBotTranscript(paths, bot.id)).filter(turn => !turn.progress && !turn.error && !turn.sent).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
+    const lastAsk = savedHistory.at(-1)
+    const askAnswer = lastAsk?.role === 'assistant' && (lastAsk.question || lastAsk.options?.length) ? request.choiceSource === 'picked' && lastAsk.options?.includes(request.message) ? 'picked' : 'typed' : undefined
     if (!request.scheduled) await recordAsk()
     const sayHeld = async (said: string, resend: boolean): Promise<void> => {
       await recordAsk()
@@ -1458,8 +1460,9 @@ export function registerIpc(ctx: VaultContext): void {
       const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: [request.message, ...attachments.codes].join('\n') }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const steered: string[] = []
-      const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, request.message, {
+      const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}), ...(turn.question ? { question: true } : {}), ...(turn.askAnswer ? { askAnswer: turn.askAnswer } : {}) })) }, request.message, {
         signal,
+        ...(askAnswer ? { askAnswer } : {}),
         internal: !!turn?.quiet,
         waits: !!turn?.waits,
         scheduled: !!request.scheduled,

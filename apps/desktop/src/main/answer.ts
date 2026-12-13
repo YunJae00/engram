@@ -56,6 +56,7 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
   waits?: boolean
   result?: boolean
   scheduled?: boolean
+  askAnswer?: 'picked' | 'typed'
   takeSteer?(): string[]
   tools?: AgentTool[]
   context?(): PromptContext
@@ -138,10 +139,10 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const { paths, botId, room } = world
   const lane = laneOf(world)
   const engine = world.team?.leadEngine(`bot-${lane}`, world.engine) ?? world.engine
-  const { signal, internal, waits, scheduled, result: resultRow, takeSteer, tools, context, onToken, onReset, onStep, skills, native: offered, ...loop } = options
+  const { signal, internal, waits, scheduled, askAnswer, result: resultRow, takeSteer, tools, context, onToken, onReset, onStep, skills, native: offered, ...loop } = options
   const by = room ? { id: botId, name: room.speaker } : undefined
-  const history = historyFor(world.history.filter(one => !one.progress && !one.error), botId, room)
-  const asked = { role: 'user' as const, text: message }
+  const asked = { role: 'user' as const, text: message, ...(askAnswer ? { askAnswer } : {}) }
+  const history = historyFor([...world.history.filter(one => !one.progress && !one.error), ...(askAnswer ? [asked] : [])], botId, room)
   if (!internal) world.history.push(asked)
   const started = performance.now()
   const ms = () => Math.round(performance.now() - started)

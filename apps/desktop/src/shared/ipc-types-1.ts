@@ -139,6 +139,7 @@ export interface ChatTurnDto {
   mentions?: string[]
   options?: string[]
   question?: boolean
+  askAnswer?: 'picked' | 'typed'
   turn?: string
   key?: string
   job?: string
@@ -191,6 +192,7 @@ export interface ChatRequestDto {
   scheduled?: boolean
   context?: string
   turn?: string
+  choiceSource?: 'picked'
 }
 
 export interface ChatAttachmentDto {

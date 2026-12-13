@@ -6,7 +6,7 @@ import { DecisionCard } from './DecisionCard.js'
 import { renderMarkdown } from '../lib/markdown.js'
 import { Leaving } from './Leaving.js'
 import { useArrivalFocus } from '../lib/arrival.js'
-import { DECISION_BUTTON_LIMIT, openAsk, presentAsk } from '../../../../../../packages/core/src/ask.js'
+import { DECISION_BUTTON_LIMIT, normalizeAskOptions, openAsk, presentAsk, recordedAsk } from '../../../../../../packages/core/src/ask.js'
 import { askKey, repliedTo, roomAsk, type RoomAsk } from '../../../shared/task-waits.js'
 import type { DelegatedTaskDto } from '../../../shared/types.js'
 
@@ -29,8 +29,7 @@ export const openChoiceAt = (messages: readonly BotMessage[], busy: boolean): nu
 export const choiceCard = (question: string, options: readonly string[]): string => question ? `${question}\n${options.join('\0')}` : ''
 
 export const answeredWith = (messages: readonly BotMessage[], at: number): string | undefined => {
-  const reply = messages.slice(at + 1).find(later => !later.aside)
-  return messages[at]?.options?.length && reply?.role === 'user' ? reply.text : undefined
+  return recordedAsk(messages, at)?.answer?.text
 }
 
 export interface ReplySeen { ask?: string | undefined; mark?: string | undefined }
@@ -81,6 +80,7 @@ export function Choices({ room, entered, question, options, draft, lang, onPick,
   const presented = presentAsk(question, options)
   question = presented.question
   options = presented.options
+  const buttonsShown = normalizeAskOptions(options)
   const shown = choiceCard(question, options)
   const short = !question.includes('\n') && question.length <= 140
   const listRef = useArrivalFocus<HTMLDivElement>(room, shown, entered, options.length > 0 && !draft?.trim())
@@ -93,7 +93,7 @@ export function Choices({ room, entered, question, options, draft, lang, onPick,
   const onKeyDown = (event: ReactKey<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return
     const buttons = [...listRef.current?.querySelectorAll('button') ?? []]
-    const command = choiceCommand(event.key, options.length, buttons.indexOf(document.activeElement as HTMLButtonElement))
+    const command = choiceCommand(event.key, buttons.length, buttons.indexOf(document.activeElement as HTMLButtonElement))
     if (command.exit) { event.preventDefault(); event.stopPropagation(); back.current?.(); return }
     if (command.move !== undefined) { event.preventDefault(); buttons[command.move]?.focus(); return }
     if (command.pick !== undefined) { event.preventDefault(); choose(options[command.pick]!) }
@@ -113,7 +113,8 @@ export function Choices({ room, entered, question, options, draft, lang, onPick,
     {!short || options.length > 0 ? <>
       {!short && <div className="bubble-msg-body">{renderMarkdown(question)}</div>}
       {options.length > 0 && <div ref={listRef} className="decision-options">
-        {options.map((option, index) => <button key={`${index}\n${option}`} type="button" className="decision-option" onClick={() => choose(option)}>{option}</button>)}
+        {buttonsShown.options.map((option, index) => <button key={`${index}\n${option}`} type="button" className="decision-option" onClick={() => choose(option)}>{option}</button>)}
+        {buttonsShown.remaining.length > 0 && <p>{buttonsShown.remaining.join(' · ')}</p>}
       </div>}
     </> : undefined}
   </DecisionCard></Leaving>

@@ -165,7 +165,7 @@ it('an old question row reads as its question with its choices, in the room and 
   expect(html).not.toContain('reply-chip')
   expect(html).not.toContain('choice-record')
   expect(html).not.toMatch(/ASK:|&quot;question&quot;/)
-  botThreads.load(bot.id, [...await readBotTranscript(paths, bot.id), { role: 'user', text: '허브 상자', at: at(8, 2) }])
+  botThreads.load(bot.id, [...await readBotTranscript(paths, bot.id), { role: 'user', text: '허브 상자', askAnswer: 'picked', at: at(8, 2) }])
   const answered = renderToStaticMarkup(createElement(RoomView, { room: bot.id, rows: null }))
   expect(answered).not.toContain('decision-option')
   expect(answered).toContain('다육이 선반')
