@@ -1,7 +1,8 @@
-import { appendBotTurn, EngineCallError, jobPart, partActor, partFate, readBotTranscript, type DelegatedTask, type TaskEndReason, type VaultPaths } from 'core'
+import { appendBotTurn, EngineCallError, jobParts, partActor, partAttribution, readBotTranscript, type DelegatedTask, type VaultPaths } from 'core'
 import type { EngramEvent } from '../shared/types.js'
 import { signInMessage, usageLimitMessage } from './usage-limit.js'
 import { stopLine } from './locale/stop-words.js'
+import { taskLimitLine } from './locale/task-limit.js'
 
 export type ClosingLang = 'en' | 'ko'
 type Turn = { role: string; text: string }
@@ -13,35 +14,15 @@ export function closingLang(transcript: readonly Turn[], goal: string): ClosingL
   return isKorean(asked ?? goal) ? 'ko' : 'en'
 }
 
-export type { TaskEndReason } from 'core'
-
-export function closingAnswer(reason: TaskEndReason, _task: DelegatedTask | undefined, korean: boolean, draft = ''): string | undefined {
-  const written = draft.trim()
-  const missing = (_task?.team?.members ?? []).filter(part => jobPart(part) && !part.told).map(part => {
-    const fate = partFate(part)
-    const actor = partActor(part, korean)
-    return korean ? `${actor}: ${fate.as === 'found' ? '결과를 받았지만 전달하지 못했어요.' : '결과를 받지 못했어요.'}` : `${actor}: ${fate.as === 'found' ? 'the result was found but not delivered.' : 'no result was received.'}`
-  })
-  const recorded = missing.length ? missing.join('\n') : _task ? korean ? `“${_task.goal}” 요청은 끝내지 못했어요.` : `Could not finish “${_task.goal}”.` : undefined
-  switch (reason) {
-    case 'stopped': return stopLine(korean)
-    case 'auth': return signInMessage(korean)
-    case 'quota': return usageLimitMessage(korean)
-    case 'token-cap':
-    case 'turn-cap':
-    case 'done':
-    case 'failed':
-    case 'never-started':
-    case 'stalled':
-    case 'error':
-    case 'no-result':
-    case 'timed-out':
-    case 'unknown':
-    case 'empty-closing-call':
-    case 'closing-call-failed': return written || recorded
-    default: { const unreachable: never = reason; return unreachable }
-  }
-}
+declare const closingOrigin: unique symbol
+export type ClosingText = { readonly [closingOrigin]: true; kind: 'model' | 'stop' | 'auth' | 'quota' | 'task-limit'; text: string }
+export const modelClosing = (text: string): ClosingText | undefined => text.trim() ? { kind: 'model', text } as ClosingText : undefined
+export const fixedClosing = (kind: Exclude<ClosingText['kind'], 'model'>, korean: boolean): ClosingText => ({ kind, text: kind === 'stop' ? stopLine(korean) : kind === 'auth' ? signInMessage(korean) : kind === 'quota' ? usageLimitMessage(korean) : taskLimitLine(korean) }) as ClosingText
+export const deliverClosingText = (selected: ClosingText, save: (answer: ClosingText) => Promise<void>): Promise<void> => save(selected)
+export const closingCredits = (task: DelegatedTask, korean: boolean): string[] => [...new Set(jobParts(task).filter(part => !part.told).flatMap(part => {
+  const actors = partAttribution(part).actors
+  return actors.map(actor => actor === 'helper' ? partActor(part, korean) : actor)
+}))]
 
 export async function closeTask(paths: VaultPaths, broadcast: (event: EngramEvent) => void, end: { task?: DelegatedTask; channel?: string; error?: unknown; goal?: string }): Promise<void> {
   const { task, channel, error, goal = task?.goal ?? '' } = end
@@ -51,10 +32,11 @@ export async function closeTask(paths: VaultPaths, broadcast: (event: EngramEven
   const korean = closingLang(transcript, goal) === 'ko'
   const kind = error instanceof EngineCallError ? error.kind : undefined
   if (kind !== 'auth' && kind !== 'quota') return
-  const notice = closingAnswer(kind, task, korean)!
+  const selected = fixedClosing(kind, korean)
+  const notice = selected.text
   let from = 0
   for (let i = 0; i < transcript.length; i++) if (transcript[i]?.role === 'user') from = i + 1
   if (transcript.slice(from).some(turn => turn.role === 'assistant' && turn.errorKind === kind && turn.error)) return
-  if (botId) await appendBotTurn(paths, botId, { role: 'assistant', text: notice, at: new Date().toISOString(), error: true, errorKind: kind })
+  if (botId) await deliverClosingText(selected, async answer => { await appendBotTurn(paths, botId, { role: 'assistant', text: answer.text, at: new Date().toISOString(), error: true, errorKind: kind }) })
   broadcast({ type: 'chat:error', channel, message: notice, kind })
 }

@@ -53,6 +53,7 @@ export function backToWork(task: DelegatedTask, m: TeamMember, state: 'hired' | 
   task.state = 'waiting'
   delete task.endReason
   delete task.closingFailure
+  delete task.closingDraft
   task.awaitingEmployees = true
   delete task.finishedAt
 }

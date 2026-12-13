@@ -40,7 +40,9 @@ it('the ask of a reply posted after an unrelated exchange is its own ask, kept o
 it('the app keeps the ask on the transcript turn of a delivered or a task turn\'s answer', async () => {
   const { readFileSync } = await import('node:fs'), { resolve } = await import('node:path')
   const ipc = readFileSync(resolve(__dirname, '../src/main/ipc.ts'), 'utf8')
-  expect(ipc).toContain('deliver: async (channel, text, asked) => {')
+  expect(ipc).toContain('deliver: async (channel, answer, asked, live) => {')
+  expect(ipc).toContain('const body = answer.text')
   expect(ipc).toContain('...(asked ? { asked: withoutSecrets(asked, asked) } : {}) })')
+  expect(ipc).toContain('text: answer.text, work: progressWork(channel), at: shownAt(channel), ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {})')
   expect(ipc).toContain('...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}) }).then(() => true, error => { flog(\'chat-answer-save\', error); return false })')
 })

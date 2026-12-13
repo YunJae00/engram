@@ -4,7 +4,6 @@ import { createTask, findPlaybook, listTasks, TASK_MAX_TURNS, updateTask } from 
 import type { TurnOutcome } from '../src/main/task-runner.js'
 import { cards, command, done, setup, pressed, readback } from './task-runner-fixture.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
-import { backLine } from '../src/main/locale/back-line.js'
 
 fakeClockEach()
 
@@ -212,7 +211,7 @@ it('does not exceed the call ceiling when continuing after a question', async ()
   await t.chat('Continue')
   expect(t.sent).toHaveLength(0)
   expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', turns: TASK_MAX_TURNS })
-  expect(t.delivered).toEqual(['Could not finish “Long job”.'])
+  expect(t.delivered).toEqual(['I could not finish this task.'])
 })
 
 it('continues unfinished work despite an offered alternative, then waits on a repeated reason', async () => {
@@ -429,7 +428,7 @@ it.each(['approve-task', 'approve'] as const)('after %s on a member\'s read card
   await t.runner.stopChannel('bot-bot-1')
 })
 
-it('a job picked back up after launch is announced by one fixed line in the asker\'s language before its lead step runs, and that step is not asked to word the notice', async () => {
+it('a job picked back up after launch runs its lead step and keeps only its final answer in the thread', async () => {
   const t = await setup(async () => done(''))
   const korean = await createTask(t.paths, '거래처 목록 엑셀로 묶어줘', 'bot-2')
   const english = await createTask(t.paths, 'Tidy the supplier list', 'bot-3')
@@ -438,9 +437,9 @@ it('a job picked back up after launch is announced by one fixed line in the aske
   await vi.waitFor(() => expect(t.sent).toHaveLength(4))
   expect(t.sent.filter(one => one.extra?.closing)).toHaveLength(2)
   expect((await listTasks(t.paths)).map(task => task.state)).toEqual(['failed', 'failed'])
-  expect(new Set(t.delivered.slice(0, 2))).toEqual(new Set([backLine(true), backLine(false)]))
+  expect(new Set(t.delivered)).toEqual(new Set(['작업을 마무리하지 못했어요.', 'I could not finish this task.']))
   for (const { request } of t.sent) expect(request.message).not.toMatch(/tell the person/i)
-  for (const line of [backLine(true), backLine(false)]) expect(line).not.toMatch(/[a-z_]+\(|\b(task|job|card|record|session|turn)\b|에이전트|세션|턴|토큰/i)
+  expect(t.delivered.find(line => /[가-힣]/.test(line))).not.toMatch(/[a-z_]+\(|\b(task|job|card|record|session|turn)\b|에이전트|세션|턴|토큰/i)
 })
 
 it('the after-launch resume continues leftovers of the last run with one lead step and never touches work begun in this one', async () => {

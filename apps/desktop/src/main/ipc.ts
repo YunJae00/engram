@@ -118,7 +118,7 @@ import { taskRunner, type TaskTurn, type TurnOutcome } from './task-runner.js'
 import { canLearnTurn } from './task-result-state.js'; import { leadOf, teamRunner } from './team-runner.js'
 import { activeAccountProfile } from './account-profiles.js'
 import { taskNotices, surfaceBot } from './task-notify.js'
-import { closeTask, isKorean } from './task-closing.js'
+import { closeTask, deliverClosingText, isKorean, modelClosing, type ClosingText } from './task-closing.js'
 import { startWorkMap, workMapShortcuts } from './work-map-job.js'
 import { learnFromAnswer, workGuide } from './work-guide-learn.js'
 import { startFirstFiling } from './first-filing.js'
@@ -1021,8 +1021,9 @@ export function registerIpc(ctx: VaultContext): void {
     broadcast,
     remember: async (text) => { await writeCapture(paths.inbox, text); runPipelineSoon(ctx, 'librarian: task result') },
     reviewRules: () => approvals.reviewRules(),
-    deliver: async (channel, text, asked) => {
-      const body = finishProgress(channel, text)
+    deliver: async (channel, answer, asked, live) => {
+      if (live && !live()) throw new Error('The closing was stopped.')
+      const body = answer.text
       await appendBotTurn(paths, channel.replace(/^bot-/, ''), { role: 'assistant', text: body, work: progressWork(channel), at: shownAt(channel), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}) })
       broadcast({ type: 'chat:done', channel, text: body })
     },
@@ -1417,6 +1418,14 @@ export function registerIpc(ctx: VaultContext): void {
       broadcast({ type: 'chat:done', channel, text: cleaned, ...(options.length ? { options: [...options] } : {}), ...(files.length ? { files: [...files] } : {}) })
       markEngineOk(engine.id, (engine as Engine & { accountProfile?: string }).accountProfile)
     }
+    const deliverClosingAnswer = async (answer: ClosingText, files: readonly FileCard[]): Promise<void> => {
+      await recordAsk()
+      const kept = await appendBotTurn(paths, bot.id, { role: 'assistant', text: answer.text, work: progressWork(channel), at: shownAt(channel), ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}) }).then(() => true, error => { flog('chat-answer-save', error); return false })
+      if (!kept) { const outcome = turnOutcomes.get(channel); if (outcome) turnOutcomes.set(channel, { ...outcome, unkept: true }); answering.delete(channel); return }
+      answering.delete(channel)
+      broadcast({ type: 'chat:done', channel, text: answer.text, ...(files.length ? { files: [...files] } : {}) })
+      markEngineOk(engine.id, (engine as Engine & { accountProfile?: string }).accountProfile)
+    }
 
     releaseWallHold(channel)
     const guided = !engine.runTools && engine.id !== 'claude' && engine.id !== 'codex'
@@ -1470,7 +1479,7 @@ export function registerIpc(ctx: VaultContext): void {
           if (said && /^(open|read|look|press|page_steps|scroll|hover|type_text|choose|reveal|desktop_|read_desktop|look_desktop|open_app)/.test(said[1]!)) clearApplicationWork(channel)
           audit('step', said ? { tool: said[1]!, detail: said[2]! } : { detail: line })
         },
-        onToken: text => { if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted) broadcast({ type: 'chat:token', channel, text }) },
+        onToken: text => { if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!turn?.closing) { if (!signal.aborted) broadcast({ type: 'chat:token', channel, text }) } },
         onReset: tool => { broadcast({ type: 'chat:token', channel, text: '', reset: true, ...(tool ? { tool } : {}) }) },
         ...(stored.plan ? { plan: stored.plan } : {}),
         onPlan: (plan, finding) => record.plan(plan, finding),
@@ -1495,8 +1504,15 @@ export function registerIpc(ctx: VaultContext): void {
       const linked = (): string => withFiles(result.answer, result.files)
       const finished = canLearnTurn(result)
       turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && result.answer.trim() ? { delivered: true } : {}) })
+      if (turn?.closing && turn.credit?.some(name => !result.answer.includes(name))) {
+        const outcome = turnOutcomes.get(channel)
+        if (outcome) turnOutcomes.set(channel, { ...outcome, delivered: false, unkept: true })
+      }
       if (result.answer.trim() || result.files.length) {
-        await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)
+        if (turn?.closing) {
+          const selected = modelClosing(result.answer)
+          if (selected && !result.asked && !result.stopped && !result.incomplete && !result.budgetExhausted && !turnOutcomes.get(channel)?.unkept) await deliverClosingText(selected, answer => deliverClosingAnswer(answer, result.files ?? []))
+        } else await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)
         flog('chat-phase', JSON.stringify({ channel, phase: 'answer-delivered', ms: Date.now() - nativeSince }))
       } else if (request.scheduled) {
         if ((await listTasks(paths)).some(job => job.botId === bot.id && job.state === 'running' && (backgroundOpen(job) || lateOwed(job) || resultOwed(job)))) await recordAsk()

@@ -8,7 +8,7 @@ import { activityLabel, stepLabel } from '../src/renderer/src/lib/pendingStatus.
 import { displayTaskAnswer, threadT } from '../src/renderer/src/lib/threadLang.js'
 import { GROUP_KO, KO, KO_WORDS, WORK_KO } from '../src/renderer/src/lib/threadLangKo.js'
 import { englishFaults, jargonFaults, registerFaults } from '../scripts/reply-checks.mts'
-import { closingAnswer } from '../src/main/task-closing.js'
+import { modelClosing } from '../src/main/task-closing.js'
 
 const jargon = (text: string): string[] => [...jargonFaults(text), ...englishFaults(text)]
 const register = (text: string): string[] => registerFaults(text)
@@ -34,7 +34,7 @@ describe('fixed copy a person reads in a conversation', () => {
   it('has no jargon, English run or ending outside the -요 form in any Korean conversation string', () => {
     const tables = { KO, KO_WORDS, WORK_KO, GROUP_KO }
     for (const [table, value] of Object.entries(tables)) for (const text of strings(value)) expect([...jargon(text), ...register(text)], `${table}: ${text}`).toEqual([])
-    expect(closingAnswer('token-cap', undefined, true)).toBeUndefined()
+    expect(modelClosing('')).toBeUndefined()
   })
 
   it('says every step in plain Korean, also one nobody wrote a line for', () => {

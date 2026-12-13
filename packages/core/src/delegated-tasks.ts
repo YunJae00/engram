@@ -106,6 +106,7 @@ export interface DelegatedTask {
   closingCalls?: number
   endReason?: TaskEndReason
   closingFailure?: 'empty-closing-call' | 'closing-call-failed'
+  closingDraft?: string
   work?: number
   createdAt: string
   updatedAt: string
@@ -115,6 +116,7 @@ export interface DelegatedTask {
   result?: string
   log: { at: string; line: string }[]
   unshown?: string
+  unshownKind?: 'stop'
   team?: TaskTeam
   awaitingEmployees?: boolean
   record?: JobRecord
@@ -126,7 +128,7 @@ export interface DelegatedTask {
 
 export const TASK_MAX_TURNS = 50
 export const TASK_TOKEN_BUDGET = 300_000
-export const TASK_CLOSING_RESERVE = { turns: 1, tokens: 8_192 } as const
+export const TASK_CLOSING_RESERVE = { turns: 2, tokens: 8_192 } as const
 const AT_WORK: readonly MemberState[] = ['hired', 'working', 'waiting', 'reviewing']
 export function hireRefusal(task: DelegatedTask, parentId: string | null, parts: number, own: number, tasks: readonly DelegatedTask[]): string | undefined {
   const team = task.team!, parent = team.members.find(m => m.id === parentId), depth = (parent?.depth ?? 0) + 1
@@ -146,7 +148,7 @@ const KEEP_FINISHED = 100
 
 const file = (paths: VaultPaths) => join(paths.cache, 'tasks.json')
 
-const readable = (t: Partial<DelegatedTask> | null): t is DelegatedTask => typeof t?.id === 'string' && typeof t.goal === 'string' && typeof t.botId === 'string' && ['queued', 'running', 'waiting', 'done', 'failed', 'stopped'].includes(t.state!) && Number.isInteger(t.turns) && t.turns! >= 0 && (t.tokensUsed === undefined || Number.isSafeInteger(t.tokensUsed) && t.tokensUsed >= 0) && (t.closingCalls === undefined || Number.isInteger(t.closingCalls) && t.closingCalls >= 0) && (t.endReason === undefined || TASK_END_REASONS.includes(t.endReason)) && (t.closingFailure === undefined || t.closingFailure === 'empty-closing-call' || t.closingFailure === 'closing-call-failed') && Number.isFinite(Date.parse(t.createdAt!)) && Number.isFinite(Date.parse(t.updatedAt!)) && Array.isArray(t.approvals) && Array.isArray(t.log) && (t.team === undefined || validTeam(t.team))
+const readable = (t: Partial<DelegatedTask> | null): t is DelegatedTask => typeof t?.id === 'string' && typeof t.goal === 'string' && typeof t.botId === 'string' && ['queued', 'running', 'waiting', 'done', 'failed', 'stopped'].includes(t.state!) && Number.isInteger(t.turns) && t.turns! >= 0 && (t.tokensUsed === undefined || Number.isSafeInteger(t.tokensUsed) && t.tokensUsed >= 0) && (t.closingCalls === undefined || Number.isInteger(t.closingCalls) && t.closingCalls >= 0) && (t.closingDraft === undefined || typeof t.closingDraft === 'string') && (t.unshownKind === undefined || t.unshownKind === 'stop') && (t.endReason === undefined || TASK_END_REASONS.includes(t.endReason)) && (t.closingFailure === undefined || t.closingFailure === 'empty-closing-call' || t.closingFailure === 'closing-call-failed') && Number.isFinite(Date.parse(t.createdAt!)) && Number.isFinite(Date.parse(t.updatedAt!)) && Array.isArray(t.approvals) && Array.isArray(t.log) && (t.team === undefined || validTeam(t.team))
 
 export const WAITING_ON_TEAM_LOG = 'Waiting for the employees\' report'
 const spokeAfterLate = (task: DelegatedTask): boolean => task.state === 'waiting' && !!task.answered && !!task.result?.trim() && task.log.at(-1)?.line === WAITING_ON_TEAM_LOG

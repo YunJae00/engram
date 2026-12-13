@@ -697,7 +697,7 @@ describe('an interim result that was not stored leaves the finished parts for th
   })
 })
 
-describe('a closing interrupted before its notice is stored ends without a retry loop', () => {
+describe('a closing interrupted before its notice is stored recovers after restart', () => {
   const blocked = async (s: World) => { await mkdir(s.paths.cache, { recursive: true }); await writeFile(join(s.paths.cache, 'bot-chats'), '') }
   const fixedRows = async (s: World) => (await readBotTranscript(s.paths, 'bot-1')).filter(turn => failedLine(turn.text))
   const EXITS: Record<string, { steps: Step[]; parts: boolean; first?: true }> = {
@@ -710,27 +710,28 @@ describe('a closing interrupted before its notice is stored ends without a retry
     it(`${exit} while the thread cannot be written; after a restart the next step ${later}`, async () => {
       const s = first
         ? await setup(async () => { throw new Error('the model call failed') }, undefined, undefined, undefined, undefined, true)
-        : await scripted(steps, seedTeam(member('m1'), member('m2')), true).s
+        : await scripted([...steps, 'throws'], seedTeam(member('m1'), member('m2')), true).s
       await blocked(s)
       await s.chat('민수랑 가을한테 요번 달 전기 요금 변화 좀 알아봐 달라고 해줘').catch(() => undefined)
       if (parts) {
         await endParts(s, ENDINGS['hands back done']!.end)
         await s.runner.report((await job(s)).id, CHANNEL).catch(() => undefined)
       }
-      await vi.waitFor(() => { expect(reports(s)).toHaveLength(parts ? 2 : 0); expect(s.runner.activeChannels()).toEqual([]) })
+      const attempts = parts ? steps[0] === 'throws' ? 2 : 3 : 0
+      await vi.waitFor(() => { expect(reports(s)).toHaveLength(attempts); expect(s.runner.activeChannels()).toEqual([]) })
       for (let round = 0; round < 8; round++) await updateTask(s.paths, (await job(s)).id, () => undefined)
-      expect(reports(s)).toHaveLength(parts ? 2 : 0)
-      expect((await job(s)).state).toBe('failed')
+      expect(reports(s)).toHaveLength(attempts)
+      expect(['waiting', 'queued']).toContain((await job(s)).state)
       expect(fixedLines(s)).toHaveLength(0)
       await rm(join(s.paths.cache, 'bot-chats'))
       const again = await setup(async () => { if (later === 'throws') throw new Error('the model call failed'); return done('결과: 정리했어요.') }, undefined, s.paths, undefined, undefined, true)
       await again.runner.resume()
       expect((await job(again)).state).toBe('failed')
-      expect(again.sent).toHaveLength(0)
+      expect(again.sent).toHaveLength(parts && steps[0] !== 'throws' ? 2 : 0)
       expect(closing(again)).toHaveLength(0)
-      expect(again.delivered).toHaveLength(0)
-      expect(fixedLines(again)).toHaveLength(0)
-      expect(await fixedRows(again)).toHaveLength(0)
+      expect(again.delivered).toEqual(['작업을 마무리하지 못했어요.'])
+      expect(fixedLines(again)).toHaveLength(1)
+      expect(await fixedRows(again)).toHaveLength(1)
     })
   }
 })
