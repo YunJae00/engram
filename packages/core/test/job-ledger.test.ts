@@ -1,10 +1,11 @@
 import { copyFile, mkdir } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { friendLanded, reopenFriendPart } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { attemptLedger, backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, partFacts, recover, resultOwed, runningFact, setAside, toldBy, unstartedThen, PART_REASONS, type HealMove, type HealReason, type PartKind } from '../src/job-ledger.js'
+import { attemptLedger, partAttribution, backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, partFacts, recover, resultOwed, runningFact, setAside, toldBy, unstartedThen, PART_REASONS, type HealMove, type HealReason, type PartKind } from '../src/job-ledger.js'
 import { LOOKUP_ROUND_MS } from '../src/team-hire-tools.js'
 import { TAKEN_OFF } from '../src/team-hire-tools.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -17,6 +18,15 @@ const part = (id: string, state: TeamMember['state'], more: Partial<TeamMember> 
 const job = (members: TeamMember[], more: Partial<DelegatedTask> = {}): DelegatedTask => ({ id: 't-1', goal: 'Ferry times to the three islands', botId: 'lead', state: 'waiting', turns: 1, createdAt: AT, updatedAt: AT, approvals: [], log: [], team: { members, ask: 'Ferry times to the three islands, one per mate', hires: members.length, maxHires: 6, maxDepth: 2, big: false }, ...more })
 const found = (id: string, more: Partial<TeamMember> = {}): TeamMember => part(id, 'done', { result: 'First boat 07:10', handBack: { items: [{ text: 'First boat 07:10', sources: ['https://ferry.example/a'] }], status: 'done' }, ...more })
 const NOBODY = /^ended without a result: .+; nobody is working on it$/
+
+it('keeps attempt actors and counts in the one recorded attribution function', () => {
+  const ledger = readFileSync(new URL('../src/job-ledger.ts', import.meta.url), 'utf8')
+  const outside = ledger.replace(/export function partAttribution\([\s\S]*?\n}\n/, '')
+  expect(outside.replace(/export const slotNamed[^\n]*\n/, '')).not.toMatch(/m\.(?:misses|givenOver|attempts)\b/)
+  expect(outside).not.toMatch(/\$\{(?:m\.role|one\.who)\}[^\n]*attempt/)
+  const prompt = readFileSync(new URL('../src/delegated-tasks.ts', import.meta.url), 'utf8')
+  expect(prompt.slice(prompt.indexOf('function partLine'), prompt.indexOf('export const appTurn'))).not.toMatch(/m\.(?:misses|givenOver|attempts)\b/)
+})
 
 describe('a part has exactly one ending, with a reason when it brought nothing', () => {
   it('reads each stored shape as running, asking, found, nothing or ended with its reason', () => {
@@ -253,11 +263,15 @@ describe('the facts handed to the result step', () => {
     ['named error after empty', { role: '다온', misses: ['no-result'], ended: 'error', state: 'failed' }, [['다온', 'no-result'], ['다온', 'error']]],
     ['helper after two misses', { role: UNNAMED, botId: undefined, givenOver: '다온', misses: ['no-result', 'error'], handBack: { items: [], status: 'nothing' }, state: 'done' }, [['다온', 'no-result'], ['다온', 'error'], ['helper', 'no-result']]],
     ['helper alone', { role: UNNAMED, botId: undefined, handBack: { items: [], status: 'nothing' }, state: 'done' }, [['helper', 'no-result']]],
+    ['stopped after a miss', { role: '다온', misses: ['stalled'], ended: 'stopped', state: 'failed' }, [['다온', 'stalled'], ['다온', 'stopped']]],
   ] as const)('hands the recorded ledger one to one for %s', (_label, shape, expected) => {
     const member = part('a', 'done', shape as unknown as Partial<TeamMember>)
     const sibling = found('b', { role: '서연' })
     expect(attemptLedger(member).map(one => [one.who, one.outcome])).toEqual(expected)
+    expect(partAttribution(member).actors).toEqual([...new Set(expected.map(one => one[0]))])
     const card = readCard(continuationPrompt(job([member, sibling]), 'report'))
+    expect(continuationPrompt(job([member, sibling]), 'report')).toContain('Credit each attempt to its actor in the opening and table')
+    expect(jobFacts([job([member, sibling])], 'lead', NOW)).toContain(partFacts(member))
     if (member.misses?.length || member.givenOver || member.role === UNNAMED) expect(card.parts[0]?.attempts?.map(one => [one.who === 'unnamed bot' ? 'helper' : one.who, one.outcome])).toEqual(expected)
     else expect(card.parts[0]).toMatchObject({ who: '다온', state: `ended:${expected.at(-1)![1]}` })
     expect(card.parts[1]).toMatchObject({ who: '서연', state: 'done' })
@@ -267,6 +281,14 @@ describe('the facts handed to the result step', () => {
     const blocked = part('c', 'done', { unfinished: true, ended: 'error', attempts: 3, misses: ['never-started', 'stalled'], givenOver: 'mate c', role: UNNAMED, then: { botId: 'bot-d', who: 'mate d', brief: 'write the notice' } })
     expect(partFacts(blocked)).toBe('; attempts: 1. mate c: never-started; 2. mate c: stalled; 3. unnamed bot: error')
     expect(unstartedThen(blocked)).toContain('not started because the part before it ended without a result: it hit an error')
+  })
+
+  it('attributes a stopped live attempt to its current holder', () => {
+    const member = part('c', 'working', { role: UNNAMED, botId: undefined, givenOver: '민서', misses: ['stalled'] })
+    const task = job([member], { state: 'stopped', endReason: 'stopped' })
+    expect(partAttribution(member, task.endReason).attempts).toEqual([{ who: '민서', outcome: 'stalled' }, { who: UNNAMED, outcome: 'stopped' }])
+    expect(jobFacts([task], task.botId, NOW)).toContain('1. 민서: stalled; 2. unnamed bot: stopped')
+    expect(partAttribution(found('d'), task.endReason).attempts).toEqual([{ who: 'mate d', outcome: 'result' }])
   })
 
   it('no fact text holds Hangul, and the instruction promises a later result nowhere by itself', () => {

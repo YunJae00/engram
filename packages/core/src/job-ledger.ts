@@ -15,17 +15,21 @@ export function recover(reason: HealReason, attempts: number, left: number, kind
   return attempts === 2 && kind === 'named' ? 'reassign' : 'fail'
 }
 export const slotNamed = (m: TeamMember): boolean => !!m.botId || !!m.givenOver
-export function attemptLedger(m: TeamMember): { who: string; outcome: string }[] {
+export type PartAttribution = { attempts: { who: string; outcome: string }[]; actors: string[]; facts: string }
+export function partAttribution(m: TeamMember, endCause?: TaskEndReason): PartAttribution {
   const earlier = (m.misses ?? []).map(outcome => ({ who: m.givenOver ?? m.role, outcome }))
   const fate = partFate(m)
-  if (fate.as === 'running' || fate.as === 'asking') return earlier
-  const outcome = fate.as === 'ended' ? fate.reason : fate.as === 'nothing' ? 'no-result' : 'result'
-  return [...earlier, { who: m.role, outcome }]
+  const active = fate.as === 'running' || fate.as === 'asking'
+  const stoppedActive = active && endCause === 'stopped'
+  const showAttempts = !!(m.misses?.length || m.givenOver || m.role === 'helper' || stoppedActive)
+  const facts = (attempts: PartAttribution['attempts'], show: boolean): string => attempts.length && show ? `; attempts: ${attempts.map((one, at) => `${at + 1}. ${one.who === 'helper' ? 'unnamed bot' : one.who}: ${one.outcome}`).join('; ')}` : ''
+  if (active && !stoppedActive) return { attempts: earlier, actors: [...new Set(earlier.map(one => one.who))], facts: facts(earlier, showAttempts) }
+  const outcome = stoppedActive ? 'stopped' : fate.as === 'ended' ? fate.reason : fate.as === 'nothing' ? 'no-result' : 'result'
+  const attempts = [...earlier, { who: m.role, outcome }]
+  return { attempts, actors: [...new Set(attempts.map(one => one.who))], facts: facts(attempts, showAttempts && (m.role !== 'helper' || outcome !== 'result' || !!m.givenOver || !!m.misses?.length)) }
 }
-export function partFacts(m: TeamMember): string {
-  const attempts = attemptLedger(m)
-  return attempts.length && (m.misses?.length || m.givenOver || (m.role === 'helper' && attempts.at(-1)?.outcome !== 'result')) ? `; attempts: ${attempts.map((one, at) => `${at + 1}. ${one.who === 'helper' ? 'unnamed bot' : one.who}: ${one.outcome}`).join('; ')}` : ''
-}
+export const attemptLedger = (m: TeamMember): PartAttribution['attempts'] => partAttribution(m).attempts
+export const partFacts = (m: TeamMember, endCause?: TaskEndReason): string => partAttribution(m, endCause).facts
 export type PartFate = { as: 'running' | 'asking' | 'found' | 'nothing' } | { as: 'ended'; reason: PartReason }
 export type JobState = 'running' | 'reporting' | 'delivered' | 'failed' | 'stopped'
 type JobEnd = 'delivered' | 'failed' | 'stopped'
@@ -151,7 +155,7 @@ export function jobFacts(tasks: readonly DelegatedTask[], botId: string, now = n
   const line = (task: DelegatedTask): string => {
     const parts = ENDED[task.state] ? task.team?.members.filter(m => m.background && jobPart(m) && m.review?.note !== TAKEN_OFF) ?? [] : jobParts(task)
     const status = task.state === 'stopped' && !parts.some(m => m.told) ? `stopped without a result delivered; ${NOBODY}` : JOB_WORDS[jobState(task)]
-    return `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${status}]: ${parts.map(m => `${partName(m)} [${task.state === 'stopped' && !m.told ? 'stopped; no result delivered' : fateTag(m)}]${partFacts(m)}`).join('; ')}${task.state === 'done' && task.result?.trim() ? `; delivered answer: ${JSON.stringify(task.result.trim().slice(0, 300))}` : ''}`
+    return `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${status}]: ${parts.map(m => `${partName(m)} [${task.state === 'stopped' && !m.told ? 'stopped; no result delivered' : fateTag(m)}]${partFacts(m, task.endReason)}`).join('; ')}${task.state === 'done' && task.result?.trim() ? `; delivered answer: ${JSON.stringify(task.result.trim().slice(0, 300))}` : ''}`
   }
   return ['Work handed out in this chat, from live state:', ...live.map(line), ...(live.length ? [] : ['Nothing handed out is running now.']), ...ended.map(line)].join('\n')
 }

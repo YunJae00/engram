@@ -292,19 +292,19 @@ export function handedFrom(brief: string): { brief: string; from: string; job: s
   const at = HANDED.exec(brief)
   return at ? { brief: brief.slice(0, at.index), from: at[1]!, job: at[2] ?? '', result: brief.slice(at.index + at[0].length) } : undefined
 }
-function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly string[]) => string): string {
+function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly string[]) => string, endCause?: TaskEndReason): string {
   const state = atWork(m) && m.friend ? 'waiting for their bot; its answer comes here by itself' : fateTag(m)
   const missing = m.handBack && m.want ? Math.max(0, m.want - new Set(m.handBack.items.map(item => item.text.trim())).size) : 0
   const tag = `[${state}${missing ? `, ${missing} missing` : ''}]`
   const said = atWork(m) && !m.friend ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources.filter(source => !m.files?.includes(source)))}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   const body = [said, ...(m.handBack && m.files?.length ? [`Files made: ${m.files.join(', ')}`] : [])].filter(Boolean).join('\n')
-  return `- ${partName(m, shared || !body)} ${tag}${partFacts(m)}${unstartedThen(m)}${body ? `:\n${outside(body, partName(m, false))}` : ''}`
+  return `- ${partName(m, shared || !body)} ${tag}${partFacts(m, endCause)}${unstartedThen(m)}${body ? `:\n${outside(body, partName(m, false))}` : ''}`
 }
 function resultCard(task: DelegatedTask): string[] {
   const shown = cardParts(task)
   const urls: string[] = []
   const cite = (sources: readonly string[]): string => sources.length ? `[${[...new Set(sources)].map(url => urls.includes(url) ? `${urls.indexOf(url) + 1}` : `${urls.push(url)}:${url}`).join(', ')}]` : ''
-  return ['', 'Results:', ...shown.map(m => partLine(m, shown.filter(one => one.role === m.role).length > 1, cite)), runningFact(task), '', 'Ask card:', task.team?.ask ?? task.goal]
+  return ['', 'Results:', ...shown.map(m => partLine(m, shown.filter(one => one.role === m.role).length > 1, cite, task.endReason)), runningFact(task), '', 'Ask card:', task.team?.ask ?? task.goal]
 }
 
 export const appTurn = (goal: string): string => `The app wrote this; write every sentence for the person in ${scriptLanguage(goal) || 'their language'}, whatever language the results are in.`

@@ -51,8 +51,9 @@ import type { Ask } from './page-actions.js'
 import { flog } from './flog.js'
 import { READ_CARD } from './read-card.js'
 import { allowedByRule, readRules, reviewAction } from './review-gate.js'
-import { closeTask, closingAnswer, closingLang, ENDED_LOG } from './task-closing.js'
+import { closeTask, closingLang, ENDED_LOG } from './task-closing.js'
 import { backLine } from './locale/back-line.js'
+import { taskLimitMessage } from './usage-limit.js'
 
 export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; endReason?: EngineErrorKind }
 export interface TaskTurn { asked?: string; report?: true; closing?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
@@ -66,16 +67,7 @@ const kindOf = (url: string, words: string): string => {
   try { const u = new URL(url); return u.hash === READ_CARD ? url : `file://${u.host}${u.hash ? '#' : ''}` } catch { return exactKey(url, words) }
 }
 
-type ClosingResult = 'answer' | 'empty' | 'failed' | 'aborted'
-export const closingTransition = (result: ClosingResult, allowance: boolean, lineKept = true): 'closed' | 'retry' | 'retry-line' | 'failed' => {
-  switch (result) {
-    case 'answer': return 'closed'
-    case 'empty':
-    case 'failed':
-    case 'aborted': return allowance ? 'retry' : lineKept ? 'failed' : 'retry-line'
-    default: { const unreachable: never = result; return unreachable }
-  }
-}
+type ClosingResult = { kind: 'answered' } | { kind: 'needsRetry' } | { kind: 'failedVisible' }
 
 export function taskRunner(deps: {
   paths: VaultPaths
@@ -172,54 +164,45 @@ export function taskRunner(deps: {
     }
     return { task, outcome }
   }
-  const closingNotice = (task: DelegatedTask, history: readonly { role: string; text: string }[]): string | undefined => {
-    const left = remaining(task)
-    const reason = left.tokens <= 0 ? 'token-cap' : left.turns <= 0 ? 'turn-cap' : task.closingFailure ?? task.endReason
-    const korean = closingLang(history, task.goal) === 'ko'
-    return reason ? closingAnswer(reason, task, korean) : undefined
-  }
-  const limitLine = async (task: DelegatedTask, history: readonly { role: string; text: string }[]): Promise<boolean> => {
+  const failureLine = async (task: DelegatedTask, history: readonly { role: string; text: string }[]): Promise<boolean> => {
     if (task.answered && !task.team?.members.some(m => !m.told)) return true
     if (deliveredClosingLines.has(task.id)) return true
-    const left = remaining(task)
-    if (left.tokens <= 0 || left.turns <= 0) await updateTask(paths, task.id, t => { t.endReason = left.tokens <= 0 ? 'token-cap' : 'turn-cap' })
-    const notice = closingNotice(task, history)
-    if (!notice) return true
+    const notice = taskLimitMessage(closingLang(history, task.goal) === 'ko')
     try { await deps.deliver(channelOf(task), notice, task.goal); deliveredClosingLines.add(task.id); return true }
     catch (error) { flog('tasks', error); return false }
   }
-  const close = async (task: DelegatedTask | undefined, channel = task && channelOf(task), error?: unknown, goal = task?.goal): Promise<boolean> => {
-    if (deps.closing?.() || !channel) return false
+  const close = async (task: DelegatedTask | undefined, channel = task && channelOf(task), error?: unknown, goal = task?.goal): Promise<ClosingResult> => {
+    if (deps.closing?.() || !channel) return { kind: 'needsRetry' }
     const kind = error instanceof EngineCallError ? error.kind : undefined
-    if (kind === 'auth' || kind === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error, goal }); return true }
-    if (task?.answered && !task.team?.members.some(m => !m.told)) return true
+    if (kind === 'auth' || kind === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error, goal }); return { kind: 'failedVisible' } }
+    if (task?.answered && !task.team?.members.some(m => !m.told)) return { kind: 'answered' }
     const botId = task?.botId ?? channel.replace(/^bot-/, '')
     let history: NonNullable<ChatRequestDto['history']>
-    try { history = (await readBotTranscript(paths, botId)).filter(one => !one.error && !one.sent).map(one => ({ role: one.role, text: one.text })) } catch { return false }
+    try { history = (await readBotTranscript(paths, botId)).filter(one => !one.error && !one.sent).map(one => ({ role: one.role, text: one.text })) } catch { return { kind: 'needsRetry' } }
     const context = task?.team?.members.length ? continuationPrompt(task, 'report') : `The earlier request could not be completed. Tell the person plainly in their language. Original request: ${goal ?? task?.goal ?? ''}`
     for (let attempt = 0; attempt < (task ? TASK_CLOSING_RESERVE.turns : 2); attempt++) {
       try {
         const called = await callModel(task, { engineId: '', botId, channel, message: goal ?? task?.goal ?? '', history }, { quiet: true, closing: true, context, asked: goal ?? task?.goal }, true)
-        if (!called) return false
+        if (!called) return { kind: 'needsRetry' }
         task = called.task
         const outcome = called.outcome
-        if (outcome?.endReason === 'auth' || outcome?.endReason === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error: new EngineCallError(outcome.endReason, outcome.endReason), goal }); return true }
-        if (outcome?.answer.trim() && !outcome.unkept && !outcome.errored && !outcome.asked) return true
+        if (outcome?.endReason === 'auth' || outcome?.endReason === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error: new EngineCallError(outcome.endReason, outcome.endReason), goal }); return { kind: 'failedVisible' } }
+        if (outcome?.answer.trim() && !outcome.unkept && !outcome.errored && !outcome.asked) return { kind: 'answered' }
         if (outcome?.unkept || outcome?.asked) { if (task) task = await updateTask(paths, task.id, t => { t.closingFailure = 'empty-closing-call' }); break }
         if (task) task = await updateTask(paths, task.id, t => { t.closingFailure = 'empty-closing-call' })
       } catch (failure) {
         const blocked = failure instanceof EngineCallError ? failure.kind : undefined
-        if (blocked === 'auth' || blocked === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error: failure, goal }); return true }
+        if (blocked === 'auth' || blocked === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error: failure, goal }); return { kind: 'failedVisible' } }
         flog('tasks', failure)
         if (task) task = await updateTask(paths, task.id, t => { t.closingFailure = 'closing-call-failed' })
       }
     }
-    return false
+    return { kind: 'needsRetry' }
   }
   const closingLine = async (task: DelegatedTask): Promise<boolean> => {
     const history = await readBotTranscript(paths, task.botId).catch(() => [])
     const turns = history.filter(one => !one.error && !one.sent).map(one => ({ role: one.role, text: one.text }))
-    return limitLine(task, turns)
+    return failureLine(task, turns)
   }
   const retryClosingLine = (id: string): void => {
     closingDeferred.add(id)
@@ -244,15 +227,12 @@ export function taskRunner(deps: {
       const closed = await close(task, end.channel, end.error, end.goal)
       const current = (await listTasks(paths)).find(one => one.id === id) ?? task
       const allowance = !deps.closing?.() && !stopped.has(channelOf(current)) && (current.state === 'waiting' || current.state === 'queued') && !closingRetried.has(id) && (current.closingCalls ?? 0) < TASK_CLOSING_RESERVE.turns && remaining(current).turns > 0 && remaining(current).tokens > 0
-      const result: ClosingResult = closed ? 'answer' : stopped.has(channelOf(current)) ? 'aborted' : current.closingFailure === 'closing-call-failed' ? 'failed' : 'empty'
-      const lineKept = result === 'answer' || result === 'aborted' || allowance || await closingLine(current)
-      const transition = closingTransition(result, allowance, lineKept)
-      if (transition === 'retry') {
+      if (closed.kind === 'needsRetry' && allowance) {
         closingDeferred.add(id)
         reports.delete(id)
         closingRetried.add(id)
         setTimeout(() => void edit(id, () => undefined, t => t.state === 'waiting' || t.state === 'queued' ? {} : undefined).catch(error => flog('tasks', error)), 0)
-      } else if (transition === 'retry-line') {
+      } else if (closed.kind === 'needsRetry' && !stopped.has(channelOf(current)) && !(await closingLine(current))) {
         reports.delete(id)
         retryClosingLine(id)
       } else {
@@ -487,6 +467,10 @@ export function taskRunner(deps: {
       for (const task of tasks.filter(t => ['queued', 'running', 'waiting'].includes(t.state))) {
         const mine = (): boolean => thisRun.has(task.id) || channels.has(channelOf(task))
         if (mine()) continue
+        if (task.endReason && (task.state === 'queued' || task.state === 'waiting') && (!task.answered || task.team?.members.some(m => !m.told))) {
+          await edit(task.id, () => undefined, t => t.state === 'queued' || t.state === 'waiting' ? { channel: channelOf(t) } : undefined)
+          continue
+        }
         await edit(task.id, t => { if (!mine() && ['queued', 'running', 'waiting'].includes(t.state)) decided.push([task, restartJob(t, new Date((deps.now ?? Date.now)()))]) })
       }
       await settled?.()

@@ -1,6 +1,6 @@
 import { appendBotTurn, EngineCallError, readBotTranscript, type DelegatedTask, type TaskEndReason, type VaultPaths } from 'core'
 import type { EngramEvent } from '../shared/types.js'
-import { signInMessage, taskLimitMessage, usageLimitMessage } from './usage-limit.js'
+import { signInMessage, usageLimitMessage } from './usage-limit.js'
 import { stopLine } from './locale/stop-words.js'
 
 export type ClosingLang = 'en' | 'ko'
@@ -22,7 +22,7 @@ export function closingAnswer(reason: TaskEndReason, _task: DelegatedTask | unde
     case 'auth': return signInMessage(korean)
     case 'quota': return usageLimitMessage(korean)
     case 'token-cap':
-    case 'turn-cap': return written ? written : taskLimitMessage(korean)
+    case 'turn-cap': return written || undefined
     case 'done':
     case 'failed':
     case 'never-started':

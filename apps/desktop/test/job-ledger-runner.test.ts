@@ -697,7 +697,7 @@ describe('an interim result that was not stored leaves the finished parts for th
   })
 })
 
-describe('a job with no model answer never invents a host closing line', () => {
+describe('a closing interrupted before its notice is stored resumes visibly', () => {
   const blocked = async (s: World) => { await mkdir(s.paths.cache, { recursive: true }); await writeFile(join(s.paths.cache, 'bot-chats'), '') }
   const fixedRows = async (s: World) => (await readBotTranscript(s.paths, 'bot-1')).filter(turn => failedLine(turn.text))
   const EXITS: Record<string, { steps: Step[]; parts: boolean; first?: true }> = {
@@ -720,7 +720,7 @@ describe('a job with no model answer never invents a host closing line', () => {
       await vi.waitFor(() => { expect(reports(s)).toHaveLength(parts ? 2 : 0); expect(s.runner.activeChannels()).toEqual([]) })
       for (let round = 0; round < 8; round++) await updateTask(s.paths, (await job(s)).id, () => undefined)
       expect(reports(s)).toHaveLength(parts ? 2 : 0)
-      expect((await job(s)).state).toBe('failed')
+      expect((await job(s)).state).toBe(parts ? 'waiting' : 'queued')
       expect(fixedLines(s)).toHaveLength(0)
       await rm(join(s.paths.cache, 'bot-chats'))
       const again = await setup(async () => { if (later === 'throws') throw new Error('the model call failed'); return done('결과: 정리했어요.') }, undefined, s.paths, undefined, undefined, true)
@@ -728,8 +728,10 @@ describe('a job with no model answer never invents a host closing line', () => {
       expect((await job(again)).state).toBe('failed')
       expect(again.sent).toHaveLength(0)
       expect(closing(again)).toHaveLength(0)
-      expect(fixedLines(again)).toHaveLength(0)
-      expect(await fixedRows(again)).toHaveLength(0)
+      expect(again.delivered).toHaveLength(1)
+      expect(again.delivered[0]).toBe('결과를 마무리하지 못했어요.')
+      expect(fixedLines(again)).toHaveLength(1)
+      expect(await fixedRows(again)).toHaveLength(1)
     })
   }
 })

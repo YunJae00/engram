@@ -77,7 +77,7 @@ describe('stack-14 merge: a part retried empty reaches the writer as a missing p
     expect(backs.map(one => one.state)).toEqual(['done', 'ended:no-result'])
     expect(backs[0]!.result).toBe(GEOJE)
     expect(continuationPrompt(await task(), 'report')).toContain('attempts: 1. 이든: no-result; 2. 이든: no-result; 3. unnamed bot: no-result')
-    expect(continuationPrompt(await task(), 'report')).toContain('its name, finding and source link. Each recorded actor')
+    expect(continuationPrompt(await task(), 'report')).toContain('its name, finding and source link. Credit each attempt')
     expect(quick).toEqual([])
   })
 })

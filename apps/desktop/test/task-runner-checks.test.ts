@@ -4,24 +4,22 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { listTasks, TASK_TOKEN_BUDGET } from 'core'
 import { done, setup, pressed } from './task-runner-fixture.js'
-import { closingTransition } from '../src/main/task-runner.js'
+import { closingAnswer } from '../src/main/task-closing.js'
 
 it.each([
-  ['answer', true, 'closed'], ['answer', false, 'closed'],
-  ['empty', true, 'retry'], ['empty', false, 'failed'],
-  ['failed', true, 'retry'], ['failed', false, 'failed'],
-  ['aborted', true, 'retry'], ['aborted', false, 'failed'],
-] as const)('settles a %s closing call with allowance %s as %s', (result, allowance, expected) => {
-  expect(closingTransition(result, allowance)).toBe(expected)
-})
-
-it.each(['empty', 'failed', 'aborted'] as const)('keeps a live line retry when a %s closing has no allowance and the thread cannot be written', result => {
-  expect(closingTransition(result, false, false)).toBe('retry-line')
+  ['done', 'reply', 'reply'], ['failed', 'reply', 'reply'],
+  ['no-result', 'reply', 'reply'], ['error', 'reply', 'reply'],
+  ['timed-out', 'reply', 'reply'], ['stalled', 'reply', 'reply'],
+  ['empty-closing-call', '', undefined], ['closing-call-failed', '', undefined],
+  ['token-cap', '', undefined], ['turn-cap', '', undefined],
+  ['unknown', '', undefined],
+] as const)('maps a %s end only to the model draft when present', (reason, draft, expected) => {
+  expect(closingAnswer(reason, undefined, true, draft)).toBe(expected)
 })
 
 afterEach(() => vi.useRealTimers())
 
-it('does not retry a fabricated line when an empty close has no eligible host text', async () => {
+it('keeps the closing notice pending until the thread can store it', async () => {
   const t = await setup(async () => done(''), undefined, undefined, undefined, undefined, true)
   await mkdir(t.paths.cache, { recursive: true })
   const blocked = join(t.paths.cache, 'bot-chats')
@@ -29,12 +27,12 @@ it('does not retry a fabricated line when an empty close has no eligible host te
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   await t.chat('울진항 운항 시간을 확인해 줘')
   await vi.advanceTimersByTimeAsync(0)
-  expect((await listTasks(t.paths))[0]!.state).toBe('failed')
-  expect(vi.getTimerCount()).toBe(0)
+  expect((await listTasks(t.paths))[0]!.state).toBe('queued')
+  expect(vi.getTimerCount()).toBeGreaterThan(0)
   await rm(blocked)
   await vi.advanceTimersByTimeAsync(30_000)
   await vi.waitFor(async () => expect((await listTasks(t.paths))[0]!.state).toBe('failed'))
-  expect(t.delivered).toEqual([])
+  expect(t.delivered).toEqual(['결과를 마무리하지 못했어요.'])
 })
 
 it.each(['Saved', '[Report](engram-artifact:report.md)'])('delivers %s on its one turn, with no turn after it', async answer => {
@@ -151,20 +149,20 @@ it('still stops a working turn at the budget', async () => {
   expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', result: budgetStop.answer })
 })
 
-it('uses the one reserved closing call and leaves an empty close without host prose', async () => {
+it('uses the one reserved closing call and leaves a visible closing notice', async () => {
   const t = await setup(async () => done(''))
   await t.chat('배송 날짜를 확인해 줘')
   expect(t.sent.map(one => one.extra?.closing === true)).toEqual([false, true])
-  expect(t.delivered).toEqual([])
+  expect(t.delivered).toEqual(['결과를 마무리하지 못했어요.'])
   expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', endReason: 'no-result', closingFailure: 'empty-closing-call' })
 })
 
-it('closes an empty answer without inventing a line', async () => {
+it('closes an empty answer with the task limit notice', async () => {
   const t = await setup(async () => done(''))
   await t.chat('보관함 위치를 확인해 줘')
   expect(t.sent.map(one => one.extra?.closing === true)).toEqual([false, true])
   await vi.waitFor(async () => expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed' }))
-  expect(t.delivered).toHaveLength(0)
+  expect(t.delivered).toEqual(['결과를 마무리하지 못했어요.'])
   expect(t.runner.activeChannels()).toEqual([])
 })
 
@@ -176,7 +174,7 @@ it.each(['empty', 'throw', 'unkept'] as const)('never treats a %s closing call a
   })
   await t.chat('공원 개방 시간을 비교해 줘')
   await vi.waitFor(async () => expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed' }))
-  expect(t.delivered).toHaveLength(0)
+  expect(t.delivered).toEqual(['결과를 마무리하지 못했어요.'])
 })
 
 it('a stopped question and approval cannot hold the next request', async () => {
