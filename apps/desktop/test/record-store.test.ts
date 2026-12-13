@@ -57,6 +57,21 @@ it('keeps a mid-work message unread until the turn that read it ends, and stop e
   expect((await recordOf(task.id))!.unread).toBeUndefined()
 })
 
+it.each(['working', 'question', 'sibling-result'] as const)('a stopped %s job is only history for a fresh delegation', async scenario => {
+  const bot = `fresh-${scenario}`
+  const old = await running(bot, 'Compare three ferries')
+  await turnRecord(paths, bot, old.goal).start()
+  await updateTask(paths, old.id, task => {
+    task.state = 'stopped'
+    if (scenario === 'question') task.question = 'Which port?'
+    if (scenario === 'sibling-result') task.result = 'One ferry found'
+  })
+  const fresh = await createTask(paths, 'Ask two teammates to compare bus routes', bot)
+  const resumed = await readResume(paths, bot, [])
+  expect(resumed).toMatchObject({ text: '', unread: [] })
+  expect((await listTasks(paths)).find(task => task.id === fresh.id)?.state).toBe('queued')
+})
+
 it('moves each bot checkpoint into its job once, renaming the folder first and keeping it', async () => {
   const job = (id: string, botId: string, goal: string, state: string) => ({ id, goal, botId, state, turns: 1, createdAt: '2026-11-30T07:00:00.000Z', updatedAt: '2026-11-30T07:00:00.000Z', approvals: [], log: [] })
   const before = JSON.stringify({ tasks: [job('t-open', 'alpha', 'Sort the seed catalogue', 'waiting'), job('t-done', 'beta', 'Label the jars', 'done')] }, null, 2)

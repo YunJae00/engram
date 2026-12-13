@@ -113,6 +113,12 @@ export function runningFact(task: DelegatedTask): string {
 
 export function closeJob(task: DelegatedTask, as: JobEnd, line: string): JobEnd {
   const end = as === 'delivered' && (backgroundOpen(task) || jobParts(task).some(m => !m.told)) ? 'failed' : as
+  if (end === 'stopped') {
+    delete task.question
+    delete task.awaitingEmployees
+    task.endReason = 'stopped'
+    for (const approval of task.approvals) if (!approval.answer) Object.assign(approval, { answer: 'decline', settled: true })
+  }
   task.state = end === 'delivered' ? 'done' : end
   task.endReason ??= end === 'delivered' ? 'done' : end === 'failed' ? jobParts(task).map(partFate).map(fate => fate.as === 'ended' ? fate.reason : fate.as === 'nothing' ? 'no-result' : undefined).find(Boolean) ?? 'failed' : 'stopped'
   logTask(task, end === as ? line : `Failed: closed before its result was written. ${line}`)

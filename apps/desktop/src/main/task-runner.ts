@@ -162,8 +162,8 @@ export function taskRunner(deps: {
   const limitLine = async (task: DelegatedTask, history: readonly { role: string; text: string }[]): Promise<boolean> => {
     if (task.answered && !task.team?.members.some(m => !m.told)) return true
     const left = remaining(task)
-    const reason = left.tokens <= 0 ? 'token-cap' : left.turns <= 0 ? 'turn-cap' : task.endReason ?? 'failed'
-    if (reason === 'token-cap' || reason === 'turn-cap') await updateTask(paths, task.id, t => { t.endReason = reason })
+    const reason = left.tokens <= 0 ? 'token-cap' : left.turns <= 0 || (task.closingCalls ?? 0) >= TASK_CLOSING_RESERVE.turns ? 'turn-cap' : task.endReason ?? 'failed'
+    if (left.tokens <= 0 || left.turns <= 0) await updateTask(paths, task.id, t => { t.endReason = reason })
     const answer = closingAnswer(reason, task, closingLang(history, task.goal) === 'ko')
     if (!answer) return false
     try { await deps.deliver(channelOf(task), answer, task.goal); return true }
@@ -181,7 +181,7 @@ export function taskRunner(deps: {
     for (let attempt = 0; attempt < (task ? TASK_CLOSING_RESERVE.turns : 2); attempt++) {
       try {
         const called = await callModel(task, { engineId: '', botId, channel, message: goal ?? task?.goal ?? '', history }, { quiet: true, closing: true, context, asked: goal ?? task?.goal }, true)
-        if (!called) return task ? await limitLine(task, history) || !!task.closingFailure : false
+        if (!called) return task ? limitLine(task, history) : false
         task = called.task
         const outcome = called.outcome
         if (outcome?.endReason === 'auth' || outcome?.endReason === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error: new EngineCallError(outcome.endReason, outcome.endReason), goal }); return true }
@@ -195,7 +195,7 @@ export function taskRunner(deps: {
         if (task) task = await updateTask(paths, task.id, t => { t.closingFailure = 'closing-call-failed' })
       }
     }
-    if (task) return await limitLine(task, history) || !!task.closingFailure
+    if (task) return limitLine(task, history)
     return false
   }
   type Ending = { channel?: string; error?: unknown; goal?: string }

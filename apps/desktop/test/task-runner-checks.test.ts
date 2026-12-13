@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { listTasks, TASK_TOKEN_BUDGET } from 'core'
 import { done, setup, pressed } from './task-runner-fixture.js'
 
@@ -117,20 +117,54 @@ it('still stops a working turn at the budget', async () => {
   expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', result: budgetStop.answer })
 })
 
-it('uses the one reserved closing call and does not invent a usage error if it is empty', async () => {
+it('uses the one reserved closing call and keeps a closing line if it is empty', async () => {
   const t = await setup(async () => done(''))
   await t.chat('배송 날짜를 확인해 줘')
   expect(t.sent.map(one => one.extra?.closing === true)).toEqual([false, true])
-  expect(t.delivered).toEqual([])
+  expect(t.delivered).toEqual(['AI 사용 한도에 도달했어요. 잠시 후에 다시 이어서 할 수 있어요.'])
   expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', endReason: 'no-result', closingFailure: 'empty-closing-call' })
 })
 
-it('does not leave an unwritten closing answer queued for recovery', async () => {
+it('keeps a line when a closing answer is empty', async () => {
   const t = await setup(async () => done(''))
   await t.chat('보관함 위치를 확인해 줘')
   expect(t.sent.map(one => one.extra?.closing === true)).toEqual([false, true])
-  expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed' })
+  await vi.waitFor(async () => expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed' }))
+  expect(t.delivered).toHaveLength(1)
   expect(t.runner.activeChannels()).toEqual([])
+})
+
+it.each(['empty', 'throw', 'unkept'] as const)('never treats a %s closing call as a kept answer', async failure => {
+  const t = await setup(async (_request, _turn, extra) => {
+    if (!extra?.closing) return done('')
+    if (failure === 'throw') throw new Error('closing channel ended')
+    return failure === 'unkept' ? { ...done('답을 못 찾았어요.'), unkept: true } : done('')
+  })
+  await t.chat('공원 개방 시간을 비교해 줘')
+  await vi.waitFor(async () => expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed' }))
+  expect(t.delivered).toHaveLength(1)
+  expect(t.delivered[0]).toContain('AI 사용 한도에 도달했어요.')
+})
+
+it('a stopped question and approval cannot hold the next request', async () => {
+  const { createTask, updateTask } = await import('core')
+  const t = await setup(async () => done('새 일을 끝냈어요.'))
+  const old = await createTask(t.paths, 'Check the river crossings', 'bot-1')
+  await updateTask(t.paths, old.id, task => {
+    task.state = 'waiting'
+    task.question = 'Which crossing?'
+    task.approvals.push({ id: 'approval-1', words: 'Send the note?', host: '', url: 'engram://team/ask', at: new Date().toISOString() })
+  })
+  await t.runner.stopChannel('bot-bot-1')
+  const stopped = (await listTasks(t.paths)).find(task => task.id === old.id)!
+  expect(stopped.state).toBe('stopped')
+  expect(stopped.endReason).toBe('stopped')
+  expect(stopped.question).toBeUndefined()
+  expect(stopped.approvals[0]).toMatchObject({ answer: 'decline', settled: true })
+  await t.chat('Compare two cycling paths and ask a teammate')
+  expect(await listTasks(t.paths)).toHaveLength(2)
+  expect(t.sent[0]?.extra?.context).toBeUndefined()
+  expect(t.sent[0]?.request.message).toBe('Compare two cycling paths and ask a teammate')
 })
 
 const hireLeads = async (paths: Parameters<typeof listTasks>[0]) => {

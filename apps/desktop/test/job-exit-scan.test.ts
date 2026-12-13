@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
+import ts from 'typescript'
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const DIRS = ['packages/core/src', 'apps/desktop/src/main']
@@ -81,4 +82,21 @@ it('a turn counts as errored only when its fixed line was stored, and the closin
   const closing = readFileSync(join(ROOT, 'apps/desktop/src/main/task-closing.ts'), 'utf8')
   expect(closing).toContain('await appendBotTurn(')
   expect(closing).not.toMatch(/\.catch\((?!\(\) => \[\])/)
+})
+
+it('a failure marker never serves as proof that a closing message was kept', () => {
+  const unsafe = (code: string): string[] => {
+    const file = ts.createSourceFile('task-runner.ts', code, ts.ScriptTarget.Latest, true)
+    const found: string[] = []
+    const visit = (node: ts.Node): void => {
+      if (ts.isReturnStatement(node) && node.expression && /(?:failure|failed|error)/i.test(node.expression.getText(file)) && ts.isBinaryExpression(node.expression) && node.expression.operatorToken.kind === ts.SyntaxKind.BarBarToken) found.push(node.expression.getText(file))
+      ts.forEachChild(node, visit)
+    }
+    visit(file)
+    return found
+  }
+  expect(unsafe(readFileSync(join(ROOT, 'apps/desktop/src/main/task-runner.ts'), 'utf8'))).toEqual([])
+  expect(unsafe('function close() { return kept || !!closingFailure }')).toHaveLength(1)
+  expect(unsafe('function close() { return delivered || failed }')).toHaveLength(1)
+  expect(unsafe('function close() { return delivered || fallbackWritten }')).toEqual([])
 })

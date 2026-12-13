@@ -1,6 +1,6 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { renameWithRetry, addUnread, changeTasks, dropUnread, latestRecord, listTasks, noteAction, notePlan, noteTurn, readableRecord, resumeText, TURN_INTERRUPTED, TURN_STARTED, type AgentLoopResult, type AgentLoopStep, type DelegatedTask, type JobPlan, type VaultPaths } from 'core'
+import { renameWithRetry, addUnread, changeTasks, dropUnread, listTasks, noteAction, notePlan, noteTurn, readableRecord, resumeText, TURN_INTERRUPTED, TURN_STARTED, type AgentLoopResult, type AgentLoopStep, type DelegatedTask, type JobPlan, type VaultPaths } from 'core'
 import { flog } from './flog.js'
 
 const OPEN = ['queued', 'running', 'waiting']
@@ -43,7 +43,7 @@ async function moveCheckpoints(paths: VaultPaths): Promise<void> {
 export async function readResume(paths: VaultPaths, botId: string, history: readonly { role: string; text: string }[]): Promise<{ text: string; unread: string[]; plan?: JobPlan }> {
   await checkpointsMoved(paths)
   const tasks = await listTasks(paths), unread = unreadOf(tasks, botId), plan = currentJob(tasks, botId)?.record?.plan
-  return { text: resumeText(latestRecord(tasks, botId)?.record, unread, history), unread, ...(plan ? { plan } : {}) }
+  return { text: resumeText(currentJob(tasks, botId)?.record, unread, history), unread, ...(plan ? { plan } : {}) }
 }
 
 export const hasUnread = async (paths: VaultPaths, botId: string): Promise<boolean> => unreadOf(await listTasks(paths), botId).length > 0

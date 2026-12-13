@@ -156,7 +156,7 @@ export function teamRunner(deps: {
       gone.catch(() => undefined)
       const ready = <T>(work: Promise<T>): Promise<T> => Promise.race([work, gone])
       let mate: Awaited<ReturnType<typeof teammateOf>> = {}, persona = memberPersona(me)
-      let answer = '', asked = false, errored = false, caught: unknown, provider: 'auth' | 'quota' | undefined
+      let answer = '', asked = false, errored = false, provider: 'auth' | 'quota' | undefined
       let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = ''
       let timedOut = false, hardStop: ReturnType<typeof setTimeout> | undefined
       const sources = new Set<string>(), kept: string[] = []
@@ -260,14 +260,14 @@ export function teamRunner(deps: {
             ...(me.lookup ? { lookup: true, maxCalls: LOOKUP_MAX_CALLS, deadlineMs: soft() } : {}),
           }))
           if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} answered=${!!result.answer.trim()}`)
-          answer = result.answer; asked = !!result.asked; cards.push(...result.files ?? []); if (result.endReason === 'auth' || result.endReason === 'quota') { provider = result.endReason; caught = new EngineCallError(provider, provider); break }
+          answer = result.answer; asked = !!result.asked; cards.push(...result.files ?? []); if (result.endReason === 'auth' || result.endReason === 'quota') { provider = result.endReason; break }
           if (handed) break
           if (round < Math.floor(left() / REPORT_ROUND_MS) && !control.signal.aborted && !result.asked && !result.budgetExhausted) {
             if (handBackRefusal) { prompt = handBackRefusal; continue }
           }
           break
         }
-      } catch (error) { caught = error; errored = true; provider = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota') ? error.kind : undefined; flog('team', error) }
+      } catch (error) { errored = true; provider = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota') ? error.kind : undefined; flog('team', error) }
       const turn = (task: string, roundTools: AgentTool[]) => (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools: roundTools }, task, {
         signal: control.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate' as const,
         onStart: () => { begun(); watch?.started() },
@@ -288,7 +288,7 @@ export function teamRunner(deps: {
       clearTimeout(hardStop)
       clearTimeout(ceiling)
       reading.delete(key)
-      let reopen: string | undefined, drop: string[] | undefined
+      let reopen: string | undefined, drop: string[] | undefined, blocked: 'auth' | 'quota' | undefined
       await change(taskId, task => {
         if (!charged) task.tokensUsed = (task.tokensUsed ?? 0) + used
         const m = task.team?.members.find(one => one.id === id)
@@ -301,9 +301,7 @@ export function teamRunner(deps: {
             const move = recover(reason, m.attempts ?? 1, (ends(task, m, until) - Date.now()) / scale, m.botId ? 'named' : 'helper')
             if (reason === 'auth' || reason === 'quota') {
               m.ended = 'error'
-              task.endReason = reason
-              closeJob(task, 'failed', 'No model can answer.')
-              drop = task.team ? memberLifecycle.cancel(task.team, now()) : []
+              task.endReason ??= reason
             } else if (move === 'fail' || halted) { if (fate.as !== 'nothing') m.ended = reason }
             else {
               reopen = m.sessionKey
@@ -315,6 +313,9 @@ export function teamRunner(deps: {
             }
           }
         }
+        const parts = task.team?.members ?? []
+        blocked = !retry && !TERMINAL.includes(task.state) && !halting.has(leadChannel) && parts.every(part => !['hired', 'working', 'waiting', 'reviewing'].includes(part.state)) && !parts.some(part => partFate(part).as === 'found') && (task.endReason === 'auth' || task.endReason === 'quota') ? task.endReason : undefined
+        if (blocked) { task.endReason = blocked; closeJob(task, 'failed', 'No model can answer.'); drop = memberLifecycle.cancel(task.team!, now()) }
         ended = m?.state
         if (m && !retry && m.state !== 'hired' && m.state !== 'released') noteDone(task, 'part', `${partName(m, false)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
         if (!retry && m && handsOn(m) && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === taskId && one.givenBy.part === id)) {
@@ -326,7 +327,7 @@ export function teamRunner(deps: {
       if (reopen) deps.closeSession(reopen)
       if (drop) {
         for (const session of drop) deps.closeSession(session)
-        deps.blocked?.(leadChannel, caught)
+        deps.blocked?.(leadChannel, new EngineCallError(blocked!, blocked!))
       }
       if (!retry) {
         if (done) await employeeWriteBack(paths, done).catch(error => flog('team', error))

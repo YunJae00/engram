@@ -354,14 +354,14 @@ it.each([['auth', () => new AuthError('not logged in')], ['quota', () => new Quo
   await vi.waitFor(async () => expect((await w.task()).state).toBe('failed'))
   expect(runs).toBe(1)
   expect(blocked).toHaveLength(1)
-  expect(blocked[0]).toBeInstanceOf(kind === 'auth' ? AuthError : QuotaError)
+  expect(blocked[0]).toMatchObject({ kind })
   expect((await w.members()).every(m => m.state === 'released' && !m.givenOver)).toBe(true)
   await new Promise(resolve => setTimeout(resolve, START_MS))
   expect(runs).toBe(1)
   expect(w.reported).toEqual([])
 })
 
-it('a usage limit closes the job at once even while another part is working', async () => {
+it('a usage limit ends its part while another part finishes', async () => {
   const blocked: unknown[] = []
   let limited = 0
   const w = await desk('limit-sibling', async (deps, prompt, options = {}) => {
@@ -372,13 +372,13 @@ it('a usage limit closes the job at once even while another part is working', as
     return { answer: '', steps: [], fellBack: false }
   }, { blocked: (_channel, error) => { blocked.push(error) } })
   await w.assign([{ who: '다온', brief: '목포 여객선 첫 배' }, { who: '서연', brief: '목포 여객선 마지막 배' }])
-  await vi.waitFor(async () => expect((await w.task()).state).toBe('failed'))
+  await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'done']))
   const parts = await w.members()
   expect(limited).toBe(1)
-  expect(blocked).toHaveLength(1)
+  expect(blocked).toHaveLength(0)
   expect(parts.find(m => m.role === '서연')).toMatchObject({ ended: 'error', attempts: 1 })
-  expect(parts.find(m => m.role === '다온')).toMatchObject({ state: 'released' })
-  expect(w.reported).toEqual([])
+  expect(parts.find(m => m.role === '다온')).toMatchObject({ state: 'done' })
+  expect(w.reported).toEqual(['bot-b1'])
 })
 
 it('halt during a retry stops it and nothing runs afterwards', async () => {
