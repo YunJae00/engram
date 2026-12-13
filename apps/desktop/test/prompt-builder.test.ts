@@ -34,7 +34,7 @@ describe('one prompt builder: every role builds its system text from the four pa
     const task = await createTask(world.paths, 'Compare ferry routes around the bay', world.botId)
     await updateTask(world.paths, task.id, row => {
       row.awaitingEmployees = true
-      row.team = { ask: row.goal, hires: 1, maxHires: 4, maxDepth: 2, big: false, members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: 'Check the west route', background: true, state: 'released', sessionKey: 'member-1', hiredAt: row.createdAt }] }
+      row.team = { ask: row.goal, hires: 1, maxHires: 4, maxDepth: 2, big: false, members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: 'Check the west route', background: true, state: 'released', ended: 'stopped', sessionKey: 'member-1', hiredAt: row.createdAt }] }
       closeJob(row, 'stopped', 'Stopped by the person')
     })
     await answer(world, '7 곱하기 8은?', { tools: [] })

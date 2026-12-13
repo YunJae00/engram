@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { friendLanded, reopenFriendPart } from '../src/company-tools.js'
-import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { attemptLedger, partAttribution, backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, partFacts, recover, resultOwed, runningFact, setAside, toldBy, unstartedThen, PART_REASONS, type HealMove, type HealReason, type PartKind } from '../src/job-ledger.js'
+import { continuationPrompt, endOpenMembers, listTasks, partName, releaseMembers, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { attemptLedger, partAttribution, backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, partFacts, partView, recover, resultOwed, runningFact, setAside, toldBy, unstartedThen, PART_REASONS, type HealMove, type HealReason, type PartKind } from '../src/job-ledger.js'
 import { LOOKUP_ROUND_MS } from '../src/team-hire-tools.js'
 import { TAKEN_OFF } from '../src/team-hire-tools.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -154,6 +154,43 @@ describe('a part with no teammate behind it is named by its work, never by the i
 })
 
 describe('the one exit', () => {
+  it.each([
+    ['all open', [part('a', 'working'), part('b', 'hired')], ['stopped', 'stopped']],
+    ['mixed done and open', [found('a'), part('b', 'working')], ['done', 'stopped']],
+    ['all done', [found('a'), found('b')], ['done', 'done']],
+    ['partial failure', [part('a', 'failed', { ended: 'error' }), part('b', 'working')], ['failed', 'stopped']],
+  ] as const)('preserves recorded outcomes on stop: %s', (_name, members, expected) => {
+    const task = job(members.map(m => structuredClone(m)))
+    const first = releaseMembers(task.team!, NOW.toISOString())
+    closeJob(task, 'stopped', 'Stopped by you')
+    expect(task.team!.members.map(m => partView(m, task.state))).toEqual(expected)
+    expect(first).toHaveLength(expected.filter(state => state === 'stopped').length)
+    expect(jobFacts([task], 'lead', NOW)).toContain('[stopped')
+    expect(releaseMembers(task.team!, NOW.toISOString())).toEqual([])
+    closeJob(task, 'stopped', 'Stopped by you')
+    expect(task.team!.members.map(m => partView(m, task.state))).toEqual(expected)
+  })
+
+  it('every bulk exit changes open parts only', () => {
+    const task = job([found('a'), part('b', 'failed', { ended: 'no-result' }), part('c', 'released', { ended: 'error' }), part('d', 'waiting'), part('e', 'reviewing')])
+    const recorded = task.team!.members.slice(0, 3).map(m => structuredClone(m))
+    releaseMembers(task.team!, NOW.toISOString())
+    expect(task.team!.members.slice(0, 3)).toEqual(recorded)
+    expect(task.team!.members.slice(3).map(m => [m.state, m.ended])).toEqual([['released', 'stopped'], ['released', 'stopped']])
+    const aside = job([found('a'), part('b', 'failed', { ended: 'error' }), part('c', 'waiting')])
+    setAside(aside, 'Set aside', NOW)
+    expect(aside.team!.members.slice(0, 2)).toEqual([found('a'), part('b', 'failed', { ended: 'error' })])
+    for (const reason of PART_REASONS) {
+      const members = [found('a'), part('b', 'failed', { ended: 'error' }), part('c', 'working')]
+      const batch = job(members)
+      releaseMembers(batch.team!, NOW.toISOString(), reason)
+      expect(batch.team!.members.slice(0, 2)).toEqual(members.slice(0, 2))
+      expect(batch.team!.members[2]).toMatchObject({ state: 'released', ended: reason })
+    }
+    const terminal = [found('a'), part('b', 'failed', { ended: 'error' }), part('c', 'released', { ended: 'stopped' })]
+    expect(endOpenMembers(terminal, NOW.toISOString(), 'unknown', ['done', 'failed', 'released'], 'failed')).toEqual([])
+    expect(terminal).toEqual([found('a'), part('b', 'failed', { ended: 'error' }), part('c', 'released', { ended: 'stopped' })])
+  })
   it('closes as delivered only when every part was told, so not while one works, ended untold or is asking the person; otherwise the job closes as failed and says so in its log', () => {
     const told = job([found('a', { told: true })])
     expect(closeJob(told, 'delivered', 'Done')).toBe('delivered')
@@ -323,7 +360,7 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
   })
 
   it.each(['stopped', 'failed', 'done', 'running'] as const)('shows the recorded %s outcome from the stored parts', state => {
-    const member = state === 'done' ? found('a', { state: 'released', told: true }) : part('a', state === 'running' ? 'working' : 'released')
+    const member = state === 'done' ? found('a', { state: 'released', told: true }) : part('a', state === 'running' ? 'working' : 'failed', state === 'stopped' ? { ended: 'stopped' } : { ended: 'error' })
     const task = job([member], { state, goal: 'Compare rail routes to the museum', team: { ...job([]).team!, members: [member], ask: 'Compare rail routes to the museum' } })
     const facts = jobFacts([task], 'lead', NOW)
     expect(facts).toContain('Compare rail routes to the museum')
@@ -337,7 +374,7 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
   })
 
   it('keeps a delivered part visible when the rest of its job was stopped', () => {
-    const task = job([found('a', { told: true }), part('b', 'released')], { state: 'stopped' })
+    const task = job([found('a', { told: true }), part('b', 'failed', { ended: 'stopped' })], { state: 'stopped' })
     const facts = jobFacts([task], 'lead', NOW)
     expect(facts).toContain('mate a [done]')
     expect(facts).toContain('mate b [stopped; no result delivered]')
@@ -464,7 +501,8 @@ describe('every state says plainly whether anyone is still on it', () => {
   it('a job that is over says nobody is on it whatever way it ended, and only a job with a part at work says it is running', () => {
     const over = { done: 'finished, its result is already in this chat', failed: 'ended without its result', stopped: 'stopped without a result delivered' } as const
     for (const [state, words] of Object.entries(over)) {
-      const line = jobFacts([job([found('a', { state: 'released' })], { state: state as DelegatedTask['state'] })], 'lead', NOW).split('\n').at(-1)!
+      const member = state === 'stopped' ? part('a', 'failed', { ended: 'stopped' }) : found('a', { state: 'released' })
+      const line = jobFacts([job([member], { state: state as DelegatedTask['state'] })], 'lead', NOW).split('\n').at(-1)!
       expect(line).toContain(`[${words}; nobody is working on it]: mate a [${state === 'stopped' ? 'stopped; no result delivered' : 'done'}]`)
     }
     expect(jobFacts([job([part('a', 'working')])], 'lead', NOW)).toContain('[still running]: mate a [still working]')
@@ -479,7 +517,7 @@ it.each([
   ['failed', 'ended without its result', 'done'],
   ['stopped', 'stopped without a result delivered', 'stopped; no result delivered'],
 ] as const)('describes recorded %s work without a pending promise after delivery', (state, status, partStatus) => {
-  const member = state === 'running' ? part('a', 'working') : found('a', { state: 'released', told: state === 'done' ? true : undefined })
+  const member = state === 'running' ? part('a', 'working') : state === 'stopped' ? part('a', 'failed', { ended: 'stopped' }) : found('a', { state: 'released', told: state === 'done' ? true : undefined })
   const task = job([member], { state, result: state === 'done' ? 'The bridge opens at dawn.' : undefined })
   const context = jobFacts([task], 'lead', NOW)
   expect(context).toContain(status)

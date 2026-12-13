@@ -51,9 +51,8 @@ import type { Ask } from './page-actions.js'
 import { flog } from './flog.js'
 import { READ_CARD } from './read-card.js'
 import { allowedByRule, readRules, reviewAction } from './review-gate.js'
-import { closeTask, closingLang, ENDED_LOG } from './task-closing.js'
+import { closeTask, closingAnswer, closingLang, ENDED_LOG } from './task-closing.js'
 import { backLine } from './locale/back-line.js'
-import { taskLimitMessage } from './usage-limit.js'
 
 export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; endReason?: EngineErrorKind }
 export interface TaskTurn { asked?: string; report?: true; closing?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
@@ -167,7 +166,9 @@ export function taskRunner(deps: {
   const failureLine = async (task: DelegatedTask, history: readonly { role: string; text: string }[]): Promise<boolean> => {
     if (task.answered && !task.team?.members.some(m => !m.told)) return true
     if (deliveredClosingLines.has(task.id)) return true
-    const notice = taskLimitMessage(closingLang(history, task.goal) === 'ko')
+    const noCallFits = (task.closingCalls ?? 0) >= TASK_CLOSING_RESERVE.turns || remaining(task).turns <= 0 || remaining(task).tokens <= 0
+    const notice = closingAnswer(task.closingFailure ?? task.endReason ?? 'unknown', task, closingLang(history, task.goal) === 'ko', '', noCallFits)
+    if (!notice) return false
     try { await deps.deliver(channelOf(task), notice, task.goal); deliveredClosingLines.add(task.id); return true }
     catch (error) { flog('tasks', error); return false }
   }

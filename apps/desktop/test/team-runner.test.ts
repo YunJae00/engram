@@ -546,7 +546,7 @@ describe('team runner', () => {
     expect((await w.members()).map(m => m.state)).toEqual(['failed', 'done'])
     await updateTask(w.paths, w.id, t => { t.state = 'stopped' })
     await w.team.turnEnded('bot-b1')
-    expect((await w.members()).map(m => m.state)).toEqual(['released', 'released'])
+    expect((await w.members()).map(m => m.state)).toEqual(['failed', 'done'])
   })
 
   it('no member reaches the screen: a screen tool offered to the lane never lands on a member\'s menu', async () => {
@@ -1522,7 +1522,7 @@ describe('a part owned by a friend\'s bot', () => {
       if (end === 'answer') await w.team.landed(answered(queued[0]!, '사포는 두 장 남았어요.'))
       else if (end === 'refused') await w.team.landed({ ...answered(queued[0]!, ''), state: 'refused' as never, answer: undefined as never, reason: 'no_answer' } as never)
       else await w.team.stop('bot-b1')
-      expect(await mark(w)).toBe(end === 'answer' ? 'done' : 'failed')
+      expect(await mark(w)).toBe(end === 'answer' ? 'done' : end === 'stop' ? 'stopped' : 'failed')
       const texts = (await readBotTranscript(w.paths, room)).map(turn => turn.text)
       expect(texts).toEqual(end === 'answer' ? ['작업대 사포 남았어요?', '사포는 두 장 남았어요.'] : ['작업대 사포 남았어요?'])
     }

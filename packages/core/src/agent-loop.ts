@@ -290,8 +290,8 @@ async function agentLoop(
       const endReason = err instanceof EngineCallError ? err.kind : 'unknown'
       if (endReason === 'auth' || endReason === 'quota') return { answer: '', steps, fellBack: false, endReason, incomplete: 'The model could not continue.' }
       const reason = withoutSecrets(err instanceof Error ? err.message : String(err), task).slice(0, 1200)
-      const result = await wrapUp('calls').catch(() => ({ answer: 'The task did not finish.', steps, fellBack: false, stopped: 'calls' as const }))
-      return { ...result, endReason, incomplete: `The model could not continue: ${reason}`, answer: `${result.answer}\n\nStopped: ${reason}` }
+      const result = await wrapUp('calls').catch(() => ({ answer: '', steps, fellBack: false, stopped: 'calls' as const }))
+      return { ...result, endReason, incomplete: `The model could not continue: ${reason}` }
     }
     options.onMetric?.({ kind: 'model', operation: 'step', ms: Math.round(performance.now() - modelStarted) })
     if (!raw.trim()) return { answer: '', steps, fellBack: false }

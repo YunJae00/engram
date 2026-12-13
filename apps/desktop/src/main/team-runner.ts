@@ -311,7 +311,7 @@ export function teamRunner(deps: {
         }
         const parts = task.team?.members ?? []
         blocked = !retry && !TERMINAL.includes(task.state) && !halting.has(leadChannel) && parts.every(part => !['hired', 'working', 'waiting', 'reviewing'].includes(part.state)) && !parts.some(part => partFate(part).as === 'found') && (task.endReason === 'auth' || task.endReason === 'quota') ? task.endReason : undefined
-        if (blocked) { task.endReason = blocked; closeJob(task, 'failed', 'No model can answer.'); drop = memberLifecycle.cancel(task.team!, now()) }
+        if (blocked) { task.endReason = blocked; closeJob(task, 'failed', 'No model can answer.'); drop = memberLifecycle.cancel(task.team!, now(), 'unknown') }
         ended = m?.state
         if (m && !retry && m.state !== 'hired' && m.state !== 'released') noteDone(task, 'part', `${partName(m, false)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
         if (!retry && m && handsOn(m) && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === taskId && one.givenBy.part === id)) {
@@ -448,7 +448,7 @@ export function teamRunner(deps: {
     if (!task.team) return
     if (TERMINAL.includes(task.state)) for (const [key, one] of live) if (key.startsWith(`${task.id}/`)) { one.release(); one.control.abort() }
     for (const m of task.team.members) deps.closeSession(m.sessionKey)
-    if (TERMINAL.includes(task.state)) { laterKits.delete(task.id); told.delete(task.id); if (task.team.members.some(m => m.state !== 'released')) { await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now()) }); await noteEnded(task.id, task.team.members.map(m => m.id)) } }
+    if (TERMINAL.includes(task.state)) { laterKits.delete(task.id); told.delete(task.id); if (task.team.members.some(m => ['hired', 'working', 'waiting', 'reviewing'].includes(m.state))) { await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now(), t.state === 'stopped' ? 'stopped' : 'unknown') }); await noteEnded(task.id, task.team.members.map(m => m.id)) } }
   }
 
   return {
@@ -530,7 +530,7 @@ export function teamRunner(deps: {
       for (const task of (await listTasks(paths)).filter(t => t.team)) {
         if (laterKits.has(task.id) || task.team!.members.some(m => live.has(`${task.id}/${m.id}`))) continue
         for (const m of task.team!.members) deps.closeSession(m.sessionKey)
-        if (TERMINAL.includes(task.state) && task.team!.members.some(m => m.state !== 'released')) await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now()) })
+        if (TERMINAL.includes(task.state) && task.team!.members.some(m => ['hired', 'working', 'waiting', 'reviewing'].includes(m.state))) await change(task.id, t => { if (t.team) memberLifecycle.cancel(t.team, now(), t.state === 'stopped' ? 'stopped' : 'unknown') })
       }
     },
   }

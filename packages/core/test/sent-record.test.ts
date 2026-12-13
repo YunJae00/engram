@@ -3,7 +3,8 @@ import { appendBotTurn, createBot, readBotTranscript, updateBot } from '../src/b
 import { assignTool, type AssignHost } from '../src/company-tools.js'
 import { listRows } from '../src/list-rows.js'
 import { backKey, briefKey, handBackText, notePartEnd, recordSent } from '../src/sent-record.js'
-import { createTask, releaseMember, TEAM_MAX_HIRES, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { createTask, releaseMember, releaseMembers, TEAM_MAX_HIRES, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { closeJob, jobFacts } from '../src/job-ledger.js'
 import { handBackTool, memberLifecycle } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -78,10 +79,28 @@ test('a hand-back stores the receiver\'s answer linked to the part, and an empty
 test('stopping a delegated concert search keeps its sent marker stopped after the part is released', async () => {
   const o = await desk()
   await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: 'concert', to: { id: o.kim.id, name: '지민' }, parts: [{ id: 'm1', brief: '대전 공연 일정' }], at })
-  const part = { id: 'm1', parentId: null, depth: 1, role: '지민', brief: '대전 공연 일정', botId: o.kim.id, background: true, state: 'released', sessionKey: 's', hiredAt: at } as TeamMember
+  const part = { id: 'm1', parentId: null, depth: 1, role: '지민', brief: '대전 공연 일정', botId: o.kim.id, background: true, state: 'failed', ended: 'stopped', sessionKey: 's', hiredAt: at } as TeamMember
   await notePartEnd(o.paths, { ...o.task, id: 'concert', state: 'stopped', team: { members: [part], hires: 1, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } }, part.id)
   expect((await readBotTranscript(o.paths, o.lead.id)).find(turn => turn.sent?.job === 'concert')?.sent?.state).toBe('stopped')
   expect((await readBotTranscript(o.paths, o.kim.id)).map(turn => turn.role)).toEqual(['user'])
+})
+
+test('stopping a mixed job keeps the completed receiver done and marks only open work stopped', async () => {
+  const o = await desk()
+  const members: TeamMember[] = [
+    { id: 'm1', parentId: null, depth: 1, role: '지민', brief: '서쪽 항구의 배 시간', botId: o.kim.id, background: true, state: 'done', result: '첫 배는 7시예요.', told: true, sessionKey: 'west', hiredAt: at },
+    { id: 'm2', parentId: null, depth: 1, role: '서연', brief: '동쪽 항구의 배 시간', botId: o.park.id, background: true, state: 'working', sessionKey: 'east', hiredAt: at },
+  ]
+  const task = { ...o.task, state: 'running' as const, team: { members, ask: '두 항구의 배 시간을 비교해 줘', hires: 2, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } }
+  for (const member of members) await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: task.id, to: { id: member.botId!, name: member.role }, parts: [{ id: member.id, brief: member.brief }], at })
+  releaseMembers(task.team, at)
+  closeJob(task, 'stopped', 'Stopped by you')
+  for (const member of members) await notePartEnd(o.paths, task, member.id)
+  const markers = (await readBotTranscript(o.paths, o.lead.id)).filter(turn => turn.sent).map(turn => [turn.sent!.to!.name, turn.sent!.state])
+  expect(markers).toEqual([['지민', 'done'], ['서연', 'stopped']])
+  const facts = jobFacts([task], o.lead.id, new Date('2026-12-11T01:10:00.000Z'))
+  expect(facts).toContain('지민 [done]')
+  expect(facts).toContain('서연 [stopped; no result delivered]')
 })
 
 test('ask_peer and a then start use the same sent record', async () => {

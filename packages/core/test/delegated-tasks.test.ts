@@ -51,7 +51,7 @@ it('creates, starts and cancels three ferry comparisons through one stored lifec
   const stored = (await listTasks(paths)).find(t => t.id === task.id)!
   expect(stored.team!.members.map(m => m.sessionKey)).toEqual(['team-' + task.id + '-m1', 'team-' + task.id + '-m2', 'team-' + task.id + '-m3'])
   await updateTask(paths, task.id, t => { expect(releaseMembers(t.team!, at)).toHaveLength(3) })
-  expect((await listTasks(paths)).find(t => t.id === task.id)!.team!.members.map(m => m.state)).toEqual(['released', 'released', 'released'])
+  expect((await listTasks(paths)).find(t => t.id === task.id)!.team!.members.map(m => [m.state, m.ended])).toEqual([['released', 'stopped'], ['released', 'stopped'], ['released', 'stopped']])
 })
 
 it('refuses each job limit for library opening-hour parts with a reason, counting open parts across the app', () => {

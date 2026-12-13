@@ -126,7 +126,7 @@ describe('stack-15 merge: stop', () => {
     const at = Date.now()
     await team.stop('bot-b1')
     expect(Date.now() - at).toBeLessThan(500)
-    expect((await task()).team!.members.map(m => [m.role, m.state])).toEqual([['하람', 'released'], ['이든', 'released']])
+    expect((await task()).team!.members.map(m => [m.role, m.state])).toEqual([['하람', 'done'], ['이든', 'released']])
     await new Promise(resolve => setTimeout(resolve, 60))
     expect(runs).toBe(2)
     expect(quick).toEqual([])

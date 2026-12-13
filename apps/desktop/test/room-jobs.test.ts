@@ -38,8 +38,8 @@ test('room jobs follow the ledger, and a bot with a live part is working until i
   await updateTask(paths, task.id, one => { const member = one.team!.members[0]!; member.state = 'done'; member.result = '찾았어요' })
   expect(roomJobs(await listTasks(paths), scout.id).jobs[0]!.parts[0]).toMatchObject({ state: 'done', result: `back:${task.id}:m1` })
   expect(await readBotTranscript(paths, scout.id)).toHaveLength(1)
-  await updateTask(paths, task.id, one => { one.state = 'stopped'; for (const member of one.team!.members) member.state = 'released' })
-  expect(roomJobs(await listTasks(paths), lead.id).jobs[0]!.parts.map(part => part.state)).toEqual(['stopped', 'stopped'])
+  await updateTask(paths, task.id, one => { one.state = 'stopped'; const open = one.team!.members[1]!; open.state = 'released'; open.ended = 'stopped' })
+  expect(roomJobs(await listTasks(paths), lead.id).jobs[0]!.parts.map(part => part.state)).toEqual(['done', 'stopped'])
   expect(livePartRooms(await listTasks(paths))).toEqual([])
 })
 

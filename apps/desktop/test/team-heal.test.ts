@@ -318,7 +318,7 @@ it.each(['auth', 'quota'] as const)('a returned %s end after a tool step closes 
   expect(runs).toBe(1)
   expect(blocked).toHaveLength(1)
   expect(blocked[0]).toMatchObject({ kind })
-  expect((await w.members()).every(m => m.state === 'released' && !m.givenOver)).toBe(true)
+  expect((await w.members()).every(m => m.state === 'done' && m.ended === 'error' && !m.givenOver)).toBe(true)
 })
 
 it('a throwing part is tried again, and the second hand-back is what the job delivers', async () => {
@@ -406,7 +406,7 @@ it.each([['auth', () => new AuthError('not logged in')], ['quota', () => new Quo
   expect(runs).toBe(1)
   expect(blocked).toHaveLength(1)
   expect(blocked[0]).toMatchObject({ kind })
-  expect((await w.members()).every(m => m.state === 'released' && !m.givenOver)).toBe(true)
+  expect((await w.members()).every(m => m.state === 'done' && m.ended === 'error' && !m.givenOver)).toBe(true)
   await new Promise(resolve => setTimeout(resolve, START_MS))
   expect(runs).toBe(1)
   expect(w.reported).toEqual([])

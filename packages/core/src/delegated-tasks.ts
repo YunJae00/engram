@@ -65,8 +65,17 @@ export function releaseMember(member: TeamMember, at: string): string | undefine
   return member.sessionKey
 }
 
-export function releaseMembers(team: TaskTeam, at: string): string[] {
-  return team.members.flatMap(m => { const key = releaseMember(m, at); return key ? [key] : [] })
+export function endOpenMembers(members: readonly TeamMember[], at: string, reason: PartReason, states: readonly MemberState[], target: 'failed' | 'released'): string[] {
+  return members.flatMap(m => {
+    if (m.state === 'done' || m.state === 'failed' || m.state === 'released' || !states.includes(m.state)) return []
+    m.state = target
+    m.ended = reason
+    m.finishedAt ??= at
+    return [m.sessionKey]
+  })
+}
+export function releaseMembers(team: TaskTeam, at: string, reason: PartReason = 'stopped'): string[] {
+  return endOpenMembers(team.members, at, reason, ['hired', 'working', 'waiting', 'reviewing'], 'released')
 }
 const MEMBER_STATES = ['hired', 'working', 'waiting', 'reviewing', 'done', 'failed', 'released']
 const count = (n: unknown): boolean => Number.isInteger(n) && (n as number) >= 0

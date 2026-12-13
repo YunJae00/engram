@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { createTask, TASK_END_REASONS, type DelegatedTask } from 'core'
+import ts from 'typescript'
 import { expect, it } from 'vitest'
 import { closingAnswer, type TaskEndReason } from '../src/main/task-closing.js'
 import { setup } from './task-runner-fixture.js'
@@ -83,8 +84,32 @@ it('does not turn an unrecorded classifier fallback into a concrete failure caus
   expect(mapper).not.toMatch(/case '(?:empty-closing-call|closing-call-failed)'[^\n]*return\s+(?:['"`]|\w*Message\()/)
   expect("const cause = event.reason ?? 'stopped'".match(concreteFallback)).toHaveLength(1)
   expect(runner).not.toMatch(/closingCalls[^\n]*\?\s*'turn-cap'/)
-  expect(runner.match(/taskLimitMessage\(/g)).toHaveLength(1)
-  expect(runner).not.toMatch(/task\.closingFailure\s*\?\?\s*task\.endReason\s*\?\?/)
+  expect(runner).not.toContain('taskLimitMessage(')
+  expect(runner).toContain("closingAnswer(task.closingFailure ?? task.endReason ?? 'unknown'")
   expect(runner).not.toMatch(/deps\.deliver\([^,]+,\s*['"`]/)
   expect(closingAnswer('unknown', undefined, true)).toBeUndefined()
+})
+
+it('every task-runner fallback delivery comes from the typed closing mapper', () => {
+  const writes = (code: string): string[] => {
+    const source = ts.createSourceFile('task-runner.ts', code, ts.ScriptTarget.Latest, true)
+    const found: string[] = []
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node)) {
+        const call = node.expression.getText(source)
+        if (call === 'deps.deliver') found.push(node.arguments[1]?.getText(source) ?? '')
+        if (call === 'appendBotTurn' && node.arguments.some(arg => arg.getText(source).includes("role: 'assistant'"))) found.push(call)
+        if (call === 'deps.broadcast' && node.arguments.some(arg => /type: 'chat:(?:done|error)'/.test(arg.getText(source)))) found.push(call)
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(source)
+    return found
+  }
+  const source = readFileSync(new URL('../src/main/task-runner.ts', import.meta.url), 'utf8')
+  expect(writes(source)).toEqual(['notice', 'task.unshown', 'backLine(closingLang(await readBotTranscript(paths, task.botId, 6).catch(() => []), task.goal) === \'ko\')'])
+  for (const unsafe of ["deps.deliver(channel, '작업이 실패했어요.')", "appendBotTurn(paths, id, { role: 'assistant', text: '작업이 실패했어요.' })", "deps.broadcast({ type: 'chat:done', channel, text: '작업이 실패했어요.' })", "deps.broadcast({ type: 'chat:error', channel, message: '작업이 실패했어요.' })"]) expect(writes(`try {} catch { ${unsafe} }`)).not.toEqual([])
+  const fallback = source.slice(source.indexOf('const failureLine ='), source.indexOf('const close ='))
+  expect(fallback).toContain('const notice = closingAnswer(')
+  expect(fallback).not.toMatch(/(?:const|let)\s+notice\s*=\s*['"`]/)
 })
