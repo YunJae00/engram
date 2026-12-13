@@ -49,6 +49,7 @@ it.each(TASK_END_REASONS)('keeps the recorded closing cause for %s', async reaso
   if (reason === 'auth') expect(answer).toContain('AI가 아직 연결되지 않았어요.')
   else if (reason === 'stopped') expect(answer).toBe('멈췄어요.')
   else if (reason === 'quota' || reason === 'token-cap' || reason === 'turn-cap') expect(answer).toContain('AI 사용 한도에 도달했어요.')
+  else if (reason === 'empty-closing-call' || reason === 'closing-call-failed') expect(answer).toBe('멈췄어요.')
   else { expect(answer).toBe(draft); expect(answer).toContain('다온') }
   if (reason !== 'quota' && reason !== 'token-cap' && reason !== 'turn-cap') expect(answer).not.toContain('AI 사용 한도에 도달했어요.')
   expect(t.sent).toHaveLength(0)
@@ -62,5 +63,14 @@ it.each(['no-result', 'empty-closing-call', 'closing-call-failed'] as const)('do
   task.team = { ask: task.goal, hires: 1, maxHires: 4, maxDepth: 2, big: false, members: [
     { id: 'a', parentId: null, depth: 0, role: '서연', brief: '조수 시간', state: 'failed', ended: 'no-result', sessionKey: 'a', hiredAt: task.createdAt },
   ] }
-  expect(closingAnswer(reason, task, true)).toBeUndefined()
+  if (reason === 'no-result') expect(closingAnswer(reason, task, true)).toBeUndefined()
+  else expect(closingAnswer(reason, task, true)).toBe('멈췄어요.')
+})
+
+it('does not turn an unrecorded classifier fallback into a concrete failure cause', () => {
+  const ledger = readFileSync(new URL('../../../packages/core/src/job-ledger.ts', import.meta.url), 'utf8')
+  const runner = readFileSync(new URL('../src/main/task-runner.ts', import.meta.url), 'utf8')
+  expect(ledger).not.toMatch(/m\.ended\s*\?\?\s*'(?:error|no-result|timed-out)'/)
+  expect(runner).not.toMatch(/closingCalls[^\n]*\?\s*'turn-cap'/)
+  expect(closingAnswer('unknown', undefined, true)).toBeUndefined()
 })

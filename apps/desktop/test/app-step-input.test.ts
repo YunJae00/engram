@@ -64,7 +64,7 @@ describe('a step the app starts gets one copy of what it works from, and the thr
     const { job: sent } = await appLeadJob(world, { report: task, history: [{ role: 'user', text: task.goal }] })
     expect(count(seenBy(sent), HANDED_BACK)).toBe(1)
     expect(sent.prompt).toContain(ITEMS.north.text)
-    expect(HANDED_BACK).toContain('Never mention internal work units, formatting choices or omitted sections.')
+    expect(HANDED_BACK).toContain('No process narration.')
   }, 60_000)
 
   it('every kind of step the app starts, through the entry the app and the runner share, holds each part once and the thread\'s language', async () => {

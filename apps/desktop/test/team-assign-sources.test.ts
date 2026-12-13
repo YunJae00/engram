@@ -93,7 +93,7 @@ it('agents that reached no page get no empty result step at the due; the one res
   expect(readCard(answer).fact).toMatch(/^No part is running; nothing more will arrive\./)
   expect(answer).not.toMatch(/https?:/)
   expect(answer).not.toContain('이번엔 못 찾았어요')
-  expect(answer).toContain('its name, finding and source link. Never mention internal work units')
+  expect(answer).toContain('its name, finding and source link. Each recorded actor')
 })
 
 it('c4: agents stopped before they handed anything back are unfinished, with no row and none of their drafts written for them', async () => {

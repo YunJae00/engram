@@ -401,7 +401,7 @@ test('assign runs each agent as a member of their own, adds an unknown name on t
   expect(out.backs.map(r => [r.who, r.state])).toEqual([['지민', 'ended:no-result'], ['서연', 'done']])
   expect(out.backs[1]!.result).toContain('https://example.com/m2')
   const step = continuationPrompt(making.task, 'report')
-  expect(step).toContain('Never mention internal work units')
+  expect(step).toContain('No process narration.')
   expect(step).toContain('finding and source link')
   expect(MEMBER_BLOCKED.test('assign')).toBe(true)
   noLane()
@@ -424,7 +424,7 @@ test('a part that ended with no accepted hand-back is said as unfinished, and an
   const out = card(failing.task)
   expect(out.backs.map(r => [r.who, r.state])).toEqual([['지민', 'done'], ['서연', 'ended:no-result']])
   expect(out.backs[0]!.result).toBe('지민 결과 https://example.com/a')
-  expect(continuationPrompt(failing.task, 'report')).toContain('what was handed back, crediting each named teammate or friend by name')
+  expect(continuationPrompt(failing.task, 'report')).toContain('Credit each teammate or friend by name')
   expect(failing.task.team!.members.map(m => [m.state, m.unfinished, m.result])).toEqual([['done', undefined, '지민 결과 https://example.com/a'], ['done', true, undefined]])
   const asking = await office(() => ({ answer: '어느 달인가요?', asked: true }))
   await asking.assign({ ask: 'a', parts: [{ who: '지민', brief: 'a' }] })
@@ -634,7 +634,7 @@ test('a job that ends before a promised hand-over starts gives that as a fact, t
   p.holding(true)
   await p.assign({ ask: '지민이 보던 공연 일정으로 소개 글', then: { who: '서연', brief: '공연 소개 두 줄', after: '지민' } })
   p.away.team!.members[0]!.state = 'failed'
-  expect(continuationPrompt(p.away, 'report')).toMatch(/- 지민 \[ended without a result: it hit an error; nobody is working on it\] → 서연 \[not started because the part before it ended without a result: it hit an error\]/)
+  expect(continuationPrompt(p.away, 'report')).toMatch(/- 지민 \[ended without a result: its cause was not recorded; nobody is working on it\] → 서연 \[not started because the part before it ended without a result: its cause was not recorded\]/)
 })
 
 test('a finished job is written to the agent\'s own conversation, their memory and the one team record', async () => {
@@ -667,7 +667,7 @@ const part = (id: string, role: string, brief: string, rest: Partial<TeamMember>
 test('the hand-back holds one report per agent with their words and their link, and a part that failed is in it as failed', () => {
   const bread = part('m1', '하늘', '밀밭 빵집 개점일 알아봐', { topic: '빵집', result: `밀밭 빵집은 3월 4일에 문을 열어요. ${BAKERY}`, sources: [BAKERY], review: { ok: true, note: 'auto' } })
   const trail = part('m2', '보람', '둘레길 통제 구간 알아봐', { topic: '둘레길', state: 'failed', result: 'Failed: it ended without an answer.' })
-  expect(handed([bread, trail]).parts).toEqual([{ who: '하늘', state: 'done', result: bread.result, sources: [BAKERY] }, { who: '보람', state: 'ended:error', result: trail.result }])
+  expect(handed([bread, trail]).parts).toEqual([{ who: '하늘', state: 'done', result: bread.result, sources: [BAKERY] }, { who: '보람', state: 'ended:unknown', result: trail.result }])
 })
 
 test('one agent\'s background result is handed back as they wrote it, and a hand-off brief keeps the facts it was made from', () => {
@@ -1210,7 +1210,7 @@ test('a late part that never came is handed back alone as failed, for the lead t
   markLate(t)
   lateShown(t)
   Object.assign(slow, { state: 'failed', result: 'Failed: it ran out of time before it reported anything.' })
-  expect(card(t).backs.map(r => [r.who, r.state])).toEqual([['보람', 'ended:error']])
+  expect(card(t).backs.map(r => [r.who, r.state])).toEqual([['보람', 'ended:unknown']])
   expect(partOutcome(slow)).toBe('unfinished')
 })
 

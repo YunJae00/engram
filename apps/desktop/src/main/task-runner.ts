@@ -162,7 +162,7 @@ export function taskRunner(deps: {
   const limitLine = async (task: DelegatedTask, history: readonly { role: string; text: string }[]): Promise<boolean> => {
     if (task.answered && !task.team?.members.some(m => !m.told)) return true
     const left = remaining(task)
-    const reason = left.tokens <= 0 ? 'token-cap' : left.turns <= 0 || (task.closingCalls ?? 0) >= TASK_CLOSING_RESERVE.turns ? 'turn-cap' : task.endReason ?? 'failed'
+    const reason = left.tokens <= 0 ? 'token-cap' : left.turns <= 0 ? 'turn-cap' : task.closingFailure ?? task.endReason ?? 'failed'
     if (left.tokens <= 0 || left.turns <= 0) await updateTask(paths, task.id, t => { t.endReason = reason })
     const answer = closingAnswer(reason, task, closingLang(history, task.goal) === 'ko')
     if (!answer) return false
@@ -186,7 +186,7 @@ export function taskRunner(deps: {
         const outcome = called.outcome
         if (outcome?.endReason === 'auth' || outcome?.endReason === 'quota') { await closeTask(paths, deps.broadcast, { task, channel, error: new EngineCallError(outcome.endReason, outcome.endReason), goal }); return true }
         if (outcome?.answer.trim() && !outcome.unkept && !outcome.errored && !outcome.asked) return true
-        if (outcome?.unkept || outcome?.asked) return false
+        if (outcome?.unkept || outcome?.asked) { if (task) task = await updateTask(paths, task.id, t => { t.closingFailure = 'empty-closing-call' }); break }
         if (task) task = await updateTask(paths, task.id, t => { t.closingFailure = 'empty-closing-call' })
       } catch (failure) {
         const blocked = failure instanceof EngineCallError ? failure.kind : undefined

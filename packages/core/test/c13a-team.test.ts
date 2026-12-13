@@ -34,7 +34,7 @@ test('the lead is given who did each part and where it stands as data: a finishe
   const out = back([done, still, lost])
   expect(out[0]).toEqual({ who: '하람', state: 'done', result: done.result })
   expect(out[1]).toEqual({ who: '이든', part: '통영', state: 'working' })
-  expect(out[2]).toMatchObject({ who: '소율', state: 'ended:error' })
+  expect(out[2]).toMatchObject({ who: '소율', state: 'ended:unknown' })
 })
 
 test('rule 7\'s "still looking" and the rule-12 words are the writer\'s rules now: no check refuses a written answer, and the voice rule names every word', () => {

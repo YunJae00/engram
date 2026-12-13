@@ -296,7 +296,7 @@ export function teamRunner(deps: {
           memberLifecycle.finish(m, outcome, now())
           const fate = partFate(m)
           const cutOff = control.signal.aborted && !timedOut && !watched
-          const reason: HealReason | undefined = provider ?? (halted || cutOff ? 'stopped' : watched ?? (timedOut || answering ? 'timed-out' : errored ? 'error' : fate.as === 'ended' || fate.as === 'nothing' ? 'no-result' : undefined))
+          const reason: HealReason | undefined = provider ?? (halted || cutOff ? 'stopped' : watched ?? (timedOut || answering ? 'timed-out' : errored ? 'error' : fate.as === 'ended' ? fate.reason : fate.as === 'nothing' ? 'no-result' : undefined))
           if (reason && fate.as !== 'found' && fate.as !== 'asking' && fate.as !== 'running') {
             const move = recover(reason, m.attempts ?? 1, (ends(task, m, until) - Date.now()) / scale, m.botId ? 'named' : 'helper')
             if (reason === 'auth' || reason === 'quota') {

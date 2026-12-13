@@ -41,7 +41,7 @@ async function week() {
 test('a team draft that leaves one teammate unnamed is posted as the lead wrote it; naming each one is the hand-back note\'s rule, not a repair', async () => {
   const draft = `세 곳 다 봤어요.\n\n오븐 빵집은 밤식빵을 냈어요. [오븐 소식](${OVEN})\n크러스트는 이번 주 새 메뉴가 없어요. [공지](${CRUST})`
   expect(await posted(draft, ASK)).toBe(draft)
-  expect(continuationPrompt(jobOf([]), 'report')).toContain('crediting each named teammate or friend by name')
+  expect(continuationPrompt(jobOf([]), 'report')).toContain('Credit each teammate or friend by name')
 })
 
 test('there is no host rendering to fall to: what the result step gets is data for the lead\'s next step, and assign never closes the turn', () => {

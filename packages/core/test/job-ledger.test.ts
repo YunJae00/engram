@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { friendLanded, reopenFriendPart } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, partFacts, recover, resultOwed, runningFact, setAside, toldBy, unstartedThen, PART_REASONS, type HealMove, type HealReason, type PartKind } from '../src/job-ledger.js'
+import { attemptLedger, backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, partFacts, recover, resultOwed, runningFact, setAside, toldBy, unstartedThen, PART_REASONS, type HealMove, type HealReason, type PartKind } from '../src/job-ledger.js'
 import { LOOKUP_ROUND_MS } from '../src/team-hire-tools.js'
 import { TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -28,8 +28,8 @@ describe('a part has exactly one ending, with a reason when it brought nothing',
     expect(partFate(part('a', 'done', { result: '', want: 3, handBack: { items: [], status: 'partial' } }))).toEqual({ as: 'nothing' })
     expect(partFate(part('a', 'done', { unfinished: true }))).toEqual({ as: 'ended', reason: 'no-result' })
     expect(partFate(part('a', 'done', { result: '' }))).toEqual({ as: 'ended', reason: 'no-result' })
-    expect(partFate(part('a', 'failed', { result: 'Failed: page gone' }))).toEqual({ as: 'ended', reason: 'error' })
-    expect(partFate(part('a', 'done', { result: 'half', review: { ok: false, note: 'x' } }))).toEqual({ as: 'ended', reason: 'error' })
+    expect(partFate(part('a', 'failed', { result: 'Failed: page gone' }))).toEqual({ as: 'ended', reason: 'unknown' })
+    expect(partFate(part('a', 'done', { result: 'half', review: { ok: false, note: 'x' } }))).toEqual({ as: 'ended', reason: 'unknown' })
     for (const reason of PART_REASONS) expect(partFate(part('a', 'done', { unfinished: true, ended: reason }))).toEqual({ as: 'ended', reason })
   })
 
@@ -248,30 +248,25 @@ describe('the facts handed to the result step', () => {
     expect(fact).toContain("waiting on the person's answer: mate b (Jeju).")
   })
 
-  it('a part tried again says how many times in the past tense, one given to a helper names who it was for in the past tense, a helper that also failed says so, and a hand-off that never started says why', () => {
-    const retried = found('a', { attempts: 2 })
-    const helper = found('b', { botId: undefined, role: UNNAMED, topic: 'pier b', attempts: 3, givenOver: 'mate b' })
-    const blocked = part('c', 'done', { unfinished: true, ended: 'error', attempts: 3, misses: ['never-started', 'stalled'], givenOver: 'mate c', then: { botId: 'bot-d', who: 'mate d', brief: 'write the notice' } })
-    const empty = part('e', 'done', { botId: undefined, role: UNNAMED, topic: 'pier e', attempts: 3, misses: ['no-result', 'no-result'], givenOver: 'mate e', handBack: { items: [], status: 'nothing' } })
-    const task = job([retried, helper, blocked, empty])
-    expect(partFacts(retried)).toBe('; tried 2 times')
-    expect(partFacts(helper)).toBe('; tried 3 times; a helper did it in place of mate b')
-    expect(partFacts(blocked)).toBe('; tried 3 times, earlier tries ended because it never started, then it stalled; a helper took it over from mate c and also got no result')
-    expect(partFacts(empty)).toBe('; tried 3 times, earlier tries ended because it finished empty-handed, then it finished empty-handed; a helper took it over from mate e and also got no result')
-    expect(unstartedThen(blocked)).toBe(' → mate d [not started because the part before it ended without a result: it hit an error]')
-    const prompt = continuationPrompt(task, 'report')
-    const card = readCard(prompt)
-    expect(card.parts.map(one => [one.who, one.retried, one.missed, one.meantFor, one.notStarted])).toEqual([
-      ['mate a', true, undefined, undefined, undefined],
-      ['pier b', true, undefined, 'mate b', undefined],
-      ['mate c', true, ['never-started', 'stalled'], 'mate c', 'mate d'],
-      ['pier e', true, ['no-result', 'no-result'], 'mate e', undefined],
-    ])
-    expect(prompt).not.toContain('a helper did it in place of mate e')
-    expect(prompt).toContain('tried 3 times; a helper did it in place of mate b')
-    expect(prompt).not.toMatch(/\bretried\b/)
-    expect(prompt).not.toContain('given to')
-    expect(prompt).toContain('not started because the part before it ended without a result: it hit an error')
+  it.each([
+    ['named empty attempts', { role: '다온', misses: ['no-result', 'no-result'], ended: 'no-result', state: 'failed' }, [['다온', 'no-result'], ['다온', 'no-result'], ['다온', 'no-result']]],
+    ['named error after empty', { role: '다온', misses: ['no-result'], ended: 'error', state: 'failed' }, [['다온', 'no-result'], ['다온', 'error']]],
+    ['helper after two misses', { role: UNNAMED, botId: undefined, givenOver: '다온', misses: ['no-result', 'error'], handBack: { items: [], status: 'nothing' }, state: 'done' }, [['다온', 'no-result'], ['다온', 'error'], ['helper', 'no-result']]],
+    ['helper alone', { role: UNNAMED, botId: undefined, handBack: { items: [], status: 'nothing' }, state: 'done' }, [['helper', 'no-result']]],
+  ] as const)('hands the recorded ledger one to one for %s', (_label, shape, expected) => {
+    const member = part('a', 'done', shape as unknown as Partial<TeamMember>)
+    const sibling = found('b', { role: '서연' })
+    expect(attemptLedger(member).map(one => [one.who, one.outcome])).toEqual(expected)
+    const card = readCard(continuationPrompt(job([member, sibling]), 'report'))
+    if (member.misses?.length || member.givenOver || member.role === UNNAMED) expect(card.parts[0]?.attempts?.map(one => [one.who === 'unnamed bot' ? 'helper' : one.who, one.outcome])).toEqual(expected)
+    else expect(card.parts[0]).toMatchObject({ who: '다온', state: `ended:${expected.at(-1)![1]}` })
+    expect(card.parts[1]).toMatchObject({ who: '서연', state: 'done' })
+  })
+
+  it('keeps the recorded handoff reason without inventing a prior attempt', () => {
+    const blocked = part('c', 'done', { unfinished: true, ended: 'error', attempts: 3, misses: ['never-started', 'stalled'], givenOver: 'mate c', role: UNNAMED, then: { botId: 'bot-d', who: 'mate d', brief: 'write the notice' } })
+    expect(partFacts(blocked)).toBe('; attempts: 1. mate c: never-started; 2. mate c: stalled; 3. unnamed bot: error')
+    expect(unstartedThen(blocked)).toContain('not started because the part before it ended without a result: it hit an error')
   })
 
   it('no fact text holds Hangul, and the instruction promises a later result nowhere by itself', () => {

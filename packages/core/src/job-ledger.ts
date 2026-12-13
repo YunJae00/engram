@@ -1,9 +1,9 @@
 import { backgroundOpen, delivered, jobPart, logTask, partName, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
 import { LOOKUP_ROUND_MS, TAKEN_OFF } from './team-hire-tools.js'
 
-export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped'] as const
+export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped', 'unknown'] as const
 export type PartReason = typeof PART_REASONS[number]
-export const TASK_END_REASONS = ['done', 'failed', 'stopped', 'token-cap', 'turn-cap', 'auth', 'quota', 'never-started', 'stalled', 'error', 'no-result', 'timed-out', 'empty-closing-call', 'closing-call-failed'] as const
+export const TASK_END_REASONS = ['done', 'failed', 'stopped', 'token-cap', 'turn-cap', 'auth', 'quota', 'never-started', 'stalled', 'error', 'no-result', 'timed-out', 'empty-closing-call', 'closing-call-failed', 'unknown'] as const
 export type TaskEndReason = typeof TASK_END_REASONS[number]
 export type HealReason = PartReason | 'auth' | 'quota'
 export type PartKind = 'named' | 'helper'
@@ -15,18 +15,23 @@ export function recover(reason: HealReason, attempts: number, left: number, kind
   return attempts === 2 && kind === 'named' ? 'reassign' : 'fail'
 }
 export const slotNamed = (m: TeamMember): boolean => !!m.botId || !!m.givenOver
+export function attemptLedger(m: TeamMember): { who: string; outcome: string }[] {
+  const earlier = (m.misses ?? []).map(outcome => ({ who: m.givenOver ?? m.role, outcome }))
+  const fate = partFate(m)
+  if (fate.as === 'running' || fate.as === 'asking') return earlier
+  const outcome = fate.as === 'ended' ? fate.reason : fate.as === 'nothing' ? 'no-result' : 'result'
+  return [...earlier, { who: m.role, outcome }]
+}
 export function partFacts(m: TeamMember): string {
-  const helper = m.givenOver ? (handsOn(m) ? `a helper did it in place of ${m.givenOver}` : `a helper took it over from ${m.givenOver} and also got no result`) : undefined
-  const why = m.misses?.length ? `, earlier tries ended because ${m.misses.map(r => REASON_WORDS[r]).join(', then ')}` : ''
-  const bits = [...(m.attempts && m.attempts > 1 ? [`tried ${m.attempts} times${why}`] : []), ...(helper ? [helper] : [])]
-  return bits.length ? `; ${bits.join('; ')}` : ''
+  const attempts = attemptLedger(m)
+  return attempts.length && (m.misses?.length || m.givenOver || (m.role === 'helper' && attempts.at(-1)?.outcome !== 'result')) ? `; attempts: ${attempts.map((one, at) => `${at + 1}. ${one.who === 'helper' ? 'unnamed bot' : one.who}: ${one.outcome}`).join('; ')}` : ''
 }
 export type PartFate = { as: 'running' | 'asking' | 'found' | 'nothing' } | { as: 'ended'; reason: PartReason }
 export type JobState = 'running' | 'reporting' | 'delivered' | 'failed' | 'stopped'
 type JobEnd = 'delivered' | 'failed' | 'stopped'
 
 const ENDED: Record<string, JobEnd> = { done: 'delivered', failed: 'failed', stopped: 'stopped' }
-const REASON_WORDS: Record<PartReason, string> = { 'never-started': 'it never started', stalled: 'it stalled', error: 'it hit an error', 'no-result': 'it finished empty-handed', 'timed-out': 'it ran out of time', stopped: 'it was stopped' }
+const REASON_WORDS: Record<PartReason, string> = { 'never-started': 'it never started', stalled: 'it stalled', error: 'it hit an error', 'no-result': 'it finished empty-handed', 'timed-out': 'it ran out of time', stopped: 'it was stopped', unknown: 'its cause was not recorded' }
 const RECENT_JOBS = 3
 const RECENT_MS = 24 * 60 * 60 * 1000
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
@@ -60,8 +65,11 @@ export function partView(m: TeamMember, taskState?: DelegatedTask['state']): Par
 export function partFate(m: TeamMember): PartFate {
   if (atWork(m)) return { as: 'running' }
   if (m.state === 'waiting') return { as: 'asking' }
-  if (m.state === 'failed' || m.review?.ok === false) return { as: 'ended', reason: m.ended ?? 'error' }
-  if (m.unfinished || (!m.handBack && !delivered(m))) return { as: 'ended', reason: m.ended ?? 'no-result' }
+  if (m.state === 'failed' || m.review?.ok === false) return { as: 'ended', reason: m.ended ?? 'unknown' }
+  if (m.unfinished || (!m.handBack && !delivered(m))) {
+    if (m.ended) return { as: 'ended', reason: m.ended }
+    return { as: 'ended', reason: 'no-result' }
+  }
   return { as: m.handBack && (m.handBack.status === 'nothing' || !m.handBack.items.length) ? 'nothing' : 'found' }
 }
 

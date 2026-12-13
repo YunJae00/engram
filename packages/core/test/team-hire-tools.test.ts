@@ -168,7 +168,7 @@ describe('team hire tools', () => {
   it('c13b: the one result gets no head count and no split line, and is told to say which part is missing', () => {
     const card = cardOf([part('m1', '목포', { state: 'done', result: '7시 출항이에요.' }), part('m2', '완도', { state: 'failed', result: 'Failed: it was stopped.' }), part('m3', '여수')])
     expect(card).not.toMatch(/"split"|took part \(|셋이 하나씩/)
-    expect(readCard(card).parts.map(one => one.state)).toEqual(['done', 'ended:error', 'working'])
+    expect(readCard(card).parts.map(one => one.state)).toEqual(['done', 'ended:unknown', 'working'])
   })
 
   it('assign never waits: it returns while every part is still to start, and counts each part once', async () => {

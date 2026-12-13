@@ -33,7 +33,7 @@ it('continues with the goal verbatim and says why', async () => {
   expect(restart).toContain('The app restarted mid-job. The person was already told the job goes on; do only what is left')
   expect(restart.endsWith('The delegated task, verbatim:\nFile the expense report\nKeep receipts attached.')).toBe(true)
   expect(continuationPrompt(task, 'answer', 'Their answer: use the team card')).toContain('Their answer: use the team card')
-  expect(continuationPrompt(task, 'report')).toContain('its name, finding and source link. Never mention internal work units')
+  expect(continuationPrompt(task, 'report')).toContain('its name, finding and source link. Each recorded actor')
   expect(continuationPrompt({ ...task, result: 'draft' }, 'limit')).not.toContain('draft')
   for (const reason of ['limit', 'restart', 'answer', 'approved', 'report'] as const) expect(continuationPrompt({ ...task, result: 'The ledger totals 9,180.' }, reason)).not.toMatch(/report_result_check|check the result|9,180/)
 })

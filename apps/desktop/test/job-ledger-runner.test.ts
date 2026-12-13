@@ -27,7 +27,7 @@ const RESULT_STEPS: Record<string, Step[]> = { answers: ['answers'], 'empty once
 
 const job = async (s: World): Promise<DelegatedTask> => (await listTasks(s.paths))[0]!
 const reports = (s: World) => s.sent.filter(one => one.extra?.report)
-const failedLine = (text: string) => ['마무리하지 못했어요.', '결과 없이 끝났어요.', '문제가 생겼어요.', '시작하지 못했어요.', '진행이 멈췄어요.', '시간 안에 끝내지 못했어요.', 'AI 사용 한도에 도달했어요. 잠시 후에 다시 이어서 할 수 있어요.'].some(line => text.includes(line))
+const failedLine = (text: string) => ['마무리하지 못했어요.', '결과 없이 끝났어요.', '문제가 생겼어요.', '시작하지 못했어요.', '진행이 멈췄어요.', '시간 안에 끝내지 못했어요.', 'AI 사용 한도에 도달했어요. 잠시 후에 다시 이어서 할 수 있어요.', '멈췄어요.'].some(line => text.includes(line))
 const fixedLines = (s: World) => s.events.filter(event => event.type === 'chat:done' && failedLine(event.text))
 const closing = (s: World) => s.events.filter(event => event.type === 'chat:done' && event.text.startsWith('결과:'))
 const ended = async (s: World) => vi.waitFor(async () => { const task = await job(s); expect(['done', 'failed', 'stopped']).toContain(task.state); expect(s.runner.activeChannels()).toEqual([]); return task })
