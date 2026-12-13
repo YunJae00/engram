@@ -254,7 +254,7 @@ it('a card in the friend\'s room never leaves an open job behind after a restart
   const again = friendDesk({ paths: nuri.paths, secrets: nuri.secrets, loopback: true, transport: allowed => pairedTransport(pairedHub(), '127.0.0.5', allowed), answer: { engine: async () => undefined, owner: async () => 'cancel' } })
   open.push(again)
   await again.ready
-  expect((await listTasks(nuri.paths)).find(one => one.id === task.id)?.state).toBe('stopped')
+  expect((await listTasks(nuri.paths)).find(one => one.id === task.id)?.state).toBe('failed')
   expect((await loadBots(nuri.paths)).map(one => one.name)).toEqual(['대패'])
 })
 

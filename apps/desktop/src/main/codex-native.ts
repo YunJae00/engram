@@ -58,6 +58,7 @@ interface Turn {
   maxInput: number
   startedAt: number
   firstAt?: number
+  responseStarted?: boolean
   recorded: Set<string>
   running: Set<string>
   asking: number
@@ -157,7 +158,6 @@ class CodexSession {
   }
 
   private async startTurn(turn: Turn, words: string): Promise<void> {
-    turn.job.onResponseStart?.()
     const started = await this.rpc.send('turn/start', {
       threadId: this.threadId, input: [{ type: 'text', text: words, text_elements: [] }], approvalPolicy: turn.ready || !this.hands ? 'never' : 'untrusted',
       sandboxPolicy: this.hands ? { type: 'workspaceWrite', writableRoots: [this.cwd], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true } : { type: 'readOnly' },
@@ -182,6 +182,7 @@ class CodexSession {
   private next(turn: Turn, words: string, ending: Promise<boolean> = Promise.resolve(true)): void {
     if (turn.turnId) this.completedTurns.add(turn.turnId)
     turn.turnId = ''
+    turn.responseStarted = false
     turn.stalled = false
     void ending.then(go => go ? this.startTurn(turn, words) : undefined)
       .catch((error: unknown) => { this.finish(turn, { answer: turn.answer, error: error instanceof Error ? error.message : String(error) }); this.close() })
@@ -235,6 +236,7 @@ class CodexSession {
     const eventTurn = text(params['turnId']) || text(object(params['turn'])['id'])
     if (eventTurn && (this.completedTurns.has(eventTurn) || turn.turnId && eventTurn !== turn.turnId)) return
     const { job, recorded } = turn
+    if (method === 'thread/tokenUsage/updated' || !turn.responseStarted) { turn.responseStarted = true; job.onResponseStart?.() }
     const item = object(params['item']), id = text(item['id']), type = text(item['type'])
     const acting = type !== '' && type !== 'agentMessage' && type !== 'userMessage' && type !== 'reasoning'
     if (acting && method === 'item/started') turn.running.add(id)
@@ -246,7 +248,6 @@ class CodexSession {
       if (!this.firstLogged && typeof input === 'number' && Number.isSafeInteger(input) && input >= 0) { this.firstLogged = true; flog('session-tools', JSON.stringify({ engine: 'codex', firstCallInput: input })) }
       const last = object(object(params['tokenUsage'])['last'])['inputTokens']
       if (typeof last === 'number' && Number.isSafeInteger(last) && last > 0) { turn.maxInput = Math.max(turn.maxInput, last); job.onCallInput?.(last) }
-      job.onResponseStart?.()
       const reasoned = object(object(params['tokenUsage'])['last'])['reasoningOutputTokens']
       if (typeof reasoned === 'number' && reasoned > 0) job.onThinking?.(reasoned)
       const total = usage['totalTokens'], cached = usage['cachedInputTokens']

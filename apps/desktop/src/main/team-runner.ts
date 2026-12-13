@@ -253,7 +253,7 @@ export function teamRunner(deps: {
           const result = await ready((deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
             signal: toolRound.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate',
             onStart: () => { begun(); watch?.started() },
-            onProgress: () => { begun(); watch?.started(); watch?.progressed() },
+            onProgress: () => { watch?.progressed() },
             onUsage: tokens => { used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
             waitingForPerson: () => deps.waitingForPerson(leadChannel),
             onStep: line => { if (me.botId) deps.step(`bot-${me.botId}`, line) },
@@ -271,7 +271,7 @@ export function teamRunner(deps: {
       const turn = (task: string, roundTools: AgentTool[]) => (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools: roundTools }, task, {
         signal: control.signal, persona, session: me.sessionKey, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate' as const,
         onStart: () => { begun(); watch?.started() },
-        onProgress: () => { watch?.started(); watch?.progressed() },
+        onProgress: () => { watch?.progressed() },
         onStep: line => { if (me.botId) deps.step(`bot-${me.botId}`, line) },
         onUsage: tokens => { used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
       })
@@ -296,7 +296,7 @@ export function teamRunner(deps: {
           memberLifecycle.finish(m, outcome, now())
           const fate = partFate(m)
           const cutOff = control.signal.aborted && !timedOut && !watched
-          const reason: HealReason | undefined = provider ?? (halted || cutOff ? 'stopped' : watched ?? (timedOut || answering ? 'timed-out' : errored ? 'error' : fate.as === 'ended' ? fate.reason : fate.as === 'nothing' ? 'no-result' : undefined))
+          const reason: HealReason | undefined = provider ?? (halted ? 'stopped' : watched ?? (timedOut || answering ? 'timed-out' : errored ? 'error' : cutOff ? 'unknown' : fate.as === 'ended' ? fate.reason : fate.as === 'nothing' ? 'no-result' : undefined))
           if (reason && fate.as !== 'found' && fate.as !== 'asking' && fate.as !== 'running') {
             const move = recover(reason, m.attempts ?? 1, (ends(task, m, until) - Date.now()) / scale, m.botId ? 'named' : 'helper')
             if (reason === 'auth' || reason === 'quota') {

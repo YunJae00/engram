@@ -29,7 +29,7 @@ it('at start the friend desk closes only the cards it raised for an asker that a
   open.push(desk)
   await desk.ready
   const state = async (id: string) => (await listTasks(paths)).find(t => t.id === id)!
-  expect((await state(lent.id)).state).toBe('stopped')
+  expect((await state(lent.id)).state).toBe('failed')
   expect((await state(parted.id)).state).toBe('running')
   expect((await state(scheduled.id)).state).toBe('running')
   let decided: ReturnType<typeof restartJob> | undefined
@@ -48,5 +48,5 @@ it('at start the friend desk also closes an open card an older app raised before
   open.push(desk)
   await desk.ready
   const [stored] = await listTasks(paths)
-  expect([stored!.state, stored!.lent]).toEqual(['stopped', true])
+  expect([stored!.state, stored!.lent]).toEqual(['failed', true])
 })

@@ -51,7 +51,7 @@ it('a job with parts on its third resume or after a day untouched starts no part
   const third = job({ record: { done: [], resumes: 2 }, team: team(part('m1', 'working'), part('m2', 'hired')) })
   expect(restartJob(third, NOW)).toBe('report')
   expect(third).toMatchObject({ state: 'waiting', awaitingEmployees: true, record: { resumes: 2 } })
-  expect(third.team!.members.map(m => [m.state, m.ended, m.result])).toEqual([['failed', 'stopped', 'Failed: the app restarted while this member was working.'], ['failed', 'never-started', 'Failed: the app restarted while this member was working.']])
+  expect(third.team!.members.map(m => [m.state, m.ended, m.result])).toEqual([['failed', 'unknown', 'The app restarted while this member was working.'], ['failed', 'never-started', 'The app restarted while this member was working.']])
   expect(resultOwed(third)).toBe(true)
   expect(continuationPrompt(third, 'report')).toContain('[ended without a result: it never started; nobody is working on it]')
   const stale = job({ updatedAt: new Date(NOW.getTime() - 25 * 60 * 60 * 1000).toISOString() })

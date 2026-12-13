@@ -222,7 +222,8 @@ export function taskRunner(deps: {
 
   async function turn(id: string, request: ChatRequestDto, extra?: TaskTurn, told: readonly string[] = []): Promise<DelegatedTask | undefined> {
     let started = await edit(id, (t) => {
-      if (stopped.has(channelOf(t)) || !['queued', 'running', 'waiting'].includes(t.state)) { closeJob(t, 'stopped', stopped.has(channelOf(t)) ? 'Stopped by you' : 'Stopped: it had already ended.'); return }
+      if (stopped.has(channelOf(t))) { closeJob(t, 'stopped', 'Stopped by you'); return }
+      if (!['queued', 'running', 'waiting'].includes(t.state)) return
       t.state = 'running'; if (!extra?.waits) delete t.question
     }, t => t.state === 'failed' ? {} : undefined)
     if (!started || started.state !== 'running' || stopped.has(channelOf(started))) return started
@@ -387,7 +388,7 @@ export function taskRunner(deps: {
         const resumed = asked ?? active.find(t => t.approvals.every(a => a.answer))
         if (asked?.question) deps.learn?.(asked.question, request.message, asked.goal)
         for (const t of active) if (t !== resumed) {
-          const aside = await edit(t.id, (x) => { approvalScopes.delete(t.id); alwaysFor.delete(t.id); held.delete(t.id); declined.delete(t.id); approved.delete(t.id); if (!setAside(x, 'Set aside by a new message; its parts still get their result.')) closeJob(x, 'stopped', 'Replaced by a new message') })
+          const aside = await edit(t.id, (x) => { approvalScopes.delete(t.id); alwaysFor.delete(t.id); held.delete(t.id); declined.delete(t.id); approved.delete(t.id); if (!setAside(x, 'Set aside by a new message; its parts still get their result.')) closeJob(x, 'failed', 'Replaced by a new message') })
           if (aside?.state === 'waiting' && resultOwed(aside)) reports.set(t.id, channel)
         }
         task ??= resumed ?? await createTask(paths, request.message, botId)
@@ -531,7 +532,7 @@ export function taskRunner(deps: {
       await edit(task.id, t => { t.state = 'running'; t.lent = true })
       owners.set(channel, task.id)
       acquire(channel)
-      const stop = () => void edit(task.id, t => { if (t.state === 'running') closeJob(t, 'stopped', 'Stopped') })
+      const stop = () => void edit(task.id, t => { if (t.state === 'running') closeJob(t, 'failed', 'The waiting card was closed.') })
       signal.addEventListener('abort', stop, { once: true })
       try {
         const said = await this.askFor(channel, async () => 'approve', waitMs)!(what)

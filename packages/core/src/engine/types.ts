@@ -183,13 +183,16 @@ export async function collectResult(engine: Engine, job: EngineJobInput): Promis
   return text
 }
 
-export async function collectText(engine: Engine, job: EngineJobInput & { onProgress(): void }): Promise<string> {
+export async function collectText(engine: Engine, job: EngineJobInput & { onProgress(): void; onStart?(): void }): Promise<string> {
   assertEngineCwd(job.workdir)
   let tokens = ''
   let result: string | null = null
+  let started = false
   try {
     for await (const event of engine.run(job)) {
-      if (event.type === 'token') { tokens += event.text; job.onProgress() }
+      if (!started) { started = true; job.onStart?.() }
+      job.onProgress()
+      if (event.type === 'token') tokens += event.text
       else if (event.type === 'result') result = event.text
       else if (event.type === 'error') {
         const kind = event.kind ?? classifyEngineError(event.message)

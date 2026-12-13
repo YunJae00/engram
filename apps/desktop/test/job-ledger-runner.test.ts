@@ -444,9 +444,9 @@ describe('a job found open at the next launch is resumed or closed with a messag
       await updateTask(s.paths, (await job(s)).id, t => { t.record = { done: [], resumes: 2 } })
       const next = await relaunch(s, script)
       const task = await ended(next)
-      expect(jobParts(task).map(partFate)).toEqual([{ as: 'ended', reason: 'stopped' }, { as: 'ended', reason: 'never-started' }])
+      expect(jobParts(task).map(partFate)).toEqual([{ as: 'ended', reason: 'unknown' }, { as: 'ended', reason: 'never-started' }])
       const card = readCard(reports(next)[0]!.request.message)
-      expect(card.parts.map(part => part.state)).toEqual(['ended:stopped', 'ended:never-started'])
+      expect(card.parts.map(part => part.state)).toEqual(['ended:unknown', 'ended:never-started'])
       expect(card.fact).toMatch(/^No part is running/)
       const answered = script.includes('answers')
       expect(jobState(task)).toBe(answered ? 'delivered' : 'failed')
@@ -564,7 +564,7 @@ describe('a closing turn that could not be stored in the thread, or said nothing
 describe('a waiting job that the person\'s next message does not continue keeps what it owes', () => {
   const card = { id: 'a-1', words: '이 내용으로 보낼까요?', host: 'mail.example', url: 'https://mail.example/send', at: NOW() }
 
-  it('a job whose part is asking, with a card nobody answered: the part ends as stopped, the card is declined, and the one closing turn follows the new answer', async () => {
+  it('a job whose part is asking, with a card nobody answered: the part has no stop cause, the card is declined, and the one closing turn follows the new answer', async () => {
     const s = await scripted(['answers'], seedTeam(member('m1', { state: 'waiting', result: '어느 은행 기준으로 볼까요?' }))).s
     await s.chat('금리 비교, 민수한테 좀 넘겨줘')
     await updateTask(s.paths, (await job(s)).id, t => { t.state = 'waiting'; t.approvals.push({ ...card }) })
@@ -572,8 +572,8 @@ describe('a waiting job that the person\'s next message does not continue keeps 
     const task = await ended(s)
     expect(task.log.map(line => line.line)).not.toContain('Replaced by a new message')
     expect(task.approvals).toMatchObject([{ answer: 'decline', settled: true }])
-    expect(jobParts(task).map(partFate)).toEqual([{ as: 'ended', reason: 'stopped' }])
-    expect(readCard(reports(s)[0]!.request.message).parts.map(part => part.state)).toEqual(['ended:stopped'])
+    expect(jobParts(task).map(partFate)).toEqual([{ as: 'ended', reason: 'unknown' }])
+    expect(readCard(reports(s)[0]!.request.message).parts.map(part => part.state)).toEqual(['ended:unknown'])
     expect(jobState(task)).toBe('delivered')
     expect(closing(s)).toHaveLength(1)
     expect(fixedLines(s)).toHaveLength(0)
@@ -615,7 +615,7 @@ describe('a waiting job that the person\'s next message does not continue keeps 
     await s.chat('오늘 며칠이야?')
     await updateTask(s.paths, (await listTasks(s.paths))[0]!.id, t => { t.state = 'waiting'; t.approvals.push({ ...card }) })
     await s.chat('됐고, 내일 날씨는?')
-    expect((await listTasks(s.paths)).map(t => t.state)).toEqual(['stopped', 'done'])
+    expect((await listTasks(s.paths)).map(t => t.state)).toEqual(['failed', 'done'])
     expect(fixedLines(s)).toHaveLength(0)
   })
 })

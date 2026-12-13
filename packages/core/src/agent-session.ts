@@ -223,6 +223,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const allowance = () => Math.min(options.maxCalls ?? 120, 120, baseCalls + plan.completed() * 20)
   const started = Date.now()
   let working = started
+  let modelActivity = false
+  const activity = (): void => { if (!modelActivity) { modelActivity = true; options.onStart?.() }; options.onProgress?.() }
   const lifetime = new AbortController()
   const runEnd = new AbortController()
   const signal = options.signal ? AbortSignal.any([options.signal, lifetime.signal]) : lifetime.signal
@@ -525,6 +527,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     } } : {}),
     tools: sessionCalls,
     onResponseStart: () => {
+      activity()
       shown = false
       const applied = reports.splice(0), response = openResponse(false, applied.length)
       inSequence(() => {
@@ -542,9 +545,9 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     },
     give: (row, text) => give(row, text),
     onContextReset: () => { compactPage() },
-    onStart: () => { working = Date.now(); options.onStart?.() },
+    onStart: () => { working = Date.now() },
     maxCalls: options.maxCalls ?? (browser ? CALL_CEILING : planned ? 120 : SESSION_MAX_CALLS),
-    onToken: (text: string) => { options.onProgress?.(); if (!text || closed !== undefined) return; spoke = true; if (text.trim()) shown = true; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
+    onToken: (text: string) => { activity(); if (!text || closed !== undefined) return; spoke = true; if (text.trim()) shown = true; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
     onSteerable: (next) => { cutCall = next; if (next) ready(); options.onSteerable?.(next) },
     onReset: (...args: Parameters<NonNullable<typeof options.onReset>>) => { spoke = false; if (closed !== undefined || !options.onReset) return; if (held) held.push(() => options.onReset!(...args)); else options.onReset(...args) },
     signal: AbortSignal.any([signal, runEnd.signal]),

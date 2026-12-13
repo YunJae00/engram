@@ -31,7 +31,7 @@ export function closingAnswer(reason: TaskEndReason, task: DelegatedTask | undef
     case 'timed-out':
     case 'unknown': return draft.trim() || (task?.answered && !task.team?.members.some(m => !m.told) ? task.result?.trim() || undefined : undefined)
     case 'empty-closing-call':
-    case 'closing-call-failed': return stopLine(korean)
+    case 'closing-call-failed': return draft.trim() || (korean ? '결과를 마무리하지 못했어요.' : 'I could not finish the answer.')
     default: { const unreachable: never = reason; return unreachable }
   }
 }

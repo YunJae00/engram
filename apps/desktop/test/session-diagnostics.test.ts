@@ -84,7 +84,7 @@ it('each adapter reports a response start and the input of the response last sta
   })
   const job: ToolSessionJob = { workdir: 'C:/vault' as ToolSessionJob['workdir'], system: 'system', prompt: 'When does the ferry leave?', tools: [], maxCalls: 10, sessionKey: 'events', firstCallCount: 61_000, ...events }
   try { await runCodexNative(job, { rpc, env: {}, config: [], instructions: 'rules' }) } finally { closeCodexSessions() }
-  expect(seen).toEqual(['start', 'input 11946', 'start', 'input 12912', 'start', 'start'])
+  expect(seen).toEqual(['start', 'input 11946', 'start', 'input 12912', 'start'])
   const maxLines = () => state.log.mock.calls.filter(([tag]) => tag === 'session-tools').map(([, line]) => JSON.parse(line as string) as Data).filter(line => 'maxCallInput' in line)
   expect(maxLines().at(-1)).toEqual({ engine: 'codex', session: 'events', firstCallCount: 61_000, maxCallInput: 12_912 })
 

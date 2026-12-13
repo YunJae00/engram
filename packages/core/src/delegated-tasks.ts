@@ -249,7 +249,7 @@ function resumeDecision(task: DelegatedTask, now: Date): ResumeDecision {
 }
 
 export function restartJob(task: DelegatedTask, now: Date): ResumeDecision {
-  if (task.lent) { closeJob(task, 'stopped', 'Stopped: the app closed while its card waited; the step that raised it asks again.'); return 'closed' }
+  if (task.lent) { closeJob(task, 'failed', 'The app closed while its card waited; the step that raised it asks again.'); return 'closed' }
   const decision = resumeDecision(task, now), at = now.toISOString()
   const record = task.record ??= { done: [] }
   record.resumedAt = at
@@ -258,7 +258,7 @@ export function restartJob(task: DelegatedTask, now: Date): ResumeDecision {
     if (!OPEN_PART.includes(m.state)) continue
     if (m.friend) { m.late = true; continue }
     if (decision === 'resume') Object.assign(m, { state: 'hired', hiredAt: at, background: true })
-    else Object.assign(m, { ended: m.state === 'hired' ? 'never-started' : 'stopped', state: 'failed', result: 'Failed: the app restarted while this member was working.', finishedAt: at })
+    else Object.assign(m, { ended: m.state === 'hired' ? 'never-started' : 'unknown', state: 'failed', result: 'The app restarted while this member was working.', finishedAt: at })
   }
   if (decision === 'resume') { record.resumes = (record.resumes ?? 0) + 1; task.state = 'queued'; delete task.awaitingEmployees }
   else {

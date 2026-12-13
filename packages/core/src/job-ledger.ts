@@ -128,14 +128,14 @@ export function closeJob(task: DelegatedTask, as: JobEnd, line: string): JobEnd 
     for (const approval of task.approvals) if (!approval.answer) Object.assign(approval, { answer: 'decline', settled: true })
   }
   task.state = end === 'delivered' ? 'done' : end
-  task.endReason ??= end === 'delivered' ? 'done' : end === 'failed' ? jobParts(task).map(partFate).map(fate => fate.as === 'ended' ? fate.reason : fate.as === 'nothing' ? 'no-result' : undefined).find(Boolean) ?? 'failed' : 'stopped'
+  task.endReason ??= end === 'delivered' ? 'done' : end === 'stopped' ? 'stopped' : jobParts(task).map(partFate).map(fate => fate.as === 'ended' ? fate.reason : fate.as === 'nothing' ? 'no-result' : undefined).find(Boolean) ?? 'failed'
   logTask(task, end === as ? line : `Failed: closed before its result was written. ${line}`)
   return end
 }
 
 export function setAside(task: DelegatedTask, line: string, now = new Date()): boolean {
   if (!jobParts(task).some(m => !m.told)) return false
-  for (const m of jobParts(task)) if (m.state === 'waiting') Object.assign(m, { ended: 'stopped', state: 'failed', finishedAt: now.toISOString() })
+  for (const m of jobParts(task)) if (m.state === 'waiting') Object.assign(m, { ended: 'unknown', state: 'failed', finishedAt: now.toISOString() })
   delete task.question
   for (const a of task.approvals) if (!a.answer) Object.assign(a, { answer: 'decline', settled: true })
   task.state = 'waiting'

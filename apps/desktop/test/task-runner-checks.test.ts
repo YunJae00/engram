@@ -121,7 +121,7 @@ it('uses the one reserved closing call and keeps a closing line if it is empty',
   const t = await setup(async () => done(''))
   await t.chat('배송 날짜를 확인해 줘')
   expect(t.sent.map(one => one.extra?.closing === true)).toEqual([false, true])
-  expect(t.delivered).toEqual(['멈췄어요.'])
+  expect(t.delivered).toEqual(['결과를 마무리하지 못했어요.'])
   expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', endReason: 'no-result', closingFailure: 'empty-closing-call' })
 })
 
@@ -143,7 +143,7 @@ it.each(['empty', 'throw', 'unkept'] as const)('never treats a %s closing call a
   await t.chat('공원 개방 시간을 비교해 줘')
   await vi.waitFor(async () => expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed' }))
   expect(t.delivered).toHaveLength(1)
-  expect(t.delivered[0]).toBe('멈췄어요.')
+  expect(t.delivered[0]).toBe('결과를 마무리하지 못했어요.')
 })
 
 it('a stopped question and approval cannot hold the next request', async () => {

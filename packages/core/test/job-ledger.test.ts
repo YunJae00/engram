@@ -163,13 +163,13 @@ describe('the one exit', () => {
 })
 
 describe('a job passed over by the next message', () => {
-  it('keeps its untold parts: the asking part ends as stopped, the question and open cards are dropped, running parts work on, and the job waits for its result', () => {
+  it('keeps its untold parts: the asking part has no recorded cause, the question and open cards are dropped, running parts work on, and the job waits for its result', () => {
     const card = { id: 'a-1', words: 'Book the 9 o\'clock boat?', host: 'boats.example', url: 'https://boats.example/book', at: AT }
     const task = job([part('a', 'waiting', { result: 'Which pier?' }), part('b', 'working'), found('c', { told: true })], { question: 'Morning or evening?', approvals: [{ ...card }, { ...card, id: 'a-2', answer: 'approve' }] })
     expect(setAside(task, 'Set aside')).toBe(true)
     expect(task).toMatchObject({ state: 'waiting', awaitingEmployees: true, approvals: [{ answer: 'decline', settled: true }, { answer: 'approve' }] })
     expect(task.question).toBeUndefined()
-    expect(task.team!.members.map(partFate)).toEqual([{ as: 'ended', reason: 'stopped' }, { as: 'running' }, { as: 'found' }])
+    expect(task.team!.members.map(partFate)).toEqual([{ as: 'ended', reason: 'unknown' }, { as: 'running' }, { as: 'found' }])
     expect(jobState(task)).toBe('running')
     Object.assign(task.team!.members[1]!, { state: 'done', unfinished: true })
     expect(resultOwed(task)).toBe(true)

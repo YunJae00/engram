@@ -452,22 +452,22 @@ it('a hand-off after a part that only ever found nothing never starts, and the c
   expect(continuationPrompt(await w.task(), 'report')).toContain('서연 [not started because the part before it ended without a result: it found nothing]')
 })
 
-it('a teammate on the step-by-step engine path whose first model answer takes longer than the start window is not aborted', async () => {
+it('a teammate on the step-by-step engine path retries when its first model answer has no activity before the start window', async () => {
   const workdir = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   let calls = 0
   const slow = {
     id: 'mock', detect: async () => ({ installed: true, loggedIn: true }),
     async *run(job: { signal?: AbortSignal }) {
       calls++
-      await Promise.race([new Promise(resolve => setTimeout(resolve, START_MS + 5_000)), hang(job.signal)])
+      if (calls === 1) await Promise.race([new Promise(resolve => setTimeout(resolve, START_MS + 5_000)), hang(job.signal)])
       yield { type: 'result' as const, text: JSON.stringify({ tool: 'hand_back', args: { items: [{ text: '완도 첫 배는 07:00이에요.', sources: ['https://pier.example/wando'] }], status: 'done' } }) }
     },
   } as unknown as Engine
   const w = await desk('guided', (deps, prompt, options = {}) => runBot({ ...deps, engine: slow, workdir: workdir as typeof deps.workdir }, prompt, { ...options, guided: true }))
-  await w.assign([{ brief: '완도 여객선 첫 배' }])
+  await w.assign([{ who: '다온', brief: '완도 여객선 첫 배' }])
   const [one] = await w.settled()
-  expect(calls).toBe(1)
-  expect(one).toMatchObject({ attempts: 1, state: 'done', result: '완도 첫 배는 07:00이에요.' })
+  expect(calls).toBe(2)
+  expect(one).toMatchObject({ attempts: 2, misses: ['never-started'], state: 'done', result: '완도 첫 배는 07:00이에요.' })
 })
 
 it('a part forced to fail once still delivers, in wording no harness case uses', async () => {

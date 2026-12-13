@@ -274,7 +274,6 @@ async function agentLoop(
     tools = menu(steps)
     let raw: string
     const modelStarted = performance.now()
-    options.onStart?.()
     try {
       raw = await collectText(deps.engine, {
         prompt: screenPrompt(stepPrompt(task, tools, steps, options.persona, options.history, options.memory, guided, options.skills, options.resume), options.onScreen, contextText(options.context)),
@@ -282,6 +281,7 @@ async function agentLoop(
         timeoutMs: CALL_TIMEOUT_MS,
         tier: MODEL_TIER[options.role ?? 'lead'],
         jsonSchema: guided ? stepSchema(tools) : openStepSchema(tools),
+        onStart: options.onStart,
         onProgress: () => options.onProgress?.(),
         ...(options.signal ? { signal: options.signal } : {}),
       })

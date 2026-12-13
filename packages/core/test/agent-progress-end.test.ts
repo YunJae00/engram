@@ -18,7 +18,7 @@ it('reports every streamed model token and tool step through one progress callba
   let progress = 0
   const result = await runBot({ engine, workdir, tools: [tool] }, 'Read the page', { guided: false, onProgress: () => { progress++ } })
   expect(result.answer).toBe('Done')
-  expect(progress).toBe(4)
+  expect(progress).toBe(5)
 })
 
 it.each(['auth', 'quota'] as const)('keeps a %s engine error after a tool step as a typed end reason', async kind => {
@@ -38,7 +38,7 @@ it('keeps progress forwarding and end classification in the shared loop', async 
   const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
   expect(source('../src/engine/types.ts')).toContain('job.onProgress()')
   expect(source('../src/agent-loop.ts').match(/onProgress: \(\) => options\.onProgress\?\.\(\)/g)).toHaveLength(2)
-  expect(source('../src/agent-session.ts')).toContain('options.onProgress?.(); if (!text')
+  expect(source('../src/agent-session.ts')).toContain('activity(); if (!text')
   expect(source('../../../apps/desktop/src/main/team-runner.ts').match(/onProgress: \(\) => \{[^\n]*watch\?\.progressed\(\)/g)).toHaveLength(2)
   for (const path of ['team-runner.ts', 'task-runner.ts', 'ipc.ts', 'task-closing.ts']) {
     expect(source(`../../../apps/desktop/src/main/${path}`)).not.toContain('classifyEngineError')

@@ -130,6 +130,7 @@ it('counts the session deadline from when the engine starts working, not from th
   const engine = { runTools: async (job: ToolSessionJob) => {
     await new Promise(resolve => setTimeout(resolve, 40))
     job.onStart?.()
+    job.onResponseStart?.()
     await job.tools[0]!.run({})
     return { answer: 'Seoul 12C' }
   } } as unknown as Engine
