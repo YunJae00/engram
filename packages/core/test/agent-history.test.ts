@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import { conversation } from '../src/agent-history.js'
+import { conversation, modelThread } from '../src/agent-history.js'
 import { withoutReplies } from '../src/index.js'
 
 it('carries earlier answers whole while there is room, newest first', () => {
@@ -77,4 +78,36 @@ it('strips every replies block from a text, closed or not', () => {
 it('strips many replies blocks in one pass without exhausting memory', () => {
   const text = 'line\n```replies\nchip\n```\n'.repeat(10_000)
   expect(withoutReplies(text)).toBe(Array(10_000).fill('line').join('\n'))
+})
+
+it('builds one ordered model thread for plain, picked, typed, restarted, second-ask, internal and steering turns', () => {
+  const question = (text: string) => ({ role: 'assistant' as const, text, question: true })
+  const user = (text: string, askAnswer?: 'picked' | 'typed') => ({ role: 'user' as const, text, ...(askAnswer ? { askAnswer } : {}) })
+  const cases = [
+    { stored: [user('maple request'), { role: 'assistant' as const, text: 'maple reply' }], current: user('cedar follow-up') },
+    { stored: [question('Which shelf?')], current: user('Upper shelf', 'picked') },
+    { stored: [question('Which time?')], current: user('After lunch', 'typed') },
+    { stored: [question('Which path?')], current: user('Riverside', 'typed') },
+    { stored: [question('Which box?'), user('Blue box', 'picked'), { role: 'assistant' as const, text: 'Blue box noted' }, question('Which label?')], current: user('Round label', 'typed') },
+    { stored: [user('Inspect the notes')], current: user('Continue the saved work') },
+    { stored: [user('Inspect the notes'), user('Add the appendix')], current: user('Use the shorter title') },
+  ]
+  for (const { stored, current } of cases) {
+    const thread = modelThread(stored, current)
+    const prompt = [...conversation(thread.history), `Task: ${thread.task}`].join('\n')
+    const words = current.text
+    expect(prompt.split(words)).toHaveLength(2)
+    expect(thread.history.map(turn => turn.text)).toEqual(stored.map(turn => turn.text))
+    expect(prompt.indexOf(stored[0]!.text)).toBeLessThan(prompt.indexOf(words))
+    expect(() => modelThread([...stored, current], current)).toThrow('already in stored history')
+  }
+})
+
+it('routes desktop and fresh-session thread assembly through modelThread', () => {
+  const desktop = readFileSync(new URL('../../../apps/desktop/src/main/answer.ts', import.meta.url), 'utf8')
+  const session = readFileSync(new URL('../src/agent-session.ts', import.meta.url), 'utf8')
+  expect(desktop).toContain('modelThread(world.history.filter(')
+  expect(desktop).not.toMatch(/historyFor\(|historyFor,|askAnswer \? \[asked\]/)
+  expect(session).toContain('modelThread([...options.history ?? []')
+  expect(session).not.toMatch(/history: \[\.\.\.options.history/)
 })

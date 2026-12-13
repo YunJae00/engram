@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { backgroundOpen, handOverFirst, jobFacts, keptItem, preferences, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { backgroundOpen, handOverFirst, jobFacts, keptItem, preferences, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, BUILD_TOOL, createBot, engineCwd, GREETING, modelThread, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -142,7 +142,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const { signal, internal, waits, scheduled, askAnswer, result: resultRow, takeSteer, tools, context, onToken, onReset, onStep, skills, native: offered, ...loop } = options
   const by = room ? { id: botId, name: room.speaker } : undefined
   const asked = { role: 'user' as const, text: message, ...(askAnswer ? { askAnswer } : {}) }
-  const history = historyFor([...world.history.filter(one => !one.progress && !one.error), ...(askAnswer ? [asked] : [])], botId, room)
+  const { history, task } = modelThread(world.history.filter(one => !one.progress && !one.error), asked, botId, room)
   if (!internal) world.history.push(asked)
   const started = performance.now()
   const ms = () => Math.round(performance.now() - started)
@@ -159,7 +159,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const step = (role: NonNullable<LoopOptions['role']>, notes: PromptContext, menu: AgentTool[], commands?: NativeTools, stop?: AbortSignal): Promise<AgentLoopResult> => {
     const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal
     const picked = shortlist()
-    return runBot({ engine, workdir: engineCwd(paths), tools: menu.map(handOver) }, message, {
+    return runBot({ engine, workdir: engineCwd(paths), tools: menu.map(handOver) }, task, {
       guided: false,
       session: lane,
       history,

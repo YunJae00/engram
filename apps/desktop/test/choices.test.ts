@@ -35,7 +35,9 @@ describe('a question\'s options are kept on its row', () => {
     await answer(world, '수국 꽃다발 집으로 보내줘', { tools: [ask] })
     expect(world.history.at(-1)).toMatchObject({ role: 'assistant', text: '언제 받으실래요?', options: ['오전', '오후'] })
     await answer(world, '오후', { tools: [ask], askAnswer: 'typed' })
-    expect(told).toContain('Recorded decision: The person answered "오후" to "언제 받으실래요?" (typed freely)')
+    expect(told).toContain('The person answered "오후" to the preceding question (typed freely)')
+    expect(told.split('언제 받으실래요?')).toHaveLength(2)
+    expect(told.split('The person answered "오후"')).toHaveLength(2)
   })
 })
 

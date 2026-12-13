@@ -6,6 +6,7 @@ import { withinBudget, toolBudgetMs, ToolOverBudget } from './tool-budget.js'
 import { sessionMenu } from './session-menu.js'
 import { runAgentLoop, said } from './agent-loop.js'
 import { parseAsk } from './ask.js'
+import { modelThread } from './agent-history.js'
 import { DESKTOP_TOOL_ISOLATION_MESSAGE, NATIVE_OUTPUT_BYTES, type ToolSessionCall } from './engine/types.js'
 import { MODEL_TIER, promptFor, sessionFlags } from './prompt.js'
 import { withoutSecrets } from './secrets.js'
@@ -569,7 +570,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   extra = EMITTERS.filter(one => one.charge === 'start').reduce((sum, one) => sum + one.texts.reduce((bytes, text) => bytes + byteSize(text), 0), 0)
   const freshJob = (): ToolSessionJob => {
     const message = heldMessages.at(-1)
-    const rebuilt = message ? promptFor({ task: message, flags: sessionFlags([], { lookup: options.lookup }), persona: options.persona, memory: options.memory, history: [...options.history ?? [], { role: 'user', text: task }, ...heldMessages.slice(0, -1).map(text => ({ role: 'user' as const, text }))], onScreen: options.onScreen, context: options.context, resume: options.resume, skills: options.skills }) : built
+    const thread = message && modelThread([...options.history ?? [], { role: 'user' as const, text: task }, ...heldMessages.slice(0, -1).map(text => ({ role: 'user' as const, text }))], { role: 'user' as const, text: message })
+    const rebuilt = thread ? promptFor({ task: thread.task, flags: sessionFlags([], { lookup: options.lookup }), persona: options.persona, memory: options.memory, history: thread.history, onScreen: options.onScreen, context: options.context, resume: options.resume, skills: options.skills }) : built
     return { ...job, native: undefined, onResponseStart: undefined, onCallInput: undefined, system: rebuilt.system, prompt: rebuilt.prompt, tools: [], signal, fresh: true }
   }
   let session: ToolSessionResult
