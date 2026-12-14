@@ -2,17 +2,18 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, vi } from 'vitest'
-import { listTasks, writeCapture, type VaultPaths } from 'core'
+import { listTasks, settleMember, updateTask, writeCapture, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 import type { ChatRequestDto, EngramEvent } from '../src/shared/types.js'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 vi.mock('electron', () => ({ ipcMain: { handle: (name: string, fn: (...args: unknown[]) => unknown) => handlers.set(name, fn) } }))
 vi.mock('../src/main/flog.js', () => ({ flog: () => {} }))
 import { taskRunner, type TaskTurn, type TurnOutcome } from '../src/main/task-runner.js'
+import { fakeClock } from './helpers/fake-clock.js'
 
 type Script = (request: ChatRequestDto, turn: number, extra: TaskTurn | undefined, runner: ReturnType<typeof taskRunner>) => Promise<TurnOutcome | undefined>
 export const done = (answer: string, steps = 0): TurnOutcome => ({ answer, asked: false, unfinished: false, steps })
-export async function setup(script: Script, offered?: (channel: string) => boolean, at?: VaultPaths, heard?: (event: EngramEvent) => void, closing?: () => boolean) {
+export async function setup(script: Script, offered?: (channel: string) => boolean, at?: VaultPaths, heard?: (event: EngramEvent) => void, closing?: () => boolean, failDelivery?: () => boolean) {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const root = at?.root ?? await mkdtemp(join(temporary, 'engram-task-runner-')), paths = { root, workspace: root, cache: join(root, '.engram'), privateDir: join(root, 'private'), inbox: join(root, 'inbox') } as unknown as VaultPaths
@@ -25,7 +26,7 @@ export async function setup(script: Script, offered?: (channel: string) => boole
     send: async (request, extra) => {
       sent.push({ request, extra }); last = await script(request, sent.length, extra, runner)
       if (!last) return
-      if (!last.errored && last.answer.trim()) { delivered.push(last.answer); deliveredAsked.push(extra?.asked); events.push({ type: 'chat:done', channel: request.channel ?? '', text: last.answer }) }
+      if (!last.errored && last.answer.trim()) { if (failDelivery?.()) throw new Error('scripted transcript failure'); delivered.push(last.answer); deliveredAsked.push(extra?.asked); events.push({ type: 'chat:done', channel: request.channel ?? '', text: last.answer }) }
     },
     outcome: () => { const o = last; last = undefined; return o },
     abort: () => { aborted.resolve?.() },
@@ -34,7 +35,7 @@ export async function setup(script: Script, offered?: (channel: string) => boole
     remember: async (text) => { remembered.push(text); await writeCapture(paths.inbox, text) },
     notify: (task) => notified.push(`${task.state}: ${task.goal}`),
     learn: (question, answer) => learned.push([question, answer]),
-    deliver: async (channel, text, asked) => { delivered.push(text); deliveredAsked.push(asked); events.push({ type: 'chat:done', channel, text }) },
+    deliver: async (channel, text, asked) => { if (failDelivery?.()) throw new Error('scripted transcript failure'); delivered.push(text); deliveredAsked.push(asked); events.push({ type: 'chat:done', channel, text }) },
     ...(closing ? { closing } : {}),
   })
   handlers.clear()
@@ -59,3 +60,41 @@ export const cards = (paths: VaultPaths, n: number, not?: string) => vi.waitFor(
   expect(task.approvals).toHaveLength(n)
   return task
 })
+
+type PartScript = { who: string; outcome: 'working' | 'done' | 'partial' | 'nothing'; after?: number; answer?: string; sources?: string[] }
+type JobScript = { parts?: PartScript[]; model?: (string | TurnOutcome)[]; transcriptFailure?: boolean; decisions?: string[] }
+
+export async function scriptedJob(script: JobScript) {
+  fakeClock(0)
+  const model = [...(script.model ?? [])]
+  const decisions = (script.decisions ?? []).map((question, index) => ({ id: `decision-${index + 1}`, question }))
+  const world = await setup(async (_request, turn) => {
+    if (turn === 1 && script.parts?.length) {
+      const task = (await listTasks(world.paths)).at(-1)!
+      await updateTask(world.paths, task.id, current => {
+        current.team = { members: script.parts!.map((part, index): TeamMember => ({ id: `part-${index + 1}`, parentId: null, depth: 1, role: part.who, brief: current.goal, botId: `mate-${index + 1}`, lookup: true, background: true, state: 'working', sessionKey: `script-${index + 1}`, hiredAt: new Date().toISOString() })), ask: current.goal, hires: script.parts!.length, maxHires: 6, maxDepth: 2, big: false }
+      })
+    }
+    const answer = model.shift() ?? ''
+    return typeof answer === 'string' ? done(answer) : answer
+  }, undefined, undefined, undefined, undefined, () => !!script.transcriptFailure)
+  const task = async (): Promise<DelegatedTask> => (await listTasks(world.paths))[0]!
+  const end = async (index: number) => {
+    const part = script.parts?.[index]
+    if (!part || part.outcome === 'working') return
+    await updateTask(world.paths, (await task()).id, current => {
+      settleMember(current.team!.members[index]!, { answer: '', handBack: { items: part.outcome === 'nothing' ? [] : [{ text: part.answer ?? `${part.who}의 결과`, sources: part.sources ?? ['https://example.org/source'] }], status: part.outcome } }, new Date().toISOString())
+    })
+  }
+  return {
+    ...world,
+    decisions,
+    task,
+    start: async (ask: string) => { await world.chat(ask); for (const [index, part] of (script.parts ?? []).entries()) if (part.after !== undefined) setTimeout(() => { void end(index) }, part.after) },
+    reports: () => world.sent.filter(one => one.extra?.report),
+    answers: () => world.delivered,
+    advance: (ms: number) => vi.advanceTimersByTimeAsync(ms),
+    due: async () => world.runner.report((await task()).id, 'bot-bot-1'),
+    end,
+  }
+}
