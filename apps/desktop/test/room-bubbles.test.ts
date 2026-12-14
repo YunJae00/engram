@@ -161,7 +161,7 @@ it('an old question row reads as its question with its choices, in the room and 
   botThreads.load(bot.id, await readBotTranscript(paths, bot.id))
   const html = renderToStaticMarkup(createElement(RoomView, { room: bot.id, rows: null }))
   expect(html).toContain('어느 쪽부터 할까요?')
-  expect([...html.matchAll(/class="reply-chip"[^>]*>([^<]+)</g)].map(match => match[1])).toEqual(['다육이 선반', '허브 상자'])
+  expect([...html.matchAll(/class="secondary decision-option"[^>]*><kbd[^>]*>\d<\/kbd>([^<]+)</g)].map(match => match[1])).toEqual(['다육이 선반', '허브 상자'])
   expect(html).not.toMatch(/ASK:|&quot;question&quot;/)
   expect(await readFile(file, 'utf8')).toBe(before)
 })

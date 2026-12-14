@@ -7,7 +7,7 @@ import { t } from '../i18n.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import { rowTime } from './time.js'
 import { AddFriendSheet, MySheet, ProfileSheet } from './Sheets.js'
-import { rowPreview } from './rowLine.js'
+import { rowPreview, rowWaiting } from './rowLine.js'
 import { isNewBotShortcut } from '../lib/newBotShortcut.js'
 import { drawnOrder, useRowMotion, type Motion, type Moving } from './rowMotion.js'
 
@@ -68,7 +68,7 @@ function Row({ row, motion, query, selected, onPick, onDetach, onProfile, onSett
           <time className="list-row-time">{rowTime(row.at)}</time>
         </span>
         <span className="list-row-top">
-          <span className="list-row-line" data-working={row.working || undefined}><Found text={rowPreview(row)} query={query} clipped /></span>
+          <span className="list-row-line" data-working={row.working || undefined} data-waiting={row.waiting || undefined}><Found text={query ? rowPreview(row) : rowWaiting(row) || rowPreview(row)} query={query} clipped /></span>
           {row.unread > 0 && <span className="list-badge" data-testid="list-unread">{row.unread > 99 ? '99+' : row.unread}</span>}
         </span>
       </span>

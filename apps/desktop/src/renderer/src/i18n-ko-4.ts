@@ -357,6 +357,7 @@ export const ko4 = {
   'list.newBot': '새 봇',
   'list.settings': '설정',
   'list.working': '일하는 중이에요',
+  'list.waiting': '답을 기다려요',
   'list.you': '나: {text}',
   'list.from': '{name}: {text}',
   'list.noFriends': '친구를 추가하면 친구의 봇이 여기에 보여요.',

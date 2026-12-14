@@ -1,0 +1,111 @@
+import { describe, expect, it, vi } from 'vitest'
+import { listRows, type ListInput } from 'core'
+import { answerDecision, pastOptions, roomDecision, waitingRooms, type DecisionJob, type DecisionTurn, type RoomDecision } from '../src/shared/task-waits.js'
+import { ChoiceCard } from '../src/renderer/src/components/Choices.js'
+import { rowPreview, rowWaiting } from '../src/renderer/src/list/rowLine.js'
+
+vi.mock('../src/renderer/src/i18n.js', () => ({ t: (key: string, vars?: Record<string, string>) => vars ? `${key}:${Object.values(vars).join(',')}` : key }))
+vi.mock('../src/renderer/src/lib/threadLang.js', () => ({ displayTaskAnswer: (text: string) => text, threadT: () => (key: string, vars?: Record<string, unknown>) => vars ? `${key}:${Object.values(vars).join(',')}` : key }))
+
+const at = (n: number) => `2026-12-14T09:00:${String(n).padStart(2, '0')}.000Z`
+const user = (text: string, n: number): DecisionTurn => ({ role: 'user', text, at: at(n) })
+const asked = (text: string, n: number, options?: string[]): DecisionTurn => ({ role: 'assistant', text, at: at(n), ...(options ? { options } : {}) })
+const job = (id: string, more: Partial<DecisionJob> = {}): DecisionJob => ({ id, botId: 'b1', state: 'waiting', approvals: [], ...more })
+const approval = (id: string, answer?: string) => ({ id, ...(answer ? { answer } : {}) })
+const room = (busy = false, id = 'b1') => ({ id, busy })
+const WHEN = ['오전 열 시', '오후 두 시', '저녁 일곱 시', '내일 아침', '모레 아침', '다음 주']
+
+describe('roomDecision: one projection for the row, the marker and the room', () => {
+  const kinds = {
+    plain: { turns: [user('수영 강습 등록해줘', 1), asked('어느 지점으로 할까요?', 2)], jobs: [job('t1', { question: '어느 지점으로 할까요?' })] },
+    open: { turns: [user('수영 강습 등록해줘', 1), asked('몇 시 반으로 할까요?', 2, WHEN.slice(0, 3))], jobs: [job('t1', { question: '몇 시 반으로 할까요?' })] },
+    repeated: { turns: [asked('몇 시 반으로 할까요?', 1, WHEN.slice(0, 2)), user('잘 모르겠어', 2), asked('몇 시 반으로 할까요?', 3, WHEN.slice(0, 2))], jobs: [job('t1', { question: '몇 시 반으로 할까요?' })] },
+    abandoned: { turns: [asked('몇 시 반으로 할까요?', 1, WHEN.slice(0, 2)), user('아 그건 됐고 날씨 알려줘', 2)], jobs: [job('t1', { state: 'stopped' })] },
+  } as const
+  const older = job('t0', { approvals: [approval('a-old')] })
+  for (const [kind, shape] of Object.entries(kinds)) for (const twoJobs of [false, true]) for (const approvals of [0, 1, 3]) for (const friend of [false, true]) for (const teammate of [false, true]) for (const busy of [false, true]) {
+    const label = JSON.stringify({ kind, twoJobs, approvals, friend, teammate, busy })
+    it(`row <=> actionable surface ${label}`, () => {
+      const id = friend ? `friend-${'c'.repeat(16)}` : 'b1'
+      const newest = { ...shape.jobs[0]!, botId: id, approvals: Array.from({ length: approvals }, (_, i) => approval(`a${i}`)), ...(approvals ? { question: undefined } : {}), ...(teammate ? { team: { members: [{ state: 'waiting' }] } } : {}) }
+      const jobs = [...(twoJobs ? [{ ...older, botId: id }] : []), newest]
+      const decision = roomDecision(room(busy, id), shape.turns, jobs, 0)
+      const gated = approvals > 0 && newest.state !== 'stopped'
+      const choice = !busy && (kind === 'open' || kind === 'repeated')
+      if (gated) expect(decision, label).toMatchObject({ kind: 'approval', actionable: true, room: id })
+      else if (choice) expect(decision, label).toMatchObject({ kind: 'choice', actionable: true, room: id, question: '몇 시 반으로 할까요?' })
+      else if (!busy && kind === 'plain') expect(decision, label).toMatchObject({ kind: 'question', actionable: false, options: [] })
+      else expect(decision, label).toBeUndefined()
+      if (decision?.kind === 'approval') expect(decision.id, label).toBe(`approval:t1:${newest.approvals.map(one => one.id).join(',')}`)
+      if (decision) expect(!!decision.waitingPart, label).toBe(teammate && decision.actionable)
+      const waiting = waitingRooms([{ id, busy, turns: shape.turns }], jobs)
+      expect(waiting, label).toEqual(decision?.actionable ? [id] : [])
+      const input: ListInput = { bots: friend ? [] : [{ id, name: '오픈어스', createdAt: at(0), turns: shape.turns }], circle: friend ? [{ friend: 'f1', owner: '민호', connected: true }] : [], friends: friend ? [{ room: id, friend: 'f1', name: '민호 봇', owner: '민호', connected: true, tells: true, turns: shape.turns }] : [], working: busy ? [id] : [], seen: {}, since: at(0), waiting }
+      const row = listRows(input).chats[0]!
+      expect(!!row.waiting, label).toBe(!!decision?.actionable)
+      expect(rowWaiting(row), label).toBe(decision?.actionable ? 'list.waiting' : '')
+      expect(rowPreview(row), label).toBe(rowPreview(listRows({ ...input, waiting: [] }).chats[0]!))
+      const card = ChoiceCard({ decision, lang: 'ko', entered: false, onPick: () => undefined })
+      expect(card === null, label).toBe(!decision?.options.length)
+      if (kind === 'plain') expect(card, label).toBeNull()
+    })
+  }
+
+  it('gives a repeated question with the same options a new id each time it is asked', () => {
+    const first = roomDecision(room(), kinds.repeated.turns.slice(0, 1), kinds.repeated.jobs, 0)!
+    const again = roomDecision(room(), kinds.repeated.turns, kinds.repeated.jobs, 0)!
+    expect([first.question, first.options]).toEqual([again.question, again.options])
+    expect(first.id).not.toBe(again.id)
+    expect(roomDecision(room(), kinds.repeated.turns, kinds.repeated.jobs, 0)!.id).toBe(again.id)
+  })
+
+  it.each([1, 2, 3, 4, 5, 6])('offers at most four of %i options on the card and leaves the stored question whole', count => {
+    const turns = [asked('언제가 좋으세요?', 1, WHEN.slice(0, count))]
+    const decision = roomDecision(room(), turns, [], 0)!
+    expect(decision.options).toEqual(WHEN.slice(0, Math.min(count, 4)))
+    expect(turns[0]!.options).toEqual(WHEN.slice(0, count))
+    expect(pastOptions(turns, turns[0]!, decision)).toEqual(count > 4 ? WHEN.slice(0, count) : [])
+    expect(pastOptions([...turns, user('나중에 정할게', 2)], turns[0]!, undefined)).toEqual(WHEN.slice(0, count))
+  })
+
+  it('counts permission, press and submit gates as an actionable approval without choosing among them', () => {
+    expect(roomDecision(room(true), [user('결제 페이지 열어줘', 1)], [job('t1', { state: 'running' })], 2)).toMatchObject({ kind: 'approval', actionable: true })
+    expect(roomDecision(room(true), [user('결제 페이지 열어줘', 1)], [job('t1', { state: 'running' })], 0)).toBeUndefined()
+  })
+
+  it('keeps an approval above an offered choice and never drops the choice the room still shows', () => {
+    const turns = [asked('어느 카드로 낼까요?', 1, ['회사 카드', '개인 카드'])]
+    const decision = roomDecision(room(), turns, [job('t1', { approvals: [approval('a1'), approval('a2')] })], 0)!
+    expect(decision).toMatchObject({ kind: 'approval', options: ['회사 카드', '개인 카드'], question: '어느 카드로 낼까요?' })
+    expect(ChoiceCard({ decision, lang: 'ko', entered: false, onPick: () => undefined })).not.toBeNull()
+  })
+
+  it('routes a teammate\'s wait to the lead room only', () => {
+    const jobs = [job('t1', { team: { members: [{ state: 'waiting' }] }, question: '어느 지점으로 할까요?' })]
+    const turns = [asked('어느 지점으로 할까요?', 1, ['강남', '잠실'])]
+    expect(waitingRooms([{ id: 'b1', busy: false, turns }, { id: 'b2', busy: false, turns: [user('지점 알아봐줘', 1)] }], jobs)).toEqual(['b1'])
+  })
+})
+
+describe('answering a decision', () => {
+  const decision = (id: string): RoomDecision => ({ id, room: 'b1', kind: 'choice', question: '언제가 좋으세요?', options: ['오전', '오후'], actionable: true })
+  it('sends the reply once however it arrives: click, number key or typed text', () => {
+    const sent: string[] = [], resolved = new Set<string>()
+    const send = (text: string) => { sent.push(text) }
+    expect(answerDecision(resolved, decision('choice:b1:0:x'), '오전', send)).toBe(true)
+    expect(answerDecision(resolved, decision('choice:b1:0:x'), '오전', send)).toBe(false)
+    expect(answerDecision(resolved, decision('choice:b1:0:x'), '아무 때나 좋아요', send)).toBe(false)
+    expect(answerDecision(resolved, decision('choice:b1:2:y'), '오후', send)).toBe(true)
+    expect(answerDecision(resolved, undefined, '그냥 물어본 거예요', send)).toBe(true)
+    expect(sent).toEqual(['오전', '오후', '그냥 물어본 거예요'])
+  })
+
+  it('draws one full-width card with numbered options, each picking its own text', () => {
+    const picked: string[] = []
+    const card = ChoiceCard({ decision: decision('choice:b1:0:x'), lang: 'ko', entered: true, onPick: text => picked.push(text) }) as unknown as { props: { children: { props: { children: { key: string; props: { onClick(): void; 'data-key': string } }[] } } } }
+    const buttons = card.props.children.props.children
+    expect(buttons.map(button => button.props['data-key'])).toEqual(['1', '2'])
+    buttons[1]!.props.onClick()
+    expect(picked).toEqual(['오후'])
+  })
+})

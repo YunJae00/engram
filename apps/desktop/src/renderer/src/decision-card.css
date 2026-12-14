@@ -18,6 +18,9 @@
 .decision-card-more summary::-webkit-details-marker { display: none; }
 .decision-card-more[open] summary { margin-bottom: 4px; }
 .decision-stack { display: flex; flex-direction: column; gap: 6px; }
+.decision-choice .decision-card-body { flex-direction: row; flex-wrap: wrap; }
+.decision-option { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: var(--fs-small); }
+.decision-option kbd { color: var(--text-3); font: inherit; }
 
 @container (max-width: 480px) {
   .decision-card-row { flex-wrap: wrap; }

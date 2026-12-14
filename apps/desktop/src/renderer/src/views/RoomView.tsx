@@ -15,7 +15,9 @@ import { botChannel, type BotMessage } from '../lib/botThreads.js'
 import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
 import { aimSent, roomWork, scrollSent, useSentTurn, type RoomWork } from '../lib/sentTurn.js'
 import { BotMessages, type Speaker } from '../components/BotMessages.js'
-import { Choices, openChoices } from '../components/Choices.js'
+import { Choices, PastChoices } from '../components/Choices.js'
+import { pastOptions } from '../../../shared/task-waits.js'
+import { useRoomDecision } from '../lib/useRoomDecision.js'
 import { WorkChip, WorkPanel, useWorkPanel } from '../components/WorkPanel.js'
 import { usePageShown, usePreviewFrames } from '../components/usePreviewFrames.js'
 import { useCompactBrowser } from '../lib/useCompactBrowser.js'
@@ -102,7 +104,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const thread = () => botThreads.thread(room)
   const work = useRoomWork(room), { busy } = work
   const { messages, loaded, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
-  const choices = openChoices(messages, busy)
+  const { decision, answer } = useRoomDecision(room, messages, busy)
   const frames = usePreviewFrames(botChannel(room))
   const { compact, host } = useCompactBrowser(botChannel(room))
   const paged = usePageShown(botChannel(room))
@@ -123,7 +125,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
     else onOpen?.(next)
   }
   const send = (message: string, attachments: ChatAttachmentDto[] = []) => {
-    if (message || attachments.length) void sendBotMessage(api, botThreads, room, message, attachments)
+    if (message || attachments.length) answer(message, text => void sendBotMessage(api, botThreads, room, text, attachments))
   }
   const stop = () => {
     const line = threadT(lang)('bubble.stopped')
@@ -137,9 +139,9 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && bot && <BotEmpty bot={bot} />}
-          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} onOpen={openSent}>
-            <Choices options={choices} onPick={text => send(text)} />
-            <ThreadAsks botId={room} questionShown={!busy && messages.at(-1)?.role === 'assistant' && !messages.at(-1)?.streaming ? messages.at(-1)?.text : undefined} failureShown={!!messages.at(-1)?.error} />
+          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} onOpen={openSent} after={message => <PastChoices options={pastOptions(messages, message, decision)} />}>
+            <Choices decision={decision} scope={opened === room ? room : undefined} lang={lang} onPick={text => send(text)} />
+            <ThreadAsks botId={room} decision={decision} failureShown={!!messages.at(-1)?.error} />
             <PermissionCard lane={botChannel(room)} />
           </BotMessages>
         </div>

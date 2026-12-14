@@ -128,6 +128,7 @@ export const ko1 = {
   'card.answerNeeded': '답변이 필요해요',
   'card.paused': '작업 일시 중지됨',
   'card.replyBelow': '계속하려면 아래 메시지 입력란에 답장해 주세요.',
+  'card.pickOrType': '하나를 고르거나 아래에 직접 써 주세요.',
   'card.post': '게시하려는 내용',
   'card.signIn': '로그인이 필요해요',
   'card.check': '직접 확인해야 하는 단계',

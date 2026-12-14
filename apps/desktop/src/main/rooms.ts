@@ -1,6 +1,7 @@
-import { readJsonFile, writeJsonFile, listRows, loadBots, onBotTurn, turnKey, readBotTranscript, type ListPal, type ListRows, type VaultPaths } from 'core'
+import { readJsonFile, writeJsonFile, listRows, listTasks, loadBots, onBotTurn, turnKey, readBotTranscript, type ListPal, type ListRows, type VaultPaths } from 'core'
 import type { RoomRow } from './friends.js'
 import { roomFocused } from './room-window.js'
+import { waitingRooms } from '../shared/task-waits.js'
 
 const TURNS = 40
 
@@ -33,12 +34,14 @@ export const seeLanded = (paths: VaultPaths, seen: RoomSeen, changed: (room: str
 
 export async function readList(paths: VaultPaths, circle: readonly ListPal[], friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen): Promise<ListRows> {
   const turns = (room: string) => readBotTranscript(paths, room, TURNS).catch(() => [])
-  const bots = await loadBots(paths)
+  const bots = await Promise.all((await loadBots(paths)).map(async bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, role: bot.purpose, ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {}, turns: await turns(bot.id) })))
+  const rooms = await Promise.all(friends.map(async one => ({ ...one, turns: await turns(one.room) })))
   return listRows({
-    bots: await Promise.all(bots.map(async bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, role: bot.purpose, ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {}, turns: await turns(bot.id) }))),
+    bots,
     circle,
-    friends: await Promise.all(friends.map(async one => ({ ...one, turns: await turns(one.room) }))),
+    friends: rooms,
     working,
+    waiting: waitingRooms([...bots.map(bot => ({ id: bot.id, busy: working.includes(bot.id), turns: bot.turns })), ...rooms.map(one => ({ id: one.room, busy: working.includes(one.room), turns: one.turns }))], await listTasks(paths).catch(() => [])),
     seen: Object.fromEntries(seen.seen),
     since: seen.since,
   })

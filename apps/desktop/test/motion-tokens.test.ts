@@ -162,7 +162,7 @@ it('a card that is there when its room has loaded stays at rest, and one that tu
   }
   expect(readFileSync(new URL('decision-card.css', dir), 'utf8')).toMatch(/\.decision-card\[data-motion='enter'\]\s*\{[^}]*animation:\s*fade-in/)
   const cards = readdirSync(new URL('components/', dir)).map(name => readFileSync(new URL(`components/${name}`, dir), 'utf8')).filter(text => /<DecisionCard\b/.test(text))
-  expect(cards).toHaveLength(5)
+  expect(cards).toHaveLength(6)
   for (const text of cards) expect(text).toMatch(/useEntered\(/)
 })
 
