@@ -3,25 +3,31 @@
 ## 1. Words
 - Person: the user. Korean speaker, not a developer.
 - Thread: one chat. The person's main thread is the primary bot's chat.
-- Room: one thread, shown in the main window beside the list or in its own window. Each of my bots has one, and so does each friend's bot I can see.
-- Teammate: a persistent bot with a plain name, a role in a few words, its own memory. All teammates are equal. There is one team.
-- Lead: the model step that speaks in a thread. In the main thread it speaks for the team. In a teammate's own thread it is that teammate.
+- Room: one thread, shown in the main window beside the list or in its own window. Each of my bots has one (its 1:1 room), so does each friend's bot I can see, and so does each group room. The list only shows and opens rooms. Its "+" has two items: 새 봇 and 새 그룹방 (a pick-only sheet, checkboxes and no text field, the second allowed sheet). 친구 추가 is a fixed row at the foot of the 친구 tab that opens the add-friend sheet. The 친구 tab's sections are derived: "내 봇", then "그룹방" when a group room exists, then one per friend.
+- Teammate: a persistent bot with a plain name, a role in a few words, its own memory, its own 1:1 room and its own conversation there. All teammates are equal. There is one team. Every bot of mine can be handed work, the primary one and one without a role included.
+- Lead: the model step that speaks in a thread. In the main thread it speaks for the team. In a teammate's own thread it is that teammate. In a group room it is the member whose turn it is (section 14).
 - Job: work started from a thread that takes more than one model step. It has parts. Each part belongs to the lead or to a teammate.
-- Hand-back: what a teammate returns for its part. Never shown to the person as is.
+- Hand-back: what a teammate returns for its part. Never shown in the asking thread as is. A named teammate's hand-back is also its answer in its own room.
+- Inbox: the durable queue in front of one bot. A bot runs one turn at a time, wherever that turn's words land; everything else for it waits in its inbox (section 2 step 5).
+- Peer request: an inbox item by which one of my bots asks another for a piece of work, with a reply expected or not. It carries its chain: the job the person started, the part, and the bots it has passed through.
+- Group room: a room with two to six of my own bots as members, no bot twice, never a friend's bot (section 14).
 - Friend: another person, added by invite, with one or more bots they let me see. Neither the friend nor their bots are teammates or ever on the team. There is no chat between people, and a friend's friends' bots are not reachable.
 - Answer step: the model step my bot runs, as the bot that was addressed, to answer a message from a friend's side (section 13).
 - Draft: the text the lead's model writes for the person.
 
 ## 2. The one path
-Every message the person sends, in any thread of their own bots, idle or mid-work, takes this path. There is no other path. A message the person types in a friend's room is sent to that friend's bot as typed (section 13).
+Every message the person sends, in any thread of their own bots, a group room included, idle or mid-work, takes this path. There is no other path. Section 14 says which bot a message in a room with several bots goes to. A message the person types in a friend's room is sent to that friend's bot as typed (section 13).
 
 1. Store the message in the thread.
 2. First text. There is no separate ack call. The lead's own first sentence is the first visible text: when the message will start work, one Korean sentence of at most 60 characters that names the first concrete step; for a greeting, a thanks or a question the lead answers in one step, the answer itself. No code reads the wording to decide this.
 3. Lead step. The lead model gets the context in section 3 and the tools in section 4. It streams text and calls tools. Text it streams is the draft, and it is shown as it streams.
 4. Tool calls that finish fast run inline. Work that takes longer runs as a job in the background. The lead's step ends. The input stays usable.
-5. A new message while a job runs is injected into the job's lead at its next step. The host aborts the lead's in-flight model call so the message is read at once. Tools already running keep running. The lead decides: answer an aside, change the job's scope, or stop.
-6. When every part of a job has handed back, or the job's due time arrives, the host starts one lead step with the hand-backs. The lead writes the one result in the same thread.
+5. A busy bot still takes every message. A message for a busy bot, from the person, from another bot or from a schedule, is never refused and never lost: it is stored in that bot's inbox before the sender is told it was taken, and it runs by itself when its turn comes. One function decides what a bot runs next, and nothing else decides: the person's message, then a reply the bot is waiting for, then another bot's request, then a schedule; inside one kind, the oldest first. A result step the bot owes (step 6) is a reply and waits in the same queue, so a waiting message from the person is answered before it. Nothing starts a bot's work any other way: not a result step, a continuation after a restart, an answered approval card, a turn in a group room, a schedule or the quick bar. The person's own turn also goes ahead of background work for a free worker.
+   A new message from the person while a job runs is also injected into the job's lead at its next step. The host aborts the lead's in-flight model call so the message is read at once. Tools already running keep running. The lead decides: answer an aside, change the job's scope, or stop. The same holds when the bot is busy on another bot's request or a schedule. A message the running step read is done and is not run again; one it did not read is the next thing the bot runs.
+6. When every part of a job has handed back, or the job's due time arrives, one lead step with the hand-backs is owed. It takes its turn in the lead's inbox (step 5). The lead writes the one result in the same thread.
 7. The host renders the draft (section 5) and stores it. Nothing else touches it.
+
+Restart. An item that was running when the app quit goes back into the queue and runs again in the same order, continuing its work instead of starting it over. After two starts without a clean end it is closed as not finished, and a bot waiting for its reply is told so. An item is run by at most one turn at a time. An inbox file that cannot be read is never replaced by an empty one: its bytes are kept aside untouched, the readable items are kept, the rest is rebuilt from the stored threads and jobs, and a message that cannot be rebuilt stays visible under its bubble (section 5). `docs/spec/TASK-TURN-STATES.md` has the item states.
 
 ## 3. What the lead sees on every step
 Built by one function. Nothing is added elsewhere.
@@ -33,6 +39,8 @@ Built by one function. Nothing is added elsewhere.
 - The job's ask card when writing a result (section 6).
 - Source table: every page and search row a tool returned in this job, with title, address, date and a short excerpt. The model copies an address from it when it links a source.
 - Files the person named or the job created, by display name.
+- On a peer request: the teammate's own recent conversation in its room, who asked, and what to hand back (count, period, due time).
+- In a room with several bots: section 14.
 It never sees ids, file-system paths, tool-internal states or other teammates' raw logs.
 
 ## 4. Tools
@@ -41,7 +49,9 @@ Two menus. Every lead step gets the chat menu: every tool below except the build
 - read_file, list_files, move_file: in-box files only.
 - write_file, office_build, office_edit: build menu only. In-box files; Word, PowerPoint, Excel. A build verifies its own file and returns problems to the model as tool output. Every tool that works in Word, Excel, PowerPoint or Outlook, reading included, is on the build menu only.
 - build(): chat menu. Hands the turn to the build step when a document or file has to be made or changed, or code written or run. The sentence already streamed stays as the first text.
-- assign({parts:[{who?, brief, want?, period?}], then?}): starts a job. `who` is a teammate name, or empty for an unnamed helper. A name not on the team adds that teammate. `want` is a count when the ask counts. `period` is the date range the items must fall in. `then` hands one part's result to another teammate.
+- assign({parts:[{who?, brief, want?, period?, reply?}], then?}): starts a job. `who` is a teammate name, or empty for an unnamed helper. A name not on the team adds that teammate. `want` is a count when the ask counts. `period` is the date range the items must fall in. `then` hands one part's result to another teammate. A named teammate gets its part as a peer request in its own room (section 6). `reply: false` leaves a note there and starts nothing. A part the limits of section 6 refuse comes back as a fact with its reason code.
+- ask_teammate({who, question}): one of my bots asks another. It is a peer request; the answer comes back to the asking bot's room by itself.
+- room({create?, add?, remove?, rename?, removeRoom?, restore?}): makes a group room from named bots of mine, adds or takes out a member, renames the room, archives it or brings it back (section 14).
 - steer({job, add?, replace?}): changes a running job's scope.
 - stop(): stops every job in the thread and every teammate part of them.
 - team({add?, rename?, remove?, restore?, avatar?}): changes the team. `avatar` sets one bot's picture from a PNG or JPEG attached in the chat, one of 8 preset colours, or clears it back to the mascot.
@@ -59,10 +69,15 @@ Exactly these three things. Anything else is a spec violation.
 3. Attach a file card for each file a tool created or changed in this job.
 The host never writes, deletes, reorders, rewords or templates a sentence, and never adds, removes or changes a link, with one exception: a link the app itself made for the person to pass on (a friend invite or reply link in a tool result of this turn) is put in exactly when the reply lacks it or carries a damaged copy. A source is a normal Markdown link the model writes itself, with an address copied from its source table. The host runs no model call that reads the draft.
 Two fixed lines are the only host text, from the locale catalog: the stop line ("멈췄어요.") and the sign-in/usage line when no model can answer.
+Room event lines (a member came in or left, the room was renamed) and queue captions (a message or a request waiting its turn, the one wait line when the person's message has to wait, a stopped request, the handoff marker and its state, who speaks next in a group room, a late group reply, a bot waiting for the person in its own room) are chrome from the catalog like time dividers. They are drawn from stored state, never from wording, and they are not sentences of a draft. The unresolved caption ("이 메시지는 아직 못 읽었어요. 다시 보내 주세요.") is chrome of the same kind: it sits under a message that an unreadable inbox could not give back, until the person sends it again or the item is rebuilt. None of these is a banner, a dialog or a retry control.
 
 ## 6. Jobs, teammates and the one result
 - Parts run at the same time. A handoff (`then`) starts the next part when the first hands back, with no input from the person.
-- A teammate runs the same loop as the lead, as itself (name, role, memory), with the reading tools and hand_back. It never writes to the person's thread. The host does none of a teammate's work (no search for it, no extra rounds) and never changes what it hands back.
+- A named teammate works a request in its own room as itself (name, role, memory), with its own conversation, and hands back with `hand_back`. The request shows in its room with who sent it; its first line, at most one progress line and its answer land there, the same bubbles as when the person asks it directly, and the person can go on from that work in that room. It runs when its inbox gives it the request (section 2 step 5) and never in a throwaway session beside its own. It does not write to the asking thread: the asking lead gets the hand-back as a reply and writes the one result. An unnamed helper is unchanged: it runs the same loop as the lead in a session of its own for that part, with the reading tools and `hand_back`, and has no room. The host does none of a teammate's work (no search for it, no extra rounds) and never changes what it hands back.
+- The asking thread shows a handoff marker under the lead's first line. It opens the receiver's room at the request, and the request's sender label opens the asking thread at the marker. Marker, request and hand-back are keyed, so a retry or a restart updates the same turn; no turn is deleted or rewritten.
+- A reply is applied exactly once. A hand-back that comes home a second time, or after its job ended, changes nothing in the asking thread. A request sent with no reply expected is written in the receiver's room and never starts the receiver.
+- On a peer request a teammate cannot change the team, schedules, rooms, friends, the rules between bots or the person's remembered facts, and cannot message a friend's bot. This is a menu filter by the kind of turn, in code.
+- Limits on peer requests are in code, never in a prompt. The longest chain is person → A → B → C, and C cannot ask anyone. A request cannot go to the bot that sends it, to the bot that started the chain or to a bot already on it. One job the person started has at most 6 open requests and parts. One bot asks one other bot at most 6 times an hour, and all bots together ask at most 40 times a day. Tokens are capped per job the person started, summed over every bot's work for it. One inbox holds at most 50 open items; the person's messages are never counted out. A refused request is a tool fact with a reason code: nothing is sent, no marker is drawn, and the bot says so in its own words and carries on with what it can do. Bots may ask each other by default; a rule the person sets by chat narrows one bot.
 - hand_back({items:[{text, sources:[address], date?}], status: done|partial|nothing}) is the teammate's last call. The tool keeps the teammate working when the part is not finished and time is left:
   - fewer items than `want`, or status nothing, while more than one search round fits before due → the tool returns "keep looking" with the time left, and the teammate searches again with new words taken from the person's ask (broader terms, other sources, the asked period).
   - an item with `period` set and a date outside it is refused with the reason.
@@ -80,6 +95,10 @@ Two fixed lines are the only host text, from the locale catalog: the stop line (
 - A mid-work message that adds or replaces scope is applied to the running job (steer) and lands in the same one result. The lead says one short line back ("대구도 넣을게요.").
 - A mid-work aside is answered at once in the same thread. The job keeps running.
 - A mid-work complaint or thanks gets at most two warm sentences. The job keeps running.
+- Stop across a chain. Stop in the thread that started a chain also stops the chain: every request of its jobs still waiting in any bot's inbox is dropped, and a teammate working on one is stopped, all within 3 s. The stop line shows once, in that thread. Each receiver's room shows only the stopped caption under the request, and the markers read stopped. Nothing is marked failed. No banner.
+- Stop in a receiver's room while it works on another bot's request stops that bot's current work only. The sender gets that part back as stopped, says so in its one result, and the rest of its job goes on.
+- Stop in a group room ends the current speaker's turn, drops the speakers still to come and stops the jobs started there, with one stop line.
+- A stop never removes unrelated items waiting in a bot's inbox (another job, a schedule, the person's own queued message). They run next.
 
 ## 8. Voice
 - Korean in a Korean thread. 해요체 only. No 반말, no 합쇼체 mix.
@@ -94,14 +113,14 @@ Two fixed lines are the only host text, from the locale catalog: the stop line (
 These rules live in one system prompt file. They are not enforced by host checks.
 
 ## 9. Gates (unchanged by this spec)
-Ask before: sending, posting or messaging anyone; deleting the person's files; buying; sign-in and OS permission prompts. Before my bot first messages a friend's bot, `ask_peer` asks the person through the existing approval card, once per friend (a standing approval; removing or blocking the friend forgets it). A message the person types in a friend's room by hand is the person messaging and never asks. A friend request and the answer step's `ask_owner` use the same existing card. Never ask before reading, writing or moving in-box files the person named or the job's own outputs. Never offer A/B choices. The gate code is listed in the factory design (section d) and is never weakened.
+Ask before: sending, posting or messaging anyone; deleting the person's files; buying; sign-in and OS permission prompts. Before my bot first messages a friend's bot, `ask_peer` asks the person through the existing approval card, once per friend (a standing approval; removing or blocking the friend forgets it). A message the person types in a friend's room by hand is the person messaging and never asks. A friend request and the answer step's `ask_owner` use the same existing card. Never ask before reading, writing or moving in-box files the person named or the job's own outputs. Never offer A/B choices. A card raised by a bot that works on a peer request or speaks in a group room goes through the same gate and shows in that bot's own 1:1 room; the asking thread or the group room shows only that the bot is waiting for the person. A peer request or a group room weakens no gate. The gate code is listed in the factory design (section d) and is never weakened.
 
 ## 10. Time caps
 first visible text ≤ 2 s; simple answer done ≤ 8 s; one lookup ≤ 20 s; file sort ≤ 30 s; split research ≤ 35 s (with a mid-work add ≤ 40 s); office doc ≤ 60 s (summary ≤ 20 s, edit ≤ 30 s); stop ≤ 3 s; team change ≤ 5 s (second add ≤ 8 s); status ≤ 3 s; handoff chain ≤ 45 s; what the team did ≤ 15 s. A job's due time is its cap minus the time one result step needs.
 
 ## 11. Models
 - Two tiers: small and big. One table in core maps each role to a tier, the same for both vendors. Each vendor maps only tier to model id and effort.
-- Small: the lead on every message in every room, teammates, unnamed helpers, the answer step, background chores.
+- Small: the lead on every message in every room, a group room included; teammates, a named teammate on a peer request included; unnamed helpers, the answer step, background chores. A peer request and a group turn use these same roles, so no vendor has a table of its own for them.
 - Big: only the build step, the one step the lead starts by calling `build`. The tools that create or change file content or run code are only on the build menu, so the small tier cannot make a file and the big tier runs only after `build`.
 - The small tier runs with the model's extended thinking off; a small-tier call that thinks is a defect.
 - No other model call is on the answering path. No judge, checker, rewriter or summarizer reads a draft.
@@ -123,3 +142,19 @@ first visible text ≤ 2 s; simple answer done ≤ 8 s; one lookup ≤ 20 s; fil
 - Every exchange is stored as turns of that friend's room and one line goes to the exchange log (who, when, question, answer), listed and deleted by chat.
 - In a friend's room, what the person types goes to the friend's bot as typed: no lead step, no card. The friend bot's answer is stored as that room's turn.
 - No key, fingerprint, address, token, message id or state name is shown to the person.
+
+## 14. Rooms with several bots
+- A group room has two to six members, all my own bots, no bot twice. A friend's bot is never a member and a friend's text never reaches a group room. It is made from the 새 그룹방 pick sheet or by chat (`room`). Its name is generated from its members until the person names it by chat. Members, the name and removal are changed by chat only; a room cannot go below two members (the tool refuses with a fact). Removing a group room archives it with its thread, so nothing is deleted and no card is needed; chat brings it back.
+- Who speaks is decided by code from the room and the mentions, never from wording:
+  - a 1:1 room, no mention: the room's bot.
+  - a 1:1 room, `@name` of another bot of mine: that bot answers in this room as a guest, as its real self (memory, role), under its own name. The room's own bot does not answer that message.
+  - a group room, mentions: the mentioned bots, in the order of mention, three at most in one go. A fourth is not dropped: it waits in line and speaks after the third.
+  - a group room, `@모두`: every member, in member order.
+  - a group room, no mention: exactly one bot, the member most recently active in this room, else the first member. The others stay silent; they join only when mentioned or handed work.
+  - a bot of mine that is not a member, mentioned in a group room: it joins (an event line) and answers. A name that is no bot is plain text; a mention never makes a bot.
+- In turn. The speakers of one message run one after another, each sees the replies before it, and one streams at a time. There is no round scheduler: each speaker's turn is the person's message in that bot's inbox, held until the speaker before it is done, and the one function of section 2 step 5 picks it.
+- No pile-up. A bot that is busy elsewhere does not hold the others: after 2 s the round moves on and its reply arrives later, with a small caption when the person has written in between. A second message from the person during a round is stored and shown at once; its speakers queue behind the round's remaining ones.
+- Each speaker speaks as itself, and each addressed bot gives one answer card for the message. A turn's words land in exactly one room, the room the message was sent in. A bot never runs two turns at once: its turn in a group room, as a guest and in its own room share its one slot.
+- What a speaker sees: the room's last 40 turns with names, the person's remembered facts, its own memory, and the room's members with what each is doing right now. Not its own 1:1 conversation.
+- A speaker's turn is an ordinary lead step under sections 5 and 8, with the caps of section 10 counted from when its turn starts. Longer work goes through `assign` in the background: the marker shows in the group room, the request shows in the receiver's own room, and the one result comes back into the group room from the bot that assigned it.
+- Approvals. A card a bot raises while speaking in a group room, or as a guest, shows in that bot's own 1:1 room, where it waits for the person. The group room shows one line saying that bot is waiting, which opens its room.

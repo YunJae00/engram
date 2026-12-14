@@ -36,3 +36,32 @@ Phases: **first** = the person's own turn before any answer; **booked** = answer
 ## Interim lines
 
 An interim line is the model's own text before a tool call. The host shows it and stores it as written, the same live, after reload and on any page of the transcript. The host does not check its language. Base hid an English interim line in a Korean thread twice: in main before storage and in the renderer while live. Cut 10 removes that language drop (plan cut 10, brief "the language drop of interim text"; ANSWER-SPEC §5 "the host never deletes a sentence", §8 voice rules "are not enforced by host checks"). Both halves go, so live and reload cannot disagree. Korean interim lines come from the prompt rule "In a Korean thread every line is Korean". An English interim line in a Korean room is a prompt defect to fix in the prompt, not in the host.
+
+## Inbox items
+
+Every bot has one inbox, a durable queue in front of its one run slot (ANSWER-SPEC §2 step 5, plan EO-67 §5.11). An item is one thing the bot will run: a message of the person (`user`), a reply it is waiting for or a result step it owes (`bot_reply`), another bot's request (`bot`), or a schedule that came due (`scheduled`).
+
+### Owners
+
+- **Order:** one function picks what a bot runs next: `user`, then `bot_reply`, then `bot`, then `scheduled`; inside a kind the oldest first. A group-round item is held while the speaker before it is still open. Nothing else picks or starts an item: a result step, a restart continuation, an answered card, a group round, a schedule and the quick bar all wait in this queue.
+- **One run:** an item is claimed by at most one run, and a bot has at most one claimed item. Open states are `queued`, `claimed` and `waiting`; closed states are `done`, `failed` and `dropped`.
+- **Never lost:** an item is written before its sender is told it was taken. A message to a busy bot is queued, never refused. A file that cannot be parsed is never written over.
+
+### Table
+
+| From | Event | To | Side effect |
+|---|---|---|---|
+| — | accepted into the inbox | queued | the room record for a `bot` or `user` item; the list and the room are told the inbox changed |
+| — | accepted with no reply expected | done | the room record only; the receiver never starts |
+| queued | claimed as the bot's next item | claimed | one more attempt counted; the claim time stored |
+| queued | stop of its root job or its room | dropped | the marker reads stopped |
+| queued | read by the running step (kind `user`) | done | — |
+| claimed | the task ended with a result | done | a reply to the sender when one is expected |
+| claimed | the task failed or was stopped | failed / dropped | a reply with that state |
+| claimed | restart, attempts below 2 | queued | — |
+| claimed | restart, attempts at 2 | failed | a reply saying it failed |
+| claimed | the turn ends waiting for the person | waiting | the bot's slot is free; attempts back to 0; the item keeps its task |
+| waiting | the person answers the card | queued | same kind and same age in the queue; the next item is picked |
+| waiting | the person types an answer (a new `user` item takes the task over) | done | — |
+| queued (group-round item) | not started within 2 s of being startable | queued, passed | the next speaker's hold lifts |
+| any open | the file cannot be parsed | as rebuilt from the stored threads and jobs, else unresolved | the bad bytes are kept beside the file; the unresolved caption shows under the message |
