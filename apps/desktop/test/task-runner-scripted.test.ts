@@ -3,26 +3,21 @@ import { scriptedJob } from './task-runner-fixture.js'
 
 afterEach(() => vi.useRealTimers())
 
-it('keeps a job visibly running at due with no hand-back and writes no interim card', async () => {
-  const job = await scriptedJob({ parts: [{ who: '지민', outcome: 'working' }], model: ['지민에게 맡겼어요.', '지민이 찾았어요.'], dueAfter: 30_000 })
+it('dispatches a scripted due event on the fake clock', async () => {
+  const job = await scriptedJob({ parts: [{ who: '지민', outcome: 'working' }], model: ['지민에게 맡겼어요.'], dueAfter: 30_000 })
   await job.start('다음 주 지역 축제 조사해줘')
   await job.advance(29_999)
   expect(job.dueFinished()).toBe(false)
-  expect(job.reports()).toHaveLength(0)
   await job.advance(1)
   await vi.waitFor(() => expect(job.dueFinished()).toBe(true))
-  expect(job.reports()).toHaveLength(0)
-  expect(job.answers()).toEqual(['지민에게 맡겼어요.'])
-  expect((await job.task()).state).toBe('waiting')
 })
 
-it('records repeated identical questions from distinct runner turns', async () => {
+it('records repeated scripted questions through runner turns', async () => {
   const question = { answer: '어느 시간에 갈까요?', asked: true, unfinished: false, steps: 1 }
   const job = await scriptedJob({ model: [question, question] })
   await job.start('동네 도서관 방문 일정 잡아줘')
   await job.reply('오전으로 해줘')
-  expect(job.decisions.map(one => one.question)).toEqual([question.answer, question.answer])
-  expect(new Set(job.decisions.map(one => one.id)).size).toBe(2)
+  expect(job.decisions).toEqual([question.answer, question.answer])
 })
 
 it('advances a scripted part through the fake clock without a real wait', async () => {

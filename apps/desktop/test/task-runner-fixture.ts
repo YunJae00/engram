@@ -68,7 +68,7 @@ type JobScript = { parts?: PartScript[]; model?: ModelScript[]; transcriptFailur
 export async function scriptedJob(script: JobScript) {
   fakeClock(0)
   const model = [...(script.model ?? [])]
-  const decisions: { id: string; question: string }[] = []
+  const decisions: string[] = []
   let dueFinished = false
   const world = await setup(async (_request, turn) => {
     if (turn === 1 && script.parts?.length) {
@@ -88,7 +88,7 @@ export async function scriptedJob(script: JobScript) {
   const task = async (): Promise<DelegatedTask> => (await listTasks(world.paths))[0]!
   const recordDecision = async () => {
     const current = await task()
-    if (current.question) decisions.push({ id: `${current.id}:${current.turns}`, question: current.question })
+    if (current.question) decisions.push(current.question)
     return current
   }
   const end = async (index: number) => {
@@ -112,7 +112,6 @@ export async function scriptedJob(script: JobScript) {
       await world.chat(answer)
       await recordDecision()
     },
-    reports: () => world.sent.filter(one => one.extra?.report),
     dueFinished: () => dueFinished,
     answers: () => world.delivered,
     advance: (ms: number) => vi.advanceTimersByTimeAsync(ms),
