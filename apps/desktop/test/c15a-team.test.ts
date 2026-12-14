@@ -54,7 +54,7 @@ it('C5 class: a quick model that would take 4.5 s is never asked about a teammat
   expect(back[0]!.result).toBe(m.result)
   expect(back[0]!.result).toBe('성북 벼룩시장이 12월에 열려요.\n마포 헌책 장터가 12월에 열려요.')
   expect(back[0]!.sources).toEqual([PAGE, PAGE])
-}, 20_000)
+})
 
 it('each teammate\'s hand-back, a handed-over writer\'s pieces too, reaches the one result card under that teammate\'s name with its own words and pages', async () => {
   const paths = await temporary('handed')
@@ -87,4 +87,4 @@ it('each teammate\'s hand-back, a handed-over writer\'s pieces too, reaches the 
   expect(card[0]).toMatchObject({ result: '겨울 휴관은 1월 첫째 주예요. (2027-01-04)', sources: [CLOSED] })
   expect(card[1]).toMatchObject({ result: '야간 개방은 평일 밤 10시까지예요.', sources: [NIGHT] })
   expect(card[2]).toMatchObject({ result: '겨울에도 책은 쉬지 않아요\n밤 10시까지 열려 있어요', sources: [NIGHT, NIGHT] })
-}, 20_000)
+})

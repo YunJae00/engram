@@ -34,7 +34,7 @@ it('the lead menu of the app and of the runner each hold the friend tool and ask
   }
   expect((await readFriends(world.paths)).friends).toHaveLength(50)
   expect(JSON.stringify(worldTools(world, '대패질 순서 알려줘').map(one => [one.name, one.description, one.argsSchema]))).toBe(shape)
-}, 60_000)
+})
 
 it('the lead\'s context holds one line per friend from live state, name, whose bot and whether it is reachable, and no such line with no friend', async () => {
   const { answer } = await import('../src/main/answer.js')
@@ -54,7 +54,7 @@ it('the lead\'s context holds one line per friend from live state, name, whose b
   expect(`${after.system}\n${after.opening ?? ''}\n${after.prompt}`).toContain('Friends\' bots, asked with ask_peer: 대패 (누리\'s bot, away).')
   expect(after.tools.map(tool => tool.name)).toContain('ask_peer')
   expect(JSON.stringify(after.tools)).toBe(JSON.stringify(before.tools))
-}, 60_000)
+})
 
 it('a scheduled run whose lead writes nothing stays quiet even when a tool of that run made a friend link, while an asked turn still gets the made link', async () => {
   const { answer } = await import('../src/main/answer.js')
@@ -68,4 +68,4 @@ it('a scheduled run whose lead writes nothing stays quiet even when a tool of th
   expect({ answer: quiet.result?.answer, rows: world.history }).toEqual({ answer: '', rows: [] })
   const asked = await answer(world, '독서모임 친구 초대 링크 하나 만들어줘', { tools: [made] })
   expect(asked.result?.answer).toBe(link)
-}, 60_000)
+})

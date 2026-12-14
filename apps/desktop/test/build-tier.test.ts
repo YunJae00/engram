@@ -45,7 +45,7 @@ it('every tool says whether it acts on the computer, the chat menu is exactly th
     expect(names(full.filter(tool => tool.buildOnly)), engineId).toEqual(expect.arrayContaining(OFFICE_READS))
     expect(full.find(tool => tool.name === 'capture_evidence')?.acts, engineId).toBe(true)
   }
-}, 60_000)
+})
 
 it('no tool on the computer is out of the lead\'s reach: reading ones are on its own menu, Office ones and each acting one belong to a kind build says it covers', async () => {
   const root = await scratchRoot('build-tier-reach')
@@ -70,7 +70,7 @@ it('no tool on the computer is out of the lead\'s reach: reading ones are on its
     expect(names(chatMenu(full)), engineId).toEqual(expect.arrayContaining(reading))
     expect(lead, engineId).toEqual(expect.arrayContaining(reading))
   }
-}, 60_000)
+})
 
 it('a tool that does not say whether it acts stays off the chat menu', () => {
   const unsaid = { name: 'save_summary', description: '', argsSchema: {}, run: async () => '' }
@@ -118,7 +118,7 @@ it('a summary of a named file stays on the small lead, and a slide deck goes to 
   expect(deck.trace.first?.text).toBe('발표 자료 만들게요.')
   expect(deck.trace.final.text).toBe('다 만들었어요.')
   expect(deckWorld.history.filter(row => row.role === 'assistant').map(row => row.text)).toEqual(['발표 자료 만들게요.', '다 만들었어요.'])
-}, 60_000)
+})
 
 it('stop ends the turn in either step: during the small lead no build runs, and during the build the turn ends with it', async () => {
   const early: ToolSessionJob[] = [], stopLead = new AbortController()
@@ -130,7 +130,7 @@ it('stop ends the turn in either step: during the small lead no build runs, and 
   const second = await answer(await world('build-tier-stop-build', buildHeld), '지난달 출장비 정리해서 엑셀로 만들어줘', { signal: stopBuild.signal })
   expect([second.trace.end, late.map(job => job.tier)]).toEqual(['stop', ['small', 'big']])
   expect(second.trace.built?.said).toBe('엑셀 파일 만들게요.')
-}, 60_000)
+})
 
 it('a teammate added in the turn with no part blocks the first own reading or build call of either step once, with the fact', async () => {
   const run = (job: ToolSessionJob, name: string, args: Record<string, unknown>) => job.tools.find(tool => tool.name === name)!.run(args, { task: '' })
@@ -155,7 +155,7 @@ it('a teammate added in the turn with no part blocks the first own reading or bu
   await answer(await world('build-tier-added-build', build), 'add Cedar and have them compare ferry fares')
   expect(buildAdds.map(job => job.tier)).toEqual(['small', 'big', 'big'])
   expect(seen[1]).toMatch(/"refused".*"Cedar"/)
-}, 60_000)
+})
 
 it('a turn that ends while a teammate it added holds no part gets one more round with that fact, once; nothing said there keeps the answer, and a turn that added nobody gets no extra round', async () => {
   const run = (job: ToolSessionJob, name: string, args: Record<string, unknown>) => job.tools.find(tool => tool.name === name)!.run(args, { task: '' })
@@ -176,4 +176,4 @@ it('a turn that ends while a teammate it added holds no part gets one more round
   jobs.length = 0
   await answer(await world('build-tier-owed-none', engine), 'what are museum hours like on Mondays')
   expect(jobs.length).toBe(1)
-}, 60_000)
+})

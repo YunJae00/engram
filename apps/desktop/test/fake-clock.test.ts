@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { fakeClock, remaining, ripe, settled } from './helpers/fake-clock.js'
+import { arm, fakeClock, remaining, ripe, settled, wallClock } from './helpers/fake-clock.js'
 
 afterEach(() => { vi.useRealTimers() })
 
@@ -87,7 +87,13 @@ it('a test that sets fake timers of its own takes the clock over from fakeClock'
   expect(new Date().toISOString()).toBe('2026-11-08T20:40:00.000Z')
 })
 
-it('remaining is what is left of nine tenths of the test timeout', () => {
-  expect(remaining()).toBeGreaterThan(0)
-  expect(remaining()).toBeLessThanOrEqual(4_500)
+it('remaining is what is left of nine tenths of the test timeout, and never less than a millisecond', ({ task }) => {
+  let at = 0
+  wallClock.now = () => at
+  arm(task.timeout)
+  expect(remaining()).toBe(4_500)
+  at = 1_000.5
+  expect(remaining()).toBe(3_499)
+  at = 9_000
+  expect(remaining()).toBe(1)
 }, 5_000)

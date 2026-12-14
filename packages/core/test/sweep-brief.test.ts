@@ -49,7 +49,7 @@ describe('sweep skipBrief token diet', () => {
     expect(second.executed).toBeGreaterThan(0)
     expect(second.briefWritten).toBe(true)
     expect(await briefFiles(paths)).toEqual(['brief-2026-07-06.md'])
-  }, 60_000)
+  })
 })
 
 describe('J8 content-only apply', () => {
@@ -63,7 +63,7 @@ describe('J8 content-only apply', () => {
     expect(report.briefWritten).toBe(true)
     const body = await readFile(join(paths.views, 'brief-2026-07-06.md'), 'utf8')
     expect(body).toBe('## Today’s briefing\n- **예산 계획** — 갱신본을 열어 확인하기\n\n## Coming up\n- **발표 자료** — 금요일\n\n## To review\n- **가격 정책** — 두 노트의 금액이 다르다\n')
-  }, 60_000)
+  })
 
   it('drops the heading of an empty list, and with every list empty writes the one catalog line it is given', async () => {
     const paths = await initVault(await tmpVaultRoot('brief-fenced'), { git: false })
@@ -84,7 +84,7 @@ describe('J8 content-only apply', () => {
     expect(report.briefWritten).toBe(false)
     expect(report.failed.some((f) => f.kind === 'J8')).toBe(true)
     expect(await briefFiles(paths)).toEqual([])
-  }, 60_000)
+  })
 
   it('a reply that is not JSON fails the job and writes no file', async () => {
     const paths = await initVault(await tmpVaultRoot('brief-not-json'), { git: false })
@@ -94,7 +94,7 @@ describe('J8 content-only apply', () => {
     expect(report.briefWritten).toBe(false)
     expect(report.failed.some((f) => f.kind === 'J8')).toBe(true)
     expect(await briefFiles(paths)).toEqual([])
-  }, 60_000)
+  })
 
   it('the brief follows its fields whatever their words, in any language, and a start sentence opens the briefing only with work under it', async () => {
     const paths = await initVault(await tmpVaultRoot('brief-words'), { git: false })
@@ -137,7 +137,7 @@ describe('J8 brief input + format contract', () => {
     }
     expect(await readFile(join(paths.views, 'brief-2026-07-06.md'), 'utf8')).toBe('## To review\n- **예산 계획** — 갱신본으로 대체 제안됨\n')
     expect(JOB_TEXT.J8).not.toContain('사서가 이번에 한 일')
-  }, 60_000)
+  })
 
   it('carries the vault open loops into the J8 input: urgent ones in loops, the rolling week in upcoming', async () => {
     const paths = await initVault(await tmpVaultRoot('brief-loops'), { git: false })
@@ -170,7 +170,7 @@ describe('J8 brief input + format contract', () => {
     expect(upcoming[0]!.due_at).toBe('2026-07-10')
     const named = [...loops, ...upcoming].map((l) => l.title)
     for (const absent of ['연말 정산', '서버 포트', '끝난 일']) expect(named).not.toContain(absent)
-  }, 60_000)
+  })
 })
 
 describe('newCardsForBrief', () => {
@@ -194,7 +194,7 @@ describe('newCardsForBrief', () => {
 
     const excluding = await newCardsForBrief(paths, new Set([titled.id]))
     expect(excluding.some((c) => c.id === titled.id)).toBe(false)
-  }, 60_000)
+  })
 
   it('caps the list at 10 and keeps every surfaced card titled by its target note', async () => {
     const paths = await initVault(await tmpVaultRoot('brief-cap'), { git: false })
@@ -206,7 +206,7 @@ describe('newCardsForBrief', () => {
     const cards = await newCardsForBrief(paths, new Set())
     expect(cards).toHaveLength(10)
     expect(cards.every((c) => /^노트 \d+$/.test(c.title))).toBe(true)
-  }, 60_000)
+  })
 
   it('folds cards touching the same notes into one issue line (lead = most consequential type)', async () => {
     const paths = await initVault(await tmpVaultRoot('brief-group'), { git: false })
@@ -227,5 +227,5 @@ describe('newCardsForBrief', () => {
     expect(issue?.related).toBe(3)
     const solo = cards.find((c) => c.title === '무관한 노트')
     expect(solo?.related).toBeUndefined()
-  }, 60_000)
+  })
 })

@@ -53,7 +53,7 @@ it('an ask that names a check gets one lead turn: the answer is stored as stream
   expect(menus).toHaveLength(1)
   expect(streamed).toEqual([ANSWERS[0]])
   expect(stored).toEqual(streamed)
-}, 30_000)
+})
 
 it('a usage limit in a later call of the same task after the answer adds no error line and the task ends done', async () => {
   const { world, menus, stored, errors } = await turn('later-limit', CHECKED, new QuotaError())
@@ -61,7 +61,7 @@ it('a usage limit in a later call of the same task after the answer adds no erro
   expect(stored).toEqual([ANSWERS[0]])
   expect(errors).toBe(0)
   expect((await listTasks(world.paths)).map(task => task.state)).toEqual(['done'])
-}, 30_000)
+})
 
 it('a message with check words, in the old pattern or not, builds the same menu as one without, and none holds a check tool', async () => {
   const plain = (await turn('menu-plain', PLAIN)).menus[0]!
@@ -69,7 +69,7 @@ it('a message with check words, in the old pattern or not, builds the same menu 
     expect((await turn(name, message)).menus[0], message).toEqual(plain)
   }
   expect(plain.filter(name => /check/.test(name))).toEqual([])
-}, 90_000)
+})
 
 it('the ledger has no wording entry that chooses a tool by the message, and no product file names the check tool', () => {
   const ledger = readFileSync(new URL('../../../scripts/prompt-ledger.json', import.meta.url), 'utf8')

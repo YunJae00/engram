@@ -66,7 +66,7 @@ it('a Korean deck ask goes from the chat menu through build to the build menu, m
   expect(menus[1]).not.toContain('build')
   expect(built).toContain('신입생 환영회 안내')
   expect(during).toBe(0)
-}, 30_000)
+})
 
 const page = { url: 'https://shop.example/', title: '상품', text: '#1 [button] 담기', refs: [] }
 const move = async () => ({ ok: true, page })

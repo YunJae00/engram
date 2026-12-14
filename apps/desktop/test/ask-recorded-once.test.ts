@@ -29,8 +29,8 @@ it('a message already stored while the last answer ran keeps one row when its ow
   try {
     registerIpc(world.ctx)
     await host.handlers.get('chat:send')!({}, { message, botId: world.bot.id, channel: world.channel, history: [], attachments: [] })
-    await vi.waitFor(() => expect(events.some(event => event.type === 'chat:done')).toBe(true), { timeout: 15_000 })
+    await vi.waitFor(() => expect(events.some(event => event.type === 'chat:done')).toBe(true))
     const stored = (await readBotTranscript(world.paths, world.bot.id)).filter(turn => !turn.progress)
     expect(stored.map(turn => [turn.role, turn.text])).toEqual([['user', message], ['assistant', '내일 오후 세 시예요.']])
   } finally { untap() }
-}, 30_000)
+})

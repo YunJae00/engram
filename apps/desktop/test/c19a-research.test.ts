@@ -120,7 +120,7 @@ describe('9. each helper searches for itself; the split hands back inside the ca
     for (const c of ['태안', '보령', '서천']) expect(back.find(one => one.who === `${c}지기`)!.result).toContain(`](${PAGE(c)})`)
     expect(back.some(one => one.result?.includes('못 찾았어요'))).toBe(false)
     expect(quickCalls()).toBe(0)
-  }, 45_000)
+  })
 
   it('a 4-part split with one part added mid-work: the added part joins the same job, and the one result gets all four before 40 s', async () => {
     const { parts, steer, members, team, kit, paths, id, since } = await split('steer', ['태안', '보령', '서천'])
@@ -133,5 +133,5 @@ describe('9. each helper searches for itself; the split hands back inside the ca
     expect(seen.length).toBeGreaterThanOrEqual(3)
     const back = handed(await members())
     for (const c of ['태안', '보령', '서천', '군산']) expect(back.find(one => one.who === `${c}지기`)!.result).toContain(`](${PAGE(c)})`)
-  }, 50_000)
+  })
 })

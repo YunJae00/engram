@@ -74,7 +74,7 @@ const settledBoth = async (a: End, b: End, room: string, back: string) => {
     await b.desk.poke(back)
     expect(await drained(a)).toBe(true)
     expect((await readInbox(b.paths)).every(one => one.state !== 'received' && one.acked)).toBe(true)
-  }, { timeout: 8_000, interval: 30 })
+  })
 }
 const echo: Script = async question => `${question.replace(/\?$/, '')} 답이에요.`
 const statuses = async (end: End, room: string) => {
@@ -112,7 +112,7 @@ for (const mode of MODES) {
     const ids = ['도면.txt', '견적.txt', '일정.txt'].map(name => { const id = `${randomUUID()}-${name}`; a.store.set(id, { name, bytes: Buffer.alloc(349_525, 0x37) }); return id })
     await a.desk.send(room, '세 파일 다 열려?', ids)
     if (mode.private) {
-      await vi.waitFor(async () => expect(await answers(a, room)).toEqual(['다 받았어요.']), { timeout: 8_000 })
+      await vi.waitFor(async () => expect(await answers(a, room)).toEqual(['다 받았어요.']))
       expect([...b.store.values()].map(one => one.bytes.length)).toEqual([349_525, 349_525, 349_525])
     } else {
       expect(await statuses(a, room)).toEqual(['file_refused'])
@@ -184,7 +184,7 @@ it('twelve questions queued over two hours are all answered in order, none refus
   const asked = Array.from({ length: 12 }, (_, n) => `선반 ${n + 1}번 칸 비었어?`)
   for (const [n, text] of asked.entries()) { clock.shift = n * 10 * 60_000; await a.desk.send(room, text) }
   b = await start(hub, mode, '도담', echo, b)
-  await vi.waitFor(async () => { await a.desk.poke(room); expect(await answers(a, room)).toHaveLength(RATE_MINUTE) }, { timeout: 8_000, interval: 30 })
+  await vi.waitFor(async () => { await a.desk.poke(room); expect(await answers(a, room)).toHaveLength(RATE_MINUTE) })
   expect((await readOutbox(a.paths)).filter(isOpen)).toHaveLength(2)
   clock.shift += 61_000
   await settledBoth(a, b, room, back)

@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config'
-import { realProcessTests } from './scripts/clocked-tests.mjs'
+import { realProcessTests, TEST_TIMEOUT_MS } from './scripts/clocked-tests.mjs'
 
 const REAL_PROCESS = realProcessTests()
 
@@ -17,8 +17,8 @@ export default defineConfig({
           name: 'unit',
           environment: 'node',
           env: MACHINE,
-          testTimeout: 120_000,
-          hookTimeout: 120_000,
+          testTimeout: TEST_TIMEOUT_MS,
+          hookTimeout: TEST_TIMEOUT_MS,
           include: [
             'packages/*/src/**/*.test.ts',
             'packages/*/test/**/*.test.ts',
@@ -34,8 +34,8 @@ export default defineConfig({
           name: 'timing',
           environment: 'node',
           env: MACHINE,
-          testTimeout: 120_000,
-          hookTimeout: 120_000,
+          testTimeout: TEST_TIMEOUT_MS,
+          hookTimeout: TEST_TIMEOUT_MS,
           setupFiles: SETUP,
           include: REAL_PROCESS,
         },

@@ -135,7 +135,7 @@ describe('stack-18: one clock on the anonymous split (c18a page opens × c18b sc
     expect(handed(members).map(m => m.result)).toEqual(TOWNS.slice(0, n).map(own))
     expect(calls.filter(c => c.kind === 'model')).toHaveLength(n)
     expect(calls.filter(c => c.kind === 'quick')).toHaveLength(0)
-  }, 30_000)
+  })
 })
 
 describe('stack-18: "멈춰" during a page open or a scoped repair ends at once and nothing follows', () => {
@@ -155,5 +155,5 @@ describe('stack-18: "멈춰" during a page open or a scoped repair ends at once 
     await new Promise(resolve => setTimeout(resolve, 300))
     expect(calls.length).toBe(atStop)
     expect(reported).toBe(false)
-  }, 30_000)
+  })
 })

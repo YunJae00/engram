@@ -22,4 +22,4 @@ it('the tools whose whole result the host writes are exactly the pinned list, ov
   expect(facts).toEqual(FACTS)
   expect(runnerMenu.some(tool => tool.name === 'assign')).toBe(true)
   expect(appMenu.filter(tool => !tool.facts).map(tool => tool.name)).toEqual(expect.arrayContaining(['search_web', 'open_page', 'file_read', 'notifications', 'desk_activity', 'search_chats', 'file_move', 'app_read', 'use_connector']))
-}, 60_000)
+})

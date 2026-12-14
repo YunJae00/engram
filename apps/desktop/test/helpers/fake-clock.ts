@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, vi } from 'vitest'
 
 const immediate = setImmediate
-const wall = performance.now.bind(performance)
+const real = performance.now.bind(performance)
+export const wallClock = { now: real }
+const wall = (): number => wallClock.now()
 const turn = () => new Promise(next => immediate(next))
 
 export async function settled<T>(work: T | PromiseLike<T>): Promise<Awaited<T>> {
@@ -28,9 +30,12 @@ let until = Infinity
 let pump: { reach: number } | undefined
 let waits = 0
 
-beforeEach(({ task }) => { until = wall() + task.timeout * 0.9 })
+export const arm = (timeout: number): void => { until = wall() + timeout * 0.9 }
+
+beforeEach(({ task }) => { arm(task.timeout) })
 afterEach(() => {
   until = Infinity
+  wallClock.now = real
   if (pump) { pump = undefined; vi.useRealTimers() }
 })
 

@@ -74,7 +74,7 @@ it('first turn shows the real input monitoring state', async () => {
   const silent = await import('../src/main/desktop-permission-state.js')
   const hung = { request: vi.fn((_m: string, _a: unknown, signal?: AbortSignal) => new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason)))) as never }
   expect(await silent.permissionStateTool(() => hung).run({}, { task: 'what permissions does Openus have?' })).toContain('Input Monitoring: not checked yet')
-}, 10_000)
+})
 
 it('permission read needs no app-control consent', async () => {
   fake.host = host({ accessibility: true, screenRecording: false, inputMonitoring: false })

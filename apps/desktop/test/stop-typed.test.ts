@@ -64,4 +64,4 @@ it.each(['그만해 줘', 'stop it', '중지'])('a typed "%s" sent through the r
     expect(tasks.some(task => task.close?.fixedKind === 'limit')).toBe(false)
     expect(roomJobs(tasks, world.bot.id).jobs.flatMap(job => job.parts.map(part => part.state))).toEqual(['stopped'])
   } finally { untap() }
-}, 30_000)
+})

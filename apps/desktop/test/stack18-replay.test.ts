@@ -75,7 +75,7 @@ describe('T1 (stack17: 4 helpers all "found", the judge quotes paraphrased and r
     expect(readCard(text).parts.map(m => m.result)).toEqual(CITIES.map(at => `${CITY[at]!.said}. [${at} 날씨](${WEATHER(at)})`))
     for (const value of ['7.2도', '18도', '16.1도', '9.4도']) expect(text).toContain(value)
     expect(members.every(m => m.data === undefined)).toBe(true)
-  }, 45_000)
+  })
 })
 
 describe('L1 (stack17: "오늘 서울 날씨 어때?" took 4 judge rounds, points=3, holds=0 on quotes split across title and snippet)', () => {

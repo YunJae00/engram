@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { realProcess, realWaits, realWaitTests } from './clocked-tests.mjs'
+import { ownLimits, ownLimitTests, realProcess, realWaits, realWaitTests, TEST_TIMEOUT_MS } from './clocked-tests.mjs'
 
 const scan = (files, name) => realWaits(`/r/test/${name}`, file => files[file.replaceAll('\\', '/')])
 
@@ -152,4 +152,24 @@ test('an imported shared fixture stays clocked with Windows-style paths and CRLF
 
 test('no test in this repo waits on real time', () => {
   assert.deepEqual(realWaitTests(), [])
+})
+
+test('a test, hook or wait that sets a wall limit of its own is named, and one that stops the wall clock to read its timeout as a number is not', () => {
+  const rules = text => ownLimits(text).map(one => one.rule)
+  const short = 'gives itself a shorter wall timeout than the project'
+  assert.deepEqual(rules("it('ends', async () => { await work() }, 300)"), [short])
+  assert.deepEqual(rules("test.each(rows)('row %s', async row => { await work(row) }, 20_000)"), [short])
+  assert.deepEqual(rules('describe(\'slow\', () => {\n  beforeAll(async () => { await boot() }, 45000)\n})'), [short])
+  assert.deepEqual(rules("it('ends', { timeout: 2_000 }, async () => { await work() })"), ['gives itself a wall timeout in its options'])
+  assert.deepEqual(rules("await vi.waitFor(() => expect(seen).toBe(2), { timeout: 15_000, interval: 30 })"), ['hands vi.waitFor a wall timeout it never reads'])
+  assert.deepEqual(rules('await vi . waitFor(check, 5_000)'), ['hands vi.waitFor a wall timeout it never reads'])
+  assert.deepEqual(rules(`it('builds the index', async () => { await build() }, ${TEST_TIMEOUT_MS * 2})`), [])
+  assert.deepEqual(rules("it('ends', async () => { await work() })\nawait vi.waitFor(() => expect(seen).toBe(2))"), [])
+  assert.deepEqual(rules("it('gives up at nine tenths', async ({ task }) => { wallClock.now = () => at; arm(task.timeout); await wait() }, 300)"), [])
+  assert.deepEqual(rules("const w = await world(async seen => { await seen.go() }, 40)\nsetTimeout(() => { done() }, 500)"), [])
+  assert.deepEqual(ownLimits("it('ends', async () => {}, 300)").map(one => "it('ends', async () => {}, 300)".slice(one.from, one.to)), [', 300'])
+})
+
+test('no test in this repo sets a wall limit of its own below the project timeout', () => {
+  assert.deepEqual(ownLimitTests(), [])
 })

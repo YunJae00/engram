@@ -51,7 +51,7 @@ describe('a step the app starts gets one copy of what it works from, and the thr
     expect(count(seen, HANDED_BACK)).toBe(1)
     expect(seen).not.toContain('"reports"')
     expect(sent.prompt).toContain(KOREAN_THREAD)
-  }, 60_000)
+  })
 
   it('every kind of step the app starts, through the entry the app and the runner share, holds each part once and the thread\'s language', async () => {
     const jobs: ToolSessionJob[] = []

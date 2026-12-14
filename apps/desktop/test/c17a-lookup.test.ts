@@ -69,7 +69,7 @@ describe('c17a (B): one due for helpers on the merge path', () => {
     expect(back).toHaveLength(TOWNS.length)
     expect(assign.closes).toBeUndefined()
     for (const m of (await listTasks(paths))[0]!.team!.members.filter(one => one.lookup)) { expect('proof' in m).toBe(false); expect(m.data).toBeUndefined() }
-  }, 45_000)
+  })
 
   it('the page a helper hands back reaches its member; one search each is enough', async () => {
     const { job, paths, searches } = await lane('proof', { searchMs: 20, modelMs: 20 })

@@ -145,7 +145,7 @@ it('ends a command and everything it started, its own-session child and an orpha
     expect(alive(before!)).toBe(true)
     expect(await runtime.endCommands()).toBe(true)
   } finally { await stopRuntimeProcesses() }
-}, 30000)
+})
 
 const BEATING = "const {spawn}=require('node:child_process');const {appendFileSync}=require('node:fs');const kid=spawn(process.execPath,['-e',\"setInterval(()=>require('node:fs').appendFileSync('kid.beat','x'),50)\"],{stdio:'ignore'});setInterval(()=>appendFileSync('root.beat','x'),50);setTimeout(()=>process.stdout.write(kid.pid+'\\\\n'),300);setInterval(()=>{},1000)"
 const OWNER = `import { ProcessClient } from './process-client.js'
@@ -187,7 +187,7 @@ it('leaves no frozen runtime behind when the owning app exits or is killed while
       await vi.waitFor(() => expect(pids.filter(alive)).toEqual([]))
     } finally { for (const pid of pids) { try { process.kill(pid, 'SIGKILL') } catch { continue } } }
   }
-}, 30000)
+})
 
 it('keeps the runtime running after overlapping command endings and ends its whole group when closed in the middle of one, and on Windows says it could not', async () => {
   const outdir = await builtClient()
@@ -212,7 +212,7 @@ it('keeps the runtime running after overlapping command endings and ends its who
     await Promise.all([again.endCommands(), stopRuntimeProcesses()])
     await vi.waitFor(() => expect([again.pid!, second].filter(alive)).toEqual([]))
   } finally { await stopRuntimeProcesses() }
-}, 30000)
+})
 
 it('says the commands ended when they did, even when looking for them takes longer than the time to end them', async () => {
   const outdir = await builtClient()
@@ -230,4 +230,4 @@ it('says the commands ended when they did, even when looking for them takes long
     await vi.waitFor(() => expect(alive(kid)).toBe(false))
     expect(alive(runtime.pid!)).toBe(true)
   } finally { process.env['PATH'] = path; await stopRuntimeProcesses() }
-}, 30000)
+})

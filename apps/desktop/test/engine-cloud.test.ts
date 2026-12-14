@@ -79,7 +79,7 @@ describe('bundled runtimes', () => {
       expect(models.every((row) => row.value.length > 0 && row.label.length > 0)).toBe(true)
       console.log('Runtime model catalog:', models.map((row) => row.label).join(', '))
     } finally { account.close() }
-  }, 35000)
+  })
 })
 
 describe('StatusCache', () => {
@@ -229,7 +229,7 @@ describe('the schema handed to the strict runtime', () => {
     const result = await thread.run('Return tool answer with args.text equal to schema check passed. Set unused arguments to null. Do not use tools or read any files.', { outputSchema: strictSchema(schema), signal: AbortSignal.timeout(60_000) })
     expect(result.items.every(item => item.type === 'agent_message' || item.type === 'reasoning')).toBe(true)
     expect(restoreOptionalFields(JSON.parse(result.finalResponse), schema)).toEqual({ step: { tool: 'answer', args: { text: 'schema check passed' } } })
-  }, 75_000)
+  })
 
   it('closes every object and drops a map-valued additionalProperties', () => {
     const strict = strictSchema({

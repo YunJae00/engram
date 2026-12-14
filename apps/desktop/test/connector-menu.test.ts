@@ -62,7 +62,7 @@ it('a runner case connects the scripted service the person named, reads from it 
   expect(seen[0]).not.toContain('[outside text')
   expect(seen[2]).toContain('not marked read-only')
   expect(seen.slice(1).every(text => text.startsWith('[outside text from use_connector') && text.includes('"source":"책방주문"'))).toBe(true)
-}, 30_000)
+})
 
 it('the lead is told which services are connected by name, and nothing when none is', async () => {
   const out = await realpath(await mkdtemp(resolve('tmp/connector-named-')))

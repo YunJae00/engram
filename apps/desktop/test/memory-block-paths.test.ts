@@ -40,7 +40,7 @@ describe('every reader gets the remembered block from the one function', () => {
     const { job } = await appLeadJob(world, { message: '이번 달 청구서 정리해줘' })
     expect(count(`${job.system}${job.prompt}`, LEAD_IN)).toBe(1)
     expect(job.prompt).toContain('청구서 파일 이름은 날짜로 시작한다')
-  }, 60_000)
+  })
 
   it('a called-in teammate reads its own file and the person\'s through it', async () => {
     const jobs: ToolSessionJob[] = []

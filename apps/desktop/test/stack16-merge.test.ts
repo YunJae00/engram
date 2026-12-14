@@ -99,7 +99,7 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
     expect(searches).toHaveLength(3)
     expect(models).toHaveLength(3)
     expect(quick).toEqual([])
-  }, 45_000)
+  })
 
   it('a part added mid-work is handed over with the first three, each in its own words, in the same job', async () => {
     const { job, steer, stored } = await lane('steer', SPLIT, { modelMs: 80 })
@@ -124,7 +124,7 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
     expect(models.length).toBe(calls)
     expect(reported).toBe(false)
     expect(quick).toEqual([])
-  }, 15_000)
+  })
 
   it('the team\'s week answer is the lead model\'s one step: a stop ends it at once, and what it had not finished is never posted', async () => {
     const paths = await vault('summary')

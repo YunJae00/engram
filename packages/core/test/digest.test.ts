@@ -73,5 +73,5 @@ describe('J10 weekly digest', () => {
     await sweep(paths, [engine], { now: () => new Date('2026-07-13T00:00:00Z') })
     const views2 = (await readdir(paths.views)).filter((f) => f.startsWith('digest-'))
     expect(views2).toEqual(['digest-2026-07-12.md'])
-  }, 60_000)
+  })
 })

@@ -163,7 +163,7 @@ describe('J9 topic hub synthesis', () => {
     const hub = (await loadNotes(paths)).find((n) => n.front.type === 'hub')
     expect(hub).toBeDefined()
     expect(hub!.front.derived_from.sort()).toEqual(['n-a', 'n-b', 'n-c', 'n-d'])
-  }, 60_000)
+  })
 
   it('every heading a sweep writes into the views and the hub comes from the view text it was given, never a built-in word', async () => {
     const views = { digest: '한 주 돌아보기', accumulated: '모인 메모', cooling: '뜸해진 메모', orphans: '홀로 남은 메모', nothing: '조용한 하루예요.', brief: '오늘 챙길 일', upcoming: '곧 닥칠 일', review: '다시 볼 것', members: '묶인 메모' }
@@ -185,5 +185,5 @@ describe('J9 topic hub synthesis', () => {
     const headings = texts.flatMap((t) => t.split('\n').filter((l) => /^#+ /.test(l)).map((l) => l.replace(/^#+ /, '')))
     expect(headings.filter((h) => h !== '배포 개편').sort()).toEqual([views.accumulated, views.brief, views.cooling, views.digest, views.members, views.orphans, views.review, views.upcoming].sort())
     expect(headings.every((h) => given.has(h) || h === '배포 개편')).toBe(true)
-  }, 60_000)
+  })
 })

@@ -89,7 +89,7 @@ describe('C5 replay', () => {
     expect(m.result).toBe(first)
     expect(readCard(answer).parts).toMatchObject([{ who: '지민', result: first }])
     expect(answer.match(/dev-event\.example\/2026-12/g)!.length).toBeGreaterThanOrEqual(2)
-  }, 20_000)
+  })
 })
 
 describe('R3 replay', () => {

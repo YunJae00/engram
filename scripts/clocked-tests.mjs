@@ -167,6 +167,33 @@ export function realWaits(file, read = onDisk) {
 const testFiles = (root = ROOT) => execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
   .split('\0').filter(file => TEST_FILE.test(file))
 
+export const TEST_TIMEOUT_MS = 120_000
+
+const TIMED = /^(it|test|describe|beforeEach|beforeAll|afterEach|afterAll)$/
+
+const STOPPED_CLOCK = /\bwallClock\s*\.\s*now\s*=/
+
+const callee = node => { while (!ts.isIdentifier(node) && (node.expression ?? node.tag)) node = node.expression ?? node.tag; return node.getText() }
+
+export function ownLimits(text, floor = TEST_TIMEOUT_MS) {
+  const found = []
+  const visit = node => {
+    if (ts.isCallExpression(node) && node.arguments.length > 1) {
+      const args = [...node.arguments], limit = args.at(-1), before = args.at(-2)
+      if (node.expression.getText().replace(/\s/g, '') === 'vi.waitFor') found.push({ rule: 'hands vi.waitFor a wall timeout it never reads', from: before.end, to: limit.end })
+      else if (TIMED.test(callee(node.expression)) && args.some(ts.isFunctionLike) && !STOPPED_CLOCK.test(node.getText())) {
+        if (ts.isNumericLiteral(limit) && Number(limit.text) < floor) found.push({ rule: 'gives itself a shorter wall timeout than the project', from: before.end, to: limit.end })
+        if (args.some(arg => ts.isObjectLiteralExpression(arg) && arg.properties.some(one => one.name?.getText() === 'timeout'))) found.push({ rule: 'gives itself a wall timeout in its options', from: node.getStart(), to: node.getStart() })
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile('test.ts', text, ts.ScriptTarget.Latest, true))
+  return found
+}
+
+export const ownLimitTests = (root = ROOT) => testFiles(root).map(file => [file, [...new Set(ownLimits(readFileSync(join(root, file), 'utf8')).map(one => one.rule))]]).filter(([, found]) => found.length > 0)
+
 export const realProcessTests = (root = ROOT) => testFiles(root).filter(file => realProcess(join(root, file)))
 
 export const realWaitTests = (root = ROOT) => testFiles(root).map(file => [file, realWaits(join(root, file))]).filter(([, found]) => found.length > 0)

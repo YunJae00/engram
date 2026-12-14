@@ -40,7 +40,7 @@ it('with the same courier, desk and office the runner menu is the app menu, tool
   const runnerMenu = worldTools(world, '가마일지 정리해줘')
   expect(shape(runnerMenu)).toEqual(shape(appMenu.filter(one => !BROWSER_LANE.includes(one.name))))
   expect(appMenu.map(one => one.name)).toEqual(expect.arrayContaining(BROWSER_LANE))
-}, 60_000)
+})
 
 it('a desktop tool is on the runner menu only when a desk is given, and a mail tool only when the office has mail', async () => {
   const root = await scratchRoot('one-menu-ports')
@@ -52,4 +52,4 @@ it('a desktop tool is on the runner menu only when a desk is given, and a mail t
   expect(names.filter(name => /^(outlook|word|ppt)_/.test(name))).toEqual([])
   const noOffice = await machineWith(join(root, 'none'), scriptedDesk().desk, scriptedOffice())
   expect(worldTools(await runnerWorld(join(root, 'none'), noOffice), '장부 열어줘').filter(one => /^(excel|outlook|word|ppt)_/.test(one.name))).toEqual([])
-}, 60_000)
+})

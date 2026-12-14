@@ -102,7 +102,7 @@ it.each(['approve', 'approve-task'])('lets a card be answered with %s while the 
     const task = (await listTasks(t.paths)).at(-1)!
     expect(task?.approvals).toHaveLength(1)
     return task
-  }, { timeout: 5000 })
+  })
   await t.call('tasks:decide', waiting.id, waiting.approvals[0]!.id, answer)
   await running
   const task = await t.settle('done')
@@ -122,7 +122,7 @@ it('stops a turn in which the person declined a card instead of continuing it', 
     const task = (await listTasks(t.paths)).at(-1)!
     expect(task?.approvals).toHaveLength(1)
     return task
-  }, { timeout: 5000 })
+  })
   await t.call('tasks:decide', card.id, card.approvals[0]!.id, 'decline')
   await running
   const task = await t.settle('waiting')
@@ -373,7 +373,7 @@ it.each([['approve-task', 'sequential'], ['approve-task', 'together'], ['approve
   const next = t.chat('Retitle another file')
   await cards(t.paths, 1, task.id)
   await t.runner.stopChannel('bot-bot-1').then(() => next)
-}, 15000)
+})
 
 it('keeps a saved decline and a saved task allowance after a restart', async () => {
   const confirm = vi.fn(async () => 'approve' as const)
@@ -400,7 +400,7 @@ it('scopes a command allowance to its file host and sandbox side, not its folder
   })
   const waiting = await t.chat('Retitle the Word file').then(() => t.settle('waiting'))
   await t.call('tasks:decide', waiting.id, waiting.approvals[0]!.id, 'approve-task')
-  await vi.waitFor(async () => expect((await listTasks(t.paths)).at(-1)!.result).toBe('approve approve later later'), { timeout: 5000 })
+  await vi.waitFor(async () => expect((await listTasks(t.paths)).at(-1)!.result).toBe('approve approve later later'))
   const after = await t.settle('waiting')
   expect(after.approvals.slice(1).map(a => a.url)).toEqual([command('ls', 'file://server/tmp/work').url, 'file:///tmp/work'])
   await t.runner.stopChannel('bot-bot-1')
@@ -417,7 +417,7 @@ it.each(['approve-task', 'approve'] as const)('after %s on a member\'s read card
   })
   const waiting = await t.chat('Plan the launch with a team').then(() => t.settle('waiting'))
   await t.call('tasks:decide', waiting.id, waiting.approvals[0]!.id, answer)
-  await vi.waitFor(async () => expect((await listTasks(t.paths)).at(-1)!.result).toBe(answer === 'approve-task' ? 'approve approve approve later' : 'approve later later later'), { timeout: 5000 })
+  await vi.waitFor(async () => expect((await listTasks(t.paths)).at(-1)!.result).toBe(answer === 'approve-task' ? 'approve approve approve later' : 'approve later later later'))
   const after = await t.settle('waiting')
   expect(after.approvals.filter(a => !a.answer).map(a => a.words)).toEqual([...(answer === 'approve-task' ? [] : [read('Schedule lead: ').words]), read('', 'other.txt').words])
   await t.runner.stopChannel('bot-bot-1')

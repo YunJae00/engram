@@ -76,7 +76,9 @@ it('a sealed body opens only for the peer it was sealed to, from the peer that s
   expect(openBody(three, one.box, one.id, shut)).toBeUndefined()
   expect(openBody(two, three.box, three.id, shut)).toBeUndefined()
   const [iv, tag, data] = shut.split('.')
-  expect(openBody(two, one.box, one.id, [iv, tag, `${data!.slice(0, -2)}AA`].join('.'))).toBeUndefined()
+  const bytes = Buffer.from(data!, 'base64url')
+  bytes[bytes.length - 1]! ^= 1
+  expect(openBody(two, one.box, one.id, [iv, tag, bytes.toString('base64url')].join('.'))).toBeUndefined()
   expect(openBody(two, one.box, one.id, 'not sealed')).toBeUndefined()
   expect(sealBody(one, 'not a key', two.id, '아무거나')).toBeUndefined()
   expect(sealBody(one, two.box, two.id, '같은 말')).not.toBe(sealBody(one, two.box, two.id, '같은 말'))

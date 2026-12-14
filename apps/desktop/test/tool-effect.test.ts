@@ -39,7 +39,7 @@ it('every tool the app registers on either engine declares its effect, and only 
     expect(undeclared(chatMenu(full)), engineId).toEqual([])
     expect(undeclared(calledInTools(full)), engineId).toEqual([])
   }
-}, 60_000)
+})
 
 it('the tools added outside the app menu declare theirs: a part\'s hand-back and teammate ask, the friend answer step, the session\'s own and the evidence tools', () => {
   const extra: AgentTool[] = [

@@ -110,7 +110,7 @@ describe('stack-12: a stop ends a teammate at once, even while its stand-in repo
     await team.reportPending(created.id)
     await vi.waitFor(() => expect(ended).toBeGreaterThan(0))
     expect(ended - stoppedAt).toBeLessThan(250)
-  }, 10_000)
+  })
 })
 
 describe('stack-12: a find is of the time asked, and a count is of single items', () => {

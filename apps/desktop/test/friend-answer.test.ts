@@ -219,7 +219,7 @@ it('the eleventh question in a minute is refused before any model runs, writes o
   expect(JSON.stringify(await readBotTranscript(nuri.paths, roomOf((await readFriends(nuri.paths)).friends[0]!)))).not.toContain('열한 번째')
   expect((await said(sodam.paths, room)).at(-1)).toBe('rate')
   expect((await readFriends(nuri.paths)).friends[0]!.day?.asked).toBe(10)
-}, 30_000)
+})
 
 it('with sharing off the addressed bot still answers as itself from an empty data context, and a hidden bot is still refused before any model call', async () => {
   const { sodam, nuri, room } = await workshop(async () => '그런 건 제가 알려 드릴 수가 없어요.')

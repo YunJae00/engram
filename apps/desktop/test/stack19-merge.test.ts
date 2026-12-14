@@ -111,7 +111,7 @@ describe('stack-19: one clock (fake time) across both branches', () => {
     expect(quick).toEqual([])
     expect(assign.closes).toBeUndefined()
     expect(got).toHaveLength(3)
-  }, 30_000)
+  })
 
   it('a 4-part split with one part added mid-work: one hand-over with all four under 40 s', async () => {
     const { job, steer, stored, started, since, quick } = await split('steer', ['순천', '여수', '광양'], '목포')
@@ -122,7 +122,7 @@ describe('stack-19: one clock (fake time) across both branches', () => {
     expect(Date.now() - since).toBeLessThan(40_000)
     expect((await stored()).map(m => [m.state, m.result])).toEqual(['순천', '여수', '광양', '목포'].map(c => ['done', own(c)]))
     expect(quick).toEqual([])
-  }, 30_000)
+  })
 
   it('a deck build ends under 60 s: 25 s to the build, a 2 s build, then the model\'s own reply closes the turn as written, and the host checks or reads back nothing', async () => {
     const tools = officeTools({ run: async () => { await wait(2000); return receipt } })
@@ -143,7 +143,7 @@ describe('stack-19: one clock (fake time) across both branches', () => {
     expect(result?.files).toEqual([{ name: '동네 도서관 소개.pptx', href: 'a9' }])
     expect([read, quick]).toEqual([0, 0])
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
-  }, 30_000)
+  })
 
   it('a shorter reshape is one model step and ends under 4 s, the shorter line posted as written', async () => {
     const short = '토요일 낮 12시 시청역 국숫집, 회비 2만 원이에요.'
@@ -155,7 +155,7 @@ describe('stack-19: one clock (fake time) across both branches', () => {
     expect(Date.now() - since).toBeLessThan(4000)
     expect(quick).toBe(0)
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
-  }, 30_000)
+  })
 })
 
 describe('stack-19: a team answer goes through c19b\'s fence split and invariant', () => {
@@ -216,7 +216,7 @@ describe('stack-19: "멈춰" halts within 3 s and nothing posts after', () => {
     expect(out).toBeUndefined()
     await wait(10_000)
     expect([searched.length, quick]).toEqual([2, 0])
-  }, 30_000)
+  })
 
   it('during a build: the turn ends at once, with no answer and no read-back', async () => {
     const stop = new AbortController()
@@ -235,7 +235,7 @@ describe('stack-19: "멈춰" halts within 3 s and nothing posts after', () => {
     expect(result).toBeUndefined()
     expect(trace.end).toBe('stop')
     expect(read).toBe(0)
-  }, 30_000)
+  })
 })
 
 describe('stack-19: fixes after the branch results', () => {

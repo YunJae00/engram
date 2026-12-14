@@ -58,7 +58,7 @@ async function setup(script: (ask: Ask1) => Promise<string>, extra: { reviewRule
     const task = (await listTasks(paths)).at(-1)!
     expect(task.approvals).toHaveLength(n)
     return task
-  }, { timeout: 5000 })
+  })
   const chat = (scheduled = false) => runner.chat({ engineId: '', botId: 'bot-1', channel: 'bot-bot-1', message: 'Order the paper', history: [], ...(scheduled ? { scheduled: true } : {}) })
   const task = async () => (await listTasks(paths)).at(-1)!
   return { paths, confirm, decide, card, chat, task }

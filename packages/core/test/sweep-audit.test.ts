@@ -114,7 +114,7 @@ describe('sweep audits the standing corpus', () => {
     const card = (await listCards(paths, 'proposed')).find((c) => c.cardType === 'supersede')
     expect(card?.targets).toEqual([OLD_ID])
     expect(card?.job).toBe('J4')
-  }, 60_000)
+  })
 
   it('advances the cursor so the next pass examines the notes the last one missed', async () => {
     const paths = await initVault(await tmpVaultRoot('audit-cursor'), { git: false })
@@ -131,7 +131,7 @@ describe('sweep audits the standing corpus', () => {
     expect(audited.changed).toHaveLength(12)
     expect(audited.changed).toContain(NEW_ID)
     expect(audited.changed).not.toContain(OLD_ID)
-  }, 60_000)
+  })
 
   it('holds the daily cadence: a second sweep the same day queues no audit', async () => {
     const paths = await initVault(await tmpVaultRoot('audit-cadence'), { git: false })
@@ -141,5 +141,5 @@ describe('sweep audits the standing corpus', () => {
     const again = j4Recorder('{"cards":[]}')
     await sweep(paths, [engineWith(again.respond)], { now: () => new Date('2026-07-12T06:00:00Z') })
     expect(again.payloads).toEqual([])
-  }, 60_000)
+  })
 })

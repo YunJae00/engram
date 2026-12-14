@@ -133,7 +133,7 @@ describe('sweep skips J7 when there are no candidate clusters', () => {
 
     expect(invoked).not.toContain('J7')
     expect(typeof (await loadState(paths)).last_j7).toBe('string')
-  }, 30_000)
+  })
 })
 
 describe('every librarian job runs tool-free', () => {
