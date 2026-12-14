@@ -232,3 +232,37 @@ test('a question asked again while its old card is leaving mounts one fresh live
     await expect.poll(async () => (await readBotTranscript(paths, bot.id)).filter(turn => turn.role === 'user').map(turn => turn.text)).toEqual(['점심 어디서 먹을까', '잘 모르겠어', '국수집'])
   } finally { await app.close() }
 })
+
+test('two identical questions stored in the same millisecond are two cards: answering the first leaves the second showing and answerable, also after the room loads again', async () => {
+  const at = now()
+  const question = { role: 'assistant' as const, text: '어느 요일이 좋으세요?', options: ['토요일', '일요일'], at }
+  const { paths, app, seeded: bot } = await world('twin', async made => {
+    const one = await createBot(made, { name: 'Choice twin' })
+    await appendBotTurn(made, one.id, { role: 'user', text: '모임 요일 정해줘', at })
+    await appendBotTurn(made, one.id, question)
+    return one
+  })
+  try {
+    const page = await room(app, bot.id)
+    const live = page.getByTestId('choices')
+    await expect(live.locator('.decision-card')).toHaveCount(1)
+    const first = await live.getAttribute('data-decision')
+    await live.locator('button').first().click()
+    await expect(live).toHaveCount(0)
+    await expect.poll(async () => { const turns = await readBotTranscript(paths, bot.id); return turns.at(-1)?.role === 'assistant' && turns.some(turn => turn.role === 'user' && turn.text === '토요일') }, { timeout: 30_000 }).toBe(true)
+    await appendBotTurn(paths, bot.id, question)
+    await sendEngramEvent(app, { type: 'room:changed', room: bot.id })
+    await expect(live.locator('.decision-card')).toHaveCount(1)
+    const second = await live.getAttribute('data-decision')
+    expect(second).toBeTruthy()
+    expect(second).not.toBe(first)
+    const stored = (await readBotTranscript(paths, bot.id)).filter(turn => turn.options?.length)
+    expect(stored.map(turn => [turn.text, turn.at])).toEqual([[question.text, at], [question.text, at]])
+    await page.reload()
+    await expect(live.locator('.decision-card')).toHaveCount(1)
+    expect(await live.getAttribute('data-decision')).toBe(second)
+    await live.locator('button').nth(1).click()
+    await expect(live).toHaveCount(0)
+    await expect.poll(async () => (await readBotTranscript(paths, bot.id)).filter(turn => turn.role === 'user').map(turn => turn.text)).toEqual(['모임 요일 정해줘', '토요일', '일요일'])
+  } finally { await app.close() }
+})
