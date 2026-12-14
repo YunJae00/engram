@@ -16,16 +16,20 @@ const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, join(root, '
 const program = ts.createProgram(files, { ...parsed.options, incremental: false, noEmit: true })
 const checker = program.getTypeChecker()
 const problems = []
+const taskField = symbol => symbol?.declarations?.some(declaration => repoPath(root, declaration.getSourceFile().fileName) === 'packages/core/src/delegated-tasks.ts' && ts.isPropertySignature(declaration) && declaration.parent.name?.text === 'DelegatedTask')
 for (const source of program.getSourceFiles()) {
   if (!product.has(repoPath(root, source.fileName))) continue
   const visit = node => {
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(node.left) && ['state', 'close'].includes(node.left.name.text)) {
       const symbol = checker.getSymbolAtLocation(node.left.name)
-      const taskField = symbol?.declarations?.some(declaration => repoPath(root, declaration.getSourceFile().fileName) === 'packages/core/src/delegated-tasks.ts' && ts.isPropertySignature(declaration) && declaration.parent.name?.text === 'DelegatedTask')
       let owner = node.parent
       while (owner && !ts.isFunctionDeclaration(owner)) owner = owner.parent
       const allowed = repoPath(root, source.fileName) === 'packages/core/src/job-ledger.ts' && owner?.name?.text === 'transitionJob'
-      if (taskField && !allowed) problems.push(`${repoPath(root, source.fileName)}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`)
+      if (taskField(symbol) && !allowed) problems.push(`${repoPath(root, source.fileName)}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`)
+    }
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.expression.getText(source) === 'Object' && node.expression.name.text === 'assign' && node.arguments[0] && node.arguments.slice(1).some(arg => ts.isObjectLiteralExpression(arg) && arg.properties.some(property => ts.isPropertyAssignment(property) && ['state', 'close'].includes(property.name.getText(source))))) {
+      const state = checker.getTypeAtLocation(node.arguments[0]).getProperty('state')
+      if (taskField(state)) problems.push(`${repoPath(root, source.fileName)}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`)
     }
     ts.forEachChild(node, visit)
   }

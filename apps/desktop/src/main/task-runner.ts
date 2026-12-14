@@ -141,8 +141,7 @@ export function taskRunner(deps: {
       Object.assign(task, transitionJob(task, { type: 'close-needed', key, covers: [...covers] }))
       if (task.close?.phase === 'needed') Object.assign(task, transitionJob(task, { type: 'drafting' }))
       if (task.close?.phase !== 'drafting') return
-      Object.assign(task, transitionJob(task, { type: 'draft-ready', draft, fixedKind }))
-      if (task.close) { task.close.files = [...files]; task.close.final = final; if (asked) task.close.asked = asked }
+      Object.assign(task, transitionJob(task, { type: 'draft-ready', draft, fixedKind, files: [...files], asked, final }))
     })
   }
   const deliverClose = async (id: string): Promise<boolean> => {
