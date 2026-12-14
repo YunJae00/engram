@@ -9,9 +9,10 @@ import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 import { isRoom } from './friend-room.js'
-import { closeJob, endedTag, fateTag, jobParts, markTold, PART_REASONS, cardParts, resultOwed, runningFact, type PartReason } from './job-ledger.js'
+import { closeJob, endedTag, fateTag, jobDeadline, jobDue, jobParts, markTold, PART_REASONS, cardParts, resultOwed, runningFact, transitionJob, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
+export type DraftTask = Omit<DelegatedTask, 'state' | 'close'> & { state: TaskState; close?: DelegatedTask['close'] }
 
 interface TaskApproval {
   id: string
@@ -107,6 +108,8 @@ export interface DelegatedTask {
   lent?: true
   context?: string
   answered?: true
+  dueAt?: string
+  close?: { key: string; covers: string[]; phase: 'needed' | 'drafting' | 'ready' | 'delivered' | 'stopped'; draft?: string; fixedKind?: 'limit' | 'usage' | 'sign-in'; calls: number; files?: FileCard[]; asked?: string; final?: boolean }
 }
 
 export const TASK_MAX_TURNS = 50
@@ -207,19 +210,26 @@ export async function createTask(paths: VaultPaths, goal: string, botId: string,
   const text = goal.trim()
   if (!text) throw new Error('Say what the task is.')
   const at = now.toISOString()
-  const task: DelegatedTask = { id: `t-${now.getTime().toString(36)}-${randomBytes(3).toString('hex')}`, goal: text, botId, state: 'queued', turns: 0, createdAt: at, updatedAt: at, approvals: [], log: [] }
+  const task: DelegatedTask = { id: `t-${now.getTime().toString(36)}-${randomBytes(3).toString('hex')}`, goal: text, botId, state: 'queued', turns: 0, createdAt: at, updatedAt: at, dueAt: new Date(now.getTime() + 60_000).toISOString(), approvals: [], log: [] }
   return mutate(paths, (tasks) => { tasks.push(task); return task })
 }
 
-export function updateTask(paths: VaultPaths, id: string, change: (task: DelegatedTask, tasks: readonly DelegatedTask[]) => void, now = new Date(), beforeWrite?: (task: DelegatedTask) => Promise<void>): Promise<DelegatedTask | undefined> {
+export function updateTask(paths: VaultPaths, id: string, change: (task: DraftTask, tasks: readonly DelegatedTask[]) => void, now = new Date()): Promise<DelegatedTask | undefined> {
   return mutate(paths, async (tasks) => {
-    const task = tasks.find((t) => t.id === id)
-    if (!task) return undefined
-    change(task, tasks)
+    const index = tasks.findIndex((t) => t.id === id)
+    if (index < 0) return undefined
+    const original = tasks[index]!
+    const hadTeam = !!original.team
+    const priorState = original.state
+    const draft: DraftTask = { ...original }
+    change(draft, tasks)
+    const event = draft.state === 'stopped' ? { type: 'stop' as const } : draft.state === 'done' || draft.state === 'failed' ? { type: 'terminal' as const, state: draft.state } : { type: 'state' as const, state: draft.state }
+    const task = draft.state === priorState ? draft : transitionJob({ ...draft, state: priorState }, event)
+    if (!hadTeam && task.team && task.dueAt) task.dueAt = new Date(jobDeadline(task)).toISOString()
     task.updatedAt = now.toISOString()
     if (['done', 'failed', 'stopped'].includes(task.state)) task.finishedAt ??= task.updatedAt
     task.log = task.log.slice(-LOG_LINES)
-    await beforeWrite?.(task)
+    tasks[index] = task
     return structuredClone(task)
   })
 }
@@ -237,7 +247,8 @@ function resumeDecision(task: DelegatedTask, now: Date): ResumeDecision {
   const parts = task.team?.members ?? []
   const open = parts.some(m => OPEN_PART.includes(m.state) && !m.friend)
   if (!open && (task.question || task.approvals.some(a => !a.answer) || parts.some(m => m.state === 'waiting') || task.state === 'waiting' && !task.awaitingEmployees && !resultOwed(task))) return 'leave'
-  if ((task.record?.resumes ?? 0) >= RESUME_MAX || now.getTime() - Date.parse(task.updatedAt) > RESUME_STALE_MS) return jobParts(task).length ? 'report' : 'park'
+  if (now.getTime() >= jobDue(task) || (task.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET || task.turns >= TASK_MAX_TURNS) return 'report'
+  if (!task.dueAt && ((task.record?.resumes ?? 0) >= RESUME_MAX || now.getTime() - Date.parse(task.updatedAt) > RESUME_STALE_MS)) return jobParts(task).length ? 'report' : 'park'
   return parts.some(m => m.background) && !open ? 'report' : 'resume'
 }
 
@@ -251,11 +262,11 @@ export function restartJob(task: DelegatedTask, now: Date): ResumeDecision {
     if (!OPEN_PART.includes(m.state)) continue
     if (m.friend) { m.late = true; continue }
     if (decision === 'resume') Object.assign(m, { state: 'hired', hiredAt: at, background: true })
-    else Object.assign(m, { ended: m.state === 'hired' ? 'never-started' : 'stopped', state: 'failed', result: 'Failed: the app restarted while this member was working.', finishedAt: at })
+    else Object.assign(m, { ended: now.getTime() >= jobDue(task) ? 'timed-out' : m.state === 'hired' ? 'never-started' : 'stopped', state: 'failed', result: 'Failed: the app restarted while this member was working.', finishedAt: at })
   }
-  if (decision === 'resume') { record.resumes = (record.resumes ?? 0) + 1; task.state = 'queued'; delete task.awaitingEmployees }
+  if (decision === 'resume') { record.resumes = (record.resumes ?? 0) + 1; Object.assign(task, transitionJob(task, { type: 'state', state: 'queued' })); delete task.awaitingEmployees }
   else {
-    task.state = 'waiting'
+    Object.assign(task, transitionJob(task, { type: 'state', state: 'waiting' }))
     if (decision === 'report') task.awaitingEmployees = true
     else if (decision === 'park') delete task.awaitingEmployees
   }

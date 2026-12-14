@@ -7,6 +7,39 @@ export type PartFate = { as: 'running' | 'asking' | 'found' | 'nothing' } | { as
 export type JobState = 'running' | 'reporting' | 'delivered' | 'failed' | 'stopped'
 type JobEnd = 'delivered' | 'failed' | 'stopped'
 
+type Close = NonNullable<DelegatedTask['close']>
+export type JobEvent =
+  | { type: 'state'; state: 'queued' | 'running' | 'waiting' }
+  | { type: 'close-needed'; key: string; covers: string[] }
+  | { type: 'drafting' }
+  | { type: 'draft-ready'; draft: string; fixedKind?: Close['fixedKind'] }
+  | { type: 'delivered' }
+  | { type: 'stop' }
+  | { type: 'terminal'; state: 'done' | 'failed' }
+
+export function transitionJob(task: DelegatedTask, event: JobEvent): DelegatedTask {
+  const next = { ...task, ...(task.close ? { close: { ...task.close } } : {}) }
+  const close = next.close
+  if (event.type === 'stop') {
+    if (next.state === 'stopped') return next
+    next.state = 'stopped'
+    if (close && close.phase !== 'delivered') close.phase = 'stopped'
+  } else if (next.state === 'stopped') return next
+  else if (event.type === 'state') {
+    if (close?.phase !== 'ready') next.state = event.state
+  } else if (event.type === 'close-needed') {
+    if (!close || close.phase === 'delivered' && close.key !== event.key) next.close = { key: event.key, covers: event.covers, phase: 'needed', calls: 0 }
+  } else if (event.type === 'drafting') {
+    if (close?.phase === 'needed') { close.phase = 'drafting'; close.calls++ }
+    else if (close?.phase === 'drafting') close.calls++
+  } else if (event.type === 'draft-ready') {
+    if (close?.phase === 'drafting') { close.draft = event.draft; close.fixedKind = event.fixedKind; close.phase = 'ready' }
+  } else if (event.type === 'delivered') {
+    if (close?.phase === 'ready') close.phase = 'delivered'
+  } else if (event.type === 'terminal' && close?.phase === 'delivered') next.state = event.state
+  return next
+}
+
 const ENDED: Record<string, JobEnd> = { done: 'delivered', failed: 'failed', stopped: 'stopped' }
 const REASON_WORDS: Record<PartReason, string> = { 'never-started': 'it never started', stalled: 'it stalled', error: 'it hit an error', 'no-result': 'it finished empty-handed', 'timed-out': 'it ran out of time', stopped: 'it was stopped' }
 const RECENT_JOBS = 3
@@ -15,17 +48,20 @@ const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'w
 const over = (m: TeamMember): boolean => !atWork(m) && m.state !== 'waiting'
 const ENDING_MARKS = ['result', 'sources', 'files', 'cards', 'handBack', 'unfinished', 'ended', 'review', 'finishedAt', 'told'] as const
 export function backToWork(task: DelegatedTask, m: TeamMember, state: 'hired' | 'working'): void {
+  if (task.state === 'stopped') return
   for (const mark of ENDING_MARKS) delete m[mark]
   m.state = state
   if (!ENDED[task.state]) return
   if (task.state === 'done') markTold(task, jobParts(task).filter(one => one !== m).map(one => one.id))
-  task.state = 'waiting'
+  Object.assign(task, transitionJob(task, { type: 'state', state: 'waiting' }))
   task.awaitingEmployees = true
   delete task.finishedAt
 }
 
 const dropped = (m: TeamMember): boolean => m.state === 'released' && (m.review?.note === TAKEN_OFF || (!m.result && !m.unfinished && !m.ended && !m.handBack))
 export const jobParts = (task: DelegatedTask): TeamMember[] => (task.team?.members ?? []).filter(m => m.background && jobPart(m) && !dropped(m))
+export const jobDeadline = (task: DelegatedTask): number => Date.parse(task.createdAt) + (jobParts(task).some(member => member.then) ? 45_000 : jobParts(task).length ? 35_000 : 60_000)
+export const jobDue = (task: DelegatedTask): number => task.dueAt ? Date.parse(task.dueAt) : Infinity
 
 export type PartViewState = 'running' | 'done' | 'partial' | 'failed' | 'waiting'
 
@@ -86,8 +122,10 @@ export function runningFact(task: DelegatedTask): string {
 
 export function closeJob(task: DelegatedTask, as: JobEnd, line: string): JobEnd {
   const end = as === 'delivered' && (backgroundOpen(task) || jobParts(task).some(m => !m.told)) ? 'failed' : as
-  task.state = end === 'delivered' ? 'done' : end
-  logTask(task, end === as ? line : `Failed: closed before its result was written. ${line}`)
+  if (end === 'stopped') Object.assign(task, transitionJob(task, { type: 'stop' }))
+  else if (task.close?.phase === 'delivered') Object.assign(task, transitionJob(task, { type: 'terminal', state: end === 'delivered' ? 'done' : 'failed' }))
+  else Object.assign(task, transitionJob(task, { type: 'state', state: 'waiting' }))
+  logTask(task, line)
   return end
 }
 
@@ -96,7 +134,7 @@ export function setAside(task: DelegatedTask, line: string, now = new Date()): b
   for (const m of jobParts(task)) if (m.state === 'waiting') Object.assign(m, { ended: 'stopped', state: 'failed', finishedAt: now.toISOString() })
   delete task.question
   for (const a of task.approvals) if (!a.answer) Object.assign(a, { answer: 'decline', settled: true })
-  task.state = 'waiting'
+  Object.assign(task, transitionJob(task, { type: 'state', state: 'waiting' }))
   task.awaitingEmployees = true
   logTask(task, line)
   return true

@@ -1,0 +1,78 @@
+import { expect, it } from 'vitest'
+import { createTask, listTasks, readBotTranscript, updateTask } from 'core'
+import { done, setup } from './task-runner-fixture.js'
+
+it('keeps a closing answer pending when transcript delivery fails before writing', async () => {
+  const world = await setup(async () => done('예약 가능한 시간은 오후 두 시예요.'), undefined, undefined, undefined, undefined, () => true)
+  await expect(world.chat('도서관 상담 예약 가능한 시간 알아봐줘')).rejects.toThrow('scripted transcript failure')
+  const task = (await listTasks(world.paths))[0]!
+  expect(task.state).not.toMatch(/^(done|failed)$/)
+  expect(task.close).toMatchObject({ draft: '예약 가능한 시간은 오후 두 시예요.', phase: 'ready' })
+})
+
+it('routes state requested by a task editor through the transition before persistence', async () => {
+  const world = await setup(async () => undefined)
+  const task = await createTask(world.paths, '동네 산책로 개방 시간 정리해줘', 'bot-1')
+  await updateTask(world.paths, task.id, draft => { draft.state = 'done' })
+  expect((await listTasks(world.paths))[0]!.state).toBe('queued')
+  await updateTask(world.paths, task.id, draft => { draft.state = 'waiting' })
+  expect((await listTasks(world.paths))[0]!.state).toBe('waiting')
+})
+
+it('keeps one keyed draft across model, append, stop and restart outcomes', async () => {
+  for (const parts of [false, true]) for (const model of ['answer', 'empty', 'throw', 'cap'] as const) for (const append of ['ok', 'before', 'after'] as const) for (const stop of ['none', 'before', 'during', 'after'] as const) for (const restart of [false, true]) {
+    const label = JSON.stringify({ parts, model, append, stop, restart })
+    const final = model === 'cap' ? '이번 일은 여기까지 할 수 있어요. 못 끝낸 부분은 이어서 해볼게요.' : model === 'answer' ? '정리된 답이에요.' : '두 번째 답이에요.'
+    let calls = 0, faulted = false, stopped = false
+    const world = await setup(async () => {
+      calls++
+      if (model === 'empty' && calls === 1) return done('')
+      if (model === 'throw' && calls === 1) throw new Error('temporary link drop')
+      return done(final)
+    }, undefined, undefined, undefined, undefined, () => {
+      if (faulted || append === 'ok') return false
+      faulted = true
+      return append === 'before' ? true : 'after'
+    }, async (phase, runner) => {
+      if (stopped) return
+      if (phase === 'before' && (stop === 'before' || stop === 'during' && append === 'before') || phase === 'after' && stop === 'during' && append !== 'before') {
+        stopped = true
+        await runner.stopChannel('bot-bot-1')
+      }
+    })
+    if (parts || model === 'cap') {
+      const task = await createTask(world.paths, '동네 문화 행사 일정 정리해줘', 'bot-1')
+      await updateTask(world.paths, task.id, current => {
+        current.state = 'waiting'
+        if (model === 'cap') current.turns = 50
+        if (!parts) current.question = '계속할까요?'
+        else current.team = { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '행사 일정', botId: 'helper-1', lookup: true, background: true, state: 'done', result: '행사는 토요일이에요. https://example.org/event', sessionKey: 'member-m1', hiredAt: new Date().toISOString(), finishedAt: new Date().toISOString() }], hires: 1, maxHires: 6, maxDepth: 2, big: false }
+      })
+      if (parts) await world.runner.report(task.id, 'bot-bot-1').catch(() => undefined)
+      else await world.chat('동네 문화 행사 일정 정리해줘').catch(() => undefined)
+    } else await world.chat('동네 문화 행사 일정 정리해줘').catch(() => undefined)
+    if (stop === 'after') await world.runner.stopChannel('bot-bot-1')
+    const before = (await listTasks(world.paths))[0]!
+    const key = before.close?.key
+    expect(key, label).toBeTruthy()
+    expect(before.close?.draft, label).toBe(final)
+    if (restart) {
+      const resumed = await setup(async () => done('should not replace the draft'), undefined, world.paths)
+      await resumed.runner.resume()
+      expect((await listTasks(world.paths))[0]!.close?.key, label).toBe(key)
+      expect(resumed.sent, label).toHaveLength(0)
+    }
+    const task = (await listTasks(world.paths))[0]!
+    const rows = (await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.key === key)
+    expect(calls, label).toBe(model === 'cap' ? 0 : model === 'answer' ? 1 : 2)
+    expect(rows.length, label).toBeLessThanOrEqual(1)
+    if (rows.length) expect(rows[0]!.text, label).toBe(final)
+    if (task.state === 'done' || task.state === 'failed') expect(rows, label).toHaveLength(1)
+    if (stop === 'before' || stop === 'during') expect(task.state, label).toBe('stopped')
+    if (stop === 'none' && (append === 'ok' || restart)) expect(task.state, label).toBe(model === 'cap' ? 'failed' : 'done')
+    if (stop === 'none' && append !== 'ok' && !restart) expect(task.close?.phase, label).toBe('ready')
+    if (task.close?.phase === 'ready') expect(task.state, label).not.toMatch(/^(done|failed)$/)
+    if (model === 'cap') expect(task.close?.fixedKind, label).toBe('limit')
+    else expect(task.close?.fixedKind, label).toBeUndefined()
+  }
+})

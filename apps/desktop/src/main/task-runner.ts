@@ -6,14 +6,18 @@ import { taskQueued } from './task-notify.js'
 import { ipcMain } from 'electron'
 import {
   backgroundOpen,
+  EngineCallError,
+  classifyEngineError,
   WAITING_ON_TEAM_LOG,
   closeJob,
   jobOpen,
   handedBackYet,
+  jobDue,
   jobParts,
   lateOwed,
   lateShown,
   markTold,
+  transitionJob,
   resultOwed,
   toldBy,
   scheduledTurn,
@@ -37,6 +41,8 @@ import {
   withoutReplies,
   withoutSecrets,
   type DelegatedTask,
+  type DraftTask,
+  type FileCard,
   type MeaningScores,
   type ReviewRule,
   type TurnStep,
@@ -47,10 +53,10 @@ import type { Ask } from './page-actions.js'
 import { flog } from './flog.js'
 import { READ_CARD } from './read-card.js'
 import { allowedByRule, readRules, reviewAction } from './review-gate.js'
-import { closeTask, closingLang, ENDED_LOG } from './task-closing.js'
-import { backLine } from './locale/back-line.js'
+import { closingLang, ENDED_LOG, taskLimitMessage } from './task-closing.js'
+import { signInMessage, usageLimitMessage } from './usage-limit.js'
 
-export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string }
+export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[] }
 export interface TaskTurn { asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
 type Reason = Parameters<typeof continuationPrompt>[1]
 const AUTO_CONTINUE_MAX = 3
@@ -69,7 +75,7 @@ export function taskRunner(deps: {
   abort(channel: string): void
   broadcast(event: EngramEvent): void
   remember(text: string): Promise<void>
-  deliver(channel: string, text: string, asked?: string): Promise<void>
+  deliver(channel: string, text: string, asked?: string, key?: string, files?: readonly FileCard[], allowed?: () => boolean, resend?: boolean): Promise<boolean>
   learn?(question: string, answer: string, goal: string): void
   notify(task: DelegatedTask): void
   meaning?: MeaningScores
@@ -93,16 +99,17 @@ export function taskRunner(deps: {
     if (next) void report(next[0], channel).catch(error => flog('tasks', error))
   }
   const reports = new Map<string, string>()
+  const setState = (task: DelegatedTask, state: 'queued' | 'running' | 'waiting'): void => { Object.assign(task, transitionJob(task, { type: 'state', state })) }
   const forPerson = (task: DelegatedTask) => !!task.question || task.approvals.some(a => !a.answer)
   const parked = (task: DelegatedTask) => task.state === 'waiting' && !task.question && (jobOpen(task) || resultOwed(task) || reports.has(task.id))
   const retried = new Set<string>()
   const rest = (t: DelegatedTask, line: string, reportFailed: boolean): void => {
     const again = resultOwed(t) && !(reportFailed && retried.has(t.id))
-    if (!again && t.team?.members.some(m => m.state === 'waiting')) { t.state = 'waiting'; logTask(t, 'Waiting for your answer'); return }
+    if (!again && t.team?.members.some(m => m.state === 'waiting')) { setState(t, 'waiting'); logTask(t, 'Waiting for your answer'); return }
     if (!again && (resultOwed(t) || !jobOpen(t))) { closeJob(t, 'delivered', line); return }
     if (again && reportFailed) retried.add(t.id)
-    t.state = 'waiting'; t.awaitingEmployees = true; logTask(t, WAITING_ON_TEAM_LOG)
-    if (again) reports.set(t.id, channelOf(t))
+    setState(t, 'waiting'); t.awaitingEmployees = true; logTask(t, WAITING_ON_TEAM_LOG)
+    if (again && !jobOpen(t) && !t.team?.members.some(m => m.state === 'waiting')) reports.set(t.id, channelOf(t))
   }
   const silent = (t: DelegatedTask): void => { if (jobOpen(t) || resultOwed(t)) rest(t, ENDED_LOG, false); else closeJob(t, 'failed', ENDED_LOG) }
   const stopped = new Set<string>()
@@ -127,22 +134,88 @@ export function taskRunner(deps: {
   const hold = (id: string, cardId: string, url: string, words: string) => { const byCard = held.get(id) ?? new Map<string, { url: string; words: string }[]>(); byCard.set(cardId, [...(byCard.get(cardId) ?? []).filter(h => h.url !== url || h.words !== words), { url, words }]); held.set(id, byCard) }
   const changed = () => deps.broadcast({ type: 'tasks:changed' })
   const channelOf = (task: DelegatedTask) => `bot-${task.botId}`
-  const close = async (task: DelegatedTask | undefined, channel = task && channelOf(task), error?: unknown, goal = task?.goal) => { if (!deps.closing?.()) await closeTask(paths, deps.broadcast, { task, channel, error, goal }) }
-  type Ending = { channel?: string; error?: unknown; goal?: string }
-  const edit = async (id: string, change: (task: DelegatedTask) => void, ending?: (task: DelegatedTask) => Ending | undefined) => {
+  const prepareClose = async (id: string, draft: string, covers: readonly string[], files: readonly FileCard[] = [], asked?: string, fixedKind?: 'limit' | 'usage' | 'sign-in', final = true, keyOverride?: string): Promise<void> => {
+    await updateTask(paths, id, task => {
+      if (task.state === 'stopped' || task.close?.phase === 'ready') return
+      const key = keyOverride ?? `${id}:${fixedKind ?? (covers.length ? [...covers].sort().join(',') : 'lead')}`
+      Object.assign(task, transitionJob(task, { type: 'close-needed', key, covers: [...covers] }))
+      if (task.close?.phase === 'needed') Object.assign(task, transitionJob(task, { type: 'drafting' }))
+      if (task.close?.phase !== 'drafting') return
+      Object.assign(task, transitionJob(task, { type: 'draft-ready', draft, fixedKind }))
+      if (task.close) { task.close.files = [...files]; task.close.final = final; if (asked) task.close.asked = asked }
+    })
+  }
+  const deliverClose = async (id: string): Promise<boolean> => {
+    const task = (await listTasks(paths)).find(one => one.id === id)
+    if (!task?.close || task.close.phase !== 'ready' || task.state === 'stopped') return false
+    const ready = task.close
+    const delivered = await deps.deliver(channelOf(task), ready.draft ?? '', ready.asked, ready.key, ready.files, () => !stopped.has(channelOf(task)), ready.fixedKind === 'sign-in')
+    if (!delivered) return false
+    await updateTask(paths, id, current => {
+      if (current.close?.key !== ready.key || current.close.phase !== 'ready' || current.state === 'stopped') return
+      Object.assign(current, transitionJob(current, { type: 'delivered' }))
+      if (ready.final && !ready.fixedKind) markTold(current, ready.covers)
+      current.answered = true
+      current.result = ready.draft
+      if (ready.draft) noteDone(current, 'answer', ready.draft)
+      if (!ready.final) { setState(current, 'running'); return }
+      if (ready.fixedKind) { closeJob(current, 'failed', 'Done'); return }
+      if (lateOwed(current)) lateShown(current, task)
+      if (jobOpen(current) || resultOwed(current) || current.team?.members.some(m => m.state === 'waiting') || current.question || current.approvals.some(a => !a.answer)) {
+        setState(current, 'waiting')
+        if (jobOpen(current) || resultOwed(current)) current.awaitingEmployees = true
+      } else closeJob(current, 'delivered', 'Done')
+    })
+    changed()
+    return true
+  }
+  const unavailableClose = async (id: string, error: unknown): Promise<boolean> => {
+    const kind = error instanceof EngineCallError ? error.kind : classifyEngineError(error instanceof Error ? error.message : String(error))
+    if (kind !== 'auth' && kind !== 'quota') return false
+    const task = (await listTasks(paths)).find(one => one.id === id)
+    if (!task || task.state === 'stopped') return false
+    if (task.close?.phase === 'delivered' && task.result?.trim() && !jobOpen(task) && !resultOwed(task)) { await edit(id, t => { closeJob(t, 'delivered', 'Done') }); return true }
+    const korean = closingLang([], task.goal) === 'ko'
+    const fixedKind = kind === 'auth' ? 'sign-in' : 'usage'
+    await prepareClose(id, fixedKind === 'sign-in' ? signInMessage(korean) : usageLimitMessage(korean), [], [], undefined, fixedKind)
+    await deliverClose(id)
+    return true
+  }
+  const retryClose = async (id: string, covers: readonly string[] = []): Promise<boolean> => {
+    const task = await updateTask(paths, id, current => {
+      const key = `${id}:${covers.length ? [...covers].sort().join(',') : 'lead'}`
+      if (current.state === 'stopped' || current.close?.phase === 'ready' || current.close?.phase === 'delivered' && current.close.key === key) return
+      if (!current.close || current.close.phase === 'delivered') Object.assign(current, transitionJob(current, { type: 'close-needed', key, covers: [...covers] }))
+      if (current.close?.phase === 'needed') Object.assign(current, transitionJob(current, { type: 'drafting' }))
+      if (current.close?.phase === 'drafting') setState(current, current.close.calls < 2 && current.turns < TASK_MAX_TURNS && (current.tokensUsed ?? 0) < TASK_TOKEN_BUDGET ? 'running' : 'waiting')
+    })
+    if (task?.state === 'running' && task.close?.phase === 'drafting') return true
+    if (task?.close?.phase === 'drafting') {
+      await prepareClose(id, taskLimitMessage(closingLang([], task.goal) === 'ko'), covers, [], undefined, 'limit')
+      await deliverClose(id)
+    }
+    return false
+  }
+  const edit = async (id: string, change: (task: DraftTask) => void) => {
     if (deps.closing?.()) return undefined
-    let was: string | undefined
-    const task = await updateTask(paths, id, (t) => { was = t.state; change(t) }, undefined, async (t) => { const end = ending ? ending(t) : t.state === 'failed' && was !== 'failed' ? {} : undefined; if (end) await close(t, end.channel, end.error, end.goal) })
+    const task = await updateTask(paths, id, change)
     changed()
     return task
   }
 
   async function turn(id: string, request: ChatRequestDto, extra?: TaskTurn, told: readonly string[] = []): Promise<DelegatedTask | undefined> {
+    let capped = false
     const started = await edit(id, (t) => {
       if (stopped.has(channelOf(t)) || !['queued', 'running', 'waiting'].includes(t.state)) { closeJob(t, 'stopped', stopped.has(channelOf(t)) ? 'Stopped by you' : 'Stopped: it had already ended.'); return }
-      if ((t.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET || t.turns >= TASK_MAX_TURNS) { closeJob(t, t.answered ? 'delivered' : 'failed', t.answered ? 'Done; the task limit was reached after the answer.' : 'Stopped at the task budget or fallback turn limit.'); return }
-      t.state = 'running'; if (!extra?.waits) delete t.question; t.turns++
-    }, t => t.state === 'failed' ? {} : undefined)
+      if ((t.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET || t.turns >= TASK_MAX_TURNS || (deps.now ?? Date.now)() >= jobDue(t)) { capped = true; return }
+      setState(t, 'running'); if (t.close?.phase === 'drafting') Object.assign(t, transitionJob(t, { type: 'drafting' })); if (!extra?.waits) delete t.question; t.turns++
+    })
+    if (capped && started) {
+      await edit(id, t => { delete t.question })
+      await prepareClose(id, taskLimitMessage(closingLang([], started.goal) === 'ko'), extra?.report ? told : [], [], undefined, 'limit')
+      await deliverClose(id)
+      return (await listTasks(paths)).find(t => t.id === id)
+    }
     if (!started || started.state !== 'running' || stopped.has(channelOf(started))) return started
     if (extra?.quiet) deps.broadcast({ type: 'bot:continue', channel: channelOf(started), botId: started.botId })
     const earlier = trails.get(id) ?? []
@@ -153,34 +226,44 @@ export function taskRunner(deps: {
     const outcome = deps.outcome(request.channel ?? '')
     const trail = [...earlier, ...(outcome?.trail ?? [])]
     trails.set(id, trail)
-    const spoke = !!outcome && !outcome.unkept && !outcome.asked && !outcome.errored && !outcome.budgetExhausted && !!outcome.answer.trim()
-    const delivered = spoke && outcome.delivered === true && !extra?.report
-    const after = await edit(id, (t) => {
-      if (spoke) t.answered = true
-      if (extra?.report && spoke) { markTold(t, told); if (lateOwed(t)) lateShown(t, started) }
+    const visible = !!outcome && !outcome.unkept && !outcome.asked && !outcome.errored && !!outcome.answer.trim()
+    const spoke = visible && (!outcome.unfinished || outcome.delivered === true) && !outcome.budgetExhausted
+    await edit(id, t => {
       if (t.state !== 'running') return
-      if (stopped.has(channelOf(t))) { closeJob(t, 'stopped', 'Stopped by you'); return }
       t.tokensUsed = (t.tokensUsed ?? 0) + Math.max(0, outcome?.tokensUsed ?? 0)
       t.work = (t.work ?? 0) + (outcome?.steps ?? 0)
+    })
+    let delivered = false
+    if (visible) {
+      await prepareClose(id, outcome.answer, spoke && extra?.report ? told : [], outcome.files, extra?.asked, undefined, spoke, spoke ? undefined : `${id}:turn:${started.turns}`)
+      delivered = await deliverClose(id) && spoke
+    }
+    let retry = false
+    const after = await edit(id, (t) => {
+      if (spoke) t.answered = true
+      if (extra?.report && delivered && lateOwed(t)) lateShown(t, started)
+      if (t.state !== 'running') return
+      if (stopped.has(channelOf(t))) { closeJob(t, 'stopped', 'Stopped by you'); return }
       const before = t.result
       if (outcome) t.result = outcome.answer
       if (delivered) noteDone(t, 'answer', outcome?.answer ?? '')
       delete t.awaitingEmployees
       const pending = t.approvals.filter((a) => !a.answer)
-      if ((extra?.report || (t.answered && before?.trim())) && (!outcome || !!outcome.errored || (!!extra?.report && (!!outcome.unkept || outcome.asked)) || (!outcome.answer.trim() && !outcome.unfinished))) { if (before !== undefined) t.result = before; continuations.delete(id); rest(t, 'Done; a later turn ended without a new answer after the answer.', !!extra?.report) }
+      if ((!outcome || outcome.errored || !outcome.answer.trim() && !outcome.unfinished || extra?.report && (outcome.asked || outcome.unkept)) && !pending.length && !t.question && !(t.answered && t.result?.trim() && !resultOwed(t) && !jobOpen(t)) && (!jobOpen(t) || t.team?.members.some(m => m.friend && m.late)) && !t.team?.members.some(m => m.state === 'waiting')) { retry = true; setState(t, 'running') }
+      else if (!extra?.report && (outcome?.asked || t.question)) { setState(t, 'waiting'); t.question = outcome?.asked ? outcome.answer : t.question; logTask(t, 'Waiting for your answer') }
+      else if ((extra?.report || (t.answered && before?.trim())) && (!outcome || !!outcome.errored || (!!extra?.report && (!!outcome.unkept || outcome.asked)) || (!outcome.answer.trim() && !outcome.unfinished))) { if (before !== undefined) t.result = before; continuations.delete(id); rest(t, 'Done; a later turn ended without a new answer after the answer.', !!extra?.report) }
       else if (!outcome) silent(t)
       else if (outcome.errored) closeJob(t, 'failed', `Failed: ${outcome.errored}`)
-      else if (outcome.budgetExhausted && t.answered && before?.trim()) { t.result = before; continuations.delete(id); closeJob(t, 'delivered', 'Done; the task token budget was reached after the answer.') }
-      else if (outcome.budgetExhausted) closeJob(t, 'failed', 'Stopped at the task token budget.')
-      else if (outcome.asked || t.question) { t.state = 'waiting'; t.question = outcome.asked ? outcome.answer : t.question; logTask(t, 'Waiting for your answer') }
-      else if (refused && outcome.unfinished) { t.state = 'waiting'; logTask(t, 'You declined a command, so this turn stopped. Waiting for your next instruction.') }
-      else if (pending.length) { t.state = 'waiting'; logTask(t, `Waiting for your approval (${pending.length})`) }
+      else if (outcome.budgetExhausted && ((t.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET || t.turns >= TASK_MAX_TURNS) && t.close?.phase === 'delivered' && t.result?.trim() && !jobOpen(t) && !resultOwed(t) && !t.team?.members.some(m => m.state === 'waiting')) closeJob(t, 'delivered', 'Done')
+      else if (outcome.budgetExhausted) setState(t, (t.tokensUsed ?? 0) < TASK_TOKEN_BUDGET && t.turns < TASK_MAX_TURNS ? 'running' : 'waiting')
+      else if (refused && outcome.unfinished) { setState(t, 'waiting'); logTask(t, 'You declined a command, so this turn stopped. Waiting for your next instruction.') }
+      else if (pending.length) { setState(t, 'waiting'); logTask(t, `Waiting for your approval (${pending.length})`) }
       else if (t.approvals.some(a => a.answer && !a.settled)) { logTask(t, 'Continuing with your approval decisions') }
       else if (outcome.unfinished && !delivered) {
         const reason = (outcome.unfinishedReason || outcome.answer).trim()
         const previous = continuations.get(id)
         if (previous?.reason === reason || (previous?.count ?? 0) >= AUTO_CONTINUE_MAX) {
-          t.state = 'waiting'
+          setState(t, 'waiting')
           logTask(t, 'The turn ended with unfinished work; waiting for your next instruction.')
         } else {
           const count = (previous?.count ?? 0) + 1
@@ -188,9 +271,15 @@ export function taskRunner(deps: {
           logTask(t, `Continuing unfinished work (${count}/${AUTO_CONTINUE_MAX})`)
         }
       } else if (!outcome.answer.trim() && !t.scheduled) silent(t)
-      else if (t.team?.members.some(m => m.state === 'waiting')) { t.state = 'waiting'; logTask(t, 'Waiting for your answer') }
+      else if (t.team?.members.some(m => m.state === 'waiting')) { setState(t, 'waiting'); logTask(t, 'Waiting for your answer') }
       else { continuations.delete(id); rest(t, outcome.answer.trim() ? 'Done' : 'Done; nothing new to tell.', false) }
-    }, t => t.state !== 'failed' || (outcome?.errored && !extra?.quiet) || (!!outcome?.answer.trim() && !outcome.unkept && !jobParts(t).some(m => !m.told)) ? undefined : {})
+    })
+    if (retry && after) { await retryClose(id, extra?.report ? told : []); return (await listTasks(paths)).find(t => t.id === id) }
+    if (after?.state === 'waiting' && outcome?.budgetExhausted && ((after.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET || after.turns >= TASK_MAX_TURNS)) {
+      await prepareClose(id, taskLimitMessage(closingLang([], after.goal) === 'ko'), extra?.report ? told : [], [], undefined, 'limit')
+      await deliverClose(id)
+      return (await listTasks(paths)).find(t => t.id === id)
+    }
     if (after?.state === 'waiting' && !forPerson(after) && resultOwed(after)) reports.set(id, channelOf(after))
     return after
   }
@@ -231,6 +320,7 @@ export function taskRunner(deps: {
       let note = detail
       for (;;) {
         const task = (await listTasks(paths)).find((t) => t.id === id)
+        if (task?.close?.phase === 'ready') { await deliverClose(id); return }
         if (!task || !['running', 'queued'].includes(task.state)) return
         channel ??= channelOf(task)
         if (stopped.has(channel)) return
@@ -242,18 +332,26 @@ export function taskRunner(deps: {
         const history = (await readBotTranscript(paths, task.botId)).filter(one => !one.error && !one.sent).map((one) => ({ role: one.role, text: one.text }))
         const after = await turn(id, { engineId: '', botId: task.botId, channel, message: continuationPrompt(task, why, note), history }, { quiet: true, asked: task.goal, ...(task.scheduled ? { context: scheduledTurn(task.context) } : {}), ...(why === 'report' ? { report: true as const } : {}), ...(why === 'report' || why === 'restart' ? { waits: true as const } : {}) }, why === 'report' ? toldBy(task) : [])
         if (after?.state !== 'running') { await finished(after); return }
-        why = nextReason(after); note = ''
+        why = after.close?.phase === 'drafting' ? why : nextReason(after); note = ''
       }
     } catch (error) {
       const cancelled = !!channel && stopped.has(channel)
+      const existing = (await listTasks(paths)).find(t => t.id === id)
+      if (!cancelled && existing?.close?.phase === 'delivered' && existing.result?.trim() && !jobOpen(existing) && !resultOwed(existing)) { await edit(id, t => { closeJob(t, 'delivered', 'Done') }); return }
+      if (!cancelled && await unavailableClose(id, error)) return
+      if (!cancelled && existing && (!jobOpen(existing) || existing.team?.members.some(m => m.friend && m.late)) && !existing.team?.members.some(m => m.state === 'waiting') && await retryClose(id, why === 'report' ? toldBy(existing) : [])) {
+        running.delete(id)
+        await carryOn(id, why, '', channel)
+        return
+      }
       const said = error instanceof Error ? error.message : String(error)
       const after = await edit(id, (t) => {
+        if (t.close?.phase === 'ready') { Object.assign(t, transitionJob(t, { type: 'state', state: 'waiting' })); return }
         if (t.state !== 'running') return
         if (cancelled) closeJob(t, 'stopped', 'Stopped by you')
         else if (why === 'report' || (t.answered && t.result?.trim())) rest(t, `Done; a later turn failed after the answer: ${said}`, why === 'report')
         else closeJob(t, 'failed', `Failed: ${said}`)
-      }, t => cancelled || t.state === 'done' || t.state === 'waiting' ? undefined : { channel, error })
-      if (!after && !cancelled) await close(after, channel, error).catch(failure => flog('tasks', failure))
+      })
       await finished(after)
     } finally { running.delete(id); if (channel && !heldChannel) release(channel); approved.delete(id) }
   }
@@ -262,13 +360,14 @@ export function taskRunner(deps: {
     reports.set(id, channel)
     if (channels.has(channel)) return
     const current = (await listTasks(paths)).find(t => t.id === id)
+    if (current?.close?.phase === 'ready') { await deliverClose(id); reports.delete(id); return }
     if (channels.has(channel) || (current?.state === 'waiting' && forPerson(current) && !stopped.has(channel))) return
     acquire(channel)
     try {
       if (stopped.has(channel)) { reports.delete(id); return }
       const task = await edit(id, t => {
         if (t.state !== 'waiting' || forPerson(t)) return
-        if (((backgroundOpen(t) || resultOwed(t)) && handedBackYet(t)) || (resultOwed(t) && !jobOpen(t)) || !jobParts(t).length) t.state = 'queued'
+        if (((backgroundOpen(t) || resultOwed(t)) && handedBackYet(t)) || (resultOwed(t) && !jobOpen(t)) || !jobParts(t).length) setState(t, 'queued')
         else if (!jobOpen(t) && t.awaitingEmployees && !t.team?.members.some(m => m.state === 'waiting')) closeJob(t, 'delivered', 'Done; every part was already reported.')
       })
       if (task?.state !== 'waiting' || !forPerson(task)) reports.delete(id)
@@ -318,8 +417,13 @@ export function taskRunner(deps: {
         else await finished(after)
       } catch (error) {
         const cancelled = stopped.has(channel)
-        const failed = task ? await edit(task.id, t => { if (t.state === 'running' || t.state === 'queued') closeJob(t, cancelled ? 'stopped' : 'failed', cancelled ? 'Stopped by you' : `Failed: ${error instanceof Error ? error.message : String(error)}`) }, () => cancelled ? undefined : { channel, error, goal: request.message }) : undefined
-        if (!failed && !cancelled) await close(undefined, channel, error, request.message).catch(failure => flog('tasks', failure))
+        const existing = task && (await listTasks(paths)).find(t => t.id === task!.id)
+        if (!cancelled && existing?.close?.phase === 'delivered' && existing.result?.trim() && !jobOpen(existing) && !resultOwed(existing)) { await edit(existing.id, t => { closeJob(t, 'delivered', 'Done') }); return }
+        const pending = task && (await listTasks(paths)).find(t => t.id === task!.id)?.close?.phase === 'ready'
+        if (pending) throw error
+        if (!cancelled && task && await unavailableClose(task.id, error)) return
+        if (!cancelled && task && await retryClose(task.id)) { await carryOn(task.id, 'limit', '', channel); return }
+        const failed = task ? await edit(task.id, t => { if (t.state === 'running' || t.state === 'queued') closeJob(t, cancelled ? 'stopped' : 'failed', cancelled ? 'Stopped by you' : `Failed: ${error instanceof Error ? error.message : String(error)}`) }) : undefined
         await finished(failed)
         if (cancelled) return
         throw error
@@ -338,23 +442,25 @@ export function taskRunner(deps: {
       }
     },
     async resume(settled?: () => Promise<void>): Promise<void> {
-      const tasks = await listTasks(paths)
+      let tasks = await listTasks(paths)
+      for (const task of tasks.filter(one => one.close?.phase === 'ready' && one.state !== 'stopped')) await deliverClose(task.id).catch(error => flog('tasks', error))
+      tasks = await listTasks(paths)
       for (const task of tasks) if (['queued', 'running', 'waiting'].includes(task.state)) owners.set(channelOf(task), task.id)
       const shown = new Set<string>()
       for (const task of tasks) if (task.unshown !== undefined) {
         const key = `${channelOf(task)}\n${task.unshown}`
         if (!shown.has(key)) { shown.add(key); await deps.deliver(channelOf(task), task.unshown, task.goal) }
-        await edit(task.id, t => { delete t.unshown; t.answered = true; if (['running', 'queued'].includes(t.state)) t.state = 'waiting' })
+        await edit(task.id, t => { delete t.unshown; t.answered = true; if (['running', 'queued'].includes(t.state)) setState(t, 'waiting') })
       }
       const decided: [DelegatedTask, ReturnType<typeof restartJob>][] = []
-      for (const task of tasks.filter(t => ['queued', 'running', 'waiting'].includes(t.state))) {
+      for (const task of tasks.filter(t => ['queued', 'running', 'waiting'].includes(t.state) && t.close?.phase !== 'ready')) {
         const mine = (): boolean => thisRun.has(task.id) || channels.has(channelOf(task))
         if (mine()) continue
         await edit(task.id, t => { if (!mine() && ['queued', 'running', 'waiting'].includes(t.state)) decided.push([task, restartJob(t, new Date((deps.now ?? Date.now)()))]) })
       }
       await settled?.()
       for (const [task, decision] of decided) {
-        if (decision === 'resume') void (async () => { await deps.deliver(channelOf(task), backLine(closingLang(await readBotTranscript(paths, task.botId, 6).catch(() => []), task.goal) === 'ko')); await carryOn(task.id, 'restart') })().catch(error => flog('tasks', error))
+        if (decision === 'resume') void carryOn(task.id, 'restart').catch(error => flog('tasks', error))
         else if (decision === 'report') void report(task.id, channelOf(task)).catch(error => flog('tasks', error))
       }
     },
@@ -440,7 +546,7 @@ export function taskRunner(deps: {
       const channel = `bot-${botId}`
       if (channels.has(channel)) return 'cancel'
       const task = await createTask(paths, goal, botId)
-      await edit(task.id, t => { t.state = 'running'; t.lent = true })
+      await edit(task.id, t => { setState(t, 'running'); t.lent = true })
       owners.set(channel, task.id)
       acquire(channel)
       const stop = () => void edit(task.id, t => { if (t.state === 'running') closeJob(t, 'stopped', 'Stopped') })

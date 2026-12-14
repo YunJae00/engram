@@ -8,7 +8,7 @@ import { recordSent } from './sent-record.js'
 import { REFUSED_WORDS } from './friend-exchange.js'
 import { createMember, delivered, jobPart, partName, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
-import { backToWork, jobParts, markTold, cardParts } from './job-ledger.js'
+import { backToWork, jobParts, markTold, cardParts, transitionJob } from './job-ledger.js'
 import type { VaultPaths } from './vault.js'
 export { handedFrom }
 
@@ -184,18 +184,20 @@ export function friendPart(task: DelegatedTask, friend: { id: string }, bot: { i
 const openFriendPart = (task: DelegatedTask | undefined, part: string): TeamMember | undefined => task?.team?.members.find(one => one.id === part && !!one.friend && atWork(one))
 export const friendPartOpen = (task: DelegatedTask | undefined, part: string): boolean => !!openFriendPart(task, part)
 export function reopenFriendPart(task: DelegatedTask, part: string): void {
+  if (task.state === 'stopped') return
   const m = task.team?.members.find(one => one.id === part && !!one.friend)
   if (!m || atWork(m)) return
   backToWork(task, m, 'working')
   m.late = true
 }
 export function friendLanded(task: DelegatedTask, part: string, back: { answer?: string; reason?: string }, at: string): 'joined' | 'late' | undefined {
+  if (task.state === 'stopped') return undefined
   const m = openFriendPart(task, part)
   if (!m) return undefined
   Object.assign(m, back.answer !== undefined ? { state: 'done', result: back.answer } : { state: 'failed', ended: 'no-result', result: `Failed: ${REFUSED_WORDS[back.reason ?? ''] ?? REFUSED_WORDS['no_answer']}` }, { finishedAt: at })
   if (!m.late) return 'joined'
   if (task.state === 'done') markTold(task, jobParts(task).filter(one => one.id !== part).map(one => one.id))
-  if (ENDED.includes(task.state)) { task.state = 'waiting'; task.awaitingEmployees = true }
+  if (ENDED.includes(task.state)) { Object.assign(task, transitionJob(task, { type: 'state', state: 'waiting' })); task.awaitingEmployees = true }
   return 'late'
 }
 

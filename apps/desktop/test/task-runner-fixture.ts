@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, vi } from 'vitest'
-import { listTasks, writeCapture, type VaultPaths } from 'core'
+import { appendBotTurn, keptTurn, listTasks, writeCapture, type VaultPaths } from 'core'
 import type { ChatRequestDto, EngramEvent } from '../src/shared/types.js'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
@@ -12,7 +12,7 @@ import { taskRunner, type TaskTurn, type TurnOutcome } from '../src/main/task-ru
 
 type Script = (request: ChatRequestDto, turn: number, extra: TaskTurn | undefined, runner: ReturnType<typeof taskRunner>) => Promise<TurnOutcome | undefined>
 export const done = (answer: string, steps = 0): TurnOutcome => ({ answer, asked: false, unfinished: false, steps })
-export async function setup(script: Script, offered?: (channel: string) => boolean, at?: VaultPaths, heard?: (event: EngramEvent) => void, closing?: () => boolean, failDelivery?: () => boolean) {
+export async function setup(script: Script, offered?: (channel: string) => boolean, at?: VaultPaths, heard?: (event: EngramEvent) => void, closing?: () => boolean, failDelivery?: () => boolean | 'after', deliveryHook?: (phase: 'before' | 'after', runner: ReturnType<typeof taskRunner>) => Promise<void>) {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const root = at?.root ?? await mkdtemp(join(temporary, 'engram-task-runner-')), paths = { root, workspace: root, cache: join(root, '.engram'), privateDir: join(root, 'private'), inbox: join(root, 'inbox') } as unknown as VaultPaths
@@ -25,7 +25,7 @@ export async function setup(script: Script, offered?: (channel: string) => boole
     send: async (request, extra) => {
       sent.push({ request, extra }); last = await script(request, sent.length, extra, runner)
       if (!last) return
-      if (!last.errored && last.answer.trim()) { if (failDelivery?.()) throw new Error('scripted transcript failure'); delivered.push(last.answer); deliveredAsked.push(extra?.asked); events.push({ type: 'chat:done', channel: request.channel ?? '', text: last.answer }) }
+      if (!last.errored && last.answer.trim() && last.asked) { if (failDelivery?.()) throw new Error('scripted transcript failure'); await appendBotTurn(paths, request.botId!, { role: 'assistant', text: last.answer, at: new Date().toISOString() }); delivered.push(last.answer); deliveredAsked.push(extra?.asked); events.push({ type: 'chat:done', channel: request.channel ?? '', text: last.answer }) }
     },
     outcome: () => { const o = last; last = undefined; return o },
     abort: () => { aborted.resolve?.() },
@@ -34,7 +34,16 @@ export async function setup(script: Script, offered?: (channel: string) => boole
     remember: async (text) => { remembered.push(text); await writeCapture(paths.inbox, text) },
     notify: (task) => notified.push(`${task.state}: ${task.goal}`),
     learn: (question, answer) => learned.push([question, answer]),
-    deliver: async (channel, text, asked) => { if (failDelivery?.()) throw new Error('scripted transcript failure'); delivered.push(text); deliveredAsked.push(asked); events.push({ type: 'chat:done', channel, text }) },
+    deliver: async (channel, text, asked, key, _files, allowed) => {
+      await deliveryHook?.('before', runner)
+      const fault = failDelivery?.()
+      if (fault === true) throw new Error('scripted transcript failure')
+      const added = await appendBotTurn(paths, channel.slice(4), { role: 'assistant', text, at: new Date().toISOString(), ...(key ? { key } : {}) }, allowed)
+      await deliveryHook?.('after', runner)
+      if (fault === 'after') throw new Error('scripted transcript failure')
+      if (added) { delivered.push(text); deliveredAsked.push(asked); events.push({ type: 'chat:done', channel, text }) }
+      return added || !!(key && await keptTurn(paths, channel.slice(4), key))
+    },
     ...(closing ? { closing } : {}),
   })
   handlers.clear()

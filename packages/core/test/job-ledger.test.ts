@@ -143,18 +143,19 @@ describe('a part with no teammate behind it is named by its work, never by the i
 })
 
 describe('the one exit', () => {
-  it('closes as delivered only when every part was told, so not while one works, ended untold or is asking the person; otherwise the job closes as failed and says so in its log', () => {
-    const told = job([found('a', { told: true })])
+  it('commits a terminal state only after a keyed close was delivered', () => {
+    const told = job([found('a', { told: true })], { close: { key: 't-1:a', covers: ['a'], phase: 'delivered', draft: 'Done', calls: 1 } })
     expect(closeJob(told, 'delivered', 'Done')).toBe('delivered')
     expect(told).toMatchObject({ state: 'done', log: [{ line: 'Done' }] })
     for (const members of [[found('a')], [part('a', 'working'), found('b', { told: true })], [part('a', 'done', { unfinished: true })], [part('a', 'waiting', { result: 'Which pier?' }), found('b', { told: true })]]) {
-      const task = job(members)
+      const task = job(members, { close: { key: 't-1:a', covers: ['a'], phase: 'delivered', draft: 'Done', calls: 1 } })
       expect(closeJob(task, 'delivered', 'Done')).toBe('failed')
       expect(task.state).toBe('failed')
-      expect(task.log.at(-1)!.line).toBe('Failed: closed before its result was written. Done')
+      expect(task.log.at(-1)!.line).toBe('Done')
     }
     const plain = job([], { state: 'running' })
     expect(closeJob(plain, 'delivered', 'Done')).toBe('delivered')
+    expect(plain.state).toBe('waiting')
     const stopped = job([part('a', 'working')])
     expect(closeJob(stopped, 'stopped', 'Stopped by you')).toBe('stopped')
     expect(stopped.state).toBe('stopped')
@@ -315,10 +316,16 @@ describe('a job whose part goes back to work is open again', () => {
     'a friend ask sent again': { members: () => [found('a', { told: true }), friendAsk()], put: task => reopenFriendPart(task, 'f') },
     'a part sent back to look again': { members: () => [found('a', { told: true }), found('b', { told: true })], put: task => backToWork(task, task.team!.members[1]!, 'hired') },
   }
-  for (const [way, { members, put }] of Object.entries(WAYS)) for (const ended of ['done', 'failed', 'stopped'] as const) it(`${way} in a job that had ${ended}: nothing says the job ended while it works, and what it brings is owed one more card`, () => {
+  for (const [way, { members, put }] of Object.entries(WAYS)) for (const ended of ['done', 'failed', 'stopped'] as const) it(`${way} in a job that had ${ended}: ${ended === 'stopped' ? 'late work is ignored' : 'only the renewed part is owed another card'}`, () => {
     const task = job(members(), { state: ended, finishedAt: AT })
     put(task)
     const back = task.team!.members[1]!
+    if (ended === 'stopped') {
+      expect(task.state).toBe('stopped')
+      expect(jobState(task)).toBe('stopped')
+      expect(resultOwed(task)).toBe(false)
+      return
+    }
     expect([task.state, task.awaitingEmployees, task.finishedAt]).toEqual(['waiting', true, undefined])
     expect([jobState(task), jobOpen(task), partFate(back)]).toEqual(['running', true, { as: 'running' }])
     expect(jobFacts([task], 'lead', new Date(AT))).not.toContain('nobody is working')

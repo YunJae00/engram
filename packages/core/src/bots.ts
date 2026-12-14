@@ -1,4 +1,5 @@
 import { writeJsonFile } from './json-file.js'
+import { appendFileSync } from 'node:fs'
 import { appendFile, constants, copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -414,12 +415,14 @@ const turnListeners = new Set<(botId: string) => void>()
 
 export const onBotTurn = (listener: (botId: string) => void): void => { turnListeners.add(listener) }
 
-export function appendBotTurn(paths: VaultPaths, botId: string, turn: BotTurn): Promise<boolean> {
+export function appendBotTurn(paths: VaultPaths, botId: string, turn: BotTurn, allowed: () => boolean = () => true): Promise<boolean> {
   const file = chatPath(paths, botId)
   return serialized(paths, async () => {
-    if (turn.key && (await storedRows(paths, botId, TRANSCRIPT_CAP)).some(one => one.key === turn.key)) return false
+    if (turn.key && (await storedRows(paths, botId, Infinity)).some(one => one.key === turn.key)) return false
     await mkdir(join(paths.cache, CHAT_DIR), { recursive: true })
-    await appendFile(file, `${JSON.stringify(turn)}\n`)
+    if (!allowed()) return false
+    if (turn.key) appendFileSync(file, `${JSON.stringify(turn)}\n`)
+    else await appendFile(file, `${JSON.stringify(turn)}\n`)
     const size = await stat(file).then(s => s.size, () => 0)
     if (size < (compactAt.get(file) ?? TRANSCRIPT_COMPACT_BYTES)) return true
     const rows = await storedRows(paths, botId, TRANSCRIPT_CAP)
@@ -458,7 +461,7 @@ export function replaceBotTurn(paths: VaultPaths, botId: string, key: string, tu
   }, file).then(written => { if (written) for (const listener of turnListeners) listener(botId); return written })
 }
 
-export const keptTurn = async (paths: VaultPaths, botId: string, key: string): Promise<BotTurn | undefined> => (await storedRows(paths, botId, TRANSCRIPT_CAP)).find(one => one.key === key)
+export const keptTurn = async (paths: VaultPaths, botId: string, key: string): Promise<BotTurn | undefined> => (await storedRows(paths, botId, Infinity)).find(one => one.key === key)
 
 export function archiveBotTranscript(paths: VaultPaths, botId: string, now: Date = new Date()): Promise<void> {
   const live = chatPath(paths, botId)
@@ -504,7 +507,7 @@ async function storedRows(paths: VaultPaths, botId: string, limit: number): Prom
     const raw = await readFile(chatPath(paths, botId), 'utf8')
     const rows: BotTurn[] = []
     let end = raw.length
-    const count = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : TRANSCRIPT_CAP
+    const count = limit === Infinity ? Number.MAX_SAFE_INTEGER : Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : TRANSCRIPT_CAP
     while (end > 0 && rows.length < count) {
       const start = raw.lastIndexOf('\n', end - 1)
       const line = raw.slice(start + 1, end)

@@ -14,6 +14,7 @@ import {
   withoutSecrets,
   noteActivation,
   appendBotTurn,
+  keptTurn,
   calledIn,
   mentionRoster,
   badgeOf,
@@ -1022,10 +1023,12 @@ export function registerIpc(ctx: VaultContext): void {
     broadcast,
     remember: async (text) => { await writeCapture(paths.inbox, text); runPipelineSoon(ctx, 'librarian: task result') },
     reviewRules: () => approvals.reviewRules(),
-    deliver: async (channel, text, asked) => {
+    deliver: async (channel, text, asked, key, files, allowed, resend) => {
       const body = finishProgress(channel, text)
-      await appendBotTurn(paths, channel.replace(/^bot-/, ''), { role: 'assistant', text: body, work: progressWork(channel), at: shownAt(channel), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}) })
-      broadcast({ type: 'chat:done', channel, text: body })
+      const botId = channel.replace(/^bot-/, '')
+      const added = await appendBotTurn(paths, botId, { role: 'assistant', text: body, work: progressWork(channel), at: shownAt(channel), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}), ...(key ? { key } : {}), ...(files?.length ? { files: [...files] } : {}) }, allowed)
+      if (added) broadcast({ type: 'chat:done', channel, text: body, ...(files?.length ? { files: [...files] } : {}), ...(resend ? { resend: true } : {}) })
+      return added || !!(key && await keptTurn(paths, botId, key))
     },
     learn: (question, answer, goal) => learnFromAnswer(ctx, question, answer, goal),
     notify: (task) => { void team.settled(task).catch(error => flog('team', error)); told.task(task) },
@@ -1377,7 +1380,7 @@ export function registerIpc(ctx: VaultContext): void {
     try { assertDesktopChatEngine(channel, engine) }
     catch (error) { if (turn?.quiet) throw error; broadcast({ type: 'chat:error', channel, message: error instanceof Error ? error.message : 'Computer access is unavailable for this connection.' }); return }
     const savedHistory = (await readBotTranscript(paths, bot.id)).filter(turn => !turn.progress && !turn.error && !turn.sent).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
-    if (!request.scheduled) await recordAsk()
+    if (!request.scheduled || turn) await recordAsk()
     const sayHeld = async (said: string, resend: boolean): Promise<void> => {
       await recordAsk()
       await appendBotTurn(paths, bot.id, { role: 'assistant', text: said, at: new Date().toISOString() })
@@ -1385,7 +1388,7 @@ export function registerIpc(ctx: VaultContext): void {
       broadcast({ type: 'chat:done', channel, text: said, ...(resend ? { resend } : {}) })
     }
     if (!engine || isLimited('claude', channel)) {
-      if (turn?.quiet) throw engine ? new QuotaError() : new AuthError()
+      if (turn) throw engine ? new QuotaError() : new AuthError()
       const korean = threadKorean(request.message, savedHistory)
       await sayHeld(engine ? usageLimitMessage(korean, limitedAt('claude', channel)) : signInMessage(korean), !engine)
       return
@@ -1399,6 +1402,10 @@ export function registerIpc(ctx: VaultContext): void {
       files: readonly FileCard[] = [],
     ): Promise<void> => {
       const cleaned = finishProgress(channel, rawText)
+      if (turn && !turnOutcomes.get(channel)?.asked) {
+        await recordAsk()
+        return
+      }
       await recordAsk()
       const kept = await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}) }).then(() => true, error => { flog('chat-answer-save', error); return false })
       const outcome = turnOutcomes.get(channel)
@@ -1494,14 +1501,14 @@ export function registerIpc(ctx: VaultContext): void {
       result.files = [...result.files ?? [], ...teamFiles(reporting).filter(card => !result.files?.some(one => one.href === card.href))]
       const linked = (): string => withFiles(result.answer, result.files)
       const finished = canLearnTurn(result)
-      turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && result.answer.trim() ? { delivered: true } : {}) })
-      if (result.answer.trim() || result.files.length) {
+      turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, files: result.files, ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && result.answer.trim() ? { delivered: true } : {}) })
+      if ((!turn || result.asked) && (result.answer.trim() || result.files.length)) {
         await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)
         flog('chat-phase', JSON.stringify({ channel, phase: 'answer-delivered', ms: Date.now() - nativeSince }))
-      } else if (request.scheduled) {
+      } else if (request.scheduled && !turn) {
         if ((await listTasks(paths)).some(job => job.botId === bot.id && job.state === 'running' && (backgroundOpen(job) || lateOwed(job) || resultOwed(job)))) await recordAsk()
         else if (askShown) broadcast({ type: 'bot:quiet', botId: bot.id })
-      } else if (!turn?.quiet) {
+      } else if (!turn) {
         const said = usageLimitMessage(threadKorean(request.message, savedHistory))
         const stored = await appendBotTurn(paths, bot.id, { role: 'assistant', text: said, at: new Date().toISOString(), error: true, provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) }).then(() => true, (error) => { flog('chat-error-save', error); return false })
         broadcast({ type: 'chat:error', channel, message: said, provider: brainName(engine.id) })
@@ -1549,7 +1556,7 @@ export function registerIpc(ctx: VaultContext): void {
       const said = err instanceof Error ? err.message : String(err)
       const kind = err instanceof EngineCallError ? err.kind : classifyEngineError(said)
       if (kind === 'quota') noteLimited(engine.id, channel, (err instanceof QuotaError ? err.retryAfterMs : undefined) ?? claudeRetryAfterMs(said))
-      if (turn?.quiet) { void noteEngineFailure(engine, kind, ctx).then(() => revalidateEngines(ctx)); throw err }
+      if (turn) { void noteEngineFailure(engine, kind, ctx).then(() => revalidateEngines(ctx)); throw err }
       const korean = threadKorean(request.message, savedHistory)
       if (kind === 'quota') {
         const question = `${usageLimitMessage(korean, limitedAt(engine.id, channel))}${!toolStarted ? '' : korean ? ' 이미 일부 작업이 진행됐을 수 있어서, 다시 시작하면 남은 것만 이어서 할게요.' : ' Some steps may already have run, so when I resume I will continue only the unfinished part.'}`
