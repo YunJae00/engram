@@ -75,9 +75,11 @@ async function room(app: ElectronApplication, id: string): Promise<Page> {
 const probed = <T>(page: Page, read: (probe: Probe) => T): Promise<T> => page.evaluate(`(${read.toString()})(window.probe)`) as Promise<T>
 const left = (page: Page) => probed(page, probe => probe.left)
 
+const drawn = (): Promise<void> => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+
 async function through(page: Page, names: Record<string, string>, act: () => Promise<unknown>): Promise<{ before: Sample; during: Sample[]; after: Sample }> {
   const sample = () => page.evaluate(`window.probe.sample(${JSON.stringify(names)})`) as Promise<Sample>
-  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+  await page.evaluate(drawn)
   const before = await sample()
   expect(before.ghosts).toBe(0)
   await act()
@@ -109,6 +111,49 @@ async function approvalRoom(paths: VaultPaths, name: string, ids: string[], opti
   return { bot: bot.id, task: task.id }
 }
 const answers = async (paths: VaultPaths, task: string) => (await listTasks(paths)).find(one => one.id === task)!.approvals.map(one => one.answer)
+
+type Laid = { heights: number[]; tops: (number | null)[]; flow: (number | null)[] }
+
+test('the resting sample is the drawn layout: at three frames a second the cards already sit where they stay, and what the layout read before a frame was drawn differs only by the turns not drawn yet', async () => {
+  const { app, seeded } = await world('drawn', made => approvalRoom(made, 'Frame fixture', ['first', 'second'], ['왼쪽부터', '오른쪽부터']))
+  try {
+    await listWindow(app)
+    await app.context().addInitScript(`(${((wait: () => Promise<void>) => {
+      const trace: Record<string, Laid> = {}
+      Object.assign(window, { trace })
+      const read = (): Laid => {
+        const cards = ['[data-testid=choices] .decision-card', '[data-testid=task-approval-first]', '[data-testid=task-approval-second]'].map(selector => document.querySelector<HTMLElement>(selector))
+        return {
+          heights: [...document.querySelectorAll('.bots-thread .bubble-turn')].map(turn => turn.getBoundingClientRect().height),
+          tops: cards.map(card => card ? Math.round(card.getBoundingClientRect().top) : null),
+          flow: cards.map(card => { const thread = card?.closest<HTMLElement>('.bots-thread'); return card && thread ? Math.round(card.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop) : null }),
+        }
+      }
+      let frames = 0
+      const slow = () => { frames++; for (const until = performance.now() + 300; performance.now() < until;); requestAnimationFrame(slow) }
+      const watch = new MutationObserver(() => {
+        if (document.querySelectorAll('[data-testid=task-approvals] .decision-card').length < 2) return
+        watch.disconnect()
+        trace['mounted'] = read()
+        requestAnimationFrame(slow)
+        void wait().then(() => {
+          trace['resting'] = read()
+          const from = frames
+          const later = () => { if (frames - from < 4) requestAnimationFrame(later); else trace['later'] = read() }
+          later()
+        })
+      })
+      document.addEventListener('DOMContentLoaded', () => watch.observe(document.body, { childList: true, subtree: true }))
+    }).toString()})(${drawn.toString()})`)
+    const page = await roomWindow(app, seeded.bot)
+    await expect.poll(() => page.evaluate(() => Object.keys((window as unknown as { trace: Record<string, Laid> }).trace)), { timeout: 60_000 }).toEqual(['mounted', 'resting', 'later'])
+    const { mounted, resting, later } = await page.evaluate(() => (window as unknown as { trace: Record<string, Laid> }).trace) as { mounted: Laid; resting: Laid; later: Laid }
+    expect(resting.flow.every(one => one !== null)).toBe(true)
+    expect(resting).toEqual(later)
+    const undrawn = mounted.heights.reduce((sum, height, at) => sum + height - resting.heights[at]!, 0)
+    expect(mounted.flow.map(one => one! - undrawn)).toEqual(resting.flow)
+  } finally { await app.close() }
+})
 
 test('an approval card leaves as an inert copy on the 220 ms token, and at once with reduced motion', async () => {
   const { paths, app, seeded } = await world('approval', async made => ({
