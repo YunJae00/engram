@@ -158,8 +158,8 @@
       "class": "gate",
       "against": [
         "apps/desktop/src/main/aside-ipc.ts#registerAsideIpc(text)",
-        "apps/desktop/src/main/ipc.ts#registerIpc(request.message)",
         "apps/desktop/src/main/runner.ts#runCase(next.text)",
+        "apps/desktop/src/main/task-runner.ts#taskRunner(request.message)",
         "text"
       ],
       "owner": "none"

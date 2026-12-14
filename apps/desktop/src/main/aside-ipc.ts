@@ -8,7 +8,6 @@ import { flog } from './flog.js'
 import { asides, STEER_CAP, turnGoals, turnIds, workSoFar } from './turn-state.js'
 import { stopAsked, stopLineIn } from './locale/stop-words.js'
 
-export { stopLine } from './locale/stop-words.js'
 
 interface AsideIpcDeps {
   paths: VaultPaths
