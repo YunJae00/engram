@@ -52,7 +52,7 @@ it('reads every action afresh and keeps full evidence while sending compact obse
   let revision = 0
   const readOpen = vi.fn(async () => page(++revision))
   const tools = pageTools({}, { fetchPage: async () => page(), readOpen, scroll: async () => ({ ok: true, changed: true }) })
-  tools.push({ name: 'open_page', description: '', argsSchema: {}, run: async () => 'unused' })
+  tools.push({ name: 'open_page', effect: 'read', description: '', argsSchema: {}, run: async () => 'unused' })
   const sent: string[] = [], metrics: HarnessMetric[] = []
   const engine = { id: 'mock', runTools: async (job: ToolSessionJob) => {
     const scroll = job.tools.find(tool => tool.name === 'scroll')!

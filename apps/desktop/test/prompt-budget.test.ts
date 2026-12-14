@@ -389,7 +389,7 @@ describe('G4: runner-menu descriptions are short capability statements', () => {
     const holds = (one: MenuTool) => `${one.description}${JSON.stringify(one.argsSchema)}`.includes(runner.dir)
     expect(runner.dir.length).toBeGreaterThan(5)
     expect(Object.values(runner.menus).flat().filter(holds).map(one => one.name)).toEqual([])
-    expect(holds({ name: 'planted', description: `Works in ${runner.dir}.`, argsSchema: {} })).toBe(true)
+    expect(holds({ name: 'planted', effect: 'act', description: `Works in ${runner.dir}.`, argsSchema: {} })).toBe(true)
   })
 
   it('both engine adapters hand the vendor the lead job\'s names and descriptions, with the job\'s argument keys', async () => {

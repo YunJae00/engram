@@ -6,7 +6,7 @@ const row = (title: string, url: string, words: string): string => `- ${title} â
 const page = (query: string, rows: string[], recent?: number): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:`, ...(recent === undefined ? [] : [recent ? `The first ${recent} are from the last 7 days.` : 'None is from the last 7 days.']), ...rows].join('\n')
 const searching = (pages: Record<string, string>): AgentTool & { queries: string[] } => {
   const queries: string[] = []
-  return { name: 'search_web', description: '', argsSchema: {}, queries, run: async args => { queries.push(String(args['query'])); return pages[String(args['query'])] ?? 'that did not work: no results' } }
+  return { name: 'search_web', effect: 'read', description: '', argsSchema: {}, queries, run: async args => { queries.push(String(args['query'])); return pages[String(args['query'])] ?? 'that did not work: no results' } }
 }
 const later = (): number => Date.now() + 60_000
 

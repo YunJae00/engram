@@ -8,7 +8,7 @@ const page = (query: string, rows: string[]): string => [`results for "${query}"
 const row = (n: number, title: string, host = 'garden.example'): string => `- ${title} — https://${host}/${n} — x — 4월 ${n}일`
 function search(outs: string[]): AgentTool & { queries: string[] } {
   const queries: string[] = []
-  return { queries, name: 'search_web', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? '' } }
+  return { queries, name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? '' } }
 }
 const asMember = (tool: AgentTool, kept: string[] = []): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(tool), new Set()), kept), () => TEAM_ANSWER_MS)
 

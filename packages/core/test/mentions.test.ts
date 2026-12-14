@@ -40,7 +40,7 @@ describe('mentions read syntax, not wording', () => {
 
   it('leaves a called-in bot only reading tools', () => {
     const names = ['search_web', 'open_page', 'read_pages', 'file_read', 'find_files', 'search_memory', 'ask_person', 'assign', 'steer', 'stop', 'team', 'schedule', 'ask_teammate', 'keep_in_mind', 'file_move', 'file_create_docx', 'press', 'type_text', 'desktop_click', 'send_mail']
-    const menu = names.map(name => ({ name, description: '', argsSchema: {}, run: async () => '' }) as AgentTool)
+    const menu = names.map(name => ({ name, effect: 'read', description: '', argsSchema: {}, run: async () => '' }) as AgentTool)
     expect(calledInTools(menu).map(tool => tool.name)).toEqual(['search_web', 'open_page', 'read_pages', 'file_read', 'find_files', 'search_memory'])
   })
 })
@@ -56,9 +56,9 @@ describe('who spoke', () => {
       { role: 'assistant', text: '수국도 있어요.', at: 'c', by: { id: 'd', name: '다온' }, mentions: ['d'] },
     ].map(row => JSON.stringify(row)).join('\n') + '\n')
     expect(await readBotTranscript(paths, room.id)).toEqual([
-      { role: 'user', text: '@다온 꽃 들어왔어?', at: 'a' },
-      { role: 'assistant', text: '장미 들어왔어요.', at: 'b' },
-      { role: 'assistant', text: '수국도 있어요.', at: 'c', by: { id: 'd', name: '다온' }, mentions: ['d'] },
+      { id: 'r0', role: 'user', text: '@다온 꽃 들어왔어?', at: 'a' },
+      { id: 'r1', role: 'assistant', text: '장미 들어왔어요.', at: 'b' },
+      { id: 'r2', role: 'assistant', text: '수국도 있어요.', at: 'c', by: { id: 'd', name: '다온' }, mentions: ['d'] },
     ])
   })
 

@@ -59,7 +59,7 @@ it('warns once at 80 percent without cutting the model call and keeps the hard s
     job.onUsage?.(10)
     return { answer: '' }
   } } as unknown as Engine
-  const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [{ name: 'read_note', description: '', argsSchema: {}, run: async () => 'Read' }] }, 'Work', { tokenBudget: 100 })
+  const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [{ name: 'read_note', effect: 'read', description: '', argsSchema: {}, run: async () => 'Read' }] }, 'Work', { tokenBudget: 100 })
   expect(result.budgetExhausted).toBe(true)
 })
 
@@ -70,7 +70,7 @@ it('delivers the warning in the next tool observation and only there', async () 
     expect(await job.tools[0]!.run({})).not.toContain('Little is left')
     return { answer: 'Partial result' }
   } } as unknown as Engine
-  await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [{ name: 'read_note', description: '', argsSchema: {}, run: async () => 'Read' }] }, 'Read', { tokenBudget: 100 })
+  await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [{ name: 'read_note', effect: 'read', description: '', argsSchema: {}, run: async () => 'Read' }] }, 'Read', { tokenBudget: 100 })
 })
 
 it('keeps unavailable collection items on the result even if the model omits them from its answer', async () => {
@@ -82,7 +82,7 @@ it('keeps unavailable collection items on the result even if the model omits the
     return { answer: 'Here is what I found.' }
   } } as unknown as Engine
   const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd,
-    tools: [{ name: 'open_page', description: '', argsSchema: {}, run: async () => 'HTTP 403' }] }, 'Read movie showtimes')
+    tools: [{ name: 'open_page', effect: 'read', description: '', argsSchema: {}, run: async () => 'HTTP 403' }] }, 'Read movie showtimes')
   expect(result.incomplete).toContain('Movie A: HTTP 403')
   expect(result.incomplete).toContain('Unverified collection items (1/1)')
   expect(result.answer).toBe('Here is what I found.')
@@ -100,7 +100,7 @@ it('preserves collected values and unavailable items on a budget stop result', a
     return { answer: '' }
   } } as unknown as Engine
   const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd,
-    tools: [{ name: 'open_page', description: '', argsSchema: {}, run: async () => 'Movie A: 14:00; Movie B: HTTP 403' }] }, 'Read showtimes', { tokenBudget: 100 })
+    tools: [{ name: 'open_page', effect: 'read', description: '', argsSchema: {}, run: async () => 'Movie A: 14:00; Movie B: HTTP 403' }] }, 'Read showtimes', { tokenBudget: 100 })
   expect(result.budgetExhausted).toBe(true)
   expect(result.incomplete).toContain('Movie A: showtime: 14:00')
   expect(result.incomplete).toContain('Movie B: Not verified — HTTP 403')
@@ -117,7 +117,7 @@ it('starts no tool after the session deadline and passes the model tier to the e
     return { answer: 'Seoul 12C' }
   } } as unknown as Engine
   let ran = 0
-  const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [{ name: 'read_note', description: '', argsSchema: {}, run: async () => { ran++; return 'note' } }] }, 'Seoul weather', { deadlineMs: 10, role: 'build' })
+  const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [{ name: 'read_note', effect: 'read', description: '', argsSchema: {}, run: async () => { ran++; return 'note' } }] }, 'Seoul weather', { deadlineMs: 10, role: 'build' })
   expect(ran).toBe(1)
   expect(said[1]).toContain(ANSWER_NOW)
   expect(hint).toBe('big')
@@ -133,7 +133,7 @@ it('counts the session deadline from when the engine starts working, not from th
     await job.tools[0]!.run({})
     return { answer: 'Seoul 12C' }
   } } as unknown as Engine
-  const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [{ name: 'read_note', description: '', argsSchema: {}, run: async () => { ran++; return 'note' } }] }, 'Seoul weather', { deadlineMs: 20, onStart: () => { began = true } })
+  const result = await runToolSession({ engine, workdir: 'tmp' as EngineCwd, tools: [{ name: 'read_note', effect: 'read', description: '', argsSchema: {}, run: async () => { ran++; return 'note' } }] }, 'Seoul weather', { deadlineMs: 20, onStart: () => { began = true } })
   expect(ran).toBe(1)
   expect(began).toBe(true)
   expect(result.stopped).toBeUndefined()

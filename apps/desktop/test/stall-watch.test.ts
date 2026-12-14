@@ -16,21 +16,47 @@ const rows: Row[] = [
   { name: 'an approval hold after a response pauses the silence window', responses: [1_000], held: [2_000, 50_000], ends: ['stalled', 1_000 + silence * 4], until: 1_000 + silence * 4 },
 ]
 
-it.each(rows)('$name', async ({ responses, held, ends, until }) => {
-  const from = Date.now()
-  let ended: [WatchEnd, number] | undefined
+const setups = [0, start - 1, start + 5_000, start * 10]
+it.each(rows.flatMap(row => setups.map(setup => ({ ...row, setup }))))('$name, dispatched after $setup ms of setup', async ({ responses, held, ends, until, setup }) => {
+  let ended: [WatchEnd, number] | undefined, from = Date.now()
   const holding = (): boolean => !!held && Date.now() - from >= held[0] && Date.now() - from < held[1]
   const watch = stallWatch(PART_WATCH_MS, holding, reason => { ended ??= [reason, Date.now() - from] })
+  await vi.advanceTimersByTimeAsync(setup)
+  expect(ended).toBeUndefined()
+  from = Date.now()
+  watch.dispatched()
   for (const at of responses) setTimeout(() => watch.responded(), at)
   await vi.advanceTimersByTimeAsync(until)
   expect(ended).toEqual(ends)
   watch.release()
 })
 
-it('a released watch never ends and ignores later responses', async () => {
+it('a watch that is never dispatched never ends, whatever time passes', async () => {
+  const end = vi.fn()
+  const watch = stallWatch(PART_WATCH_MS, () => false, end)
+  await vi.advanceTimersByTimeAsync(start * 100)
+  expect(end).not.toHaveBeenCalled()
+  expect(vi.getTimerCount()).toBe(0)
+  watch.release()
+})
+
+it('a response with no dispatch signal starts the silence window, and a later dispatch signal does not reopen the start window', async () => {
+  const ends: [WatchEnd, number][] = [], from = Date.now()
+  const watch = stallWatch(PART_WATCH_MS, () => false, reason => { ends.push([reason, Date.now() - from]) })
+  await vi.advanceTimersByTimeAsync(start * 2)
+  watch.responded()
+  await vi.advanceTimersByTimeAsync(silence - 1)
+  watch.dispatched()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(ends).toEqual([['stalled', start * 2 + silence]])
+  watch.release()
+})
+
+it('a released watch never ends and ignores later signals', async () => {
   const end = vi.fn()
   const watch = stallWatch(PART_WATCH_MS, () => false, end)
   watch.release()
+  watch.dispatched()
   watch.responded()
   await vi.advanceTimersByTimeAsync(start * 4)
   expect(end).not.toHaveBeenCalled()

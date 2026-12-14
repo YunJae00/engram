@@ -1,5 +1,8 @@
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { listRows, type ListInput } from 'core'
+import { appendBotTurn, listRows, readBotTranscript, type ListInput, type VaultPaths } from 'core'
 import { answerDecision, approvalView, awaitingEmployees, pastOptions, roomDecision, roomShown, visibleGates, waitingRooms, type ApprovalView, type DecisionJob, type DecisionTurn, type RoomDecision } from '../src/shared/task-waits.js'
 import { ChoiceCard } from '../src/renderer/src/components/Choices.js'
 import { rowPreview, rowWaiting } from '../src/renderer/src/list/rowLine.js'
@@ -8,8 +11,8 @@ vi.mock('../src/renderer/src/i18n.js', () => ({ t: (key: string, vars?: Record<s
 vi.mock('../src/renderer/src/lib/threadLang.js', () => ({ displayTaskAnswer: (text: string) => text, threadT: () => (key: string, vars?: Record<string, unknown>) => vars ? `${key}:${Object.values(vars).join(',')}` : key }))
 
 const at = (n: number) => `2026-12-14T09:00:${String(n).padStart(2, '0')}.000Z`
-const user = (text: string, n: number): DecisionTurn => ({ role: 'user', text, at: at(n) })
-const asked = (text: string, n: number, options?: string[]): DecisionTurn => ({ role: 'assistant', text, at: at(n), ...(options ? { options } : {}) })
+const user = (text: string, n: number): DecisionTurn => ({ id: `u${n}`, role: 'user', text, at: at(n) })
+const asked = (text: string, n: number, options?: string[]): DecisionTurn => ({ id: `q${n}`, role: 'assistant', text, at: at(n), ...(options ? { options } : {}) })
 const job = (id: string, more: Partial<DecisionJob> = {}): DecisionJob => ({ id, botId: 'b1', state: 'waiting', approvals: [], ...more })
 const approval = (id: string, answer?: string) => ({ id, ...(answer ? { answer } : {}) })
 const room = (busy = false, id = 'b1') => ({ id, busy })
@@ -116,7 +119,7 @@ describe('roomDecision: one projection for the row, the marker and the room', ()
     const seen = [[approval('a1'), approval('a2')], [approval('a1', 'decline'), approval('a2')], [approval('a1', 'decline'), approval('a2', 'approve')]].map(approvals => roomDecision(room(), turns, [job('t1', { approvals })], 0)!)
     expect(seen.map(one => one.kind)).toEqual(['approval', 'approval', 'choice'])
     expect(new Set(seen.map(one => one.id)).size).toBe(3)
-    expect(new Set(seen.map(one => one.choice))).toEqual(new Set(['choice:b1:2026-12-14T09:00:01.000Z']))
+    expect(new Set(seen.map(one => one.choice))).toEqual(new Set(['choice:b1:q1']))
     expect(roomDecision(room(), [user('결제해줘', 1)], [job('t1', { approvals: [approval('a1')] })], 0)).not.toHaveProperty('choice')
     const cards = seen.map(decision => ChoiceCard({ decision, lang: 'ko', entered: false, onPick: () => undefined }) as unknown as { props: { 'data-decision': string; children: { key: string } } })
     expect(new Set(cards.map(card => card.props.children.key)).size).toBe(1)
@@ -130,6 +133,61 @@ describe('roomDecision: one projection for the row, the marker and the room', ()
     const jobs = [job('t1', { team: { members: [{ state: 'waiting' }] }, question: '어느 지점으로 할까요?' })]
     const turns = [asked('어느 지점으로 할까요?', 1, ['강남', '잠실'])]
     expect(waitingRooms([{ id: 'b1', busy: false, turns }, { id: 'b2', busy: false, turns: [user('지점 알아봐줘', 1)] }], jobs, () => 0)).toEqual(['b1'])
+  })
+})
+
+describe('a choice is the stored question it came from', () => {
+  const question = { role: 'assistant' as const, text: '어느 요일이 좋으세요?', options: ['토요일', '일요일'], at: at(5) }
+  const scratch = async (): Promise<VaultPaths> => {
+    const root = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+    await mkdir(root, { recursive: true })
+    return { cache: join(await mkdtemp(join(root, 'engram-choice-')), '.engram') } as unknown as VaultPaths
+  }
+  const walk = async (paths: VaultPaths, between: () => Promise<void>) => {
+    const sent: string[] = [], resolved = new Set<string>()
+    const first = roomDecision(room(), await readBotTranscript(paths, 'b1'), [], 0)!
+    expect(answerDecision(resolved, first, '토요일', text => { sent.push(text) })).toBe(true)
+    await between()
+    const again = roomDecision(room(), await readBotTranscript(paths, 'b1'), [], 0)!
+    expect([again.kind, again.question, again.options]).toEqual(['choice', first.question, first.options])
+    expect(again.choice).toBeTruthy()
+    expect(again.choice).not.toBe(first.choice)
+    expect(again.id).not.toBe(first.id)
+    expect(ChoiceCard({ decision: again, lang: 'ko', entered: false, onPick: () => undefined })).not.toBeNull()
+    expect(roomDecision(room(), await readBotTranscript(paths, 'b1'), [], 0)!.choice).toBe(again.choice)
+    expect(roomDecision(room(), (await readBotTranscript(paths, 'b1')).slice(0, 1), [], 0)!.choice).toBe(first.choice)
+    expect(answerDecision(resolved, again, '일요일', text => { sent.push(text) })).toBe(true)
+    expect(answerDecision(resolved, again, '일요일', text => { sent.push(text) })).toBe(false)
+    expect(sent).toEqual(['토요일', '일요일'])
+  }
+
+  it('two identical questions recorded in the same millisecond are two choices, and answering the first leaves the second showing and answerable after a reload', async () => {
+    const paths = await scratch()
+    await appendBotTurn(paths, 'b1', question)
+    await walk(paths, async () => {
+      await appendBotTurn(paths, 'b1', { role: 'user', text: '토요일', at: question.at })
+      await appendBotTurn(paths, 'b1', question)
+    })
+    const stored = await readBotTranscript(paths, 'b1')
+    expect(stored.map(turn => turn.at)).toEqual([question.at, question.at, question.at])
+    expect(new Set(stored.map(turn => turn.id)).size).toBe(3)
+  })
+
+  it('questions stored before turns had ids get one from their place in the file, the same on every read and after later writes', async () => {
+    const paths = await scratch()
+    await mkdir(join(paths.cache, 'bot-chats'), { recursive: true })
+    const old = [question, { role: 'user', text: '토요일', at: question.at }, question].map(turn => JSON.stringify(turn))
+    await writeFile(join(paths.cache, 'bot-chats', 'b1.jsonl'), `${old[0]}\n`)
+    await walk(paths, () => writeFile(join(paths.cache, 'bot-chats', 'b1.jsonl'), `${old.join('\n')}\n`))
+    const before = (await readBotTranscript(paths, 'b1')).map(turn => turn.id)
+    expect(new Set(before).size).toBe(3)
+    await appendBotTurn(paths, 'b1', { role: 'user', text: '일요일', at: question.at })
+    expect((await readBotTranscript(paths, 'b1')).map(turn => turn.id).slice(0, 3)).toEqual(before)
+    expect((await readBotTranscript(paths, 'b1', 2)).map(turn => turn.id)[0]).toBe(before[2])
+  })
+
+  it('a question with no stored id offers no card rather than borrowing its time or its words', () => {
+    expect(roomDecision(room(), [{ role: 'assistant', text: question.text, options: question.options, at: question.at }], [], 0)).toBeUndefined()
   })
 })
 

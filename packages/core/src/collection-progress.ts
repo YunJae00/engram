@@ -12,7 +12,7 @@ export function collectionProgress(steps: AgentLoopStep[]) {
   const pending = () => missing().some(item => !unverified.has(item)) ? `Collection incomplete: ${items.size - missing().length}/${items.size} items checked. Missing: ${JSON.stringify(missing())}. Required fields: ${JSON.stringify(fields)}.` : undefined
   const strings = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.length <= 300 && value.every(text => typeof text === 'string' && text.trim().length > 0 && text.length <= 240)
   const tool: AgentTool = {
-    name: 'collect_results',
+    name: 'collect_results', effect: 'read',
     facts: true,
     description: 'Track several results from browser work: register items and fields, then record each item with its values and the step that showed them, or as unverified with a reason.',
     argsSchema: { type: 'object', additionalProperties: false, properties: {

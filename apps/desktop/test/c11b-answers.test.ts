@@ -11,7 +11,7 @@ const voice = readFileSync(new URL('../../../packages/core/src/prompt.ts', impor
 async function turn(page: string, ask: string, draft: string) {
   const quick = vi.fn(async () => '')
   let out = ''
-  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => page }
+  const search: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => page }
   const engine = { id: 'claude', quick, runTools: async (job: ToolSessionJob) => { out = inside(String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })), 'search_web')!; return { answer: draft } } } as unknown as Engine
   const result = await runBot({ engine, workdir: '.' as never, tools: [search] }, ask, { guided: false })
   return { out, answer: result.answer, judged: quick.mock.calls.length, rows: out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\/\/\S+)/.exec(line)?.[1] ?? line) }
@@ -42,7 +42,7 @@ describe('an answer asked for in another language reaches the thread whole (Q3 c
 })
 
 describe('the answer is the model\'s last message, the same for every lane', () => {
-  const job = (prompt: string): ToolSessionJob => ({ workdir: 'C:/tmp' as EngineCwd, system: 'rules', prompt, maxCalls: 4, tools: [{ name: 'search_web', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: async () => 'rows' }] })
+  const job = (prompt: string): ToolSessionJob => ({ workdir: 'C:/tmp' as EngineCwd, system: 'rules', prompt, maxCalls: 4, tools: [{ name: 'search_web', effect: 'read', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: async () => 'rows' }] })
   const sdk = (after: string): SessionSdk => ({
     createSdkMcpServer: options => options,
     tool: (name, description, shape, handler) => ({ name, description, shape, handler }),
@@ -135,7 +135,7 @@ describe('words said mid-work reach the running model as typed, and the model ju
     const said = ['아 진짜 오래 걸리네', '수고했어 고마워', '그냥 디스플레이로 해', '광주 것도 넣어', '표로 보여줘']
     const prompts: string[] = []
     let left = [...said]
-    const search: AgentTool = { name: 'search_web', description: 'search', argsSchema: { type: 'object', properties: {} }, run: async () => 'rows' }
+    const search: AgentTool = { name: 'search_web', effect: 'read', description: 'search', argsSchema: { type: 'object', properties: {} }, run: async () => 'rows' }
     const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => { for (let i = 0; i < said.length; i++) prompts.push(unwrapped(String(await job.tools.find(one => one.name === 'search_web')!.run({})))); return { answer: '찾았어요.' } } } as unknown as Engine
     await runBot({ engine, workdir: '.' as EngineCwd, tools: [search] }, ask, { guided: false, takeSteer: () => left.splice(0, 1) })
     left = []
@@ -148,7 +148,7 @@ describe('words said mid-work reach the running model as typed, and the model ju
     const said = ['그냥 배터리 쪽으로 바꿔', '일본 건도 하나 넣어']
     const seen: string[] = []
     let left = [...said]
-    const search: AgentTool = { name: 'search_web', description: 'search', argsSchema: { type: 'object', properties: {} }, run: async () => 'rows' }
+    const search: AgentTool = { name: 'search_web', effect: 'read', description: 'search', argsSchema: { type: 'object', properties: {} }, run: async () => 'rows' }
     const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => { seen.push(String(await job.tools.find(one => one.name === 'search_web')!.run({}))); return { answer: '배터리 소식 세 개에 일본 건 하나 넣었어요.' } } } as unknown as Engine
     const result = await runBot({ engine, workdir: '.' as EngineCwd, tools: [search] }, ask, { guided: false, takeSteer: () => left.splice(0) })
     left = []

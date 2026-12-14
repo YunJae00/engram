@@ -2,7 +2,7 @@ import { writeJsonFile } from './json-file.js'
 import { appendFileSync } from 'node:fs'
 import { appendFile, constants, copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { forgetBotMemory } from './bot-memory.js'
@@ -70,6 +70,7 @@ export interface SentMark {
 }
 
 export interface BotTurn {
+  id?: string
   role: 'user' | 'assistant'
   text: string
   progress?: boolean
@@ -415,8 +416,10 @@ const turnListeners = new Set<(botId: string) => void>()
 
 export const onBotTurn = (listener: (botId: string) => void): void => { turnListeners.add(listener) }
 
-export function appendBotTurn(paths: VaultPaths, botId: string, turn: BotTurn, allowed: () => boolean = () => true): Promise<boolean> {
-  const file = chatPath(paths, botId)
+export const newTurnId = (): string => randomUUID()
+
+export function appendBotTurn(paths: VaultPaths, botId: string, said: BotTurn, allowed: () => boolean = () => true): Promise<boolean> {
+  const file = chatPath(paths, botId), turn = said.id ? said : { ...said, id: newTurnId() }
   return serialized(paths, async () => {
     if (turn.key && (await storedRows(paths, botId, Infinity)).some(one => one.key === turn.key)) return false
     await mkdir(join(paths.cache, CHAT_DIR), { recursive: true })
@@ -442,13 +445,13 @@ export function replaceBotTurn(paths: VaultPaths, botId: string, key: string, tu
     let raw: string
     try { raw = await readFile(file, 'utf8') } catch { return false }
     let found = false
-    const next = raw.split('\n').map(line => {
+    const next = raw.split('\n').map((line, index) => {
       if (!line.trim()) return line
       try {
         const parsed = JSON.parse(line) as BotTurn
         if (parsed.key !== key) return line
         found = true
-        return JSON.stringify(turn)
+        return JSON.stringify({ ...turn, id: turn.id ?? parsed.id ?? lineId(index) })
       } catch { return line }
     })
     if (!found) return false
@@ -502,20 +505,24 @@ export function readTurn({ by, mentions, options, sent, job, part, ...turn }: Bo
   return { ...turn, text: shown.text, ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : shown.options ? { options: shown.options } : {}), ...(mark ? { sent: mark } : {}), ...(typeof job === 'string' ? { job } : {}), ...(typeof part === 'string' ? { part } : {}) }
 }
 
+const lineId = (line: number): string => `r${line}`
+
 async function storedRows(paths: VaultPaths, botId: string, limit: number): Promise<BotTurn[]> {
   try {
     const raw = await readFile(chatPath(paths, botId), 'utf8')
     const rows: BotTurn[] = []
-    let end = raw.length
+    let end = raw.length, at = 1
+    for (let cut = raw.indexOf('\n'); cut >= 0; cut = raw.indexOf('\n', cut + 1)) at++
     const count = limit === Infinity ? Number.MAX_SAFE_INTEGER : Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : TRANSCRIPT_CAP
     while (end > 0 && rows.length < count) {
       const start = raw.lastIndexOf('\n', end - 1)
       const line = raw.slice(start + 1, end)
       end = start
+      at--
       if (!line.trim()) continue
       try {
         const parsed = JSON.parse(line) as BotTurn
-        if ((parsed?.role === 'user' || parsed?.role === 'assistant') && typeof parsed?.text === 'string') rows.push(parsed)
+        if ((parsed?.role === 'user' || parsed?.role === 'assistant') && typeof parsed?.text === 'string') rows.push(parsed.id ? parsed : { ...parsed, id: lineId(at) })
       } catch {
       }
     }

@@ -32,7 +32,7 @@ const job = (): ToolSessionJob => ({
   system: 'You sort a pantry.',
   prompt: 'Where is the flour?',
   maxCalls: 2,
-  tools: [{ name: 'shelf', description: 'Reads a shelf', argsSchema: { type: 'object' }, run: async () => 'flour, oats' }],
+  tools: [{ name: 'shelf', effect: 'act', description: 'Reads a shelf', argsSchema: { type: 'object' }, run: async () => 'flour, oats' }],
 })
 
 it('leaves one readable trace line for a job when the trace folder is set', async () => {

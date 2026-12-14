@@ -51,7 +51,7 @@ export type Picture = (image: string) => Promise<{ image: string } | { refused: 
 
 export function teamTool(paths: VaultPaths, changed: (created: string[]) => void, picture?: Picture): AgentTool {
   return {
-    name: 'team', acts: false,
+    name: 'team', effect: 'act', acts: false,
     facts: true,
     description: 'The person\'s team: no args reads it; add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD lists jobs; link rules.',
     argsSchema: {

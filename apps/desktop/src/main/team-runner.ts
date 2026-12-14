@@ -123,7 +123,7 @@ export function teamRunner(deps: {
     live.set(key, { control, channel: leadChannel })
     let retry = false, next: string | undefined, used = 0, role = id, goal = '', due = Date.now() + answerMs, ended: TeamMember['state'] | undefined, ownerId = '', done: { botId: string; brief: string; result: string; title?: string; data?: TeamMember['data'] } | undefined
     let chained: { from?: { id: string; name: string }; to: { id: string; name: string }; brief: string; part: string } | undefined
-    let watched: WatchEnd | undefined, refusedKind = false, acted = false
+    let watched: WatchEnd | undefined, refusedKind = false, acted = false, unsent: ReturnType<typeof setTimeout> | undefined
     const watch = stallWatch({ start: PART_WATCH_MS.start * scale, silence: PART_WATCH_MS.silence * scale }, () => deps.waitingForPerson(leadChannel), reason => { watched = reason; control.abort() })
     let charged = leads.has(leadChannel)
     try {
@@ -159,6 +159,9 @@ export function teamRunner(deps: {
         if (!task || !m?.background || !me.botId || control.signal.aborted || !(m.late || lateParts(task).includes(id))) return cut()
         hardStop = setTimeout(cut, Math.max(0, due + LATE_CEILING_MS * scale - Date.now()))
       }
+      unsent = setTimeout(() => void atDue(), Math.max(0, due - Date.now()))
+      const sent = (): void => { clearTimeout(unsent); watch.dispatched() }
+      const heard = (): void => { sent(); watch.responded() }
       const begun = () => {
         if (!me.lookup || startedAt !== undefined) return
         startedAt = Date.now()
@@ -216,27 +219,27 @@ export function teamRunner(deps: {
         if (open) opener = keepRead(keepSources(skipWalls(open), sources), kept)
         const boxed = (tool: AgentTool): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(helperJudged(tool)), sources), kept), left)
         const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } })
-        const noted = (tool: AgentTool): AgentTool => LOOKUP_TOOLS.has(tool.name) ? tool : {
+        const noted = (tool: AgentTool): AgentTool => tool.effect === 'read' ? tool : {
           ...tool, run: (args, context) => { acted = true; return tool.run(args, context) },
           ...(tool.runRich ? { runRich: (args, context) => { acted = true; return tool.runRich!(args, context) } } : {}),
         }
-        tools = [...menu.map(tool => me.lookup ? boxed(tool) : noted(tool)), ...(askable.length ? [askTeammateTool({ ask })] : []), { ...handBack, run: async (args, context) => {
+        tools = [...menu.map(tool => me.lookup ? boxed(tool) : tool), ...(askable.length ? [askTeammateTool({ ask })] : []), { ...handBack, run: async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]) => {
           handBackAttempted = true
           const out = await handBack.run(args, context)
           handBackRefusal = out
           return out
-        } }]
+        } }].map(noted)
         let prompt = memberTask(me, goal, redo, undefined, mate, askable)
         control.signal.throwIfAborted()
         for (let round = 0; ; round++) {
           const stepAt = Date.now()
           const result = await settled((deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
             signal: toolRound.signal, persona, session, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate',
-            onStart: begun,
-            onUsage: tokens => { watch.responded(); begun(); used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
+            onStart: () => { sent(); begun() },
+            onUsage: tokens => { heard(); begun(); used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
             waitingForPerson: () => deps.waitingForPerson(leadChannel),
-            onStep: line => { watch.responded(); if (me.botId) deps.step(`bot-${me.botId}`, line) },
-            onToken: () => { watch.responded(); begun() },
+            onStep: line => { heard(); if (me.botId) deps.step(`bot-${me.botId}`, line) },
+            onToken: () => { heard(); begun() },
             ...(me.lookup ? { lookup: true, maxCalls: LOOKUP_MAX_CALLS, deadlineMs: soft() } : {}),
           }), control.signal)
           if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} answered=${!!result.answer.trim()}`)
@@ -250,13 +253,15 @@ export function teamRunner(deps: {
       } catch (error) { errored = true; refusedKind = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota'); flog('team', error) }
       const turn = (task: string, roundTools: AgentTool[]) => settled((deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools: roundTools }, task, {
         signal: control.signal, persona, session, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate' as const,
-        onUsage: tokens => { watch.responded(); used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
+        onStart: sent,
+        onUsage: tokens => { heard(); used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
       }), control.signal)
       if (answering && !control.signal.aborted && !handed) {
         asked = false
         await turn(`${ANSWER_NOW} What you read:\n${kept.join('\n\n').slice(0, 6000)}`, tools.filter(tool => tool.name === 'hand_back')).then(result => { cards.push(...result.files ?? []) }, error => flog('team', error))
       }
       clearTimeout(reserve)
+      clearTimeout(unsent)
       watch.release()
       const back = (handed || candidate && handBackAttempted) && !halting.has(leadChannel) && !signal?.aborted ? handed ?? candidate : undefined
       const outcome: MemberOutcome = { ...(back ? { answer: '', handBack: back } : asked && !control.signal.aborted ? { answer, asked: true } : { answer: '' }), files: cards }
@@ -292,6 +297,7 @@ export function teamRunner(deps: {
         if (chained && from) await recordSent(paths, { from, job: taskId, to: chained.to, parts: [{ id: chained.part, brief: chained.brief }] }).catch(error => flog('team', error))
       }
     } catch (error) { await endPart(taskId, id, error) } finally {
+      clearTimeout(unsent)
       watch.release()
       signal?.removeEventListener('abort', stop)
       live.delete(key)

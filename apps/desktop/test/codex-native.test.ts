@@ -446,7 +446,7 @@ it('assigns three warmed sessions to different conversations and reuses them for
       const hands = { ...native(async () => ({ behavior: 'allow' })), cwd: folders[i]! }
       const work = { ...job(hands), sessionKey: `pool-${i}` }
       await runCodexNative(work, spec(rpc))
-      await runCodexNative({ ...work, prompt: 'Verify the result', tools: [{ name: 'report_result_check', description: 'Check', argsSchema: {}, run: async () => 'Verified' }] }, spec(rpc))
+      await runCodexNative({ ...work, prompt: 'Verify the result', tools: [{ name: 'report_result_check', effect: 'act', description: 'Check', argsSchema: {}, run: async () => 'Verified' }] }, spec(rpc))
     }
     expect(sent.filter(call => call.method === 'thread/start')).toHaveLength(3)
     expect(sent.filter(call => call.method === 'turn/start')).toHaveLength(6)

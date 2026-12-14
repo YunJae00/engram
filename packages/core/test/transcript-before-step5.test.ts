@@ -17,7 +17,7 @@ describe('a transcript stored before step 5', () => {
     await writeFile(join(paths.cache, 'bot-chats', `${bot.id}.jsonl`), raw)
     const turns = await readBotTranscript(paths, bot.id)
     const stored = raw.trim().split('\n').map(line => JSON.parse(line))
-    expect(turns).toEqual(stored.map((row, index) => index === 4 ? { ...row, text: '성수점은 화요일과 금요일에 납품이 있어요.' } : row))
+    expect(turns).toEqual(stored.map((row, index) => ({ ...row, id: `r${index}`, ...(index === 4 ? { text: '성수점은 화요일과 금요일에 납품이 있어요.' } : {}) })))
     const shown = conversation(historyFor(turns.filter(turn => !turn.progress && !turn.error), bot.id)).join('\n')
     expect(shown).toContain('You: 어느 지점 일정이 먼저 필요하세요?\n\n- 성수점\n- 연남점')
     expect(shown).not.toContain('```replies')

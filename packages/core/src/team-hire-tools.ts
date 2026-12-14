@@ -37,7 +37,7 @@ export function skipWalls(tool: AgentTool): AgentTool {
 export interface MemberOutcome { answer: string; asked?: boolean; handBack?: HandBack; files?: FileCard[] }
 export function handBackTool(member: TeamMember, left: () => number, receive: (back: HandBack, ready: boolean) => void, made: () => ReadonlySet<string> = () => new Set()): AgentTool {
   return {
-    name: 'hand_back',
+    name: 'hand_back', effect: 'read',
     facts: true,
     finishes: true,
     description: 'Hands your part back as items, each with its text, its sources (addresses read, or names of files you made) and its date, plus a status: done, partial or nothing. A short part may go back while time is left.',
@@ -64,7 +64,7 @@ export interface MemberRedo { note: string }
 export const ASK_LIST_CHARS = 400
 export function askTeammateTool(host: { ask(who: string, question: string, signal?: AbortSignal): Promise<string> }): AgentTool {
   return {
-    name: 'ask_teammate',
+    name: 'ask_teammate', effect: 'act',
     description: 'Ask a teammate you may address, by the name on the list.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', description: 'A name on the list.' }, question: { type: 'string', description: 'What you need from them, with what they need to answer.' } } },
     async run(args, context) {

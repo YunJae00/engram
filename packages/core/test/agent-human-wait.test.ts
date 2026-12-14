@@ -6,7 +6,7 @@ import { pageTools } from '../src/bot-page-tools.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 
 const workdir = 'tmp/harness-wait' as EngineCwd
-const tool = (name: string, observation = 'Visible result'): AgentTool => ({ name, description: name, argsSchema: {}, run: async () => observation })
+const tool = (name: string, observation = 'Visible result'): AgentTool => ({ name, effect: 'read', description: name, argsSchema: {}, run: async () => observation })
 const engine = (runTools: Engine['runTools']): Engine => ({ id: 'mock', desktopToolIsolation: true, runTools } as Engine)
 
 it.each(['read_open_page', 'read_pages', 'look'])('finishes %s without a receipt or another model turn', async name => {

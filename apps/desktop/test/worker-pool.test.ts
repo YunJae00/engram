@@ -508,7 +508,7 @@ describe('leases through a warm session', () => {
     const seen: string[] = []
     const job = (name: string): ToolSessionJob => ({
       workdir: '/tmp' as EngineCwd, system: 'rules', prompt: name, maxCalls: 4, sessionKey: 'chat',
-      tools: [{ name: 'helper', description: 'helper', argsSchema: { type: 'object', properties: {} }, run: async () => {
+      tools: [{ name: 'helper', effect: 'act', description: 'helper', argsSchema: { type: 'object', properties: {} }, run: async () => {
         const nested = await p.lease()
         seen.push(`${name} nested running=${p.running}`)
         nested?.end()

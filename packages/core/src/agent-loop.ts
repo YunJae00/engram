@@ -28,7 +28,7 @@ export interface ToolOutcome {
   committed?: boolean
 }
 
-export interface AgentTool {
+interface ToolShape {
   name: string
   description: string
   argsSchema: object
@@ -40,6 +40,9 @@ export interface AgentTool {
   finishes?: true
   facts?: true
 }
+
+export type DeclaredTool = ToolShape & { effect: 'read' | 'act' }
+export type AgentTool = DeclaredTool | ToolShape & { name: 'standing_approvals' | 'permission_state'; effect?: never }
 
 export interface AgentLoopDeps {
   engine: Engine

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { AuthError, QuotaError, TEAM_ANSWER_MS, continuationPrompt, createBot, createTask, listTasks, partFact, readBotTranscript, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { AuthError, QuotaError, LATE_CEILING_MS, TEAM_ANSWER_MS, changeLinks, continuationPrompt, createBot, createTask, listTasks, partFact, readBotTranscript, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { updateBot } from 'core/src/bots'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { PART_WATCH_MS } from '../src/main/stall-watch.js'
@@ -13,15 +13,15 @@ beforeEach(() => { fakeClock() })
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 type Options = NonNullable<Parameters<Run>[2]>
 const page = 'https://ferry.example/times'
-const search: AgentTool = { name: 'search_web', acts: false, description: '', argsSchema: {}, run: async () => `results for "ferry" at https://search.example/?q=ferry:\n- timetable — ${page} — Saturday — 2026-12-12` }
+const search: AgentTool = { name: 'search_web', acts: false, effect: 'read', description: '', argsSchema: {}, run: async () => `results for "ferry" at https://search.example/?q=ferry:\n- timetable — ${page} — Saturday — 2026-12-12` }
 const moves: string[] = []
-const move: AgentTool = { name: 'file_move', acts: false, description: '', argsSchema: {}, run: async args => { moves.push(String((args as { to?: string }).to)); return '{"moved":true}' } }
+const move: AgentTool = { name: 'file_move', acts: false, effect: 'act', description: '', argsSchema: {}, run: async args => { moves.push(String((args as { to?: string }).to)); return '{"moved":true}' } }
 const hang = (signal: AbortSignal | undefined): Promise<never> => new Promise((_, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted'))))
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const hand = (tools: readonly AgentTool[], text: string) => tools.find(t => t.name === 'hand_back')!.run({ items: [{ text, sources: [page] }], status: 'done' }, { task: '' })
 const found = { answer: '', steps: [], fellBack: false }
 
-async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamRunner>[0]> = {}) {
+async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamRunner>[0]> = {}, setupMs = 0) {
   const root = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(root, { recursive: true })
   const paths = { cache: join(await mkdtemp(join(root, `engram-parts-${tag}-`)), '.engram') } as unknown as VaultPaths
@@ -31,7 +31,7 @@ async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamR
   const sessions: (string | undefined)[] = [], personas: string[] = [], budgets: number[] = []
   const scripted: Run = (deps, prompt, options = {}) => { sessions.push(options.session); personas.push(options.persona?.who ?? ''); budgets.push(options.tokenBudget ?? 0); return run(deps, prompt, options) }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: scripted, ...more })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search, move] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => { if (setupMs && lane.includes('~')) await wait(setupMs); return [...team.tools(lane, kit, () => undefined), search, move] } }
   const reported: string[] = []
   team.reportTo(channel => { reported.push(channel) })
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
@@ -44,8 +44,9 @@ async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamR
 it('never-started: an attempt with no response by the start window is cut and the same brief runs once more', async () => {
   let runs = 0
   const w = await desk('never', async (deps, _prompt, options: Options = {}) => {
+    options.onStart?.()
     if (++runs === 1) return hang(options.signal)
-    options.onStart?.(); await hand(deps.tools, '첫 배는 아침 일곱 시예요.'); return found
+    await hand(deps.tools, '첫 배는 아침 일곱 시예요.'); return found
   })
   const at = Date.now()
   await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간' }])
@@ -69,6 +70,48 @@ it('slow first response: a first word after the silence window but inside the st
   expect(one).toMatchObject({ state: 'done' })
   expect(one).not.toHaveProperty('attempts')
   expect(one).not.toHaveProperty('ended')
+})
+
+it('slow setup: tool loading longer than the start window, then a first response on time after dispatch, is neither never-started nor retried', async () => {
+  let runs = 0
+  const w = await desk('setup', async (deps, _prompt, options: Options = {}) => {
+    runs++
+    options.onStart?.()
+    await wait(PART_WATCH_MS.start / 2)
+    options.onToken?.('첫'); await hand(deps.tools, '첫 배는 아침 일곱 시예요.'); return found
+  }, { answerMs: 120_000 }, PART_WATCH_MS.start * 120_000 / TEAM_ANSWER_MS + 1_000)
+  await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간' }])
+  const [one] = await w.settled()
+  expect(runs).toBe(1)
+  expect(one).toMatchObject({ state: 'done' })
+  expect(one).not.toHaveProperty('attempts')
+  expect(one).not.toHaveProperty('ended')
+})
+
+it('not yet dispatched: a wait inside the engine longer than the start window before the start signal is not judged by the start window', async () => {
+  let runs = 0
+  const w = await desk('queued', async (deps, _prompt, options: Options = {}) => {
+    runs++
+    await wait(PART_WATCH_MS.start * 120_000 / TEAM_ANSWER_MS + 1_000)
+    options.onStart?.(); options.onToken?.('첫'); await hand(deps.tools, '첫 배는 아침 일곱 시예요.'); return found
+  }, { answerMs: 120_000 })
+  await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간' }])
+  const [one] = await w.settled()
+  expect(runs).toBe(1)
+  expect(one).toMatchObject({ state: 'done' })
+  expect(one).not.toHaveProperty('attempts')
+})
+
+it('never dispatched: an attempt the engine never takes ends once as timed out at the late ceiling and is not retried', async () => {
+  let runs = 0
+  const w = await desk('unsent', async (_deps, _prompt, options: Options = {}) => { runs++; return hang(options.signal) })
+  const at = Date.now()
+  await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간' }])
+  await vi.waitFor(async () => expect((await w.members())[0]).toMatchObject({ ended: 'timed-out' }))
+  expect(Date.now() - at).toBeGreaterThanOrEqual(LATE_CEILING_MS)
+  await vi.advanceTimersByTimeAsync(PART_WATCH_MS.start * 2)
+  expect(runs).toBe(1)
+  expect((await w.members())[0]).not.toHaveProperty('attempts')
 })
 
 it.each([14_000, 16_000, PART_WATCH_MS.start - 100])('start signal at dispatch, first content at %i ms: inside the start window it is neither stalled nor retried', async quiet => {
@@ -237,7 +280,8 @@ it('then-chain: an answer without a hand-back starts nobody', async () => {
   expect(members.filter(m => m.role === '서연' && m.givenBy)).toEqual([])
 })
 
-type Did = 'nothing' | 'read' | 'acted'
+type Did = 'nothing' | 'read' | 'acted' | 'asked'
+const asks = '첫 배 타는 부두가 어디야?'
 const kinds: [string, boolean, Did, 'throw' | 'empty', number, boolean][] = [
   ['lookup part that read then threw', false, 'read', 'throw', 2, true],
   ['lookup part that came back empty', false, 'nothing', 'empty', 2, true],
@@ -246,22 +290,31 @@ const kinds: [string, boolean, Did, 'throw' | 'empty', number, boolean][] = [
   ['acting part that did nothing and came back empty', true, 'nothing', 'empty', 2, true],
   ['acting part that acted and then threw', true, 'acted', 'throw', 1, false],
   ['acting part that acted and came back empty', true, 'acted', 'empty', 1, false],
+  ['lookup part that asked a teammate and then threw', false, 'asked', 'throw', 1, false],
+  ['lookup part that asked a teammate and came back empty', false, 'asked', 'empty', 1, false],
+  ['acting part that asked a teammate and then threw', true, 'asked', 'throw', 1, false],
 ]
 it.each(kinds)('retry scope, %s', async (_name, make, did, end, runsWanted, retried) => {
   let runs = 0
   moves.length = 0
+  const answers: string[] = []
   const w = await desk('kind', async (deps, _prompt, options: Options = {}) => {
     options.onStart?.(); options.onToken?.('첫')
+    if (options.persona?.who.includes('서연')) { await hand(deps.tools, '3번 부두예요.'); return found }
     if (++runs > 1) { await hand(deps.tools, '첫 배는 아침 일곱 시예요.'); return found }
     if (did === 'read') await deps.tools.find(t => t.name === 'search_web')!.run({ query: 'ferry' }, { task: '' })
     if (did === 'acted') await deps.tools.find(t => t.name === 'file_move')!.run({ to: '정리함' }, { task: '' })
+    if (did === 'asked') answers.push(await deps.tools.find(t => t.name === 'ask_teammate')!.run({ who: '서연', question: asks }, { task: '' }))
     if (end === 'throw') throw new Error('socket hang up')
     return { answer: '', steps: [], fellBack: false }
   })
+  await changeLinks(w.paths, links => { links.rules.push({ from: '팀원', to: '팀원' }) })
   await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간', ...(make ? { make: true } : {}) }])
-  const [one] = await w.settled()
+  const [one, ...children] = await w.settled()
   expect(one!.lookup ?? false).toBe(!make)
   expect(runs).toBe(runsWanted)
+  expect(answers.map(answer => (JSON.parse(answer) as { delivered: boolean }).delivered)).toEqual(did === 'asked' ? [true] : [])
+  expect(children.map(child => [child.role, child.askedBy, child.state])).toEqual(did === 'asked' ? [['서연', one!.botId, 'done']] : [])
   expect(moves).toEqual(did === 'acted' ? ['정리함'] : [])
   if (retried) expect(one).toMatchObject({ state: 'done', attempts: [{ by: '다온', ended: end === 'throw' ? 'error' : 'no-result' }] })
   else {

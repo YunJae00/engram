@@ -122,6 +122,7 @@ export interface EngineStatusDto {
 }
 
 export interface ChatTurnDto {
+  id?: string
   at?: string
   role: 'user' | 'assistant'
   text: string

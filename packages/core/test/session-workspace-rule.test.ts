@@ -3,7 +3,7 @@ import { sessionShape } from '../src/agent-session-shape.js'
 import { promptParts, SPEAK_RULE, type SessionFlags } from '../src/prompt.js'
 import type { Engine, NativeTools } from '../src/engine/types.js'
 
-const DOC_TOOLS = ['file_read_package', 'file_edit_package', 'file_move'].map(name => ({ name, description: name, argsSchema: {}, run: async () => '' }))
+const DOC_TOOLS = ['file_read_package', 'file_edit_package', 'file_move'].map(name => ({ name, effect: 'read' as const, description: name, argsSchema: {}, run: async () => '' }))
 it('tells a bot with its own tools where the workspace is and how files there and document files are read, moved and changed', () => {
   const native = (more: Partial<NativeTools> = {}): NativeTools => ({ cwd: '/vault/workspace/tasks/bot-1', readRoots: [], decide: async () => ({ behavior: 'allow' }), ...more })
   const rules = (options: Parameters<typeof sessionShape>[1]) => sessionShape({ engine: { id: 'claude' } as Engine, tools: DOC_TOOLS }, options).system

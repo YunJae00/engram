@@ -24,8 +24,8 @@ function sessionBrain(script: (job: ToolSessionJob) => Promise<ToolSessionResult
 }
 
 const tools: AgentTool[] = [
-  { name: 'search_memory', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: async (args) => `notes about ${String(args['query'])}` },
-  { name: 'ask_person', description: 'ask', argsSchema: { type: 'object', properties: { question: { type: 'string' } } }, run: async (args) => formatAsk(String(args['question']), ['A', 'B']) },
+  { name: 'search_memory', effect: 'read', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: async (args) => `notes about ${String(args['query'])}` },
+  { name: 'ask_person', effect: 'act', description: 'ask', argsSchema: { type: 'object', properties: { question: { type: 'string' } } }, run: async (args) => formatAsk(String(args['question']), ['A', 'B']) },
 ]
 
 it('keeps the hard session cap even with a fresh phase checkpoint', async () => {
@@ -39,7 +39,7 @@ it('keeps the hard session cap even with a fresh phase checkpoint', async () => 
     await plan.run({ evidenceStep: SESSION_MAX_CALLS + 2, finding: 'Requested result visible' })
     return { answer: 'Verified' }
   })
-  const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [{ name: 'read_desktop', description: 'read', argsSchema: {}, run: async () => 'Observed workspace' }] }, 'Perform requested changes')
+  const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [{ name: 'read_desktop', effect: 'read', description: 'read', argsSchema: {}, run: async () => 'Observed workspace' }] }, 'Perform requested changes')
   expect(result.steps).toHaveLength(SESSION_MAX_CALLS)
   expect(result.stopped).toBe('calls')
   expect(result.incomplete).toBeUndefined()
@@ -58,7 +58,7 @@ it.each(['failed-observation', 'reused-evidence'] as const)('does not replenish 
     expect(await read.run({})).toContain('No more calls')
     return { answer: 'Incomplete' }
   })
-  const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [{ name: 'read_desktop', description: 'read', argsSchema: {}, run: async () => { reads++; return cause === 'failed-observation' ? 'that did not work: scan failed' : 'Observed workspace' } }] }, 'Perform requested changes')
+  const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [{ name: 'read_desktop', effect: 'read', description: 'read', argsSchema: {}, run: async () => { reads++; return cause === 'failed-observation' ? 'that did not work: scan failed' : 'Observed workspace' } }] }, 'Perform requested changes')
   expect(reads).toBe(SESSION_MAX_CALLS - 1)
   expect(result.stopped).toBe('calls')
   if (cause === 'failed-observation') expect(result.incomplete).toContain('failed')
@@ -74,7 +74,7 @@ it('lets browser work go past its allowance without judging whether each observa
     expect(await open.run({ url: 'https://x.example/0' })).not.toContain('No more calls')
     return { answer: 'Read them all' }
   })
-  await runToolSession({ engine, workdir: WORKDIR, tools: [{ name: 'open_page', description: 'open', argsSchema: {}, run: async (args) => { opened++; return `page ${String(args['url'])}` } }] }, 'Read every page')
+  await runToolSession({ engine, workdir: WORKDIR, tools: [{ name: 'open_page', effect: 'read', description: 'open', argsSchema: {}, run: async (args) => { opened++; return `page ${String(args['url'])}` } }] }, 'Read every page')
   expect(opened).toBe(133)
 })
 
@@ -93,7 +93,7 @@ it('keeps the total 120-call ceiling even when a fresh phase checkpoint is avail
     expect(await plan.run({ evidenceStep: 120, finding: 'Final result visible' })).toContain('No more calls')
     return { answer: 'Incomplete' }
   })
-  const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [{ name: 'read_desktop', description: 'read', argsSchema: {}, run: async () => 'Observed workspace' }] }, 'Perform requested changes')
+  const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [{ name: 'read_desktop', effect: 'read', description: 'read', argsSchema: {}, run: async () => 'Observed workspace' }] }, 'Perform requested changes')
   expect(result.steps).toHaveLength(120)
   expect(result.stopped).toBe('calls')
   expect(result.incomplete).toBeUndefined()
@@ -106,7 +106,7 @@ it.each(['that did not work: target changed', '{"error":"Target was replaced"}',
     for (let index = 0; index < 3; index++) await act.run({})
     return { answer: 'Stopped at the first unsuccessful action' }
   })
-  const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [{ name: 'desktop_action', description: 'act', argsSchema: {}, run: async () => ++actions === 3 ? failure : '{"observation":{"snapshot":"fresh"}}' }] }, 'Perform requested changes')
+  const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [{ name: 'desktop_action', effect: 'act', description: 'act', argsSchema: {}, run: async () => ++actions === 3 ? failure : '{"observation":{"snapshot":"fresh"}}' }] }, 'Perform requested changes')
   expect(result.incomplete).toContain('not been verified')
   expect(!result.asked && !result.stopped && !result.pending && !result.incomplete).toBe(false)
 })
@@ -119,11 +119,11 @@ it.each(['desktop_action', 'read_desktop'])('does not retain an earlier desktop 
     return { answer: 'The requested result is now visible' }
   })
   const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [
-    { name: 'desktop_action', description: 'act', argsSchema: {}, run: async () => {
+    { name: 'desktop_action', effect: 'act', description: 'act', argsSchema: {}, run: async () => {
       if (!failed) { failed = true; return '{"error":"Target changed"}' }
       return '{"dispatched":true,"observation":{"snapshot":"fresh"}}'
     } },
-    { name: 'read_desktop', description: 'read', argsSchema: {}, run: async () => '{"snapshot":"fresh","nodes":[]}' },
+    { name: 'read_desktop', effect: 'read', description: 'read', argsSchema: {}, run: async () => '{"snapshot":"fresh","nodes":[]}' },
   ] }, 'Perform requested changes')
   expect(result.incomplete).toBeUndefined()
 })
@@ -138,8 +138,8 @@ it.each([
     return { answer: 'The document is complete' }
   })
   const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [
-    { name: method, description: 'edit', argsSchema: {}, run: async () => JSON.stringify({ live: true, completed: [], completeReadback: false, error: method === 'edit_live_document' ? 'Content changed' : null, reobserveRequired: true }) },
-    { name: 'read_live_document', description: 'read', argsSchema: {}, run: async () => JSON.stringify({ live: true, blocks: [{ id: 'b0', text: 'Observed result' }] }) },
+    { name: method, effect: 'read', description: 'edit', argsSchema: {}, run: async () => JSON.stringify({ live: true, completed: [], completeReadback: false, error: method === 'edit_live_document' ? 'Content changed' : null, reobserveRequired: true }) },
+    { name: 'read_live_document', effect: 'read', description: 'read', argsSchema: {}, run: async () => JSON.stringify({ live: true, blocks: [{ id: 'b0', text: 'Observed result' }] }) },
   ] }, 'Update the open document')
   expect(!!result.incomplete).toBe(!reread)
 })
@@ -151,8 +151,8 @@ it.each([false, true])('a written document is not complete until it is read back
     return { answer: 'The income statement is ready' }
   })
   const result = await runToolSession({ engine, workdir: WORKDIR, tools: [
-    { name: 'excel_write', description: 'write', argsSchema: {}, run: async () => JSON.stringify({ workbook: 'book.xlsx', sheet: 'Sheet1', written: 4, saved: 'C:/book.xlsx' }) },
-    { name: 'excel_read', description: 'read', argsSchema: {}, run: async () => JSON.stringify({ workbook: 'book.xlsx', sheet: 'Sheet1', range: 'A1:B2', rows: [[1, 2], [3, 4]] }) },
+    { name: 'excel_write', effect: 'act', description: 'write', argsSchema: {}, run: async () => JSON.stringify({ workbook: 'book.xlsx', sheet: 'Sheet1', written: 4, saved: 'C:/book.xlsx' }) },
+    { name: 'excel_read', effect: 'read', description: 'read', argsSchema: {}, run: async () => JSON.stringify({ workbook: 'book.xlsx', sheet: 'Sheet1', range: 'A1:B2', rows: [[1, 2], [3, 4]] }) },
   ] }, 'Build the income statement')
   expect(!!result.incomplete).toBe(!reread)
   if (!reread) expect(result.incomplete).toContain('read back')
@@ -164,7 +164,7 @@ it('a failed office write is marked not verified', async () => {
     return { answer: 'The deck is built' }
   })
   const result = await runToolSession({ engine, workdir: WORKDIR, tools: [
-    { name: 'ppt_build', description: 'build', argsSchema: {}, run: async () => 'that did not work: the deck did not read clean' },
+    { name: 'ppt_build', effect: 'act', description: 'build', argsSchema: {}, run: async () => 'that did not work: the deck did not read clean' },
   ] }, 'Build the proposal deck')
   expect(result.incomplete).toContain('read back')
   expect(result.answer).toBe('The deck is built')
@@ -191,7 +191,7 @@ it('applies arithmetic verification to the real tool-session path and accepts co
       if (corrected) await read.run({})
       return { answer: 'Done' }
     })
-    const result = await runToolSession({ engine, workdir: WORKDIR, tools: [{ name: 'excel_read', description: 'read', argsSchema: {}, run: async () => JSON.stringify({ workbook: 'B', sheet: 'S', range: 'A1:A3', rows: [[10], [20], [++calls > 1 ? 30 : 99]], formulas: [[10], [20], ['=SUM(A1:A2)']] }) }] }, 'Verify the total')
+    const result = await runToolSession({ engine, workdir: WORKDIR, tools: [{ name: 'excel_read', effect: 'read', description: 'read', argsSchema: {}, run: async () => JSON.stringify({ workbook: 'B', sheet: 'S', range: 'A1:A3', rows: [[10], [20], [++calls > 1 ? 30 : 99]], formulas: [[10], [20], ['=SUM(A1:A2)']] }) }] }, 'Verify the total')
     expect(!!result.incomplete).toBe(!corrected)
   }
 })
@@ -202,7 +202,7 @@ it('discloses registered collection items left without a finish receipt', async 
     await job.tools.find(tool => tool.name === 'collect_results')!.run({ items: ['Movie'], fields: ['showtime'] })
     return { answer: 'All done.' }
   })
-  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [{ name: 'open_page', description: 'read', argsSchema: {}, run: async () => 'Movie' }] }, 'Read movie showtimes')
+  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [{ name: 'open_page', effect: 'read', description: 'read', argsSchema: {}, run: async () => 'Movie' }] }, 'Read movie showtimes')
   expect(result.incomplete).toContain('collection items remain unverified')
   expect(result.answer).toBe('All done.')
 })
@@ -232,7 +232,7 @@ it('finishes a blocked collection once without rewriting it as incomplete', asyn
     await job.tools.find(tool => tool.name === 'collect_results')!.run({ status: 'blocked', summary: 'Sign in to continue.', evidenceStep: 1 })
     return { answer: 'Sign in to continue.' }
   })
-  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [{ name: 'open_page', description: 'read', argsSchema: {}, run: async () => 'The page needs the person to sign in or pass a check.' }] }, 'Read the report')
+  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [{ name: 'open_page', effect: 'read', description: 'read', argsSchema: {}, run: async () => 'The page needs the person to sign in or pass a check.' }] }, 'Read the report')
   expect(result.answer).toBe('Sign in to continue.')
   expect(result.asked).toBe(true)
   expect(result.incomplete).toBeUndefined()
@@ -246,7 +246,7 @@ it('asks the person in exactly the words the model wrote after a blocked finish,
     receipt = String(await job.tools.find(tool => tool.name === 'collect_results')!.run({ status: 'blocked', summary: '구청 민원 조회 화면이 점검 중이라 안 열려요.', evidenceStep: 1 }))
     return { answer: '민원 접수 문자를 받으셨으면 거기 적힌 번호로 다시 찾아볼게요.' }
   })
-  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [{ name: 'open_page', description: 'read', argsSchema: {}, run: async () => 'that did not work: HTTP 503 maintenance' }] }, '지난주 넣은 구청 민원 처리됐는지 봐줘')
+  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [{ name: 'open_page', effect: 'read', description: 'read', argsSchema: {}, run: async () => 'that did not work: HTTP 503 maintenance' }] }, '지난주 넣은 구청 민원 처리됐는지 봐줘')
   expect(result.answer).toBe('민원 접수 문자를 받으셨으면 거기 적힌 번호로 다시 찾아볼게요.')
   expect(result.answer).not.toContain('점검 중')
   expect(result.answer).not.toContain('Unverified')
@@ -260,7 +260,7 @@ it('still asks the person what the blocked finish reported when the model writes
     await job.tools.find(tool => tool.name === 'collect_results')!.run({ status: 'blocked', summary: '도서관 대출 기록은 로그인해 주시면 이어서 볼게요.', evidenceStep: 1 })
     return { answer: '' }
   })
-  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [{ name: 'open_page', description: 'read', argsSchema: {}, run: async () => 'HTTP 401: sign in to see loans' }] }, '도서관 대출 기록 확인해줘')
+  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [{ name: 'open_page', effect: 'read', description: 'read', argsSchema: {}, run: async () => 'HTTP 401: sign in to see loans' }] }, '도서관 대출 기록 확인해줘')
   expect(result).toMatchObject({ asked: true, answer: '도서관 대출 기록은 로그인해 주시면 이어서 볼게요.' })
 })
 
@@ -352,7 +352,7 @@ it('keeps a failed file read as the last failure whatever step follows it, since
 })
 
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
-const closing: AgentTool = { name: 'staff', description: 'staff', argsSchema: {}, closes: true, run: async () => '김대리를 리서치 담당으로 뽑았어요.' }
+const closing: AgentTool = { name: 'staff', effect: 'read', description: 'staff', argsSchema: {}, closes: true, run: async () => '김대리를 리서치 담당으로 뽑았어요.' }
 
 it('ends the turn on a closing tool\'s reply without waiting for or showing the model\'s own words', async () => {
   const shown: string[] = []
@@ -422,7 +422,7 @@ it('holds the model\'s words after a closing tool succeeds: dropped when the tur
 
 it('a closing tool that follows an earlier call leaves the turn to the model\'s own reply, whatever its output; as the first call it closes the turn', async () => {
   const table = '| 동네 | 주차 |\n|---|---|\n| 망원 | 공영 2곳 |'
-  const roster: AgentTool = { name: 'roster', description: 'roster', argsSchema: {}, closes: true, run: async () => table }
+  const roster: AgentTool = { name: 'roster', effect: 'read', description: 'roster', argsSchema: {}, closes: true, run: async () => table }
   const shown: string[] = []
   const late = sessionBrain(async (job) => {
     await job.tools.find(tool => tool.name === 'search_memory')!.run({ query: '주차' })
@@ -442,7 +442,7 @@ it('a closing tool that follows an earlier call leaves the turn to the model\'s 
 })
 
 it('a tool that closes by its arguments ends the turn only for the calls it says', async () => {
-  const assign: AgentTool = { name: 'assign', description: 'assign', argsSchema: {}, closes: args => args['wait'] === false, run: async args => args['wait'] === false ? '김대리한테 맡겼어요.' : '{"reports":[]}' }
+  const assign: AgentTool = { name: 'assign', effect: 'act', description: 'assign', argsSchema: {}, closes: args => args['wait'] === false, run: async args => args['wait'] === false ? '김대리한테 맡겼어요.' : '{"reports":[]}' }
   const handed = await runToolSession({ engine: sessionBrain(async (job) => { await job.tools.find(tool => tool.name === 'assign')!.run({ wait: false }); await pause(400); return { answer: 'again' } }), workdir: WORKDIR, tools: [...tools, assign] }, '김대리한테 맡겨')
   expect(handed.answer).toBe('김대리한테 맡겼어요.')
   const waited = await runToolSession({ engine: sessionBrain(async (job) => { await job.tools.find(tool => tool.name === 'assign')!.run({ wait: true }); await pause(400); return { answer: '합친 보고' } }), workdir: WORKDIR, tools: [...tools, assign] }, '조사해서 보고해')
@@ -450,7 +450,7 @@ it('a tool that closes by its arguments ends the turn only for the calls it says
 })
 
 it('runs a lookup session without collection receipts, and ends on its answer once the time for new calls has passed', async () => {
-  const page: AgentTool = { name: 'open_page', description: 'open', argsSchema: {}, run: async () => 'page "날씨":\n부산 비 14도' }
+  const page: AgentTool = { name: 'open_page', effect: 'read', description: 'open', argsSchema: {}, run: async () => 'page "날씨":\n부산 비 14도' }
   let offered: string[] = [], rules = '', effort: unknown
   const engine = sessionBrain(async (job) => {
     offered = job.tools.map(tool => tool.name); rules = job.system; effort = job.effort
@@ -472,7 +472,7 @@ it('runs a lookup session without collection receipts, and ends on its answer on
 })
 
 it('a lookup whose page did not load still ends on its answer; the same turn outside a lookup is left unfinished', async () => {
-  const pages: AgentTool = { name: 'read_pages', description: 'read', argsSchema: {}, run: async () => { throw new Error('the page did not load') } }
+  const pages: AgentTool = { name: 'read_pages', effect: 'read', description: 'read', argsSchema: {}, run: async () => { throw new Error('the page did not load') } }
   const brain = () => sessionBrain(async (job) => { await job.tools.find(tool => tool.name === 'read_pages')!.run({ pages: ['https://finance.example/nvda'] }); return { answer: '엔비디아는 162.85달러예요.' } })
   const lookup = await runToolSession({ engine: brain(), workdir: WORKDIR, tools: [pages] }, '엔비디아 오늘 주가 알려줘', { lookup: true, maxCalls: 4 })
   expect(lookup.answer).toBe('엔비디아는 162.85달러예요.')
@@ -485,7 +485,7 @@ it('tells a lookup at its limit to answer from what it has, with no word about t
   expect(ANSWER_NOW).not.toMatch(/\bturn\b|this turn|time is up|no more calls|incomplete/i)
   expect(ANSWER_NOW).toContain('what is not out yet')
   expect(ANSWER_NOW).not.toMatch(/try again|language/)
-  const search: AgentTool = { name: 'search_web', description: 'search', argsSchema: {}, run: async () => 'results' }
+  const search: AgentTool = { name: 'search_web', effect: 'read', description: 'search', argsSchema: {}, run: async () => 'results' }
   const said: string[] = []
   const engine = sessionBrain(async (job) => { for (let i = 0; i < 3; i++) said.push(await job.tools[0]!.run({ query: 'x' }) as string); return { answer: '찾은 건 여기까지예요.' } })
   await runToolSession({ engine, workdir: WORKDIR, tools: [search] }, '가격 알려줘', { lookup: true, maxCalls: 2 })
@@ -497,7 +497,7 @@ it('tells a lookup at its limit to answer from what it has, with no word about t
 })
 
 it('lets a call that started before the time limit finish and be read after it', async () => {
-  const slow: AgentTool = { name: 'open_page', description: 'open', argsSchema: {}, run: async () => { await new Promise(done => setTimeout(done, 60)); return 'page "가격":\n아이폰 199만 원' } }
+  const slow: AgentTool = { name: 'open_page', effect: 'read', description: 'open', argsSchema: {}, run: async () => { await new Promise(done => setTimeout(done, 60)); return 'page "가격":\n아이폰 199만 원' } }
   const said: string[] = []
   const engine = sessionBrain(async (job) => {
     said.push(await job.tools[0]!.run({ url: 'https://a.example' }) as string)
@@ -512,7 +512,7 @@ it('lets a call that started before the time limit finish and be read after it',
 
 it('a lookup whose first step thinks past its time still opens the page it was given, and only then is told to answer', async () => {
   const opened: string[] = []
-  const page: AgentTool = { name: 'open_page', description: 'open', argsSchema: {}, run: async args => { opened.push(String(args['url'])); return 'page "축제":\n강릉 커피 축제는 10월 9일부터' } }
+  const page: AgentTool = { name: 'open_page', effect: 'read', description: 'open', argsSchema: {}, run: async args => { opened.push(String(args['url'])); return 'page "축제":\n강릉 커피 축제는 10월 9일부터' } }
   const said: string[] = []
   const engine = sessionBrain(async (job) => {
     await new Promise(done => setTimeout(done, 40))

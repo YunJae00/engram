@@ -266,7 +266,7 @@ test('r3: items after a sentence about who made them stay where the writer put t
 
 test('r3 D3: a deck built clean is answered with no read-back asked by the host, and the build verdict is in what the model reads next', async () => {
   const tools = officeTools({ run: async () => ({ artifact: 'a1', path: '/out/분기 실적.pptx', markdownLink: '[분기 실적.pptx](engram-artifact:a1)', completeReadback: true }) })
-  const read = { name: 'file_read_package', description: 'reads a package', argsSchema: { type: 'object' }, calls: 0, run: async () => { read.calls++; return '{}' } }
+  const read = { name: 'file_read_package', effect: 'read' as const, description: 'reads a package', argsSchema: { type: 'object' }, calls: 0, run: async () => { read.calls++; return '{}' } }
   const prompts: string[] = []
   let call = 0
   const engine = new MockEngine({

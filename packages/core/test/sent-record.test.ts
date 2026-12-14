@@ -81,8 +81,8 @@ test('a transcript written before sent fields still loads as a plain turn', asyn
   await appendBotTurn(paths, bot.id, { role: 'user', text: '예전 질문', at })
   await appendBotTurn(paths, bot.id, { role: 'assistant', text: '예전 답', at })
   expect(await readBotTranscript(paths, bot.id)).toEqual([
-    { role: 'user', text: '예전 질문', at },
-    { role: 'assistant', text: '예전 답', at },
+    { id: expect.any(String), role: 'user', text: '예전 질문', at },
+    { id: expect.any(String), role: 'assistant', text: '예전 답', at },
   ])
 })
 

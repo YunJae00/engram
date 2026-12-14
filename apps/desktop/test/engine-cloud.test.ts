@@ -263,7 +263,7 @@ describe('the schema handed to the strict runtime', () => {
       explicit: { type: ['string', 'null'] },
       rows: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, selected: { type: 'boolean' } }, required: ['label'] } },
     }, required: ['target'] }
-    const schema = openStepSchema([{ name: 'read_page', description: 'Read a page', argsSchema, run: async () => 'read' }])
+    const schema = openStepSchema([{ name: 'read_page', effect: 'act', description: 'Read a page', argsSchema, run: async () => 'read' }])
     const strict = strictSchema(schema) as { properties: { step: { anyOf: { properties: { args: { required: string[]; properties: Record<string, { anyOf: unknown[] }> } } }[] } } }
     const args = strict.properties.step.anyOf[0]!.properties.args
     expect(args.required).toEqual(['target', 'count', 'mode', 'explicit', 'rows'])

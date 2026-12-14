@@ -40,6 +40,6 @@ describe('ask_person who', () => {
     const room = await createBot(paths, { name: '꽃집' })
     await mkdir(join(paths.cache, 'bot-chats'), { recursive: true })
     await writeFile(join(paths.cache, 'bot-chats', `${room.id}.jsonl`), `${JSON.stringify({ role: 'assistant', text: '언제 보낼까요?', at: 'a', options: 'x' })}\n${JSON.stringify({ role: 'assistant', text: '언제 보낼까요?', at: 'b', options: ['오전', '오후'] })}\n`)
-    expect(await readBotTranscript(paths, room.id)).toEqual([{ role: 'assistant', text: '언제 보낼까요?', at: 'a' }, { role: 'assistant', text: '언제 보낼까요?', at: 'b', options: ['오전', '오후'] }])
+    expect(await readBotTranscript(paths, room.id)).toEqual([{ id: 'r0', role: 'assistant', text: '언제 보낼까요?', at: 'a' }, { id: 'r1', role: 'assistant', text: '언제 보낼까요?', at: 'b', options: ['오전', '오후'] }])
   })
 })

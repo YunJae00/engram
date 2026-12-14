@@ -39,8 +39,8 @@ async function storedBot(lines: string) {
 it.each(KINDS)('every reader shows $kind in its readable shape', async ({ stored, read }) => {
   const raw = `${JSON.stringify(stored)}\n{not json\n`
   const { paths, bot, file } = await storedBot(raw)
-  expect(await readBotTranscript(paths, bot.id)).toEqual(read ? [read] : [])
-  expect(await readBotTranscriptPage(paths, bot.id, 0)).toEqual(read ? [read] : [])
+  expect(await readBotTranscript(paths, bot.id)).toEqual(read ? [{ ...read, id: 'r0' }] : [])
+  expect(await readBotTranscriptPage(paths, bot.id, 0)).toEqual(read ? [{ ...read, id: 'r0' }] : [])
   expect(await readFile(file, 'utf8')).toBe(raw)
 })
 

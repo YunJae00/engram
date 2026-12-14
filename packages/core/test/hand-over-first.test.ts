@@ -4,7 +4,7 @@ import { BUILD } from '../src/prompt.js'
 import { handOverFirst } from '../src/team-tools.js'
 
 const stub = (name: string, out: (args: Record<string, unknown>) => unknown): AgentTool & { calls: number } => {
-  const tool = { name, description: name, argsSchema: {}, calls: 0, run: async (args: Record<string, unknown>) => { tool.calls++; return typeof out(args) === 'string' ? out(args) as string : JSON.stringify(out(args)) } }
+  const tool = { name, effect: 'read' as const, description: name, argsSchema: {}, calls: 0, run: async (args: Record<string, unknown>) => { tool.calls++; return typeof out(args) === 'string' ? out(args) as string : JSON.stringify(out(args)) } }
   return tool
 }
 

@@ -16,7 +16,7 @@ const page = (query: string, rows: string[], words = ''): string => [`results fo
 const row = (n: number, title: string, snippet: string, host = 'news.example'): string => `- ${title} — https://${host}/${n} — ${snippet} — 11월 ${n}일`
 function search(outs: string[]): AgentTool & { queries: string[] } {
   const queries: string[] = []
-  return { queries, name: 'search_web', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? page(String(args['query']), []) } }
+  return { queries, name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? page(String(args['query']), []) } }
 }
 const urls = (out: string): string[] => out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1]!)
 interface Move { tool: string; args: Record<string, unknown> }
@@ -45,7 +45,7 @@ async function stepped(ask: string, tools: AgentTool[], moves: Move[], draft: st
 const Q = { tool: 'search_web', args: { query: 'q' } }
 const opener = (pages: Record<string, string>): AgentTool & { opened: string[] } => {
   const opened: string[] = []
-  return { opened, name: 'open_page', description: '', argsSchema: {}, run: async args => { opened.push(String(args['url'])); return pages[String(args['url'])] ?? 'that did not work: no such page' } }
+  return { opened, name: 'open_page', effect: 'read', description: '', argsSchema: {}, run: async args => { opened.push(String(args['url'])); return pages[String(args['url'])] ?? 'that did not work: no such page' } }
 }
 const at = new Date().toISOString()
 const settled = (brief: string, said: string, sources: string[] = [], topic = '대상'): TeamMember => {
@@ -85,7 +85,7 @@ describe('c17a: headline vs value (광주 미세먼지)', () => {
 
   it('only the headline: the page the model reads for it comes back as the reading tool gave it, and its words are kept for the hand-back', async () => {
     const read = JSON.stringify({ pages: [{ url: 'https://news.example/1', ready: true, observation: "광주 내일 미세먼지 전망 정리\n기상청에 따르면 광주는 내일 미세먼지 '나쁨' 수준이 예상돼요." }] })
-    const reader: AgentTool = { name: 'read_pages', description: '', argsSchema: {}, run: async () => read }
+    const reader: AgentTool = { name: 'read_pages', effect: 'read', description: '', argsSchema: {}, run: async () => read }
     const out = await looked(ask, [search([page('q', [headline])]), reader], [Q, { tool: 'read_pages', args: { urls: ['https://news.example/1'] } }], 'x')
     expect(out.got[1]).toBe(read)
     expect(out.kept[1]).toBe("광주 내일 미세먼지 전망 정리\n기상청에 따르면 광주는 내일 미세먼지 '나쁨' 수준이 예상돼요.\nhttps://news.example/1")
@@ -104,7 +104,7 @@ describe('c17a: headline vs value (광주 미세먼지)', () => {
   it('"멈춰" while a page is opening returns at once; nothing more is searched or opened', async () => {
     const stop = new AbortController(), s = search([page('q', [headline])])
     const opened: string[] = []
-    const open: AgentTool = { name: 'open_page', description: '', argsSchema: {}, run: (args, context) => {
+    const open: AgentTool = { name: 'open_page', effect: 'read', description: '', argsSchema: {}, run: (args, context) => {
       opened.push(String(args['url']))
       setTimeout(() => stop.abort(new Error('stopped by the person')), 50)
       return new Promise<string>((_resolve, reject) => context.signal?.addEventListener('abort', () => reject(new Error('stopped by the person')), { once: true }))

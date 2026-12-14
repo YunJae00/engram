@@ -20,7 +20,7 @@ function rounds(second: string | Round, setup: (prompts: string[]) => AgentLoopO
     if (round.words) job.onToken?.(round.words)
     return round.before && !round.words ? { answer: '', note: round.before } : { answer: round.words }
   } } as unknown as Engine
-  const search: AgentTool = { name: 'search_web', description: 'Search', argsSchema: {}, run: async () => 'results' }
+  const search: AgentTool = { name: 'search_web', effect: 'read', description: 'Search', argsSchema: {}, run: async () => 'results' }
   return { prompts, run: () => runToolSession({ engine, workdir: WORKDIR, tools: [search] }, 'add Cedar and sort the seed orders by supplier', setup(prompts)) }
 }
 

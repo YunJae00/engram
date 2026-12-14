@@ -16,7 +16,7 @@ const fake = (lead: (job: ToolSessionJob) => Promise<string>): Engine => ({
   run: async function* () { yield { type: 'result', text: '' } },
   runTools: async (job: ToolSessionJob) => ({ answer: await lead(job) }),
 }) as unknown as Engine
-const ask: AgentTool = { name: 'ask_person', description: 'ask', argsSchema: { type: 'object' }, acts: false, run: async args => formatAsk(String(args['question']), args['options'] as string[]) }
+const ask: AgentTool = { name: 'ask_person', effect: 'act', description: 'ask', argsSchema: { type: 'object' }, acts: false, run: async args => formatAsk(String(args['question']), args['options'] as string[]) }
 
 describe('a question\'s options are kept on its row', () => {
   it('stores the question alone with its options, and the next turn reads them under the question', async () => {
@@ -36,7 +36,7 @@ describe('a question\'s options are kept on its row', () => {
 })
 
 describe('chips in the renderer', () => {
-  const asked: BotMessage = { role: 'assistant', text: '언제 받으실래요?', options: ['오전', '오후'] }
+  const asked: BotMessage = { id: 'q1', role: 'assistant', text: '언제 받으실래요?', options: ['오전', '오후'] }
   it('show only under the room\'s open question', () => {
     const open = (messages: readonly BotMessage[], busy: boolean): string[] => roomDecision({ id: 'room', busy }, messages, [], 0)?.options ?? []
     expect(open([{ role: 'user', text: '보내줘' }, asked], false)).toEqual(['오전', '오후'])
@@ -59,10 +59,14 @@ describe('chips in the renderer', () => {
 
   it('a live question and a reloaded one both carry their options on the row', () => {
     const threads = createBotThreads('room')
-    threads.load('room', [{ role: 'user', text: '보내줘', at: '1' }, { role: 'assistant', text: '언제 받으실래요?', at: '2', options: ['오전', '오후'] }])
-    expect(threads.thread('room').messages.at(-1)?.options).toEqual(['오전', '오후'])
+    threads.load('room', [{ role: 'user', text: '보내줘', at: '1' }, { id: 'stored-1', role: 'assistant', text: '언제 받으실래요?', at: '2', options: ['오전', '오후'] }])
+    expect(threads.thread('room').messages.at(-1)).toMatchObject({ id: 'stored-1', options: ['오전', '오후'] })
     threads.begin('room', '꽃 하나 더')
-    threads.handleEvent({ type: 'chat:done', channel: botChannel('room'), text: '색은요?', options: ['흰색', '분홍'] })
-    expect(threads.thread('room').messages.at(-1)).toMatchObject({ text: '색은요?', options: ['흰색', '분홍'] })
+    threads.handleEvent({ type: 'chat:done', channel: botChannel('room'), text: '색은요?', id: 'stored-2', options: ['흰색', '분홍'] })
+    expect(threads.thread('room').messages.at(-1)).toMatchObject({ id: 'stored-2', text: '색은요?', options: ['흰색', '분홍'] })
+    const live = roomDecision({ id: 'room', busy: false }, threads.thread('room').messages, [], 0)!.choice
+    threads.load('room', [{ role: 'user', text: '보내줘', at: '1' }, { id: 'stored-1', role: 'assistant', text: '언제 받으실래요?', at: '2', options: ['오전', '오후'] }, { role: 'user', text: '꽃 하나 더', at: '3' }, { id: 'stored-2', role: 'assistant', text: '색은요?', at: '4', options: ['흰색', '분홍'] }])
+    expect(roomDecision({ id: 'room', busy: false }, threads.thread('room').messages, [], 0)!.choice).toBe(live)
+    expect(live).toBe('choice:room:stored-2')
   })
 })

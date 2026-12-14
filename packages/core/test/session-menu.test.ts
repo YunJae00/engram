@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { sessionMenu } from '../src/session-menu.js'
 
-const tool = (name: string): AgentTool => ({ name, description: name, argsSchema: {}, run: async () => '' })
+const tool = (name: string): AgentTool => ({ name, effect: 'read', description: name, argsSchema: {}, run: async () => '' })
 const names = (tools: AgentTool[]) => tools.map(one => one.name)
 
 it('leaves a tool off the menu only when the tool that also does its job is offered', () => {

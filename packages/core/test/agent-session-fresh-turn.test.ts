@@ -8,7 +8,7 @@ it.each([true, false])('a later turn carries no desktop note: a stale snapshot i
     jobs.push(job)
     return { answer: 'No input dispatched' }
   } } as Engine
-  const tools = [{ name: desktop ? 'read_desktop' : 'search_memory', description: 'Read', argsSchema: {}, run: async () => 'Observed' }]
+  const tools = [{ name: desktop ? 'read_desktop' : 'search_memory', effect: 'read' as const, description: 'Read', argsSchema: {}, run: async () => 'Observed' }]
   const deps = { engine, workdir: 'C:/tmp' as EngineCwd, tools }
   await runToolSession(deps, 'Inspect the current state', { session: 'same-session' })
   await runToolSession(deps, 'Continue with a different value', { session: 'same-session' })
@@ -23,7 +23,7 @@ it.each([true, false])('a later turn carries no desktop note: a stale snapshot i
 it('leaves effort to the tier table on every turn, and the next turn of the thread still holds what was said', async () => {
   const jobs: ToolSessionJob[] = []
   const engine = { runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: '정리했어요.' } } } as Engine
-  const deps = { engine, workdir: 'C:/tmp' as EngineCwd, tools: [{ name: 'search_memory', description: 'Read', argsSchema: {}, run: async () => 'text' }] }
+  const deps = { engine, workdir: 'C:/tmp' as EngineCwd, tools: [{ name: 'search_memory', effect: 'read' as const, description: 'Read', argsSchema: {}, run: async () => 'text' }] }
   await runToolSession(deps, '동아리 총회 메모 짧게 추려줘', { session: 'bot-1', history: [] })
   const history = [{ role: 'user' as const, text: '동아리 총회 메모 짧게 추려줘' }, { role: 'assistant' as const, text: '결정사항: 온보딩 화면 시안 확정. 할 일: 한서연 11월 20일.' }]
   await runToolSession(deps, '위 회의록으로 워드 보고서 만들어줘', { session: 'bot-1', history })

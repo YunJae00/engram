@@ -20,7 +20,7 @@ beforeEach(() => { fakeClock() })
 
 async function lead(ask: string, draft: string, handed?: string): Promise<{ answer: string; jobs: ToolSessionJob[]; got: string[] }> {
   const jobs: ToolSessionJob[] = [], got: string[] = []
-  const assign: AgentTool = { name: 'assign', description: 'hands parts to teammates', argsSchema: { type: 'object' }, run: async () => handed ?? '' }
+  const assign: AgentTool = { name: 'assign', effect: 'act', description: 'hands parts to teammates', argsSchema: { type: 'object' }, run: async () => handed ?? '' }
   const engine = {
     id: 'mock', detect: async () => ({ installed: true, loggedIn: true }),
     run: async function* () { yield { type: 'result', text: '' } },

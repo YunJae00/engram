@@ -61,7 +61,7 @@ it('a scheduled run whose lead writes nothing stays quiet even when a tool of th
   const { FRIEND_LINK } = await import('core')
   const root = await scratchRoot('friend-quiet')
   const link = `${FRIEND_LINK}Qm9va2NsdWI-x7.Rz2`
-  const made: import('core').AgentTool = { name: 'friend', description: 'friend', argsSchema: { type: 'object', properties: {} }, acts: false, run: async () => JSON.stringify({ invite: { link } }) }
+  const made: import('core').AgentTool = { name: 'friend', effect: 'act', description: 'friend', argsSchema: { type: 'object', properties: {} }, acts: false, run: async () => JSON.stringify({ invite: { link } }) }
   const engine = { ...recorder('claude', []), firstCallBytes: undefined, runTools: async (job: import('core').ToolSessionJob) => { await job.tools.find(tool => tool.name === 'friend')?.run({}); return { answer: '' } } } as unknown as import('core').Engine
   const world = await openWorld(join(root, 'runner'), engine)
   const quiet = await answer(world, '매일 아침 독서모임 초대 상황 확인해줘', { scheduled: true, tools: [made] })

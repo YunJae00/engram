@@ -16,7 +16,7 @@ const row = (n: number, title: string, host = 'news.example', snippet = 'x'): st
 const told = (n: number, title: string, host = 'news.example'): string => row(n, title, host, `관계자 설명: ${title.split(' ').slice(1).join(' ')}`)
 function search(outs: string[]): AgentTool & { queries: string[] } {
   const queries: string[] = []
-  return { queries, name: 'search_web', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? '' } }
+  return { queries, name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? '' } }
 }
 const urls = (out: string): string[] => out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1]!)
 interface Move { tool: string; args: Record<string, unknown> }
@@ -81,7 +81,7 @@ describe('c16b (a): every row the search returned is the reader\'s', () => {
   it('"멈춰" during the second search halts in < 500 ms and nothing further runs', async () => {
     const stop = new AbortController()
     const queries: string[] = []
-    const s: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: (args, context) => {
+    const s: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: (args, context) => {
       queries.push(String(args['query']))
       if (queries.length === 1) return Promise.resolve(page('q', [row(1, '페이원 인수')]))
       setTimeout(() => stop.abort(new Error('stopped by the person')), 50)

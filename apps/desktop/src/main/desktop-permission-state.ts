@@ -69,7 +69,7 @@ function permissionStateNow(): KnownState {
 
 export function permissionStateTool(host: () => Pick<DesktopHost, 'request'>): AgentTool {
   return {
-    name: 'permission_state',
+    name: 'permission_state', effect: 'read',
     description: PERMISSION_STATE_DESCRIPTION,
     argsSchema: { type: 'object', properties: {}, additionalProperties: false },
     async run(_args, context) {

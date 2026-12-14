@@ -57,7 +57,7 @@ function job(prompt: string, extra: Partial<ToolSessionJob> = {}): ToolSessionJo
     workdir: 'C:/tmp' as EngineCwd,
     system: 'rules',
     prompt,
-    tools: [{ name: 'search_memory', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: async (args) => `notes on ${String(args['query'])}` }],
+    tools: [{ name: 'search_memory', effect: 'read', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: async (args) => `notes on ${String(args['query'])}` }],
     maxCalls: 12,
     ...extra,
   }
@@ -143,9 +143,9 @@ describe('a warm session: one process, many turns', () => {
     const pool = new SessionPool()
     const spec = { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'sonnet' }
     const tools: ToolSessionJob['tools'] = [
-      { name: 'look_desktop', description: 'Look at selected app', argsSchema: {}, run: async () => ({ text: 'snapshot: lane-a', image: { data: 'fixture-image', mimeType: 'image/png' } }) },
-      { name: 'read_desktop', description: 'Read selected app', argsSchema: {}, run: async () => 'selected text' },
-      { name: 'desktop_action', description: 'Act in selected app', argsSchema: {}, run: async () => 'selected action' },
+      { name: 'look_desktop', effect: 'read', description: 'Look at selected app', argsSchema: {}, run: async () => ({ text: 'snapshot: lane-a', image: { data: 'fixture-image', mimeType: 'image/png' } }) },
+      { name: 'read_desktop', effect: 'read', description: 'Read selected app', argsSchema: {}, run: async () => 'selected text' },
+      { name: 'desktop_action', effect: 'act', description: 'Act in selected app', argsSchema: {}, run: async () => 'selected action' },
     ]
     try {
       await pool.run(job('Inspect A', { sessionKey: 'lane-a', tools }), spec)
@@ -198,7 +198,7 @@ describe('a warm session: one process, many turns', () => {
     const later = await pool.run(
       job('b', {
         sessionKey: 'k',
-        tools: [{ name: 'search_memory', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: async () => 'a newer notebook' }],
+        tools: [{ name: 'search_memory', effect: 'read', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: async () => 'a newer notebook' }],
       }),
       spec,
     )
@@ -214,7 +214,7 @@ describe('a warm session: one process, many turns', () => {
     const slow: ToolSessionJob = job('slow', {
       sessionKey: 'k',
       signal: abort.signal,
-      tools: [{ name: 'search_memory', description: 'search', argsSchema: {}, run: () => new Promise((resolve) => setTimeout(() => resolve('late'), 200)) }],
+      tools: [{ name: 'search_memory', effect: 'read', description: 'search', argsSchema: {}, run: () => new Promise((resolve) => setTimeout(() => resolve('late'), 200)) }],
     })
     const pending = pool.run(slow, spec)
     abort.abort()
@@ -239,7 +239,7 @@ describe('a warm session: one process, many turns', () => {
       await pool.run(job('first', { sessionKey: 'k', signal: previous.signal }), spec)
       const listener = add.mock.calls.find(([type]) => type === 'abort')![1]
       const next = await pool.run(job('second', {
-        sessionKey: 'k', tools: [{ name: 'search_memory', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: async () => {
+        sessionKey: 'k', tools: [{ name: 'search_memory', effect: 'read', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: async () => {
           previous.abort()
           if (typeof listener === 'function') listener.call(previous.signal, new Event('abort'))
           return 'the second turn completed'
@@ -275,7 +275,7 @@ describe('a warm session: one process, many turns', () => {
     let release!: () => void
     const held = new Promise<string>(resolve => { release = () => resolve('ferry times') })
     try {
-      const long = pool.run(job('timetable', { tools: [{ name: 'search_memory', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: () => held }] }), spec)
+      const long = pool.run(job('timetable', { tools: [{ name: 'search_memory', effect: 'read', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: () => held }] }), spec)
       await new Promise(resolve => setTimeout(resolve, 10))
       const quick = await pool.run(job('tide chart'), spec)
       release()
@@ -298,7 +298,7 @@ describe('a warm session: one process, many turns', () => {
     canceled.abort()
     try {
       const current = await pool.run(job('active', {
-        tools: [{ name: 'search_memory', description: 'search', argsSchema: {}, run: async () => {
+        tools: [{ name: 'search_memory', effect: 'read', description: 'search', argsSchema: {}, run: async () => {
           expect(await pool.run(job('never replace', { signal: canceled.signal }), spec)).toEqual({ answer: '', error: 'canceled' })
           return 'still active'
         } }],
@@ -697,7 +697,7 @@ describe('a message said while the model is writing', () => {
     const pool = new SessionPool()
     const log: string[] = []
     const fake = fakeSdk(log)
-    const tools = [{ name: 'search_memory', description: 'search', argsSchema: { type: 'object', properties: {} }, run: async () => { answer ??= steer!('"그만 찾아도 돼"'); return 'found' } }]
+    const tools = [{ name: 'search_memory', effect: 'read', description: 'search', argsSchema: { type: 'object', properties: {} }, run: async () => { answer ??= steer!('"그만 찾아도 돼"'); return 'found' } }]
     try {
       const result = await pool.run(job('Task', { tools, onSteerable: live => { steer = live } }), { sdk: fake.sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })
       expect(await answer).toBe(true)

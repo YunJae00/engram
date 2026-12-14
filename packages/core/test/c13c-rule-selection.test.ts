@@ -64,7 +64,7 @@ describe('c13c: the turn kind reaches the session from its options', () => {
   const run = async (options: Parameters<typeof runToolSession>[2], names = NOTE_MENU): Promise<ToolSessionJob> => {
     const jobs: ToolSessionJob[] = []
     const engine = { id: 'claude', desktopToolIsolation: true, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: '休暇' } } } as unknown as Engine
-    const tools = names.map(name => ({ name, description: name, argsSchema: {}, run: async () => '' }))
+    const tools = names.map(name => ({ name, effect: 'read' as const, description: name, argsSchema: {}, run: async () => '' }))
     await runToolSession({ engine, workdir: '/tmp' as EngineCwd, tools }, '‘내일 휴가입니다’를 일본어 한 줄로', options)
     return jobs[0]!
   }
@@ -80,7 +80,7 @@ describe('c13c: the turn kind reaches the session from its options', () => {
   it('the warmed shape and a default work session render the same rules for the same tools', async () => {
     const work = await run({}, DECK_MENU)
     const engine = { id: 'claude' } as Engine
-    const shape = sessionShape({ engine, tools: DECK_MENU.map(name => ({ name, description: name, argsSchema: {}, run: async () => '' })) })
+    const shape = sessionShape({ engine, tools: DECK_MENU.map(name => ({ name, effect: 'read', description: name, argsSchema: {}, run: async () => '' })) })
     expect(shape.system).toBe(work.system)
   })
 })
@@ -104,7 +104,7 @@ describe('c13c r2: rules follow the turn kind, not just the tools offered', () =
     const reads = async (options: Parameters<typeof runToolSession>[2]): Promise<string[]> => {
       let revision = 0
       const tools = pageTools({}, { fetchPage: async () => page(0), readOpen: async () => page(++revision), scroll: async () => ({ ok: true, changed: true }) })
-      tools.push({ name: 'open_page', description: '', argsSchema: {}, run: async () => 'unused' })
+      tools.push({ name: 'open_page', effect: 'read', description: '', argsSchema: {}, run: async () => 'unused' })
       const sent: string[] = []
       const engine = { id: 'mock', runTools: async (job: ToolSessionJob) => {
         const scroll = job.tools.find(tool => tool.name === 'scroll')!
@@ -134,7 +134,7 @@ describe('c13c r3: a lookup gets no act rule, whatever flags and tools it has', 
   it('a lookup offered a page tool is opened without the receipt tool or rule', async () => {
     const jobs: ToolSessionJob[] = []
     const engine = { id: 'claude', desktopToolIsolation: true, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: '네' } } } as unknown as Engine
-    const tools = ['open_page', 'read_open_page', 'file_read'].map(name => ({ name, description: name, argsSchema: {}, run: async () => '' }))
+    const tools = ['open_page', 'read_open_page', 'file_read'].map(name => ({ name, effect: 'read' as const, description: name, argsSchema: {}, run: async () => '' }))
     await runToolSession({ engine, workdir: '/tmp' as EngineCwd, tools }, '이 링크 제목만 말해줘', { lookup: true })
     expect(jobs[0]!.system).not.toContain('Before the final answer after browser work')
     expect(jobs[0]!.tools.some(tool => tool.name === 'collect_results')).toBe(false)

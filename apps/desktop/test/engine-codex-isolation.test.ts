@@ -205,7 +205,7 @@ describe('text runtime desktop isolation boundary', () => {
       return { answer: 'the note says hello' }
     })
     const result = await new CodexEngine().runTools({ workdir: WORKDIR, system: 'Rules', opening: 'Earlier', prompt: 'Do it', maxCalls: 5,
-      tools: [{ name: 'note_read', description: 'Read a note', argsSchema: { properties: { id: { type: 'string' } } }, run: async args => { seen.push(args); return 'note body' } }] })
+      tools: [{ name: 'note_read', effect: 'act', description: 'Read a note', argsSchema: { properties: { id: { type: 'string' } } }, run: async args => { seen.push(args); return 'note body' } }] })
     expect(result).toEqual({ answer: 'the note says hello' })
     expect(seen).toEqual([{ id: 'n1' }])
     expect(served).toContain('note body')

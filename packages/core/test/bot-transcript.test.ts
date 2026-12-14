@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
-import { appendFile, mkdir, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { readBotTranscript, type BotTurn } from '../src/bots.js'
+import { appendBotTurn, keptTurn, readBotTranscript, replaceBotTurn, type BotTurn } from '../src/bots.js'
 import { readBotTranscriptPage } from '../src/bot-transcript.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -54,4 +54,33 @@ it('turns beyond 400 reachable', async () => {
   const held = await readBotTranscriptPage(paths, 'b', 0, 10)
   await appendFile(file, `${turn(451)}\n`)
   expect(texts(await readBotTranscriptPage(paths, 'b', held.length + 1, 10))).toEqual(range(431, 440))
+})
+
+it('the writer gives every stored turn its own id, also for the same words at the same time', async () => {
+  const { paths, dir } = await vault('turn-ids')
+  const same = { role: 'assistant' as const, text: 'Which day?', options: ['Sat', 'Sun'], at: '2026-12-14T09:00:00.000Z' }
+  for (let i = 0; i < 3; i++) await appendBotTurn(paths, 'b1', same)
+  await appendBotTurn(paths, 'b1', { ...same, id: 'given-by-the-caller' })
+  const ids = (await readBotTranscript(paths, 'b1')).map(row => row.id)
+  expect(ids.every(id => typeof id === 'string' && id.length > 0)).toBe(true)
+  expect(new Set(ids).size).toBe(4)
+  expect(ids[3]).toBe('given-by-the-caller')
+  expect((await readFile(join(dir, 'b1.jsonl'), 'utf8')).trim().split('\n').map(line => (JSON.parse(line) as BotTurn).id)).toEqual(ids)
+  expect((await readBotTranscript(paths, 'b1')).map(row => row.id)).toEqual(ids)
+})
+
+it('a turn stored without an id is named by its line, and keeps that name when its row or the rows around it are rewritten', async () => {
+  const { paths, dir } = await vault('turn-ids-old')
+  await writeFile(join(dir, 'b1.jsonl'), `${turn(1)}\n\n{broken\n${turn(2, { key: 'k2' })}\n${turn(3)}\n`)
+  const ids = (await readBotTranscript(paths, 'b1')).map(row => row.id)
+  expect(new Set(ids).size).toBe(3)
+  expect((await readBotTranscript(paths, 'b1', 1)).map(row => row.id)).toEqual(ids.slice(2))
+  expect((await readBotTranscriptPage(paths, 'b1', 1)).map(row => row.id)).toEqual(ids.slice(0, 2))
+  expect((await keptTurn(paths, 'b1', 'k2'))?.id).toBe(ids[1])
+  await replaceBotTurn(paths, 'b1', 'k2', { role: 'assistant', text: 'rewritten', at: '2026-11-02', key: 'k2' })
+  await appendBotTurn(paths, 'b1', { role: 'user', text: 'new', at: '2026-11-03' })
+  const after = await readBotTranscript(paths, 'b1')
+  expect(after.map(row => row.text)).toEqual(['t1', 'rewritten', 't3', 'new'])
+  expect(after.slice(0, 3).map(row => row.id)).toEqual(ids)
+  expect(ids).not.toContain(after[3]!.id)
 })

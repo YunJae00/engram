@@ -100,7 +100,7 @@ it.each([false, true])('preserves actual open_page receipts in the loop (session
 it.each([false, true])('preserves host receipts from automatic reads and clears them on failure (fails=%s)', async fails => {
   const open = openTool()
   const tools = [
-    { name: 'search_web', description: 'Search', argsSchema: {}, run: async () => `Read the report: call open_page with {"url":"${url}"}` },
+    { name: 'search_web', effect: 'read' as const, description: 'Search', argsSchema: {}, run: async () => `Read the report: call open_page with {"url":"${url}"}` },
     fails ? { ...open, run: async (...args: Parameters<typeof open.run>) => { await open.run(...args); throw new Error('read interrupted') } } : open,
   ]
   let calls = 0

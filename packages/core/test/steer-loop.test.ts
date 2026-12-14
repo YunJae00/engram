@@ -23,7 +23,7 @@ async function play(engine: 'claude' | 'codex', point: Point): Promise<Played> {
   let release = (): void => {}
   const slow = new Promise<string>(go => { release = () => go('장터 안내 페이지: 매달 2일과 7일') })
   let runs = 0
-  const tool: AgentTool = { name: 'read_pages', description: 'Read pages', argsSchema: {}, run: async () => point === 'while handed-out parts run' ? '두 사람에게 나눠 맡겼어요.' : slow }
+  const tool: AgentTool = { name: 'read_pages', effect: 'read', description: 'Read pages', argsSchema: {}, run: async () => point === 'while handed-out parts run' ? '두 사람에게 나눠 맡겼어요.' : slow }
   const fake: Engine = {
     id: engine, desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: () => { throw new Error('not used') },
     runTools: async (job: ToolSessionJob) => {

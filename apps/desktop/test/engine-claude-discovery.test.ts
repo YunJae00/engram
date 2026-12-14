@@ -42,7 +42,7 @@ it.each([false, true])('discovers app tools in a spare and reused session with n
   const pool = new SessionPool(), spec = { sdk, binary: 'fixture', workdir: cwd, model: 'fixture' }
   const job = (prompt: string): ToolSessionJob => ({
     workdir: cwd as EngineCwd, system: 'Use the offered app tools.', prompt, sessionKey: 'app-chat', maxCalls: 4,
-    tools: [{ name: 'list_windows', description: 'List open apps', argsSchema: { type: 'object', properties: {} }, run: async () => `App observation ${++reads}` }],
+    tools: [{ name: 'list_windows', effect: 'read', description: 'List open apps', argsSchema: { type: 'object', properties: {} }, run: async () => `App observation ${++reads}` }],
     ...(nativeEnabled ? { native } : {}),
   })
   try {

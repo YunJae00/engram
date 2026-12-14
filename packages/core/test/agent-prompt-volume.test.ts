@@ -3,7 +3,7 @@ import type { AgentLoopStep, AgentTool } from '../src/agent-loop.js'
 import { ALWAYS_ON_MENU, pickTools } from '../src/agent-prompt.js'
 
 function tool(name: string): AgentTool {
-  return { name, description: `Use ${name}`, argsSchema: { type: 'object', properties: {} }, run: async () => 'ok' }
+  return { name, effect: 'read', description: `Use ${name}`, argsSchema: { type: 'object', properties: {} }, run: async () => 'ok' }
 }
 const base = ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'open_page', 'search_web', 'ask_person', 'list_apps', 'open_app', 'list_windows', 'app_read', 'app_text', 'read_desktop', 'look_desktop', 'desktop_action'].map(tool)
 const all = [...base, ...ALWAYS_ON_MENU.map(tool)]

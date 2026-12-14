@@ -81,7 +81,7 @@ test('a taken name, an unknown name and the person\'s own bot are refused as fac
 
 test('the text-step fallback menu keeps no roster tool always on, so its extra tools shrink by the one new_bot took', () => {
   const tools = ['search_memory', 'read_note', 'find_procedure', 'open_skill', 'propose_note', 'search_web', 'schedule', 'team']
-    .map(name => ({ name, description: name, argsSchema: { type: 'object' }, run: async () => '' }))
+    .map(name => ({ name, effect: 'read' as const, description: name, argsSchema: { type: 'object' }, run: async () => '' }))
   expect(ALWAYS_ON_MENU).not.toContain('team')
   expect(ALWAYS_ON_MENU).not.toContain('new_bot')
   expect(pickTools(tools, []).map(t => t.name)).toEqual(['search_memory', 'propose_note', 'search_web', 'open_skill', 'find_procedure'])

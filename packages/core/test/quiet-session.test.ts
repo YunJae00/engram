@@ -9,7 +9,7 @@ it.each([
   ['app_text', '{"settled":false,"text":"still streaming"}'],
   ['app_set', '{"landed":false,"exact":false}'],
 ])('does not present a failed %s result as complete', async (name, observation) => {
-  const tool: AgentTool = { name, description: name, argsSchema: {}, run: async () => observation }
+  const tool: AgentTool = { name, effect: 'read', description: name, argsSchema: {}, run: async () => observation }
   const engine = {
     id: 'mock', desktopToolIsolation: true,
     runTools: async (job: ToolSessionJob) => {
@@ -22,7 +22,7 @@ it.each([
 })
 
 it('offers quiet reads first and mutations only after observing the app', () => {
-  const all: AgentTool[] = ['app_read', 'app_text', 'app_set', 'app_press', 'read_desktop', 'look_desktop'].map(name => ({ name, description: name, argsSchema: {}, run: async () => '' }))
+  const all: AgentTool[] = ['app_read', 'app_text', 'app_set', 'app_press', 'read_desktop', 'look_desktop'].map(name => ({ name, effect: 'read', description: name, argsSchema: {}, run: async () => '' }))
   const opening = pickTools(all, []).map(tool => tool.name)
   expect(opening.indexOf('app_read')).toBeLessThan(opening.indexOf('read_desktop'))
   const observed = pickTools(all, [{ tool: 'app_read', args: {}, observation: '{"snapshot":"fresh"}' }]).map(tool => tool.name)

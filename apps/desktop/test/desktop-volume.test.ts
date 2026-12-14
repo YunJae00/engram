@@ -63,7 +63,7 @@ it('never runs a shell string', async () => {
 it('needs no app control approval', async () => {
   asPlatform('darwin')
   const consent = { enabled: vi.fn(async () => false), enable: vi.fn(async () => {}), ask: vi.fn(async () => 'cancel' as const) }
-  const tools = desktopOptIn([{ name: 'list_apps', description: 'List apps', argsSchema: {}, run: async () => 'apps' }], consent, { volume: osascript, permissionState: async () => '' })
+  const tools = desktopOptIn([{ name: 'list_apps', effect: 'read', description: 'List apps', argsSchema: {}, run: async () => 'apps' }], consent, { volume: osascript, permissionState: async () => '' })
   const volume = tools.find(tool => tool.name === 'system_volume')!
   await expect(volume.run({ action: 'mute' }, ctx)).resolves.toContain('Output volume is now 30%')
   expect(consent.ask).not.toHaveBeenCalled(); expect(consent.enable).not.toHaveBeenCalled(); expect(consent.enabled).not.toHaveBeenCalled()

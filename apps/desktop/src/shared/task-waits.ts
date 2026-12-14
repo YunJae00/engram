@@ -2,7 +2,7 @@ interface WaitingTask { state: string; question?: string | undefined; approvals:
 export const awaitingEmployees = (task: WaitingTask): boolean =>
   task.state === 'waiting' && !task.question && !task.approvals.some(approval => !approval.answer) && task.awaitingEmployees === true
 
-export interface DecisionTurn { role: string; text: string; at?: string; options?: readonly string[]; error?: boolean; streaming?: boolean; progress?: boolean; sent?: unknown }
+export interface DecisionTurn { id?: string; role: string; text: string; at?: string; options?: readonly string[]; error?: boolean; streaming?: boolean; progress?: boolean; sent?: unknown }
 export interface DecisionJob extends WaitingTask { id: string; botId: string; approvals: readonly { id: string; answer?: unknown }[]; team?: { members: readonly { state: string }[] } | undefined }
 export interface RoomDecision { id: string; choice?: string; room: string; kind: 'approval' | 'choice' | 'question'; question: string; options: string[]; actionable: boolean; waitingPart?: true }
 export interface RoomShown { failure: boolean; question: string }
@@ -34,7 +34,7 @@ export function roomDecision(room: DecisionRoom, transcript: readonly DecisionTu
   const shown = lastSaid(room, transcript)
   const pending = approvalView(job, roomShown(room, transcript)) === 'actions' ? job!.approvals.filter(one => !one.answer) : []
   const options = room.friend ? [] : (shown?.options ?? []).slice(0, CARD_OPTIONS)
-  const choice = shown && options.length ? `choice:${room.id}:${shown.at ?? transcript.filter(turn => !turn.sent && !turn.progress).length}` : undefined
+  const choice = shown?.id && options.length ? `choice:${room.id}:${shown.id}` : undefined
   const base = { room: room.id, question: shown?.text ?? '', options, ...(choice ? { choice } : {}) }
   const part = job?.team?.members.some(member => member.state === 'waiting') ? { waitingPart: true as const } : {}
   if (pending.length || gates > 0) return { ...base, ...part, id: `approval:${job?.id ?? room.id}:${pending.map(one => one.id).join(',')}`, kind: 'approval', actionable: true }

@@ -9,7 +9,7 @@ function engine(run: (job: ToolSessionJob) => Promise<void>, desktop = true, ans
   return { desktopToolIsolation: desktop, runTools: async (job: ToolSessionJob) => { await run(eachCallItsOwnResponse(job)); return { answer } } } as Engine
 }
 function read(run: AgentTool['run'], desktop = true): AgentTool {
-  return { name: desktop ? 'read_desktop' : 'search_memory', description: 'Read', argsSchema: {}, run }
+  return { name: desktop ? 'read_desktop' : 'search_memory', effect: 'read' as const, description: 'Read', argsSchema: {}, run }
 }
 
 it('orders overlapping desktop callbacks without overlapping observations', async () => {
@@ -101,7 +101,7 @@ it('keeps non-desktop tools parallel within their reserved allowance', async () 
 it('keeps dispatched but unverified input incomplete and does not replay it', async () => {
   let dispatched = 0
   const result = await runToolSession({ workdir, engine: engine(async (job) => { await job.tools[0]!.run({}) }), tools: [{
-    name: 'desktop_action', description: 'Act', argsSchema: {}, run: async () => {
+    name: 'desktop_action', effect: 'act', description: 'Act', argsSchema: {}, run: async () => {
       dispatched++
       return '{"dispatched":true,"error":"Readback failed","observationMayBeStale":true,"requiresVerification":true}'
     },
@@ -128,7 +128,7 @@ it('keeps concurrent callbacks within the total ceiling after verified phase all
 it.each(['unverified', 'exhausted'] as const)('keeps the model\'s completion claim as its words and marks the result unfinished when %s', async (state) => {
   const result = await runToolSession({ workdir, engine: engine(async (job) => {
     for (let call = 0; call < (state === 'exhausted' ? SESSION_MAX_CALLS + 1 : 1); call++) await job.tools[0]!.run({})
-  }, true, 'Everything completed'), tools: [{ name: 'desktop_action', description: 'Act', argsSchema: {}, run: async () => state === 'unverified'
+  }, true, 'Everything completed'), tools: [{ name: 'desktop_action', effect: 'act', description: 'Act', argsSchema: {}, run: async () => state === 'unverified'
     ? '{"dispatched":true,"error":"Readback failed","observationMayBeStale":true}'
     : '{"observation":{"snapshot":"fresh"}}',
   }] }, 'Change the field')

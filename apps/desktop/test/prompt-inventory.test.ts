@@ -217,7 +217,7 @@ async function inventory(): Promise<Record<string, string>> {
   } finally { await rm(dir, { recursive: true, force: true }) }
 
   const step = [{ tool: 'search_web', args: { query: '{query}' }, observation: '{observation}' }]
-  const guidedTools = [{ name: 'search_web', description: '{description}', argsSchema: {}, run: async () => '' }] as AgentTool[]
+  const guidedTools = [{ name: 'search_web', effect: 'read', description: '{description}', argsSchema: {}, run: async () => '' }] as AgentTool[]
   add('guided.step', stepPrompt('{task}', guidedTools, step as never))
   add('guided.answer', wrapUpPrompt('{task}', guidedTools, step as never))
   add('guided.screen', screenPrompt('{prompt}', '{on screen}', '{attachments}'))

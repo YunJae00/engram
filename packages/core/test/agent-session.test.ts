@@ -17,7 +17,7 @@ const WORKDIR = 'C:/tmp' as EngineCwd
 
 it.each([false, true])('passes only completed host observations to tools (session=%s)', async session => {
   const observations: unknown[] = []
-  const tool: AgentTool = { name: 'read_open_page', description: 'Read', argsSchema: {}, run: async (_args, context) => {
+  const tool: AgentTool = { name: 'read_open_page', effect: 'read', description: 'Read', argsSchema: {}, run: async (_args, context) => {
     observations.push(context.steps)
     return 'Host evidence'
   } }
@@ -42,7 +42,7 @@ it.each([false, true])('preserves host post-action evidence, never model argumen
     choose: async () => ({ ok: true, changed: true }),
     pressKey: async () => ({ ok: true, changed: true }),
     look,
-  }), { name: 'read_open_page', description: 'Read', argsSchema: {}, run: async () => '{"observedAfterAction":true}' }]
+  }), { name: 'read_open_page', effect: 'read' as const, description: 'Read', argsSchema: {}, run: async () => '{"observedAfterAction":true}' }]
   const moves = [
     { tool: 'press', args: { target: 'North' } },
     { tool: 'page_steps', args: { steps: [{ do: 'type', reader: 'app', target: 'Filter', text: 'South' }, { do: 'key', key: 'Escape' }] } },
@@ -68,7 +68,7 @@ it.each([false, true])('marks tool dispatch before an interrupted receipt (rich=
   const started: string[] = []
   let effects = 0
   const action: AgentTool = {
-    name: 'press', description: 'press', argsSchema: {},
+    name: 'press', effect: 'act', description: 'press', argsSchema: {},
     run: async () => { expect(started).toEqual(['press']); effects++; return 'pressed' },
     ...(rich ? { runRich: async () => { expect(started).toEqual(['press']); effects++; return { text: 'pressed' } } } : {}),
   }
@@ -90,7 +90,7 @@ it('gives browser work a fallback call ceiling without progress judgement', asyn
     expect(await read.run({})).toContain('No more calls.')
     return { answer: 'Read' }
   })
-  const available = ['open_page', 'read_open_page'].map(name => ({ name, description: name, argsSchema: {}, run: async () => 'Fresh report observation' }))
+  const available = ['open_page', 'read_open_page'].map(name => ({ name, effect: 'read' as const, description: name, argsSchema: {}, run: async () => 'Fresh report observation' }))
   const result = await runToolSession({ engine, workdir: WORKDIR, tools: available }, 'Read all entries and verify the total')
   expect(result.steps).toHaveLength(300)
   expect(result.stopped).toBe('calls')
@@ -111,7 +111,7 @@ it('takes words said after the last tool result as the next input of the same se
   const waiting: string[] = []
   const prompts: string[] = []
   const resets: unknown[] = []
-  const tool: AgentTool = { name: 'search_web', description: 'Search', argsSchema: {}, run: async () => '엔비디아 189달러' }
+  const tool: AgentTool = { name: 'search_web', effect: 'read', description: 'Search', argsSchema: {}, run: async () => '엔비디아 189달러' }
   const engine = sessionBrain(async job => {
     prompts.push(job.prompt)
     if (prompts.length === 1) {
@@ -135,7 +135,7 @@ it('takes words said after the last tool result as the next input of the same se
 
 it('gives a lookup its time and calls again, once, when it takes words with a tool result', async () => {
   const waiting: string[] = [], seen: string[] = []
-  const tool: AgentTool = { name: 'search_web', description: 'Search', argsSchema: {}, run: async args => `${String(args['query'])} 결과` }
+  const tool: AgentTool = { name: 'search_web', effect: 'read', description: 'Search', argsSchema: {}, run: async args => `${String(args['query'])} 결과` }
   const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
   const engine = sessionBrain(async job => {
     const search = (query: string) => job.tools.find(t => t.name === 'search_web')!.run({ query }) as Promise<string>
@@ -167,7 +167,7 @@ it('gives a lookup its time and calls again, once, when it takes words with a to
 it('a reading part that used every read and its time still gets to hand back what it found', async () => {
   for (const limit of [{ maxCalls: 2 }, { maxCalls: 4, deadlineMs: 10 }]) {
     const seen: string[] = [], handed: unknown[] = []
-    const read: AgentTool = { name: 'open_page', description: 'Open', argsSchema: {}, run: async args => `${String(args['url'])} 휴관일 안내` }
+    const read: AgentTool = { name: 'open_page', effect: 'read', description: 'Open', argsSchema: {}, run: async args => `${String(args['url'])} 휴관일 안내` }
     const back = handBackTool({ id: 'm1', role: '하늘', brief: '도서관 휴관일', state: 'working' } as TeamMember, () => 0, given => handed.push(given))
     const engine = sessionBrain(async job => {
       const call = (name: string, args: Record<string, unknown>) => job.tools.find(t => t.name === name)!.run(args) as Promise<string>
@@ -190,7 +190,7 @@ it('reads words waiting when a lookup is at its limit, before the old ask is ans
     const waiting: string[] = [], seen: string[] = []
     let runs = 0
     const ran: string[] = []
-    const tool: AgentTool = { name: 'search_web', description: 'Search', argsSchema: {}, run: async args => { ran.push(String(args['query'])); return `${String(args['query'])} 결과` } }
+    const tool: AgentTool = { name: 'search_web', effect: 'read', description: 'Search', argsSchema: {}, run: async args => { ran.push(String(args['query'])); return `${String(args['query'])} 결과` } }
     const engine = sessionBrain(async job => {
       runs++
       const search = (query: string) => job.tools.find(t => t.name === 'search_web')!.run({ query }) as Promise<string>
@@ -218,7 +218,7 @@ it('takes words said while a lookup at its call or time limit writes its answer,
   for (const limit of [{ maxCalls: 2 }, { maxCalls: 4, deadlineMs: 10 }]) {
     const waiting: string[] = [], seen: string[] = []
     let runs = 0
-    const tool: AgentTool = { name: 'search_web', description: 'Search', argsSchema: {}, run: async args => `${String(args['query'])} 결과` }
+    const tool: AgentTool = { name: 'search_web', effect: 'read', description: 'Search', argsSchema: {}, run: async args => `${String(args['query'])} 결과` }
     const engine = sessionBrain(async job => {
       const search = (query: string) => job.tools.find(t => t.name === 'search_web')!.run({ query }) as Promise<string>
       if (++runs === 1) {
@@ -270,8 +270,8 @@ function sessionBrain(script: (job: ToolSessionJob) => Promise<ToolSessionResult
 }
 
 const tools: AgentTool[] = [
-  { name: 'search_memory', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: async (args) => `notes about ${String(args['query'])}` },
-  { name: 'ask_person', description: 'ask', argsSchema: { type: 'object', properties: { question: { type: 'string' } } }, run: async (args) => formatAsk(String(args['question']), ['A', 'B']) },
+  { name: 'search_memory', effect: 'read', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: async (args) => `notes about ${String(args['query'])}` },
+  { name: 'ask_person', effect: 'act', description: 'ask', argsSchema: { type: 'object', properties: { question: { type: 'string' } } }, run: async (args) => formatAsk(String(args['question']), ['A', 'B']) },
 ]
 
 it.each(['new','none','both'])('respects artifact revision selection (%s) without discarding unrelated outputs', async selection => {
@@ -279,7 +279,7 @@ it.each(['new','none','both'])('respects artifact revision selection (%s) withou
   const newId='22222222-2222-2222-2222-222222222222-email.txt'
   const otherId='33333333-3333-3333-3333-333333333333-memo.md'
   let index=0
-  const create:AgentTool={name:'file_create_copy',description:'save',argsSchema:{},run:async()=>{
+  const create:AgentTool={name:'file_create_copy',effect: 'act' as const, description:'save',argsSchema:{},run:async()=>{
     const id=[oldId,newId,otherId][index++]!
     return JSON.stringify({markdownLink:`[${id.slice(37)}](engram-artifact:${id})`})
   }}
@@ -302,7 +302,7 @@ it.each(['new','none','both'])('respects artifact revision selection (%s) withou
 
 it('gives desktop and web work their ability rows and no method rule or separate discovery tool', async () => {
   const read = vi.fn(async () => 'Unneeded observation')
-  const available: AgentTool[] = ['read_desktop', 'desktop_sequence', 'open_page'].map(name => ({ name, description: name, argsSchema: {}, run: read }))
+  const available: AgentTool[] = ['read_desktop', 'desktop_sequence', 'open_page'].map(name => ({ name, effect: 'read', description: name, argsSchema: {}, run: read }))
   const engine = sessionBrain(async job => {
     expect(job.system).not.toContain('not a fixed application recipe')
     expect(job.system).toContain('work in the apps on this computer, in the background while they keep using it')
@@ -398,7 +398,7 @@ describe('what the person said earlier is a source for a blank', () => {
       return { answer: 'done' }
     })
     const spy: AgentTool = {
-      name: 'search_memory',
+      name: 'search_memory', effect: 'read',
       description: 'search',
       argsSchema: {},
       run: async (_args, context) => {
@@ -428,7 +428,7 @@ describe('questions are not replaced by searches', () => {
       heard.push(String(await ask.run({ question: 'Which report?' })))
       return { answer: 'ignored' }
     })
-    const withSearch: AgentTool[] = [...tools, { name: 'search_web', description: 'search', argsSchema: {}, run: async () => 'nothing came back' }]
+    const withSearch: AgentTool[] = [...tools, { name: 'search_web', effect: 'read', description: 'search', argsSchema: {}, run: async () => 'nothing came back' }]
     const result = await runToolSession({ engine, workdir: WORKDIR, tools: withSearch }, 'summarise the report', { guided: false })
     expect(heard[0]).toContain('The question is with the person')
     expect(heard[1]).toContain('The question is already with the person')
@@ -446,7 +446,7 @@ it('retains an incomplete phase and stops unproductive calls without granting a 
     for (let index = 0; index < SESSION_MAX_CALLS + 5; index++) await read.run({})
     return { answer: 'Incomplete' }
   })
-  const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [{ name: 'read_desktop', description: 'read', argsSchema: {}, run: async () => { reads++; return 'Observed workspace' } }] }, 'Perform the requested changes')
+  const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [{ name: 'read_desktop', effect: 'read', description: 'read', argsSchema: {}, run: async () => { reads++; return 'Observed workspace' } }] }, 'Perform the requested changes')
   expect(reads).toBe(SESSION_MAX_CALLS - 1)
   expect(result.stopped).toBe('calls')
   expect(result.incomplete).toBeUndefined()
@@ -463,7 +463,7 @@ it('adds bounded execution room after an observed phase, retaining one session',
     await plan.run({ evidenceStep: 43, finding: 'Requested result visible' })
     return { answer: 'Verified' }
   })
-  const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [{ name: 'read_desktop', description: 'read', argsSchema: {}, run: async () => 'Observed workspace' }] }, 'Perform the requested changes')
+  const result = await runToolSession({ engine: { ...engine, desktopToolIsolation: true }, workdir: WORKDIR, tools: [{ name: 'read_desktop', effect: 'read', description: 'read', argsSchema: {}, run: async () => 'Observed workspace' }] }, 'Perform the requested changes')
   expect(result.steps).toHaveLength(44)
   expect(result.stopped).toBeUndefined()
   expect(result.incomplete).toBeUndefined()
@@ -477,7 +477,7 @@ it.each([
   let runs = 0
   const prompts: string[] = []
   const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => { prompts.push(job.prompt); if (++runs === 1) return { answer: '', note }; job.onToken?.(retried); return { answer: retried } } } as unknown as Engine
-  const search: AgentTool = { name: 'search_web', description: 'Search', argsSchema: {}, run: async () => 'results' }
+  const search: AgentTool = { name: 'search_web', effect: 'read', description: 'Search', argsSchema: {}, run: async () => 'results' }
   const result = await runToolSession({ engine, workdir: WORKDIR, tools: [search] }, ask, {})
   expect(runs).toBe(2)
   expect(prompts[1]).toContain('The person has not seen what you wrote before your last step')
@@ -492,7 +492,7 @@ it('the extra round after a hidden note sends the same few words and never the j
     let runs = 0
     const prompts: string[] = []
     const engine = { id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => { prompts.push(job.prompt); return ++runs === 1 ? { answer: '', note } : { answer: '보증금이 가장 낮은 곳은 2번이에요.' } } } as unknown as Engine
-    const search: AgentTool = { name: 'search_web', description: 'Search', argsSchema: {}, run: async () => 'results' }
+    const search: AgentTool = { name: 'search_web', effect: 'read', description: 'Search', argsSchema: {}, run: async () => 'results' }
     await runToolSession({ engine, workdir: WORKDIR, tools: [search] }, '원룸 세 곳 비교해 줘', {})
     expect(prompts[1]).not.toContain(prompts[0]!)
     added.push(prompts[1]!)

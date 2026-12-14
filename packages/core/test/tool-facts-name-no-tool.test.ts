@@ -14,7 +14,7 @@ test('what the team and hand-over tools tell the lead names no tool, so no tool 
   const named = new RegExp(`\\b(?:${names.join('|')})\\b`)
   const hold = handOverFirst()
   const team = hold(teamTool(paths, () => {}))
-  const fake = (name: string): AgentTool => hold({ name, description: name, argsSchema: {}, run: async () => JSON.stringify({ started: [{ part: 'x' }] }) })
+  const fake = (name: string): AgentTool => hold({ name, effect: 'read', description: name, argsSchema: {}, run: async () => JSON.stringify({ started: [{ part: 'x' }] }) })
   const said = [
     await team.run({ add: [{ name: '물결', role: '항구 운항표 담당' }] }, { task: '' }),
     await team.run({ add: [{ name: '모래', role: '내일 오전 여객선 출항 시간 세 개 확인' }] }, { task: '' }),

@@ -10,7 +10,7 @@ const routes = [{ name: 'direct tool session', run: runToolSession }, { name: 'b
 describe.each(routes)('$name desktop capability boundary', ({ run }) => {
   it('keeps the browser and the computer on one menu for an isolated session', async () => {
     const names = ['search_web', 'open_page', 'type_text', 'run_procedure', 'read_note', 'ask_person', 'read_desktop', 'desktop_action']
-    const tools = names.map((name) => ({ name, description: name, argsSchema: {}, run: vi.fn(async () => 'result') }))
+    const tools = names.map((name) => ({ name, effect: 'read' as const, description: name, argsSchema: {}, run: vi.fn(async () => 'result') }))
     const runTools = vi.fn(async (job: ToolSessionJob) => {
       expect(job.tools.map((tool) => tool.name)).toEqual([...names, 'collect_results', 'task_plan'])
       expect(job.system).toContain(OUTSIDE_RULE)
@@ -40,7 +40,7 @@ describe.each(routes)('$name desktop capability boundary', ({ run }) => {
       runTools,
     }
     const tools = [
-      { name: 'find_procedure', description: 'Find a procedure', argsSchema: {}, run: seed },
+      { name: 'find_procedure', effect: 'read' as const, description: 'Find a procedure', argsSchema: {}, run: seed },
       ...desktopTools({ read, look, act }),
     ]
     await expect(run({ engine, workdir: WORKDIR, tools }, 'Review the app', {

@@ -9,7 +9,7 @@ function fixture() {
   let enabled = false
   const run = vi.fn(async () => 'App text')
   const rich = vi.fn(async () => ({ text: 'App image' }))
-  const tool: AgentTool = { name: 'read_desktop', description: 'Read app', argsSchema: {}, run, runRich: rich }
+  const tool: AgentTool = { name: 'read_desktop', effect: 'read', description: 'Read app', argsSchema: {}, run, runRich: rich }
   const consent = { enabled: vi.fn(async () => enabled), enable: vi.fn(async () => { enabled = true }), ask: vi.fn(async () => 'approve' as 'approve' | 'cancel' | 'later') }
   return { tools: desktopOptIn([tool], consent, machine), consent, run, rich }
 }
@@ -39,7 +39,7 @@ it('does not grant control after Stop while approval is pending', async () => {
 it('does not access apps without an approval route and checks revocation on every call', async () => {
   const run = vi.fn(async () => 'text')
   let enabled = true
-  const [tool] = desktopOptIn([{ name: 'list_apps', description: '', argsSchema: {}, run }], { enabled: async () => enabled, enable: vi.fn() }, machine)
+  const [tool] = desktopOptIn([{ name: 'list_apps', effect: 'read', description: '', argsSchema: {}, run }], { enabled: async () => enabled, enable: vi.fn() }, machine)
   await tool!.run({}, { task: 'Find app' })
   enabled = false
   await expect(tool!.run({}, { task: 'Find app' })).rejects.toThrow('Control apps in Settings')
@@ -49,7 +49,7 @@ it('does not access apps without an approval route and checks revocation on ever
 it('uses a separate one-shot structured approval for consequential actions while reads remain allowed', async () => {
   const ask = vi.fn(async () => 'approve' as const)
   let delivered = 0
-  const tool: AgentTool = { name: 'app_press', description: '', argsSchema: {}, run: async (_args, context) => {
+  const tool: AgentTool = { name: 'app_press', effect: 'act', description: '', argsSchema: {}, run: async (_args, context) => {
     if (await (context as import('../src/main/desktop-opt-in.js').DesktopActionContext).approveAppAction?.('Fixture', 'Send', 'observed-snapshot', 'private-scope-hash')) delivered++
     return 'checked'
   } }
@@ -63,7 +63,7 @@ it('uses a separate one-shot structured approval for consequential actions while
 
 it('never delivers after Stop while a consequential approval is pending', async () => {
   const abort = new AbortController(), delivered = vi.fn()
-  const tool: AgentTool = { name: 'app_press', description: '', argsSchema: {}, run: async (_args, context) => {
+  const tool: AgentTool = { name: 'app_press', effect: 'act', description: '', argsSchema: {}, run: async (_args, context) => {
     if (await (context as import('../src/main/desktop-opt-in.js').DesktopActionContext).approveAppAction?.('Fixture', 'Send', 'observed-snapshot')) delivered()
     return 'checked'
   } }
@@ -75,7 +75,7 @@ it('never delivers after Stop while a consequential approval is pending', async 
 function gated(answers: ('approve' | 'cancel')[]) {
   const ask = vi.fn<(what: { words: string; url: string }) => Promise<'approve' | 'cancel'>>(async () => answers.shift() ?? 'cancel')
   const seen: boolean[] = []
-  const tool: AgentTool = { name: 'app_press', description: '', argsSchema: {}, run: async (args, context) => {
+  const tool: AgentTool = { name: 'app_press', effect: 'act', description: '', argsSchema: {}, run: async (args, context) => {
     const c = context as DesktopActionContext
     seen.push(args['hands'] ? !!await c.approveComputerControl?.('bot-1') : !!await c.approveAppAction?.('window:85669:0', 'Send', 'snap', undefined, { app: 'Safari', sending: 'file:///tmp/form.html' }))
     return ''

@@ -39,7 +39,7 @@ export function taskPlan(steps: AgentLoopStep[], stored?: JobPlan, save?: (plan:
     completed: () => completed,
     pending: () => phases.length > completed ? `Unverified phase ${completed + 1}/${phases.length}: ${phases[completed]}` : undefined,
     tool: {
-      name: 'task_plan',
+      name: 'task_plan', effect: 'read',
       facts: true,
       description: 'Record a plan for work with several stages: 2 to 8 phases, each an outcome. Complete a phase with the observation that shows it; revise only unfinished phases. Returns the plan as it stands.',
       argsSchema: { type: 'object', additionalProperties: false, properties: {

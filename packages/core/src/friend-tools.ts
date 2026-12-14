@@ -121,7 +121,7 @@ export function friendTool(deps: { paths: VaultPaths; desk: FriendDesk; named():
     return extra.length ? { refused: `Unknown fields: ${extra.join(', ')}. Use: ${known.join(', ')}.` } : undefined
   }
   return {
-    name: 'friend', acts: false,
+    name: 'friend', effect: 'act', acts: false,
     facts: true,
     description: 'Friend links, list, remove, block, and what each friend sees: your bots, work status, shared notes and files.',
     argsSchema: {
@@ -160,7 +160,7 @@ export interface OwnerHost { ask(question: string, item?: string): Promise<{ agr
 
 export function askOwnerTool(host: OwnerHost): AgentTool {
   return {
-    name: 'ask_owner',
+    name: 'ask_owner', effect: 'act',
     facts: true,
     description: 'Ask your owner before passing on what they may not want shared. question: what you would tell; item: an ask-first title.',
     argsSchema: { type: 'object', additionalProperties: false, properties: { question: { type: 'string' }, item: { type: 'string' } }, required: ['question'] },
@@ -184,7 +184,7 @@ const choice = (friend: Friend, bot = friend.name) => `${bot} (${friend.owner})`
 
 export function askPeerTool(host: PeerHost): AgentTool {
   return {
-    name: 'ask_peer', acts: false,
+    name: 'ask_peer', effect: 'act', acts: false,
     facts: true,
     description: 'Ask a friend\'s bot, never a teammate, something for the person. Its answer comes back to this thread by itself, in a second or a day. Returns whether it went now or waits.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', description: 'The friend\'s name exactly as on the friends list.' }, question: { type: 'string', description: 'What to ask, with what they need to answer.' } } },

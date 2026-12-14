@@ -5,8 +5,8 @@ import { looksLikeSearchFor } from '../src/bot-navigation-tools.js'
 import type { AgentTool } from '../src/agent-loop.js'
 
 const tools: AgentTool[] = [
-  { name: 'search_web', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: async () => '' },
-  { name: 'open_page', description: 'open', argsSchema: { type: 'object', properties: { url: { type: 'string' } } }, run: async () => '' },
+  { name: 'search_web', effect: 'read', description: 'search', argsSchema: { type: 'object', properties: { query: { type: 'string' } } }, run: async () => '' },
+  { name: 'open_page', effect: 'read', description: 'open', argsSchema: { type: 'object', properties: { url: { type: 'string' } } }, run: async () => '' },
 ]
 
 const links = (count: number) => Array.from({ length: count }, (_, i) => ({ text: `result ${i}`, url: `https://x.example/${i}` }))

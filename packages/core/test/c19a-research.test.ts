@@ -13,7 +13,7 @@ const job = (members: TeamMember[]): DelegatedTask => ({ id: 't', goal: '', botI
 const card = (members: TeamMember[]): string => continuationPrompt(job(members), 'report')
 const rows = (text: string): string[] => text.split('\n').filter(line => line.startsWith('- '))
 const page = (name: string): string => `https://${name}.example/info`
-const searching = (out: string): AgentTool => ({ name: 'search_web', description: '', argsSchema: {}, run: async () => out })
+const searching = (out: string): AgentTool => ({ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => out })
 
 test('1. four helpers each citing a page they were shown: four values and four links reach the lead in one hand-back, and nothing is judged on the way', () => {
   const topics = [['약수터', '입장은 무료예요.'], ['케이블카', '왕복 1만 5천 원이에요.'], ['여객선', '첫 배는 6시 40분이에요.'], ['도서관', '평일 9시에 열어요.']] as const
@@ -56,7 +56,7 @@ test('5. a counted ask searches again only by the member\'s own rule: one more s
   expect(LOOKUP_MAX_CALLS).toBe(4)
   const rows = 'results for "새 빵집" at https://search.example/?q=bakery:\n- 밀밭 빵집 개점 — https://bakery.example/a — 3월 4일'
   let calls = 0
-  const boxed = timeBoxed({ name: 'search_web', description: '', argsSchema: {}, run: async () => { calls += 1; return rows } }, () => LOOKUP_ROUND_MS + 1)
+  const boxed = timeBoxed({ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => { calls += 1; return rows } }, () => LOOKUP_ROUND_MS + 1)
   expect(await boxed.run({ query: '새 빵집' }, { task: '' })).toBe(rows)
   expect(await boxed.run({ query: '빵집 개점' }, { task: '' })).toBe(rows)
   expect(calls).toBe(2)

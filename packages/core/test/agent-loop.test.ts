@@ -18,7 +18,7 @@ const CTX = { task: 'the task as the person wrote it' }
 function tool(name: string, run?: AgentTool['run']): AgentTool & { calls: Record<string, unknown>[] } {
   const calls: Record<string, unknown>[] = []
   return {
-    name,
+    name, effect: 'read',
     description: `${name} does its thing`,
     argsSchema: { type: 'object' },
     calls,

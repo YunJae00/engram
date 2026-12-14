@@ -15,6 +15,7 @@ import {
   noteActivation,
   appendBotTurn,
   keptTurn,
+  newTurnId,
   calledIn,
   mentionRoster,
   badgeOf,
@@ -661,8 +662,9 @@ export function registerIpc(ctx: VaultContext): void {
     void after.then(async () => {
       const engine = await chatEngine(ctx.engines)
       if (engine) await Promise.all(ids.map(id => greet({ paths, engine }, id, async row => {
-        await appendBotTurn(paths, id, { role: 'assistant', text: row.text, at: new Date().toISOString(), ...(row.options ? { options: row.options } : {}) })
-        broadcast({ type: 'chat:done', channel: `bot-${id}`, text: row.text, ...(row.options ? { options: row.options } : {}) })
+        const said = newTurnId()
+        await appendBotTurn(paths, id, { role: 'assistant', text: row.text, at: new Date().toISOString(), ...(row.options ? { options: row.options } : {}), id: said })
+        broadcast({ type: 'chat:done', channel: `bot-${id}`, text: row.text, id: said, ...(row.options ? { options: row.options } : {}) })
         broadcast({ type: 'bots:changed' })
       })))
     }).catch(error => flog('greeting', error))
@@ -1411,7 +1413,8 @@ export function registerIpc(ctx: VaultContext): void {
         return
       }
       await recordAsk()
-      const kept = await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}) }).then(() => true, error => { flog('chat-answer-save', error); return false })
+      const said = newTurnId()
+      const kept = await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), id: said, ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}) }).then(() => true, error => { flog('chat-answer-save', error); return false })
       const outcome = turnOutcomes.get(channel)
       if (!kept && outcome) turnOutcomes.set(channel, { ...outcome, unkept: true })
       if (firstTitle) {
@@ -1426,7 +1429,7 @@ export function registerIpc(ctx: VaultContext): void {
           .catch(() => undefined)
       }
       answering.delete(channel)
-      broadcast({ type: 'chat:done', channel, text: cleaned, ...(options.length ? { options: [...options] } : {}), ...(files.length ? { files: [...files] } : {}) })
+      broadcast({ type: 'chat:done', channel, text: cleaned, id: said, ...(options.length ? { options: [...options] } : {}), ...(files.length ? { files: [...files] } : {}) })
       markEngineOk(engine.id, (engine as Engine & { accountProfile?: string }).accountProfile)
     }
 

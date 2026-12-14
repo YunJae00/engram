@@ -51,7 +51,7 @@ describe('a correction reaches the model as typed, and the thread says what it c
   it('a 냉장 reply the model writes after a build is posted exactly as written, and the build gets only the arguments the model gave', async () => {
     const draft = '냉장 품목 수량은 205개예요.\n\n표로도 넣어 뒀어요.'
     const seen: Record<string, unknown>[] = []
-    const book: AgentTool = { name: 'file_create_workbook', description: 'makes a workbook', argsSchema: { type: 'object', properties: {}, required: [] }, run: async args => { seen.push(args); return JSON.stringify({ markdownLink: '[냉장-수량.xlsx](engram-artifact:cold-count.xlsx)' }) } }
+    const book: AgentTool = { name: 'file_create_workbook', effect: 'act', description: 'makes a workbook', argsSchema: { type: 'object', properties: {}, required: [] }, run: async args => { seen.push(args); return JSON.stringify({ markdownLink: '[냉장-수량.xlsx](engram-artifact:cold-count.xlsx)' }) } }
     const { world, jobs } = await leadWorld(async job => {
       const build = job.tools.find(tool => tool.name === 'build')
       if (build) { await build.run({ what: '냉장 수량 표' }, { task: message }).catch(() => undefined); return '' }
@@ -191,7 +191,7 @@ function scriptedSdk(scripts: Script[]) {
 const spec = (sdk: SessionSdk) => ({ sdk, binary: 'claude', workdir: '/tmp', model: 'fixture' })
 const toolJob = (runs: { n: number }, extra: Partial<ToolSessionJob> = {}): ToolSessionJob => ({
   workdir: '/tmp' as EngineCwd, system: 'rules', prompt: 'make the deck', maxCalls: 12,
-  tools: [{ name: 'file_read', description: 'read', argsSchema: { type: 'object', properties: {} }, run: async () => { runs.n++; return 'notes' } }],
+  tools: [{ name: 'file_read', effect: 'read', description: 'read', argsSchema: { type: 'object', properties: {} }, run: async () => { runs.n++; return 'notes' } }],
   ...extra,
 })
 const callTool = async function* (tool: (args: unknown) => Promise<unknown>): AsyncGenerator<Record<string, unknown>> {

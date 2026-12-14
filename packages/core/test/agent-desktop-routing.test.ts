@@ -7,7 +7,7 @@ import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../sr
 
 const WORKDIR = 'C:/tmp' as EngineCwd
 function tool(name: string, run: AgentTool['run'] = async () => 'Observed fixture data'): AgentTool {
-  return { name, description: `Use ${name}`, argsSchema: { type: 'object', properties: {} }, run }
+  return { name, effect: 'read', description: `Use ${name}`, argsSchema: { type: 'object', properties: {} }, run }
 }
 const browserNames = ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'propose_edit', 'open_page', 'read_open_page', 'search_web', 'press', 'type_text', 'ask_person', 'run_procedure']
 function supplied(desktop = ['read_desktop', 'look_desktop', 'desktop_action']): AgentTool[] {

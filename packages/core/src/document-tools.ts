@@ -65,7 +65,7 @@ export function documentTools(
   const named = async (given: unknown, signal?: AbortSignal): Promise<string> => documentPath(typeof given === 'string' ? await locate(given, signal) : given)
   return [
     {
-      name: 'file_read_workbook', acts: false,
+      name: 'file_read_workbook', effect: 'read', acts: false,
       description: 'Read a range of a saved XLSX with stored values and formula text, plus sums of literal numbers per column. Formulas are not recalculated. At most 10,000 cells.',
       argsSchema: { type: 'object', additionalProperties: false, properties: { path: string, sheet: string, range: string }, required: ['path', 'sheet'] },
       async run(args, context) {
@@ -109,7 +109,7 @@ export function documentTools(
       },
     },
     {
-      name: 'file_read_package', acts: false,
+      name: 'file_read_package', effect: 'read', acts: false,
       description: 'Read a saved DOCX, PPTX or XLSX: its part list, one part as XML with its hash, or for a PPTX with outline true every slide with its number, title and texts. Up to 20 MB.',
       argsSchema: { type: 'object', additionalProperties: false, properties: { path: string, part: string, offset: { type: 'integer', minimum: 0 }, outline: { type: 'boolean' } }, required: ['path'] },
       async run(args, context) {
@@ -143,7 +143,7 @@ export function documentTools(
       },
     },
     {
-      name: 'file_edit_package', acts: true,
+      name: 'file_edit_package', effect: 'act', acts: true,
       description: 'Change a read DOCX, PPTX or XLSX by exact XML replacements, or a slide\'s words by slide and text, keeping formatting. The same name replaces the file in place. Returns its link.',
       argsSchema: { type: 'object', additionalProperties: false, properties: {
         sourcePath: string, expectedSha256: string, name: string,

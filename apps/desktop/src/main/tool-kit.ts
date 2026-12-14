@@ -70,12 +70,12 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
   const { channel, paths, host, apps, team, connectors, friends } = inputs
   const kit = toolKit(inputs)
   const bot = channel.startsWith('bot-')
-  const appTools = apps ? desktopOptIn([...officeAgentTools(channel, kit.office, apps.office), ...desktopAgentTools(channel, apps.desk)], { enabled: async () => true, enable: async () => undefined, ask: apps.ask }, apps.desk).map(tool => tool.name === 'permission_state' ? { ...tool, acts: false } : tool) : []
+  const appTools = apps ? desktopOptIn([...officeAgentTools(channel, kit.office, apps.office), ...desktopAgentTools(channel, apps.desk)], { enabled: async () => true, enable: async () => undefined, ask: apps.ask }, apps.desk).map(tool => tool.name === 'permission_state' ? { ...tool, acts: false, effect: 'read' as const } : tool) : []
   return [...kit.web, ...inputs.evidence ?? [], ...inputs.attachments ?? [],
     ...kit.team, ...team ? team.runner.tools(channel, team.kit, team.changed) : [],
     deskActivityTool(host.activity),
     notificationsTool(host.notifications),
-    { ...standingApprovalsTool(host.approvals), acts: false },
+    { ...standingApprovalsTool(host.approvals), acts: false, effect: 'act' as const },
     ...bot && !isHelperLane(channel) ? [teammateSettingsTool(paths, channel.slice('bot-'.length), host.changed)] : [],
     ...bot && !channel.includes('~') ? [host.preferences.tool(host.confirm)] : [],
     ...connectors && bot && !isHelperLane(channel) ? connectorTools({ paths, ...connectors }) : [],

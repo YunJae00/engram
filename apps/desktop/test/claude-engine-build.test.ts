@@ -42,7 +42,7 @@ const job = (extra: Partial<ToolSessionJob> = {}): ToolSessionJob => ({
   prompt: 'Which shelf holds the celadon bowls?',
   sessionKey: 'kiln-log',
   maxCalls: 3,
-  tools: [{ name: 'shelf_log', description: 'Reads the shelf log', argsSchema: { type: 'object', properties: { shelf: { type: 'string' } }, required: ['shelf'] }, run: async () => 'top shelf: celadon' }],
+  tools: [{ name: 'shelf_log', effect: 'act', description: 'Reads the shelf log', argsSchema: { type: 'object', properties: { shelf: { type: 'string' } }, required: ['shelf'] }, run: async () => 'top shelf: celadon' }],
   ...extra,
 })
 
