@@ -9,6 +9,7 @@ vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undef
 vi.mock('../src/renderer/src/components/usePreviewFrames.js', () => ({ usePreviewFrames: () => [], usePageShown: () => null }))
 vi.mock('../src/renderer/src/lib/useCompactBrowser.js', () => ({ useCompactBrowser: () => ({ compact: false }) }))
 vi.mock('../src/renderer/src/components/ThreadAsks.js', () => ({ ThreadAsks: () => null }))
+vi.mock('../src/renderer/src/state-slices.js', () => ({ useBotState: () => ({ pressAsks: [], routineSubmit: null }) }))
 vi.mock('../src/renderer/src/components/PermissionCard.js', () => ({ PermissionCard: () => null }))
 vi.mock('../src/renderer/src/components/TaskApprovals.js', () => ({ TaskApprovals: () => null }))
 vi.mock('../src/renderer/src/components/BotComposer.js', () => ({ BotComposer: () => null }))

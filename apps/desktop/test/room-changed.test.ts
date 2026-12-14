@@ -18,6 +18,6 @@ it('every stored change to a room tells its open views, also an earlier turn rew
   await vi.waitFor(() => expect(changed).toEqual([desk.id, desk.id, helper.id]))
   await replaceBotTurn(paths, desk.id, note.key, { ...note, sent: { ...note.sent, parts: ['a', 'b'] } })
   await vi.waitFor(() => expect(changed).toEqual([desk.id, desk.id, helper.id, desk.id]))
-  const rows = await readList(paths, [], [], [], seen)
+  const rows = await readList(paths, [], [], [], seen, () => 0)
   expect(Object.fromEntries(rows.people[0]!.rows.map(row => [row.room, row.unread]))).toEqual({ [desk.id]: 1, [helper.id]: 1 })
 })

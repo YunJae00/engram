@@ -11,7 +11,7 @@ import { rowPreview, rowWaiting } from './rowLine.js'
 import { isNewBotShortcut } from '../lib/newBotShortcut.js'
 import { drawnOrder, useRowMotion, type Motion, type Moving } from './rowMotion.js'
 
-const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'bot:quiet', 'tasks:changed'])
+const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'bot:quiet', 'tasks:changed', 'press:ask', 'routine:submit'])
 const RELOAD_MS = 250
 
 export function matches(row: ListRow, query: string): boolean {
@@ -30,8 +30,9 @@ export function useListRows(): ListRows | null {
       window.clearTimeout(timer)
       timer = window.setTimeout(load, RELOAD_MS)
     })
+    const offCard = api.onPermissionCard(load)
     window.addEventListener('focus', load)
-    return () => { alive = false; off(); window.clearTimeout(timer); window.removeEventListener('focus', load) }
+    return () => { alive = false; off(); offCard(); window.clearTimeout(timer); window.removeEventListener('focus', load) }
   }, [])
   return rows
 }

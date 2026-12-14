@@ -32,7 +32,7 @@ export async function lookAt(paths: VaultPaths, seen: RoomSeen, room: string): P
 
 export const seeLanded = (paths: VaultPaths, seen: RoomSeen, changed: (room: string) => void): void => onBotTurn(room => { void (roomFocused(room) ? lookAt(paths, seen, room) : Promise.resolve(false)).then(() => changed(room)) })
 
-export async function readList(paths: VaultPaths, circle: readonly ListPal[], friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen): Promise<ListRows> {
+export async function readList(paths: VaultPaths, circle: readonly ListPal[], friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen, gates: (room: string) => number): Promise<ListRows> {
   const turns = (room: string) => readBotTranscript(paths, room, TURNS).catch(() => [])
   const bots = await Promise.all((await loadBots(paths)).map(async bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, role: bot.purpose, ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {}, turns: await turns(bot.id) })))
   const rooms = await Promise.all(friends.map(async one => ({ ...one, turns: await turns(one.room) })))
@@ -41,7 +41,7 @@ export async function readList(paths: VaultPaths, circle: readonly ListPal[], fr
     circle,
     friends: rooms,
     working,
-    waiting: waitingRooms([...bots.map(bot => ({ id: bot.id, busy: working.includes(bot.id), turns: bot.turns })), ...rooms.map(one => ({ id: one.room, busy: working.includes(one.room), friend: true, turns: one.turns }))], await listTasks(paths).catch(() => [])),
+    waiting: waitingRooms([...bots.map(bot => ({ id: bot.id, busy: working.includes(bot.id), turns: bot.turns })), ...rooms.map(one => ({ id: one.room, busy: working.includes(one.room), friend: true, turns: one.turns }))], await listTasks(paths).catch(() => []), gates),
     seen: Object.fromEntries(seen.seen),
     since: seen.since,
   })

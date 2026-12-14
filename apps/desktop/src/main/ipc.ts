@@ -131,7 +131,7 @@ import { answer, callIn, greet, laneOf, type CalledAnswer, type AnswerOptions, t
 import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl } from './agent-browser.js'
-import { forgetPermissionGiveUp, permissionWaiting, registerPermissionCardIpc } from './desktop-permission-state.js'
+import { forgetPermissionGiveUp, permissionCardShown, permissionWaiting, registerPermissionCardIpc } from './desktop-permission-state.js'
 import { appDesk } from './desk-port.js'
 import { connectorAddressRule, connectorClient } from './connectors.js'
 import { connectorSecrets } from './connector-secrets.js'
@@ -179,6 +179,7 @@ import type {
   SweepReportDto,
 } from '../shared/types.js'
 import { holdWaiting, stillWaiting } from './waiting-events.js'
+import { visibleGates } from '../shared/task-waits.js'
 import { broadcast, tapBroadcast, engineDto, markEngineOk, noteEngineFailure, noteRunOutcome, revalidateEngines } from './engine-health.js'
 import { semanticQuery, semanticQueryIfLive } from './semantic.js'
 import { syncSessionContext } from './session-context.js'
@@ -713,11 +714,12 @@ export function registerIpc(ctx: VaultContext): void {
   powerMonitor.on('resume', () => friends.wake())
   tapBroadcast(holdWaiting)
   app.once('before-quit', () => void friends.close().catch(error => flog('friends', error)))
+  const waitingNow = () => stillWaiting(one => one.type === 'press:ask' ? pressAskWaiters.has(one.channel)
+    : one.type === 'routine:wall' ? routineWallWaiters.has(one.routineId)
+    : one.type === 'routine:submit' ? routineSubmitWaiters.has(one.routineId)
+    : runningRoutineIds.has(one.routineId))
   ipcMain.handle('events:waiting', event => {
-    for (const waiting of stillWaiting(one => one.type === 'press:ask' ? pressAskWaiters.has(one.channel)
-      : one.type === 'routine:wall' ? routineWallWaiters.has(one.routineId)
-      : one.type === 'routine:submit' ? routineSubmitWaiters.has(one.routineId)
-      : runningRoutineIds.has(one.routineId))) event.sender.send('engram:event', waiting)
+    for (const waiting of waitingNow()) event.sender.send('engram:event', waiting)
   })
   onRoomFocus(room => { void warmLead(room); void look(room).then(() => broadcast({ type: 'room:changed', room })) })
   onRoomWindows(rooms => broadcast({ type: 'room:window', rooms }))
@@ -727,7 +729,7 @@ export function registerIpc(ctx: VaultContext): void {
   }
   for (const link of heardLinks.splice(0)) void hearLink(link).catch(error => flog('friends', error))
   const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
-  ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...[...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), ...livePartRooms(await listTasks(paths))])], seen)))
+  ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...[...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), ...livePartRooms(await listTasks(paths))])], seen, room => visibleGates(`bot-${room}`, waitingNow(), permissionCardShown(`bot-${room}`)))))
   ipcMain.handle('rooms:jobs', async (_e, room: unknown) => typeof room === 'string' ? roomJobs(await listTasks(paths), room) : { jobs: [] })
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) await openRoom(open) })
   ipcMain.handle('rooms:windows', () => roomWindows())

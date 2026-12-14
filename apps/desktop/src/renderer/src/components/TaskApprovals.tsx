@@ -9,7 +9,7 @@ import { answerText } from '../markdown.js'
 import { renderMarkdown } from '../lib/markdown.js'
 import { useEntered } from '../lib/arrival.js'
 import { DecisionCard } from './DecisionCard.js'
-import { awaitingEmployees, type RoomDecision } from '../../../shared/task-waits.js'
+import { approvalView, awaitingEmployees, type RoomShown } from '../../../shared/task-waits.js'
 
 const OWNER_CARD = 'engram://friends/owner'
 
@@ -30,7 +30,7 @@ function OwnerCard({ t, id, url, words, busy, entered, decide }: { t: ThreadTran
   />
 }
 
-export function TaskApprovals({ botId, decision, failureShown }: { botId: string; decision?: RoomDecision | undefined; failureShown?: boolean }) {
+export function TaskApprovals({ botId, shown }: { botId: string; shown?: RoomShown | undefined }) {
   const [held, setHeld] = useState<{ botId: string; task: DelegatedTaskDto | null }>()
   const [pendingDecision, setPendingDecision] = useState(false)
   const [error, setError] = useState('')
@@ -49,12 +49,8 @@ export function TaskApprovals({ botId, decision, failureShown }: { botId: string
     if (task?.state === 'waiting' && !awaitingEmployees(task)) webPane.attention(`bot-${botId}`)
   }, [task, botId])
   const pending = task?.approvals.filter((a) => !a.answer) ?? []
-  const hidden = !task || !['running', 'waiting', 'failed'].includes(task.state)
-    || (task.state === 'failed' && (failureShown || !!decision?.question))
-    || (!!task.question && answerText(task.question).trim() === answerText(decision?.question ?? '').trim())
-    || (task.state === 'running' && !pending.length)
-    || awaitingEmployees(task)
-  const said = !pending.length || !!task?.question
+  const view = approvalView(task, shown && { ...shown, repeats: answerText(task?.question ?? '').trim() === answerText(shown.question).trim() })
+  const hidden = !task || view === 'hidden', said = view === 'status'
   const entered = useEntered(loaded ? botId : undefined, hidden ? [] : said ? [task.id] : pending.map((a) => a.id))
   if (!task || hidden) return null
   if (said) {

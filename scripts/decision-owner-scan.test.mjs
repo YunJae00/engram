@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 const file = join(import.meta.dirname, '..', 'apps/desktop/src/renderer/src/components/decision-owner-mutation.ts')
-const head = "import type { DelegatedTaskDto } from '../../../shared/types.js'\nimport type { BotMessage } from '../lib/botThreads.js'\n"
+const head = "import type { DelegatedTaskDto } from '../../../shared/types.js'\nimport type { BotMessage } from '../lib/botThreads.js'\nimport type { AppState } from '../state-types.js'\nexport type Used = [DelegatedTaskDto, BotMessage, AppState]\n"
 const cases = {
   question: 'export const waits = (task: DelegatedTaskDto): boolean => !!task.question',
   approvals: 'export const waits = (task: DelegatedTaskDto): boolean => task.approvals.some(one => !one.answer)',
@@ -15,6 +15,8 @@ const cases = {
   parts: 'export const waits = (task: DelegatedTaskDto): boolean => task.awaitingEmployees === true',
   options: 'export const open = (messages: readonly BotMessage[]): string[] => messages.at(-1)?.options ?? []',
   optionsElement: "export const open = (message: BotMessage): boolean => !!message['options']?.length",
+  pressGate: "export const waits = (state: Pick<AppState, 'pressAsks' | 'routineSubmit'>): boolean => state.pressAsks.length > 0",
+  submitGate: "export const waits = ({ routineSubmit }: Pick<AppState, 'pressAsks' | 'routineSubmit'>): boolean => !!routineSubmit",
 }
 
 test('rejects every form of deriving a waiting or decision state outside roomDecision', () => {
@@ -23,7 +25,7 @@ test('rejects every form of deriving a waiting or decision state outside roomDec
       writeFileSync(file, `${head}${body}\n`)
       const result = spawnSync(process.execPath, ['scripts/decision-owner-scan.mjs'], { cwd: join(import.meta.dirname, '..'), encoding: 'utf8' })
       assert.equal(result.status, 1, `${name}: ${result.stderr}`)
-      assert.match(result.stderr, /decision-owner-mutation\.ts:3/, name)
+      assert.match(result.stderr, /decision-owner-mutation\.ts:5/, name)
     }
   } finally { unlinkSync(file) }
   const clean = spawnSync(process.execPath, ['scripts/decision-owner-scan.mjs'], { cwd: join(import.meta.dirname, '..'), encoding: 'utf8' })

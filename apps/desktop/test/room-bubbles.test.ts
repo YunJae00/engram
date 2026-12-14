@@ -6,6 +6,7 @@ vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undef
 vi.mock('../src/renderer/src/components/usePreviewFrames.js', () => ({ usePreviewFrames: () => [], usePageShown: () => null }))
 vi.mock('../src/renderer/src/lib/useCompactBrowser.js', () => ({ useCompactBrowser: () => ({ compact: false }) }))
 vi.mock('../src/renderer/src/components/ThreadAsks.js', () => ({ ThreadAsks: () => null }))
+vi.mock('../src/renderer/src/state-slices.js', () => ({ useBotState: () => ({ pressAsks: [], routineSubmit: null }) }))
 vi.mock('../src/renderer/src/components/PermissionCard.js', () => ({ PermissionCard: () => null }))
 vi.mock('../src/renderer/src/components/BotComposer.js', async () => { const react = await import('react'); return { BotComposer: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'bots-input', 'data-room': botId }) } })
 vi.mock('../src/renderer/src/components/WebPane.js', () => ({ WebPane: () => null }))
@@ -156,7 +157,7 @@ it('an old question row reads as its question with its choices, in the room and 
   await appendBotTurn(paths, bot.id, { role: 'user', text: '베란다 화분 정리하자', at: at(8, 0) })
   await appendBotTurn(paths, bot.id, { role: 'assistant', text: formatAsk('어느 쪽부터 할까요?', ['다육이 선반', '허브 상자']), at: at(8, 1) })
   const file = resolve(paths.cache, 'bot-chats', `${bot.id}.jsonl`), before = await readFile(file, 'utf8')
-  const row = (await readList(paths, [], [], [], roomSeen(new Date(at(7, 0))))).people[0]!.rows.find(one => one.room === bot.id)!
+  const row = (await readList(paths, [], [], [], roomSeen(new Date(at(7, 0))), () => 0)).people[0]!.rows.find(one => one.room === bot.id)!
   expect(row.line).toBe('어느 쪽부터 할까요?')
   botThreads.load(bot.id, await readBotTranscript(paths, bot.id))
   const html = renderToStaticMarkup(createElement(RoomView, { room: bot.id, rows: null }))
@@ -175,7 +176,7 @@ it('an old answer with a suggestion block reads as the answer alone, with no cho
   const bot = await createBot(paths, { name: '누리' })
   await appendBotTurn(paths, bot.id, { role: 'user', text: '자전거 체인 기름 얼마나 자주 칠해?', at: at(9, 0) })
   await appendBotTurn(paths, bot.id, { role: 'assistant', text: '300km마다 한 번이면 충분해요.\n\n```replies\n비 온 뒤에는?\n추천 오일 알려줘\n```', at: at(9, 1) })
-  const row = (await readList(paths, [], [], [], roomSeen(new Date(at(8, 0))))).people[0]!.rows.find(one => one.room === bot.id)!
+  const row = (await readList(paths, [], [], [], roomSeen(new Date(at(8, 0))), () => 0)).people[0]!.rows.find(one => one.room === bot.id)!
   expect(row.line).toBe('300km마다 한 번이면 충분해요.')
   botThreads.load(bot.id, await readBotTranscript(paths, bot.id))
   const html = renderToStaticMarkup(createElement(RoomView, { room: bot.id, rows: null }))

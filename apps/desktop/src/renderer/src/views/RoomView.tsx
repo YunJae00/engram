@@ -105,7 +105,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const thread = () => botThreads.thread(room)
   const work = useRoomWork(room), { busy } = work
   const { messages, loaded, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
-  const { decision, answer } = useRoomDecision(room, messages, busy)
+  const { decision, shown, answer } = useRoomDecision(room, messages, busy)
   const frames = usePreviewFrames(botChannel(room))
   const { compact, host } = useCompactBrowser(botChannel(room))
   const paged = usePageShown(botChannel(room))
@@ -143,7 +143,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
           <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} onOpen={openSent} after={message => <PastChoices options={pastOptions(messages, message, decision)} />}>
             <DecisionMotion>
               <Choices decision={decision} scope={opened === room ? room : undefined} lang={lang} onPick={text => send(text)} />
-              <ThreadAsks botId={room} decision={decision} failureShown={!!messages.at(-1)?.error} />
+              <ThreadAsks botId={room} shown={shown} />
               <PermissionCard lane={botChannel(room)} />
             </DecisionMotion>
           </BotMessages>

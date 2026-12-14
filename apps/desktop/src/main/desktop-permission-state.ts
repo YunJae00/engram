@@ -114,6 +114,7 @@ function setCard(lane: string, card: PermissionCardDto | null): void {
   if (card) cards.set(lane, card); else cards.delete(lane)
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send('desktop:permissionCardChanged', lane, card)
 }
+export const permissionCardShown = (lane: string): boolean => cards.has(lane)
 export async function openPermissionPane(name: unknown): Promise<void> {
   const url = typeof name === 'string' && Object.hasOwn(PRIVACY_PANE, name) ? PRIVACY_PANE[name as PermissionName] : undefined
   if (!url || !isAllowedExternalUrl(url)) throw new Error('Unknown permission.')

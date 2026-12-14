@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { listRows, type ListInput } from 'core'
-import { answerDecision, pastOptions, roomDecision, waitingRooms, type DecisionJob, type DecisionTurn, type RoomDecision } from '../src/shared/task-waits.js'
+import { answerDecision, approvalView, awaitingEmployees, pastOptions, roomDecision, roomShown, visibleGates, waitingRooms, type ApprovalView, type DecisionJob, type DecisionTurn, type RoomDecision } from '../src/shared/task-waits.js'
 import { ChoiceCard } from '../src/renderer/src/components/Choices.js'
 import { rowPreview, rowWaiting } from '../src/renderer/src/list/rowLine.js'
 
@@ -23,24 +23,43 @@ describe('roomDecision: one projection for the row, the marker and the room', ()
     abandoned: { turns: [asked('몇 시 반으로 할까요?', 1, WHEN.slice(0, 2)), user('아 그건 됐고 날씨 알려줘', 2)], jobs: [job('t1', { state: 'stopped' })] },
   } as const
   const older = job('t0', { approvals: [approval('a-old')] })
-  for (const [kind, shape] of Object.entries(kinds)) for (const twoJobs of [false, true]) for (const approvals of [0, 1, 3]) for (const friend of [false, true]) for (const teammate of [false, true]) for (const busy of [false, true]) {
-    const label = JSON.stringify({ kind, twoJobs, approvals, friend, teammate, busy })
+  const failed: DecisionTurn = { role: 'assistant', text: '연결이 끊겼어요.', at: at(9), error: true }
+  const cardBefore = (task: DecisionJob, failureShown: boolean, question: string): ApprovalView => {
+    const pending = task.approvals.filter(one => !one.answer)
+    const hidden = !['running', 'waiting', 'failed'].includes(task.state)
+      || (task.state === 'failed' && (failureShown || !!question))
+      || (!!task.question && task.question.trim() === question.trim())
+      || (task.state === 'running' && !pending.length)
+      || awaitingEmployees(task)
+    return hidden ? 'hidden' : !pending.length || !!task.question ? 'status' : 'actions'
+  }
+  for (const [kind, shape] of Object.entries(kinds)) for (const twoJobs of [false, true]) for (const approvals of [0, 1, 3]) for (const friend of [false, true]) for (const teammate of [false, true]) for (const busy of [false, true]) for (const ending of ['as-is', 'failed', 'failed-error'] as const) for (const gates of [0, 1, 3]) {
+    const label = JSON.stringify({ kind, twoJobs, approvals, friend, teammate, busy, ending, gates })
     it(`row <=> actionable surface ${label}`, () => {
       const id = friend ? `friend-${'c'.repeat(16)}` : 'b1'
-      const newest = { ...shape.jobs[0]!, botId: id, approvals: Array.from({ length: approvals }, (_, i) => approval(`a${i}`)), ...(approvals ? { question: undefined } : {}), ...(teammate ? { team: { members: [{ state: 'waiting' }] } } : {}) }
+      const turns = ending === 'failed-error' ? [...shape.turns, failed] : shape.turns
+      const newest = { ...shape.jobs[0]!, botId: id, ...(ending === 'as-is' ? {} : { state: 'failed' }), approvals: Array.from({ length: approvals }, (_, i) => approval(`a${i}`)), ...(approvals ? { question: undefined } : {}), ...(teammate ? { team: { members: [{ state: 'waiting' }] } } : {}) }
       const jobs = [...(twoJobs ? [{ ...older, botId: id }] : []), newest]
-      const decision = roomDecision({ ...room(busy, id), friend }, shape.turns, jobs, 0)
-      const gated = approvals > 0 && newest.state !== 'stopped'
-      const choice = !busy && !friend && (kind === 'open' || kind === 'repeated')
+      const here = { ...room(busy, id), friend }
+      const decision = roomDecision(here, turns, jobs, gates)
+      const shown = roomShown(here, turns)
+      const last = turns.at(-1)!
+      expect(shown, label).toEqual({ failure: ending === 'failed-error', question: !busy && last.role === 'assistant' && !last.error ? last.text : '' })
+      const view = approvalView(newest, { ...shown, repeats: !!newest.question && newest.question.trim() === shown.question.trim() })
+      expect(view, label).toBe(cardBefore(newest, shown.failure, shown.question))
+      const gated = view === 'actions' || gates > 0
+      expect(view === 'actions', label).toBe(approvals > 0 && newest.state !== 'stopped' && !(newest.state === 'failed' && (shown.failure || !!shown.question)))
+      const choice = !busy && !friend && ending !== 'failed-error' && (kind === 'open' || kind === 'repeated')
       if (gated) expect(decision, label).toMatchObject({ kind: 'approval', actionable: true, room: id })
       else if (choice) expect(decision, label).toMatchObject({ kind: 'choice', actionable: true, room: id, question: '몇 시 반으로 할까요?' })
-      else if (!busy && shape.jobs[0]!.question) expect(decision, label).toMatchObject({ kind: 'question', actionable: false, options: [] })
+      else if (shown.question && newest.question) expect(decision, label).toMatchObject({ kind: 'question', actionable: false, options: [] })
       else expect(decision, label).toBeUndefined()
-      if (decision?.kind === 'approval') expect(decision.id, label).toBe(`approval:t1:${newest.approvals.map(one => one.id).join(',')}`)
+      if (decision?.kind === 'approval') expect(decision.id, label).toBe(`approval:t1:${view === 'actions' ? newest.approvals.map(one => one.id).join(',') : ''}`)
       if (decision) expect(!!decision.waitingPart, label).toBe(teammate && decision.actionable)
-      const waiting = waitingRooms([{ id, busy, friend, turns: shape.turns }], jobs)
+      const waiting = waitingRooms([{ id, busy, friend, turns }], jobs, () => gates)
       expect(waiting, label).toEqual(decision?.actionable ? [id] : [])
-      const input: ListInput = { bots: friend ? [] : [{ id, name: '오픈어스', createdAt: at(0), turns: shape.turns }], circle: friend ? [{ friend: 'f1', owner: '민호', connected: true }] : [], friends: friend ? [{ room: id, friend: 'f1', name: '민호 봇', owner: '민호', connected: true, tells: true, turns: shape.turns }] : [], working: busy ? [id] : [], seen: {}, since: at(0), waiting }
+      expect(waitingRooms([{ id, busy, friend, turns }], jobs, () => 0), label).toEqual(view === 'actions' || choice ? [id] : [])
+      const input: ListInput = { bots: friend ? [] : [{ id, name: '오픈어스', createdAt: at(0), turns }], circle: friend ? [{ friend: 'f1', owner: '민호', connected: true }] : [], friends: friend ? [{ room: id, friend: 'f1', name: '민호 봇', owner: '민호', connected: true, tells: true, turns }] : [], working: busy ? [id] : [], waiting, seen: {}, since: at(0) }
       const row = listRows(input).chats[0]!
       expect(!!row.waiting, label).toBe(!!decision?.actionable)
       expect(rowWaiting(row), label).toBe(decision?.actionable ? 'list.waiting' : '')
@@ -50,6 +69,18 @@ describe('roomDecision: one projection for the row, the marker and the room', ()
       if (kind === 'plain') expect(card, label).toBeNull()
     })
   }
+
+  it.each([
+    ['a press gate in this room', 'bot-b1', [{ type: 'press:ask', channel: 'bot-b1' }], false, 1],
+    ['a press gate in another room', 'bot-b1', [{ type: 'press:ask', channel: 'bot-b2' }], false, 0],
+    ['the submit gate the room shows is the latest one', 'bot-b1', [{ type: 'routine:submit', channel: 'bot-b1' }, { type: 'routine:submit', channel: 'bot-b2' }], false, 0],
+    ['a submit gate and a press gate', 'bot-b1', [{ type: 'press:ask', channel: 'bot-b1' }, { type: 'routine:submit', channel: 'bot-b1' }], false, 2],
+    ['a permission card alone', 'bot-b1', [], true, 1],
+    ['all three', 'bot-b1', [{ type: 'routine:step', channel: 'bot-b1' }, { type: 'press:ask', channel: 'bot-b1' }, { type: 'routine:submit', channel: 'bot-b1' }], true, 3],
+    ['nothing waiting', 'bot-b1', [{ type: 'routine:step', channel: 'bot-b1' }], false, 0],
+  ] as const)('counts the gates a room shows: %s', (_name, channel, waiting, permission, count) => {
+    expect(visibleGates(channel, waiting, permission)).toBe(count)
+  })
 
   it('gives a repeated question with the same options a new id each time it is asked', () => {
     const first = roomDecision(room(), kinds.repeated.turns.slice(0, 1), kinds.repeated.jobs, 0)!
@@ -83,7 +114,7 @@ describe('roomDecision: one projection for the row, the marker and the room', ()
   it('routes a teammate\'s wait to the lead room only', () => {
     const jobs = [job('t1', { team: { members: [{ state: 'waiting' }] }, question: '어느 지점으로 할까요?' })]
     const turns = [asked('어느 지점으로 할까요?', 1, ['강남', '잠실'])]
-    expect(waitingRooms([{ id: 'b1', busy: false, turns }, { id: 'b2', busy: false, turns: [user('지점 알아봐줘', 1)] }], jobs)).toEqual(['b1'])
+    expect(waitingRooms([{ id: 'b1', busy: false, turns }, { id: 'b2', busy: false, turns: [user('지점 알아봐줘', 1)] }], jobs, () => 0)).toEqual(['b1'])
   })
 })
 
