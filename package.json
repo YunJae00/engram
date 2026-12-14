@@ -30,7 +30,7 @@
     }
   },
   "scripts": {
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && node scripts/job-owner-scan.mjs && pnpm run todo-scan && pnpm run comment-scan && pnpm run css-scan && pnpm run text-scan && pnpm run token-scan && pnpm run motion-scan && pnpm run dead-scan && node scripts/check-rules-files.mjs && pnpm run prompt-scan && pnpm run repo-scan && pnpm run ipc-scan && pnpm run friend-context-scan && pnpm run clock-scan",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && node scripts/job-owner-scan.mjs && node --test scripts/job-owner-scan.test.mjs && pnpm run todo-scan && pnpm run comment-scan && pnpm run css-scan && pnpm run text-scan && pnpm run token-scan && pnpm run motion-scan && pnpm run dead-scan && node scripts/check-rules-files.mjs && pnpm run prompt-scan && pnpm run repo-scan && pnpm run ipc-scan && pnpm run friend-context-scan && pnpm run clock-scan",
     "check:quick": "node scripts/check-quick.mjs",
     "verify": "node scripts/check-quick.mjs && pnpm --filter desktop build && node scripts/e2e-affected.mjs",
     "runner": "cd apps/desktop && node ../../packages/core/node_modules/tsx/dist/cli.mjs scripts/runner.mts",

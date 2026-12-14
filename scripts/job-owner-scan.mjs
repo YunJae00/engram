@@ -17,20 +17,39 @@ const program = ts.createProgram(files, { ...parsed.options, incremental: false,
 const checker = program.getTypeChecker()
 const problems = []
 const taskField = symbol => symbol?.declarations?.some(declaration => repoPath(root, declaration.getSourceFile().fileName) === 'packages/core/src/delegated-tasks.ts' && ts.isPropertySignature(declaration) && declaration.parent.name?.text === 'DelegatedTask')
+const taskType = node => taskField(checker.getTypeAtLocation(node).getProperty('state'))
+const closeType = node => checker.getTypeAtLocation(node).getProperty('phase')?.declarations?.some(declaration => repoPath(root, declaration.getSourceFile().fileName) === 'packages/core/src/delegated-tasks.ts' && ts.isPropertySignature(declaration))
+const nameOf = node => ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isNumericLiteral(node) ? node.text : undefined
+const member = node => ts.isPropertyAccessExpression(node) ? { base: node.expression, name: node.name.text } : ts.isElementAccessExpression(node) ? { base: node.expression, name: nameOf(node.argumentExpression) } : undefined
+const guarded = node => {
+  const property = member(node)
+  return !!property && ((property.name === 'state' || property.name === 'close') && taskType(property.base) || ['key', 'covers', 'phase', 'draft', 'fixedKind', 'calls', 'files', 'asked', 'final'].includes(property.name) && closeType(property.base))
+}
+const assigned = node => {
+  if (guarded(node)) return true
+  if (ts.isParenthesizedExpression(node)) return assigned(node.expression)
+  if (ts.isObjectLiteralExpression(node)) return node.properties.some(property => ts.isPropertyAssignment(property) && assigned(property.initializer) || ts.isShorthandPropertyAssignment(property) && assigned(property.name) || ts.isSpreadAssignment(property) && assigned(property.expression))
+  if (ts.isArrayLiteralExpression(node)) return node.elements.some(assigned)
+  return false
+}
+const transition = node => ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'transitionJob'
 for (const source of program.getSourceFiles()) {
   if (!product.has(repoPath(root, source.fileName))) continue
   const visit = node => {
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(node.left) && ['state', 'close'].includes(node.left.name.text)) {
-      const symbol = checker.getSymbolAtLocation(node.left.name)
-      let owner = node.parent
-      while (owner && !ts.isFunctionDeclaration(owner)) owner = owner.parent
-      const allowed = repoPath(root, source.fileName) === 'packages/core/src/job-ledger.ts' && owner?.name?.text === 'transitionJob'
-      if (taskField(symbol) && !allowed) problems.push(`${repoPath(root, source.fileName)}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`)
+    let owner = node.parent
+    while (owner && !ts.isFunctionDeclaration(owner)) owner = owner.parent
+    const allowed = repoPath(root, source.fileName) === 'packages/core/src/job-ledger.ts' && owner?.name?.text === 'transitionJob'
+    let bad = false
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) bad = assigned(node.left) || taskType(node.left) && ts.isObjectLiteralExpression(node.right) && node.right.properties.some(property => ts.isPropertyAssignment(property) && ['state', 'close'].includes(nameOf(property.name)))
+    if ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) && [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator)) bad = guarded(node.operand)
+    if (ts.isDeleteExpression(node)) bad = guarded(node.expression)
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === 'Object') {
+      const method = node.expression.name.text
+      if (method === 'assign' && node.arguments[0] && taskType(node.arguments[0]) && !node.arguments.slice(1).every(transition)) bad = true
+      if ((method === 'defineProperty' || method === 'defineProperties') && node.arguments[0] && taskType(node.arguments[0])) bad = method === 'defineProperties' || ['state', 'close'].includes(nameOf(node.arguments[1]))
     }
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.expression.getText(source) === 'Object' && node.expression.name.text === 'assign' && node.arguments[0] && node.arguments.slice(1).some(arg => ts.isObjectLiteralExpression(arg) && arg.properties.some(property => ts.isPropertyAssignment(property) && ['state', 'close'].includes(property.name.getText(source))))) {
-      const state = checker.getTypeAtLocation(node.arguments[0]).getProperty('state')
-      if (taskField(state)) problems.push(`${repoPath(root, source.fileName)}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`)
-    }
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === 'Reflect' && node.expression.name.text === 'set' && node.arguments[0] && taskType(node.arguments[0]) && ['state', 'close'].includes(nameOf(node.arguments[1]))) bad = true
+    if (bad && !allowed) problems.push(`${repoPath(root, source.fileName)}:${source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1}`)
     ts.forEachChild(node, visit)
   }
   visit(source)
