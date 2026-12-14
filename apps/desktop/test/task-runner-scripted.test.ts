@@ -16,7 +16,7 @@ it('dispatches a scripted due event on the fake clock', async () => {
 
 it('keeps the thread to its acknowledgement when a due event has no hand-back', async () => {
   const job = await scriptedJob({ parts: [{ who: '서연', outcome: 'working' }], model: ['서연에게 맡겼어요.', '결과가 왔어요.'], dueAfter: 24_000 })
-  await job.start('동네 작은 도서관 행사 일정 정리해줘')
+  await job.start('우리 동네 봄맞이 강좌 날짜 모아줘')
   await job.advance(24_000)
   await vi.waitFor(() => expect(job.dueFinished()).toBe(true))
   expect(job.answers()).toEqual(['서연에게 맡겼어요.'])

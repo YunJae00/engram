@@ -41,7 +41,7 @@ it('keeps one keyed draft across model, append, stop and restart outcomes', asyn
       }
     })
     if (parts || model === 'cap') {
-      const task = await createTask(world.paths, '동네 문화 행사 일정 정리해줘', 'bot-1')
+      const task = await createTask(world.paths, '봄 학기 강좌 개강일 모아줘', 'bot-1')
       await updateTask(world.paths, task.id, current => {
         current.state = 'waiting'
         if (model === 'cap') current.turns = 50
@@ -49,8 +49,8 @@ it('keeps one keyed draft across model, append, stop and restart outcomes', asyn
         else current.team = { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '행사 일정', botId: 'helper-1', lookup: true, background: true, state: 'done', result: '행사는 토요일이에요. https://example.org/event', sessionKey: 'member-m1', hiredAt: new Date().toISOString(), finishedAt: new Date().toISOString() }], hires: 1, maxHires: 6, maxDepth: 2, big: false }
       })
       if (parts) await world.runner.report(task.id, 'bot-bot-1').catch(() => undefined)
-      else await world.chat('동네 문화 행사 일정 정리해줘').catch(() => undefined)
-    } else await world.chat('동네 문화 행사 일정 정리해줘').catch(() => undefined)
+      else await world.chat('봄 학기 강좌 개강일 모아줘').catch(() => undefined)
+    } else await world.chat('봄 학기 강좌 개강일 모아줘').catch(() => undefined)
     if (stop === 'after') await world.runner.stopChannel('bot-bot-1')
     const before = (await listTasks(world.paths))[0]!
     const key = before.close?.key
