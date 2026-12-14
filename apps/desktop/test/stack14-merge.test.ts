@@ -84,7 +84,7 @@ describe('stack-14 merge: stop', () => {
   it('a stop during a search round starts no further round and returns at once', async () => {
     let searches = 0, started: (() => void) | undefined
     const searching = new Promise<void>(resolve => { started = resolve })
-    const search: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async (_args, context) => { searches++; started!(); return hanging(context.signal) } }
+    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async (_args, context) => { searches++; started!(); return hanging(context.signal) } }
     const { team, assign, id } = await crew('stop-search', async (_deps, _prompt, options = {}) => { options.onStart?.(); await search.run({ query: '여객선 운항' }, { task: '', signal: options.signal }); return { answer: GEOJE, steps: [], fellBack: false } })
     await assign.run({ ask: ASK, parts: PARTS.slice(0, 1) }, { task: ASK })
     await searching
@@ -142,7 +142,7 @@ describe('stack-14: the item judge reads the one deadline', () => {
     for (const gone of ['judgeTime', 'LOOKUP_RESERVE_MS', 'WIDEN_MS']) expect(gone in core, gone).toBe(false)
     let left = TEAM_ANSWER_MS, calls = 0
     const page = 'results for "q" at https://search.example/?q=1:\n- 군산 빵집 새 지점 — https://bread.example.kr/1 — 11월 3일'
-    const tool = timeBoxed({ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => { calls++; return page } }, () => left)
+    const tool = timeBoxed({ name: 'search_web', description: '', argsSchema: {}, run: async () => { calls++; return page } }, () => left)
     expect(await tool.run({ query: '군산 빵집' }, { task: '' })).toBe(page)
     left = LOOKUP_ROUND_MS - 1
     expect(await tool.run({ query: '군산 빵집 개업' }, { task: '' })).toBe(`${page}\n\n${ANSWER_FROM_THIS}`)

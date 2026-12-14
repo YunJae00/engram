@@ -38,7 +38,7 @@ it('every tool says whether it acts on the computer, the chat menu is exactly th
   const root = await scratchRoot('build-tier-menu')
   for (const engineId of ['claude', 'codex'] as const) {
     const app = await appWorld(engineId, join(root, engineId))
-    const full = await app.toolSet({ channel: app.channel, native: undefined, attachments: { ...noAttachments, tools: [{ name: 'read_attachment', effect: 'read', acts: false, description: '', argsSchema: {}, run: async () => '' }] }, primary: true })
+    const full = await app.toolSet({ channel: app.channel, native: undefined, attachments: { ...noAttachments, tools: [{ name: 'read_attachment', acts: false, description: '', argsSchema: {}, run: async () => '' }] }, primary: true })
     expect(full.filter(tool => typeof tool.acts !== 'boolean').map(tool => tool.name), engineId).toEqual([])
     expect(Object.fromEntries(full.map(tool => [tool.name, tool.acts])), engineId).toEqual(Object.fromEntries([...READS.map(name => [name, false]), ...ACTS.map(name => [name, true])]))
     expect(names(chatMenu(full)), engineId).toEqual(READS.filter(name => !OFFICE_READS.includes(name)).sort())
@@ -73,7 +73,7 @@ it('no tool on the computer is out of the lead\'s reach: reading ones are on its
 }, 60_000)
 
 it('a tool that does not say whether it acts stays off the chat menu', () => {
-  const unsaid = { name: 'save_summary', effect: 'act', description: '', argsSchema: {}, run: async () => '' }
+  const unsaid = { name: 'save_summary', description: '', argsSchema: {}, run: async () => '' }
   expect(chatMenu([unsaid, { ...unsaid, name: 'read_summary', acts: false }, { ...unsaid, name: 'write_summary', acts: true }, { ...unsaid, name: 'read_sheet', acts: false, buildOnly: true }]).map(tool => tool.name)).toEqual(['read_summary'])
 })
 

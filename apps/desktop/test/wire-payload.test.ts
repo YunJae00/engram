@@ -393,7 +393,7 @@ describe('the step that answers a friend\'s bot', () => {
 
 describe('a union-typed argument on a tool outside the office menus', () => {
   it('reaches both carriers with the same types and no serializer addition', async () => {
-    const tool = { name: 'log_reading', effect: 'act', description: 'Log one meter reading as shown on the meter.', argsSchema: { type: 'object', properties: { value: { type: ['string', 'number', 'null'], description: 'The reading as shown.' }, digits: { type: 'integer', minimum: 0, maximum: 12 } }, required: ['value'] }, run: async () => 'logged' }
+    const tool = { name: 'log_reading', description: 'Log one meter reading as shown on the meter.', argsSchema: { type: 'object', properties: { value: { type: ['string', 'number', 'null'], description: 'The reading as shown.' }, digits: { type: 'integer', minimum: 0, maximum: 12 } }, required: ['value'] }, run: async () => 'logged' }
     const job: ToolSessionJob = { workdir: '/w' as EngineCwd, system: 'You log meter readings.', prompt: 'Log 42.', tools: [tool], maxCalls: 2 }
     const claude = await claudeSession(job), codex = await codexSession(job)
     expect(unlisted(claude, codex)).toEqual([])

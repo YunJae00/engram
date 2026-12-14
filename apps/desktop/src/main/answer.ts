@@ -199,7 +199,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster || handedOut ? { roster: [roster, handedOut].filter(Boolean).join('\n\n') } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: [calendarLine(), ...(threadKorean(internal ? '' : message, world.history) ? [KOREAN_THREAD] : [])].join('\n') }
     const chat = chatMenu(everyTool)
     const handed = new AbortController()
-    const build: AgentTool = { ...BUILD_TOOL, facts: true, run: async args => { trace.built = { what: String(args['what'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
+    const build: AgentTool = { ...BUILD_TOOL, effect: 'act', facts: true, run: async args => { trace.built = { what: String(args['what'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
     try {
       if (loop.role && loop.role !== 'lead') result = await step(loop.role, notes, everyTool, native)
       else result = await step('lead', notes, chat.length < everyTool.length || native ? [...chat, build] : chat, undefined, handed.signal)

@@ -12,8 +12,8 @@ const sessionLines = () => state.log.mock.calls.filter(([tag]) => tag === 'sessi
 
 it('logs the actual session menu and its sizes without prompt contents or any second-model field', () => {
   const tools = [
-    { name: 'page_steps', effect: 'act', description: 'Make moves on the open timetable page.', argsSchema: { type: 'object', properties: { steps: { type: 'array' } } } },
-    { name: 'app_set', effect: 'act', description: 'Put text into a notes app field.', argsSchema: { type: 'object' } },
+    { name: 'page_steps', description: 'Make moves on the open timetable page.', argsSchema: { type: 'object', properties: { steps: { type: 'array' } } } },
+    { name: 'app_set', description: 'Put text into a notes app field.', argsSchema: { type: 'object' } },
   ]
   logSessionTools('codex', { tools, prompt: 'private prompt', system: 'private system' } as unknown as ToolSessionJob)
   const result = JSON.parse(state.log.mock.calls.at(-1)![1])

@@ -588,8 +588,8 @@ it('c6: a lookup part is accepted by its hand-back alone; one cut short or faile
 it('c6: a lone lookup keeps the address it handed back, and the results page it read is noted; nothing renames its link afterwards', async () => {
   const answer = '이번 주말 섬은 이틀 다 맑아요. [korea247.kr](https://korea247.kr/weather/busan)'
   const seen = new Set<string>()
-  const search = keepSources({ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => 'results for "이번 주말 부산 날씨" at https://search.naver.com/search.naver?query=x:\nResults, each as title — its own address — what it says — its date.\n- 부산 주말 날씨 예보 | 코리아247 — https://korea247.kr/weather/busan — 토요일 맑음 — 11월 16일\n- 부산 날씨 — https://weather.example.co.kr/busan — 맑음' }, seen)
-  await search.run({ query: '이번 주말 부산 날씨' }, { task: '' })
+  const search = keepSources({ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => 'results for "모레 통영 앞바다 날씨" at https://search.naver.com/search.naver?query=x:\nResults, each as title — its own address — what it says — its date.\n- 부산 주말 날씨 예보 | 코리아247 — https://korea247.kr/weather/busan — 토요일 맑음 — 11월 16일\n- 부산 날씨 — https://weather.example.co.kr/busan — 맑음' }, seen)
+  await search.run({ query: '모레 통영 앞바다 날씨' }, { task: '' })
   expect([...seen]).toEqual(['https://search.naver.com/search.naver?query=x'])
   const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: 'r', brief: '주말 섬 날씨', lookup: true, state: 'working', sessionKey: 'k', hiredAt: '' }
   settleMember(one, { answer: '', handBack: { status: 'done', items: [{ text: answer, sources: ['https://korea247.kr/weather/busan'] }] } }, 'now')

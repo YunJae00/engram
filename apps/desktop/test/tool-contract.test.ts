@@ -59,6 +59,6 @@ describe('tool contract: every description and argument text of pgen-j\'s tools 
   it('a planted long description, another tool\'s name or an extra argument text is caught', () => {
     expect('x'.repeat(221).length).toBeGreaterThan(220)
     expect(otherName('press', 'Press it, then read_open_page.')).toBe('read_open_page')
-    expect(argsOf({ name: 'x', effect: 'act', description: '', argsSchema: { properties: { q: { type: 'string', description: 'extra' } } } })).toEqual({ q: 'extra' })
+    expect(argsOf({ name: 'x', description: '', argsSchema: { properties: { q: { type: 'string', description: 'extra' } } } })).toEqual({ q: 'extra' })
   })
 })

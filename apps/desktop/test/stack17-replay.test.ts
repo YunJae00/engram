@@ -14,7 +14,7 @@ const page = (query: string, rows: string[]): string => [`results for "${query}"
 const row = (url: string, title: string, snippet: string, day = '11월 18일'): string => `- ${title} — ${url} — ${snippet} — ${day}`
 function search(outs: string[]): AgentTool & { queries: string[] } {
   const queries: string[] = []
-  return { queries, name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? page(String(args['query']), []) } }
+  return { queries, name: 'search_web', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? page(String(args['query']), []) } }
 }
 const handed = (members: TeamMember[]) => readCard(continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask, 'report')).parts
 const urls = (out: string): string[] => out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1]!)
@@ -33,7 +33,7 @@ describe('R1 (stack16: 서울 cell was the headline "서울 11월 18일 오늘 �
   })
   it('the headline alone: the host opens no page and searches no further by itself; opening a page or searching again is the model\'s next step by its rule, and the headline is never made the answer by the host', async () => {
     const opened: string[] = []
-    const open: AgentTool = { name: 'open_page', effect: 'read', description: '', argsSchema: {}, run: async args => { opened.push(String(args['url'])); return 'page "서울 날씨" at https://news.example/joseilbo\n오늘 서울은 낮 최고 9도, 맑음이에요.' } }
+    const open: AgentTool = { name: 'open_page', description: '', argsSchema: {}, run: async args => { opened.push(String(args['url'])); return 'page "서울 날씨" at https://news.example/joseilbo\n오늘 서울은 낮 최고 9도, 맑음이에요.' } }
     const s = search([page('q', [headline]), page('서울 현재 기온', [weather])])
     const out = await looking(s).run({ query: 'q' }, { task: ask })
     console.log(`R1 replay (headline alone): opened ${opened.join(', ')} searches: ${s.queries.join(' | ')}\n${out}`)

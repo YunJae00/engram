@@ -7,7 +7,6 @@ import { expect, it, vi } from 'vitest'
 import { askOwnerTool, askTeammateTool, calledInTools, checkedSearch, evidenceTools, handBackTool, keepRead, keepSources, skipWalls, timeBoxed, type AgentTool, type TeamMember } from 'core'
 import { taskPlan } from '../../../packages/core/src/agent-plan.js'
 import { collectionProgress } from '../../../packages/core/src/collection-progress.js'
-import { BUILD_TOOL } from '../../../packages/core/src/prompt.js'
 import { chatMenu } from '../src/main/tool-kit.js'
 import { appWorld, scratchRoot } from './app-jobs.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
@@ -42,16 +41,16 @@ it('every tool the app registers on either engine declares its effect, and only 
   }
 }, 60_000)
 
-it('the tools added outside the app menu declare theirs: a part\'s hand-back and teammate ask, the friend answer step, the build hand-over, the session\'s own and the evidence tools', () => {
+it('the tools added outside the app menu declare theirs: a part\'s hand-back and teammate ask, the friend answer step, the session\'s own and the evidence tools', () => {
   const extra: AgentTool[] = [
     handBackTool(member, () => 10_000, () => undefined), askTeammateTool({ ask: async () => '' }),
     askOwnerTool({ ask: async () => 'approve' } as unknown as Parameters<typeof askOwnerTool>[0]),
-    { ...BUILD_TOOL, run: async () => '' }, taskPlan([]).tool, collectionProgress([]).tool,
+    taskPlan([]).tool, collectionProgress([]).tool,
     ...evidenceTools({} as Parameters<typeof evidenceTools>[0]),
   ]
   expect(undeclared(extra)).toEqual([])
   expect(Object.fromEntries(extra.map(tool => [tool.name, tool.effect]))).toEqual({
-    hand_back: 'read', ask_teammate: 'act', ask_owner: 'act', build: 'act', task_plan: 'read', collect_results: 'read',
+    hand_back: 'read', ask_teammate: 'act', ask_owner: 'act', task_plan: 'read', collect_results: 'read',
     wait_for: 'read', verify: 'read', capture_evidence: 'act', upload_file: 'act',
   })
 })

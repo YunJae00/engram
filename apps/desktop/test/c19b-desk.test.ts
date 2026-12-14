@@ -113,7 +113,7 @@ describe('item 4: a build the host audit passed hands back to the model, whose r
   const receipt = { artifact: 'a1', path: '/out/신제품 소개.pptx', markdownLink: '[신제품 소개.pptx](engram-artifact:a1)', completeReadback: true }
   const deckTools = () => officeTools({ run: async () => receipt })
   const SLIDES = [{ title: '신제품 소개', subtitle: '마케팅팀' }, { title: '핵심 기능', bullets: ['한 번 충전으로 3일 사용', '방수 등급 IP68'] }, { title: '출시 일정', bullets: ['12월 첫 주 사전 예약'] }]
-  const reader = () => { const read = { name: 'file_read_package', effect: 'read', description: 'reads a package', argsSchema: { type: 'object' }, calls: 0, run: async () => { read.calls++; return '{}' } }; return read }
+  const reader = () => { const read = { name: 'file_read_package', description: 'reads a package', argsSchema: { type: 'object' }, calls: 0, run: async () => { read.calls++; return '{}' } }; return read }
   const run = async (tools: AgentTool[], args: Record<string, unknown>, reply: string, name = 'ppt_build', readBack = false) => {
     const read = reader()
     let after = 0

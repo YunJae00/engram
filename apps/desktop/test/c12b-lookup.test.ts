@@ -9,7 +9,7 @@ vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
 async function turn(page: string, ask: string, draft: string, quick = vi.fn(async () => '')) {
   let out = ''
-  const search: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => page }
+  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => page }
   const engine = { id: 'claude', quick, runTools: async (job: ToolSessionJob) => { out = inside(String(await job.tools.find(one => one.name === 'search_web')!.run({ query: 'q' })), 'search_web')!; return { answer: draft } } } as unknown as Engine
   const result = await runBot({ engine, workdir: '.' as never, tools: [search] }, ask, { guided: false })
   return { out, answer: result.answer, judged: quick.mock.calls.length, rows: out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\/\/\S+)/.exec(line)?.[1] ?? line) }

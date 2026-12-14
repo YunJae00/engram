@@ -97,7 +97,7 @@ describe('stack-17: the step idle bound never cuts a lookup waiting on a host-si
   it('a page open longer than STEP_IDLE_MS, with no stream event, runs to its end; the turn is not interrupted', async () => {
     vi.useFakeTimers()
     const opened: string[] = []
-    const tool: AgentTool = { name: 'open_page', effect: 'read', description: '', argsSchema: {}, run: async args => { opened.push(String(args['url'])); await tick(STEP_IDLE_MS + 15_000); return 'page "목동 수영장 요금" at https://pool.example/mokdong\n자유수영 성인 1회 4,500원' } }
+    const tool: AgentTool = { name: 'open_page', description: '', argsSchema: {}, run: async args => { opened.push(String(args['url'])); await tick(STEP_IDLE_MS + 15_000); return 'page "목동 수영장 요금" at https://pool.example/mokdong\n자유수영 성인 1회 4,500원' } }
     let observed = ''
     const { sdk, interruptions } = hostToolSdk(async function* (call) {
       observed = JSON.stringify(await call({ url: 'https://pool.example/mokdong' }))

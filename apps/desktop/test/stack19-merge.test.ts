@@ -70,7 +70,7 @@ async function split(tag: string, cities: string[], added?: string) {
   let begun!: () => void
   const started = new Promise<void>(resolve => { begun = resolve })
   const all = [...cities, ...(added ? [added] : [])], city = (text: string): string => all.find(one => text.includes(one)) ?? cities[0]!
-  const search: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async args => {
+  const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => {
     const q = String(args['query']), c = city(q); await wait(MS.search)
     return [`results for "${q}" at https://search.example/?q=${encodeURIComponent(q)}:`, `- ${c} 시내버스 시간표 — ${PAGE(c)} — 첫차 안내 — 11월 18일`, `- ${c} 여행 후기 — https://blog.example/${encodeURIComponent(c)} — 맛집 — 10월 2일`].join('\n')
   } }
@@ -127,7 +127,7 @@ describe('stack-19: one clock (fake time) across both branches', () => {
   it('a deck build ends under 60 s: 25 s to the build, a 2 s build, then the model\'s own reply closes the turn as written, and the host checks or reads back nothing', async () => {
     const tools = officeTools({ run: async () => { await wait(2000); return receipt } })
     let read = 0, quick = 0
-    const reader: AgentTool = { name: 'file_read_package', effect: 'read', description: 'reads a package', argsSchema: { type: 'object' }, run: async () => { read++; return '{}' } }
+    const reader: AgentTool = { name: 'file_read_package', description: 'reads a package', argsSchema: { type: 'object' }, run: async () => { read++; return '{}' } }
     const reply = '동네 도서관 소개 자료를 3장으로 만들었어요. 이용 시간은 표 대신 한 줄로 넣었어요.'
     const engine = { ...brain(async job => {
       await wait(25_000)
@@ -197,7 +197,7 @@ describe('stack-19: "멈춰" halts within 3 s and nothing posts after', () => {
   it('during a counted ask\'s second search', async () => {
     const stop = new AbortController(), searched: string[] = []
     let stoppedAt = 0, quick = 0
-    const search: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: { type: 'object' }, run: async (args, context) => {
+    const search: AgentTool = { name: 'search_web', description: '', argsSchema: { type: 'object' }, run: async (args, context) => {
       const q = String(args['query']); searched.push(q)
       if (searched.length === 2) setTimeout(() => { stoppedAt = Date.now(); stop.abort() }, 500)
       await wait(searched.length === 1 ? 1500 : 8000, context.signal)
@@ -222,7 +222,7 @@ describe('stack-19: "멈춰" halts within 3 s and nothing posts after', () => {
     const stop = new AbortController()
     let read = 0, stoppedAt = 0
     const tools = officeTools({ run: async () => { setTimeout(() => { stoppedAt = Date.now(); stop.abort() }, 500); await wait(10_000); return receipt } })
-    const reader: AgentTool = { name: 'file_read_package', effect: 'read', description: 'reads a package', argsSchema: { type: 'object' }, run: async () => { read++; return '{}' } }
+    const reader: AgentTool = { name: 'file_read_package', description: 'reads a package', argsSchema: { type: 'object' }, run: async () => { read++; return '{}' } }
     const engine = brain(async job => {
       await job.tools.find(tool => tool.name === 'ppt_build')!.run({ slides: SLIDES }).catch(() => '')
       await wait(1000)
@@ -252,7 +252,7 @@ describe('stack-19: fixes after the branch results', () => {
   it('after a build the model\'s own two-sentence answer is posted exactly, the choice it took and the person\'s own file name included, with the file listed under it and no host line from the build', async () => {
     const ask = 'fixtures/budget.csv로 월별 지출 엑셀 만들고 차트도 넣어줘'
     const reply = 'budget.csv 월별 지출 합계를 엑셀로 만들었어요. 추이를 보기 좋게 막대 차트로 넣었어요.'
-    const book: AgentTool = { name: 'file_create_workbook', effect: 'act', description: 'book', argsSchema: { type: 'object', properties: {} }, run: async () => JSON.stringify({ markdownLink: '[월별 지출.xlsx](engram-artifact:b1)' }) }
+    const book: AgentTool = { name: 'file_create_workbook', description: 'book', argsSchema: { type: 'object', properties: {} }, run: async () => JSON.stringify({ markdownLink: '[월별 지출.xlsx](engram-artifact:b1)' }) }
     let menu: unknown
     const engine = brain(async job => { menu = job.tools.find(tool => tool.name === 'file_create_workbook'); await job.tools.find(tool => tool.name === 'file_create_workbook')!.run({ name: '월별 지출.xlsx', sheets: [{ sheet: '합계', rows: [['1월', 1]] }] }); return { answer: reply } })
     const { result } = await answerTurn(await world('book', engine), ask, { tools: [book] })
@@ -266,7 +266,7 @@ describe('stack-19: fixes after the branch results', () => {
 describe('stack-19: Codex-cap decisions', () => {
   it('c19b r3 #1: no line about a build is made by the host from its title: the build reaches the model with its own schema, and the model\'s reply in the person\'s language closes the turn as written', async () => {
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
-    const deck: AgentTool = { name: 'ppt_build', effect: 'act', description: 'deck', argsSchema: { type: 'object', properties: {}, required: [] }, run: async () => JSON.stringify({ artifact: 'p1', path: '/out/안내.pptx', markdownLink: '[안내.pptx](engram-artifact:p1)', completeReadback: true }) }
+    const deck: AgentTool = { name: 'ppt_build', description: 'deck', argsSchema: { type: 'object', properties: {}, required: [] }, run: async () => JSON.stringify({ artifact: 'p1', path: '/out/안내.pptx', markdownLink: '[안내.pptx](engram-artifact:p1)', completeReadback: true }) }
     const reply = '봄 산행 안내 자료를 2장으로 만들었어요.'
     let schema: unknown
     const engine = brain(async job => { const tool = job.tools.find(one => one.name === 'ppt_build')!; schema = tool.argsSchema; await tool.run({ slides: [{ title: 'Spring hike plan and club goals 안내' }, { title: '일정' }] }); return { answer: reply } })

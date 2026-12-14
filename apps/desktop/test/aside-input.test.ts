@@ -257,7 +257,7 @@ const slowSearch = (): { tool: never; release(): void; started: Promise<void> } 
   const slow = new Promise<void>(go => { release = go })
   let begin = (): void => {}
   const started = new Promise<void>(go => { begin = go })
-  return { tool: { name: 'search_web', effect: 'read', description: 'search', argsSchema: { type: 'object', properties: {} }, run: async () => { begin(); await slow; return '렌터카 세 곳, 하루 4만 원부터' } } as never, release: () => release(), started }
+  return { tool: { name: 'search_web', description: 'search', argsSchema: { type: 'object', properties: {} }, run: async () => { begin(); await slow; return '렌터카 세 곳, 하루 4만 원부터' } } as never, release: () => release(), started }
 }
 
 it('hands a message said while a slow tool runs to the model at once, keeps the tool running, and gives its result to the model when it lands', async () => {

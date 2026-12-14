@@ -33,7 +33,7 @@ const outOfCalls = async (): Promise<string> => {
   return said
 }
 const walled = async (): Promise<string> => {
-  const open: AgentTool = { name: 'open_page', effect: 'read', description: '', argsSchema: {}, run: async () => 'ASK: 이 페이지는 로그인이 필요해요.' }
+  const open: AgentTool = { name: 'open_page', description: '', argsSchema: {}, run: async () => 'ASK: 이 페이지는 로그인이 필요해요.' }
   return String(await skipWalls(open).run({ url: 'https://members.example/arboretum' }, { task: '' }))
 }
 const recall = (): string => taskRecall({ search: () => [{ id: 'n-1' }], get: () => ({ front: { id: 'n-1', status: 'current', type: 'decision' }, body: '수목원은 월요일에 쉰다' }) } as never, '수목원 휴관일')

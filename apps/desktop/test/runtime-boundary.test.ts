@@ -319,7 +319,7 @@ async function cutWhileCommandRuns(engine: 'claude' | 'codex', kind: 'message' |
     const config = ['model_provider="probe"', 'model_providers.probe.name="probe"', `model_providers.probe.base_url="${endpoint.url}/v1"`, 'model_providers.probe.env_key="PROBE_KEY"', 'model_providers.probe.wire_api="responses"', 'model="gpt-5"']
     runTools = job => runCodexNative(job, { rpc: appServer(codexBinary()!), env: { ...process.env, CODEX_HOME: home, PROBE_KEY: 'x' }, config, instructions: 'rules' })
   }
-  const deps = { engine: { id: engine, desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: () => { throw new Error('not used') }, runTools } as never, workdir: cwd as never, tools: [{ name: 'read_note', effect: 'read', description: 'Read a note.', argsSchema: { type: 'object', properties: {} }, run: async () => 'note' }] }
+  const deps = { engine: { id: engine, desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: () => { throw new Error('not used') }, runTools } as never, workdir: cwd as never, tools: [{ name: 'read_note', description: 'Read a note.', argsSchema: { type: 'object', properties: {} }, run: async () => 'note' }] }
   try {
     const result = await runToolSession(deps, '작업 폴더의 스크립트를 돌려 줘', {
       guided: false, session: `rb-${engine}-${kind}-${failFirstEnd}`, native, signal: stop.signal,

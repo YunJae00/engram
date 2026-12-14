@@ -52,7 +52,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
     } finally { lease.end() }
   }
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: key => closed.push(key), endLane: lane => ended.push(lane), step: () => undefined, changed: () => undefined, run: lively(run, 10), ...more })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), { name: 'app_click', effect: 'act', description: '', argsSchema: {}, run: async () => 'clicked' }, { name: 'team', description: '', argsSchema: {}, run: async () => '' }] }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), { name: 'app_click', description: '', argsSchema: {}, run: async () => 'clicked' }, { name: 'team', description: '', argsSchema: {}, run: async () => '' }] }
   const lead = async (name: string, args: Record<string, unknown> = {}) => {
     const lease = (await pool.lease())!
     try { return await withLease(lease, () => use(team.tools('bot-b1', kit, () => undefined), name, args)) } finally { expect(lease.held).toBe(true); lease.end() }
@@ -333,7 +333,7 @@ describe('team runner', () => {
       }, {}, false)
       const base = w.kit.toolsFor
       w.kit.engine = { id: engineId } as TurnKit['engine']
-      w.kit.toolsFor = async lane => [...await base(lane), { name: 'file_create_copy', effect: 'act', description: '', argsSchema: {}, run: async () => 'unused' }]
+      w.kit.toolsFor = async lane => [...await base(lane), { name: 'file_create_copy', description: '', argsSchema: {}, run: async () => 'unused' }]
       await w.job([{ who: '도예', brief: '도예교실 재료 목록 파일 만들기', make: true }])
       await w.settled()
       expect(menus[0]).not.toContain('file_create_copy')
@@ -731,7 +731,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     for (const id of ['claude', 'codex']) {
       extra[id] = 0
       const w = await staffed(async turn => { await use(turn.tools, 'search_web', { query: 'pottery fair' }); return found('도자기 축제가 이번 주말에 열려요.', 'https://clay.example/fair') })
-      const search: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async args => [`results for "${String(args['query'])}" at https://search.example/:`, 'The first 1 are from the last 7 days.', '- Pottery fair opens — https://clay.example/fair — this weekend', '- Kiln history — https://clay.example/history — a look back'].join('\n') }
+      const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => [`results for "${String(args['query'])}" at https://search.example/:`, 'The first 1 are from the last 7 days.', '- Pottery fair opens — https://clay.example/fair — this weekend', '- Kiln history — https://clay.example/history — a look back'].join('\n') }
       const quick = async () => { extra[id]!++; return { text: JSON.stringify({ keep: [1], same: [], search: 'ceramics studio news' }) } }
       const kit: TurnKit = { ...w.kit, engine: { id, quick } as unknown as TurnKit['engine'], toolsFor: async lane => [...await w.kit.toolsFor(lane), search] }
       await use(w.team.tools('bot-b1', kit, () => undefined), 'assign', { ask: '이번 주 도자기 소식 2개 찾아줘', parts: [{ who: '지민', brief: '이번 주 도자기 소식 2개 찾기', want: 2 }] })

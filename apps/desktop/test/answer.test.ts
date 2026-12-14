@@ -29,7 +29,7 @@ describe('answer is the one entry the app and the runner share', () => {
   it('hands the app\'s persona, memory, history, notes and tool list to the engine call', async () => {
     let told = '', menu: string[] = []
     const engine = fake(async job => { told = [job.system, job.opening, job.prompt].join('\n'); menu = job.tools.map(tool => tool.name); return '반납일은 금요일이에요.' })
-    const shelf: AgentTool = { name: 'read_note', effect: 'read', description: 'finds a book on the shelf', argsSchema: { type: 'object' }, acts: false, run: async () => '3층 서가' }
+    const shelf: AgentTool = { name: 'read_note', description: 'finds a book on the shelf', argsSchema: { type: 'object' }, acts: false, run: async () => '3층 서가' }
     const world = { ...await openWorld(await temp(), engine), history: [{ role: 'user' as const, text: '지난주에 빌린 책은 "바다의 지도"야' }, { role: 'assistant' as const, text: '"바다의 지도" 기억할게요.' }] }
     const { trace, result } = await answer(world, '그 책 반납일 언제야?', { tools: [shelf], persona: { who: 'You are 하람, the reading-room helper.', rule: '' }, memory: 'The person reads on the 3rd floor.', context: () => ({ turn: 'The library closes at 9.' }) })
     expect(told).toContain('하람, the reading-room helper')
@@ -158,9 +158,9 @@ describe('answer is the one entry the app and the runner share', () => {
     const jobs: { tools: string[]; maxCalls: number; tier?: string; effort?: string; searchedBefore: number }[] = []
     let searches = 0
     const engine = fake(async job => { jobs.push({ tools: job.tools.map(tool => tool.name), maxCalls: job.maxCalls, ...(job.tier ? { tier: job.tier } : {}), ...(job.effort ? { effort: job.effort } : {}), searchedBefore: searches }); return '알아봤어요.' })
-    const search: AgentTool = { name: 'search_web', effect: 'read', description: 'searches the web', argsSchema: { type: 'object' }, acts: false, run: async () => { searches++; return 'results for "x"\n1. x' } }
-    const open: AgentTool = { name: 'open_page', effect: 'read', description: 'opens a page', argsSchema: { type: 'object' }, acts: false, run: async () => 'page' }
-    const shelf: AgentTool = { name: 'ppt_build', effect: 'act', description: 'builds a deck', argsSchema: { type: 'object' }, acts: true, run: async () => 'unused' }
+    const search: AgentTool = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, acts: false, run: async () => { searches++; return 'results for "x"\n1. x' } }
+    const open: AgentTool = { name: 'open_page', description: 'opens a page', argsSchema: { type: 'object' }, acts: false, run: async () => 'page' }
+    const shelf: AgentTool = { name: 'ppt_build', description: 'builds a deck', argsSchema: { type: 'object' }, acts: true, run: async () => 'unused' }
     for (const ask of ['오사카 이번 주말 비 소식 좀 찾아봐 줄래', '어제 나스닥 마감 시세랑 엔화 환율 알아봐 줘', '봇 두 개 써서 성수동 팝업이랑 연남동 전시 따로 조사해줘', '탕비실 커피머신 세척 순서 정리해 볼래'])
       await answer(await openWorld(await temp(), engine), ask, { tools: [search, open, shelf], maxCalls: 12 })
     expect(searches).toBe(0)
@@ -174,8 +174,8 @@ describe('answer is the one entry the app and the runner share', () => {
   it('gives a deck, a note, a file question, a correction and a plain telling the same chat menu and call shape: the small tier, no light effort, no shorter turn, no file read for the model, and build in place of the file-making tool', async () => {
     const jobs: { tools: string[]; maxCalls: number; tier?: string; effort?: string; system: string }[] = [], prompts: string[] = []
     const engine = fake(async job => { jobs.push({ tools: job.tools.map(tool => tool.name), maxCalls: job.maxCalls, ...(job.tier ? { tier: job.tier } : {}), ...(job.effort ? { effort: job.effort } : {}), system: job.system }); prompts.push(job.prompt); return '했어요.' })
-    const reader: AgentTool = { name: 'file_read', effect: 'read', description: 'reads a file', argsSchema: { type: 'object' }, acts: false, run: async () => 'unused' }
-    const build: AgentTool = { name: 'ppt_build', effect: 'act', description: 'builds a deck', argsSchema: { type: 'object' }, acts: true, run: async () => 'unused' }
+    const reader: AgentTool = { name: 'file_read', description: 'reads a file', argsSchema: { type: 'object' }, acts: false, run: async () => 'unused' }
+    const build: AgentTool = { name: 'ppt_build', description: 'builds a deck', argsSchema: { type: 'object' }, acts: true, run: async () => 'unused' }
     const dir = await temp()
     const world = await openWorld(dir, engine)
     await writeFile(join(world.paths.workspace, 'kitchen-duty.md'), '- 월: 설거지 담당 민서')
@@ -278,8 +278,8 @@ describe('two tiers: the small lead hands a file to make to the big tier with bu
   it('words the person sent while the lead ran reach the build step that carries the job on, so it makes the changed scope', async () => {
     const jobs: ToolSessionJob[] = []
     const typed = ['아 동쪽 화단도 같이 넣어줘']
-    const plots: AgentTool = { name: 'read_note', effect: 'read', description: 'reads plots', argsSchema: { type: 'object', properties: {} }, acts: false, run: async () => '북쪽, 남쪽, 서쪽 화단' }
-    const deck: AgentTool = { name: 'ppt_build', effect: 'act', description: 'builds a deck', argsSchema: { type: 'object', properties: {} }, acts: true, run: async () => 'unused' }
+    const plots: AgentTool = { name: 'read_note', description: 'reads plots', argsSchema: { type: 'object', properties: {} }, acts: false, run: async () => '북쪽, 남쪽, 서쪽 화단' }
+    const deck: AgentTool = { name: 'ppt_build', description: 'builds a deck', argsSchema: { type: 'object', properties: {} }, acts: true, run: async () => 'unused' }
     const engine = fake(async job => {
       jobs.push(job)
       if (jobs.length > 1) return '네 화단 모종 배치를 발표 자료로 만들었어요.'

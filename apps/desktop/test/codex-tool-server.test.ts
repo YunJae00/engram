@@ -3,8 +3,8 @@ import { inputSchemaOf, startToolServer } from '../src/main/codex-tool-server.js
 
 it('serves only the given tools over authenticated JSON-RPC and reports tool failures as tool errors', async () => {
   const server = await startToolServer([
-    { name: 'note_read', effect: 'act', description: 'Read a note', argsSchema: { properties: { id: { type: 'string' } }, required: ['id'] }, run: async args => `body of ${String(args['id'])}` },
-    { name: 'fail', effect: 'act', description: 'Always fails', argsSchema: {}, run: async () => { throw new Error('not allowed') } },
+    { name: 'note_read', description: 'Read a note', argsSchema: { properties: { id: { type: 'string' } }, required: ['id'] }, run: async args => `body of ${String(args['id'])}` },
+    { name: 'fail', description: 'Always fails', argsSchema: {}, run: async () => { throw new Error('not allowed') } },
   ])
   const rpc = (body: unknown, auth = `Bearer ${server.token}`) => fetch(server.url, { method: 'POST', headers: { Authorization: auth, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   try {
@@ -26,7 +26,7 @@ it('serves only the given tools over authenticated JSON-RPC and reports tool fai
 
 it('rejects malformed and browser-origin requests without dispatching or crashing, then closes on cancellation', async () => {
   const abort = new AbortController(), run = vi.fn(async () => 'ok')
-  const server = await startToolServer([{ name: 'write', effect: 'act', description: 'fixture', argsSchema: {}, run }], abort.signal)
+  const server = await startToolServer([{ name: 'write', description: 'fixture', argsSchema: {}, run }], abort.signal)
   const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'write' } }
   const post = (body: unknown, extra = {}) => fetch(server.url, { method: 'POST', headers: { Authorization: `Bearer ${server.token}`, 'Content-Type': 'application/json', ...extra }, body: JSON.stringify(body) })
   try {

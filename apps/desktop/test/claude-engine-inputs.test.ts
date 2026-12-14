@@ -56,7 +56,7 @@ const job = (extra: Partial<ToolSessionJob> = {}): ToolSessionJob => ({
   prompt: 'How many crates of apples came in on Monday?',
   sessionKey: 'harvest',
   maxCalls: 3,
-  tools: [{ name: 'crate_count', effect: 'act', description: 'Counts crates for a day', argsSchema: { type: 'object', properties: { day: { type: 'string' } }, required: ['day'] }, run: async () => '42 crates' }],
+  tools: [{ name: 'crate_count', description: 'Counts crates for a day', argsSchema: { type: 'object', properties: { day: { type: 'string' } }, required: ['day'] }, run: async () => '42 crates' }],
   ...extra,
 })
 
