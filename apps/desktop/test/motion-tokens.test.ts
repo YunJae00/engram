@@ -133,7 +133,8 @@ it('no sheet starts an entrance from a turn being live: only arrival does', () =
 it('a friend room state line rises on the slow token only when it arrives, and a selected new row settles on a lighter fill', () => {
   const room = readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8')
   expect(room).toMatch(/\.room-state\[data-motion='rise'\]\s*\{[^}]*animation:\s*enter-up var\(--motion-slow\) var\(--ease\)/)
-  expect(room).toMatch(/\.turn-after\.arrived\s*\{[^}]*display:\s*flex/)
+  expect(room).toMatch(/\.turn-after\.arrived:not\(:empty\)\s*\{[^}]*display:\s*flex[^}]*gap:\s*var\(--space-1\)/)
+  expect(room).not.toMatch(/\.turn-after\.arrived\s*\{/)
   const messages = readFileSync(new URL('../src/renderer/src/components/BotMessages.tsx', import.meta.url), 'utf8')
   expect(messages).toMatch(/withRise\(trailing\[i\], noted\)/)
   const list = readFileSync(new URL('../src/renderer/src/list.css', import.meta.url), 'utf8')

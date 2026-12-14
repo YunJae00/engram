@@ -17,7 +17,7 @@
 .bots-thread { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--gutter) var(--space-6); overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scroll-padding-bottom: var(--space-6); font: var(--t-chat); letter-spacing: -0.01em; mask-image: linear-gradient(to bottom, var(--shade) calc(100% - 18px), transparent); }
 .bots-thread > *, .turn-after > * { flex-shrink: 0; }
 .turn-after { display: contents; }
-.turn-after.arrived { display: flex; flex-direction: column; align-items: stretch; min-width: 0; width: 100%; }
+.turn-after.arrived:not(:empty) { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); min-width: 0; width: 100%; }
 
 .bubble-turn { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .bubble-turn:empty { display: none; }
