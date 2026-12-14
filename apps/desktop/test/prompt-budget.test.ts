@@ -11,7 +11,7 @@ import { fitMachine } from '../src/main/runner.js'
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { startToolServer } from '../src/main/codex-tool-server.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
-import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { PART_RETRIES, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { promptParts, sessionFlags, SPEAK_RULE, whoLine, type Persona, type Self, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { ALWAYS_ON_MENU, pickTools, stepPrompt } from '../../../packages/core/src/agent-prompt.js'
 import { botTools, evidenceTools, fileWorkTools, teamTool, workbookTool } from 'core'
@@ -76,6 +76,7 @@ const NOT_TEXT = ['lead-runner-tools', 'teammate-reads-tools', 'helper-tools', '
 const LIVE = ['teammate-live-lookup', 'teammate-live-writer'] as const
 const live: Record<EngineId, Record<string, { persona: Persona; member: TeamMember; prompt: string }>> = { claude: {}, codex: {} }
 
+const HANDED_BACK = 1, NEVER_HANDED_BACK = 1 + PART_RETRIES.teammate
 async function measureLive(engine: EngineId): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), 'prompt-budget-team-'))
   scratch.push(root)
@@ -99,7 +100,7 @@ async function measureLive(engine: EngineId): Promise<void> {
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: run as never })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), ...web.slice(0, 3)] }
   await team.tools('bot-b1', kit, () => undefined).find(one => one.name === 'assign')!.run({ ask, parts: [{ who: 'Haneul', brief: 'Look into new Figma features' }], then: { who: 'Bora', brief: '광고 문구를 3개 뽑기' } }, { task: '' })
-  await vi.waitFor(() => expect(seen.length).toBeGreaterThanOrEqual(2))
+  await vi.waitFor(() => expect(seen.length).toBe(HANDED_BACK + NEVER_HANDED_BACK))
   for (const [at, name] of LIVE.entries()) {
     const one = seen[at]!
     const member = { role: at ? 'Bora' : 'Haneul', lookup: true } as TeamMember

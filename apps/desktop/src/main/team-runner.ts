@@ -14,6 +14,7 @@ const RESERVE_SHARE = 0.25
 const REPORT_ROUND_MS = 6_000
 const RETRY_MS = 9_000
 const RETRIED: readonly (string | undefined)[] = ['never-started', 'stalled', 'error', 'no-result']
+export const PART_RETRIES = { teammate: 2, helper: 1 } as const
 const ASK_MS = 12_000
 const MIN_ASK_MS = 4_000
 export const emptyRetryNote = (words: readonly string[], others: readonly string[]): string => [
@@ -269,7 +270,7 @@ export function teamRunner(deps: {
           if (partFact(m).as === 'ended') m.ended = timedOut || answering ? 'timed-out' : watched ?? (control.signal.aborted ? 'stopped' : errored ? 'error' : 'no-result')
           const fact = partFact(m), tried = m.attempts?.length ?? 0
           const open = (fact.as === 'nothing' || RETRIED.includes(fact.reason)) && !refusedKind && !timedOut && !signal?.aborted && !halting.has(leadChannel) && !TERMINAL.includes(task.state)
-          if (open && !acted && !m.askedBy && tried < (m.botId ? 2 : 1) && due - Date.now() >= RETRY_MS * scale && budget - used > 0) {
+          if (open && !acted && !m.askedBy && tried < PART_RETRIES[m.botId ? 'teammate' : 'helper'] && due - Date.now() >= RETRY_MS * scale && budget - used > 0) {
             m.attempts = [...(m.attempts ?? []), { by: fact.by, ended: fact.reason ?? 'no-result' }]
             if (tried === 1) m.helper = true
             backToWork(task, m, 'hired'); retry = true
