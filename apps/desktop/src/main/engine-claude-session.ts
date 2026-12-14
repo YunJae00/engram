@@ -70,7 +70,7 @@ export function signatureOf(job: ToolSessionJob): string {
 }
 
 interface Turn {
-  startedAt: number; lease?: Lease
+  startedAt: number; lease?: Lease; handed?: true
   lastToolEnd: number
   firstTool: boolean
   resolve(result: Ended): void
@@ -214,6 +214,7 @@ class WarmSession {
     while (!this.closed) {
       const next = this.queue.shift()
       if (next) {
+        if (this.turn && !this.turn.handed) { this.turn.handed = true; this.turn.job.onStart?.() }
         yield next
         continue
       }

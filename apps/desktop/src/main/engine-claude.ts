@@ -180,7 +180,6 @@ export class ClaudeEngine implements CloudEngine {
     if (!binary) return Promise.resolve({ answer: '', error: 'Install the Claude runtime in Settings → AI before connecting.' })
     const lease = await workerPool.lease(job.signal)
     if (!lease) return { answer: '', error: 'canceled' }
-    job.onStart?.()
     const { model, effort } = tier('tools', job.tier)
     const metric = modelCall('claude', job.prompt.length + job.system.length, job.effort ?? effort, job.tools.length)
     const onToken = job.onToken

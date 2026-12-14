@@ -4,7 +4,7 @@ import { jobKindOf } from '../jobs/prompts.js'
 import type { Engine, EngineDetection, EngineEvent, EngineJobInput, ToolSessionJob, ToolSessionResult } from './types.js'
 
 type MockResponse = string | ((prompt: string) => string)
-interface ScriptStep { say?: string; tool?: string; args?: Record<string, unknown>; wait?: number }
+interface ScriptStep { say?: string; tool?: string; args?: Record<string, unknown>; wait?: number; setup?: number }
 interface Script { lead?: ScriptStep[]; part?: ScriptStep[] }
 
 export class MockEngine implements Engine {
@@ -29,6 +29,8 @@ export class MockEngine implements Engine {
   }
 
   private async play(job: ToolSessionJob, steps: readonly ScriptStep[]): Promise<ToolSessionResult> {
+    const setup = steps.reduce((ms, step) => ms + (step.setup ?? 0), 0)
+    if (setup) await new Promise(resolve => setTimeout(resolve, setup))
     job.onStart?.()
     let answer = ''
     for (const step of steps) {

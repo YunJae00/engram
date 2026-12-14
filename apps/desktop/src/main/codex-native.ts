@@ -159,6 +159,7 @@ class CodexSession {
 
   private async startTurn(turn: Turn, words: string): Promise<void> {
     turn.job.onResponseStart?.()
+    turn.job.onStart?.()
     const started = await this.rpc.send('turn/start', {
       threadId: this.threadId, input: [{ type: 'text', text: words, text_elements: [] }], approvalPolicy: turn.ready || !this.hands ? 'never' : 'untrusted',
       sandboxPolicy: this.hands ? { type: 'workspaceWrite', writableRoots: [this.cwd], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true } : { type: 'readOnly' },

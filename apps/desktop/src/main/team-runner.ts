@@ -161,7 +161,7 @@ export function teamRunner(deps: {
       }
       unsent = setTimeout(() => void atDue(), Math.max(0, due - Date.now()))
       const sent = (): void => { clearTimeout(unsent); watch.dispatched() }
-      const heard = (): void => { sent(); watch.responded() }
+      const heard = (): void => { clearTimeout(unsent); watch.responded() }
       const begun = () => {
         if (!me.lookup || startedAt !== undefined) return
         startedAt = Date.now()
