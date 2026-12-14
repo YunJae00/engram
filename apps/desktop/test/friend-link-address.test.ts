@@ -1,4 +1,5 @@
 import { beforeAll, expect, it, vi } from 'vitest'
+import { within } from './helpers/fake-clock.js'
 import type { LinkCall, LinkPost } from '../src/shared/friend-link.js'
 
 const later = (work: () => void) => setTimeout(work, 0)
@@ -56,19 +57,19 @@ async function reconnect(saved: string, from: string, dial: boolean, knownAfter 
   return opened!.remote
 }
 
-it('a friend coming back from a network other than the one remembered is reported at the address it actually connects from, so the allowed ranges judge that address', async () => {
+it('a friend coming back from a network other than the one remembered is reported at the address it actually connects from, so the allowed ranges judge that address', within(20_000, async () => {
   expect(await reconnect('172.20.4.9', '203.0.113.50', false)).toBe('')
   expect(await reconnect('172.20.4.9', '172.20.4.9', false)).toBe('172.20.4.9')
   expect(await reconnect('192.168.31.2', '198.51.100.7', true)).toBe('')
   expect(await reconnect('192.168.31.2', '192.168.31.2', true)).toBe('192.168.31.2')
-})
+}))
 
-it('a waiting side learns the address of a friend whose check comes late, as long as checks are still running, and stops looking once none is left', async () => {
+it('a waiting side learns the address of a friend whose check comes late, as long as checks are still running, and stops looking once none is left', within(20_000, async () => {
   expect(await reconnect('172.20.4.9', '172.20.4.9', false, 40)).toBe('172.20.4.9')
   expect(FakeConnection.all.at(-1)!.polls).toBe(41)
   expect(await reconnect('172.20.4.9', '203.0.113.50', false)).toBe('')
   expect(FakeConnection.all.at(-1)!.polls).toBe(4)
-})
+}))
 
 it('on a reconnect only the side whose key sorts first dials; the other says it waits and learns the address once the link is open, so two friends coming back at once do not dial past each other', async () => {
   const again = async (f: string) => {

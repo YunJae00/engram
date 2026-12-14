@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { ownLimits, ownLimitTests, realProcess, realWaits, realWaitTests, TEST_TIMEOUT_MS } from './clocked-tests.mjs'
+import { lostLimits, lostLimitTests, ownLimits, ownLimitTests, realProcess, realWaits, realWaitTests, TEST_TIMEOUT_MS } from './clocked-tests.mjs'
 
 const scan = (files, name) => realWaits(`/r/test/${name}`, file => files[file.replaceAll('\\', '/')])
 
@@ -150,6 +150,24 @@ test('an imported shared fixture stays clocked with Windows-style paths and CRLF
   assert.deepEqual(realWaits(join(root, 'market.test.ts'), read), ['sleeps on setTimeout'])
 })
 
+test('a real wait beside a fake clock is named: a timeout kept from before the fake, a clock the fake leaves real, a sleep under a fake that holds no timers', () => {
+  const one = text => realWaits('/r/test/one.test.ts', () => text)
+  assert.deepEqual(one("const realTimeout = globalThis.setTimeout\nit('follows', async () => { vi.useFakeTimers(); await new Promise(done => realTimeout(done, 50)) })"), ['passes setTimeout on as a value'])
+  assert.deepEqual(one("it('is quick', async () => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); const started = performance.now(); await work(); const took = performance.now() - started; expect(took).toBeLessThan(5_000) })"), ['measures elapsed wall time'])
+  assert.deepEqual(one("it('is quick', async () => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); const started = Date.now(); await work(); const took = Date.now() - started; expect(took).toBeLessThan(2_000) })"), ['measures elapsed wall time'])
+  assert.deepEqual(one("fakeClockEach()\nconst flushed = async done => { const until = performance.now() + 10_000; while (!await done() && performance.now() < until) await turn() }\nit('sweeps', async () => { vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] }); await flushed(done) })"), ['compares against the wall clock'])
+  assert.deepEqual(one("it('loads', async () => { vi.useFakeTimers({ now: DAY, toFake: ['Date'] }); await new Promise(done => setTimeout(done, 5)) })"), ['sleeps on setTimeout'])
+})
+
+test('a test driven by the fake clock passes: elapsed time read on a clock the fake holds, a spied timeout, a limit held by within', () => {
+  const one = text => realWaits('/r/test/one.test.ts', () => text)
+  assert.deepEqual(one("it('takes the window', async () => { fakeClock(); const started = performance.now(), from = Date.now(); await work(); expect(performance.now() - started).toBe(50); expect(Date.now() - from).toBe(50) })"), [])
+  assert.deepEqual(one("it('takes the window', async () => { vi.useFakeTimers({ toFake: ['setTimeout', 'Date', 'performance'] }); const started = performance.now(); await work(); expect(performance.now() - started).toBe(50) })"), [])
+  assert.deepEqual(one("it('arms', async () => { vi.useFakeTimers(); vi.spyOn(globalThis, 'setTimeout'); await arm(); expect(setTimeout).toHaveBeenCalledWith(expect.any(Function), 600_000) })"), [])
+  assert.deepEqual(one("it('ends in time', within(15_000, async () => { await new Promise(done => setTimeout(done, 1100)); await work() }))"), [])
+  assert.deepEqual(one("it('stops the wall', async () => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); let at = 0; wallClock.now = () => at += 10; const from = Date.now(); await settled(work); expect(Date.now() - from).toBe(320) })"), [])
+})
+
 test('no test in this repo waits on real time', () => {
   assert.deepEqual(realWaitTests(), [])
 })
@@ -172,4 +190,37 @@ test('a test, hook or wait that sets a wall limit of its own is named, and one t
 
 test('no test in this repo sets a wall limit of its own below the project timeout', () => {
   assert.deepEqual(ownLimitTests(), [])
+})
+
+test('a test or hook whose limit is gone or higher than on the base is named, in every form a limit takes', () => {
+  const base = "it('ends', async () => { await work() }, 15000)\nit.each(rows)('row %s', { timeout: 20_000 }, async row => { await work(row) })\ndescribe('slow', () => {\n  beforeAll(async () => { await boot() }, 45_000)\n  it('builds', async () => { await build() }, 240_000)\n  it('runs the runtime', async () => { await run() }, runtimeMs(30_000))\n})"
+  assert.deepEqual(lostLimits(base, base), [])
+  assert.deepEqual(lostLimits(base, base.replace(', 15000)', ')')), ['removes the 15000 limit of it ends'])
+  assert.deepEqual(lostLimits(base, base.replace(', 15000)', ', 120_000)')), ['raises the 15000 limit of it ends'])
+  assert.deepEqual(lostLimits(base, base.replace('{ timeout: 20_000 }, ', '')), ['removes the 20000 limit of it row %s'])
+  assert.deepEqual(lostLimits(base, base.replace('20_000', '60_000')), ['raises the 20000 limit of it row %s'])
+  assert.deepEqual(lostLimits(base, base.replace(', 45_000)', ')')), ['removes the 45000 limit of beforeAll'])
+  assert.deepEqual(lostLimits(base, base.replace('240_000', '600_000')), ['raises the 240000 limit of it builds'])
+  assert.deepEqual(lostLimits(base, base.replace('runtimeMs(30_000)', 'runtimeMs(90_000)')), ['raises the runtimeMs(30_000) limit of it runs the runtime'])
+  assert.deepEqual(lostLimits(base, base.replace("it('ends', async () => { await work() }, 15000)", "it('ends', within(20_000, async () => { await work() }))")), ['raises the 15000 limit of it ends'])
+  assert.deepEqual(lostLimits(base, base.replace("it('ends', async () => { await work() }, 15000)\n", '')), ['removes the 15000 limit of it ends'])
+  assert.deepEqual(lostLimits(base, ''), ['removes the 15000 limit of it ends', 'removes the 20000 limit of it row %s', 'removes the 45000 limit of beforeAll', 'removes the 240000 limit of it builds', 'removes the runtimeMs(30_000) limit of it runs the runtime'])
+})
+
+test('a limit kept, tightened, moved onto the fake clock or carried by a retitled test passes, and so does a new test', () => {
+  const base = "it('ends', async () => { await work() }, 15000)\nit('plain', async () => { await work() })"
+  assert.deepEqual(lostLimits(base, base.replace("it('ends', async () => { await work() }, 15000)", "it('ends', within(15_000, async () => { await work() }))")), [])
+  assert.deepEqual(lostLimits(base, base.replace('15000', '300')), [])
+  assert.deepEqual(lostLimits(base, base.replace("'ends'", "'ends on time'")), [])
+  assert.deepEqual(lostLimits(base, `${base}\nit('new', async () => { await work() })`), [])
+  assert.deepEqual(lostLimits(base, base.replace("'ends'", "'plain'").replace("it('plain', async () => { await work() })", '')), ['removes the 15000 limit of it ends'])
+})
+
+test('a real-process test may keep its wall limit, since no fake clock reaches a real process', () => {
+  assert.deepEqual(ownLimits("it('ends', async () => { await run() }, 30_000)", 0), [])
+  assert.deepEqual(ownLimits('await vi.waitFor(check, { timeout: 5_000 })', 0).map(one => one.rule), ['hands vi.waitFor a wall timeout it never reads'])
+})
+
+test('no test in this repo has lost or raised a limit it had on the base', () => {
+  assert.deepEqual(lostLimitTests(), [])
 })

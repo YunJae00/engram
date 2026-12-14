@@ -1,6 +1,7 @@
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { within } from './helpers/fake-clock.js'
 import { appendBotTurn, readBotTranscript, type Engine } from 'core'
 
 const chosen = vi.hoisted(() => ({ engine: undefined as unknown }))
@@ -18,7 +19,7 @@ let base = ''
 beforeAll(async () => { base = await scratchRoot('ask-recorded-once') })
 afterAll(async () => { await rm(base, { recursive: true, force: true }) })
 
-it('a message already stored while the last answer ran keeps one row when its own answer is delivered', async () => {
+it('a message already stored while the last answer ran keeps one row when its own answer is delivered', within(30_000, async () => {
   const world = await appWorld('claude', join(base, 'claude'))
   chosen.engine = { ...world.engine, runTools: async () => ({ answer: '내일 오후 세 시예요.' }) } as Engine
   const message = '회의 몇 시로 옮겼지?'
@@ -33,4 +34,4 @@ it('a message already stored while the last answer ran keeps one row when its ow
     const stored = (await readBotTranscript(world.paths, world.bot.id)).filter(turn => !turn.progress)
     expect(stored.map(turn => [turn.role, turn.text])).toEqual([['user', message], ['assistant', '내일 오후 세 시예요.']])
   } finally { untap() }
-})
+}))

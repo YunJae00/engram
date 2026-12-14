@@ -5,7 +5,7 @@ import { allowedAddress, PING_MISSES, changeFriends, createBot, DEFAULT_RANGES, 
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, roomOf, type Desk } from '../src/main/friends.js'
 import { ANSWER_MS, type AnswerPorts, type OwnerSaid } from '../src/main/friend-answer.js'
-import { ripe, fakeClockEach } from './helpers/fake-clock.js'
+import { ripe, fakeClockEach, within } from './helpers/fake-clock.js'
 import { stateTurn } from '../src/shared/rooms.js'
 fakeClockEach()
 
@@ -210,7 +210,7 @@ it('the answer clock covers only the model step: however long the answering side
   expect(nuri.jobs).toHaveLength(1)
 })
 
-it('the eleventh question in a minute is refused before any model runs, writes one log line and no room turn on the answering side', async () => {
+it('the eleventh question in a minute is refused before any model runs, writes one log line and no room turn on the answering side', within(30_000, async () => {
   const { sodam, nuri, room } = await workshop(async () => '네, 끝났어요.')
   for (let n = 0; n < 10; n++) expect(await ask(sodam, room, `${n + 1}번 의자 다 됐어?`)).toBe('answered')
   expect(await ask(sodam, room, '열한 번째 의자는?')).toBe('rate')
@@ -219,7 +219,7 @@ it('the eleventh question in a minute is refused before any model runs, writes o
   expect(JSON.stringify(await readBotTranscript(nuri.paths, roomOf((await readFriends(nuri.paths)).friends[0]!)))).not.toContain('열한 번째')
   expect((await said(sodam.paths, room)).at(-1)).toBe('rate')
   expect((await readFriends(nuri.paths)).friends[0]!.day?.asked).toBe(10)
-})
+}))
 
 it('with sharing off the addressed bot still answers as itself from an empty data context, and a hidden bot is still refused before any model call', async () => {
   const { sodam, nuri, room } = await workshop(async () => '그런 건 제가 알려 드릴 수가 없어요.')

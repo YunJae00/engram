@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { within } from '../../../apps/desktop/test/helpers/fake-clock.js'
 import { MockEngine } from '../src/engine/mock.js'
 import {
   buildJ1,
@@ -108,7 +109,7 @@ describe('J7 deterministic pre-pairing', () => {
 })
 
 describe('sweep skips J7 when there are no candidate clusters', () => {
-  it('no engine J7 call is made, yet last_j7 still advances', async () => {
+  it('no engine J7 call is made, yet last_j7 still advances', within(30_000, async () => {
     const paths = await initVault(await tmpVaultRoot('j7-skip'), { git: false })
     await createNote(paths, { id: 'n-a-0001', body: '# 배포\n\nCI로 배포한다.', happened_at: '2026-06-01' }, NOW)
     await createNote(paths, { id: 'n-b-0001', body: '# 요금제\n\n프로 요금제 월 5만원.', happened_at: '2026-06-02' }, NOW)
@@ -133,7 +134,7 @@ describe('sweep skips J7 when there are no candidate clusters', () => {
 
     expect(invoked).not.toContain('J7')
     expect(typeof (await loadState(paths)).last_j7).toBe('string')
-  })
+  }))
 })
 
 describe('every librarian job runs tool-free', () => {

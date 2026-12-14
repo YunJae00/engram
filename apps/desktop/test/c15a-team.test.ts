@@ -7,7 +7,7 @@ import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { asides, turnGoals } from '../src/main/turn-state.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { updateBot } from 'core/src/bots'
-import { fakeClock } from './helpers/fake-clock.js'
+import { fakeClock, within } from './helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
 
@@ -22,7 +22,7 @@ afterEach(() => { turnGoals.delete('bot-b1'); asides.delete('bot-b1') })
 type HandBack = { who: string; part?: string; state: string; result?: string; sources?: string[] }
 const handed = (task: DelegatedTask): HandBack[] => readCard(continuationPrompt(task, 'report')).parts
 
-it('C5 class: a quick model that would take 4.5 s is never asked about a teammate\'s answer: two entries without their days reach the hand-back as written, after one model run', async () => {
+it('C5 class: a quick model that would take 4.5 s is never asked about a teammate\'s answer: two entries without their days reach the hand-back as written, after one model run', within(20_000, async () => {
   const paths = await temporary('no-judge')
   for (const name of ['엔그램', '보람']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
   const brief = '다음 달 동네 벼룩시장 일정 정리'
@@ -54,9 +54,9 @@ it('C5 class: a quick model that would take 4.5 s is never asked about a teammat
   expect(back[0]!.result).toBe(m.result)
   expect(back[0]!.result).toBe('성북 벼룩시장이 12월에 열려요.\n마포 헌책 장터가 12월에 열려요.')
   expect(back[0]!.sources).toEqual([PAGE, PAGE])
-})
+}))
 
-it('each teammate\'s hand-back, a handed-over writer\'s pieces too, reaches the one result card under that teammate\'s name with its own words and pages', async () => {
+it('each teammate\'s hand-back, a handed-over writer\'s pieces too, reaches the one result card under that teammate\'s name with its own words and pages', within(20_000, async () => {
   const paths = await temporary('handed')
   for (const name of ['엔그램', '다온', '세린', '우진']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
   const created = await createTask(paths, '도서관 겨울 휴관일이랑 야간 개방 알아보고 안내 문구도 써 줘', 'b1')
@@ -87,4 +87,4 @@ it('each teammate\'s hand-back, a handed-over writer\'s pieces too, reaches the 
   expect(card[0]).toMatchObject({ result: '겨울 휴관은 1월 첫째 주예요. (2027-01-04)', sources: [CLOSED] })
   expect(card[1]).toMatchObject({ result: '야간 개방은 평일 밤 10시까지예요.', sources: [NIGHT] })
   expect(card[2]).toMatchObject({ result: '겨울에도 책은 쉬지 않아요\n밤 10시까지 열려 있어요', sources: [NIGHT, NIGHT] })
-})
+}))

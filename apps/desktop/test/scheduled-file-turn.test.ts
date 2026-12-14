@@ -1,6 +1,7 @@
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { within } from './helpers/fake-clock.js'
 import { listTasks, readBotTranscript, readNotices, type Engine, type ToolSessionJob } from 'core'
 
 const chosen = vi.hoisted(() => ({ engine: undefined as unknown, standing: undefined as undefined | { runPrompt(run: { room: string; name: string; goal: string }): Promise<unknown> } }))
@@ -18,7 +19,7 @@ let base = ''
 beforeAll(async () => { base = await scratchRoot('scheduled-file-turn') })
 afterAll(async () => { await rm(base, { recursive: true, force: true }) })
 
-it('a scheduled run that makes a file and writes no words shows its ask and the file card in the room, like the task it ends', async () => {
+it('a scheduled run that makes a file and writes no words shows its ask and the file card in the room, like the task it ends', within(30_000, async () => {
   const world = await appWorld('claude', join(base, 'claude'))
   await mkdir(join(host.home, 'userData'), { recursive: true })
   chosen.engine = { ...world.engine, runTools: async (job: ToolSessionJob) => {
@@ -39,9 +40,9 @@ it('a scheduled run that makes a file and writes no words shows its ask and the 
     expect(events.some(event => event.type === 'bot:quiet')).toBe(false)
     expect((await listTasks(world.paths)).at(-1)?.result).toContain('물주기.txt')
   } finally { untap() }
-})
+}))
 
-it('a scheduled run that made a file and wrote no words keeps its notice, named after the file', async () => {
+it('a scheduled run that made a file and wrote no words keeps its notice, named after the file', within(30_000, async () => {
   const world = await appWorld('claude', join(base, 'notice'))
   await mkdir(join(host.home, 'userData'), { recursive: true })
   chosen.engine = { ...world.engine, runTools: async (job: ToolSessionJob) => {
@@ -53,9 +54,9 @@ it('a scheduled run that made a file and wrote no words keeps its notice, named 
   registerIpc(world.ctx)
   await chosen.standing!.runPrompt({ room: world.bot.id, name: '장보기', goal: '매주 장보기 목록 만들어줘' })
   await vi.waitFor(async () => expect((await readNotices(world.paths)).find(item => item.kind === 'scheduled')).toMatchObject({ running: false, read: false, text: expect.stringContaining('장보기.txt') }))
-})
+}))
 
-it('a scheduled run shows an app-created link returned by its tool', async () => {
+it('a scheduled run shows an app-created link returned by its tool', within(30_000, async () => {
   const world = await appWorld('claude', join(base, 'linked'))
   await mkdir(join(host.home, 'userData'), { recursive: true })
   const { FRIEND_LINK } = await import('core')
@@ -74,4 +75,4 @@ it('a scheduled run shows an app-created link returned by its tool', async () =>
     expect(made).toContain(link)
     expect((await readBotTranscript(world.paths, world.bot.id)).filter(turn => !turn.progress).map(turn => turn.text)).toEqual(['매일 아침 독서모임 초대 상황 확인해줘', link])
   } finally { untap() }
-})
+}))

@@ -2,31 +2,35 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { arm, fakeClock, remaining, ripe, settled, wallClock } from './helpers/fake-clock.js'
+import { arm, fakeClock, remaining, ripe, settled, wallClock, within } from './helpers/fake-clock.js'
 
 afterEach(() => { vi.useRealTimers() })
 
 const slept = (ms: number) => new Promise<boolean>(done => setTimeout(() => done(true), ms))
-const realTimeout = globalThis.setTimeout
-const realSlept = (ms: number) => new Promise(done => realTimeout(done, ms))
 
 it('a condition that waits on a faked timeout still settles, and ripe returns without the test clock running out', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  const started = performance.now()
+  let at = 0
+  wallClock.now = () => at += 10
+  const from = Date.now()
   expect(await settled(slept(320))).toBe(true)
-  await ripe(() => slept(620))
+  expect(Date.now() - from).toBe(320)
+  await ripe(() => slept(620), 1_000, 5_000)
   let calls = 0
-  await ripe(async () => ++calls > 2 && slept(160))
+  await ripe(async () => ++calls > 2 && slept(160), 1_000, 5_000)
   expect(calls).toBe(3)
-  expect(performance.now() - started).toBeLessThan(5_000)
+  expect(Date.now() - from).toBe(3_120)
+  expect(at).toBe(1_210)
 })
 
-it('the fake clock follows real time while the work is pending, not faster', async () => {
+it('the fake clock follows the wall clock while the work is pending, not faster', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  const from = Date.now(), started = performance.now()
-  await settled(realSlept(50))
-  expect(Date.now() - from).toBeLessThanOrEqual(performance.now() - started + 1)
-  expect(Date.now() - from).toBeGreaterThanOrEqual(40)
+  let at = 0, over = (): void => undefined
+  const work = new Promise<void>(done => { over = done })
+  wallClock.now = () => { at += 7; if (at >= 50) over(); return at }
+  const from = Date.now()
+  await settled(work)
+  expect(Date.now() - from).toBe(at - 7)
 })
 
 const nap = (ms: number) => new Promise<void>(done => setTimeout(done, ms))
@@ -97,3 +101,10 @@ it('remaining is what is left of nine tenths of the test timeout, and never less
   at = 9_000
   expect(remaining()).toBe(1)
 }, 5_000)
+
+it('within passes work that ends on its limit of clock time, fails work one millisecond over, and fails work that left the fake clock', async () => {
+  await within(1_000, () => nap(1_000))()
+  await expect(within(1_000, () => nap(1_001))()).rejects.toThrow('expected 1001 to be less than or equal to 1000')
+  await expect(within(1_000, async () => { await nap(400); await nap(601) })()).rejects.toThrow('expected 1001 to be less than or equal to 1000')
+  await expect(within(1_000, () => { vi.useRealTimers() })()).rejects.toThrow('left the fake clock')
+})

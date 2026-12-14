@@ -82,10 +82,12 @@ describe('atomic rename retries', () => {
     vi.useFakeTimers()
     try {
       const real = await vi.importActual<typeof import('node:timers/promises')>('node:timers/promises')
-      wait.mockImplementation(real.setTimeout as typeof sleep)
+      wait.mockImplementation(() => real.setTimeout(0) as ReturnType<typeof sleep>)
       move.mockRejectedValueOnce(failure('EBUSY'))
       await renameWithRetry('scratch', 'target', 'win32')
       expect(move).toHaveBeenCalledTimes(2)
+      expect(waited()).toEqual([20])
+      expect(vi.getTimerCount()).toBe(0)
     } finally { vi.useRealTimers() }
   })
 })

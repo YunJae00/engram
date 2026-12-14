@@ -9,7 +9,7 @@ vi.mock('../src/main/office-host.js', async original => (await import('./app-job
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
 vi.mock('../src/main/ai-selection.js', async original => ({ ...(await original() as object), chatEngine: async () => chosen.engine }))
 import { appWorld, host, scratchRoot } from './app-jobs.js'
-import { fakeClock } from './helpers/fake-clock.js'
+import { fakeClock, within } from './helpers/fake-clock.js'
 import { registerIpc } from '../src/main/ipc.js'
 import { tapBroadcast } from '../src/main/engine-health.js'
 import { stopLine } from '../src/main/locale/stop-words.js'
@@ -21,7 +21,7 @@ beforeAll(async () => { base = await scratchRoot('stop-typed') })
 afterAll(async () => { await rm(base, { recursive: true, force: true }) })
 beforeEach(() => { fakeClock(1_000) })
 
-it.each(['그만해 줘', 'stop it', '중지'])('a typed "%s" sent through the room entry while a teammate part works stops the part and starts no job', async said => {
+it.each(['그만해 줘', 'stop it', '중지'])('a typed "%s" sent through the room entry while a teammate part works stops the part and starts no job', within(30_000, async said => {
   const world = await appWorld('claude', join(base, encodeURIComponent(said)))
   await mkdir(join(host.home, 'userData'), { recursive: true })
   const parts: { aborted: boolean }[] = []
@@ -64,4 +64,4 @@ it.each(['그만해 줘', 'stop it', '중지'])('a typed "%s" sent through the r
     expect(tasks.some(task => task.close?.fixedKind === 'limit')).toBe(false)
     expect(roomJobs(tasks, world.bot.id).jobs.flatMap(job => job.parts.map(part => part.state))).toEqual(['stopped'])
   } finally { untap() }
-})
+}))

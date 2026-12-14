@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { within } from './helpers/fake-clock.js'
 import { listTasks, type Engine, type ToolSessionJob } from 'core'
 import { navigationTools } from '../../../packages/core/src/bot-navigation-tools.js'
 import { quietDesktopTools } from '../../../packages/core/src/desktop-quiet-tools.js'
@@ -16,7 +17,7 @@ import { REPO, repoSources } from './helpers/repo.js'
 import { registerIpc } from '../src/main/ipc.js'
 
 let base = ''
-beforeAll(async () => { base = await scratchRoot('no-model-in-tool') })
+beforeAll(async () => { base = await scratchRoot('no-model-in-tool'); await import('../src/main/deck-render.js') })
 afterAll(async () => { await rm(base, { recursive: true, force: true }) })
 
 const ASK = '동아리 신입생 환영회 안내 슬라이드 두 장 만들어 줘'
@@ -58,7 +59,7 @@ async function build(name: string): Promise<{ during: number; menus: string[][];
   return { during, menus, built }
 }
 
-it('a Korean deck ask goes from the chat menu through build to the build menu, makes no model call while the tool runs, and the deck is built', async () => {
+it('a Korean deck ask goes from the chat menu through build to the build menu, makes no model call while the tool runs, and the deck is built', within(30_000, async () => {
   const { during, menus, built } = await build('deck')
   expect(menus[0]).toContain('build')
   expect(menus[0]).not.toContain('ppt_build')
@@ -66,7 +67,7 @@ it('a Korean deck ask goes from the chat menu through build to the build menu, m
   expect(menus[1]).not.toContain('build')
   expect(built).toContain('신입생 환영회 안내')
   expect(during).toBe(0)
-})
+}))
 
 const page = { url: 'https://shop.example/', title: '상품', text: '#1 [button] 담기', refs: [] }
 const move = async () => ({ ok: true, page })

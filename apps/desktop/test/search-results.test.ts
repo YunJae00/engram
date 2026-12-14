@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { plainPage } from '../src/main/plain-page.js'
+import { fakeClock } from './helpers/fake-clock.js'
 import { askedCount, calendarDates, botTools, datedWithYear, inPeriod, newsTemplate, resultDay, sameEvent, searchResults, withoutRepeats } from 'core'
 
 const saved = (name: string, url: string) => plainPage(readFileSync(new URL(`./fixtures/search-results/${name}.html`, import.meta.url), 'utf8'), url)
@@ -243,7 +244,8 @@ it('c6: a news row that names the same parties as an earlier one is the same eve
 })
 
 it('c6: a counted news ask loads the period page and then the wider page, never both in the one tab at once, and a repeat of a recent event does not fill the list', async () => {
-  vi.useFakeTimers({ now: new Date(2026, 10, 17, 9, 30), toFake: ['Date'] })
+  fakeClock()
+  vi.setSystemTime(new Date(2026, 10, 17, 9, 30))
   const article = (title: string, url: string, date: string) => [{ text: title, url }, { text: date, url }]
   const menu = Array.from({ length: 8 }, (_, i) => ({ text: `메뉴 ${i}`, url: `https://search.naver.com/search.naver?where=tab${i}&query=x` }))
   const fresh = [...article('엔비디아, AI 스타트업 포인트투테크놀로지 투자 발표', 'https://www.delighti.co.kr/1', '1주 전'), ...article('엔비디아 AI 스타트업 투자 내역 공개…포인트투테크놀로지 포함', 'https://www.businesspost.co.kr/2', '1주 전')]

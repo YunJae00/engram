@@ -1,6 +1,7 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { within } from '../../../apps/desktop/test/helpers/fake-clock.js'
 import { MockEngine } from '../src/engine/mock.js'
 import { buildJ9, linkComponents, matchHub } from '../src/jobs/hub.js'
 import { sweep } from '../src/jobs/sweep.js'
@@ -137,7 +138,7 @@ describe('J9 topic hub synthesis', () => {
     expect((await loadNotes(paths)).filter((n) => n.front.type === 'hub')).toHaveLength(0)
   })
 
-  it('sweep runs J9 over a linked component and lands the hub (conservative skips it)', async () => {
+  it('sweep runs J9 over a linked component and lands the hub (conservative skips it)', within(60_000, async () => {
     const canned = {
       J1: asNote('{"type":"note","decay":"slow","body":"# 메모\\n\\n내용."}'),
       J2: '{"links":[]}',
@@ -163,9 +164,9 @@ describe('J9 topic hub synthesis', () => {
     const hub = (await loadNotes(paths)).find((n) => n.front.type === 'hub')
     expect(hub).toBeDefined()
     expect(hub!.front.derived_from.sort()).toEqual(['n-a', 'n-b', 'n-c', 'n-d'])
-  })
+  }))
 
-  it('every heading a sweep writes into the views and the hub comes from the view text it was given, never a built-in word', async () => {
+  it('every heading a sweep writes into the views and the hub comes from the view text it was given, never a built-in word', within(60_000, async () => {
     const views = { digest: '한 주 돌아보기', accumulated: '모인 메모', cooling: '뜸해진 메모', orphans: '홀로 남은 메모', nothing: '조용한 하루예요.', brief: '오늘 챙길 일', upcoming: '곧 닥칠 일', review: '다시 볼 것', members: '묶인 메모' }
     const paths = await linkedVault('j9-views')
     await writeFile(join(paths.inbox, 'memo.md'), '캡처')
@@ -185,5 +186,5 @@ describe('J9 topic hub synthesis', () => {
     const headings = texts.flatMap((t) => t.split('\n').filter((l) => /^#+ /.test(l)).map((l) => l.replace(/^#+ /, '')))
     expect(headings.filter((h) => h !== '배포 개편').sort()).toEqual([views.accumulated, views.brief, views.cooling, views.digest, views.members, views.orphans, views.review, views.upcoming].sort())
     expect(headings.every((h) => given.has(h) || h === '배포 개편')).toBe(true)
-  })
+  }))
 })

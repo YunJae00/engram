@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { within } from './helpers/fake-clock.js'
 import { continuationPrompt, HANDED_BACK, type DelegatedTask, type Engine, type TeamMember, type ToolSessionJob } from 'core'
 import { answer, KOREAN_THREAD, openWorld } from '../src/main/answer.js'
 import { appLeadJob, appWorld, scratchRoot } from './app-jobs.js'
@@ -38,7 +39,7 @@ const scripted = (jobs: ToolSessionJob[]): Engine => ({
 }) as unknown as Engine
 
 describe('a step the app starts gets one copy of what it works from, and the thread\'s language', () => {
-  it('the app\'s result step sees each hand-back once, inside the one result card, never as a second raw copy', async () => {
+  it('the app\'s result step sees each hand-back once, inside the one result card, never as a second raw copy', within(60_000, async () => {
     const root = await scratchRoot('app-step-input')
     scratch.push(root)
     const world = await appWorld('claude', root)
@@ -51,7 +52,7 @@ describe('a step the app starts gets one copy of what it works from, and the thr
     expect(count(seen, HANDED_BACK)).toBe(1)
     expect(seen).not.toContain('"reports"')
     expect(sent.prompt).toContain(KOREAN_THREAD)
-  })
+  }))
 
   it('every kind of step the app starts, through the entry the app and the runner share, holds each part once and the thread\'s language', async () => {
     const jobs: ToolSessionJob[] = []

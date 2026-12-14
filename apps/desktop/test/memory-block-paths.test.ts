@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { within } from './helpers/fake-clock.js'
 import { loadBots, PERSON_MEMORY, recordFacts, teamTool, type Engine, type ToolSessionJob } from 'core'
 import { answer, callIn, openWorld } from '../src/main/answer.js'
 import { appLeadJob, appWorld, scratchRoot } from './app-jobs.js'
@@ -32,7 +33,7 @@ describe('every reader gets the remembered block from the one function', () => {
     expect(jobs[0]!.prompt).toContain('꽃 배달은 화요일과 금요일에만 간다')
   })
 
-  it('the app\'s lead holds it once, next to the app\'s other context', async () => {
+  it('the app\'s lead holds it once, next to the app\'s other context', within(60_000, async () => {
     const root = await scratchRoot('memory-block-app')
     scratch.push(root)
     const world = await appWorld('claude', root)
@@ -40,7 +41,7 @@ describe('every reader gets the remembered block from the one function', () => {
     const { job } = await appLeadJob(world, { message: '이번 달 청구서 정리해줘' })
     expect(count(`${job.system}${job.prompt}`, LEAD_IN)).toBe(1)
     expect(job.prompt).toContain('청구서 파일 이름은 날짜로 시작한다')
-  })
+  }))
 
   it('a called-in teammate reads its own file and the person\'s through it', async () => {
     const jobs: ToolSessionJob[] = []

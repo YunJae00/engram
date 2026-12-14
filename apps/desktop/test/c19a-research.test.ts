@@ -10,7 +10,7 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { assigned } from './assigned.js'
-import { fakeClockEach } from './helpers/fake-clock.js'
+import { fakeClockEach, within } from './helpers/fake-clock.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 fakeClockEach()
 
@@ -109,7 +109,7 @@ async function split(tag: string, towns: string[]) {
 }
 
 describe('9. each helper searches for itself; the split hands back inside the cap', () => {
-  it('a 3-helper split: no search is run for a helper before its first engine call, and every hand-back comes back with its link before 35 s, with no host model call', async () => {
+  it('a 3-helper split: no search is run for a helper before its first engine call, and every hand-back comes back with its link before 35 s, with no host model call', within(45_000, async () => {
     const { job, since, firstPrompts, quickCalls } = await split('three', ['태안', '보령', '서천'])
     const seen = await job(['태안', '보령', '서천'])
     expect(Date.now() - since).toBeLessThan(35_000)
@@ -120,9 +120,9 @@ describe('9. each helper searches for itself; the split hands back inside the ca
     for (const c of ['태안', '보령', '서천']) expect(back.find(one => one.who === `${c}지기`)!.result).toContain(`](${PAGE(c)})`)
     expect(back.some(one => one.result?.includes('못 찾았어요'))).toBe(false)
     expect(quickCalls()).toBe(0)
-  })
+  }))
 
-  it('a 4-part split with one part added mid-work: the added part joins the same job, and the one result gets all four before 40 s', async () => {
+  it('a 4-part split with one part added mid-work: the added part joins the same job, and the one result gets all four before 40 s', within(50_000, async () => {
     const { parts, steer, members, team, kit, paths, id, since } = await split('steer', ['태안', '보령', '서천'])
     const done = assigned(paths, team, kit, id, parts(['태안', '보령', '서천']))
     await vi.waitFor(async () => expect((await members()).map(one => one.state)).toEqual(['working', 'working', 'working']))
@@ -133,5 +133,5 @@ describe('9. each helper searches for itself; the split hands back inside the ca
     expect(seen.length).toBeGreaterThanOrEqual(3)
     const back = handed(await members())
     for (const c of ['태안', '보령', '서천', '군산']) expect(back.find(one => one.who === `${c}지기`)!.result).toContain(`](${PAGE(c)})`)
-  })
+  }))
 })

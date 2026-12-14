@@ -10,7 +10,7 @@ import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { updateBot } from 'core/src/bots'
-import { fakeClock } from './helpers/fake-clock.js'
+import { fakeClock, within } from './helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
 
@@ -77,7 +77,7 @@ describe('stack-12 merge: rule 7, a part at work or with no data is labeled (and
 })
 
 describe('stack-12: a stop ends a teammate at once, even while its stand-in report is awaited', () => {
-  it('stopped during the wait for the answer-now round, the teammate ends within a few ms, not at the limit plus grace', async () => {
+  it('stopped during the wait for the answer-now round, the teammate ends within a few ms, not at the limit plus grace', within(10_000, async () => {
     const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
     await mkdir(temporary, { recursive: true })
     const paths = { cache: join(await mkdtemp(join(temporary, 'engram-stack12-')), '.engram') } as unknown as VaultPaths
@@ -110,7 +110,7 @@ describe('stack-12: a stop ends a teammate at once, even while its stand-in repo
     await team.reportPending(created.id)
     await vi.waitFor(() => expect(ended).toBeGreaterThan(0))
     expect(ended - stoppedAt).toBeLessThan(250)
-  })
+  }))
 })
 
 describe('stack-12: a find is of the time asked, and a count is of single items', () => {

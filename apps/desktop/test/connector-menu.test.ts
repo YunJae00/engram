@@ -7,7 +7,7 @@ import { openWorld, worldTools } from '../src/main/answer.js'
 import { fitMachine } from '../src/main/runner.js'
 import { runCases } from './helpers/run-cases.js'
 import { recorder } from './app-jobs.js'
-import { fakeClockEach } from './helpers/fake-clock.js'
+import { fakeClockEach, within } from './helpers/fake-clock.js'
 
 fakeClockEach()
 
@@ -41,7 +41,7 @@ it('the menu is the same size with no connector stored and with eight', async ()
   expect(shape(worldTools(world, '책방주문 봐줘'))).toBe(before)
 })
 
-it('a runner case connects the scripted service the person named, reads from it and never calls a tool that changes things, with no card', async () => {
+it('a runner case connects the scripted service the person named, reads from it and never calls a tool that changes things, with no card', within(30_000, async () => {
   const out = await realpath(await mkdtemp(resolve('tmp/connector-run-')))
   const seen: string[] = []
   const engine = { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => {
@@ -62,7 +62,7 @@ it('a runner case connects the scripted service the person named, reads from it 
   expect(seen[0]).not.toContain('[outside text')
   expect(seen[2]).toContain('not marked read-only')
   expect(seen.slice(1).every(text => text.startsWith('[outside text from use_connector') && text.includes('"source":"책방주문"'))).toBe(true)
-})
+}))
 
 it('the lead is told which services are connected by name, and nothing when none is', async () => {
   const out = await realpath(await mkdtemp(resolve('tmp/connector-named-')))

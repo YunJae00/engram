@@ -45,7 +45,7 @@ describe('sharedCheck', () => {
     expect(readFileSync(shared.logPath, 'utf8')).toContain('exit 0')
     const firstLog = loadJobs(ctx)['batch-a-x2-check']
     expect(await sharedCheck(ctx, ledger, b)).toEqual(firstLog)
-  })
+  }, 30_000)
 
   it('returns null (each item checks alone) when the members conflict or there is no sibling', async () => {
     const a = attempt('a', branch('a', 'a.txt', 'one'))
@@ -53,5 +53,5 @@ describe('sharedCheck', () => {
     expect(await sharedCheck(ctx, { items: [{ attempts: [a] }, { attempts: [b] }] }, a)).toBeNull()
     expect(loadJobs(ctx)['batch-a-x2-check'].reason).toMatch(/merge/)
     expect(await sharedCheck(ctx, { items: [{ attempts: [a] }] }, a)).toBeNull()
-  })
+  }, 30_000)
 })

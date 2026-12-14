@@ -8,7 +8,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
-import { fakeClock } from './helpers/fake-clock.js'
+import { fakeClock, within } from './helpers/fake-clock.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 const handed = (members: readonly TeamMember[]) => readCard(continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [...members], hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
 
@@ -23,7 +23,7 @@ const tick = (ms: number): Promise<void> => new Promise(resolve => setTimeout(re
 const results = (query: string, rows: string[]): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:`, ...rows].join('\n')
 
 describe('c18a: a first-hand read is the helper\'s evidence (4-part split)', () => {
-  it('each helper opens its own page: the lead gets every helper\'s sentence as written with the page it read; a page that did not open leaves that helper\'s own hedged words', async () => {
+  it('each helper opens its own page: the lead gets every helper\'s sentence as written with the page it read; a page that did not open leaves that helper\'s own hedged words', within(45_000, async () => {
     const paths = await vault('split'), ask = '울산 포항 경주 안동 케이블카 요금 알려줘'
     const created = await createTask(paths, ask, 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1; t.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false } })
@@ -64,5 +64,5 @@ describe('c18a: a first-hand read is the helper\'s evidence (4-part split)', () 
     expect(back.map(one => one.result)).toEqual(TOWNS.map(at => said(at, at === '안동' ? '왕복 1만 8천 원쯤' : '어른 왕복 1만 8천 원')))
     expect('missing' in members.find(one => one.brief.startsWith('안동'))!).toBe(false)
     expect(JSON.stringify(back)).not.toContain('못 찾았어요')
-  })
+  }))
 })

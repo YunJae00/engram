@@ -8,7 +8,7 @@ vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
-import { fakeClock } from './helpers/fake-clock.js'
+import { fakeClock, within } from './helpers/fake-clock.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
 beforeEach(() => { fakeClock() })
@@ -52,7 +52,7 @@ async function lane(tag: string, opts: { searchMs: number; modelMs: number }) {
 const own = (town: string) => `${town} 케이블카 요금`
 
 describe('c17a (B): one due for helpers on the merge path', () => {
-  it('3-part split: each part searches once on its own with no search run for it, the one result gets every part\'s own sentence and page before 35 s, and nothing is written for it', async () => {
+  it('3-part split: each part searches once on its own with no search run for it, the one result gets every part\'s own sentence and page before 35 s, and nothing is written for it', within(45_000, async () => {
     const { job, paths, since, searches, quick, models, assign } = await lane('due', { searchMs: 1500, modelMs: 5000 })
     const members = await job()
     const took = Date.now() - since
@@ -69,7 +69,7 @@ describe('c17a (B): one due for helpers on the merge path', () => {
     expect(back).toHaveLength(TOWNS.length)
     expect(assign.closes).toBeUndefined()
     for (const m of (await listTasks(paths))[0]!.team!.members.filter(one => one.lookup)) { expect('proof' in m).toBe(false); expect(m.data).toBeUndefined() }
-  })
+  }))
 
   it('the page a helper hands back reaches its member; one search each is enough', async () => {
     const { job, paths, searches } = await lane('proof', { searchMs: 20, modelMs: 20 })

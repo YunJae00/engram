@@ -2,6 +2,7 @@ import { cp, mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
+import { within } from './helpers/fake-clock.js'
 import { continuationPrompt, createBot, createTask, keepRead, keepSources, listTasks, runToolSession, skipWalls, teamContext, teamTool, timeBoxed, updateTask, vaultPaths, type AgentTool, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
@@ -56,7 +57,7 @@ describe('C10 replay', () => {
 })
 
 describe('C5 replay', () => {
-  it('지민\'s items with two dateless entries: no judge and no by-name round runs after her answer; her three lines reach the lead\'s result step exactly as she wrote them', async () => {
+  it('지민\'s items with two dateless entries: no judge and no by-name round runs after her answer; her three lines reach the lead\'s result step exactly as she wrote them', within(20_000, async () => {
     const root = await scratch('c5')
     const paths = { cache: join(root, '.engram') } as unknown as VaultPaths
     for (const name of ['엔그램', '지민']) await updateBot(paths, (await createBot(paths, { name })).id, name === '엔그램' ? {} : { label: '팀원' })
@@ -89,7 +90,7 @@ describe('C5 replay', () => {
     expect(m.result).toBe(first)
     expect(readCard(answer).parts).toMatchObject([{ who: '지민', result: first }])
     expect(answer.match(/dev-event\.example\/2026-12/g)!.length).toBeGreaterThanOrEqual(2)
-  })
+  }))
 })
 
 describe('R3 replay', () => {

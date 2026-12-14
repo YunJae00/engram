@@ -12,7 +12,7 @@ import { assigned } from './assigned.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
-import { fakeClockEach } from './helpers/fake-clock.js'
+import { fakeClockEach, within } from './helpers/fake-clock.js'
 fakeClockEach()
 
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
@@ -126,7 +126,7 @@ async function lane(tag: string, towns: string[], timing: Timing, hooks: { onSea
 
 
 describe('stack-18: one clock on the anonymous split (c18a page opens × c18b scoped repair, fake time)', () => {
-  it.each([[4, 40_000], [3, 35_000]] as const)('a %i-part split hands every helper\'s own words to the lead in time, with one model call a part and none by the host', async (n, bound) => {
+  it.each([[4, 40_000], [3, 35_000]] as const)('a %i-part split hands every helper\'s own words to the lead in time, with one model call a part and none by the host', within(30_000, async (n, bound) => {
     const { job, assign, calls, since } = await lane(`clock${n}`, TOWNS.slice(0, n), REAL)
     const members = await job()
     const took = Date.now() - since
@@ -135,11 +135,11 @@ describe('stack-18: one clock on the anonymous split (c18a page opens × c18b sc
     expect(handed(members).map(m => m.result)).toEqual(TOWNS.slice(0, n).map(own))
     expect(calls.filter(c => c.kind === 'model')).toHaveLength(n)
     expect(calls.filter(c => c.kind === 'quick')).toHaveLength(0)
-  })
+  }))
 })
 
 describe('stack-18: "멈춰" during a page open or a scoped repair ends at once and nothing follows', () => {
-  it.each([['a helper\'s search', 'search'], ['a helper\'s writing', 'model']] as const)('"멈춰" during %s halts within 3 s and no model call follows', async (_what, where) => {
+  it.each([['a helper\'s search', 'search'], ['a helper\'s writing', 'model']] as const)('"멈춰" during %s halts within 3 s and no model call follows', within(30_000, async (_what, where) => {
     let stoppedAt = 0, atStop = 0, armed = false, reported = false
     const box: { stop?: () => Promise<void>; calls?: { kind: string }[] } = {}
     const halt = (): void => { if (armed) return; armed = true; setTimeout(() => { stoppedAt = Date.now(); atStop = box.calls!.length; void box.stop!() }, 200) }
@@ -155,5 +155,5 @@ describe('stack-18: "멈춰" during a page open or a scoped repair ends at once 
     await new Promise(resolve => setTimeout(resolve, 300))
     expect(calls.length).toBe(atStop)
     expect(reported).toBe(false)
-  })
+  }))
 })

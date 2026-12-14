@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { within } from './helpers/fake-clock.js'
 import { listTasks, QuotaError, readBotTranscript, type Engine, type ToolSessionJob } from 'core'
 
 const chosen = vi.hoisted(() => ({ engine: undefined as unknown }))
@@ -48,28 +49,28 @@ async function turn(name: string, message: string, later?: Error): Promise<{ wor
   return { world, menus, stored, streamed, errors: saved.filter(one => one.error).length }
 }
 
-it('an ask that names a check gets one lead turn: the answer is stored as streamed and no second turn reads it', async () => {
+it('an ask that names a check gets one lead turn: the answer is stored as streamed and no second turn reads it', within(30_000, async () => {
   const { menus, stored, streamed } = await turn('checked', CHECKED)
   expect(menus).toHaveLength(1)
   expect(streamed).toEqual([ANSWERS[0]])
   expect(stored).toEqual(streamed)
-})
+}))
 
-it('a usage limit in a later call of the same task after the answer adds no error line and the task ends done', async () => {
+it('a usage limit in a later call of the same task after the answer adds no error line and the task ends done', within(30_000, async () => {
   const { world, menus, stored, errors } = await turn('later-limit', CHECKED, new QuotaError())
   expect(menus).toHaveLength(1)
   expect(stored).toEqual([ANSWERS[0]])
   expect(errors).toBe(0)
   expect((await listTasks(world.paths)).map(task => task.state)).toEqual(['done'])
-})
+}))
 
-it('a message with check words, in the old pattern or not, builds the same menu as one without, and none holds a check tool', async () => {
+it('a message with check words, in the old pattern or not, builds the same menu as one without, and none holds a check tool', within(90_000, async () => {
   const plain = (await turn('menu-plain', PLAIN)).menus[0]!
   for (const [name, message] of [['menu-checked', CHECKED], ['menu-english', ENGLISH], ['menu-unlisted', '납품 단가표 엑셀로 만들고 끝나면 숫자 하나하나 훑어봐 줘']] as const) {
     expect((await turn(name, message)).menus[0], message).toEqual(plain)
   }
   expect(plain.filter(name => /check/.test(name))).toEqual([])
-})
+}))
 
 it('the ledger has no wording entry that chooses a tool by the message, and no product file names the check tool', () => {
   const ledger = readFileSync(new URL('../../../scripts/prompt-ledger.json', import.meta.url), 'utf8')

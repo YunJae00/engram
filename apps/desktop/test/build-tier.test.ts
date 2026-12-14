@@ -7,7 +7,7 @@ import { fitMachine } from '../src/main/runner.js'
 import { BUILD_TOOL } from '../../../packages/core/src/prompt.js'
 import { chatMenu } from '../src/main/tool-kit.js'
 import { appLeadJob, appWorld, scratchRoot } from './app-jobs.js'
-import { fakeClockEach } from './helpers/fake-clock.js'
+import { fakeClockEach, within } from './helpers/fake-clock.js'
 fakeClockEach()
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
@@ -34,7 +34,7 @@ const OFFICE_READS = ['excel_read', 'excel_workbooks', 'outlook_calendar', 'outl
 const OFFICE = 'use Office'
 const READ_SHAPED = /_(read|mail|calendar|list)$|^app_text$|^list_|^read_/
 
-it('every tool says whether it acts on the computer, the chat menu is exactly the tools that do not apart from the Office ones, and a tool that writes a file never reaches it', async () => {
+it('every tool says whether it acts on the computer, the chat menu is exactly the tools that do not apart from the Office ones, and a tool that writes a file never reaches it', within(60_000, async () => {
   const root = await scratchRoot('build-tier-menu')
   for (const engineId of ['claude', 'codex'] as const) {
     const app = await appWorld(engineId, join(root, engineId))
@@ -45,9 +45,9 @@ it('every tool says whether it acts on the computer, the chat menu is exactly th
     expect(names(full.filter(tool => tool.buildOnly)), engineId).toEqual(expect.arrayContaining(OFFICE_READS))
     expect(full.find(tool => tool.name === 'capture_evidence')?.acts, engineId).toBe(true)
   }
-})
+}))
 
-it('no tool on the computer is out of the lead\'s reach: reading ones are on its own menu, Office ones and each acting one belong to a kind build says it covers', async () => {
+it('no tool on the computer is out of the lead\'s reach: reading ones are on its own menu, Office ones and each acting one belong to a kind build says it covers', within(60_000, async () => {
   const root = await scratchRoot('build-tier-reach')
   for (const engineId of ['claude', 'codex'] as const) {
     const world = await appWorld(engineId, join(root, engineId))
@@ -70,7 +70,7 @@ it('no tool on the computer is out of the lead\'s reach: reading ones are on its
     expect(names(chatMenu(full)), engineId).toEqual(expect.arrayContaining(reading))
     expect(lead, engineId).toEqual(expect.arrayContaining(reading))
   }
-})
+}))
 
 it('a tool that does not say whether it acts stays off the chat menu', () => {
   const unsaid = { name: 'save_summary', description: '', argsSchema: {}, run: async () => '' }
@@ -98,7 +98,7 @@ async function world(name: string, engine: Engine) {
   return one
 }
 
-it('a summary of a named file stays on the small lead, and a slide deck goes to the big tier once, after the lead calls build, with its sentence kept as the first line', async () => {
+it('a summary of a named file stays on the small lead, and a slide deck goes to the big tier once, after the lead calls build, with its sentence kept as the first line', within(60_000, async () => {
   const jobs: ToolSessionJob[] = []
   const engine = scripted(jobs, async job => /슬라이드/.test(job.prompt) ? handOff(job, '발표 자료 만들게요.', '분기 실적 슬라이드') : (job.onToken?.('세 줄로 줄였어요.'), { answer: '세 줄로 줄였어요.' }), async job => { job.onToken?.('다 만들었어요.'); return { answer: '다 만들었어요.' } })
   const summary = await answer(await world('build-tier-summary', engine), '회의메모.txt 내용 세 줄로 줄여줘')
@@ -118,9 +118,9 @@ it('a summary of a named file stays on the small lead, and a slide deck goes to 
   expect(deck.trace.first?.text).toBe('발표 자료 만들게요.')
   expect(deck.trace.final.text).toBe('다 만들었어요.')
   expect(deckWorld.history.filter(row => row.role === 'assistant').map(row => row.text)).toEqual(['발표 자료 만들게요.', '다 만들었어요.'])
-})
+}))
 
-it('stop ends the turn in either step: during the small lead no build runs, and during the build the turn ends with it', async () => {
+it('stop ends the turn in either step: during the small lead no build runs, and during the build the turn ends with it', within(60_000, async () => {
   const early: ToolSessionJob[] = [], stopLead = new AbortController()
   const leadHeld = scripted(early, async job => { job.onToken?.('찾아볼게요.'); setTimeout(() => stopLead.abort(), 10); return held(job) }, held)
   const first = await answer(await world('build-tier-stop-lead', leadHeld), '지난달 출장비 정리해서 엑셀로 만들어줘', { signal: stopLead.signal })
@@ -130,9 +130,9 @@ it('stop ends the turn in either step: during the small lead no build runs, and 
   const second = await answer(await world('build-tier-stop-build', buildHeld), '지난달 출장비 정리해서 엑셀로 만들어줘', { signal: stopBuild.signal })
   expect([second.trace.end, late.map(job => job.tier)]).toEqual(['stop', ['small', 'big']])
   expect(second.trace.built?.said).toBe('엑셀 파일 만들게요.')
-})
+}))
 
-it('a teammate added in the turn with no part blocks the first own reading or build call of either step once, with the fact', async () => {
+it('a teammate added in the turn with no part blocks the first own reading or build call of either step once, with the fact', within(60_000, async () => {
   const run = (job: ToolSessionJob, name: string, args: Record<string, unknown>) => job.tools.find(tool => tool.name === name)!.run(args, { task: '' })
   const seen: string[] = []
   const leadAdds: ToolSessionJob[] = []
@@ -155,9 +155,9 @@ it('a teammate added in the turn with no part blocks the first own reading or bu
   await answer(await world('build-tier-added-build', build), 'add Cedar and have them compare ferry fares')
   expect(buildAdds.map(job => job.tier)).toEqual(['small', 'big', 'big'])
   expect(seen[1]).toMatch(/"refused".*"Cedar"/)
-})
+}))
 
-it('a turn that ends while a teammate it added holds no part gets one more round with that fact, once; nothing said there keeps the answer, and a turn that added nobody gets no extra round', async () => {
+it('a turn that ends while a teammate it added holds no part gets one more round with that fact, once; nothing said there keeps the answer, and a turn that added nobody gets no extra round', within(60_000, async () => {
   const run = (job: ToolSessionJob, name: string, args: Record<string, unknown>) => job.tools.find(tool => tool.name === name)!.run(args, { task: '' })
   const jobs: ToolSessionJob[] = []
   const engine = scripted(jobs, async job => {
@@ -176,4 +176,4 @@ it('a turn that ends while a teammate it added holds no part gets one more round
   jobs.length = 0
   await answer(await world('build-tier-owed-none', engine), 'what are museum hours like on Mondays')
   expect(jobs.length).toBe(1)
-})
+}))

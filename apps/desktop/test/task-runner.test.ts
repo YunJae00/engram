@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { createTask, findPlaybook, listTasks, TASK_MAX_TURNS, updateTask } from 'core'
 import type { TurnOutcome } from '../src/main/task-runner.js'
 import { cards, command, done, setup, pressed, readback } from './task-runner-fixture.js'
-import { fakeClockEach } from './helpers/fake-clock.js'
+import { fakeClockEach, within } from './helpers/fake-clock.js'
 import { taskLimitMessage } from '../src/main/task-closing.js'
 
 fakeClockEach()
@@ -355,7 +355,7 @@ it.each(['approve', 'approve-task'] as const)('bounds app %s to its turn or task
   if (answer === 'approve') await t.runner.stopChannel('bot-bot-1')
 })
 
-it.each([['approve-task', 'sequential'], ['approve-task', 'together'], ['approve-task', 'deferred'], ['approve', 'sequential'], ['approve', 'together'], ['approve', 'deferred']] as const)('after %s, a different command in a %s task asks once per kind', async (answer, mode) => {
+it.each([['approve-task', 'sequential'], ['approve-task', 'together'], ['approve-task', 'deferred'], ['approve', 'sequential'], ['approve', 'together'], ['approve', 'deferred']] as const)('after %s, a different command in a %s task asks once per kind', within(15_000, async (answer, mode) => {
   const confirm = vi.fn(async () => 'approve' as const)
   const t = await setup(async (request, _turn, _extra, runner) => {
     const ask = runner.askFor(request.channel!, confirm, mode === 'deferred' ? 0 : 5000)!
@@ -373,7 +373,7 @@ it.each([['approve-task', 'sequential'], ['approve-task', 'together'], ['approve
   const next = t.chat('Retitle another file')
   await cards(t.paths, 1, task.id)
   await t.runner.stopChannel('bot-bot-1').then(() => next)
-})
+}))
 
 it('keeps a saved decline and a saved task allowance after a restart', async () => {
   const confirm = vi.fn(async () => 'approve' as const)

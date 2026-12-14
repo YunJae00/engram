@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { within } from './helpers/fake-clock.js'
 import { AuthError } from 'core'
 import { readAuthStatus } from '../src/main/engine-claude.js'
 import { textOf } from '../src/main/engine-claude-session.js'
@@ -71,7 +72,7 @@ describe('bundled runtimes', () => {
     expect(claudeBinary()).toBeNull()
     expect(codexBinary()).not.toBeNull()
   })
-  it.skipIf(process.env['ENGRAM_CODEX_CATALOG_TEST'] !== '1')('reads the bundled runtime model catalog without creating a turn', async () => {
+  it.skipIf(process.env['ENGRAM_CODEX_CATALOG_TEST'] !== '1')('reads the bundled runtime model catalog without creating a turn', within(35_000, async () => {
     const account = new CodexAccount(new AbortController().signal)
     try {
       const models = await account.models()
@@ -79,7 +80,7 @@ describe('bundled runtimes', () => {
       expect(models.every((row) => row.value.length > 0 && row.label.length > 0)).toBe(true)
       console.log('Runtime model catalog:', models.map((row) => row.label).join(', '))
     } finally { account.close() }
-  })
+  }))
 })
 
 describe('StatusCache', () => {
@@ -213,7 +214,7 @@ describe('textOf / unpackedPath', () => {
 })
 
 describe('the schema handed to the strict runtime', () => {
-  it.skipIf(!process.env['ENGRAM_CODEX_SCHEMA_MODEL'])('accepts the optional argument schema in a live read-only turn', async () => {
+  it.skipIf(!process.env['ENGRAM_CODEX_SCHEMA_MODEL'])('accepts the optional argument schema in a live read-only turn', within(75_000, async () => {
     const { Codex } = await import('@openai/codex-sdk')
     const binary = codexBinary()
     expect(binary).toBeTruthy()
@@ -229,7 +230,7 @@ describe('the schema handed to the strict runtime', () => {
     const result = await thread.run('Return tool answer with args.text equal to schema check passed. Set unused arguments to null. Do not use tools or read any files.', { outputSchema: strictSchema(schema), signal: AbortSignal.timeout(60_000) })
     expect(result.items.every(item => item.type === 'agent_message' || item.type === 'reasoning')).toBe(true)
     expect(restoreOptionalFields(JSON.parse(result.finalResponse), schema)).toEqual({ step: { tool: 'answer', args: { text: 'schema check passed' } } })
-  })
+  }))
 
   it('closes every object and drops a map-valued additionalProperties', () => {
     const strict = strictSchema({

@@ -12,7 +12,7 @@ import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { promptFor, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
-import { fakeClock } from './helpers/fake-clock.js'
+import { fakeClock, within } from './helpers/fake-clock.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
 beforeEach(() => { fakeClock() })
@@ -89,7 +89,7 @@ describe('stack-16: missing on the team path (c16c inside c16a)', () => {
 })
 
 describe('stack-16: one clock, steer, stop and call counts on the anonymous split', () => {
-  it('a 3-part split with slow searches and slow helpers hands over before 35 s with three model calls, one search of its own each and no host round', async () => {
+  it('a 3-part split with slow searches and slow helpers hands over before 35 s with three model calls, one search of its own each and no host round', within(45_000, async () => {
     const { job, assign, quick, models, searches, since } = await lane('clock', SPLIT, { searchMs: 400, modelMs: 900 })
     const text = card(await job(['강릉', '속초', '양양']))
     expect(Date.now() - since).toBeLessThan(35_000)
@@ -99,7 +99,7 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
     expect(searches).toHaveLength(3)
     expect(models).toHaveLength(3)
     expect(quick).toEqual([])
-  })
+  }))
 
   it('a part added mid-work is handed over with the first three, each in its own words, in the same job', async () => {
     const { job, steer, stored } = await lane('steer', SPLIT, { modelMs: 80 })
@@ -110,7 +110,7 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
     await vi.waitFor(async () => expect((await stored()).map(m => m.result)).toEqual(['강릉', '속초', '양양', '고성'].map(own)))
   })
 
-  it.each([['a helper\'s search', { searchMs: 5000 }, 50], ['a helper\'s writing', { modelMs: 5000 }, 300]] as const)('"멈춰" during %s halts within 3 s and nothing is written after', async (_what, timing, stopAt) => {
+  it.each([['a helper\'s search', { searchMs: 5000 }, 50], ['a helper\'s writing', { modelMs: 5000 }, 300]] as const)('"멈춰" during %s halts within 3 s and nothing is written after', within(15_000, async (_what, timing, stopAt) => {
     const { job, team, stored, quick, models } = await lane('stop', SPLIT, timing)
     let reported = false
     void job(['강릉', '속초', '양양']).then(() => { reported = true })
@@ -124,7 +124,7 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
     expect(models.length).toBe(calls)
     expect(reported).toBe(false)
     expect(quick).toEqual([])
-  })
+  }))
 
   it('the team\'s week answer is the lead model\'s one step: a stop ends it at once, and what it had not finished is never posted', async () => {
     const paths = await vault('summary')

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { within } from '../../../apps/desktop/test/helpers/fake-clock.js'
 import { listCards } from '../src/cards.js'
 import { MockEngine } from '../src/engine/mock.js'
 import { auditSlice, loadState, sweep } from '../src/jobs/sweep.js'
@@ -92,7 +93,7 @@ describe('auditSlice (rotating window over the standing corpus)', () => {
 })
 
 describe('sweep audits the standing corpus', () => {
-  it('re-judges untouched notes a capped slice at a time and raises the supersede card', async () => {
+  it('re-judges untouched notes a capped slice at a time and raises the supersede card', within(60_000, async () => {
     const paths = await initVault(await tmpVaultRoot('audit-sweep'), { git: false })
     await seedStandingCorpus(paths)
 
@@ -114,9 +115,9 @@ describe('sweep audits the standing corpus', () => {
     const card = (await listCards(paths, 'proposed')).find((c) => c.cardType === 'supersede')
     expect(card?.targets).toEqual([OLD_ID])
     expect(card?.job).toBe('J4')
-  })
+  }))
 
-  it('advances the cursor so the next pass examines the notes the last one missed', async () => {
+  it('advances the cursor so the next pass examines the notes the last one missed', within(60_000, async () => {
     const paths = await initVault(await tmpVaultRoot('audit-cursor'), { git: false })
     await seedStandingCorpus(paths)
 
@@ -131,9 +132,9 @@ describe('sweep audits the standing corpus', () => {
     expect(audited.changed).toHaveLength(12)
     expect(audited.changed).toContain(NEW_ID)
     expect(audited.changed).not.toContain(OLD_ID)
-  })
+  }))
 
-  it('holds the daily cadence: a second sweep the same day queues no audit', async () => {
+  it('holds the daily cadence: a second sweep the same day queues no audit', within(60_000, async () => {
     const paths = await initVault(await tmpVaultRoot('audit-cadence'), { git: false })
     await seedStandingCorpus(paths)
 
@@ -141,5 +142,5 @@ describe('sweep audits the standing corpus', () => {
     const again = j4Recorder('{"cards":[]}')
     await sweep(paths, [engineWith(again.respond)], { now: () => new Date('2026-07-12T06:00:00Z') })
     expect(again.payloads).toEqual([])
-  })
+  }))
 })

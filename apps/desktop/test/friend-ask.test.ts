@@ -60,7 +60,7 @@ const away = async (hub: PairedHub, near: Side, far: Side, friend: string) => {
   hub.off(far.address)
   for (let n = 0; n < PING_MISSES; n++) await near.desk.poke(roomOf({ id: friend }))
 }
-const flushed = async (done: () => boolean | Promise<boolean>) => { const until = performance.now() + 10_000; while (!await done() && performance.now() < until) await new Promise(next => setImmediate(next)) }
+const flushed = async (done: () => boolean | Promise<boolean>) => { while (!await done()) await new Promise(next => setImmediate(next)) }
 
 it('a question to a friend that is off waits in the outbox, goes once and in order when they are back, and each answer lands once with its job and part', async () => {
   const { hub, sodam, nuri, friend } = await shop(async job => `받았어요: ${questions(job).includes('식탁') ? '식탁' : '의자'}`)

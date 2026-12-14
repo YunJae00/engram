@@ -1,6 +1,7 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { within } from '../../../apps/desktop/test/helpers/fake-clock.js'
 import { createCard } from '../src/cards.js'
 import { MockEngine } from '../src/engine/mock.js'
 import { buildJ8, newCardsForBrief, VIEW_LINES } from '../src/jobs/librarian.js'
@@ -35,7 +36,7 @@ function payloadOf(prompt: string): Record<string, unknown> {
 }
 
 describe('sweep skipBrief token diet', () => {
-  it('skipBrief:true runs no J8; a following sweep (skipBrief undefined) writes the brief', async () => {
+  it('skipBrief:true runs no J8; a following sweep (skipBrief undefined) writes the brief', within(60_000, async () => {
     const paths = await initVault(await tmpVaultRoot('skip-brief'), { git: false })
 
     await writeFile(join(paths.inbox, 'memo-1.md'), '첫 캡처')
@@ -49,11 +50,11 @@ describe('sweep skipBrief token diet', () => {
     expect(second.executed).toBeGreaterThan(0)
     expect(second.briefWritten).toBe(true)
     expect(await briefFiles(paths)).toEqual(['brief-2026-07-06.md'])
-  })
+  }))
 })
 
 describe('J8 content-only apply', () => {
-  it('writes the brief from the fields under the three headings it has always had (no file-writing by the engine)', async () => {
+  it('writes the brief from the fields under the three headings it has always had (no file-writing by the engine)', within(60_000, async () => {
     const paths = await initVault(await tmpVaultRoot('brief-content'), { git: false })
     const fields = { todo: [{ label: '예산 계획', step: '갱신본을 열어 확인하기' }], upcoming: [{ title: '발표 자료', when: '금요일' }], review: [{ title: '가격 정책', why: '두 노트의 금액이 다르다' }] }
     const scripted = new MockEngine({ ...otherJobs, J8: asBrief(fields) })
@@ -63,7 +64,7 @@ describe('J8 content-only apply', () => {
     expect(report.briefWritten).toBe(true)
     const body = await readFile(join(paths.views, 'brief-2026-07-06.md'), 'utf8')
     expect(body).toBe('## Today’s briefing\n- **예산 계획** — 갱신본을 열어 확인하기\n\n## Coming up\n- **발표 자료** — 금요일\n\n## To review\n- **가격 정책** — 두 노트의 금액이 다르다\n')
-  })
+  }))
 
   it('drops the heading of an empty list, and with every list empty writes the one catalog line it is given', async () => {
     const paths = await initVault(await tmpVaultRoot('brief-fenced'), { git: false })
@@ -74,7 +75,7 @@ describe('J8 content-only apply', () => {
     expect(await readFile(join(paths.views, 'brief-2026-07-06.md'), 'utf8')).toBe('오늘은 급한 일이 없어요.\n')
   })
 
-  it('treats a disabled-tool apology as a failed job — no brief file, no garbage', async () => {
+  it('treats a disabled-tool apology as a failed job — no brief file, no garbage', within(60_000, async () => {
     const paths = await initVault(await tmpVaultRoot('brief-refusal'), { git: false })
     const scripted = new MockEngine({ ...otherJobs, J8: JSON.stringify({ written: false, start: '', todo: [], upcoming: [], review: [] }) })
     await writeFile(join(paths.inbox, 'memo.md'), '캡처')
@@ -84,9 +85,9 @@ describe('J8 content-only apply', () => {
     expect(report.briefWritten).toBe(false)
     expect(report.failed.some((f) => f.kind === 'J8')).toBe(true)
     expect(await briefFiles(paths)).toEqual([])
-  })
+  }))
 
-  it('a reply that is not JSON fails the job and writes no file', async () => {
+  it('a reply that is not JSON fails the job and writes no file', within(60_000, async () => {
     const paths = await initVault(await tmpVaultRoot('brief-not-json'), { git: false })
     const scripted = new MockEngine({ ...otherJobs, J8: '# 오늘의 브리핑\n\n- 가마 예약 회신' })
     await writeFile(join(paths.inbox, 'memo.md'), '캡처')
@@ -94,7 +95,7 @@ describe('J8 content-only apply', () => {
     expect(report.briefWritten).toBe(false)
     expect(report.failed.some((f) => f.kind === 'J8')).toBe(true)
     expect(await briefFiles(paths)).toEqual([])
-  })
+  }))
 
   it('the brief follows its fields whatever their words, in any language, and a start sentence opens the briefing only with work under it', async () => {
     const paths = await initVault(await tmpVaultRoot('brief-words'), { git: false })
@@ -111,7 +112,7 @@ describe('J8 content-only apply', () => {
 })
 
 describe('J8 brief input + format contract', () => {
-  it('feeds the sweep-raised cards (with note titles) into the J8 prompt and pins the three-section format', async () => {
+  it('feeds the sweep-raised cards (with note titles) into the J8 prompt and pins the three-section format', within(60_000, async () => {
     const paths = await initVault(await tmpVaultRoot('brief-input'), { git: false })
     await createNote(paths, { id: 'n-budget', body: '# 예산 계획\n\n초안.' }, new Date('2026-07-01T00:00:00Z'))
     await writeFile(join(paths.inbox, 'memo.md'), '예산 업데이트')
@@ -137,9 +138,9 @@ describe('J8 brief input + format contract', () => {
     }
     expect(await readFile(join(paths.views, 'brief-2026-07-06.md'), 'utf8')).toBe('## To review\n- **예산 계획** — 갱신본으로 대체 제안됨\n')
     expect(JOB_TEXT.J8).not.toContain('사서가 이번에 한 일')
-  })
+  }))
 
-  it('carries the vault open loops into the J8 input: urgent ones in loops, the rolling week in upcoming', async () => {
+  it('carries the vault open loops into the J8 input: urgent ones in loops, the rolling week in upcoming', within(60_000, async () => {
     const paths = await initVault(await tmpVaultRoot('brief-loops'), { git: false })
     const at = new Date('2026-07-01T00:00:00Z')
     await createNote(paths, { id: 'n-tax', body: '# 세금 신고\n\n미룸.', open_loop: true, due_at: '2026-07-03' }, at)
@@ -170,11 +171,11 @@ describe('J8 brief input + format contract', () => {
     expect(upcoming[0]!.due_at).toBe('2026-07-10')
     const named = [...loops, ...upcoming].map((l) => l.title)
     for (const absent of ['연말 정산', '서버 포트', '끝난 일']) expect(named).not.toContain(absent)
-  })
+  }))
 })
 
 describe('newCardsForBrief', () => {
-  it('diffs new cards and resolves each to its target note title, with proposed/id fallbacks', async () => {
+  it('diffs new cards and resolves each to its target note title, with proposed/id fallbacks', within(60_000, async () => {
     const paths = await initVault(await tmpVaultRoot('brief-cards'), { git: false })
     const at = new Date('2026-07-06T00:00:00Z')
     await createNote(paths, { id: 'n-budget', body: '# 예산 계획\n\n본문.' }, at)
@@ -194,9 +195,9 @@ describe('newCardsForBrief', () => {
 
     const excluding = await newCardsForBrief(paths, new Set([titled.id]))
     expect(excluding.some((c) => c.id === titled.id)).toBe(false)
-  })
+  }))
 
-  it('caps the list at 10 and keeps every surfaced card titled by its target note', async () => {
+  it('caps the list at 10 and keeps every surfaced card titled by its target note', within(60_000, async () => {
     const paths = await initVault(await tmpVaultRoot('brief-cap'), { git: false })
     const at = new Date('2026-07-06T00:00:00Z')
     for (let i = 0; i < 14; i++) {
@@ -206,9 +207,9 @@ describe('newCardsForBrief', () => {
     const cards = await newCardsForBrief(paths, new Set())
     expect(cards).toHaveLength(10)
     expect(cards.every((c) => /^노트 \d+$/.test(c.title))).toBe(true)
-  })
+  }))
 
-  it('folds cards touching the same notes into one issue line (lead = most consequential type)', async () => {
+  it('folds cards touching the same notes into one issue line (lead = most consequential type)', within(60_000, async () => {
     const paths = await initVault(await tmpVaultRoot('brief-group'), { git: false })
     const at = new Date('2026-07-16T00:00:00Z')
     await createNote(paths, { id: 'n-old', body: '# 외부 API rate limit\n\n분당 60.' }, at)
@@ -227,5 +228,5 @@ describe('newCardsForBrief', () => {
     expect(issue?.related).toBe(3)
     const solo = cards.find((c) => c.title === '무관한 노트')
     expect(solo?.related).toBeUndefined()
-  })
+  }))
 })

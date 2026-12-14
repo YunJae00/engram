@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { within } from '../../../apps/desktop/test/helpers/fake-clock.js'
 import { MockEngine } from '../src/engine/mock.js'
 import { buildJ10, digestInput } from '../src/jobs/digest.js'
 import { JOB_SCHEMAS } from '../src/jobs/schemas.js'
@@ -59,7 +60,7 @@ describe('J10 weekly digest', () => {
     expect(await readFile(join(paths.views, 'digest-2026-07-12.md'), 'utf8')).toBe('# 주간 다이제스트\n\n오늘은 급한 일이 없어요.\n')
   })
 
-  it('sweep writes the digest weekly, not on the next sweep', async () => {
+  it('sweep writes the digest weekly, not on the next sweep', within(60_000, async () => {
     const paths = await initVault(await tmpVaultRoot('digest-weekly'), { git: false })
     await createNote(paths, { id: 'n-week', body: '# 이번 주 일\n\n내용' }, NOW)
     const engine = new MockEngine(CANNED)
@@ -73,5 +74,5 @@ describe('J10 weekly digest', () => {
     await sweep(paths, [engine], { now: () => new Date('2026-07-13T00:00:00Z') })
     const views2 = (await readdir(paths.views)).filter((f) => f.startsWith('digest-'))
     expect(views2).toEqual(['digest-2026-07-12.md'])
-  })
+  }))
 })

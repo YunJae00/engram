@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 import { A2A, REPLY_MS, allowedAddress, channelEnd, DEFAULT_RANGES, identity, openSession, pairedHub, pairedTransport, type Channel, type FriendSecrets, type Identity, type Outcome } from '../src/index.js'
 
 const keyOf = async (): Promise<Identity> => {
@@ -76,9 +77,10 @@ it('a hello recorded on one channel and replayed on another fails, and so does o
   expect(await opened).toBeUndefined()
   const silent = wire()
   silent.far.listen(() => undefined, () => undefined)
+  fakeClock()
   const started = Date.now()
   expect(await openSession(silent.near, sodam, () => true, loopback, notShared, 50)).toBeUndefined()
-  expect(Date.now() - started).toBeLessThan(2_000)
+  expect(Date.now() - started).toBe(50)
 })
 
 it('a frame over 64 KB closes an accepted channel', async () => {

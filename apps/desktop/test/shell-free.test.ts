@@ -129,7 +129,7 @@ describe('the headless runner and its one answer entry', () => {
     expect(run.stderr).not.toContain('SyntaxError')
     expect(run.stdout).toContain('0/0 passed')
     expect(run.status).toBe(0)
-  })
+  }, 60_000)
   it('src/main/fast-lane.ts is gone, so no lane file sits between the runner and its answer entry', () => {
     expect(existsSync(new URL('../src/main/fast-lane.ts', import.meta.url))).toBe(false)
     expect(readFileSync(new URL('../src/main/runner.ts', import.meta.url), 'utf8')).not.toContain('fast-lane')

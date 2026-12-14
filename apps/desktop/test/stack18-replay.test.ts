@@ -11,7 +11,7 @@ import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
-import { fakeClock } from './helpers/fake-clock.js'
+import { fakeClock, within } from './helpers/fake-clock.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
 const card = (members: TeamMember[]): string => continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask, 'report')
@@ -41,7 +41,7 @@ describe('T1 (stack17: 4 helpers all "found", the judge quotes paraphrased and r
   }
   const CITIES = Object.keys(CITY)
   const WEATHER = (city: string): string => `https://weather.example/${encodeURIComponent(city)}`
-  it('T1: four helpers each say their city in their own words: all four reach the lead with their values, each search opens its top rows for the teammate as at base, nothing is judged, and no "못 찾았어요" is made for them', async () => {
+  it('T1: four helpers each say their city in their own words: all four reach the lead with their values, each search opens its top rows for the teammate as at base, nothing is judged, and no "못 찾았어요" is made for them', within(45_000, async () => {
     const paths = await vault(), ask = '봇 3개 생성해서 서울 부산 제주 날씨 조사해서 취합하고 너가 알려줘 (대구도 추가)'
     const created = await createTask(paths, ask, 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1; t.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false } })
@@ -75,7 +75,7 @@ describe('T1 (stack17: 4 helpers all "found", the judge quotes paraphrased and r
     expect(readCard(text).parts.map(m => m.result)).toEqual(CITIES.map(at => `${CITY[at]!.said}. [${at} 날씨](${WEATHER(at)})`))
     for (const value of ['7.2도', '18도', '16.1도', '9.4도']) expect(text).toContain(value)
     expect(members.every(m => m.data === undefined)).toBe(true)
-  })
+  }))
 })
 
 describe('L1 (stack17: "오늘 서울 날씨 어때?" took 4 judge rounds, points=3, holds=0 on quotes split across title and snippet)', () => {

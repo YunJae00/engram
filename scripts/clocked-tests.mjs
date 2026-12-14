@@ -8,13 +8,19 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 const TEST_FILE = /^(packages\/[^/]+\/(src|test)\/.*\.test\.ts|apps\/desktop\/test\/.*\.test\.ts|orchestration\/.*\.test\.mjs)$/
 
-const FAKE_CLOCK = /\b(useFakeTimers|fakeClock|fakeClockEach)\s*\(/
+const FAKE_CLOCK = /\b(useFakeTimers|fakeClock|fakeClockEach|within)\s*\(/
+
+const TO_FAKE = /\btoFake\s*:\s*\[([^\]]*)\]/g
+
+const leavesReal = (text, name) => [...text.matchAll(TO_FAKE)].some(match => !new RegExp(`['"]${name}['"]`).test(match[1]))
+
+const TIMERLESS = /\buseFakeTimers\s*\(\s*\{[^}]*\btoFake\s*:\s*\[(?![^\]]*['"]setTimeout['"])[^\]]*\][^}]*\}\s*\)/g
+
+const fakesTimers = text => FAKE_CLOCK.test(text.replace(TIMERLESS, ''))
 
 const THE_CLOCK = /\bvi\s*\.\s*useFakeTimers\s*=/
 
 const PROCESS = /(?:\bfrom|\bimport\s*\(|\brequire\s*\()\s*['"](?:node:)?(child_process|worker_threads|http|https|net)['"]/g
-
-const NOW = '(?:Date|performance)\\.now\\s*\\(\\s*\\)'
 
 const TIMERS_PROMISES = /(\bfrom|\bimport\s*\(|\brequire\s*\()\s*['"](node:)?timers\/promises['"]/
 
@@ -23,15 +29,31 @@ const ANYWHERE = [
   ['polls with vi.waitUntil', /\bvi\s*\.\s*waitUntil\s*\(/],
 ]
 
-const WALL_WAITS = [
-  ['polls with setInterval', /\bsetInterval\s*\(/],
-  ['passes setTimeout on as a value', /(?<!typeof\s+|[.\w])setTimeout\b(?!\s*[(:]|\s+as\b)|\.setTimeout\b(?!\s*\()/],
-]
+const POLLS = ['polls with setInterval', /\bsetInterval\s*\(/]
 
-const WALL_READINGS = [
-  ['measures elapsed wall time', new RegExp(`${NOW}\\s*-\\s*(?![A-Z][A-Z0-9_]*\\b)[A-Za-z_$]`)],
-  ['compares against the wall clock', new RegExp(`[\\w)\\]]\\s*[<>]=?\\s*${NOW}|${NOW}\\s*[<>]=?\\s*[\\w(]`)],
-]
+const REAL_TIMEOUT = ['passes setTimeout on as a value', /(?<!typeof\s+|\bexpect\s*\(\s*|[.\w])setTimeout\b(?!\s*[(:]|\s+as\b)|\.setTimeout\b(?!\s*\()/]
+
+const CLOCKS = ['Date', 'performance']
+
+const wallReadings = clock => {
+  const now = `${clock}\\.now\\s*\\(\\s*\\)`
+  return [
+    ['measures elapsed wall time', new RegExp(`${now}\\s*-\\s*(?![A-Z][A-Z0-9_]*\\b)[A-Za-z_$]`)],
+    ['compares against the wall clock', new RegExp(`[\\w)\\]]\\s*[<>]=?\\s*${now}|${now}\\s*[<>]=?\\s*[\\w(]`)],
+  ]
+}
+
+function wallRead(text, clock, loose) {
+  const tests = [], bare = code(text)
+  const visit = node => {
+    if (ts.isCallExpression(node) && /^(it|test)$/.test(callee(node.expression)) && node.arguments.length > 1) tests.push([node.getStart(), node.end])
+    else ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile('test.ts', text, ts.ScriptTarget.Latest, true))
+  const rest = tests.reduce((out, [from, to]) => out.slice(0, from) + ' '.repeat(to - from) + out.slice(to), bare)
+  const real = ([from, to]) => FAKE_CLOCK.test(bare.slice(from, to)) ? leavesReal(text.slice(from, to), clock) : loose
+  return wallReadings(clock).filter(([, pattern]) => loose && pattern.test(rest) || tests.some(span => real(span) && pattern.test(bare.slice(...span)))).map(([name]) => name)
+}
 
 const SLOW_MACHINE_BOUND = /\bruntimeMs\s*\(/
 
@@ -63,12 +85,12 @@ const last = call => call.expression.getText().split('.').pop()
 
 function clocked(text) {
   const found = { sleeps: false, window: false, everyTest: false, tests: [] }
-  const unfaked = test => !(test && FAKE_CLOCK.test(test.getText()))
+  const unfaked = test => !(test && fakesTimers(test.getText()))
   const visit = (node, test, hook, inside) => {
     if (ts.isCallExpression(node)) {
       const name = last(node)
       if (!test && /^(it|test)$/.test(node.expression.getText().split('.')[0])) {
-        if (node.arguments.some(arg => ts.isFunctionLike(arg) && arg.modifiers?.some(one => one.kind === ts.SyntaxKind.AsyncKeyword))) found.tests.push(FAKE_CLOCK.test(node.getText()))
+        if (node.arguments.some(arg => ts.isFunctionLike(arg) && arg.modifiers?.some(one => one.kind === ts.SyntaxKind.AsyncKeyword))) found.tests.push(fakesTimers(node.getText()))
         for (const arg of node.arguments) visit(arg, node, hook, inside)
         return
       }
@@ -152,16 +174,17 @@ export function realWaits(file, read = onDisk) {
   const faked = texts.some(text => FAKE_CLOCK.test(text))
   const rules = [
     ...ANYWHERE,
-    ...(spawned ? [FIXED_TIMEOUT] : []),
-    ...(faked ? [] : spawned ? texts.some(text => SLOW_MACHINE_BOUND.test(text)) ? [] : WALL_READINGS : [...WALL_WAITS, ...WALL_READINGS]),
+    ...(spawned ? [FIXED_TIMEOUT] : [REAL_TIMEOUT]),
+    ...(spawned ? faked || texts.some(text => SLOW_MACHINE_BOUND.test(text)) ? [] : CLOCKS.flatMap(wallReadings) : faked ? [] : [POLLS]),
   ]
-  return [
+  return [...new Set([
+    ...(spawned ? [] : CLOCKS.flatMap(clock => sources.flatMap(text => wallRead(text, clock, !faked || sources.some(one => leavesReal(one, clock)))))),
     ...(!spawned && sources.some(text => TIMERS_PROMISES.test(text) && !mocked(text, 'node:timers/promises') && !mocked(text, 'timers/promises')) ? ['sleeps on node:timers/promises'] : []),
     ...(!spawned && unclocked(sources, 'sleeps') ? ['sleeps on setTimeout'] : []),
     ...(!spawned && unclocked(sources, 'window') ? ['hands product code a wall deadline'] : []),
     ...rules.filter(([, pattern]) => texts.some(text => pattern.test(text))).map(([name]) => name),
     ...(touchesFiles(sources) && sources.some(stepsUntilDone) ? ['steps the fake clock until work ends'] : []),
-  ]
+  ])]
 }
 
 const testFiles = (root = ROOT) => execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
@@ -192,7 +215,58 @@ export function ownLimits(text, floor = TEST_TIMEOUT_MS) {
   return found
 }
 
-export const ownLimitTests = (root = ROOT) => testFiles(root).map(file => [file, [...new Set(ownLimits(readFileSync(join(root, file), 'utf8')).map(one => one.rule))]]).filter(([, found]) => found.length > 0)
+export const ownLimitTests = (root = ROOT) => testFiles(root).map(file => [file, [...new Set(ownLimits(readFileSync(join(root, file), 'utf8'), realProcess(join(root, file)) ? 0 : TEST_TIMEOUT_MS).map(one => one.rule))]]).filter(([, found]) => found.length > 0)
+
+const amount = node => ts.isNumericLiteral(node) ? Number(node.text) : node.getText()
+
+const ownLimit = args => {
+  const last = args.at(-1), options = args.find(ts.isObjectLiteralExpression)?.properties.find(one => one.name?.getText() === 'timeout')
+  const fake = args.find(arg => ts.isCallExpression(arg) && arg.expression.getText() === 'within')
+  if (fake) return amount(fake.arguments[0])
+  if (options) return amount(options.initializer)
+  return ts.isFunctionLike(last) || ts.isStringLiteralLike(last) || ts.isObjectLiteralExpression(last) ? undefined : amount(last)
+}
+
+export function limits(text) {
+  const found = [], seen = new Map()
+  const visit = node => {
+    if (ts.isCallExpression(node) && TIMED.test(callee(node.expression)) && node.arguments.some(arg => ts.isFunctionLike(arg) || ts.isCallExpression(arg) && arg.expression.getText() === 'within')) {
+      const args = [...node.arguments], name = `${callee(node.expression)} ${ts.isStringLiteralLike(args[0]) ? args[0].text : ''}`.trim()
+      seen.set(name, (seen.get(name) ?? 0) + 1)
+      found.push({ key: seen.get(name) > 1 ? `${name} #${seen.get(name)}` : name, limit: ownLimit(args) })
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(ts.createSourceFile('test.ts', text, ts.ScriptTarget.Latest, true))
+  return found
+}
+
+const kept = (now, was) => typeof was === 'number' ? typeof now === 'number' && now <= was : now === was
+
+export function lostLimits(base, head) {
+  const was = limits(base), now = limits(head)
+  const fresh = now.filter(one => !was.some(old => old.key === one.key))
+  return was.filter(old => old.limit !== undefined).flatMap(old => {
+    const same = now.find(one => one.key === old.key)
+    if (same) return kept(same.limit, old.limit) ? [] : [`${same.limit === undefined ? 'removes' : 'raises'} the ${old.limit} limit of ${old.key}`]
+    const moved = fresh.findIndex(one => kept(one.limit, old.limit))
+    return moved < 0 ? [`removes the ${old.limit} limit of ${old.key}`] : fresh.splice(moved, 1) && []
+  })
+}
+
+const git = (root, ...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })
+
+export function lostLimitTests(root = ROOT, base = git(root, 'merge-base', 'HEAD', 'origin/next').trim()) {
+  const rows = git(root, 'diff', '--name-status', '-M', '-z', base).split('\0'), found = []
+  for (let at = 0; at < rows.length - 1;) {
+    const status = rows[at], from = rows[at + 1], to = status.startsWith('R') ? rows[at + 2] : from
+    at += status.startsWith('R') ? 3 : 2
+    if (status === 'A' || !TEST_FILE.test(from)) continue
+    const lost = lostLimits(git(root, 'show', `${base}:${from}`), onDisk(join(root, to)) ?? '')
+    if (lost.length > 0) found.push([to, lost])
+  }
+  return found
+}
 
 export const realProcessTests = (root = ROOT) => testFiles(root).filter(file => realProcess(join(root, file)))
 

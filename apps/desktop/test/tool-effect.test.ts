@@ -9,7 +9,7 @@ import { taskPlan } from '../../../packages/core/src/agent-plan.js'
 import { collectionProgress } from '../../../packages/core/src/collection-progress.js'
 import { chatMenu } from '../src/main/tool-kit.js'
 import { appWorld, scratchRoot } from './app-jobs.js'
-import { fakeClockEach } from './helpers/fake-clock.js'
+import { fakeClockEach, within } from './helpers/fake-clock.js'
 fakeClockEach()
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
@@ -26,7 +26,7 @@ const undeclared = (tools: readonly AgentTool[]): string[] => tools.filter(tool 
 const attachment: AgentTool = { name: 'read_attachment', effect: 'read', acts: false, description: '', argsSchema: {}, run: async () => '' }
 const member = { id: 'm1', role: '다온', brief: '첫 배 시간', lookup: true } as unknown as TeamMember
 
-it('every tool the app registers on either engine declares its effect, and only the listed ones are read-only', async () => {
+it('every tool the app registers on either engine declares its effect, and only the listed ones are read-only', within(60_000, async () => {
   const root = await scratchRoot('tool-effect')
   for (const engineId of ['claude', 'codex'] as const) {
     const app = await appWorld(engineId, join(root, engineId))
@@ -39,7 +39,7 @@ it('every tool the app registers on either engine declares its effect, and only 
     expect(undeclared(chatMenu(full)), engineId).toEqual([])
     expect(undeclared(calledInTools(full)), engineId).toEqual([])
   }
-})
+}))
 
 it('the tools added outside the app menu declare theirs: a part\'s hand-back and teammate ask, the friend answer step, the session\'s own and the evidence tools', () => {
   const extra: AgentTool[] = [

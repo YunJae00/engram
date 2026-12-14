@@ -10,7 +10,7 @@ import { desktopOptIn } from '../src/main/desktop-opt-in.js'
 import { catalogHost } from '../src/main/desktop-access.js'
 import { osascript } from '../src/main/desktop-volume.js'
 import { permissionFailure } from '../src/main/desktop-permission.js'
-import { fakeClock } from './helpers/fake-clock.js'
+import { fakeClock, within } from './helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
 
@@ -60,7 +60,7 @@ it('a bot can read the permission state', async () => {
   for (const call of calls) expect(call).toEqual(['permissionState', {}, expect.any(AbortSignal)])
 })
 
-it('first turn shows the real input monitoring state', async () => {
+it('first turn shows the real input monitoring state', within(10_000, async () => {
   vi.resetModules()
   const fresh = await import('../src/main/desktop-permission-state.js')
   const slow = { request: vi.fn(() => new Promise(resolve => setTimeout(() => resolve({ accessibility: false, screenRecording: true, inputMonitoring: true }), 30))) as never }
@@ -74,7 +74,7 @@ it('first turn shows the real input monitoring state', async () => {
   const silent = await import('../src/main/desktop-permission-state.js')
   const hung = { request: vi.fn((_m: string, _a: unknown, signal?: AbortSignal) => new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason)))) as never }
   expect(await silent.permissionStateTool(() => hung).run({}, { task: 'what permissions does Openus have?' })).toContain('Input Monitoring: not checked yet')
-})
+}))
 
 it('permission read needs no app-control consent', async () => {
   fake.host = host({ accessibility: true, screenRecording: false, inputMonitoring: false })

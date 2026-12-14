@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, vi } from 'vitest'
+import { afterEach, beforeEach, expect, vi } from 'vitest'
 
 const immediate = setImmediate
 const real = performance.now.bind(performance)
@@ -98,6 +98,14 @@ vi.waitFor = async <T>(check: () => T | Promise<T>): Promise<T> => {
 }
 
 export const fakeClockEach = (): void => { beforeEach(() => { fakeClock() }) }
+
+export const within = <A extends unknown[]>(limit: number, work: (...args: A) => unknown) => async (...args: A): Promise<void> => {
+  if (!pump) fakeClock()
+  const clock = pump, from = performance.now()
+  await work(...args)
+  expect(pump === clock && vi.isFakeTimers(), 'the test left the fake clock its limit is read on').toBe(true)
+  expect(performance.now() - from).toBeLessThanOrEqual(limit)
+}
 export async function alive<T>(options: { onUsage?: (tokens: number) => void }, every: number, work: Promise<T>): Promise<T> {
   let over = false
   const beat = (): void => { if (over) return; options.onUsage?.(0); setTimeout(beat, every) }

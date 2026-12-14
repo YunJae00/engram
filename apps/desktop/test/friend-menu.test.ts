@@ -1,6 +1,7 @@
 import './helpers/as-mac.js'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import { within } from './helpers/fake-clock.js'
 import { calledInTools, identity, keepFriend, readFriends } from 'core'
 import { MEMBER_BLOCKED } from '../../../packages/core/src/team-hire-tools.js'
 import { openWorld, worldTools } from '../src/main/answer.js'
@@ -15,7 +16,7 @@ vi.mock('../src/main/brain-connections.js', async original => (await import('./a
 const size = (tools: { description: string; argsSchema: object }[]) => tools.reduce((sum, one) => sum + one.description.length + JSON.stringify(one.argsSchema).length, 0)
 const FRIEND = ['friend', 'ask_peer']
 
-it('the lead menu of the app and of the runner each hold the friend tool and ask_peer, a teammate, a helper and a called-in bot hold neither, and fifty friends leave the menu the same', async () => {
+it('the lead menu of the app and of the runner each hold the friend tool and ask_peer, a teammate, a helper and a called-in bot hold neither, and fifty friends leave the menu the same', within(60_000, async () => {
   const root = await scratchRoot('friend-menu')
   const app = await appWorld('claude', root)
   const appMenu = await app.toolSet({ channel: app.channel, native: undefined, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true })
@@ -34,9 +35,9 @@ it('the lead menu of the app and of the runner each hold the friend tool and ask
   }
   expect((await readFriends(world.paths)).friends).toHaveLength(50)
   expect(JSON.stringify(worldTools(world, '대패질 순서 알려줘').map(one => [one.name, one.description, one.argsSchema]))).toBe(shape)
-})
+}))
 
-it('the lead\'s context holds one line per friend from live state, name, whose bot and whether it is reachable, and no such line with no friend', async () => {
+it('the lead\'s context holds one line per friend from live state, name, whose bot and whether it is reachable, and no such line with no friend', within(60_000, async () => {
   const { answer } = await import('../src/main/answer.js')
   const root = await scratchRoot('friend-line')
   const jobs: import('core').ToolSessionJob[] = []
@@ -54,9 +55,9 @@ it('the lead\'s context holds one line per friend from live state, name, whose b
   expect(`${after.system}\n${after.opening ?? ''}\n${after.prompt}`).toContain('Friends\' bots, asked with ask_peer: 대패 (누리\'s bot, away).')
   expect(after.tools.map(tool => tool.name)).toContain('ask_peer')
   expect(JSON.stringify(after.tools)).toBe(JSON.stringify(before.tools))
-})
+}))
 
-it('a scheduled run whose lead writes nothing stays quiet even when a tool of that run made a friend link, while an asked turn still gets the made link', async () => {
+it('a scheduled run whose lead writes nothing stays quiet even when a tool of that run made a friend link, while an asked turn still gets the made link', within(60_000, async () => {
   const { answer } = await import('../src/main/answer.js')
   const { FRIEND_LINK } = await import('core')
   const root = await scratchRoot('friend-quiet')
@@ -68,4 +69,4 @@ it('a scheduled run whose lead writes nothing stays quiet even when a tool of th
   expect({ answer: quiet.result?.answer, rows: world.history }).toEqual({ answer: '', rows: [] })
   const asked = await answer(world, '독서모임 친구 초대 링크 하나 만들어줘', { tools: [made] })
   expect(asked.result?.answer).toBe(link)
-})
+}))

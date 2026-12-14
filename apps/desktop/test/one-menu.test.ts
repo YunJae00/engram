@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import { within } from './helpers/fake-clock.js'
 import { pairedHub, pairedTransport } from 'core'
 import { openWorld, worldTools, type World } from '../src/main/answer.js'
 import { appCourier } from '../src/main/app-courier.js'
@@ -31,7 +32,7 @@ const machineWith = async (root: string, desk: NonNullable<World['machine']>['de
   return { desk, office, home, ask: async () => 'cancel', onCommand: () => undefined, connectors: { client: connectorClient({ secrets: memorySecrets(), openBrowser: async () => undefined }), allowed: connectorAddressRule() }, friends: friendDesk({ paths: { cache: join(root, 'cache') } as never, secrets: memorySecrets(), transport: allowed => pairedTransport(pairedHub(), '127.0.0.1', allowed), answer: { engine: async () => undefined, owner: async () => 'cancel' } }) }
 }
 
-it('with the same courier, desk and office the runner menu is the app menu, tool for tool, apart from the tools that need the app\'s own browser window', async () => {
+it('with the same courier, desk and office the runner menu is the app menu, tool for tool, apart from the tools that need the app\'s own browser window', within(60_000, async () => {
   const root = await scratchRoot('one-menu')
   const app = await appWorld('claude', root)
   const appMenu = await app.toolSet({ channel: app.channel, native: undefined, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true })
@@ -40,9 +41,9 @@ it('with the same courier, desk and office the runner menu is the app menu, tool
   const runnerMenu = worldTools(world, '가마일지 정리해줘')
   expect(shape(runnerMenu)).toEqual(shape(appMenu.filter(one => !BROWSER_LANE.includes(one.name))))
   expect(appMenu.map(one => one.name)).toEqual(expect.arrayContaining(BROWSER_LANE))
-})
+}))
 
-it('a desktop tool is on the runner menu only when a desk is given, and a mail tool only when the office has mail', async () => {
+it('a desktop tool is on the runner menu only when a desk is given, and a mail tool only when the office has mail', within(60_000, async () => {
   const root = await scratchRoot('one-menu-ports')
   const bare = worldTools(await runnerWorld(join(root, 'bare')), '장부 열어줘').map(one => one.name)
   expect(bare.filter(name => DESKTOP.includes(name) || /^(excel|outlook|word|ppt)_/.test(name))).toEqual([])
@@ -52,4 +53,4 @@ it('a desktop tool is on the runner menu only when a desk is given, and a mail t
   expect(names.filter(name => /^(outlook|word|ppt)_/.test(name))).toEqual([])
   const noOffice = await machineWith(join(root, 'none'), scriptedDesk().desk, scriptedOffice())
   expect(worldTools(await runnerWorld(join(root, 'none'), noOffice), '장부 열어줘').filter(one => /^(excel|outlook|word|ppt)_/.test(one.name))).toEqual([])
-})
+}))

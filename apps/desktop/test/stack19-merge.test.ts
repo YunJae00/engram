@@ -13,7 +13,7 @@ import { answer as answerTurn, openWorld } from '../src/main/answer.js'
 import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
-import { fakeClockEach } from './helpers/fake-clock.js'
+import { fakeClockEach, within } from './helpers/fake-clock.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 fakeClockEach()
 
@@ -102,7 +102,7 @@ const world = async (tag: string, engine: Engine) => { await mkdir(temporary, { 
 const receipt = { artifact: 'a9', path: '/out/동네 도서관 소개.pptx', markdownLink: '[동네 도서관 소개.pptx](engram-artifact:a9)', completeReadback: true }
 
 describe('stack-19: one clock (fake time) across both branches', () => {
-  it('a 3-part split hands over under 35 s, the helpers\' own sentences are what the lead gets, and no judge or writer prompt of the host runs', async () => {
+  it('a 3-part split hands over under 35 s, the helpers\' own sentences are what the lead gets, and no judge or writer prompt of the host runs', within(30_000, async () => {
     const { job, assign, since, quick } = await split('three', ['순천', '여수', '광양'])
     const members = await job(['순천', '여수', '광양'])
     expect(Date.now() - since).toBeLessThan(35_000)
@@ -111,9 +111,9 @@ describe('stack-19: one clock (fake time) across both branches', () => {
     expect(quick).toEqual([])
     expect(assign.closes).toBeUndefined()
     expect(got).toHaveLength(3)
-  })
+  }))
 
-  it('a 4-part split with one part added mid-work: one hand-over with all four under 40 s', async () => {
+  it('a 4-part split with one part added mid-work: one hand-over with all four under 40 s', within(30_000, async () => {
     const { job, steer, stored, started, since, quick } = await split('steer', ['순천', '여수', '광양'], '목포')
     const done = job(['순천', '여수', '광양'])
     const steered = started.then(() => wait(3000)).then(() => steer(['목포']))
@@ -122,9 +122,9 @@ describe('stack-19: one clock (fake time) across both branches', () => {
     expect(Date.now() - since).toBeLessThan(40_000)
     expect((await stored()).map(m => [m.state, m.result])).toEqual(['순천', '여수', '광양', '목포'].map(c => ['done', own(c)]))
     expect(quick).toEqual([])
-  })
+  }))
 
-  it('a deck build ends under 60 s: 25 s to the build, a 2 s build, then the model\'s own reply closes the turn as written, and the host checks or reads back nothing', async () => {
+  it('a deck build ends under 60 s: 25 s to the build, a 2 s build, then the model\'s own reply closes the turn as written, and the host checks or reads back nothing', within(30_000, async () => {
     const tools = officeTools({ run: async () => { await wait(2000); return receipt } })
     let read = 0, quick = 0
     const reader: AgentTool = { name: 'file_read_package', description: 'reads a package', argsSchema: { type: 'object' }, run: async () => { read++; return '{}' } }
@@ -143,9 +143,9 @@ describe('stack-19: one clock (fake time) across both branches', () => {
     expect(result?.files).toEqual([{ name: '동네 도서관 소개.pptx', href: 'a9' }])
     expect([read, quick]).toEqual([0, 0])
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
-  })
+  }))
 
-  it('a shorter reshape is one model step and ends under 4 s, the shorter line posted as written', async () => {
+  it('a shorter reshape is one model step and ends under 4 s, the shorter line posted as written', within(30_000, async () => {
     const short = '토요일 낮 12시 시청역 국숫집, 회비 2만 원이에요.'
     let quick = 0
     const engine = { ...brain(async () => { await wait(1700); return { answer: short } }), quick: async () => { quick++; return '' } } as Engine
@@ -155,7 +155,7 @@ describe('stack-19: one clock (fake time) across both branches', () => {
     expect(Date.now() - since).toBeLessThan(4000)
     expect(quick).toBe(0)
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
-  })
+  }))
 })
 
 describe('stack-19: a team answer goes through c19b\'s fence split and invariant', () => {
@@ -194,7 +194,7 @@ describe('stack-19: a team answer goes through c19b\'s fence split and invariant
 })
 
 describe('stack-19: "멈춰" halts within 3 s and nothing posts after', () => {
-  it('during a counted ask\'s second search', async () => {
+  it('during a counted ask\'s second search', within(30_000, async () => {
     const stop = new AbortController(), searched: string[] = []
     let stoppedAt = 0, quick = 0
     const search: AgentTool = { name: 'search_web', description: '', argsSchema: { type: 'object' }, run: async (args, context) => {
@@ -216,9 +216,9 @@ describe('stack-19: "멈춰" halts within 3 s and nothing posts after', () => {
     expect(out).toBeUndefined()
     await wait(10_000)
     expect([searched.length, quick]).toEqual([2, 0])
-  })
+  }))
 
-  it('during a build: the turn ends at once, with no answer and no read-back', async () => {
+  it('during a build: the turn ends at once, with no answer and no read-back', within(30_000, async () => {
     const stop = new AbortController()
     let read = 0, stoppedAt = 0
     const tools = officeTools({ run: async () => { setTimeout(() => { stoppedAt = Date.now(); stop.abort() }, 500); await wait(10_000); return receipt } })
@@ -235,7 +235,7 @@ describe('stack-19: "멈춰" halts within 3 s and nothing posts after', () => {
     expect(result).toBeUndefined()
     expect(trace.end).toBe('stop')
     expect(read).toBe(0)
-  })
+  }))
 })
 
 describe('stack-19: fixes after the branch results', () => {

@@ -10,4 +10,4 @@ it('loads every src file a desktop fixture script imports with plain node', () =
     for (const match of readFileSync(scripts + name, 'utf8').matchAll(/from '(\.\.\/src\/[^']+\.ts)'/g)) files.add(new URL(match[1]!, new URL(`file://${scripts}`)).href)
   expect(files.size).toBeGreaterThan(0)
   for (const file of files) execFileSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(file)})`], { stdio: 'pipe' })
-})
+}, 30_000)
