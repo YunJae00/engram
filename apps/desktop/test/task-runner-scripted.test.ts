@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { scriptedJob } from './task-runner-fixture.js'
+import { scriptedJob } from './scripted-job-fixture.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
 beforeEach(() => fakeClock(0))

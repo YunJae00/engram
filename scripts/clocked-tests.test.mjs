@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { changedRealWaitTests, realProcess, realWaits } from './clocked-tests.mjs'
+import { realProcess, realWaits, realWaitTests } from './clocked-tests.mjs'
 
 const scan = (files, name) => realWaits(`/r/test/${name}`, file => files[file.replaceAll('\\', '/')])
 
@@ -136,6 +137,19 @@ test('a test that starts or signals a real process is told apart by what it impo
   assert.deepEqual(scan(files, 'stubbed.test.ts'), ['sleeps on setTimeout'])
 })
 
-test('changed tests do not add waits on real time', () => {
-  assert.deepEqual(changedRealWaitTests(), [])
+test('an imported shared fixture stays clocked with Windows-style paths and CRLF text', () => {
+  const root = join('/r', 'test')
+  const key = file => file.replaceAll('/', '\\')
+  const files = {
+    [key(join(root, 'market.test.ts'))]: "import { quote } from './shared-fixture.js'\r\nbeforeEach(() => fakeClock())\r\nit('checks a quote', async () => { await quote() })",
+    [key(join(root, 'shared-fixture.ts'))]: 'export const quote = () => new Promise(done => setTimeout(done, 75))\r\n',
+  }
+  const read = file => files[key(file)]
+  assert.deepEqual(realWaits(join(root, 'market.test.ts'), read), [])
+  files[key(join(root, 'market.test.ts'))] = "import { quote } from './shared-fixture.js'\r\nit('checks a quote', async () => { await quote() })"
+  assert.deepEqual(realWaits(join(root, 'market.test.ts'), read), ['sleeps on setTimeout'])
+})
+
+test('no test in this repo waits on real time', () => {
+  assert.deepEqual(realWaitTests(), [])
 })
