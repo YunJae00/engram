@@ -111,6 +111,21 @@ describe('roomDecision: one projection for the row, the marker and the room', ()
     expect(ChoiceCard({ decision, lang: 'ko', entered: false, onPick: () => undefined })).not.toBeNull()
   })
 
+  it('an offered choice keeps one identity while the approvals beside it are answered one by one', () => {
+    const turns = [asked('어느 카드로 낼까요?', 1, ['회사 카드', '개인 카드'])]
+    const seen = [[approval('a1'), approval('a2')], [approval('a1', 'decline'), approval('a2')], [approval('a1', 'decline'), approval('a2', 'approve')]].map(approvals => roomDecision(room(), turns, [job('t1', { approvals })], 0)!)
+    expect(seen.map(one => one.kind)).toEqual(['approval', 'approval', 'choice'])
+    expect(new Set(seen.map(one => one.id)).size).toBe(3)
+    expect(new Set(seen.map(one => one.choice))).toEqual(new Set(['choice:b1:2026-12-14T09:00:01.000Z']))
+    expect(roomDecision(room(), [user('결제해줘', 1)], [job('t1', { approvals: [approval('a1')] })], 0)).not.toHaveProperty('choice')
+    const cards = seen.map(decision => ChoiceCard({ decision, lang: 'ko', entered: false, onPick: () => undefined }) as unknown as { props: { 'data-decision': string; children: { key: string } } })
+    expect(new Set(cards.map(card => card.props.children.key)).size).toBe(1)
+    expect(new Set(cards.map(card => card.props['data-decision'])).size).toBe(1)
+    const sent: string[] = [], resolved = new Set<string>()
+    for (const decision of seen) answerDecision(resolved, decision, '회사 카드', text => { sent.push(text) })
+    expect(sent).toEqual(['회사 카드'])
+  })
+
   it('routes a teammate\'s wait to the lead room only', () => {
     const jobs = [job('t1', { team: { members: [{ state: 'waiting' }] }, question: '어느 지점으로 할까요?' })]
     const turns = [asked('어느 지점으로 할까요?', 1, ['강남', '잠실'])]
@@ -119,7 +134,7 @@ describe('roomDecision: one projection for the row, the marker and the room', ()
 })
 
 describe('answering a decision', () => {
-  const decision = (id: string): RoomDecision => ({ id, room: 'b1', kind: 'choice', question: '언제가 좋으세요?', options: ['오전', '오후'], actionable: true })
+  const decision = (id: string): RoomDecision => ({ id, choice: id, room: 'b1', kind: 'choice', question: '언제가 좋으세요?', options: ['오전', '오후'], actionable: true })
   it('sends the reply once however it arrives: click, number key or typed text', () => {
     const sent: string[] = [], resolved = new Set<string>()
     const send = (text: string) => { sent.push(text) }

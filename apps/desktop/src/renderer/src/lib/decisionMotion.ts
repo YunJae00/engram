@@ -9,6 +9,7 @@ export interface LeavingNode {
   remove(): void
   addEventListener(type: 'animationend', done: () => void, options: { once: true }): void
 }
+interface Placed { isConnected: boolean; offsetTop: number; offsetLeft: number; offsetWidth: number; previousElementSibling: unknown; nextElementSibling: unknown }
 
 const CARD = '.decision-card'
 
@@ -30,13 +31,27 @@ export function leave(card: LeavingNode, place: (copy: LeavingNode) => void, ms:
   return copy
 }
 
+export function settle(holding: Set<LeavingNode>, added: readonly LeavingNode[]): void {
+  for (const copy of holding as Set<LeavingNode & Placed>) {
+    const taker = (added as readonly (LeavingNode & Placed)[]).find(card => leaves(card) && (card.previousElementSibling === copy || card.nextElementSibling === copy))
+    if (taker && copy.isConnected) {
+      copy.setAttribute('style', `top:${Math.min(copy.offsetTop, taker.offsetTop)}px;left:${taker.offsetLeft}px;width:${taker.offsetWidth}px`)
+      copy.setAttribute('data-slot', 'overlay')
+    }
+    if (taker || !copy.isConnected) holding.delete(copy)
+  }
+}
+
 export function watchLeaving(root: HTMLElement): () => void {
+  const holding = new Set<LeavingNode>()
   const seen = new MutationObserver(changes => {
     const ms = motionMs('--motion-slow')
     for (const change of changes) for (const gone of change.removedNodes) {
       if (!(gone instanceof HTMLElement) || !leaves(gone)) continue
-      leave(gone, copy => change.target.insertBefore(copy as HTMLElement, change.nextSibling?.parentNode === change.target ? change.nextSibling : null), ms)
+      const copy = leave(gone, placed => change.target.insertBefore(placed as HTMLElement, change.nextSibling?.parentNode === change.target ? change.nextSibling : null), ms)
+      if (copy) holding.add(copy)
     }
+    settle(holding, changes.flatMap(change => [...change.addedNodes]).filter(node => node instanceof HTMLElement))
     if (document.activeElement === document.body) root.closest('.bots-chat')?.querySelector('textarea')?.focus()
   })
   seen.observe(root, { childList: true, subtree: true })

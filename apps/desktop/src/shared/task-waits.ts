@@ -4,7 +4,7 @@ export const awaitingEmployees = (task: WaitingTask): boolean =>
 
 export interface DecisionTurn { role: string; text: string; at?: string; options?: readonly string[]; error?: boolean; streaming?: boolean; progress?: boolean; sent?: unknown }
 export interface DecisionJob extends WaitingTask { id: string; botId: string; approvals: readonly { id: string; answer?: unknown }[]; team?: { members: readonly { state: string }[] } | undefined }
-export interface RoomDecision { id: string; room: string; kind: 'approval' | 'choice' | 'question'; question: string; options: string[]; actionable: boolean; waitingPart?: true }
+export interface RoomDecision { id: string; choice?: string; room: string; kind: 'approval' | 'choice' | 'question'; question: string; options: string[]; actionable: boolean; waitingPart?: true }
 export interface RoomShown { failure: boolean; question: string }
 export type ApprovalView = 'hidden' | 'status' | 'actions'
 type DecisionRoom = { id: string; busy: boolean; friend?: boolean }
@@ -34,10 +34,11 @@ export function roomDecision(room: DecisionRoom, transcript: readonly DecisionTu
   const shown = lastSaid(room, transcript)
   const pending = approvalView(job, roomShown(room, transcript)) === 'actions' ? job!.approvals.filter(one => !one.answer) : []
   const options = room.friend ? [] : (shown?.options ?? []).slice(0, CARD_OPTIONS)
-  const base = { room: room.id, question: shown?.text ?? '', options }
+  const choice = shown && options.length ? `choice:${room.id}:${shown.at ?? transcript.filter(turn => !turn.sent && !turn.progress).length}` : undefined
+  const base = { room: room.id, question: shown?.text ?? '', options, ...(choice ? { choice } : {}) }
   const part = job?.team?.members.some(member => member.state === 'waiting') ? { waitingPart: true as const } : {}
   if (pending.length || gates > 0) return { ...base, ...part, id: `approval:${job?.id ?? room.id}:${pending.map(one => one.id).join(',')}`, kind: 'approval', actionable: true }
-  if (shown && options.length) return { ...base, ...part, id: `choice:${room.id}:${shown.at ?? transcript.filter(turn => !turn.sent && !turn.progress).length}`, kind: 'choice', actionable: true }
+  if (choice) return { ...base, ...part, id: choice, kind: 'choice', actionable: true }
   if (shown && job?.question) return { ...base, id: `question:${job.id}`, kind: 'question', actionable: false }
   return undefined
 }
@@ -49,9 +50,9 @@ export const waitingRooms = (rooms: readonly (DecisionRoom & { turns: readonly D
   rooms.filter(room => roomDecision(room, room.turns, jobs, gates(room.id))?.actionable).map(room => room.id)
 
 export function answerDecision(resolved: Set<string>, decision: RoomDecision | undefined, text: string, send: (text: string) => void): boolean {
-  if (decision?.options.length) {
-    if (resolved.has(decision.id)) return false
-    resolved.add(decision.id)
+  if (decision?.choice) {
+    if (resolved.has(decision.choice)) return false
+    resolved.add(decision.choice)
   }
   send(text)
   return true

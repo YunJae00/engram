@@ -48,7 +48,7 @@ describe('chips in the renderer', () => {
 
   it('a tap sends that option\'s text and nothing else', () => {
     const pick = vi.fn()
-    const decision = (options: string[]): RoomDecision => ({ id: 'choice:room:2', room: 'room', kind: 'choice', question: asked.text, options, actionable: true })
+    const decision = (options: string[]): RoomDecision => ({ id: 'choice:room:2', ...(options.length ? { choice: 'choice:room:2' } : {}), room: 'room', kind: 'choice', question: asked.text, options, actionable: true })
     const card = ChoiceCard({ decision: decision(['오전', '오후']), lang: 'ko', entered: false, onPick: pick }) as unknown as { props: { children: { props: { children: { props: { onClick(): void; children: unknown[] } }[] } } } }
     const chips = card.props.children.props.children
     expect(chips.map(chip => chip.props.children.at(-1))).toEqual(['오전', '오후'])

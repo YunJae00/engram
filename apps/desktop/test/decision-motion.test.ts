@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { leave, leaves, type LeavingNode } from '../src/renderer/src/lib/decisionMotion.js'
+import { leave, leaves, settle, type LeavingNode } from '../src/renderer/src/lib/decisionMotion.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
 const css = (name: string) => readFileSync(fileURLToPath(new URL(`../src/renderer/src/${name}`, import.meta.url)), 'utf8')
@@ -72,6 +72,49 @@ it('a rapid re-ask leaves the old copy and never copies a copy again', () => {
   expect(leaves(approval())).toBe(true)
   expect(leaves(first)).toBe(false)
   expect(leaves(node({ class: 'bubble-msg assistant' }))).toBe(false)
+})
+
+type Placed = Fake & { box: { offsetTop: number; offsetLeft: number; offsetWidth: number }; previousElementSibling: unknown; nextElementSibling: unknown; isConnected: boolean }
+const row = (...nodes: Fake[]): Placed[] => {
+  const placed = nodes as Placed[]
+  placed.forEach((one, at) => Object.assign(one, { previousElementSibling: placed[at - 1] ?? null, nextElementSibling: placed[at + 1] ?? null, isConnected: true, offsetTop: 300 + at * 72, offsetLeft: 16, offsetWidth: 480 }))
+  return placed
+}
+const slotOf = (one: Fake) => [one.attributes['data-slot'], one.attributes['style']]
+
+it.each([
+  ['the first of two approvals is declined', ['ghost', 'live'], [], [undefined, undefined]],
+  ['the last approval is declined', ['live', 'ghost'], [], [undefined, undefined]],
+  ['a card is asked again into the slot right after its copy', ['ghost', 'new', 'live'], [1], ['overlay', 'top:300px;left:16px;width:480px']],
+  ['a card is asked again into the slot right before its copy', ['live', 'new', 'ghost'], [1], ['overlay', 'top:372px;left:16px;width:480px']],
+  ['a new card mounts elsewhere while a copy holds its slot', ['ghost', 'live', 'new'], [2], [undefined, undefined]],
+  ['another copy arrives beside a holding copy', ['ghost', 'ghost'], [1], [undefined, undefined]],
+] as const)('a leaving copy holds its slot and only gives it to a live card that takes it: %s', (_name, kinds, addedAt, slot) => {
+  const nodes = row(...kinds.map(kind => kind === 'ghost' ? leave(choice(), () => undefined, 220) as Fake : choice()))
+  const holding = new Set<LeavingNode>(nodes.filter((_one, at) => kinds[at] === 'ghost'))
+  settle(holding, addedAt.map(at => nodes[at]!))
+  const first = nodes[kinds.indexOf('ghost')]!
+  expect(slotOf(first)).toEqual(slot)
+  expect(holding.has(first)).toBe(slot[0] === undefined)
+  for (const [at, one] of nodes.entries()) if (kinds[at] !== 'ghost') expect(slotOf(one)).toEqual([undefined, undefined])
+})
+
+it('a copy that already left gives no slot away and is forgotten', () => {
+  const [gone, fresh] = row(leave(choice(), () => undefined, 220) as Fake, choice())
+  gone!.isConnected = false
+  const holding = new Set<LeavingNode>([gone!])
+  settle(holding, [fresh!])
+  expect(slotOf(gone!)).toEqual([undefined, undefined])
+  expect(holding.size).toBe(0)
+})
+
+it('a holding copy keeps the box of the card it copies, and a copy that gave its slot away is out of flow', () => {
+  const rules = Object.fromEntries([...css('decision-card.css').matchAll(/^(\.decision-motion [^{]*) \{ ([^}]*) \}$/gm)].map(match => [match[1]!, match[2]!.split(';').map(one => one.trim().split(':')[0]!).filter(Boolean)]))
+  expect(rules).toEqual({
+    ".decision-motion [data-motion='exit']": ['animation', 'pointer-events'],
+    ".decision-motion [data-motion='exit'][data-slot='overlay']": ['position', 'margin'],
+  })
+  expect(css('decision-card.css')).toContain(".decision-motion [data-motion='exit'][data-slot='overlay'] { position: absolute; margin: 0; }")
 })
 
 it('choice and approval cards enter and leave on the one 220 ms token, and reduced motion turns both off', () => {
