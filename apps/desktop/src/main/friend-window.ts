@@ -18,7 +18,8 @@ const calls = new Map<number, (post: Extract<LinkPost, { id: number }>) => void>
 const ends = new Map<number, ReturnType<typeof channelEnd>>()
 type Open = { binding: string; remote: string; peer: string }
 const opened = new Map<number, (open: Open | undefined) => void>()
-const peers = new WeakMap<Channel, SavedPeer>(), standing = new Map<string, number>()
+const peers = new WeakMap<Channel, SavedPeer>(), standing = new Map<string, number>(), waited = new Set<string>()
+const ARMING = -1
 let arrived: ((channel: Channel) => void) | undefined
 
 function received(post: LinkPost): void {
@@ -69,6 +70,7 @@ function channelFor(handle: number, open: Open): Channel {
   const end = channelEnd(open.binding, open.remote, frame => tell({ op: 'send', handle, frame }), () => { ends.delete(handle); tell({ op: 'close', handle }) })
   ends.set(handle, end)
   peers.set(end.channel, { a: open.remote, f: open.peer })
+  if (open.binding.split(' ').some(mine => mine > open.peer)) waited.add(open.peer)
   const listening = standing.get(open.peer)
   if (listening !== undefined && listening !== handle) { standing.delete(open.peer); tell({ op: 'close', handle: listening }) }
   return end.channel
@@ -134,6 +136,12 @@ export function friendWindowTransport(allowed: (address: string) => boolean): Tr
       if (open) return channelFor(handle, open)
       tell({ op: 'close', handle })
       return 'unreachable'
+    },
+    standby(saved) {
+      const peer = savedPeer(saved, allowed)
+      if (!peer || !waited.has(peer.f) || standing.has(peer.f)) return
+      standing.set(peer.f, ARMING)
+      void call({ op: 'again', peer }).then(({ handle }) => listen(peer, handle), () => { if (standing.get(peer.f) === ARMING) standing.delete(peer.f) })
     },
     next: channel => JSON.stringify(peers.get(channel) ?? { a: channel.remote, f: '' }),
     incoming: listener => { arrived = listener },

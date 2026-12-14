@@ -16,6 +16,7 @@ export interface Transport {
   invite(): Promise<Invitation>
   accept(offer: string): Promise<{ answer: string; channel: Promise<Channel | 'unreachable'> } | 'unreachable'>
   again(saved: string): Promise<Channel | 'unreachable'>
+  standby(saved: string): void
   next(channel: Channel): string
   incoming(listener: (channel: Channel) => void): void
 }
@@ -319,6 +320,7 @@ export function pairedTransport(hub: PairedHub, address: string, allowed: (addre
       listener(theirs)
       return mine
     },
+    standby: () => {},
     next: channel => channel.remote,
     incoming: listener => { state.listeners.set(address, listener) },
   }

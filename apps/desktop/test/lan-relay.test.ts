@@ -1,5 +1,5 @@
-import { beforeEach, expect, it } from 'vitest'
-import { envelopeId, HELLO_MS, openSession, pairedHub, pairedTransport, presence, sealed, servedMemory, type Identity, type PairedHub, type PeerId, type Serve } from 'core'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { envelopeId, HELLO_MS, openSession, pairedHub, pairedTransport, presence, sealed, SEND_MS, servedMemory, type Identity, type PairedHub, type PeerId, type Serve } from 'core'
 import { keyOf, relayContract, type Trio } from '../../../packages/core/test/relay-contract.js'
 import { AGAIN_MS, lanRelay, type LanRelay } from '../src/main/lan-relay.js'
 import { fakeClock } from './helpers/fake-clock.js'
@@ -77,7 +77,7 @@ it('with no saved route and no open session a send is unreachable, and a second 
   await relay.close()
 })
 
-it('a peer that went quiet without closing is dropped after one silent send, so the next send dials it again and reaches it after it came back', async () => {
+it('a peer that went quiet without closing is dropped after one silent send and dialled again at once, so the very next send reaches it after it came back', async () => {
   const hub = pairedHub(), near = await keyOf(), far = await keyOf(), got: string[] = []
   const a = lanAt(hub, '127.0.0.1', near), gone = lanAt(hub, '127.0.0.2', far)
   await paired(a, near, gone, far)
@@ -88,10 +88,62 @@ it('a peer that went quiet without closing is dropped after one silent send, so 
   back.allow([near.id])
   await back.open(far.id, async envelope => { got.push(envelope.body) })
   const ask = (body: string) => a.send(sealed(near, { id: envelopeId(), to: far.id, kind: 'ask', at: Date.now(), ttl: 60_000, body }))
+  const from = Date.now()
   expect(await ask('첫 질문')).toBe('unreachable')
-  await new Promise(next => setTimeout(next, AGAIN_MS))
+  await vi.waitFor(() => expect(a.session(far.id)).toBeDefined())
   expect(await ask('다시 묻는 질문')).toBe('delivered')
+  expect(Date.now() - from).toBeLessThan(SEND_MS + AGAIN_MS)
   expect(got).toEqual(['다시 묻는 질문'])
   await a.close()
   await back.close()
+})
+
+function watched(hub: PairedHub, address: string, me: Identity) {
+  const wire = pairedTransport(hub, address, () => true), routes = new Map<string, string>(), seen = { dials: 0, standby: [] as string[] }
+  const relay = lanRelay({ transport: { ...wire, again: saved => { seen.dials++; return wire.again(saved) }, standby: saved => { seen.standby.push(saved) } }, routes: { get: async peer => routes.get(peer), set: async (peer, route) => { routes.set(peer, route) } }, me: async () => me, allowed: () => true, serve: declined, card: () => {}, up: () => {}, old: () => {}, now: () => new Date() })
+  return { relay, seen }
+}
+
+it('a peer that quits and starts again several times is dialled by the very next send each time, inside ten seconds of the last dial that reached it', async () => {
+  const hub = pairedHub(), near = await keyOf(), far = await keyOf(), got: string[] = []
+  const { relay: a, seen } = watched(hub, '127.0.0.1', near)
+  const started = async () => { const one = lanAt(hub, '127.0.0.2', far); one.allow([near.id]); await one.open(far.id, async envelope => { got.push(envelope.body) }); return one }
+  let running = await started()
+  await paired(a, near, running, far)
+  a.allow([far.id])
+  const from = Date.now()
+  for (const round of [1, 2, 3]) {
+    await running.close()
+    running = await started()
+    expect(await a.send(sealed(near, { id: envelopeId(), to: far.id, kind: 'ask', at: Date.now(), ttl: 60_000, body: `question ${round}` }))).toBe('delivered')
+    expect(seen.dials).toBe(round)
+  }
+  expect(got).toEqual(['question 1', 'question 2', 'question 3'])
+  expect(Date.now() - from).toBeLessThan(AGAIN_MS)
+  await a.close()
+  await running.close()
+})
+
+it('the moment a session ends the link is told to stand by for that peer with its saved route, and not for a peer no longer allowed, a session that was replaced, or after the relay closed', async () => {
+  const hub = pairedHub(), near = await keyOf(), far = await keyOf()
+  const { relay: a, seen } = watched(hub, '127.0.0.1', near)
+  const pair = async () => { const one = lanAt(hub, '127.0.0.2', far); one.allow([near.id]); await paired(a, near, one, far); return one }
+  a.allow([far.id])
+  const first = await pair()
+  expect(seen.standby).toEqual([])
+  const second = await pair()
+  await vi.waitFor(() => expect(first.session(near.id)).toBeUndefined())
+  expect(seen.standby).toEqual([])
+  await second.close()
+  await vi.waitFor(() => expect(seen.standby).toEqual(['127.0.0.2']))
+  const removed = await pair()
+  a.allow([])
+  await removed.close()
+  await vi.waitFor(() => expect(a.session(far.id)).toBeUndefined())
+  a.allow([far.id])
+  const last = await pair()
+  await a.close()
+  await last.close()
+  expect(seen.standby).toEqual(['127.0.0.2'])
+  expect(seen.dials).toBe(0)
 })

@@ -38,7 +38,12 @@ export function lanRelay(deps: LanDeps): LanRelay {
     if (!done || closed) { done?.session.close(); return undefined }
     sessions.get(done.id)?.close()
     sessions.set(done.id, done.session)
-    void done.session.closed.then(() => { if (sessions.get(done.id) === done.session) sessions.delete(done.id) })
+    tried.delete(done.id)
+    void done.session.closed.then(() => {
+      if (sessions.get(done.id) !== done.session) return
+      sessions.delete(done.id)
+      if (!closed && peers.has(done.id)) void deps.routes.get(done.id).then(route => { if (route) deps.transport.standby(route) }).catch(() => undefined)
+    })
     await deps.routes.set(done.id, deps.transport.next(channel)).catch(() => undefined)
     deps.up(done.id)
     return done.id
@@ -89,7 +94,7 @@ export function lanRelay(deps: LanDeps): LanRelay {
         return said === 'delivered' ? 'delivered' as const : 'unreachable' as const
       })().catch(() => 'unreachable' as const), 'silent' as const)
       if (sent !== 'silent') return sent
-      used.session?.close()
+      if (used.session) { used.session.close(); void redial(envelope.to).catch(() => undefined) }
       return 'unreachable'
     },
     async invite() {
