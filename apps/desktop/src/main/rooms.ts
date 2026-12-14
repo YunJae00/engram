@@ -41,7 +41,7 @@ export async function readList(paths: VaultPaths, circle: readonly ListPal[], fr
     circle,
     friends: rooms,
     working,
-    waiting: waitingRooms([...bots.map(bot => ({ id: bot.id, busy: working.includes(bot.id), turns: bot.turns })), ...rooms.map(one => ({ id: one.room, busy: working.includes(one.room), turns: one.turns }))], await listTasks(paths).catch(() => [])),
+    waiting: waitingRooms([...bots.map(bot => ({ id: bot.id, busy: working.includes(bot.id), turns: bot.turns })), ...rooms.map(one => ({ id: one.room, busy: working.includes(one.room), friend: true, turns: one.turns }))], await listTasks(paths).catch(() => [])),
     seen: Object.fromEntries(seen.seen),
     since: seen.since,
   })

@@ -9,12 +9,12 @@ export interface RoomDecision { id: string; room: string; kind: 'approval' | 'ch
 const CARD_OPTIONS = 4
 const GATED = ['running', 'waiting', 'failed']
 
-export function roomDecision(room: { id: string; busy: boolean }, transcript: readonly DecisionTurn[], jobs: readonly DecisionJob[], gates: number): RoomDecision | undefined {
+export function roomDecision(room: { id: string; busy: boolean; friend?: boolean }, transcript: readonly DecisionTurn[], jobs: readonly DecisionJob[], gates: number): RoomDecision | undefined {
   const job = jobs.filter(one => one.botId === room.id).at(-1)
   const said = transcript.filter(turn => !turn.sent && !turn.progress)
   const last = said.at(-1), shown = !room.busy && last?.role === 'assistant' && !last.streaming && !last.error ? last : undefined
   const pending = job && GATED.includes(job.state) && !job.question ? job.approvals.filter(one => !one.answer) : []
-  const options = (shown?.options ?? []).slice(0, CARD_OPTIONS)
+  const options = room.friend ? [] : (shown?.options ?? []).slice(0, CARD_OPTIONS)
   const base = { room: room.id, question: shown?.text ?? '', options }
   const part = job?.team?.members.some(member => member.state === 'waiting') ? { waitingPart: true as const } : {}
   if (pending.length || gates > 0) return { ...base, ...part, id: `approval:${job?.id ?? room.id}:${pending.map(one => one.id).join(',')}`, kind: 'approval', actionable: true }
@@ -26,7 +26,7 @@ export function roomDecision(room: { id: string; busy: boolean }, transcript: re
 export const pastOptions = (transcript: readonly DecisionTurn[], turn: DecisionTurn, open: RoomDecision | undefined): readonly string[] =>
   turn.options?.length && !(open?.options.length === turn.options.length && transcript.filter(one => !one.sent && !one.progress).at(-1) === turn) ? turn.options : []
 
-export const waitingRooms = (rooms: readonly { id: string; busy: boolean; turns: readonly DecisionTurn[] }[], jobs: readonly DecisionJob[]): string[] =>
+export const waitingRooms = (rooms: readonly { id: string; busy: boolean; friend?: boolean; turns: readonly DecisionTurn[] }[], jobs: readonly DecisionJob[]): string[] =>
   rooms.filter(room => roomDecision(room, room.turns, jobs, 0)?.actionable).map(room => room.id)
 
 export function answerDecision(resolved: Set<string>, decision: RoomDecision | undefined, text: string, send: (text: string) => void): boolean {

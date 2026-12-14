@@ -16,6 +16,7 @@ import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
 import { aimSent, roomWork, scrollSent, useSentTurn, type RoomWork } from '../lib/sentTurn.js'
 import { BotMessages, type Speaker } from '../components/BotMessages.js'
 import { Choices, PastChoices } from '../components/Choices.js'
+import { DecisionMotion } from '../components/DecisionMotion.js'
 import { pastOptions } from '../../../shared/task-waits.js'
 import { useRoomDecision } from '../lib/useRoomDecision.js'
 import { WorkChip, WorkPanel, useWorkPanel } from '../components/WorkPanel.js'
@@ -140,9 +141,11 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && bot && <BotEmpty bot={bot} />}
           <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} onOpen={openSent} after={message => <PastChoices options={pastOptions(messages, message, decision)} />}>
-            <Choices decision={decision} scope={opened === room ? room : undefined} lang={lang} onPick={text => send(text)} />
-            <ThreadAsks botId={room} decision={decision} failureShown={!!messages.at(-1)?.error} />
-            <PermissionCard lane={botChannel(room)} />
+            <DecisionMotion>
+              <Choices decision={decision} scope={opened === room ? room : undefined} lang={lang} onPick={text => send(text)} />
+              <ThreadAsks botId={room} decision={decision} failureShown={!!messages.at(-1)?.error} />
+              <PermissionCard lane={botChannel(room)} />
+            </DecisionMotion>
           </BotMessages>
         </div>
         {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
@@ -199,7 +202,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
             <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
           </div>}
           <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} {...work} after={status} foot={foot}>
-            <TaskApprovals botId={room} />
+            <DecisionMotion><TaskApprovals botId={room} /></DecisionMotion>
           </BotMessages>
         </div>
         <BotComposer botId={room} initialDraft="" busy={false} placeholder={t('room.friendPlaceholder', { name: row?.name ?? '' })} notice={row?.connected === false && <p className="chat-notice" role="status" data-testid="friend-away"><span>{t('room.friendAway')}</span></p>} dropZone={zone} onSend={send} onStop={() => undefined} />

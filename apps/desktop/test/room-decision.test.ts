@@ -29,16 +29,16 @@ describe('roomDecision: one projection for the row, the marker and the room', ()
       const id = friend ? `friend-${'c'.repeat(16)}` : 'b1'
       const newest = { ...shape.jobs[0]!, botId: id, approvals: Array.from({ length: approvals }, (_, i) => approval(`a${i}`)), ...(approvals ? { question: undefined } : {}), ...(teammate ? { team: { members: [{ state: 'waiting' }] } } : {}) }
       const jobs = [...(twoJobs ? [{ ...older, botId: id }] : []), newest]
-      const decision = roomDecision(room(busy, id), shape.turns, jobs, 0)
+      const decision = roomDecision({ ...room(busy, id), friend }, shape.turns, jobs, 0)
       const gated = approvals > 0 && newest.state !== 'stopped'
-      const choice = !busy && (kind === 'open' || kind === 'repeated')
+      const choice = !busy && !friend && (kind === 'open' || kind === 'repeated')
       if (gated) expect(decision, label).toMatchObject({ kind: 'approval', actionable: true, room: id })
       else if (choice) expect(decision, label).toMatchObject({ kind: 'choice', actionable: true, room: id, question: '몇 시 반으로 할까요?' })
-      else if (!busy && kind === 'plain') expect(decision, label).toMatchObject({ kind: 'question', actionable: false, options: [] })
+      else if (!busy && shape.jobs[0]!.question) expect(decision, label).toMatchObject({ kind: 'question', actionable: false, options: [] })
       else expect(decision, label).toBeUndefined()
       if (decision?.kind === 'approval') expect(decision.id, label).toBe(`approval:t1:${newest.approvals.map(one => one.id).join(',')}`)
       if (decision) expect(!!decision.waitingPart, label).toBe(teammate && decision.actionable)
-      const waiting = waitingRooms([{ id, busy, turns: shape.turns }], jobs)
+      const waiting = waitingRooms([{ id, busy, friend, turns: shape.turns }], jobs)
       expect(waiting, label).toEqual(decision?.actionable ? [id] : [])
       const input: ListInput = { bots: friend ? [] : [{ id, name: '오픈어스', createdAt: at(0), turns: shape.turns }], circle: friend ? [{ friend: 'f1', owner: '민호', connected: true }] : [], friends: friend ? [{ room: id, friend: 'f1', name: '민호 봇', owner: '민호', connected: true, tells: true, turns: shape.turns }] : [], working: busy ? [id] : [], seen: {}, since: at(0), waiting }
       const row = listRows(input).chats[0]!
