@@ -67,8 +67,7 @@ describe('a handed-out job ends delivered with one closing turn, or failed with 
       expect(resultOwed(await job(s))).toBe(true)
       await s.runner.report((await job(s)).id, CHANNEL)
       const task = await ended(s)
-      const answered = script.includes('answers')
-      const reportCount = script.indexOf('answers') >= 0 ? script.indexOf('answers') + 1 : 2
+      const reportCount = script.indexOf('answers') >= 0 ? script.indexOf('answers') + 1 : script.length + 1
       expect(reports(s)).toHaveLength(reportCount)
       for (const one of reports(s)) {
         const card = readCard(one.request.message)
@@ -76,10 +75,10 @@ describe('a handed-out job ends delivered with one closing turn, or failed with 
         expect(card.fact).toMatch(/^No part is running; nothing more will arrive\./)
       }
       expect(jobParts(task).map(partFate)).toEqual([fate, fate])
-      expect(jobState(task)).toBe(answered ? 'delivered' : 'failed')
-      expect(closing(s)).toHaveLength(answered ? 1 : 0)
-      expect(fixedLines(s)).toHaveLength(answered ? 0 : 1)
-      expect(jobParts(task).map(m => m.told)).toEqual(answered ? [true, true] : [undefined, undefined])
+      expect(jobState(task)).toBe('delivered')
+      expect(closing(s)).toHaveLength(1)
+      expect(fixedLines(s)).toHaveLength(0)
+      expect(jobParts(task).map(m => m.told)).toEqual([true, true])
       await s.runner.report(task.id, CHANNEL)
       expect(reports(s)).toHaveLength(reportCount)
       expect(closing(s).length + fixedLines(s).length).toBe(1)
@@ -310,35 +309,34 @@ describe('a friend\'s bot that has not answered by the due time, or was away fro
     }
   })
 
-  it('a due-time card that fails twice still closes the job as failed with the one fixed line, friend out or not', async () => {
+  it('a due-time card keeps trying after two failed calls and leaves the friend part open', async () => {
     const s = await scripted(['throws', 'throws'], seedTeam(member('m1'), friend())).s
     await s.chat('환율은 민수가 보고, 공방 마감 시간은 달빛한테 물어봐줘')
     const id = (await job(s)).id
     await updateTask(s.paths, id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); markLate(t) })
     await s.runner.report(id, CHANNEL)
-    const task = await ended(s)
-    expect(jobState(task)).toBe('failed')
-    expect(reports(s)).toHaveLength(2)
-    expect(fixedLines(s)).toHaveLength(1)
+    const task = await idle(s)
+    expect(jobState(task)).toBe('running')
+    expect(reports(s)).toHaveLength(3)
+    expect(fixedLines(s)).toHaveLength(0)
   })
 
-  it('an answer that lands after the result step failed twice reopens the job, and its card holds every part the fixed line never told', async () => {
+  it('an answer that lands after two failed calls gets its own later card', async () => {
     const s = await scripted(['throws', 'throws', 'answers'], seedTeam(member('m1'), friend())).s
     await s.chat('금리는 민수가 보고, 공방 휴무일은 달빛한테 물어봐줘')
     const id = (await job(s)).id
     await updateTask(s.paths, id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); markLate(t) })
     await s.runner.report(id, CHANNEL)
-    expect(jobState(await ended(s))).toBe('failed')
-    expect(jobParts(await job(s)).map(m => m.told)).toEqual([undefined, undefined])
+    expect(jobState(await idle(s))).toBe('running')
+    expect(jobParts(await job(s)).map(m => m.told)).toEqual([true, undefined])
     expect(await landed(s, { answer: '매주 화요일에 쉬어요.' })).toBe('late')
-    expect(jobParts(await job(s)).map(m => m.told)).toEqual([undefined, undefined])
+    expect(jobParts(await job(s)).map(m => m.told)).toEqual([true, undefined])
     await s.runner.report(id, CHANNEL)
     const task = await vi.waitFor(async () => { const now = await job(s); expect(now.state).toBe('done'); return now })
-    expect(readCard(reports(s)[2]!.request.message).parts.map(part => [part.who, part.state])).toEqual([['민수', 'done'], ['달빛', 'done']])
-    expect(reports(s)[2]!.request.message).toContain(item.text)
+    expect(readCard(reports(s)[3]!.request.message).parts.map(part => [part.who, part.state])).toEqual([['달빛', 'done']])
     expect(jobParts(task).map(m => m.told)).toEqual([true, true])
-    expect(closing(s)).toHaveLength(1)
-    expect(fixedLines(s)).toHaveLength(1)
+    expect(closing(s)).toHaveLength(2)
+    expect(fixedLines(s)).toHaveLength(0)
   })
 
   it('a friend part already told as not answered and then sent again owes its card once more: the answer that lands is posted, and the part counts as told only after that card', async () => {
@@ -444,10 +442,10 @@ describe('a job found open at the next launch is resumed or closed with a messag
       const next = await relaunch(s, script)
       const task = await ended(next)
       expect(jobParts(task).map(partFate)).toEqual([{ as: 'ended', reason: 'timed-out' }, { as: 'ended', reason: 'timed-out' }])
-      expect(reports(next)).toHaveLength(0)
-      expect(jobState(task)).toBe('failed')
-      expect(closing(next)).toHaveLength(0)
-      expect(fixedLines(next)).toHaveLength(1)
+      expect(reports(next)).toHaveLength(steps === 'answers' ? 1 : 3)
+      expect(jobState(task)).toBe('delivered')
+      expect(closing(next)).toHaveLength(1)
+      expect(fixedLines(next)).toHaveLength(0)
     })
   }
 })
@@ -546,12 +544,11 @@ describe('a closing turn that could not be stored in the thread, or said nothing
       await endParts(s, ENDINGS['hands back done']!.end)
       await s.runner.report((await job(s)).id, CHANNEL)
       const task = await ended(s)
-      const stored = script.includes('answers')
-      expect(reports(s)).toHaveLength(2)
-      expect(jobState(task)).toBe(stored ? 'delivered' : 'failed')
-      expect(jobParts(task).map(m => m.told)).toEqual(stored ? [true, true] : [undefined, undefined])
-      if (!script.includes('unkept')) expect(closing(s)).toHaveLength(stored ? 1 : 0)
-      expect(fixedLines(s)).toHaveLength(stored ? 0 : 1)
+      expect(reports(s)).toHaveLength(script.includes('answers') ? 2 : 3)
+      expect(jobState(task)).toBe('delivered')
+      expect(jobParts(task).map(m => m.told)).toEqual([true, true])
+      if (!script.includes('unkept')) expect(closing(s)).toHaveLength(1)
+      expect(fixedLines(s)).toHaveLength(0)
     })
   }
 })
@@ -597,10 +594,9 @@ describe('a waiting job that the person\'s next message does not continue keeps 
       await updateTask(s.paths, second.id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!) })
       await s.runner.report(second.id, CHANNEL)
       const task = await vi.waitFor(async () => { const now = (await listTasks(s.paths)).find(t => t.id === second.id)!; expect(['done', 'failed']).toContain(now.state); expect(s.runner.activeChannels()).toEqual([]); return now })
-      const answered = script.includes('answers')
-      expect(jobState(task)).toBe(answered ? 'delivered' : 'failed')
-      expect(closing(s)).toHaveLength(answered ? 1 : 0)
-      expect(fixedLines(s)).toHaveLength(answered ? 0 : 1)
+      expect(jobState(task)).toBe('delivered')
+      expect(closing(s)).toHaveLength(1)
+      expect(fixedLines(s)).toHaveLength(0)
     })
   }
 

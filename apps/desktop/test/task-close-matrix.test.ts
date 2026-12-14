@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { createTask, listTasks, readBotTranscript, updateTask } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 
@@ -23,7 +23,7 @@ it('keeps one keyed draft across model, append, stop and restart outcomes', asyn
   for (const parts of [false, true]) for (const model of ['answer', 'empty', 'throw', 'cap'] as const) for (const append of ['ok', 'before', 'after'] as const) for (const stop of ['none', 'before', 'during', 'after'] as const) for (const restart of [false, true]) {
     const label = JSON.stringify({ parts, model, append, stop, restart })
     const final = model === 'cap' ? '이번 일은 여기까지 할 수 있어요. 못 끝낸 부분은 이어서 해볼게요.' : model === 'answer' ? '정리된 답이에요.' : '두 번째 답이에요.'
-    let calls = 0, faulted = false, stopped = false
+    let calls = 0, faulted = false, stopped = false, rowsWhenStopped: string[] | undefined
     const world = await setup(async () => {
       calls++
       if (model === 'empty' && calls === 1) return done('')
@@ -38,6 +38,7 @@ it('keeps one keyed draft across model, append, stop and restart outcomes', asyn
       if (phase === 'before' && (stop === 'before' || stop === 'during' && append === 'before') || phase === 'after' && stop === 'during' && append !== 'before') {
         stopped = true
         await runner.stopChannel('bot-bot-1')
+        rowsWhenStopped = (await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.role === 'assistant' && turn.key).map(turn => turn.key!)
       }
     })
     if (parts || model === 'cap') {
@@ -51,7 +52,10 @@ it('keeps one keyed draft across model, append, stop and restart outcomes', asyn
       if (parts) await world.runner.report(task.id, 'bot-bot-1').catch(() => undefined)
       else await world.chat('봄 학기 강좌 개강일 모아줘').catch(() => undefined)
     } else await world.chat('봄 학기 강좌 개강일 모아줘').catch(() => undefined)
-    if (stop === 'after') await world.runner.stopChannel('bot-bot-1')
+    if (stop === 'after') {
+      await world.runner.stopChannel('bot-bot-1')
+      rowsWhenStopped = (await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.role === 'assistant' && turn.key).map(turn => turn.key!)
+    }
     const before = (await listTasks(world.paths))[0]!
     const key = before.close?.key
     expect(key, label).toBeTruthy()
@@ -63,7 +67,12 @@ it('keeps one keyed draft across model, append, stop and restart outcomes', asyn
       expect(resumed.sent, label).toHaveLength(0)
     }
     const task = (await listTasks(world.paths))[0]!
-    const rows = (await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.key === key)
+    const allRows = (await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.role === 'assistant' && turn.key)
+    const rows = allRows.filter(turn => turn.key === key)
+    expect(new Set(world.attemptedKeys), label).toEqual(new Set([key!]))
+    expect(new Set(allRows.map(turn => turn.key)), label).toEqual(new Set(allRows.length ? [key] : []))
+    for (const written of new Set(allRows.map(turn => turn.key))) expect(allRows.filter(turn => turn.key === written), label).toHaveLength(1)
+    if (rowsWhenStopped) expect(allRows.map(turn => turn.key), label).toEqual(rowsWhenStopped)
     expect(calls, label).toBe(model === 'cap' ? 0 : model === 'answer' ? 1 : 2)
     expect(rows.length, label).toBeLessThanOrEqual(1)
     if (rows.length) expect(rows[0]!.text, label).toBe(final)
@@ -75,4 +84,34 @@ it('keeps one keyed draft across model, append, stop and restart outcomes', asyn
     if (model === 'cap') expect(task.close?.fixedKind, label).toBe('limit')
     else expect(task.close?.fixedKind, label).toBeUndefined()
   }
+})
+
+it('writes a late teammate hand-back while model budget remains', async () => {
+  const world = await setup(async () => done('박물관 세 곳을 찾았어요. [일정](https://example.org/museum)'), undefined)
+  const task = await createTask(world.paths, '이번 달 박물관 야간 행사 세 곳 찾아줘', 'bot-1')
+  await updateTask(world.paths, task.id, current => {
+    current.state = 'waiting'
+    current.dueAt = new Date(Date.now() - 1000).toISOString()
+    current.team = { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '야간 행사', botId: 'helper-1', lookup: true, background: true, state: 'done', handBack: { status: 'done', items: [{ text: '야간 개장', sources: ['https://example.org/museum'] }] }, sessionKey: 'member-m1', hiredAt: new Date().toISOString(), finishedAt: new Date().toISOString() }], hires: 1, maxHires: 6, maxDepth: 2, big: false }
+  })
+  await world.runner.report(task.id, 'bot-bot-1')
+  const closed = (await listTasks(world.paths))[0]!
+  expect(closed.state).toBe('done')
+  expect(closed.close?.fixedKind).toBeUndefined()
+  expect((await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.key).map(turn => turn.text)).toEqual(['박물관 세 곳을 찾았어요. [일정](https://example.org/museum)'])
+})
+
+it('retries the same ready draft after a second append failure during restart', async () => {
+  let attempts = 0
+  const world = await setup(async () => done('야간 개장은 금요일이에요.'), undefined, undefined, undefined, undefined, () => ++attempts <= 2)
+  await expect(world.chat('이번 주 야간 개장일 알려줘')).rejects.toThrow('scripted transcript failure')
+  const before = (await listTasks(world.paths))[0]!
+  const resumed = await setup(async () => done('다른 문장'), undefined, world.paths, undefined, undefined, () => ++attempts <= 2)
+  await resumed.runner.resume()
+  expect((await listTasks(world.paths))[0]!.close).toMatchObject({ key: before.close!.key, draft: before.close!.draft, phase: 'ready' })
+  expect(resumed.runner.activeChannels()).toEqual([])
+  await vi.waitFor(async () => expect((await listTasks(world.paths))[0]!.close?.phase).toBe('delivered'))
+  expect(resumed.runner.activeChannels()).toEqual([])
+  expect(new Set([...world.attemptedKeys, ...resumed.attemptedKeys])).toEqual(new Set([before.close!.key]))
+  expect((await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.key === before.close!.key).map(turn => turn.text)).toEqual(['야간 개장은 금요일이에요.'])
 })

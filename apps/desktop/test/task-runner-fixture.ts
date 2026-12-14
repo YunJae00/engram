@@ -17,7 +17,7 @@ export async function setup(script: Script, offered?: (channel: string) => boole
   await mkdir(temporary, { recursive: true })
   const root = at?.root ?? await mkdtemp(join(temporary, 'engram-task-runner-')), paths = { root, workspace: root, cache: join(root, '.engram'), privateDir: join(root, 'private'), inbox: join(root, 'inbox') } as unknown as VaultPaths
   await mkdir(paths.inbox, { recursive: true })
-  const sent: { request: ChatRequestDto; extra?: TaskTurn }[] = [], events: EngramEvent[] = [], remembered: string[] = [], notified: string[] = [], learned: string[][] = [], delivered: string[] = [], deliveredAsked: (string | undefined)[] = []
+  const sent: { request: ChatRequestDto; extra?: TaskTurn }[] = [], events: EngramEvent[] = [], remembered: string[] = [], notified: string[] = [], learned: string[][] = [], delivered: string[] = [], deliveredAsked: (string | undefined)[] = [], attemptedKeys: string[] = []
   let last: TurnOutcome | undefined
   const aborted: { resolve?: () => void } = {}
   const runner: ReturnType<typeof taskRunner> = taskRunner({
@@ -35,6 +35,7 @@ export async function setup(script: Script, offered?: (channel: string) => boole
     notify: (task) => notified.push(`${task.state}: ${task.goal}`),
     learn: (question, answer) => learned.push([question, answer]),
     deliver: async (channel, text, asked, key, _files, allowed) => {
+      if (key) attemptedKeys.push(key)
       await deliveryHook?.('before', runner)
       const fault = failDelivery?.()
       if (fault === true) throw new Error('scripted transcript failure')
@@ -55,7 +56,7 @@ export async function setup(script: Script, offered?: (channel: string) => boole
     expect(task.state).toBe(state)
     return task
   })
-  return { paths, runner, sent, events, remembered, notified, learned, delivered, deliveredAsked, aborted, call, chat, settle }
+  return { paths, runner, sent, events, remembered, notified, learned, delivered, deliveredAsked, attemptedKeys, aborted, call, chat, settle }
 }
 
 export const pressed = (target: string, committed = true) => ({ tool: 'press', args: { target }, observation: `pressed "${target}"`, ...(committed ? { committed: true } : {}) })

@@ -12,7 +12,6 @@ import {
   closeJob,
   jobOpen,
   handedBackYet,
-  jobDue,
   jobParts,
   lateOwed,
   lateShown,
@@ -87,6 +86,7 @@ export function taskRunner(deps: {
   const running = new Set<string>()
   const channels = new Set<string>()
   const thisRun = new Set<string>()
+  const closeRetries = new Map<string, ReturnType<typeof setTimeout>>()
   const acquire = (channel: string) => {
     if (channels.has(channel)) return
     channels.add(channel)
@@ -168,6 +168,19 @@ export function taskRunner(deps: {
     changed()
     return true
   }
+  const retryReady = (id: string, delay = 1000): void => {
+    if (closeRetries.has(id)) return
+    const timer = setTimeout(async () => {
+      closeRetries.delete(id)
+      try { await deliverClose(id) } catch (error) { flog('tasks', error) }
+      try {
+        const task = (await listTasks(paths)).find(one => one.id === id)
+        if (task?.close?.phase === 'ready' && task.state !== 'stopped') retryReady(id, Math.min(delay * 2, 30_000))
+      } catch (error) { flog('tasks', error); retryReady(id, Math.min(delay * 2, 30_000)) }
+    }, delay)
+    timer.unref()
+    closeRetries.set(id, timer)
+  }
   const unavailableClose = async (id: string, error: unknown): Promise<boolean> => {
     const kind = error instanceof EngineCallError ? error.kind : classifyEngineError(error instanceof Error ? error.message : String(error))
     if (kind !== 'auth' && kind !== 'quota') return false
@@ -186,7 +199,7 @@ export function taskRunner(deps: {
       if (current.state === 'stopped' || current.close?.phase === 'ready' || current.close?.phase === 'delivered' && current.close.key === key) return
       if (!current.close || current.close.phase === 'delivered') Object.assign(current, transitionJob(current, { type: 'close-needed', key, covers: [...covers] }))
       if (current.close?.phase === 'needed') Object.assign(current, transitionJob(current, { type: 'drafting' }))
-      if (current.close?.phase === 'drafting') setState(current, current.close.calls < 2 && current.turns < TASK_MAX_TURNS && (current.tokensUsed ?? 0) < TASK_TOKEN_BUDGET ? 'running' : 'waiting')
+      if (current.close?.phase === 'drafting') setState(current, current.turns < TASK_MAX_TURNS && (current.tokensUsed ?? 0) < TASK_TOKEN_BUDGET ? 'running' : 'waiting')
     })
     if (task?.state === 'running' && task.close?.phase === 'drafting') return true
     if (task?.close?.phase === 'drafting') {
@@ -206,7 +219,7 @@ export function taskRunner(deps: {
     let capped = false
     const started = await edit(id, (t) => {
       if (stopped.has(channelOf(t)) || !['queued', 'running', 'waiting'].includes(t.state)) { closeJob(t, 'stopped', stopped.has(channelOf(t)) ? 'Stopped by you' : 'Stopped: it had already ended.'); return }
-      if ((t.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET || t.turns >= TASK_MAX_TURNS || (deps.now ?? Date.now)() >= jobDue(t)) { capped = true; return }
+      if ((t.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET || t.turns >= TASK_MAX_TURNS) { capped = true; return }
       setState(t, 'running'); if (t.close?.phase === 'drafting') Object.assign(t, transitionJob(t, { type: 'drafting' })); if (!extra?.waits) delete t.question; t.turns++
     })
     if (capped && started) {
@@ -436,13 +449,19 @@ export function taskRunner(deps: {
       stopped.add(channel)
       deps.abort(channel)
       for (const task of (await listTasks(paths)).filter(t => channelOf(t) === channel && ['queued', 'running', 'waiting'].includes(t.state))) {
+        const retry = closeRetries.get(task.id)
+        if (retry) clearTimeout(retry)
+        closeRetries.delete(task.id)
         approvalScopes.delete(task.id); approved.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); trails.delete(task.id)
         await edit(task.id, t => { if (['queued', 'running', 'waiting'].includes(t.state)) closeJob(t, 'stopped', 'Stopped by you') })
       }
     },
     async resume(settled?: () => Promise<void>): Promise<void> {
       let tasks = await listTasks(paths)
-      for (const task of tasks.filter(one => one.close?.phase === 'ready' && one.state !== 'stopped')) await deliverClose(task.id).catch(error => flog('tasks', error))
+      for (const task of tasks.filter(one => one.close?.phase === 'ready' && one.state !== 'stopped')) {
+        try { await deliverClose(task.id) } catch (error) { flog('tasks', error) }
+        if ((await listTasks(paths)).find(one => one.id === task.id)?.close?.phase === 'ready') { owners.set(channelOf(task), task.id); retryReady(task.id) }
+      }
       tasks = await listTasks(paths)
       for (const task of tasks) if (['queued', 'running', 'waiting'].includes(task.state)) owners.set(channelOf(task), task.id)
       const shown = new Set<string>()

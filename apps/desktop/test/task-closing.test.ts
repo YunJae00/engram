@@ -51,12 +51,12 @@ describe('a task that ends without the model answering', () => {
     expect((await assistant(t.paths)).map(turn => turn.text)).toEqual([expect.stringMatching(/^AI가 아직 연결되지 않았어요/)])
   })
 
-  it('retries an empty answer and stores the task limit line only after the bounded calls end', async () => {
+  it('retries an empty answer and stores the task limit line only when the hard call cap ends', async () => {
     const t = await setup(async () => done(''))
     await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '출장비 영수증 합쳐줘', at: new Date().toISOString() })
     await t.chat('출장비 영수증 합쳐줘')
     await t.settle('failed')
-    expect(t.sent).toHaveLength(2)
+    expect(t.sent).toHaveLength(TASK_MAX_TURNS)
     expect(texts(t.events, 'chat:error')).toEqual([])
     expect(texts(t.events, 'chat:done')).toEqual([taskLimitMessage(true)])
     expect((await assistant(t.paths)).map(turn => turn.text)).toEqual([taskLimitMessage(true)])
@@ -87,10 +87,11 @@ describe('a task that ends without the model answering', () => {
     expect(t.sent).toHaveLength(1)
   })
 
-  it('an errored model outcome gets one bounded retry and no generic host error', async () => {
+  it('an errored model outcome reaches the hard call cap with no generic host error', async () => {
     const t = await setup(async () => ({ answer: '', asked: false, unfinished: true, steps: 0, errored: 'API Error: 400 does not support this model' }))
     await t.chat('회의록 정리해줘')
     const task = await t.settle('failed')
+    expect(t.sent).toHaveLength(TASK_MAX_TURNS)
     expect(task.close?.fixedKind).toBe('limit')
     expect(texts(t.events, 'chat:error')).toEqual([])
     expect(texts(t.events, 'chat:done')).toEqual([taskLimitMessage(true)])

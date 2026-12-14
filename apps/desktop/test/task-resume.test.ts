@@ -78,7 +78,7 @@ it('a job waiting on an unanswered card or on the person\'s answer while a teamm
   }
 })
 
-it('resumes within the original due time and closes an overdue job without a model step', async () => {
+it('resumes within the original due time and lets an overdue job write its result', async () => {
   const t = await setup(async () => done('unused'))
   const third = await crashed(t.paths, '사진 백업해줘', task => { task.record = { done: [], resumes: 2 } })
   await t.runner.resume()
@@ -87,8 +87,8 @@ it('resumes within the original due time and closes an overdue job without a mod
   const other = await setup(async () => done('unused'))
   const stale = await crashed(other.paths, '영수증 모아줘', task => { task.dueAt = new Date(Date.now() - 1).toISOString() }, new Date(Date.now() - 25 * 60 * 60 * 1000))
   await other.runner.resume()
-  await vi.waitFor(async () => expect((await stateOf(other.paths, stale)).state).toBe('failed'))
-  expect(other.sent).toEqual([])
+  await vi.waitFor(async () => expect((await stateOf(other.paths, stale)).state).toBe('done'))
+  expect(other.sent).toHaveLength(1)
 })
 
 it('a resumed scheduled job keeps its schedule flag, a message from the person stays for the resumed step, and the job budget carries over', async () => {
