@@ -37,7 +37,7 @@ const crew = async (tag: string, run: Run) => {
   return { team, assign, quick, report, task, id: created.id }
 }
 const back = async (tools: readonly AgentTool[], text: string) => { await tools.find(t => t.name === 'hand_back')!.run({ items: [{ text, sources: [text.match(/https?:\/\/\S+/)![0]] }], status: 'done' }, { task: '' }); return { answer: '', steps: [], fellBack: false } }
-const whoOf = (persona = ''): '하람' | '이든' => persona.includes('이든') ? '이든' : '하람'
+const whoOf = (persona = ''): '하람' | '이든' | 'helper' => persona.includes('이든') ? '이든' : persona.includes('하람') ? '하람' : 'helper'
 afterEach(() => { vi.useRealTimers() })
 
 describe('stack-14 merge: one clock', () => {
@@ -60,7 +60,7 @@ describe('stack-14 merge: one clock', () => {
 
 describe('stack-14 merge: a part retried empty reaches the writer as a missing part', () => {
   it('c14a retries the empty part once; it is then handed back as unfinished beside the part that has words, and nothing is written or asked by the host', async () => {
-    const runs: Record<string, number> = { 하람: 0, 이든: 0 }
+    const runs: Record<string, number> = { 하람: 0, 이든: 0, helper: 0 }
     const { assign, quick, report, task } = await crew('retry', async (deps, _prompt, options = {}) => {
       options.onStart?.()
       const who = whoOf(options.persona?.who)
@@ -69,7 +69,7 @@ describe('stack-14 merge: a part retried empty reaches the writer as a missing p
     })
     await assign.run({ ask: ASK, parts: PARTS }, { task: ASK })
     await report
-    expect(runs).toEqual({ 하람: 1, 이든: 2 })
+    expect(runs).toEqual({ 하람: 1, 이든: 2, helper: 1 })
     const backs = handed(await task())
     expect(backs.map(one => [one.who, one.state])).toEqual([['하람', 'done'], ['이든', 'ended:no-result']])
     expect(backs[0]!.result).toBe(GEOJE)

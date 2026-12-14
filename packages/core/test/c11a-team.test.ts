@@ -277,7 +277,7 @@ test('a multi-part result: each page appears once in the report prompt however m
   expect(readCard(prompt).parts).toEqual([
     { who: '소윤', state: 'done', result: '겨울 장터는 13일에 열려요 (2026-12-13)\n장터 셔틀은 7번 버스가 다녀요', sources: [market, market, bus] },
     { who: '태오', state: 'done', result: '구민회관은 12월 20일에 송년 음악회를 해요', sources: [hall, market] },
-    { who: '라온', state: 'done', missing: 1, result: '7번 버스는 20분마다 와요', sources: [bus] },
+    { who: '라온', state: 'partial', missing: 1, result: '7번 버스는 20분마다 와요', sources: [bus] },
   ])
 })
 

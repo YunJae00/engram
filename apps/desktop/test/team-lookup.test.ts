@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it } from 'vitest'
 import { AUTO_REVIEW, continuationPrompt, createTask, LATE_CEILING_MS, LOOKUP_MAX_CALLS, MEMBER_RULE, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { lively } from './helpers/fake-clock.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { assigned } from './assigned.js'
 import { fakeClock } from './helpers/fake-clock.js'
@@ -24,7 +25,7 @@ async function world(script: (seen: Seen) => Promise<Awaited<ReturnType<Run>>>, 
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const seen: Seen[] = []
   const run: Run = async (deps, _prompt, options = {}) => { const one = { tools: deps.tools.map(t => t.name), available: deps.tools, options }; seen.push(one); return script(one) }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, ...(answerMs ? { answerMs } : {}) })
+  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: lively(run, 1), ...(answerMs ? { answerMs } : {}) })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '',
     toolsFor: async lane => [...team.tools(lane, kit, () => undefined), ...['search_web', 'read_pages', 'open_page', 'look', 'ask_person', 'page_steps', 'app_click', 'excel_write', 'file_read'].map(tool)] }
   const job = (parts: Record<string, unknown>[]) => assigned(paths, team, kit, created.id, parts)
@@ -93,9 +94,9 @@ it('leaves a lookup member stopped at its hard limit before it read anything unf
 
 it('counts a lookup member\'s hard limit from when it starts working, not from when it was hired', async () => {
   const w = await world(async seen => {
-    await new Promise(resolve => setTimeout(resolve, 80))
+    await new Promise(resolve => setTimeout(resolve, 20))
     seen.options.onStart?.()
-    await new Promise(resolve => setTimeout(resolve, 5))
+    await new Promise(resolve => setTimeout(resolve, 16))
     await handBack(seen.available, '제주 비 17도', 'https://weather.example')
     return { answer: '', steps: [], fellBack: false }
   }, 40)
@@ -145,7 +146,7 @@ it('hands the lead each member\'s hand-back with its page and does not wait for 
     await handBack(deps.tools, `${city} 흐림 13도`, address(`${city} 날씨`))
     return { answer: '', steps: [], fellBack: false }
   }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: 40 })
+  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: lively(run, 1), answerMs: 40 })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   const began = Date.now()
   const stored = await assigned(paths, team, kit, created.id, ['서울', '부산', '제주'].map(city => ({ brief: `${city} 오늘 날씨` })))
@@ -181,7 +182,7 @@ it('c6: results early leave room for a second search; results late say to hand b
       await handBack(deps.tools, '가격: 미발표, 예상 999유로', 'https://ko.vidabytes.com/pixel-11/')
       return { answer: '', steps: [], fellBack: false }
     }
-    const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: 1_650 })
+    const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: lively(run, 1), answerMs: 1_650 })
     const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
     return assigned(paths, team, kit, created.id, [{ brief: '픽셀 11의 가격' }])
   }

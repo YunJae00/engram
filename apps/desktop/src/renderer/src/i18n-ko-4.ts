@@ -534,6 +534,7 @@ export const ko4 = {
   'sent.done': '완료',
   'sent.partial': '다 못 찾음',
   'sent.failed': '실패',
+  'sent.stopped': '멈춤',
   'sent.waiting': '답을 기다리는 중',
   'sent.open': '{name} 대화 열기, {state}',
   'sent.by': '{name}이(가) 보냄',

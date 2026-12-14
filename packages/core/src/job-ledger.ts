@@ -4,7 +4,7 @@ import { withoutSecrets } from './secrets.js'
 
 export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped'] as const
 export type PartReason = typeof PART_REASONS[number]
-export type PartFate = { as: 'running' | 'asking' | 'found' | 'nothing' } | { as: 'ended'; reason: PartReason }
+type PartFate = { as: 'running' | 'asking' | 'found' | 'nothing' | 'ended' }
 export type JobState = 'running' | 'reporting' | 'delivered' | 'failed' | 'stopped'
 type JobEnd = 'delivered' | 'failed' | 'stopped'
 
@@ -64,33 +64,39 @@ export const jobParts = (task: DelegatedTask): TeamMember[] => (task.team?.membe
 export const jobDeadline = (task: DelegatedTask): number => Date.parse(task.createdAt) + (jobParts(task).some(member => member.then) ? 45_000 : jobParts(task).length ? 35_000 : 60_000)
 export const jobDue = (task: DelegatedTask): number => task.dueAt ? Date.parse(task.dueAt) : Infinity
 
-export type PartViewState = 'running' | 'done' | 'partial' | 'failed' | 'waiting'
+export type PartViewState = 'running' | 'done' | 'partial' | 'failed' | 'waiting' | 'stopped'
+export interface PartFact { as: PartFate['as']; reason?: PartReason; count: number; missing: number; partial: boolean; by: string }
 
-export function partView(m: TeamMember): PartViewState {
-  if (atWork(m) || m.state === 'reviewing') return 'running'
-  if (m.state === 'waiting') return 'waiting'
-  if (m.state === 'failed' || m.unfinished || m.review?.ok === false || (!m.handBack && !delivered(m))) return 'failed'
-  return m.handBack && (m.handBack.status !== 'done' || (m.want ?? 0) > m.handBack.items.length) ? 'partial' : 'done'
+export function partFact(m: TeamMember): PartFact {
+  const count = new Set((m.handBack?.items ?? []).map(item => item.text.trim()).filter(Boolean)).size
+  const missing = m.handBack && m.want ? Math.max(0, m.want - count) : 0
+  const fact = (as: PartFate['as'], reason?: PartReason): PartFact => ({ as, ...(reason ? { reason } : {}), count, missing, partial: as === 'found' && (m.handBack?.status === 'partial' || missing > 0), by: m.helper ? 'a helper' : partName(m, false) })
+  if (atWork(m) || m.state === 'reviewing') return fact('running')
+  if (m.state === 'waiting') return fact('asking')
+  if (m.state === 'failed' || m.review?.ok === false) return fact('ended', m.ended ?? 'error')
+  if (m.unfinished || (!m.handBack && !delivered(m))) return fact('ended', m.ended ?? 'no-result')
+  return fact(m.handBack && (m.handBack.status === 'nothing' || !count) ? 'nothing' : 'found')
 }
 
-export function partFate(m: TeamMember): PartFate {
-  if (atWork(m)) return { as: 'running' }
-  if (m.state === 'waiting') return { as: 'asking' }
-  if (m.state === 'failed' || m.review?.ok === false) return { as: 'ended', reason: m.ended ?? 'error' }
-  if (m.unfinished || (!m.handBack && !delivered(m))) return { as: 'ended', reason: m.ended ?? 'no-result' }
-  return { as: m.handBack && (m.handBack.status === 'nothing' || !m.handBack.items.length) ? 'nothing' : 'found' }
+export function partView(m: TeamMember): PartViewState {
+  const fact = partFact(m)
+  if (fact.as === 'running') return 'running'
+  if (fact.as === 'asking') return 'waiting'
+  if (fact.as === 'ended') return fact.reason === 'stopped' ? 'stopped' : 'failed'
+  return fact.partial || fact.as === 'nothing' ? 'partial' : 'done'
 }
 
 export function endedTag(m: TeamMember): string | undefined {
-  const fate = partFate(m)
-  return fate.as === 'ended' ? `ended without a result: ${REASON_WORDS[fate.reason]}; nobody is working on it` : undefined
+  const fact = partFact(m)
+  return fact.as === 'ended' ? `ended without a result: ${REASON_WORDS[fact.reason!]}; nobody is working on it` : undefined
 }
 
 const NOBODY = 'nobody is working on it'
 export function fateTag(m: TeamMember): string {
-  const fate = partFate(m)
-  if (fate.as === 'ended') return endedTag(m)!
-  return { running: 'still working', asking: 'waiting on the person', nothing: `found nothing; ${NOBODY}`, found: m.handBack?.status === 'partial' ? `ended with part of what was asked; ${NOBODY}` : 'done' }[fate.as]
+  const fact = partFact(m)
+  if (fact.as === 'ended') return endedTag(m)!
+  const tag = { running: 'still working', asking: 'waiting on the person', nothing: `found nothing; ${NOBODY}`, found: fact.partial ? `ended with part of what was asked; ${NOBODY}` : 'done' }[fact.as]
+  return fact.missing ? `${tag}, ${fact.missing} missing` : tag
 }
 const JOB_WORDS: Record<JobState, string> = { running: 'still running', reporting: 'every part has ended; its one result is being written', delivered: `finished, its result is already in this chat; ${NOBODY}`, failed: `ended without its result; ${NOBODY}`, stopped: `stopped; ${NOBODY}` }
 
@@ -101,7 +107,7 @@ export function jobState(task: DelegatedTask): JobState {
 }
 
 export const resultOwed = (task: DelegatedTask): boolean => !backgroundOpen(task) && jobParts(task).some(m => !m.told && over(m))
-export const handedBackYet = (task: DelegatedTask): boolean => jobParts(task).some(m => !m.told && ['found', 'nothing'].includes(partFate(m).as))
+export const handedBackYet = (task: DelegatedTask): boolean => jobParts(task).some(m => !m.told && ['found', 'nothing'].includes(partFact(m).as))
 
 export function cardParts(task: DelegatedTask): TeamMember[] {
   const parts = jobParts(task)
@@ -114,7 +120,7 @@ export function markTold(task: DelegatedTask, ids: readonly string[]): void {
 }
 
 export function runningFact(task: DelegatedTask): string {
-  const parts = jobParts(task), names = (as: PartFate['as']): string => parts.filter(m => partFate(m).as === as).map(m => partName(m)).join(', ')
+  const parts = jobParts(task), names = (as: PartFate['as']): string => parts.filter(m => partFact(m).as === as).map(m => partName(m)).join(', ')
   const running = names('running'), asking = names('asking')
   const asked = asking ? ` Not running, waiting on the person's answer: ${asking}. Its row says what it needs from them; nothing from it comes until they answer.` : ''
   if (running) return `Still running: ${running}. Each gets its row and one plain sentence that it is coming; its result is posted in this thread when it ends.${asked}`

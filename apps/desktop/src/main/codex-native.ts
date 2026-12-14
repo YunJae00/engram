@@ -2,6 +2,7 @@ import { COMMANDS_ALLOWED, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, t
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
 import { logCallInputs } from './session-diagnostics.js'
+import { providerErrorKind } from './usage-limit.js'
 import { dirname } from 'node:path'
 
 type Data = Record<string, unknown>
@@ -301,12 +302,14 @@ class CodexSession {
         return
       }
       if (status === 'completed') { this.finish(turn, { answer: turn.answer, ...(!turn.answer && turn.note ? { note: turn.note } : {}) }); return }
-      this.finish(turn, { answer: turn.answer, error: status === 'interrupted' ? 'canceled' : text(object(object(params['turn'])['error'])['message']) || 'The ChatGPT turn failed.' })
+      const failed = object(object(params['turn'])['error']), said = text(failed['message'])
+      this.finish(turn, status === 'interrupted' ? { answer: turn.answer, error: 'canceled' } : { answer: turn.answer, error: said || 'The ChatGPT turn failed.', errorKind: providerErrorKind({ code: failed['codexErrorInfo'], said }) })
       this.close()
       return
     }
     if (method === 'error' && !params['willRetry']) {
-      this.finish(turn, { answer: turn.answer, error: text(object(params['error'])['message']) || 'The ChatGPT runtime reported an error.' })
+      const failed = object(params['error']), said = text(failed['message'])
+      this.finish(turn, { answer: turn.answer, error: said || 'The ChatGPT runtime reported an error.', errorKind: providerErrorKind({ code: failed['codexErrorInfo'], said }) })
       this.close()
     }
   }

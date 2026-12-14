@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { friendLanded, reopenFriendPart } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFate, resultOwed, runningFact, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
+import { backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFact, resultOwed, runningFact, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
 import { TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
 import type { VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -19,17 +19,17 @@ const NOBODY = /^ended without a result: .+; nobody is working on it$/
 
 describe('a part has exactly one ending, with a reason when it brought nothing', () => {
   it('reads each stored shape as running, asking, found, nothing or ended with its reason', () => {
-    expect(partFate(part('a', 'hired'))).toEqual({ as: 'running' })
-    expect(partFate(part('a', 'working'))).toEqual({ as: 'running' })
-    expect(partFate(part('a', 'waiting', { result: 'Which pier?' }))).toEqual({ as: 'asking' })
-    expect(partFate(found('a'))).toEqual({ as: 'found' })
-    expect(partFate(part('a', 'done', { result: '', handBack: { items: [], status: 'nothing' } }))).toEqual({ as: 'nothing' })
-    expect(partFate(part('a', 'done', { result: '', want: 3, handBack: { items: [], status: 'partial' } }))).toEqual({ as: 'nothing' })
-    expect(partFate(part('a', 'done', { unfinished: true }))).toEqual({ as: 'ended', reason: 'no-result' })
-    expect(partFate(part('a', 'done', { result: '' }))).toEqual({ as: 'ended', reason: 'no-result' })
-    expect(partFate(part('a', 'failed', { result: 'Failed: page gone' }))).toEqual({ as: 'ended', reason: 'error' })
-    expect(partFate(part('a', 'done', { result: 'half', review: { ok: false, note: 'x' } }))).toEqual({ as: 'ended', reason: 'error' })
-    for (const reason of PART_REASONS) expect(partFate(part('a', 'done', { unfinished: true, ended: reason }))).toEqual({ as: 'ended', reason })
+    expect(partFact(part('a', 'hired'))).toMatchObject({ as: 'running' })
+    expect(partFact(part('a', 'working'))).toMatchObject({ as: 'running' })
+    expect(partFact(part('a', 'waiting', { result: 'Which pier?' }))).toMatchObject({ as: 'asking' })
+    expect(partFact(found('a'))).toMatchObject({ as: 'found' })
+    expect(partFact(part('a', 'done', { result: '', handBack: { items: [], status: 'nothing' } }))).toMatchObject({ as: 'nothing' })
+    expect(partFact(part('a', 'done', { result: '', want: 3, handBack: { items: [], status: 'partial' } }))).toMatchObject({ as: 'nothing' })
+    expect(partFact(part('a', 'done', { unfinished: true }))).toMatchObject({ as: 'ended', reason: 'no-result' })
+    expect(partFact(part('a', 'done', { result: '' }))).toMatchObject({ as: 'ended', reason: 'no-result' })
+    expect(partFact(part('a', 'failed', { result: 'Failed: page gone' }))).toMatchObject({ as: 'ended', reason: 'error' })
+    expect(partFact(part('a', 'done', { result: 'half', review: { ok: false, note: 'x' } }))).toMatchObject({ as: 'ended', reason: 'error' })
+    for (const reason of PART_REASONS) expect(partFact(part('a', 'done', { unfinished: true, ended: reason }))).toMatchObject({ as: 'ended', reason })
   })
 
   it('a part taken off or released before it finished is no part of the job; one that finished and was released at the job\'s end still is', () => {
@@ -169,7 +169,7 @@ describe('a job passed over by the next message', () => {
     expect(setAside(task, 'Set aside')).toBe(true)
     expect(task).toMatchObject({ state: 'waiting', awaitingEmployees: true, approvals: [{ answer: 'decline', settled: true }, { answer: 'approve' }] })
     expect(task.question).toBeUndefined()
-    expect(task.team!.members.map(partFate)).toEqual([{ as: 'ended', reason: 'stopped' }, { as: 'running' }, { as: 'found' }])
+    expect(task.team!.members.map(partFact)).toMatchObject([{ as: 'ended', reason: 'stopped' }, { as: 'running' }, { as: 'found' }])
     expect(jobState(task)).toBe('running')
     Object.assign(task.team!.members[1]!, { state: 'done', unfinished: true })
     expect(resultOwed(task)).toBe(true)
@@ -267,7 +267,7 @@ describe('tasks stored before the ledger still load and read as their closest st
     const tasks = await stored('tasks-eo63-aside.json')
     expect(tasks.map(jobState)).toEqual(['delivered', 'delivered'])
     const [handed] = tasks
-    expect(jobParts(handed!).map(m => [m.told, m.ended, partFate(m)])).toEqual([[undefined, undefined, { as: 'ended', reason: 'no-result' }], [undefined, undefined, { as: 'ended', reason: 'no-result' }]])
+    expect(jobParts(handed!).map(m => [m.told, m.ended, partFact(m)])).toMatchObject([[undefined, undefined, { as: 'ended', reason: 'no-result' }], [undefined, undefined, { as: 'ended', reason: 'no-result' }]])
     const facts = jobFacts(tasks, handed!.botId, new Date(Date.parse(handed!.updatedAt) + 150_000))
     expect(facts).toContain('Nothing handed out is running now.')
     expect(facts.match(/ended without a result: it finished empty-handed; nobody is working on it/g)).toHaveLength(2)
@@ -276,7 +276,7 @@ describe('tasks stored before the ledger still load and read as their closest st
   it('the job that was told at the due and again at the end reads as delivered, its parts that handed back no item read as nothing found, and no part is claimed told from the older flags', async () => {
     const tasks = await stored('tasks-eo63-a2a.json')
     expect(tasks.map(jobState)).toEqual(['delivered', 'delivered'])
-    expect(jobParts(tasks[0]!).map(m => partFate(m).as)).toEqual(['nothing', 'nothing'])
+    expect(jobParts(tasks[0]!).map(m => partFact(m).as)).toMatchObject(['nothing', 'nothing'])
     expect([tasks[0]!.team!.lateTold, tasks[0]!.team!.lateDone, jobParts(tasks[0]!).some(m => m.told)]).toEqual([undefined, undefined, false])
   })
 
@@ -286,7 +286,7 @@ describe('tasks stored before the ledger still load and read as their closest st
     expect(restartJob(open, new Date(Date.parse(handed!.updatedAt) + 60_000))).toBe('report')
     expect(jobState(open)).toBe('reporting')
     expect(resultOwed(open)).toBe(true)
-    expect(jobParts(open).map(partFate)).toEqual([{ as: 'ended', reason: 'never-started' }, { as: 'ended', reason: 'never-started' }])
+    expect(jobParts(open).map(partFact)).toMatchObject([{ as: 'ended', reason: 'never-started' }, { as: 'ended', reason: 'never-started' }])
   })
 })
 
@@ -303,7 +303,7 @@ describe('a part put back to work', () => {
     expect(resultOwed(task)).toBe(false)
     backToWork(task, m, 'working')
     expect(m).toEqual(part('a', 'working'))
-    expect(partFate(m)).toEqual({ as: 'running' })
+    expect(partFact(m)).toMatchObject({ as: 'running' })
     Object.assign(m, { state: 'done', result: 'Ferry leaves at 10', finishedAt: AT })
     expect(resultOwed(task)).toBe(true)
     expect(cardParts(task).map(one => one.id)).toEqual(['a'])
@@ -327,7 +327,7 @@ describe('a job whose part goes back to work is open again', () => {
       return
     }
     expect([task.state, task.awaitingEmployees, task.finishedAt]).toEqual(['waiting', true, undefined])
-    expect([jobState(task), jobOpen(task), partFate(back)]).toEqual(['running', true, { as: 'running' }])
+    expect([jobState(task), jobOpen(task), partFact(back)]).toMatchObject(['running', true, { as: 'running' }])
     expect(jobFacts([task], 'lead', new Date(AT))).not.toContain('nobody is working')
     Object.assign(back, { state: 'done', result: 'Last boat 18:40', finishedAt: AT })
     expect(resultOwed(task)).toBe(true)

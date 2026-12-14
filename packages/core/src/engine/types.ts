@@ -139,6 +139,7 @@ export interface ToolSessionJob {
 export interface ToolSessionResult {
   answer: string
   error?: string
+  errorKind?: EngineErrorKind
   note?: string
 }
 

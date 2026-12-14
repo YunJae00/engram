@@ -6,7 +6,7 @@ import { withinBudget, toolBudgetMs, ToolOverBudget } from './tool-budget.js'
 import { sessionMenu } from './session-menu.js'
 import { runAgentLoop, said } from './agent-loop.js'
 import { parseAsk } from './ask.js'
-import { DESKTOP_TOOL_ISOLATION_MESSAGE, NATIVE_OUTPUT_BYTES, type ToolSessionCall } from './engine/types.js'
+import { classifyEngineError, DESKTOP_TOOL_ISOLATION_MESSAGE, EngineCallError, NATIVE_OUTPUT_BYTES, type ToolSessionCall } from './engine/types.js'
 import { MODEL_TIER, promptFor, sessionFlags } from './prompt.js'
 import { withoutSecrets } from './secrets.js'
 import { desktopScopeTools, desktopStepArgs, desktopStepSummary, isDesktopTool } from './desktop-tools.js'
@@ -616,7 +616,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       working = Date.now()
       const next = await Promise.race([runTools({ ...job, fresh: false, prompt }), ended])
       if (spoke) session = next
-      else { session = { ...earlier, ...(next.error ? { error: next.error } : {}) }; spoke = said }
+      else { session = { ...earlier, ...(next.error ? { error: next.error, ...(next.errorKind ? { errorKind: next.errorKind } : {}) } : {}) }; spoke = said }
     }
     let lateLeft = LATE_STEER_ROUNDS
     const takeLate = async (): Promise<boolean> => {
@@ -667,7 +667,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     const text = session.answer.trim()
     return { answer: withoutSecrets(text, task), steps, files: outputCards(steps, text, deps.workdir), fellBack: false, incomplete: stallNote }
   }
-  if (session.error) throw new Error(session.error)
+  if (session.error) throw new EngineCallError(session.error, session.errorKind ?? classifyEngineError(session.error))
   const finish = collection.finish()
   if (finish?.status === 'blocked') { const text = session.answer.trim() || finish.summary; return { answer: withoutSecrets(text, task), steps, files: outputCards(steps, text, deps.workdir), fellBack: false, asked: true } }
   const incomplete = [collection.unverified(), finish?.status === 'partial' ? finish.summary : undefined].filter(Boolean).join('\n\n') || (!finish && collection.open() ? 'Registered collection items remain unverified.' : unfinishedCalls ? 'The session ended before all requested tool results were verified.' : (options.lookup ? undefined : finalDesktopFailure(steps)) ?? evidenceFault(steps) ?? officeWriteUnverified(steps) ?? officeArithmeticFault(steps))

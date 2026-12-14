@@ -9,6 +9,7 @@ import { readCard } from '../../../packages/core/test/result-card.js'
 import { assigned } from './assigned.js'
 import { updateBot } from 'core/src/bots'
 import { fakeClock } from './helpers/fake-clock.js'
+import { alive } from './helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock(); for (const who of Object.keys(back)) delete back[who] })
 
@@ -25,10 +26,10 @@ const teammate = (plan: Record<string, number | 'stall'>, calls: string[]): Run 
   options.onStart?.()
   await deps.tools.find(t => t.name === 'search_web')?.run({ query: who }, { task: '' })
   const at = plan[who]!
-  return new Promise((resolve, reject) => {
+  return alive(options, S, new Promise((resolve, reject) => {
     options.signal!.addEventListener('abort', () => reject(new Error('aborted')))
     if (at !== 'stall') setTimeout(() => { back[who] = Date.now(); resolve({ answer: '', steps: [], fellBack: false }); void deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: said(who), sources: [`https://garden.example/${encodeURIComponent(who)}`] }], status: 'done' }, { task: '' }) }, Math.max(0, started + at * S - Date.now()))
-  })
+  }))
 }
 let started = 0
 const back: Record<string, number> = {}
@@ -190,7 +191,7 @@ it('R1/T1 path: anonymous helpers follow the same deadline (6 s before it, for t
   const run: Run = async (deps, prompt, options = {}) => {
     calls.push(prompt.slice(0, 20)); options.onStart?.()
     if (prompt.includes('Your part:\n다음 달 대전 공연')) { await wait(8 * S); await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: '대전 공연은 12월 6일에 있어요', sources: ['https://show.example/1'] }], status: 'done' }, { task: '' }); return { answer: '', steps: [], fellBack: false } }
-    return new Promise((_, reject) => { options.onToken?.('부산 전시는 12월 12일에 열려요 https://art.example/1'); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) })
+    return alive(options, S, new Promise((_, reject) => { options.onToken?.('부산 전시는 12월 12일에 열려요 https://art.example/1'); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) }))
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: MS })

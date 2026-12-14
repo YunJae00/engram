@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { TASK_TOKEN_BUDGET, createTask, readBotTranscript, friendLanded, reopenFriendPart, markLate, jobParts, jobState, listTasks, partFate, resultOwed, settleMember, updateTask, type DelegatedTask, type PartFate, type TaskTeam, type TeamMember } from 'core'
+import { TASK_TOKEN_BUDGET, createTask, readBotTranscript, friendLanded, reopenFriendPart, markLate, jobParts, jobState, listTasks, partFact, resultOwed, settleMember, updateTask, type DelegatedTask, type PartFate, type TaskTeam, type TeamMember } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { taskLimitMessage } from '../src/main/task-closing.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
@@ -74,7 +74,7 @@ describe('a handed-out job ends delivered with one closing turn, or failed with 
         expect(card.parts.map(part => part.state.startsWith('ended:') ? part.state.slice(6) : part.state === 'nothing' ? 'nothing' : 'found')).toEqual([fate, fate].map(one => one.as === 'ended' ? one.reason : one.as))
         expect(card.fact).toMatch(/^No part is running; nothing more will arrive\./)
       }
-      expect(jobParts(task).map(partFate)).toEqual([fate, fate])
+      expect(jobParts(task).map(partFact)).toMatchObject([fate, fate])
       expect(jobState(task)).toBe('delivered')
       expect(closing(s)).toHaveLength(1)
       expect(fixedLines(s)).toHaveLength(0)
@@ -275,7 +275,7 @@ describe('a friend\'s bot that has not answered by the due time, or was away fro
     await s.runner.resume()
     const open = await idle(s)
     expect(open).toMatchObject({ state: 'waiting', awaitingEmployees: true })
-    expect(open.team!.members.map(m => [partFate(m).as, m.late])).toEqual([['ended', undefined], ['running', true]])
+    expect(open.team!.members.map(m => [partFact(m).as, m.late])).toMatchObject([['ended', undefined], ['running', true]])
     expect(reports(s)).toHaveLength(0)
     expect(fixedLines(s)).toHaveLength(0)
     await s.runner.report(task.id, CHANNEL)
@@ -441,7 +441,7 @@ describe('a job found open at the next launch is resumed or closed with a messag
       await updateTask(s.paths, (await job(s)).id, t => { t.record = { done: [], resumes: 2 }; t.dueAt = new Date(Date.now() - 1).toISOString() })
       const next = await relaunch(s, script)
       const task = await ended(next)
-      expect(jobParts(task).map(partFate)).toEqual([{ as: 'ended', reason: 'timed-out' }, { as: 'ended', reason: 'timed-out' }])
+      expect(jobParts(task).map(partFact)).toMatchObject([{ as: 'ended', reason: 'timed-out' }, { as: 'ended', reason: 'timed-out' }])
       expect(reports(next)).toHaveLength(steps === 'answers' ? 1 : 3)
       expect(jobState(task)).toBe('delivered')
       expect(closing(next)).toHaveLength(1)
@@ -564,7 +564,7 @@ describe('a waiting job that the person\'s next message does not continue keeps 
     const task = await ended(s)
     expect(task.log.map(line => line.line)).not.toContain('Replaced by a new message')
     expect(task.approvals).toMatchObject([{ answer: 'decline', settled: true }])
-    expect(jobParts(task).map(partFate)).toEqual([{ as: 'ended', reason: 'stopped' }])
+    expect(jobParts(task).map(partFact)).toMatchObject([{ as: 'ended', reason: 'stopped' }])
     expect(readCard(reports(s)[0]!.request.message).parts.map(part => part.state)).toEqual(['ended:stopped'])
     expect(jobState(task)).toBe('delivered')
     expect(closing(s)).toHaveLength(1)

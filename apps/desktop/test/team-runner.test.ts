@@ -6,6 +6,7 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tap
 import { ANSWER_NOW, jobState, partName, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { lively } from './helpers/fake-clock.js'
 import { stopper } from '../src/main/turn-stop.js'
 import { withLease, WorkerPool } from '../src/main/worker-pool.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
@@ -37,6 +38,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
   const run: Run = async (deps, prompt, options = {}) => {
     const lease = await pool.lease(options.signal)
     if (!lease) throw new Error('aborted')
+    options.onStart?.()
     peak.running = Math.max(peak.running, pool.running)
     const turn = { tools: deps.tools, prompt, signal: options.signal!, session: options.session!, role: /^You are (.+?),/.exec(options.persona?.who ?? '')?.[1] ?? '', usage: (tokens: number) => options.onUsage?.(tokens), waiting: () => options.waitingForPerson?.() ?? false }
     seen.push(turn)
@@ -49,7 +51,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
       return typeof out === 'string' ? reply(out) : { ...reply(out.answer), ...(out.asked ? { asked: true } : {}), ...(out.files ? { files: out.files } : {}) }
     } finally { lease.end() }
   }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: key => closed.push(key), endLane: lane => ended.push(lane), step: () => undefined, changed: () => undefined, run, ...more })
+  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: key => closed.push(key), endLane: lane => ended.push(lane), step: () => undefined, changed: () => undefined, run: lively(run, 10), ...more })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), { name: 'app_click', description: '', argsSchema: {}, run: async () => 'clicked' }, { name: 'team', description: '', argsSchema: {}, run: async () => '' }] }
   const lead = async (name: string, args: Record<string, unknown> = {}) => {
     const lease = (await pool.lease())!
@@ -789,10 +791,11 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const failed = await staffed(async turn => { if (turn.role === '지민') throw new Error('no source'); return 'never' })
     await failed.assign(handoff)
     await vi.waitFor(() => expect(failed.reported).toEqual([`bot-b1 ${failed.id}`]))
-    expect(handed(await failed.task()).map(one => [one.who, one.state, one.result, one.notStarted])).toEqual([['지민', 'ended:error', undefined, '서연']])
+    expect(handed(await failed.task()).map(one => [one.who, one.state, one.result, one.notStarted])).toEqual([['지민', 'ended:no-result', undefined, '서연']])
+    expect((await failed.members())[0]!.attempts).toEqual([{ by: '지민', ended: 'error' }, { by: '지민', ended: 'error' }])
     const { loadBotMemory } = await import('core')
     await vi.waitFor(async () => expect((await loadBotMemory(failed.paths, '_team')).facts.map(fact => fact.text.replace(/\d{4}-\d\d-\d\d/, 'day'))).toEqual(['박람회 조사 → 다 못 끝냈어요 (지민, day)']))
-    expect(failed.seen.map(turn => turn.role)).toEqual(['지민'])
+    expect(failed.seen.map(turn => turn.role).slice(0, 3)).toEqual(['지민', '지민', 'helper'])
   })
 
   it('c9: a hand-off nobody waits on reaches the result step once, after the second teammate hands back, with both hand-backs; a stop between leaves no result', async () => {
@@ -1486,7 +1489,7 @@ describe('a part owned by a friend\'s bot', () => {
       if (end === 'answer') await w.team.landed(answered(queued[0]!, '사포는 두 장 남았어요.'))
       else if (end === 'refused') await w.team.landed({ ...answered(queued[0]!, ''), state: 'refused' as never, answer: undefined as never, reason: 'no_answer' } as never)
       else await w.team.stop('bot-b1')
-      expect(await mark(w)).toBe(end === 'answer' ? 'done' : 'failed')
+      expect(await mark(w)).toBe(end === 'answer' ? 'done' : end === 'stop' ? 'stopped' : 'failed')
       const texts = (await readBotTranscript(w.paths, room)).map(turn => turn.text)
       expect(texts).toEqual(end === 'answer' ? ['작업대 사포 남았어요?', '사포는 두 장 남았어요.'] : ['작업대 사포 남았어요?'])
     }

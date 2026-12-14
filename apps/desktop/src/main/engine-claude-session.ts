@@ -7,6 +7,7 @@ import { flog } from './flog.js'
 import { spawnRuntime, type ProcessClient } from './process-client.js'
 import { claudeTokenUsage } from './claude-token-usage.js'
 import { logCallInputs } from './session-diagnostics.js'
+import { providerErrorKind } from './usage-limit.js'
 import { currentLease, idleBeyond, inTurnSlot, type Lease } from './worker-pool.js'
 
 export interface SdkUserMessage {
@@ -18,7 +19,7 @@ export interface SdkUserMessage {
 
 type SdkMessage =
   | { type: 'assistant'; message: { content: unknown } }
-  | { type: 'result'; subtype: string; is_error?: boolean; result?: string; errors?: string[] }
+  | { type: 'result'; subtype: string; is_error?: boolean; result?: string; errors?: string[]; api_error_status?: number | null }
   | { type: string }
 
 export interface SessionSdk {
@@ -223,6 +224,7 @@ class WarmSession {
   }
 
   private async pump(stream: AsyncIterable<SdkMessage>): Promise<void> {
+    let failure: unknown
     try {
       for await (const message of stream) {
         if (this.turn) {
@@ -251,6 +253,7 @@ class WarmSession {
         if (message.type === 'assistant') {
           const content = (message as { message: { content: unknown } }).message.content, text = textOf(content)
           if (text && this.turn) this.turn.answer = text
+          failure = (message as { error?: unknown }).error
           if (Array.isArray(content) && content.some(block => (block as { type?: unknown })?.type === 'tool_use')) this.noteBeforeCall()
           continue
         }
@@ -283,14 +286,15 @@ class WarmSession {
         const spoken = this.turn?.answer ?? ''
         if (result.is_error || (result.subtype !== 'success' && !spoken)) {
           const said = (result.errors?.length ? result.errors.join('; ') : result.result) || result.subtype
-          this.finish({ answer: spoken, error: said })
+          this.finish({ answer: spoken, error: said, errorKind: providerErrorKind({ status: result.api_error_status, code: failure, ...(result.errors?.length || result.is_error ? { said } : {}) }) })
           continue
         }
         const last = result.result?.trim() ?? '', note = this.turn?.note
         this.finish({ answer: (last !== note ? last : '') || spoken, ...(note && !spoken && (!last || last === note) ? { note } : {}) })
       }
     } catch (err) {
-      this.finish({ answer: this.turn?.answer ?? '', error: err instanceof Error ? err.message : String(err) })
+      const said = err instanceof Error ? err.message : String(err)
+      this.finish({ answer: this.turn?.answer ?? '', error: said, errorKind: providerErrorKind({ said }) })
     } finally {
       this.closed = true
       this.finish({ answer: this.turn?.answer ?? '', error: 'the session ended' })

@@ -216,7 +216,7 @@ describe('ChatGPT with its own tools', () => {
       server.notify('turn/completed', { turn: { status: 'failed', error: { message: 'usage limit' } } })
     })))
     expect(question).toBe('Ask with ask_person instead.')
-    expect(failed).toEqual({ answer: 'partial', error: 'usage limit' })
+    expect(failed).toEqual({ answer: 'partial', error: 'usage limit', errorKind: 'quota' })
   })
 
   it('ends a canceled turn', async () => {

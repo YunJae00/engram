@@ -18,7 +18,7 @@ export function readCard(prompt: string): Card {
   const fact = from < 0 ? '' : lines[(at < 0 ? lines.length : at - 1) - 1]!
   for (const line of from < 0 ? [] : lines.slice(from + 1, (at < 0 ? lines.length : at - 1) - 1)) {
     if (/^\[(?:end of )?outside text from .+, key [0-9a-f]{8}\]$/.test(line)) continue
-    const head = /^- (.+?)(?: \(([^()]+)\))? \[(still working|waiting for their bot; its answer comes here by itself|waiting on the person|done|ended with part of what was asked; nobody is working on it|found nothing; nobody is working on it|ended without a result: [^;\]]+; nobody is working on it)(?:, (\d+) missing)?\](?: → (\S+) \[not started\])?(?::(?: (.*))?)?$/.exec(line)
+    const head = /^- (.+?)(?: \(([^()]+)\))? \[(still working|waiting for their bot; its answer comes here by itself|waiting on the person|done|ended with part of what was asked; nobody is working on it|found nothing; nobody is working on it|ended without a result: [^;\]]+; nobody is working on it)(?:, (\d+) missing)?\](?: \(a helper took it over\))?(?: → (\S+) \[not started\])?(?::(?: (.*))?)?$/.exec(line)
     if (!head) { bodies[bodies.length - 1]!.push(line); continue }
     parts.push({ who: head[1]!, ...(head[2] ? { part: head[2] } : {}), state: head[3]!.startsWith('ended without') ? `ended:${REASONS[/: (.+);/.exec(head[3]!)![1]!]}` : STATES[head[3]!]!, ...(head[4] ? { missing: Number(head[4]) } : {}), ...(head[5] ? { notStarted: head[5] } : {}) })
     bodies.push(head[6] === undefined ? [] : [head[6]])

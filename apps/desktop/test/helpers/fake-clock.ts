@@ -93,3 +93,17 @@ vi.waitFor = async <T>(check: () => T | Promise<T>): Promise<T> => {
 }
 
 export const fakeClockEach = (): void => { beforeEach(() => { fakeClock() }) }
+export async function alive<T>(options: { onUsage?: (tokens: number) => void }, every: number, work: Promise<T>): Promise<T> {
+  let over = false
+  const beat = (): void => { if (over) return; options.onUsage?.(0); setTimeout(beat, every) }
+  beat()
+  try { return await work } finally { over = true }
+}
+
+type Scripted<D, O extends { onStart?: () => void; onUsage?: (tokens: number) => void }, R> = (deps: D, prompt: string, options?: O) => Promise<R>
+export const lively = <D, O extends { onStart?: () => void; onUsage?: (tokens: number) => void }, R>(run: Scripted<D, O, R>, every: number): Scripted<D, O, R> => (deps, prompt, options) => {
+  let began: (() => void) | undefined
+  const started = new Promise<void>(resolve => { began = resolve })
+  const work = run(deps, prompt, { ...options, onStart: () => { options?.onStart?.(); began?.() } } as O)
+  return Promise.race([started.then(() => alive(options ?? {}, every, work)), work])
+}
