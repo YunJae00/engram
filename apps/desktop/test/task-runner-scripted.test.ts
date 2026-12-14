@@ -4,17 +4,24 @@ import { scriptedJob } from './task-runner-fixture.js'
 afterEach(() => vi.useRealTimers())
 
 it('keeps a job visibly running at due with no hand-back and writes no interim card', async () => {
-  const job = await scriptedJob({ parts: [{ who: '지민', outcome: 'working' }], model: ['지민에게 맡겼어요.', '지민이 찾았어요.'] })
+  const job = await scriptedJob({ parts: [{ who: '지민', outcome: 'working' }], model: ['지민에게 맡겼어요.', '지민이 찾았어요.'], dueAfter: 30_000 })
   await job.start('다음 주 지역 축제 조사해줘')
-  await job.due()
+  await job.advance(29_999)
+  expect(job.dueFinished()).toBe(false)
+  expect(job.reports()).toHaveLength(0)
+  await job.advance(1)
+  await vi.waitFor(() => expect(job.dueFinished()).toBe(true))
   expect(job.reports()).toHaveLength(0)
   expect(job.answers()).toEqual(['지민에게 맡겼어요.'])
   expect((await job.task()).state).toBe('waiting')
 })
 
-it('gives repeated identical questions distinct decision IDs', async () => {
-  const job = await scriptedJob({ decisions: ['어느 시간에 갈까요?', '어느 시간에 갈까요?'] })
-  expect(job.decisions.map(one => one.question)).toEqual(['어느 시간에 갈까요?', '어느 시간에 갈까요?'])
+it('records repeated identical questions from distinct runner turns', async () => {
+  const question = { answer: '어느 시간에 갈까요?', asked: true, unfinished: false, steps: 1 }
+  const job = await scriptedJob({ model: [question, question] })
+  await job.start('동네 도서관 방문 일정 잡아줘')
+  await job.reply('오전으로 해줘')
+  expect(job.decisions.map(one => one.question)).toEqual([question.answer, question.answer])
   expect(new Set(job.decisions.map(one => one.id)).size).toBe(2)
 })
 
@@ -25,6 +32,17 @@ it('advances a scripted part through the fake clock without a real wait', async 
   expect((await job.task()).team?.members[0]?.state).toBe('working')
   await job.advance(1)
   await vi.waitFor(async () => expect((await job.task()).team?.members[0]?.state).toBe('done'))
+})
+
+it('holds a model before start and through silence on the same fake clock', async () => {
+  const job = await scriptedJob({ model: [{ startAfter: 4_000, silenceAfter: 7_000, result: '도서관 운영 시간을 찾았어요.' }] })
+  const started = job.start('근처 도서관 시간 알려줘')
+  await vi.waitFor(() => expect(job.sent).toHaveLength(1))
+  await job.advance(10_999)
+  expect(job.answers()).toEqual([])
+  await job.advance(1)
+  await started
+  expect(job.answers()).toEqual(['도서관 운영 시간을 찾았어요.'])
 })
 
 it('scripts a transcript write failure', async () => {

@@ -62,12 +62,14 @@ export const cards = (paths: VaultPaths, n: number, not?: string) => vi.waitFor(
 })
 
 type PartScript = { who: string; outcome: 'working' | 'done' | 'partial' | 'nothing'; after?: number; answer?: string; sources?: string[] }
-type JobScript = { parts?: PartScript[]; model?: (string | TurnOutcome)[]; transcriptFailure?: boolean; decisions?: string[] }
+type ModelScript = string | TurnOutcome | { startAfter?: number; silenceAfter?: number; result: string | TurnOutcome }
+type JobScript = { parts?: PartScript[]; model?: ModelScript[]; transcriptFailure?: boolean; dueAfter?: number }
 
 export async function scriptedJob(script: JobScript) {
   fakeClock(0)
   const model = [...(script.model ?? [])]
-  const decisions = (script.decisions ?? []).map((question, index) => ({ id: `decision-${index + 1}`, question }))
+  const decisions: { id: string; question: string }[] = []
+  let dueFinished = false
   const world = await setup(async (_request, turn) => {
     if (turn === 1 && script.parts?.length) {
       const task = (await listTasks(world.paths)).at(-1)!
@@ -75,10 +77,20 @@ export async function scriptedJob(script: JobScript) {
         current.team = { members: script.parts!.map((part, index): TeamMember => ({ id: `part-${index + 1}`, parentId: null, depth: 1, role: part.who, brief: current.goal, botId: `mate-${index + 1}`, lookup: true, background: true, state: 'working', sessionKey: `script-${index + 1}`, hiredAt: new Date().toISOString() })), ask: current.goal, hires: script.parts!.length, maxHires: 6, maxDepth: 2, big: false }
       })
     }
-    const answer = model.shift() ?? ''
+    let answer = model.shift() ?? ''
+    if (typeof answer === 'object' && 'result' in answer) {
+      if (answer.startAfter) await new Promise(resolve => setTimeout(resolve, answer.startAfter))
+      if (answer.silenceAfter) await new Promise(resolve => setTimeout(resolve, answer.silenceAfter))
+      answer = answer.result
+    }
     return typeof answer === 'string' ? done(answer) : answer
   }, undefined, undefined, undefined, undefined, () => !!script.transcriptFailure)
   const task = async (): Promise<DelegatedTask> => (await listTasks(world.paths))[0]!
+  const recordDecision = async () => {
+    const current = await task()
+    if (current.question) decisions.push({ id: `${current.id}:${current.turns}`, question: current.question })
+    return current
+  }
   const end = async (index: number) => {
     const part = script.parts?.[index]
     if (!part || part.outcome === 'working') return
@@ -90,11 +102,20 @@ export async function scriptedJob(script: JobScript) {
     ...world,
     decisions,
     task,
-    start: async (ask: string) => { await world.chat(ask); for (const [index, part] of (script.parts ?? []).entries()) if (part.after !== undefined) setTimeout(() => { void end(index) }, part.after) },
+    start: async (ask: string) => {
+      await world.chat(ask)
+      const current = await recordDecision()
+      for (const [index, part] of (script.parts ?? []).entries()) if (part.after !== undefined) setTimeout(() => { void end(index) }, part.after)
+      if (script.dueAfter !== undefined) setTimeout(() => { void world.runner.report(current.id, 'bot-bot-1').then(() => { dueFinished = true }) }, script.dueAfter)
+    },
+    reply: async (answer: string) => {
+      await world.chat(answer)
+      await recordDecision()
+    },
     reports: () => world.sent.filter(one => one.extra?.report),
+    dueFinished: () => dueFinished,
     answers: () => world.delivered,
     advance: (ms: number) => vi.advanceTimersByTimeAsync(ms),
-    due: async () => world.runner.report((await task()).id, 'bot-bot-1'),
     end,
   }
 }
