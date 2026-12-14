@@ -1,5 +1,6 @@
 import { backgroundOpen, delivered, jobPart, logTask, partName, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF } from './team-hire-tools.js'
+import { withoutSecrets } from './secrets.js'
 
 export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped'] as const
 export type PartReason = typeof PART_REASONS[number]
@@ -12,7 +13,7 @@ export type JobEvent =
   | { type: 'state'; state: 'queued' | 'running' | 'waiting' }
   | { type: 'close-needed'; key: string; covers: string[] }
   | { type: 'drafting' }
-  | { type: 'draft-ready'; draft: string; fixedKind?: Close['fixedKind']; files?: Close['files']; asked?: string; final?: boolean }
+  | { type: 'draft-ready'; draft: string; said?: string; fixedKind?: Close['fixedKind']; files?: Close['files']; asked?: string; final?: boolean }
   | { type: 'delivered' }
   | { type: 'stop' }
   | { type: 'terminal'; state: 'done' | 'failed' }
@@ -33,7 +34,7 @@ export function transitionJob(task: DelegatedTask, event: JobEvent): DelegatedTa
     if (close?.phase === 'needed') { close.phase = 'drafting'; close.calls++ }
     else if (close?.phase === 'drafting') close.calls++
   } else if (event.type === 'draft-ready') {
-    if (close?.phase === 'drafting') { close.draft = event.draft; close.fixedKind = event.fixedKind; close.files = event.files; close.asked = event.asked; close.final = event.final; close.phase = 'ready' }
+    if (close?.phase === 'drafting') { close.draft = withoutSecrets(event.draft, `${next.goal}\n${event.said ?? ''}`); close.fixedKind = event.fixedKind; close.files = event.files; close.asked = event.asked; close.final = event.final; close.phase = 'ready' }
   } else if (event.type === 'delivered') {
     if (close?.phase === 'ready') close.phase = 'delivered'
   } else if (event.type === 'terminal' && close?.phase === 'delivered') next.state = event.state

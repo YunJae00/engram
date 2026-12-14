@@ -1,4 +1,4 @@
-import { finishProgress, progressWork, shownAt } from './conversation-progress.js'
+import { finishProgress, progressWork, saidSoFar, shownAt } from './conversation-progress.js'
 import { availableMemory } from './available-memory.js'
 import { quickPrimary } from './quick-bot.js'
 import { checkpointsMoved, clearUnread, readResume, turnRecord } from './record-store.js'
@@ -1501,7 +1501,7 @@ export function registerIpc(ctx: VaultContext): void {
       result.files = [...result.files ?? [], ...teamFiles(reporting).filter(card => !result.files?.some(one => one.href === card.href))]
       const linked = (): string => withFiles(result.answer, result.files)
       const finished = canLearnTurn(result)
-      turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, files: result.files, ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && result.answer.trim() ? { delivered: true } : {}) })
+      turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, files: result.files, said: saidSoFar(channel), ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && result.answer.trim() ? { delivered: true } : {}) })
       if ((!turn || result.asked) && (result.answer.trim() || result.files.length)) {
         await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)
         flog('chat-phase', JSON.stringify({ channel, phase: 'answer-delivered', ms: Date.now() - nativeSince }))

@@ -5,8 +5,8 @@ import { appendBotTurn, initVault, readBotTranscript } from 'core'
 const bus = vi.hoisted(() => ({ receive: (() => {}) as (event: unknown) => void, sent: [] as unknown[] }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: (event: unknown) => { bus.sent.push(event); bus.receive(event) } }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { asides } from '../src/main/turn-state.js'
-import { conversationProgress, finishProgress, progressWork, shownAt } from '../src/main/conversation-progress.js'
+import { asides, turnGoals } from '../src/main/turn-state.js'
+import { conversationProgress, finishProgress, progressWork, saidSoFar, shownAt } from '../src/main/conversation-progress.js'
 const roots: string[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))) })
 const vault = async () => { const root = await mkdtemp(join(process.cwd(), 'tmp/progress-')); roots.push(root); return initVault(root, { git: false }) }
@@ -87,4 +87,14 @@ it('stamps a reply with the moment its words first showed, so a message sent whi
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('keeps recorded steps masked after the turn that named the secret has ended', () => {
+  const progress = conversationProgress()
+  const channel = 'bot-vault'
+  turnGoals.set(channel, 'The passcode is marble-552, open the locker list')
+  progress.observe({ type: 'bot:step', channel, line: 'Typed marble-552' })
+  turnGoals.delete(channel)
+  expect(JSON.stringify(progressWork(channel))).not.toContain('marble-552')
+  expect(saidSoFar(channel)).toBe('')
 })

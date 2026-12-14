@@ -55,7 +55,7 @@ import { allowedByRule, readRules, reviewAction } from './review-gate.js'
 import { closingLang, ENDED_LOG, taskLimitMessage } from './task-closing.js'
 import { signInMessage, usageLimitMessage } from './usage-limit.js'
 
-export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[] }
+export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
 export interface TaskTurn { asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
 type Reason = Parameters<typeof continuationPrompt>[1]
 const AUTO_CONTINUE_MAX = 3
@@ -87,6 +87,7 @@ export function taskRunner(deps: {
   const channels = new Set<string>()
   const thisRun = new Set<string>()
   const closeRetries = new Map<string, ReturnType<typeof setTimeout>>()
+  const said = new Map<string, string>()
   const acquire = (channel: string) => {
     if (channels.has(channel)) return
     channels.add(channel)
@@ -141,15 +142,15 @@ export function taskRunner(deps: {
       Object.assign(task, transitionJob(task, { type: 'close-needed', key, covers: [...covers] }))
       if (task.close?.phase === 'needed') Object.assign(task, transitionJob(task, { type: 'drafting' }))
       if (task.close?.phase !== 'drafting') return
-      Object.assign(task, transitionJob(task, { type: 'draft-ready', draft, fixedKind, files: [...files], asked, final }))
+      Object.assign(task, transitionJob(task, { type: 'draft-ready', draft, said: said.get(id), fixedKind, files: [...files], asked, final }))
     })
   }
   const deliverClose = async (id: string): Promise<boolean> => {
     const task = (await listTasks(paths)).find(one => one.id === id)
     if (!task?.close || task.close.phase !== 'ready' || task.state === 'stopped') return false
     const ready = task.close
-    const delivered = await deps.deliver(channelOf(task), ready.draft ?? '', ready.asked, ready.key, ready.files, () => !stopped.has(channelOf(task)), ready.fixedKind === 'sign-in')
-    if (!delivered) return false
+    const delivered = await deps.deliver(channelOf(task), ready.draft ?? '', ready.asked, ready.key, ready.files, () => !stopped.has(channelOf(task)), ready.fixedKind === 'sign-in').catch((error: unknown) => { retryReady(id); throw error })
+    if (!delivered) { if (!stopped.has(channelOf(task))) retryReady(id); return false }
     await updateTask(paths, id, current => {
       if (current.close?.key !== ready.key || current.close.phase !== 'ready' || current.state === 'stopped') return
       Object.assign(current, transitionJob(current, { type: 'delivered' }))
@@ -168,15 +169,14 @@ export function taskRunner(deps: {
     changed()
     return true
   }
-  const retryReady = (id: string, delay = 1000): void => {
+  const retryDelays = new Map<string, number>()
+  function retryReady(id: string): void {
     if (closeRetries.has(id)) return
-    const timer = setTimeout(async () => {
+    const delay = retryDelays.get(id) ?? 1000
+    retryDelays.set(id, Math.min(delay * 2, 30_000))
+    const timer = setTimeout(() => {
       closeRetries.delete(id)
-      try { await deliverClose(id) } catch (error) { flog('tasks', error) }
-      try {
-        const task = (await listTasks(paths)).find(one => one.id === id)
-        if (task?.close?.phase === 'ready' && task.state !== 'stopped') retryReady(id, Math.min(delay * 2, 30_000))
-      } catch (error) { flog('tasks', error); retryReady(id, Math.min(delay * 2, 30_000)) }
+      void deliverClose(id).then(async delivered => { if (delivered) { retryDelays.delete(id); await finished((await listTasks(paths)).find(one => one.id === id)) } }).catch(error => flog('tasks', error))
     }, delay)
     timer.unref()
     closeRetries.set(id, timer)
@@ -236,6 +236,7 @@ export function taskRunner(deps: {
     const refused = refusedThisTurn.delete(id)
     approved.set(id, (approved.get(id) ?? []).filter(grant => !grant.url.startsWith('engram://app/')))
     const outcome = deps.outcome(request.channel ?? '')
+    said.set(id, [said.get(id), request.message, outcome?.said].filter(Boolean).join('\n'))
     const trail = [...earlier, ...(outcome?.trail ?? [])]
     trails.set(id, trail)
     const visible = !!outcome && !outcome.unkept && !outcome.asked && !outcome.errored && !!outcome.answer.trim()
@@ -310,7 +311,7 @@ export function taskRunner(deps: {
 
   async function finished(task: DelegatedTask | undefined): Promise<void> {
     if (!task) return
-    if (['done', 'failed', 'stopped'].includes(task.state)) { retried.delete(task.id); approvalScopes.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); approved.delete(task.id); continuations.delete(task.id) }
+    if (['done', 'failed', 'stopped'].includes(task.state)) { retried.delete(task.id); approvalScopes.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); approved.delete(task.id); continuations.delete(task.id); said.delete(task.id) }
     const trail = trails.get(task.id) ?? []
     if (task.state !== 'waiting') trails.delete(task.id)
     if (['done', 'waiting', 'failed'].includes(task.state) && !parked(task) && !(task.scheduled && task.state === 'done' && !task.result?.trim())) {
@@ -451,7 +452,7 @@ export function taskRunner(deps: {
       for (const task of (await listTasks(paths)).filter(t => channelOf(t) === channel && ['queued', 'running', 'waiting'].includes(t.state))) {
         const retry = closeRetries.get(task.id)
         if (retry) clearTimeout(retry)
-        closeRetries.delete(task.id)
+        closeRetries.delete(task.id); retryDelays.delete(task.id)
         approvalScopes.delete(task.id); approved.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); trails.delete(task.id)
         await edit(task.id, t => { if (['queued', 'running', 'waiting'].includes(t.state)) closeJob(t, 'stopped', 'Stopped by you') })
       }
@@ -459,8 +460,8 @@ export function taskRunner(deps: {
     async resume(settled?: () => Promise<void>): Promise<void> {
       let tasks = await listTasks(paths)
       for (const task of tasks.filter(one => one.close?.phase === 'ready' && one.state !== 'stopped')) {
-        try { await deliverClose(task.id) } catch (error) { flog('tasks', error) }
-        if ((await listTasks(paths)).find(one => one.id === task.id)?.close?.phase === 'ready') { owners.set(channelOf(task), task.id); retryReady(task.id) }
+        owners.set(channelOf(task), task.id)
+        await deliverClose(task.id).catch(error => flog('tasks', error))
       }
       tasks = await listTasks(paths)
       for (const task of tasks) if (['queued', 'running', 'waiting'].includes(task.state)) owners.set(channelOf(task), task.id)

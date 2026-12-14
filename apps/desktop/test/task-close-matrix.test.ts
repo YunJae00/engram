@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { createTask, listTasks, readBotTranscript, updateTask } from 'core'
 import { done, setup } from './task-runner-fixture.js'
+import { fakeClock } from './helpers/fake-clock.js'
 
 it('keeps a closing answer pending when transcript delivery fails before writing', async () => {
   const world = await setup(async () => done('예약 가능한 시간은 오후 두 시예요.'), undefined, undefined, undefined, undefined, () => true)
@@ -114,4 +115,49 @@ it('retries the same ready draft after a second append failure during restart', 
   expect(resumed.runner.activeChannels()).toEqual([])
   expect(new Set([...world.attemptedKeys, ...resumed.attemptedKeys])).toEqual(new Set([before.close!.key]))
   expect((await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.key === before.close!.key).map(turn => turn.text)).toEqual(['야간 개장은 금요일이에요.'])
+})
+
+it('redacts a secret from the request in a draft delivered late and after restart', async () => {
+  let attempts = 0
+  const fail = () => ++attempts <= 2
+  const world = await setup(async () => done('위키는 tulip-4471 로 들어가면 돼요.'), undefined, undefined, undefined, undefined, fail)
+  await expect(world.chat('사내 위키 비밀번호는 tulip-4471 이야. 접속 방법 정리해줘')).rejects.toThrow('scripted transcript failure')
+  const pending = (await listTasks(world.paths))[0]!
+  expect(pending.close).toMatchObject({ phase: 'ready', draft: '위키는 •••••• 로 들어가면 돼요.' })
+  const resumed = await setup(async () => done('다른 문장'), undefined, world.paths, undefined, undefined, fail)
+  await resumed.runner.resume()
+  await vi.waitFor(async () => expect((await listTasks(world.paths))[0]!.close?.phase).toBe('delivered'))
+  const stored = (await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.role === 'assistant')
+  expect(stored.map(turn => turn.text)).toEqual(['위키는 •••••• 로 들어가면 돼요.'])
+  expect([...world.delivered, ...resumed.delivered]).toEqual(['위키는 •••••• 로 들어가면 돼요.'])
+  expect(JSON.stringify([stored, world.events, resumed.events, (await listTasks(world.paths))[0]!.close, (await listTasks(world.paths))[0]!.result])).not.toContain('tulip-4471')
+})
+
+it('redacts a secret said mid-work from every later draft of the same job', async () => {
+  let turn = 0
+  const world = await setup(async () => ++turn === 1 ? { ...done('먼저 kite-8830 으로 열어 볼게요.'), unfinished: true, said: '아 그리고 pin: kite-8830' } : done('kite-8830 으로 열었고 문서는 세 개예요.'))
+  await world.chat('공유 폴더 문서 개수 세어줘')
+  const task = (await listTasks(world.paths))[0]!
+  expect(task.state).toBe('done')
+  const shown = (await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.role === 'assistant').map(turn => turn.text)
+  expect(shown).toEqual(['먼저 •••••• 으로 열어 볼게요.', '•••••• 으로 열었고 문서는 세 개예요.'])
+  expect(JSON.stringify([task.close, task.result, world.delivered, world.remembered])).not.toContain('kite-8830')
+})
+
+it('keeps an owner retrying a ready draft in the same run, with no restart and no new message', async () => {
+  fakeClock(0)
+  try {
+    let attempts = 0
+    const world = await setup(async () => done('수영장은 아침 여섯 시에 열어요.'), undefined, undefined, undefined, undefined, () => ++attempts <= 2)
+    await expect(world.chat('동네 수영장 여는 시간 알려줘')).rejects.toThrow('scripted transcript failure')
+    const before = (await listTasks(world.paths))[0]!
+    expect(before.close).toMatchObject({ phase: 'ready', draft: '수영장은 아침 여섯 시에 열어요.' })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect((await listTasks(world.paths))[0]!.close).toMatchObject({ key: before.close!.key, phase: 'ready' })
+    await vi.advanceTimersByTimeAsync(2000)
+    await vi.waitFor(async () => expect((await listTasks(world.paths))[0]!).toMatchObject({ state: 'done', close: { key: before.close!.key, phase: 'delivered' } }))
+    expect(new Set(world.attemptedKeys)).toEqual(new Set([before.close!.key]))
+    expect(world.sent).toHaveLength(1)
+    expect((await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.key).map(turn => turn.text)).toEqual(['수영장은 아침 여섯 시에 열어요.'])
+  } finally { vi.useRealTimers() }
 })
