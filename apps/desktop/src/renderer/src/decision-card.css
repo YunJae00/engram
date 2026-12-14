@@ -2,7 +2,8 @@
 .decision-card[data-motion='enter'] { animation: fade-in var(--motion-slow) var(--ease); }
 .decision-motion { display: contents; }
 .decision-motion [data-motion='exit'] { animation: fade-out var(--motion-slow) var(--ease) forwards; pointer-events: none; }
-.decision-motion [data-motion='exit'][data-slot='overlay'] { position: absolute; margin: 0; }
+.decision-motion [data-motion='exit'][data-slot='overlay'] { position: absolute; inset: 0; margin: 0; }
+.decision-motion :has(> [data-slot='overlay']) { position: relative; }
 .decision-card-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .decision-card-icon { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 9px; background: var(--fill-hover); color: var(--danger-text); }
 .decision-card.info .decision-card-icon { color: var(--text-2); }

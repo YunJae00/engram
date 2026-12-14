@@ -9,7 +9,7 @@ export interface LeavingNode {
   remove(): void
   addEventListener(type: 'animationend', done: () => void, options: { once: true }): void
 }
-interface Placed { isConnected: boolean; offsetTop: number; offsetLeft: number; offsetWidth: number; previousElementSibling: unknown; nextElementSibling: unknown }
+interface Placed { isConnected: boolean; append(copy: unknown): void; previousElementSibling: unknown; nextElementSibling: unknown }
 
 const CARD = '.decision-card'
 
@@ -35,8 +35,8 @@ export function settle(holding: Set<LeavingNode>, added: readonly LeavingNode[])
   for (const copy of holding as Set<LeavingNode & Placed>) {
     const taker = (added as readonly (LeavingNode & Placed)[]).find(card => leaves(card) && (card.previousElementSibling === copy || card.nextElementSibling === copy))
     if (taker && copy.isConnected) {
-      copy.setAttribute('style', `top:${Math.min(copy.offsetTop, taker.offsetTop)}px;left:${taker.offsetLeft}px;width:${taker.offsetWidth}px`)
       copy.setAttribute('data-slot', 'overlay')
+      taker.append(copy)
     }
     if (taker || !copy.isConnected) holding.delete(copy)
   }
