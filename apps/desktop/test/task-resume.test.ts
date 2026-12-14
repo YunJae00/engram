@@ -78,15 +78,17 @@ it('a job waiting on an unanswered card or on the person\'s answer while a teamm
   }
 })
 
-it('parks a job on its third resume and one untouched for 25 hours, with no model step', async () => {
+it('resumes within the original due time and closes an overdue job without a model step', async () => {
   const t = await setup(async () => done('unused'))
   const third = await crashed(t.paths, '사진 백업해줘', task => { task.record = { done: [], resumes: 2 } })
-  const stale = await crashed(t.paths, '영수증 모아줘', () => undefined, new Date(Date.now() - 25 * 60 * 60 * 1000))
   await t.runner.resume()
-  await new Promise(go => setTimeout(go, 50))
-  expect(t.sent).toEqual([])
-  expect((await stateOf(t.paths, third)).state).toBe('waiting')
-  expect((await stateOf(t.paths, stale)).state).toBe('waiting')
+  await vi.waitFor(async () => expect((await stateOf(t.paths, third)).state).toBe('done'))
+  expect(t.sent).toHaveLength(1)
+  const other = await setup(async () => done('unused'))
+  const stale = await crashed(other.paths, '영수증 모아줘', task => { task.dueAt = new Date(Date.now() - 1).toISOString() }, new Date(Date.now() - 25 * 60 * 60 * 1000))
+  await other.runner.resume()
+  await vi.waitFor(async () => expect((await stateOf(other.paths, stale)).state).toBe('failed'))
+  expect(other.sent).toEqual([])
 })
 
 it('a resumed scheduled job keeps its schedule flag, a message from the person stays for the resumed step, and the job budget carries over', async () => {
@@ -95,7 +97,7 @@ it('a resumed scheduled job keeps its schedule flag, a message from the person s
   await t.runner.resume()
   await vi.waitFor(async () => expect((await stateOf(t.paths, scheduled)).state).toBe('failed'))
   expect(t.sent).toEqual([])
-  expect(await stateOf(t.paths, scheduled)).toMatchObject({ scheduled: true, record: { resumes: 1 } })
+  expect(await stateOf(t.paths, scheduled)).toMatchObject({ scheduled: true, close: { fixedKind: 'limit' } })
   const other = await setup(async () => done('unused'))
   await crashed(other.paths, '매일 아침 환율 정리해줘', task => { addUnread(task, '엔화도 같이 봐줘') })
   await other.runner.resume()

@@ -143,7 +143,7 @@ it('keeps a message unread until a model step reads it', () => {
 it('drops what only a live job needs from a finished job once a newer job of the bot has a record', async () => {
   const paths = await tempPaths()
   const first = await createTask(paths, 'Map the hiking huts', 'grove')
-  await updateTask(paths, first.id, t => { noteTurn(t, t.goal, { answer: 'Six huts.', fellBack: false, steps: [{ tool: 'collect_results', args: {}, observation: '{"huts":6}' }] }); addUnread(t, 'Add the lake hut'); t.state = 'done' })
+  await updateTask(paths, first.id, t => { noteTurn(t, t.goal, { answer: 'Six huts.', fellBack: false, steps: [{ tool: 'collect_results', args: {}, observation: '{"huts":6}' }] }); addUnread(t, 'Add the lake hut'); t.close = { key: `${first.id}:lead`, covers: [], phase: 'delivered', draft: 'Six huts.', calls: 1 }; t.state = 'done' })
   expect((await listTasks(paths))[0]!.record).toMatchObject({ collection: '{"huts":6}', unread: ['Add the lake hut'] })
   const second = await createTask(paths, 'Price the hut beds', 'grove')
   await updateTask(paths, second.id, t => { noteTurn(t, t.goal, done) })

@@ -27,7 +27,7 @@ it('says a paused task with unconfirmed checks in the language of the conversati
 it('says every other stopped-turn line in the language of the conversation', async () => {
   const { displayTaskAnswer } = await import('../src/renderer/src/lib/threadLang.js')
   const lines = ['You declined a command, so this turn stopped. Waiting for your next instruction.',
-    'Stopped at the task budget or fallback turn limit.', 'The turn ended without an answer.', 'The turn ended with unfinished work; waiting for your next instruction.']
+    'The turn ended without an answer.', 'The turn ended with unfinished work; waiting for your next instruction.']
   for (const line of lines) {
     expect(displayTaskAnswer(line, 'ko'), line).not.toMatch(/[A-Za-z]{3}/)
     expect(displayTaskAnswer(line, 'en'), line).not.toBe(line)
@@ -35,6 +35,9 @@ it('says every other stopped-turn line in the language of the conversation', asy
   expect(displayTaskAnswer(lines[0]!, 'ko')).toBe('진행하지 않기로 하셔서 여기서 멈췄어요. 어떻게 이어갈지 알려주세요.')
   const runner = await readFile(resolve('apps/desktop/src/main/task-runner.ts'), 'utf8'), closing = await readFile(resolve('apps/desktop/src/main/task-closing.ts'), 'utf8')
   for (const line of lines) expect(runner + closing, line).toContain(`'${line}'`)
+  const { taskLimitMessage } = await import('../src/main/task-closing.js')
+  expect(taskLimitMessage(true)).not.toMatch(/[A-Za-z]{3}/)
+  expect(taskLimitMessage(false)).toMatch(/task reached its limit/)
 })
 
 it('previews a saved last message in its own language before the thread is opened', async () => {

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { initVault, listTasks, NoteStore, type Engine, type EngineJobInput } from 'core'
+import { appendBotTurn, initVault, listTasks, NoteStore, type Engine, type EngineJobInput } from 'core'
 
 vi.mock('electron', () => ({ ipcMain: { handle: () => undefined } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined }))
@@ -30,7 +30,7 @@ async function answered(goal: string, question: string, answer: string) {
     broadcast: () => undefined,
     remember: async () => undefined,
     notify: () => undefined,
-    deliver: async () => undefined,
+    deliver: async (_channel, text, asked, key) => appendBotTurn(paths, 'bot-1', { role: 'assistant', text, at: new Date().toISOString(), ...(asked ? { asked } : {}), ...(key ? { key } : {}) }),
     learn: (q, a, g) => learnFromAnswer(ctx, q, a, g),
   })
   const settle = (state: string) => vi.waitFor(async () => {

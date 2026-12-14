@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { appendBotTurn, AuthError, closeJob, createTask, listTasks, QuotaError, readBotTranscript, updateTask } from 'core'
+import { appendBotTurn, AuthError, createTask, listTasks, QuotaError, readBotTranscript, transitionJob, updateTask } from 'core'
 const heard = vi.hoisted(() => ({ events: [] as { type: string; text?: string }[] }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: (event: { type: string }) => { heard.events.push(event) } }))
 import { done, setup } from './task-runner-fixture.js'
 import { stopper } from '../src/main/turn-stop.js'
 import { signInMessage, usageLimitMessage } from '../src/main/usage-limit.js'
+import { taskLimitMessage } from '../src/main/task-closing.js'
 import type { TurnOutcome } from '../src/main/task-runner.js'
 
 const BOT = 'bot-1', ROOM = `bot-${BOT}`
@@ -16,7 +17,7 @@ type Step = (room: { say(text: string): Promise<void>; wait(): Promise<void> }, 
 async function room(ask: string, step: Step) {
   let wake: (() => void) | undefined
   let running: Promise<void> | undefined
-  const say = (text: string) => appendBotTurn(t.paths, BOT, { role: 'assistant', text, at: new Date().toISOString() })
+  const say = async (text: string) => { heard.events.push({ type: 'chat:token', text }) }
   const wait = () => new Promise<void>(resolve => { wake = resolve })
   const t: Room = await setup(async (_request, turn) => {
     const now = step({ say, wait }, turn)
@@ -49,7 +50,7 @@ const ask = '이번 달 관리비 정산표 만들고 합계 한 번 더 봐줘'
 const stops: { id: string; step: Step; ready: (r: Awaited<ReturnType<typeof room>>) => Promise<unknown>; stored: string[] }[] = [
   { id: 'S1', step: async ({ wait }) => { await wait(); return undefined }, ready: async r => vi.waitFor(() => expect(r.running()).toBe(true)), stored: [ask, '멈춰', '멈췄어요.'] },
   { id: 'S2', step: async ({ wait }) => { heard.events.push({ type: 'chat:token', text: '정산표 칸을 채우는 중' }); await wait(); return undefined }, ready: async r => vi.waitFor(() => expect(r.running()).toBe(true)), stored: [ask, '멈춰', '멈췄어요.'] },
-  { id: 'S3', step: async ({ say, wait }) => { await say(answer); await wait(); return { ...done(answer, 1), delivered: true } }, ready: async r => vi.waitFor(async () => expect(await r.stored()).toContain(answer)), stored: [ask, answer, '멈춰', '멈췄어요.'] },
+  { id: 'S3', step: async ({ say, wait }) => { await say(answer); await wait(); return { ...done(answer, 1), delivered: true } }, ready: async r => vi.waitFor(() => expect(r.running()).toBe(true)), stored: [ask, '멈춰', '멈췄어요.'] },
   { id: 'S4', step: async ({ say }) => { await say('어느 동 기준으로 할까요?'); return { ...done('어느 동 기준으로 할까요?'), asked: true } }, ready: async r => vi.waitFor(async () => expect((await r.state())?.state).toBe('waiting')), stored: [ask, '어느 동 기준으로 할까요?', '멈춰', '멈췄어요.'] },
   { id: 'S5', step: async ({ say, wait }, turn) => { if (turn === 1) { await say(answer); return unchecked } await wait(); return undefined }, ready: async r => vi.waitFor(() => { expect(r.t.sent).toHaveLength(2); expect(r.running()).toBe(true) }), stored: [ask, answer, '멈춰', '멈췄어요.'] },
 ]
@@ -69,7 +70,7 @@ for (const row of stops) {
 
 it('S6: a stop said in words and the stop button at the same moment store one stop line', async () => {
   const r = await room(ask, async ({ say, wait }) => { await say(answer); await wait(); return { ...done(answer, 1), delivered: true } })
-  await vi.waitFor(async () => expect(await r.stored()).toContain(answer))
+  await vi.waitFor(() => expect(r.running()).toBe(true))
   await appendBotTurn(r.t.paths, BOT, { role: 'user', text: '그만', at: new Date().toISOString(), aside: true })
   await Promise.all([r.said(), r.said()])
   await r.started.catch(() => undefined)
@@ -106,8 +107,8 @@ const failures: { id: string; after: boolean; fail: () => Promise<TurnOutcome | 
   { id: 'F4', after: true, fail: async () => undefined },
   { id: 'F5', after: false, fail: async () => { throw new QuotaError('usage limit reached', 60_000) }, line: usageLimitMessage(true) },
   { id: 'F6', after: false, fail: async () => { throw new AuthError() }, line: signInMessage(true) },
-  { id: 'F7', after: false, fail: async () => { throw new Error('socket hang up') }, line: usageLimitMessage(true) },
-  { id: 'F8', after: false, fail: async () => undefined, line: usageLimitMessage(true) },
+  { id: 'F7', after: false, fail: async () => { throw new Error('socket hang up') }, line: taskLimitMessage(true) },
+  { id: 'F8', after: false, fail: async () => undefined, line: taskLimitMessage(true) },
 ]
 
 for (const row of failures) {
@@ -126,7 +127,8 @@ for (const row of failures) {
       expect(errors).toEqual([])
       expect(await r.stored()).toEqual([ask, answer])
     } else {
-      expect(errors.map(e => 'message' in e ? e.message : '')).toEqual([row.line])
+      expect(errors).toEqual([])
+      expect(r.t.events.filter(e => e.type === 'chat:done').map(e => e.type === 'chat:done' ? e.text : '')).toContain(row.line)
       expect(await r.stored()).toEqual([ask, row.line])
     }
   })
@@ -144,7 +146,6 @@ for (const row of failures) {
     const before = await setup(async (_request, turn) => {
       if (turn > 1) return new Promise<undefined>(() => undefined)
       if (!row.after) return { ...done('', 1), unfinished: true, unfinishedReason: 'Price check not started' }
-      await appendBotTurn(before.paths, BOT, { role: 'assistant', text: draft, at: new Date().toISOString() })
       return { ...done(draft, 1), unfinished: true, unfinishedReason: 'Price check half done' }
     })
     await appendBotTurn(before.paths, BOT, { role: 'user', text: sale, at: new Date().toISOString() })
@@ -168,13 +169,13 @@ for (const row of failures) {
   })
 }
 
-it('F9: when the person\'s own turn already wrote its failure line, the task adds no second line', async () => {
+it('F9: an untrusted failure string does not become a sign-in line', async () => {
   const said = signInMessage(true)
-  const r = await room(ask, async ({ say }) => { await say(said); return { answer: '', asked: false, unfinished: true, steps: 0, errored: said } })
+  const r = await room(ask, async () => { return { answer: '', asked: false, unfinished: true, steps: 0, errored: said } })
   await r.started.catch(() => undefined)
   await r.t.settle('failed')
   expect(r.t.events.filter(e => e.type === 'chat:error')).toEqual([])
-  expect(await r.stored()).toEqual([ask, said])
+  expect(await r.stored()).toEqual([ask, taskLimitMessage(true)])
 })
 
 it('every row of the state table is walked by this file', () => {
@@ -201,7 +202,7 @@ describe('a stop that names no room', () => {
     const waiting = await r.t.settle('done')
     await updateTask(r.t.paths, waiting.id, task => { task.state = 'waiting'; task.awaitingEmployees = true })
     const idle = await createTask(r.t.paths, '어제 끝난 일', 'bot-idle')
-    await updateTask(r.t.paths, idle.id, task => { closeJob(task, 'delivered', 'Done') })
+    await updateTask(r.t.paths, idle.id, task => { Object.assign(task, transitionJob(task, { type: 'close-needed', key: `${idle.id}:lead`, covers: [] })); Object.assign(task, transitionJob(task, { type: 'drafting' })); Object.assign(task, transitionJob(task, { type: 'draft-ready', draft: '끝났어요.' })); Object.assign(task, transitionJob(task, { type: 'delivered' })); Object.assign(task, transitionJob(task, { type: 'terminal', state: 'done' })) })
     await Promise.all([r.said(undefined, undefined), r.said(undefined, undefined)])
     expect((await listTasks(r.t.paths)).map(task => task.state)).toEqual(['stopped', 'done'])
     expect((await r.stored()).filter(text => text === '멈췄어요.')).toHaveLength(1)

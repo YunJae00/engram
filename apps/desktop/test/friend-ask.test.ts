@@ -206,7 +206,7 @@ it('a bot question whose part ended undelivered is sent when the person asks aga
   await vi.advanceTimersByTimeAsync(SWEEP_MS)
   await ripe(() => again.landed.length > 0)
   const [lost] = again.landed
-  await settled(updateTask(again.paths, lost!.job!, task => { friendLanded(task, lost!.part!, { reason: 'not_delivered' }, new Date().toISOString()); task.state = 'done' }))
+  await settled(updateTask(again.paths, lost!.job!, task => { friendLanded(task, lost!.part!, { reason: 'not_delivered' }, new Date().toISOString()); task.close = { key: `${task.id}:lead`, covers: [], phase: 'delivered', draft: '끝났어요.', calls: 1 }; task.state = 'done' }))
   expect(await settled(again.desk.resend(friend))).toBe(1)
   const member = async () => (await listTasks(again.paths)).find(task => task.id === lost!.job)!.team!.members.find(one => one.id === lost!.part)!
   expect(await settled(member())).toMatchObject({ state: 'working', late: true })

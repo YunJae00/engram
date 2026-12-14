@@ -102,10 +102,10 @@ it('an interrupted turn shows and stores the usage line once, and no other host 
     await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: asked, at: 'a' })
     await t.chat(asked)
     await t.settle('failed')
-    const shown = t.events.flatMap(e => e.type === 'chat:error' ? [e.message] : [])
+    const shown = t.events.flatMap(e => e.type === 'chat:done' ? [e.text] : [])
     expect(shown).toHaveLength(1)
     expect((await readBotTranscript(t.paths, 'bot-1')).map(turn => [turn.role, turn.text])).toEqual([['user', asked], ['assistant', shown[0]]])
-    expect(t.events.filter(e => e.type === 'chat:done')).toEqual([])
+    expect(t.events.filter(e => e.type === 'chat:error')).toEqual([])
   }
 })
 

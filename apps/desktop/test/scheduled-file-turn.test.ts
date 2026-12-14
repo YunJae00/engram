@@ -34,7 +34,8 @@ it('a scheduled run that makes a file and writes no words shows its ask and the 
     await host.handlers.get('chat:send')!({}, { message: '매주 화분 물주기 표 만들어줘', botId: world.bot.id, channel: world.channel, history: [], attachments: [], scheduled: true })
     await vi.waitFor(() => expect(events.some(event => event.type === 'chat:done')).toBe(true), { timeout: 15_000 })
     const stored = (await readBotTranscript(world.paths, world.bot.id)).filter(turn => !turn.progress)
-    expect(stored.map(turn => [turn.role, turn.text, turn.files?.map(card => card.name)])).toEqual([['user', '매주 화분 물주기 표 만들어줘', undefined], ['assistant', '', ['물주기.txt']]])
+    expect(stored.map(turn => [turn.role, turn.files?.map(card => card.name)])).toEqual([['user', undefined], ['assistant', ['물주기.txt']]])
+    expect(stored[1]?.text).toContain('[물주기.txt](engram-artifact:')
     expect(events.some(event => event.type === 'bot:quiet')).toBe(false)
     expect((await listTasks(world.paths)).at(-1)?.result).toContain('물주기.txt')
   } finally { untap() }
@@ -54,7 +55,7 @@ it('a scheduled run that made a file and wrote no words keeps its notice, named 
   await vi.waitFor(async () => expect((await readNotices(world.paths)).find(item => item.kind === 'scheduled')).toMatchObject({ running: false, read: false, text: expect.stringContaining('장보기.txt') }), { timeout: 20_000 })
 }, 30_000)
 
-it('a scheduled run whose lead wrote nothing stays out of the room even when one of its tools made a link', async () => {
+it('a scheduled run shows an app-created link returned by its tool', async () => {
   const world = await appWorld('claude', join(base, 'linked'))
   await mkdir(join(host.home, 'userData'), { recursive: true })
   const { FRIEND_LINK } = await import('core')
@@ -71,6 +72,6 @@ it('a scheduled run whose lead wrote nothing stays out of the room even when one
     await host.handlers.get('chat:send')!({}, { message: '매일 아침 독서모임 초대 상황 확인해줘', botId: world.bot.id, channel: world.channel, history: [], attachments: [], scheduled: true })
     await vi.waitFor(() => expect(events.some(event => event.type === 'bot:working' && !event.working)).toBe(true), { timeout: 15_000 })
     expect(made).toContain(link)
-    expect((await readBotTranscript(world.paths, world.bot.id)).filter(turn => !turn.progress)).toEqual([])
+    expect((await readBotTranscript(world.paths, world.bot.id)).filter(turn => !turn.progress).map(turn => turn.text)).toEqual(['매일 아침 독서모임 초대 상황 확인해줘', link])
   } finally { untap() }
 }, 30_000)

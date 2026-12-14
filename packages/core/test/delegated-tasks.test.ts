@@ -16,7 +16,7 @@ it('keeps delegated tasks on disk through concurrent changes and bounds their lo
   expect(a.goal).toBe('Reconcile the September invoices')
   await Promise.all([
     updateTask(paths, a.id, (t) => { t.state = 'running'; for (let i = 0; i < 80; i++) logTask(t, `step ${i}`) }),
-    updateTask(paths, b.id, (t) => { t.state = 'done' }),
+    updateTask(paths, b.id, (t) => { t.close = { key: `${b.id}:lead`, covers: [], phase: 'delivered', draft: 'Drafted.', calls: 1 }; t.state = 'done' }),
   ])
   const tasks = await listTasks(paths)
   expect(tasks.map((t) => t.state).sort()).toEqual(['done', 'running'])

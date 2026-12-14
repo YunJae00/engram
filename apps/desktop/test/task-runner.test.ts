@@ -4,7 +4,7 @@ import { createTask, findPlaybook, listTasks, TASK_MAX_TURNS, updateTask } from 
 import type { TurnOutcome } from '../src/main/task-runner.js'
 import { cards, command, done, setup, pressed, readback } from './task-runner-fixture.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
-import { backLine } from '../src/main/locale/back-line.js'
+import { taskLimitMessage } from '../src/main/task-closing.js'
 
 fakeClockEach()
 
@@ -179,11 +179,12 @@ it('claims a channel before disk awaits and does not dispatch after an early Sto
   expect((await listTasks(t.paths))[0]!.state).toBe('stopped')
 })
 
-it('marks a rejected first send failed so the conversation is not stuck running', async () => {
+it('uses the bounded closing attempts after a rejected first send so the conversation is free', async () => {
   const t = await setup(async () => { throw new Error('Provider unavailable') })
-  await expect(t.chat('One job')).rejects.toThrow('Provider unavailable')
+  await t.chat('One job')
   expect((await listTasks(t.paths))[0]!.state).toBe('failed')
-  await expect(t.chat('Try a different job')).rejects.toThrow('Provider unavailable')
+  expect(t.delivered).toEqual([taskLimitMessage(false)])
+  await t.chat('Try a different job')
   expect(await listTasks(t.paths)).toHaveLength(2)
 })
 
@@ -426,16 +427,16 @@ it.each(['approve-task', 'approve'] as const)('after %s on a member\'s read card
   await t.runner.stopChannel('bot-bot-1')
 })
 
-it('a job picked back up after launch is announced by one fixed line in the asker\'s language before its lead step runs, and that step is not asked to word the notice', async () => {
-  const t = await setup(async () => done(''))
+it('a job picked back up after launch gets its lead answer without a host restart line', async () => {
+  const t = await setup(async () => done('끝냈어요'))
   const korean = await createTask(t.paths, '거래처 목록 엑셀로 묶어줘', 'bot-2')
   const english = await createTask(t.paths, 'Tidy the supplier list', 'bot-3')
   for (const one of [korean, english]) await updateTask(t.paths, one.id, x => { x.state = 'running'; x.turns = 1 })
   await t.runner.resume()
   await vi.waitFor(() => expect(t.sent).toHaveLength(2))
-  expect(new Set(t.delivered.slice(0, 2))).toEqual(new Set([backLine(true), backLine(false)]))
+  expect(t.delivered).toEqual(['끝냈어요', '끝냈어요'])
   for (const { request } of t.sent) expect(request.message).not.toMatch(/tell the person/i)
-  for (const line of [backLine(true), backLine(false)]) expect(line).not.toMatch(/[a-z_]+\(|\b(task|job|card|record|session|turn)\b|에이전트|세션|턴|토큰/i)
+  expect(t.delivered).not.toContain(taskLimitMessage(true))
 })
 
 it('the after-launch resume continues leftovers of the last run with one lead step and never touches work begun in this one', async () => {

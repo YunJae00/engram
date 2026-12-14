@@ -152,18 +152,18 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
   it('a hidden task turn writes no failure text of its own: it hands every failure to the task, which alone knows whether an answer was already delivered', () => {
     const from = ipc.indexOf('const ran = await answer({')
     const caught = ipc.slice(ipc.indexOf('    } catch (err) {', from), ipc.indexOf('    } finally {', from))
-    const quiet = caught.indexOf('if (turn?.quiet) {')
+    const quiet = caught.indexOf('if (turn) {')
     expect(quiet).toBeGreaterThan(0)
     expect(caught.slice(quiet, caught.indexOf('\n', quiet))).toContain('throw err')
     for (const text of ['deliverAnswer(', 'appendBotTurn(', "type: 'chat:error'"]) expect(caught.indexOf(text)).toBeGreaterThan(quiet)
-    expect(ipc).toContain('} else if (!turn?.quiet) {')
+    expect(ipc).toContain('} else if (!turn) {')
     expect(ipc).not.toMatch(/turn\?\.verification|held: true/)
   })
 
   it('a hidden task turn that finds the AI signed out or limited before it starts hands that to the task and writes nothing itself', () => {
     const early = ipc.slice(ipc.indexOf("if (!engine || isLimited('claude', channel)) {"))
     const first = early.slice(early.indexOf('\n') + 1, early.indexOf('\n', early.indexOf('\n') + 1))
-    expect(first).toBe('      if (turn?.quiet) throw engine ? new QuotaError() : new AuthError()')
+    expect(first).toBe('      if (turn) throw engine ? new QuotaError() : new AuthError()')
   })
 
   it('the stop line has one writer: the room\'s stopper, after the stopped turn has ended, whatever phase that turn was in', () => {

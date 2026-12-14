@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { listTasks, recordPlaybook, updateTask, type TeamMember } from 'core'
 import { done, setup } from './task-runner-fixture.js'
+import { taskLimitMessage } from '../src/main/task-closing.js'
 
 it('starts scheduled work from a saved route and explicitly waits for expired login', async () => {
   const t = await setup(async () => done('Observed'))
@@ -16,13 +17,12 @@ it('starts scheduled work from a saved route and explicitly waits for expired lo
   expect(t.sent[0]?.extra?.context?.split('\n\n')[0]).not.toMatch(/\b[a-z]+_[a-z_]+\b/)
 })
 
-it('a scheduled run that says nothing ends done with no notice, while one that answers is told as before and a plain empty turn still fails', async () => {
+it('a scheduled run with no answer reaches its cap, while an answer is delivered', async () => {
   const t = await setup(async request => done(request.message.includes('우편함') ? '' : '택배 두 개가 도착했어요.'))
   await t.runner.chat({ botId: 'bot-1', engineId: '', message: '우편함에 새로 온 거 있으면 말해줘', history: [], scheduled: true })
-  expect((await listTasks(t.paths)).at(-1)).toMatchObject({ state: 'done', result: '' })
-  expect(t.notified).toEqual([])
+  expect((await listTasks(t.paths)).at(-1)).toMatchObject({ state: 'failed', result: taskLimitMessage(true) })
   await t.runner.chat({ botId: 'bot-1', engineId: '', message: '택배 온 거 있어?', history: [], scheduled: true })
-  expect(t.notified).toEqual(['done: 택배 온 거 있어?'])
+  expect(t.notified).toEqual(['failed: 우편함에 새로 온 거 있으면 말해줘', 'done: 택배 온 거 있어?'])
   await t.runner.chat({ botId: 'bot-2', engineId: '', message: '우편함 정리해줘', history: [] })
   expect((await listTasks(t.paths)).at(-1)!.state).toBe('failed')
 })

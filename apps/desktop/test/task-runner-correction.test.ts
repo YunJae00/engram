@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { AuthError, createTask, listTasks, QuotaError, readBotTranscript, updateTask } from 'core'
 import { signInMessage, usageLimitMessage } from '../src/main/usage-limit.js'
+import { taskLimitMessage } from '../src/main/task-closing.js'
 import { done, setup } from './task-runner-fixture.js'
 
 it.each([
@@ -37,15 +38,15 @@ it('keeps a delivered answer and adds no error line when a later call of the sam
   expect((await readBotTranscript(t.paths, 'bot-1')).filter(turn => turn.error)).toEqual([])
 })
 
-it('still shows the usage line when a task fails before any answer was delivered', async () => {
+it('shows a task limit line after the bounded closing attempts produce no answer', async () => {
   const t = await setup(async (_request, turn) => {
     if (turn === 1) return { ...done('', 1), unfinished: true, unfinishedReason: 'List not built yet' }
     throw new Error('socket hang up')
   })
   await t.chat('주간 장보기 목록 정리해줘')
   await t.settle('failed')
-  expect(t.delivered).toEqual([])
-  expect(t.events.filter(e => e.type === 'chat:error')).toHaveLength(1)
+  expect(t.delivered).toEqual([taskLimitMessage(true)])
+  expect(t.events.filter(e => e.type === 'chat:error')).toEqual([])
 })
 
 it('keeps a delivered answer, ends done and adds no limit line when a later call of the same task runs out of usage', async () => {
@@ -62,15 +63,15 @@ it('keeps a delivered answer, ends done and adds no limit line when a later call
   expect((await readBotTranscript(t.paths, 'bot-1')).filter(turn => turn.error)).toEqual([])
 })
 
-it('shows the usage line once when a hidden follow-up runs out of usage before any answer was delivered', async () => {
+it('shows the usage line once when a hidden follow-up cannot call the model', async () => {
   const t = await setup(async (_request, turn) => {
     if (turn === 1) return { ...done('', 1), unfinished: true, unfinishedReason: 'Receipts not sorted yet' }
     throw new QuotaError('usage limit reached', 60_000)
   })
   await t.chat('지난달 영수증 날짜순으로 정리해줘')
   await t.settle('failed')
-  expect(t.delivered).toEqual([])
-  expect(t.events.filter(e => e.type === 'chat:error')).toEqual([expect.objectContaining({ kind: 'quota', message: usageLimitMessage(true) })])
+  expect(t.delivered).toEqual([usageLimitMessage(true)])
+  expect(t.events.filter(e => e.type === 'chat:error')).toEqual([])
 })
 
 it('keeps a delivered answer and adds no sign-in line when the AI is signed out before a later call of the same task starts', async () => {
@@ -86,14 +87,15 @@ it('keeps a delivered answer and adds no sign-in line when the AI is signed out 
   expect((await readBotTranscript(t.paths, 'bot-1')).filter(turn => turn.error)).toEqual([])
 })
 
-it('shows the sign-in line once when the AI is signed out before a hidden follow-up and nothing was delivered yet', async () => {
+it('shows the sign-in line once when a hidden follow-up cannot call the model', async () => {
   const t = await setup(async (_request, turn) => {
     if (turn === 1) return { ...done('', 1), unfinished: true, unfinishedReason: 'Photos not renamed yet' }
     throw new AuthError()
   })
   await t.chat('여행 사진 파일 이름 날짜로 바꿔줘')
   await t.settle('failed')
-  expect(t.events.filter(e => e.type === 'chat:error')).toEqual([expect.objectContaining({ kind: 'auth', message: signInMessage(true) })])
+  expect(t.delivered).toEqual([signInMessage(true)])
+  expect(t.events.filter(e => e.type === 'chat:error')).toEqual([])
 })
 
 it('posts once, on resume, a draft an older version saved off screen', async () => {

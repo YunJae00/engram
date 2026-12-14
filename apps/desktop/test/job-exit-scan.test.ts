@@ -55,14 +55,14 @@ it('the answer writer tells the turn\'s outcome when its write failed, and a sto
 it('the task runner counts parts as told in one place, only after a turn that spoke and was stored', () => {
   const runner = readFileSync(join(ROOT, 'apps/desktop/src/main/task-runner.ts'), 'utf8')
   expect(runner.match(/markTold\([^\n]*/g)).toHaveLength(1)
-  expect(runner).toContain('if (extra?.report && spoke) { markTold(t, told); if (lateOwed(t)) lateShown(t, started) }')
-  expect(runner).toContain('const spoke = !!outcome && !outcome.unkept && !outcome.asked && !outcome.errored && !outcome.budgetExhausted && !!outcome.answer.trim()')
+  expect(runner).toContain('if (ready.final && !ready.fixedKind) markTold(current, ready.covers)')
+  expect(runner.indexOf('await deps.deliver(')).toBeLessThan(runner.indexOf('markTold(current, ready.covers)'))
 })
 
 it('every change that turns a task failed posts the fixed line unless its caller decides, and a job is only replaced through the ledger\'s set-aside', () => {
   const runner = readFileSync(join(ROOT, 'apps/desktop/src/main/task-runner.ts'), 'utf8')
-  expect(runner).toContain('const end = ending ? ending(t) : t.state === \'failed\' && was !== \'failed\' ? {} : undefined')
-  expect(runner).toContain('(outcome?.errored && !extra?.quiet)')
+  expect(runner).toContain("Object.assign(current, transitionJob(current, { type: 'delivered' }))")
+  expect(runner).toContain("if (ready.fixedKind) { closeJob(current, 'failed', 'Done'); return }")
   expect(runner.match(/Replaced by a new message/g)).toHaveLength(1)
   expect(runner).toContain('if (!setAside(x, ')
 })
@@ -77,6 +77,6 @@ it('a turn counts as errored only when its fixed line was stored, and the closin
   expect(chat).toHaveLength(2)
   for (const line of chat) expect(line.trim()).toMatch(/^if \(stored\) turnOutcomes\.set\(/)
   const closing = readFileSync(join(ROOT, 'apps/desktop/src/main/task-closing.ts'), 'utf8')
-  expect(closing).toContain('await appendBotTurn(')
-  expect(closing).not.toMatch(/\.catch\((?!\(\) => \[\])/)
+  expect(closing).toContain('export const taskLimitMessage')
+  expect(closing).not.toContain('appendBotTurn(')
 })

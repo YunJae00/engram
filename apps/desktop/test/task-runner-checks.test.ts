@@ -20,11 +20,11 @@ it('allows turn thirteen while token budget remains', async () => {
   expect((await listTasks(t.paths))[0]).toMatchObject({ turns: 13, state: 'done' })
 })
 
-it('persists reported token usage and does not restart an exhausted task', async () => {
+it('persists reported token usage and keeps a model answer when the budget is exhausted', async () => {
   const t = await setup(async () => ({ ...done('Token budget reached'), tokensUsed: TASK_TOKEN_BUDGET, budgetExhausted: true }))
   await t.chat('Long job')
   expect(t.sent).toHaveLength(1)
-  expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', tokensUsed: TASK_TOKEN_BUDGET })
+  expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'done', result: 'Token budget reached', tokensUsed: TASK_TOKEN_BUDGET })
 })
 
 it('waits for the person when an unfinished turn repeats its reason, and the next message continues that task without learning it as an answer', async () => {
@@ -99,22 +99,23 @@ it('ends a delivered answer that names a sign-in done, and keeps continuing work
 })
 
 const budgetStop = { answer: '리드 목록 세 개 중 두 개까지 합쳤어요.', asked: false, unfinished: true, unfinishedReason: 'The task token budget (56,032 new tokens available for this turn) was reached.', steps: 1, budgetExhausted: true, tokensUsed: 56_032 }
-it('shows the usage line when a task ends at its limit with nothing delivered, and says nothing when the answer is already there', async () => {
+it('shows the task limit line when no closing call fits, and says nothing extra when an answer is already there', async () => {
   const nothing = await setup(async () => ({ ...budgetStop, answer: '' }))
   await nothing.chat('리드 목록 합쳐줘')
   expect((await listTasks(nothing.paths))[0]).toMatchObject({ state: 'failed' })
-  expect(nothing.events.filter(e => e.type === 'chat:error')).toEqual([expect.objectContaining({ message: expect.stringContaining('AI 사용 한도에 도달했어요') })])
-  expect(nothing.events.filter(e => e.type === 'chat:done')).toEqual([])
+  expect(nothing.events.filter(e => e.type === 'chat:error')).toEqual([])
+  expect(nothing.events.filter(e => e.type === 'chat:done')).toEqual([expect.objectContaining({ text: expect.stringContaining('이번 일은 여기까지') })])
   const answered = await setup(async (_request, turn) => turn === 1 ? { ...done(deck, 4), unfinished: true, unfinishedReason: 'Slide 5 not written yet', tokensUsed: 240_000 } : budgetStop)
   await answered.chat('3분기 실적 PPT 5장 만들어줘')
-  expect((await listTasks(answered.paths))[0]).toMatchObject({ state: 'done', result: deck })
+  expect((await listTasks(answered.paths))[0]).toMatchObject({ state: 'done', result: budgetStop.answer })
   expect(JSON.stringify(answered.events)).not.toMatch(/AI 사용 한도|AI usage limit|한 일:/)
 })
 
-it('still stops a working turn at the budget', async () => {
+it('keeps a partial answer visible without a host limit line at the budget', async () => {
   const t = await setup(async () => budgetStop)
   await t.chat('Merge the leads')
-  expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'failed', result: budgetStop.answer })
+  expect((await listTasks(t.paths))[0]).toMatchObject({ state: 'done', result: budgetStop.answer })
+  expect(t.delivered).toContain(budgetStop.answer)
 })
 
 const hireLeads = async (paths: Parameters<typeof listTasks>[0]) => {
