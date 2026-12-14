@@ -27,6 +27,7 @@ const fakeEngine = (script: Script): Engine => ({
   run: async function* () { yield { type: 'result', text: '' } },
   runTools: async (job: ToolSessionJob) => ({ answer: await script(job, (name, args) => job.tools.find(tool => tool.name === name)!.run(args)) }),
 }) as unknown as Engine
+const handsBack = async (call: Parameters<Script>[1], text: string, source: string): Promise<string> => { await call('hand_back', { items: [{ text, sources: [source] }], status: 'done' }); return '' }
 
 describe('case loading', () => {
   it('reads every case from a case file, or only the ones named, and refuses a name that is not there', async () => {
@@ -403,9 +404,9 @@ describe('jobs reached through the answer path', () => {
       if (!job.tools.some(tool => tool.name === 'assign')) {
         if (job.prompt.includes('썰물')) {
           if (++tideRuns === 1) await new Promise(resolve => job.signal?.addEventListener('abort', resolve, { once: true }))
-          return '썰물은 오후 네 시예요. http://example.org/tide'
+          return handsBack(call, '썰물은 오후 네 시예요.', 'http://example.org/tide')
         }
-        return '밀물은 오전 열 시예요. http://example.org/flood'
+        return handsBack(call, '밀물은 오전 열 시예요.', 'http://example.org/flood')
       }
       if (job.prompt.includes(HANDED_BACK.slice(0, 50))) return '밀물은 오전 열 시, 썰물은 오후 네 시예요.'
       await call('assign', { ask: '갯벌 물때를 나눠 알아봐줘', parts: [{ who: '지민', brief: '밀물 시간 조사', make: true }, { who: '서연', brief: '썰물 시간 조사', make: true }] })
@@ -625,7 +626,7 @@ describe('jobs reached through the answer path', () => {
   it('records the team result in the thread as a result row with no row for its hidden prompt, so voice grades it from the thread alone', async () => {
     let handed = 0
     const engine = fakeEngine(async (job, call) => {
-      if (!job.tools.some(tool => tool.name === 'assign')) { handed++; return '찾았어요. http://example.org/hours' }
+      if (!job.tools.some(tool => tool.name === 'assign')) { handed++; return handsBack(call, '찾았어요.', 'http://example.org/hours') }
       if (handed === 2) return '도서관 두 곳 다 주말에 열어요.'
       await call('assign', { ask: '하람은 시립, 다온은 구립 도서관 주말 시간을 찾아줘', parts: [{ who: '하람', brief: '시립 도서관 주말 시간', make: true }, { who: '다온', brief: '구립 도서관 주말 시간', make: true }] })
       return '둘에게 나눠 맡겼어요.'
@@ -649,7 +650,7 @@ describe('jobs reached through the answer path', () => {
         if (starts.length === 2) both()
         await Promise.race([bothStarted, new Promise(resolve => setTimeout(resolve, 3_000))])
         order.push('finish')
-        return '찾았어요. http://example.org/source'
+        return handsBack(call, '찾았어요.', 'http://example.org/source')
       }
       if (starts.length) return '지민과 서연이 함께 끝냈어요.'
       await call('assign', { ask: '지민은 귤, 서연은 레몬 출하일을 찾아줘', parts: [{ who: '지민', brief: '귤 출하일 확인', make: true }, { who: '서연', brief: '레몬 출하일 확인', make: true }] })
