@@ -9,7 +9,6 @@ const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknow
 vi.mock('electron', () => ({ ipcMain: { handle: (name: string, fn: (...args: unknown[]) => unknown) => handlers.set(name, fn) } }))
 vi.mock('../src/main/flog.js', () => ({ flog: () => {} }))
 import { taskRunner, type TaskTurn, type TurnOutcome } from '../src/main/task-runner.js'
-import { fakeClock } from './helpers/fake-clock.js'
 
 type Script = (request: ChatRequestDto, turn: number, extra: TaskTurn | undefined, runner: ReturnType<typeof taskRunner>) => Promise<TurnOutcome | undefined>
 export const done = (answer: string, steps = 0): TurnOutcome => ({ answer, asked: false, unfinished: false, steps })
@@ -66,7 +65,6 @@ type ModelScript = string | TurnOutcome | { startAfter?: number; silenceAfter?: 
 type JobScript = { parts?: PartScript[]; model?: ModelScript[]; transcriptFailure?: boolean; dueAfter?: number }
 
 export async function scriptedJob(script: JobScript) {
-  fakeClock(0)
   const model = [...(script.model ?? [])]
   const decisions: string[] = []
   let dueFinished = false

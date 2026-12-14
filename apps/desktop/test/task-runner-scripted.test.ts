@@ -1,6 +1,8 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { scriptedJob } from './task-runner-fixture.js'
+import { fakeClock } from './helpers/fake-clock.js'
 
+beforeEach(() => fakeClock(0))
 afterEach(() => vi.useRealTimers())
 
 it('dispatches a scripted due event on the fake clock', async () => {

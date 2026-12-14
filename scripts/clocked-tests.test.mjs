@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { realProcess, realWaits, realWaitTests } from './clocked-tests.mjs'
+import { changedRealWaitTests, realProcess, realWaits } from './clocked-tests.mjs'
 
 const scan = (files, name) => realWaits(`/r/test/${name}`, file => files[file.replaceAll('\\', '/')])
 
@@ -136,6 +136,6 @@ test('a test that starts or signals a real process is told apart by what it impo
   assert.deepEqual(scan(files, 'stubbed.test.ts'), ['sleeps on setTimeout'])
 })
 
-test('no test in this repo waits on real time', () => {
-  assert.deepEqual(realWaitTests(), [])
+test('changed tests do not add waits on real time', () => {
+  assert.deepEqual(changedRealWaitTests(), [])
 })

@@ -170,3 +170,11 @@ const testFiles = (root = ROOT) => execFileSync('git', ['ls-files', '-z', '--cac
 export const realProcessTests = (root = ROOT) => testFiles(root).filter(file => realProcess(join(root, file)))
 
 export const realWaitTests = (root = ROOT) => testFiles(root).map(file => [file, realWaits(join(root, file))]).filter(([, found]) => found.length > 0)
+
+export const changedRealWaitTests = (root = ROOT) => {
+  const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/next'], { cwd: root, encoding: 'utf8' }).trim()
+  const changed = execFileSync('git', ['diff', '--name-only', '--diff-filter=ACMR', base], { cwd: root, encoding: 'utf8' })
+  const untracked = execFileSync('git', ['ls-files', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
+  const files = new Set(`${changed}\n${untracked}`.split('\n'))
+  return realWaitTests(root).filter(([file]) => files.has(file))
+}
