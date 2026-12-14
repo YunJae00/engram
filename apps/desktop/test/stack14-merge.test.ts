@@ -80,6 +80,7 @@ describe('stack-14 merge: a part retried empty reaches the writer as a missing p
 })
 
 describe('stack-14 merge: stop', () => {
+  beforeEach(() => { fakeClock(1_000) })
   const hanging = (signal: AbortSignal | undefined): Promise<never> => new Promise<never>((_, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted'))))
   it('a stop during a search round starts no further round and returns at once', async () => {
     let searches = 0, started: (() => void) | undefined
