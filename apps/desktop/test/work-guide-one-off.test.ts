@@ -27,6 +27,7 @@ async function answered(goal: string, question: string, answer: string) {
     },
     outcome: () => { const o = last; last = undefined; return o },
     abort: () => undefined,
+    stop: async () => false,
     broadcast: () => undefined,
     remember: async () => undefined,
     notify: () => undefined,

@@ -40,7 +40,7 @@ import {
   withoutReplies,
   withoutSecrets,
   type DelegatedTask,
-  type DraftTask,
+  type JobDraft,
   type FileCard,
   type MeaningScores,
   type ReviewRule,
@@ -50,6 +50,7 @@ import {
 import type { ChatRequestDto, EngramEvent } from '../shared/types.js'
 import type { Ask } from './page-actions.js'
 import { flog } from './flog.js'
+import { stopAsked } from './locale/stop-words.js'
 import { READ_CARD } from './read-card.js'
 import { allowedByRule, readRules, reviewAction } from './review-gate.js'
 import { closingLang, ENDED_LOG, taskLimitMessage } from './task-closing.js'
@@ -72,6 +73,7 @@ export function taskRunner(deps: {
   send(request: ChatRequestDto, turn?: TaskTurn): Promise<void>
   outcome(channel: string): TurnOutcome | undefined
   abort(channel: string): void
+  stop(channel: string, said: string): Promise<boolean>
   broadcast(event: EngramEvent): void
   remember(text: string): Promise<void>
   deliver(channel: string, text: string, asked?: string, key?: string, files?: readonly FileCard[], allowed?: () => boolean, resend?: boolean): Promise<boolean>
@@ -208,7 +210,7 @@ export function taskRunner(deps: {
     }
     return false
   }
-  const edit = async (id: string, change: (task: DraftTask) => void) => {
+  const edit = async (id: string, change: (task: JobDraft) => void) => {
     if (deps.closing?.()) return undefined
     const task = await updateTask(paths, id, change)
     changed()
@@ -397,6 +399,7 @@ export function taskRunner(deps: {
     async chat(request: ChatRequestDto): Promise<void> {
       const botId = request.botId!, channel = `bot-${botId}`
       if (request.channel && request.channel !== channel) throw new Error('The conversation channel does not match.')
+      if (stopAsked(request.message) && await deps.stop(channel, request.message.trim())) return
       if (channels.has(channel)) throw new Error('This conversation is still working. Stop it or wait for it to finish.')
       acquire(channel)
       stopped.delete(channel)

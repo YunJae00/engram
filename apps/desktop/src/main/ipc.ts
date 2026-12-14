@@ -4,7 +4,7 @@ import { quickPrimary } from './quick-bot.js'
 import { checkpointsMoved, clearUnread, readResume, turnRecord } from './record-store.js'
 import { laneTabs, registerBrowserTabs, selectTab } from './browser-tabs.js'
 import { registerAsideIpc } from './aside-ipc.js'
-import { stopper } from './turn-stop.js'
+import { liveJobs, stopper } from './turn-stop.js'
 import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, storedUnread, takeFollowUps } from './midstream-followup.js'
 import { answering, takeAsides, turnGoals, turnIds, workSoFar } from './turn-state.js'
 import { pickQuickFiles } from './quick-files.js'
@@ -128,7 +128,6 @@ import { registerFirstSetupIpc } from './first-setup.js'
 import { meaningScores, skillShortlist } from './meaning.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { answer, callIn, greet, laneOf, type CalledAnswer, type AnswerOptions, type World } from './answer.js'
-import { stopAsked } from './locale/stop-words.js'
 import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl } from './agent-browser.js'
@@ -629,12 +628,13 @@ export function registerIpc(ctx: VaultContext): void {
     channels: () => [...chatAborts, ...calledIns].map(entry => entry.channel),
     halt: async channel => { await tasks.stopChannel(channel); if (channel.startsWith('bot-')) await clearUnread(paths, channel.slice(4)) },
   })
+  const busy = (channel: string): boolean => answering.has(channel) || tasks.activeChannels().includes(channel) || [...calledIns].some(run => run.channel === channel)
   ipcMain.handle('chat:abort', (_e, channel?: string) => stopChat(channel))
   ipcMain.handle('chat:active', (): string[] => [...new Set([...answering, ...tasks.activeChannels()])])
   setDesktopLaneWorking(lane => answering.has(lane) || tasks.activeChannels().includes(lane))
   registerAsideIpc({
     paths,
-    busy: (channel) => answering.has(channel) || tasks.activeChannels().includes(channel) || [...calledIns].some(run => run.channel === channel),
+    busy,
     reading: readingFollowUps,
     callIn: (channel, text) => callInChat({ engineId: '', message: text, history: [], channel, botId: channel.slice('bot-'.length) }),
     followUp,
@@ -1020,6 +1020,12 @@ export function registerIpc(ctx: VaultContext): void {
     send: (request, turn) => { takeOutcome(request.channel ?? ''); return sendChat(request, undefined, undefined, turn) },
     outcome: takeOutcome,
     abort: (channel) => { abortAllChat(channel); void team.stop(channel).catch(error => flog('team', error)) },
+    stop: async (channel, said) => {
+      if (!busy(channel) && !(await liveJobs(paths)).some(task => `bot-${task.botId}` === channel)) return false
+      await appendBotTurn(paths, channel.slice(4), { role: 'user', text: said, at: new Date().toISOString() })
+      await stopChat(channel)
+      return true
+    },
     broadcast,
     remember: async (text) => { await writeCapture(paths.inbox, text); runPipelineSoon(ctx, 'librarian: task result') },
     reviewRules: () => approvals.reviewRules(),
@@ -1179,10 +1185,6 @@ export function registerIpc(ctx: VaultContext): void {
     refuseLongMessage(request.attachments?.length ? request.message.replace(/\n\nAttached: [^\n]*$/, '') : request.message, threadKorean(request.message, request.history ?? []))
     if (request.message.trim().startsWith('/')) return sendChat(request)
     const channel = request.channel ?? `bot-${request.botId}`
-    if (stopAsked(request.message) && [...calledIns].some(run => run.channel === channel)) {
-      await appendBotTurn(paths, request.botId, { role: 'user', text: request.message.trim(), at: new Date().toISOString() })
-      return stopChat(channel)
-    }
     if (!request.attachments?.length && await callInChat(request)) return broadcast({ type: 'bot:working', channel, working: false })
     return tasks.chat(request)
   })

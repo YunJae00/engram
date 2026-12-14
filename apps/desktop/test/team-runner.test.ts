@@ -281,7 +281,7 @@ describe('team runner', () => {
     expect(teamTree((await w.task()).team)).toContain('- seoul (m1) [done]')
   })
 
-  it('a part that ends on prose with no hand-back is unfinished with no words of the host or the teammate, and with no reminder round', async () => {
+  it('a part that ends on prose with no hand-back runs once more and once as a helper, then is unfinished with no words of the host or the teammate', async () => {
     const prompts: string[] = [], steps: string[] = []
     const w = await world(1, async turn => { prompts.push(turn.prompt); return '완도항 첫배는 07:10이고 청산도까지 50분 걸려요.' }, { step: (_channel, line) => steps.push(line) }, false)
     await w.job([three[0]!])
@@ -289,7 +289,9 @@ describe('team runner', () => {
     expect(m).toMatchObject({ state: 'done', unfinished: true })
     expect(m!.result).toBeUndefined()
     expect(m!.handBack).toBeUndefined()
-    expect(prompts).toHaveLength(1)
+    expect(prompts).toHaveLength(3)
+    expect(prompts.every(prompt => prompt.includes('Seoul weather'))).toBe(true)
+    expect(m!.attempts).toEqual([{ by: 'seoul', ended: 'no-result' }, { by: 'seoul', ended: 'no-result' }])
     expect(steps.join('\n')).not.toContain('완도항')
     expect(handed(await w.task())).toEqual([{ who: 'seoul', part: 'Seoul weather', state: 'ended:no-result' }])
     expect(continuationPrompt(await w.task(), 'report')).not.toContain('완도항')
@@ -454,7 +456,7 @@ describe('team runner', () => {
   })
 
   it('a failing part does not take its siblings down, and the one result says which is unfinished', async () => {
-    const w = await world(2, async turn => { if (turn.role === 'jeju') throw new Error('page would not load'); return 'ok' })
+    const w = await world(2, async turn => { if (turn.prompt.includes('Jeju weather')) throw new Error('page would not load'); return 'ok' })
     await w.job(three)
     expect((await w.settled()).map(m => [m.state, m.unfinished])).toEqual([['done', undefined], ['done', true], ['done', undefined]])
     expect(handed(await w.task()).map(one => [one.who, one.state, one.result])).toEqual([['seoul', 'done', 'ok'], ['jeju', 'ended:error', undefined], ['busan', 'done', 'ok']])

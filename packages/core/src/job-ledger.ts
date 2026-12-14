@@ -41,6 +41,20 @@ export function transitionJob(task: DelegatedTask, event: JobEvent): DelegatedTa
   return next
 }
 
+export type JobDraft = Omit<DelegatedTask, 'state' | 'close'> & { get state(): DelegatedTask['state']; set state(next: DelegatedTask['state']); get close(): DelegatedTask['close']; set close(next: DelegatedTask['close']) }
+export function jobDraft(task: DelegatedTask): JobDraft {
+  let { state, close } = task
+  const draft: JobDraft = Object.defineProperties({ ...task, close }, {
+    state: { enumerable: true, get: () => state, set: (next: DelegatedTask['state']) => {
+      if (next === state) return
+      const moved = transitionJob({ ...draft }, next === 'stopped' ? { type: 'stop' } : next === 'done' || next === 'failed' ? { type: 'terminal', state: next } : { type: 'state', state: next })
+      state = moved.state; close = moved.close
+    } },
+    close: { enumerable: true, get: () => close, set: (next: DelegatedTask['close']) => { close = next } },
+  })
+  return draft
+}
+
 const ENDED: Record<string, JobEnd> = { done: 'delivered', failed: 'failed', stopped: 'stopped' }
 const REASON_WORDS: Record<PartReason, string> = { 'never-started': 'it never started', stalled: 'it stalled', error: 'it hit an error', 'no-result': 'it finished empty-handed', 'timed-out': 'it ran out of time', stopped: 'it was stopped' }
 const RECENT_JOBS = 3

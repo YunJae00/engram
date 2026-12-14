@@ -9,10 +9,9 @@ import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 import { isRoom } from './friend-room.js'
-import { closeJob, endedTag, fateTag, jobDeadline, jobDue, jobParts, markTold, PART_REASONS, cardParts, resultOwed, runningFact, transitionJob, type PartReason } from './job-ledger.js'
+import { closeJob, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, PART_REASONS, cardParts, resultOwed, runningFact, transitionJob, type JobDraft, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
-export type DraftTask = Omit<DelegatedTask, 'state' | 'close'> & { state: TaskState; close?: DelegatedTask['close'] }
 
 interface TaskApproval {
   id: string
@@ -215,17 +214,16 @@ export async function createTask(paths: VaultPaths, goal: string, botId: string,
   return mutate(paths, (tasks) => { tasks.push(task); return task })
 }
 
-export function updateTask(paths: VaultPaths, id: string, change: (task: DraftTask, tasks: readonly DelegatedTask[]) => void, now = new Date()): Promise<DelegatedTask | undefined> {
+export function updateTask(paths: VaultPaths, id: string, change: (task: JobDraft, tasks: readonly DelegatedTask[]) => void, now = new Date()): Promise<DelegatedTask | undefined> {
   return mutate(paths, async (tasks) => {
     const index = tasks.findIndex((t) => t.id === id)
     if (index < 0) return undefined
     const original = tasks[index]!
     const hadTeam = !!original.team
-    const priorState = original.state
-    const draft: DraftTask = { ...original }
+    const draft = jobDraft(original)
     change(draft, tasks)
-    const event = draft.state === 'stopped' ? { type: 'stop' as const } : draft.state === 'done' || draft.state === 'failed' ? { type: 'terminal' as const, state: draft.state } : { type: 'state' as const, state: draft.state }
-    const task = draft.state === priorState ? draft : transitionJob({ ...draft, state: priorState }, event)
+    const { close, ...rest } = draft
+    const task: DelegatedTask = close ? { ...rest, close } : rest
     if (!hadTeam && task.team && task.dueAt) task.dueAt = new Date(jobDeadline(task)).toISOString()
     task.updatedAt = now.toISOString()
     if (['done', 'failed', 'stopped'].includes(task.state)) task.finishedAt ??= task.updatedAt

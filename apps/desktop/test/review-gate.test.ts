@@ -41,6 +41,7 @@ async function setup(script: (ask: Ask1) => Promise<string>, extra: { reviewRule
     },
     outcome: () => { const o = last; last = undefined; return o },
     abort: () => {},
+    stop: async () => false,
     broadcast: () => {},
     remember: async () => {},
     deliver: async () => {},

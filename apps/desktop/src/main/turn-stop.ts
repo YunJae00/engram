@@ -1,7 +1,6 @@
 import { listTasks, readBotTranscript, updateTask, type VaultPaths } from 'core'
 import { stopTurn } from './conversation-progress.js'
-import { stopLine } from './aside-ipc.js'
-import { closingLang } from './task-closing.js'
+import { stopLineIn } from './locale/stop-words.js'
 import { flog } from './flog.js'
 
 export interface StopWork {
@@ -13,6 +12,7 @@ export interface StopWork {
 }
 
 const LIVE = ['queued', 'running', 'waiting']
+export const liveJobs = async (paths: VaultPaths) => (await listTasks(paths).catch(() => [])).filter(task => LIVE.includes(task.state))
 
 export function stopper(paths: VaultPaths, work: StopWork): (channel?: string) => Promise<void> {
   const stopping = new Map<string, Promise<void>>()
@@ -23,12 +23,11 @@ export function stopper(paths: VaultPaths, work: StopWork): (channel?: string) =
     stopping.set(key, next)
     return next
   }
-  const liveJobs = async () => (await listTasks(paths).catch(() => [])).filter(task => LIVE.includes(task.state))
-  const jobs = async (): Promise<string[]> => (await liveJobs()).map(task => `bot-${task.botId}`)
+  const jobs = async (): Promise<string[]> => (await liveJobs(paths)).map(task => `bot-${task.botId}`)
   const room = (channel: string): Promise<void> => once(channel, async () => {
     const ends = work.ends(channel)
     const goal = work.goal(channel)
-    const listed = liveJobs()
+    const listed = liveJobs(paths)
     const halted = work.halt(channel)
     work.abort(channel)
     const held = (await listed).filter(task => `bot-${task.botId}` === channel).map(task => task.id)
@@ -37,7 +36,7 @@ export function stopper(paths: VaultPaths, work: StopWork): (channel?: string) =
     await Promise.all(ends)
     if (!live) return
     const transcript = channel.startsWith('bot-') ? await readBotTranscript(paths, channel.slice(4), 6).catch(() => []) : []
-    const line = stopLine(closingLang(transcript, goal ?? '') === 'ko')
+    const line = stopLineIn([goal ?? '', ...transcript.map(turn => turn.text)])
     if (await stopTurn(paths, channel, line)) return
     for (const id of held) if ((await updateTask(paths, id, task => { if (task.state === 'stopped') task.unshown = line }).catch(error => { flog('chat-stop', error) }))?.state === 'stopped') return
   })

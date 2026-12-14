@@ -1,14 +1,18 @@
 export const PART_WATCH_MS = { start: 18_000, silence: 15_000 } as const
 export type WatchEnd = 'never-started' | 'stalled'
+type WatchPhase = 'dispatched' | 'responding'
+const WATCH: Record<WatchPhase, { window: keyof typeof PART_WATCH_MS; end: WatchEnd }> = { dispatched: { window: 'start', end: 'never-started' }, responding: { window: 'silence', end: 'stalled' } }
 
-export function stallWatch(limits: Readonly<{ start: number; silence: number }>, held: () => boolean, end: (reason: WatchEnd) => void): { heard(): void; release(): void } {
-  let responded = false, over = false, timer: ReturnType<typeof setTimeout> | undefined
+export function stallWatch(limits: Readonly<Record<keyof typeof PART_WATCH_MS, number>>, held: () => boolean, end: (reason: WatchEnd) => void): { responded(): void; release(): void } {
+  let phase: WatchPhase | 'over' = 'dispatched', timer: ReturnType<typeof setTimeout> | undefined
   const arm = (): void => {
     clearTimeout(timer)
-    if (!over) timer = setTimeout(() => { if (held()) arm(); else end(responded ? 'stalled' : 'never-started') }, responded ? limits.silence : limits.start)
+    if (phase === 'over') return
+    const now = WATCH[phase]
+    timer = setTimeout(() => { if (held()) arm(); else end(now.end) }, limits[now.window])
   }
   arm()
-  return { heard: () => { responded = true; arm() }, release: () => { over = true; clearTimeout(timer) } }
+  return { responded: () => { if (phase !== 'over') { phase = 'responding'; arm() } }, release: () => { phase = 'over'; clearTimeout(timer) } }
 }
 
 export const settled = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> => Promise.race([work, new Promise<never>((_, reject) => {
