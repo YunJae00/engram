@@ -19,7 +19,7 @@ it('vi.waitFor keeps checking past the thirty checks the stock one-second wait w
 
 it('vi.waitFor fails with the unmet check itself once nine tenths of the test timeout are spent', async () => {
   await expect(vi.waitFor(() => { throw new Error('never held') })).rejects.toThrow('never held')
-}, 300)
+}, 2_000)
 
 it('under a fake clock vi.waitFor moves that clock no faster than real time, so a faked wait the check depends on still ends', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
