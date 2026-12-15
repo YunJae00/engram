@@ -4,6 +4,7 @@ import { readdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { ask, assign, handBack, jobs, NO_ERROR, peerWorld, room, say, type Turns } from './peer-world.js'
 import { dueNow } from './inbox-world.js'
+import { killAppTree } from './navigation.js'
 import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
 
 const apps: ElectronApplication[] = []
@@ -135,7 +136,7 @@ test('6. a receiver killed mid-work is recovered from its inbox after the restar
   await expect.poll(() => kinds(w.paths, receiver!), { timeout: 30_000 }).toEqual(['bot:claimed'])
   apps.splice(apps.indexOf(app), 1)
   const exited = new Promise(resolve => app.process().once('exit', resolve))
-  app.process().kill('SIGKILL')
+  killAppTree(app.process())
   await exited
   app = await w.start({ 하람: [[{ say: '도경이 쉬는 날을 찾아왔어요.' }], [{ say: '도경이 쉬는 날을 찾아왔어요.' }]], 도경: [[{ say: '이어서 볼게요.' }, handBack('떡볶이 집은 화요일에 쉬어요.')]] })
   await listWindow(app)

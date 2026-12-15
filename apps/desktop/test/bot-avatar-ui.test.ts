@@ -23,9 +23,9 @@ describe('bot avatar ui', () => {
 
   it('a friend bot keeps its own face and its on or off dot together in the list row, the @ list and the room head', () => {
     const list = read('renderer/src/list/ListWindow.tsx')
-    expect(list).toContain('<Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={40} />{row.kind === \'friend\' && <i className="list-dot" data-on={row.connected || undefined} role="img" aria-label={t(row.connected ? \'list.online\' : \'list.offline\')} />}')
+    expect(list).toContain('<Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={40} />{row.kind === \'friend\' ? <i className="list-dot" data-on={row.connected || undefined} role="img" aria-label={t(row.connected ? \'list.online\' : \'list.offline\')} /> : <Presence of={presenceOf(row)} />}')
     const composer = read('renderer/src/components/ChatComposer.tsx')
-    expect(composer).toContain('<Avatar name={one.name} seed={one.id} {...avatarFace(one.avatar)} size={20} />{one.owner !== undefined && <i className="list-dot" data-on={one.on || undefined} role="img" aria-label={t(one.on ? \'list.online\' : \'list.offline\')} />}')
+    expect(composer).toContain('<Avatar name={one.name} seed={one.id} {...avatarFace(one.avatar)} size={20} />{one.owner !== undefined ? <i className="list-dot" data-on={one.on || undefined} role="img" aria-label={t(one.on ? \'list.online\' : \'list.offline\')} /> : <Presence of={presenceOf(one)} />}')
     const room = read('renderer/src/views/RoomView.tsx')
     expect(room).toContain('<Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} />')
     expect(room).toMatch(/data-testid="room-status">.*room\.friendOn.*room\.friendOff.*room\.friendSeen/)
