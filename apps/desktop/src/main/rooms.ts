@@ -36,7 +36,7 @@ export async function readList(paths: VaultPaths, circle: readonly ListPal[], fr
   const turns = (room: string) => readBotTurnsWithUnanswered(paths, room, TURNS).catch(() => [])
   const bots = await Promise.all((await loadBots(paths)).map(async bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, role: bot.purpose, ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {}, turns: await turns(bot.id) })))
   const rooms = await Promise.all(friends.map(async one => ({ ...one, turns: await turns(one.room) })))
-  const groups = await Promise.all((await readRooms(paths)).filter(one => !one.archived).map(async one => { const who = speaking(one.id); return { room: one.id, name: one.name, members: one.members, createdAt: one.createdAt, ...who ? { speaking: bots.find(bot => bot.id === who)?.name ?? '' } : {}, turns: await turns(one.id) } }))
+  const groups = await Promise.all((await readRooms(paths).catch(() => [])).filter(one => !one.archived).map(async one => { const who = speaking(one.id); return { room: one.id, name: one.name, members: one.members, createdAt: one.createdAt, ...who ? { speaking: bots.find(bot => bot.id === who)?.name ?? '' } : {}, turns: await turns(one.id) } }))
   const queued: Record<string, number> = {}
   for (const item of await openItems(paths).catch(() => [])) if (item.state === 'queued') queued[item.botId] = (queued[item.botId] ?? 0) + 1
   return listRows({

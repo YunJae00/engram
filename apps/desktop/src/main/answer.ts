@@ -30,7 +30,7 @@ export interface World {
   courier?: WebCourier
   history: (Omit<NonNullable<LoopOptions['history']>[number], 'by'> & { progress?: boolean; error?: string; result?: boolean; by?: Speaker; mentions?: string[] })[]
   team?: ReturnType<typeof teamRunner>
-  room?: Speaker & { speaker: string }
+  room?: Speaker & { speaker: string; guest?: true }
   clock?(): Date
   machine?: Machine
   friends?: Pick<Desk, 'list'>
@@ -155,7 +155,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let streamed = '', said = '', firstDone = false, result: AgentLoopResult | undefined, failure: unknown
   const heard: string[] = []
   const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })
-  let everyTool = tools ?? worldTools(world, message, signal), native = offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message))
+  let everyTool = (room?.guest ? guestTools : (menu: AgentTool[]) => menu)(tools ?? worldTools(world, message, signal)), native = offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message))
   let memory: string | undefined
   const handOver = handOverFirst()
   const step = (role: NonNullable<LoopOptions['role']>, notes: PromptContext, menu: AgentTool[], commands?: NativeTools, stop?: AbortSignal): Promise<AgentLoopResult> => {
@@ -246,9 +246,9 @@ export async function guestAnswers(world: World, message: string, signal?: Abort
   if (!called.length || !view) return undefined
   const before = [...world.history], answers: GuestAnswer[] = []
   for (const bot of called) {
-    const speaking: World = { ...world, history: [...before], botId: bot.id, room: { id: world.botId, name: view.name, speaker: bot.name.trim() } }
+    const speaking: World = { ...world, history: [...before], botId: bot.id, room: { id: world.botId, name: view.name, speaker: bot.name.trim(), guest: true } }
     const said = answers.flatMap(one => one.rows.filter(row => row.role === 'assistant' && !row.progress && row.text.trim()).map(row => ({ name: row.by?.name ?? '', text: row.text })))
-    const done = await answer(speaking, message, { internal: true, ...(signal ? { signal } : {}), tools: guestTools(worldTools(speaking, message, signal)), context: () => ({ turn: roomNote(view, bot.id, said) }) })
+    const done = await answer(speaking, message, { internal: true, ...(signal ? { signal } : {}), context: () => ({ turn: roomNote(view, bot.id, said) }) })
     answers.push({ ...done, rows: signal?.aborted ? [] : speaking.history.slice(before.length).filter(row => row.by?.id === bot.id) })
   }
   world.history.push({ role: 'user', text: message, mentions: called.map(bot => bot.id) }, ...answers.flatMap(one => one.rows))

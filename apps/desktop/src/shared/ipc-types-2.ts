@@ -71,7 +71,7 @@ export type EngramEvent =
   | { type: 'inbox:changed'; botId: string }
   | { type: 'task:notice'; message: string; foreground?: { lane: string; app: string } }
   | { type: 'bot:continue'; channel: string; botId: string }
-  | { type: 'bot:working'; channel: string; working: boolean }
+  | { type: 'bot:working'; channel: string; working: boolean; guest?: true }
   | { type: 'bot:observed'; channel: string }
   | {
       type: 'routine:submit'

@@ -18,6 +18,7 @@ export interface BotThread {
   loaded: boolean
   busy: boolean
   taskWorking?: boolean
+  guest?: boolean
   awaitingModel?: boolean
   workLines: string[]
   draft: string
@@ -385,7 +386,9 @@ export function createBotThreads(initialSelected: string | null = null) {
       const current = thread(id)
       if (event.type === 'bot:working') {
         if (current.stopped && event.working) return id
+        if (event.guest && (event.working ? current.busy && !current.guest : !current.guest)) return id
         patch(id, {
+          guest: event.working && !!event.guest,
           taskWorking: event.working, busy: event.working,
           startedAt: event.working ? current.startedAt ?? Date.now() : null,
           doneSeen: current.doneSeen + 1,

@@ -29,7 +29,7 @@ describe('bot avatar ui', () => {
     const room = read('renderer/src/views/RoomView.tsx')
     expect(room).toContain('<Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} />')
     expect(room).toMatch(/data-testid="room-status">.*room\.friendOn.*room\.friendOff.*room\.friendSeen/)
-    expect(room).toContain('awayMentioned(')
+    expect(room).toContain('mentionNotices(')
   })
 
   it('an empty room shows the bot large, as the mascot until it has its own image, with its name and label', () => {

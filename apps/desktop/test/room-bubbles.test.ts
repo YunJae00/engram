@@ -101,7 +101,7 @@ it('every way a reply can be pending draws exactly one avatar and one typing car
     const thread = store.thread(id)
     expect(thread.busy, name).toBe(true)
     const html = render(thread.messages, thread.busy)
-    const working = new Set(thread.messages.filter(message => message.streaming && message.by).map(message => message.by!.id)).size || 1
+    const working = new Set(thread.messages.filter(message => message.streaming && message.by).map(message => message.by!.id)).size + 1
     expect(count(html, 'data-testid="bots-typing"'), name).toBe(working)
     expect(count(html, 'role="status"'), name).toBe(working)
     const runs = html.split('data-testid="bubble-speaker"').slice(-working)

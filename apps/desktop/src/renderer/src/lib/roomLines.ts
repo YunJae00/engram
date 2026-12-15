@@ -1,4 +1,4 @@
-import type { RoomEvent } from 'core'
+import type { ListRow, RoomEvent } from 'core'
 import type { BotMessage } from './botThreads.js'
 import type { ThreadTranslate } from './threadLang.js'
 
@@ -12,3 +12,5 @@ export function lateReply(messages: readonly BotMessage[], index: number): boole
 }
 
 export const nameList = (ids: readonly string[], names: ReadonlyMap<string, string>): string => ids.map(id => names.get(id) ?? '').filter(Boolean).join(', ')
+
+export const seatsOf = (row: ListRow | undefined): string[] => row?.members ?? []
