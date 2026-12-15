@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { closeTestApp, windowPng, windowSize } from './navigation.js'
+import { closeTestApp, mascotArt, windowPng, windowSize } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 import { access, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -84,7 +84,7 @@ test('both steps use concise, consistent copy out of two', async () => {
   await expect(page.getByTestId('onboard-ai-next')).toHaveText('Continue')
   await expect(page.locator('.onboard-lead')).toHaveText('Sign in once to the AI that writes your answers.')
   await expect(page.locator('.onboard-head')).toHaveText('')
-  await expect(page.locator('.onboard-head .avatar[data-face="mascot"] [data-art]')).toHaveCount(1)
+  await mascotArt(page.locator('.onboard-head .avatar'))
   await expect(page.getByTestId('onboard-dots')).toHaveAttribute('data-step', '1')
   await expect(page.getByTestId('onboard-dots').locator('[data-on]')).toHaveCount(1)
   await expect(page.getByTestId('onboard-dots')).toHaveAttribute('aria-label', 'Step 1 of 2')

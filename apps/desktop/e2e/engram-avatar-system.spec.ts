@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { initVault } from 'core'
 import { characterIndex, ORBS, defaultCharacter, resolveCharacter } from '../../../packages/core/src/bot-character.js'
-import { closeTestApp, windowSize } from './navigation.js'
+import { closeTestApp, mascotArt, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { seedVisualVault, CHAT_ID } from './visual/seed.js'
 
@@ -49,8 +49,7 @@ const list = (page: Page) => page.evaluate(() => window.engram.botsList())
 
 async function sharp(avatar: Locator, px: number): Promise<string> {
   await avatar.scrollIntoViewIfNeeded()
-  await expect(avatar).toHaveAttribute('data-face', 'mascot')
-  await expect(avatar.locator('[data-art]')).toHaveCount(1)
+  const src = await mascotArt(avatar)
   const m = await avatar.evaluate(node => {
     const img = node.querySelector('[data-art]')!
     const a = node.getBoundingClientRect(), b = img.getBoundingClientRect()
@@ -59,15 +58,15 @@ async function sharp(avatar: Locator, px: number): Promise<string> {
       const r = el.getBoundingClientRect(), s = getComputedStyle(el)
       if (s.overflow !== 'visible' && (b.left < r.left - 0.5 || b.right > r.right + 0.5 || b.top < r.top - 0.5 || b.bottom > r.bottom + 0.5)) clipped = true
     }
-    return { box: [a.width, a.height], face: [b.width, b.height], canvases: node.querySelectorAll('canvas, .bot-orb').length, clipped, moving: node.getAnimations({ subtree: true }).length, src: img.getAttribute('src') ?? (node as HTMLElement).dataset['face']! }
+    return { box: [a.width, a.height], face: [b.width, b.height], canvases: node.querySelectorAll('canvas, .bot-orb').length, clipped, moving: node.getAnimations({ subtree: true }).length }
   })
   expect(m.box).toEqual([px, px])
   expect(m.face).toEqual([px, px])
   expect(m.canvases).toBe(0)
   expect(m.clipped).toBe(false)
   expect(m.moving).toBe(0)
-  expect(m.src).not.toMatch(/bot-avatars|^blob:/)
-  return m.src
+  expect(src).not.toMatch(/bot-avatars|^blob:/)
+  return src
 }
 
 test.afterEach(async () => {

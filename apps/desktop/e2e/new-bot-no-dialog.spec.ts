@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { characterIndex, defaultCharacter, resolveCharacter } from '../../../packages/core/src/bot-character.js'
-import { closeTestApp } from './navigation.js'
+import { closeTestApp, mascotArt } from './navigation.js'
 import { listWindow, shownRoom } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 
@@ -81,10 +81,7 @@ test.describe('new bot without a dialog', () => {
     expect(created.templateId).toBeFalsy()
     expect(created.label).toBeFalsy()
     await expect(room.locator('[data-testid="bot-empty"] h2')).toHaveText('New bot')
-    const face = room.locator('[data-testid="bot-empty"] .avatar')
-    await expect(face.locator('[data-art]')).toBeVisible()
-    await expect(face).toHaveAttribute('data-face', 'mascot')
-    await expect(list.locator(`[data-testid="list-row-${created.id}"] .avatar`)).toHaveAttribute('data-face', 'mascot')
+    expect(await mascotArt(list.locator(`[data-testid="list-row-${created.id}"] .avatar`))).toBe(await mascotArt(room.locator('[data-testid="bot-empty"] .avatar')))
     await list.waitForTimeout(1000)
     await expect(room.locator('.bubble-turn.mine')).toHaveCount(0)
   })
@@ -100,7 +97,7 @@ test.describe('new bot without a dialog', () => {
     await expect.poll(async () => (await bots(list)).find(one => one.id === id)?.avatar).toEqual({ image: expect.stringMatching(/^data:image\/jpeg;base64,/) })
     const stored = (await bots(list)).find(one => one.id === id)!.avatar as { image: string }
     expect(stored.image).not.toBe(PIXEL)
-    await expect(room.locator('[data-testid="bot-empty"] .avatar [data-art]')).toHaveAttribute('src', stored.image)
+    await expect(room.locator('[data-testid="bot-empty"] .avatar img[data-art]')).toHaveAttribute('src', stored.image)
   })
 
   test('first paint of the new room shows the face, the name and the input only', async () => {
