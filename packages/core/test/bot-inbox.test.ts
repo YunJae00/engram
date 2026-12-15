@@ -1,8 +1,8 @@
 import { readFile, readdir, writeFile, mkdir, chmod } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { expect, test } from 'vitest'
-import { appendBotTurn, moveBotTurnLast, readBotTranscript } from '../src/bots.js'
-import { claimNext, enqueue, finish, INBOX_KEEP_CLOSED_DAYS, INBOX_MAX_ATTEMPTS, INBOX_OPEN_MAX, inboxFile, inboxTurnKey, openForRoot, openItems, park, pass, recoverInbox, owedItemId, requeueClaimed, resumeItem, type InboxItem, type InboxRecords } from '../src/bot-inbox.js'
+import { appendBotTurn, moveBotTurnLast, readBotTranscript, readBotTurnsWithUnanswered } from '../src/bots.js'
+import { claimNext, enqueue, finish, INBOX_PRIORITY, INBOX_KEEP_CLOSED_DAYS, INBOX_MAX_ATTEMPTS, INBOX_OPEN_MAX, inboxFile, inboxTurnKey, openForRoot, openItems, park, pass, recoverInbox, owedItemId, requeueClaimed, resumeItem, type InboxItem, type InboxKind, type InboxRecords } from '../src/bot-inbox.js'
 import type { DelegatedTask } from '../src/delegated-tasks.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -153,7 +153,7 @@ const owedTask = (id: string, botId: string, extra: Partial<DelegatedTask> = {})
 test('garbage bytes are kept aside and the queued message and the owed result come back', async () => {
   const paths = await desk()
   const said = await added(paths, { botId: 'b1', kind: 'user', text: '점심 메뉴 후보 골라줘', request: { attachments: ['f-1'] } })
-  await added(paths, { botId: 'b1', kind: 'scheduled', text: '아침 브리핑' })
+  const due = await added(paths, { botId: 'b1', kind: 'scheduled', text: '아침 브리핑' })
   await appendBotTurn(paths, 'b1', { role: 'user', text: said.text, at: said.createdAt, attachments: ['f-1'], inbox: said.id, key: inboxTurnKey(said.id) })
   await writeFile(inboxFile(paths, 'b1'), garbage)
   const records: InboxRecords = { turns: await readBotTranscript(paths, 'b1'), tasks: [owedTask('t-5', 'b1'), owedTask('t-6', 'b2')], lostFiles: new Set(), owed: () => true }
@@ -161,13 +161,15 @@ test('garbage bytes are kept aside and the queued message and the owed result co
   expect((await readFile(out.quarantined)).equals(garbage)).toBe(true)
   expect(out.quarantined).toMatch(/b1\.json\.corrupt-[0-9a-f]{16}$/)
   expect(out.unresolved).toEqual([])
-  expect(out.recovered.map(one => [one.id, one.kind, one.state])).toEqual([[said.id, 'user', 'queued'], [owedItemId('t-5'), 'bot_reply', 'queued']])
+  expect(out.recovered.map(one => [one.id, one.kind, one.state])).toEqual([[said.id, 'user', 'queued'], [owedItemId('t-5'), 'bot_reply', 'queued'], [due.id, 'scheduled', 'queued']])
   expect(out.recovered[0]).toMatchObject({ text: said.text, request: { attachments: ['f-1'] }, createdAt: said.createdAt })
   expect((await claimNext(paths, 'b1'))?.id).toBe(said.id)
   expect((await claimNext(paths, 'b1'))).toBeUndefined()
   await finish(paths, 'b1', said.id, 'done')
   expect((await claimNext(paths, 'b1'))?.id).toBe(owedItemId('t-5'))
   await finish(paths, 'b1', owedItemId('t-5'), 'done')
+  expect((await claimNext(paths, 'b1'))?.id).toBe(due.id)
+  await finish(paths, 'b1', due.id, 'done')
   expect(await claimNext(paths, 'b1')).toBeUndefined()
   let asked = 0
   expect((await recoverInbox(paths, 'b1', async () => { asked++; return records })).quarantined).toBe('')
@@ -178,13 +180,13 @@ test('a truncated file gives back its complete items with their states', async (
   const paths = await desk()
   const first = await added(paths, { botId: 'b1', kind: 'user', text: '괄호 { 와 따옴표 " 가 든 말', from: { id: 'x', name: '중첩 {값}' } }, day(0))
   await added(paths, { botId: 'b1', kind: 'scheduled', text: '저녁 정리' }, day(1))
-  await added(paths, { botId: 'b1', kind: 'bot', text: '잘려 나갈 항목' }, day(2))
+  const cut = await added(paths, { botId: 'b1', kind: 'bot', text: '잘려 나갈 항목' }, day(2))
   await claimNext(paths, 'b1')
   const whole = await readFile(inboxFile(paths, 'b1'), 'utf8')
   await writeFile(inboxFile(paths, 'b1'), whole.slice(0, whole.lastIndexOf('잘려') + 2))
   const out = await recoverInbox(paths, 'b1', async () => noRecords)
-  expect(out.recovered).toEqual([])
-  expect((await stored(paths, 'b1')).items.map(one => [one.text, one.state])).toEqual([[first.text, 'claimed'], ['저녁 정리', 'queued']])
+  expect(out.recovered).toEqual([cut])
+  expect((await stored(paths, 'b1')).items.map(one => [one.text, one.state])).toEqual([[first.text, 'claimed'], ['저녁 정리', 'queued'], ['잘려 나갈 항목', 'queued']])
   expect((await readdir(dirname(inboxFile(paths, 'b1')))).filter(name => name.includes('.corrupt-'))).toHaveLength(1)
 })
 
@@ -295,4 +297,68 @@ test('a message still waiting is kept through compaction however many turns came
   await writeFile(inboxFile(paths, 'b1'), garbage)
   const out = await recoverInbox(paths, 'b1', async () => ({ turns: all, tasks: [], lostFiles: new Set(), owed: () => false }))
   expect(out.recovered.map(one => [one.id, one.state, one.text])).toEqual([['i-far', 'queued', '창고 열쇠 어디 뒀는지 알려줘']])
+})
+
+const KINDS = Object.keys(INBOX_PRIORITY) as InboxKind[]
+const WINDOWS = [40, 400]
+
+test('an item of every kind comes back after the inbox file is made unreadable, runs once, and is not rebuilt after it ended', async () => {
+  const paths = await desk()
+  const job = owedTask('j-own', 'b1', { team: { members: [part('m1', 'working')], hires: 1, maxHires: 6, maxDepth: 2, big: false } })
+  const tasks = [owedTask('t-owed', 'b1'), job, handed('r-own', 'b2', 'done', { botId: 'b1', job: job.id, part: 'm1', hop: 1, root: job.id })]
+  const ids: Record<string, InboxKind> = {}
+  for (const [n, kind] of KINDS.entries()) for (const id of kind === 'bot_reply' ? [owedItemId('t-owed'), `reply:${job.id}:m1`] : [undefined]) {
+    const item = await added(paths, { botId: 'b1', kind, text: kind === 'bot_reply' ? '' : `${kind} 종류의 일감`, ...(id ? { id } : {}) }, day(n))
+    if (kind === 'user') await appendBotTurn(paths, 'b1', { role: 'user', text: item.text, at: item.createdAt, inbox: item.id, key: inboxTurnKey(item.id) })
+    ids[item.id] = kind
+  }
+  expect(new Set(Object.values(ids))).toEqual(new Set(KINDS))
+  const records = async (open: boolean): Promise<InboxRecords> => ({ turns: await readBotTranscript(paths, 'b1', Infinity), tasks: open ? tasks : [], lostFiles: new Set(), owed: task => open && task.id === 't-owed' })
+  for (const claimed of [false, true]) {
+    if (claimed) await claimNext(paths, 'b1')
+    await writeFile(inboxFile(paths, 'b1'), garbage)
+    const out = await recoverInbox(paths, 'b1', () => records(true))
+    expect(out.unresolved).toEqual([])
+    expect(Object.fromEntries(out.recovered.map(one => [one.id, one.kind]))).toEqual(ids)
+    expect(out.recovered.map(one => one.state)).toEqual(Object.keys(ids).map(() => 'queued'))
+  }
+  const ran: InboxKind[] = []
+  for (let next = await claimNext(paths, 'b1'); next; next = await claimNext(paths, 'b1')) { ran.push(next.kind); await finish(paths, 'b1', next.id, 'done') }
+  expect(ran).toEqual(Object.values(ids).sort((a, b) => INBOX_PRIORITY[a] - INBOX_PRIORITY[b]))
+  await writeFile(inboxFile(paths, 'b1'), garbage)
+  expect((await recoverInbox(paths, 'b1', () => records(false))).recovered).toEqual([])
+})
+
+test('an item closed at the attempts cap, and one whose job already ended, is not rebuilt from its kept record', async () => {
+  const paths = await desk()
+  for (const kind of KINDS.filter(one => one !== 'user' && one !== 'bot_reply')) {
+    const capped = await added(paths, { botId: kind, kind, text: '두 번 멈춘 일감' }, day(0))
+    for (let attempt = 0; attempt < INBOX_MAX_ATTEMPTS; attempt++) { await claimNext(paths, kind); await requeueClaimed(paths) }
+    const ended = await added(paths, { botId: kind, kind, text: '이미 끝난 일감', id: `again:${kind}` }, day(1))
+    const live = await added(paths, { botId: kind, kind, text: '아직 하는 일감' }, day(2))
+    await writeFile(inboxFile(paths, kind), garbage)
+    const tasks = [owedTask('t-before', kind, { state: 'done', inbox: ended.id, createdAt: day(-3).toISOString() }), owedTask('t-live', kind, { state: 'running', inbox: live.id, createdAt: day(2).toISOString() })]
+    const first = await recoverInbox(paths, kind, async () => ({ turns: [], tasks, lostFiles: new Set(), owed: () => false }))
+    expect(first.recovered.map(one => [one.id, one.taskId])).toEqual([[ended.id, undefined], [live.id, 't-live']])
+    expect(first.recovered.map(one => one.id)).not.toContain(capped.id)
+    await writeFile(inboxFile(paths, kind), garbage)
+    const then = await recoverInbox(paths, kind, async () => ({ turns: [], tasks: [...tasks, owedTask('t-after', kind, { state: 'done', inbox: ended.id, createdAt: day(1).toISOString() })], lostFiles: new Set(), owed: () => false }))
+    expect(then.recovered.map(one => one.id)).toEqual([live.id])
+  }
+})
+
+test.each(WINDOWS)('a waiting message and an unread one %i turns back are still read with the newest turns, and recovery finds the waiting one', async depth => {
+  const paths = await desk()
+  await appendBotTurn(paths, 'b1', { role: 'user', text: '옥상 화분 분갈이 날짜 잡아줘', at: day(0).toISOString(), inbox: 'i-deep', key: inboxTurnKey('i-deep') })
+  await appendBotTurn(paths, 'b1', { role: 'user', text: '끝내 못 읽은 말', at: day(0).toISOString(), unresolved: true, key: inboxTurnKey('i-lost') })
+  for (let n = 0; n < depth + 5; n++) await appendBotTurn(paths, 'b1', { role: n % 2 ? 'assistant' : 'user', text: `그 뒤에 오간 말 ${n}`, at: day(1).toISOString() })
+  expect((await readBotTranscript(paths, 'b1', depth)).some(turn => turn.inbox || turn.unresolved)).toBe(false)
+  const read = await readBotTurnsWithUnanswered(paths, 'b1', depth)
+  expect(read).toHaveLength(depth + 2)
+  expect(read.slice(0, 2).map(turn => [turn.inbox, turn.unresolved])).toEqual([['i-deep', undefined], [undefined, true]])
+  expect(read.slice(2)).toEqual(await readBotTranscript(paths, 'b1', depth))
+  await mkdir(dirname(inboxFile(paths, 'b1')), { recursive: true })
+  await writeFile(inboxFile(paths, 'b1'), garbage)
+  const out = await recoverInbox(paths, 'b1', async () => ({ turns: await readBotTranscript(paths, 'b1', Infinity), tasks: [], lostFiles: new Set(), owed: () => false }))
+  expect(out.recovered.map(one => [one.id, one.kind, one.state])).toEqual([['i-deep', 'user', 'queued']])
 })

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { keptTurn, replaceBotTurn, type BotTurn } from './bots.js'
 import { partOpen, type DelegatedTask } from './delegated-tasks.js'
@@ -19,6 +19,7 @@ const OPEN: readonly InboxState[] = ['queued', 'claimed', 'waiting']
 const INBOX_DIR = 'bot-inbox'
 const REPORT = 'report:'
 const ENDED = { done: 'done', failed: 'failed', stopped: 'stopped' } as const
+const KEPT: Record<InboxKind, boolean> = { user: false, bot_reply: false, bot: true, scheduled: true }
 
 export interface PeerThread { root: string; job: string; part: string; hop: number; path: string[]; due?: string }
 export type PeerRefusal = 'self' | 'loop' | 'hop' | 'open-limit' | 'pair-limit' | 'daily-limit' | 'budget' | 'target-gone' | 'inbox-full'
@@ -56,7 +57,12 @@ export const inboxTurnKey = (id: string): string => `inbox:${id}`
 export const owedItemId = (task: string): string => `${REPORT}${task}`
 export const owedTask = (item: Pick<InboxItem, 'id' | 'kind' | 'replyTo'>): string | undefined => item.kind !== 'bot_reply' ? undefined : item.id.startsWith(REPORT) ? item.id.slice(REPORT.length) : item.replyTo?.job
 const isOpen = (item: InboxItem): boolean => OPEN.includes(item.state)
-const close = (item: InboxItem, to: InboxState, now: Date): void => { Object.assign(item, { state: to, closedAt: now.toISOString() }) }
+const keptDir = (paths: VaultPaths, botId: string): string => join(paths.cache, INBOX_DIR, `${botId}.kept`)
+const keptFile = (paths: VaultPaths, item: Pick<InboxItem, 'botId' | 'id'>): string => join(keptDir(paths, item.botId), `${createHash('sha256').update(item.id).digest('hex')}.json`)
+const close = async (paths: VaultPaths, item: InboxItem, to: InboxState, now: Date): Promise<void> => {
+  await rm(keptFile(paths, item), { force: true })
+  Object.assign(item, { state: to, closedAt: now.toISOString() })
+}
 
 const readableItem = (value: unknown): value is InboxItem => {
   const one = value as Partial<InboxItem> | null
@@ -119,13 +125,14 @@ async function holders(paths: VaultPaths, ref: { botId: string; id: string }): P
 }
 
 export function enqueue(paths: VaultPaths, item: Omit<InboxItem, 'id' | 'state' | 'createdAt' | 'attempts'> & { id?: string }, now = new Date()): Promise<EnqueueResult> {
-  return changeInbox(paths, item.botId, (items): EnqueueResult => {
+  return changeInbox(paths, item.botId, async (items): Promise<EnqueueResult> => {
     const waiting = (): number => items.filter(one => one.state === 'queued').length
     const kept = item.id === undefined ? -1 : items.findIndex(one => one.id === item.id)
     if (kept >= 0 && isOpen(items[kept]!)) return { ok: true, item: items[kept]!, position: waiting() }
     if (item.kind !== 'user' && items.filter(isOpen).length >= INBOX_OPEN_MAX) return { ok: false, reason: 'inbox-full' }
     const at = now.toISOString()
     const added: InboxItem = { ...item, id: item.id ?? `i-${now.getTime().toString(36)}-${String(items.filter(one => one.createdAt === at).length).padStart(4, '0')}-${createHash('sha256').update(`${at}\n${items.length}\n${item.text}`).digest('hex').slice(0, 6)}`, state: 'queued', createdAt: at, attempts: 0 }
+    if (KEPT[added.kind]) await writeJsonFile(keptFile(paths, added), added)
     if (kept >= 0) items.splice(kept, 1)
     items.push(added)
     return { ok: true, item: added, position: waiting() }
@@ -185,7 +192,7 @@ export async function finish(paths: VaultPaths, botId: string, id: string, state
     if (!item || !isOpen(item)) return false
     const stored = item.kind === 'user' ? await keptTurn(paths, item.room ?? botId, inboxTurnKey(id)) : undefined
     if (stored) { const rest = { ...stored }; delete rest.inbox; await replaceBotTurn(paths, item.room ?? botId, inboxTurnKey(id), rest) }
-    close(item, state, now)
+    await close(paths, item, state, now)
     if (taskId) item.taskId = taskId
     return true
   }, now)
@@ -195,9 +202,9 @@ export async function finish(paths: VaultPaths, botId: string, id: string, state
 export async function requeueClaimed(paths: VaultPaths, now = new Date()): Promise<InboxItem[]> {
   const moved: InboxItem[] = []
   for (const botId of await inboxBots(paths)) {
-    await changeInbox(paths, botId, items => {
+    await changeInbox(paths, botId, async items => {
       for (const item of items) if (item.state === 'claimed') {
-        if (item.attempts >= INBOX_MAX_ATTEMPTS) close(item, 'failed', now); else item.state = 'queued'
+        if (item.attempts >= INBOX_MAX_ATTEMPTS) await close(paths, item, 'failed', now); else item.state = 'queued'
         moved.push({ ...item })
       }
     }, now).catch(() => undefined)
@@ -256,6 +263,13 @@ export function recoverInbox(paths: VaultPaths, botId: string, read: () => Promi
     for (const task of records.tasks) {
       const to = task.from, state = ENDED[task.state as keyof typeof ENDED]
       if (to?.botId === botId && state && partOpen(records.tasks.find(one => one.id === to.job), to.part)) rebuilt({ id: `reply:${to.job}:${to.part}`, botId, kind: 'bot_reply', state: 'queued', text: '', createdAt: task.finishedAt ?? task.updatedAt, attempts: 0, replyTo: { botId, job: to.job, part: to.part }, reply: { state } })
+    }
+    for (const name of await readdir(keptDir(paths, botId)).catch(() => [] as string[])) {
+      const kept: unknown = await readFile(join(keptDir(paths, botId), name), 'utf8').then(JSON.parse, () => undefined)
+      if (!readableItem(kept) || kept.botId !== botId || had.has(kept.id)) continue
+      const task = records.tasks.find(one => one.id === kept.taskId || one.inbox === kept.id && one.createdAt >= kept.createdAt)
+      if (task && task.state in ENDED) await rm(keptFile(paths, kept), { force: true })
+      else rebuilt({ ...kept, state: 'queued', attempts: 0, ...(task ? { taskId: task.id } : {}) })
     }
     await writeInbox(paths, botId, { items, unreadable: [] }, now)
     return { recovered, unresolved, quarantined }

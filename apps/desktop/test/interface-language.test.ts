@@ -42,7 +42,7 @@ it('says every other stopped-turn line in the language of the conversation', asy
 
 it('previews a saved last message in its own language before the thread is opened', async () => {
   const text = 'Not verified as complete.\n\n내장 브라우저로 로컬 form.html을 열어 이름 QA145를 입력했어요.'
-  vi.doMock('core', async () => ({ ...await vi.importActual<typeof import('core')>('core'), loadBots: async () => [{ id: 'b1', name: '지민', createdAt: '2026-01-01T00:00:00.000Z' }], readBotTranscript: async () => [{ role: 'user', text: '폼 채워줘', at: '2026-01-02T00:00:00.000Z' }, { role: 'assistant', text, at: '2026-01-02T00:00:01.000Z' }] }))
+  vi.doMock('core', async () => ({ ...await vi.importActual<typeof import('core')>('core'), loadBots: async () => [{ id: 'b1', name: '지민', createdAt: '2026-01-01T00:00:00.000Z' }], readBotTurnsWithUnanswered: async () => [{ role: 'user', text: '폼 채워줘', at: '2026-01-02T00:00:00.000Z' }, { role: 'assistant', text, at: '2026-01-02T00:00:01.000Z' }] }))
   const { readList, roomSeen } = await import('../src/main/rooms.js')
   const { rowLine } = await import('../src/renderer/src/list/rowLine.js')
   try {

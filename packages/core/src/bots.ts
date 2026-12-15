@@ -431,7 +431,7 @@ export function appendBotTurn(paths: VaultPaths, botId: string, said: BotTurn, a
     const size = await stat(file).then(s => s.size, () => 0)
     if (size < (compactAt.get(file) ?? TRANSCRIPT_COMPACT_BYTES)) return true
     const all = await storedRows(paths, botId, Infinity)
-    const rows = all.filter((row, at) => at >= all.length - TRANSCRIPT_CAP || !!row.inbox || !!row.unresolved)
+    const rows = all.filter((row, at) => at >= all.length - TRANSCRIPT_CAP || unanswered(row))
     const data = `${rows.map(row => JSON.stringify(row)).join('\n')}\n`
     const scratch = `${file}.${process.pid}.tmp`
     await writeFile(scratch, data)
@@ -525,22 +525,25 @@ export function readTurn({ by, mentions, options, sent, job, part, ...turn }: Bo
 
 const lineId = (line: number): string => `r${line}`
 
-async function storedRows(paths: VaultPaths, botId: string, limit: number): Promise<BotTurn[]> {
+const unanswered = (row: BotTurn): boolean => !!row.inbox || !!row.unresolved
+
+async function storedRows(paths: VaultPaths, botId: string, limit: number, andUnanswered = false): Promise<BotTurn[]> {
   try {
     const raw = await readFile(chatPath(paths, botId), 'utf8')
     const rows: BotTurn[] = []
     let end = raw.length, at = 1
     for (let cut = raw.indexOf('\n'); cut >= 0; cut = raw.indexOf('\n', cut + 1)) at++
     const count = limit === Infinity ? Number.MAX_SAFE_INTEGER : Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : TRANSCRIPT_CAP
-    while (end > 0 && rows.length < count) {
+    while (end > 0 && (andUnanswered || rows.length < count)) {
       const start = raw.lastIndexOf('\n', end - 1)
       const line = raw.slice(start + 1, end)
       end = start
       at--
-      if (!line.trim()) continue
+      const past = rows.length >= count
+      if (!line.trim() || past && !line.includes('"inbox"') && !line.includes('"unresolved"')) continue
       try {
         const parsed = JSON.parse(line) as BotTurn
-        if ((parsed?.role === 'user' || parsed?.role === 'assistant') && typeof parsed?.text === 'string') rows.push(parsed.id ? parsed : { ...parsed, id: lineId(at) })
+        if ((parsed?.role === 'user' || parsed?.role === 'assistant') && typeof parsed?.text === 'string' && (!past || unanswered(parsed))) rows.push(parsed.id ? parsed : { ...parsed, id: lineId(at) })
       } catch {
       }
     }
@@ -552,6 +555,10 @@ async function storedRows(paths: VaultPaths, botId: string, limit: number): Prom
 
 export async function readBotTranscript(paths: VaultPaths, botId: string, limit = TRANSCRIPT_CAP): Promise<BotTurn[]> {
   return (await storedRows(paths, botId, limit)).map(readTurn)
+}
+
+export async function readBotTurnsWithUnanswered(paths: VaultPaths, botId: string, limit: number): Promise<BotTurn[]> {
+  return (await storedRows(paths, botId, limit, true)).map(readTurn)
 }
 
 export function recommendBots(
