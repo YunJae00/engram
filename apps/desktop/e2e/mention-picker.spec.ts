@@ -20,7 +20,7 @@ test('in a group the picker lists the room first, moves with wrap, Tab puts the 
   app = await world.launch()
   const page = await roomWindow(app, id)
   const input = page.getByTestId('bots-input')
-  await input.fill('@가람 오늘 할 일 정리해줘')
+  await input.fill('@가람 오늘 업무 목록 묶어줘')
   await input.press('Enter')
   await expect(page.getByText('가람이 길게 볼게요.')).toBeVisible({ timeout: 20_000 })
   await input.fill('')

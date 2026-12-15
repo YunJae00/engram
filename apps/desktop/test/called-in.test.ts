@@ -71,7 +71,7 @@ describe('a bot the person names with @ answers in the room as itself', () => {
     const jobs: ToolSessionJob[] = []
     const engine = fake(async job => { jobs.push(job); await wait(30); return '알아봤어요.' })
     const { world } = await florist(engine)
-    await guestAnswers(world, '@보람 이번 주 카드 매출 알려주고 @새솔 리본 시안 하나 골라줘')
+    await guestAnswers(world, '@보람 이번 주 카드 결제액 짚어 주고 @새솔 리본 시안 하나 골라줘')
     const of = (name: string) => jobs.find(job => job.system.startsWith(`You are ${name}`))!
     for (const name of ['보람', '새솔']) {
       expect(of(name).tier).toBe('small')
