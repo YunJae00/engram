@@ -198,7 +198,9 @@ export function createBotThreads(initialSelected: string | null = null) {
       const current = thread(id)
       if (seenDone !== undefined && seenDone !== current.doneSeen) return
       const waits = (turn: ChatTurnDto): boolean => !!turn.inbox && !turn.aside
-      turns = [...turns.filter(turn => !waits(turn)), ...turns.filter(waits)]
+      const settled = turns.filter(turn => !waits(turn))
+      if (current.stopped && current.loaded && !current.busy && settled.at(-1)?.role !== 'assistant') return
+      turns = [...settled, ...turns.filter(waits)]
       const stored = new Map(turns.flatMap(turn => turn.key ? [[turn.key, turn] as const] : []))
       const tail = current.busy ? pendingTail(current.messages).map(message => message.key && stored.has(message.key) ? toMessage(stored.get(message.key)!) : message) : []
       const last = turns.at(-1)

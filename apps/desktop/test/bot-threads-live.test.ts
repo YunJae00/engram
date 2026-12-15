@@ -61,6 +61,35 @@ it('keeps Stop authoritative after a late completion echo and working notificati
   expect(botThreads.thread('stopped-echo').busy).toBe(true)
 })
 
+const stoppedBeforeStored = async (id: string, ask: string, reload: () => void) => {
+  botThreads.load(id, [{ role: 'user', text: '어제 회의 몇 시였지?' }, { role: 'assistant', text: '오후 3시였어요.' }])
+  botThreads.begin(id, ask)
+  fixture.receive({ type: 'bot:working', channel: `bot-${id}`, working: true })
+  botThreads.stop(id, '멈췄어요.', '멈췄어요.')
+  let read!: (turns: { role: 'user' | 'assistant'; text: string }[]) => void
+  fixture.botTranscript.mockReset().mockImplementationOnce(() => new Promise(resolve => { read = resolve }))
+  reload()
+  await vi.waitFor(() => expect(fixture.botTranscript).toHaveBeenCalled())
+  read([{ role: 'user', text: '어제 회의 몇 시였지?' }, { role: 'assistant', text: '오후 3시였어요.' }, { role: 'user', text: ask }])
+  await new Promise(resolve => setImmediate(resolve))
+  fixture.receive({ type: 'chat:done', channel: `bot-${id}`, text: '멈췄어요.' })
+  return botThreads.thread(id).messages.map(m => m.text)
+}
+
+it('a stopped turn keeps its stop line when the room reloads before the host has stored it', async () => {
+  expect(await stoppedBeforeStored('stop-inbox', '서랍 속 영수증 전부 더해 줘', () => fixture.receive({ type: 'inbox:changed', botId: 'stop-inbox' }))).toEqual(['어제 회의 몇 시였지?', '오후 3시였어요.', '서랍 속 영수증 전부 더해 줘', '멈췄어요.'])
+  expect(await stoppedBeforeStored('stop-room', '주말 등산 코스 골라 줘', () => fixture.receive({ type: 'room:changed', room: 'stop-room' }))).toEqual(['어제 회의 몇 시였지?', '오후 3시였어요.', '주말 등산 코스 골라 줘', '멈췄어요.'])
+})
+
+it('a stopped room still shows what lands after the stop line is stored', async () => {
+  botThreads.begin('stop-fresh', '택배 도착 시간 알려줘')
+  fixture.receive({ type: 'bot:working', channel: 'bot-stop-fresh', working: true })
+  botThreads.stop('stop-fresh', '멈췄어요.', '멈췄어요.')
+  fixture.botTranscript.mockReset().mockResolvedValue([{ role: 'user', text: '택배 도착 시간 알려줘' }, { role: 'assistant', text: '멈췄어요.' }, { role: 'assistant', text: '도윤이 찾아 왔어요. 내일 오전에 와요.' }])
+  fixture.receive({ type: 'inbox:changed', botId: 'stop-fresh' })
+  await vi.waitFor(() => expect(botThreads.thread('stop-fresh').messages.map(m => m.text)).toEqual(['택배 도착 시간 알려줘', '멈췄어요.', '도윤이 찾아 왔어요. 내일 오전에 와요.']))
+})
+
 it('a room opened while its bot finishes work still shows what was said', async () => {
   const turns = [{ role: 'user', text: 'Count the chairs' }, { role: 'assistant', text: 'Twelve' }]
   let firstRead!: (value: typeof turns) => void

@@ -27,3 +27,10 @@ export const noRetry = (actual: typeof import('../../../../packages/core/src/ren
   retryTransient: <T>(run: () => Promise<T>) => actual.retryTransient(run, false),
   renameWithRetry: (source: string, target: string) => actual.renameWithRetry(source, target, false),
 })
+
+type SyncFiles = typeof import('node:fs')
+
+export function noMacBrowsers(real: SyncFiles): SyncFiles {
+  const existsSync = ((file: Parameters<SyncFiles['existsSync']>[0]) => !String(file).startsWith('/Applications/') && real.existsSync(file)) as SyncFiles['existsSync']
+  return { ...real, existsSync, default: { ...real, existsSync } } as SyncFiles
+}
