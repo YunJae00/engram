@@ -206,7 +206,8 @@ export async function teamJobs(world: AppWorld): Promise<TeamJobs> {
   await host.handlers.get('chat:send')!({}, { message: ask, botId: bot.id, channel, history: [], attachments: [] })
   const pick = (name: string) => world.jobs.slice(from).find(job => job.system.startsWith(`You are ${name},`))
   const task = Object.fromEntries(Object.entries(await merged).filter(([key]) => key !== 'record')) as unknown as DelegatedTask
-  while ((await core.openItems(paths)).length) await new Promise(resolve => setImmediate(resolve))
+  const busy = async () => (await core.openItems(paths)).length > 0 || (host.handlers.get('chat:active')!() as string[]).length > 0
+  while (await busy()) await new Promise(resolve => setImmediate(resolve))
   await core.updateTask(paths, task.id, live => { for (const key of Object.keys(live)) Reflect.deleteProperty(live, key); Object.assign(live, structuredClone(task)) })
   await world.team.resume()
   return { reading: pick('Haneul')!, maker: pick('Doyun')!, handed: pick('Bora')!, task }
