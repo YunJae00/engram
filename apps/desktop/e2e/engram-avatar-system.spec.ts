@@ -49,17 +49,17 @@ const list = (page: Page) => page.evaluate(() => window.engram.botsList())
 
 async function sharp(avatar: Locator, px: number): Promise<string> {
   await avatar.scrollIntoViewIfNeeded()
-  await expect(avatar.locator('img')).toHaveCount(1)
-  await expect.poll(() => avatar.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+  await expect(avatar.locator('svg')).toHaveCount(1)
+  await expect(avatar.locator('img')).toHaveCount(0)
   const m = await avatar.evaluate(node => {
-    const img = node.querySelector('img')!
+    const img = node.querySelector('svg')!
     const a = node.getBoundingClientRect(), b = img.getBoundingClientRect()
     let clipped = false
     for (let el = node.parentElement; el && el !== document.body; el = el.parentElement) {
       const r = el.getBoundingClientRect(), s = getComputedStyle(el)
       if (s.overflow !== 'visible' && (b.left < r.left - 0.5 || b.right > r.right + 0.5 || b.top < r.top - 0.5 || b.bottom > r.bottom + 0.5)) clipped = true
     }
-    return { box: [a.width, a.height], face: [b.width, b.height], canvases: node.querySelectorAll('canvas, .bot-orb').length, clipped, moving: node.getAnimations({ subtree: true }).length, src: img.getAttribute('src')! }
+    return { box: [a.width, a.height], face: [b.width, b.height], canvases: node.querySelectorAll('canvas, .bot-orb').length, clipped, moving: node.getAnimations({ subtree: true }).length, src: img.outerHTML }
   })
   expect(m.box).toEqual([px, px])
   expect(m.face).toEqual([px, px])

@@ -84,7 +84,7 @@ test('both steps use concise, consistent copy out of two', async () => {
   await expect(page.getByTestId('onboard-ai-next')).toHaveText('Continue')
   await expect(page.locator('.onboard-lead')).toHaveText('Sign in once to the AI that writes your answers.')
   await expect(page.locator('.onboard-head')).toHaveText('')
-  await expect(page.locator('.onboard-head .avatar img')).toHaveCount(1)
+  await expect(page.locator('.onboard-head .avatar svg')).toHaveCount(1)
   await expect(page.getByTestId('onboard-dots')).toHaveAttribute('data-step', '1')
   await expect(page.getByTestId('onboard-dots').locator('[data-on]')).toHaveCount(1)
   await expect(page.getByTestId('onboard-dots')).toHaveAttribute('aria-label', 'Step 1 of 2')

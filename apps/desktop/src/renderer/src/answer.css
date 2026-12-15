@@ -55,8 +55,9 @@
 .answer-file:hover { transform: translateY(-1px); }
 .answer-error p { margin: 0; }
 
-.avatar { flex: none; display: inline-grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--avatar-bg); font-family: var(--font); font-weight: 600; line-height: 1; letter-spacing: 0; user-select: none; }
+.avatar { flex: none; display: inline-grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--avatar-bg); color: var(--avatar-ink); font-family: var(--font); font-weight: 600; line-height: 1; letter-spacing: 0; user-select: none; }
 .avatar > img { width: 100%; height: 100%; object-fit: cover; }
+.avatar > svg { width: 100%; height: 100%; }
 .avatar[data-size='20'] { width: 20px; height: 20px; font-size: 10px; }
 .avatar[data-size='28'] { width: 28px; height: 28px; font-size: 13px; }
 .avatar[data-size='40'] { width: 40px; height: 40px; font-size: 17px; }

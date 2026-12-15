@@ -21,12 +21,12 @@ async function square(locator: Locator, side: number): Promise<void> {
 }
 
 async function still(avatar: Locator): Promise<string> {
-  const img = avatar.locator('img')
-  await expect(img).toBeVisible()
-  await expect.poll(() => img.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true)
+  const art = avatar.locator('img, svg')
+  await expect(art).toBeVisible()
+  await expect.poll(() => art.evaluate(node => !(node instanceof HTMLImageElement) || (node.complete && node.naturalWidth > 0))).toBe(true)
   await expect(avatar.locator('canvas, .bot-orb')).toHaveCount(0)
   expect(await avatar.evaluate(node => node.getAnimations({ subtree: true }).length)).toBe(0)
-  return (await img.getAttribute('src'))!
+  return art.evaluate(node => node.getAttribute('src') ?? node.outerHTML)
 }
 
 async function room(id: string): Promise<Page> {
@@ -119,7 +119,7 @@ test.describe.serial('bot avatar ui', () => {
     await expect(list.evaluate(() => window.engram.botUpdate('vis-new', { avatar: { image: 'data:image/svg+xml;base64,PHN2Zz4=' } }))).rejects.toThrow()
     await list.evaluate(() => window.engram.botUpdate('vis-chat', { avatar: { tint: 4 } }))
     await expect(rowFace('vis-chat')).toHaveAttribute('data-hue', '4')
-    expect(await still(rowFace('vis-chat'))).toMatch(/mascot/)
+    expect(await still(rowFace('vis-chat'))).toMatch(/^<svg /)
   })
 
   test('avatars come back after a reload', async () => {

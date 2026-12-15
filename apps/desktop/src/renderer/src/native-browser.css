@@ -37,7 +37,7 @@
 .web-work-status[aria-hidden='false'] > div { margin-bottom: var(--space-2); }
 .web-work-status strong { flex: none; font-weight: 600; }
 .web-work-status span { overflow: hidden; color: var(--text-2); text-overflow: ellipsis; white-space: nowrap; }
-.bot-mark { flex: none; display: block; border-radius: 50%; }
+.bot-mark { flex: none; display: block; border-radius: 50%; background: var(--avatar-bg); color: var(--avatar-ink); }
 .web-pane-stage { position: relative; flex: 1; min-height: 0; display: flex; margin: 0 var(--space-3) var(--space-3); overflow: hidden; border-radius: var(--radius-box); background: var(--bg-sidebar); box-shadow: 0 0 0 1px var(--line); }
 .web-pane.frozen .web-pane-stage { opacity: 0.72; }
 .web-pane-stage[data-loading] .mirror-screen { opacity: 0.6; }

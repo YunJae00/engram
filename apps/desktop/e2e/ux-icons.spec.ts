@@ -66,13 +66,12 @@ test('mascot avatars: list rows, no chat header, picker or info pane, persistenc
   let list = await launch(vault, profile)
   const ids = [one.id, two.id, old.id]
 
-  const face = (page: Page, id: string) => rowAvatar(page, id).locator('img').getAttribute('src')
+  const face = (page: Page, id: string) => rowAvatar(page, id).locator('svg').evaluate(node => node.outerHTML)
   for (const id of ids) {
     const avatar = rowAvatar(list, id)
-    await expect(avatar.locator('img')).toHaveCount(1)
+    await expect(avatar.locator('svg')).toHaveCount(1)
     await expect(avatar).not.toHaveAttribute('data-hue')
-    await expect(avatar.locator('canvas, svg, .bot-orb')).toHaveCount(0)
-    expect(await avatar.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+    await expect(avatar.locator('canvas, img, .bot-orb')).toHaveCount(0)
   }
   const mascot = await face(list, one.id)
   expect(mascot).toBeTruthy()
@@ -92,7 +91,7 @@ test('mascot avatars: list rows, no chat header, picker or info pane, persistenc
   await list.evaluate(([id, character]) => window.engram.botUpdate(id!, { avatar: { character: character as never } }), [one.id, choice])
   await expect.poll(() => avatarOf(list, one.id)).toEqual({ character: choice })
   expect(await face(list, one.id)).toBe(mascot)
-  await expect(page.getByTestId('room-head').locator('.avatar img')).toHaveAttribute('src', mascot!)
+  expect(await page.getByTestId('room-head').locator('.avatar svg').evaluate(node => node.outerHTML)).toBe(mascot)
 
   await closeTestApp(app)
   list = await launch(vault, profile)
@@ -108,7 +107,7 @@ test('mascot avatars: list rows, no chat header, picker or info pane, persistenc
   await expect(page.getByTestId('bots-typing')).toBeVisible()
   await expect(page.getByTestId('room-status')).toHaveCount(0)
   await expect(page.locator('[data-testid="bots-typing"] .avatar')).toHaveCount(0)
-  await expect(page.locator('[data-testid="room-head"] .avatar img')).toHaveCount(1)
+  await expect(page.locator('[data-testid="room-head"] .avatar svg')).toHaveCount(1)
   await expect(page.locator('[data-testid="room-head"] .avatar')).toHaveAttribute('data-size', '20')
   for (const id of ids) await expect(rowAvatar(list, id)).toHaveAttribute('data-size', '40')
   expect(await animationsIn(page, '.avatar'), 'a working room keeps its faces still').toEqual([])
@@ -135,9 +134,9 @@ test('mascot avatars: list rows, no chat header, picker or info pane, persistenc
   const small = page.locator('[data-testid="room-head"] .avatar')
   await expect(big).toHaveAttribute('data-size', '72')
   await expect(small).toHaveAttribute('data-size', '20')
-  await expect(big.locator('img')).toHaveAttribute('src', mascot!)
-  await expect(small.locator('img')).toHaveAttribute('src', mascot!)
-  await expect(big.locator('canvas, svg')).toHaveCount(0)
+  expect(await big.locator('svg').evaluate(node => node.outerHTML)).toBe(mascot)
+  expect(await small.locator('svg').evaluate(node => node.outerHTML)).toBe(mascot)
+  await expect(big.locator('canvas, img')).toHaveCount(0)
   const moving = () => page.evaluate(() => document.getAnimations().filter(a => (a.effect as KeyframeEffect | null)?.target?.closest('.avatar')).map(a => a.playState))
   for (const reducedMotion of ['reduce', 'no-preference'] as const) {
     await page.emulateMedia({ reducedMotion })
@@ -149,7 +148,7 @@ test('mascot avatars: list rows, no chat header, picker or info pane, persistenc
     await page.evaluate(([id, purpose]) => window.engram.botUpdate(id!, { purpose: purpose! }), [blank, `drawn at ${px}`])
     await expect.poll(() => list.evaluate(async id => (await window.engram.botsList()).find(bot => bot.id === id)?.purpose, blank)).toBe(`drawn at ${px}`)
     await expect(big).toHaveAttribute('data-probe', '1')
-    await expect(big.locator('img')).toHaveAttribute('src', mascot!)
+    expect(await big.locator('svg').evaluate(node => node.outerHTML)).toBe(mascot)
     expect(await moving()).toEqual([])
   }
 })

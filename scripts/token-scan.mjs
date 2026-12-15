@@ -32,6 +32,7 @@ export const TEXT_ON = {
   '--control-pill-dim': ['--control-pill'],
   '--paper': ['--control-pill'],
   '--control-pill': ['--control-pill-resume'],
+  '--avatar-ink': ['--avatar-bg'],
   ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map(hue => [`--avatar-ink-${hue}`, [`--avatar-${hue}`]])),
 }
 

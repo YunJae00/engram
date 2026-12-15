@@ -6,12 +6,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { resolveCharacter } from '../../../packages/core/src/bot-character.js'
 import { contrastRatio, type Rgba } from '../e2e/visual/spec.js'
-import { Avatar, AVATAR_HUES, MASCOT, avatarFace, avatarHue } from '../src/renderer/src/components/Avatar.js'
+import { Avatar, AVATAR_HUES, BotMark, MASCOT, avatarFace, avatarHue } from '../src/renderer/src/components/Avatar.js'
 
 const SRC = join(__dirname, '../src/renderer/src')
 const SIZES = [20, 28, 40, 72] as const
 const PIXEL = 'data:image/png;base64,iVBORw0KGgo='
 
+const FACE = renderToStaticMarkup(createElement(BotMark, { size: 15 })).replace(' class="bot-mark" width="15" height="15"', '')
 type Props = Partial<Parameters<typeof Avatar>[0]>
 const render = (props: Props = {}) => renderToStaticMarkup(createElement(Avatar, { name: '도윤', seed: 'bot-x', size: 40, ...props }))
 const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
@@ -35,7 +36,7 @@ describe('avatar', () => {
     expect(render({ name: '😀 Joy' })).toContain('>😀</span>')
     for (const name of ['', '   ']) {
       const blank = render({ name, size: 72 })
-      expect(blank).toBe(`<span class="avatar" data-size="72" data-hue="${avatarHue('bot-x')}" aria-hidden="true"><img src="${MASCOT}" alt="" draggable="false"/></span>`)
+      expect(blank).toBe(`<span class="avatar" data-size="72" data-hue="${avatarHue('bot-x')}" aria-hidden="true">${FACE}</span>`)
     }
   })
 
@@ -53,26 +54,62 @@ describe('avatar', () => {
     expect(avatarFace({ image: PIXEL })).toEqual({ image: PIXEL })
     expect(avatarFace({ image: 'data:image/jpeg;base64,/9j/4AAQ' })).toEqual({ image: 'data:image/jpeg;base64,/9j/4AAQ' })
     for (const other of [{ image: 'avatars/a.png' }, { image: 'https://example.com/a.png' }, { image: 'javascript:alert(1)' }, { image: 'data:image/svg+xml;base64,PHN2Zz4=' }, { image: 'data:image/png;base64,iVBO"/><script>' }, { image: `data:image/jpeg;base64,${'A'.repeat(9_000)}` }, { image: 7 }, { tint: 8 }, { tint: -1 }, { tint: '2' }, { character: 'orb-teal' }, { body: 1, face: 2, accessory: 3, palette: 4 }, null, undefined, 'x']) expect(avatarFace(other), JSON.stringify(other)).toEqual({ image: MASCOT })
-    expect(MASCOT).toMatch(/assets\/avatar\/mascot\.svg$/)
-    for (const size of SIZES) expect(render({ size, ...avatarFace(undefined) })).toBe(`<span class="avatar" data-size="${size}" aria-hidden="true"><img src="${MASCOT}" alt="" draggable="false"/></span>`)
+    for (const size of SIZES) expect(render({ size, ...avatarFace(undefined) })).toBe(`<span class="avatar" data-size="${size}" aria-hidden="true">${FACE}</span>`)
     for (let tint = 0; tint < AVATAR_HUES; tint++) {
       expect(avatarFace({ tint })).toEqual({ image: MASCOT, hue: tint })
-      expect(render({ ...avatarFace({ tint }) })).toBe(`<span class="avatar" data-size="40" data-hue="${tint}" aria-hidden="true"><img src="${MASCOT}" alt="" draggable="false"/></span>`)
+      expect(render({ ...avatarFace({ tint }) })).toBe(`<span class="avatar" data-size="40" data-hue="${tint}" aria-hidden="true">${FACE}</span>`)
     }
   })
 
-  it('ships the mascot as one flat drawing: a charcoal line and a white fill on no background, so the circle behind it comes from a token', () => {
-    const svg = readFileSync(join(SRC, 'assets/avatar/mascot.svg'), 'utf8')
-    expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 512 512">\n/)
-    expect([...new Set(svg.match(/<\w+/g))].sort()).toEqual(['<polygon', '<svg'])
-    expect([...new Set([...svg.matchAll(/fill="([^"]+)"/g)].map(match => match[1]))].sort()).toEqual(['#45423C', '#FFFFFF'])
-    expect(readFileSync(join(SRC, '../../../build/icon.svg'), 'utf8')).toContain('fill="#45423C"')
-    const reach = [...svg.matchAll(/points="([^"]+)"/g)].flatMap(match => match[1]!.split(' ').map(pair => Math.hypot(Number(pair.split(',')[0]) - 256, Number(pair.split(',')[1]) - 256)))
-    expect(Math.max(...reach), 'the whole figure sits inside the circle').toBeLessThan(246)
-    expect(Math.max(...reach), 'and fills it').toBeGreaterThan(200)
+  it('draws the default face as two eyes and a mouth alone, in the colour of the text around it: no outline, body or tuft, so the circle and the ink both come from tokens', () => {
+    const html = render(avatarFace(undefined))
+    expect(html.replace(/ points="[^"]+"/g, '')).toBe(`<span class="avatar" data-size="40" aria-hidden="true">${FACE.replace(/ points="[^"]+"/g, '')}</span>`)
+    expect(FACE.replace(/ points="[^"]+"/g, '')).toBe('<svg viewBox="217 177 88 88" fill="currentColor" aria-hidden="true"><polygon></polygon><polygon></polygon><polygon></polygon></svg>')
+    expect(FACE).not.toMatch(/#[0-9a-f]{3,8}\b|stroke|<circle|<rect|<path/i)
+    const box = [217, 177, 88, 88] as const
+    const half = box[2] / 2, cx = box[0] + half, cy = box[1] + half
+    const shapes = [...FACE.matchAll(/points="([^"]+)"/g)].map(match => match[1]!.split(' ').map(pair => pair.split(',').map(Number) as [number, number]))
+    const span = (shape: [number, number][], axis: 0 | 1) => Math.max(...shape.map(point => point[axis])) - Math.min(...shape.map(point => point[axis]))
+    const mid = (shape: [number, number][], axis: 0 | 1) => (Math.max(...shape.map(point => point[axis])) + Math.min(...shape.map(point => point[axis]))) / 2
+    const [mouth, right, left] = shapes as [[number, number][], [number, number][], [number, number][]]
+    expect(mid(left, 0)).toBeLessThan(cx)
+    expect(mid(right, 0)).toBeGreaterThan(cx)
+    expect(Math.abs(mid(left, 1) - mid(right, 1))).toBeLessThan(2)
+    expect(mid(mouth, 1), 'the mouth is under the eyes').toBeGreaterThan(Math.max(mid(left, 1), mid(right, 1)) + span(left, 1))
+    const all = shapes.flat()
+    const reach = Math.max(...all.map(([x, y]) => Math.hypot(x - cx, y - cy))) / half
+    expect(reach, 'the face sits inside the circle of every slot, unclipped').toBeLessThan(0.9)
+    expect(reach, 'and fills it').toBeGreaterThan(0.75)
+    expect(Math.abs(mid(all, 0) - cx), 'centred across').toBeLessThan(1)
+    expect(Math.abs(mid(all, 1) - cy), 'centred down').toBeLessThan(1)
+    for (const slot of [15, ...SIZES]) {
+      for (const eye of [left, right]) expect(span(eye, 0) * slot / box[2], `an eye in a ${slot}px slot`).toBeGreaterThanOrEqual(2)
+      expect(span(mouth, 0) * slot / box[2], `the mouth in a ${slot}px slot`).toBeGreaterThanOrEqual(6)
+    }
     const css = readFileSync(join(SRC, 'answer.css'), 'utf8'), tokens = readFileSync(join(SRC, 'tokens.css'), 'utf8')
-    expect(css).toMatch(/\n\.avatar \{[^}]*background: var\(--avatar-bg\);/)
-    for (const theme of ['light', 'dark']) expect(tokens, theme).toMatch(new RegExp(`\\[data-theme='${theme}'\\] \\{[^}]*--avatar-bg: #[0-9A-F]{6};`))
+    expect(css).toMatch(/\n\.avatar \{[^}]*background: var\(--avatar-bg\); color: var\(--avatar-ink\);/)
+    expect(css).toContain('\n.avatar > svg { width: 100%; height: 100%; }\n')
+    expect(readFileSync(join(SRC, 'native-browser.css'), 'utf8')).toContain('\n.bot-mark { flex: none; display: block; border-radius: 50%; background: var(--avatar-bg); color: var(--avatar-ink); }\n')
+    for (const theme of ['light', 'dark']) {
+      const start = tokens.indexOf(`[data-theme='${theme}'] {`), block = tokens.slice(start, tokens.indexOf('\n}', start))
+      const fill = /--avatar-bg: (#[0-9A-F]{6});/.exec(block)?.[1], ink = /--avatar-ink: (#[0-9A-F]{6});/.exec(block)?.[1]
+      expect(fill && ink, theme).toBeTruthy()
+      expect(contrastRatio(rgba(ink!), [rgba(fill!)])!, `${theme} face on its circle`).toBeGreaterThanOrEqual(4.5)
+    }
+    expect(readFileSync(join(SRC, '../../../build/icon.svg'), 'utf8')).toContain(`fill="${/--avatar-ink: (#[0-9A-F]{6});/.exec(tokens)![1]}"`)
+  })
+
+  it('takes the default face from one drawing in one component everywhere: the main process, preload and shared code draw none, and nothing else holds a face', () => {
+    const app = join(SRC, '../..'), avatar = join('components', 'Avatar.tsx')
+    const named = sources(app).filter(file => /mascot|assets\/avatar|viewBox="217 177 88 88"/i.test(readFileSync(file, 'utf8')))
+    expect(named.map(file => file.slice(app.length + 1))).toEqual([join('renderer/src', avatar)])
+    const source = readFileSync(join(SRC, avatar), 'utf8')
+    expect(source.match(/<polygon|<svg/g)).toEqual(['<svg', '<polygon'])
+    expect(source.match(/\bface\(/g)).toHaveLength(3)
+    expect(source).toContain("export const BotMark = ({ size }: { size: number }) => face('bot-mark', size)")
+    expect(renderToStaticMarkup(createElement(BotMark, { size: 15 }))).toBe(FACE.replace('<svg ', '<svg class="bot-mark" width="15" height="15" '))
+    const marks = sources(SRC).filter(file => /className="bot-mark"|'bot-mark'/.test(readFileSync(file, 'utf8')))
+    expect(marks.map(file => file.slice(SRC.length + 1))).toEqual([avatar])
   })
 
   it('falls back to the initial on its colour when the image does not load, and tries again when the image changes', () => {
@@ -90,7 +127,6 @@ describe('avatar', () => {
     expect(tracked.filter(file => /\.(png|jpe?g|gif|webp|svg|icns|ico)$/.test(file) && file.startsWith('apps/desktop/') && !file.includes('/fixtures/')).sort()).toEqual([
       ...['128x128', '128x128@2x', '16x16', '16x16@2x', '256x256', '256x256@2x', '32x32', '32x32@2x', '512x512', '512x512@2x'].map(size => `apps/desktop/build/Engram.xcassets/AppIcon.appiconset/icon_${size}.png`),
       'apps/desktop/build/icon-small.svg', 'apps/desktop/build/icon.icns', 'apps/desktop/build/icon.ico', 'apps/desktop/build/icon.png', 'apps/desktop/build/icon.svg',
-      'apps/desktop/src/renderer/src/assets/avatar/mascot.svg',
     ])
     for (const master of ['icon.svg', 'icon-small.svg']) expect(readFileSync(join(SRC, '../../../build', master), 'utf8'), master).not.toMatch(/#4B8DF8|#1C1C1E/i)
     const outside = sources(SRC).filter(file => !file.endsWith(join('components', 'Avatar.tsx')))
