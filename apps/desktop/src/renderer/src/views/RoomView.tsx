@@ -131,7 +131,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const stop = () => {
     const line = threadT(lang)('bubble.stopped')
     botThreads.stop(room, line, line)
-    void api.chatAbort(botChannel(room)).catch(() => undefined)
+    void api.chatAbort(botChannel(room)).catch(() => undefined).then(() => botThreads.stopEnded(room))
   }
   const self: Speaker | undefined = bot ? { id: bot.id, name: bot.name, ...bot.avatar ? { avatar: bot.avatar } : {} } : row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }
   return <>

@@ -61,8 +61,9 @@ it('keeps Stop authoritative after a late completion echo and working notificati
   expect(botThreads.thread('stopped-echo').busy).toBe(true)
 })
 
-const stoppedBeforeStored = async (id: string, ask: string, reload: () => void) => {
-  botThreads.load(id, [{ role: 'user', text: '어제 회의 몇 시였지?' }, { role: 'assistant', text: '오후 3시였어요.' }])
+const stoppedBeforeStored = async (id: string, ask: string, onDisk: (ask: string) => { role: 'user' | 'assistant'; text: string }[], reload: () => void) => {
+  const earlier = [{ role: 'user' as const, text: '어제 회의 몇 시였지?' }, { role: 'assistant' as const, text: '오후 3시였어요.' }]
+  botThreads.load(id, earlier)
   botThreads.begin(id, ask)
   fixture.receive({ type: 'bot:working', channel: `bot-${id}`, working: true })
   botThreads.stop(id, '멈췄어요.', '멈췄어요.')
@@ -70,22 +71,26 @@ const stoppedBeforeStored = async (id: string, ask: string, reload: () => void) 
   fixture.botTranscript.mockReset().mockImplementationOnce(() => new Promise(resolve => { read = resolve }))
   reload()
   await vi.waitFor(() => expect(fixture.botTranscript).toHaveBeenCalled())
-  read([{ role: 'user', text: '어제 회의 몇 시였지?' }, { role: 'assistant', text: '오후 3시였어요.' }, { role: 'user', text: ask }])
+  read([...earlier, ...onDisk(ask)])
   await new Promise(resolve => setImmediate(resolve))
-  fixture.receive({ type: 'chat:done', channel: `bot-${id}`, text: '멈췄어요.' })
+  fixture.receive({ type: 'chat:done', channel: `bot-${id}`, text: '멈췄어요.', stop: `stop-${id}` })
   return botThreads.thread(id).messages.map(m => m.text)
 }
 
-it('a stopped turn keeps its stop line when the room reloads before the host has stored it', async () => {
-  expect(await stoppedBeforeStored('stop-inbox', '서랍 속 영수증 전부 더해 줘', () => fixture.receive({ type: 'inbox:changed', botId: 'stop-inbox' }))).toEqual(['어제 회의 몇 시였지?', '오후 3시였어요.', '서랍 속 영수증 전부 더해 줘', '멈췄어요.'])
-  expect(await stoppedBeforeStored('stop-room', '주말 등산 코스 골라 줘', () => fixture.receive({ type: 'room:changed', room: 'stop-room' }))).toEqual(['어제 회의 몇 시였지?', '오후 3시였어요.', '주말 등산 코스 골라 줘', '멈췄어요.'])
+it('a stopped turn keeps its stop line when the room read disk before the host stored it, with or without the ask stored', async () => {
+  const kept = (ask: string) => ['어제 회의 몇 시였지?', '오후 3시였어요.', ask, '멈췄어요.']
+  const asked = (ask: string) => [{ role: 'user' as const, text: ask }]
+  expect(await stoppedBeforeStored('stop-inbox', '서랍 속 영수증 전부 더해 줘', asked, () => fixture.receive({ type: 'inbox:changed', botId: 'stop-inbox' }))).toEqual(kept('서랍 속 영수증 전부 더해 줘'))
+  expect(await stoppedBeforeStored('stop-room', '주말 등산 코스 골라 줘', asked, () => fixture.receive({ type: 'room:changed', room: 'stop-room' }))).toEqual(kept('주말 등산 코스 골라 줘'))
+  expect(await stoppedBeforeStored('stop-unasked', '분리수거 요일 알려 줘', () => [], () => fixture.receive({ type: 'inbox:changed', botId: 'stop-unasked' }))).toEqual(kept('분리수거 요일 알려 줘'))
 })
 
 it('a stopped room still shows what lands after the stop line is stored', async () => {
   botThreads.begin('stop-fresh', '택배 도착 시간 알려줘')
   fixture.receive({ type: 'bot:working', channel: 'bot-stop-fresh', working: true })
   botThreads.stop('stop-fresh', '멈췄어요.', '멈췄어요.')
-  fixture.botTranscript.mockReset().mockResolvedValue([{ role: 'user', text: '택배 도착 시간 알려줘' }, { role: 'assistant', text: '멈췄어요.' }, { role: 'assistant', text: '도윤이 찾아 왔어요. 내일 오전에 와요.' }])
+  fixture.receive({ type: 'chat:done', channel: 'bot-stop-fresh', text: '멈췄어요.', stop: 'stop-fresh-line' })
+  fixture.botTranscript.mockReset().mockResolvedValue([{ role: 'user', text: '택배 도착 시간 알려줘' }, { id: 'stop-fresh-line', role: 'assistant', text: '멈췄어요.' }, { role: 'assistant', text: '도윤이 찾아 왔어요. 내일 오전에 와요.' }])
   fixture.receive({ type: 'inbox:changed', botId: 'stop-fresh' })
   await vi.waitFor(() => expect(botThreads.thread('stop-fresh').messages.map(m => m.text)).toEqual(['택배 도착 시간 알려줘', '멈췄어요.', '도윤이 찾아 왔어요. 내일 오전에 와요.']))
 })

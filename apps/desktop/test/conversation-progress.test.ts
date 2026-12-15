@@ -67,7 +67,9 @@ it('a stop after the first text stores only the stop line, not the streamed word
   expect((await readBotTranscript(paths, 'x')).map(t => [t.role, t.text, !!t.progress])).toEqual([
     ['user', '지난달 택배비 영수증 다 더해줘', false], ['assistant', '멈췄어요.', false],
   ])
-  expect(heard.events.at(-1)).toEqual({ type: 'chat:done', channel: 'bot-x', text: '멈췄어요.' })
+  const line = (await readBotTranscript(paths, 'x')).at(-1)!
+  expect(heard.events.at(-1)).toEqual({ type: 'chat:done', channel: 'bot-x', text: '멈췄어요.', stop: line.id })
+  expect(line.id).toBeTruthy()
   heard.tap = undefined
 })
 

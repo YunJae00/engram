@@ -60,7 +60,7 @@ it.each(['그만해 줘', 'stop it', '중지'])('a typed "%s" sent through the r
     const stored = (await readBotTranscript(world.paths, world.bot.id)).filter(turn => !turn.progress && !turn.sent)
     expect(stored.slice(-2).map(turn => [turn.role, turn.text])).toEqual([['user', said], ['assistant', line]])
     expect(stored.filter(turn => turn.role === 'assistant' && turn.text === line)).toHaveLength(1)
-    expect(events.slice(before).filter(event => event.type === 'chat:done')).toEqual([{ type: 'chat:done', channel: world.channel, text: line }])
+    expect(events.slice(before).filter(event => event.type === 'chat:done')).toEqual([{ type: 'chat:done', channel: world.channel, text: line, stop: stored.at(-1)!.id }])
     expect(events.slice(before).filter(event => event.type === 'chat:error')).toEqual([])
     expect(tasks.some(task => task.close?.fixedKind === 'limit')).toBe(false)
     expect(roomJobs(tasks, world.bot.id).jobs.flatMap(job => job.parts.map(part => part.state))).toEqual(['stopped'])

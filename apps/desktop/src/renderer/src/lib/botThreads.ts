@@ -26,6 +26,7 @@ export interface BotThread {
   adopted: boolean
   stopped: boolean
   stopCount?: number
+  stopping?: string | true
   startedAt: number | null
   doneSeen: number
   older: number; cursor: number; pageDone: boolean; pageLoading: boolean
@@ -198,9 +199,8 @@ export function createBotThreads(initialSelected: string | null = null) {
       const current = thread(id)
       if (seenDone !== undefined && seenDone !== current.doneSeen) return
       const waits = (turn: ChatTurnDto): boolean => !!turn.inbox && !turn.aside
-      const settled = turns.filter(turn => !waits(turn))
-      if (current.stopped && current.loaded && !current.busy && settled.at(-1)?.role !== 'assistant') return
-      turns = [...settled, ...turns.filter(waits)]
+      if (current.stopped && current.loaded && current.stopping && !turns.some(turn => turn.id === current.stopping)) return
+      turns = [...turns.filter(turn => !waits(turn)), ...turns.filter(waits)]
       const stored = new Map(turns.flatMap(turn => turn.key ? [[turn.key, turn] as const] : []))
       const tail = current.busy ? pendingTail(current.messages).map(message => message.key && stored.has(message.key) ? toMessage(stored.get(message.key)!) : message) : []
       const last = turns.at(-1)
@@ -375,9 +375,12 @@ export function createBotThreads(initialSelected: string | null = null) {
           ? [...current.messages.slice(0, at), { ...current.messages[at]!, streaming: false, progress: true }, ...current.messages.slice(at + 1), { role: 'assistant' as const, text: marker! }]
           : at >= 0 && !current.messages[at]!.text ? [...current.messages.slice(0, at), ...current.messages.slice(at + 1), { ...current.messages[at]!, streaming: false, text: fallback }]
           : current.messages.map((m) => (m.role === 'assistant' && m.streaming && !m.by ? { ...m, streaming: false, text: m.text || fallback } : m)),
-        { busy: false, taskWorking: false, awaitingModel: false, startedAt: null, stopped: true, stopCount: (current.stopCount ?? 0) + 1, waiting: [] },
+        { busy: false, taskWorking: false, awaitingModel: false, startedAt: null, stopped: true, stopping: true, stopCount: (current.stopCount ?? 0) + 1, waiting: [] },
       )
       return cut ? marker! : fallback
+    },
+    stopEnded(id: string): void {
+      if (thread(id).stopping === true) patch(id, { stopping: undefined })
     },
     handleEvent(event: EngramEvent): string | null {
       if (!('channel' in event) || !event.channel) return null
@@ -399,6 +402,7 @@ export function createBotThreads(initialSelected: string | null = null) {
         patch(id, { messages: spoken(current.messages, { ...event, by: event.by }) }, event.type === 'chat:token' && current.messages.some(row => row.streaming && row.by?.id === event.by!.id && row.text.trim()))
         return id
       }
+      if (event.type === 'chat:done' && event.stop && current.stopping === true) patch(id, { stopping: event.stop })
       if (!current.busy) return null
       if (event.type === 'bot:observed') {
         patch(id, { awaitingModel: true })

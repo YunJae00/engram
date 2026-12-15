@@ -54,6 +54,7 @@ export type EngramEvent =
       by?: TurnSpeaker
       options?: string[]
       resend?: boolean
+      stop?: string
     }
   | { type: 'chat:error'; channel: string; message: string; kind?: EngineHealthReason; provider?: string; by?: TurnSpeaker }
   | { type: 'firstSetup:changed'; status: FirstSetupDto }
