@@ -211,8 +211,8 @@ test('a real wait in one test is named whatever clock the other tests of the fil
 
 test('a wait is judged on the clock in effect where it runs: after a switch back to the real clock it is named, in the test, in a hook, in a helper or left behind for the next test', () => {
   const one = text => realWaits('/r/test/one.test.ts', () => text)
-  const perf = 'const started = performance.now(); await work(); expect(performance.now() - started).toBeLessThan(500)'
-  const date = 'const began = Date.now(); await work(); expect(Date.now() - began).toBeLessThan(500)'
+  const perf = 'const started = performance.now(); await work(); const took = performance.now() - started; expect(took).toBeLessThan(500)'
+  const date = 'const began = Date.now(); await work(); const spent = Date.now() - began; expect(spent).toBeLessThan(500)'
   const elapsed = ['measures elapsed wall time']
   assert.deepEqual(one(`it('faked', async () => { vi.useFakeTimers(); await vi.advanceTimersByTimeAsync(5) })\nit('real', async () => { ${perf} })`), elapsed)
   for (const margin of [perf, date]) for (const install of ['vi.useFakeTimers()', 'fakeClock()', "vi.useFakeTimers({ toFake: ['setTimeout', 'Date', 'performance'] })"]) {
