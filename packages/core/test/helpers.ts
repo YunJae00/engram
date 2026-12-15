@@ -2,6 +2,10 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect } from 'vitest'
+import { loadBots } from '../src/bots.js'
+import { sendPeer, type AssignHost } from '../src/company-tools.js'
+import type { DelegatedTask } from '../src/delegated-tasks.js'
+import type { VaultPaths } from '../src/vault.js'
 
 const TMP_ROOT = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 
@@ -23,3 +27,8 @@ export const asNote = (reply: string): string => JSON.stringify({ type: 'note', 
 export const asBrief = (fields: Record<string, unknown> = {}): string => JSON.stringify({ written: true, start: '', todo: [], upcoming: [], review: [], ...fields })
 
 export const asDigest = (fields: Record<string, unknown> = {}): string => JSON.stringify({ written: true, accumulated: [], cooling: [], orphans: [], ...fields })
+
+export const peerEnds = (paths: VaultPaths, task: DelegatedTask): Pick<AssignHost, 'self' | 'peer'> => ({
+  self: task.botId,
+  peer: async (to, part, options = {}) => sendPeer(paths, { task, part, from: options.from ?? { id: task.botId, name: (await loadBots(paths)).find(bot => bot.id === task.botId)?.name.trim() ?? task.botId }, to, ...(options.note ? { note: true as const } : {}) }),
+})

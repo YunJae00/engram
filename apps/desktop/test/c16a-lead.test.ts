@@ -3,11 +3,12 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as core from 'core'
-import { AUTO_REVIEW, continuationPrompt, createBot, createTask, listTasks, memberPersona, partOutcome, teammateOf, settleMember, TAKEN_OFF, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
+import { AUTO_REVIEW, continuationPrompt, createBot, createTask, listTasks, memberPersona, partOutcome, peerRequest, settleMember, TAKEN_OFF, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { type TurnKit } from '../src/main/team-runner.js'
+import { teamRunner } from './peer-room.js'
 import { assigned } from './assigned.js'
-import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE, whoLine } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, sessionRules } from '../../../packages/core/test/rules.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
@@ -32,10 +33,11 @@ async function lane(tag: string, ask: string, opts: { hold?: boolean; hang?: boo
   const held = opts.hold ? new Promise<void>(resolve => { release = resolve }) : undefined
   const run: Run = async (deps, prompt, options = {}) => {
     options.onStart?.(); models.push(prompt.slice(0, 20)); prompts.push(`${options.persona ? `${options.persona.who}\n${options.persona.rule}` : ''}\n${prompt}`)
-    const part = prompt.split('Your part:\n')[1]?.split('\n')[0] ?? '', city = Object.keys(PAGE).find(name => part.includes(name)) ?? '교토'
+    const part = prompt.split('Your part:\n')[1]?.split('\n')[0] ?? prompt.split('\n\n')[0]!, city = Object.keys(PAGE).find(name => part.includes(name)) ?? '교토'
     if (options.signal) signals.set(city, options.signal)
     if (opts.hang) await new Promise((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
     await held
+    await new Promise(resolve => setTimeout(resolve, 20))
     await deps.tools.find(t => t.name === 'hand_back')?.run({ items: [{ text: SAID(city), sources: [PAGE[city]!] }], status: 'done' }, { task: '' })
     return { answer: '', steps: [], fellBack: false }
   }
@@ -264,8 +266,13 @@ describe('c16a r2: review findings', () => {
   it('#4: a teammate writes a date as its results give it; its own note asks for no report block and the host shows no day of its own', async () => {
     const paths = await vault('rule')
     const bot = await createBot(paths, { name: '하람' })
-    const persona = memberPersona({ id: 'm1', parentId: null, depth: 1, role: '하람', brief: '강릉 장날 찾기', lookup: true, state: 'hired', sessionKey: 's', hiredAt: new Date().toISOString() }, await teammateOf(paths, bot.id, ''))
-    expect(persona.who).toContain('You are 하람, on this person\'s team.')
+    const member: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '하람', brief: '강릉 장날 찾기', lookup: true, state: 'hired', sessionKey: 's', hiredAt: new Date().toISOString() }
+    const own = `${whoLine({ name: bot.name })}\n${SPEAK_RULE}\n${member.brief}\n\n${peerRequest('엔그램', member)}`
+    expect(own).toContain('You are 하람, ')
+    expect(own).toContain('hand_back')
+    expect(own).not.toMatch(/report block|"facts"|You never write to the person/)
+    const persona = memberPersona({ ...member, role: 'helper' })
+    expect(persona.who).toContain('You are helper, on this person\'s team.')
     expect(`${persona.who}${persona.rule}`).not.toMatch(/report block|"facts"/)
     expect(judged(core.MEMBER_RULE, persona)).toEqual(JUDGED)
   })

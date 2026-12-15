@@ -11,6 +11,7 @@ type Step = 'answers' | 'empty' | 'throws' | 'unkept' | 'errors' | 'asks'
 const CHANNEL = 'bot-bot-1'
 const NOW = () => new Date().toISOString()
 const member = (id: string, more: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: id === 'm1' ? '민수' : '가을', brief: '이번 주 환율 흐름 알아보기', botId: `mate-${id}`, lookup: true, background: true, state: 'working', sessionKey: `team-x-${id}`, hiredAt: NOW(), ...more })
+const helper = (id: string, more: Partial<TeamMember> = {}): TeamMember => { const m = member(id, { role: 'helper', ...more }); delete m.botId; return m }
 const teamOf = (...members: TeamMember[]): TaskTeam => ({ members, ask: '이번 주 환율 흐름', hires: members.length, maxHires: 6, maxDepth: 2, big: false })
 const QUESTION = '이 표, 동아리 게시판에도 올려 둘까요?'
 const item = { text: '원달러는 주 초 1,380원에서 1,392원으로 올랐어요', sources: ['https://fx.example/week'] }
@@ -421,12 +422,13 @@ describe('a job found open at the next launch is resumed or closed with a messag
     expect(readCard(reports(next)[0]!.request.message).fact).toMatch(/^No part is running/)
   })
 
-  it('resume: a part at work goes back to work and the job stays running, then closes on its result', async () => {
-    const s = await scripted([], seedTeam(member('m1'))).s
+  it('resume: an unnamed helper at work goes back to work under the lead\'s restart turn and the job stays running, then closes on its result', async () => {
+    const s = await scripted([], seedTeam(helper('m1'))).s
     await s.chat('환율 조사, 민수한테 좀 부탁해줘')
     const next = await relaunch(s, ['answers'])
     await vi.waitFor(async () => { expect(next.sent).toHaveLength(1); expect(await job(next)).toMatchObject({ state: 'waiting', awaitingEmployees: true }) })
-    expect((await job(next)).team!.members[0]).toMatchObject({ state: 'hired', background: true })
+    expect(next.sent[0]!.request.message).toContain('The app restarted mid-job.')
+    expect((await job(next)).team!.members[0]).toMatchObject({ role: 'helper', state: 'hired', background: true, sessionKey: 'team-x-m1' })
     expect(jobState(await job(next))).toBe('running')
     await endParts(next, ENDINGS['hands back done']!.end)
     await next.runner.report((await job(next)).id, CHANNEL)
@@ -435,13 +437,14 @@ describe('a job found open at the next launch is resumed or closed with a messag
   })
 
   for (const [steps, script] of Object.entries({ answers: ['answers'], 'throws twice': ['throws', 'throws'] } as Record<string, Step[]>)) {
-    it(`a job past its resumes is not parked in silence: its parts are closed with why, and the result step ${steps}`, async () => {
-      const s = await scripted([], seedTeam(member('m1'), member('m2', { state: 'hired' }))).s
+    it(`a job past its resumes is not parked in silence: its unnamed parts are closed with why, and the result step ${steps}`, async () => {
+      const s = await scripted([], seedTeam(helper('m1'), helper('m2', { state: 'hired' }))).s
       await s.chat('환율이랑 금리, 민수랑 가을한테 나눠서 조사 좀 부탁해줘')
       await updateTask(s.paths, (await job(s)).id, t => { t.record = { done: [], resumes: 2 }; t.dueAt = new Date(Date.now() - 1).toISOString() })
       const next = await relaunch(s, script)
       const task = await ended(next)
       expect(jobParts(task).map(partFact)).toMatchObject([{ as: 'ended', reason: 'timed-out' }, { as: 'ended', reason: 'timed-out' }])
+      expect(next.sent.filter(one => !one.extra?.report)).toEqual([])
       expect(reports(next)).toHaveLength(steps === 'answers' ? 1 : 3)
       expect(jobState(task)).toBe('delivered')
       expect(closing(next)).toHaveLength(1)
@@ -451,10 +454,10 @@ describe('a job found open at the next launch is resumed or closed with a messag
 })
 
 describe('a lead that hands work out and then ends without a word', () => {
-  const quiet = (said: 'empty' | 'no outcome', before: (s: World) => Promise<void> = async () => {}) => {
+  const quiet = (said: 'empty' | 'no outcome', before: (s: World) => Promise<void> = async () => {}, parts = [member('m1'), member('m2')]) => {
     const world: { s?: World } = {}
     return setup(async (request, turn, extra) => {
-      if (turn === 1) { await seedTeam(member('m1'), member('m2'))(world.s!); await before(world.s!); return said === 'empty' ? done('') : undefined }
+      if (turn === 1) { await seedTeam(...parts)(world.s!); await before(world.s!); return said === 'empty' ? done('') : undefined }
       return done(extra?.report ? '결과: 정리했어요.' : `답: ${request.message}`)
     }).then(made => world.s = made)
   }
@@ -488,8 +491,8 @@ describe('a lead that hands work out and then ends without a word', () => {
       expect(fixedLines(s)).toHaveLength(0)
     })
 
-    it(`${said}, then the app starts again: the parts go back to work and the job closes on their card`, async () => {
-      const s = await quiet(said)
+    it(`${said}, then the app starts again: the unnamed parts go back to work and the job closes on their card`, async () => {
+      const s = await quiet(said, undefined, [helper('m1'), helper('m2')])
       await s.chat('지난달 전기요금 흐름, 민수랑 가을한테 나눠서 좀 부탁해줘')
       const next = await setup(async (_request, _turn, extra) => done(extra?.report ? '결과: 정리했어요.' : '다시 이어서 볼게요.'), undefined, s.paths)
       await next.runner.resume()

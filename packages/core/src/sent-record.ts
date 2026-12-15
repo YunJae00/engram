@@ -14,6 +14,7 @@ export const backKey = (job: string, part: string): string => `back:${job}:${par
 
 export function sentState(states: readonly PartViewState[]): SentState {
   if (states.some(one => one === 'running')) return 'running'
+  if (states.some(one => one === 'queued')) return 'queued'
   if (states.some(one => one === 'waiting')) return 'waiting'
   if (states.some(one => one === 'failed')) return 'failed'
   if (states.some(one => one === 'stopped')) return 'stopped'
@@ -27,7 +28,7 @@ export function handBackText(m: TeamMember): string {
 
 const shownBrief = (brief: string): string => handedFrom(brief)?.brief || brief
 
-export async function recordSent(paths: VaultPaths, sent: { from: SentWho; job: string; parts: SentPart[]; to?: SentWho; at?: string }): Promise<void> {
+export async function recordSent(paths: VaultPaths, sent: { from: SentWho; job: string; parts: SentPart[]; to?: SentWho; at?: string; state?: Extract<SentState, 'queued' | 'running' | 'done'> }): Promise<void> {
   if (!sent.parts.length) return
   const at = sent.at ?? new Date().toISOString()
   const key = markerKey(sent.job, sent.to?.id)
@@ -35,7 +36,7 @@ export async function recordSent(paths: VaultPaths, sent: { from: SentWho; job: 
   const parts = [...new Set([...(kept?.sent?.parts ?? []), ...sent.parts.map(one => one.id)])]
   const mark: BotTurn = {
     role: 'assistant', text: '', at: kept?.at ?? at, key,
-    sent: { job: sent.job, parts, state: 'running', ...(sent.to ? { to: sent.to } : { helpers: parts.length }) },
+    sent: { job: sent.job, parts, state: kept?.sent?.state === 'running' ? 'running' : sent.state ?? 'running', ...(sent.to ? { to: sent.to } : { helpers: parts.length }) },
   }
   if (kept) await replaceBotTurn(paths, sent.from.id, key, mark)
   else await appendBotTurn(paths, sent.from.id, mark)
@@ -52,7 +53,7 @@ export const senderId = (task: DelegatedTask, m: TeamMember): string => m.askedB
 export async function notePartEnd(paths: VaultPaths, task: DelegatedTask, id: string): Promise<void> {
   const members = task.team?.members ?? []
   const mine = members.find(one => one.id === id)
-  if (!mine || mine.state === 'hired' || mine.state === 'working' || mine.state === 'reviewing') return
+  if (!mine) return
   const to = partRoom(mine)
   const from = senderId(task, mine)
   const siblings = members.filter(one => senderId(task, one) === from && (partRoom(one)?.id ?? '') === (to?.id ?? '') && (to ? true : !partRoom(one)))
@@ -63,6 +64,6 @@ export async function notePartEnd(paths: VaultPaths, task: DelegatedTask, id: st
     await replaceBotTurn(paths, from, key, { ...kept, sent: { ...kept.sent, parts: siblings.map(one => one.id), state, ...(to ? { to } : { helpers: siblings.length }) } })
   }
   const text = to ? handBackText(mine) : ''
-  if (!to || !text) return
+  if (!to || !text || mine.peer) return
   await appendBotTurn(paths, to.id, { role: 'assistant', text, at: mine.finishedAt ?? new Date().toISOString(), job: task.id, part: mine.id, key: backKey(task.id, mine.id) })
 }

@@ -26,7 +26,7 @@ it('an open card holder in a friend room saved by an older app, without the lent
   expect(tasks.map(t => [t.id, t.lent])).toEqual([['t-card', true], ['t-job', undefined], ['t-own', undefined]])
   const decided: Record<string, string> = {}
   for (const t of tasks) await updateTask(paths, t.id, open => { decided[t.id] = restartJob(open, new Date(at)) }, new Date(at))
-  expect(decided).toEqual({ 't-card': 'closed', 't-job': 'resume', 't-own': 'resume' })
+  expect(decided).toEqual({ 't-card': 'closed', 't-job': 'leave', 't-own': 'resume' })
   expect((await listTasks(paths)).find(t => t.id === 't-card')!.state).toBe('stopped')
 })
 

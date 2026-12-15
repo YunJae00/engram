@@ -280,13 +280,18 @@ describe('tasks stored before the ledger still load and read as their closest st
     expect([tasks[0]!.team!.lateTold, tasks[0]!.team!.lateDone, jobParts(tasks[0]!).some(m => m.told)]).toEqual([undefined, undefined, false])
   })
 
-  it('such a job found open at launch owes its closing result, with the parts that never ran said as never started', async () => {
+  it('such a job found open at launch owes its closing result when its teammates\' requests are gone, with those parts said as lost, and is left alone while the requests still wait', async () => {
     const [handed] = await stored('tasks-eo63-aside.json')
     const open: DelegatedTask = { ...handed!, state: 'running', team: { ...handed!.team!, members: handed!.team!.members.map(m => { const open: TeamMember = { ...m, state: 'hired' }; delete open.unfinished; delete open.finishedAt; return open }) }, record: { done: [], resumes: 2 } }
-    expect(restartJob(open, new Date(Date.parse(handed!.updatedAt) + 60_000))).toBe('report')
+    const kept = structuredClone(open), at = new Date(Date.parse(handed!.updatedAt) + 60_000)
+    expect(restartJob(kept, at)).toBe('leave')
+    expect([kept.state, jobState(kept), kept.record?.resumes]).toEqual(['waiting', 'running', 2])
+    expect(jobParts(kept).map(m => [m.state, m.sessionKey, m.peer?.inbox])).toEqual(jobParts(kept).map(m => ['hired', '', `peer:${kept.id}:${m.id}`]))
+    expect(restartJob(open, at, [open], () => 'end')).toBe('report')
     expect(jobState(open)).toBe('reporting')
     expect(resultOwed(open)).toBe(true)
-    expect(jobParts(open).map(partFact)).toMatchObject([{ as: 'ended', reason: 'never-started' }, { as: 'ended', reason: 'never-started' }])
+    expect(jobParts(open).map(partFact)).toMatchObject([{ as: 'ended', reason: 'error' }, { as: 'ended', reason: 'error' }])
+    expect(jobParts(open).map(m => m.result)).toEqual(['Failed: the request was lost when the app restarted.', 'Failed: the request was lost when the app restarted.'])
   })
 })
 

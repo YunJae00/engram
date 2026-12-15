@@ -138,18 +138,19 @@ it('a busy room shows a brief handed to it while its own turn still runs', async
   expect(botThreads.thread('receiver').busy).toBe(true)
 })
 
-it('a handed-over job that ends while its room answers the person leaves that answer streaming and reads nothing back over it', async () => {
+it('a job handed over while its room answers the person waits in the inbox: the answer keeps streaming and nothing is read back over it', async () => {
   fixture.botTranscript.mockReset().mockResolvedValue([])
   botThreads.load('both-at-once', [{ role: 'assistant', text: 'Hello' }])
   fixture.receive({ type: 'bot:quick', botId: 'both-at-once', message: 'Which mug is the blue one?' })
-  fixture.receive({ type: 'bot:working', channel: 'bot-both-at-once', working: true, part: true })
+  fixture.receive({ type: 'bot:working', channel: 'bot-both-at-once', working: true })
   fixture.receive({ type: 'chat:token', channel: 'bot-both-at-once', text: 'The blue mug' })
-  fixture.receive({ type: 'bot:working', channel: 'bot-both-at-once', working: false, part: true })
+  fixture.receive({ type: 'inbox:changed', botId: 'both-at-once' })
   expect(botThreads.thread('both-at-once').busy).toBe(true)
   fixture.receive({ type: 'chat:token', channel: 'bot-both-at-once', text: ' is on the left shelf.' })
   await Promise.resolve()
   expect(fixture.botTranscript).not.toHaveBeenCalled()
   expect(botThreads.thread('both-at-once').messages.at(-1)).toMatchObject({ role: 'assistant', text: 'The blue mug is on the left shelf.', streaming: true })
   fixture.receive({ type: 'chat:done', channel: 'bot-both-at-once', text: 'The blue mug is on the left shelf.' })
+  fixture.receive({ type: 'bot:working', channel: 'bot-both-at-once', working: false })
   expect(botThreads.thread('both-at-once').busy).toBe(false)
 })

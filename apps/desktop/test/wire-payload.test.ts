@@ -39,7 +39,7 @@ vi.mock('../src/main/brain-connections.js', async original => (await import('./a
 vi.mock('../src/main/engine-cloud.js', async original => ({ ...(await original() as object), codexBinary: () => '/runtime/codex/bin/codex' }))
 vi.mock('../src/main/run-text.js', async original => ({ ...(await original() as object), runText: async () => ({ code: 0, out: '[]', err: '' }) }))
 const chosen = vi.hoisted(() => ({ engine: undefined as unknown }))
-vi.mock('../src/main/ai-selection.js', async original => ({ ...(await original() as object), chatEngine: async () => chosen.engine }))
+vi.mock('../src/main/ai-selection.js', async original => ({ ...(await original() as object), chatEngine: async () => chosen.engine ?? (await import('./app-jobs.js')).host.engine }))
 vi.mock('../src/main/codex-native.js', async original => ({ ...(await original() as object), appServer: () => codexLog.rpc }))
 import { collectResult, COMMANDS_ALLOWED, UTILITY_BASE, type EngineCwd, type ToolSessionJob } from 'core'
 import { ATTACHMENT_BOUND, appLeadJob, appWorld, attachmentsAtBound, freezeDate, friendJob, GREETING, helperJob, historyAtCap, host, longMessage, MESSAGE_BOUND, runnerLeadJob, scratchRoot, teamJobs, type EngineId, type HistoryTurn } from './app-jobs.js'

@@ -532,6 +532,7 @@ export const ko4 = {
   'sent.arrow': '→',
   'sent.helpers': '도우미 {n}명',
   'sent.count': '{n}',
+  'sent.queued': '차례 기다리는 중',
   'sent.running': '진행 중',
   'sent.done': '완료',
   'sent.partial': '다 못 찾음',
@@ -542,5 +543,7 @@ export const ko4 = {
   'sent.by': '{name}이(가) 보냄',
   'sent.noResult': '결과를 가져오지 못했어요',
   'inbox.queuedUser': '앞 일 끝나는 대로 읽을게요',
+  'inbox.queuedBot': '하던 일 끝나면 볼게요',
+  'inbox.stopped': '멈췄어요',
   'inbox.unresolved': '이 메시지는 아직 못 읽었어요. 다시 보내 주세요.',
 } satisfies Partial<Record<StringKey, string>>

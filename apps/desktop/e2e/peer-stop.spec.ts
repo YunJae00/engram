@@ -1,0 +1,60 @@
+import { expect, test, type ElectronApplication } from '@playwright/test'
+import { listTasks, openItems } from 'core'
+import { assign, jobs, NO_ERROR, peerWorld, room, say } from './peer-world.js'
+import { listWindow, roomWindow } from './room-window.mjs'
+
+let app: ElectronApplication | undefined
+test.afterEach(async () => { await app?.close(); app = undefined })
+
+test('a stop word in the room that handed work to two bots stops both within three seconds, with one stop line and no error anywhere', async () => {
+  const world = await peerWorld('e2e-peer-stop', ['하람', '도경', '은솔'], {
+    하람: [[{ say: '도경, 은솔한테 나눠 맡길게요.' }, assign({ who: '도경', brief: '망원시장 과일 가게 값 보기' }, { who: '은솔', brief: '망원시장 생선 가게 값 보기' })]],
+    도경: [[{ say: '과일 값 볼게요.' }, { wait: 120_000 }]],
+    은솔: [[{ say: '생선 값 볼게요.' }, { wait: 120_000 }]],
+  })
+  app = await world.launch()
+  const { 하람: sender, 도경: second, 은솔: third } = world.bots
+  const list = await listWindow(app)
+  const mine = await say(app, sender!, '망원시장 과일이랑 생선 값을 도경, 은솔한테 나눠 알아봐 줘')
+  await expect(mine.getByTestId('sent-marker')).toHaveCount(2, { timeout: 30_000 })
+  await expect.poll(async () => (await openItems(world.paths)).map(item => `${item.kind}:${item.state}`).sort(), { timeout: 30_000 }).toEqual(['bot:claimed', 'bot:claimed'])
+  const theirs = await roomWindow(app, second!.id), others = await roomWindow(app, third!.id)
+  const input = mine.getByTestId('bots-input')
+  await input.fill('멈춰')
+  const stopped = Date.now()
+  await input.press('Enter')
+  await expect(mine.getByText('멈췄어요.', { exact: true })).toHaveCount(1, { timeout: 3_000 })
+  await expect.poll(async () => (await listTasks(world.paths)).every(task => task.state === 'stopped'), { timeout: 3_000 }).toBe(true)
+  expect(Date.now() - stopped).toBeLessThan(3_000)
+  for (const marker of await mine.getByTestId('sent-marker').all()) { await expect(marker).toHaveAttribute('data-state', 'stopped'); await expect(marker.getByTestId('sent-status')).toHaveText('멈춤') }
+  await expect(theirs.getByTestId('sent-quiet')).toHaveText('멈췄어요')
+  await expect(others.getByTestId('sent-quiet')).toHaveText('멈췄어요')
+  await expect(list.locator('[data-working]')).toHaveCount(0, { timeout: 10_000 })
+  for (const page of [mine, theirs, others]) await expect(page.locator(NO_ERROR)).toHaveCount(0)
+  expect((await room(world.paths, sender!)).filter(line => line === '멈췄어요.')).toHaveLength(1)
+  expect(await room(world.paths, second!)).toEqual(['하람>망원시장 과일 가게 값 보기'])
+  expect((await listTasks(world.paths)).filter(task => task.state === 'failed')).toEqual([])
+  expect(await openItems(world.paths)).toEqual([])
+})
+
+test('Esc in the room of a bot that works another bot\'s request stops only that work, and the sender says in one result that this part was stopped', async () => {
+  const world = await peerWorld('e2e-peer-esc', ['하람', '도경'], {
+    하람: [[{ say: '도경한테 맡길게요.' }, assign({ who: '도경', brief: '합정동 수선집 휴무일 찾기' })], [{ say: '도경 쪽은 멈췄어요.' }]],
+    도경: [[{ say: '휴무일 볼게요.' }, { wait: 120_000 }]],
+  })
+  app = await world.launch()
+  const { 하람: sender, 도경: receiver } = world.bots
+  const mine = await say(app, sender!, '합정동 수선집 쉬는 날 도경한테 알아봐 달라고 해')
+  const marker = mine.getByTestId('sent-marker')
+  await expect(marker).toHaveAttribute('data-state', 'running', { timeout: 30_000 })
+  const theirs = await roomWindow(app, receiver!.id)
+  await expect(theirs.locator('.bubble-stop')).toBeVisible({ timeout: 30_000 })
+  await theirs.getByTestId('bots-input').press('Escape')
+  await expect(theirs.getByText('멈췄어요.', { exact: true })).toHaveCount(1, { timeout: 5_000 })
+  await expect(marker).toHaveAttribute('data-state', 'stopped', { timeout: 15_000 })
+  await expect(marker.getByTestId('sent-status')).toHaveText('멈춤')
+  await expect(mine.getByText('도경 쪽은 멈췄어요.')).toBeVisible({ timeout: 30_000 })
+  await expect.poll(async () => (await room(world.paths, sender!)).filter(line => line === '도경 쪽은 멈췄어요.').length, { timeout: 15_000 }).toBe(1)
+  expect((await jobs(world.paths, sender!))[0]).toMatchObject({ state: 'done' })
+  for (const page of [mine, theirs]) await expect(page.locator(NO_ERROR)).toHaveCount(0)
+})

@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { handBackTool } from '../../../packages/core/src/team-hire-tools.js'
 import { openWorld, worldTools } from '../src/main/answer.js'
-import { teamRunner } from '../src/main/team-runner.js'
+import { teamRunner } from './peer-room.js'
 import { appWorld, recorder, scratchRoot } from './app-jobs.js'
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))

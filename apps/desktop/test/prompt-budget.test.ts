@@ -11,7 +11,8 @@ import { fitMachine } from '../src/main/runner.js'
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { startToolServer } from '../src/main/codex-tool-server.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
-import { PART_RETRIES, teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { type TurnKit } from '../src/main/team-runner.js'
+import { teamRunner } from './peer-room.js'
 import { promptParts, sessionFlags, SPEAK_RULE, whoLine, type Persona, type Self, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { ALWAYS_ON_MENU, pickTools, stepPrompt } from '../../../packages/core/src/agent-prompt.js'
 import { botTools, evidenceTools, fileWorkTools, teamTool, workbookTool } from 'core'
@@ -31,6 +32,7 @@ import { screenLine } from '../src/main/ipc.js'
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
+vi.mock('../src/main/ai-selection.js', async original => (await import('./app-jobs.js')).mocks.selection(await original()))
 
 const listed = JSON.parse(readFileSync(new URL('../../../scripts/product-names.json', import.meta.url), 'utf8')) as { hard: string[]; pinned: Record<string, unknown> }
 const PRODUCT_NAMES = new RegExp([...listed.hard, ...Object.keys(listed.pinned)].join('|'), 'i')
@@ -76,7 +78,7 @@ const NOT_TEXT = ['lead-runner-tools', 'teammate-reads-tools', 'helper-tools', '
 const LIVE = ['teammate-live-lookup', 'teammate-live-writer'] as const
 const live: Record<EngineId, Record<string, { persona: Persona; member: TeamMember; prompt: string }>> = { claude: {}, codex: {} }
 
-const HANDED_BACK = 1, NEVER_HANDED_BACK = 1 + PART_RETRIES.teammate
+const HANDED_BACK = 1, NEVER_HANDED_BACK = 1
 async function measureLive(engine: EngineId): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), 'prompt-budget-team-'))
   scratch.push(root)
@@ -271,10 +273,10 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
   it('a live teammate gets exactly the persona built from its member and its role on the team, and the runner appends nothing to it', () => {
     for (const engine of ENGINES) for (const name of LIVE) {
       const { persona: given, member } = live[engine][name]!
-      expect(given, `${engine} ${name}`).toEqual(memberPersona(member, { role: member.role === 'Bora' ? 'copy' : 'research' }))
+      expect(given, `${engine} ${name}`).toEqual({ who: whoLine({ name: member.role, role: member.role === 'Bora' ? 'copy' : 'research' }), rule: SPEAK_RULE })
       expect(texts[engine][name]!.startsWith(`${given.who}\n`), `${engine} ${name}`).toBe(true)
     }
-    expect(live.claude['teammate-live-writer']!.persona.rule).toBe(MEMBER_RULE)
+    expect(live.claude['teammate-live-writer']!.persona.rule).toBe(SPEAK_RULE)
   })
 
   it('one extra character in any scenario is over its ceiling only when it sits on it, and always off its fixture size', () => {

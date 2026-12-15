@@ -6,7 +6,7 @@ import { assignTool, type AssignHost } from '../src/company-tools.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { createBot } from '../src/bots.js'
 import { initVault } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { tmpVaultRoot, peerEnds } from './helpers.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { ANSWER_FROM_THIS, handBackTool, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MEMBER_RULE, memberLifecycle, memberPersona, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
 import { unwrapped } from './outside-text.js'
@@ -201,7 +201,7 @@ describe('separate lookups are unnamed parts of one job', () => {
       release: async () => {},
       later: async ids => { later.push(ids) },
       running: async () => [],
-      held: () => undefined,
+      ...peerEnds(paths, task),
       job: () => ({ change: host.change, later: host.later }),
     }
     const out = JSON.parse(await assignTool(paths, host, () => undefined).run({ ask, parts: [{ brief: '마포 구립 도서관 이번 주 휴관일' }, { brief: '은평 구립 도서관 이번 주 휴관일' }, { brief: '서대문 구립 도서관 이번 주 휴관일' }] }, { task: '' })) as { started: { who: string }[] }

@@ -2,7 +2,7 @@ import { writeJsonFile } from './json-file.js'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { loadBots } from './bots.js'
-import { employees } from './company-tools.js'
+import { teammates } from './company-tools.js'
 import { TEAM_MAX_DEPTH } from './delegated-tasks.js'
 import type { VaultPaths } from './vault.js'
 
@@ -10,7 +10,7 @@ export interface LinkRule { from: string; to: string; days?: number[]; hours?: {
 export interface LinkExchange { at: string; from: string; to: string; outcome: 'delivered' | 'blocked'; reason?: string }
 export interface StaffLinks { rules: LinkRule[]; log: LinkExchange[] }
 export interface Mate { id: string; name: string; role: string }
-export interface Asker { id: string; depth: number; askedBy?: string }
+export interface Asker { id: string; hop: number; path: readonly string[] }
 export type LinkDecision = { ok: true; rule: LinkRule } | { ok: false; reason: string }
 
 export const LINK_PER_HOUR = 6
@@ -37,11 +37,12 @@ const within = (span: { from: number; to: number }, at: number): boolean => span
 
 export function linkDecision(rules: readonly LinkRule[], roster: readonly Mate[], log: readonly LinkExchange[], from: Asker, to: string, now = new Date()): LinkDecision {
   const asker = roster.find(m => m.id === from.id), target = roster.find(m => m.id === to)
-  if (!target) return { ok: false, reason: 'target gone' }
+  if (!target) return { ok: false, reason: 'target-gone' }
   if (to === from.id) return { ok: false, reason: 'self' }
-  if (to === from.askedBy) return { ok: false, reason: 'loop' }
-  if (from.depth >= TEAM_MAX_DEPTH) return { ok: false, reason: 'depth' }
-  const matching = asker ? rules.filter(r => covers(r.from, asker) && covers(r.to, target)) : []
+  if (from.path.includes(to)) return { ok: false, reason: 'loop' }
+  if (from.hop >= TEAM_MAX_DEPTH) return { ok: false, reason: 'hop' }
+  const own = asker ? rules.filter(r => covers(r.from, asker)) : []
+  const matching = own.length ? own.filter(r => covers(r.to, target)) : [{ from: from.id, to }]
   if (!matching.length) return { ok: false, reason: 'no rule' }
   const onDay = matching.filter(r => !r.days || r.days.includes(now.getDay()))
   if (!onDay.length) return { ok: false, reason: 'outside days' }
@@ -51,16 +52,16 @@ export function linkDecision(rules: readonly LinkRule[], roster: readonly Mate[]
   const delivered = log.filter(e => e.outcome === 'delivered'), at = now.getTime()
   const pair = delivered.filter(e => e.from === from.id && e.to === to && Date.parse(e.at) > at - HOUR_MS && Date.parse(e.at) <= at).length
   const open = inHours.filter(r => pair < (r.perHour ?? LINK_PER_HOUR))
-  if (!open.length) return { ok: false, reason: 'pair limit' }
+  if (!open.length) return { ok: false, reason: 'pair-limit' }
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
-  if (delivered.filter(e => Date.parse(e.at) >= midnight && Date.parse(e.at) <= at).length >= LINK_PER_DAY) return { ok: false, reason: 'daily limit' }
+  if (delivered.filter(e => Date.parse(e.at) >= midnight && Date.parse(e.at) <= at).length >= LINK_PER_DAY) return { ok: false, reason: 'daily-limit' }
   return { ok: true, rule: open.find(r => r.approve) ?? open[0]! }
 }
 
 export const addressable = (rules: readonly LinkRule[], roster: readonly Mate[], log: readonly LinkExchange[], from: Asker, now = new Date()): Mate[] =>
   roster.filter(m => linkDecision(rules, roster, log, from, m.id, now).ok)
 
-export const linkRoster = async (paths: VaultPaths): Promise<Mate[]> => employees(await loadBots(paths)).map(bot => ({ id: bot.id, name: bot.name.trim(), role: bot.label?.trim() ?? '' }))
+export const linkRoster = async (paths: VaultPaths, self = ''): Promise<Mate[]> => teammates(await loadBots(paths), self).map(bot => ({ id: bot.id, name: bot.name.trim(), role: bot.label?.trim() ?? '' }))
 
 const file = (paths: VaultPaths): string => join(paths.cache, 'staff-links.json')
 

@@ -7,9 +7,12 @@ import { continuationPrompt, hireRefusal, type HandBack } from '../src/delegated
 import { promptParts } from '../src/prompt.js'
 import { handBackTool, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, timeBoxed, calendarLine, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
-import { assignTool, steerTool, type AssignHost } from '../src/company-tools.js'
+import { askPart, assignTool, steerTool, teamContext, TEAM_LINES_CHARS, type AssignHost } from '../src/company-tools.js'
+import { peerRefusal } from '../src/bot-inbox.js'
+import { linkRoster } from '../src/staff-link-policy.js'
+import { updateBot } from '../src/bots.js'
 import { initVault } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { tmpVaultRoot, peerEnds } from './helpers.js'
 import { judged, JUDGED, openRuleLines } from './rules.js'
 import { readCard, type Card } from './result-card.js'
 
@@ -31,7 +34,7 @@ async function job(goal: string) {
     release: async ids => { for (const m of task.team?.members ?? []) if (ids.includes(m.id)) m.state = 'released' },
     later: async ids => { later.push(ids) },
     running: async () => open ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release }] : [],
-    held: () => undefined,
+    ...peerEnds(paths, task),
     job: () => ({ change: host.change, later: host.later }),
   }
   const assign = async (args: Record<string, unknown>) => JSON.parse(await assignTool(paths, host, () => undefined).run(args, { task: '' })) as Started
@@ -110,7 +113,7 @@ describe('team hire tools', () => {
     expect(out.runs).toContain('in the background')
     expect(w.later).toEqual([['m1', 'm2', 'm3']])
     expect(w.members().map(m => [m.id, m.parentId, m.depth, m.state, m.background, m.lookup])).toEqual([['m1', null, 1, 'hired', true, true], ['m2', null, 1, 'hired', true, true], ['m3', null, 1, 'hired', true, true]])
-    expect(w.members()[0]).toMatchObject({ role: '하늘', sessionKey: 'team-t1-m1' })
+    expect(w.members().map(m => [m.role, m.sessionKey, m.peer?.inbox])).toEqual([['하늘', '', 'peer:t1:m1'], ['바다', '', 'peer:t1:m2'], ['helper', 'team-t1-m3', undefined]])
     expect(w.task.team!.ask).toBe('목포, 완도, 여수 첫 배 시간')
   })
 
@@ -404,7 +407,7 @@ describe('team hire tools', () => {
     expect(teamTree(w.task.team)).toBe('No team on this task.')
     await w.assign({ ask: '목포 첫 배', parts: [{ who: '하늘', brief: '목포 첫 배' }] })
     w.members()[0]!.result = '7시'
-    expect(teamTree(w.task.team)).toBe('- 하늘 (m1) [hired] — 7시\nhires 1/6')
+    expect(teamTree(w.task.team)).toBe('- 하늘 (m1) [hired] — 7시\nhires 0/6')
   })
 
 
@@ -623,34 +626,39 @@ describe('asking a teammate', () => {
   const job = (members: TeamMember[], more: Partial<DelegatedTask> = {}): DelegatedTask => ({ id: 't1', goal: 'g', botId: 'lead', state: 'waiting', turns: 1, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), approvals: [], log: [], team: { members, hires: members.length, maxHires: 6, maxDepth: 2, big: false }, ...more })
   const courier = { id: 'b-courier', name: 'Courier', role: 'delivery runner' }
 
-  it('lists only the names it is given, in one line of at most 400 characters, and nothing when the list is empty', () => {
-    const member = base('m1')
-    expect(hireTools.memberTask(member, 'g')).not.toContain('You may ask')
-    expect(hireTools.memberTask(member, 'g', undefined, undefined, {}, ['Courier', 'Florist']).split('\n').at(-1)).toBe('You may ask: Courier, Florist.')
-    const many = Array.from({ length: 60 }, (_, i) => `Courier number ${i}`)
-    const line = hireTools.memberTask(member, 'g', undefined, undefined, {}, many).split('\n').at(-1)!
-    expect(line.length).toBeLessThanOrEqual(hireTools.ASK_LIST_CHARS)
-    expect(line.endsWith('.')).toBe(true)
-    expect(line.slice('You may ask: '.length, -1).split(', ').every(name => many.includes(name))).toBe(true)
+  it('a part\'s task carries no ask list of its own: who a bot may ask is its team roster, every other bot of the person, the first one and one without a role included', async () => {
+    const paths = await initVault(await tmpVaultRoot('ask-roster'), { git: false })
+    const first = await createBot(paths, { name: 'Lead' }), plain = await createBot(paths, { name: 'Courier' }), labeled = await createBot(paths, { name: 'Florist' })
+    await updateBot(paths, first.id, { primary: true })
+    await updateBot(paths, labeled.id, { label: 'flowers' })
+    expect(hireTools.memberTask(base('m1'), 'g')).not.toContain('You may ask')
+    expect((await linkRoster(paths, plain.id)).map(mate => mate.name)).toEqual(['Lead', 'Florist'])
+    expect((await linkRoster(paths, first.id)).map(mate => [mate.name, mate.role])).toEqual([['Courier', ''], ['Florist', 'flowers']])
+    const roster = await teamContext(paths, plain.id, [])
+    expect(roster).toContain('- Lead. Now:')
+    expect(roster).toContain('- Florist (flowers). Now:')
+    expect(roster).not.toContain('Courier')
+    expect(roster.length).toBeLessThanOrEqual(TEAM_LINES_CHARS + 40)
   })
 
-  it('starts the asked part under the asker, at depth 2, owned by the asked teammate, and a job with one is sized as a chain', () => {
+  it('starts the asked part as a request of the asking bot, owned by the asked teammate with no session of its own, and a job with one is sized as a chain', () => {
     const task = job([base('m1')])
     const split = hireTools.jobDueMs(task.team!.members)
-    const out = hireTools.askPart(task, task.team!.members[0]!, courier, 'Can you take the loaves at six', new Date().toISOString(), [task])
-    expect(out).toEqual({ id: 'm2' })
-    expect(task.team!.members[1]).toMatchObject({ parentId: 'm1', depth: 2, role: 'Courier', botId: 'b-courier', askedBy: 'b-baker', brief: 'Can you take the loaves at six', lookup: true, background: true, state: 'hired' })
-    expect(task.team!.hires).toBe(2)
+    const id = askPart(task, courier, 'Can you take the loaves at six', new Date().toISOString())
+    expect(id).toBe('m2')
+    expect(task.team!.members[1]).toMatchObject({ parentId: null, depth: 1, role: 'Courier', botId: 'b-courier', askedBy: 'lead', brief: 'Can you take the loaves at six', lookup: true, background: true, state: 'hired', sessionKey: '', peer: { inbox: 'peer:t1:m2' } })
     expect(hireTools.jobDueMs(task.team!.members)).toBeGreaterThan(split)
-    expect(hireTools.askPart(task, task.team!.members[1]!, courier, 'again', new Date().toISOString(), [task])).toEqual({ refused: expect.stringMatching(/^Depth limit/) })
+    const deep = { root: 't0', job: 't1', part: 'm2', hop: 3, path: ['b-florist', 'b-baker', 'lead'] }
+    expect(peerRefusal(deep, 'b-courier', { items: [], log: [], tasks: [task], bots: ['b-courier'] })).toBe('hop')
   })
 
-  it('refuses an ask past the job hire budget or the app running limit', () => {
-    const full = job([base('m1'), ...Array.from({ length: 5 }, (_, i) => base(`m${i + 2}`, { state: 'done' }))])
-    expect(hireTools.askPart(full, full.team!.members[0]!, courier, 'q', new Date().toISOString(), [full])).toEqual({ refused: expect.stringMatching(/^Hire budget/) })
-    const mine = job([base('m1')])
-    const busy = Array.from({ length: 7 }, (_, i) => job([base('w1')], { id: `other${i}`, botId: `lead${i}` }))
-    expect(hireTools.askPart(mine, mine.team!.members[0]!, courier, 'q', new Date().toISOString(), [mine, ...busy])).toEqual({ refused: expect.stringMatching(/^Running limit/) })
+  it('refuses an ask past the open requests of its root, and counts requests in every inbox for it', () => {
+    const mine = job([base('m1', { sessionKey: '', peer: { inbox: 'peer:t1:m1' } })])
+    const thread = { root: 't1', job: 't1', part: 'm9', hop: 1, path: ['lead'] }
+    const open = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, botId: `b-${i % 3}`, kind: 'bot' as const, state: i % 2 ? 'claimed' as const : 'queued' as const, text: '', createdAt: '', attempts: 0, thread: { ...thread, part: `m${i}` } }))
+    expect(peerRefusal(thread, 'b-courier', { items: open(6), log: [], tasks: [mine], bots: ['b-courier'] })).toBe('open-limit')
+    expect(peerRefusal(thread, 'b-courier', { items: open(5), log: [], tasks: [mine], bots: ['b-courier'] })).toBeUndefined()
+    expect(peerRefusal({ ...thread, root: 't-else' }, 'b-courier', { items: open(6), log: [], tasks: [mine], bots: ['b-courier'] })).toBeUndefined()
     expect(mine.team!.members).toHaveLength(1)
   })
 

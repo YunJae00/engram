@@ -30,6 +30,9 @@ import {
   type ScheduleDeps,
   teamFiles,
   lateOwed,
+  LOOKUP_MAX_CALLS,
+  peerHistory,
+  sendPeer,
   resultOwed,
   backgroundOpen,
   jobEnded,
@@ -97,6 +100,7 @@ import {
   type NativeTools,
   type AgentTool,
   type FileCard,
+  type AgentLoopResult,
 } from 'core'
 import { randomUUID } from 'node:crypto'
 import { activitySummary } from './activity-watch.js'
@@ -120,6 +124,7 @@ import { peekWatch } from './task-watch.js'
 import { keepTask, WATCHABLE } from './watch-files.js'
 import { taskRunner, type TaskTurn, type TurnOutcome } from './task-runner.js'
 import { canLearnTurn } from './task-result-state.js'; import { leadOf, teamRunner } from './team-runner.js'
+import { peerWork } from './part-tools.js'
 import { activeAccountProfile } from './account-profiles.js'
 import { taskNotices, surfaceBot } from './task-notify.js'
 import { isKorean } from './task-closing.js'
@@ -1029,7 +1034,7 @@ export function registerIpc(ctx: VaultContext): void {
   const told = taskNotices(paths, broadcast)
   let closing = false
   app.once('before-quit', () => { closing = true })
-  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => { broadcast({ type: 'tasks:changed' }); told.team() }, stop: channel => stopChat(channel), peer: entry => friends.queue(entry), owner: (channel, working) => broadcast({ type: 'bot:working', channel, working, part: true }), closing: () => closing })
+  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => { broadcast({ type: 'tasks:changed' }); told.team() }, stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, closing: () => closing })
   const tasks = taskRunner({
     paths,
     closing: () => closing,
@@ -1056,6 +1061,7 @@ export function registerIpc(ctx: VaultContext): void {
     learn: (question, answer, goal) => learnFromAnswer(ctx, question, answer, goal),
     notify: (task) => { void team.settled(task).catch(error => flog('team', error)); told.task(task) },
     meaning: meaningScores,
+    peer: { state: (job, part, state) => team.peerState(job, part, state), back: (job, part, back) => team.peerBack(job, part, back), stop: async (channel, running, task) => { if (running) abortAllChat(channel); if (task) await team.stop(channel, task) } },
   })
   team.reportTo((channel, id) => void tasks.report(id, channel).catch(error => flog('tasks', error)))
   tasks.register()
@@ -1398,7 +1404,8 @@ export function registerIpc(ctx: VaultContext): void {
     const engine = await chatEngine(ctx.engines)
     try { assertDesktopChatEngine(channel, engine) }
     catch (error) { if (turn?.quiet) throw error; broadcast({ type: 'chat:error', channel, message: error instanceof Error ? error.message : 'Computer access is unavailable for this connection.' }); return }
-    const savedHistory = (await readBotTranscript(paths, bot.id)).filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.inbox).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
+    const transcript = await readBotTranscript(paths, bot.id)
+    const savedHistory = (turn?.peer ? peerHistory(transcript) : transcript.filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.inbox)).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
     if (!request.scheduled || turn) await recordAsk()
     const sayHeld = async (said: string, resend: boolean): Promise<void> => {
       await recordAsk()
@@ -1479,13 +1486,15 @@ export function registerIpc(ctx: VaultContext): void {
       let tokensUsed = 0
       const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: [request.message, ...attachments.codes].join('\n') }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
+      const peer = turn?.peer && peerWork(turn.peer, [...everyTool, ...await team.asking(channel)])
       const steered: string[] = []
       const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, request.message, {
-        signal,
+        signal: peer ? AbortSignal.any([signal, peer.handed]) : signal,
         internal: !!turn?.quiet,
         waits: !!turn?.waits,
         scheduled: !!request.scheduled,
-        ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
+        ...(peer ? { role: 'teammate' as const, ...(turn?.peer?.part.lookup ? { maxCalls: LOOKUP_MAX_CALLS } : {}) } : {}),
+        ...leadJobOptions({ tools: peer?.tools ?? everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native: peer ? undefined : native }),
         onUsage: tokens => { tokensUsed += tokens },
         waitingForPerson: () => tasks.waitingForPerson(channel) || pressAskWaiters.has(channel) || routineWaiting.has(channel) || permissionWaiting(channel),
         onToolStart: () => { toolStarted = true },
@@ -1498,7 +1507,7 @@ export function registerIpc(ctx: VaultContext): void {
           if (said && /^(open|read|look|press|page_steps|scroll|hover|type_text|choose|reveal|desktop_|read_desktop|look_desktop|open_app)/.test(said[1]!)) clearApplicationWork(channel)
           audit('step', said ? { tool: said[1]!, detail: said[2]! } : { detail: line })
         },
-        onToken: text => { if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted) broadcast({ type: 'chat:token', channel, text }) },
+        onToken: text => { peer?.begin(); if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted) broadcast({ type: 'chat:token', channel, text }) },
         onReset: tool => { broadcast({ type: 'chat:token', channel, text: '', reset: true, ...(tool ? { tool } : {}) }) },
         ...(stored.plan ? { plan: stored.plan } : {}),
         onPlan: (plan, finding) => record.plan(plan, finding),
@@ -1511,8 +1520,14 @@ export function registerIpc(ctx: VaultContext): void {
           return written
         },
       })
-      if (!ran.result) throw ran.failure
-      const { result } = ran
+      peer?.end()
+      const closing = peer?.last()
+      if (closing && !signal.aborted) await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: [] }, closing.prompt, { signal: AbortSignal.any([signal, closing.signal]), internal: true, role: 'teammate', ...leadJobOptions({ tools: closing.tools, context: () => ({}), tokenBudget: turn?.tokenBudget, skills: async () => [], reportTurn: false, bot, guided, memory: '', onScreen: '' }), onUsage: tokens => { tokensUsed += tokens } })
+      peer?.done()
+      const back = peer?.back()
+      if (!ran.result && !back && peer?.timedOut() && !signal.aborted) { turnOutcomes.set(channel, { answer: '', asked: false, unfinished: false, steps: 0, tokensUsed }); return }
+      if (!ran.result && (!back || signal.aborted)) throw ran.failure
+      const result: AgentLoopResult = back ? { fellBack: false, ...ran.result, answer: peer!.said(), steps: ran.result?.steps ?? [] } : ran.result!
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-finished', ms: Date.now() - nativeSince }))
       signal.throwIfAborted()
       clearApplicationWork(channel)
@@ -1521,7 +1536,7 @@ export function registerIpc(ctx: VaultContext): void {
       result.files = [...result.files ?? [], ...teamFiles(reporting).filter(card => !result.files?.some(one => one.href === card.href))]
       const linked = (): string => withFiles(result.answer, result.files)
       const finished = canLearnTurn(result)
-      turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, files: result.files, said: saidSoFar(channel), ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && result.answer.trim() ? { delivered: true } : {}) })
+      turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, files: result.files, said: saidSoFar(channel), ...(back ? { handBack: back } : {}), ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && result.answer.trim() ? { delivered: true } : {}) })
       if ((!turn || result.asked) && (result.answer.trim() || result.files.length)) {
         await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)
         flog('chat-phase', JSON.stringify({ channel, phase: 'answer-delivered', ms: Date.now() - nativeSince }))

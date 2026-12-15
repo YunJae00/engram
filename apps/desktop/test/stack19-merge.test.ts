@@ -7,7 +7,8 @@ import { continuationPrompt, createTask, listTasks, officeTools, runToolSession,
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
-import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { type TurnKit } from '../src/main/team-runner.js'
+import { teamRunner } from './peer-room.js'
 import { assigned } from './assigned.js'
 import { answer as answerTurn, openWorld } from '../src/main/answer.js'
 import { drawnBubbles } from '../src/renderer/src/markdown.js'

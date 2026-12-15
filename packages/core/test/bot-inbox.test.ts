@@ -1,5 +1,5 @@
 import { readFile, readdir, writeFile, mkdir, chmod } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
 import { appendBotTurn, moveBotTurnLast, readBotTranscript, readBotTurnsWithUnanswered } from '../src/bots.js'
 import { claimNext, enqueue, finish, INBOX_PRIORITY, INBOX_KEEP_CLOSED_DAYS, INBOX_MAX_ATTEMPTS, INBOX_OPEN_MAX, inboxFile, inboxTurnKey, openForRoot, openItems, park, pass, recoverInbox, owedItemId, requeueClaimed, resumeItem, type InboxItem, type InboxKind, type InboxRecords } from '../src/bot-inbox.js'
@@ -7,11 +7,18 @@ import type { DelegatedTask } from '../src/delegated-tasks.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
-const desk = async () => initVault(await tmpVaultRoot('bot-inbox'), { git: false })
+const SEATS = ['b0', 'b1', 'b2', 'b3', 'b4', 'user', 'bot_reply', 'bot', 'scheduled']
+const desk = async () => {
+  const paths = await initVault(await tmpVaultRoot('bot-inbox'), { git: false })
+  await mkdir(paths.cache, { recursive: true })
+  await writeFile(join(paths.cache, 'bots.json'), JSON.stringify({ bots: SEATS.map(id => ({ id, name: id, purpose: '', createdAt: day(0).toISOString() })) }))
+  return paths
+}
+const asked = (part: string) => ({ root: 'j-asked', job: 'j-asked', part, hop: 1, path: ['b0'] })
 const day = (n: number): Date => new Date(Date.UTC(2026, 11, 1 + n, 3))
 const stored = async (paths: Awaited<ReturnType<typeof desk>>, botId: string) => JSON.parse(await readFile(inboxFile(paths, botId), 'utf8')) as { items: InboxItem[]; unreadable?: unknown[] }
 const added = async (paths: Awaited<ReturnType<typeof desk>>, item: Parameters<typeof enqueue>[1], now?: Date): Promise<InboxItem> => {
-  const result = await enqueue(paths, item, now)
+  const result = await enqueue(paths, item.kind === 'bot' && !item.thread ? { ...item, thread: asked(item.id ?? item.text) } : item, now)
   if (!result.ok) throw new Error(result.reason)
   return result.item
 }
@@ -256,7 +263,7 @@ test('a hand-back whose reply was lost with the file comes back for the part sti
   await appendBotTurn(paths, 'b1', { role: 'user', text: '버스는 몇 인승이 좋을까', at: day(3).toISOString(), inbox: 'i-ask', key: inboxTurnKey('i-ask') })
   await mkdir(dirname(inboxFile(paths, 'b1')), { recursive: true })
   await writeFile(inboxFile(paths, 'b1'), garbage)
-  const to = (job: string, at: string, botId = 'b1') => ({ botId, job, part: at, hop: 1, root: job })
+  const to = (job: string, at: string, botId = 'b1') => ({ botId, job, part: at, hop: 1, root: job, path: [botId] })
   const tasks = [
     owedTask('j-1', 'b1', { team: { members: [part('m1', 'working'), part('m2', 'done'), part('m3', 'hired'), part('m4', 'waiting')], hires: 4, maxHires: 6, maxDepth: 2, big: false } }),
     owedTask('j-2', 'b1', { state: 'done', team: { members: [part('m1', 'done')], hires: 1, maxHires: 6, maxDepth: 2, big: false } }),
@@ -305,7 +312,7 @@ const WINDOWS = [40, 400]
 test('an item of every kind comes back after the inbox file is made unreadable, runs once, and is not rebuilt after it ended', async () => {
   const paths = await desk()
   const job = owedTask('j-own', 'b1', { team: { members: [part('m1', 'working')], hires: 1, maxHires: 6, maxDepth: 2, big: false } })
-  const tasks = [owedTask('t-owed', 'b1'), job, handed('r-own', 'b2', 'done', { botId: 'b1', job: job.id, part: 'm1', hop: 1, root: job.id })]
+  const tasks = [owedTask('t-owed', 'b1'), job, handed('r-own', 'b2', 'done', { botId: 'b1', job: job.id, part: 'm1', hop: 1, root: job.id, path: ['b1'] })]
   const ids: Record<string, InboxKind> = {}
   for (const [n, kind] of KINDS.entries()) for (const id of kind === 'bot_reply' ? [owedItemId('t-owed'), `reply:${job.id}:m1`] : [undefined]) {
     const item = await added(paths, { botId: 'b1', kind, text: kind === 'bot_reply' ? '' : `${kind} 종류의 일감`, ...(id ? { id } : {}) }, day(n))

@@ -6,7 +6,7 @@ import { backKey, briefKey, handBackText, notePartEnd, recordSent } from '../src
 import { releaseMember, TEAM_MAX_HIRES, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { handBackTool, memberLifecycle } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { tmpVaultRoot, peerEnds } from './helpers.js'
 
 const at = '2026-12-11T01:00:00.000Z'
 
@@ -22,7 +22,7 @@ async function desk() {
     release: async () => undefined,
     later: async ids => { later.push(ids) },
     running: async () => [],
-    held: () => undefined,
+    ...peerEnds(paths, task),
     job: () => ({ change: async work => work(task, [task]), later: async ids => { later.push(ids) } }),
   }
   return { paths, lead, kim, park, task, later, assign: (args: Record<string, unknown>) => assignTool(paths, host, () => {}).run(args, { task: '' }) }

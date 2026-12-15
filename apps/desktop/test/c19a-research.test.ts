@@ -7,7 +7,8 @@ import { calendarLine, continuationPrompt, createTask, listTasks, updateTask, ty
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
-import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { type TurnKit } from '../src/main/team-runner.js'
+import { teamRunner } from './peer-room.js'
 import { answer, openWorld } from '../src/main/answer.js'
 import { assigned } from './assigned.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
@@ -90,7 +91,7 @@ async function split(tag: string, towns: string[]) {
   const run: Run = async (deps, prompt, options = {}) => {
     options.onStart?.()
     firstPrompts.push(prompt)
-    const c = town(prompt.split('Your part:\n')[1]?.split('\n')[0] ?? '')
+    const c = town(prompt.split('Your part:\n')[1]?.split('\n')[0] ?? prompt.split('\n\n')[0]!)
     await deps.tools.find(t => t.name === 'search_web')!.run({ query: `${c} 오늘 일몰` }, { task: prompt })
     await tick(MS.model)
     if (options.signal?.aborted) throw new Error('aborted')

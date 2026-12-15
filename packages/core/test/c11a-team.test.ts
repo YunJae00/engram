@@ -1,14 +1,15 @@
 import { expect, test } from 'vitest'
-import { SPEAK_RULE } from '../src/prompt.js'
+import { SPEAK_RULE, whoLine } from '../src/prompt.js'
+import { peerRequest } from '../src/team-hire-tools.js'
 import { openRuleLines } from './rules.js'
 import { createBot, updateBot } from '../src/bots.js'
 import * as company from '../src/company-tools.js'
-import { assignTool, handedFrom, handoffBrief, lateParts, partOutcome, teammateOf, type AssignHost } from '../src/company-tools.js'
+import { assignTool, handedFrom, handoffBrief, lateParts, partOutcome, type AssignHost } from '../src/company-tools.js'
 import { MEMBER_RULE, memberPersona, teamNote } from '../src/team-hire-tools.js'
 import { continuationPrompt, handedText, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { tmpVaultRoot, peerEnds } from './helpers.js'
 import { readCard, type CardPart } from './result-card.js'
 import { outside } from '../src/outside.js'
 
@@ -34,7 +35,7 @@ test('the lead says who has what before it hands work out and adds no round afte
   const task = { id: 't0', goal: '동네 수영장 두 곳 자유수영 시간', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask
   const host: AssignHost = {
     change: async work => work(task),
-    release: async () => undefined, later: async () => undefined, running: async () => [], held: () => undefined, job: () => ({ change: async () => undefined, later: async () => undefined }),
+    release: async () => undefined, later: async () => undefined, running: async () => [], ...peerEnds(paths, task), job: () => ({ change: async () => undefined, later: async () => undefined }),
   }
   const tool = assignTool(paths, host, () => undefined)
   expect(tool.description).toContain('One merged result comes here.')
@@ -53,7 +54,7 @@ test('a split research ask: assign starts each part in the background and the re
   const host: AssignHost = {
     change: async work => work(task),
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
-    later: async ids => { later.push(ids) }, running: async () => [], held: () => undefined, job: () => ({ change: async () => undefined, later: async () => undefined }),
+    later: async ids => { later.push(ids) }, running: async () => [], ...peerEnds(paths, task), job: () => ({ change: async () => undefined, later: async () => undefined }),
   }
   const tool = assignTool(paths, host, () => undefined)
   const args = { ask: '도서관 세 곳 이번 달 변경 사항', parts: Object.entries(BRANCHES).map(([who, one]) => ({ who, brief: `이번 달 ${one.topic} 변경 사항 조사` })) }
@@ -142,11 +143,11 @@ test('persona: no temperament the host picked, never "in every sentence", and no
   await createBot(paths, { name: '엔그램' })
   const bot = await createBot(paths, { name: '지아', purpose: '글 담당' })
   await updateBot(paths, bot.id, { label: '글 담당' })
-  const mate = await teammateOf(paths, bot.id, '', NOW)
-  expect(mate).toEqual({ role: '글 담당' })
-  const plain = memberPersona({ role: '지아' } as TeamMember, mate)
-  for (const note of [plain.who, plain.rule]) expect(note).not.toMatch(/in every sentence|더라고요|…네요|확인해 보니|temperament/)
-  for (const note of [plain.who, plain.rule]) expect(note).not.toMatch(/```report|"facts"|"items"|"note"|JSON/)
+  const self = whoLine({ name: bot.name, role: '글 담당' })
+  expect(self).toBe('You are 지아, 글 담당, a capable, friendly colleague on this person\'s team, talking with them on a messenger.')
+  const plain = memberPersona({ role: 'helper' } as TeamMember)
+  for (const note of [self, SPEAK_RULE, peerRequest('엔그램', { want: 3 }), plain.who, plain.rule]) expect(note).not.toMatch(/in every sentence|더라고요|…네요|확인해 보니|temperament/)
+  for (const note of [self, SPEAK_RULE, peerRequest('엔그램', { want: 3 }), plain.who, plain.rule]) expect(note).not.toMatch(/```report|"facts"|"items"|"note"|JSON/)
   expect(plain.rule).toBe(MEMBER_RULE)
 })
 

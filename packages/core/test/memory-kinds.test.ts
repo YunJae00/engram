@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { KIND_BUDGET, loadBotMemory, memoryBlock, PERSON_MEMORY, recallFacts, recordFacts, type BotFact } from '../src/bot-memory.js'
 import { botTools } from '../src/bot-tools.js'
 import { createBot } from '../src/bots.js'
-import { employeeWriteBack, TEAM_MEMORY, teamDone, teammateOf } from '../src/company-tools.js'
+import { employeeWriteBack, TEAM_MEMORY, teamDone } from '../src/company-tools.js'
 import { initVault, type VaultPaths } from '../src/vault.js'
 import { copyRefused, tmpVaultRoot } from './helpers.js'
 
@@ -160,9 +160,9 @@ describe('one function builds the remembered block by kind', () => {
     const daon = await createBot(paths, { name: '다온', purpose: '꽃 시세를 찾아요' })
     await recordFacts(paths, PERSON_MEMORY, [{ text: '시세는 부가세 포함으로 적는다', kind: 'how' }], NOW)
     await recordFacts(paths, daon.id, [{ text: '도매 시장은 새벽 4시에 연다', kind: 'how' }], NOW)
-    const mate = await teammateOf(paths, daon.id, '장미 시세 찾아줘', NOW)
-    expect(mate.memory).toBe(memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, daon.id), '장미 시세 찾아줘', NOW))
-    expect(mate.memory).toContain('시세는 부가세 포함으로 적는다')
-    expect(mate.memory).toContain('도매 시장은 새벽 4시에 연다')
+    const memory = memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, daon.id), '장미 시세 찾아줘', NOW)
+    expect(memory).toContain('시세는 부가세 포함으로 적는다')
+    expect(memory).toContain('도매 시장은 새벽 4시에 연다')
+    expect(memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, 'another-bot'), '장미 시세 찾아줘', NOW)).not.toContain('도매 시장은 새벽 4시에 연다')
   })
 })

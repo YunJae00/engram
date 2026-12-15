@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { calendarLine, continuationPrompt, createBot, createTask, LATE_CEILING_MS, MEMBER_RULE, memberPersona, memberTask, partOutcome, TEAM_ANSWER_MS, settleMember, updateTask, type AgentTool, type TeamMember, type DelegatedTask, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { type TurnKit } from '../src/main/team-runner.js'
+import { teamRunner } from './peer-room.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
@@ -30,7 +31,8 @@ describe('stack-12 merge: one item judge', () => {
     expect(readdirSync(new URL('../../../packages/core/src/', import.meta.url)).filter(file => /check/.test(file)).sort()).toEqual(CHECK_FILES)
     for (const file of ['../../../packages/core/src/company-tools.ts', '../../../packages/core/src/team-hire-tools.ts', '../src/main/team-runner.ts', '../src/main/ipc.ts']) expect(src(file), file).not.toMatch(/Judge each item by what it is|Keep every item that is the kind of thing/)
     for (const file of ['../../../packages/core/src/company-tools.ts', '../../../packages/core/src/team-hire-tools.ts', '../src/main/ipc.ts']) expect(src(file), file).not.toContain('checkedSearch')
-    expect(src('../src/main/team-runner.ts')).toContain("tool.name === 'search_web' && me.lookup ? checkedSearch(tool, {")
+    expect(src('../src/main/part-tools.ts')).toContain("tool.name === 'search_web' ? checkedSearch(tool, {")
+    expect(src('../src/main/team-runner.ts')).toContain('me.lookup ? partTools(menu, me.brief,')
     expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
     const lines = ['진주 남강 유등 전시가 12월 6일에 열려요. https://a.example/lantern', '진주 국악 한마당이 12월 13일에 열려요. https://c.example/gugak'].join('\n')
     const m = settled(member('m1', '라온', '다음 달 진주 공연 일정', '진주 공연'), lines, ['https://a.example/lantern', 'https://c.example/gugak'])
@@ -47,7 +49,8 @@ describe('stack-12 merge: time and the anonymous helpers', () => {
   })
   it('an unnamed helper part gets no reserve round, no stand-in, no kind check, and a team ask no lone-lookup verdict', () => {
     const runner = src('../src/main/team-runner.ts')
-    expect(runner).toMatch(/if \(me\.botId\) reserve = setTimeout\(answerNow/)
+    expect(runner).not.toMatch(/answerNow/)
+    expect(src('../src/main/part-tools.ts')).toMatch(/if \(peer\.part\.lookup && !reserve\) reserve = setTimeout\(answerNow/)
     expect(runner).not.toMatch(/const structured/)
     expect(runner).toContain('memberLifecycle.finish(m, outcome, now())')
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/\bsolo\b|teamAsk/)
@@ -86,7 +89,7 @@ describe('stack-12: a stop ends a teammate at once, even while its stand-in repo
     const created = await createTask(paths, `하늘한테 맡겨: ${brief}`, 'b1')
     await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
     const PAGE = 'https://subway.example/notice/11'
-    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.naver.com/search.naver?query=x:\n- 공지 — ${PAGE} — 혼잡도 알림 — 11월 3일` }
+    const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async args => `results for "${String(args['query'])}" at https://search.naver.com/search.naver?query=x:\n- 공지 — ${PAGE} — 혼잡도 알림 — 11월 3일` }
     let ended = 0
     let standIn: (() => void) | undefined
     const asked = new Promise<void>(resolve => { standIn = resolve })

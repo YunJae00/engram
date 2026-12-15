@@ -37,7 +37,8 @@ vi.mock('../src/main/codex-native.js', async original => ({ ...await original<ty
 import { ClaudeEngine, type ClaudeInputs } from '../src/main/engine-claude.js'
 import { SessionPool } from '../src/main/engine-claude-session.js'
 import { CodexEngine, closeCodexSessions, forgetCodexCatalog } from '../src/main/engine-codex.js'
-import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { type TurnKit } from '../src/main/team-runner.js'
+import { teamRunner } from './peer-room.js'
 import { PART_WATCH_MS } from '../src/main/stall-watch.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
@@ -91,15 +92,16 @@ beforeEach(() => {
 type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
 const page = 'https://tide.example/harbor'
 
-async function desk(tag: string, engine: Engine) {
+async function desk(tag: string, engine: Engine, chained = false) {
   const root = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(root, { recursive: true })
   const paths = { cache: join(await mkdtemp(join(root, `engram-dispatch-${tag}-`)), '.engram') } as unknown as VaultPaths
-  for (const name of ['오픈어스', '하람']) await updateBot(paths, (await createBot(paths, { name })).id, name === '오픈어스' ? {} : { label: '팀원' })
+  for (const name of ['오픈어스', '하람', '이든']) await updateBot(paths, (await createBot(paths, { name })).id, name === '오픈어스' ? {} : { label: '팀원' })
   const created = await createTask(paths, '거문도 등대 개방 시간 알아봐줘', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   let runs = 0
   const run: Run = async (deps, prompt, options = {}) => {
+    if (/하람|이든/.test(options.persona?.who ?? '')) { await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: '첫 배는 아침 일곱 시예요.', sources: [page] }], status: 'done' }, { task: '' }); return { answer: '', steps: [], fellBack: false } }
     runs++
     const job: ToolSessionJob = { workdir: 'C:/harbor' as EngineCwd, system: 'You look up opening hours.', prompt, tools: [], maxCalls: 3, ...(options.signal ? { signal: options.signal } : {}), onStart: () => { world.log.push('signal'); options.onStart?.() }, onToken: text => options.onToken?.(text), onUsage: tokens => options.onUsage?.(tokens) }
     const result = await engine.runTools!(job)
@@ -113,9 +115,9 @@ async function desk(tag: string, engine: Engine) {
   team.reportTo(channel => { reported.push(channel) })
   const members = async () => (await listTasks(paths)).find(t => t.id === created.id)!.team?.members ?? []
   const at = Date.now()
-  await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '거문도 등대', parts: [{ who: '하람', brief: '거문도 등대 개방 시간' }] }, { task: '' })
+  await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '거문도 등대', parts: [...(chained ? [{ who: '하람', brief: '하람: 거문도 가는 첫 배 시간' }] : []), { brief: '거문도 등대 개방 시간' }], ...(chained ? { then: { who: '이든', brief: '그 시간에 맞춰 하루 일정 짜기' } } : {}) }, { task: '' })
   await vi.waitFor(() => expect(reported.length).toBeGreaterThan(0))
-  return { one: (await members())[0]!, runs: () => runs, spent: Date.now() - at }
+  return { one: (await members()).find(m => m.role === 'helper')!, runs: () => runs, spent: Date.now() - at }
 }
 
 describe.each(ADAPTERS)('the $name adapter sends the dispatch signal only when the brief is handed to the model runtime', adapter => {
@@ -145,9 +147,9 @@ describe.each(ADAPTERS)('the $name adapter sends the dispatch signal only when t
   it('a model that never responds after dispatch is still ended as never-started one start window after the signal, and the brief runs once more', async () => {
     world.slow[adapter.setup[0]] = 1_000
     world.mute = 1
-    const w = await desk(`${adapter.name}-mute`, adapter.make())
+    const w = await desk(`${adapter.name}-mute`, adapter.make(), true)
     expect(w.runs()).toBe(2)
-    expect(w.one).toMatchObject({ state: 'done', attempts: [{ by: '하람', ended: 'never-started' }] })
+    expect(w.one).toMatchObject({ state: 'done', attempts: [{ by: '거문도 등대 개방 시간', ended: 'never-started' }] })
     expect(w.spent).toBeGreaterThanOrEqual(1_000 + Math.floor(WINDOW))
     expect(world.log.filter(entry => entry === 'signal')).toHaveLength(2)
     expect(world.log.filter(entry => entry === 'handed')).toHaveLength(2)
@@ -201,7 +203,9 @@ describe('where the dispatch signal may be sent and what may arm the start watch
     const runner = files.find(one => one.file === 'apps/desktop/src/main/team-runner.ts')!.text
     expect(count(runner, /\.dispatched\(\)/g)).toBe(1)
     expect(runner).toContain('const sent = (): void => { clearTimeout(unsent); watch.dispatched() }')
-    expect([...runner.matchAll(/^.*\bsent\b.*$/gm)].map(line => line[0].trim()).filter(line => !line.startsWith('const sent = '))).toEqual([expect.stringMatching(/^onStart: \(\) => \{ sent\(\); begun\(\) \},$/), 'onStart: sent,'])
+    expect([...runner.matchAll(/^.*\bsent(?:\(\)|,).*$/gm)].map(line => line[0].trim())).toEqual(['onStart: () => { sent(); begun() },'])
+    expect(runner.slice(runner.indexOf('async function runOne('), runner.indexOf('const chained = '))).toContain('watch.dispatched()')
+    expect(runner.slice(runner.indexOf('async function waitPeer('))).not.toMatch(/stallWatch|\.dispatched\(\)/)
     expect(files.filter(one => /stallWatch\(/.test(one.text)).map(one => one.file).sort()).toEqual(['apps/desktop/src/main/stall-watch.ts', 'apps/desktop/src/main/team-runner.ts'])
   })
 })

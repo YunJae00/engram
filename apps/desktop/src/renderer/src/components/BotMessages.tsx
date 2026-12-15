@@ -10,7 +10,7 @@ import { ErrorAnswer, isProviderError } from './ErrorAnswer.js'
 import { UserMessage } from './ChatAttachment.js'
 import { ActivityLine } from './ActivityLine.js'
 import { SentMarker } from './SentMarker.js'
-import { briefKey, markerState, partQuiet, placeSent } from '../lib/sentTurn.js'
+import { briefKey, markerState, partNote, placeSent } from '../lib/sentTurn.js'
 import type { RoomJobsDto } from '../../../shared/ipc-types-1.js'
 import { activityLabel } from '../lib/pendingStatus.js'
 import { threadLang, threadT, threadWords, type ThreadLang } from '../lib/threadLang.js'
@@ -119,7 +119,7 @@ export function BotMessages({ firstKey = 0, scope, messages: source, bots = [], 
       return <Fragment key={firstKey + i}><MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...((runStart || m.role === 'user' && m.by) && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')} wait={m.role !== 'user' ? undefined : m.unresolved ? 'unresolved' : m.inbox && !m.aside && waiting.includes(m.inbox) ? 'queued' : undefined}
-        onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{partQuiet(shown, i, jobs) && <p className={`sent-quiet${noted ? ' arrived' : ''}`} role="status" data-testid="sent-quiet">{threadT(lang)('sent.noResult')}</p>}{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{withRise(trailing[i], noted)}</div>}</Fragment>
+        onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{partNote(shown, i, jobs) && <p className={`sent-quiet${noted ? ' arrived' : ''}`} role="status" data-testid="sent-quiet">{threadT(lang)(partNote(shown, i, jobs)!)}</p>}{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{withRise(trailing[i], noted)}</div>}</Fragment>
     })}
     {foot && <div className={arrivedAt(notes.current, FOOT) ? 'turn-after arrived' : 'turn-after'}>{withRise(foot, arrivedAt(notes.current, FOOT))}</div>}
     {children}

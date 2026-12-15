@@ -78,7 +78,7 @@ export const jobParts = (task: DelegatedTask): TeamMember[] => (task.team?.membe
 export const jobDeadline = (task: DelegatedTask): number => Date.parse(task.createdAt) + (jobParts(task).some(member => member.then) ? 45_000 : jobParts(task).length ? 35_000 : 60_000)
 export const jobDue = (task: DelegatedTask): number => task.dueAt ? Date.parse(task.dueAt) : Infinity
 
-export type PartViewState = 'running' | 'done' | 'partial' | 'failed' | 'waiting' | 'stopped'
+export type PartViewState = 'queued' | 'running' | 'done' | 'partial' | 'failed' | 'waiting' | 'stopped'
 export interface PartFact { as: PartFate['as']; reason?: PartReason; count: number; missing: number; partial: boolean; by: string }
 
 export function partFact(m: TeamMember): PartFact {
@@ -94,7 +94,7 @@ export function partFact(m: TeamMember): PartFact {
 
 export function partView(m: TeamMember): PartViewState {
   const fact = partFact(m)
-  if (fact.as === 'running') return 'running'
+  if (fact.as === 'running') return m.peer && m.state === 'hired' ? 'queued' : 'running'
   if (fact.as === 'asking') return 'waiting'
   if (fact.as === 'ended') return fact.reason === 'stopped' ? 'stopped' : 'failed'
   return fact.partial || fact.as === 'nothing' ? 'partial' : 'done'

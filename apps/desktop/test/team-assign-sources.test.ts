@@ -2,9 +2,10 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { continuationPrompt, createBot, createTask, lateShown, listTasks, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { continuationPrompt, createBot, createTask, lateShown, LATE_CEILING_MS, listTasks, PEER_ENDED, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { lively } from './helpers/fake-clock.js'
-import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { type TurnKit } from '../src/main/team-runner.js'
+import { teamRunner } from './peer-room.js'
 import { readCard, type CardPart } from '../../../packages/core/test/result-card.js'
 import { updateBot } from 'core/src/bots'
 import { fakeClockEach } from './helpers/fake-clock.js'
@@ -27,26 +28,27 @@ async function world(run: Run, found = (query: string): string => `results for "
   const reported: number[] = []
   team.reportTo(() => { reported.push(Date.now()) })
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
-  const assign = async () => {
+  const assign = async (results = 1) => {
     const tool = team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!
     const args = { ask: '경쟁사 3곳(노션, 슬랙, 리니어) 신기능', parts: TEAM.map(([who, topic]) => ({ who, brief: `${topic} 신기능 조사` })) }
     const began = Date.now(), started = JSON.parse(await tool.run(args, { task: '' })) as { started: { who: string; part: string }[] }
     expect(tool.closes).toBeUndefined()
     expect(started.started).toEqual(TEAM.map(([who, topic]) => ({ who, part: `${topic} 신기능` })))
     await updateTask(paths, created.id, t => { t.state = 'waiting' })
-    await vi.waitFor(() => expect(reported).toHaveLength(1))
+    await vi.waitFor(() => expect(reported).toHaveLength(results))
     const card = continuationPrompt(await task(), 'report')
     const late = async () => {
       await updateTask(paths, created.id, lateShown)
-      await vi.waitFor(() => expect(reported).toHaveLength(2))
+      await vi.waitFor(() => expect(reported).toHaveLength(results + 1))
       const card = continuationPrompt(await task(), 'report')
       return { card, back: { reports: handed(card) } }
     }
-    return { card, back: { reports: handed(card) }, ms: reported[0]! - began, late }
+    return { card, back: { reports: handed(card) }, ms: reported[0]! - began, at: reported.map(one => one - began), late }
   }
   return { assign, task }
 }
 const handed = (card: string): CardPart[] => readCard(card).parts
+const CEILING = LATE_CEILING_MS * 700 / TEAM_ANSWER_MS
 const TEAM = [['지민', '노션'], ['서연', '슬랙'], ['도윤', '리니어']] as const
 const stuck = (options: NonNullable<Parameters<Run>[2]>, draft: string) => new Promise<never>((_, reject) => { options.onToken?.(draft); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) })
 
@@ -79,10 +81,11 @@ it('every agent near its time limit is asked to hand back now with the hand-back
   expect(TEAM_ANSWER_MS).toBe(28_000)
 })
 
-it('agents that reached no page get no empty result step at the due; the one result step says each ended without a result, with no address, and that nothing is running, and that hand-back is not re-checked either', async () => {
+it('agents that reached no page get no empty result step at the due; each is told once when it ends at its late ceiling, the result step says each ended without a result, with no address, and that nothing is running, and that hand-back is not re-checked either', async () => {
   const w = await world(async (_deps, _prompt, options = {}) => { options.onStart?.(); return stuck(options, '') }, query => `the search for "${query}" did not run: the results page could not be loaded (offline).`)
-  const { card: answer, back, ms } = await w.assign()
-  expect(ms).toBeGreaterThanOrEqual(700)
+  const { card: answer, back, ms, at } = await w.assign(3)
+  expect(ms).toBeGreaterThanOrEqual(700 + CEILING)
+  expect(at).toEqual([ms, ms, ms])
   expect(back.reports.map(one => [one.who, one.state, one.sources])).toEqual(TEAM.map(([who]) => [who, 'ended:timed-out', undefined]))
   expect(readCard(answer).fact).toMatch(/^No part is running; nothing more will arrive\./)
   expect(answer).not.toMatch(/https?:/)
@@ -90,19 +93,21 @@ it('agents that reached no page get no empty result step at the due; the one res
   expect(answer).toContain('its name, what they found, its source link; nothing after it. Call no tools.')
 })
 
-it('c4: agents stopped before they handed anything back are unfinished, with no row and none of their drafts written for them', async () => {
+it('c4: agents stopped at their late ceiling before they handed anything back, the answer-now round included, end as timed out, with no row and none of their drafts written for them', async () => {
   const w = await world(async (deps, prompt, options = {}) => {
     options.onStart?.()
+    if (deps.tools.every(t => t.name === 'hand_back')) return stuck(options, '')
     const topic = /노션|슬랙|리니어/.exec(prompt)![0]
     await deps.tools.find(t => t.name === 'search_web')!.run({ query: `${topic} 신기능` }, { task: '' })
     options.onStep?.(`search_web: ${topic} 신기능`)
     return stuck(options, topic === '슬랙' ? '추가로 검색하겠습니다.' : '')
   })
-  const { card: answer, back } = await w.assign()
+  const { card: answer, back, ms } = await w.assign(3)
+  expect(ms).toBeGreaterThanOrEqual(700 + CEILING)
   expect(answer).not.toMatch(/못 찾았어요|끝까지 못 봤어요|보던 곳은/)
-  for (const [i, [who, topic]] of TEAM.entries()) {
-    expect(back.reports[i]).toEqual({ who, part: `${topic} 신기능`, state: 'ended:timed-out' })
+  for (const [i, [who]] of TEAM.entries()) {
+    expect(back.reports[i]).toEqual({ who, state: 'ended:timed-out', result: PEER_ENDED.failed })
   }
   expect(answer).not.toMatch(/추가로 검색|\[출처\]/)
-  expect((await w.task()).team!.members.map(m => [m.state, m.unfinished, m.result])).toEqual([['done', true, undefined], ['done', true, undefined], ['done', true, undefined]])
+  expect((await w.task()).team!.members.map(m => [m.state, m.unfinished, m.result])).toEqual(TEAM.map(() => ['failed', undefined, PEER_ENDED.failed]))
 })

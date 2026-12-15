@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { continuationPrompt, teamContext, createBot, createTask, type DelegatedTask, lateShown, type TeamMember, listTasks, updateTask, type AgentTool, type VaultPaths } from 'core'
-import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { type TurnKit } from '../src/main/team-runner.js'
+import { teamRunner } from './peer-room.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { assigned } from './assigned.js'
 import { updateBot } from 'core/src/bots'
@@ -90,16 +91,24 @@ it('a slow part (40 s) reaches the result step as working at the deadline, keeps
   expect(w.reported).toHaveLength(2)
 })
 
-it('every part still at work at the deadline (34 s and 38 s) with nothing handed back yet: none is cut, no empty result step runs at the cap, and the one result carries both answers and says nothing is running', async () => {
+it('every part still at work at the deadline (34 s and 38 s) with nothing handed back yet: none is cut, no empty result step runs at the cap, each late answer is told when it lands, and the last result says nothing is running', async () => {
   const w = await world({ 하람: 34, 이든: 38 }, [['하람', '배추'], ['이든', '무']])
   await vi.waitFor(() => expect(w.reported).toHaveLength(1))
-  expect(w.reported[0]! - started).toBeGreaterThanOrEqual(37 * S)
+  expect(w.reported[0]! - started).toBeGreaterThanOrEqual(33 * S)
+  expect(w.reported[0]!).toBeGreaterThanOrEqual(back['하람']!)
+  const at = await w.task()
+  expect(at.team!.members.map(m => [m.state, m.late])).toEqual([['done', true], ['working', true]])
+  expect(of(at, '하람')).toMatchObject({ state: 'done', result: expect.stringContaining(said('하람')) })
+  expect(of(at, '이든')).toMatchObject({ state: 'working' })
+  await updateTask(w.paths, w.id, lateShown)
+  await vi.waitFor(() => expect(w.reported).toHaveLength(2))
+  expect(w.reported[1]! - started).toBeGreaterThanOrEqual(37 * S)
   const last = await w.task()
   expect(last.team!.members.map(m => [m.state, m.late])).toEqual([['done', true], ['done', true]])
   for (const who of ['하람', '이든']) expect(of(last, who)).toMatchObject({ state: 'done', result: expect.stringContaining(said(who)) })
   expect(readCard(continuationPrompt(last, 'report')).fact).toMatch(/^No part is running; nothing more will arrive\./)
   await wait(60)
-  expect(w.reported).toHaveLength(1)
+  expect(w.reported).toHaveLength(2)
 })
 
 it('a job with a hand-off is due at 39 s (45 s cap less the result step): a plain part (44 s) still at work then follows; the hand-off\'s part reaches the result step by its state', async () => {
@@ -170,16 +179,19 @@ it('stop during a late part halts it within 3 s and nothing is posted after', as
 })
 const LATE = 90 * S
 
-it('a part that never answers stops at its ceiling and reaches the result step once as not done, with the page it read', async () => {
+it('a part that never answers stops at its ceiling and reaches the result step once as not done; the pages a teammate read in its own room do not travel with a failed part', async () => {
   const w = await world({ 하람: 10, 이든: 'stall' }, [['하람', '배추'], ['이든', '무']])
   await vi.waitFor(() => expect(w.reported).toHaveLength(1))
   expect(of(await w.task(), '이든')).toMatchObject({ state: 'working' })
   await updateTask(w.paths, w.id, lateShown)
   await vi.waitFor(() => expect(w.reported).toHaveLength(2))
   expect(w.reported[1]! - started).toBeGreaterThanOrEqual(MS + LATE - 5)
+  expect((await w.task()).team!.members[1]).toMatchObject({ role: '이든', state: 'failed', ended: 'timed-out', late: true })
   const last = of(await w.task(), '이든')!
   expect(last.state).not.toBe('working')
-  expect(last.sources?.some(url => url.startsWith('https://search.example/?q='))).toBe(true)
+  expect(last).not.toHaveProperty('sources')
+  await wait(LATE)
+  expect(w.reported).toHaveLength(2)
 })
 
 it('R1/T1 path: anonymous helpers follow the same deadline (6 s before it, for the lead\'s merge) and get no extra model round', async () => {

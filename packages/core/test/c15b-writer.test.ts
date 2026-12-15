@@ -12,7 +12,7 @@ import type { EngineCwd, ToolSessionResult } from '../src/engine/types.js'
 import { settleMember } from '../src/team-hire-tools.js'
 import { teamTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { tmpVaultRoot, peerEnds } from './helpers.js'
 import { readCard, type CardPart } from './result-card.js'
 
 class Typist extends MockEngine {
@@ -107,7 +107,7 @@ test('the result step of an assign hands back the parts it started on this turn 
     change: async change => change(task),
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
         later: async ids => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, { answer: '', handBack: { items: [{ text: `밤식빵이 새로 나왔어요. ${OVEN}`, sources: [OVEN] }], status: 'done' } }, 'now') },
-    running: async () => [], held: () => undefined, job: () => ({ change: async () => undefined, later: async () => undefined }),
+    running: async () => [], ...peerEnds(paths, task), job: () => ({ change: async () => undefined, later: async () => undefined }),
   }
   const started = JSON.parse(await assignTool(paths, host, () => undefined).run({ ask: ASK, parts: [{ who: '솔', brief: '오븐 새 메뉴 알아봐' }] }, { task: ASK })) as { started: { who: string; part: string }[] }
   expect(started.started).toEqual([{ who: '솔', part: '오븐 새 메뉴' }])

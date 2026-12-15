@@ -428,14 +428,6 @@
       ],
       "owner": "step3-10"
     },
-    "packages/core/src/company-tools.ts#teammateOf": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "role"
-      ],
-      "owner": "step3-10"
-    },
     "packages/core/src/company-tools.ts#topicOf": {
       "hits": 3,
       "class": "owned",
@@ -451,7 +443,6 @@
       "class": "owned",
       "against": [
         "apps/desktop/src/main/teammate-tools.ts#teammateSettingsTool(saved.purpose)",
-        "packages/core/src/company-tools.ts#teammateOf(bot.purpose)",
         "packages/core/src/team-tools.ts#teamTool(bot.purpose)",
         "purpose"
       ],
@@ -1201,7 +1192,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/team-hire-tools.ts": {
-      "prose": 546,
+      "prose": 966,
       "owner": "step3-pgen-b"
     },
     "packages/core/src/teammate-search.ts": {
@@ -1271,7 +1262,7 @@
       "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/team-runner.ts#teamRunner": {
-      "calls": 3,
+      "calls": 2,
       "owner": "step3-pgen-b"
     },
     "apps/desktop/src/main/work-guide-learn.ts#ask": {

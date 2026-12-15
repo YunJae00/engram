@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { keptTurn, replaceBotTurn, type BotTurn } from './bots.js'
-import { partOpen, type DelegatedTask } from './delegated-tasks.js'
+import { keptTurn, loadBots, replaceBotTurn, type BotTurn } from './bots.js'
+import { listTasks, memberOpen, partOpen, rootLeft, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type PeerFate } from './delegated-tasks.js'
+import { LINK_PER_DAY, LINK_PER_HOUR, readLinks, type LinkExchange } from './staff-link-policy.js'
 import { readFileInTurn, writeJsonFile } from './json-file.js'
 import type { VaultPaths } from './vault.js'
 
@@ -48,15 +49,35 @@ export interface InboxItem {
   passed?: true
 }
 
-export type EnqueueResult = { ok: true; item: InboxItem; position: number } | { ok: false; reason: PeerRefusal }
+export type EnqueueResult = { ok: true; item: InboxItem; position: number; existing?: true } | { ok: false; reason: PeerRefusal }
+export interface PeerFacts { items: readonly InboxItem[]; log: readonly LinkExchange[]; tasks: readonly DelegatedTask[]; bots: readonly string[]; perHour?: number; note?: boolean }
 export interface InboxRecords { turns: readonly BotTurn[]; tasks: readonly DelegatedTask[]; lostFiles: ReadonlySet<string>; owed(task: DelegatedTask): boolean }
 export interface UnresolvedMessage { id: string; botId: string; at: string; reason: 'text' | 'file' }
 
 export const inboxFile = (paths: VaultPaths, botId: string): string => join(paths.cache, INBOX_DIR, `${botId}.json`)
 export const inboxTurnKey = (id: string): string => `inbox:${id}`
 export const owedItemId = (task: string): string => `${REPORT}${task}`
-export const owedTask = (item: Pick<InboxItem, 'id' | 'kind' | 'replyTo'>): string | undefined => item.kind !== 'bot_reply' ? undefined : item.id.startsWith(REPORT) ? item.id.slice(REPORT.length) : item.replyTo?.job
+export const owedTask = (item: Pick<InboxItem, 'id' | 'kind'>): string | undefined => item.kind === 'bot_reply' && item.id.startsWith(REPORT) ? item.id.slice(REPORT.length) : undefined
 const isOpen = (item: InboxItem): boolean => OPEN.includes(item.state)
+export const replyItemId = (job: string, part: string): string => `reply:${job}:${part}`
+export const peerRestart = (item: Pick<InboxItem, 'state'> | undefined): PeerFate => !item ? 'end' : OPEN.includes(item.state) ? 'wait' : item.state === 'done' ? 'land' : 'end'
+const HOUR_MS = 3_600_000
+
+export function peerRefusal(thread: PeerThread, to: string, facts: PeerFacts, now = new Date()): PeerRefusal | undefined {
+  const from = thread.path.at(-1), at = now.getTime()
+  if (to === from) return 'self'
+  if (thread.path.includes(to)) return 'loop'
+  if (thread.hop > TEAM_MAX_DEPTH) return 'hop'
+  const others = (facts.tasks.find(task => task.id === thread.root)?.team?.members ?? []).filter(m => !m.peer && memberOpen(m)).length
+  if (!facts.note && openForRoot(facts.items, thread.root).filter(item => item.kind === 'bot').length + others >= TEAM_MAX_HIRES) return 'open-limit'
+  const delivered = facts.log.filter(one => one.outcome === 'delivered' && Date.parse(one.at) <= at)
+  if (delivered.filter(one => one.from === from && one.to === to && Date.parse(one.at) > at - HOUR_MS).length >= (facts.perHour ?? LINK_PER_HOUR)) return 'pair-limit'
+  if (delivered.filter(one => Date.parse(one.at) >= new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()).length >= LINK_PER_DAY) return 'daily-limit'
+  if (rootLeft(facts.tasks, thread.root) <= 0) return 'budget'
+  if (!facts.bots.includes(to)) return 'target-gone'
+  if (facts.items.filter(item => item.botId === to && isOpen(item)).length >= INBOX_OPEN_MAX) return 'inbox-full'
+  return undefined
+}
 const keptDir = (paths: VaultPaths, botId: string): string => join(paths.cache, INBOX_DIR, `${botId}.kept`)
 const keptFile = (paths: VaultPaths, item: Pick<InboxItem, 'botId' | 'id'>): string => join(keptDir(paths, item.botId), `${createHash('sha256').update(item.id).digest('hex')}.json`)
 const close = async (paths: VaultPaths, item: InboxItem, to: InboxState, now: Date): Promise<void> => {
@@ -124,15 +145,21 @@ async function holders(paths: VaultPaths, ref: { botId: string; id: string }): P
   return held
 }
 
-export function enqueue(paths: VaultPaths, item: Omit<InboxItem, 'id' | 'state' | 'createdAt' | 'attempts'> & { id?: string }, now = new Date()): Promise<EnqueueResult> {
+export function enqueue(paths: VaultPaths, item: Omit<InboxItem, 'id' | 'state' | 'createdAt' | 'attempts'> & { id?: string }, now = new Date(), perHour?: number): Promise<EnqueueResult> {
   return changeInbox(paths, item.botId, async (items): Promise<EnqueueResult> => {
-    const waiting = (): number => items.filter(one => one.state === 'queued').length
+    const waiting = (): number => items.filter(one => one.state === 'queued' || one.state === 'claimed').length
     const kept = item.id === undefined ? -1 : items.findIndex(one => one.id === item.id)
-    if (kept >= 0 && isOpen(items[kept]!)) return { ok: true, item: items[kept]!, position: waiting() }
-    if (item.kind !== 'user' && items.filter(isOpen).length >= INBOX_OPEN_MAX) return { ok: false, reason: 'inbox-full' }
+    if (kept >= 0 && (isOpen(items[kept]!) || item.kind === 'bot' || item.replyTo)) return { ok: true, item: items[kept]!, position: waiting(), existing: true }
+    const note = item.replyExpected === false
+    if (item.kind === 'bot') {
+      if (!item.thread) throw new Error('A request between bots needs its thread.')
+      const rest = (await Promise.all((await inboxBots(paths)).filter(one => one !== item.botId).map(one => readInbox(paths, one).then(file => file.items, () => [])))).flat()
+      const refused = peerRefusal(item.thread, item.botId, { items: [...items, ...rest], log: (await readLinks(paths)).log, tasks: await listTasks(paths), bots: (await loadBots(paths)).filter(bot => !bot.hidden).map(bot => bot.id), note, ...(perHour === undefined ? {} : { perHour }) }, now)
+      if (refused) return { ok: false, reason: refused }
+    } else if (item.kind !== 'user' && items.filter(isOpen).length >= INBOX_OPEN_MAX) return { ok: false, reason: 'inbox-full' }
     const at = now.toISOString()
-    const added: InboxItem = { ...item, id: item.id ?? `i-${now.getTime().toString(36)}-${String(items.filter(one => one.createdAt === at).length).padStart(4, '0')}-${createHash('sha256').update(`${at}\n${items.length}\n${item.text}`).digest('hex').slice(0, 6)}`, state: 'queued', createdAt: at, attempts: 0 }
-    if (KEPT[added.kind]) await writeJsonFile(keptFile(paths, added), added)
+    const added: InboxItem = { ...item, id: item.id ?? `i-${now.getTime().toString(36)}-${String(items.filter(one => one.createdAt === at).length).padStart(4, '0')}-${createHash('sha256').update(`${at}\n${items.length}\n${item.text}`).digest('hex').slice(0, 6)}`, state: note ? 'done' : 'queued', createdAt: at, attempts: 0, ...(note ? { closedAt: at } : {}) }
+    if (KEPT[added.kind] && !note) await writeJsonFile(keptFile(paths, added), added)
     if (kept >= 0) items.splice(kept, 1)
     items.push(added)
     return { ok: true, item: added, position: waiting() }
@@ -218,6 +245,31 @@ export async function openItems(paths: VaultPaths, botId?: string): Promise<Inbo
   return found
 }
 
+export async function dropRequests(paths: VaultPaths, jobs: readonly string[], now = new Date()): Promise<{ dropped: InboxItem[]; running: InboxItem[] }> {
+  const dropped: InboxItem[] = [], running: InboxItem[] = []
+  for (const botId of await inboxBots(paths)) {
+    await changeInbox(paths, botId, async items => {
+      for (const item of items) if (item.kind === 'bot' && isOpen(item) && item.thread && jobs.includes(item.thread.job)) {
+        if (item.state === 'claimed') { running.push({ ...item }); continue }
+        await close(paths, item, 'dropped', now)
+        dropped.push({ ...item })
+      }
+    }, now).catch(() => undefined)
+  }
+  return { dropped, running }
+}
+
+export const PEER_HISTORY_TURNS = 12
+export const PEER_HISTORY_CHARS = 6_000
+export function peerHistory<T extends Pick<BotTurn, 'role' | 'text' | 'progress' | 'error' | 'sent' | 'by' | 'inbox'>>(turns: readonly T[]): T[] {
+  const kept = turns.filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.inbox && !(turn.role === 'user' && turn.by)).slice(-PEER_HISTORY_TURNS)
+  let size = kept.reduce((sum, turn) => sum + turn.text.length, 0)
+  while (kept.length > 1 && size > PEER_HISTORY_CHARS) size -= kept.shift()!.text.length
+  return kept
+}
+
+export const inboxItem = (paths: VaultPaths, botId: string, id: string): Promise<InboxItem | undefined> => inTurn(paths, botId, () => readInbox(paths, botId)).then(file => file.items.find(item => item.id === id), () => undefined)
+
 export const openForRoot = (items: readonly InboxItem[], root: string): InboxItem[] => items.filter(item => isOpen(item) && item.thread?.root === root)
 
 function salvage(text: string): InboxItem[] {
@@ -262,7 +314,7 @@ export function recoverInbox(paths: VaultPaths, botId: string, read: () => Promi
     for (const task of records.tasks) if (task.botId === botId && records.owed(task)) rebuilt({ id: owedItemId(task.id), botId, kind: 'bot_reply', state: 'queued', text: '', createdAt: now.toISOString(), attempts: 0 })
     for (const task of records.tasks) {
       const to = task.from, state = ENDED[task.state as keyof typeof ENDED]
-      if (to?.botId === botId && state && partOpen(records.tasks.find(one => one.id === to.job), to.part)) rebuilt({ id: `reply:${to.job}:${to.part}`, botId, kind: 'bot_reply', state: 'queued', text: '', createdAt: task.finishedAt ?? task.updatedAt, attempts: 0, replyTo: { botId, job: to.job, part: to.part }, reply: { state } })
+      if (to?.botId === botId && state && partOpen(records.tasks.find(one => one.id === to.job), to.part)) rebuilt({ id: replyItemId(to.job, to.part), botId, kind: 'bot_reply', state: 'queued', text: '', createdAt: task.finishedAt ?? task.updatedAt, attempts: 0, replyTo: { botId, job: to.job, part: to.part }, reply: { state } })
     }
     for (const name of await readdir(keptDir(paths, botId)).catch(() => [] as string[])) {
       const kept: unknown = await readFile(join(keptDir(paths, botId), name), 'utf8').then(JSON.parse, () => undefined)

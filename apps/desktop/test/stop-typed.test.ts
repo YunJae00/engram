@@ -28,7 +28,7 @@ it.each(['그만해 줘', 'stop it', '중지'])('a typed "%s" sent through the r
   let leads = 0
   chosen.engine = { ...world.engine, runTools: async (job: ToolSessionJob) => {
     const assign = job.tools.find(tool => tool.name === 'assign')
-    if (!assign) {
+    if (!assign || job.tools.some(tool => tool.name === 'hand_back')) {
       const part = { aborted: false }
       parts.push(part)
       job.onStart?.()
@@ -45,14 +45,15 @@ it.each(['그만해 줘', 'stop it', '중지'])('a typed "%s" sent through the r
     registerIpc(world.ctx)
     await send('하람한테 동네 수영장 세 곳 찾아 달라고 해줘')
     await vi.waitFor(() => expect(parts).toHaveLength(1))
-    const [job] = await listTasks(world.paths)
-    expect(job!.team!.members[0]!.state).toBe('working')
+    const [job, theirs] = await listTasks(world.paths)
+    expect(job!.team!.members[0]).toMatchObject({ state: 'working', sessionKey: '', peer: { inbox: `peer:${job!.id}:${job!.team!.members[0]!.id}` } })
+    expect([theirs!.goal, theirs!.state, theirs!.botId]).toEqual(['동네 수영장 세 곳 찾기', 'running', job!.team!.members[0]!.botId])
     const before = events.length
     await send(said)
     const line = stopLine(true)
     await vi.waitFor(() => expect(parts[0]!.aborted).toBe(true))
     const tasks = await listTasks(world.paths)
-    expect(tasks.map(task => [task.goal, task.state])).toEqual([[job!.goal, 'stopped']])
+    expect(tasks.map(task => [task.goal, task.state])).toEqual([[job!.goal, 'stopped'], [theirs!.goal, 'stopped']])
     expect(tasks[0]!.team!.members.map(m => m.state)).toEqual(['released'])
     expect(leads).toBe(1)
     expect(parts).toHaveLength(1)

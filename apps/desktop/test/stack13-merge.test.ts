@@ -7,7 +7,8 @@ import { createBot, createTask, LOOKUP_TOOLS, TEAM_ANSWER_MS, updateTask, WORK_R
 import type { ToolSessionJob } from '../../../packages/core/src/engine/types.js'
 import { CHOICE_RULE } from '../../../packages/core/src/prompt.js'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { type TurnKit } from '../src/main/team-runner.js'
+import { teamRunner } from './peer-room.js'
 import { assigned } from './assigned.js'
 import { updateBot } from 'core/src/bots'
 import { fakeClock } from './helpers/fake-clock.js'

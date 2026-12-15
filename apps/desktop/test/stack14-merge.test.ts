@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ANSWER_FROM_THIS, continuationPrompt, createBot, createTask, listTasks, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, TEAM_ANSWER_MS, timeBoxed, updateTask, type AgentTool, type DelegatedTask, type VaultPaths } from 'core'
 import * as core from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { type TurnKit } from '../src/main/team-runner.js'
+import { teamRunner } from './peer-room.js'
 import { assigned } from './assigned.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { updateBot } from 'core/src/bots'
@@ -59,7 +60,7 @@ describe('stack-14 merge: one clock', () => {
 })
 
 describe('stack-14 merge: a part retried empty reaches the writer as a missing part', () => {
-  it('c14a retries the empty part once; it is then handed back as unfinished beside the part that has words, and nothing is written or asked by the host', async () => {
+  it('c14a retries the empty unnamed part once; it is then handed back as unfinished beside the part that has words, and nothing is written or asked by the host', async () => {
     const runs: Record<string, number> = { 하람: 0, 이든: 0, helper: 0 }
     const { assign, quick, report, task } = await crew('retry', async (deps, _prompt, options = {}) => {
       options.onStart?.()
@@ -67,11 +68,12 @@ describe('stack-14 merge: a part retried empty reaches the writer as a missing p
       runs[who]!++
       return who === '하람' ? back(deps.tools, GEOJE) : { answer: '', steps: [], fellBack: false }
     })
-    await assign.run({ ask: ASK, parts: PARTS }, { task: ASK })
+    await assign.run({ ask: ASK, parts: [PARTS[0], { brief: PARTS[1]!.brief }] }, { task: ASK })
     await report
-    expect(runs).toEqual({ 하람: 1, 이든: 2, helper: 1 })
+    expect(runs).toEqual({ 하람: 1, 이든: 0, helper: 2 })
+    expect((await task()).team!.members.map(m => [m.role, m.attempts?.map(one => one.ended)])).toEqual([['하람', undefined], ['helper', ['no-result']]])
     const backs = handed(await task())
-    expect(backs.map(one => [one.who, one.state])).toEqual([['하람', 'done'], ['이든', 'ended:no-result']])
+    expect(backs.map(one => [one.who, one.state])).toEqual([['하람', 'done'], ['남해 여객선 운항 여부', 'ended:no-result']])
     expect(backs[0]!.result).toBe(GEOJE)
     expect(backs[1]!.result).toBeUndefined()
     expect(continuationPrompt(await task(), 'report')).toContain('its name, what they found, its source link; nothing after it. Call no tools.')

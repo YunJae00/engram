@@ -14,7 +14,7 @@ export const MESSAGE_BOUND = 2_000
 export const ATTACHMENT_BOUND = 120_000
 export const TEAM_REPLY = 'Figma ships auto layout for slides https://figma.example/releases'
 export const homeFolders = (): string[] => ['documents', 'desktop', 'downloads'].map(name => join(host.home, name))
-export const host = { home: '', office: true, desktop: true, handlers: new Map<string, (...args: unknown[]) => unknown>() }
+export const host = { home: '', office: true, desktop: true, engine: undefined as Engine | undefined, handlers: new Map<string, (...args: unknown[]) => unknown>() }
 
 const stub = (): unknown => new Proxy(function () {}, { get: (_t, key) => typeof key === 'symbol' || key === 'then' ? undefined : stub(), apply: () => stub(), construct: () => stub() as object })
 const stubbed = <T extends object>(known: T): T => new Proxy(known, { get: (t, key) => key in t ? t[key as keyof T] : typeof key === 'symbol' || key === 'then' ? undefined : stub(), has: () => true })
@@ -28,6 +28,7 @@ export const mocks = {
     return stubbed({ app, ipcMain, BrowserWindow, default: module })
   },
   office: (original: object) => ({ ...original, officeSupported: () => host.office, officeApps: () => host.office ? { excel: true, word: true, powerpoint: true, outlook: true } : null }),
+  selection: (original: object) => ({ ...original, chatEngine: async () => host.engine }),
   brain: (original: object) => ({ ...original, loadBrainConnections: async () => ({}), brainConnection: () => null, hasBrainConnection: () => false, codexProviderOverrides: () => [] }),
 }
 
@@ -182,21 +183,30 @@ export interface TeamJobs { reading: ToolSessionJob; maker: ToolSessionJob; hand
 
 export async function teamJobs(world: AppWorld): Promise<TeamJobs> {
   const core = await import('core')
-  const { botNativeTools, commandSandbox, workFolderFor } = await import('../src/main/native-tools.js')
-  const { paths, bot, channel, team } = world
+  const { registerIpc } = await import('../src/main/ipc.js')
+  const { paths, bot, channel } = world
   const ask = '피그마 새 기능 조사하고 엑셀로 정리한 뒤 광고 문구 3개 뽑아줘'
-  const created = await core.createTask(paths, ask, bot.id)
-  await core.updateTask(paths, created.id, task => { task.state = 'running'; task.turns = 1 })
-  const native = await botNativeTools({ paths, channel, home: homeFolders(), cwd: await workFolderFor(paths, channel), commands: commandSandbox(world.engineId), mode: 'auto', attachedPaths: [], named: ask, onStep: () => undefined, audit: () => undefined })
-  const tools = await world.toolSet({ channel, native, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true, named: ask })
   const from = world.jobs.length
   await core.teamTool(paths, () => undefined).run({ add: [{ name: 'Haneul', role: 'research' }, { name: 'Doyun', role: 'spreadsheets' }, { name: 'Bora', role: 'copy' }] }, { task: '' })
-  await tools.find(one => one.name === 'assign')!.run({ ask, parts: [{ who: 'Haneul', brief: 'Look into new Figma features' }, { who: 'Doyun', brief: 'Make an Excel table of the new Figma features', make: true }], then: { who: 'Bora', brief: 'Write 3 ad lines', after: 'Haneul' } }, { task: ask })
+  const mine = async (): Promise<DelegatedTask | undefined> => (await core.listTasks(paths)).find(one => one.botId === bot.id && !!one.team)
+  let assigned = false, reported: (task: DelegatedTask) => void = () => undefined
+  const merged = new Promise<DelegatedTask>(resolve => { reported = resolve })
+  host.engine = { ...world.engine, runTools: async (job: ToolSessionJob) => {
+    if (job.tools.some(tool => tool.name === 'hand_back')) return world.engine.runTools!(job)
+    const assign = job.tools.find(tool => tool.name === 'assign')
+    if (assigned || !assign) { const task = await mine(); if (task) reported(task); return { answer: TEAM_REPLY } }
+    assigned = true
+    await assign.run({ ask, parts: [{ who: 'Haneul', brief: 'Look into new Figma features' }, { who: 'Doyun', brief: 'Make an Excel table of the new Figma features', make: true }], then: { who: 'Bora', brief: 'Write 3 ad lines', after: 'Haneul' } }, { task: ask })
+    return { answer: '' }
+  } } as Engine
+  await mkdir(join(host.home, 'userData'), { recursive: true })
+  registerIpc(world.ctx)
+  await host.handlers.get('chat:send')!({}, { message: ask, botId: bot.id, channel, history: [], attachments: [] })
   const pick = (name: string) => world.jobs.slice(from).find(job => job.system.startsWith(`You are ${name},`))
-  await vi.waitFor(() => { if (!pick('Haneul') || !pick('Doyun') || !pick('Bora')) throw new Error('teammates still starting') })
-  await vi.waitFor(async () => { const task = (await core.listTasks(paths)).find(one => one.id === created.id); if (!task?.team?.members.every(m => ['done', 'failed', 'stopped', 'released'].includes(m.state))) throw new Error('parts still working') })
-  await team.turnEnded(channel)
-  const task = (await core.listTasks(paths)).find(one => one.id === created.id)!
+  const task = Object.fromEntries(Object.entries(await merged).filter(([key]) => key !== 'record')) as unknown as DelegatedTask
+  while ((await core.openItems(paths)).length) await new Promise(resolve => setImmediate(resolve))
+  await core.updateTask(paths, task.id, live => { for (const key of Object.keys(live)) Reflect.deleteProperty(live, key); Object.assign(live, structuredClone(task)) })
+  await world.team.resume()
   return { reading: pick('Haneul')!, maker: pick('Doyun')!, handed: pick('Bora')!, task }
 }
 

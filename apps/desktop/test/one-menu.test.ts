@@ -9,7 +9,7 @@ import { appDesk } from '../src/main/desk-port.js'
 import { friendDesk } from '../src/main/friends.js'
 import { appOffice } from '../src/main/office-port.js'
 import { scriptedDesk, scriptedOffice } from '../src/main/scripted-desk.js'
-import { teamRunner } from '../src/main/team-runner.js'
+import { teamRunner } from './peer-room.js'
 import { appWorld, recorder, scratchRoot } from './app-jobs.js'
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))

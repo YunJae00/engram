@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { claimNext, createTask, enqueue, INBOX_PRIORITY, listTasks, openItems, park, owedItemId, updateTask, type InboxKind, type TaskTeam, type TeamMember } from 'core'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { claimNext, createTask, enqueue, INBOX_PRIORITY, listTasks, openItems, park, owedItemId, replyItemId, sendPeer, updateTask, type InboxKind, type TaskTeam, type TeamMember, type VaultPaths } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 
@@ -11,17 +13,31 @@ const BOT = 'bot-1', CHANNEL = `bot-${BOT}`
 const KINDS = Object.keys(INBOX_PRIORITY) as InboxKind[]
 const said = (message: string) => ({ engineId: '', botId: BOT, channel: CHANNEL, message, history: [] })
 let serial = 0
+const SENDER = 'bot-9'
+const seated = async (paths: VaultPaths): Promise<void> => { await mkdir(paths.cache, { recursive: true }); await writeFile(join(paths.cache, 'bots.json'), JSON.stringify({ bots: [BOT, SENDER].map(id => ({ id, name: id === BOT ? '다온' : '하람', purpose: '', createdAt: new Date().toISOString() })) })) }
+const asked = async (paths: VaultPaths, label: string, job = `job-${label}-${++serial}`): Promise<string> => {
+  await seated(paths)
+  const sent = await sendPeer(paths, { task: { id: job, botId: SENDER }, part: { id: 'm1', brief: `${label} 다른 봇이 맡긴 일` }, from: { id: SENDER, name: '하람' }, to: { id: BOT, name: '다온' } })
+  if (!sent.ok) throw new Error(sent.reason)
+  return sent.item.id
+}
+const replied = async (paths: VaultPaths, label: string): Promise<string> => {
+  const job = `sent-${label}-${++serial}`
+  const added = await enqueue(paths, { id: replyItemId(job, 'm1'), botId: BOT, kind: 'bot_reply', text: '', replyTo: { botId: BOT, job, part: 'm1' }, reply: { state: 'done' } })
+  if (!added.ok) throw new Error(added.reason)
+  return added.item.id
+}
 
 export const ORDER_TRIGGERS: Record<InboxKind, (desk: Desk, label: string) => Promise<string>> = {
   user: async (desk, label) => (await desk.world.runner.accept(said(`${label} 사람이 보낸 말`), 'user')).id!,
-  bot_reply: async (desk, label) => { const task = `ghost-${label}-${++serial}`; void desk.world.runner.report(task, CHANNEL); await vi.waitFor(async () => expect((await openItems(desk.world.paths, BOT)).map(item => item.id)).toContain(owedItemId(task))); return owedItemId(task) },
-  bot: async (desk, label) => { const added = await enqueue(desk.world.paths, { botId: BOT, kind: 'bot', text: `${label} 다른 봇이 맡긴 일`, from: { id: 'bot-9', name: '하람' } }); if (!added.ok) throw new Error(added.reason); return added.item.id },
+  bot_reply: async (desk, label) => { if (label === 'ㄴ') return replied(desk.world.paths, label); const task = `ghost-${label}-${++serial}`; void desk.world.runner.report(task, CHANNEL); await vi.waitFor(async () => expect((await openItems(desk.world.paths, BOT)).map(item => item.id)).toContain(owedItemId(task))); return owedItemId(task) },
+  bot: (desk, label) => asked(desk.world.paths, label),
   scheduled: async (desk, label) => (await desk.world.runner.accept({ ...said(`${label} 예약해 둔 일`), scheduled: true }, 'scheduled')).id!,
 }
 
 async function desk(at?: World['paths']): Promise<Desk> {
   const starts: string[] = [], gates: Promise<void>[] = []
-  const world: World = await setup(async () => { await gates.shift(); return done('했어요') }, undefined, at, event => { if (event.type === 'bot:working' && event.working) starts.push(world.runner.running(CHANNEL)?.id ?? '') })
+  const world: World = await setup(async () => { await gates.shift(); return done('했어요') }, undefined, at, event => { if (event.type === 'bot:working' && event.working && event.channel === CHANNEL) starts.push(world.runner.running(CHANNEL)?.id ?? '') })
   const made: Desk = { world, starts, hold: () => { let open = (): void => undefined; gates.push(new Promise(resolve => { open = resolve })); return open }, restart: () => desk(world.paths) }
   return made
 }
@@ -32,6 +48,8 @@ const holding = async (made: Desk): Promise<() => void> => {
   return open
 }
 const raw = async (made: Desk, kind: InboxKind, label: string): Promise<string> => {
+  if (kind === 'bot') return asked(made.world.paths, label)
+  if (kind === 'bot_reply' && label === 'ㄴ') return replied(made.world.paths, label)
   const added = await enqueue(made.world.paths, { botId: BOT, kind, text: `${label} 바로 넣은 ${kind}`, ...(kind === 'bot_reply' ? { id: owedItemId(`ghost-${label}-${++serial}`) } : {}), ...(kind === 'scheduled' ? { request: { scheduled: true } } : {}) })
   if (!added.ok) throw new Error(added.reason)
   return added.item.id
@@ -71,6 +89,18 @@ const TRIGGERS: Trigger[] = [
     const open = await holding(made)
     await queue()
     await made.world.runner.accept(said('네, 그대로 보내 주세요'), 'user')
+    open(); return made
+  } },
+  { name: 'a chain it works for is stopped at its root', fire: async (made, queue) => {
+    const job = await createTask(made.world.paths, '여럿에게 나눠 맡긴 일', SENDER)
+    await updateTask(made.world.paths, job.id, t => { t.state = 'waiting'; t.turns = 1; t.awaitingEmployees = true })
+    const open = made.hold(), before = made.world.sent.length
+    await asked(made.world.paths, '멈출', job.id)
+    void made.world.runner.wake(BOT)
+    await vi.waitFor(() => expect(made.world.sent).toHaveLength(before + 1))
+    await queue()
+    await made.world.runner.stopChannel(`bot-${SENDER}`)
+    expect((await listTasks(made.world.paths)).filter(task => task.botId === BOT && task.from?.job === job.id).map(task => task.state)).toEqual(['stopped'])
     open(); return made
   } },
   { name: 'the app restarts', fire: async (made, queue) => { await holding(made); await queue(); const next = await made.restart(); await next.world.runner.resume(); return next } },

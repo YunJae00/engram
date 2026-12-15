@@ -2,9 +2,10 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { AuthError, QuotaError, LATE_CEILING_MS, TEAM_ANSWER_MS, changeLinks, continuationPrompt, createBot, createTask, listTasks, partFact, readBotTranscript, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { AuthError, QuotaError, LATE_CEILING_MS, TEAM_ANSWER_MS, changeLinks, continuationPrompt, createBot, createTask, listTasks, loadBots, partFact, readBotTranscript, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { updateBot } from 'core/src/bots'
-import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { type TurnKit } from '../src/main/team-runner.js'
+import { teamRunner } from './peer-room.js'
 import { PART_WATCH_MS } from '../src/main/stall-watch.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
@@ -20,6 +21,9 @@ const hang = (signal: AbortSignal | undefined): Promise<never> => new Promise((_
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const hand = (tools: readonly AgentTool[], text: string) => tools.find(t => t.name === 'hand_back')!.run({ items: [{ text, sources: [page] }], status: 'done' }, { task: '' })
 const found = { answer: '', steps: [], fellBack: false }
+const lone = '완도 여객선 첫 배 시간'
+const chain = [{ who: '서연', brief: '서연: 막배 시간' }, { brief: lone }], after = { who: '다온', brief: '그 시간에 맞춰 하루 일정 짜기' }
+const mate = (options: Options): boolean => /서연|다온/.test(options.persona?.who ?? '')
 
 async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamRunner>[0]> = {}, setupMs = 0) {
   const root = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -28,9 +32,7 @@ async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamR
   for (const name of ['오픈어스', '다온', '서연']) await updateBot(paths, (await createBot(paths, { name })).id, name === '오픈어스' ? {} : { label: '팀원' })
   const created = await createTask(paths, '완도 여객선 첫 배 시간 알아봐줘', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
-  const sessions: (string | undefined)[] = [], personas: string[] = [], budgets: number[] = []
-  const scripted: Run = (deps, prompt, options = {}) => { sessions.push(options.session); personas.push(options.persona?.who ?? ''); budgets.push(options.tokenBudget ?? 0); return run(deps, prompt, options) }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: scripted, ...more })
+  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, ...more })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => { if (setupMs && lane.includes('~')) await wait(setupMs); return [...team.tools(lane, kit, () => undefined), search, move] } }
   const reported: string[] = []
   team.reportTo(channel => { reported.push(channel) })
@@ -38,23 +40,24 @@ async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamR
   const members = async () => (await task()).team?.members ?? []
   const assign = (parts: Record<string, unknown>[], then?: Record<string, unknown>) => team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: '완도 여객선', parts, ...(then ? { then } : {}) }, { task: '' })
   const settled = async () => { await vi.waitFor(() => expect(reported.length).toBeGreaterThan(0)); return members() }
-  return { team, task, members, assign, settled, reported, paths, sessions, personas, budgets }
+  return { team, task, members, assign, settled, reported, paths }
 }
 
 it('never-started: an attempt with no response by the start window is cut and the same brief runs once more', async () => {
   let runs = 0
   const w = await desk('never', async (deps, _prompt, options: Options = {}) => {
+    if (mate(options)) { await hand(deps.tools, '막배는 저녁 여섯 시예요.'); return found }
     options.onStart?.()
     if (++runs === 1) return hang(options.signal)
     await hand(deps.tools, '첫 배는 아침 일곱 시예요.'); return found
   })
   const at = Date.now()
-  await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간' }])
-  const [one] = await w.settled()
+  await w.assign(chain, after)
+  const one = (await w.settled()).find(m => m.role === 'helper')
   expect(runs).toBe(2)
-  expect(one).toMatchObject({ state: 'done', attempts: [{ by: '다온', ended: 'never-started' }] })
+  expect(one).toMatchObject({ state: 'done', attempts: [{ by: lone, ended: 'never-started' }] })
   expect(Date.now() - at).toBeGreaterThanOrEqual(PART_WATCH_MS.start)
-  expect(partFact(one!)).toMatchObject({ as: 'found', by: '다온' })
+  expect(partFact(one!)).toMatchObject({ as: 'found', by: lone })
 })
 
 it('slow first response: a first word after the silence window but inside the start window is not a stall', async () => {
@@ -135,30 +138,32 @@ it.each([14_000, 16_000, PART_WATCH_MS.start - 100])('start signal at dispatch, 
 it('start signal with no content: the attempt ends as never started at the start window, not as a stall at the silence window', async () => {
   let runs = 0
   const w = await desk('mute', async (deps, _prompt, options: Options = {}) => {
+    if (mate(options)) { await hand(deps.tools, '막배는 저녁 여섯 시예요.'); return found }
     options.onStart?.()
     if (++runs === 1) return hang(options.signal)
     options.onToken?.('첫'); await hand(deps.tools, '첫 배는 아침 일곱 시예요.'); return found
   }, { answerMs: 60_000 })
   const at = Date.now()
-  await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간' }])
-  const [one] = await w.settled()
+  await w.assign(chain, after)
+  const one = (await w.settled()).find(m => m.role === 'helper')
   expect(runs).toBe(2)
-  expect(one).toMatchObject({ state: 'done', attempts: [{ by: '다온', ended: 'never-started' }] })
+  expect(one).toMatchObject({ state: 'done', attempts: [{ by: lone, ended: 'never-started' }] })
   expect(Date.now() - at).toBeGreaterThanOrEqual(Math.floor(PART_WATCH_MS.start * 60_000 / TEAM_ANSWER_MS))
 })
 
 it('true stall: silence after the first response ends the attempt as stalled and it is retried', async () => {
   let runs = 0
   const w = await desk('stall', async (deps, _prompt, options: Options = {}) => {
+    if (mate(options)) { await hand(deps.tools, '막배는 저녁 여섯 시예요.'); return found }
     options.onStart?.(); options.onToken?.('첫')
     if (++runs === 1) return hang(options.signal)
     await hand(deps.tools, '첫 배는 아침 일곱 시예요.'); return found
   }, { answerMs: 60_000 })
   const at = Date.now()
-  await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간' }])
-  const [one] = await w.settled()
+  await w.assign(chain, after)
+  const one = (await w.settled()).find(m => m.role === 'helper')
   expect(runs).toBe(2)
-  expect(one).toMatchObject({ state: 'done', attempts: [{ by: '다온', ended: 'stalled' }] })
+  expect(one).toMatchObject({ state: 'done', attempts: [{ by: lone, ended: 'stalled' }] })
   expect(Date.now() - at).toBeLessThan(PART_WATCH_MS.start * 60_000 / TEAM_ANSWER_MS)
 })
 
@@ -177,25 +182,30 @@ it('approval hold: silence while the person is asked never counts as a stall', a
   expect(one).not.toHaveProperty('attempts')
 })
 
-it('empty hand-back, helper attribution and token charging: one fresh attempt, then one helper, under one budget', async () => {
-  let runs = 0
+it('empty hand-back, helper attribution and token charging: a named part is not tried again, an unnamed helper gets one fresh attempt under one budget', async () => {
+  let own = 0, runs = 0
+  const budgets: number[] = [], keys: (string | undefined)[] = []
   const w = await desk('empty', async (deps, _prompt, options: Options = {}) => {
-    options.onStart?.(); options.onUsage?.(300)
-    if (++runs < 3) return { answer: '', steps: [], fellBack: false }
+    options.onStart?.()
+    if (options.persona?.who.includes('다온')) { own++; return { answer: '', steps: [], fellBack: false } }
+    budgets.push(options.tokenBudget ?? 0); keys.push(options.session); options.onUsage?.(300)
+    if (++runs < 2) return { answer: '', steps: [], fellBack: false }
     await hand(deps.tools, '첫 배는 아침 일곱 시예요.'); return found
   })
-  await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간' }])
-  const [one] = await w.settled()
-  expect(runs).toBe(3)
-  expect(one).toMatchObject({ state: 'done', helper: true, attempts: [{ by: '다온', ended: 'no-result' }, { by: '다온', ended: 'no-result' }] })
-  expect(partFact(one!)).toMatchObject({ as: 'found', by: 'a helper', count: 1 })
-  expect(new Set(w.sessions).size).toBe(3)
-  expect(w.personas[0]).toContain('다온')
-  expect(w.personas[2]).not.toContain('다온')
-  expect(w.budgets[1]).toBe(w.budgets[0]! - 300)
-  expect(w.budgets[2]).toBe(w.budgets[0]! - 600)
-  expect((await w.task()).tokensUsed).toBe(900)
-  expect(continuationPrompt(await w.task(), 'report')).toMatch(/^- 다온 \[done\] \(a helper took it over\):/m)
+  await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간' }, { brief: '완도 여객선 막배 시간' }])
+  const [one, two] = await w.settled()
+  expect([own, runs]).toEqual([1, 2])
+  expect(one).toMatchObject({ role: '다온', ended: 'no-result', sessionKey: '' })
+  expect(one).not.toHaveProperty('attempts')
+  expect(one).not.toHaveProperty('helper')
+  expect(partFact(one!)).toMatchObject({ as: 'ended', by: '다온' })
+  expect(two).toMatchObject({ role: 'helper', attempts: [{ by: '완도 여객선 막배 시간', ended: 'no-result' }] })
+  expect(two).not.toHaveProperty('helper')
+  expect(partFact(two!)).toMatchObject({ as: 'found', by: '완도 여객선 막배 시간', count: 1 })
+  expect(keys).toEqual([two!.sessionKey, `${two!.sessionKey}-1`])
+  expect(budgets[1]).toBe(budgets[0]! - 300)
+  expect((await w.task()).tokensUsed).toBe(600)
+  expect(continuationPrompt(await w.task(), 'report')).not.toContain('a helper took it over')
 })
 
 it('thrown error: a failed call is one recoverable end, retried once with the same brief', async () => {
@@ -207,21 +217,22 @@ it('thrown error: a failed call is one recoverable end, retried once with the sa
     if (++runs === 1) throw new Error('socket hang up')
     await hand(deps.tools, '첫 배는 아침 일곱 시예요.'); return found
   })
-  await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간' }])
+  await w.assign([{ brief: '완도 여객선 첫 배 시간' }])
   const [one] = await w.settled()
   expect(runs).toBe(2)
-  expect(one).toMatchObject({ state: 'done', attempts: [{ by: '다온', ended: 'error' }] })
+  expect(one).toMatchObject({ state: 'done', attempts: [{ by: lone, ended: 'error' }] })
   expect(prompts[1]).toContain('완도 여객선 첫 배 시간')
 })
 
-it.each([['auth', () => new AuthError('sign-in required')], ['quota', () => new QuotaError('plan allowance used up')]])('typed %s failure: never retried and never handed to a helper', async (_kind, make) => {
+it.each([['auth', () => new AuthError('sign-in required')], ['quota', () => new QuotaError('plan allowance used up')]])('typed %s failure: never retried, named or unnamed', async (_kind, make) => {
   let runs = 0
   const w = await desk('typed', async (_deps, _prompt, options: Options = {}) => { runs++; options.onStart?.(); throw make() })
-  await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간' }])
-  const [one] = await w.settled()
-  expect(runs).toBe(1)
-  expect(one).toMatchObject({ unfinished: true, ended: 'error' })
-  expect(one).not.toHaveProperty('attempts')
+  await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간' }, { brief: '완도 여객선 막배 시간' }])
+  const [one, two] = await w.settled()
+  expect(runs).toBe(2)
+  expect(one).toMatchObject({ role: '다온', ended: 'error' })
+  expect(two).toMatchObject({ role: 'helper', unfinished: true, ended: 'error' })
+  for (const part of [one, two]) expect(part).not.toHaveProperty('attempts')
 })
 
 it('stop: nothing runs afterwards, the finished part keeps its result and the stopped part is not failed', async () => {
@@ -273,11 +284,18 @@ it('then-chain: the next teammate starts only from a recorded hand-back and its 
   expect((await readBotTranscript(w.paths, next!.botId!, Infinity)).find(turn => turn.role === 'user' && turn.part === next!.id)?.text).toBe('그 시간에 맞춰 하루 일정 짜기')
 })
 
-it('then-chain: an answer without a hand-back starts nobody', async () => {
-  const w = await desk('then-empty', async (_deps, _prompt, options: Options = {}) => { options.onStart?.(); return { answer: '아마 일곱 시쯤일 거예요.', steps: [], fellBack: false } })
-  await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간' }], { who: '서연', brief: '그 시간에 맞춰 하루 일정 짜기' })
-  const members = await w.settled()
-  expect(members.filter(m => m.role === '서연' && m.givenBy)).toEqual([])
+it('then-chain: an unnamed helper cannot be the part that hands over; a teammate\'s plain answer without a hand-back comes home as its result and is handed on', async () => {
+  const prompts: string[] = []
+  const w = await desk('then-empty', async (_deps, prompt, options: Options = {}) => { prompts.push(prompt); options.onStart?.(); return { answer: '아마 일곱 시쯤일 거예요.', steps: [], fellBack: false } })
+  await expect(w.assign([{ brief: lone }], after)).rejects.toThrow('then needs after')
+  expect(await w.members()).toEqual([])
+  await w.assign([{ who: '서연', brief: lone }], after)
+  const [first, next, ...rest] = await w.settled()
+  expect(first).toMatchObject({ role: '서연', result: '아마 일곱 시쯤일 거예요.' })
+  expect(first).not.toHaveProperty('handBack')
+  expect(next).toMatchObject({ role: '다온', givenBy: { part: first!.id } })
+  expect(rest).toEqual([])
+  expect(prompts[1]).toContain('아마 일곱 시쯤일 거예요.')
 })
 
 type Did = 'nothing' | 'read' | 'acted' | 'asked'
@@ -297,7 +315,7 @@ const kinds: [string, boolean, Did, 'throw' | 'empty', number, boolean][] = [
 it.each(kinds)('retry scope, %s', async (_name, make, did, end, runsWanted, retried) => {
   let runs = 0
   moves.length = 0
-  const answers: string[] = []
+  const answers: string[] = [], named = did === 'asked'
   const w = await desk('kind', async (deps, _prompt, options: Options = {}) => {
     options.onStart?.(); options.onToken?.('첫')
     if (options.persona?.who.includes('서연')) { await hand(deps.tools, '3번 부두예요.'); return found }
@@ -309,21 +327,27 @@ it.each(kinds)('retry scope, %s', async (_name, make, did, end, runsWanted, retr
     return { answer: '', steps: [], fellBack: false }
   })
   await changeLinks(w.paths, links => { links.rules.push({ from: '팀원', to: '팀원' }) })
-  await w.assign([{ who: '다온', brief: '완도 여객선 첫 배 시간', ...(make ? { make: true } : {}) }])
-  const [one, ...children] = await w.settled()
+  const daon = (await loadBots(w.paths)).find(bot => bot.name === '다온')!.id
+  const own = await createTask(w.paths, lone, daon)
+  await updateTask(w.paths, own.id, t => { t.state = 'running'; t.turns = 1 })
+  await w.assign([{ ...(named ? { who: '다온' } : {}), brief: lone, ...(make ? { make: true } : {}) }])
+  await vi.waitFor(() => expect(w.reported).toContain('bot-b1'))
+  const [one, ...rest] = await w.members()
+  expect(rest).toEqual([])
+  expect(one!.role).toBe(named ? '다온' : 'helper')
   expect(one!.lookup ?? false).toBe(!make)
   expect(runs).toBe(runsWanted)
-  expect(answers.map(answer => (JSON.parse(answer) as { delivered: boolean }).delivered)).toEqual(did === 'asked' ? [true] : [])
-  expect(children.map(child => [child.role, child.askedBy, child.state])).toEqual(did === 'asked' ? [['서연', one!.botId, 'done']] : [])
+  expect(answers.map(answer => (JSON.parse(answer) as { delivered: boolean }).delivered)).toEqual(named ? [true] : [])
+  await vi.waitFor(async () => expect(((await listTasks(w.paths)).find(t => t.id === own.id)!.team?.members ?? []).map(child => [child.role, child.askedBy, child.state])).toEqual(named ? [['서연', daon, 'done']] : []))
   expect(moves).toEqual(did === 'acted' ? ['정리함'] : [])
-  if (retried) expect(one).toMatchObject({ state: 'done', attempts: [{ by: '다온', ended: end === 'throw' ? 'error' : 'no-result' }] })
+  if (retried) expect(one).toMatchObject({ state: 'done', attempts: [{ by: lone, ended: end === 'throw' ? 'error' : 'no-result' }] })
   else {
     expect(one).not.toHaveProperty('attempts')
-    expect(partFact(one!)).toMatchObject({ as: 'ended', reason: end === 'throw' ? 'error' : 'no-result', by: '다온' })
+    expect(partFact(one!)).toMatchObject({ as: 'ended', reason: end === 'throw' ? 'error' : 'no-result', by: named ? '다온' : lone })
   }
 })
 
-it('retry scope: an acting part whose retry acts and fails is not handed to a helper to act again', async () => {
+it('retry scope: an acting part whose retry acts and fails is not run a third time', async () => {
   let runs = 0
   moves.length = 0
   const w = await desk('kind-twice', async (deps, _prompt, options: Options = {}) => {
@@ -331,10 +355,10 @@ it('retry scope: an acting part whose retry acts and fails is not handed to a he
     if (++runs === 2) await deps.tools.find(t => t.name === 'file_move')!.run({ to: '정리함' }, { task: '' })
     throw new Error('socket hang up')
   })
-  await w.assign([{ who: '다온', brief: '받은 파일 정리함으로 옮기기', make: true }])
+  await w.assign([{ brief: '받은 파일 정리함으로 옮기기', make: true }])
   const [one] = await w.settled()
   expect(runs).toBe(2)
   expect(moves).toEqual(['정리함'])
-  expect(one).toMatchObject({ unfinished: true, ended: 'error', attempts: [{ by: '다온', ended: 'error' }] })
+  expect(one).toMatchObject({ unfinished: true, ended: 'error', attempts: [{ by: '받은 파일 정리함으로 옮기기', ended: 'error' }] })
   expect(one).not.toHaveProperty('helper')
 })

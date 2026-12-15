@@ -2,7 +2,7 @@ import { useEffect, type RefObject } from 'react'
 import type { SentMark } from 'core'
 import type { RoomJobsDto, RoomPartState } from '../../../shared/ipc-types-1.js'
 
-const fold = (states: readonly RoomPartState[]): RoomPartState => states.some(one => one === 'running') ? 'running' : states.some(one => one === 'waiting') ? 'waiting' : states.some(one => one === 'failed') ? 'failed' : states.some(one => one === 'stopped') ? 'stopped' : states.some(one => one === 'partial') ? 'partial' : 'done'
+const fold = (states: readonly RoomPartState[]): RoomPartState => states.some(one => one === 'running') ? 'running' : states.some(one => one === 'queued') ? 'queued' : states.some(one => one === 'waiting') ? 'waiting' : states.some(one => one === 'failed') ? 'failed' : states.some(one => one === 'stopped') ? 'stopped' : states.some(one => one === 'partial') ? 'partial' : 'done'
 
 export function markerState(mark: SentMark, jobs: RoomJobsDto): RoomPartState {
   const job = jobs.jobs.find(one => one.id === mark.job)
@@ -21,8 +21,16 @@ export function partQuiet(messages: readonly { role: string; job?: string; part?
   const message = messages[index]
   if (!message || message.role !== 'user' || !message.by || !message.job || !message.part) return false
   const part = jobs.jobs.find(job => job.id === message.job)?.parts.find(one => one.id === message.part)
-  if (!part || part.state === 'running' || part.state === 'waiting' || part.result) return false
+  if (!part || part.state === 'queued' || part.state === 'running' || part.state === 'waiting' || part.result) return false
   return !messages.slice(index + 1).some(later => later.role === 'assistant' && later.job === message.job && later.part === message.part && later.text.trim())
+}
+
+export function partNote(messages: Parameters<typeof partQuiet>[0], index: number, jobs: RoomJobsDto): 'inbox.queuedBot' | 'inbox.stopped' | 'sent.noResult' | undefined {
+  const message = messages[index]
+  const part = message?.role === 'user' && message.by && message.job && message.part ? jobs.jobs.find(job => job.id === message.job)?.parts.find(one => one.id === message.part) : undefined
+  if (part?.state === 'queued') return 'inbox.queuedBot'
+  if (part?.state === 'stopped') return 'inbox.stopped'
+  return partQuiet(messages, index, jobs) ? 'sent.noResult' : undefined
 }
 
 export function placeSent<T extends { sent?: unknown; role: string }>(messages: readonly T[]): T[] {

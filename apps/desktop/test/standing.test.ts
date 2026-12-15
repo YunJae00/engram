@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { addBotTask, createBot, initVault, listTasks, loadBots, readRuns, updateTask, type VaultPaths } from 'core'
+import { addBotTask, createBot, inboxFile, initVault, listTasks, loadBots, openItems, readRuns, updateTask, type VaultPaths } from 'core'
 import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
 import { standingTick, startStanding, stopStanding, STANDING_TICK_MS, type RunEnd, type ScheduledRun } from '../src/main/standing.js'
 import { watchKeys } from '../src/main/task-watch.js'
@@ -34,7 +34,7 @@ const runs = () => {
 }
 
 describe('run history', () => {
-  it('a run that has to wait its turn moves the last-run time and writes its start only when it is taken, and is not asked for twice meanwhile', async () => {
+  it('a run that has to wait its turn moves the last-run time when it is queued and writes its start only when it is taken, and is not asked for twice, also not by a process that started meanwhile', async () => {
     const paths = await tempPaths()
     const bot = await createBot(paths, { name: '다온' })
     const task = await addBotTask(paths, bot.id, { name: '재고', goal: '창고 재고 세기', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 7, minute: 40 } }, new Date(2026, 7, 20, 9, 0))
@@ -44,17 +44,56 @@ describe('run history', () => {
     const kept = async () => (await loadBots(paths)).find(one => one.id === bot.id)!.tasks!.find(one => one.id === task.id)!
     expect(await standingTick(deps)).toEqual([task.id])
     expect(asked.map(run => run.id)).toEqual([task.id])
-    expect((await kept()).lastRunAt).toBeUndefined()
+    expect((await kept()).lastRunAt).toBe(new Date(2026, 7, 21, 7, 41).toISOString())
     expect((await readRuns(paths)).filter(line => line.task === task.id)).toEqual([])
     expect(await standingTick(deps)).toEqual([])
     expect(asked).toHaveLength(1)
+    vi.resetModules()
+    const relaunched = await import('../src/main/standing.js')
+    expect(await relaunched.standingTick({ ...deps, now: () => new Date(2026, 7, 21, 7, 42) })).toEqual([])
+    expect(asked).toHaveLength(1)
     gate.take()
-    await vi.waitFor(async () => expect((await kept()).lastRunAt).toBe(new Date(2026, 7, 21, 7, 41).toISOString()))
     await vi.waitFor(async () => expect((await readRuns(paths)).filter(line => line.task === task.id).map(line => line.state)).toEqual(['started']))
     gate.end({ state: 'done' })
     await Promise.all(finishing)
     expect((await readRuns(paths)).filter(line => line.task === task.id).map(line => line.state)).toEqual(['done'])
     expect(await standingTick(deps)).toEqual([])
+  })
+
+  it('a due schedule whose queued item is rebuilt after an unreadable inbox runs once: the next tick does not queue the same occurrence again', async () => {
+    const ran: string[] = []
+    let free = (): void => undefined
+    const script: Parameters<typeof setup>[0] = async request => {
+      if (request.scheduled) ran.push(request.message)
+      else if (request.message === '먼저 하던 일') await new Promise<void>(open => { free = open })
+      return done('네')
+    }
+    const first = await setup(script)
+    const bot = await createBot(first.paths, { name: '다온' })
+    const task = await addBotTask(first.paths, bot.id, { name: '재고', goal: '창고 재고 세기', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 7, minute: 40 } }, new Date(2026, 7, 20, 9, 0))
+    const ticking = (tick: typeof standingTick, world: Awaited<ReturnType<typeof setup>>, minute: number) => tick({
+      paths: world.paths, runRoutine: async () => ({ ok: true }), now: () => new Date(2026, 7, 21, 7, minute),
+      runPrompt: async run => {
+        const accepted = await world.runner.accept({ engineId: '', botId: run.room, channel: `bot-${run.room}`, message: run.goal, history: [], scheduled: true }, 'scheduled', { id: `scheduled:${run.id}` })
+        return accepted.id ? { ok: true as const, started: accepted.started, ended: accepted.done.then((): RunEnd => ({ state: 'done' })) } : { ok: false as const }
+      },
+    })
+    void first.chat('먼저 하던 일', bot.id)
+    await vi.waitFor(() => expect(first.sent).toHaveLength(1))
+    expect(await ticking(standingTick, first, 41)).toEqual([task.id])
+    expect((await openItems(first.paths, bot.id)).map(item => `${item.kind}:${item.state}`)).toEqual(['user:claimed', 'scheduled:queued'])
+    await writeFile(inboxFile(first.paths, bot.id), '{"items":[{"id":"i-1","botId')
+    vi.resetModules()
+    const relaunched = await import('../src/main/standing.js')
+    const second = await setup(script, undefined, first.paths)
+    await second.runner.resume()
+    await vi.waitFor(() => expect(ran).toEqual(['창고 재고 세기']))
+    await vi.waitFor(async () => expect((await openItems(second.paths, bot.id)).filter(item => item.kind === 'scheduled')).toEqual([]))
+    expect(await ticking(relaunched.standingTick, second, 42)).toEqual([])
+    expect(await ticking(relaunched.standingTick, second, 43)).toEqual([])
+    expect((await openItems(second.paths, bot.id)).filter(item => item.kind === 'scheduled')).toEqual([])
+    expect(ran).toEqual(['창고 재고 세기'])
+    free()
   })
 
   it('a catch-up after three passed-over days writes three missed lines and one late start, in order, and the end turns that start into done', async () => {

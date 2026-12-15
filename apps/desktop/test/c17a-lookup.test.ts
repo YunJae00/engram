@@ -6,7 +6,8 @@ import { AUTO_REVIEW, continuationPrompt, createTask, listTasks, updateTask, typ
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
-import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { type TurnKit } from '../src/main/team-runner.js'
+import { teamRunner } from './peer-room.js'
 import { assigned } from './assigned.js'
 import { fakeClock } from './helpers/fake-clock.js'
 import { readCard } from '../../../packages/core/test/result-card.js'

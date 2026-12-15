@@ -4,13 +4,14 @@ import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { writeJsonFile, PING_MISSES, addBotTask, addConnector, backgroundOpen, markTold, runningFact, toldBy, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, transitionJob, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths } from 'core'
+import { writeJsonFile, PING_MISSES, addBotTask, addConnector, backgroundOpen, markTold, runningFact, toldBy, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, handedPart, openItems, appendBotTurn, backKey, finish, peerHistory, peerRequest, peerThread, sendPeer, RESULT_STEP_MS, TEAM_ANSWER_MS, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, transitionJob, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths, type PeerSend, type InboxItem } from 'core'
 import { answer, callIn, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
 import { lookAsHelper } from './helper-lanes.js'
 import type { teamRunner } from './team-runner.js'
+import { peerWork } from './part-tools.js'
 import { stopAsked, stopLineIn } from './locale/stop-words.js'
 import { closingLang } from './task-closing.js'
 import { backLine } from './locale/back-line.js'
@@ -223,7 +224,7 @@ async function handBack(world: World, as: 'teammate' | 'helper', message: string
       ? await lookAsHelper({ ...deps, channel: `bot-${world.botId}`, guided: false, toolsFor: async () => worldTools(world, message, signal), onStep }, message, 0, signal)
       : (await runBot({ ...deps, tools: worldTools(world, message, signal).filter(tool => LOOKUP_TOOLS.has(tool.name)) }, message, {
         guided: false, role: 'teammate', lookup: true, signal, onStep,
-        persona: memberPersona({ id: 'member-1', parentId: null, depth: 1, role: MEMBER_NAME, brief: message, lookup: true, state: 'working', sessionKey: 'member-1', hiredAt: new Date().toISOString() }),
+        persona: memberPersona({ role: MEMBER_NAME }),
       })).answer
     trace.final = { text, ms: ms() }
     if (text.trim()) trace.first = { text: text.trim().split('\n')[0]!, ms: trace.final.ms }
@@ -233,6 +234,26 @@ async function handBack(world: World, as: 'teammate' | 'helper', message: string
   }
   if (signal.aborted) trace.end = 'stop'
   return trace
+}
+
+async function peerAnswer(world: World, team: ReturnType<typeof teamRunner>, send: PeerSend, item: InboxItem, stop: AbortSignal, crash?: AbortSignal): Promise<void> {
+  const signal = crash ? AbortSignal.any([stop, crash]) : stop
+  const { paths } = world, job = send.task.id, part = send.part.id, to = send.to.id
+  await team.peerState(job, part, 'working')
+  const member = (await listTasks(paths)).find(task => task.id === job)?.team?.members.find(m => m.id === part)
+  const due = Math.max((Date.parse(send.task.dueAt ?? '') || 0) - RESULT_STEP_MS, Date.now() + TEAM_ANSWER_MS)
+  const mate: World = { ...world, botId: to, history: peerHistory(await readBotTranscript(paths, to)).map(turn => ({ role: turn.role, text: turn.text, at: turn.at })) }
+  const work = peerWork({ from: send.from, part: member ?? send.part, due, hop: peerThread(send.task, part).hop }, [...worldTools(mate, send.part.brief, signal), ...await team.asking(`bot-${to}`)])
+  const ran = await answer(mate, handedPart(send.part.brief), { signal: AbortSignal.any([signal, work.handed]), role: 'teammate', tools: work.tools, onToken: () => work.begin(), context: () => ({ turn: peerRequest(send.from.name, member ?? {}) }) })
+  work.end()
+  const closing = work.last()
+  if (closing && !signal.aborted) await answer({ ...mate, history: [] }, closing.prompt, { signal: AbortSignal.any([signal, closing.signal]), internal: true, role: 'teammate', tools: closing.tools })
+  work.done()
+  if (crash?.aborted && !stop.aborted) return
+  const back = work.back(), text = back ? work.said() : ran.result?.answer.trim() ?? ''
+  if (text) await appendBotTurn(paths, to, { role: 'assistant', text, at: new Date().toISOString(), key: backKey(job, part) })
+  await finish(paths, to, item.id, text ? 'done' : 'failed')
+  await team.peerBack(job, part, back ? { state: 'done', handBack: back } : signal.aborted ? { state: 'stopped' } : ran.result ? { state: 'done', answer: text } : { state: 'failed' })
 }
 
 export async function restartTask(paths: VaultPaths, id: string, now: Date): Promise<ReturnType<typeof restartJob> | undefined> {
@@ -423,8 +444,15 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
     }
     const waiting = new Set<() => void>()
     const steered = (signal: AbortSignal): Promise<void> => new Promise(heard => { if (steer.length) return heard(); waiting.add(heard); signal.addEventListener('abort', () => heard(), { once: true }) })
+    const peerTurns = new Map<string, Promise<void>>(), sends = new Map<string, PeerSend>()
+    const runPeer = (send: PeerSend, item: InboxItem, cut?: AbortSignal): void => { peerTurns.set(send.to.id, (peerTurns.get(send.to.id) ?? Promise.resolve()).then(() => peerAnswer(world, team!, send, item, stop.signal, cut)).catch(error => { process.stderr.write(`peer turn failed: ${String(error)}\n`) })) }
     const newTeam = () => {
-      const made = makeTeam?.({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => {}, endLane: () => {}, step: () => {}, changed: () => {}, peer: entry => world.machine!.friends.queue(entry), memberStarted: (taskId, id) => { memberStarts.set(`${taskId}/${id}`, [...memberStarts.get(`${taskId}/${id}`) ?? [], new Date().toISOString()]); const arm = armSecond; armSecond = undefined; arm?.() } })
+      const made = makeTeam?.({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => {}, endLane: () => {}, step: () => {}, changed: () => {}, peer: entry => world.machine!.friends.queue(entry),
+        sendPeer: async send => {
+          const sent = await sendPeer(world.paths, send)
+          if (sent.ok && !sent.existing && !send.note) { sends.set(sent.item.id, send); runPeer(send, sent.item, crash.signal) }
+          return sent
+        }, memberStarted: (taskId, id) => { memberStarts.set(`${taskId}/${id}`, [...memberStarts.get(`${taskId}/${id}`) ?? [], new Date().toISOString()]); const arm = armSecond; armSecond = undefined; arm?.() } })
       made?.reportTo((_channel, id) => { reports.push(id); wakeReport?.() })
       world.team = made
       return made
@@ -493,6 +521,7 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
         dropSessions?.([world.botId, `${world.botId}:deep`, ...JSON.parse(disk.toString('utf8')).tasks.flatMap((one: { team?: { members: { sessionKey: string }[] } }) => one.team?.members.map(member => member.sessionKey) ?? [])])
         team = newTeam()
         const decision = await restartTask(world.paths, task.id, new Date())
+        for (const item of await openItems(world.paths)) { const send = sends.get(item.id); if (send) runPeer(send, item) }
         if (decision === 'report') { reports.push(task.id); wakeReport?.() }
         if (decision !== 'resume') return undefined
         world.history.push({ role: 'assistant', text: backLine(closingLang(world.history, task.goal) === 'ko') })

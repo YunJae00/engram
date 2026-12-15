@@ -114,13 +114,9 @@ async function started(deps: StandingDeps, bot: Bot, task: BotTask, rooms: Set<s
   if (!reply.ok) return false
   const ended = reply.ended.catch((): RunEnd => ({ state: 'failed' }))
   going.add(task.id)
-  const mark = async (): Promise<void> => {
-    if (task.schedule?.on) await removeBotTask(deps.paths, bot.id, task.id)
-    else await markBotTask(deps.paths, bot.id, task.id, { lastRunAt: at, ...(seen ? { seen } : {}) })
-    await noteRuns(deps.paths, begun)
-  }
-  if (!reply.started) await mark()
-  const finish = (reply.started?.then(mark) ?? Promise.resolve()).then(() => ended).then(async end => {
+  if (task.schedule?.on) await removeBotTask(deps.paths, bot.id, task.id)
+  else await markBotTask(deps.paths, bot.id, task.id, { lastRunAt: at, ...(seen ? { seen } : {}) })
+  const finish = (reply.started ?? Promise.resolve()).then(() => noteRuns(deps.paths, begun)).then(() => ended).then(async end => {
     await endRun(deps.paths, task.id, at, end.state)
     if (task.watch && seen) await keepOwn(deps, bot, task.id, task.watch, seen, { room, since: begin })
   }).catch(error => deps.log?.(error)).finally(() => going.delete(task.id))

@@ -6,7 +6,7 @@ import { assignTool, partOutcome, type AssignHost } from '../src/company-tools.j
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
-import { tmpVaultRoot } from './helpers.js'
+import { tmpVaultRoot, peerEnds } from './helpers.js'
 import { readCard, type Card } from './result-card.js'
 
 const member = (id: string, role: string, brief: string, result: string, topic?: string): TeamMember =>
@@ -41,7 +41,7 @@ test('R2 → k1: assign starts each teammate in the background and never closes 
     change: async work => work(task),
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
         later: async ids => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, { answer: '', handBack: { status: 'done', items: [{ text: answers[m.role]![0], sources: [answers[m.role]![1]] }] } }, '2026-11-17T05:00:00.000Z') },
-    running: async () => [], held: () => undefined, job: () => ({ change: async () => undefined, later: async () => undefined }),
+    running: async () => [], ...peerEnds(paths, task), job: () => ({ change: async () => undefined, later: async () => undefined }),
   }
   const tool = assignTool(paths, host, () => undefined)
   const args = { ask: '제과 기계 세 가지 가격과 출시일 비교', parts: [{ who: '하늘', brief: '데크 오븐 가격과 출시일 조사' }, { who: '바다', brief: '스파이럴 반죽기 가격과 출시일 조사' }, { who: '마루', brief: '발효기 가격과 출시일 조사' }] }

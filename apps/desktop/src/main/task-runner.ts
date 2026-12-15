@@ -51,13 +51,30 @@ import {
   recordPlaybook,
   restartJob,
   routineCardExpired,
-  TASK_MAX_TURNS,
-  TASK_TOKEN_BUDGET,
+  jobSpent,
+  rootLeft,
+  rootOf,
+  backKey,
+  dropRequests,
+  handedFrom,
+  handedPart,
+  peerRequest,
+  peerHistory,
+  partOpen,
+  inboxItem,
+  loadBots,
+  peerRestart,
+  replyItemId,
+  RESULT_STEP_MS,
+  TEAM_ANSWER_MS,
   updateTask,
   withoutReplies,
   withoutSecrets,
   type DelegatedTask,
+  type HandBack,
   type JobDraft,
+  type PeerBack,
+  type TeamMember,
   type FileCard,
   type InboxItem,
   type InboxKind,
@@ -77,8 +94,9 @@ import { allowedByRule, readRules, reviewAction } from './review-gate.js'
 import { closingLang, ENDED_LOG, taskLimitMessage } from './task-closing.js'
 import { signInMessage, usageLimitMessage } from './usage-limit.js'
 
-export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
-export interface TaskTurn { asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; stored?: true }
+export interface PeerTurn { from: { id: string; name: string }; part: Partial<TeamMember> & Pick<TeamMember, 'brief'>; due: number; hop: number }
+export interface TurnOutcome { handBack?: HandBack; delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
+export interface TaskTurn { peer?: PeerTurn; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; stored?: true }
 export type AcceptKind = Extract<InboxKind, 'user' | 'scheduled'>
 export interface Accepted { queued: boolean; id?: string; started: Promise<void>; done: Promise<void> }
 type Reason = Parameters<typeof continuationPrompt>[1]
@@ -108,6 +126,7 @@ export function taskRunner(deps: {
   now?: () => number
   closing?: () => boolean
   hasFile?: (attachment: string) => Promise<boolean>
+  peer?: { state(job: string, part: string, state: 'working' | 'waiting'): Promise<void>; back(job: string, part: string, back: PeerBack): Promise<void>; stop(channel: string, running: boolean, task?: string): Promise<void> }
 }) {
   const { paths } = deps
   const running = new Set<string>()
@@ -160,7 +179,7 @@ export function taskRunner(deps: {
       } catch (error) { flog('inbox', `${inboxFile(paths, bot.id)} was left as it is: ${error instanceof Error ? error.message : String(error)}`) }
     }
   }
-  const start = (): Promise<void> => started ??= recover().catch(error => flog('inbox', error)).then(() => requeueClaimed(paths)).then(moved => { for (const item of moved) if (item.state === 'queued') unsettled.add(item.botId) }, error => flog('inbox', error))
+  const start = (): Promise<void> => started ??= recover().catch(error => flog('inbox', error)).then(() => requeueClaimed(paths)).then(async moved => { for (const item of moved) if (item.state === 'queued') unsettled.add(item.botId); else await lostRequest(item) }, error => flog('inbox', error))
   const unread = new Map<string, { key: string; text: string }[]>()
   const resolveUnread = async (botId: string, text: string): Promise<void> => {
     const marked = unread.get(botId) ?? (await readBotTranscript(paths, botId, Infinity)).flatMap(turn => turn.unresolved && turn.key ? [{ key: turn.key, text: turn.text.trim() }] : [])
@@ -174,6 +193,35 @@ export function taskRunner(deps: {
     }
   }
   const inboxChanged = (botId: string): void => deps.broadcast({ type: 'inbox:changed', botId })
+  const ENDED = ['done', 'failed', 'stopped']
+  const replyHome = async (to: { botId: string; job: string; part: string }, state: 'done' | 'nothing' | 'failed' | 'stopped'): Promise<void> => {
+    const added = await enqueue(paths, { id: replyItemId(to.job, to.part), botId: to.botId, kind: 'bot_reply', text: '', replyTo: { botId: to.botId, job: to.job, part: to.part }, reply: { state } })
+    if (added.ok && !added.existing) void pump(to.botId).catch(error => flog('inbox', error))
+  }
+  const lostRequest = async (item: InboxItem): Promise<void> => {
+    if (item.kind === 'bot' && item.thread && item.replyExpected !== false) await replyHome({ botId: item.thread.path.at(-1)!, job: item.thread.job, part: item.thread.part }, item.state === 'dropped' ? 'stopped' : 'failed')
+  }
+  const unchain = async (jobs: readonly string[]): Promise<void> => {
+    if (!jobs.length) return
+    const { dropped, running } = await dropRequests(paths, jobs)
+    for (const item of dropped) inboxChanged(item.botId)
+    const works = (channel: string, task?: DelegatedTask): boolean => { const item = current.get(channel); return !!item && (task ? item.taskId === task.id || item.id === task.inbox : running.some(one => one.id === item.id)) }
+    const next: string[] = []
+    for (const task of (await listTasks(paths)).filter(t => t.from && jobs.includes(t.from.job) && !ENDED.includes(t.state))) {
+      const channel = channelOf(task), live = works(channel, task)
+      if (live) stopped.add(channel)
+      await deps.peer?.stop(channel, live, task.id)
+      await edit(task.id, t => { closeJob(t, 'stopped', 'Stopped: the job it was part of was stopped.') })
+      next.push(task.id)
+    }
+    for (const item of running) { const channel = `bot-${item.botId}`; if (works(channel) && stopped.has(channel) === false) { stopped.add(channel); await deps.peer?.stop(channel, true) } }
+    await unchain(next)
+  }
+  const failing = new Map<string, 'failed' | 'nothing'>()
+  const home = async (task: DelegatedTask | undefined): Promise<void> => {
+    if (task?.from && ENDED.includes(task.state)) await replyHome(task.from, task.state === 'done' ? 'done' : task.state === 'stopped' ? failing.get(task.id) ?? 'stopped' : 'failed').catch(error => flog('inbox', error))
+  }
+  const giveUp = (t: JobDraft, line: string, as: 'failed' | 'nothing' = 'failed'): void => { failing.set(t.id, as); closeJob(t, 'stopped', line) }
   const watched = new Map<string, { started(): void; ended(error?: unknown): void }[]>()
   const watch = (id: string): Pick<Accepted, 'started' | 'done'> => {
     const holder: { started(): void; ended(error?: unknown): void } = { started: () => undefined, ended: () => undefined }
@@ -261,6 +309,7 @@ export function taskRunner(deps: {
       } else closeJob(current, 'delivered', 'Done')
     })
     changed()
+    await home((await listTasks(paths)).find(one => one.id === id))
     return true
   }
   const retryDelays = new Map<string, number>()
@@ -288,12 +337,12 @@ export function taskRunner(deps: {
     return true
   }
   const retryClose = async (id: string, covers: readonly string[] = []): Promise<boolean> => {
-    const task = await updateTask(paths, id, current => {
+    const task = await updateTask(paths, id, (current, tasks) => {
       const key = `${id}:${covers.length ? [...covers].sort().join(',') : 'lead'}`
       if (current.state === 'stopped' || current.close?.phase === 'ready' || current.close?.phase === 'delivered' && current.close.key === key) return
       if (!current.close || current.close.phase === 'delivered') Object.assign(current, transitionJob(current, { type: 'close-needed', key, covers: [...covers] }))
       if (current.close?.phase === 'needed') Object.assign(current, transitionJob(current, { type: 'drafting' }))
-      if (current.close?.phase === 'drafting') setState(current, current.turns < TASK_MAX_TURNS && (current.tokensUsed ?? 0) < TASK_TOKEN_BUDGET ? 'running' : 'waiting')
+      if (current.close?.phase === 'drafting') setState(current, jobSpent(current, tasks) ? 'waiting' : 'running')
     })
     if (task?.state === 'running' && task.close?.phase === 'drafting') return true
     if (task?.close?.phase === 'drafting') {
@@ -302,18 +351,19 @@ export function taskRunner(deps: {
     }
     return false
   }
-  const edit = async (id: string, change: (task: JobDraft) => void) => {
+  const edit = async (id: string, change: (task: JobDraft, tasks: readonly DelegatedTask[]) => void) => {
     if (deps.closing?.()) return undefined
     const task = await updateTask(paths, id, change)
     changed()
+    await home(task)
     return task
   }
 
   async function turn(id: string, request: ChatRequestDto, extra?: TaskTurn, told: readonly string[] = []): Promise<DelegatedTask | undefined> {
     let capped = false
-    const started = await edit(id, (t) => {
+    const started = await edit(id, (t, tasks) => {
       if (stopped.has(channelOf(t)) || !['queued', 'running', 'waiting'].includes(t.state)) { closeJob(t, 'stopped', stopped.has(channelOf(t)) ? 'Stopped by you' : 'Stopped: it had already ended.'); return }
-      if ((t.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET || t.turns >= TASK_MAX_TURNS) { capped = true; return }
+      if (jobSpent(t, tasks)) { capped = true; return }
       setState(t, 'running'); if (t.close?.phase === 'drafting') Object.assign(t, transitionJob(t, { type: 'drafting' })); if (!extra?.waits) delete t.question; t.turns++
     })
     if (capped && started) {
@@ -326,7 +376,9 @@ export function taskRunner(deps: {
     if (extra?.quiet) deps.broadcast({ type: 'bot:continue', channel: channelOf(started), botId: started.botId })
     const earlier = trails.get(id) ?? []
     refusedThisTurn.delete(id)
-    await withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(request, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), ...(current.get(channelOf(started))?.kind === 'user' ? {} : { background: { value: true as const, enumerable: true } }), tokenBudget: { value: Math.max(0, TASK_TOKEN_BUDGET - (started.tokensUsed ?? 0)), enumerable: true } })))
+    const all = await listTasks(paths), peer = started.from && !extra?.report ? await peerTurn(started, all) : undefined
+    const handed = peer ? handedFrom(request.message) : undefined, asked = handed ? { ...request, message: handed.brief } : request
+    await withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(asked, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), ...(peer ? { peer: { value: peer, enumerable: true }, context: { value: [extra?.context, peerRequest(peer.from.name, peer.part), handed && handedPart(request.message).slice(handed.brief.length).trim()].filter(Boolean).join('\n\n'), enumerable: true } } : {}), ...(current.get(channelOf(started))?.kind === 'user' ? {} : { background: { value: true as const, enumerable: true } }), tokenBudget: { value: rootLeft(all, rootOf(started)), enumerable: true } })))
     const refused = refusedThisTurn.delete(id)
     approved.set(id, (approved.get(id) ?? []).filter(grant => !grant.url.startsWith('engram://app/')))
     const outcome = deps.outcome(request.channel ?? '')
@@ -339,18 +391,21 @@ export function taskRunner(deps: {
       if (t.state !== 'running') return
       t.tokensUsed = (t.tokensUsed ?? 0) + Math.max(0, outcome?.tokensUsed ?? 0)
       t.work = (t.work ?? 0) + (outcome?.steps ?? 0)
+      if (outcome?.handBack) t.handBack = outcome.handBack
     })
     let delivered = false
     if (visible) {
-      await prepareClose(id, outcome.answer, spoke && extra?.report ? told : [], outcome.files, extra?.asked, undefined, spoke, spoke ? undefined : `${id}:turn:${started.turns}`)
+      await prepareClose(id, outcome.answer, spoke && extra?.report ? told : [], outcome.files, extra?.asked, undefined, spoke, !spoke ? `${id}:turn:${started.turns}` : started.from && outcome.handBack ? backKey(started.from.job, started.from.part) : undefined)
       delivered = await deliverClose(id) && spoke
     }
     let retry = false
-    const after = await edit(id, (t) => {
+    const after = await edit(id, (t, tasks) => {
+      const spent = jobSpent(t, tasks)
       if (spoke) t.answered = true
       if (extra?.report && delivered && lateOwed(t)) lateShown(t, started)
       if (t.state !== 'running') return
       if (stopped.has(channelOf(t))) { closeJob(t, 'stopped', 'Stopped by you'); return }
+      if (t.from && !visible && !outcome?.asked && t.approvals.every(a => a.answer) && !jobOpen(t) && !resultOwed(t)) { giveUp(t, 'Ended without a result; the sender is told.', outcome && !outcome.errored ? 'nothing' : 'failed'); return }
       const before = t.result
       if (outcome) t.result = outcome.answer
       if (delivered) noteDone(t, 'answer', outcome?.answer ?? '')
@@ -361,8 +416,8 @@ export function taskRunner(deps: {
       else if ((extra?.report || (t.answered && before?.trim())) && (!outcome || !!outcome.errored || (!!extra?.report && (!!outcome.unkept || outcome.asked)) || (!outcome.answer.trim() && !outcome.unfinished))) { if (before !== undefined) t.result = before; continuations.delete(id); rest(t, 'Done; a later turn ended without a new answer after the answer.', !!extra?.report) }
       else if (!outcome) silent(t)
       else if (outcome.errored) closeJob(t, 'failed', `Failed: ${outcome.errored}`)
-      else if (outcome.budgetExhausted && ((t.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET || t.turns >= TASK_MAX_TURNS) && t.close?.phase === 'delivered' && t.result?.trim() && !jobOpen(t) && !resultOwed(t) && !t.team?.members.some(m => m.state === 'waiting')) closeJob(t, 'delivered', 'Done')
-      else if (outcome.budgetExhausted) setState(t, (t.tokensUsed ?? 0) < TASK_TOKEN_BUDGET && t.turns < TASK_MAX_TURNS ? 'running' : 'waiting')
+      else if (outcome.budgetExhausted && spent && t.close?.phase === 'delivered' && t.result?.trim() && !jobOpen(t) && !resultOwed(t) && !t.team?.members.some(m => m.state === 'waiting')) closeJob(t, 'delivered', 'Done')
+      else if (outcome.budgetExhausted) setState(t, spent ? 'waiting' : 'running')
       else if (refused && outcome.unfinished) { setState(t, 'waiting'); logTask(t, 'You declined a command, so this turn stopped. Waiting for your next instruction.') }
       else if (pending.length) { setState(t, 'waiting'); logTask(t, `Waiting for your approval (${pending.length})`) }
       else if (t.approvals.some(a => a.answer && !a.settled)) { logTask(t, 'Continuing with your approval decisions') }
@@ -382,13 +437,19 @@ export function taskRunner(deps: {
       else { continuations.delete(id); rest(t, outcome.answer.trim() ? 'Done' : 'Done; nothing new to tell.', false) }
     })
     if (retry && after) { await retryClose(id, extra?.report ? told : []); return (await listTasks(paths)).find(t => t.id === id) }
-    if (after?.state === 'waiting' && outcome?.budgetExhausted && ((after.tokensUsed ?? 0) >= TASK_TOKEN_BUDGET || after.turns >= TASK_MAX_TURNS)) {
+    if (after?.state === 'waiting' && outcome?.budgetExhausted && jobSpent(after, await listTasks(paths))) {
       await prepareClose(id, taskLimitMessage(closingLang([], after.goal) === 'ko'), extra?.report ? told : [], [], undefined, 'limit')
       await deliverClose(id)
       return (await listTasks(paths)).find(t => t.id === id)
     }
     if (after?.state === 'waiting' && !forPerson(after) && resultOwed(after)) oweSoon(after)
     return after
+  }
+
+  async function peerTurn(task: DelegatedTask, tasks: readonly DelegatedTask[]): Promise<PeerTurn> {
+    const from = task.from!, job = tasks.find(one => one.id === from.job), part = job?.team?.members.find(m => m.id === from.part)
+    const sender = part?.givenBy?.botId ?? from.botId, name = (await loadBots(paths)).find(bot => bot.id === sender)?.name.trim() ?? ''
+    return { from: { id: sender, name }, part: part ?? { brief: task.goal }, due: Math.max((Date.parse(job?.dueAt ?? '') || 0) - RESULT_STEP_MS, Date.now() + TEAM_ANSWER_MS), hop: from.hop }
   }
 
   const withScheduled = (task: DelegatedTask, line: string): string => task.scheduled ? `${scheduledTurn(task.context)}\n\n${line}` : line
@@ -444,6 +505,7 @@ export function taskRunner(deps: {
       const existing = (await listTasks(paths)).find(t => t.id === id)
       if (!cancelled && existing?.close?.phase === 'delivered' && existing.result?.trim() && !jobOpen(existing) && !resultOwed(existing)) { await edit(id, t => { closeJob(t, 'delivered', 'Done') }); return }
       if (!cancelled && await unavailableClose(id, error)) return
+      if (!cancelled && existing?.from && why !== 'report' && !ENDED.includes(existing.state)) { await finished(await edit(id, t => { giveUp(t, `Failed: ${error instanceof Error ? error.message : String(error)}`) })); return }
       if (!cancelled && existing && (!jobOpen(existing) || existing.team?.members.some(m => m.friend && m.late)) && !existing.team?.members.some(m => m.state === 'waiting') && await retryClose(id, why === 'report' ? toldBy(existing) : [])) {
         running.delete(id)
         await proceed(id, why)
@@ -497,7 +559,9 @@ export function taskRunner(deps: {
         if (t.inbox && t.inbox !== item.id) await finish(paths, botId, t.inbox, 'done', t.id)
       }
       task ??= resumed ?? await createTask(paths, request.message, botId)
-      task = await edit(task.id, t => { t.inbox = item.id; if (t !== resumed && request.scheduled === true) { t.scheduled = true; if (request.context) t.context = request.context } }) ?? task
+      const thread = item.kind === 'bot' ? item.thread : undefined
+      task = await edit(task.id, t => { t.inbox = item.id; if (thread && !t.from) t.from = { botId: thread.path.at(-1)!, job: thread.job, part: thread.part, hop: thread.hop, root: thread.root, path: thread.path }; if (t !== resumed && request.scheduled === true) { t.scheduled = true; if (request.context) t.context = request.context } }) ?? task
+      if (thread) await deps.peer?.state(thread.job, thread.part, 'working')
       owners.set(channel, task.id)
       thisRun.add(task.id)
       const playbook = whenReady(asked ? Promise.resolve(undefined) : findPlaybook(paths, request.message, deps.meaning).catch((error) => { flog('tasks', error); return undefined }))
@@ -517,6 +581,7 @@ export function taskRunner(deps: {
       const pending = task && (await listTasks(paths)).find(t => t.id === task!.id)?.close?.phase === 'ready'
       if (pending) throw error
       if (!cancelled && task && await unavailableClose(task.id, error)) return
+      if (!cancelled && existing?.from && !ENDED.includes(existing.state)) { await finished(await edit(existing.id, t => { giveUp(t, `Failed: ${error instanceof Error ? error.message : String(error)}`) })); return }
       if (!cancelled && task && await retryClose(task.id)) { await proceed(task.id, 'limit'); return }
       const failed = task ? await edit(task.id, t => { if (t.state === 'running' || t.state === 'queued') closeJob(t, cancelled ? 'stopped' : 'failed', cancelled ? 'Stopped by you' : `Failed: ${error instanceof Error ? error.message : String(error)}`) }) : undefined
       await finished(failed)
@@ -531,25 +596,39 @@ export function taskRunner(deps: {
     const channel = `bot-${item.botId}`, owedFor = owedTask(item)
     let failed = false
     try {
-      const own = owedFor ? undefined : (await listTasks(paths)).find(t => t.id === item.taskId || t.inbox === item.id)
-      if (owedFor) await result(owedFor, channel)
+      const own = owedFor || item.replyTo ? undefined : (await listTasks(paths)).find(t => t.id === item.taskId || t.inbox === item.id)
+      if (item.replyTo) await landed(item)
+      else if (owedFor) await result(owedFor, channel)
       else if (own && ['queued', 'running'].includes(own.state)) { owners.set(channel, own.id); thisRun.add(own.id); await proceed(own.id, own.approvals.some(a => a.answer && !a.settled) ? 'approved' : 'restart') }
       else if (!own) {
         await accepting.get(item.id)
-        const kept = item.kind === 'user' && !live.has(item.id) ? await keptTurn(paths, item.botId, inboxTurnKey(item.id)) : undefined, stored = !!kept
+        const kept = item.kind === 'user' && !live.has(item.id) ? await keptTurn(paths, item.botId, inboxTurnKey(item.id)) : undefined, stored = !!kept || item.kind === 'bot'
         if (kept && !kept.aside) await moveBotTurnLast(paths, item.botId, inboxTurnKey(item.id))
-        const asked = live.get(item.id) ?? { engineId: '', botId: item.botId, message: item.text, ...item.request, ...(item.turn ? { turn: item.turn } : {}), history: (await readBotTranscript(paths, item.botId)).filter(one => !one.progress && !one.error && !one.sent && one.inbox !== item.id).map(one => ({ role: one.role, text: one.text, at: one.at, ...(one.attachments ? { attachments: one.attachments } : {}) })) }
+        const asked = live.get(item.id) ?? { engineId: '', botId: item.botId, message: item.text, ...item.request, ...(item.turn ? { turn: item.turn } : {}), history: (item.kind === 'bot' ? peerHistory(await readBotTranscript(paths, item.botId)) : (await readBotTranscript(paths, item.botId)).filter(one => !one.progress && !one.error && !one.sent && one.inbox !== item.id)).map(one => ({ role: one.role, text: one.text, at: one.at, ...(one.attachments ? { attachments: one.attachments } : {}) })) }
         await direct(item, asked, stored)
       }
     } catch (error) { failed = true; throw error } finally {
       live.delete(item.id)
-      const task = owedFor ? undefined : (await listTasks(paths)).find(t => t.id === item.taskId || t.inbox === item.id)
+      let task = owedFor || item.replyTo ? undefined : (await listTasks(paths)).find(t => t.id === item.taskId || t.inbox === item.id)
+      if (task?.from && task.state === 'waiting' && !forPerson(task) && !parked(task, await owedIn(item.botId))) task = await edit(task.id, t => { giveUp(t, 'Ended without a result; the sender is told.') }) ?? task
       if (task?.state === 'waiting' && forPerson(task)) {
         await park(paths, item.botId, item.id, task.id)
-        if ((await listTasks(paths)).find(t => t.id === task.id)?.state === 'queued') await resumeItem(paths, item.botId, item.id)
+        if (task.from) await deps.peer?.state(task.from.job, task.from.part, 'waiting')
+        if ((await listTasks(paths)).find(t => t.id === task!.id)?.state === 'queued') await resumeItem(paths, item.botId, item.id)
       } else await finish(paths, item.botId, item.id, task?.state === 'stopped' ? 'dropped' : failed || task?.state === 'failed' ? 'failed' : 'done', task?.id)
       inboxChanged(item.botId)
       if (owedFor && owedAgain.delete(item.id)) { current.delete(channel); oweSoon({ id: owedFor, botId: item.botId }) }
+    }
+  }
+
+  async function landed(item: InboxItem): Promise<void> {
+    const job = item.replyTo!.job, tasks = await listTasks(paths)
+    const replies = [item, ...(await openItems(paths, item.botId)).filter(one => one.id !== item.id && one.state === 'queued' && one.replyTo?.job === job)]
+    for (const one of replies) {
+      const part = one.replyTo!.part, done = one.reply?.state === 'done' ? tasks.filter(t => t.from?.job === job && t.from.part === part && t.state === 'done').at(-1) : undefined
+      const files = done?.close?.files
+      await deps.peer?.back(job, part, done ? { state: 'done', ...(done.handBack ? { handBack: done.handBack } : { answer: done.result ?? '' }), ...(files?.length ? { files } : {}) } : one.reply?.state === 'nothing' ? { state: 'done' } : { state: one.reply?.state === 'stopped' ? 'stopped' : 'failed' })
+      if (one !== item) await finish(paths, item.botId, one.id, 'done')
     }
   }
 
@@ -632,6 +711,7 @@ export function taskRunner(deps: {
   void start()
   return {
     accept,
+    wake: (botId: string): void => { void pump(botId).catch(error => flog('inbox', error)) },
     async report(id: string, channel: string): Promise<void> { const owed = await owe({ id, botId: channel.slice('bot-'.length) }); if (!owed.queued) await owed.done },
     async read(botId: string, id: string): Promise<void> { await finish(paths, botId, id, 'done'); inboxChanged(botId); taskQueued(botId, await hasUnread(paths, botId)) },
     running: (channel: string): InboxItem | undefined => current.get(channel),
@@ -645,13 +725,16 @@ export function taskRunner(deps: {
       stopped.add(channel)
       stops.set(channel, (stops.get(channel) ?? 0) + 1)
       deps.abort(channel)
+      const ended: string[] = []
       for (const task of (await listTasks(paths)).filter(t => channelOf(t) === channel && ['queued', 'running', 'waiting'].includes(t.state))) {
+        ended.push(task.id)
         const retry = closeRetries.get(task.id)
         if (retry) clearTimeout(retry)
         closeRetries.delete(task.id); retryDelays.delete(task.id)
         approvalScopes.delete(task.id); approved.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); trails.delete(task.id)
         await edit(task.id, t => { if (['queued', 'running', 'waiting'].includes(t.state)) closeJob(t, 'stopped', 'Stopped by you') })
       }
+      await unchain(ended)
       const botId = channel.slice('bot-'.length)
       for (const item of await openItems(paths, botId)) if (item.kind === 'user' && item.state !== 'claimed') { live.delete(item.id); born.delete(item.id); await finish(paths, botId, item.id, 'dropped'); for (const one of watched.get(item.id) ?? []) one.ended(); watched.delete(item.id) }
       inboxChanged(botId)
@@ -672,12 +755,16 @@ export function taskRunner(deps: {
         await edit(task.id, t => { delete t.unshown; t.answered = true; if (['running', 'queued'].includes(t.state)) setState(t, 'waiting') })
       }
       const decided: [DelegatedTask, ReturnType<typeof restartJob>][] = []
+      const fates = new Map<string, ReturnType<typeof peerRestart>>()
+      for (const task of tasks) for (const m of task.team?.members ?? []) if (m.peer && m.botId) fates.set(m.peer.inbox, peerRestart(await inboxItem(paths, m.botId, m.peer.inbox)))
       for (const task of tasks.filter(t => ['queued', 'running', 'waiting'].includes(t.state) && t.close?.phase !== 'ready')) {
         const mine = (): boolean => thisRun.has(task.id) || channels.has(channelOf(task))
         if (mine()) continue
-        await edit(task.id, t => { if (!mine() && ['queued', 'running', 'waiting'].includes(t.state)) decided.push([task, restartJob(t, new Date((deps.now ?? Date.now)()))]) })
+        await edit(task.id, (t, all) => { if (!mine() && ['queued', 'running', 'waiting'].includes(t.state)) decided.push([task, restartJob(t, new Date((deps.now ?? Date.now)()), all, m => fates.get(m.peer?.inbox ?? '') ?? 'end')]) })
       }
       await settled?.()
+      const after = await listTasks(paths)
+      for (const task of after) if (task.from && partOpen(after.find(one => one.id === task.from!.job), task.from.part)) await home(task)
       for (const [task, decision] of decided) {
         if (decision === 'report') await enqueue(paths, { id: owedItemId(task.id), botId: task.botId, kind: 'bot_reply', text: '' })
         else if (decision === 'resume') await lineUp(task, 'restart')

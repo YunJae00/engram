@@ -5,7 +5,7 @@ import type { Engine, EngineDetection, EngineEvent, EngineJobInput, ToolSessionJ
 
 type MockResponse = string | ((prompt: string) => string)
 interface ScriptStep { say?: string; tool?: string; args?: Record<string, unknown>; wait?: number; setup?: number }
-interface Script { lead?: ScriptStep[]; part?: ScriptStep[] }
+interface Script { lead?: ScriptStep[]; part?: ScriptStep[]; turns?: Record<string, ScriptStep[][]> }
 
 export class MockEngine implements Engine {
   readonly id = 'mock' as const
@@ -21,7 +21,9 @@ export class MockEngine implements Engine {
     try { script = JSON.parse(raw) as Script } catch { return }
     const played = new Set<string>()
     Object.defineProperty(this, 'runTools', { configurable: true, writable: true, value: (job: ToolSessionJob) => {
-      const key = job.sessionKey?.startsWith('team-') ? job.sessionKey : 'lead'
+      const own = Object.entries(script.turns ?? {}).find(([name]) => job.sessionKey === name || job.system.includes(`You are ${name},`))?.[1]
+      if (own) return this.play(job, own.shift() ?? [])
+      const key = job.sessionKey?.startsWith('team-') || job.tools.some(tool => tool.name === 'hand_back') ? job.sessionKey ?? 'part' : 'lead'
       if (played.has(key)) return Promise.resolve({ answer: '' })
       played.add(key)
       return this.play(job, key === 'lead' ? script.lead ?? [] : script.part ?? [])
@@ -34,7 +36,7 @@ export class MockEngine implements Engine {
     job.onStart?.()
     let answer = ''
     for (const step of steps) {
-      if (step.wait) await new Promise(resolve => setTimeout(resolve, step.wait))
+      if (step.wait) await new Promise<void>((resolve, reject) => { const timer = setTimeout(resolve, step.wait); job.signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('aborted')) }, { once: true }) })
       if (step.say) { job.onToken?.(step.say); answer += step.say }
       if (!step.tool) continue
       const tool = job.tools.find(one => one.name === step.tool)

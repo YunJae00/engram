@@ -45,7 +45,8 @@ Every bot has one inbox, a durable queue in front of its one run slot (ANSWER-SP
 
 - **Order:** one function picks what a bot runs next: `user`, then `bot_reply`, then `bot`, then `scheduled`; inside a kind by `createdAt`, then `id`. A group-round item is held while the speaker before it is still open. Nothing else picks or starts an item: a result step, a restart continuation, an answered card, a group round, a schedule and the quick bar all wait in this queue.
 - **One run:** an item is claimed by at most one run, and a bot has at most one claimed item. Open states are `queued`, `claimed` and `waiting`; closed states are `done`, `failed` and `dropped`.
-- **Never lost:** an item is written before its sender is told it was taken. A message to a busy bot is queued, never refused. A file that cannot be parsed is never written over.
+- **Never lost:** an item is written before its sender is told it was taken. A message to a busy bot is queued, never refused. A file that cannot be parsed is never written over: every kind of item (`user`, `bot_reply`, `bot`, `scheduled`) is recovered from it, with no limit on how old the item is.
+- **One run per occurrence:** a schedule that came due is marked as taken when its item enters the inbox, not when it starts. An item recovered after an unreadable file therefore runs once, and the next scheduler tick does not queue the same occurrence again.
 
 ### Table
 
@@ -64,4 +65,4 @@ Every bot has one inbox, a durable queue in front of its one run slot (ANSWER-SP
 | waiting | the person answers the card | queued | same kind and same `createdAt`, so the same place in the queue; the next item is picked |
 | waiting | the person types an answer (a new `user` item takes the task over) | done | — |
 | queued (group-round item) | not started within 2 s of being startable | queued, passed | the next speaker's hold lifts |
-| any open | the file cannot be parsed | as rebuilt from the stored threads and jobs, else unresolved | the bad bytes are kept beside the file; the unresolved caption shows under the message |
+| any open | the file cannot be parsed | rebuilt, for every kind and however old: `user` from its stored turn, `bot_reply` from the jobs, `bot` and `scheduled` from the record kept beside the inbox; else unresolved | the bad bytes are kept beside the file; the unresolved caption shows under the message |

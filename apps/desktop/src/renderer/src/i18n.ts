@@ -958,6 +958,7 @@ export const en = {
   'sent.arrow': '→',
   'sent.helpers': '{n} helpers',
   'sent.count': '{n}',
+  'sent.queued': 'Waiting its turn',
   'sent.running': 'Working',
   'sent.done': 'Done',
   'sent.partial': 'Not all found',
@@ -968,6 +969,8 @@ export const en = {
   'sent.by': '{name} sent this',
   'sent.noResult': 'No result came back',
   'inbox.queuedUser': 'I\'ll read this as soon as the current job is done',
+  'inbox.queuedBot': 'I\'ll look at this when the current job is done',
+  'inbox.stopped': 'Stopped',
   'inbox.unresolved': 'I haven\'t read this message yet. Please send it again.',
 } as const
 

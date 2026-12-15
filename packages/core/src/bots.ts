@@ -59,7 +59,7 @@ export interface TurnEvidence {
   record?: { confirmed: number; checked: number }
 }
 
-export type SentState = 'running' | 'done' | 'partial' | 'failed' | 'waiting' | 'stopped'
+export type SentState = 'queued' | 'running' | 'done' | 'partial' | 'failed' | 'waiting' | 'stopped'
 
 export interface SentMark {
   job: string
@@ -499,7 +499,7 @@ export function archiveBotTranscript(paths: VaultPaths, botId: string, now: Date
 
 const speaker = (value: unknown): value is { id: string; name: string } => !!value && typeof (value as { id?: unknown }).id === 'string' && typeof (value as { name?: unknown }).name === 'string'
 const texts = (value: unknown): value is string[] => Array.isArray(value) && value.every(one => typeof one === 'string')
-const SENT_STATES = ['running', 'done', 'partial', 'failed', 'waiting', 'stopped']
+const SENT_STATES = ['queued', 'running', 'done', 'partial', 'failed', 'waiting', 'stopped']
 
 function sentMark(value: unknown): SentMark | undefined {
   const one = value as SentMark | undefined

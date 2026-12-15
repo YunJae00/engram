@@ -26,10 +26,14 @@ it('a tasks.json written before friend parts reads as before and is not rewritte
   expect(await readFile(join(paths.cache, 'tasks.json'), 'utf8')).toBe(before)
 })
 
-it('a restart re-hires an open teammate part of a job, as today', async () => {
+it('a restart never runs an open teammate part of an older app in a throwaway session again: it becomes a request that waits, and ends as lost when no request is left', async () => {
   const paths = await stored()
   let decision: string | undefined
   const task = await updateTask(paths, 't-old', t => { decision = restartJob(t, new Date()) }) as DelegatedTask
-  expect(decision).toBe('resume')
-  expect(task.team!.members[0]!.state).toBe('hired')
+  expect(decision).toBe('leave')
+  expect(task.team!.members[0]).toMatchObject({ state: 'working', sessionKey: '', peer: { inbox: 'peer:t-old:m1' } })
+  const gone = await stored()
+  const lost = await updateTask(gone, 't-old', t => { decision = restartJob(t, new Date(), [t], () => 'end') }) as DelegatedTask
+  expect(decision).toBe('report')
+  expect(lost.team!.members[0]).toMatchObject({ state: 'failed', ended: 'error', sessionKey: '' })
 })
