@@ -1,10 +1,11 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 vi.mock('../src/main/page-listeners.js', () => ({ readClickListeners: async () => {} }))
 import type { Page } from 'playwright-core'
 import { readWhenReady } from '../src/main/page-ready.js'
 import { readFrames, placeOf, type FrameReading } from '../src/main/page-reader.js'
 
-afterEach(() => vi.restoreAllMocks())
+beforeEach(() => { vi.useFakeTimers({ now: 0 }) })
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 it('marks unreadable frames as incomplete instead of silently claiming a full page read', async () => {
   const frame = { evaluate: vi.fn().mockRejectedValue(new Error('frame detached')) }
@@ -40,7 +41,6 @@ it('does not let a canceled frame read overwrite newer control references', asyn
 })
 
 it('times out a hung read and stops polling even if it resolves late', async () => {
-  vi.useFakeTimers()
   try {
     let resolve!: (value: { url: string; title: string; text: string }) => void
     const read = vi.fn(() => new Promise<{ url: string; title: string; text: string }>(r => { resolve = r }))
@@ -64,9 +64,8 @@ it('cancels a hung read immediately', async () => {
 })
 
 function clockPage() {
-  let now = 0
-  vi.spyOn(Date, 'now').mockImplementation(() => now)
-  return { waitForTimeout: async (ms: number) => { now += ms } } as unknown as Page
+  vi.setSystemTime(0)
+  return { waitForTimeout: async (ms: number) => { vi.setSystemTime(Date.now() + ms) } } as unknown as Page
 }
 
 it('waits for delayed content rather than returning a blank page', async () => {

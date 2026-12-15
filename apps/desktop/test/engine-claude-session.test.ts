@@ -772,7 +772,6 @@ describe('a room that is shown gets its session before the first message', () =>
   it('keeps the three rooms shown last warm, and never closes one that has talked', async () => {
     const { sdk, processes } = fakeSdk([])
     const pool = new SessionPool()
-    vi.useFakeTimers({ toFake: ['Date'] })
     try {
       await pool.run(job('Hello', { sessionKey: 'system:talked' }), spec(sdk))
       for (const room of ['one', 'two', 'three', 'four']) { vi.advanceTimersByTime(1_000); pool.open(job('', { sessionKey: `system:${room}` }), spec(sdk)) }

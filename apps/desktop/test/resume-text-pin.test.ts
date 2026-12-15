@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createTask, listTasks, updateTask, type AgentLoopResult, type VaultPaths } from 'core'
 import { readResume, saveUnread, turnRecord } from '../src/main/record-store.js'
+import { fakeClock } from './helpers/fake-clock.js'
 
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
@@ -64,7 +65,7 @@ async function scriptedTurns(io: Io): Promise<string[]> {
 }
 
 let paths: VaultPaths
-beforeEach(async () => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-06T01:02:03.000Z')); paths = { cache: await mkdtemp(join(tmpdir(), 'engram-resume-pin-')) } as VaultPaths })
+beforeEach(async () => { fakeClock(); vi.setSystemTime(new Date('2026-12-06T01:02:03.000Z')); paths = { cache: await mkdtemp(join(tmpdir(), 'engram-resume-pin-')) } as VaultPaths })
 afterEach(async () => { vi.useRealTimers(); await rm(paths.cache, { recursive: true, force: true }) })
 
 it('gives every scripted turn the resume text pinned before step 4', async () => {

@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 const { open, previewStream, streamEvent } = vi.hoisted(() => ({ open: vi.fn(), previewStream: vi.fn().mockResolvedValue(undefined), streamEvent: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('../src/renderer/src/api.js', () => ({ api: { desktopPreviewVisible: vi.fn().mockResolvedValue(undefined), desktopPreviewStreamEvent: streamEvent, desktopPreviewStream: previewStream } }))
 vi.mock('../src/renderer/src/lib/desktopStream.js', () => ({ openDesktopStream: open }))
+import { fakeClock } from './helpers/fake-clock.js'
 import { appPreviewStream, appPreviewFor, syncAppPreviewStreams, setAppPreviewVisible } from '../src/renderer/src/lib/appPreviewStream.js'
 afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks() })
 it('paints within two seconds, pauses without subscribers, and holds the stream until release', async () => {
@@ -16,6 +17,7 @@ it('paints within two seconds, pauses without subscribers, and holds the stream 
   const raf = vi.fn(callback => { paint = callback; return 1 })
   vi.stubGlobal('requestAnimationFrame', raf); vi.stubGlobal('cancelAnimationFrame', vi.fn())
   const changed = vi.fn(), received = vi.fn()
+  fakeClock()
   const start = performance.now()
   const binding = { lane: 'bot-test', source: 'window:42:0', name: 'Owned', readable: true }
   setAppPreviewVisible('bot-test', true)

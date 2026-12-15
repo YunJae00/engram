@@ -10,6 +10,7 @@ import { assigned } from './assigned.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, sessionRules } from '../../../packages/core/test/rules.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
+import { retryTransient } from '../../../packages/core/src/rename-with-retry.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 fakeClockEach()
 
@@ -204,6 +205,16 @@ describe('c16a r2: review findings', () => {
     expect(member).toMatchObject({ state: 'released', review: { ok: false, note: TAKEN_OFF } })
     expect(member.result).toBeUndefined()
     expect(continuationPrompt(jobOf(await members()), 'report')).not.toContain('나라')
+  })
+
+  it('a file write that waits out a real retry mid-work does not run the job clock out: every held part still hands back its own words', async () => {
+    const { job, working, release } = await lane('retry', '교토 고베 나라 환율 영향 하나씩 살펴서 묶어줘', { hold: true })
+    const done = job(three())
+    await working()
+    let tries = 0
+    await retryTransient(async () => { if (!tries++) throw Object.assign(new Error('busy'), { code: 'EBUSY' }) }, 'win32')
+    release()
+    expect((await done).map(m => [m.role, m.state, m.result])).toEqual(['교토', '고베', '나라'].map(city => [city, 'done', SAID(city)]))
   })
 
   it('c16a r3 (Codex r2 #2): a part the person replaces mid-work stops working at once, not only leaves the answer', async () => {

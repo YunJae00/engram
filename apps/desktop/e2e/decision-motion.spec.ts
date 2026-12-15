@@ -121,8 +121,9 @@ test('the resting sample is the drawn layout: at three frames a second the cards
     await app.context().addInitScript(`(${((wait: () => Promise<void>) => {
       const trace: Record<string, Laid> = {}
       Object.assign(window, { trace })
+      const found = () => ['[data-testid=choices] .decision-card', '[data-testid=task-approval-first]', '[data-testid=task-approval-second]'].map(selector => document.querySelector<HTMLElement>(selector))
       const read = (): Laid => {
-        const cards = ['[data-testid=choices] .decision-card', '[data-testid=task-approval-first]', '[data-testid=task-approval-second]'].map(selector => document.querySelector<HTMLElement>(selector))
+        const cards = found()
         return {
           heights: [...document.querySelectorAll('.bots-thread .bubble-turn')].map(turn => turn.getBoundingClientRect().height),
           tops: cards.map(card => card ? Math.round(card.getBoundingClientRect().top) : null),
@@ -132,7 +133,7 @@ test('the resting sample is the drawn layout: at three frames a second the cards
       let frames = 0
       const slow = () => { frames++; for (const until = performance.now() + 300; performance.now() < until;); requestAnimationFrame(slow) }
       const watch = new MutationObserver(() => {
-        if (document.querySelectorAll('[data-testid=task-approvals] .decision-card').length < 2) return
+        if (found().includes(null)) return
         watch.disconnect()
         trace['mounted'] = read()
         requestAnimationFrame(slow)
@@ -148,7 +149,8 @@ test('the resting sample is the drawn layout: at three frames a second the cards
     const page = await roomWindow(app, seeded.bot)
     await expect.poll(() => page.evaluate(() => Object.keys((window as unknown as { trace: Record<string, Laid> }).trace)), { timeout: 60_000 }).toEqual(['mounted', 'resting', 'later'])
     const { mounted, resting, later } = await page.evaluate(() => (window as unknown as { trace: Record<string, Laid> }).trace) as { mounted: Laid; resting: Laid; later: Laid }
-    expect(resting.flow.every(one => one !== null)).toBe(true)
+    expect(mounted.flow.every(one => one !== null)).toBe(true)
+    expect(mounted.heights.length).toBe(resting.heights.length)
     expect(resting).toEqual(later)
     const undrawn = mounted.heights.reduce((sum, height, at) => sum + height - resting.heights[at]!, 0)
     expect(mounted.flow.map(one => one! - undrawn)).toEqual(resting.flow)

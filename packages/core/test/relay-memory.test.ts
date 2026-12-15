@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { askDraft, envelopeId, memoryHub, memoryRelay, OUTBOX_MS, sealed, verified, type Envelope, type OutboxEntry } from '../src/index.js'
 import { keyOf, relayContract } from './relay-contract.js'
+import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 
 for (const holds of [true, false]) relayContract(`memory relay, ${holds ? 'holding' : 'not holding'}`, async () => {
   const hub = memoryHub(), relay = () => memoryRelay(hub, { holds, private: true })
@@ -23,7 +24,7 @@ it('an envelope reads back only with the sender\'s key, addressed to me, not fro
 afterEach(() => { vi.useRealTimers() })
 
 it('a question first sent days after it was queued is held for the friend until a week from when it was queued, and not after', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] })
+  fakeClock()
   const queued = Date.UTC(2026, 10, 2, 8, 0), day = 86_400_000
   const me = await keyOf(), friend = await keyOf()
   const reached = async (sentAfter: number, openedAfter: number): Promise<string[]> => {

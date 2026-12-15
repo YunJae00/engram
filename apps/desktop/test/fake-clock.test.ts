@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { arm, fakeClock, remaining, ripe, settled, wallClock, within } from './helpers/fake-clock.js'
+import { retryTransient } from '../../../packages/core/src/rename-with-retry.js'
 
 afterEach(() => { vi.useRealTimers() })
 
@@ -107,4 +108,21 @@ it('within passes work that ends on its limit of clock time, fails work one mill
   await expect(within(1_000, () => nap(1_001))()).rejects.toThrow('expected 1001 to be less than or equal to 1000')
   await expect(within(1_000, async () => { await nap(400); await nap(601) })()).rejects.toThrow('expected 1001 to be less than or equal to 1000')
   await expect(within(1_000, () => { vi.useRealTimers() })()).rejects.toThrow('left the fake clock')
+})
+
+const busyOnce = () => { let tries = 0; return async () => { if (!tries++) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return tries } }
+
+it('the clock stands still while product code waits on the real clock: a far timer does not fire during a file-write retry, awaited or polled', async () => {
+  fakeClock()
+  let fired = false
+  setTimeout(() => { fired = true }, 29_000)
+  const from = Date.now()
+  expect(await retryTransient(busyOnce(), 'win32')).toBe(2)
+  expect([fired, Date.now() - from]).toEqual([false, 0])
+  let tries = 0
+  void retryTransient(busyOnce(), 'win32').then(count => { tries = count })
+  await vi.waitFor(() => expect(tries).toBe(2))
+  expect([fired, Date.now() - from]).toEqual([false, 0])
+  await vi.waitFor(() => expect(fired).toBe(true))
+  expect(Date.now() - from).toBe(29_000)
 })

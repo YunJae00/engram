@@ -168,6 +168,47 @@ test('a test driven by the fake clock passes: elapsed time read on a clock the f
   assert.deepEqual(one("it('stops the wall', async () => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); let at = 0; wallClock.now = () => at += 10; const from = Date.now(); await settled(work); expect(Date.now() - from).toBe(320) })"), [])
 })
 
+test('a real wait in one test is named whatever clock the other tests of the file install: each test is judged on its own clock', () => {
+  const one = text => realWaits('/r/test/one.test.ts', () => text)
+  const faked = "it('faked', async () => { vi.useFakeTimers(); await vi.advanceTimersByTimeAsync(5) })\n"
+  const mixed = {
+    'measures elapsed wall time': [
+      "it('is quick', async () => { const started = performance.now(); await work(); const took = performance.now() - started; expect(took).toBeLessThan(500) })",
+      "it('is quick', async () => { const began = Date.now(); await work(); const took = Date.now() - began; expect(took).toBeLessThan(500) })",
+      "it('is quick', () => { const started = performance.now(); work(); const took = performance.now() - started; expect(took).toBeLessThan(50) })",
+    ],
+    'compares against the wall clock': [
+      "it('ends', async () => { const until = performance.now() + 500; while (performance.now() < until) await step() })",
+      "it('ends', async () => { for (const until = Date.now() + 500; Date.now() <= until;) await step() })",
+    ],
+    'sleeps on setTimeout': ["it('rests', async () => { await new Promise(done => setTimeout(done, 30)) })"],
+    'polls with setInterval': ["it('polls', async () => { const id = setInterval(check, 5); await seen(); clearInterval(id) })"],
+    'hands product code a wall deadline': ["it('bounds', async () => { await team({ answerMs: 60 }) })"],
+  }
+  for (const [kind, texts] of Object.entries(mixed)) for (const text of texts) {
+    assert.deepEqual(one(faked + text), [kind], text)
+    assert.deepEqual(one(text + '\n' + faked), [kind], text)
+    assert.deepEqual(one(`describe('on the fake clock', () => {\n  beforeEach(() => { fakeClock() })\n  ${faked}})\ndescribe('beside it', () => {\n  ${text}\n})`), [kind], text)
+    assert.deepEqual(one(`describe('on the fake clock', () => {\n  fakeClockEach()\n  ${text}\n})`), [], text)
+    assert.deepEqual(one(`fakeClockEach()\ndescribe('nested', () => {\n  ${text}\n})`), [], text)
+    assert.deepEqual(one(faked + text.replace('=> {', '=> { fakeClock();')), [], text)
+  }
+  const spawned = "import { execFile } from 'node:child_process'\n"
+  assert.deepEqual(one(spawned + faked + mixed['measures elapsed wall time'][0]), ['measures elapsed wall time'])
+  assert.deepEqual(one(spawned + faked + "it('is quick', async () => { const started = performance.now(); await run(execFile); expect(performance.now() - started).toBeLessThan(runtimeMs(900)) })"), [])
+  const helper = "const quick = async work => { const started = performance.now(); await work(); const took = performance.now() - started; expect(took).toBeLessThan(500) }\n"
+  assert.deepEqual(one(helper + faked + "it('real', async () => { await quick(work) })"), ['measures elapsed wall time'])
+  assert.deepEqual(one(helper + faked + "it('also faked', async () => { fakeClock(); await quick(work) })\nit('plain', () => { expect(1).toBe(1) })"), [])
+  assert.deepEqual(one("beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }) })\nit('rests', async () => { vi.useFakeTimers(); await new Promise(done => setTimeout(done, 30)) })"), ['sleeps on setTimeout'])
+  const shared = {
+    '/r/test/keys.test.ts': "import { keyOf } from './contract.js'\nit('reads a key', async () => { expect(await keyOf()).toBeTruthy() })",
+    '/r/test/waits.test.ts': "import { until } from './contract.js'\nit('waits', async () => { await until(done) })",
+    '/r/test/contract.ts': "export const keyOf = async () => identity()\nexport const until = async done => { const end = Date.now() + 5_000; while (!done() && Date.now() < end) await new Promise(next => setTimeout(next, 5)) }\nexport function contract() {\n  describe('contract', () => {\n    beforeEach(() => { fakeClock() })\n    it('holds', async () => { await until(() => true) })\n  })\n}",
+  }
+  assert.deepEqual(scan(shared, 'keys.test.ts'), [])
+  assert.deepEqual(scan(shared, 'waits.test.ts'), ['compares against the wall clock', 'sleeps on setTimeout'])
+})
+
 test('no test in this repo waits on real time', () => {
   assert.deepEqual(realWaitTests(), [])
 })
