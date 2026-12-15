@@ -242,7 +242,7 @@ it('a reply waiting in the inbox runs as a result step of its job and never as a
   expect(world.events.filter(event => event.type === 'chat:error')).toEqual([])
 })
 
-it('a message that cannot be rebuilt stays marked until the person writes again', async () => {
+it('a message that cannot be rebuilt stays marked until the person sends that message again', async () => {
   const first: World = await setup(async () => done('ok'))
   await appendBotTurn(first.paths, BOT, { role: 'user', text: '이 영수증 사진 합계 내 줘', at: new Date().toISOString(), attachments: ['3f2a9c1e-0000-4000-8000-00000000abcd-receipt.png'], inbox: 'i-lost', key: inboxTurnKey('i-lost') })
   await first.runner.accept(due('아무 예약'), 'scheduled').then(accepted => accepted.done)
@@ -255,9 +255,16 @@ it('a message that cannot be rebuilt stays marked until the person writes again'
   expect(await queued(world)).toEqual([])
   expect(world.sent).toEqual([])
   expect(world.events.filter(event => event.type === 'chat:error')).toEqual([])
+  await appendBotTurn(world.paths, BOT, { role: 'user', text: '어제 회의록 어디 뒀더라', at: new Date().toISOString(), unresolved: true, key: inboxTurnKey('i-other') })
+  const marked = async (): Promise<string[]> => (await readBotTranscript(world.paths, BOT)).filter(turn => turn.unresolved).map(turn => turn.text)
+  await world.chat('모레 비 온대?')
   await world.chat('영수증 합계 다시 부탁해')
-  expect(world.sent.map(one => one.request.message)).toEqual(['영수증 합계 다시 부탁해'])
-  await vi.waitFor(async () => expect((await readBotTranscript(world.paths, BOT)).filter(turn => turn.unresolved)).toEqual([]))
+  expect(await marked()).toEqual(['이 영수증 사진 합계 내 줘', '어제 회의록 어디 뒀더라'])
+  await world.chat(' 이 영수증 사진 합계 내 줘\n')
+  await vi.waitFor(async () => expect(await marked()).toEqual(['어제 회의록 어디 뒀더라']))
+  await world.chat('어제 회의록 어디 뒀더라')
+  await vi.waitFor(async () => expect(await marked()).toEqual([]))
+  expect(world.sent.map(one => one.request.message.trim())).toEqual(['모레 비 온대?', '영수증 합계 다시 부탁해', '이 영수증 사진 합계 내 줘', '어제 회의록 어디 뒀더라'])
 })
 
 it('when the recovery itself fails the bad file is left whole and nothing is claimed for that bot', async () => {

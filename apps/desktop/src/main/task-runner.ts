@@ -155,16 +155,23 @@ export function taskRunner(deps: {
           if (left.length) marked.attachments = left; else delete marked.attachments
           await replaceBotTurn(paths, bot.id, inboxTurnKey(lost.id), marked)
         }
+        unread.delete(bot.id)
         inboxChanged(bot.id)
       } catch (error) { flog('inbox', `${inboxFile(paths, bot.id)} was left as it is: ${error instanceof Error ? error.message : String(error)}`) }
     }
   }
   const start = (): Promise<void> => started ??= recover().catch(error => flog('inbox', error)).then(() => requeueClaimed(paths)).then(moved => { for (const item of moved) if (item.state === 'queued') unsettled.add(item.botId) }, error => flog('inbox', error))
-  const resolved = new Set<string>()
-  const resolveUnread = async (botId: string): Promise<void> => {
-    if (resolved.has(botId)) return
-    resolved.add(botId)
-    for (const turn of await readBotTranscript(paths, botId, Infinity)) if (turn.unresolved && turn.key) { const read = { ...turn }; delete read.unresolved; await replaceBotTurn(paths, botId, turn.key, read) }
+  const unread = new Map<string, { key: string; text: string }[]>()
+  const resolveUnread = async (botId: string, text: string): Promise<void> => {
+    const marked = unread.get(botId) ?? (await readBotTranscript(paths, botId, Infinity)).flatMap(turn => turn.unresolved && turn.key ? [{ key: turn.key, text: turn.text.trim() }] : [])
+    unread.set(botId, marked.filter(one => one.text !== text))
+    for (const one of marked) {
+      const turn = one.text === text && await keptTurn(paths, botId, one.key)
+      if (!turn) continue
+      const read = { ...turn }
+      delete read.unresolved
+      await replaceBotTurn(paths, botId, one.key, read)
+    }
   }
   const inboxChanged = (botId: string): void => deps.broadcast({ type: 'inbox:changed', botId })
   const watched = new Map<string, { started(): void; ended(error?: unknown): void }[]>()
@@ -609,7 +616,7 @@ export function taskRunner(deps: {
     born.set(id, stopsBefore)
     let settle = (): void => undefined
     accepting.set(id, new Promise<void>(resolve => { settle = resolve }))
-    if (kind === 'user') void resolveUnread(botId).catch(error => flog('inbox', error))
+    if (kind === 'user') void resolveUnread(botId, withoutSecrets(request.message, request.message).trim()).catch(error => flog('inbox', error))
     const settled = (): void => { accepting.delete(id); settle() }
     const accepted = await queuedAfter(botId, id, watch(id)).catch((error: unknown) => { settled(); throw error })
     if (!accepted.queued) { settled(); return accepted }
