@@ -65,6 +65,7 @@ const turn = () => new Promise(next => immediate(next))
 export async function settled<T>(work: T | PromiseLike<T>): Promise<Awaited<T>> {
   let over = false
   const out = Promise.resolve(work).finally(() => { over = true })
+  out.catch(() => undefined)
   for (let last = wall(); !over;) {
     await turn()
     const spent = Math.floor(wall() - last)
