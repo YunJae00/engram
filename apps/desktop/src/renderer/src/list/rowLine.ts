@@ -7,8 +7,8 @@ export const rowPreview = (row: ListRow): string => rowLine(row) || row.role || 
 export const rowWaiting = (row: ListRow): string => row.waiting ? t('list.waiting') : !row.working && row.queued ? t('list.queued', { n: row.queued }) : ''
 
 export function rowLabel(row: ListRow): string {
-  const presence = row.kind === 'friend' ? 'idle' : presenceOf(row), state = presence === 'queued' ? t('list.queued', { n: row.queued ?? 0 }) : presenceKey(presence) && t(presenceKey(presence)!)
-  return [row.name, ...state ? [state] : [], ...row.unread ? [t('list.unread', { n: row.unread })] : []].join(', ')
+  const presence = row.kind === 'friend' ? 'idle' : presenceOf(row), state = presence === 'queued' || presence === 'idle' ? undefined : presenceKey(presence)
+  return [row.name, ...state ? [t(state)] : [], ...row.queued ? [t('list.queued', { n: row.queued })] : [], ...row.unread ? [t('list.unread', { n: row.unread })] : []].join(', ')
 }
 
 export function rowLine(row: ListRow): string {

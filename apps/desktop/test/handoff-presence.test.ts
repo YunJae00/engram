@@ -74,6 +74,7 @@ describe('presence is one value, derived the same way everywhere a bot is shown'
     expect(rowLabel(row({ queued: 2 }))).toMatch(/^이끼, \S.*2/)
     expect(rowLabel(row({ waiting: true, working: true }))).toBe(`이끼, ${presenceWord('waiting')}`)
     expect(rowLabel(row({ working: true, unread: 1 }))).toMatch(new RegExp(`^이끼, ${presenceWord('working')}, `))
+    expect(rowLabel(row({ working: true, queued: 1 }))).toMatch(new RegExp(`^이끼, ${presenceWord('working')}, \\S.*1`))
     expect(rowLabel(row({}))).toBe('이끼')
     expect(rowLabel(row({ kind: 'friend', working: true }))).toBe('이끼')
   })

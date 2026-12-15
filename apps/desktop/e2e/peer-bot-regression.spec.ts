@@ -270,6 +270,7 @@ test('9. a group made from + with three bots opens at once, sits under its secti
   await expect(pane.getByText('나린: 두 번째 답이에요.')).toBeVisible({ timeout: 20_000 })
   await send(pane, '@가람 세 번째 질문')
   await expect(pane.getByText('가람: 세 번째 답이에요.')).toBeVisible({ timeout: 20_000 })
+  await expect.poll(async () => (await groupLines(w.paths, id)).at(-1), { timeout: 20_000 }).toBe('가람>가람: 세 번째 답이에요.')
   const before = await groupLines(w.paths, id)
   await stopApp(app)
   app = await w.start({})
