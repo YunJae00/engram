@@ -273,10 +273,10 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
   it('a live teammate gets exactly the persona built from its member and its role on the team, and the runner appends nothing to it', () => {
     for (const engine of ENGINES) for (const name of LIVE) {
       const { persona: given, member } = live[engine][name]!
-      expect(given, `${engine} ${name}`).toEqual({ who: whoLine({ name: member.role, role: member.role === 'Bora' ? 'copy' : 'research' }), rule: SPEAK_RULE })
+      expect(given, `${engine} ${name}`).toEqual(memberPersona(member, { role: member.role === 'Bora' ? 'copy' : 'research' }))
       expect(texts[engine][name]!.startsWith(`${given.who}\n`), `${engine} ${name}`).toBe(true)
     }
-    expect(live.claude['teammate-live-writer']!.persona.rule).toBe(SPEAK_RULE)
+    expect(live.claude['teammate-live-writer']!.persona.rule).toBe(MEMBER_RULE)
   })
 
   it('one extra character in any scenario is over its ceiling only when it sits on it, and always off its fixture size', () => {
@@ -486,7 +486,7 @@ describe('G5: the system text is the four parts of the menu it is offered', () =
       expect(promptParts(shapes[engine][name]!.flags, given).who, `${engine} ${name}`).toBe(given!.who)
       expect(system.startsWith(given!.who), `${engine} ${name}`).toBe(true)
       expect(prompt, `${engine} ${name}`).not.toContain(given!.who)
-      expect(menu, `${engine} ${name}`).toEqual(['search_web', 'open_page', 'read_pages', 'hand_back'])
+      expect(menu, `${engine} ${name}`).toEqual(['search_web', 'open_page', 'read_pages', 'ask_teammate', 'hand_back'])
       for (const tool of [...menu, ...banned]) expect(shapes[engine][name]!.system, `${engine} ${name}: ${tool}`).not.toMatch(new RegExp(`(?<![\\w-])${tool}(?![\\w-])`))
     }
   })

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { claimNext, enqueue, listTasks, openItems, peerItemId, readLinks, type DelegatedTask } from 'core'
+import { claimNext, enqueue, listTasks, memberTask, openItems, peerItemId, readLinks, type DelegatedTask } from 'core'
 import { updateBot } from 'core/src/bots'
 import { handedBack, peerDesk, said, type Step } from './peer-desk.js'
 
@@ -200,7 +200,7 @@ it('a then for a busy bot waits in its inbox and runs after, and the primary bot
   const given: [string, string][] = []
   const desk = await peerDesk(['미르', '하람', '도경'], async step => {
     if (step.extra?.report) return said(`${step.bot} 정리`)
-    if (step.extra?.peer) { given.push([step.request.message, step.extra.context ?? '']); return handedBack(`${step.bot}: ${step.request.message.split('\n')[0]}`) }
+    if (step.extra?.peer) { given.push([step.request.message, memberTask(step.extra.peer.part, step.extra.peer.goal)]); return handedBack(`${step.bot}: ${step.request.message.split('\n')[0]}`) }
     if (step.bot === '도경' && step.nth === 1) { await new Promise<void>(open => { free = open }); return said('도경 하던 일 끝') }
     if (step.bot === '하람') { await step.use('assign', { ask: '첫째에게', parts: [part('미르', '첫째가 받을 일')] }); return said('미르한테 맡겼어요.') }
     await step.use('assign', { ask: '이어서', parts: [part('하람', '먼저 찾기')], then: { who: '도경', brief: '이어서 쓰기' } })

@@ -1,4 +1,4 @@
-import { activationRerank, askPeerTool, botTools, connectorTools, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, PEER_BLOCKED, PROFILE_TYPE, recallFacts, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
+import { activationRerank, askPeerTool, botTools, connectorTools, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, PROFILE_TYPE, recallFacts, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
 import { standingApprovalsTool } from './approval-tools.js'
 import { availableMemory } from './available-memory.js'
 import { desktopAgentTools, type DeskPort } from './desktop-agent.js'
@@ -64,11 +64,9 @@ export interface MenuInputs extends ToolKitInputs {
 
 const PLAN_BLOCKED = /^(team$|file_create|file_edit|render_file|excel_write|word_write|desktop_action|desktop_sequence|keep_)/
 
-export function roleMenu(tools: AgentTool[], role: 'lead' | 'build' | 'peer' | 'helper', lookup = false): AgentTool[] {
-  if (role === 'build') return tools
+export function roleMenu(tools: AgentTool[], role: 'lead' | 'teammate', lookup = false): AgentTool[] {
   const chat = tools.filter(tool => tool.acts === false && !tool.buildOnly)
   if (role === 'lead') return chat
-  if (role === 'peer') return chat.filter(tool => !PEER_BLOCKED.test(tool.name))
   return chat.filter(tool => !MEMBER_BLOCKED.test(tool.name) && (!lookup || LOOKUP_TOOLS.has(tool.name)))
 }
 

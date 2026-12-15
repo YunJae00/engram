@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTool, Engine, ToolSessionJob } from 'core'
 import { answer, KOREAN_THREAD, openWorld } from '../src/main/answer.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { PERSON_MEMORY, recordFacts } from '../../../packages/core/src/bot-memory.js'
 import { calendarLine } from '../../../packages/core/src/team-hire-tools.js'
 import { appTurn, continuationPrompt, type DelegatedTask } from '../../../packages/core/src/delegated-tasks.js'
 import { fakeClock } from './helpers/fake-clock.js'
@@ -39,6 +40,22 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(menu).toEqual(['read_note'])
     expect(result?.answer).toBe('반납일은 금요일이에요.')
     expect(trace.final.text).toBe('반납일은 금요일이에요.')
+  })
+
+  it('a teammate working a part gets its own persona and task and nothing of the lead: no lead notes, remembered facts, calendar, shell or extra tools', async () => {
+    let job: ToolSessionJob | undefined
+    const engine = fake(async seen => { job = seen; return '' })
+    const shelf: AgentTool = { name: 'read_note', description: 'finds a seed packet', argsSchema: { type: 'object' }, acts: false, run: async () => '2번 서랍' }
+    const world = await openWorld(await temp(), engine)
+    await recordFacts(world.paths, PERSON_MEMORY, ['베란다에서 토마토를 키운다'])
+    const task = 'Your part:\n토마토 씨앗 파종 시기 찾기'
+    await answer(world, task, { internal: true, role: 'teammate', teammate: { who: 'You are 솔, seeds, on this person\'s team.', rule: 'Hand back what you found.' }, tools: [shelf], context: () => ({ turn: 'Greenhouse closes at 6.' }) })
+    expect(job!.system.split('\n')[0]).toBe('You are 솔, seeds, on this person\'s team.')
+    expect(job!.system).toContain('Hand back what you found.')
+    expect(job!.system).not.toContain(SPEAK_RULE)
+    expect(job!.prompt).toBe(`Task: ${task}`)
+    expect(job!.tools.map(tool => tool.name)).toEqual(['read_note'])
+    expect(job!.native).toBeUndefined()
   })
 
   it('tells the lead the thread is Korean on every step of a Korean thread, in the turn\'s notes and not in the rules, and says nothing for another language', async () => {

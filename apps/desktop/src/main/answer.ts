@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { backgroundOpen, handOverFirst, jobFacts, keptItem, preferences, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { backgroundOpen, handOverFirst, jobFacts, keptItem, preferences, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -8,7 +8,7 @@ import type { OfficePort } from './office-live.js'
 import type { Ask } from './page-actions.js'
 import { taskOutputs, taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
-import { chatMenu, fullMenu, roleMenu } from './tool-kit.js'
+import { chatMenu, fullMenu } from './tool-kit.js'
 import { threadKorean } from './usage-limit.js'
 import { keepTask, peekFiles, WATCHABLE, type Peek } from './watch-files.js'
 import type { teamRunner } from './team-runner.js'
@@ -63,6 +63,7 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
   onToken?(text: string): void
   onReset?(tool?: string): void
   onStep?(line: string): void
+  teammate?: Persona
 }
 
 export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failure?: unknown }
@@ -138,7 +139,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const { paths, botId, room } = world
   const lane = laneOf(world)
   const engine = world.team?.leadEngine(`bot-${lane}`, world.engine) ?? world.engine
-  const { signal, internal, waits, scheduled, result: resultRow, takeSteer, tools, context, onToken, onReset, onStep, skills, native: offered, ...loop } = options
+  const { signal, internal, waits, scheduled, result: resultRow, takeSteer, tools, context, onToken, onReset, onStep, skills, native: offered, teammate, ...loop } = options
   const by = room ? { id: botId, name: room.speaker } : undefined
   const history = historyFor(world.history.filter(one => !one.progress && !one.error), botId, room)
   const asked = { role: 'user' as const, text: message }
@@ -152,7 +153,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let streamed = '', said = '', firstDone = false, result: AgentLoopResult | undefined, failure: unknown
   const heard: string[] = []
   const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })
-  let everyTool = tools ?? worldTools(world, message, signal), native = offered ?? (room ? undefined : await commandsFor(world, channel, message))
+  let everyTool = tools ?? worldTools(world, message, signal), native = offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message))
   let memory: string | undefined
   const handOver = handOverFirst()
   const step = (role: NonNullable<LoopOptions['role']>, notes: PromptContext, menu: AgentTool[], commands?: NativeTools, stop?: AbortSignal): Promise<AgentLoopResult> => {
@@ -163,6 +164,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       session: lane,
       history,
       ...loop,
+      ...(teammate ? { persona: teammate } : {}),
       ...(memory ? { memory } : {}),
       ...(picked ? { skills: picked } : {}),
       role,
@@ -187,16 +189,19 @@ export async function answer(world: World, message: string, options: AnswerOptio
     })
   }
   try {
-    memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
     const jobs = await listTasks(paths)
     if (waits && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)).map(tool => ({ ...tool, run: (args, ctx) => heard.length ? tool.run(args, ctx) : Promise.resolve(UNASKED_CHANGE) })); native = undefined }
-    const roster = await teamContext(paths, botId, jobs, new Set(answering.keys()))
-    const handedOut = internal ? '' : jobFacts(jobs, botId)
-    const me = (await loadBots(paths)).find(bot => bot.id === botId)
-    const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
-    const desk = world.friends ?? world.machine?.friends
-    const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
-    const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster || handedOut ? { roster: [roster, handedOut].filter(Boolean).join('\n\n') } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: [calendarLine(), ...(threadKorean(internal ? '' : message, world.history) ? [KOREAN_THREAD] : [])].join('\n') }
+    const leadNotes = async (): Promise<PromptContext> => {
+      memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
+      const roster = await teamContext(paths, botId, jobs, new Set(answering.keys()))
+      const handedOut = internal ? '' : jobFacts(jobs, botId)
+      const me = (await loadBots(paths)).find(bot => bot.id === botId)
+      const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
+      const desk = world.friends ?? world.machine?.friends
+      const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
+      return { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster || handedOut ? { roster: [roster, handedOut].filter(Boolean).join('\n\n') } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: [calendarLine(), ...(threadKorean(internal ? '' : message, world.history) ? [KOREAN_THREAD] : [])].join('\n') }
+    }
+    const notes = teammate ? {} : await leadNotes()
     const chat = chatMenu(everyTool)
     const handed = new AbortController()
     const build: AgentTool = { ...BUILD_TOOL, effect: 'act', facts: true, run: async args => { trace.built = { what: String(args['what'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
@@ -208,7 +213,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       if (!passed || signal?.aborted) throw cause
       streamed = ''
       firstDone = true
-      result = await step('build', { ...notes, build: { what: passed.what, said: passed.said, heard } }, roleMenu(everyTool, 'build'), native)
+      result = await step('build', { ...notes, build: { what: passed.what, said: passed.said, heard } }, everyTool, native)
     }
     const draft = result.answer.trim() ? result.answer : streamed.trim()
     result = { ...result, answer: scheduled && !draft ? '' : withMadeLinks(draft, result.steps.map(one => one.observation), message) }

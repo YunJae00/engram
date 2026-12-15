@@ -664,7 +664,7 @@ describe('asking a teammate', () => {
 
   it('the tool hands the question to its host as given and returns what the host returns', async () => {
     const asked: string[] = []
-    const tool = hireTools.askTeammateTool({ ask: async (who, question) => { asked.push(`${who}|${question}`); return '{"delivered":true}' } })
+    const tool = hireTools.askTeammateTool(['Courier'], { ask: async (who, question) => { asked.push(`${who}|${question}`); return '{"delivered":true}' } })
     expect(tool.description).toBe('Ask a teammate you may address, by the name on the list.')
     expect(await tool.run({ who: ' Courier ', question: 'Six loaves?' }, { task: '' })).toBe('{"delivered":true}')
     expect(JSON.parse(await tool.run({ who: '', question: 'x' }, { task: '' }))).toEqual({ delivered: false, reason: 'who and question are required' })

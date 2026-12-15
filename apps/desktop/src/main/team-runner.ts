@@ -151,7 +151,7 @@ export function teamRunner(deps: {
       const soft = (): number => { const from = startedAt ?? Date.now(); return Math.max(0, (Math.max(due, from + MIN_PART_MS * scale) - from) * SOFT_SHARE) }
       const cards: FileCard[] = []
       try {
-        const menu = roleMenu(await kit.toolsFor(lane), 'helper', me.lookup)
+        const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup)
         const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } })
         const noted = (tool: AgentTool): AgentTool => tool.effect === 'read' ? tool : {
           ...tool, run: (args, context) => { acted = true; return tool.run(args, context) },
@@ -416,7 +416,8 @@ export function teamRunner(deps: {
       const leadChannel = leadOf(channel), self = leadChannel.slice('bot-'.length), kit = kits.get(leadChannel)
       if (!kit || laneMember(channel)) return []
       const links = await readLinks(paths).catch(() => ({ rules: [], log: [] }))
-      if (!addressable(links.rules, await linkRoster(paths), links.log, { id: self, hop: 0, path: [self] }).some(mate => mate.id !== self)) return []
+      const names = addressable(links.rules, await linkRoster(paths), links.log, { id: self, hop: 0, path: [self] }).filter(mate => mate.id !== self).map(mate => mate.name)
+      if (!names.length) return []
       const ask = async (who: string, question: string): Promise<string> => {
         const task = (await listTasks(paths)).find(t => t.state === 'running' && channelOf(t) === leadChannel), mates = await linkRoster(paths), target = mates.find(mate => mate.name === who && mate.id !== self), to = target?.id ?? who
         const line = (outcome: 'delivered' | 'blocked', reason?: string) => ({ at: now(), from: self, to, outcome, ...(reason ? { reason } : {}) })
@@ -436,7 +437,7 @@ export function teamRunner(deps: {
         await later(task.id, leadChannel, [id], laterKits.get(task.id) ?? kit)
         return JSON.stringify({ delivered: true, answers: 'comes back to this room by itself' })
       }
-      return [askTeammateTool({ ask })]
+      return [askTeammateTool(names, { ask })]
     },
     async askFriend(channel: string, kit: TurnKit, friend: Pick<Friend, 'id'>, bot: FriendBot, question: string, reachable: boolean): Promise<{ id: string } | { refused: string }> {
       const leadChannel = leadOf(channel)

@@ -1,6 +1,5 @@
-import { finish, handedPart, listTasks, loadBots, LOOKUP_MAX_CALLS, peerRequest, peerThread, runBot, sendPeer, TEAM_ANSWER_MS, type EnqueueResult, type InboxItem, type PeerSend } from 'core'
-import { SPEAK_RULE, whoLine } from 'core/src/prompt'
-import { peerWork } from '../src/main/part-tools.js'
+import { finish, listTasks, peerThread, runBot, sendPeer, TEAM_ANSWER_MS, type EnqueueResult, type InboxItem, type PeerSend } from 'core'
+import { peerJob, peerWork } from '../src/main/part-tools.js'
 import { teamRunner as realTeam, type TurnKit } from '../src/main/team-runner.js'
 
 type Deps = Parameters<typeof realTeam>[0]
@@ -26,16 +25,15 @@ export function teamRunner(deps: Deps): Team {
     if (!task || !member || !kit) { live.delete(key); return team.peerBack(job, part, { state: 'failed' }) }
     deps.memberStarted?.(job, part)
     const due = Date.now() + (deps.answerMs ?? TEAM_ANSWER_MS)
-    const work = peerWork({ from: send.from, part: member, due, hop: peerThread(send.task, part).hop }, [...await kit.toolsFor(`bot-${send.to.id}`), ...await team.asking(`bot-${send.to.id}`)], scale)
-    const bot = (await loadBots(paths)).find(one => one.id === send.to.id), role = bot?.label?.trim()
-    const persona = { who: whoLine({ name: send.to.name, ...(role ? { role } : {}) }), rule: SPEAK_RULE }
+    const peer = { from: send.from, part: member, goal: task.goal, due, hop: peerThread(send.task, part).hop }
+    const work = peerWork(peer, await kit.toolsFor(`bot-${send.to.id}`), await team.asking(`bot-${send.to.id}`), scale), { persona, task: brief } = await peerJob(paths, send.to, peer)
     const step = (prompt: string, tools: typeof work.tools, signal: AbortSignal) => (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
       signal, persona, session: send.to.id, guided: kit.guided, role: 'teammate',
       onStart: () => work.begin(), onToken: () => work.begin(), onStep: line => deps.step(`bot-${send.to.id}`, line),
       waitingForPerson: () => deps.waitingForPerson(`bot-${send.to.id}`),
-      ...(member.lookup ? { maxCalls: LOOKUP_MAX_CALLS } : {}),
+      ...work.limits,
     })
-    const first = await step(`${handedPart(member.brief)}\n\n${peerRequest(send.from.name, member)}`, work.tools, AbortSignal.any([control.signal, work.handed])).catch(() => undefined)
+    const first = await step(brief, work.tools, AbortSignal.any([control.signal, work.handed])).catch(() => undefined)
     work.end()
     const closing = work.last()
     if (closing && !control.signal.aborted) await step(closing.prompt, closing.tools, AbortSignal.any([control.signal, closing.signal])).catch(() => undefined)

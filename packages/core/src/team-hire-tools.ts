@@ -6,11 +6,7 @@ import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
 
 export const MEMBER_RULE = 'Hand back what you found, each item with address and date, or a short account and the files you made. The person reads items as your answer: no notes on how you read. A number not read for this exact thing is labeled. When one way fails try another, then say what is missing. Time is short: hand back as soon as the results hold your part.'
-export function peerRequest(from: string, part: { want?: number; period?: { from: string; to: string } }): string {
-  return [`${from}, a teammate, sent you the message above: one part of a job the person gave them. Do it as yourself in this chat, which the person reads too. End by calling hand_back with what you found, each item with its source; the person gets one result made from it.`, ...(part.want ? [`Count: ${part.want}.`] : []), ...(part.period ? [`Dates: ${part.period.from}–${part.period.to}.`] : [])].join(' ')
-}
-export const MEMBER_BLOCKED = /^(team|assign|schedule|keep_in_mind|keep_how_to|connect|use_connector|friend|ask_peer)$/
-export const PEER_BLOCKED = /^(team|schedule|keep_in_mind|keep_how_to|connect|use_connector|friend|ask_peer|room)$/
+export const MEMBER_BLOCKED = /^(team|assign|steer|stop|schedule|keep_in_mind|keep_how_to|connect|use_connector|friend|ask_peer|room)$/
 export const SCREEN_TOOL = /^(app_|desktop_|open_app|look_desktop|read_desktop|list_windows|excel_|word_|ppt_|outlook_|compose_live_document|edit_live_document|read_live_document)/
 export const AUTO_REVIEW = 'auto: sourced lookup'
 
@@ -64,12 +60,12 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
 }
 export interface MemberRedo { note: string }
 
-export function askTeammateTool(host: { ask(who: string, question: string, signal?: AbortSignal): Promise<string> }): AgentTool {
+export function askTeammateTool(names: readonly string[], host: { ask(who: string, question: string, signal?: AbortSignal): Promise<string> }): AgentTool {
   return {
     name: 'ask_teammate', effect: 'act', acts: false,
     facts: true,
     description: 'Ask a teammate you may address, by the name on the list.',
-    argsSchema: { type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', description: 'A name on the list.' }, question: { type: 'string', description: 'What you need from them, with what they need to answer.' } } },
+    argsSchema: { type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', enum: [...names], description: 'A name on the list.' }, question: { type: 'string', description: 'What you need from them, with what they need to answer.' } } },
     async run(args, context) {
       const who = String(args['who'] ?? '').trim(), question = String(args['question'] ?? '').trim()
       if (!who || !question) return JSON.stringify({ delivered: false, reason: 'who and question are required' })
@@ -136,8 +132,9 @@ export const memberLifecycle = {
   cancel: releaseMembers,
 }
 
-export function memberPersona(member: Partial<TeamMember> & Pick<TeamMember, 'role'>): Persona {
-  return { who: `You are ${member.role}, on this person's team. A colleague who talks with the person gave you one part of a job: do that part only and hand it back. You never write to the person.`, rule: MEMBER_RULE }
+export interface Teammate { role?: string; work?: string; how?: string; memory?: string }
+export function memberPersona(member: Partial<TeamMember> & Pick<TeamMember, 'role'>, mate: Teammate = {}): Persona {
+  return { who: `You are ${member.role}${mate.role ? `, ${mate.role}` : ''}, on this person's team. A colleague who talks with the person gave you one part of a job: do that part only and hand it back. You never write to the person.`, rule: MEMBER_RULE }
 }
 
 type Period = [words: RegExp, name: string, means: string, inQuery: boolean, from: Date, to: Date]
@@ -170,7 +167,7 @@ export function calendarLine(now = new Date()): string {
 const RELATIVE_TIME = /(?<![가-힣])(?:(?:이번|다음|지난|저번)\s?주말?|금주|주말|요즘|요새|최근|오늘|내일|모레|어제|지금|현재|방금|실시간)(?:에는|[은는엔에도의])?(?![가-힣])/gu
 export const withoutRelativeTime = (words: string): string => words.replace(RELATIVE_TIME, ' ').replace(/\s+/g, ' ').trim()
 export const handedPart = (brief: string): string => { const handed = handedFrom(brief); return handed ? `${brief.slice(0, brief.length - handed.result.length)}${outside(handed.result, handed.from)}` : brief }
-export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, now = new Date()): string {
+export function memberTask(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, goal: string, redo?: MemberRedo, now = new Date(), mate: Teammate = {}): string {
   return [
     calendarLine(now), '',
     'Your part:', handedPart(member.brief),
@@ -179,6 +176,10 @@ export function memberTask(member: TeamMember, goal: string, redo?: MemberRedo, 
     ...(member.deliverable ? ['', 'Deliver:', member.deliverable] : []),
     ...(redo ? ['', 'Your previous result:', member.result ?? '(none)', '', redo.note] : []),
     '', 'The whole ask:', goal.slice(0, 400),
+    ...(mate.work || mate.how || mate.memory ? [''] : []),
+    ...(mate.work ? [`How you work: ${mate.work.slice(0, 600)}`] : []),
+    ...(mate.how ? [`How you put things: ${mate.how.slice(0, 300)}`] : []),
+    ...(mate.memory ? [mate.memory] : []),
   ].join('\n')
 }
 

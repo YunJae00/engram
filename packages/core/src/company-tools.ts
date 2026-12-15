@@ -1,6 +1,6 @@
 import type { AgentTool, FileCard } from './agent-loop.js'
 import { BOT_LABEL_CHARS } from './bot-fields.js'
-import { applyKinds, loadBotMemory, memoryIds, mergeMemory, normalizeFact, PERSON_MEMORY, type BotMemoryFile } from './bot-memory.js'
+import { applyKinds, loadBotMemory, memoryBlock, memoryIds, mergeMemory, normalizeFact, PERSON_MEMORY, type BotMemoryFile } from './bot-memory.js'
 import { createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot } from './bots.js'
 import type { DelegatedTask, HandBack } from './delegated-tasks.js'
 import { enqueue, openForRoot, openItems, type EnqueueResult, type PeerThread } from './bot-inbox.js'
@@ -9,7 +9,7 @@ import { recordFacts } from './bot-memory.js'
 import { recordSent, type SentWho } from './sent-record.js'
 import { REFUSED_WORDS } from './friend-exchange.js'
 import { createMember, delivered, jobPart, memberOpen, partName, peerItemId, rootOf, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, MEMBER_RESULT_CHARS, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
-import { settleMember, TAKEN_OFF, withoutRelativeTime } from './team-hire-tools.js'
+import { settleMember, TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
 import { backToWork, jobParts, markTold, cardParts, transitionJob } from './job-ledger.js'
 import type { VaultPaths } from './vault.js'
 export { handedFrom }
@@ -118,6 +118,13 @@ export function chainPart(task: DelegatedTask, m: TeamMember & { then: NonNullab
   const to = createMember(task, m.parentId, { role: m.then.who, brief: handoffBrief(m.then.brief, m.role, m.handBack ? JSON.stringify(m.handBack) : m.result ?? '', m.brief), botId: m.then.botId, peer: { inbox: '' }, givenBy: { task: task.id, part: m.id, ...(m.botId ? { botId: m.botId } : {}) }, ...(m.then.voice ? { voice: m.then.voice } : {}), title: jobTitle(m.then.brief), lookup: true, ...(m.background ? { background: true as const } : {}), ...(m.late ? { late: true as const } : {}) }, at, true).id
   logTask(task, `${m.role} handed over to ${m.then.who}`)
   return to
+}
+
+export async function teammateOf(paths: VaultPaths, botId: string, ask: string, now?: Date): Promise<Teammate> {
+  const bot = (await loadBots(paths)).find(one => one.id === botId)
+  if (!bot) return {}
+  const role = bot.label?.trim(), work = workOf(bot.purpose), how = voiceOf(bot), memory = memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), ask, now)
+  return { ...(role ? { role } : {}), ...(work && work !== role ? { work } : {}), ...(how ? { how } : {}), ...(memory ? { memory } : {}) }
 }
 
 export async function employeeWriteBack(paths: VaultPaths, job: { botId: string; brief: string; result: string; title?: string; data?: MemberData | undefined }, now = new Date()): Promise<void> {

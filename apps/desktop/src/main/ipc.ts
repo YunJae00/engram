@@ -30,7 +30,6 @@ import {
   type ScheduleDeps,
   teamFiles,
   lateOwed,
-  LOOKUP_MAX_CALLS,
   peerHistory,
   sendPeer,
   resultOwed,
@@ -124,7 +123,7 @@ import { peekWatch } from './task-watch.js'
 import { keepTask, WATCHABLE } from './watch-files.js'
 import { taskRunner, type TaskTurn, type TurnOutcome } from './task-runner.js'
 import { canLearnTurn } from './task-result-state.js'; import { leadOf, teamRunner } from './team-runner.js'
-import { peerWork } from './part-tools.js'
+import { peerJob, peerWork } from './part-tools.js'
 import { activeAccountProfile } from './account-profiles.js'
 import { taskNotices, surfaceBot } from './task-notify.js'
 import { isKorean } from './task-closing.js'
@@ -1486,15 +1485,10 @@ export function registerIpc(ctx: VaultContext): void {
       let tokensUsed = 0
       const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: [request.message, ...attachments.codes].join('\n') }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
-      const peer = turn?.peer && peerWork(turn.peer, [...everyTool, ...await team.asking(channel)])
+      const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel))
+      const job = turn?.peer && await peerJob(paths, bot, turn.peer)
       const steered: string[] = []
-      const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, request.message, {
-        signal: peer ? AbortSignal.any([signal, peer.handed]) : signal,
-        internal: !!turn?.quiet,
-        waits: !!turn?.waits,
-        scheduled: !!request.scheduled,
-        ...(peer ? { role: 'teammate' as const, ...(turn?.peer?.part.lookup ? { maxCalls: LOOKUP_MAX_CALLS } : {}) } : {}),
-        ...leadJobOptions({ tools: peer?.tools ?? everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native: peer ? undefined : native }),
+      const loop = {
         onUsage: tokens => { tokensUsed += tokens },
         waitingForPerson: () => tasks.waitingForPerson(channel) || pressAskWaiters.has(channel) || routineWaiting.has(channel) || permissionWaiting(channel),
         onToolStart: () => { toolStarted = true },
@@ -1519,10 +1513,20 @@ export function registerIpc(ctx: VaultContext): void {
           audit('result', { tool, detail: observation })
           return written
         },
+      } satisfies AnswerOptions
+      const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, job ? job.task : request.message, {
+        ...(peer && job ? { signal: AbortSignal.any([signal, peer.handed]), internal: true, role: 'teammate' as const, teammate: job.persona, tools: peer.tools, tokenBudget: turn?.tokenBudget, ...peer.limits } : {
+          signal,
+          internal: !!turn?.quiet,
+          waits: !!turn?.waits,
+          scheduled: !!request.scheduled,
+          ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
+        }),
+        ...loop,
       })
       peer?.end()
       const closing = peer?.last()
-      if (closing && !signal.aborted) await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: [] }, closing.prompt, { signal: AbortSignal.any([signal, closing.signal]), internal: true, role: 'teammate', ...leadJobOptions({ tools: closing.tools, context: () => ({}), tokenBudget: turn?.tokenBudget, skills: async () => [], reportTurn: false, bot, guided, memory: '', onScreen: '' }), onUsage: tokens => { tokensUsed += tokens } })
+      if (closing && job && !signal.aborted) await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: [] }, closing.prompt, { signal: AbortSignal.any([signal, closing.signal]), internal: true, role: 'teammate', teammate: job.persona, tools: closing.tools, tokenBudget: turn?.tokenBudget, onUsage: loop.onUsage })
       peer?.done()
       const back = peer?.back()
       if (!ran.result && !back && peer?.timedOut() && !signal.aborted) { turnOutcomes.set(channel, { answer: '', asked: false, unfinished: false, steps: 0, tokensUsed }); return }

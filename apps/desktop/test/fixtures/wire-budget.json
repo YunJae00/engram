@@ -248,11 +248,11 @@
       "claude": {
         "system": 748,
         "tools": 11,
-        "toolChars": 3429,
+        "toolChars": 3309,
         "turn": 354,
         "conversation": 0,
-        "fixedTypical": 4531,
-        "fixedCap": 4531,
+        "fixedTypical": 4411,
+        "fixedCap": 4411,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {
@@ -264,11 +264,11 @@
       "codex": {
         "system": 748,
         "tools": 11,
-        "toolChars": 3286,
+        "toolChars": 3166,
         "turn": 354,
         "conversation": 0,
-        "fixedTypical": 4390,
-        "fixedCap": 4390,
+        "fixedTypical": 4270,
+        "fixedCap": 4270,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {
@@ -293,11 +293,11 @@
       "claude": {
         "system": 1137,
         "tools": 38,
-        "toolChars": 15945,
+        "toolChars": 15795,
         "turn": 371,
         "conversation": 0,
-        "fixedTypical": 17453,
-        "fixedCap": 17453,
+        "fixedTypical": 17303,
+        "fixedCap": 17303,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {
@@ -309,11 +309,11 @@
       "codex": {
         "system": 1137,
         "tools": 38,
-        "toolChars": 15451,
+        "toolChars": 15301,
         "turn": 371,
         "conversation": 0,
-        "fixedTypical": 16961,
-        "fixedCap": 16961,
+        "fixedTypical": 16811,
+        "fixedCap": 16811,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {
@@ -338,11 +338,11 @@
       "claude": {
         "system": 742,
         "tools": 11,
-        "toolChars": 3429,
+        "toolChars": 3311,
         "turn": 718,
         "conversation": 0,
-        "fixedTypical": 4889,
-        "fixedCap": 4889,
+        "fixedTypical": 4771,
+        "fixedCap": 4771,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {
@@ -354,11 +354,11 @@
       "codex": {
         "system": 742,
         "tools": 11,
-        "toolChars": 3286,
+        "toolChars": 3168,
         "turn": 718,
         "conversation": 0,
-        "fixedTypical": 4748,
-        "fixedCap": 4748,
+        "fixedTypical": 4630,
+        "fixedCap": 4630,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {
