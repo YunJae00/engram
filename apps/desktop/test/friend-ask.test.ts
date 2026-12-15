@@ -7,7 +7,7 @@ import { friendDesk, qrText, roomOf, SWEEP_MS, type Desk, type FilePort, type Im
 import type { OwnerSaid } from '../src/main/friend-answer.js'
 import { LAN_TRAITS } from '../src/main/lan-relay.js'
 import { stateTurn } from '../src/shared/rooms.js'
-import { idle, ripe, settled, fakeClockEach } from './helpers/fake-clock.js'
+import { idle, ripe, settled, fakeClockEach, fakeClock } from './helpers/fake-clock.js'
 import { randomUUID } from 'node:crypto'
 fakeClockEach()
 
@@ -215,7 +215,7 @@ it('a bot question whose part ended undelivered is sent when the person asks aga
   hub.on(nuri.address)
   await vi.advanceTimersByTimeAsync(LAN_TRAITS.pingMs)
   await ripe(() => again.landed.length > 1)
-  vi.useRealTimers()
+  fakeClock()
   await vi.waitFor(() => expect(again.landed.map(one => one.state)).toEqual(['undelivered', 'answered']))
   let joined: string | undefined
   await updateTask(again.paths, lost!.job!, task => { joined = friendLanded(task, lost!.part!, { answer: again.landed[1]!.answer! }, new Date().toISOString()) })

@@ -33,7 +33,7 @@ export default defineConfig({
         test: {
           name: 'timing',
           environment: 'node',
-          env: MACHINE,
+          env: { ...MACHINE, ENGRAM_REAL_PROCESS_TESTS: '1' },
           testTimeout: TEST_TIMEOUT_MS,
           hookTimeout: TEST_TIMEOUT_MS,
           setupFiles: SETUP,

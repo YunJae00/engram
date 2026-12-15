@@ -137,7 +137,7 @@ describe('avatar', () => {
     expect(read('list/ListWindow.tsx')).toContain('<Avatar name={row.name} seed={row.room}')
     expect(read('list/Sheets.tsx')).toContain('<Avatar name={row.name} seed={row.room}')
     expect(read('views/RoomView.tsx')).toContain('<Avatar name={row.name} seed={row.room}')
-    expect(read('views/RoomView.tsx')).toMatch(/const self: Speaker \| undefined = bot \? \{ id: bot\.id, /)
+    expect(read('views/RoomView.tsx')).toMatch(/const self: Speaker = bot \? \{ id: bot\.id, /)
     expect(read('components/BotMessages.tsx')).toContain('<Avatar name={speaker.name} seed={speaker.id}')
     expect(read('components/BotEmpty.tsx')).toContain('<Avatar name={bot.name} seed={bot.id}')
     const hues = [20, 28, 40, 72].map(size => /data-hue="(\d)"/.exec(render({ seed: 'bot-shared', size: size as 20 | 28 | 40 | 72 }))![1])
