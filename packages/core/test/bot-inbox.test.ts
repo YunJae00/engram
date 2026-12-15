@@ -1,4 +1,4 @@
-import { readFile, readdir, writeFile, mkdir, chmod } from 'node:fs/promises'
+import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
 import { appendBotTurn, moveBotTurnLast, readBotTranscript, readBotTurnsWithUnanswered } from '../src/bots.js'
@@ -71,8 +71,8 @@ test('a write that throws leaves the old file whole', async () => {
   const paths = await desk()
   await added(paths, { botId: 'b1', kind: 'user', text: '먼저 온 말' })
   const before = await readFile(inboxFile(paths, 'b1'), 'utf8')
-  await chmod(dirname(inboxFile(paths, 'b1')), 0o500)
-  try { await expect(enqueue(paths, { botId: 'b1', kind: 'user', text: '못 쓰는 말' })).rejects.toThrow() } finally { await chmod(dirname(inboxFile(paths, 'b1')), 0o700) }
+  await mkdir(`${inboxFile(paths, 'b1')}.${process.pid}.tmp`)
+  await expect(enqueue(paths, { botId: 'b1', kind: 'user', text: '못 쓰는 말' })).rejects.toThrow()
   expect(await readFile(inboxFile(paths, 'b1'), 'utf8')).toBe(before)
 })
 

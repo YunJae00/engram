@@ -1,5 +1,6 @@
-import { appendFile, chmod, readdir, readFile, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { createHash } from 'node:crypto'
+import { appendFile, mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
+import { basename, dirname } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { appendBotTurn, enqueue, inboxFile, inboxTurnKey, listTasks, openItems, readBotTranscript, owedItemId, updateTask, type TeamMember } from 'core'
 import type { TurnOutcome } from '../src/main/task-runner.js'
@@ -276,16 +277,16 @@ it('when the recovery itself fails the bad file is left whole and nothing is cla
   await first.runner.accept(due('아무 예약'), 'scheduled').then(accepted => accepted.done)
   const file = inboxFile(first.paths, BOT)
   await writeFile(file, garbage)
-  await chmod(dirname(file), 0o500)
-  try {
-    const world: World = await setup(async () => done('ok'), undefined, first.paths)
-    await world.runner.resume()
-    await expect(world.chat('들리나요?')).rejects.toThrow(/could not be read/)
-    expect(world.sent).toEqual([])
-    expect(world.runner.activeChannels()).toEqual([])
-  } finally { await chmod(dirname(file), 0o700) }
+  const blocked = `${file}.corrupt-${createHash('sha256').update(garbage).digest('hex').slice(0, 16)}`
+  await mkdir(blocked)
+  const world: World = await setup(async () => done('ok'), undefined, first.paths)
+  await world.runner.resume()
+  await expect(world.chat('들리나요?')).rejects.toThrow(/could not be read/)
+  expect(world.sent).toEqual([])
+  expect(world.runner.activeChannels()).toEqual([])
   expect((await readFile(file)).equals(garbage)).toBe(true)
-  expect((await readdir(dirname(file))).filter(name => name.includes('.corrupt-'))).toEqual([])
+  expect((await readdir(dirname(file))).filter(name => name.includes('.corrupt-'))).toEqual([basename(blocked)])
+  expect([(await stat(blocked)).isDirectory(), await readdir(blocked)]).toEqual([true, []])
 })
 
 it('a schedule that runs while a question is open is its own task and never answers the question', async () => {

@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, vi } from 'vitest'
 
+type Sleep = typeof import('node:timers/promises').setTimeout
+const asleep = vi.hoisted(() => ({ count: 0 }))
+vi.mock('node:timers/promises', async original => {
+  const real = await original<typeof import('node:timers/promises')>()
+  return { ...real, setTimeout: ((...args: Parameters<Sleep>) => { if (args[2]?.signal) return real.setTimeout(...args); asleep.count++; return real.setTimeout(...args).finally(() => { asleep.count-- }) }) as Sleep }
+})
+
 const immediate = setImmediate
 const wall = performance.now.bind(performance)
 const turn = () => new Promise(next => immediate(next))
@@ -21,7 +28,7 @@ export async function ripe(done: () => boolean | Promise<boolean>, step = 1_000,
 }
 
 export async function idle(busy = /req|process/i): Promise<void> {
-  for (let quiet = 0; quiet < 10;) { await turn(); quiet = process.getActiveResourcesInfo().some(name => busy.test(name)) ? 0 : quiet + 1 }
+  for (let quiet = 0; quiet < 10;) { await turn(); quiet = asleep.count || process.getActiveResourcesInfo().some(name => busy.test(name)) ? 0 : quiet + 1 }
 }
 
 let until = Infinity

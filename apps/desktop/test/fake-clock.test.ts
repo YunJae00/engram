@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { fakeClock, remaining, ripe, settled } from './helpers/fake-clock.js'
+import { retryTransient } from '../../../packages/core/src/rename-with-retry.js'
 
 afterEach(() => { vi.useRealTimers() })
 
@@ -91,3 +92,20 @@ it('remaining is what is left of nine tenths of the test timeout', () => {
   expect(remaining()).toBeGreaterThan(0)
   expect(remaining()).toBeLessThanOrEqual(4_500)
 }, 5_000)
+
+const busyOnce = () => { let tries = 0; return async () => { if (!tries++) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return tries } }
+
+it('the clock stands still while product code waits on the real clock: a far timer does not fire during a file-write retry, awaited or polled', async () => {
+  fakeClock()
+  let fired = false
+  setTimeout(() => { fired = true }, 29_000)
+  const from = Date.now()
+  expect(await retryTransient(busyOnce(), 'win32')).toBe(2)
+  expect([fired, Date.now() - from]).toEqual([false, 0])
+  let tries = 0
+  void retryTransient(busyOnce(), 'win32').then(count => { tries = count })
+  await vi.waitFor(() => expect(tries).toBe(2))
+  expect([fired, Date.now() - from]).toEqual([false, 0])
+  await vi.waitFor(() => expect(fired).toBe(true))
+  expect(Date.now() - from).toBe(29_000)
+})
