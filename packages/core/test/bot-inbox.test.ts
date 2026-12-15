@@ -105,6 +105,15 @@ test('a full inbox refuses a schedule and never the person', async () => {
   expect(await openItems(paths, 'b1')).toHaveLength(INBOX_OPEN_MAX + 1)
 })
 
+test('a full inbox still takes every reply its bot is owed', async () => {
+  const paths = await desk()
+  for (let n = 0; n < INBOX_OPEN_MAX; n++) await added(paths, { botId: 'b1', kind: 'scheduled', text: `예약 ${n}` })
+  const home = await enqueue(paths, { id: 'r-job-part', botId: 'b1', kind: 'bot_reply', text: '', replyTo: { botId: 'b1', job: 'job', part: 'part' }, reply: { state: 'done' } })
+  const owed = await enqueue(paths, { id: 'o-task', botId: 'b1', kind: 'bot_reply', text: '' })
+  expect([home.ok, owed.ok]).toEqual([true, true])
+  expect((await openItems(paths, 'b1')).filter(one => one.kind === 'bot_reply').map(one => one.id)).toEqual(['r-job-part', 'o-task'])
+})
+
 test('pruning keeps open items and closed ones younger than the keep window', async () => {
   const paths = await desk()
   const old = await added(paths, { botId: 'b1', kind: 'user', text: '오래전에 끝난 말' }, day(0))

@@ -156,7 +156,7 @@ export function enqueue(paths: VaultPaths, item: Omit<InboxItem, 'id' | 'state' 
       const rest = (await Promise.all((await inboxBots(paths)).filter(one => one !== item.botId).map(one => readInbox(paths, one).then(file => file.items, () => [])))).flat()
       const refused = peerRefusal(item.thread, item.botId, { items: [...items, ...rest], log: (await readLinks(paths)).log, tasks: await listTasks(paths), bots: (await loadBots(paths)).filter(bot => !bot.hidden).map(bot => bot.id), note, ...(perHour === undefined ? {} : { perHour }) }, now)
       if (refused) return { ok: false, reason: refused }
-    } else if (item.kind !== 'user' && items.filter(isOpen).length >= INBOX_OPEN_MAX) return { ok: false, reason: 'inbox-full' }
+    } else if (item.kind === 'scheduled' && items.filter(isOpen).length >= INBOX_OPEN_MAX) return { ok: false, reason: 'inbox-full' }
     const at = now.toISOString()
     const added: InboxItem = { ...item, id: item.id ?? `i-${now.getTime().toString(36)}-${String(items.filter(one => one.createdAt === at).length).padStart(4, '0')}-${createHash('sha256').update(`${at}\n${items.length}\n${item.text}`).digest('hex').slice(0, 6)}`, state: note ? 'done' : 'queued', createdAt: at, attempts: 0, ...(note ? { closedAt: at } : {}) }
     if (KEPT[added.kind] && !note) await writeJsonFile(keptFile(paths, added), added)
