@@ -17,6 +17,7 @@ import { threadLang, threadT, threadWords, type ThreadLang } from '../lib/thread
 import { sameTurn } from '../lib/sameTurn.js'
 import { added, arrival, arrivedAt, type Arrival } from '../lib/arrival.js'
 import { bubbleTime, dividerBefore, dividerLabel } from '../lib/timeDivider.js'
+import { eventLine, lateReply } from '../lib/roomLines.js'
 
 const failed = (message: BotMessage) => !!message.error || (message.role === 'assistant' && isProviderError(message.text))
 const withRise = (node: ReactNode, rise: boolean): ReactNode => rise && isValidElement<{ className?: string }>(node) && /\broom-state\b/.test(String(node.props.className ?? '')) ? cloneElement(node as ReactElement<{ 'data-motion'?: string }>, { 'data-motion': 'rise' }) : node
@@ -110,13 +111,14 @@ export function BotMessages({ firstKey = 0, scope, messages: source, bots = [], 
         const known = m.sent.to && bots.find(bot => bot.id === m.sent!.to!.id)
         return <Fragment key={firstKey + i}><SentMarker mark={m.sent} state={state} lang={lang} face={known?.avatar} arrived={arrivedAt(open.current, firstKey + i)} {...(go ? { onOpen: go } : {})} /></Fragment>
       }
+      if (m.event) return <p key={firstKey + i} className="room-event" role="note" data-testid="room-event">{eventLine(m.event, threadT(lang))}</p>
       if (m.role === 'assistant' && kinds[i] !== 'pending' && (kinds[i] === 'narration' || restated[i] || (!m.text.trim() && !m.attachments?.length && !failed(m)))) return null
       const live = i === lastAssistant && busy && !m.by
       const known = m.by && bots.find(bot => bot.id === m.by!.id), speaker = m.by ? m.by.id === self?.id ? self : { id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) } : self
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))
       before = m
       const arrived = arrivedAt(open.current, firstKey + i), noted = arrived || arrivedAt(notes.current, firstKey + i)
-      return <Fragment key={firstKey + i}><MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
+      return <Fragment key={firstKey + i}>{lateReply(shown, i) && <p className="late-reply" data-testid="late-reply">{threadT(lang)('group.lateReply')}</p>}<MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...((runStart || m.role === 'user' && m.by) && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')} wait={m.role !== 'user' ? undefined : m.unresolved ? 'unresolved' : m.inbox && !m.aside && waiting.includes(m.inbox) ? 'queued' : undefined}
         onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{partNote(shown, i, jobs) && <p className={`sent-quiet${noted ? ' arrived' : ''}`} role="status" data-testid="sent-quiet">{threadT(lang)(partNote(shown, i, jobs)!)}</p>}{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{withRise(trailing[i], noted)}</div>}</Fragment>

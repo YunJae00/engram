@@ -38,7 +38,6 @@ async function launch(name: string, person: string, bots: { name: string; purpos
 }
 
 async function openSheet(list: Page): Promise<Locator> {
-  await list.getByTestId('list-plus').click()
   await list.getByTestId('list-add-friend').click()
   const sheet = list.getByTestId('add-friend-sheet')
   await expect(sheet).toBeVisible()

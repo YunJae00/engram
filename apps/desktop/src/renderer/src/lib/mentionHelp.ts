@@ -1,6 +1,7 @@
 import type { ListRows } from 'core'
 
-export interface Callable { id: string; name: string; handle?: string; avatar?: unknown; owner?: string; on?: boolean }
+export type MentionSection = 'room' | 'mine' | 'friend'
+export interface Callable { id: string; name: string; handle?: string; avatar?: unknown; owner?: string; on?: boolean; section?: MentionSection; role?: string; working?: boolean; queued?: number; everyone?: true }
 
 export const handleOf = (one: Callable): string => one.handle ?? one.name
 
@@ -15,7 +16,16 @@ export function mentionQuery(text: string, caret: number): { at: number; query: 
   return /\s/.test(query) ? null : { at, query }
 }
 
-export const mentionMatches = <T extends { name: string }>(roster: readonly T[], query: string): T[] => roster.filter(one => fold(one.name).includes(fold(query)))
+const SYLLABLES = 0xac00, LAST_SYLLABLE = 0xd7a3, PER_INITIAL = 588, INITIALS = 0x1100, LAST_INITIAL = 0x1112
+
+export const choseongOf = (text: string): string => [...text.normalize('NFC')].map(char => { const code = char.codePointAt(0)!; return code >= SYLLABLES && code <= LAST_SYLLABLE ? String.fromCodePoint(INITIALS + Math.floor((code - SYLLABLES) / PER_INITIAL)) : char }).join('')
+
+const initialsOnly = (query: string): string | undefined => { const typed = query.normalize('NFKD'); return typed && [...typed].every(char => { const code = char.codePointAt(0)!; return code >= INITIALS && code <= LAST_INITIAL }) ? typed : undefined }
+
+export const mentionMatches = <T extends { name: string }>(roster: readonly T[], query: string): T[] => {
+  const initials = initialsOnly(query)
+  return roster.filter(one => fold(one.name).includes(fold(query)) || (!!initials && choseongOf(one.name).includes(initials)))
+}
 
 export function withMention(text: string, at: number, caret: number, name: string): { text: string; caret: number } {
   const head = `${text.slice(0, at)}@${name} `
@@ -39,7 +49,12 @@ export function mentionParts(text: string, names: readonly string[]): { text: st
 
 export const friendBotsOf = (rows: ListRows | null): Callable[] => (rows?.people ?? []).filter(section => section.owner !== undefined).flatMap(section => section.rows.map(one => ({ id: one.room, name: one.name, ...one.avatar ? { avatar: one.avatar } : {}, owner: section.owner!, on: !!one.connected })))
 
-export function awayMentioned(draft: string, roster: readonly Callable[]): Callable | undefined {
+export function mentionedIn(draft: string, roster: readonly Callable[]): Callable[] {
   const named = new Set(mentionParts(draft, roster.map(handleOf)).filter(part => part.mention).map(part => fold(part.text.slice(1))))
-  return roster.find(one => one.on === false && named.has(fold(handleOf(one).trim())))
+  return roster.filter(one => named.has(fold(handleOf(one).trim())))
+}
+
+export const mentionNotices = (draft: string, roster: readonly Callable[], group: boolean): { away?: Callable; invite?: Callable; busy?: Callable } => {
+  const named = mentionedIn(draft, roster), away = named.find(one => one.on === false), invite = group ? named.find(one => one.section === 'mine') : undefined, busy = named.find(one => one.owner === undefined && !one.everyone && (one.working || !!one.queued))
+  return { ...away ? { away } : {}, ...invite ? { invite } : {}, ...busy ? { busy } : {} }
 }

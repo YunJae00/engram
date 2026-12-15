@@ -6,6 +6,7 @@ export const rowPreview = (row: ListRow): string => rowLine(row) || row.role || 
 export const rowWaiting = (row: ListRow): string => row.waiting ? t('list.waiting') : !row.working && row.queued ? t('list.queued', { n: row.queued }) : ''
 
 export function rowLine(row: ListRow): string {
+  if (row.working && row.speaker) return t('list.groupWorking', { name: row.speaker })
   if (row.working && row.saying) return displayTaskAnswer(row.saying, row.lang)
   if (row.working && !row.from) return t('list.working')
   if (row.failed) return t('list.failed')

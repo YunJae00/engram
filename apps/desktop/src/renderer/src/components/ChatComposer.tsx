@@ -1,16 +1,18 @@
 import { ArrowUp, Image, Paperclip, Plus, Square } from 'lucide-react'
 import { ChatAttachment, PASTED } from './ChatAttachment.js'
-import { forwardRef, memo, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { forwardRef, memo, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChatAttachmentDto } from '../../../shared/types.js'
 import { ATTACHMENT_ACCEPT, ATTACHMENT_MAX_COUNT, batchRefusal, IMAGE_ACCEPT, type AttachmentRefusal } from '../../../shared/attachments.js'
-import { t } from '../i18n.js'
+import { t, type StringKey } from '../i18n.js'
 import { enterSends, keyIsComposing, useComposingGuard } from '../lib/composing.js'
 import { useAutoGrow } from '../lib/useAutoGrow.js'
-import { handleOf, mentionMatches, mentionQuery, withMention, type Callable } from '../lib/mentionHelp.js'
+import { handleOf, mentionMatches, mentionQuery, withMention, type Callable, type MentionSection } from '../lib/mentionHelp.js'
 import { Avatar, avatarFace } from './Avatar.js'
 
 const REFUSAL_MS = 4000
+const SECTION: Record<MentionSection, StringKey> = { room: 'composer.mentionRoom', mine: 'list.mine', friend: 'composer.mentionFriends' }
+const stateWord = (one: Callable): string => one.working ? t('composer.mentionWorking') : one.queued ? t('composer.mentionQueued', { n: one.queued }) : ''
 export type Mentionable = Callable
 
 interface Props {
@@ -58,7 +60,9 @@ export const ChatComposer = memo(
     const asked = roster.length ? mentionQuery(value, caret) : null
     const matches = asked && asked.at !== shut ? mentionMatches(roster, asked.query) : []
     const chosen = Math.min(at, matches.length - 1)
+    const none = !!asked && asked.at !== shut && !!asked.query && !matches.length
     const listed = matches.length > 0
+    const listId = useId(), optionId = (index: number) => `${listId}-option-${index}`
     useEffect(() => { if (listed) onMentionOpen?.() }, [listed])
     useImperativeHandle(ref, () => inputRef.current!)
     useAutoGrow(inputRef, value)
@@ -148,6 +152,7 @@ export const ChatComposer = memo(
         if (event.key === 'Enter' && !keyIsComposing(event.nativeEvent)) event.preventDefault()
         return
       }
+      if (none && event.key === 'Escape') { event.preventDefault(); setShut(asked!.at); return }
       if (matches.length && ['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(event.key)) {
         event.preventDefault()
         if (event.key === 'Escape') setShut(asked!.at)
@@ -164,10 +169,14 @@ export const ChatComposer = memo(
     return (
       <div className="chat-write">
         {over && dropZone?.current && createPortal(<div className="room-drop" data-testid="room-drop"><span>{t('composer.dropHere')}</span></div>, dropZone.current)}
-        {matches.length > 0 && <div className="mention-list" role="listbox" aria-label={t('composer.mention')} data-testid="mention-list">
-          {matches.map((one, index) => <button type="button" key={one.id} role="option" aria-selected={index === chosen} data-testid="mention-option" onMouseDown={event => { event.preventDefault(); mention(handleOf(one)) }}>
-            <span className="mention-face"><Avatar name={one.name} seed={one.id} {...avatarFace(one.avatar)} size={20} />{one.owner !== undefined && <i className="list-dot" data-on={one.on || undefined} role="img" aria-label={t(one.on ? 'list.online' : 'list.offline')} />}</span><span>{one.name}</span>{one.owner !== undefined && <small className="mention-owner">{one.owner}</small>}
-          </button>)}
+        {(matches.length > 0 || none) && <div id={listId} className="mention-list" role="listbox" aria-label={t('composer.mention')} data-testid="mention-list">
+          {none && <div role="option" aria-disabled="true" aria-selected="false" className="mention-none" data-testid="mention-none">{t('composer.mentionNone')}</div>}
+          {matches.map((one, index) => <div key={one.id} role="presentation" className="mention-item">
+            {one.section && one.section !== matches[index - 1]?.section && <div role="presentation" className="mention-head" data-testid="mention-head">{t(SECTION[one.section])}</div>}
+            <button type="button" id={optionId(index)} role="option" aria-selected={index === chosen} aria-label={[one.name, one.role, stateWord(one)].filter(Boolean).join(', ')} data-testid="mention-option" data-section={one.section} onMouseDown={event => { event.preventDefault(); mention(handleOf(one)) }}>
+              <span className="mention-face"><Avatar name={one.name} seed={one.id} {...avatarFace(one.avatar)} size={20} />{one.owner !== undefined && <i className="list-dot" data-on={one.on || undefined} role="img" aria-label={t(one.on ? 'list.online' : 'list.offline')} />}</span><span>{one.name}</span>{one.owner !== undefined ? <small className="mention-owner">{one.owner}</small> : stateWord(one) && <small className="mention-owner" data-testid="mention-state">{stateWord(one)}</small>}
+            </button>
+          </div>)}
         </div>}
         {notice}
         {attachments.length > 0 && <div className="chat-file-list" aria-label={t('composer.attachedFiles')}>{attachments.map(one => <ChatAttachment key={one.id} id={one.id} disabled={attaching || (busy && !canQueue) || disabled} onRemove={() => onAttachmentsChange?.(attachments.filter(file => file.id !== one.id))} />)}</div>}
@@ -186,6 +195,9 @@ export const ChatComposer = memo(
           onKeyDown={onKeyDown}
           onCompositionStart={ime.onCompositionStart}
           onCompositionEnd={ime.onCompositionEnd}
+          aria-autocomplete={roster.length ? 'list' : undefined}
+          aria-controls={matches.length || none ? listId : undefined}
+          aria-activedescendant={matches.length ? optionId(chosen) : undefined}
           onPaste={event => {
             const files = Array.from(event.clipboardData.files)
             const text = event.clipboardData.getData('text/plain')

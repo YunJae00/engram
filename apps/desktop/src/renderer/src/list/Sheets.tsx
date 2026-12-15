@@ -11,6 +11,7 @@ import { BotName } from '../components/BotName.js'
 import { armAddedClose } from './addedClose.js'
 import { elided, exchangeView, heard, refusalKey, type FriendExchange } from './friendExchange.js'
 import { rowLine } from './rowLine.js'
+import { groupPick } from './groupPick.js'
 
 const COPIED_MS = 2000
 
@@ -208,5 +209,39 @@ export function AddFriendSheet({ onClose }: { onClose(): void }) {
           </ol>}
         <p className="friend-limits">{t('friendSheet.network')}</p>
       </>}
+  </Sheet>
+}
+
+export function GroupSheet({ bots, onClose, onMade }: { bots: readonly ListRow[]; onClose(): void; onMade(room: string): void }) {
+  const [picked, setPicked] = useState<string[]>([])
+  const [full, setFull] = useState(false)
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => { list.current?.querySelector<HTMLInputElement>('input')?.focus() }, [])
+  const ready = groupPick.ready(picked)
+  const toggle = (id: string) => { const next = groupPick.toggle(picked, id); setFull(next === picked); setPicked(next) }
+  const make = () => { if (ready) void api.roomCreate(picked).then(room => { if (room) onMade(room) }, () => undefined) }
+  const keys = (event: KeyboardEvent<HTMLUListElement>) => {
+    if (event.nativeEvent.isComposing) return
+    const boxes = [...list.current?.querySelectorAll<HTMLInputElement>('input') ?? []], at = boxes.indexOf(document.activeElement as HTMLInputElement)
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); boxes[(at + (event.key === 'ArrowDown' ? 1 : boxes.length - 1)) % boxes.length]?.focus() }
+    else if (event.key === 'Enter') { event.preventDefault(); make() }
+  }
+  return <Sheet label={t('group.sheetTitle')} testId="group-sheet" onClose={onClose}>
+    <h2 className="sheet-title">{t('group.sheetTitle')}</h2>
+    <ul ref={list} className="group-pick" onKeyDown={keys}>
+      {bots.map(bot => <li key={bot.room}>
+        <label className="group-pick-row" data-testid={`group-pick-${bot.room}`}>
+          <input type="checkbox" checked={picked.includes(bot.room)} onChange={() => toggle(bot.room)} />
+          <Avatar name={bot.name} seed={bot.room} {...avatarFace(bot.avatar)} size={28} />
+          <span className="group-pick-name">{bot.name}</span>
+          {bot.role && <small className="group-pick-role">{bot.role}</small>}
+        </label>
+      </li>)}
+    </ul>
+    <p className="group-hint" role="status" data-testid="group-hint">{full ? t('group.max') : ready ? '' : t('group.pickTwo')}</p>
+    <div className="group-foot">
+      <button className="list-pill tint" data-testid="group-create" aria-disabled={!ready || undefined} onClick={make}>{t('group.create')}</button>
+      <button className="list-pill" data-testid="group-close" onClick={onClose}>{t('list.close')}</button>
+    </div>
   </Sheet>
 }

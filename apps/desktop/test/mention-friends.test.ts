@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
 import type { ListRows } from 'core'
-import { awayMentioned, friendBotsOf, handleOf, mentionMatches, withHandles, withMention } from '../src/renderer/src/lib/mentionHelp.js'
+import { mentionNotices, friendBotsOf, handleOf, mentionMatches, withHandles, withMention } from '../src/renderer/src/lib/mentionHelp.js'
 import { tIn } from '../src/renderer/src/i18n.js'
+
+const awayMentioned = (draft: string, list: Parameters<typeof mentionNotices>[1]) => mentionNotices(draft, list, false).away
 
 const rows: ListRows = {
   people: [

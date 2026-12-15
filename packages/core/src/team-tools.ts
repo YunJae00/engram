@@ -5,7 +5,8 @@ import { resolveCharacter } from './bot-character.js'
 import { employees, teamDone, voiceOf, withVoice, workOf } from './company-tools.js'
 import { changeLinks, linkRoster, readLinks, validRule, type LinkRule } from './staff-link-policy.js'
 import type { VaultPaths } from './vault.js'
-import { changeRooms, isGroupRoom, newRoom, readRooms, roomEvent, type GroupRoom } from './group-rooms.js'
+import { changeRooms, newRoom, readRooms, roomEvent, type GroupRoom } from './group-rooms.js'
+import { isGroupRoom } from './group-shape.js'
 import { BUILD } from './prompt.js'
 
 const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)

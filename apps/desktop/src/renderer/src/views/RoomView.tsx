@@ -2,7 +2,9 @@ import { ArrowDown } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { ListRow, ListRows } from 'core'
 import { isRoom, stateTurn, type RoomState } from '../../../shared/rooms.js'
-import type { BotDto, ChatAttachmentDto, RoomJobsDto } from '../../../shared/types.js'
+import type { BotDto, ChatAttachmentDto, RoomJobsDto, RoomLineDto } from '../../../shared/types.js'
+import { isGroupRoom } from '../../../../../../packages/core/src/group-shape.js'
+import { nameList } from '../lib/roomLines.js'
 import { api } from '../api.js'
 import { t } from '../i18n.js'
 import { resendFailed, sendBotMessage } from '../lib/attachments.js'
@@ -31,7 +33,7 @@ import { BotName } from '../components/BotName.js'
 import { TaskApprovals } from '../components/TaskApprovals.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import type { Mentionable } from '../components/ChatComposer.js'
-import { awayMentioned, friendBotsOf, handleOf, withHandles } from '../lib/mentionHelp.js'
+import { friendBotsOf, handleOf, mentionNotices, withHandles } from '../lib/mentionHelp.js'
 import { rowTime } from '../list/time.js'
 
 function RoomHead({ row, naming, children }: { row: ListRow | undefined; naming?: { taken: readonly string[]; onNamed(): void }; children?: ReactNode }) {
@@ -61,6 +63,39 @@ function useRoomWork(room: string): RoomWork {
   return useMemo(() => ({ ...roomWork({ busy, workLines }, jobs, room), waiting }), [busy, workLines, waiting, jobs, room])
 }
 
+function useRoomLine(room: string): RoomLineDto {
+  const [line, setLine] = useState<RoomLineDto>({ next: [], away: [] })
+  useEffect(() => {
+    let live = true
+    const load = () => void api.roomLine(room).then(next => { if (live) setLine(next) }).catch(() => undefined)
+    load()
+    const off = api.onEvent(event => { if (event.type === 'inbox:changed' || event.type === 'bot:working' || event.type === 'chat:done') load() })
+    return () => { live = false; off() }
+  }, [room])
+  return line
+}
+
+function MemberStrip({ members, bots, rows, onOpen }: { members: readonly string[]; bots: readonly BotDto[]; rows: ListRows | null; onOpen?: ((room: string) => void) | undefined }) {
+  const mine = rows?.people[0]?.rows ?? []
+  return <span className="member-strip" data-testid="member-strip">{members.map(id => {
+    const bot = bots.find(one => one.id === id), state = mine.find(one => one.room === id), name = bot?.name ?? state?.name ?? ''
+    return <button key={id} type="button" className="member-face" data-testid={`member-${id}`} aria-label={t('group.openMember', { name })} title={name} onClick={() => onOpen?.(id)}>
+      <Avatar name={name} seed={id} {...avatarFace(bot?.avatar)} size={20} />
+      {(state?.working || state?.queued) && <i className="member-dot" data-state={state.working ? 'working' : 'queued'} aria-hidden />}
+    </button>
+  })}</span>
+}
+
+function RoomFoot({ line, waiting, names, lang, onOpen }: { line: RoomLineDto; waiting: readonly string[]; names: ReadonlyMap<string, string>; lang: ReturnType<typeof threadLang>; onOpen?: ((room: string) => void) | undefined }) {
+  const tt = threadT(lang)
+  const next = line.next.filter(id => !line.away.includes(id))
+  return <div className="room-lines">
+    {next.length > 0 && <p role="status" data-testid="room-next">{tt('group.next', { names: nameList(next, names) })}</p>}
+    {line.away.map(id => <p key={id} role="status" data-testid="room-away">{tt('group.busyElsewhere', { name: names.get(id) ?? '' })}</p>)}
+    {waiting.map(id => <button key={id} type="button" className="room-waiting text-button" data-testid="room-waiting" onClick={() => onOpen?.(id)}>{tt('group.waiting', { name: names.get(id) ?? '' })}</button>)}
+  </div>
+}
+
 function useBots(): BotDto[] {
   const [bots, setBots] = useState<BotDto[]>([])
   useEffect(() => {
@@ -71,16 +106,28 @@ function useBots(): BotDto[] {
   return bots
 }
 
-function useRoster(room: string, bots: readonly BotDto[], rows: ListRows | null): Mentionable[] {
+const EVERYONE_FROM = 3
+
+function useRoster(room: string, bots: readonly BotDto[], rows: ListRows | null, members: readonly string[] | undefined): Mentionable[] {
   const [ids, setIds] = useState<readonly string[]>([])
   useEffect(() => { void api.botsRoster(room).then(setIds).catch(() => undefined) }, [room, bots])
-  return useMemo(() => withHandles([...bots.filter(bot => ids.includes(bot.id)), ...friendBotsOf(rows)]), [bots, ids, rows])
+  return useMemo(() => {
+    const states = new Map((rows?.people[0]?.rows ?? []).map(one => [one.room, one]))
+    const mine: Mentionable[] = bots.filter(bot => ids.includes(bot.id)).map(bot => { const state = states.get(bot.id); return { ...bot, section: members?.includes(bot.id) ? 'room' : 'mine', ...bot.label?.trim() ? { role: bot.label.trim() } : {}, ...state?.working ? { working: true } : {}, ...state?.queued ? { queued: state.queued } : {} } })
+    const order = (one: Mentionable) => members?.includes(one.id) ? members.indexOf(one.id) : Infinity
+    const everyone: Mentionable[] = members && members.length >= EVERYONE_FROM ? [{ id: 'everyone', name: t('composer.mentionAll'), section: 'room', everyone: true }] : []
+    return withHandles([...everyone, ...mine.sort((a, b) => order(a) - order(b)), ...friendBotsOf(rows).map(one => ({ ...one, section: 'friend' as const }))])
+  }, [bots, ids, rows, members])
 }
 
-function MentionAway({ room, roster }: { room: string; roster: readonly Mentionable[] }) {
+function MentionAway({ room, roster, group }: { room: string; roster: readonly Mentionable[]; group: boolean }) {
   const draft = useSyncExternalStore(botThreads.subscribeDraft, () => botThreads.thread(room).draft)
-  const first = awayMentioned(draft, roster)
-  return first ? <p className="chat-notice" role="status" data-testid="mention-away"><span>{t('composer.mentionAway', { name: handleOf(first) })}</span></p> : null
+  const { away, invite, busy } = mentionNotices(draft, roster, group)
+  return <>
+    {away && <p className="chat-notice" role="status" data-testid="mention-away"><span>{t('composer.mentionAway', { name: handleOf(away) })}</span></p>}
+    {invite && <p className="chat-notice" role="status" data-testid="mention-invite"><span>{t('composer.mentionInvite', { name: handleOf(invite) })}</span></p>}
+    {busy && <p className="chat-notice" role="status" data-testid="mention-busy"><span>{t('composer.mentionBusy', { name: handleOf(busy) })}</span></p>}
+  </>
 }
 
 function ChatNotice() {
@@ -95,7 +142,7 @@ function ChatNotice() {
 
 function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | undefined; rows: ListRows | null; onOpen?: (room: string) => void }) {
   const bots = useBots()
-  const roster = useRoster(room, bots, rows)
+  const roster = useRoster(room, bots, rows, isGroupRoom(room) ? row?.members ?? [] : undefined)
   const poke = useCallback(() => { for (const one of roster) if (one.owner !== undefined) void api.friendPoke(one.id).catch(() => undefined) }, [roster])
   const names = useMemo(() => roster.map(handleOf), [roster])
   const zone = useRef<HTMLDivElement | null>(null)
@@ -117,6 +164,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
     void loadBotThread(room).catch(() => undefined).then(() => { if (live) setOpened(room) })
     return () => { live = false }
   }, [room])
+  useEffect(() => isGroupRoom(room) ? api.onEvent(event => { if (event.type === 'room:changed' && event.room === room) void loadBotThread(room).catch(() => undefined) }) : undefined, [room])
   const { away, toFoot } = useStickToBottom(listRef, messages.slice(older), room)
   useLoadEarlier(listRef, room, older)
   useSentTurn(room, listRef, messages)
@@ -133,14 +181,16 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
     botThreads.stop(room, line, line)
     void api.chatAbort(botChannel(room)).catch(() => undefined)
   }
+  const group = isGroupRoom(room), line = useRoomLine(room), named = useMemo(() => new Map(bots.map(one => [one.id, one.name.trim()])), [bots])
+  const members = row?.members ?? []
   const self: Speaker | undefined = bot ? { id: bot.id, name: bot.name, ...bot.avatar ? { avatar: bot.avatar } : {} } : row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }
   return <>
-    <RoomHead row={row} naming={{ taken: bots.filter(one => one.id !== room).map(one => one.name.trim()), onNamed: () => zone.current?.querySelector('textarea')?.focus() }}><WorkChip panel={panel} lang={lang} /></RoomHead>
+    <RoomHead row={row} naming={{ taken: bots.filter(one => one.id !== room).map(one => one.name.trim()), onNamed: () => zone.current?.querySelector('textarea')?.focus() }}>{group && <MemberStrip members={members} bots={bots} rows={rows} onOpen={onOpen} />}<WorkChip panel={panel} lang={lang} /></RoomHead>
     <section className="room-body bots-main" ref={host}>
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
-          {messages.length === 0 && loaded && !busy && bot && <BotEmpty bot={bot} />}
-          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} onOpen={openSent} after={message => <PastChoices options={pastOptions(messages, message, decision)} />}>
+          {messages.length === 0 && loaded && !busy && (group ? <p className="bot-empty group-empty" data-testid="group-empty">{t('group.empty', { names: nameList(members, named) })}</p> : bot && <BotEmpty bot={bot} />)}
+          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} onOpen={openSent} after={message => <PastChoices options={pastOptions(messages, message, decision)} />} foot={line.next.length || line.away.length || work.jobs.waiting?.length ? <RoomFoot line={line} waiting={work.jobs.waiting ?? []} names={named} lang={lang} onOpen={onOpen} /> : undefined}>
             <DecisionMotion>
               <Choices decision={decision} scope={opened === room ? room : undefined} lang={lang} onPick={text => send(text)} />
               <ThreadAsks botId={room} shown={shown} />
@@ -149,7 +199,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
           </BotMessages>
         </div>
         {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
-        <BotComposer botId={room} initialDraft={draft} busy={busy} placeholder={t('bots.placeholder')} notice={<><MentionAway room={room} roster={roster} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
+        <BotComposer botId={room} initialDraft={draft} busy={busy} placeholder={t('bots.placeholder')} notice={<><MentionAway room={room} roster={roster} group={isGroupRoom(room)} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
       </div>
       <WorkPanel panel={panel} busy={busy} lang={lang} />
       <WebPane key={botChannel(room)} channel={botChannel(room)} busy={busy} docked={panel.shown && !compact} onStop={stop} />
@@ -213,7 +263,7 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
 
 export function RoomView({ room, rows, onOpen }: { room: string; rows: ListRows | null; onOpen?: (room: string) => void }) {
   const row = rows?.people.flatMap(section => section.rows).find(one => one.room === room)
-  return <div className="room-window bots-view" data-testid="room-view" data-kind={isRoom(room) ? 'friend' : 'bot'}>
+  return <div className="room-window bots-view" data-testid="room-view" data-kind={isRoom(room) ? 'friend' : isGroupRoom(room) ? 'group' : 'bot'}>
     {isRoom(room) ? <FriendRoom room={room} row={row} /> : <BotRoom room={room} row={row} rows={rows} onOpen={onOpen} />}
   </div>
 }

@@ -145,6 +145,7 @@ export interface ChatTurnDto {
   part?: string
   inbox?: string
   unresolved?: boolean
+  event?: import('core').RoomEvent
   sent?: { job: string; parts: string[]; to?: TurnSpeaker; helpers?: number; state: RoomPartState }
 }
 
@@ -156,6 +157,8 @@ export interface RoomPartDto {
   state: RoomPartState
   result?: string
 }
+
+export interface RoomLineDto { next: string[]; away: string[] }
 
 export interface RoomJobsDto {
   jobs: { id: string; parts: RoomPartDto[] }[]

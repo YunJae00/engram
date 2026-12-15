@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { createBot, loadBots, readBotTranscript } from '../src/bots.js'
-import { changeRooms, generatedName, isGroupRoom, newRoom, readRooms, roomNote, roomRefusal, roomTurns, roomView, speakers, spoke, type GroupRoom } from '../src/group-rooms.js'
+import { isGroupRoom } from '../src/group-shape.js'
+import { changeRooms, generatedName, newRoom, readRooms, roomNote, roomRefusal, roomTurns, roomView, speakers, spoke, type GroupRoom } from '../src/group-rooms.js'
 import { MEMBER_BLOCKED } from '../src/team-hire-tools.js'
 import { roomTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'

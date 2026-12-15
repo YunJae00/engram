@@ -118,7 +118,7 @@ test('+ opens its two-item menu from the keyboard, stays inside the window and d
     const menu = page.getByTestId('list-plus-menu')
     await expect(menu).toBeVisible()
     await expect(menu.getByRole('menuitem')).toHaveCount(2)
-    await expect(page.getByTestId('list-add-friend')).toBeFocused()
+    await expect(page.getByTestId('list-new-bot')).toBeFocused()
     await expect.poll(() => menu.evaluate(node => { const box = node.getBoundingClientRect(); return box.left >= 0 && box.right <= innerWidth })).toBe(true)
     await capture(`list-plus-${theme}.png`)
     await page.keyboard.press('Escape'); await expect(menu).toHaveCount(0)

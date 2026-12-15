@@ -8,7 +8,7 @@ import { liveJobs, stopper } from './turn-stop.js'
 import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps } from './midstream-followup.js'
 import { answering, takeAsides, turnGoals, turnIds, workSoFar } from './turn-state.js'
 import { pickQuickFiles } from './quick-files.js'
-import type { EngineStatusDto, FriendSheetDto } from '../shared/types.js'
+import type { EngineStatusDto, FriendSheetDto, RoomLineDto } from '../shared/types.js'
 import { synchronizeFilingProbe } from './vault.js'
 import { roomTalk } from './room-talk.js'
 import {
@@ -21,6 +21,8 @@ import {
   roomTurns,
   roomNote,
   spoke,
+  changeRooms,
+  newRoom,
   roomView,
   mentionRoster,
   badgeOf,
@@ -749,6 +751,18 @@ export function registerIpc(ctx: VaultContext): void {
   const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
   ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...[...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), ...livePartRooms(await listTasks(paths))])], seen, room => visibleGates(`bot-${room}`, waitingNow(), permissionCardShown(`bot-${room}`)), room => tasks.inRoom(room))))
   ipcMain.handle('rooms:jobs', async (_e, room: unknown) => typeof room === 'string' ? roomJobs(await listTasks(paths), room) : { jobs: [] })
+  ipcMain.handle('rooms:create', async (_e, members: unknown): Promise<string | null> => {
+    if (!Array.isArray(members) || !members.every(id => typeof id === 'string')) return null
+    const made = await changeRooms(paths, (rooms, bots) => { const room = newRoom(members as string[], bots); rooms.push(room); return room })
+    if (!made.ok) return null
+    broadcast({ type: 'room:changed', room: made.value.id })
+    return made.value.id
+  })
+  ipcMain.handle('rooms:line', async (_e, room: unknown): Promise<RoomLineDto> => {
+    if (typeof room !== 'string' || !await isOwnRoom(paths, room)) return { next: [], away: [] }
+    const waiting = (await openItems(paths)).filter(item => item.room === room && item.state === 'queued').sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    return { next: waiting.map(item => item.botId), away: waiting.filter(item => { const now = tasks.running(`bot-${item.botId}`); return !!now && now.room !== room }).map(item => item.botId) }
+  })
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) await openRoom(open) })
   ipcMain.handle('rooms:windows', () => roomWindows())
   ipcMain.handle('rooms:show', async (_e, room: unknown) => { const open = await anyRoom(room); return room === null ? showInMain(null) : !!open && showInMain(open) })

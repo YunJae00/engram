@@ -3,18 +3,15 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { appendBotTurn, loadBots, type Bot, type BotTurn, type RoomEvent } from './bots.js'
 import { groupHistory } from './bot-inbox.js'
+import { GROUP_MAX, GROUP_MIN, GROUP_ROOM, isGroupRoom } from './group-shape.js'
 import { writeJsonFile } from './json-file.js'
 import { isUntitledBotName } from './untitled-bot.js'
 import type { VaultPaths } from './vault.js'
 
-export const GROUP_ROOM = 'group-'
-export const GROUP_MIN = 2
-export const GROUP_MAX = 6
 
 export interface GroupRoom { id: string; name: string; named?: true; members: string[]; createdAt: string; lastActive?: string[]; archived?: true }
 export type RoomRefusal = 'too-few' | 'too-many' | 'twice' | 'not-mine' | 'no-room'
 
-export const isGroupRoom = (id: string): boolean => id.startsWith(GROUP_ROOM)
 
 const file = (paths: VaultPaths): string => join(paths.cache, 'rooms.json')
 
