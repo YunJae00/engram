@@ -31,7 +31,7 @@ const FOOT = -Infinity
 
 function pendingAt(messages: readonly BotMessage[], busy: boolean): number {
   const open = messages.reduce((found, message, index) => message.role === 'assistant' && message.streaming && !message.by ? index : found, -1)
-  if (!busy) return -1
+  if (!busy || messages.some(message => message.by && message.streaming)) return -1
   return open >= 0 && !messages[open]!.text.trim() ? open : messages.length
 }
 

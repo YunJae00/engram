@@ -113,8 +113,9 @@ function spoken(list: BotMessage[], event: Spoken): BotMessage[] {
   if (event.type === 'chat:error') return [...(row ? [...closed.slice(0, at), ...closed.slice(at + 1)] : closed), { role: 'assistant', text: event.message, error: true, by: event.by, ...(event.provider ? { provider: event.provider } : {}) }]
   if (event.type === 'chat:done') {
     if (!event.text.trim()) return next.filter((m, i) => i !== at && !mine(m))
-    if (row) return closed.map((m, i) => i === at ? { ...m, text: event.text, streaming: false } : m)
-    return next.some(m => m.by?.id === event.by.id && m.text === event.text) ? closed : [...closed, { role: 'assistant', text: event.text, by: event.by }]
+    const kept = event.key ? { key: event.key } : {}
+    if (row) return closed.map((m, i) => i === at ? { ...m, ...kept, text: event.text, streaming: false } : m)
+    return next.some(m => m.by?.id === event.by.id && m.text === event.text) ? closed : [...closed, { role: 'assistant', text: event.text, by: event.by, ...kept }]
   }
   if (event.reset) {
     if (!row?.text.trim()) return next
@@ -389,7 +390,7 @@ export function createBotThreads(initialSelected: string | null = null) {
           startedAt: event.working ? current.startedAt ?? Date.now() : null,
           doneSeen: current.doneSeen + 1,
           ...(event.working && !current.busy ? { adopted: true, messages: seated(current.messages) } : {}),
-          ...(!event.working ? { workLines: [], messages: current.messages.filter(m => m.by || !m.streaming || m.text).map(m => m.by ? m : { ...m, streaming: false }) } : {}),
+          ...(!event.working ? { workLines: [], messages: current.messages.filter(m => !m.streaming || m.text).map(m => m.by ? m : { ...m, streaming: false }) } : {}),
         })
         return id
       }

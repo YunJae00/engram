@@ -26,7 +26,7 @@ test('in a group the picker lists the room first, moves with wrap, Tab puts the 
   await input.fill('')
   await input.pressSequentially('@')
   await expect(page.getByTestId('mention-head').first()).toHaveText('이 방')
-  await expect(options(page)).toHaveText([/모두/, /서연/, /가람/, /나린/, /미르/, /도윤/])
+  await expect(options(page)).toHaveText([/모두/, /서연/, /가람/, /나린/, /Openus/, /미르/, /도윤/])
   await expect(options(page).nth(0)).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('ArrowUp')
   await expect(options(page).last()).toHaveAttribute('aria-selected', 'true')
@@ -107,7 +107,7 @@ test('an @ name that is no bot shows that no bot has that name, Enter sends the 
   await expect.poll(async () => (await readBotTranscript(world.paths, id)).map(turn => turn.text)[0], { timeout: 10_000 }).toBe('@아무개')
   expect((await loadBots(world.paths)).length).toBe(before)
   const list = await listWindow(app)
-  await expect(list.getByTestId('list-section-mine').locator('.list-row')).toHaveCount(NAMES.length)
+  await expect(list.getByTestId('list-section-mine').locator('.list-row')).toHaveCount(before)
 })
 
 test('under reduced motion the picker opens without moving, and no string in the group room, the sheet or the picker is a run of English words', async () => {

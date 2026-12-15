@@ -1073,7 +1073,7 @@ export function registerIpc(ctx: VaultContext): void {
       const botId = channel.replace(/^bot-/, ''), where = room?.id ?? botId
       const by = room && { id: botId, name: (await loadBots(paths)).find(bot => bot.id === botId)?.name.trim() ?? '' }
       const added = await appendBotTurn(paths, where, { role: 'assistant', text: body, work: progressWork(channel), at: shownAt(channel), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}), ...(key ? { key } : {}), ...(files?.length ? { files: [...files] } : {}), ...(by ? { by, ...(room.turn ? { turn: room.turn } : {}) } : {}) }, allowed)
-      if (added) broadcast({ type: 'chat:done', channel: `bot-${where}`, text: body, ...(files?.length ? { files: [...files] } : {}), ...(resend ? { resend: true } : {}), ...(by ? { by } : {}) })
+      if (added) broadcast({ type: 'chat:done', channel: `bot-${where}`, text: body, ...(files?.length ? { files: [...files] } : {}), ...(resend ? { resend: true } : {}), ...(by ? { by, ...(key ? { key } : {}) } : {}) })
       return added || !!(key && await keptTurn(paths, where, key))
     },
     learn: (question, answer, goal) => learnFromAnswer(ctx, question, answer, goal),
@@ -1388,6 +1388,7 @@ export function registerIpc(ctx: VaultContext): void {
     const view = turn?.room && await roomView(paths, turn.room.id)
     if (turn?.room && !view) return
     const speaker = view ? { id: bot.id, name: bot.name.trim() } : undefined, shownIn = view ? `bot-${view.id}` : channel
+    if (speaker) broadcast({ type: 'chat:token', channel: shownIn, by: speaker, text: '' })
     const transcript = await readBotTranscript(paths, view ? view.id : bot.id)
     const inRoom = view ? roomTurns(transcript, turn?.room?.turn) : undefined
     const savedHistory = (inRoom ? inRoom.history : turn?.peer ? peerHistory(transcript) : transcript.filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.inbox)).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)

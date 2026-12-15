@@ -164,7 +164,6 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
     void loadBotThread(room).catch(() => undefined).then(() => { if (live) setOpened(room) })
     return () => { live = false }
   }, [room])
-  useEffect(() => isGroupRoom(room) ? api.onEvent(event => { if (event.type === 'room:changed' && event.room === room) void loadBotThread(room).catch(() => undefined) }) : undefined, [room])
   const { away, toFoot } = useStickToBottom(listRef, messages.slice(older), room)
   useLoadEarlier(listRef, room, older)
   useSentTurn(room, listRef, messages)

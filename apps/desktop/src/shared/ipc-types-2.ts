@@ -49,6 +49,7 @@ export type EngramEvent =
       channel: string
       text: string
       id?: string
+      key?: string
       evidence?: import('core').TurnEvidence
       files?: import('core').FileCard[]
       by?: TurnSpeaker
