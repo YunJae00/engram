@@ -374,7 +374,8 @@ export function createBotThreads(initialSelected: string | null = null) {
         cut
           ? [...current.messages.slice(0, at), { ...current.messages[at]!, streaming: false, progress: true }, ...current.messages.slice(at + 1), { role: 'assistant' as const, text: marker! }]
           : at >= 0 && !current.messages[at]!.text ? [...current.messages.slice(0, at), ...current.messages.slice(at + 1), { ...current.messages[at]!, streaming: false, text: fallback }]
-          : current.messages.map((m) => (m.role === 'assistant' && m.streaming && !m.by ? { ...m, streaming: false, text: m.text || fallback } : m)),
+          : current.messages.some(m => m.role === 'assistant' && m.streaming && !m.by) ? current.messages.map((m) => (m.role === 'assistant' && m.streaming && !m.by ? { ...m, streaming: false, text: m.text || fallback } : m))
+          : [...current.messages.filter(m => !m.streaming || m.text).map(m => m.streaming ? { ...m, streaming: false } : m), { role: 'assistant' as const, text: fallback }],
         { busy: false, taskWorking: false, awaitingModel: false, startedAt: null, stopped: true, stopCount: (current.stopCount ?? 0) + 1, waiting: [] },
       )
       return cut ? marker! : fallback

@@ -209,3 +209,13 @@ it('words typed mid-reply that the quick path does not take, refused or never an
   await sendBotMessage(client, store, 'one', 'a very long note')
   expect(store.thread('one').draft).toBe('a very long note')
 })
+
+it('a stop the app confirms shows its line even when the bot that spoke in the room had already ended before the answer came back', async () => {
+  const store = createBotThreads()
+  const client = api(async () => { store.handleEvent({ type: 'bot:working', channel: 'bot-group-a', working: false, guest: true }); return { ok: true, action: 'stop', reply: '멈췄어요.' } })
+  store.handleEvent({ type: 'bot:working', channel: 'bot-group-a', working: true, guest: true })
+  store.handleEvent({ type: 'chat:token', channel: 'bot-group-a', text: '일정 볼게요.', by: { id: 'b1', name: '가온' } })
+  await sendBotMessage(client, store, 'group-a', '멈춰')
+  expect(store.thread('group-a').messages.filter(m => m.text === '멈췄어요.')).toHaveLength(1)
+  expect(store.thread('group-a').busy).toBe(false)
+})

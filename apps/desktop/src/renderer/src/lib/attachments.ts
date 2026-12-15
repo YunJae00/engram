@@ -17,7 +17,7 @@ export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId
   if (attachments.length) store.setAttachments(botId, [])
   const answer = await api.chatSay(botChannel(botId), said, ids).catch((): Awaited<ReturnType<ChatApi['chatSay']>> => ({ ok: false }))
   if (store.thread(botId).stopCount !== stopCount) return
-  if (answer.action === 'stop' && store.thread(botId).busy) { store.stop(botId, answer.reply ?? '', answer.reply); await api.chatAbort?.(botChannel(botId)).catch(() => undefined); return }
+  if (answer.action === 'stop') { store.stop(botId, answer.reply ?? '', answer.reply); await api.chatAbort?.(botChannel(botId)).catch(() => undefined); return }
   if (answer.inbox) store.seatUser(botId, said, answer.inbox, answer.waits === true)
   if (answer.ok) return
   await api.chatSend({ engineId: '', message: said, history: [], attachments: ids, channel: botChannel(botId), botId }).catch(() => {
