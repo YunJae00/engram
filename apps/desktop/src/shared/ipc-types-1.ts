@@ -154,6 +154,7 @@ export type RoomPartState = 'queued' | 'running' | 'done' | 'partial' | 'failed'
 export interface RoomPartDto {
   id: string
   receiver?: TurnSpeaker
+  marker?: { room: string; key: string }
   state: RoomPartState
   result?: string
 }

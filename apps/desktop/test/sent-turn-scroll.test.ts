@@ -7,9 +7,9 @@ const store = (): Storage => {
 }
 
 const thread = (turns: string[]) => {
-  const scrolled: string[] = []
-  const nodes = turns.map(turn => ({ getAttribute: (name: string) => name === 'data-turn' ? turn : null, scrollIntoView: () => { scrolled.push(turn) } }))
-  return { root: { querySelectorAll: () => nodes } as unknown as ParentNode, scrolled }
+  const scrolled: string[] = [], aimed: string[] = []
+  const nodes = turns.map(turn => ({ getAttribute: (name: string) => name === 'data-turn' ? turn : null, scrollIntoView: () => { scrolled.push(turn) }, setAttribute: (name: string, value: string) => { aimed.push(`${turn}:${name}=${value}`) }, ownerDocument: null }))
+  return { root: { querySelectorAll: () => nodes } as unknown as ParentNode, scrolled, aimed }
 }
 
 afterEach(() => { vi.unstubAllGlobals() })
@@ -26,4 +26,6 @@ it('a marker clicked in one window brings an already open window of the receivin
   scrollSent('garden', receiver.root)
   scrollSent('garden', receiver.root)
   expect(receiver.scrolled).toEqual(['brief:job-7:p2'])
+  expect(receiver.aimed).toEqual(['brief:job-7:p2:data-motion=aimed'])
+  expect(other.aimed).toEqual([])
 })

@@ -39,6 +39,10 @@
 .bubble-msg.user.by-bot { background: var(--fill-card); color: var(--text); }
 .bubble-msg.user.by-bot ::selection { background: var(--fill-selected); color: var(--text); }
 .bubble-by { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); margin-bottom: 2px; color: var(--text-3); font: var(--t-caption); }
+button.bubble-by { margin-left: auto; padding: 0; border: 0; background: transparent; cursor: pointer; }
+button.bubble-by:hover { color: var(--text); }
+[data-turn][data-motion='aimed'] { border-radius: var(--radius-bubble); animation: settle var(--motion-slow) var(--ease); }
+@media (prefers-reduced-motion: reduce) { [data-turn][data-motion='aimed'] { outline: 2px solid var(--accent-strong); outline-offset: 2px; } }
 .sent-marker { display: flex; justify-content: center; margin: var(--space-2) 0; }
 .sent-marker.arrived { animation: enter-up var(--motion-slow) var(--ease); }
 .sent-chip { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; padding: 4px 10px; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--text-2); font: var(--t-caption); }
@@ -46,6 +50,7 @@ button.sent-chip { cursor: pointer; }
 button.sent-chip:hover { color: var(--text); }
 .sent-name { color: var(--text); font-weight: 600; }
 .sent-state { display: inline-flex; align-items: center; gap: var(--space-1); }
+.sent-state[data-motion='swap'] { animation: fade-in var(--motion-fast) var(--ease); }
 .sent-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); animation: breathe var(--motion-loop) var(--ease) infinite; }
 .sent-quiet { align-self: flex-end; margin: var(--space-1) 0 0; color: var(--text-3); font: var(--t-caption); }
 .sent-quiet.arrived { animation: enter-up var(--motion-slow) var(--ease); }
@@ -191,9 +196,16 @@ button.sent-chip:hover { color: var(--text); }
 .member-strip { display: inline-flex; align-items: center; gap: 2px; margin-left: var(--space-2); }
 .member-face { position: relative; display: inline-flex; padding: 2px; border-radius: 50%; }
 .member-face:hover { background: var(--fill-control); }
-.member-dot { position: absolute; right: 0; bottom: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--bg-window); }
-.member-dot[data-state='working'] { animation: breathe var(--motion-settle) var(--ease-in-out) infinite; }
-.member-dot[data-state='queued'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3), 0 0 0 2px var(--bg-window); }
+.presence-dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); --presence-ring: var(--bg-window); }
+.presence-dot[data-state='working'] { animation: breathe var(--motion-settle) var(--ease-in-out) infinite; }
+.presence-dot[data-state='waiting'] { background: var(--warn); }
+.presence-dot[data-state='queued'] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); }
+:is(.member-face, .list-row-face, .mention-face) > .presence-dot { position: absolute; right: 0; bottom: 0; width: 7px; height: 7px; box-shadow: 0 0 0 2px var(--presence-ring); }
+:is(.member-face, .list-row-face, .mention-face) > .presence-dot[data-state='queued'] { box-shadow: inset 0 0 0 1.5px var(--text-3), 0 0 0 2px var(--presence-ring); }
+.list-row-face > .presence-dot { --presence-ring: var(--bg-sidebar); }
+.mention-face > .presence-dot { --presence-ring: var(--bg-raised); }
+.presence-word { white-space: nowrap; }
+.room-presence { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-3); font: var(--t-caption); }
 .room-event { align-self: stretch; margin: var(--space-3) 0; color: var(--text-3); font: var(--t-caption); text-align: center; }
 .late-reply { margin: var(--space-2) 0 0 var(--avatar-gutter); color: var(--text-3); font: var(--t-caption); }
 .group-empty { align-self: center; max-width: 360px; margin: auto; color: var(--text-2); font: var(--t-secondary); text-align: center; }

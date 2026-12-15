@@ -10,7 +10,7 @@ import { ErrorAnswer, isProviderError } from './ErrorAnswer.js'
 import { UserMessage } from './ChatAttachment.js'
 import { ActivityLine } from './ActivityLine.js'
 import { SentMarker } from './SentMarker.js'
-import { briefKey, markerState, partNote, placeSent } from '../lib/sentTurn.js'
+import { briefKey, markerState, partNote, placeSent, senderMark } from '../lib/sentTurn.js'
 import type { RoomJobsDto } from '../../../shared/ipc-types-1.js'
 import { activityLabel } from '../lib/pendingStatus.js'
 import { threadLang, threadT, threadWords, type ThreadLang } from '../lib/threadLang.js'
@@ -24,7 +24,7 @@ const withRise = (node: ReactNode, rise: boolean): ReactNode => rise && isValidE
 
 export type Speaker = { id: string; name: string; avatar?: BotDto['avatar'] }
 type TurnKind = 'narration' | 'ended' | 'card' | 'pending'
-type TurnProps = { message: BotMessage; kind: TurnKind; activity: string | null; live: boolean; arrived: boolean; divider: string | null; lang: ThreadLang; anchor: string; skipFiles: string; speaker?: Speaker; time: string | null; names?: readonly string[] | undefined; past: boolean; onResend?: (() => void) | undefined; wait?: 'queued' | 'unresolved' | undefined }
+type TurnProps = { message: BotMessage; kind: TurnKind; activity: string | null; live: boolean; arrived: boolean; divider: string | null; lang: ThreadLang; anchor: string; skipFiles: string; speaker?: Speaker; time: string | null; names?: readonly string[] | undefined; past: boolean; onResend?: (() => void) | undefined; sender?: { room: string; key: string } | undefined; onOpen?: ((room: string, turn: string) => void) | undefined; wait?: 'queued' | 'unresolved' | undefined }
 
 const PENDING: BotMessage = { role: 'assistant', text: '', streaming: true }
 const FOOT = -Infinity
@@ -50,10 +50,15 @@ const turnKinds = (messages: readonly BotMessage[], pending: number): TurnKind[]
   messages.map((message, index) => index === pending || (message.by && message.streaming && !message.text.trim()) ? 'pending'
     : message.role === 'assistant' && message.progress ? followedUp(messages, index) ? 'narration' : 'ended' : 'card')
 
-const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live, arrived, divider: label, lang, anchor, skipFiles, speaker, time, names, past, onResend, wait }: TurnProps) {
+function SentBy({ speaker, lang, onOpen }: { speaker: Speaker; lang: ThreadLang; onOpen?: (() => void) | undefined }) {
+  const body = <><Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={20} /><span>{threadT(lang)('sent.by', { name: speaker.name })}</span></>
+  return onOpen ? <button type="button" className="bubble-by" data-testid="sent-by" onClick={onOpen}>{body}</button> : <div className="bubble-by" data-testid="sent-by">{body}</div>
+}
+
+const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live, arrived, divider: label, lang, anchor, skipFiles, speaker, time, names, past, onResend, sender, onOpen, wait }: TurnProps) {
   const divider = label !== null && <div className="bubble-time-divider" role="separator">{label}</div>
   const when = time ? { title: time, 'aria-description': time } : {}
-  if (m.role !== 'assistant') return <div className={`bubble-turn mine${arrived ? ' arrived' : ''}`}>{divider}{m.by && speaker && <div className="bubble-by" data-testid="sent-by"><Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={20} /><span>{threadT(lang)('sent.by', { name: speaker.name })}</span></div>}<div className={`bubble-msg user${m.by ? ' by-bot' : ''}${m.scheduled ? ' scheduled' : ''}${wait === 'queued' ? ' waiting' : ''}`} {...(m.key ? { 'data-turn': m.key } : {})} {...when}>
+  if (m.role !== 'assistant') return <div className={`bubble-turn mine${arrived ? ' arrived' : ''}`}>{divider}{m.by && speaker && <SentBy speaker={speaker} lang={lang} onOpen={sender && onOpen ? () => onOpen(sender.room, sender.key) : undefined} />}<div className={`bubble-msg user${m.by ? ' by-bot' : ''}${m.scheduled ? ' scheduled' : ''}${wait === 'queued' ? ' waiting' : ''}`} {...(m.key ? { 'data-turn': m.key } : {})} {...when}>
     {m.scheduled && <small className="bubble-scheduled" data-testid="bubble-scheduled"><Clock size={11} aria-hidden /> {threadWords(lang).scheduled}</small>}
     <UserMessage text={m.text} attachments={m.attachments} lang={lang} names={names} />
   </div>{wait && <p className="inbox-note" role="status" data-testid="inbox-note" data-state={wait}>{threadT(lang)(wait === 'queued' ? 'inbox.queuedUser' : 'inbox.unresolved')}</p>}</div>
@@ -109,7 +114,7 @@ export function BotMessages({ firstKey = 0, scope, messages: source, bots = [], 
         const state = markerState(m.sent, jobs)
         const go = m.sent.to && onOpen ? () => onOpen(m.sent!.to!.id, briefKey(m.sent!.job, m.sent!.parts[0] ?? '')) : undefined
         const known = m.sent.to && bots.find(bot => bot.id === m.sent!.to!.id)
-        return <Fragment key={firstKey + i}><SentMarker mark={m.sent} state={state} lang={lang} face={known?.avatar} arrived={arrivedAt(open.current, firstKey + i)} {...(go ? { onOpen: go } : {})} /></Fragment>
+        return <Fragment key={firstKey + i}><SentMarker mark={m.sent} turn={m.key} state={state} lang={lang} face={known?.avatar} arrived={arrivedAt(open.current, firstKey + i)} {...(go ? { onOpen: go } : {})} /></Fragment>
       }
       if (m.event) return <p key={firstKey + i} className="room-event" role="note" data-testid="room-event">{eventLine(m.event, threadT(lang))}</p>
       if (m.role === 'assistant' && kinds[i] !== 'pending' && (kinds[i] === 'narration' || restated[i] || (!m.text.trim() && !m.attachments?.length && !failed(m)))) return null
@@ -121,6 +126,7 @@ export function BotMessages({ firstKey = 0, scope, messages: source, bots = [], 
       return <Fragment key={firstKey + i}>{lateReply(shown, i) && <p className="late-reply" data-testid="late-reply">{threadT(lang)('group.lateReply')}</p>}<MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...((runStart || m.role === 'user' && m.by) && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')} wait={m.role !== 'user' ? undefined : m.unresolved ? 'unresolved' : m.inbox && !m.aside && waiting.includes(m.inbox) ? 'queued' : undefined}
+        sender={onOpen ? senderMark(m, jobs) : undefined} onOpen={onOpen}
         onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{partNote(shown, i, jobs) && <p className={`sent-quiet${noted ? ' arrived' : ''}`} role="status" data-testid="sent-quiet">{threadT(lang)(partNote(shown, i, jobs)!)}</p>}{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{withRise(trailing[i], noted)}</div>}</Fragment>
     })}
     {foot && <div className={arrivedAt(notes.current, FOOT) ? 'turn-after arrived' : 'turn-after'}>{withRise(foot, arrivedAt(notes.current, FOOT))}</div>}

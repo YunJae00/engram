@@ -1,4 +1,6 @@
 import { ArrowUp, Image, Paperclip, Plus, Square } from 'lucide-react'
+import { Presence } from './Presence.js'
+import { presenceOf } from '../lib/presence.js'
 import { ChatAttachment, PASTED } from './ChatAttachment.js'
 import { forwardRef, memo, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
@@ -174,7 +176,7 @@ export const ChatComposer = memo(
           {matches.map((one, index) => <div key={one.id} role="presentation" className="mention-item">
             {one.section && one.section !== matches[index - 1]?.section && <div role="presentation" className="mention-head" data-testid="mention-head">{t(SECTION[one.section])}</div>}
             <button type="button" id={optionId(index)} role="option" aria-selected={index === chosen} aria-label={[one.name, one.role, stateWord(one)].filter(Boolean).join(', ')} data-testid="mention-option" data-section={one.section} onMouseDown={event => { event.preventDefault(); mention(handleOf(one)) }}>
-              <span className="mention-face"><Avatar name={one.name} seed={one.id} {...avatarFace(one.avatar)} size={20} />{one.owner !== undefined && <i className="list-dot" data-on={one.on || undefined} role="img" aria-label={t(one.on ? 'list.online' : 'list.offline')} />}</span><span>{one.name}</span>{one.owner !== undefined ? <small className="mention-owner">{one.owner}</small> : stateWord(one) && <small className="mention-owner" data-testid="mention-state">{stateWord(one)}</small>}
+              <span className="mention-face"><Avatar name={one.name} seed={one.id} {...avatarFace(one.avatar)} size={20} />{one.owner !== undefined ? <i className="list-dot" data-on={one.on || undefined} role="img" aria-label={t(one.on ? 'list.online' : 'list.offline')} /> : <Presence of={presenceOf(one)} />}</span><span>{one.name}</span>{one.owner !== undefined ? <small className="mention-owner">{one.owner}</small> : stateWord(one) && <small className="mention-owner" data-testid="mention-state">{stateWord(one)}</small>}
             </button>
           </div>)}
         </div>}

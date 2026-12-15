@@ -7,11 +7,13 @@ import { t } from '../i18n.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import { rowTime } from './time.js'
 import { AddFriendSheet, GroupSheet, MySheet, ProfileSheet } from './Sheets.js'
-import { rowPreview, rowWaiting } from './rowLine.js'
+import { rowLabel, rowPreview, rowWaiting } from './rowLine.js'
+import { Presence } from '../components/Presence.js'
+import { presenceOf } from '../lib/presence.js'
 import { isNewBotShortcut } from '../lib/newBotShortcut.js'
 import { drawnOrder, sectionLeaving, useRowMotion, type Motion, type Moving } from './rowMotion.js'
 
-const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'bot:quiet', 'tasks:changed', 'press:ask', 'routine:submit'])
+const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'bot:quiet', 'tasks:changed', 'inbox:changed', 'press:ask', 'routine:submit'])
 const RELOAD_MS = 250
 
 export function matches(row: ListRow, query: string): boolean {
@@ -52,7 +54,7 @@ interface Shown { room: string; row: ListRow; section?: ListSection }
 const STACKED = 3
 
 function Faces({ row, avatars }: { row: ListRow; avatars: Map<string, ListRow> }) {
-  if (row.kind !== 'group') return <><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={40} />{row.kind === 'friend' && <i className="list-dot" data-on={row.connected || undefined} role="img" aria-label={t(row.connected ? 'list.online' : 'list.offline')} />}</>
+  if (row.kind !== 'group') return <><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={40} />{row.kind === 'friend' ? <i className="list-dot" data-on={row.connected || undefined} role="img" aria-label={t(row.connected ? 'list.online' : 'list.offline')} /> : <Presence of={presenceOf(row)} />}</>
   const members = row.members ?? [], more = members.length - STACKED
   return <span className="list-stack" data-testid="list-stack">{members.slice(0, STACKED).map(id => { const one = avatars.get(id); return <Avatar key={id} name={one?.name ?? ''} seed={id} {...avatarFace(one?.avatar)} size={20} /> })}{more > 0 && <span className="list-stack-more">+{more}</span>}</span>
 }
@@ -69,7 +71,7 @@ function Row({ row, motion, query, selected, avatars, onPick, onDetach, onProfil
   }, [motion, row.room, onSettled])
   const click = (event: MouseEvent) => { if (event.metaKey || event.ctrlKey) onDetach(row.room); else onPick(row.room) }
   return <li ref={box} className="list-row" data-testid={`list-row-${row.room}`} data-kind={row.kind} data-motion={motion}>
-    <button className="list-row-main" aria-current={selected === row.room || undefined} onClick={click} onDoubleClick={() => onDetach(row.room)} onContextMenu={event => { event.preventDefault(); onProfile(row) }} aria-label={[row.name, ...row.queued ? [t('list.queued', { n: row.queued })] : [], ...row.unread ? [t('list.unread', { n: row.unread })] : []].join(', ')}>
+    <button className="list-row-main" aria-current={selected === row.room || undefined} onClick={click} onDoubleClick={() => onDetach(row.room)} onContextMenu={event => { event.preventDefault(); onProfile(row) }} aria-label={rowLabel(row)}>
       <span className="list-row-face" onClick={event => { event.stopPropagation(); if (row.kind !== 'group') onProfile(row) }}><Faces row={row} avatars={avatars} /></span>
       <span className="list-row-text">
         <span className="list-row-top">

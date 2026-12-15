@@ -14,7 +14,6 @@ import { backToWork, jobParts, markTold, cardParts, transitionJob } from './job-
 import type { VaultPaths } from './vault.js'
 export { handedFrom }
 
-export const employees = (bots: readonly Bot[]): Bot[] => bots.filter(bot => bot.primary !== true && !!bot.label?.trim())
 export const teammates = (bots: readonly Bot[], self: string): Bot[] => bots.filter(bot => !bot.hidden && bot.id !== self)
 
 const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)

@@ -114,16 +114,19 @@ test('a handover shows a marker and a working row, opens the brief, then keeps t
   await expect(again.locator('[data-testid=main-room]').getByTestId('sent-marker')).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
 })
 
-test('a part that ends without a result shows 실패 and a quiet line', async () => {
+test('a part that ends without a result reads 못 끝냄, never 실패, and a quiet line', async () => {
   const { list } = await launch([])
   const room = list.locator('[data-testid=main-room]')
   await room.getByTestId('bots-input').fill(ASK)
   await room.getByTestId('bots-input').press('Enter')
   const marker = room.getByTestId('sent-marker')
   await expect(marker).toHaveAttribute('data-state', 'failed', { timeout: 45_000 })
+  await expect(marker.getByTestId('sent-status')).toHaveText('못 끝냄')
+  await expect(room.getByText('실패')).toHaveCount(0)
   await marker.getByRole('button').click()
   await expect(room.getByTestId('sent-quiet')).toHaveCount(1)
   await expect(room.getByTestId('sent-quiet')).toHaveText('결과를 가져오지 못했어요')
+  await expect(room.getByText('실패')).toHaveCount(0)
   await expect(room.locator('.bubble-msg.assistant')).toHaveCount(0)
   const text = await room.getByTestId('sent-quiet').innerText()
   expect(text).not.toMatch(/[A-Za-z]/)

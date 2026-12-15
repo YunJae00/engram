@@ -2,7 +2,7 @@ import type { AgentTool } from './agent-loop.js'
 import { BOT_LABEL_CHARS, botNameKey, cleanName, TINTS } from './bot-fields.js'
 import { archiveBot, createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot, type BotAvatar } from './bots.js'
 import { resolveCharacter } from './bot-character.js'
-import { employees, teamDone, voiceOf, withVoice, workOf } from './company-tools.js'
+import { teamDone, teammates, voiceOf, withVoice, workOf } from './company-tools.js'
 import { changeLinks, linkRoster, readLinks, validRule, type LinkRule } from './staff-link-policy.js'
 import type { VaultPaths } from './vault.js'
 import { changeRooms, newRoom, readRooms, roomEvent, type GroupRoom } from './group-rooms.js'
@@ -73,7 +73,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
     },
     async run(args) {
       const [from, to] = names(args['done']), record = from ? await teamDone(paths, from, to ?? from) : undefined
-      const active = await loadBots(paths), gone = employees(await loadArchivedBots(paths)), team = employees(active)
+      const active = await loadBots(paths), primary = active.find(bot => bot.primary)?.id ?? '', gone = teammates(await loadArchivedBots(paths), primary), team = teammates(active, primary)
       const held = new Map<string, Bot | null>(active.map(bot => [bot.name.trim(), bot]))
       const clashes = (name: string, self?: Bot) => [...held].some(([one, bot]) => botNameKey(one) === botNameKey(name) && (!bot || bot !== self))
       const refused: { who: string; reason: string }[] = []
@@ -84,7 +84,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
       for (const name of names(args['remove'])) {
         const bot = held.get(name)
         if (!bot) nobody(name)
-        else if (!team.includes(bot)) refused.push({ who: name, reason: 'This is one of the person\'s own chats, not a teammate.' })
+        else if (!team.includes(bot)) refused.push({ who: name, reason: 'The primary bot stays as it is.' })
         else { removing.push(bot); held.delete(name) }
       }
       const returning: Bot[] = []
@@ -99,7 +99,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
         const from = said(row['who'], 60), bot = held.get(from)
         const name = cleanName(row['name']), role = said(row['role'], BOT_LABEL_CHARS), how = String(row['how'] ?? '').trim().slice(0, 1900), spoken = said(row['voice'], 80)
         if (!bot) { nobody(from); continue }
-        if (!team.includes(bot)) { refused.push({ who: from, reason: 'This is one of the person\'s own chats, not a teammate.' }); continue }
+        if (!team.includes(bot)) { refused.push({ who: from, reason: 'The primary bot stays as it is.' }); continue }
         if (role && longRole(role)) { refused.push({ who: from, reason: LONG_ROLE }); continue }
         if (name && name !== from) {
           if (clashes(name, bot)) { taken(name); continue }

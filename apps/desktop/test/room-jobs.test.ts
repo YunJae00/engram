@@ -21,8 +21,8 @@ test('room jobs follow the ledger, and a bot with a live part is working until i
   })
   const live = await listTasks(paths)
   expect(roomJobs(live, lead.id)).toEqual({ jobs: [{ id: task.id, parts: [
-    { id: 'm1', receiver: { id: scout.id, name: '숙소조사' }, state: 'running' },
-    { id: 'm2', receiver: { id: scout.id, name: '숙소조사' }, state: 'waiting' },
+    { id: 'm1', receiver: { id: scout.id, name: '숙소조사' }, marker: { room: lead.id, key: `sent:${task.id}:${scout.id}` }, state: 'running' },
+    { id: 'm2', receiver: { id: scout.id, name: '숙소조사' }, marker: { room: lead.id, key: `sent:${task.id}:${scout.id}` }, state: 'waiting' },
   ] }] })
   expect(livePartRooms(live)).toEqual([scout.id])
   const seen = roomSeen()

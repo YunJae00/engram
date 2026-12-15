@@ -96,7 +96,7 @@ test('a taken name, an unknown name and removing the primary bot are refused as 
   const before = JSON.stringify(await loadBots(paths))
   const taken = { who: '지민', reason: 'That name is already on the team.' }
   expect(await run({ add: [{ name: '지민', role: '영업 담당' }, { name: '하린', role: '디자인 담당' }] })).toEqual({ changed: false, onTeam: ['지민'], refused: [taken] })
-  expect(await run({ remove: ['엔그램'] })).toEqual({ changed: false, onTeam: ['지민'], refused: [{ who: '엔그램', reason: 'This is one of the person\'s own chats, not a teammate.' }] })
+  expect(await run({ remove: ['엔그램'] })).toEqual({ changed: false, onTeam: ['지민'], refused: [{ who: '엔그램', reason: 'The primary bot stays as it is.' }] })
   expect(await run({ remove: ['서연'], rename: [{ who: '지민', name: '엔그램' }] })).toEqual({ changed: false, onTeam: ['지민'], refused: [{ who: '서연', reason: 'No teammate by that name.' }, { who: '엔그램', reason: 'That name is already on the team.' }] })
   expect(await run({ restore: ['없는사람'] })).toEqual({ changed: false, onTeam: ['지민'], refused: [{ who: '없는사람', reason: 'Nobody by that name was removed.' }] })
   expect(JSON.stringify(await loadBots(paths))).toBe(before)
@@ -115,17 +115,18 @@ const recordText = async (paths: Parameters<typeof teamContext>[0]): Promise<str
 const task = (over: Partial<DelegatedTask>): DelegatedTask => ({ id: 't', goal: '', botId: '', state: 'done', turns: 1, createdAt: '2026-11-16T01:00:00.000Z', updatedAt: '2026-11-16T01:00:00.000Z', approvals: [], log: [], ...over })
 const member = (over: Partial<TeamMember>): TeamMember => ({ id: 'm1', parentId: null, depth: 1, role: 'r', brief: '', state: 'working', sessionKey: 'k', hiredAt: '2026-11-16T01:00:00.000Z', ...over })
 
-test('an ordinary chat the person opened can be handed work, so it is in the live lines without a role; the team tool still does not list it and refuses to remove or rename it', async () => {
+test('an ordinary chat the person opened is a teammate like any other: in the live lines and the team without a role, and renamed or removed by chat', async () => {
   const { paths, run } = await company()
   await run({ add: [{ name: '유나', role: '회계 담당' }] })
   const notes = await createBot(paths, { name: '독서 기록' })
-  const chat = { who: '독서 기록', reason: 'This is one of the person\'s own chats, not a teammate.' }
   expect(await context(paths)).toContain('- 독서 기록. Now: no work in hand.')
-  expect(await run({})).toEqual({ team: [{ name: '유나', role: '회계 담당', how: '회계 담당' }] })
-  expect(await run({ remove: ['독서 기록'] })).toEqual({ changed: false, onTeam: ['유나'], refused: [chat] })
-  expect(await run({ rename: [{ who: '독서 기록', role: '정리 담당' }] })).toEqual({ changed: false, onTeam: ['유나'], refused: [chat] })
+  expect((await run({}) as { team: { name: string; role: string }[] }).team.map(one => [one.name, one.role])).toEqual([['유나', '회계 담당'], ['독서 기록', '']])
+  expect(await run({ rename: [{ who: '독서 기록', role: '정리 담당' }] })).toMatchObject({ changed: true })
+  expect((await loadBots(paths)).find(bot => bot.id === notes.id)).toMatchObject({ name: '독서 기록', label: '정리 담당' })
+  expect(await run({ remove: ['독서 기록'] })).toMatchObject({ changed: true })
+  expect((await loadBots(paths)).some(bot => bot.id === notes.id)).toBe(false)
+  expect(await run({ restore: ['독서 기록'] })).toMatchObject({ changed: true })
   expect((await loadBots(paths)).find(bot => bot.id === notes.id)).toMatchObject({ name: '독서 기록' })
-  expect((await loadBots(paths)).find(bot => bot.id === notes.id)!.label).toBeUndefined()
 })
 
 test('the live team lines give each teammate their state from stored tasks: working, waiting, or no work in hand with the last job; the host says no status sentence', async () => {

@@ -54,6 +54,25 @@ const SENT_TURN = 'engram:sent-turn'
 
 export const aimSent = (room: string, turn: string): void => localStorage.setItem(SENT_TURN, JSON.stringify({ room, turn }))
 
+export const senderMark = (message: { role: string; by?: { id: string } | undefined; job?: string | undefined; part?: string | undefined }, jobs: RoomJobsDto): { room: string; key: string } | undefined => {
+  if (message.role !== 'user' || !message.by) return undefined
+  const part = message.job && message.part ? jobs.jobs.find(job => job.id === message.job)?.parts.find(one => one.id === message.part) : undefined
+  return part?.marker ?? { room: message.by.id, key: '' }
+}
+
+function aimAt(node: Element): void {
+  node.setAttribute('data-motion', 'aimed')
+  const page = node.ownerDocument as Document | null
+  if (!page) return
+  const clear = () => {
+    node.removeAttribute('data-motion')
+    page.removeEventListener('pointerdown', clear, true)
+    page.removeEventListener('keydown', clear, true)
+  }
+  page.addEventListener('pointerdown', clear, true)
+  page.addEventListener('keydown', clear, true)
+}
+
 export function scrollSent(room: string, root: ParentNode | null): void {
   const raw = root && localStorage.getItem(SENT_TURN)
   if (!raw) return
@@ -63,6 +82,8 @@ export function scrollSent(room: string, root: ParentNode | null): void {
   const node = [...root.querySelectorAll('[data-turn]')].find(one => one.getAttribute('data-turn') === goal.turn)
   if (!node) return
   node.scrollIntoView({ block: 'center' })
+  aimAt(node)
+  ;(root as Partial<Element>).closest?.('.bots-chat')?.querySelector('textarea')?.focus({ preventScroll: true })
   localStorage.removeItem(SENT_TURN)
 }
 

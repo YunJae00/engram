@@ -51,6 +51,7 @@ export const partRoom = (m: Pick<TeamMember, 'botId' | 'role' | 'friend' | 'frie
 
 export const senderId = (task: DelegatedTask, m: TeamMember): string => m.askedBy ?? m.givenBy?.botId ?? task.botId
 const markerRoom = (task: Pick<DelegatedTask, 'botId' | 'room'>, from: string): string => from === task.botId ? task.room ?? from : from
+export const markerAt = (task: DelegatedTask, m: TeamMember): { room: string; key: string } => ({ room: markerRoom(task, senderId(task, m)), key: markerKey(task.id, partRoom(m)?.id) })
 
 export async function notePartEnd(paths: VaultPaths, task: DelegatedTask, id: string): Promise<void> {
   const members = task.team?.members ?? []
