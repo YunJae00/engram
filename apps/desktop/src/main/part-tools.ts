@@ -1,6 +1,6 @@
-import { ANSWER_NOW, LATE_CEILING_MS, checkedSearch, handBackTool, handedText, isSearchPage, keepRead, keepSources, LOOKUP_TOOLS, PEER_BLOCKED, skipWalls, timeBoxed, type AgentTool, type HandBack } from 'core'
+import { ANSWER_NOW, LATE_CEILING_MS, checkedSearch, handBackTool, handedText, isSearchPage, keepRead, keepSources, LOOKUP_TOOLS, skipWalls, timeBoxed, type AgentTool, type HandBack } from 'core'
 import type { PeerTurn } from './task-runner.js'
-import { chatMenu } from './tool-kit.js'
+import { roleMenu } from './tool-kit.js'
 
 export interface PartClock { left(): number; searchDue(): number }
 
@@ -23,7 +23,7 @@ export function peerWork(peer: PeerTurn, menu: AgentTool[], scale = 1): PeerWork
   const round = new AbortController(), over = new AbortController(), sources = new Set<string>(), kept: string[] = []
   let ready: HandBack | undefined, given: HandBack | undefined, reserve: ReturnType<typeof setTimeout> | undefined, answering = false, late = false
   const remain = (): number => peer.due - Date.now(), left = (): number => remain() / scale
-  const own = chatMenu(menu).filter(tool => !PEER_BLOCKED.test(tool.name))
+  const own = roleMenu(menu, 'peer')
   const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), peer.part.brief, { left, searchDue: () => peer.due - reserveOf(remain(), scale) }, sources, kept)
   const handBack = handBackTool(peer.part, left, (back, done) => { given = back; if (done) { ready = back; round.abort() } })
   const ceiling = setTimeout(() => { late = true; round.abort(); over.abort() }, Math.max(0, remain() + LATE_CEILING_MS * scale))

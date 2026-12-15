@@ -5,7 +5,7 @@ import type { Engine, ToolSessionJob, ToolSessionResult } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
 import { fitMachine } from '../src/main/runner.js'
 import { BUILD_TOOL } from '../../../packages/core/src/prompt.js'
-import { chatMenu } from '../src/main/tool-kit.js'
+import { chatMenu, roleMenu } from '../src/main/tool-kit.js'
 import { appLeadJob, appWorld, scratchRoot } from './app-jobs.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 fakeClockEach()
@@ -75,6 +75,17 @@ it('no tool on the computer is out of the lead\'s reach: reading ones are on its
 it('a tool that does not say whether it acts stays off the chat menu', () => {
   const unsaid = { name: 'save_summary', description: '', argsSchema: {}, run: async () => '' }
   expect(chatMenu([unsaid, { ...unsaid, name: 'read_summary', acts: false }, { ...unsaid, name: 'write_summary', acts: true }, { ...unsaid, name: 'read_sheet', acts: false, buildOnly: true }]).map(tool => tool.name)).toEqual(['read_summary'])
+})
+
+it('one role menu keeps the lead, build, peer and helper tool boundaries', () => {
+  const base = { description: '', argsSchema: {}, run: async () => '' }
+  const tool = (name: string, acts = false, buildOnly = false) => ({ ...base, name, acts, buildOnly })
+  const tools = [tool('search_web'), tool('open_page'), tool('assign'), tool('steer'), tool('ask_teammate'), tool('team'), tool('schedule'), tool('room'), tool('friend'), tool('ask_peer'), tool('hand_back'), tool('file_create', true), tool('excel_read', false, true)]
+  expect(roleMenu(tools, 'lead').map(one => one.name)).toEqual(['search_web', 'open_page', 'assign', 'steer', 'ask_teammate', 'team', 'schedule', 'room', 'friend', 'ask_peer', 'hand_back'])
+  expect(roleMenu(tools, 'build')).toEqual(tools)
+  expect(roleMenu(tools, 'peer').map(one => one.name)).toEqual(['search_web', 'open_page', 'assign', 'steer', 'ask_teammate', 'hand_back'])
+  expect(roleMenu(tools, 'helper').map(one => one.name)).toEqual(['search_web', 'open_page', 'steer', 'ask_teammate', 'room', 'hand_back'])
+  expect(roleMenu(tools, 'helper', true).map(one => one.name)).toEqual(['search_web', 'open_page'])
 })
 
 type Script = (job: ToolSessionJob) => Promise<ToolSessionResult>

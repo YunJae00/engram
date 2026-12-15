@@ -8,7 +8,7 @@ import type { OfficePort } from './office-live.js'
 import type { Ask } from './page-actions.js'
 import { taskOutputs, taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
-import { chatMenu, fullMenu } from './tool-kit.js'
+import { chatMenu, fullMenu, roleMenu } from './tool-kit.js'
 import { threadKorean } from './usage-limit.js'
 import { keepTask, peekFiles, WATCHABLE, type Peek } from './watch-files.js'
 import type { teamRunner } from './team-runner.js'
@@ -208,7 +208,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       if (!passed || signal?.aborted) throw cause
       streamed = ''
       firstDone = true
-      result = await step('build', { ...notes, build: { what: passed.what, said: passed.said, heard } }, everyTool, native)
+      result = await step('build', { ...notes, build: { what: passed.what, said: passed.said, heard } }, roleMenu(everyTool, 'build'), native)
     }
     const draft = result.answer.trim() ? result.answer : streamed.trim()
     result = { ...result, answer: scheduled && !draft ? '' : withMadeLinks(draft, result.steps.map(one => one.observation), message) }
