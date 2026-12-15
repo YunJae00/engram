@@ -83,7 +83,7 @@ api.onEvent((event) => {
       void reloadFromDisk(handled)
     }
     if (event.type === 'bot:working' && event.working && !busyBefore && botThreads.thread(handled).busy) partBusy.add(handled)
-    if (event.type === 'bot:working' && !event.working && (pendingReloads.delete(handled) || partBusy.delete(handled)) && !botThreads.thread(handled).stopped && !botThreads.thread(handled).busy)
+    if (event.type === 'bot:working' && !event.working && (event.guest || (pendingReloads.delete(handled) || partBusy.delete(handled)) && !botThreads.thread(handled).stopped) && !botThreads.thread(handled).busy)
       void reloadFromDisk(handled)
     return
   }

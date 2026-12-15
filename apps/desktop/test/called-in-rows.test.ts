@@ -24,7 +24,7 @@ describe('called-in rows in the renderer', () => {
     expect(threads.thread('room').messages.slice(1).map(m => [m.by?.name, m.text, !!m.streaming, !!m.error])).toEqual([['한결', '배송은 내일이에요.', false, false], ['다온', 'quota', false, true]])
   })
 
-  it('a speaker whose answer was stopped loses its streamed row, and a room stop leaves other speakers\' rows alone', () => {
+  it('a speaker whose answer was stopped loses its streamed row, and a room stop leaves other speakers\' rows alone and says its one stop line', () => {
     const threads = createBotThreads('room')
     threads.load('room', [{ role: 'user', text: '@다온 @한결 리본 색이랑 픽업 시간 알려줘', at: '1' }])
     const channel = botChannel('room')
@@ -33,7 +33,7 @@ describe('called-in rows in the renderer', () => {
     threads.handleEvent({ type: 'chat:done', channel, by: daon, text: '' })
     expect(threads.thread('room').messages.slice(1).map(m => m.by?.name)).toEqual(['한결'])
     threads.stop('room', '멈췄어요.')
-    expect(threads.thread('room').messages.slice(1).map(m => [m.by?.name, m.text])).toEqual([['한결', '픽업은 ']])
+    expect(threads.thread('room').messages.slice(1).map(m => [m.by?.name, m.text])).toEqual([['한결', '픽업은 '], [undefined, '멈췄어요.']])
   })
 
   it('a stopped speaker loses every row of that answer, interim lines included, while earlier answers and other speakers keep theirs', () => {
