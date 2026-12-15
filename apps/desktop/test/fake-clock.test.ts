@@ -88,7 +88,7 @@ it('a test that sets fake timers of its own takes the clock over from fakeClock'
   fakeClock()
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-08T20:40:00.000Z') })
   expect(new Date().toISOString()).toBe('2026-11-08T20:40:00.000Z')
-  await new Promise(done => setTimeout(done, 1))
+  await new Promise(done => setImmediate(done))
   expect(new Date().toISOString()).toBe('2026-11-08T20:40:00.000Z')
 })
 

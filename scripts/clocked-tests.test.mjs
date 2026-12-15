@@ -209,6 +209,64 @@ test('a real wait in one test is named whatever clock the other tests of the fil
   assert.deepEqual(scan(shared, 'waits.test.ts'), ['compares against the wall clock', 'sleeps on setTimeout'])
 })
 
+test('a wait is judged on the clock in effect where it runs: after a switch back to the real clock it is named, in the test, in a hook, in a helper or left behind for the next test', () => {
+  const one = text => realWaits('/r/test/one.test.ts', () => text)
+  const perf = 'const started = performance.now(); await work(); expect(performance.now() - started).toBeLessThan(500)'
+  const date = 'const began = Date.now(); await work(); expect(Date.now() - began).toBeLessThan(500)'
+  const elapsed = ['measures elapsed wall time']
+  assert.deepEqual(one(`it('faked', async () => { vi.useFakeTimers(); await vi.advanceTimersByTimeAsync(5) })\nit('real', async () => { ${perf} })`), elapsed)
+  for (const margin of [perf, date]) for (const install of ['vi.useFakeTimers()', 'fakeClock()', "vi.useFakeTimers({ toFake: ['setTimeout', 'Date', 'performance'] })"]) {
+    assert.deepEqual(one(`it('switches', async () => { ${install}; await vi.advanceTimersByTimeAsync(5); vi.useRealTimers(); ${margin} })`), elapsed, margin)
+    assert.deepEqual(one(`it('switches twice', async () => { ${install}; vi.useRealTimers(); ${install}; ${margin} })`), [], margin)
+    assert.deepEqual(one(`it('ends real', async () => { ${install}; ${margin}; vi.useRealTimers() })`), [], margin)
+    assert.deepEqual(one(`it('cleans up', async () => { ${install}; try { ${margin} } finally { vi.useRealTimers() } })`), [], margin)
+    assert.deepEqual(one(`it('holds a limit', within(500, async () => { vi.useRealTimers(); ${margin} }))`), elapsed, margin)
+    assert.deepEqual(one(`const back = () => { vi.useRealTimers() }\nit('switches in a helper', async () => { ${install}; back(); ${margin} })`), elapsed, margin)
+    assert.deepEqual(one(`const quick = async () => { ${margin} }\nit('measures twice', async () => { ${install}; await quick(); vi.useRealTimers(); await quick() })`), elapsed, margin)
+    assert.deepEqual(one(`const quick = async () => { ${margin} }\nit('measures once', async () => { ${install}; await quick(); vi.useRealTimers() })`), [], margin)
+    assert.deepEqual(one(`beforeEach(() => { ${install} })\nafterEach(() => { vi.useRealTimers() })\nit('one', async () => { ${margin} })\nit('two', async () => { ${margin} })`), [], margin)
+    assert.deepEqual(one(`beforeAll(() => { ${install} })\nafterAll(() => { vi.useRealTimers() })\nit('one', async () => { ${margin} })\nit('two', async () => { ${margin} })`), [], margin)
+    assert.deepEqual(one(`beforeAll(() => { ${install} })\nafterEach(() => { vi.useRealTimers() })\nit('one', async () => { ${margin} })\nit('two', async () => { ${margin} })`), elapsed, margin)
+    assert.deepEqual(one(`${install}\nafterEach(() => { vi.useRealTimers() })\nit('one', async () => { ${margin} })`), elapsed, margin)
+    assert.deepEqual(one(`beforeAll(() => { ${install} })\nit('leaves it real', () => { vi.useRealTimers() })\nit('next', async () => { ${margin} })`), elapsed, margin)
+    assert.deepEqual(one(`beforeEach(() => { ${install} })\ndescribe('inner', () => {\n  beforeEach(() => { vi.useRealTimers() })\n  it('real', async () => { ${margin} })\n})`), elapsed, margin)
+    assert.deepEqual(one(`describe('faked', () => {\n  beforeEach(() => { ${install} })\n  it('measures', async () => { ${margin} })\n})\ndescribe('real', () => {\n  beforeEach(() => { ${install}; vi.useRealTimers() })\n  it('plain', () => { expect(1).toBe(1) })\n})`), [], margin)
+    assert.deepEqual(one(`import { execFile } from 'node:child_process'\nit('switches', async () => { ${install}; vi.useRealTimers(); ${margin} })`), elapsed, margin)
+  }
+  assert.deepEqual(one("it('rests', async () => { vi.useFakeTimers(); vi.useRealTimers(); await new Promise(go => setTimeout(go, 30)) })"), ['sleeps on setTimeout'])
+  assert.deepEqual(one("it('polls', async () => { fakeClock(); vi.useRealTimers(); const id = setInterval(check, 5); clearInterval(id) })"), ['polls with setInterval'])
+  assert.deepEqual(one("it('bounds', async () => { fakeClock(); vi.useRealTimers(); await team({ answerMs: 60 }) })"), ['hands product code a wall deadline'])
+  assert.deepEqual(one("it('ends', async () => { vi.useFakeTimers(); vi.useRealTimers(); const until = Date.now() + 500; while (Date.now() < until) await step() })"), ['compares against the wall clock'])
+  assert.deepEqual(one("fakeClockEach()\nafterEach(async () => { vi.useRealTimers(); await new Promise(go => setTimeout(go, 30)) })\nit('works', async () => { await work() })"), ['sleeps on setTimeout'])
+})
+
+test('a margin on the real clock is named however its two readings are held, and stamps that are only stored or put in order pass', () => {
+  const one = text => realWaits('/r/test/one.test.ts', () => text)
+  const named = {
+    'measures elapsed wall time': [
+      'const t0 = performance.now(); await work(); const t1 = performance.now(); expect(t1 - t0).toBeLessThan(500)',
+      'let from: number; from = Date.now(); await work(); const now = Date.now(); const took = now - from; expect(took).toBeLessThan(500)',
+      'const end = Date.now() + 500; await work(); expect(end - Date.now()).toBeGreaterThan(0)',
+      'const from = new Date(); await work(); expect(new Date().getTime() - from.getTime()).toBeLessThan(500)',
+      'const now = () => performance.now(), from = now(); await work(); expect(Math.round(now() - from)).toBeLessThan(500)',
+      'expect(Math.abs(visit.at - (Date.now() - 86_400_000))).toBeLessThan(5_000)',
+    ],
+    'compares against the wall clock': [
+      'const end = Date.now() + 500; await work(); const now = Date.now(); if (now > end) throw new Error()',
+      'const t0 = performance.now(); await work(); const t1 = performance.now(); expect(t1).toBeLessThan(t0 + 500)',
+      'const t0 = Date.now(); await work(); expect(Date.now()).toBeLessThanOrEqual(t0 + 500)',
+    ],
+  }
+  for (const [kind, texts] of Object.entries(named)) for (const text of texts) {
+    assert.deepEqual(one(`it('real', async () => { ${text} })`), [kind], text)
+    assert.deepEqual(one(`it('faked', async () => { fakeClock(); ${text} })`), [], text)
+    assert.deepEqual(one(`it('switched', async () => { fakeClock(); vi.useRealTimers(); ${text} })`), [kind], text)
+  }
+  assert.deepEqual(one("it('stores stamps', async () => { const before = Date.now(), row = await save({ wait: 5, at: before - DAY }); expect(row.old).toBe(before - 86_400_000); expect(row.at).toBeGreaterThanOrEqual(before); expect(row.at).toBeLessThanOrEqual(Date.now()); expect(rows.sort((a, b) => a.at - b.at)).toHaveLength(2) })"), [])
+  assert.deepEqual(one("const wait = (ms: number) => new Promise(go => setTimeout(go, ms))\nconst MAKERS = [{ wait: 2_000, make: slow }]\nfunction slow() { return wait(40) }\nbeforeEach(() => { fakeClock() })\ndescribe.each(MAKERS)('each maker', maker => {\n  it('makes', async () => { await maker.make() })\n})"), [])
+  assert.deepEqual(one("const wait = (ms: number) => new Promise(go => setTimeout(go, ms))\nconst MAKERS = [{ make: slow }]\nfunction slow() { return wait(40) }\ndescribe.each(MAKERS)('each maker', maker => {\n  it('makes', async () => { await maker.make() })\n})"), ['sleeps on setTimeout'])
+})
+
 test('no test in this repo waits on real time', () => {
   assert.deepEqual(realWaitTests(), [])
 })

@@ -6,6 +6,7 @@ vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { asBackground, whileWaitingForPerson, withLease, cpuBusyFromTimes, idleBeyond, insideSlot, nextTarget, parseMacSysctl, sampler, waitLine, withTurnPriority, workerBase, WorkerPool, type Sample } from '../src/main/worker-pool.js'
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import type { EngineCwd, ToolSessionJob } from 'core'
+import { fakeClock } from './helpers/fake-clock.js'
 
 const GB = 2 ** 30
 const MB = 2 ** 20
@@ -502,7 +503,7 @@ describe('leases through a warm session', () => {
   }
 
   it('each turn of a reused session lends its own slot to nested turns and approval waits, at target 1', async () => {
-    vi.useRealTimers()
+    fakeClock()
     const { p } = pool(1)
     const sessions = new SessionPool()
     const seen: string[] = []
@@ -526,7 +527,7 @@ describe('leases through a warm session', () => {
         expect(p.running).toBe(0)
       }
       expect(seen).toEqual(['first nested running=1', 'first waiting running=0', 'second nested running=1', 'second waiting running=0'])
-    } finally { sessions.closeAll(); vi.useFakeTimers() }
+    } finally { sessions.closeAll() }
   })
 })
 

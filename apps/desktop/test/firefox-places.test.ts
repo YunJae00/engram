@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import { fakeClock } from './helpers/fake-clock.js'
 import initSqlJs from 'sql.js'
 
 vi.mock('electron', () => ({ app: { getPath: () => resolve('tmp') } }))
@@ -19,11 +20,12 @@ async function places() {
 }
 
 it('reads Firefox visits with where they came from, and bookmarks with their folders but not tags', async () => {
+  fakeClock()
   const db = await places()
   const visits = firefoxVisits(db, Date.now() - 30 * 86_400_000)
   expect(visits.map(visit => visit.url)).toEqual(['https://portal.example/home', 'https://time.example/report'])
   expect(visits[1]).toMatchObject({ title: 'Time Report', from: 'https://portal.example/home' })
-  expect(Math.abs(visits[0]!.at - (Date.now() - 86_400_000))).toBeLessThan(5_000)
+  expect(visits[0]!.at).toBe(Date.now() - 86_400_000)
   expect(firefoxBookmarks(db)).toEqual([{ title: 'Time', url: 'https://time.example/report', folder: 'toolbar / Work', folderPath: ['toolbar', 'Work'] }])
 })
 
