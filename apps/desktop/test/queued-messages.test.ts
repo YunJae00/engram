@@ -191,3 +191,21 @@ it('leaves words said after a finished short answer to the host as their own tur
   expect(client.chatSend).toHaveBeenCalledTimes(1)
   expect(client.chatSay).toHaveBeenCalledTimes(2)
 })
+
+it('words typed mid-reply that the quick path does not take, refused or never answered, go to the bot by the normal send once, and come back to the box when that send fails too', async () => {
+  for (const say of [async (): Promise<Said> => ({ ok: false }), async (): Promise<Said> => { throw new Error('gone') }]) {
+    const store = createBotThreads()
+    const client = api(say)
+    await sendBotMessage(client, store, 'one', 'Find the postings')
+    await sendBotMessage(client, store, 'one', 'and the Busan ones too')
+    expect(client.chatSend.mock.calls.map(([request]) => (request as { message: string }).message)).toEqual(['Find the postings', 'and the Busan ones too'])
+    expect(store.thread('one').messages.filter(m => m.role === 'user').map(m => m.text)).toEqual(['Find the postings', 'and the Busan ones too'])
+    expect(store.thread('one').draft).toBe('')
+  }
+  const store = createBotThreads()
+  const client = api(async () => ({ ok: false }))
+  await sendBotMessage(client, store, 'one', 'Find the postings')
+  client.chatSend.mockRejectedValueOnce(new Error('too long'))
+  await sendBotMessage(client, store, 'one', 'a very long note')
+  expect(store.thread('one').draft).toBe('a very long note')
+})

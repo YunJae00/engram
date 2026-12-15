@@ -19,6 +19,10 @@ export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId
   if (store.thread(botId).stopCount !== stopCount) return
   if (answer.action === 'stop' && store.thread(botId).busy) { store.stop(botId, answer.reply ?? '', answer.reply); await api.chatAbort?.(botChannel(botId)).catch(() => undefined); return }
   if (answer.inbox) store.seatUser(botId, said, answer.inbox, answer.waits === true)
+  if (answer.ok) return
+  await api.chatSend({ engineId: '', message: said, history: [], attachments: ids, channel: botChannel(botId), botId }).catch(() => {
+    if (!store.thread(botId).draft && !store.thread(botId).attachments.length) { store.setAttachments(botId, attachments); store.setDraft(botId, draft, true) }
+  })
 }
 
 export async function resendFailed(api: ChatApi, store: BotThreadsStore, botId: string): Promise<void> {

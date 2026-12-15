@@ -52,8 +52,9 @@ test.beforeEach(async () => {
   await app.evaluate(({ ipcMain }) => {
     const fixture = globalThis as Fixture
     fixture.sent = []; fixture.pending = []
-    for (const channel of ['chat:send', 'chat:active']) ipcMain.removeHandler(channel)
+    for (const channel of ['chat:send', 'chat:active', 'chat:say']) ipcMain.removeHandler(channel)
     ipcMain.handle('chat:active', () => [])
+    ipcMain.handle('chat:say', (_event, channel: string, message: string) => { fixture.sent.push({ botId: channel.replace(/^bot-/, ''), channel, message }); return { ok: true, inbox: `i-${fixture.sent.length}`, waits: true } })
     ipcMain.handle('chat:send', (_event, request: { channel: string; message: string }) => new Promise<void>((resolve) => {
       fixture.sent.push({ botId: request.channel.replace(/^bot-/, ''), channel: request.channel, message: request.message })
       fixture.pending.push(resolve)
@@ -144,10 +145,11 @@ test('typed sends and a message typed while the bot works keep their order, and 
   const input = page.getByTestId('bots-input')
   await input.fill('직접 입력'); await input.press('Enter')
   await expect(thread().locator('.bubble-msg.user').filter({ hasText: '직접 입력' })).toHaveCount(1)
-  expect((await sent()).map((one) => one.message)).toEqual([CHIPS[1]![0]])
+  await expect.poll(async () => (await sent()).map((one) => `${one.botId}:${one.message}`)).toEqual([`${bots[1]!.id}:${CHIPS[1]![0]}`, `${bots[1]!.id}:직접 입력`])
   await sendEngramEvent(app, { type: 'chat:done', channel: `bot-${bots[1]!.id}`, text: 'Done.' })
   await app.evaluate(() => (globalThis as Fixture).pending.shift()!())
-  await expect.poll(async () => (await sent()).map((one) => `${one.botId}:${one.message}`)).toEqual([`${bots[1]!.id}:${CHIPS[1]![0]}`, `${bots[1]!.id}:직접 입력`])
+  await page.waitForTimeout(500)
+  expect((await sent()).map((one) => `${one.botId}:${one.message}`)).toEqual([`${bots[1]!.id}:${CHIPS[1]![0]}`, `${bots[1]!.id}:직접 입력`])
   await expectSingleView()
   await showChat(0)
   await expect(thread().locator('.bubble-msg.assistant').filter({ hasText: `${NAMES[0]!} 소행성은 단주기 소행성입니다.` })).toBeVisible()
