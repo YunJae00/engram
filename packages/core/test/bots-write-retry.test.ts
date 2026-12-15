@@ -12,7 +12,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 vi.mock('node:timers/promises', () => ({ setTimeout: async () => undefined }))
 vi.mock('../src/rename-with-retry.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/rename-with-retry.js')>()
-  return { ...actual, renameWithRetry: (source: string, target: string) => actual.renameWithRetry(source, target, 'win32') }
+  return { ...actual, renameWithRetry: (source: string, target: string) => actual.renameWithRetry(source, target, true) }
 })
 
 const actualFs = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')

@@ -100,10 +100,10 @@ it('the clock stands still while product code waits on the real clock: a far tim
   let fired = false
   setTimeout(() => { fired = true }, 29_000)
   const from = Date.now()
-  expect(await retryTransient(busyOnce(), 'win32')).toBe(2)
+  expect(await retryTransient(busyOnce(), true)).toBe(2)
   expect([fired, Date.now() - from]).toEqual([false, 0])
   let tries = 0
-  void retryTransient(busyOnce(), 'win32').then(count => { tries = count })
+  void retryTransient(busyOnce(), true).then(count => { tries = count })
   await vi.waitFor(() => expect(tries).toBe(2))
   expect([fired, Date.now() - from]).toEqual([false, 0])
   await vi.waitFor(() => expect(fired).toBe(true))

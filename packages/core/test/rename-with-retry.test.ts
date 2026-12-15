@@ -1,4 +1,5 @@
 import { rename } from 'node:fs/promises'
+import { sep, win32 } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renameWithRetry } from '../src/rename-with-retry.js'
@@ -21,7 +22,7 @@ beforeEach(() => {
 
 describe('atomic rename retries', () => {
   it('returns immediately when the first rename succeeds', async () => {
-    await renameWithRetry('scratch', 'target', 'win32')
+    await renameWithRetry('scratch', 'target', true)
     expect(move).toHaveBeenCalledExactlyOnceWith('scratch', 'target')
     expect(waited()).toEqual([])
   })
@@ -30,7 +31,7 @@ describe('atomic rename retries', () => {
     move.mockRejectedValueOnce(failure(code)).mockRejectedValueOnce(failure(code))
     let release!: () => void
     wait.mockImplementationOnce(() => new Promise<undefined>(done => { release = () => done(undefined) }))
-    const result = renameWithRetry('scratch', 'target', 'win32')
+    const result = renameWithRetry('scratch', 'target', true)
     await vi.waitFor(() => expect(waited()).toEqual([20]))
     expect(move).toHaveBeenCalledTimes(1)
     release()
@@ -42,7 +43,7 @@ describe('atomic rename retries', () => {
   it('stops after eight attempts and propagates the final permission error', async () => {
     const error = failure('EPERM')
     move.mockRejectedValue(error)
-    await expect(renameWithRetry('scratch', 'target', 'win32')).rejects.toBe(error)
+    await expect(renameWithRetry('scratch', 'target', true)).rejects.toBe(error)
     expect(move).toHaveBeenCalledTimes(8)
     expect(waited()).toEqual([20, 40, 80, 160, 320, 640, 1280])
   })
@@ -50,22 +51,33 @@ describe('atomic rename retries', () => {
   it.each(['ENOENT', 'EXDEV', 'ENOSPC'])('does not retry %s', async (code) => {
     const error = failure(code)
     move.mockRejectedValue(error)
-    await expect(renameWithRetry('scratch', 'target', 'win32')).rejects.toBe(error)
+    await expect(renameWithRetry('scratch', 'target', true)).rejects.toBe(error)
     expect(move).toHaveBeenCalledTimes(1)
     expect(waited()).toEqual([])
   })
 
-  it.each(['linux', 'darwin'] as const)('does not retry permission errors on %s', async (platform) => {
+  it('does not retry permission errors on a POSIX file system', async () => {
     const error = failure('EPERM')
     move.mockRejectedValue(error)
-    await expect(renameWithRetry('scratch', 'target', platform)).rejects.toBe(error)
+    await expect(renameWithRetry('scratch', 'target', false)).rejects.toBe(error)
     expect(move).toHaveBeenCalledTimes(1)
     expect(waited()).toEqual([])
+  })
+
+  it.each(['darwin', 'win32', 'linux'] as const)('follows the file system of the machine it runs on, also when a test reports %s as the platform', async (reported) => {
+    const real = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { value: reported })
+    const windows = sep === win32.sep
+    try {
+      move.mockRejectedValueOnce(failure('EBUSY'))
+      expect(await renameWithRetry('scratch', 'target').then(() => 'moved', (error: NodeJS.ErrnoException) => error.code)).toBe(windows ? 'moved' : 'EBUSY')
+      expect(move).toHaveBeenCalledTimes(windows ? 2 : 1)
+    } finally { Object.defineProperty(process, 'platform', real) }
   })
 
   it.each([null, 'EPERM', new Error('unknown')])('preserves an error without a retryable code: %s', async (error) => {
     move.mockRejectedValue(error)
-    await expect(renameWithRetry('scratch', 'target', 'win32')).rejects.toBe(error)
+    await expect(renameWithRetry('scratch', 'target', true)).rejects.toBe(error)
     expect(move).toHaveBeenCalledTimes(1)
     expect(waited()).toEqual([])
   })
@@ -73,7 +85,7 @@ describe('atomic rename retries', () => {
   it('stops when a transient error becomes permanent', async () => {
     const error = failure('ENOENT')
     move.mockRejectedValueOnce(failure('EBUSY')).mockRejectedValue(error)
-    await expect(renameWithRetry('scratch', 'target', 'win32')).rejects.toBe(error)
+    await expect(renameWithRetry('scratch', 'target', true)).rejects.toBe(error)
     expect(move).toHaveBeenCalledTimes(2)
     expect(waited()).toEqual([20])
   })
@@ -84,7 +96,7 @@ describe('atomic rename retries', () => {
       const real = await vi.importActual<typeof import('node:timers/promises')>('node:timers/promises')
       wait.mockImplementation(real.setTimeout as typeof sleep)
       move.mockRejectedValueOnce(failure('EBUSY'))
-      await renameWithRetry('scratch', 'target', 'win32')
+      await renameWithRetry('scratch', 'target', true)
       expect(move).toHaveBeenCalledTimes(2)
     } finally { vi.useRealTimers() }
   })
