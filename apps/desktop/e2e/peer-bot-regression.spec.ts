@@ -27,18 +27,18 @@ const groupLines = async (paths: VaultPaths, id: string): Promise<string[]> => (
 
 test('1. work handed from one bot to another runs in the receiver\'s room with its first line and answer, the sender\'s room gets one merged answer, and no throwaway session is made', async () => {
   const w = await world('e2e-reg-handoff', ['하람', '도경'], {
-    하람: [[{ say: '도경한테 맡길게요.' }, assign({ who: '도경', brief: '광장시장 빈대떡 집 문 여는 시간 찾기' })], [{ say: '도경이 찾아왔어요. 빈대떡 집은 아홉 시에 열어요.' }]],
-    도경: [[{ say: '빈대떡 집 찾아볼게요.' }, { wait: 3000 }, handBack('광장시장 빈대떡 집은 아침 아홉 시에 열어요.', 'https://market.example/hours')]],
+    하람: [[{ say: '도경한테 맡길게요.' }, assign({ who: '도경', brief: '망원시장 칼국숫집 문 여는 시간 찾기' })], [{ say: '도경이 찾아왔어요. 칼국숫집은 아홉 시에 열어요.' }]],
+    도경: [[{ say: '칼국숫집 찾아볼게요.' }, { wait: 3000 }, handBack('망원시장 칼국숫집은 아침 아홉 시에 열어요.', 'https://market.example/hours')]],
   })
   const app = await w.start()
   const { 하람: sender, 도경: receiver } = w.bots
   const theirs = await roomWindow(app, receiver!.id)
-  const mine = await say(app, sender!, '광장시장 빈대떡 집 몇 시에 여는지 도경한테 알아봐 줘')
+  const mine = await say(app, sender!, '망원시장 칼국숫집 몇 시에 여는지 도경한테 알아봐 줘')
   await expect(mine.getByTestId('sent-marker')).toBeVisible({ timeout: 20_000 })
   await expect(theirs.getByTestId('sent-by')).toHaveText('하람이 보냄')
-  await expect(theirs.getByText('빈대떡 집 찾아볼게요.')).toBeVisible({ timeout: 20_000 })
-  await expect(theirs.getByText('광장시장 빈대떡 집은 아침 아홉 시에 열어요.')).toBeVisible({ timeout: 30_000 })
-  await expect.poll(() => room(w.paths, sender!), { timeout: 30_000 }).toEqual(['나>광장시장 빈대떡 집 몇 시에 여는지 도경한테 알아봐 줘', '→도경', '도경한테 맡길게요.', '도경이 찾아왔어요. 빈대떡 집은 아홉 시에 열어요.'])
+  await expect(theirs.getByText('칼국숫집 찾아볼게요.')).toBeVisible({ timeout: 20_000 })
+  await expect(theirs.getByText('망원시장 칼국숫집은 아침 아홉 시에 열어요.')).toBeVisible({ timeout: 30_000 })
+  await expect.poll(() => room(w.paths, sender!), { timeout: 30_000 }).toEqual(['나>망원시장 칼국숫집 몇 시에 여는지 도경한테 알아봐 줘', '→도경', '도경한테 맡길게요.', '도경이 찾아왔어요. 칼국숫집은 아홉 시에 열어요.'])
   await expect(mine.locator('.bubble-msg.assistant')).toHaveCount(2)
   const job = (await jobs(w.paths, sender!))[0]!
   expect(job.team!.members.map(m => m.sessionKey)).toEqual([''])
@@ -239,10 +239,10 @@ test('8d. a stop word in the room that handed work out stops the receiver within
 
 test('8e. work split between unnamed helpers still comes back as one answer', async () => {
   const w = await world('e2e-reg-helpers', ['하람'], {
-    하람: [[{ say: '둘로 나눠 볼게요.' }, assign({ who: '', brief: '서울 오늘 미세먼지 보기' }, { who: '', brief: '부산 오늘 미세먼지 보기' })], [{ say: '서울은 보통, 부산은 좋음이에요.' }]],
+    하람: [[{ say: '둘로 나눠 볼게요.' }, assign({ who: '', brief: '서울 황사 수치 보기' }, { who: '', brief: '부산 황사 수치 보기' })], [{ say: '서울은 보통, 부산은 좋음이에요.' }]],
   })
   const app = await w.start()
-  const mine = await say(app, w.bots['하람']!, '서울이랑 부산 미세먼지 나눠서 알아봐')
+  const mine = await say(app, w.bots['하람']!, '서울이랑 부산 황사 둘로 갈라서 봐 줘')
   await expect(mine.getByTestId('sent-marker')).toBeVisible({ timeout: 30_000 })
   await expect(mine.getByText('서울은 보통, 부산은 좋음이에요.')).toBeVisible({ timeout: 60_000 })
   expect((await jobs(w.paths, w.bots['하람']!))[0]!.team!.members.every(m => !m.botId)).toBe(true)

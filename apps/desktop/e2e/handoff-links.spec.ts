@@ -60,7 +60,7 @@ test('work handed to a name not on the team makes that bot, whose room opens wit
   })
   app = await world.launch()
   const list = await listWindow(app)
-  const mine = await ask(list, world.bots['하람']!, '성수동 수선집 솔이한테 찾아보라고 해')
+  const mine = await ask(list, world.bots['하람']!, '성수동 수선집 솔이더러 좀 살펴 달라고 해')
   await expect(mine.getByTestId('sent-marker')).toBeVisible({ timeout: 30_000 })
   await expect.poll(async () => (await loadBots(world.paths)).some(bot => bot.name === '솔이'), { timeout: 30_000 }).toBe(true)
   const made = (await loadBots(world.paths)).find(bot => bot.name === '솔이')!
