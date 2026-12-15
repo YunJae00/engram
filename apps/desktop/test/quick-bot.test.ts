@@ -41,16 +41,16 @@ describe('quick Bot primary', () => {
     expect(await loadBots(paths)).toHaveLength(2)
     expect((await readFile(file)).equals(before)).toBe(true)
   })
-  it('quick:bot refuses a busy primary and a missing primary without writing', async () => {
+  it('quick:bot takes a busy primary without refusing, and refuses a missing primary without writing', async () => {
     const { paths, a, file } = await twoBots()
     const before = await readFile(file)
-    await expect(quickPrimary(paths, ch => ch === `bot-${a.id}`)).rejects.toThrow(/^This conversation is still working\. Stop it or wait for it to finish\.$/)
+    await expect(quickPrimary(paths)).resolves.toMatchObject({ bot: { id: a.id }, channel: `bot-${a.id}` })
     expect((await readFile(file)).equals(before)).toBe(true)
     const stored = JSON.parse(before.toString('utf8'))
     for (const bot of stored.bots) delete bot.primary
     await writeFile(file, JSON.stringify(stored))
     const unmarked = await readFile(file)
-    await expect(quickPrimary(paths, () => false)).rejects.toThrow(/^No primary bot to send to\. Make one bot primary first\.$/)
+    await expect(quickPrimary(paths)).rejects.toThrow(/^No primary bot to send to\. Make one bot primary first\.$/)
     expect((await readFile(file)).equals(unmarked)).toBe(true)
   })
 })

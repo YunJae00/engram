@@ -13,18 +13,6 @@ export function surfaceBot(room: string): void { surface(room) }
 const held = new Map<string, { tell(): void; timer: NodeJS.Timeout }>()
 const queued = new Set<string>()
 const notified = new Set<string>()
-const clientQueues = new Map<string, Set<number>>()
-export function clientTaskQueued(botId: string, pending: boolean, source = 0): void {
-  const sources = clientQueues.get(botId) ?? new Set<number>()
-  if (pending) sources.add(source)
-  else sources.delete(source)
-  if (sources.size) clientQueues.set(botId, sources)
-  else { clientQueues.delete(botId); flushNotice(botId) }
-}
-export function clearClientTaskQueues(source: number): void {
-  for (const [botId, sources] of clientQueues) if (sources.has(source)) clientTaskQueued(botId, false, source)
-}
-
 export function taskQueued(botId: string, pending: boolean): void {
   if (pending) queued.add(botId)
   else { queued.delete(botId); flushNotice(botId) }
@@ -36,7 +24,7 @@ const WORDS = {
 } as const
 
 function flushNotice(botId: string): void {
-  if (queued.has(botId) || clientQueues.has(botId)) return
+  if (queued.has(botId)) return
   const notice = held.get(botId)
   if (!notice) return
   held.delete(botId)
@@ -60,7 +48,7 @@ export function noticeText(task: Pick<DelegatedTask, 'state' | 'goal' | 'questio
 
 export function notifyTask(task: DelegatedTask, broadcast: (event: EngramEvent) => void, level?: string, transcript: Said = [], name?: string): void {
   if (process.env['ENGRAM_HIDDEN'] === '1') return
-  if (task.state === 'done' && (queued.has(task.botId) || clientQueues.has(task.botId))) {
+  if (task.state === 'done' && queued.has(task.botId)) {
     clearTimeout(held.get(task.botId)?.timer)
     const timer = setTimeout(() => flushNotice(task.botId), HOLD_MS)
     held.set(task.botId, { tell: () => tell(task, broadcast, level, transcript, name), timer })

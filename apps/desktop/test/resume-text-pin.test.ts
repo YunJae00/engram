@@ -2,8 +2,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createTask, listTasks, updateTask, type AgentLoopResult, type VaultPaths } from 'core'
-import { readResume, saveUnread, turnRecord } from '../src/main/record-store.js'
+import { addUnread, changeTasks, createTask, listTasks, updateTask, type AgentLoopResult, type VaultPaths } from 'core'
+import { readResume, turnRecord } from '../src/main/record-store.js'
 
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
@@ -28,7 +28,7 @@ function recordIo(paths: VaultPaths, bot: string): Io {
       await record.start()
     },
     observe: async (_request, observed) => { observing = true; const last = observed.at(-1)!; await record!.observe(last.tool, last.observation) },
-    say: async text => { await saveUnread(paths, bot, text, () => false) },
+    say: async text => { await changeTasks(paths, tasks => { addUnread(tasks.find(one => one.id === job)!, text) }) },
     end: async (_request, result, handed) => { observing = false; await record!.end(result, handed); await updateTask(paths, job!, t => { t.state = result.asked ? 'waiting' : 'done' }) },
     unread: async () => (await readResume(paths, bot, [])).unread,
   }

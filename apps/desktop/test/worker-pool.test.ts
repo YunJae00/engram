@@ -321,7 +321,7 @@ describe('WorkerPool', () => {
       a.release?.()
       p.stop()
     }
-    expect(waitLine(true)).toBe('앞 작업 끝나면 바로 할게')
+    expect(waitLine(true)).toBe('앞 일 끝나는 대로 바로 할게요.')
     const { p } = pool(1)
     const say = vi.fn()
     void withTurnPriority({ interactive: true, say }, () => p.acquire())

@@ -41,7 +41,6 @@ export const KO: Partial<Record<StringKey, string>> = {
   'outage.body': '잠깐 연결이 끊겨서 답을 못 받았어요. 조금 뒤에 같은 말을 한 번 더 보내 주세요.',
   'error.stopped': '문제가 생겨서 이번 건 끝내지 못했어요. 한 번 더 말씀해 주시면 다시 해볼게요.',
   'card.replyBelow': '아래 입력창에 답해 주시면 이어서 할게요.',
-  'aside.next': '알겠어요. 지금 하던 거 끝나면 바로 할게요.',
   'card.post': '이대로 올릴까요?',
   'card.signIn': '로그인이 필요해요',
   'card.check': '직접 확인이 필요해요',

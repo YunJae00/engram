@@ -67,6 +67,7 @@ export type EngramEvent =
   | { type: 'bot:remembered'; channel: string; botId: string; added: number; touched: number }
   | { type: 'bots:changed' }
   | { type: 'tasks:changed' }
+  | { type: 'inbox:changed'; botId: string }
   | { type: 'task:notice'; message: string; foreground?: { lane: string; app: string } }
   | { type: 'bot:continue'; channel: string; botId: string }
   | { type: 'bot:working'; channel: string; working: boolean; part?: boolean }

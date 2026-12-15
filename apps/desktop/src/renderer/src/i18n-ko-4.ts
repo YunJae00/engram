@@ -364,6 +364,7 @@ export const ko4 = {
   'list.noChats': '아직 대화가 없어요.',
   'list.noMatches': '찾는 봇이나 대화가 없어요',
   'list.failed': '답하지 못했어요',
+  'list.queued': '차례를 기다려요 · {n}개',
   'main.pick': '목록에서 대화를 골라 주세요.',
   'list.unread': '안 읽은 메시지 {n}개',
   'list.online': '켜져 있음',
@@ -540,4 +541,6 @@ export const ko4 = {
   'sent.open': '{name} 대화 열기, {state}',
   'sent.by': '{name}이(가) 보냄',
   'sent.noResult': '결과를 가져오지 못했어요',
+  'inbox.queuedUser': '앞 일 끝나는 대로 읽을게요',
+  'inbox.unresolved': '이 메시지는 아직 못 읽었어요. 다시 보내 주세요.',
 } satisfies Partial<Record<StringKey, string>>

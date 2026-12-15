@@ -57,8 +57,8 @@ function useRoomWork(room: string): RoomWork {
     return () => { live = false; off() }
   }, [room])
   const thread = () => botThreads.thread(room)
-  const { busy, workLines } = useSyncExternalStore(botThreads.subscribe, thread, thread)
-  return useMemo(() => roomWork({ busy, workLines }, jobs, room), [busy, workLines, jobs, room])
+  const { busy, workLines, waiting } = useSyncExternalStore(botThreads.subscribe, thread, thread)
+  return useMemo(() => ({ ...roomWork({ busy, workLines }, jobs, room), waiting }), [busy, workLines, waiting, jobs, room])
 }
 
 function useBots(): BotDto[] {

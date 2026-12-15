@@ -11,12 +11,11 @@ export function quickBotBounds(point: { x: number; y: number }, area: { x: numbe
   }
 }
 
-export async function quickPrimary(paths: VaultPaths, busy: (channel: string) => boolean) {
+export async function quickPrimary(paths: VaultPaths) {
   const primaries = (await loadBots(paths)).filter(bot => bot.primary === true)
   if (primaries.length !== 1) throw new Error('No primary bot to send to. Make one bot primary first.')
   const bot = primaries[0]!
   const channel = `bot-${bot.id}`
-  if (busy(channel)) throw new Error('This conversation is still working. Stop it or wait for it to finish.')
   const history = (await readBotTranscript(paths, bot.id)).filter(turn => !turn.progress && !turn.error && !turn.sent).map(turn => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments }))
   return { bot, channel, history }
 }

@@ -61,7 +61,7 @@ function Row({ row, motion, query, selected, onPick, onDetach, onProfile, onSett
   }, [motion, row.room, onSettled])
   const click = (event: MouseEvent) => { if (event.metaKey || event.ctrlKey) onDetach(row.room); else onPick(row.room) }
   return <li ref={box} className="list-row" data-testid={`list-row-${row.room}`} data-kind={row.kind} data-motion={motion}>
-    <button className="list-row-main" aria-current={selected === row.room || undefined} onClick={click} onDoubleClick={() => onDetach(row.room)} onContextMenu={event => { event.preventDefault(); onProfile(row) }} aria-label={row.unread ? `${row.name}, ${t('list.unread', { n: row.unread })}` : row.name}>
+    <button className="list-row-main" aria-current={selected === row.room || undefined} onClick={click} onDoubleClick={() => onDetach(row.room)} onContextMenu={event => { event.preventDefault(); onProfile(row) }} aria-label={[row.name, ...row.queued ? [t('list.queued', { n: row.queued })] : [], ...row.unread ? [t('list.unread', { n: row.unread })] : []].join(', ')}>
       <span className="list-row-face" onClick={event => { event.stopPropagation(); onProfile(row) }}><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={40} />{row.kind === 'friend' && <i className="list-dot" data-on={row.connected || undefined} role="img" aria-label={t(row.connected ? 'list.online' : 'list.offline')} />}</span>
       <span className="list-row-text">
         <span className="list-row-top">
@@ -69,7 +69,7 @@ function Row({ row, motion, query, selected, onPick, onDetach, onProfile, onSett
           <time className="list-row-time">{rowTime(row.at)}</time>
         </span>
         <span className="list-row-top">
-          <span className="list-row-line" data-working={row.working || undefined} data-waiting={row.waiting || undefined}><Found text={query ? rowPreview(row) : rowWaiting(row) || rowPreview(row)} query={query} clipped /></span>
+          <span className="list-row-line" data-working={row.working || undefined} data-waiting={row.waiting || undefined} data-queued={row.queued || undefined}><Found text={query ? rowPreview(row) : rowWaiting(row) || rowPreview(row)} query={query} clipped /></span>
           {row.unread > 0 && <span className="list-badge" data-testid="list-unread">{row.unread > 99 ? '99+' : row.unread}</span>}
         </span>
       </span>

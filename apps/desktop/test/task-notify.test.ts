@@ -54,13 +54,15 @@ it('holds a done notice while a replay is queued and emits at most once per task
 })
 
 
-it('holds completion while the renderer has queued work even after host pending clears', async () => {
-  const { taskQueued, clientTaskQueued, clearClientTaskQueues } = await import('../src/main/task-notify.js')
-  clientTaskQueued('client-queue', true, 99)
-  notifyTask({ id: 'client-task', botId: 'client-queue', state: 'done' } as DelegatedTask, vi.fn())
-  taskQueued('client-queue', false)
+it('holds completion while a message of the person still waits, however often the wait is reported, and lets it go once', async () => {
+  const { taskQueued } = await import('../src/main/task-notify.js')
+  taskQueued('waiting-words', true)
+  notifyTask({ id: 'held-task', botId: 'waiting-words', state: 'done' } as DelegatedTask, vi.fn())
+  taskQueued('waiting-words', true)
   expect(mocks.show).not.toHaveBeenCalled()
-  clearClientTaskQueues(99)
+  taskQueued('waiting-words', false)
+  expect(mocks.show).toHaveBeenCalledOnce()
+  taskQueued('waiting-words', false)
   expect(mocks.show).toHaveBeenCalledOnce()
 })
 

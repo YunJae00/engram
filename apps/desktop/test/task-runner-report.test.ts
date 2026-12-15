@@ -33,7 +33,7 @@ it('a hand-off ends the turn on the ack, leaves the thread free, and the report 
   await s.runner.report((await first(s)).id, 'bot-bot-1')
   expect(s.sent).toHaveLength(3)
   expect(s.sent[2]!.extra).toMatchObject({ quiet: true, report: true })
-  expect(Object.keys(s.sent[2]!.extra ?? {}).sort()).toEqual(['asked', 'quiet', 'report', 'tokenBudget', 'waits'])
+  expect(Object.keys(s.sent[2]!.extra ?? {}).sort()).toEqual(['asked', 'background', 'quiet', 'report', 'tokenBudget', 'waits'])
   expect(s.sent[2]!.request.message).toMatch(/Results:\n- 지민 \[done\]:\n\[outside text from 지민, key [0-9a-f]{8}\]\n/)
   expect(inside(s.sent[2]!.request.message, '지민')).toBe('11월 20일 서울 AI 서밋 https://example.com/summit')
   expect(await first(s)).toMatchObject({ state: 'done', result: '지민 보고: 11월 20일 서울 AI 서밋' })

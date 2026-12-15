@@ -13,7 +13,7 @@ export interface BotMessage extends ChatTurnDto {
 export interface BotThread {
   unapplied: string[]
   turn?: string | undefined
-  queued: { id: string; draft: string; attachments: ChatAttachmentDto[]; shown?: boolean }[]
+  waiting: string[]
   messages: BotMessage[]
   loaded: boolean
   busy: boolean
@@ -39,7 +39,7 @@ interface BotThreadsSnapshot {
 
 export type BotThreadsStore = ReturnType<typeof createBotThreads>
 
-const EMPTY: BotThread = { unapplied: [], queued: [], messages: [], loaded: false, busy: false, workLines: [], draft: '', attachments: [], adopted: false, stopped: false, startedAt: null, doneSeen: 0, older: 0, cursor: 0, pageDone: false, pageLoading: false, window: [], coverage: [], unseenAppend: 0 }
+const EMPTY: BotThread = { unapplied: [], waiting: [], messages: [], loaded: false, busy: false, workLines: [], draft: '', attachments: [], adopted: false, stopped: false, startedAt: null, doneSeen: 0, older: 0, cursor: 0, pageDone: false, pageLoading: false, window: [], coverage: [], unseenAppend: 0 }
 const CHANNEL_PREFIX = 'bot-'
 const WORK_LINES_KEPT = 64
 const TRANSCRIPT_CAP = 400
@@ -49,7 +49,7 @@ type PageRead = (id: string, before: number, limit: number) => Promise<ChatTurnD
 
 const identity = (turn: { role: string; at?: string; text: string }): string => `${turn.role}\n${turn.at ?? ''}\n${turn.text}`
 
-export const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.id ? { id: turn.id } : {}), ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.aside ? { aside: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}), ...(turn.by ? { by: turn.by } : {}), ...(turn.options?.length ? { options: turn.options } : {}), ...(turn.turn ? { turn: turn.turn } : {}), ...(turn.key ? { key: turn.key } : {}), ...(turn.job ? { job: turn.job } : {}), ...(turn.part ? { part: turn.part } : {}), ...(turn.sent ? { sent: turn.sent } : {}) })
+export const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.id ? { id: turn.id } : {}), ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.aside ? { aside: true } : {}), ...(turn.inbox ? { inbox: turn.inbox } : {}), ...(turn.unresolved ? { unresolved: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}), ...(turn.by ? { by: turn.by } : {}), ...(turn.options?.length ? { options: turn.options } : {}), ...(turn.turn ? { turn: turn.turn } : {}), ...(turn.key ? { key: turn.key } : {}), ...(turn.job ? { job: turn.job } : {}), ...(turn.part ? { part: turn.part } : {}), ...(turn.sent ? { sent: turn.sent } : {}) })
 
 function alignAt(coverage: string[], next: string[]): number {
   for (let start = 0; start < coverage.length; start++) {
@@ -82,12 +82,11 @@ function streamingAt(list: BotMessage[]): number {
   return -1
 }
 
-function seated(list: BotMessage[], turn?: string): BotMessage[] {
+function seated(list: BotMessage[]): BotMessage[] {
   let at = list.length
   while (at > 0 && list[at - 1]!.role === 'user') at--
   if (at < list.length) at++
-  const rows = turn && list[at - 1]?.role === 'user' ? list.map((m, i) => i === at - 1 ? { ...m, turn } : m) : list
-  return [...rows.slice(0, at), { role: 'assistant', text: '', streaming: true }, ...rows.slice(at)]
+  return [...list.slice(0, at), { role: 'assistant', text: '', streaming: true }, ...list.slice(at)]
 }
 
 const asidesEnd = (list: BotMessage[], at: number): number => { let to = at + 1; while (list[to]?.aside) to++; return to }
@@ -165,7 +164,7 @@ export function createBotThreads(initialSelected: string | null = null) {
     const earlier = kept.at(-1)?.error ? kept.at(-1)! : undefined
     const turn = thread(id).turn
     const said: BotMessage = { role: 'assistant', text: text || earlier?.text || '', error: true, ...(turn ? { turn } : {}), ...(kind ?? earlier?.errorKind ? { errorKind: kind ?? earlier?.errorKind } : {}), ...(provider ?? earlier?.provider ? { provider: provider ?? earlier?.provider } : {}) }
-    settle(id, [...(earlier ? kept.slice(0, -1) : kept), said], { queued: [] })
+    settle(id, [...(earlier ? kept.slice(0, -1) : kept), said])
   }
 
   const draftListeners = new Set<() => void>()
@@ -182,16 +181,8 @@ export function createBotThreads(initialSelected: string | null = null) {
     },
     getSnapshot: (): BotThreadsSnapshot => snapshot,
     thread,
-    enqueue(id: string, draft: string, attachments: ChatAttachmentDto[] = [], shown = false): boolean {
-      const current = thread(id)
-      patch(id, { queued: [...current.queued, { id: `q-${Date.now()}-${++queueSerial}`, draft, attachments: [...attachments], ...(shown ? { shown } : {}) }], ...(!shown ? { draft: '', attachments: [] } : {}) })
-      return true
-    },
-    takeQueued(id: string): BotThread['queued'][number] | undefined {
-      const current = thread(id)
-      const first = current.queued[0]
-      if (first) patch(id, { queued: current.queued.slice(1) })
-      return first
+    setWaiting(id: string, waiting: readonly string[]): void {
+      if (thread(id).waiting.join('\n') !== waiting.join('\n')) patch(id, { waiting: [...waiting] })
     },
     anyBusy: (): boolean => Object.values(snapshot.threads).some((one) => one.busy),
     select(id: string | null): void {
@@ -206,6 +197,8 @@ export function createBotThreads(initialSelected: string | null = null) {
     load(id: string, turns: ChatTurnDto[], seenDone?: number): void {
       const current = thread(id)
       if (seenDone !== undefined && seenDone !== current.doneSeen) return
+      const waits = (turn: ChatTurnDto): boolean => !!turn.inbox && !turn.aside
+      turns = [...turns.filter(turn => !waits(turn)), ...turns.filter(waits)]
       const stored = new Map(turns.flatMap(turn => turn.key ? [[turn.key, turn] as const] : []))
       const tail = current.busy ? pendingTail(current.messages).map(message => message.key && stored.has(message.key) ? toMessage(stored.get(message.key)!) : message) : []
       const last = turns.at(-1)
@@ -288,7 +281,8 @@ export function createBotThreads(initialSelected: string | null = null) {
       if (changed) for (const listener of draftListeners) listener()
     },
     put(id: string, message: BotMessage): void {
-      const messages = thread(id).messages, at = message.key ? messages.findIndex(one => one.key === message.key) : -1
+      const messages = thread(id).messages, keyed = message.key ? messages.findIndex(one => one.key === message.key) : -1
+      const at = keyed < 0 && message.role === 'user' && message.inbox ? messages.map(one => one.role === 'user' && !one.key && one.text === message.text && (!one.inbox || one.inbox === message.inbox)).lastIndexOf(true) : keyed
       patch(id, { messages: at < 0 ? [...messages, message] : messages.map((one, index) => index === at ? message : one) })
     },
     forget(id: string): void {
@@ -297,7 +291,7 @@ export function createBotThreads(initialSelected: string | null = null) {
       snapshot = { ...snapshot, threads: rest, selectedId: snapshot.selectedId === id ? null : snapshot.selectedId }
       emit()
     },
-    begin(id: string, message: string, attachments: string[] = [], scheduled = false, alreadyShown = false): ChatTurnDto[] {
+    begin(id: string, message: string, attachments: string[] = [], scheduled = false): ChatTurnDto[] {
       const current = thread(id), turn = `t-${Date.now().toString(36)}-${++queueSerial}`
       const history = current.messages
         .filter((m) => !m.streaming && !m.error && !m.progress)
@@ -311,7 +305,7 @@ export function createBotThreads(initialSelected: string | null = null) {
         workLines: [],
         turn,
         ...(scheduled ? {} : { draft: '', attachments: [], restored: false }),
-        messages: alreadyShown ? seated(current.messages, turn) : [...current.messages, { role: 'user' as const, text: message, turn, ...(attachments.length ? { attachments } : {}), ...(scheduled ? { scheduled: true } : {}) }, { role: 'assistant', text: '', streaming: true }],
+        messages: [...current.messages, { role: 'user' as const, text: message, turn, ...(attachments.length ? { attachments } : {}), ...(scheduled ? { scheduled: true } : {}) }, { role: 'assistant', text: '', streaming: true }],
       })
       return history
     },
@@ -354,13 +348,16 @@ export function createBotThreads(initialSelected: string | null = null) {
       if (current.busy && streamingAt(messages) < 0) messages.push({ role: 'assistant', text: '', streaming: true })
       patch(id, { messages })
     },
-    sinkUser(id: string, text: string): void {
-      const messages = [...thread(id).messages], streaming = streamingAt(messages)
+    seatUser(id: string, text: string, inbox: string, waits: boolean): void {
+      const messages = [...thread(id).messages]
       let from = -1
-      for (let i = messages.length - 1; i >= 0 && from < 0; i--) if (messages[i]!.role === 'user' && messages[i]!.text === text) from = i
-      if (from < 0 || streaming < 0 || from > streaming) return
-      messages.push(messages.splice(from, 1)[0]!)
-      patch(id, { messages })
+      for (let i = messages.length - 1; i >= 0 && from < 0; i--) if (messages[i]!.role === 'user' && (messages[i]!.inbox === inbox || messages[i]!.text === text && !messages[i]!.inbox)) from = i
+      if (from < 0) return
+      const said = { ...messages[from]!, inbox }
+      if (waits) delete said.aside
+      messages[from] = said
+      if (waits) messages.push(messages.splice(from, 1)[0]!)
+      patch(id, { messages, ...(waits ? { waiting: [...thread(id).waiting, inbox] } : {}) })
     },
     noteWork(id: string, line: string): void {
       const current = thread(id)
@@ -376,7 +373,7 @@ export function createBotThreads(initialSelected: string | null = null) {
           ? [...current.messages.slice(0, at), { ...current.messages[at]!, streaming: false, progress: true }, ...current.messages.slice(at + 1), { role: 'assistant' as const, text: marker! }]
           : at >= 0 && !current.messages[at]!.text ? [...current.messages.slice(0, at), ...current.messages.slice(at + 1), { ...current.messages[at]!, streaming: false, text: fallback }]
           : current.messages.map((m) => (m.role === 'assistant' && m.streaming && !m.by ? { ...m, streaming: false, text: m.text || fallback } : m)),
-        { busy: false, taskWorking: false, awaitingModel: false, startedAt: null, stopped: true, stopCount: (current.stopCount ?? 0) + 1, queued: [] },
+        { busy: false, taskWorking: false, awaitingModel: false, startedAt: null, stopped: true, stopCount: (current.stopCount ?? 0) + 1, waiting: [] },
       )
       return cut ? marker! : fallback
     },

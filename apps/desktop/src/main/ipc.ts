@@ -1,11 +1,11 @@
 import { finishProgress, progressWork, saidSoFar, shownAt } from './conversation-progress.js'
 import { availableMemory } from './available-memory.js'
 import { quickPrimary } from './quick-bot.js'
-import { checkpointsMoved, clearUnread, readResume, turnRecord } from './record-store.js'
+import { checkpointsMoved, readResume, turnRecord } from './record-store.js'
 import { laneTabs, registerBrowserTabs, selectTab } from './browser-tabs.js'
 import { registerAsideIpc } from './aside-ipc.js'
 import { liveJobs, stopper } from './turn-stop.js'
-import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, storedUnread, takeFollowUps } from './midstream-followup.js'
+import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps } from './midstream-followup.js'
 import { answering, takeAsides, turnGoals, turnIds, workSoFar } from './turn-state.js'
 import { pickQuickFiles } from './quick-files.js'
 import type { EngineStatusDto, FriendSheetDto } from '../shared/types.js'
@@ -74,6 +74,7 @@ import {
   readSkillsLedger,
   successfulTurnSteps,
   listTasks,
+  openItems,
   syncPersonNote,
   routineBlock,
   runRoutine,
@@ -628,16 +629,23 @@ export function registerIpc(ctx: VaultContext): void {
     goal: channel => turnGoals.get(channel),
     abort: abortAllChat,
     channels: () => [...chatAborts, ...calledIns].map(entry => entry.channel),
-    halt: async channel => { await tasks.stopChannel(channel); if (channel.startsWith('bot-')) await clearUnread(paths, channel.slice(4)) },
+    halt: channel => tasks.stopChannel(channel),
   })
   const busy = (channel: string): boolean => answering.has(channel) || tasks.activeChannels().includes(channel) || [...calledIns].some(run => run.channel === channel)
   ipcMain.handle('chat:abort', (_e, channel?: string) => stopChat(channel))
+  ipcMain.handle('queue:list', async (_e, room: unknown) => {
+    const waiting = typeof room === 'string' && await isOwnRoom(paths, room) ? await openItems(paths, room) : []
+    return waiting.filter(item => item.kind === 'user' && item.state === 'queued').map(item => item.id)
+  })
   ipcMain.handle('chat:active', (): string[] => [...new Set([...answering, ...tasks.activeChannels()])])
   setDesktopLaneWorking(lane => answering.has(lane) || tasks.activeChannels().includes(lane))
   registerAsideIpc({
     paths,
     busy,
     reading: readingFollowUps,
+    running: channel => tasks.running(channel)?.kind,
+    accept: (request, aside) => tasks.accept(request, 'user', { aside }),
+    read: (botId, id) => tasks.read(botId, id),
     callIn: (channel, text) => callInChat({ engineId: '', message: text, history: [], channel, botId: channel.slice('bot-'.length) }),
     followUp,
     stop: stopChat,
@@ -682,7 +690,7 @@ export function registerIpc(ctx: VaultContext): void {
     const message = input.trim()
     await readChatAttachments(paths, attachments)
     if (!await chatEngine(ctx.engines)) throw new Error('Connect an AI in Openus Settings before starting a Bot.')
-    const { bot, channel, history } = await quickPrimary(paths, lane => answering.has(lane) || tasks.activeChannels().includes(lane))
+    const { bot, channel, history } = await quickPrimary(paths)
     const request = { engineId: '', botId: bot.id, channel, message, history, attachments }
     refuseLongMessage(message, threadKorean(request.message, history))
     await rememberSelections([channel])
@@ -983,23 +991,27 @@ export function registerIpc(ctx: VaultContext): void {
       const reply = await beginRoutine(id)
       return { ok: reply.ok, ...((reply as { blocked?: boolean }).blocked ? { blocked: true } : {}) }
     },
-    runPrompt: async ({ room, name, goal, context }) => {
+    runPrompt: async ({ id, room, name, goal, context }) => {
       const channel = `bot-${room}`
-      if (answering.has(channel) || tasks.activeChannels().includes(channel) || routineLanes.has(channel) || (await listTasks(paths)).some(job => job.botId === room && ['queued', 'running', 'waiting'].includes(job.state))) return { ok: false }
-      const history = (await readBotTranscript(paths, room)).filter(turn => !turn.progress && !turn.error && !turn.sent).map(turn => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments }))
-      const item = await addNotice(paths, { kind: 'scheduled', title: name, text: goal, botId: room, running: true })
-      broadcast({ type: 'bots:changed' })
-      broadcast({ type: 'notices:changed' })
-      const begun = new Date().toISOString()
-      let ran = true
-      const chat = tasks.chat({ engineId: '', botId: room, channel, message: goal, history, scheduled: true, ...(context ? { context } : {}) })
-        .then(() => undefined, error => { ran = !/still working/.test(String(error)); flog('standing', error); return 'failed' as const })
+      const history = (await readBotTranscript(paths, room)).filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.inbox).map(turn => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments }))
+      const accepted = await tasks.accept({ engineId: '', botId: room, channel, message: goal, history, scheduled: true, ...(context ? { context } : {}) }, 'scheduled', { id: `scheduled:${id}` })
+      if (!accepted.id) return { ok: false }
+      let begun = ''
+      const noticed = accepted.started.then(async () => {
+        begun = new Date().toISOString()
+        const item = await addNotice(paths, { kind: 'scheduled', title: name, text: goal, botId: room, running: true })
+        broadcast({ type: 'bots:changed' })
+        broadcast({ type: 'notices:changed' })
+        return item
+      })
+      const chat = noticed.then(() => accepted.done).then(() => undefined, error => { flog('standing', error); return 'failed' as const })
       void chat.finally(async () => {
+        const item = await noticed
         const last = (await readBotTranscript(paths, room).catch(() => [])).filter(turn => turn.role === 'assistant' && (turn.at ?? '') >= begun).at(-1)
         const said = last ? withFiles(last.text, last.files) : ''
-        await (said.trim() ? updateNotice(paths, item.id, { running: false, read: false, ...(ran ? { began: item.at } : {}), at: new Date().toISOString(), text: noticeText(said) }) : changeNotices(paths, items => items.filter(one => one.id !== item.id))).catch(error => flog('standing', error))
+        await (said.trim() ? updateNotice(paths, item.id, { running: false, read: false, began: item.at, at: new Date().toISOString(), text: noticeText(said) }) : changeNotices(paths, items => items.filter(one => one.id !== item.id))).catch(error => flog('standing', error))
         broadcast({ type: 'notices:changed' })
-      })
+      }).catch(error => flog('standing', error))
       const jobEnd = async (): Promise<'done' | 'failed' | 'stopped'> => {
         for (;;) {
           const job = (await listTasks(paths)).filter(one => one.botId === room && one.scheduled && one.createdAt >= begun).sort((x, y) => x.createdAt.localeCompare(y.createdAt))[0]
@@ -1008,7 +1020,7 @@ export function registerIpc(ctx: VaultContext): void {
           await new Promise(done => setTimeout(done, 10_000))
         }
       }
-      return { ok: true, ended: chat.then(async failed => ({ state: failed ?? await jobEnd() })) }
+      return { ok: true, ...(accepted.queued ? { started: accepted.started } : {}), ended: chat.then(async failed => ({ state: failed ?? await jobEnd() })) }
     },
     peek: watch => peekWatch(paths, watch),
     log: error => flog('standing', error),
@@ -1021,6 +1033,7 @@ export function registerIpc(ctx: VaultContext): void {
   const tasks = taskRunner({
     paths,
     closing: () => closing,
+    hasFile: id => readAttachment(paths, id).then(() => true, () => false),
     send: (request, turn) => { takeOutcome(request.channel ?? ''); return sendChat(request, undefined, undefined, turn) },
     outcome: takeOutcome,
     abort: (channel) => { abortAllChat(channel); void team.stop(channel).catch(error => flog('team', error)) },
@@ -1249,7 +1262,7 @@ export function registerIpc(ctx: VaultContext): void {
     const memoryWait = !request.scheduled && !savedRoutine && !turn?.quiet ? turnRunning() : undefined
     try {
       if (savedRoutine?.task) await markRoutineRun(paths, savedRoutine.id, 'failed')
-      return await withTurnPriority({ interactive: !request.scheduled && !savedRoutine && !turn?.quiet, korean: threadKorean(request.message, request.history ?? []), say: line => broadcast({ type: 'bot:step', channel: entry.channel, line }) }, () => withModelCallContext({ channel: entry.channel, purpose: 'task' }, () => handleChatSend(request, controller.signal, recovery, savedRoutine, turn)))
+      return await withTurnPriority({ interactive: !request.scheduled && !savedRoutine && !turn?.quiet && !turn?.background, korean: threadKorean(request.message, request.history ?? []), say: line => broadcast({ type: 'bot:step', channel: entry.channel, line }) }, () => withModelCallContext({ channel: entry.channel, purpose: 'task' }, () => handleChatSend(request, controller.signal, recovery, savedRoutine, turn)))
     } finally {
       memoryWait?.()
       chatAborts.delete(entry)
@@ -1378,14 +1391,14 @@ export function registerIpc(ctx: VaultContext): void {
       showAsk()
       if (recordedRequests.has(request)) return
       recordedRequests.add(request)
-      if (recovery || turn?.quiet || storedUnread(channel, request.message)) return
+      if (recovery || turn?.quiet || turn?.stored) return
       await appendBotTurn(paths, bot.id, { role: 'user', text: withoutSecrets(request.message, request.message), at: requestReceived.get(request) ?? new Date().toISOString(), ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.turn ? { turn: request.turn } : {}) })
     }
     const settings = await loadSettings()
     const engine = await chatEngine(ctx.engines)
     try { assertDesktopChatEngine(channel, engine) }
     catch (error) { if (turn?.quiet) throw error; broadcast({ type: 'chat:error', channel, message: error instanceof Error ? error.message : 'Computer access is unavailable for this connection.' }); return }
-    const savedHistory = (await readBotTranscript(paths, bot.id)).filter(turn => !turn.progress && !turn.error && !turn.sent).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
+    const savedHistory = (await readBotTranscript(paths, bot.id)).filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.inbox).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
     if (!request.scheduled || turn) await recordAsk()
     const sayHeld = async (said: string, resend: boolean): Promise<void> => {
       await recordAsk()

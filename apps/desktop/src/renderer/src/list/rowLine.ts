@@ -3,7 +3,7 @@ import { t } from '../i18n.js'
 import { displayTaskAnswer } from '../lib/threadLang.js'
 
 export const rowPreview = (row: ListRow): string => rowLine(row) || row.role || ''
-export const rowWaiting = (row: ListRow): string => row.waiting ? t('list.waiting') : ''
+export const rowWaiting = (row: ListRow): string => row.waiting ? t('list.waiting') : !row.working && row.queued ? t('list.queued', { n: row.queued }) : ''
 
 export function rowLine(row: ListRow): string {
   if (row.working && row.saying) return displayTaskAnswer(row.saying, row.lang)

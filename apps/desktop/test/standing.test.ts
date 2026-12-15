@@ -34,6 +34,29 @@ const runs = () => {
 }
 
 describe('run history', () => {
+  it('a run that has to wait its turn moves the last-run time and writes its start only when it is taken, and is not asked for twice meanwhile', async () => {
+    const paths = await tempPaths()
+    const bot = await createBot(paths, { name: '다온' })
+    const task = await addBotTask(paths, bot.id, { name: '재고', goal: '창고 재고 세기', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 7, minute: 40 } }, new Date(2026, 7, 20, 9, 0))
+    const gate: { take(): void; end(end: RunEnd): void } = { take: () => undefined, end: () => undefined }
+    const asked: ScheduledRun[] = [], finishing: Promise<void>[] = []
+    const deps = { paths, runRoutine: async () => ({ ok: true }), now: () => new Date(2026, 7, 21, 7, 41), track: (finish: Promise<void>) => finishing.push(finish), runPrompt: async (run: ScheduledRun) => { asked.push(run); return { ok: true as const, started: new Promise<void>(resolve => { gate.take = resolve }), ended: new Promise<RunEnd>(resolve => { gate.end = resolve }) } } }
+    const kept = async () => (await loadBots(paths)).find(one => one.id === bot.id)!.tasks!.find(one => one.id === task.id)!
+    expect(await standingTick(deps)).toEqual([task.id])
+    expect(asked.map(run => run.id)).toEqual([task.id])
+    expect((await kept()).lastRunAt).toBeUndefined()
+    expect((await readRuns(paths)).filter(line => line.task === task.id)).toEqual([])
+    expect(await standingTick(deps)).toEqual([])
+    expect(asked).toHaveLength(1)
+    gate.take()
+    await vi.waitFor(async () => expect((await kept()).lastRunAt).toBe(new Date(2026, 7, 21, 7, 41).toISOString()))
+    await vi.waitFor(async () => expect((await readRuns(paths)).filter(line => line.task === task.id).map(line => line.state)).toEqual(['started']))
+    gate.end({ state: 'done' })
+    await Promise.all(finishing)
+    expect((await readRuns(paths)).filter(line => line.task === task.id).map(line => line.state)).toEqual(['done'])
+    expect(await standingTick(deps)).toEqual([])
+  })
+
   it('a catch-up after three passed-over days writes three missed lines and one late start, in order, and the end turns that start into done', async () => {
     const paths = await tempPaths()
     const bot = await createBot(paths, { name: '라온' })

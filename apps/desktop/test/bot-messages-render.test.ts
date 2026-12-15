@@ -14,11 +14,19 @@ describe('MessageTurn comparator', () => {
 
   it('sameTurn compares the drawn kind, the live step line, live, divider, lang, anchor and the time stamp', () => {
     const changes: Partial<TurnKeys>[] = [
-      { live: true }, { divider: 'Today' }, { lang: 'ko' }, { anchor: '--copy-a-1' }, { skipFiles: 'a.pptx' }, { kind: 'narration' }, { activity: '메일 읽는 중' }, { time: '오전 9:00' },
+      { live: true }, { divider: 'Today' }, { lang: 'ko' }, { anchor: '--copy-a-1' }, { skipFiles: 'a.pptx' }, { kind: 'narration' }, { activity: '메일 읽는 중' }, { time: '오전 9:00' }, { wait: 'queued' }, { wait: 'unresolved' },
     ]
     for (const change of changes) expect(sameTurn(base(), { ...base(), ...change })).toBe(false)
     expect(sameTurn({ ...base(), divider: 'Today' }, { ...base(), divider: 'Yesterday' })).toBe(false)
     expect(sameTurn({ ...base(), divider: 'Today' }, { ...base(), divider: 'Today' })).toBe(true)
     expect(sameTurn({ ...base(), time: '오전 9:00' }, { ...base(), time: null })).toBe(false)
+  })
+})
+
+describe('a message waiting its turn', () => {
+  it('redraws when its caption changes and when the wait is over', () => {
+    expect(sameTurn({ ...base(), wait: 'queued' }, { ...base(), wait: 'queued' })).toBe(true)
+    expect(sameTurn({ ...base(), wait: 'queued' }, { ...base(), wait: 'unresolved' })).toBe(false)
+    expect(sameTurn({ ...base(), wait: 'queued' }, base())).toBe(false)
   })
 })

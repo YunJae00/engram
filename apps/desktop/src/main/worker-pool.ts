@@ -56,7 +56,7 @@ export function idleBeyond(rows: { key: string; busy: boolean; lastUsed: number 
   return idle.slice(0, Math.max(0, idle.length - cap)).map(row => row.key)
 }
 
-export const waitLine = (korean: boolean): string => (korean ? '앞 작업 끝나면 바로 할게' : 'Starting as soon as the current job finishes')
+export const waitLine = (korean: boolean): string => (korean ? '앞 일 끝나는 대로 바로 할게요.' : 'I will start as soon as the current job finishes.')
 
 interface SamplerDeps {
   platform?: NodeJS.Platform

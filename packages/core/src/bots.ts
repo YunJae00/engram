@@ -94,6 +94,7 @@ export interface BotTurn {
   job?: string
   part?: string
   inbox?: string
+  unresolved?: boolean
 }
 
 interface BotSuggestion {
@@ -463,6 +464,21 @@ export function replaceBotTurn(paths: VaultPaths, botId: string, key: string, tu
     compactAt.delete(file)
     return true
   }, file).then(written => { if (written) for (const listener of turnListeners) listener(botId); return written })
+}
+
+export function moveBotTurnLast(paths: VaultPaths, botId: string, key: string): Promise<boolean> {
+  const file = chatPath(paths, botId)
+  return serialized(paths, async () => {
+    const lines = (await readFile(file, 'utf8').catch(() => '')).split('\n').filter(line => line.trim())
+    const at = lines.findIndex(line => { try { return (JSON.parse(line) as BotTurn).key === key } catch { return false } })
+    if (at < 0) return false
+    if (at === lines.length - 1) return false
+    const scratch = `${file}.${process.pid}.tmp`
+    await writeFile(scratch, `${[...lines.slice(0, at), ...lines.slice(at + 1), lines[at]].join('\n')}\n`)
+    await renameWithRetry(scratch, file)
+    compactAt.delete(file)
+    return true
+  }, file).then(moved => { if (moved) for (const listener of turnListeners) listener(botId); return moved })
 }
 
 export const keptTurn = async (paths: VaultPaths, botId: string, key: string): Promise<BotTurn | undefined> => (await storedRows(paths, botId, Infinity)).find(one => one.key === key)

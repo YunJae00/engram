@@ -109,3 +109,18 @@ it('a row whose last turn failed says so once the work has ended, and not after 
   expect(row([asked, broke], ['lead']).failed).toBeUndefined()
   expect(row([asked, broke, { role: 'assistant', text: '1시간에 2천 원이에요.', at: '2026-12-09T03:01:00.000Z' }]).failed).toBeUndefined()
 })
+
+it('a row carries how many items wait in its bot\'s inbox, and none when nothing waits', () => {
+  const rows = listRows(input({ bots: [bot('lead', '2026-01-01', { primary: true }), bot('seoyeon', '2026-01-02'), bot('doyun', '2026-01-03')], working: ['seoyeon'], queued: { seoyeon: 2, doyun: 1 } })).people[0]!.rows
+  expect(rows.map(one => [one.room, one.queued, one.working])).toEqual([['lead', undefined, false], ['seoyeon', 2, true], ['doyun', 1, false]])
+  expect(listRows(input({ bots: [bot('lead', '2026-01-01')], queued: { lead: 0 } })).people[0]!.rows[0]!.queued).toBeUndefined()
+})
+
+it('a message that could not be read back marks its row as not answered until the mark is gone', () => {
+  const said = { role: 'user' as const, text: '이 견적서 봐 줘', at: '2026-12-09T01:00:00.000Z' }
+  const row = (turns: ListBot['turns'], working: string[] = []) => listRows(input({ bots: [bot('lead', '2026-01-01', { turns })], working })).people[0]!.rows[0]!
+  expect(row([{ ...said, unresolved: true }]).failed).toBe(true)
+  expect(row([{ ...said, unresolved: true }, { role: 'assistant', text: '다른 답', at: '2026-12-09T02:00:00.000Z' }]).failed).toBe(true)
+  expect(row([{ ...said, unresolved: true }], ['lead']).failed).toBeUndefined()
+  expect(row([said]).failed).toBeUndefined()
+})

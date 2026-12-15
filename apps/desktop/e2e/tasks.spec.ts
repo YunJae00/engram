@@ -168,7 +168,7 @@ test('saved multiline questions render real paragraphs once and retain literal c
   await updateTask(paths, task.id, value => { value.state = 'done'; delete value.question })
 })
 
-test('a scheduled turn runs in the room that keeps it, notifies, and waits while that room has a question open', async () => {
+test('a scheduled turn runs in the room that keeps it, notifies, and leaves a question open in that room unanswered', async () => {
   const waiting = await seedBot(app, 'Waiting schedule')
   const pending = await createTask(paths, 'Needs approval', waiting.id)
   await updateTask(paths, pending.id, task => { task.state = 'waiting'; task.question = 'May I send this?' })
@@ -183,10 +183,11 @@ test('a scheduled turn runs in the room that keeps it, notifies, and waits while
   await page.getByTestId('bots-input').fill('Keep my draft')
   await expect.poll(async () => (await readNotices(paths)).filter(item => item.kind === 'scheduled' && !item.running && item.botId === ready.id).length, { timeout: 15_000 }).toBe(1)
   await expect(page.getByTestId('bots-input')).toHaveValue('Keep my draft')
-  expect((await listTasks(paths)).find(task => task.id === pending.id)?.state).toBe('waiting')
-  expect((await loadBots(paths)).find(bot => bot.id === waiting.id)?.tasks).toHaveLength(1)
+  await expect.poll(async () => (await readNotices(paths)).filter(item => item.kind === 'scheduled' && !item.running && item.botId === waiting.id).length, { timeout: 15_000 }).toBe(1)
+  expect((await listTasks(paths)).find(task => task.id === pending.id)).toMatchObject({ state: 'waiting', question: 'May I send this?' })
+  expect((await listTasks(paths)).filter(task => task.botId === waiting.id && task.scheduled).map(task => task.state)).toEqual(['done'])
+  expect((await loadBots(paths)).find(bot => bot.id === waiting.id)?.tasks).toHaveLength(0)
   expect((await loadBots(paths)).find(bot => bot.id === ready.id)?.tasks).toHaveLength(0)
-  expect((await readNotices(paths)).some(item => item.kind === 'scheduled' && item.botId === waiting.id)).toBe(false)
   expect(await loadBots(paths)).toHaveLength(bots)
   await updateTask(paths, pending.id, task => { task.state = 'done'; delete task.question })
 })

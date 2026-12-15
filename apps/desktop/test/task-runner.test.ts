@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { expect, it, vi } from 'vitest'
-import { createTask, findPlaybook, listTasks, TASK_MAX_TURNS, updateTask } from 'core'
+import { createTask, findPlaybook, listTasks, openItems, TASK_MAX_TURNS, updateTask } from 'core'
 import type { TurnOutcome } from '../src/main/task-runner.js'
 import { cards, command, done, setup, pressed, readback } from './task-runner-fixture.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
@@ -152,16 +152,19 @@ it('leaves committing presses for the person, one per page, and makes exactly th
   expect(t.sent[1]!.extra?.waits).toBeUndefined()
 })
 
-it('refuses a second message while the work runs, stops on request, and continues interrupted work after a restart', async () => {
+it('queues a second message while the work runs, drops it on stop, and continues interrupted work after a restart', async () => {
   let release!: () => void
   const t = await setup((_r, turn) => turn === 1 ? new Promise<TurnOutcome>((resolve) => { release = () => resolve(done('late')) }) : Promise.resolve(done('Resumed and finished')))
   const first = t.chat('Long job')
   await t.settle('running')
-  await expect(t.chat('Another thing')).rejects.toThrow('still working')
+  await expect(t.chat('Another thing')).resolves.toEqual({ queued: true })
+  expect((await openItems(t.paths, 'bot-1')).map(item => [item.text, item.state])).toEqual([['Long job', 'claimed'], ['Another thing', 'queued']])
   await t.runner.stopChannel('bot-bot-1')
   release()
   await first
   expect((await t.settle('stopped')).result).toBeUndefined()
+  await vi.waitFor(async () => expect(await openItems(t.paths, 'bot-1')).toEqual([]))
+  expect(t.sent).toHaveLength(1)
   const task = await createTask(t.paths, 'Tidy the shared drive', 'bot-z')
   await updateTask(t.paths, task.id, (x) => { x.state = 'running'; x.turns = 1 })
   await t.runner.resume()
@@ -172,11 +175,12 @@ it('refuses a second message while the work runs, stops on request, and continue
 it('claims a channel before disk awaits and does not dispatch after an early Stop', async () => {
   const t = await setup(async () => done('Unexpected'))
   const first = t.chat('One job')
-  await expect(t.chat('Two jobs')).rejects.toThrow('still working')
+  await expect(t.chat('Two jobs')).resolves.toEqual({ queued: true })
   await t.runner.stopChannel('bot-bot-1')
   await first
+  await vi.waitFor(async () => expect(await openItems(t.paths, 'bot-1')).toEqual([]))
   expect(t.sent).toHaveLength(0)
-  expect((await listTasks(t.paths))[0]!.state).toBe('stopped')
+  expect((await listTasks(t.paths)).filter(task => task.state !== 'stopped')).toEqual([])
 })
 
 it('uses the bounded closing attempts after a rejected first send so the conversation is free', async () => {

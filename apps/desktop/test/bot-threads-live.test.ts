@@ -6,11 +6,13 @@ const fixture = vi.hoisted(() => ({
   receive: (event: EngramEvent) => { for (const listener of fixture.listeners) listener(event) },
   botTranscript: vi.fn(),
   chatSend: vi.fn(async () => undefined),
+  queueList: vi.fn(async (): Promise<string[]> => []),
 }))
 vi.mock('../src/renderer/src/api.js', () => ({ api: {
   onEvent: (receive: (event: EngramEvent) => void) => { fixture.listeners.add(receive); return () => { fixture.listeners.delete(receive) } },
   botTranscript: fixture.botTranscript,
   chatSend: fixture.chatSend,
+  queueList: fixture.queueList,
   chatActive: async () => [],
   tasksList: async () => [],
   roomJobs: async () => ({ jobs: [] }),
@@ -30,17 +32,21 @@ it('reloads the complete transcript after task release invalidates an adopted an
   expect(botThreads.thread('reloaded').busy).toBe(false)
 })
 
-it('waits for the full adopted transcript before dispatching a queued follow-up', async () => {
-  let finishRead!: (value: { role: 'user' | 'assistant'; text: string }[]) => void
+it('after an adopted answer lands, a message waiting in the inbox shows from the host\'s list at the foot and the thread sends nothing itself', async () => {
+  let finishRead!: (value: { role: 'user' | 'assistant'; text: string; inbox?: string; key?: string }[]) => void
   fixture.botTranscript.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve }))
+  fixture.queueList.mockResolvedValue(['i-next'])
   botThreads.adopt('queued-reload')
-  botThreads.enqueue('queued-reload', 'Next question')
   fixture.receive({ type: 'chat:done', channel: 'bot-queued-reload', text: 'Previous answer' })
   await Promise.resolve()
+  finishRead([{ role: 'user', text: 'Previous question' }, { role: 'user', text: 'Next question', inbox: 'i-next', key: 'inbox:i-next' }, { role: 'assistant', text: 'Previous answer' }])
+  await vi.waitFor(() => expect(botThreads.thread('queued-reload').waiting).toEqual(['i-next']))
+  await vi.waitFor(() => expect(botThreads.thread('queued-reload').messages.map(m => [m.text, m.inbox])).toEqual([['Previous question', undefined], ['Previous answer', undefined], ['Next question', 'i-next']]))
   expect(fixture.chatSend).not.toHaveBeenCalled()
-  finishRead([{ role: 'user', text: 'Previous question' }, { role: 'assistant', text: 'Previous answer' }])
-  await vi.waitFor(() => expect(fixture.chatSend).toHaveBeenCalledOnce())
-  expect(fixture.chatSend.mock.calls[0]?.[0]).toMatchObject({ history: [{ role: 'user', text: 'Previous question' }, { role: 'assistant', text: 'Previous answer' }], message: 'Next question' })
+  fixture.queueList.mockResolvedValue([])
+  fixture.receive({ type: 'inbox:changed', botId: 'queued-reload' })
+  await vi.waitFor(() => expect(botThreads.thread('queued-reload').waiting).toEqual([]))
+  expect(fixture.chatSend).not.toHaveBeenCalled()
 })
 
 it('keeps Stop authoritative after a late completion echo and working notification', () => {

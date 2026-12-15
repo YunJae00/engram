@@ -18,14 +18,17 @@ test.beforeEach(async () => {
   await app.evaluate(({ ipcMain, BrowserWindow }) => {
     const fixture = globalThis as typeof globalThis & { pending: { request: { message: string; channel: string }; resolve(): void }[]; requests: string[] }
     fixture.pending = []; fixture.requests = []
-    for (const channel of ['chat:send', 'chat:active', 'chat:abort', 'chat:say']) ipcMain.removeHandler(channel)
+    for (const channel of ['chat:send', 'chat:active', 'chat:abort', 'chat:say', 'queue:list']) ipcMain.removeHandler(channel)
+    const lined = globalThis as typeof globalThis & { waiting: string[] }
+    lined.waiting = []
+    ipcMain.handle('queue:list', () => lined.waiting)
     ipcMain.handle('chat:active', () => fixture.pending.map(call => call.request.channel))
     ipcMain.handle('chat:send', (_event, request) => new Promise<void>(resolve => {
       fixture.requests.push(request.message); fixture.pending.push({ request, resolve })
       for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', { type: 'chat:token', channel: request.channel, text: 'Working on the current request.' })
     }))
     ipcMain.handle('chat:abort', () => { for (const call of fixture.pending.splice(0)) call.resolve() })
-    ipcMain.handle('chat:say', (_event, _channel: string, text: string) => ({ ok: true, action: 'relay', instruction: text }))
+    ipcMain.handle('chat:say', (_event, _channel: string, text: string) => { if (!text.startsWith('Later:')) return { ok: true, action: 'relay', instruction: text }; lined.waiting = ['i-later']; return { ok: true, inbox: 'i-later', waits: true } })
   })
   page = await roomWindow(app, botId)
   await expect(page.getByTestId('bots-input')).toBeVisible()
@@ -71,6 +74,28 @@ test('Stop ends the work and what was set to follow, and nothing is sent after a
   await expect(page.locator('.bubble-stop')).toHaveCount(0)
   await page.reload(); await expect(page.getByTestId('room-view')).toBeAttached()
   await expect(page.getByTestId('bots-input')).toBeVisible()
+  await page.waitForTimeout(500)
+  expect(await requests()).toEqual(['First'])
+})
+test('words that have to wait show at the foot of the thread marked as waiting from the host\'s list, lose the mark when their turn starts, and are never sent again by the window', async () => {
+  const input = page.getByTestId('bots-input')
+  await input.fill('First'); await input.press('Enter')
+  await expect(page.locator('.bubble-stop')).toBeVisible()
+  await input.fill('Later: and the totals'); await input.press('Enter')
+  await expect(input).toHaveValue('')
+  const waiting = page.locator('.bubble-msg.user', { hasText: 'Later: and the totals' })
+  await expect(waiting).toHaveClass(/waiting/)
+  await expect(page.getByTestId('inbox-note')).toHaveAttribute('data-state', 'queued')
+  await expect(page.locator('.bubble-msg.user')).toHaveText(['First', 'Later: and the totals'])
+  await finish()
+  await expect(page.locator('.bubble-stop')).toHaveCount(0)
+  await expect(waiting).toHaveClass(/waiting/)
+  await page.reload(); await expect(page.getByTestId('room-view')).toBeAttached()
+  await app.evaluate(({ BrowserWindow }, botId) => {
+    (globalThis as typeof globalThis & { waiting: string[] }).waiting = []
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', { type: 'inbox:changed', botId })
+  }, botId)
+  await expect(page.getByTestId('inbox-note')).toHaveCount(0)
   await page.waitForTimeout(500)
   expect(await requests()).toEqual(['First'])
 })

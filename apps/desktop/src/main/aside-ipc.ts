@@ -1,8 +1,8 @@
 import { conversationProgress } from './conversation-progress.js'
-import { taskQueued, clientTaskQueued, clearClientTaskQueues } from './task-notify.js'
 import { ipcMain } from 'electron'
-import { appendBotTurn, readBotTranscript, withoutSecrets, type VaultPaths } from 'core'
-import { clearUnread, saveUnread } from './record-store.js'
+import { appendBotTurn, readBotTranscript, type InboxKind, type VaultPaths } from 'core'
+import type { ChatRequestDto } from '../shared/types.js'
+import type { Accepted } from './task-runner.js'
 import { tapBroadcast } from './engine-health.js'
 import { flog } from './flog.js'
 import { asides, STEER_CAP, turnGoals, turnIds, workSoFar } from './turn-state.js'
@@ -13,15 +13,18 @@ interface AsideIpcDeps {
   paths: VaultPaths
   busy(channel: string): boolean
   reading(channel: string): boolean
+  running(channel: string): InboxKind | undefined
+  accept(request: ChatRequestDto, aside: boolean): Promise<Accepted>
+  read(botId: string, id: string): Promise<void>
   followUp(channel: string, text: string): Promise<boolean>
   callIn?(channel: string, text: string): Promise<boolean>
   stop?(channel: string, said: string): Promise<void>
 }
+type Said = { ok: boolean; reply?: string; action?: 'stop'; inbox?: string; waits?: boolean }
 
 let stopListening: (() => void) | undefined
 
 export function registerAsideIpc(deps: AsideIpcDeps): void {
-  ipcMain.removeHandler('chat:queued')
   ipcMain.removeHandler('chat:say')
   stopListening?.()
   const progress = conversationProgress()
@@ -29,47 +32,36 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
     progress.observe(event)
     if (event.type === 'bot:step') workSoFar.set(event.channel, [...(workSoFar.get(event.channel) ?? []).slice(-29), event.line])
   })
-  const watching = new Set<number>()
   const stops = new Map<string, number>()
   const sayChain = new Map<string, Promise<unknown>>()
-  ipcMain.handle('chat:queued', (event, botId: string, pending: boolean) => {
-    if (typeof botId !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(botId) || typeof pending !== 'boolean') return
-    const source = event.sender.id
-    if (!watching.has(source)) {
-      watching.add(source)
-      event.sender.once('destroyed', () => { watching.delete(source); clearClientTaskQueues(source) })
-    }
-    clientTaskQueued(botId, pending, source)
-  })
-  ipcMain.handle('chat:say', async (_e, channel: unknown, text: unknown): Promise<{ ok: boolean; reply?: string; action?: 'stop' }> => {
+  ipcMain.handle('chat:say', async (_e, channel: unknown, text: unknown, files: unknown): Promise<Said> => {
     if (typeof channel !== 'string' || !channel.startsWith('bot-') || typeof text !== 'string' || !text.trim() || text.length > STEER_CAP) return { ok: false }
+    const attachments = Array.isArray(files) ? files.filter((one): one is string => typeof one === 'string') : []
     const busy = deps.busy(channel)
     if (busy && deps.stop && stopAsked(text)) {
       stops.set(channel, (stops.get(channel) ?? 0) + 1)
       const reply = stopLineIn([text, turnGoals.get(channel) ?? '', ...(await readBotTranscript(deps.paths, channel.slice('bot-'.length), 6).catch(() => [])).map(turn => turn.text)])
-      await clearUnread(deps.paths, channel.slice('bot-'.length)).catch(() => flog('aside', 'record-write-failed'))
-      taskQueued(channel.slice('bot-'.length), false)
       await appendBotTurn(deps.paths, channel.slice('bot-'.length), { role: 'user', text: text.trim(), at: new Date().toISOString(), aside: true })
       setImmediate(() => { void deps.stop!(channel, reply).catch(error => flog('aside', error)) })
       return { ok: true, action: 'stop', reply }
     }
-    const stopsBefore = stops.get(channel) ?? 0
-    const stopped = (): boolean => (stops.get(channel) ?? 0) !== stopsBefore
-    if (busy && deps.callIn && await deps.callIn(channel, text.trim())) return { ok: true }
-    if (!busy || !deps.reading(channel)) return { ok: false }
-    const said = text.trim()
-    const botId = channel.slice('bot-'.length)
-    const queued = (sayChain.get(channel) ?? Promise.resolve()).then(() => store(channel, botId, said, stopped))
+    if (busy && !attachments.length && deps.callIn && await deps.callIn(channel, text.trim())) return { ok: true }
+    const queued = (sayChain.get(channel) ?? Promise.resolve()).then(() => store(channel, text.trim(), attachments))
     sayChain.set(channel, queued.catch(() => undefined))
-    return { ok: await (await queued).read || stopped() }
+    return (await queued).said
   })
-  const store = async (channel: string, botId: string, said: string, stopped: () => boolean): Promise<{ read: Promise<boolean> }> => {
-    const turn = turnIds.get(channel)
-    await appendBotTurn(deps.paths, botId, { role: 'user', text: withoutSecrets(said, said), at: new Date().toISOString(), aside: true, ...(turn ? { turn } : {}) })
-    const queued = await saveUnread(deps.paths, botId, said, stopped).catch(() => { flog('aside', 'record-write-failed'); return true })
-    if (stopped()) return { read: Promise.resolve(true) }
+  const store = async (channel: string, said: string, attachments: string[]): Promise<{ said: Said | Promise<Said> }> => {
+    const botId = channel.slice('bot-'.length)
+    const injects = !attachments.length && deps.reading(channel), steers = injects && deps.running(channel) === 'user'
+    const turn = steers ? turnIds.get(channel) : undefined, stopsBefore = stops.get(channel) ?? 0
+    const accepted = await deps.accept({ engineId: '', botId, channel, message: said, history: [], ...(attachments.length ? { attachments } : {}), ...(turn ? { turn } : {}) }, steers)
+    if (!accepted.id) return { said: { ok: !accepted.queued } }
+    const id = accepted.id
+    if (!accepted.queued || !injects || !deps.reading(channel) || (stops.get(channel) ?? 0) !== stopsBefore) return { said: { ok: true, inbox: id, ...(accepted.queued && !steers ? { waits: true } : {}) } }
     asides.set(channel, [...(asides.get(channel) ?? []), { role: 'user', text: said }])
-    taskQueued(botId, queued)
-    return { read: deps.followUp(channel, said) }
+    const read = deps.followUp(channel, said).then(async taken => { if (taken) await deps.read(botId, id).catch(error => flog('aside', error)); return taken })
+    if (steers) return { said: read.then(() => ({ ok: true, inbox: id })) }
+    read.catch(error => flog('aside', error))
+    return { said: { ok: true, inbox: id, waits: true } }
   }
 }

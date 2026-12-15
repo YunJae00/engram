@@ -66,6 +66,8 @@ describe('roomDecision: one projection for the row, the marker and the room', ()
       const row = listRows(input).chats[0]!
       expect(!!row.waiting, label).toBe(!!decision?.actionable)
       expect(rowWaiting(row), label).toBe(decision?.actionable ? 'list.waiting' : '')
+      const lined = listRows({ ...input, queued: { [id]: 2 } }).chats[0]!
+      expect(rowWaiting(lined), label).toBe(decision?.actionable ? 'list.waiting' : busy ? '' : 'list.queued:2')
       expect(rowPreview(row), label).toBe(rowPreview(listRows({ ...input, waiting: [] }).chats[0]!))
       const card = ChoiceCard({ decision, lang: 'ko', entered: false, onPick: () => undefined })
       expect(card === null, label).toBe(!decision?.options.length)

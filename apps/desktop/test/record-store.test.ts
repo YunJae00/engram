@@ -10,8 +10,8 @@ vi.mock('core', async importOriginal => {
   return { ...real, changeTasks: (...args: Parameters<typeof real.changeTasks>) => { writes.count++; return real.changeTasks(...args) } }
 })
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { createTask, listTasks, updateTask, type VaultPaths } from 'core'
-import { checkpointsMoved, clearUnread, readResume, saveUnread, turnRecord } from '../src/main/record-store.js'
+import { addUnread, changeTasks, createTask, enqueue, finish, listTasks, updateTask, type VaultPaths } from 'core'
+import { checkpointsMoved, hasUnread, readResume, turnRecord } from '../src/main/record-store.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
@@ -43,18 +43,29 @@ it('puts a committed action on disk before the step returns', async () => {
   expect((await recordOf(task.id))!.actions).toEqual([{ tool: 'press', args: { target: 'Reserve pitch 4' } }, { tool: 'press', args: { target: 'Pay deposit' } }])
 })
 
-it('keeps a mid-work message unread until the turn that read it ends, and stop empties it', async () => {
-  const task = await running('camp')
-  await saveUnread(paths, 'camp', 'Only sites with showers', () => false)
-  const resume = await readResume(paths, 'camp', [])
-  expect(resume.unread).toEqual(['Only sites with showers'])
-  await saveUnread(paths, 'camp', 'Under 30,000 won', () => false)
-  await turnRecord(paths, 'camp', 'x').end({ answer: '', fellBack: false, steps: [] }, resume.unread)
+it('keeps a mid-work message unread in the inbox until the step that read it closes it, and a stop empties it', async () => {
+  await running('camp')
+  const said = async (text: string) => { const added = await enqueue(paths, { botId: 'camp', kind: 'user', text }); if (!added.ok) throw new Error(added.reason); return added.item.id }
+  expect(await hasUnread(paths, 'camp')).toBe(false)
+  const first = await said('Only sites with showers')
+  expect(await hasUnread(paths, 'camp')).toBe(true)
+  const second = await said('Under 30,000 won')
+  await finish(paths, 'camp', first, 'done')
+  expect(await hasUnread(paths, 'camp')).toBe(true)
+  await finish(paths, 'camp', second, 'dropped')
+  expect(await hasUnread(paths, 'camp')).toBe(false)
+  expect((await readResume(paths, 'camp', [])).unread).toEqual([])
+  await enqueue(paths, { botId: 'camp', kind: 'scheduled', text: 'Morning digest' })
+  expect(await hasUnread(paths, 'camp')).toBe(false)
+})
+
+it('still hands a job record written by an older app its unread words, and drops the ones a turn read', async () => {
+  const task = await running('lake')
+  await changeTasks(paths, tasks => { for (const text of ['Only sites with showers', 'Under 30,000 won']) addUnread(tasks.find(one => one.id === task.id)!, text) })
+  const resume = await readResume(paths, 'lake', [])
+  expect(resume.unread).toEqual(['Only sites with showers', 'Under 30,000 won'])
+  await turnRecord(paths, 'lake', 'x').end({ answer: '', fellBack: false, steps: [] }, ['Only sites with showers'])
   expect((await recordOf(task.id))!.unread).toEqual(['Under 30,000 won'])
-  await clearUnread(paths, 'camp')
-  expect((await recordOf(task.id))!.unread).toBeUndefined()
-  await saveUnread(paths, 'camp', 'Never mind', () => true)
-  expect((await recordOf(task.id))!.unread).toBeUndefined()
 })
 
 it('moves each bot checkpoint into its job once, renaming the folder first and keeping it', async () => {

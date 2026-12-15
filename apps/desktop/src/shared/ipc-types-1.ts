@@ -143,6 +143,8 @@ export interface ChatTurnDto {
   key?: string
   job?: string
   part?: string
+  inbox?: string
+  unresolved?: boolean
   sent?: { job: string; parts: string[]; to?: TurnSpeaker; helpers?: number; state: RoomPartState }
 }
 

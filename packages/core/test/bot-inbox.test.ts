@@ -1,8 +1,8 @@
 import { readFile, readdir, writeFile, mkdir, chmod } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { expect, test } from 'vitest'
-import { appendBotTurn, readBotTranscript } from '../src/bots.js'
-import { claimNext, enqueue, finish, INBOX_KEEP_CLOSED_DAYS, INBOX_MAX_ATTEMPTS, INBOX_OPEN_MAX, inboxFile, inboxTurnKey, openForRoot, openItems, park, pass, recoverInbox, reportItemId, requeueClaimed, resumeItem, type InboxItem, type InboxRecords } from '../src/bot-inbox.js'
+import { appendBotTurn, moveBotTurnLast, readBotTranscript } from '../src/bots.js'
+import { claimNext, enqueue, finish, INBOX_KEEP_CLOSED_DAYS, INBOX_MAX_ATTEMPTS, INBOX_OPEN_MAX, inboxFile, inboxTurnKey, openForRoot, openItems, park, pass, recoverInbox, owedItemId, requeueClaimed, resumeItem, type InboxItem, type InboxRecords } from '../src/bot-inbox.js'
 import type { DelegatedTask } from '../src/delegated-tasks.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -50,7 +50,7 @@ test('two callers enqueueing at once both keep their item', async () => {
 
 test('an id that is still open is not added twice, and a closed one is queued again', async () => {
   const paths = await desk()
-  const id = reportItemId('t-3')
+  const id = owedItemId('t-3')
   await added(paths, { id, botId: 'b1', kind: 'bot_reply', text: '' })
   await added(paths, { id, botId: 'b1', kind: 'bot_reply', text: '' })
   expect(await openItems(paths, 'b1')).toHaveLength(1)
@@ -157,19 +157,21 @@ test('garbage bytes are kept aside and the queued message and the owed result co
   await appendBotTurn(paths, 'b1', { role: 'user', text: said.text, at: said.createdAt, attachments: ['f-1'], inbox: said.id, key: inboxTurnKey(said.id) })
   await writeFile(inboxFile(paths, 'b1'), garbage)
   const records: InboxRecords = { turns: await readBotTranscript(paths, 'b1'), tasks: [owedTask('t-5', 'b1'), owedTask('t-6', 'b2')], lostFiles: new Set(), owed: () => true }
-  const out = await recoverInbox(paths, 'b1', records)
+  const out = await recoverInbox(paths, 'b1', async () => records)
   expect((await readFile(out.quarantined)).equals(garbage)).toBe(true)
   expect(out.quarantined).toMatch(/b1\.json\.corrupt-[0-9a-f]{16}$/)
   expect(out.unresolved).toEqual([])
-  expect(out.recovered.map(one => [one.id, one.kind, one.state])).toEqual([[said.id, 'user', 'queued'], [reportItemId('t-5'), 'bot_reply', 'queued']])
+  expect(out.recovered.map(one => [one.id, one.kind, one.state])).toEqual([[said.id, 'user', 'queued'], [owedItemId('t-5'), 'bot_reply', 'queued']])
   expect(out.recovered[0]).toMatchObject({ text: said.text, request: { attachments: ['f-1'] }, createdAt: said.createdAt })
   expect((await claimNext(paths, 'b1'))?.id).toBe(said.id)
   expect((await claimNext(paths, 'b1'))).toBeUndefined()
   await finish(paths, 'b1', said.id, 'done')
-  expect((await claimNext(paths, 'b1'))?.id).toBe(reportItemId('t-5'))
-  await finish(paths, 'b1', reportItemId('t-5'), 'done')
+  expect((await claimNext(paths, 'b1'))?.id).toBe(owedItemId('t-5'))
+  await finish(paths, 'b1', owedItemId('t-5'), 'done')
   expect(await claimNext(paths, 'b1')).toBeUndefined()
-  expect((await recoverInbox(paths, 'b1', records)).quarantined).toBe('')
+  let asked = 0
+  expect((await recoverInbox(paths, 'b1', async () => { asked++; return records })).quarantined).toBe('')
+  expect(asked).toBe(0)
 })
 
 test('a truncated file gives back its complete items with their states', async () => {
@@ -180,7 +182,7 @@ test('a truncated file gives back its complete items with their states', async (
   await claimNext(paths, 'b1')
   const whole = await readFile(inboxFile(paths, 'b1'), 'utf8')
   await writeFile(inboxFile(paths, 'b1'), whole.slice(0, whole.lastIndexOf('잘려') + 2))
-  const out = await recoverInbox(paths, 'b1', noRecords)
+  const out = await recoverInbox(paths, 'b1', async () => noRecords)
   expect(out.recovered).toEqual([])
   expect((await stored(paths, 'b1')).items.map(one => [one.text, one.state])).toEqual([[first.text, 'claimed'], ['저녁 정리', 'queued']])
   expect((await readdir(dirname(inboxFile(paths, 'b1')))).filter(name => name.includes('.corrupt-'))).toHaveLength(1)
@@ -193,7 +195,7 @@ test('a turn whose task already ended is not run again, and one still open keeps
   await mkdir(dirname(inboxFile(paths, 'b1')), { recursive: true })
   await writeFile(inboxFile(paths, 'b1'), garbage)
   const tasks = [owedTask('t-1', 'b1', { state: 'done', inbox: 'i-old' }), owedTask('t-2', 'b1', { state: 'running', inbox: 'i-live' })]
-  const out = await recoverInbox(paths, 'b1', { turns: await readBotTranscript(paths, 'b1'), tasks, lostFiles: new Set(), owed: () => false })
+  const out = await recoverInbox(paths, 'b1', async () => ({ turns: await readBotTranscript(paths, 'b1'), tasks, lostFiles: new Set(), owed: () => false }))
   expect(out.recovered.map(one => [one.id, one.state, one.taskId])).toEqual([['i-old', 'done', 't-1'], ['i-live', 'queued', 't-2']])
   expect((await claimNext(paths, 'b1'))?.id).toBe('i-live')
   expect(await claimNext(paths, 'b1')).toBeUndefined()
@@ -204,7 +206,7 @@ test('a message whose file is gone is listed as unresolved and not queued', asyn
   await appendBotTurn(paths, 'b1', { role: 'user', text: '이 계약서 요약해 줘', at: day(0).toISOString(), attachments: ['f-gone'], inbox: 'i-file', key: inboxTurnKey('i-file') })
   await mkdir(dirname(inboxFile(paths, 'b1')), { recursive: true })
   await writeFile(inboxFile(paths, 'b1'), garbage)
-  const out = await recoverInbox(paths, 'b1', { turns: await readBotTranscript(paths, 'b1'), tasks: [], lostFiles: new Set(['f-gone']), owed: () => false })
+  const out = await recoverInbox(paths, 'b1', async () => ({ turns: await readBotTranscript(paths, 'b1'), tasks: [], lostFiles: new Set(['f-gone']), owed: () => false }))
   expect(out.unresolved).toEqual([{ id: 'i-file', botId: 'b1', at: day(0).toISOString(), reason: 'file' }])
   expect(await openItems(paths, 'b1')).toEqual([])
 })
@@ -213,8 +215,33 @@ test('the bad file is not written over when recovery itself throws', async () =>
   const paths = await desk()
   await mkdir(dirname(inboxFile(paths, 'b1')), { recursive: true })
   await writeFile(inboxFile(paths, 'b1'), garbage)
-  const records: InboxRecords = { get turns(): never { throw new Error('the transcript could not be read') }, tasks: [], lostFiles: new Set(), owed: () => false }
-  await expect(recoverInbox(paths, 'b1', records)).rejects.toThrow(/transcript/)
+  await expect(recoverInbox(paths, 'b1', async () => { throw new Error('the transcript could not be read') })).rejects.toThrow(/transcript/)
   expect((await readFile(inboxFile(paths, 'b1'))).equals(garbage)).toBe(true)
   await expect(claimNext(paths, 'b1')).rejects.toThrow(/could not be read/)
+})
+
+test('a stored turn that waited moves to the end of the thread, once', async () => {
+  const paths = await desk()
+  const at = day(0).toISOString()
+  await appendBotTurn(paths, 'b1', { role: 'user', text: '먼저 물은 것', at })
+  await appendBotTurn(paths, 'b1', { role: 'user', text: '기다린 말', at, inbox: 'i-9', key: inboxTurnKey('i-9') })
+  await appendBotTurn(paths, 'b1', { role: 'assistant', text: '먼저 물은 것의 답', at })
+  expect(await moveBotTurnLast(paths, 'b1', inboxTurnKey('i-9'))).toBe(true)
+  const turns = await readBotTranscript(paths, 'b1')
+  expect(turns.map(turn => [turn.text, turn.aside, turn.inbox])).toEqual([['먼저 물은 것', undefined, undefined], ['먼저 물은 것의 답', undefined, undefined], ['기다린 말', undefined, 'i-9']])
+  expect(new Set(turns.map(turn => turn.id)).size).toBe(3)
+  expect(await moveBotTurnLast(paths, 'b1', inboxTurnKey('i-9'))).toBe(false)
+  expect(await moveBotTurnLast(paths, 'b1', inboxTurnKey('i-none'))).toBe(false)
+  expect((await readBotTranscript(paths, 'b1')).map(turn => turn.text)).toEqual(['먼저 물은 것', '먼저 물은 것의 답', '기다린 말'])
+})
+
+test('items made in the same instant keep the order they were made in', async () => {
+  const paths = await desk()
+  const now = day(3)
+  const ids: string[] = []
+  for (let n = 0; n < 12; n++) ids.push((await added(paths, { botId: 'b1', kind: 'user', text: `같은 순간 ${n}` }, now)).id)
+  expect([...ids].sort()).toEqual(ids)
+  const claimed: string[] = []
+  for (let next = await claimNext(paths, 'b1'); next; next = await claimNext(paths, 'b1')) { claimed.push(next.text); await finish(paths, 'b1', next.id, 'done') }
+  expect(claimed).toEqual(Array.from({ length: 12 }, (_, n) => `같은 순간 ${n}`))
 })

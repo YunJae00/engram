@@ -1,6 +1,6 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { renameWithRetry, addUnread, changeTasks, dropUnread, latestRecord, listTasks, noteAction, notePlan, noteTurn, readableRecord, resumeText, TURN_INTERRUPTED, TURN_STARTED, type AgentLoopResult, type AgentLoopStep, type DelegatedTask, type JobPlan, type VaultPaths } from 'core'
+import { renameWithRetry, changeTasks, dropUnread, openItems, latestRecord, listTasks, noteAction, notePlan, noteTurn, readableRecord, resumeText, TURN_INTERRUPTED, TURN_STARTED, type AgentLoopResult, type AgentLoopStep, type DelegatedTask, type JobPlan, type VaultPaths } from 'core'
 import { flog } from './flog.js'
 
 const OPEN = ['queued', 'running', 'waiting']
@@ -46,16 +46,7 @@ export async function readResume(paths: VaultPaths, botId: string, history: read
   return { text: resumeText(latestRecord(tasks, botId)?.record, unread, history), unread, ...(plan ? { plan } : {}) }
 }
 
-export const hasUnread = async (paths: VaultPaths, botId: string): Promise<boolean> => unreadOf(await listTasks(paths), botId).length > 0
-
-export async function saveUnread(paths: VaultPaths, botId: string, text: string, dropped: () => boolean): Promise<boolean> {
-  await checkpointsMoved(paths)
-  return changeTasks(paths, tasks => { const job = currentJob(tasks, botId); if (job && !dropped()) addUnread(job, text); return unreadOf(tasks, botId).length > 0 })
-}
-
-export function clearUnread(paths: VaultPaths, botId: string): Promise<void> {
-  return changeTasks(paths, tasks => { for (const t of mine(tasks, botId)) dropUnread(t, t.record?.unread ?? []) })
-}
+export const hasUnread = async (paths: VaultPaths, botId: string): Promise<boolean> => (await openItems(paths, botId)).some(item => item.kind === 'user' && item.state === 'queued')
 
 export function turnRecord(paths: VaultPaths, botId: string, request: string) {
   let job: string | undefined, timer: ReturnType<typeof setTimeout> | undefined, noted = 0

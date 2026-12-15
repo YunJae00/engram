@@ -136,7 +136,6 @@ export const ko1 = {
   'outage.body': '잠깐 연결이 끊겨서 답을 못 받았어요. 조금 뒤에 같은 말을 한 번 더 보내 주세요.',
   'error.stopped': '문제가 생겨서 이번 건 끝내지 못했어요. 한 번 더 말씀해 주시면 다시 해볼게요.',
   'error.copied': '복사됨',
-  'aside.next': '알겠어요. 지금 하는 일이 끝나는 대로 할게요.',
   'empty.capture': '아래의 기억하기를 누르고 생각을 적은 뒤 Enter를 누르세요. Openus가 알아서 정리해 줘요.',
   'activity.list': '라이브러리',
   'banner.getBrain': 'AI 설정',

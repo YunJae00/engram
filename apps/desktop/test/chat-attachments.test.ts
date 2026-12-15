@@ -232,7 +232,7 @@ it('puts a draft back again when only its files changed since the last put-back'
   expect(store.thread('first')).toMatchObject({ draft: '', attachments: [], restored: false })
 })
 
-it('waits for a settled turn’s IPC cleanup before sending the next message and ignores its late rejection', async () => {
+it('sends the next message at once while a settled turn’s IPC cleanup still runs, and ignores its late rejection', async () => {
   const store = createBotThreads('first')
   const oldFile = { id: 'old-file', name: 'old.txt', size: 10 }
   const nextFile = { id: 'next-file', name: 'next.txt', size: 10 }
@@ -242,15 +242,15 @@ it('waits for a settled turn’s IPC cleanup before sending the next message and
   let resolveNext!: () => void
   const oldRequest = new Promise<void>((_resolve, reject) => { rejectOld = reject })
   const nextRequest = new Promise<void>(resolve => { resolveNext = resolve })
-  const api: Pick<EngramApi, 'chatSend' | 'onEvent'> = {
+  const api: Pick<EngramApi, 'chatSend' | 'chatSay' | 'onEvent'> = {
     onEvent: listener => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    chatSay: vi.fn(async () => ({ ok: true })),
     chatSend: vi.fn().mockReturnValueOnce(oldRequest).mockReturnValueOnce(nextRequest),
   }
   const oldSend = sendBotMessage(api, store, 'first', 'Old completed question', [oldFile])
   emit({ type: 'chat:done', channel: 'bot-first', text: 'Completed answer' })
   const nextSend = sendBotMessage(api, store, 'first', 'New question to restore', [nextFile])
-  expect(store.thread('first').queued).toHaveLength(1)
-  expect(api.chatSend).toHaveBeenCalledTimes(1)
+  expect(api.chatSend).toHaveBeenCalledTimes(2)
   rejectOld(new Error('Delayed old post-processing failure'))
   await oldSend
   expect(store.thread('first').busy).toBe(true)

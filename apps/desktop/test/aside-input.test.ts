@@ -10,6 +10,7 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn(), tapBroadcas
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('../src/main/task-notify.js', () => ({ taskQueued: vi.fn(), clientTaskQueued: vi.fn(), clearClientTaskQueues: vi.fn() }))
 import { registerAsideIpc } from '../src/main/aside-ipc.js'
+import { acceptor, waitingWords } from './aside-acceptor.js'
 import { takeAsides, turnGoals, turnIds } from '../src/main/turn-state.js'
 import { closeFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps } from '../src/main/midstream-followup.js'
 import { runToolSession, type AgentLoopDeps, type Engine, type EngineCwd, type ToolSessionJob } from 'core'
@@ -17,7 +18,8 @@ import { checkpointsMoved, turnRecord } from '../src/main/record-store.js'
 import { createTask, listTasks, updateTask } from 'core'
 
 const working = async (paths: VaultPaths, botId: string) => { const task = await createTask(paths, 'Compare the riverside cafes', botId); await updateTask(paths, task.id, t => { t.state = 'running' }); return task }
-const unread = async (paths: VaultPaths, botId: string) => (await listTasks(paths)).filter(t => t.botId === botId).flatMap(t => t.record?.unread ?? [])
+const unread = waitingWords
+const olderUnread = async (paths: VaultPaths, botId: string) => (await listTasks(paths)).filter(t => t.botId === botId).flatMap(t => t.record?.unread ?? [])
 const acknowledge = (paths: VaultPaths, botId: string, read: string[]) => turnRecord(paths, botId, '').end({ answer: '', steps: [], fellBack: false }, read)
 import { absentAfter } from '../../../packages/core/test/helpers.js'
 import { broadcast } from '../src/main/engine-health.js'
@@ -33,16 +35,15 @@ it('hands a message said as the turn completes to the running turn once', async 
   const paths = { cache } as VaultPaths
   let calls = 0
   const held: string[] = []
-  registerAsideIpc({ paths, busy: () => ++calls === 1, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {} })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => ++calls === 1, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {} })
   expect(handlers.has('chat:steer')).toBe(false)
   try {
     await working(paths, 'late')
-    expect(await handlers.get('chat:say')!({}, 'bot-late', 'Do not submit')).toEqual({ ok: true })
+    expect(await handlers.get('chat:say')!({}, 'bot-late', 'Do not submit')).toMatchObject({ ok: true })
     expect(held).toEqual(['Do not submit'])
     expect((await readBotTranscript(paths, 'late')).map(turn => [turn.role, turn.text, !!turn.aside, !!turn.progress])).toEqual([['user', 'Do not submit', true, false]])
-    expect(await unread(paths, 'late')).toEqual(['Do not submit'])
-    await acknowledge(paths, 'late', ['Do not submit'])
     expect(await unread(paths, 'late')).toEqual([])
+    expect((await readBotTranscript(paths, 'late')).map(turn => turn.inbox)).toEqual([undefined])
   } finally { await rm(cache, { recursive: true, force: true }) }
 })
 
@@ -51,7 +52,7 @@ it('records a message said mid-work under the turn it joined, and under none whe
   await mkdir(temporary, { recursive: true })
   const cache = await mkdtemp(join(temporary, 'aside-turn-'))
   const paths = { cache } as VaultPaths
-  registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async () => true, setOffersAside: async () => {} })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: () => true, followUp: async () => true, setOffersAside: async () => {} })
   try {
     turnIds.set('bot-fig', 't-fig-1')
     await handlers.get('chat:say')!({}, 'bot-fig', '교통비만요')
@@ -71,43 +72,45 @@ it('migrates an old returned instruction into pending input exactly once', async
     await writeFile(join(cache, 'checkpoints/one.json'), JSON.stringify({ pending: [], returned: ['Only read'], replayed: ['Old instruction'] }))
     await working(paths, 'one')
     await checkpointsMoved(paths)
-    expect(await unread(paths, 'one')).toEqual(['Only read'])
+    expect(await olderUnread(paths, 'one')).toEqual(['Only read'])
     await acknowledge(paths, 'one', ['Only read'])
+    expect(await olderUnread(paths, 'one')).toEqual([])
     expect(await unread(paths, 'one')).toEqual([])
   } finally { await rm(cache, { recursive: true, force: true }) }
 })
 
-it('acknowledges a persisted user row even when checkpoint storage fails afterward', async () => {
+it('acknowledges a persisted user row even when closing its inbox item fails afterward', async () => {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const cache = await mkdtemp(join(temporary, 'aside-write-failure-'))
   const paths = { cache } as VaultPaths
-  const store = await import('../src/main/record-store.js')
-  const change = vi.spyOn(store, 'saveUnread').mockRejectedValueOnce(new Error('disk unavailable'))
-  registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async () => true, setOffersAside: async () => {} })
+  const change = vi.fn(async () => { throw new Error('disk unavailable') })
+  registerAsideIpc({ ...acceptor(paths), read: change, paths, busy: () => true, reading: () => true, followUp: async () => true, setOffersAside: async () => {} })
   try {
     await expect(handlers.get('chat:say')!({}, 'bot-persisted', 'Only Claude Desktop')).resolves.toMatchObject({ ok: true })
+    expect(change).toHaveBeenCalledOnce()
     expect((await readBotTranscript(paths, 'persisted')).filter(turn => turn.role === 'user').map(turn => turn.text)).toEqual(['Only Claude Desktop'])
-  } finally { change.mockRestore(); await rm(cache, { recursive: true, force: true }) }
+  } finally { await rm(cache, { recursive: true, force: true }) }
 })
 
 
-it('relays every message said while the turn runs, whatever it says, and refuses it once the answer is done', async () => {
+it('relays every message said while the turn runs, whatever it says, and queues it unread once the answer is done', async () => {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const cache = await mkdtemp(join(temporary, 'aside-done-'))
   const paths = { cache } as VaultPaths
   const held: string[] = []
   let answered = false
-  registerAsideIpc({ paths, busy: () => true, reading: () => !answered, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {} })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: () => !answered, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {} })
   const say = (text: string) => handlers.get('chat:say')!({}, 'bot-done', text) as Promise<{ ok: boolean }>
   const words = ['오래 걸리네요 ㅎㅎ', '창원 시세도 같이 봐 줄 수 있어?', '아 그건 됐고 목포로', '고생 많으세요', 'Make it a short list']
   try {
-    for (const one of words) expect(await say(one)).toEqual({ ok: true })
+    for (const one of words) expect(await say(one)).toMatchObject({ ok: true })
     answered = true
-    expect(await say('끝났으면 알려줘')).toEqual({ ok: false })
+    expect(await say('끝났으면 알려줘')).toMatchObject({ ok: true, waits: true })
     expect(held).toEqual(words)
-    expect((await readBotTranscript(paths, 'done')).map(turn => [turn.role, turn.text])).toEqual(words.map(one => ['user', one]))
+    expect(await unread(paths, 'done')).toEqual(['끝났으면 알려줘'])
+    expect((await readBotTranscript(paths, 'done')).map(turn => [turn.role, turn.text])).toEqual([...words, '끝났으면 알려줘'].map(one => ['user', one]))
   } finally { await rm(cache, { recursive: true, force: true }) }
 })
 
@@ -117,7 +120,7 @@ it('a Korean room\'s stop line is Korean for an English stop word, with no setti
   const cache = await mkdtemp(join(temporary, 'aside-quince-'))
   const paths = { cache } as VaultPaths
   const stopped: [string, string][] = []
-  registerAsideIpc({ paths, busy: () => true, reading: () => false, followUp: async () => true, setOffersAside: async () => {}, stop: async (channel, said) => { stopped.push([channel, said]) } })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: () => false, followUp: async () => true, setOffersAside: async () => {}, stop: async (channel, said) => { stopped.push([channel, said]) } })
   try {
     const at = new Date().toISOString()
     await appendBotTurn(paths, 'quince', { role: 'user', text: '모과 수확 시기 알아봐 줘', at })
@@ -142,7 +145,7 @@ it('stops the conversation at once when the whole message is a stop word, and le
   const paths = { cache } as VaultPaths
   const stopped: [string, string][] = [], held: string[] = []
   let busy = true
-  registerAsideIpc({ paths, busy: () => busy, reading: () => false, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {}, stop: async (channel, said) => { stopped.push([channel, said]) } })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => busy, reading: () => false, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {}, stop: async (channel, said) => { stopped.push([channel, said]) } })
   try {
     expect(await handlers.get('chat:say')!({}, 'bot-team', '멈춰')).toEqual({ ok: true, action: 'stop', reply: '멈췄어요.' })
     expect(await handlers.get('chat:say')!({}, 'bot-team', 'stop')).toEqual({ ok: true, action: 'stop', reply: '멈췄어요.' })
@@ -158,7 +161,7 @@ it('stops the conversation at once when the whole message is a stop word, and le
     expect((await readBotTranscript(paths, 'team')).map(turn => [turn.role, turn.text, turn.aside])).toEqual([['user', '멈춰', true], ['user', 'stop', true]])
     expect(await unread(paths, 'team')).toEqual([])
     busy = false
-    expect(await handlers.get('chat:say')!({}, 'bot-team', '멈춰')).toEqual({ ok: false })
+    expect(await handlers.get('chat:say')!({}, 'bot-team', '멈춰')).toMatchObject({ ok: true, waits: true })
     expect(stopped).toHaveLength(4)
   } finally { await rm(cache, { recursive: true, force: true }) }
 })
@@ -169,26 +172,21 @@ it('drops a message still being saved when a stop word lands meanwhile, so the s
   const cache = await mkdtemp(join(temporary, 'aside-stop-race-'))
   const paths = { cache } as VaultPaths
   const held: string[] = []
-  const store = await import('../src/main/record-store.js')
-  const realSave = store.saveUnread.bind(store), realClear = store.clearUnread.bind(store)
-  const gated: { clears: boolean; release(): void }[] = []
-  const save = vi.spyOn(store, 'saveUnread').mockImplementation((...args) => new Promise<boolean>(done => { gated.push({ clears: false, release: () => { void realSave(...args).then(done) } }) }))
-  const clear = vi.spyOn(store, 'clearUnread').mockImplementation((...args) => new Promise<void>(done => { gated.push({ clears: true, release: () => { void realClear(...args).then(done) } }) }))
+  const taking = acceptor(paths)
+  const gated: (() => void)[] = []
+  const accept: typeof taking.accept = (...args) => new Promise(done => { gated.push(() => { void taking.accept(...args).then(done) }) })
   await working(paths, 'race')
-  registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {}, stop: async () => {} })
+  registerAsideIpc({ ...taking, accept, paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {}, stop: async () => {} })
   try {
     const saying = handlers.get('chat:say')!({}, 'bot-race', '광주 숙소도 같이 봐줘')
-    const stopping = handlers.get('chat:say')!({}, 'bot-race', '그만')
-    await vi.waitFor(() => expect(gated).toHaveLength(2))
-    const clears = (one: typeof gated[number]) => one.clears
-    gated.filter(clears).forEach(one => one.release())
-    expect(await stopping).toEqual({ ok: true, action: 'stop', reply: '멈췄어요.' })
-    gated.filter(one => !clears(one)).forEach(one => one.release())
-    expect(await saying).toEqual({ ok: true })
+    await vi.waitFor(() => expect(gated).toHaveLength(1))
+    expect(await handlers.get('chat:say')!({}, 'bot-race', '그만')).toEqual({ ok: true, action: 'stop', reply: '멈췄어요.' })
+    gated[0]!()
+    expect(await saying).toMatchObject({ ok: true })
+    expect((await saying as { waits?: boolean }).waits).toBeUndefined()
     expect(held).toEqual([])
     expect(takeAsides('bot-race')).toEqual([])
-    expect(await unread(paths, 'race')).toEqual([])
-  } finally { save.mockRestore(); clear.mockRestore(); await rm(cache, { recursive: true, force: true }) }
+  } finally { await rm(cache, { recursive: true, force: true }) }
 })
 
 it('writes no assistant line for a message said mid-work: the person\'s words are stored and handed to the running work, and nothing else', async () => {
@@ -198,13 +196,13 @@ it('writes no assistant line for a message said mid-work: the person\'s words ar
   const paths = { cache, workspace: join(cache, 'workspace'), privateDir: join(cache, 'workspace', '.engram') } as VaultPaths
   const held: string[] = []
   turnGoals.set('bot-quiet', '다음 주 강릉 숙소 세 곳 비교해줘')
-  registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {} })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {} })
   const words = ['주차 되는 곳만 남겨', '언제쯤 끝나요?', '1인치는 몇 센티야?', '역시 빠르네 고마워']
   try {
     await working(paths, 'quiet')
-    for (const one of words) expect(await handlers.get('chat:say')!({}, 'bot-quiet', one)).toEqual({ ok: true })
+    for (const one of words) expect(await handlers.get('chat:say')!({}, 'bot-quiet', one)).toMatchObject({ ok: true })
     expect(held).toEqual(words)
-    expect(await unread(paths, 'quiet')).toEqual(words)
+    expect(await unread(paths, 'quiet')).toEqual([])
     expect((await readBotTranscript(paths, 'quiet')).filter(turn => turn.role === 'assistant')).toEqual([])
   } finally { turnGoals.delete('bot-quiet'); await rm(cache, { recursive: true, force: true }) }
 })
@@ -227,7 +225,7 @@ it('cuts the running model call at once for a message said mid-work and gives th
   const { paths, done } = await tempPaths('aside-live-')
   const channel = 'bot-live'
   openFollowUps(channel)
-  registerAsideIpc({ paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
   const heard: string[] = []
   let started = (): void => {}
   const calling = new Promise<void>(go => { started = go })
@@ -241,7 +239,7 @@ it('cuts the running model call at once for a message said mid-work and gives th
   try {
     const run = runToolSession(sessionDeps(runTools), '광주 맛집 다섯 곳 찾아줘', { takeSteer: () => takeFollowUps(channel), steered: signal => followUpSaid(channel, signal) })
     await calling
-    expect(await handlers.get('chat:say')!({}, channel, '아 순천도 끼워 줘')).toEqual({ ok: true })
+    expect(await handlers.get('chat:say')!({}, channel, '아 순천도 끼워 줘')).toMatchObject({ ok: true })
     const result = await run
     expect(heard).toHaveLength(1)
     expect(heard[0]).toContain('"아 순천도 끼워 줘"')
@@ -264,7 +262,7 @@ it('hands a message said while a slow tool runs to the model at once, keeps the 
   const { paths, done } = await tempPaths('aside-slow-tool-')
   const channel = 'bot-slow'
   openFollowUps(channel)
-  registerAsideIpc({ paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
   const search = slowSearch()
   const returned: string[] = []
   const prompts: string[] = []
@@ -297,7 +295,7 @@ it('gives a slow tool\'s result that lands after the person\'s message was answe
   const { paths, done } = await tempPaths('aside-slow-live-')
   const channel = 'bot-slow-live'
   openFollowUps(channel)
-  registerAsideIpc({ paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
   const search = slowSearch()
   const live: string[] = []
   const returned: string[] = [], prompts: string[] = []
@@ -329,7 +327,7 @@ it('waits for something new after the engine declines a landed tool result live,
   const { paths, done } = await tempPaths('aside-declined-')
   const channel = 'bot-declined'
   openFollowUps(channel)
-  registerAsideIpc({ paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
   const search = slowSearch()
   const prompts: string[] = []
   let declined = 0
@@ -359,7 +357,7 @@ it('starts a new round at once for a message said after the interim reply while 
   const { paths, done } = await tempPaths('aside-slow-second-')
   const channel = 'bot-slow-second'
   openFollowUps(channel)
-  registerAsideIpc({ paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
   const search = slowSearch()
   const prompts: string[] = []
   const runTools = async (job: ToolSessionJob): Promise<{ answer: string }> => {
@@ -392,7 +390,7 @@ it('still gives the slow tool\'s result to the model after the person has used u
   const { paths, done } = await tempPaths('aside-slow-many-')
   const channel = 'bot-slow-many'
   openFollowUps(channel)
-  registerAsideIpc({ paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
   const search = slowSearch()
   const prompts: string[] = []
   const runTools = async (job: ToolSessionJob): Promise<{ answer: string }> => {
@@ -417,7 +415,7 @@ it('still gives the slow tool\'s result to the model after the person has used u
     expect(prompts).toHaveLength(4)
     search.release()
     const result = await run
-    expect(await parking).toEqual({ ok: true })
+    expect(await parking).toMatchObject({ ok: true })
     expect(prompts).toHaveLength(5)
     expect(prompts[4]).toContain('렌터카 세 곳, 하루 4만 원부터')
     expect(prompts[4]).toContain('"주차도 되면 좋고요"')
@@ -429,7 +427,7 @@ it('tells the model when a call it was told is still running fails after the per
   const { paths, done } = await tempPaths('aside-slow-fail-')
   const channel = 'bot-slow-fail'
   openFollowUps(channel)
-  registerAsideIpc({ paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
   const search = slowSearch()
   const prompts: string[] = []
   const runTools = async (job: ToolSessionJob): Promise<{ answer: string }> => {
@@ -462,7 +460,7 @@ it('answers words said mid-work in one short line written by the running model, 
   const { paths, done } = await tempPaths('aside-own-line-')
   const channel = 'bot-own-line'
   openFollowUps(channel)
-  registerAsideIpc({ paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: readingFollowUps, followUp, setOffersAside: async () => {} })
   const streamed: string[] = []
   let open = (): void => {}
   const opened = new Promise<void>(go => { open = go })
@@ -489,14 +487,14 @@ it('answers words said mid-work in one short line written by the running model, 
 it('hands a change and a remark to the running turn the same way, and leaves stop on its own path', async () => {
   const { paths, done } = await tempPaths('aside-change-remark-')
   const held: string[] = [], stopped: string[] = []
-  registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {}, stop: async (_channel, said) => { stopped.push(said) } })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {}, stop: async (_channel, said) => { stopped.push(said) } })
   const say = (text: string) => handlers.get('chat:say')!({}, 'bot-paths', text)
   try {
     await working(paths, 'paths')
-    expect(await say('속초 쪽 코스도 하나 넣어줘')).toEqual({ ok: true })
-    expect(await say('생각보다 오래 걸리네요')).toEqual({ ok: true })
-    expect(held).toEqual(['속초 쪽 코스도 하나 넣어줘', '생각보다 오래 걸리네요'])
-    expect(await unread(paths, 'paths')).toEqual(held)
+    expect(await say('속초 쪽 길도 끼워 줘')).toMatchObject({ ok: true })
+    expect(await say('생각보다 오래 걸리네요')).toMatchObject({ ok: true })
+    expect(held).toEqual(['속초 쪽 길도 끼워 줘', '생각보다 오래 걸리네요'])
+    expect(await unread(paths, 'paths')).toEqual([])
     expect(await say('그만')).toEqual({ ok: true, action: 'stop', reply: '멈췄어요.' })
     await new Promise(go => setImmediate(go))
     expect(stopped).toEqual(['멈췄어요.'])
@@ -509,7 +507,7 @@ it('hands a change and a remark to the running turn the same way, and leaves sto
 it('stack-7: a first line the lead already streamed stays as it is when the person speaks mid-work; no host first line exists, and the host neither resets the line nor writes one of its own', async () => {
   const { paths, done } = await tempPaths('aside-first-line-')
   const resets = (): unknown[] => vi.mocked(broadcast).mock.calls.map(([event]) => event).filter(event => (event as { reset?: boolean }).reset)
-  registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async () => true, setOffersAside: async () => {} })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: () => true, followUp: async () => true, setOffersAside: async () => {} })
   try {
     expect(existsSync(new URL('../src/main/first-line.ts', import.meta.url))).toBe(false)
     vi.mocked(broadcast).mockClear()
@@ -523,7 +521,7 @@ it('stack-7: a first line the lead already streamed stays as it is when the pers
 it('holds every message said mid-work for the running turn, a remark as much as a change', async () => {
   const { paths, done } = await tempPaths('aside-held-')
   const order: string[] = []
-  registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { order.push(`held ${text}`); return true }, setOffersAside: async () => {} })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { order.push(`held ${text}`); return true }, setOffersAside: async () => {} })
   try {
     await handlers.get('chat:say')!({}, 'bot-held', '청주 것도 끼워서 봐줄래')
     await handlers.get('chat:say')!({}, 'bot-held', '이거 언제 돼')
@@ -535,14 +533,19 @@ it('c11b r2: no verdict is taken on words said mid-work; each reaches the runnin
   const { paths, done } = await tempPaths('aside-verdict-')
   const held: string[] = []
   turnGoals.set('bot-verdict', '요즘 국내 바이오 투자 소식 세 개만 찾아줘')
-  registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {} })
+  const takes: ((taken: boolean) => void)[] = []
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: () => true, followUp: (_channel, text) => new Promise(taken => { held.push(text); takes.push(taken) }), setOffersAside: async () => {} })
   const words = ['아 너무 답답하다', '해외 건도 하나 넣어', '그냥 의료기기로 바꿔', '천천히 해도 돼요']
   try {
     await working(paths, 'verdict')
-    for (const one of words) expect(await handlers.get('chat:say')!({}, 'bot-verdict', one)).toEqual({ ok: true })
-    expect(held).toEqual(words)
+    const said = words.map(one => handlers.get('chat:say')!({}, 'bot-verdict', one))
+    await vi.waitFor(() => expect(held).toEqual(words))
     expect(await unread(paths, 'verdict')).toEqual(words)
-    await acknowledge(paths, 'verdict', words.slice(0, 2))
+    takes[0]!(true); takes[1]!(true)
+    for (const one of said.slice(0, 2)) expect(await one).toMatchObject({ ok: true })
+    expect(await unread(paths, 'verdict')).toEqual(words.slice(2))
+    takes[2]!(false); takes[3]!(false)
+    for (const one of said.slice(2)) expect(await one).toMatchObject({ ok: true })
     expect(await unread(paths, 'verdict')).toEqual(words.slice(2))
   } finally { turnGoals.delete('bot-verdict'); await done() }
 })
@@ -554,8 +557,8 @@ it('c11b r3: words said mid-work go to the running model with one wording whatev
   const words = ['아 너무 답답한데', '이거 언제 끝나는 거예요 대체', '수원 말고 안양으로']
   try {
     for (const bot of ['bot-one', 'bot-two']) {
-      registerAsideIpc({ paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {} })
-      for (const one of words) expect(await handlers.get('chat:say')!({}, bot, one)).toEqual({ ok: true })
+      registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {} })
+      for (const one of words) expect(await handlers.get('chat:say')!({}, bot, one)).toMatchObject({ ok: true })
     }
     expect(held).toEqual([...words, ...words])
     const frames = words.map(one => withSteer('result', [one]).replace(JSON.stringify(one), '<said>'))
@@ -570,10 +573,10 @@ it('a message calling a teammate in while work runs goes to that teammate, also 
   const cache = await mkdtemp(join(temporary, 'aside-called-in-'))
   const paths = { cache } as VaultPaths
   const held: string[] = [], called: string[] = []
-  registerAsideIpc({ paths, busy: () => true, reading: () => held.length === 0, followUp: async (_channel, text) => { held.push(text); return true }, callIn: async (_channel, text) => { if (!text.includes('@')) return false; called.push(text); return true } })
+  registerAsideIpc({ ...acceptor(paths), paths, busy: () => true, reading: () => held.length === 0, followUp: async (_channel, text) => { held.push(text); return true }, callIn: async (_channel, text) => { if (!text.includes('@')) return false; called.push(text); return true } })
   try {
     await expect(handlers.get('chat:say')!({}, 'bot-florist', '수국도 넣어줘')).resolves.toMatchObject({ ok: true })
-    await expect(handlers.get('chat:say')!({}, 'bot-florist', '@다온 수국 들어왔어?')).resolves.toEqual({ ok: true })
+    await expect(handlers.get('chat:say')!({}, 'bot-florist', '@다온 수국 들어왔어?')).resolves.toMatchObject({ ok: true })
     expect(called).toEqual(['@다온 수국 들어왔어?'])
     expect(held).toEqual(['수국도 넣어줘'])
     expect((await readBotTranscript(paths, 'florist')).map(turn => turn.text)).toEqual(['수국도 넣어줘'])

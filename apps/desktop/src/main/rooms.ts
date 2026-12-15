@@ -1,4 +1,4 @@
-import { readJsonFile, writeJsonFile, listRows, listTasks, loadBots, onBotTurn, turnKey, readBotTranscript, type ListPal, type ListRows, type VaultPaths } from 'core'
+import { readJsonFile, writeJsonFile, listRows, listTasks, loadBots, onBotTurn, openItems, turnKey, readBotTranscript, type ListPal, type ListRows, type VaultPaths } from 'core'
 import type { RoomRow } from './friends.js'
 import { roomFocused } from './room-window.js'
 import { waitingRooms } from '../shared/task-waits.js'
@@ -36,11 +36,14 @@ export async function readList(paths: VaultPaths, circle: readonly ListPal[], fr
   const turns = (room: string) => readBotTranscript(paths, room, TURNS).catch(() => [])
   const bots = await Promise.all((await loadBots(paths)).map(async bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, role: bot.purpose, ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {}, turns: await turns(bot.id) })))
   const rooms = await Promise.all(friends.map(async one => ({ ...one, turns: await turns(one.room) })))
+  const queued: Record<string, number> = {}
+  for (const item of await openItems(paths).catch(() => [])) if (item.state === 'queued') queued[item.botId] = (queued[item.botId] ?? 0) + 1
   return listRows({
     bots,
     circle,
     friends: rooms,
     working,
+    queued,
     waiting: waitingRooms([...bots.map(bot => ({ id: bot.id, busy: working.includes(bot.id), turns: bot.turns })), ...rooms.map(one => ({ id: one.room, busy: working.includes(one.room), friend: true, turns: one.turns }))], await listTasks(paths).catch(() => []), gates),
     seen: Object.fromEntries(seen.seen),
     since: seen.since,

@@ -1,11 +1,28 @@
 import { whenReady } from './answer.js'
 import { withModelCallContext } from './model-call-metrics.js'
-import { lendingSlot } from './worker-pool.js'
+import { lendingSlot, waitLine } from './worker-pool.js'
 import { hasUnread } from './record-store.js'
 import { taskQueued } from './task-notify.js'
 import { ipcMain } from 'electron'
 import {
+  appendBotTurn,
+  inboxFile,
+  keptTurn,
+  moveBotTurnLast,
+  recoverInbox,
+  replaceBotTurn,
+  inboxBots,
   backgroundOpen,
+  claimNext,
+  enqueue,
+  finish,
+  inboxTurnKey,
+  openItems,
+  park,
+  owedTask,
+  owedItemId,
+  requeueClaimed,
+  resumeItem,
   EngineCallError,
   classifyEngineError,
   WAITING_ON_TEAM_LOG,
@@ -42,11 +59,15 @@ import {
   type DelegatedTask,
   type JobDraft,
   type FileCard,
+  type InboxItem,
+  type InboxKind,
   type MeaningScores,
   type ReviewRule,
   type TurnStep,
   type VaultPaths,
 } from 'core'
+import { isRoom } from '../shared/rooms.js'
+import { readsKorean } from '../shared/reads-korean.js'
 import type { ChatRequestDto, EngramEvent } from '../shared/types.js'
 import type { Ask } from './page-actions.js'
 import { flog } from './flog.js'
@@ -57,9 +78,12 @@ import { closingLang, ENDED_LOG, taskLimitMessage } from './task-closing.js'
 import { signInMessage, usageLimitMessage } from './usage-limit.js'
 
 export interface TurnOutcome { delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
-export interface TaskTurn { asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean }
+export interface TaskTurn { asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; stored?: true }
+export type AcceptKind = Extract<InboxKind, 'user' | 'scheduled'>
+export interface Accepted { queued: boolean; id?: string; started: Promise<void>; done: Promise<void> }
 type Reason = Parameters<typeof continuationPrompt>[1]
 const AUTO_CONTINUE_MAX = 3
+const YIELD_MS = 2_000
 const savedFile = (text = '') => /\]\(engram-artifact:/.test(text)
 const WORTH_KEEPING_STEPS = 3
 const exactKey = (url: string, words: string) => `${url}\n${words}`
@@ -83,6 +107,7 @@ export function taskRunner(deps: {
   reviewRules?: () => Promise<readonly ReviewRule[]>
   now?: () => number
   closing?: () => boolean
+  hasFile?: (attachment: string) => Promise<boolean>
 }) {
   const { paths } = deps
   const running = new Set<string>()
@@ -90,21 +115,78 @@ export function taskRunner(deps: {
   const thisRun = new Set<string>()
   const closeRetries = new Map<string, ReturnType<typeof setTimeout>>()
   const said = new Map<string, string>()
-  const acquire = (channel: string) => {
-    if (channels.has(channel)) return
+  const acquire = (channel: string): boolean => {
+    if (channels.has(channel)) return false
     channels.add(channel)
-    deps.broadcast({ type: 'bot:working', channel, working: true })
+    return true
   }
   const release = (channel: string) => {
     if (!channels.delete(channel)) return
     deps.broadcast({ type: 'bot:working', channel, working: false })
-    const next = [...reports].find(([, one]) => one === channel)
-    if (next) void report(next[0], channel).catch(error => flog('tasks', error))
+    void pump(channel.slice('bot-'.length)).catch(error => flog('inbox', error))
   }
-  const reports = new Map<string, string>()
-  const setState = (task: DelegatedTask, state: 'queued' | 'running' | 'waiting'): void => { Object.assign(task, transitionJob(task, { type: 'state', state })) }
+  const live = new Map<string, ChatRequestDto>()
+  const accepting = new Map<string, Promise<void>>()
+  const current = new Map<string, InboxItem>()
+  const pumping = new Map<string, Promise<unknown>>()
+  const claiming = new Set<string>()
+  const unsettled = new Set<string>()
+  let started: Promise<void> | undefined
   const forPerson = (task: DelegatedTask) => !!task.question || task.approvals.some(a => !a.answer)
-  const parked = (task: DelegatedTask) => task.state === 'waiting' && !task.question && (jobOpen(task) || resultOwed(task) || reports.has(task.id))
+  const recover = async (): Promise<void> => {
+    const tasks = await listTasks(paths)
+    for (const botId of await inboxBots(paths)) {
+      const bot = { id: botId }
+      try {
+        const lostFiles = new Set<string>()
+        const found = await recoverInbox(paths, bot.id, async () => {
+          const turns = await readBotTranscript(paths, bot.id)
+          for (const file of new Set(turns.flatMap(turn => turn.inbox ? turn.attachments ?? [] : []))) if (!await deps.hasFile?.(file)) lostFiles.add(file)
+          return { turns, tasks, lostFiles, owed: task => task.state === 'waiting' && !forPerson(task) && resultOwed(task) }
+        })
+        if (!found.quarantined) continue
+        flog('inbox', `recovered ${bot.id}: ${found.recovered.length} rebuilt, ${found.unresolved.length} unresolved, bytes kept at ${found.quarantined}`)
+        for (const lost of found.unresolved) {
+          const turn = await keptTurn(paths, bot.id, inboxTurnKey(lost.id))
+          if (!turn) continue
+          const marked: typeof turn = { ...turn, unresolved: true }
+          delete marked.inbox
+          const left = turn.attachments?.filter(file => !lostFiles.has(file)) ?? []
+          if (left.length) marked.attachments = left; else delete marked.attachments
+          await replaceBotTurn(paths, bot.id, inboxTurnKey(lost.id), marked)
+        }
+        inboxChanged(bot.id)
+      } catch (error) { flog('inbox', `${inboxFile(paths, bot.id)} was left as it is: ${error instanceof Error ? error.message : String(error)}`) }
+    }
+  }
+  const start = (): Promise<void> => started ??= recover().catch(error => flog('inbox', error)).then(() => requeueClaimed(paths)).then(moved => { for (const item of moved) if (item.state === 'queued') unsettled.add(item.botId) }, error => flog('inbox', error))
+  const resolved = new Set<string>()
+  const resolveUnread = async (botId: string): Promise<void> => {
+    if (resolved.has(botId)) return
+    resolved.add(botId)
+    for (const turn of await readBotTranscript(paths, botId)) if (turn.unresolved && turn.key) { const read = { ...turn }; delete read.unresolved; await replaceBotTurn(paths, botId, turn.key, read) }
+  }
+  const inboxChanged = (botId: string): void => deps.broadcast({ type: 'inbox:changed', botId })
+  const watched = new Map<string, { started(): void; ended(error?: unknown): void }[]>()
+  const watch = (id: string): Pick<Accepted, 'started' | 'done'> => {
+    const holder: { started(): void; ended(error?: unknown): void } = { started: () => undefined, ended: () => undefined }
+    const seen = { started: new Promise<void>(resolve => { holder.started = resolve }), done: new Promise<void>((resolve, reject) => { holder.ended = error => error === undefined ? resolve() : reject(error) }) }
+    seen.done.catch(() => undefined)
+    watched.set(id, [...(watched.get(id) ?? []), holder])
+    return seen
+  }
+  const queuedAfter = async (botId: string, id: string, seen: Pick<Accepted, 'started' | 'done'>): Promise<Accepted> => ({ queued: (await pump(botId))?.id !== id && !!watched.get(id), id, ...seen })
+  const owe = async (task: Pick<DelegatedTask, 'id' | 'botId'>): Promise<Accepted> => {
+    const id = owedItemId(task.id)
+    if (current.get(`bot-${task.botId}`)?.id === id) { owedAgain.add(id); return { queued: true, id, started: Promise.resolve(), done: Promise.resolve() } }
+    const added = await enqueue(paths, { id, botId: task.botId, kind: 'bot_reply', text: '' })
+    if (!added.ok) return { queued: false, started: Promise.resolve(), done: Promise.resolve() }
+    return queuedAfter(task.botId, added.item.id, watch(added.item.id))
+  }
+  const oweSoon = (task: Pick<DelegatedTask, 'id' | 'botId'>): void => { void owe(task).catch(error => flog('inbox', error)) }
+  const setState = (task: DelegatedTask, state: 'queued' | 'running' | 'waiting'): void => { Object.assign(task, transitionJob(task, { type: 'state', state })) }
+  const parked = (task: DelegatedTask, owed: ReadonlySet<string>) => task.state === 'waiting' && !task.question && (jobOpen(task) || resultOwed(task) || owed.has(owedItemId(task.id)))
+  const owedIn = async (botId: string): Promise<Set<string>> => new Set((await openItems(paths, botId)).map(item => item.id))
   const retried = new Set<string>()
   const rest = (t: DelegatedTask, line: string, reportFailed: boolean): void => {
     const again = resultOwed(t) && !(reportFailed && retried.has(t.id))
@@ -112,10 +194,13 @@ export function taskRunner(deps: {
     if (!again && (resultOwed(t) || !jobOpen(t))) { closeJob(t, 'delivered', line); return }
     if (again && reportFailed) retried.add(t.id)
     setState(t, 'waiting'); t.awaitingEmployees = true; logTask(t, WAITING_ON_TEAM_LOG)
-    if (again && !jobOpen(t) && !t.team?.members.some(m => m.state === 'waiting')) reports.set(t.id, channelOf(t))
+    if (again && !jobOpen(t) && !t.team?.members.some(m => m.state === 'waiting')) oweSoon(t)
   }
   const silent = (t: DelegatedTask): void => { if (jobOpen(t) || resultOwed(t)) rest(t, ENDED_LOG, false); else closeJob(t, 'failed', ENDED_LOG) }
   const stopped = new Set<string>()
+  const stops = new Map<string, number>()
+  const born = new Map<string, number>()
+  const owedAgain = new Set<string>()
   const waiting = new Map<string, number>()
   const owners = new Map<string, string>()
   const approved = new Map<string, { url: string; words: string }[]>()
@@ -234,7 +319,7 @@ export function taskRunner(deps: {
     if (extra?.quiet) deps.broadcast({ type: 'bot:continue', channel: channelOf(started), botId: started.botId })
     const earlier = trails.get(id) ?? []
     refusedThisTurn.delete(id)
-    await withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(request, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), tokenBudget: { value: Math.max(0, TASK_TOKEN_BUDGET - (started.tokensUsed ?? 0)), enumerable: true } })))
+    await withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(request, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), ...(current.get(channelOf(started))?.kind === 'user' ? {} : { background: { value: true as const, enumerable: true } }), tokenBudget: { value: Math.max(0, TASK_TOKEN_BUDGET - (started.tokensUsed ?? 0)), enumerable: true } })))
     const refused = refusedThisTurn.delete(id)
     approved.set(id, (approved.get(id) ?? []).filter(grant => !grant.url.startsWith('engram://app/')))
     const outcome = deps.outcome(request.channel ?? '')
@@ -295,7 +380,7 @@ export function taskRunner(deps: {
       await deliverClose(id)
       return (await listTasks(paths)).find(t => t.id === id)
     }
-    if (after?.state === 'waiting' && !forPerson(after) && resultOwed(after)) reports.set(id, channelOf(after))
+    if (after?.state === 'waiting' && !forPerson(after) && resultOwed(after)) oweSoon(after)
     return after
   }
 
@@ -316,7 +401,7 @@ export function taskRunner(deps: {
     if (['done', 'failed', 'stopped'].includes(task.state)) { retried.delete(task.id); approvalScopes.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); approved.delete(task.id); continuations.delete(task.id); said.delete(task.id) }
     const trail = trails.get(task.id) ?? []
     if (task.state !== 'waiting') trails.delete(task.id)
-    if (['done', 'waiting', 'failed'].includes(task.state) && !parked(task) && !(task.scheduled && task.state === 'done' && !task.result?.trim())) {
+    if (['done', 'waiting', 'failed'].includes(task.state) && !parked(task, await owedIn(task.botId)) && !(task.scheduled && task.state === 'done' && !task.result?.trim())) {
       taskQueued(task.botId, await hasUnread(paths, task.botId))
       try { deps.notify(task) } catch (error) { flog('task-notify', error) }
     }
@@ -327,10 +412,10 @@ export function taskRunner(deps: {
       .catch((error) => flog('tasks', error))
   }
 
-  async function carryOn(id: string, reason: Reason, detail = '', heldChannel?: string): Promise<void> {
+  async function proceed(id: string, reason: Reason, detail = ''): Promise<void> {
     if (running.has(id)) return
     running.add(id)
-    let channel = heldChannel, why = reason
+    let channel: string | undefined, why = reason
     try {
       let note = detail
       for (;;) {
@@ -339,8 +424,6 @@ export function taskRunner(deps: {
         if (!task || !['running', 'queued'].includes(task.state)) return
         channel ??= channelOf(task)
         if (stopped.has(channel)) return
-        if (channels.has(channel) && owners.get(channel) !== id) return
-        acquire(channel)
         owners.set(channel, id)
         thisRun.add(id)
         if (why === 'approved' && task.approvals.some(a => a.answer && !a.settled)) note = await takeDecisions(task)
@@ -356,7 +439,7 @@ export function taskRunner(deps: {
       if (!cancelled && await unavailableClose(id, error)) return
       if (!cancelled && existing && (!jobOpen(existing) || existing.team?.members.some(m => m.friend && m.late)) && !existing.team?.members.some(m => m.state === 'waiting') && await retryClose(id, why === 'report' ? toldBy(existing) : [])) {
         running.delete(id)
-        await carryOn(id, why, '', channel)
+        await proceed(id, why)
         return
       }
       const said = error instanceof Error ? error.message : String(error)
@@ -368,89 +451,192 @@ export function taskRunner(deps: {
         else closeJob(t, 'failed', `Failed: ${said}`)
       })
       await finished(after)
-    } finally { running.delete(id); if (channel && !heldChannel) release(channel); approved.delete(id) }
+    } finally { running.delete(id); approved.delete(id) }
   }
 
-  async function report(id: string, channel: string): Promise<void> {
-    reports.set(id, channel)
-    if (channels.has(channel)) return
-    const current = (await listTasks(paths)).find(t => t.id === id)
-    if (current?.close?.phase === 'ready') { await deliverClose(id); reports.delete(id); return }
-    if (channels.has(channel) || (current?.state === 'waiting' && forPerson(current) && !stopped.has(channel))) return
-    acquire(channel)
+  async function result(id: string, channel: string): Promise<void> {
+    const before = (await listTasks(paths)).find(t => t.id === id)
+    if (before?.close?.phase === 'ready') { await deliverClose(id); return }
+    if (stopped.has(channel) || (before?.state === 'waiting' && forPerson(before))) return
+    const task = await edit(id, t => {
+      if (t.state !== 'waiting' || forPerson(t)) return
+      if (((backgroundOpen(t) || resultOwed(t)) && handedBackYet(t)) || (resultOwed(t) && !jobOpen(t)) || !jobParts(t).length) setState(t, 'queued')
+      else if (!jobOpen(t) && t.awaitingEmployees && !t.team?.members.some(m => m.state === 'waiting')) closeJob(t, 'delivered', 'Done; every part was already reported.')
+    })
+    if (task?.state === 'done') await finished(task)
+    if (task?.state !== 'queued') return
+    owners.set(channel, id)
+    await proceed(id, 'report')
+  }
+
+  async function direct(item: InboxItem, request: ChatRequestDto, stored: boolean): Promise<void> {
+    const botId = item.botId, channel = `bot-${botId}`
+    let task: DelegatedTask | undefined
+    let after: DelegatedTask | undefined
     try {
-      if (stopped.has(channel)) { reports.delete(id); return }
-      const task = await edit(id, t => {
-        if (t.state !== 'waiting' || forPerson(t)) return
-        if (((backgroundOpen(t) || resultOwed(t)) && handedBackYet(t)) || (resultOwed(t) && !jobOpen(t)) || !jobParts(t).length) setState(t, 'queued')
-        else if (!jobOpen(t) && t.awaitingEmployees && !t.team?.members.some(m => m.state === 'waiting')) closeJob(t, 'delivered', 'Done; every part was already reported.')
-      })
-      if (task?.state !== 'waiting' || !forPerson(task)) reports.delete(id)
-      if (task?.state === 'done') await finished(task)
-      if (task?.state !== 'queued') return
-      owners.set(channel, id)
-      await carryOn(id, 'report', '', channel)
-    } catch (error) { reports.delete(id); throw error } finally { release(channel) }
+      const history = (await listTasks(paths)).filter(t => t.botId === botId)
+      const open = await openItems(paths, botId), owed = new Set(open.map(one => one.id))
+      const lined = (t: DelegatedTask): boolean => open.some(one => one.state === 'queued' && (one.taskId === t.id || one.id === t.inbox))
+      const active = item.kind === 'user' ? history.filter(t => ['queued', 'running', 'waiting'].includes(t.state) && !parked(t, owed) && !lined(t)) : []
+      for (const t of history) if (t.state === 'waiting' && !forPerson(t) && resultOwed(t)) oweSoon(t)
+      const asked = active.find((t) => t.question)
+      const resumed = asked ?? active.find(t => t.state === 'waiting' && t.approvals.every(a => a.answer))
+      if (asked?.question) deps.learn?.(asked.question, request.message, asked.goal)
+      for (const t of active) {
+        if (t !== resumed) {
+          const aside = await edit(t.id, (x) => { approvalScopes.delete(t.id); alwaysFor.delete(t.id); held.delete(t.id); declined.delete(t.id); approved.delete(t.id); if (!setAside(x, 'Set aside by a new message; its parts still get their result.')) closeJob(x, 'stopped', 'Replaced by a new message') })
+          if (aside?.state === 'waiting' && resultOwed(aside)) oweSoon(aside)
+        }
+        if (t.inbox && t.inbox !== item.id) await finish(paths, botId, t.inbox, 'done', t.id)
+      }
+      task ??= resumed ?? await createTask(paths, request.message, botId)
+      task = await edit(task.id, t => { t.inbox = item.id; if (t !== resumed && request.scheduled === true) { t.scheduled = true; if (request.context) t.context = request.context } }) ?? task
+      owners.set(channel, task.id)
+      thisRun.add(task.id)
+      const playbook = whenReady(asked ? Promise.resolve(undefined) : findPlaybook(paths, request.message, deps.meaning).catch((error) => { flog('tasks', error); return undefined }))
+      const hint = (): string => { const found = playbook(); return found ? playbookContext(found) : '' }
+      const extra: TaskTurn | undefined = asked
+        ? { context: withScheduled(asked, `This message answers your question in the task below; continue that task with it.\nThe task, verbatim:\n${asked.goal}`) }
+        : resumed ? { context: withScheduled(resumed, `Continue the original task with this new instruction. Inspect the current state before repeating any action.\nOriginal task: ${resumed.goal}`) }
+        : request.scheduled ? { get context() { return [scheduledTurn(request.context), hint()].filter(Boolean).join('\n\n') } }
+        : { get context() { return hint() || undefined } }
+      after = await turn(task.id, { ...request, channel }, stored ? Object.defineProperties<TaskTurn>({ stored: true }, Object.getOwnPropertyDescriptors(extra)) : extra)
+      if (after?.state === 'running') await proceed(after.id, nextReason(after))
+      else await finished(after)
+    } catch (error) {
+      const cancelled = stopped.has(channel)
+      const existing = task && (await listTasks(paths)).find(t => t.id === task!.id)
+      if (!cancelled && existing?.close?.phase === 'delivered' && existing.result?.trim() && !jobOpen(existing) && !resultOwed(existing)) { await edit(existing.id, t => { closeJob(t, 'delivered', 'Done') }); return }
+      const pending = task && (await listTasks(paths)).find(t => t.id === task!.id)?.close?.phase === 'ready'
+      if (pending) throw error
+      if (!cancelled && task && await unavailableClose(task.id, error)) return
+      if (!cancelled && task && await retryClose(task.id)) { await proceed(task.id, 'limit'); return }
+      const failed = task ? await edit(task.id, t => { if (t.state === 'running' || t.state === 'queued') closeJob(t, cancelled ? 'stopped' : 'failed', cancelled ? 'Stopped by you' : `Failed: ${error instanceof Error ? error.message : String(error)}`) }) : undefined
+      await finished(failed)
+      if (cancelled) return
+      throw error
+    } finally {
+      taskQueued(botId, await hasUnread(paths, botId))
+    }
   }
 
-  return {
-    report,
-    activeChannels: (): string[] => [...channels],
-    async chat(request: ChatRequestDto): Promise<void> {
-      const botId = request.botId!, channel = `bot-${botId}`
-      if (request.channel && request.channel !== channel) throw new Error('The conversation channel does not match.')
-      if (stopAsked(request.message) && await deps.stop(channel, request.message.trim())) return
-      if (channels.has(channel)) throw new Error('This conversation is still working. Stop it or wait for it to finish.')
-      acquire(channel)
-      stopped.delete(channel)
-      let task: DelegatedTask | undefined
-      let after: DelegatedTask | undefined
-      try {
-        const history = (await listTasks(paths)).filter(t => t.botId === botId)
-        const active = history.filter(t => ['queued', 'running', 'waiting'].includes(t.state) && !parked(t))
-        for (const t of history) if (t.state === 'waiting' && !forPerson(t) && resultOwed(t)) reports.set(t.id, channel)
-        if (active.some((t) => t.state !== 'waiting')) throw new Error('This conversation is still working. Stop it or wait for it to finish.')
-        const asked = active.find((t) => t.question)
-        const resumed = asked ?? active.find(t => t.approvals.every(a => a.answer))
-        if (asked?.question) deps.learn?.(asked.question, request.message, asked.goal)
-        for (const t of active) if (t !== resumed) {
-          const aside = await edit(t.id, (x) => { approvalScopes.delete(t.id); alwaysFor.delete(t.id); held.delete(t.id); declined.delete(t.id); approved.delete(t.id); if (!setAside(x, 'Set aside by a new message; its parts still get their result.')) closeJob(x, 'stopped', 'Replaced by a new message') })
-          if (aside?.state === 'waiting' && resultOwed(aside)) reports.set(t.id, channel)
-        }
-        task ??= resumed ?? await createTask(paths, request.message, botId)
-        if (task !== resumed && request.scheduled === true) task = await edit(task.id, t => { t.scheduled = true; if (request.context) t.context = request.context }) ?? task
-        owners.set(channel, task.id)
-        thisRun.add(task.id)
-        const playbook = whenReady(asked ? Promise.resolve(undefined) : findPlaybook(paths, request.message, deps.meaning).catch((error) => { flog('tasks', error); return undefined }))
-        const hint = (): string => { const found = playbook(); return found ? playbookContext(found) : '' }
-        const extra: TaskTurn | undefined = asked
-          ? { context: withScheduled(asked, `This message answers your question in the task below; continue that task with it.\nThe task, verbatim:\n${asked.goal}`) }
-          : resumed ? { context: withScheduled(resumed, `Continue the original task with this new instruction. Inspect the current state before repeating any action.\nOriginal task: ${resumed.goal}`) }
-          : request.scheduled ? { get context() { return [scheduledTurn(request.context), hint()].filter(Boolean).join('\n\n') } }
-          : { get context() { return hint() || undefined } }
-        after = await turn(task.id, { ...request, channel }, extra)
-        if (after?.state === 'running') await carryOn(after.id, nextReason(after), '', channel)
-        else await finished(after)
-      } catch (error) {
-        const cancelled = stopped.has(channel)
-        const existing = task && (await listTasks(paths)).find(t => t.id === task!.id)
-        if (!cancelled && existing?.close?.phase === 'delivered' && existing.result?.trim() && !jobOpen(existing) && !resultOwed(existing)) { await edit(existing.id, t => { closeJob(t, 'delivered', 'Done') }); return }
-        const pending = task && (await listTasks(paths)).find(t => t.id === task!.id)?.close?.phase === 'ready'
-        if (pending) throw error
-        if (!cancelled && task && await unavailableClose(task.id, error)) return
-        if (!cancelled && task && await retryClose(task.id)) { await carryOn(task.id, 'limit', '', channel); return }
-        const failed = task ? await edit(task.id, t => { if (t.state === 'running' || t.state === 'queued') closeJob(t, cancelled ? 'stopped' : 'failed', cancelled ? 'Stopped by you' : `Failed: ${error instanceof Error ? error.message : String(error)}`) }) : undefined
-        await finished(failed)
-        if (cancelled) return
-        throw error
-      } finally {
-        try {
-          taskQueued(botId, await hasUnread(paths, botId))
-        } finally { release(channel) }
+  async function run(item: InboxItem): Promise<void> {
+    const channel = `bot-${item.botId}`, owedFor = owedTask(item)
+    let failed = false
+    try {
+      const own = owedFor ? undefined : (await listTasks(paths)).find(t => t.id === item.taskId || t.inbox === item.id)
+      if (owedFor) await result(owedFor, channel)
+      else if (own && ['queued', 'running'].includes(own.state)) { owners.set(channel, own.id); thisRun.add(own.id); await proceed(own.id, own.approvals.some(a => a.answer && !a.settled) ? 'approved' : 'restart') }
+      else if (!own) {
+        await accepting.get(item.id)
+        const kept = item.kind === 'user' && !live.has(item.id) ? await keptTurn(paths, item.botId, inboxTurnKey(item.id)) : undefined, stored = !!kept
+        if (kept && !kept.aside) await moveBotTurnLast(paths, item.botId, inboxTurnKey(item.id))
+        const asked = live.get(item.id) ?? { engineId: '', botId: item.botId, message: item.text, ...item.request, ...(item.turn ? { turn: item.turn } : {}), history: (await readBotTranscript(paths, item.botId)).filter(one => !one.progress && !one.error && !one.sent && one.inbox !== item.id).map(one => ({ role: one.role, text: one.text, at: one.at, ...(one.attachments ? { attachments: one.attachments } : {}) })) }
+        await direct(item, asked, stored)
       }
+    } catch (error) { failed = true; throw error } finally {
+      live.delete(item.id)
+      const task = owedFor ? undefined : (await listTasks(paths)).find(t => t.id === item.taskId || t.inbox === item.id)
+      if (task?.state === 'waiting' && forPerson(task)) {
+        await park(paths, item.botId, item.id, task.id)
+        if ((await listTasks(paths)).find(t => t.id === task.id)?.state === 'queued') await resumeItem(paths, item.botId, item.id)
+      } else await finish(paths, item.botId, item.id, task?.state === 'stopped' ? 'dropped' : failed || task?.state === 'failed' ? 'failed' : 'done', task?.id)
+      inboxChanged(item.botId)
+      if (owedFor && owedAgain.delete(item.id)) { current.delete(channel); oweSoon({ id: owedFor, botId: item.botId }) }
+    }
+  }
+
+  function pump(botId: string): Promise<InboxItem | undefined> {
+    const channel = `bot-${botId}`
+    const turnOf = (pumping.get(botId) ?? start()).then(async () => {
+      await start()
+      if (unsettled.has(botId) || deps.closing?.() || !acquire(channel)) return undefined
+      claiming.add(channel)
+      const item = await claimNext(paths, botId).catch((error: unknown) => { flog('inbox', error); return undefined }).finally(() => claiming.delete(channel))
+      if (!item) { channels.delete(channel); return undefined }
+      const watching = watched.get(item.id) ?? []
+      watched.delete(item.id)
+      const bornAt = born.get(item.id)
+      born.delete(item.id)
+      if (item.kind === 'user' && bornAt !== undefined && bornAt !== (stops.get(channel) ?? 0)) {
+        await finish(paths, botId, item.id, 'dropped')
+        for (const one of watching) one.ended()
+        channels.delete(channel)
+        inboxChanged(botId)
+        queueMicrotask(() => { void pump(botId).catch(error => flog('inbox', error)) })
+        return undefined
+      }
+      stopped.delete(channel)
+      current.set(channel, item)
+      deps.broadcast({ type: 'bot:working', channel, working: true })
+      inboxChanged(botId)
+      for (const one of watching) one.started()
+      void run(item).then(() => undefined, (error: unknown) => { flog('tasks', error); return error ?? new Error('The turn failed.') }).then(failure => {
+        current.delete(channel)
+        for (const one of watching) one.ended(failure)
+        release(channel)
+      })
+      return item
+    })
+    const tail = turnOf.catch(() => undefined)
+    pumping.set(botId, tail)
+    void tail.then(() => { if (pumping.get(botId) === tail) pumping.delete(botId) })
+    return turnOf
+  }
+
+  async function lineUp(task: DelegatedTask, reason: Extract<Reason, 'approved' | 'restart'>): Promise<void> {
+    const open = (await openItems(paths, task.botId)).find(item => item.taskId === task.id || item.id === task.inbox)
+    if (open) await resumeItem(paths, task.botId, open.id)
+    else await enqueue(paths, { botId: task.botId, kind: task.scheduled ? 'scheduled' : 'user', text: task.goal, taskId: task.id }, reason === 'restart' ? new Date(task.createdAt) : new Date())
+  }
+  async function carryOn(id: string, reason: 'approved'): Promise<void> {
+    const task = (await listTasks(paths)).find(one => one.id === id)
+    if (!task) return
+    await lineUp(task, reason)
+    await pump(task.botId)
+  }
+
+  async function accept(request: ChatRequestDto, kind: AcceptKind, options: { id?: string; aside?: boolean } = {}): Promise<Accepted> {
+    const botId = request.botId, channel = `bot-${botId}`
+    if (request.channel && request.channel !== channel) throw new Error('The conversation channel does not match.')
+    const refused: Accepted = { queued: false, started: Promise.resolve(), done: Promise.resolve() }
+    if (stopAsked(request.message) && await deps.stop(channel, request.message.trim())) return refused
+    const stopsBefore = stops.get(channel) ?? 0
+    const added = await enqueue(paths, { ...(options.id ? { id: options.id } : {}), botId, kind, text: request.message, ...(request.turn ? { turn: request.turn } : {}), request: { ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.context ? { context: request.context } : {}) } })
+    if (!added.ok) return refused
+    const id = added.item.id
+    live.set(id, request)
+    born.set(id, stopsBefore)
+    let settle = (): void => undefined
+    accepting.set(id, new Promise<void>(resolve => { settle = resolve }))
+    if (kind === 'user') void resolveUnread(botId).catch(error => flog('inbox', error))
+    const settled = (): void => { accepting.delete(id); settle() }
+    const accepted = await queuedAfter(botId, id, watch(id)).catch((error: unknown) => { settled(); throw error })
+    if (!accepted.queued) { settled(); return accepted }
+    live.delete(id)
+    if (kind === 'user') await appendBotTurn(paths, botId, { role: 'user', text: withoutSecrets(request.message, request.message), at: added.item.createdAt, ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.turn ? { turn: request.turn } : {}), ...(options.aside ? { aside: true } : {}), inbox: id, key: inboxTurnKey(id) }).finally(settled)
+    else settled()
+    inboxChanged(botId)
+    taskQueued(botId, kind === 'user' || await hasUnread(paths, botId))
+    if (kind === 'user' && !options.aside) setTimeout(() => { void openItems(paths, botId).then(open => { if (open.some(item => item.id === id && item.state === 'queued')) deps.broadcast({ type: 'bot:step', channel, line: waitLine(readsKorean(request.message)) }) }).catch(error => flog('inbox', error)) }, YIELD_MS).unref()
+    return accepted
+  }
+
+  void start()
+  return {
+    accept,
+    async report(id: string, channel: string): Promise<void> { const owed = await owe({ id, botId: channel.slice('bot-'.length) }); if (!owed.queued) await owed.done },
+    async read(botId: string, id: string): Promise<void> { await finish(paths, botId, id, 'done'); inboxChanged(botId); taskQueued(botId, await hasUnread(paths, botId)) },
+    running: (channel: string): InboxItem | undefined => current.get(channel),
+    activeChannels: (): string[] => [...channels].filter(channel => !claiming.has(channel)),
+    async chat(request: ChatRequestDto): Promise<{ queued: boolean }> {
+      const { queued, done } = await accept(request, 'user')
+      if (!queued) await done
+      return { queued }
     },
     stopChannel: async (channel: string): Promise<void> => {
       stopped.add(channel)
+      stops.set(channel, (stops.get(channel) ?? 0) + 1)
       deps.abort(channel)
       for (const task of (await listTasks(paths)).filter(t => channelOf(t) === channel && ['queued', 'running', 'waiting'].includes(t.state))) {
         const retry = closeRetries.get(task.id)
@@ -459,8 +645,12 @@ export function taskRunner(deps: {
         approvalScopes.delete(task.id); approved.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); trails.delete(task.id)
         await edit(task.id, t => { if (['queued', 'running', 'waiting'].includes(t.state)) closeJob(t, 'stopped', 'Stopped by you') })
       }
+      const botId = channel.slice('bot-'.length)
+      for (const item of await openItems(paths, botId)) if (item.kind === 'user' && item.state !== 'claimed') { live.delete(item.id); born.delete(item.id); await finish(paths, botId, item.id, 'dropped'); for (const one of watched.get(item.id) ?? []) one.ended(); watched.delete(item.id) }
+      inboxChanged(botId)
     },
     async resume(settled?: () => Promise<void>): Promise<void> {
+      await start()
       let tasks = await listTasks(paths)
       for (const task of tasks.filter(one => one.close?.phase === 'ready' && one.state !== 'stopped')) {
         owners.set(channelOf(task), task.id)
@@ -482,9 +672,11 @@ export function taskRunner(deps: {
       }
       await settled?.()
       for (const [task, decision] of decided) {
-        if (decision === 'resume') void carryOn(task.id, 'restart').catch(error => flog('tasks', error))
-        else if (decision === 'report') void report(task.id, channelOf(task)).catch(error => flog('tasks', error))
+        if (decision === 'report') await enqueue(paths, { id: owedItemId(task.id), botId: task.botId, kind: 'bot_reply', text: '' })
+        else if (decision === 'resume') await lineUp(task, 'restart')
       }
+      unsettled.clear()
+      for (const botId of new Set((await openItems(paths)).map(item => item.botId))) void pump(botId).catch(error => flog('inbox', error))
     },
     waitingForPerson: (channel: string): boolean => (waiting.get(channel) ?? 0) > 0,
     askFor(channel: string, confirm: Ask, waitMs = Infinity): Ask | undefined {
@@ -566,11 +758,11 @@ export function taskRunner(deps: {
     },
     async lend(botId: string, goal: string, what: { words: string; url: string }, waitMs: number, signal: AbortSignal): Promise<'approve' | 'always' | 'cancel' | 'later'> {
       const channel = `bot-${botId}`
-      if (channels.has(channel)) return 'cancel'
+      if (!isRoom(botId) || !acquire(channel)) return 'cancel'
+      deps.broadcast({ type: 'bot:working', channel, working: true })
       const task = await createTask(paths, goal, botId)
       await edit(task.id, t => { setState(t, 'running'); t.lent = true })
       owners.set(channel, task.id)
-      acquire(channel)
       const stop = () => void edit(task.id, t => { if (t.state === 'running') closeJob(t, 'stopped', 'Stopped') })
       signal.addEventListener('abort', stop, { once: true })
       try {

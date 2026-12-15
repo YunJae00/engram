@@ -49,6 +49,9 @@ button.sent-chip:hover { color: var(--text); }
 .sent-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); animation: breathe var(--motion-loop) var(--ease) infinite; }
 .sent-quiet { align-self: flex-end; margin: var(--space-1) 0 0; color: var(--text-3); font: var(--t-caption); }
 .sent-quiet.arrived { animation: enter-up var(--motion-slow) var(--ease); }
+.bubble-msg.user { transition: opacity var(--motion) var(--ease); }
+.bubble-msg.user.waiting { opacity: 0.7; }
+.inbox-note { align-self: flex-end; margin: var(--space-1) 0 0; color: var(--text-3); font: var(--t-caption); }
 .bubble-msg.user ::selection { background: var(--on-accent); color: var(--accent); }
 .bubble-msg.assistant { max-width: min(calc(100% - var(--avatar-gutter)), var(--card-max)); padding: var(--space-3) var(--space-4); background: var(--fill-card); color: var(--text); anchor-name: var(--copy-anchor); }
 .bubble-msg.assistant.error { color: var(--danger-text); }

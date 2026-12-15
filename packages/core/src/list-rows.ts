@@ -2,11 +2,11 @@ import type { BotAvatar } from './bots.js'
 import { scriptLanguage } from './task-proposal.js'
 import { isUntitledBotName } from './untitled-bot.js'
 
-export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; by?: { id: string; name: string } }
+export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; unresolved?: boolean; by?: { id: string; name: string } }
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListPal { friend: string; owner: string; connected: boolean }
-export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; working: readonly string[]; waiting?: readonly string[]; seen: Readonly<Record<string, string>>; since: string }
+export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; working: readonly string[]; waiting?: readonly string[]; queued?: Readonly<Record<string, number>>; seen: Readonly<Record<string, string>>; since: string }
 
 export interface ListRow {
   room: string
@@ -19,6 +19,7 @@ export interface ListRow {
   unread: number
   working: boolean
   waiting?: true
+  queued?: number
   from?: string
   saying?: string
   failed?: true
@@ -63,7 +64,8 @@ function row(room: string, kind: ListRow['kind'], name: string, turns: readonly 
     working,
     ...input.waiting?.includes(room) ? { waiting: true as const } : {},
     ...working && latest?.role === 'assistant' ? { saying: lineOf(latest.text) } : {},
-    ...!working && turns.at(-1)?.error ? { failed: true as const } : {},
+    ...input.queued?.[room] ? { queued: input.queued[room] } : {},
+    ...!working && (turns.at(-1)?.error || turns.some(turn => turn.unresolved)) ? { failed: true as const } : {},
   }
 }
 

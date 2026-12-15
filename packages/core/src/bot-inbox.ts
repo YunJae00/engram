@@ -9,10 +9,11 @@ import type { VaultPaths } from './vault.js'
 export type InboxKind = 'user' | 'bot_reply' | 'bot' | 'scheduled'
 export const INBOX_PRIORITY: Record<InboxKind, 0 | 1 | 2 | 3> = { user: 0, bot_reply: 1, bot: 2, scheduled: 3 }
 const TIE_BREAK = ['createdAt', 'id'] as const
-export type InboxState = 'queued' | 'claimed' | 'waiting' | 'done' | 'failed' | 'dropped'
+type InboxState = 'queued' | 'claimed' | 'waiting' | 'done' | 'failed' | 'dropped'
 export const INBOX_MAX_ATTEMPTS = 2
 export const INBOX_OPEN_MAX = 50
 export const INBOX_KEEP_CLOSED_DAYS = 7
+const KINDS: readonly InboxKind[] = ['user', 'bot_reply', 'bot', 'scheduled']
 const STATES: readonly InboxState[] = ['queued', 'claimed', 'waiting', 'done', 'failed', 'dropped']
 const OPEN: readonly InboxState[] = ['queued', 'claimed', 'waiting']
 const INBOX_DIR = 'bot-inbox'
@@ -51,13 +52,14 @@ export interface UnresolvedMessage { id: string; botId: string; at: string; reas
 
 export const inboxFile = (paths: VaultPaths, botId: string): string => join(paths.cache, INBOX_DIR, `${botId}.json`)
 export const inboxTurnKey = (id: string): string => `inbox:${id}`
-export const reportItemId = (task: string): string => `${REPORT}${task}`
-export const reportedTask = (item: Pick<InboxItem, 'id' | 'kind'>): string | undefined => item.kind === 'bot_reply' && item.id.startsWith(REPORT) ? item.id.slice(REPORT.length) : undefined
+export const owedItemId = (task: string): string => `${REPORT}${task}`
+export const owedTask = (item: Pick<InboxItem, 'id' | 'kind'>): string | undefined => item.kind === 'bot_reply' && item.id.startsWith(REPORT) ? item.id.slice(REPORT.length) : undefined
 const isOpen = (item: InboxItem): boolean => OPEN.includes(item.state)
+const close = (item: InboxItem, to: InboxState, now: Date): void => { Object.assign(item, { state: to, closedAt: now.toISOString() }) }
 
 const readableItem = (value: unknown): value is InboxItem => {
   const one = value as Partial<InboxItem> | null
-  return typeof one?.id === 'string' && typeof one.botId === 'string' && typeof one.kind === 'string' && Object.hasOwn(INBOX_PRIORITY, one.kind) && STATES.includes(one.state!) && typeof one.text === 'string' && typeof one.createdAt === 'string' && Number.isInteger(one.attempts) && one.attempts! >= 0
+  return typeof one?.id === 'string' && typeof one.botId === 'string' && KINDS.includes(one.kind!) && STATES.includes(one.state!) && typeof one.text === 'string' && typeof one.createdAt === 'string' && Number.isInteger(one.attempts) && one.attempts! >= 0
 }
 
 interface InboxFile { items: InboxItem[]; unreadable: unknown[] }
@@ -101,7 +103,7 @@ function changeInbox<T>(paths: VaultPaths, botId: string, work: (items: InboxIte
   })
 }
 
-async function inboxBots(paths: VaultPaths): Promise<string[]> {
+export async function inboxBots(paths: VaultPaths): Promise<string[]> {
   const names = await readdir(join(paths.cache, INBOX_DIR)).catch(() => [] as string[])
   return names.filter(name => name.endsWith('.json')).map(name => name.slice(0, -'.json'.length))
 }
@@ -122,7 +124,7 @@ export function enqueue(paths: VaultPaths, item: Omit<InboxItem, 'id' | 'state' 
     if (kept >= 0 && isOpen(items[kept]!)) return { ok: true, item: items[kept]!, position: waiting() }
     if (item.kind !== 'user' && items.filter(isOpen).length >= INBOX_OPEN_MAX) return { ok: false, reason: 'inbox-full' }
     const at = now.toISOString()
-    const added: InboxItem = { ...item, id: item.id ?? `i-${now.getTime().toString(36)}-${createHash('sha256').update(`${at}\n${items.length}\n${item.text}`).digest('hex').slice(0, 8)}`, state: 'queued', createdAt: at, attempts: 0 }
+    const added: InboxItem = { ...item, id: item.id ?? `i-${now.getTime().toString(36)}-${String(items.filter(one => one.createdAt === at).length).padStart(4, '0')}-${createHash('sha256').update(`${at}\n${items.length}\n${item.text}`).digest('hex').slice(0, 6)}`, state: 'queued', createdAt: at, attempts: 0 }
     if (kept >= 0) items.splice(kept, 1)
     items.push(added)
     return { ok: true, item: added, position: waiting() }
@@ -182,8 +184,7 @@ export async function finish(paths: VaultPaths, botId: string, id: string, state
     if (!item || !isOpen(item)) return false
     const stored = item.kind === 'user' ? await keptTurn(paths, item.room ?? botId, inboxTurnKey(id)) : undefined
     if (stored) { const rest = { ...stored }; delete rest.inbox; await replaceBotTurn(paths, item.room ?? botId, inboxTurnKey(id), rest) }
-    item.state = state
-    item.closedAt = now.toISOString()
+    close(item, state, now)
     if (taskId) item.taskId = taskId
     return true
   }, now)
@@ -195,7 +196,7 @@ export async function requeueClaimed(paths: VaultPaths, now = new Date()): Promi
   for (const botId of await inboxBots(paths)) {
     await changeInbox(paths, botId, items => {
       for (const item of items) if (item.state === 'claimed') {
-        if (item.attempts >= INBOX_MAX_ATTEMPTS) { item.state = 'failed'; item.closedAt = now.toISOString() } else item.state = 'queued'
+        if (item.attempts >= INBOX_MAX_ATTEMPTS) close(item, 'failed', now); else item.state = 'queued'
         moved.push({ ...item })
       }
     }, now).catch(() => undefined)
@@ -231,10 +232,11 @@ function salvage(text: string): InboxItem[] {
   return found
 }
 
-export function recoverInbox(paths: VaultPaths, botId: string, records: InboxRecords, now = new Date()): Promise<{ recovered: InboxItem[]; unresolved: UnresolvedMessage[]; quarantined: string }> {
+export function recoverInbox(paths: VaultPaths, botId: string, read: () => Promise<InboxRecords>, now = new Date()): Promise<{ recovered: InboxItem[]; unresolved: UnresolvedMessage[]; quarantined: string }> {
   return inTurn(paths, botId, async () => {
     const whole = await readInbox(paths, botId).catch(() => undefined)
     if (whole) return { recovered: [], unresolved: [], quarantined: '' }
+    const records = await read()
     const file = inboxFile(paths, botId), bytes = await readFile(file)
     const quarantined = `${file}.corrupt-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}`
     if (!(await readFile(quarantined).catch(() => undefined))?.equals(bytes)) { await mkdir(join(paths.cache, INBOX_DIR), { recursive: true }); await writeFile(quarantined, bytes) }
@@ -249,7 +251,7 @@ export function recoverInbox(paths: VaultPaths, botId: string, records: InboxRec
       if (lost && !ended) { unresolved.push({ id: turn.inbox, botId, at: turn.at, reason: lost }); continue }
       rebuilt({ id: turn.inbox, botId, kind: 'user', state: ended ? 'done' : 'queued', text: turn.text, createdAt: turn.at, attempts: 0, ...(ended ? { closedAt: now.toISOString() } : {}), ...(turn.attachments?.length ? { request: { attachments: turn.attachments } } : {}), ...(turn.turn ? { turn: turn.turn } : {}), ...(task ? { taskId: task.id } : {}) })
     }
-    for (const task of records.tasks) if (task.botId === botId && records.owed(task)) rebuilt({ id: reportItemId(task.id), botId, kind: 'bot_reply', state: 'queued', text: '', createdAt: now.toISOString(), attempts: 0 })
+    for (const task of records.tasks) if (task.botId === botId && records.owed(task)) rebuilt({ id: owedItemId(task.id), botId, kind: 'bot_reply', state: 'queued', text: '', createdAt: now.toISOString(), attempts: 0 })
     await writeInbox(paths, botId, { items, unreadable: [] }, now)
     return { recovered, unresolved, quarantined }
   })

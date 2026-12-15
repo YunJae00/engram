@@ -9,6 +9,7 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn(), tapBroadcas
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('../src/main/task-notify.js', () => ({ taskQueued: vi.fn(), clientTaskQueued: vi.fn(), clearClientTaskQueues: vi.fn() }))
 import { readResume, turnRecord } from '../src/main/record-store.js'
+import { acceptor, waitingWords } from './aside-acceptor.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
@@ -49,8 +50,8 @@ async function harness() {
       await turnRecord(paths, id, message).end({ answer: '', steps: [], fellBack: false }, stored.unread)
     } finally { running.delete(channel); follow.closeFollowUps(channel) }
   }
-  aside.registerAsideIpc({ paths, busy: channel => running.has(channel), reading: follow.readingFollowUps, followUp: follow.followUp, setOffersAside: async () => {}, stop: async channel => follow.dropFollowUps(channel) })
-  const say = (channel: string, text: string) => handlers.get('chat:say')!({}, channel, text) as Promise<{ ok: boolean; action?: string }>
+  aside.registerAsideIpc({ ...acceptor(paths), paths, busy: channel => running.has(channel), reading: follow.readingFollowUps, followUp: follow.followUp, setOffersAside: async () => {}, stop: async channel => follow.dropFollowUps(channel) })
+  const say = async (channel: string, text: string) => { const { ok, action, waits } = await handlers.get('chat:say')!({}, channel, text) as { ok: boolean; action?: string; waits?: boolean }; return { ok, ...(action ? { action } : {}), ...(waits ? { waits } : {}) } }
   return { turn, say, turns, step, follow }
 }
 const rows = async (id: string) => (await readBotTranscript(paths, id)).map(turn => `${turn.role} ${turn.text}`)
@@ -78,6 +79,7 @@ it('lands two messages said during the turn in the same one result', async () =>
   const all = await rows('two')
   expect(all.filter(row => row.startsWith('assistant'))).toEqual(['assistant 청주 공항 주차 요금 알아봐 + 장기 주차 기준으로요 + 사흘 세워 둘 거예요'])
   expect((await readResume(paths, 'two', [])).unread).toEqual([])
+  expect(await waitingWords(paths, 'two')).toEqual([])
 })
 
 it('hands messages said quickly one after another to the lead in the order they were said', async () => {
@@ -90,20 +92,19 @@ it('hands messages said quickly one after another to the lead in the order they 
   expect((await rows('order')).filter(row => row.startsWith('assistant'))).toEqual(['assistant 강릉 커피 거리 카페 골라줘 + 창가 자리 있는 곳 + 디저트도 맛있는 곳 + 아침 일찍 여는 곳 + 조용한 곳'])
 })
 
-it('hands a message the lead never read back to the sender once the lead is done, stored once, so it goes out as the next message', async () => {
+it('keeps a message the lead never read waiting in the inbox once the lead is done, stored once, so it is answered as the next message', async () => {
   const h = await harness()
   const turn = h.turn('three', '안동 하회마을 입장료 알려줘', 0)
   const late = h.say('bot-three', '어른 둘이에요')
   await new Promise(resolve => setTimeout(resolve, 5))
   h.step.open()
-  expect(await late).toEqual({ ok: false })
+  expect(await late).toEqual({ ok: true })
   await turn
-  expect(h.follow.storedUnread('bot-three', '어른 둘이에요')).toBe(true)
-  expect(h.follow.storedUnread('bot-three', '어른 둘이에요')).toBe(false)
-  expect(await h.say('bot-three', '아이도 하나 있어요')).toEqual({ ok: false })
-  expect(h.follow.storedUnread('bot-three', '아이도 하나 있어요')).toBe(false)
+  expect(await waitingWords(paths, 'three')).toEqual(['어른 둘이에요'])
+  expect(await h.say('bot-three', '아이도 하나 있어요')).toEqual({ ok: true, waits: true })
+  expect(await waitingWords(paths, 'three')).toEqual(['어른 둘이에요', '아이도 하나 있어요'])
   expect(h.turns).toEqual(['안동 하회마을 입장료 알려줘'])
-  expect(await rows('three')).toEqual(['user 안동 하회마을 입장료 알려줘', 'user 어른 둘이에요', 'assistant 안동 하회마을 입장료 알려줘'])
+  expect(await rows('three')).toEqual(['user 안동 하회마을 입장료 알려줘', 'user 어른 둘이에요', 'assistant 안동 하회마을 입장료 알려줘', 'user 아이도 하나 있어요'])
 })
 
 it('drops a waiting message when a stop word lands, so the stopped lead never reads it', async () => {
@@ -127,6 +128,7 @@ it('leaves nothing to answer again after relaunch once the turn read the message
   await turn
   const stored = await readResume(paths, 'five', await readBotTranscript(paths, 'five'))
   expect(stored.unread).toEqual([])
+  expect(await waitingWords(paths, 'five')).toEqual([])
   expect(stored.text).not.toContain('User messages saved')
 })
 

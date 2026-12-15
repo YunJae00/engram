@@ -1,15 +1,17 @@
 import { api } from '../api.js'
 import { botChannel, botOfChannel, createBotThreads, toMessage } from './botThreads.js'
 import { webPane } from './webPane.js'
-import { flushQueuedBotMessages } from './attachments.js'
 import { runsIn } from './sentTurn.js'
 
 export const botThreads = createBotThreads()
 const pendingReloads = new Set<string>()
 const partBusy = new Set<string>()
 
+const readQueue = (id: string) => api.queueList(id).then(waiting => botThreads.setWaiting(id, waiting)).catch(() => undefined)
+
 const reloadFromDisk = (id: string) => {
   const seenBefore = botThreads.thread(id).doneSeen
+  void readQueue(id)
   return api
     .botTranscript(id)
     .then((turns) => botThreads.load(id, turns, seenBefore))
@@ -38,10 +40,14 @@ export async function loadBotThread(id: string): Promise<void> {
     if (!running && tasks.some(task => task.botId === id && ['running', 'queued'].includes(task.state)))
       botThreads.handleEvent({ type: 'bot:working', channel: botChannel(id), working: true })
   }
-  void flushQueuedBotMessages(api, botThreads, id)
+  await readQueue(id)
 }
 
 api.onEvent((event) => {
+  if (event.type === 'inbox:changed') {
+    if (botThreads.getSnapshot().threads[event.botId]) void (botThreads.thread(event.botId).busy ? readQueue(event.botId) : reloadFromDisk(event.botId))
+    return
+  }
   if (event.type === 'bot:quick') {
     const { draft, attachments } = botThreads.thread(event.botId)
     botThreads.begin(event.botId, event.message, event.attachments)
@@ -74,13 +80,11 @@ api.onEvent((event) => {
   if (handled) {
     if (event.type === 'chat:done' && adoptedBefore) {
       if (botThreads.thread(handled).taskWorking) pendingReloads.add(handled)
-      void reloadFromDisk(handled).then(() => flushQueuedBotMessages(api, botThreads, handled))
+      void reloadFromDisk(handled)
     }
     if (event.type === 'bot:working' && event.working && !busyBefore && botThreads.thread(handled).busy) partBusy.add(handled)
     if (event.type === 'bot:working' && !event.working && (pendingReloads.delete(handled) || partBusy.delete(handled)) && !botThreads.thread(handled).stopped && !botThreads.thread(handled).busy)
-      void reloadFromDisk(handled).then(() => flushQueuedBotMessages(api, botThreads, handled))
-    else if ((event.type === 'chat:done' && !adoptedBefore) || (event.type === 'bot:working' && !event.working))
-      void flushQueuedBotMessages(api, botThreads, handled)
+      void reloadFromDisk(handled)
     return
   }
   if (event.type === 'room:changed' && event.room && botThreads.getSnapshot().threads[event.room]) {

@@ -75,6 +75,7 @@ export const en = {
   'list.noChats': 'No conversations yet.',
   'list.noMatches': 'No bots or chats found',
   'list.failed': 'Couldn\'t answer',
+  'list.queued': 'Waiting its turn · {n}',
   'main.pick': 'Pick a chat from the list.',
   'list.unread': '{n} unread',
   'list.online': 'On',
@@ -295,7 +296,6 @@ export const en = {
   'answer.sites': 'Websites in this answer',
   'card.replyBelow': 'Reply in the message box below to continue.',
   'card.pickOrType': 'Pick one, or type your own answer below.',
-  'aside.next': 'Got it - I will do that as soon as this is done.',
   'card.post': 'About to post',
   'card.signIn': 'Sign-in needed',
   'card.check': 'A check only you can pass',
@@ -967,6 +967,8 @@ export const en = {
   'sent.open': 'Open {name}, {state}',
   'sent.by': '{name} sent this',
   'sent.noResult': 'No result came back',
+  'inbox.queuedUser': 'I\'ll read this as soon as the current job is done',
+  'inbox.unresolved': 'I haven\'t read this message yet. Please send it again.',
 } as const
 
 export type StringKey = keyof typeof en

@@ -31,8 +31,8 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   chatAbort(channel?: string): Promise<void>
   chatActive(): Promise<string[]>
   eventsWaiting(): Promise<void>
-  chatSay(channel: string, text: string): Promise<{ ok: boolean; reply?: string; action?: 'stop' }>
-  chatQueued(botId: string, pending: boolean): Promise<void>
+  chatSay(channel: string, text: string, attachments?: string[]): Promise<{ ok: boolean; reply?: string; action?: 'stop'; inbox?: string; waits?: boolean }>
+  queueList(room: string): Promise<string[]>
   botsList(): Promise<BotDto[]>
   botsRoster(room: string): Promise<string[]>
   settingsOpen(): Promise<void>
