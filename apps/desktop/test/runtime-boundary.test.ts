@@ -207,13 +207,26 @@ describe('every bot tool is in the model\'s first request on a codex model that 
   })
 })
 
-const pgrep = (args: string[]): { pid: number; command: string }[] => { try { return execFileSync('pgrep', ['-lf', ...args], { encoding: 'utf8' }).split('\n').filter(Boolean).map(line => ({ pid: Number(line.split(' ')[0]), command: line.slice(line.indexOf(' ') + 1).split(' ')[0]!.split('/').at(-1)! })) } catch { return [] } }
+const pgrep = (args: string[]): { pid: number; line: string; command: string }[] => { try { return execFileSync('pgrep', ['-lf', ...args], { encoding: 'utf8' }).split('\n').filter(Boolean).map(line => ({ pid: Number(line.split(' ')[0]), line: line.slice(line.indexOf(' ') + 1), command: line.slice(line.indexOf(' ') + 1).split(' ')[0]!.split('/').at(-1)! })) } catch { return [] } }
 function startedBy(root: number): string[] {
-  const found = new Map<number, string>()
-  for (let frontier = [root]; frontier.length;) { const next = pgrep(['-P', frontier.join(',')]).filter(one => !found.has(one.pid)); for (const one of next) found.set(one.pid, one.command); frontier = next.map(one => one.pid) }
-  for (const one of pgrep(['-g', String(root)])) if (one.pid !== root) found.set(one.pid, one.command)
-  return [...found.values()].sort()
+  const found = new Map<number, { line: string; command: string }>()
+  let own = ''
+  for (let frontier = [root]; frontier.length;) { const next = pgrep(['-P', frontier.join(',')]).filter(one => !found.has(one.pid)); for (const one of next) found.set(one.pid, one); frontier = next.map(one => one.pid) }
+  for (const one of pgrep(['-g', String(root)])) { if (one.pid === root) own = one.line; else found.set(one.pid, one) }
+  return [...found.values()].filter(one => one.line !== own).map(one => one.command).sort()
 }
+
+withPosixProcessGroups('a copy of the runtime that has not become its program yet is not counted as something it started', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'rb-copy-'))
+  writeFileSync(join(cwd, 'copy.mjs'), `import { spawn } from 'node:child_process'
+if (!process.env.RB_COPY) { spawn(process.execPath, process.argv.slice(1), { stdio: 'ignore', env: { ...process.env, RB_COPY: '1' } }); spawn('sleep', ['60'], { stdio: 'ignore' }) }
+setTimeout(() => process.exit(0), 60000)
+`)
+  const child = spawn(process.execPath, [join(cwd, 'copy.mjs')], { stdio: 'ignore', detached: true })
+  open.push({ close: () => { try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill() } } })
+  await vi.waitFor(() => expect(pgrep(['-g', String(child.pid!)])).toHaveLength(3), { timeout: 20_000 })
+  expect(startedBy(child.pid!)).toEqual(['sleep'])
+})
 
 const STARTUP = ['', "'\\0'", 'git', 'git-remote-https', 'zsh', 'bash', 'sh']
 
