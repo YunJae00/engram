@@ -81,9 +81,10 @@ test.describe('new bot without a dialog', () => {
     expect(created.templateId).toBeFalsy()
     expect(created.label).toBeFalsy()
     await expect(room.locator('[data-testid="bot-empty"] h2')).toHaveText('New bot')
-    const face = room.locator('[data-testid="bot-empty"] .avatar svg')
-    await expect(face).toBeVisible()
-    expect(await list.locator(`[data-testid="list-row-${created.id}"] .avatar svg`).evaluate(node => node.outerHTML)).toBe(await face.evaluate(node => node.outerHTML))
+    const face = room.locator('[data-testid="bot-empty"] .avatar')
+    await expect(face.locator('[data-art]')).toBeVisible()
+    await expect(face).toHaveAttribute('data-face', 'mascot')
+    await expect(list.locator(`[data-testid="list-row-${created.id}"] .avatar`)).toHaveAttribute('data-face', 'mascot')
     await list.waitForTimeout(1000)
     await expect(room.locator('.bubble-turn.mine')).toHaveCount(0)
   })
@@ -99,7 +100,7 @@ test.describe('new bot without a dialog', () => {
     await expect.poll(async () => (await bots(list)).find(one => one.id === id)?.avatar).toEqual({ image: expect.stringMatching(/^data:image\/jpeg;base64,/) })
     const stored = (await bots(list)).find(one => one.id === id)!.avatar as { image: string }
     expect(stored.image).not.toBe(PIXEL)
-    await expect(room.locator('[data-testid="bot-empty"] .avatar img')).toHaveAttribute('src', stored.image)
+    await expect(room.locator('[data-testid="bot-empty"] .avatar [data-art]')).toHaveAttribute('src', stored.image)
   })
 
   test('first paint of the new room shows the face, the name and the input only', async () => {

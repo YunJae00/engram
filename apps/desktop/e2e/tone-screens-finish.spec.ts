@@ -191,7 +191,7 @@ test('messenger screen finish and empty state', async () => {
 
     await page.getByTestId('bots-input').fill(DRAFT)
     const rowFace = list.locator(`[data-testid="list-row-${chat.id}"] .avatar`)
-    const rowAvatar = async () => { await expect(rowFace).toBeVisible(); return rowFace.locator('svg').evaluate(node => node.outerHTML) }
+    const rowAvatar = async () => { await expect(rowFace).toBeVisible(); return rowFace.getAttribute('data-face') }
     const character = await rowAvatar()
     expect(character).toBeTruthy()
     for (const count of [1, 2, 4]) await expect(page.getByTestId(`mission-layout-${count}`)).toHaveCount(0)

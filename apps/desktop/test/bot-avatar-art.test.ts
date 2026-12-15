@@ -23,9 +23,9 @@ describe('avatar', () => {
   it('is an image or an initial at every size, and never a canvas, a drawn wave or a gradient', () => {
     for (const size of SIZES) {
       const initial = render({ size })
-      expect(initial).toBe(`<span class="avatar" data-size="${size}" data-hue="${avatarHue('bot-x')}" aria-hidden="true">도</span>`)
+      expect(initial).toBe(`<span class="avatar" data-face="initial" data-size="${size}" data-hue="${avatarHue('bot-x')}" aria-hidden="true">도</span>`)
       const image = render({ size, image: PIXEL })
-      expect(image).toBe(`<span class="avatar" data-size="${size}" aria-hidden="true"><img src="${PIXEL}" alt="" draggable="false"/></span>`)
+      expect(image).toBe(`<span class="avatar" data-face="picture" data-size="${size}" aria-hidden="true"><img data-art="true" src="${PIXEL}" alt="" draggable="false"/></span>`)
       for (const html of [initial, image]) expect(html).not.toMatch(/<canvas|<svg|<path|gradient|data-motion|data-character/)
     }
   })
@@ -36,7 +36,7 @@ describe('avatar', () => {
     expect(render({ name: '😀 Joy' })).toContain('>😀</span>')
     for (const name of ['', '   ']) {
       const blank = render({ name, size: 72 })
-      expect(blank).toBe(`<span class="avatar" data-size="72" data-hue="${avatarHue('bot-x')}" aria-hidden="true">${FACE}</span>`)
+      expect(blank).toBe(`<span class="avatar" data-face="mascot" data-size="72" data-hue="${avatarHue('bot-x')}" aria-hidden="true">${FACE}</span>`)
     }
   })
 
@@ -54,17 +54,17 @@ describe('avatar', () => {
     expect(avatarFace({ image: PIXEL })).toEqual({ image: PIXEL })
     expect(avatarFace({ image: 'data:image/jpeg;base64,/9j/4AAQ' })).toEqual({ image: 'data:image/jpeg;base64,/9j/4AAQ' })
     for (const other of [{ image: 'avatars/a.png' }, { image: 'https://example.com/a.png' }, { image: 'javascript:alert(1)' }, { image: 'data:image/svg+xml;base64,PHN2Zz4=' }, { image: 'data:image/png;base64,iVBO"/><script>' }, { image: `data:image/jpeg;base64,${'A'.repeat(9_000)}` }, { image: 7 }, { tint: 8 }, { tint: -1 }, { tint: '2' }, { character: 'orb-teal' }, { body: 1, face: 2, accessory: 3, palette: 4 }, null, undefined, 'x']) expect(avatarFace(other), JSON.stringify(other)).toEqual({ image: MASCOT })
-    for (const size of SIZES) expect(render({ size, ...avatarFace(undefined) })).toBe(`<span class="avatar" data-size="${size}" aria-hidden="true">${FACE}</span>`)
+    for (const size of SIZES) expect(render({ size, ...avatarFace(undefined) })).toBe(`<span class="avatar" data-face="mascot" data-size="${size}" aria-hidden="true">${FACE}</span>`)
     for (let tint = 0; tint < AVATAR_HUES; tint++) {
       expect(avatarFace({ tint })).toEqual({ image: MASCOT, hue: tint })
-      expect(render({ ...avatarFace({ tint }) })).toBe(`<span class="avatar" data-size="40" data-hue="${tint}" aria-hidden="true">${FACE}</span>`)
+      expect(render({ ...avatarFace({ tint }) })).toBe(`<span class="avatar" data-face="mascot" data-size="40" data-hue="${tint}" aria-hidden="true">${FACE}</span>`)
     }
   })
 
   it('draws the default face as two eyes and a mouth alone, in the colour of the text around it: no outline, body or tuft, so the circle and the ink both come from tokens', () => {
     const html = render(avatarFace(undefined))
-    expect(html.replace(/ points="[^"]+"/g, '')).toBe(`<span class="avatar" data-size="40" aria-hidden="true">${FACE.replace(/ points="[^"]+"/g, '')}</span>`)
-    expect(FACE.replace(/ points="[^"]+"/g, '')).toBe('<svg viewBox="217 177 88 88" fill="currentColor" aria-hidden="true"><polygon></polygon><polygon></polygon><polygon></polygon></svg>')
+    expect(html.replace(/ points="[^"]+"/g, '')).toBe(`<span class="avatar" data-face="mascot" data-size="40" aria-hidden="true">${FACE.replace(/ points="[^"]+"/g, '')}</span>`)
+    expect(FACE.replace(/ points="[^"]+"/g, '')).toBe('<svg viewBox="217 177 88 88" fill="currentColor" aria-hidden="true" data-art="true"><polygon></polygon><polygon></polygon><polygon></polygon></svg>')
     expect(FACE).not.toMatch(/#[0-9a-f]{3,8}\b|stroke|<circle|<rect|<path/i)
     const box = [217, 177, 88, 88] as const
     const half = box[2] / 2, cx = box[0] + half, cy = box[1] + half

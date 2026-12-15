@@ -41,9 +41,10 @@ async function noPicker(scope: Page | Locator): Promise<void> {
 }
 
 async function faceOf(avatar: Locator): Promise<string> {
-  await expect(avatar.locator('svg')).toHaveCount(1)
-  await expect(avatar.locator('canvas, img')).toHaveCount(0)
-  return avatar.locator('svg').evaluate(node => node.outerHTML)
+  await expect(avatar).toHaveAttribute('data-face', 'mascot')
+  await expect(avatar.locator('[data-art]')).toHaveCount(1)
+  await expect(avatar.locator('canvas')).toHaveCount(0)
+  return (await avatar.locator('[data-art]').getAttribute('src')) ?? 'mascot'
 }
 
 const avatarOf = (page: Page, id: string) => page.evaluate(async id => (await window.engram.botsList()).find(bot => bot.id === id)?.avatar ?? null, id)
