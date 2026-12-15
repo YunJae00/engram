@@ -34,11 +34,12 @@ export async function idle(busy = /req|process/i): Promise<void> {
 let until = Infinity
 let pump: { reach: number } | undefined
 let waits = 0
+let stopped = 0
 
 beforeEach(({ task }) => { until = wall() + task.timeout * 0.9 })
 afterEach(() => {
   until = Infinity
-  if (pump) { pump = undefined; vi.useRealTimers() }
+  if (pump) vi.useRealTimers()
 })
 
 const due = new Map<unknown, number>()
@@ -48,14 +49,20 @@ const near = (reach: number): boolean => Math.min(...due.values()) - Date.now() 
 export const remaining = (): number => Math.max(1, Math.floor(until - wall()))
 
 const stock = vi.useFakeTimers.bind(vi)
+const unstock = vi.useRealTimers.bind(vi)
+
+vi.useRealTimers = () => {
+  if (pump) { stopped = Date.now(); pump = undefined }
+  return unstock()
+}
 
 vi.useFakeTimers = config => {
-  if (pump) { pump = undefined; vi.useRealTimers() }
+  if (pump) vi.useRealTimers()
   return stock(config)
 }
 
 export function fakeClock(reach = Infinity): void {
-  stock({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
+  stock({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'], now: Math.max(Date.now(), stopped) })
   const { setTimeout: set, clearTimeout: clear } = globalThis
   due.clear()
   globalThis.setTimeout = Object.assign((work: (...args: unknown[]) => void, ms = 0, ...args: unknown[]) => {
