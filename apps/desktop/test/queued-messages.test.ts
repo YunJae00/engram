@@ -210,6 +210,24 @@ it('words typed mid-reply that the quick path does not take, refused or never an
   expect(store.thread('one').draft).toBe('a very long note')
 })
 
+it('a typed stop in a room whose own bot was idle holds reloads only until the stop call returns', async () => {
+  const store = createBotThreads()
+  const disk = [{ role: 'user' as const, text: '@다온 장보기 목록 짜 줘' }, { role: 'user' as const, text: '그만' }, { role: 'assistant' as const, text: '멈췄어요.' }, { role: 'assistant' as const, text: '다온이 하던 데까지 적어 뒀어요.' }]
+  let abort!: () => void
+  const chatAbort = vi.fn(() => new Promise<void>(resolve => { abort = resolve }))
+  const client = { ...api(async () => ({ ok: true, action: 'stop' as const, reply: '멈췄어요.' })), chatAbort }
+  store.load('group-b', disk.slice(0, 1))
+  store.handleEvent({ type: 'bot:working', channel: 'bot-group-b', working: true, guest: true })
+  const sent = sendBotMessage(client, store, 'group-b', '그만')
+  await vi.waitFor(() => expect(chatAbort).toHaveBeenCalled())
+  store.load('group-b', disk.slice(0, 1))
+  expect(store.thread('group-b').messages.map(m => m.text)).toEqual(['@다온 장보기 목록 짜 줘', '그만', '멈췄어요.'])
+  abort()
+  await sent
+  store.load('group-b', disk)
+  expect(store.thread('group-b').messages.map(m => m.text)).toEqual(disk.map(turn => turn.text))
+})
+
 it('a stop the app confirms shows its line even when the bot that spoke in the room had already ended before the answer came back', async () => {
   const store = createBotThreads()
   const client = api(async () => { store.handleEvent({ type: 'bot:working', channel: 'bot-group-a', working: false, guest: true }); return { ok: true, action: 'stop', reply: '멈췄어요.' } })

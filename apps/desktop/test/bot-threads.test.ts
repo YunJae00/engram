@@ -20,6 +20,50 @@ describe('botThreads', () => {
     expect(store.failedAsks(BOT)).toEqual([{ text: 'Check Friday tables', attachments: [] }])
     expect(store.thread(BOT).messages).toBe(rows)
   })
+  const stoppedAfter = (ask: string) => {
+    const store = createBotThreads(BOT)
+    store.load(BOT, [{ role: 'user', text: '어제 회의 몇 시였지?' }, { role: 'assistant', text: '오후 3시였어요.' }])
+    store.begin(BOT, ask)
+    store.handleEvent({ type: 'bot:working', channel, working: true })
+    store.stop(BOT, '멈췄어요.', '멈췄어요.')
+    return store
+  }
+  const earlier = [{ role: 'user' as const, text: '어제 회의 몇 시였지?' }, { role: 'assistant' as const, text: '오후 3시였어요.' }]
+  const texts = (store: ReturnType<typeof createBotThreads>) => store.thread(BOT).messages.map(m => m.text)
+  it('a stopped thread keeps its stop line until disk holds that very stop line, whatever the disk ends with', () => {
+    const store = stoppedAfter('이번 달 카드값 얼마야?')
+    const shown = ['어제 회의 몇 시였지?', '오후 3시였어요.', '이번 달 카드값 얼마야?', '멈췄어요.']
+    store.load(BOT, earlier)
+    expect(texts(store)).toEqual(shown)
+    store.load(BOT, [...earlier, { role: 'user', text: '이번 달 카드값 얼마야?' }])
+    expect(texts(store)).toEqual(shown)
+    store.handleEvent({ type: 'chat:done', channel, text: '멈췄어요.', stop: 's-1' })
+    store.load(BOT, earlier)
+    expect(texts(store)).toEqual(shown)
+    store.load(BOT, [...earlier, { role: 'user', text: '이번 달 카드값 얼마야?' }, { role: 'assistant', text: '오후 3시였어요.' }])
+    expect(texts(store)).toEqual([...shown.slice(0, 3), '멈췄어요.'])
+    store.load(BOT, [...earlier, { role: 'user', text: '이번 달 카드값 얼마야?' }, { id: 's-1', role: 'assistant', text: '멈췄어요.' }, { role: 'user', text: '다음 달 것도', inbox: 'i-later' }])
+    expect(store.thread(BOT).messages.map(m => [m.text, m.inbox])).toEqual([...shown.map(text => [text, undefined]), ['다음 달 것도', 'i-later']])
+  })
+  it('a stopped thread takes the disk once the stop line is there, before or after the ask, and what lands after it', () => {
+    const before = stoppedAfter('주말 날씨 알려줘')
+    before.handleEvent({ type: 'chat:done', channel, text: '멈췄어요.', stop: 's-2' })
+    before.load(BOT, [...earlier, { id: 's-2', role: 'assistant', text: '멈췄어요.' }, { role: 'user', text: '주말 날씨 알려줘' }])
+    expect(texts(before)).toEqual(['어제 회의 몇 시였지?', '오후 3시였어요.', '멈췄어요.', '주말 날씨 알려줘'])
+    const after = stoppedAfter('택배 도착 시간 알려줘')
+    after.handleEvent({ type: 'chat:done', channel, text: '멈췄어요.', stop: 's-3' })
+    after.load(BOT, [...earlier, { role: 'user', text: '택배 도착 시간 알려줘' }, { id: 's-3', role: 'assistant', text: '멈췄어요.' }, { role: 'assistant', text: '도윤이 찾아 왔어요. 내일 오전에 와요.' }])
+    expect(texts(after)).toEqual([...earlier.map(m => m.text), '택배 도착 시간 알려줘', '멈췄어요.', '도윤이 찾아 왔어요. 내일 오전에 와요.'])
+  })
+  it('a stop the host stored nothing for leaves the disk in charge once the stop has ended', () => {
+    const store = stoppedAfter('환율 알려줘')
+    store.load(BOT, [...earlier, { role: 'user', text: '환율 알려줘' }, { role: 'assistant', text: '1달러에 1,385원이에요.' }])
+    expect(texts(store).at(-1)).toBe('멈췄어요.')
+    store.stopEnded(BOT)
+    store.handleEvent({ type: 'chat:done', channel, text: '멈췄어요.', stop: 's-late' })
+    store.load(BOT, [...earlier, { role: 'user', text: '환율 알려줘' }, { role: 'assistant', text: '1달러에 1,385원이에요.' }])
+    expect(texts(store).at(-1)).toBe('1달러에 1,385원이에요.')
+  })
   it('stops attributing model wait to a browser read that already completed', () => {
     const store = createBotThreads(BOT)
     store.begin(BOT, 'Inspect the report')

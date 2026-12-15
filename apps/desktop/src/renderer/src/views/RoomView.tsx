@@ -171,7 +171,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const stop = () => {
     const line = threadT(lang)('bubble.stopped')
     botThreads.stop(room, line, line)
-    void api.chatAbort(botChannel(room)).catch(() => undefined)
+    void api.chatAbort(botChannel(room)).catch(() => undefined).then(() => botThreads.stopEnded(room))
   }
   const group = isGroupRoom(room), line = useRoomLine(room), named = useMemo(() => new Map(bots.map(one => [one.id, one.name.trim()])), [bots])
   const seats = seatsOf(row)

@@ -40,6 +40,18 @@ it('under fakeClock a sleep of an hour comes back at once, and the faked clocks 
   expect(performance.now() - started).toBe(3_600_000)
 })
 
+let leftAt = 0
+it('under fakeClock an hour passed in one test stays passed', async () => {
+  fakeClock()
+  expect(await slept(3_600_000)).toBe(true)
+  leftAt = Date.now()
+})
+
+it('the next test\'s fakeClock starts where the last one stopped, so a deadline kept from it is not an hour away again', async () => {
+  fakeClock()
+  expect(Date.now()).toBeGreaterThanOrEqual(leftAt)
+})
+
 it('under fakeClock timers fire in due order and file work takes no time on the clock', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'fake-clock-'))
   fakeClock()
@@ -100,10 +112,10 @@ it('the clock stands still while product code waits on the real clock: a far tim
   let fired = false
   setTimeout(() => { fired = true }, 29_000)
   const from = Date.now()
-  expect(await retryTransient(busyOnce(), 'win32')).toBe(2)
+  expect(await retryTransient(busyOnce(), true)).toBe(2)
   expect([fired, Date.now() - from]).toEqual([false, 0])
   let tries = 0
-  void retryTransient(busyOnce(), 'win32').then(count => { tries = count })
+  void retryTransient(busyOnce(), true).then(count => { tries = count })
   await vi.waitFor(() => expect(tries).toBe(2))
   expect([fired, Date.now() - from]).toEqual([false, 0])
   await vi.waitFor(() => expect(fired).toBe(true))

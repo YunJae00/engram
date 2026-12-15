@@ -36,8 +36,8 @@ vi.mock('node:timers/promises', () => ({ setTimeout: async () => undefined }))
 vi.mock('../src/rename-with-retry.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/rename-with-retry.js')>()
   return {
-    retryTransient: <T>(run: () => Promise<T>) => actual.retryTransient(run, 'win32'),
-    renameWithRetry: (source: string, target: string) => actual.renameWithRetry(source, target, 'win32'),
+    retryTransient: <T>(run: () => Promise<T>) => actual.retryTransient(run, true),
+    renameWithRetry: (source: string, target: string) => actual.renameWithRetry(source, target, true),
   }
 })
 

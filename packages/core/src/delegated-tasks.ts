@@ -1,5 +1,5 @@
-import { writeJsonFile } from './json-file.js'
-import { constants, copyFile, mkdir, readFile } from 'node:fs/promises'
+import { readFileInTurn, writeJsonFile } from './json-file.js'
+import { constants, copyFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { HANDED_BACK } from './prompt.js'
@@ -160,7 +160,7 @@ const TASKS_VERSION = 2
 interface TaskFile { tasks: DelegatedTask[]; unreadable: unknown[] }
 async function readTasks(paths: VaultPaths): Promise<TaskFile> {
   let raw: { version?: unknown; tasks?: unknown; unreadable?: unknown }
-  try { raw = JSON.parse(await readFile(file(paths), 'utf8')) as typeof raw } catch (error) {
+  try { raw = JSON.parse((await readFileInTurn(file(paths))).toString('utf8')) as typeof raw } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { tasks: [], unreadable: [] }
     throw error
   }

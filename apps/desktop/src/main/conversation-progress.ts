@@ -1,4 +1,4 @@
-import { appendBotTurn, withoutSecrets, type VaultPaths } from 'core'
+import { appendBotTurn, newTurnId, withoutSecrets, type VaultPaths } from 'core'
 import type { EngramEvent } from '../shared/types.js'
 import { asides, turnGoals } from './turn-state.js'
 import { broadcast } from './engine-health.js'
@@ -17,8 +17,9 @@ export function finishProgress(channel: string, text: string): string {
 
 export async function stopTurn(paths: VaultPaths, channel: string, line: string): Promise<boolean> {
   broadcast({ type: 'chat:token', channel, text: '', reset: true })
-  const stored = !channel.startsWith('bot-') || await appendBotTurn(paths, channel.slice(4), { role: 'assistant', text: line, at: new Date().toISOString() }).then(() => true, error => { flog('chat-stop', error); return false })
-  broadcast({ type: 'chat:done', channel, text: line })
+  const id = newTurnId(), bot = channel.startsWith('bot-')
+  const stored = !bot || await appendBotTurn(paths, channel.slice(4), { id, role: 'assistant', text: line, at: new Date().toISOString() }).then(() => true, error => { flog('chat-stop', error); return false })
+  broadcast({ type: 'chat:done', channel, text: line, ...(bot && stored ? { stop: id } : {}) })
   return stored
 }
 

@@ -13,6 +13,7 @@ import { teamRunner } from './peer-room.js'
 import { voiceFaults } from '../scripts/reply-checks.mts'
 import { logCallInputs } from '../src/main/session-diagnostics.js'
 import { unwrapped } from '../../../packages/core/test/outside-text.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
 
 const scratch: string[] = []
 const resultRows = (reports: CaseRun['reports']) => reports.map(report => ({ role: 'assistant' as const, text: report.text, result: true }))
@@ -243,6 +244,7 @@ describe('the trace of one case', () => {
 })
 
 describe('jobs reached through the answer path', () => {
+  fakeClockEach()
   it('orders two replies by visible text even when the report was notified first', () => {
     const reportNotifiedAt = 300
     const reportVisibleAt = 500

@@ -101,6 +101,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
   const { appDesk } = await import('../src/main/desk-port.js')
   const { appOffice } = await import('../src/main/office-port.js')
   const { DesktopHost } = await import('../src/main/desktop-host.js')
+  const { setAgentBrowser } = await import('../src/main/agent-browser.js')
   const { workEvidenceTools } = await import('../src/main/work-evidence.js')
   const { approvalsStore } = await import('../src/main/approvals.js')
   const { preferencesChat } = await import('../src/main/preferences-chat.js')
@@ -109,6 +110,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
   const connectors = connectorClient({ secrets: memorySecrets(), openBrowser: async () => undefined })
   const { friendDesk } = await import('../src/main/friends.js')
   vi.spyOn(DesktopHost, 'available').mockImplementation(() => host.desktop)
+  setAgentBrowser(process.execPath)
   host.home = join(root, 'home')
   await mkdir(host.home, { recursive: true })
   const paths = await core.initVault(join(root, 'vault'), { git: false })
@@ -204,7 +206,8 @@ export async function teamJobs(world: AppWorld): Promise<TeamJobs> {
   await host.handlers.get('chat:send')!({}, { message: ask, botId: bot.id, channel, history: [], attachments: [] })
   const pick = (name: string) => world.jobs.slice(from).find(job => job.system.startsWith(`You are ${name},`))
   const task = Object.fromEntries(Object.entries(await merged).filter(([key]) => key !== 'record')) as unknown as DelegatedTask
-  while ((await core.openItems(paths)).length) await new Promise(resolve => setImmediate(resolve))
+  const busy = async () => (await core.openItems(paths)).length > 0 || (host.handlers.get('chat:active')!() as string[]).length > 0
+  while (await busy()) await new Promise(resolve => setImmediate(resolve))
   await core.updateTask(paths, task.id, live => { for (const key of Object.keys(live)) Reflect.deleteProperty(live, key); Object.assign(live, structuredClone(task)) })
   await world.team.resume()
   return { reading: pick('Haneul')!, maker: pick('Doyun')!, handed: pick('Bora')!, task }

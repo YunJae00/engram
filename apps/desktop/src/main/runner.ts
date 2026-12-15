@@ -389,6 +389,8 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
   let midTurn: AnswerTrace | undefined, midTurnAt = Infinity, midFirstAt = Infinity, midTurnTaken = false, midReply = '', midSegment = ''
   let bubbles = 0, spokeAfterStop = false, family: CaseRun['family'], watched: Promise<void> | undefined, armToken: (() => void) | undefined, armEnd: (() => void) | undefined
   let leadRunning = false
+  let lastShown = -Infinity
+  const shownNow = (): number => (lastShown = Math.max(performance.now(), lastShown + 0.001))
   let thread: World['history'] = []
   const speakers: CaseRun['speakers'] = []
   let choices: string[] = []
@@ -565,10 +567,10 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
             secondWhileOpen = busy
             return
           }
-          const replyStartedAt = performance.now()
-          const result = await answer(world, next.text, { signal: stop.signal })
+          let replyShown = Infinity
+          const result = await answer(world, next.text, { signal: stop.signal, onToken: text => { if (text.trim()) replyShown = Math.min(replyShown, shownNow()) } })
           turns.push(result.trace)
-          replyAt = result.trace.first ? replyStartedAt + result.trace.first.ms : Infinity
+          replyAt = result.trace.first ? Math.min(replyShown, shownNow()) : Infinity
           secondWhileOpen = busy
         })().then(resolve, reject)
       }, next.afterMs) }; skipSecond = resolve; if (next.from === 'part' || next.from === 'command') armSecond = send; else if (next.from === 'token') armToken = send; else if (next.from === 'end') armEnd = send; else send() })
@@ -576,7 +578,7 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
     const called = one.as || one.friend?.room ? undefined : await hear(message)
     if (called) turns.unshift(...called.slice(1))
     leadRunning = !one.as && !called
-    trace = one.friend?.room ? await roomAsk(world, message, one.friend.attach, one.friend.room === true ? undefined : nearRoomIds[one.friend.room]) : one.as ? await handBack(world, one.as, message, stop.signal) : called ? called[0]! : (await answer(world, message, { signal: AbortSignal.any([stop.signal, crash.signal]), takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) { midTurnTaken = true; bubbles = 1 } return said }, steered, onToken: text => { if (personStopped && text.trim()) spokeAfterStop = true; if (text.trim()) { const arm = armToken; armToken = undefined; arm?.() } if (midTurnTaken) { if ((midReply + text).trim()) midFirstAt = Math.min(midFirstAt, performance.now()); midReply += text; midSegment += text } }, onReset: () => { if (midTurnTaken && midSegment.trim()) { bubbles++; midReply += '\n\n' } midSegment = '' } })).trace
+    trace = one.friend?.room ? await roomAsk(world, message, one.friend.attach, one.friend.room === true ? undefined : nearRoomIds[one.friend.room]) : one.as ? await handBack(world, one.as, message, stop.signal) : called ? called[0]! : (await answer(world, message, { signal: AbortSignal.any([stop.signal, crash.signal]), takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) { midTurnTaken = true; bubbles = 1 } return said }, steered, onToken: text => { if (personStopped && text.trim()) spokeAfterStop = true; if (text.trim()) { const arm = armToken; armToken = undefined; arm?.() } if (midTurnTaken) { if ((midReply + text).trim()) midFirstAt = Math.min(midFirstAt, shownNow()); midReply += text; midSegment += text } }, onReset: () => { if (midTurnTaken && midSegment.trim()) { bubbles++; midReply += '\n\n' } midSegment = '' } })).trace
     leadRunning = false
     if (crash.signal.aborted) {
       const resumed = await restarting
@@ -588,7 +590,7 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
     if (armToken) { armToken = undefined; skipSecond?.() }
     const reply = midReply.trim()
     if (midTurn && reply) {
-      const finishedAt = performance.now()
+      const finishedAt = shownNow()
       replyAt = Math.min(midFirstAt, finishedAt)
       const ms = Math.round(finishedAt - midTurnAt)
       midTurn.first = { text: reply.split('\n')[0]!, ms: Math.round(replyAt - midTurnAt) }
@@ -609,10 +611,11 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
           if (current) {
             const states = current.team?.members.map(member => ({ name: member.role, state: member.state })) ?? []
             const reportStartedAt = performance.now()
-            const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal, internal: true, waits: true, result: true })).trace
+            let reportShown = Infinity
+            const result = (await answer(world, continuationPrompt(current, 'report'), { signal: stop.signal, internal: true, waits: true, result: true, onToken: text => { if (text.trim()) reportShown = Math.min(reportShown, shownNow()) } })).trace
+            if (result.first) reportVisibleAt = Math.min(reportVisibleAt, reportShown, shownNow())
             turns.push(result)
             if (result.final.text.trim()) await updateTask(world.paths, id, job => markTold(job, toldBy(current)))
-            if (result.first) reportVisibleAt = Math.min(reportVisibleAt, reportStartedAt + result.first.ms)
             deliveries.push({ text: result.final.text, members: states, fact: runningFact(current), ms: Math.round((result.first ? reportStartedAt + result.first.ms : performance.now()) - startedAt) })
           }
         }
