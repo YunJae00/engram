@@ -93,6 +93,7 @@ export interface BotTurn {
   sent?: SentMark
   job?: string
   part?: string
+  inbox?: string
 }
 
 interface BotSuggestion {

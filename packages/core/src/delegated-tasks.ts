@@ -109,6 +109,7 @@ export interface DelegatedTask {
   context?: string
   answered?: true
   dueAt?: string
+  inbox?: string
   close?: { key: string; covers: string[]; phase: 'needed' | 'drafting' | 'ready' | 'delivered' | 'stopped'; draft?: string; fixedKind?: 'limit' | 'usage' | 'sign-in'; calls: number; files?: FileCard[]; asked?: string; final?: boolean }
 }
 

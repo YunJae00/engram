@@ -43,7 +43,7 @@ Every bot has one inbox, a durable queue in front of its one run slot (ANSWER-SP
 
 ### Owners
 
-- **Order:** one function picks what a bot runs next: `user`, then `bot_reply`, then `bot`, then `scheduled`; inside a kind the oldest first. A group-round item is held while the speaker before it is still open. Nothing else picks or starts an item: a result step, a restart continuation, an answered card, a group round, a schedule and the quick bar all wait in this queue.
+- **Order:** one function picks what a bot runs next: `user`, then `bot_reply`, then `bot`, then `scheduled`; inside a kind by `createdAt`, then `id`. A group-round item is held while the speaker before it is still open. Nothing else picks or starts an item: a result step, a restart continuation, an answered card, a group round, a schedule and the quick bar all wait in this queue.
 - **One run:** an item is claimed by at most one run, and a bot has at most one claimed item. Open states are `queued`, `claimed` and `waiting`; closed states are `done`, `failed` and `dropped`.
 - **Never lost:** an item is written before its sender is told it was taken. A message to a busy bot is queued, never refused. A file that cannot be parsed is never written over.
 
@@ -61,7 +61,7 @@ Every bot has one inbox, a durable queue in front of its one run slot (ANSWER-SP
 | claimed | restart, attempts below 2 | queued | — |
 | claimed | restart, attempts at 2 | failed | a reply saying it failed |
 | claimed | the turn ends waiting for the person | waiting | the bot's slot is free; attempts back to 0; the item keeps its task |
-| waiting | the person answers the card | queued | same kind and same age in the queue; the next item is picked |
+| waiting | the person answers the card | queued | same kind and same `createdAt`, so the same place in the queue; the next item is picked |
 | waiting | the person types an answer (a new `user` item takes the task over) | done | — |
 | queued (group-round item) | not started within 2 s of being startable | queued, passed | the next speaker's hold lifts |
 | any open | the file cannot be parsed | as rebuilt from the stored threads and jobs, else unresolved | the bad bytes are kept beside the file; the unresolved caption shows under the message |
