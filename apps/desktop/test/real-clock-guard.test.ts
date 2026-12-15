@@ -13,6 +13,7 @@ import { held, team } from '../src/team.js'
 import { later, stamp } from './helpers/clock.js'
 const work = async (): Promise<void> => { await Promise.resolve() }
 const nap = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
+const LIMIT = 500
 `
 const SHARED = {
   'src/team.ts': 'export const team = (options: { answerMs: number }): Promise<void> => new Promise(done => setTimeout(done, options.answerMs))\nexport const held = (options: { timeoutMs: number }): void => { clearTimeout(setTimeout(() => undefined, options.timeoutMs)) }\n',
@@ -43,8 +44,8 @@ async function judged(cases: Record<string, string>, realProcess = false): Promi
   }))
 }
 
-const PERF = 'const started = performance.now(); await work(); const took = performance.now() - started; expect(took).toBeLessThan(500)'
-const DATE = 'const began = Date.now(); await work(); const spent = Date.now() - began; expect(spent).toBeLessThan(500)'
+const PERF = 'const started = performance.now(); await work(); const took = performance.now() - started; expect(took).toBeLessThan(LIMIT)'
+const DATE = 'const began = Date.now(); await work(); const spent = Date.now() - began; expect(spent).toBeLessThan(LIMIT)'
 const MARGINS: [string, string, string][] = [['perf', PERF, 'reads the real performance.now'], ['date', DATE, 'reads the real Date']]
 const INSTALLS: [string, string][] = [['vi', 'vi.useFakeTimers()'], ['helper', 'fakeClock()'], ['listed', "vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })"]]
 
@@ -52,7 +53,7 @@ const REAL = 'vi.useRealTimers(); '
 
 it('the five arrangements reviewers reproduced are judged on the clock that really ran: a margin on the real clock is named, and the same margin is not when it ran on a fake clock', async () => {
   expect(await judged({
-    'deferred-install-date': `it('measures before the deferred install lands', async () => { ${REAL}void Promise.resolve().then(() => vi.useFakeTimers()); const began = Date.now(); const spent = Date.now() - began; expect(spent).toBeLessThan(500); await work(); expect(vi.isFakeTimers()).toBe(true) })`,
+    'deferred-install-date': `it('measures before the deferred install lands', async () => { ${REAL}void Promise.resolve().then(() => vi.useFakeTimers()); const began = Date.now(); const spent = Date.now() - began; expect(spent).toBeLessThan(LIMIT); await work(); expect(vi.isFakeTimers()).toBe(true) })`,
     'deferred-install-perf': `it('measures before the deferred install lands', async () => { ${REAL}setImmediate(() => vi.useFakeTimers()); ${PERF} })`,
     'deferred-install-on-the-fake-clock': `it('measures on the clock every test starts on', async () => { void Promise.resolve().then(() => vi.useFakeTimers()); const began = Date.now(); const spent = Date.now() - began; await work(); expect(spent).toBe(0); expect(vi.isFakeTimers()).toBe(true) })`,
     'before-all-then-real': `describe('one clock for all', () => {\n  beforeAll(() => { vi.useFakeTimers() })\n  it('measures on the fake clock', async () => { ${PERF}; ${DATE}; expect(took + spent).toBe(0) })\n  it('leaves it real', () => { vi.useRealTimers() })\n})`,
@@ -105,19 +106,19 @@ it('a margin is judged where it runs however the fake clock was installed and re
 
 it('a real margin is named however its two readings are held, also in an object field or behind a helper of another file, and the same readings on a fake clock, or stored as a stamp on the clock a test starts on, are not', async () => {
   const held: [string, string, string][] = [
-    ['two-names', 'const t0 = performance.now(); await work(); const t1 = performance.now(); expect(t1 - t0).toBeLessThan(500)', 'reads the real performance.now'],
-    ['assigned-later', 'let from: number; from = Date.now(); await work(); const now = Date.now(); const took = now - from; expect(took).toBeLessThan(500)', 'reads the real Date'],
+    ['two-names', 'const t0 = performance.now(); await work(); const t1 = performance.now(); expect(t1 - t0).toBeLessThan(LIMIT)', 'reads the real performance.now'],
+    ['assigned-later', 'let from: number; from = Date.now(); await work(); const now = Date.now(); const took = now - from; expect(took).toBeLessThan(LIMIT)', 'reads the real Date'],
     ['time-left', 'const end = Date.now() + 500; await work(); expect(end - Date.now()).toBeGreaterThan(0)', 'reads the real Date'],
-    ['date-objects', 'const from = new Date(); await work(); expect(new Date().getTime() - from.getTime()).toBeLessThan(500)', 'reads the real Date'],
-    ['now-helper', 'const now = () => performance.now(), from = now(); await work(); expect(Math.round(now() - from)).toBeLessThan(500)', 'reads the real performance.now'],
+    ['date-objects', 'const from = new Date(); await work(); expect(new Date().getTime() - from.getTime()).toBeLessThan(LIMIT)', 'reads the real Date'],
+    ['now-helper', 'const now = () => performance.now(), from = now(); await work(); expect(Math.round(now() - from)).toBeLessThan(LIMIT)', 'reads the real performance.now'],
     ['against-a-stamp', 'const visit = { at: 1_000 }; expect(Math.abs(visit.at - (Date.now() - 86_400_000))).toBeGreaterThan(5_000)', 'reads the real Date'],
     ['deadline', 'const end = Date.now() + 500; await work(); const now = Date.now(); if (now > end) throw new Error()', 'reads the real Date'],
     ['matcher-offset', 'const t0 = performance.now(); await work(); const t1 = performance.now(); expect(t1).toBeLessThan(t0 + 500)', 'reads the real performance.now'],
-    ['object-fields', 'const a = { t: Date.now() }; await work(); const b = { t: Date.now() }; expect(b.t - a.t).toBeLessThan(500)', 'reads the real Date'],
-    ['other-file', 'const from = stamp(); await work(); expect(stamp() - from).toBeLessThan(500)', 'reads the real Date'],
-    ['computed', "const clock = performance, key = 'now' as const, from = clock[key](); await work(); expect(clock[key]() - from).toBeLessThan(500)", 'reads the real performance.now'],
-    ['mapped', 'const [from] = [0].map(Date.now); await work(); expect([0].map(Date.now)[0]! - from!).toBeLessThan(500)', 'reads the real Date'],
-    ['date-text', 'const from = Date.parse(Date()); await work(); expect(Date.parse(Date()) - from).toBeLessThan(1_500)', 'reads the real Date'],
+    ['object-fields', 'const a = { t: Date.now() }; await work(); const b = { t: Date.now() }; expect(b.t - a.t).toBeLessThan(LIMIT)', 'reads the real Date'],
+    ['other-file', 'const from = stamp(); await work(); expect(stamp() - from).toBeLessThan(LIMIT)', 'reads the real Date'],
+    ['computed', "const clock = performance, key = 'now' as const, from = clock[key](); await work(); expect(clock[key]() - from).toBeLessThan(LIMIT)", 'reads the real performance.now'],
+    ['mapped', 'const [from] = [0].map(Date.now); await work(); expect([0].map(Date.now)[0]! - from!).toBeLessThan(LIMIT)', 'reads the real Date'],
+    ['date-text', 'const from = Date.parse(Date()); await work(); expect(Date.parse(Date()) - from).toBeLessThan(LIMIT * 3)', 'reads the real Date'],
     ['stamp-only', 'const row = { at: Date.now(), soon: new Date().toISOString() }; expect(row.at).toBeGreaterThan(0)', 'reads the real Date'],
   ]
   const cases: Record<string, string> = {}, expected: Record<string, string[]> = {}
