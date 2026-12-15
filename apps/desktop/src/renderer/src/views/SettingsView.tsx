@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AppSettingsDto, UpdateCheckDto } from '../../../shared/types.js'
 import { api } from '../api.js'
-import { useEscape } from '../lib/useEscape.js'
+import { useModal } from '../lib/useModal.js'
 import { useApp } from '../state.js'
 import { EngineSettings } from '../components/EngineSettings.js'
 import { SettingsStatus } from '../components/SettingsStatus.js'
@@ -52,10 +52,10 @@ export function SettingsView({ onClose }: { onClose(): void }) {
     return () => clearInterval(timer)
   }, [update?.state])
 
-  useEscape(onClose)
+  const scrim = useModal(onClose)
 
   if (!settings || !ready)
-    return <SettingsLoading failed={ready && !settings} onClose={onClose} onRetry={() => { setReady(false); setAttempt((value) => value + 1) }} />
+    return <SettingsLoading scrim={scrim} failed={ready && !settings} onClose={onClose} onRetry={() => { setReady(false); setAttempt((value) => value + 1) }} />
   const setTheme = (theme: NonNullable<AppSettingsDto['theme']>) => {
     const previous = settings.theme
     setSettings(value => value && { ...value, theme })
@@ -66,7 +66,7 @@ export function SettingsView({ onClose }: { onClose(): void }) {
   }
 
   return (
-    <div className="sheet-scrim" onClick={onClose}>
+    <div ref={scrim} className="sheet-scrim" onClick={onClose}>
       <div className="sheet settings-sheet" onClick={(e) => e.stopPropagation()} data-testid="settings-view" role="dialog" aria-label={t('settings.title')} aria-modal="true">
         <DialogHeader closeLabel={t('settingsUi.close')} onClose={onClose}>{t('settings.title')}</DialogHeader>
         <div className="settings-panel">

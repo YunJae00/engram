@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
+import { rowsOf } from './helpers/room-rows.js'
 
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, roomsList: async () => ({ people: [], chats: [] }), botsList: async () => [], botTranscript: async () => [], tasksList: async () => [], chatActive: async () => [] } }))
 vi.mock('../src/renderer/src/components/usePreviewFrames.js', () => ({ usePreviewFrames: () => [], usePageShown: () => null }))
@@ -55,7 +56,7 @@ it('a day change or a quiet quarter of an hour puts one centred divider before t
 it('the reply being made is one live line with dots and a step word under one avatar, the header says nothing about it, and the words show as they arrive above that line, ending as one card', async () => {
   const room = 'bot-typing'
   botThreads.begin(room, '다음 주 서울 행사 정리해줘')
-  const waiting = renderToStaticMarkup(createElement(RoomView, { room }))
+  const waiting = renderToStaticMarkup(createElement(RoomView, { room, rows: rowsOf(room) }))
   expect(count(waiting, 'data-testid="bots-typing"')).toBe(1)
   expect(waiting).toMatch(/<div class="activity-line" data-testid="bots-typing" role="status"><span class="bubble-dots" aria-hidden="true">.*?<span class="activity-label" data-testid="activity-label">생각하는 중<\/span>/)
   expect(waiting).not.toContain('bubble-msg assistant')
@@ -64,13 +65,13 @@ it('the reply being made is one live line with dots and a step word under one av
   expect(head).not.toMatch(/입력|Typing|Working|일하는|room-status/)
   botThreads.handleEvent({ type: 'chat:token', channel: `bot-${room}`, text: '네, 정리할게요.' })
   await vi.waitFor(() => expect(botThreads.thread(room).messages.at(-1)?.text).toBe('네, 정리할게요.'))
-  const writing = renderToStaticMarkup(createElement(RoomView, { room }))
+  const writing = renderToStaticMarkup(createElement(RoomView, { room, rows: rowsOf(room) }))
   expect(count(writing, 'data-testid="bots-typing"')).toBe(1)
   expect(writing.indexOf('네, 정리할게요.')).toBeGreaterThan(-1)
   expect(writing.indexOf('네, 정리할게요.')).toBeLessThan(writing.indexOf('data-testid="bots-typing"'))
   botThreads.handleEvent({ type: 'chat:done', channel: `bot-${room}`, text: '다음 주 서울 행사는 두 건이에요.' })
   await vi.waitFor(() => expect(botThreads.thread(room).busy).toBe(false))
-  const written = renderToStaticMarkup(createElement(RoomView, { room }))
+  const written = renderToStaticMarkup(createElement(RoomView, { room, rows: rowsOf(room) }))
   expect(written).not.toContain('data-testid="bots-typing"')
   expect(count(written, 'class="bubble-msg assistant"')).toBe(1)
 })
@@ -138,7 +139,7 @@ it('a turn with interim sentences draws none of them and the answer as one card,
 })
 
 it('my own bot\'s room holds its header, one thread and the input, and no list, sidebar or second chat', () => {
-  const html = renderToStaticMarkup(createElement(RoomView, { room: 'bot-plain', rows: null }))
+  const html = renderToStaticMarkup(createElement(RoomView, { room: 'bot-plain', rows: rowsOf('bot-plain') }))
   expect(html).toContain('data-testid="room-view"')
   expect(html).toContain('data-testid="room-head"')
   expect(html.match(/data-testid="bots-thread"/g)).toHaveLength(1)
@@ -160,7 +161,7 @@ it('an old question row reads as its question with its choices, in the room and 
   const row = (await readList(paths, [], [], [], roomSeen(new Date(at(7, 0))), () => 0)).people[0]!.rows.find(one => one.room === bot.id)!
   expect(row.line).toBe('어느 쪽부터 할까요?')
   botThreads.load(bot.id, await readBotTranscript(paths, bot.id))
-  const html = renderToStaticMarkup(createElement(RoomView, { room: bot.id, rows: null }))
+  const html = renderToStaticMarkup(createElement(RoomView, { room: bot.id, rows: rowsOf(bot.id) }))
   expect(html).toContain('어느 쪽부터 할까요?')
   expect([...html.matchAll(/class="secondary decision-option"[^>]*><kbd[^>]*>\d<\/kbd>([^<]+)</g)].map(match => match[1])).toEqual(['다육이 선반', '허브 상자'])
   expect(html).not.toMatch(/ASK:|&quot;question&quot;/)
@@ -179,7 +180,7 @@ it('an old answer with a suggestion block reads as the answer alone, with no cho
   const row = (await readList(paths, [], [], [], roomSeen(new Date(at(8, 0))), () => 0)).people[0]!.rows.find(one => one.room === bot.id)!
   expect(row.line).toBe('300km마다 한 번이면 충분해요.')
   botThreads.load(bot.id, await readBotTranscript(paths, bot.id))
-  const html = renderToStaticMarkup(createElement(RoomView, { room: bot.id, rows: null }))
+  const html = renderToStaticMarkup(createElement(RoomView, { room: bot.id, rows: rowsOf(bot.id) }))
   expect(html).toContain('300km마다 한 번이면 충분해요.')
   expect(html).not.toContain('reply-chip')
   expect(html).not.toMatch(/replies|비 온 뒤에는|추천 오일/)

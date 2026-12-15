@@ -102,6 +102,20 @@ test('right-clicking a row opens its profile, not a menu, and Esc closes it', as
   await expect(row()).toBeVisible()
 })
 
+test('a sheet opened while a new bot\'s room is still arriving keeps the keyboard: the name field behind it takes neither focus nor typing, and Esc closes the sheet', async () => {
+  await page.getByTestId('list-plus').click()
+  await page.getByTestId('list-new-bot').click()
+  await row().click({ button: 'right' })
+  await expect(sheet()).toBeFocused()
+  const field = page.getByTestId('main-room').getByTestId('bot-name-field')
+  await expect(field).toBeAttached()
+  await expect(sheet()).toBeFocused()
+  await page.keyboard.type('late')
+  await expect(field).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(sheet()).toHaveCount(0)
+})
+
 test('right-clicking empty list space opens no create menu or sheet', async () => {
   const body = page.locator('.list-body')
   const box = (await body.boundingBox())!

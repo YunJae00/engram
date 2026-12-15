@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
+import { rowsOf } from './helpers/room-rows.js'
 
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, roomsList: async () => ({ people: [], chats: [] }), botsList: async () => [], botTranscript: async () => [], roomTurns: async () => [], tasksList: async () => [], chatActive: async () => [] } }))
 vi.mock('../src/renderer/src/components/usePreviewFrames.js', () => ({ usePreviewFrames: () => [], usePageShown: () => null }))
@@ -43,7 +44,7 @@ it.each([
     { role: 'user' as const, text: `질문 ${index}`, at: new Date(2026, 11, 8, 9, index).toISOString() },
     { role: 'assistant' as const, text, at: new Date(2026, 11, 8, 9, index, 5).toISOString(), by: { id: 'bot-far', name: '<img src=x onerror=alert(1)>' } },
   ]))
-  const html = renderToStaticMarkup(createElement(RoomView, { room }))
+  const html = renderToStaticMarkup(createElement(RoomView, { room, rows: rowsOf(room) }))
   expect(html).toContain('data-room')
   expect(html).toContain('&lt;img')
   expect(html).toContain('&lt;script&gt;')

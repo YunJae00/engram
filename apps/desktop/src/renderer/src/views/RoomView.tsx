@@ -34,15 +34,15 @@ import type { Mentionable } from '../components/ChatComposer.js'
 import { awayMentioned, friendBotsOf, handleOf, withHandles } from '../lib/mentionHelp.js'
 import { rowTime } from '../list/time.js'
 
-function RoomHead({ row, naming, children }: { row: ListRow | undefined; naming?: { taken: readonly string[]; onNamed(): void }; children?: ReactNode }) {
+function RoomHead({ row, naming, children }: { row: ListRow; naming?: { taken: readonly string[]; onNamed(): void }; children?: ReactNode }) {
   return <header className="room-head" data-testid="room-head">
-    {row?.untitled && naming
+    {row.untitled && naming
       ? <BotName key={row.room} id={row.room} name={row.name} taken={naming.taken} naming onNamed={naming.onNamed} />
       : <span className="room-chip">
-        {row && <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} />}
-        <strong>{row?.name ?? ''}</strong>
+        <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} />
+        <strong>{row.name}</strong>
       </span>}
-    {row?.kind === 'friend' && <small data-testid="room-status">{[t('list.friendBots', { owner: row.owner ?? '' }), t(row.connected ? 'room.friendOn' : 'room.friendOff'), ...!row.connected && row.seen ? [t('room.friendSeen', { time: rowTime(row.seen) })] : []].join(' · ')}</small>}
+    {row.kind === 'friend' && <small data-testid="room-status">{[t('list.friendBots', { owner: row.owner ?? '' }), t(row.connected ? 'room.friendOn' : 'room.friendOff'), ...!row.connected && row.seen ? [t('room.friendSeen', { time: rowTime(row.seen) })] : []].join(' · ')}</small>}
     {children}
   </header>
 }
@@ -93,7 +93,7 @@ function ChatNotice() {
   </p>
 }
 
-function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | undefined; rows: ListRows | null; onOpen?: (room: string) => void }) {
+function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow; rows: ListRows | null; onOpen?: (room: string) => void }) {
   const bots = useBots()
   const roster = useRoster(room, bots, rows)
   const poke = useCallback(() => { for (const one of roster) if (one.owner !== undefined) void api.friendPoke(one.id).catch(() => undefined) }, [roster])
@@ -133,7 +133,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
     botThreads.stop(room, line, line)
     void api.chatAbort(botChannel(room)).catch(() => undefined)
   }
-  const self: Speaker | undefined = bot ? { id: bot.id, name: bot.name, ...bot.avatar ? { avatar: bot.avatar } : {} } : row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }
+  const self: Speaker = bot ? { id: bot.id, name: bot.name, ...bot.avatar ? { avatar: bot.avatar } : {} } : { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }
   return <>
     <RoomHead row={row} naming={{ taken: bots.filter(one => one.id !== room).map(one => one.name.trim()), onNamed: () => zone.current?.querySelector('textarea')?.focus() }}><WorkChip panel={panel} lang={lang} /></RoomHead>
     <section className="room-body bots-main" ref={host}>
@@ -157,7 +157,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   </>
 }
 
-function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
+function FriendRoom({ room, row }: { room: string; row: ListRow }) {
   const work = useRoomWork(room)
   const shown = () => botThreads.thread(room).messages
   const turns = useSyncExternalStore(botThreads.subscribe, shown, shown)
@@ -196,16 +196,16 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
     <section className="room-body bots-main">
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="room-thread" data-room={room} ref={listRef}>
-          {messages.length === 0 && row && <div className="bot-empty" data-testid="friend-empty">
+          {messages.length === 0 && <div className="bot-empty" data-testid="friend-empty">
             <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={72} />
             <h2 className="bot-empty-name">{row.name}</h2>
             <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
           </div>}
-          <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} {...work} after={status} foot={foot}>
+          <BotMessages scope={opened === room ? room : undefined} messages={messages} self={{ id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} {...work} after={status} foot={foot}>
             <DecisionMotion><TaskApprovals botId={room} /></DecisionMotion>
           </BotMessages>
         </div>
-        <BotComposer botId={room} initialDraft="" busy={false} placeholder={t('room.friendPlaceholder', { name: row?.name ?? '' })} notice={row?.connected === false && <p className="chat-notice" role="status" data-testid="friend-away"><span>{t('room.friendAway')}</span></p>} dropZone={zone} onSend={send} onStop={() => undefined} />
+        <BotComposer botId={room} initialDraft="" busy={false} placeholder={t('room.friendPlaceholder', { name: row.name })} notice={row.connected === false && <p className="chat-notice" role="status" data-testid="friend-away"><span>{t('room.friendAway')}</span></p>} dropZone={zone} onSend={send} onStop={() => undefined} />
       </div>
     </section>
   </>
@@ -214,6 +214,6 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
 export function RoomView({ room, rows, onOpen }: { room: string; rows: ListRows | null; onOpen?: (room: string) => void }) {
   const row = rows?.people.flatMap(section => section.rows).find(one => one.room === room)
   return <div className="room-window bots-view" data-testid="room-view" data-kind={isRoom(room) ? 'friend' : 'bot'}>
-    {isRoom(room) ? <FriendRoom room={room} row={row} /> : <BotRoom room={room} row={row} rows={rows} onOpen={onOpen} />}
+    {row && (isRoom(room) ? <FriendRoom room={room} row={row} /> : <BotRoom room={room} row={row} rows={rows} onOpen={onOpen} />)}
   </div>
 }

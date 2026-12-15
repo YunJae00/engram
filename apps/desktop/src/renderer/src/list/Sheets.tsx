@@ -5,7 +5,7 @@ import type { FriendCodeDto, FriendSheetDto } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { t, uiLanguage, uiLocale, type StringKey } from '../i18n.js'
 import { bubbleTime } from '../lib/timeDivider.js'
-import { useEscape } from '../lib/useEscape.js'
+import { useModal } from '../lib/useModal.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import { BotName } from '../components/BotName.js'
 import { armAddedClose } from './addedClose.js'
@@ -16,14 +16,14 @@ const COPIED_MS = 2000
 
 function Sheet({ label, testId, onClose, children }: { label: string; testId: string; onClose(): void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
-  useEscape(onClose)
+  const scrim = useModal(onClose)
   useEffect(() => { box.current?.focus() }, [])
   const trap = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Tab') return
     const stops = [...box.current?.querySelectorAll<HTMLElement>('button:not(:disabled), textarea, input, a[href]') ?? []], edge = event.shiftKey ? stops[0] : stops.at(-1)
     if (document.activeElement === edge || document.activeElement === box.current) { event.preventDefault(); (event.shiftKey ? stops.at(-1) : stops[0])?.focus() }
   }
-  return <div className="sheet-scrim" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
+  return <div ref={scrim} className="sheet-scrim" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
     <div ref={box} className="sheet" role="dialog" aria-modal="true" aria-label={label} data-testid={testId} tabIndex={-1} onKeyDown={trap}>
       <button className="list-icon sheet-close" aria-label={t('list.close')} onClick={onClose}><X size={16} aria-hidden /></button>
       {children}

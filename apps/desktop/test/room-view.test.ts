@@ -15,9 +15,10 @@ import { closeRoom, openRoom, setRoomShell } from '../src/main/room-window.js'
 import { botThreads } from '../src/renderer/src/lib/botThreadsLive.js'
 import { useThreadT } from '../src/renderer/src/lib/useThreadT.js'
 import { threadT } from '../src/renderer/src/lib/threadLang.js'
+import { rowsOf } from './helpers/room-rows.js'
 
 it('a friend\'s room view holds one thread view and the input, and no list, top bar or pane', () => {
-  const html = renderToStaticMarkup(createElement(RoomView, { room: 'friend-0123456789abcdef', rows: null }))
+  const html = renderToStaticMarkup(createElement(RoomView, { room: 'friend-0123456789abcdef', rows: rowsOf('friend-0123456789abcdef') }))
   expect(html).toContain('data-testid="room-view"')
   expect(html.match(/data-testid="room-thread"/g)).toHaveLength(1)
   expect(html.match(/data-testid="bot-messages"/g)).toHaveLength(1)
@@ -68,7 +69,7 @@ it('a room\'s turns are the thread every part of its window takes the language f
   const ko = threadT('ko')
   expect(renderToStaticMarkup(createElement(Card))).toBe(`<p>${ko('card.continue')}|${ko('card.decline')}|${ko('card.needsOk')}</p>`)
   expect(ko('card.continue')).not.toBe(threadT('en')('card.continue'))
-  const html = renderToStaticMarkup(createElement(RoomView, { room }))
+  const html = renderToStaticMarkup(createElement(RoomView, { room, rows: rowsOf(room) }))
   expect(html).toContain(tIn('ko', 'room.waiting'))
   expect(html).not.toContain(tIn('en', 'room.waiting'))
 })
@@ -83,7 +84,7 @@ it('every question to a friend that is still open shows its own state line under
     { role: 'user', text: '오늘 점심 뭐 먹었어?', turn: 'd' }, state('queued', 'd'), { role: 'assistant', text: '김밥 먹었어요.', turn: 'd' },
     { role: 'user', text: '주말에 시간 돼?', turn: 'e' }, state('queued', 'e'), state('rate', 'e'),
   ])
-  const html = renderToStaticMarkup(createElement(RoomView, { room }))
+  const html = renderToStaticMarkup(createElement(RoomView, { room, rows: rowsOf(room) }))
   expect(html.split(tIn('ko', 'room.queued')).length - 1).toBe(2)
   expect(html.split(tIn('ko', 'room.rate')).length - 1).toBe(1)
   expect(html.split('data-testid="room-state"').length - 1).toBe(3)
@@ -91,6 +92,13 @@ it('every question to a friend that is still open shows its own state line under
 
 it('a friend\'s room follows a clicked marker to the brief it links, through the same hook a bot\'s room uses', () => {
   fake.aimed.mockClear()
-  renderToStaticMarkup(createElement(RoomView, { room: 'friend-0123456789abcdef', rows: null }))
+  renderToStaticMarkup(createElement(RoomView, { room: 'friend-0123456789abcdef', rows: rowsOf('friend-0123456789abcdef') }))
   expect(fake.aimed.mock.calls.map(call => call[0])).toEqual(['friend-0123456789abcdef'])
+})
+
+it('a room whose list row has not arrived draws no head and no input, so nothing mounts later and takes the keyboard from where it is', () => {
+  for (const room of ['bot-kiln', 'friend-0123456789abcdef']) {
+    for (const rows of [null, rowsOf('bot-other')]) expect(renderToStaticMarkup(createElement(RoomView, { room, rows }))).toMatch(/^<div class="room-window bots-view" data-testid="room-view" data-kind="(bot|friend)"><\/div>$/)
+  }
+  expect(renderToStaticMarkup(createElement(RoomView, { room: 'friend-0123456789abcdef', rows: rowsOf('friend-0123456789abcdef') }))).toContain('data-testid="bots-input"')
 })
