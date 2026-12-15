@@ -245,3 +245,54 @@ test('items made in the same instant keep the order they were made in', async ()
   for (let next = await claimNext(paths, 'b1'); next; next = await claimNext(paths, 'b1')) { claimed.push(next.text); await finish(paths, 'b1', next.id, 'done') }
   expect(claimed).toEqual(Array.from({ length: 12 }, (_, n) => `같은 순간 ${n}`))
 })
+
+const part = (id: string, state: NonNullable<DelegatedTask['team']>['members'][number]['state']): NonNullable<DelegatedTask['team']>['members'][number] => ({ id, parentId: null, depth: 1, role: '다온', brief: '답사 버스 견적', botId: 'b2', state, sessionKey: '', hiredAt: day(0).toISOString() })
+const handed = (id: string, botId: string, state: DelegatedTask['state'], from: NonNullable<DelegatedTask['from']>): DelegatedTask => owedTask(id, botId, { state, from, finishedAt: day(2).toISOString() })
+
+test('a hand-back whose reply was lost with the file comes back for the part still open at the sender', async () => {
+  const paths = await desk()
+  await appendBotTurn(paths, 'b1', { role: 'user', text: '버스는 몇 인승이 좋을까', at: day(3).toISOString(), inbox: 'i-ask', key: inboxTurnKey('i-ask') })
+  await mkdir(dirname(inboxFile(paths, 'b1')), { recursive: true })
+  await writeFile(inboxFile(paths, 'b1'), garbage)
+  const to = (job: string, at: string, botId = 'b1') => ({ botId, job, part: at, hop: 1, root: job })
+  const tasks = [
+    owedTask('j-1', 'b1', { team: { members: [part('m1', 'working'), part('m2', 'done'), part('m3', 'hired'), part('m4', 'waiting')], hires: 4, maxHires: 6, maxDepth: 2, big: false } }),
+    owedTask('j-2', 'b1', { state: 'done', team: { members: [part('m1', 'done')], hires: 1, maxHires: 6, maxDepth: 2, big: false } }),
+    handed('r-1', 'b2', 'done', to('j-1', 'm1')),
+    handed('r-2', 'b2', 'done', to('j-1', 'm2')),
+    handed('r-3', 'b3', 'running', to('j-1', 'm3')),
+    handed('r-4', 'b3', 'failed', to('j-1', 'm4')),
+    handed('r-5', 'b2', 'done', to('j-2', 'm1')),
+    handed('r-6', 'b2', 'done', to('j-9', 'm1')),
+    handed('r-7', 'b2', 'stopped', to('j-1', 'm1', 'b4')),
+  ]
+  const out = await recoverInbox(paths, 'b1', async () => ({ turns: await readBotTranscript(paths, 'b1', Infinity), tasks, lostFiles: new Set(), owed: () => false }))
+  expect(out.recovered.map(one => [one.id, one.kind, one.state, one.replyTo, one.reply])).toEqual([
+    ['i-ask', 'user', 'queued', undefined, undefined],
+    ['reply:j-1:m1', 'bot_reply', 'queued', { botId: 'b1', job: 'j-1', part: 'm1' }, { state: 'done' }],
+    ['reply:j-1:m4', 'bot_reply', 'queued', { botId: 'b1', job: 'j-1', part: 'm4' }, { state: 'failed' }],
+  ])
+  expect(out.recovered[1]!.createdAt).toBe(day(2).toISOString())
+  const order: string[] = []
+  for (let next = await claimNext(paths, 'b1'); next; next = await claimNext(paths, 'b1')) { order.push(next.id); await finish(paths, 'b1', next.id, 'done') }
+  expect(order).toEqual(['i-ask', 'reply:j-1:m1', 'reply:j-1:m4'])
+  await writeFile(inboxFile(paths, 'b1'), garbage)
+  expect((await recoverInbox(paths, 'b1', async () => ({ turns: [], tasks, lostFiles: new Set(), owed: () => false }))).recovered.map(one => one.id)).toEqual(['reply:j-1:m1', 'reply:j-1:m4'])
+})
+
+test('a message still waiting is kept through compaction however many turns came after it, and recovery finds it', async () => {
+  const paths = await desk()
+  await appendBotTurn(paths, 'b1', { role: 'user', text: '창고 열쇠 어디 뒀는지 알려줘', at: day(0).toISOString(), inbox: 'i-far', key: inboxTurnKey('i-far') })
+  await appendBotTurn(paths, 'b1', { role: 'user', text: '읽지 못한 옛 말', at: day(0).toISOString(), unresolved: true, key: inboxTurnKey('i-gone') })
+  const chat = `${dirname(dirname(inboxFile(paths, 'b1')))}/bot-chats/b1.jsonl`
+  await writeFile(chat, `${await readFile(chat, 'utf8')}${Array.from({ length: 450 }, (_, i) => JSON.stringify({ role: i % 2 ? 'assistant' : 'user', text: `${i}:${'가'.repeat(2000)}`, at: day(1).toISOString() })).join('\n')}\n`)
+  await appendBotTurn(paths, 'b1', { role: 'assistant', text: '마지막 말', at: day(2).toISOString() })
+  const all = await readBotTranscript(paths, 'b1', Infinity)
+  expect(all).toHaveLength(402)
+  expect(all.slice(0, 2).map(turn => [turn.inbox, turn.unresolved])).toEqual([['i-far', undefined], [undefined, true]])
+  expect((await readBotTranscript(paths, 'b1')).some(turn => turn.inbox)).toBe(false)
+  await mkdir(dirname(inboxFile(paths, 'b1')), { recursive: true })
+  await writeFile(inboxFile(paths, 'b1'), garbage)
+  const out = await recoverInbox(paths, 'b1', async () => ({ turns: all, tasks: [], lostFiles: new Set(), owed: () => false }))
+  expect(out.recovered.map(one => [one.id, one.state, one.text])).toEqual([['i-far', 'queued', '창고 열쇠 어디 뒀는지 알려줘']])
+})

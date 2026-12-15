@@ -430,7 +430,8 @@ export function appendBotTurn(paths: VaultPaths, botId: string, said: BotTurn, a
     else await appendFile(file, `${JSON.stringify(turn)}\n`)
     const size = await stat(file).then(s => s.size, () => 0)
     if (size < (compactAt.get(file) ?? TRANSCRIPT_COMPACT_BYTES)) return true
-    const rows = await storedRows(paths, botId, TRANSCRIPT_CAP)
+    const all = await storedRows(paths, botId, Infinity)
+    const rows = all.filter((row, at) => at >= all.length - TRANSCRIPT_CAP || !!row.inbox || !!row.unresolved)
     const data = `${rows.map(row => JSON.stringify(row)).join('\n')}\n`
     const scratch = `${file}.${process.pid}.tmp`
     await writeFile(scratch, data)

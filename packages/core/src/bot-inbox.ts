@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { keptTurn, replaceBotTurn, type BotTurn } from './bots.js'
-import type { DelegatedTask } from './delegated-tasks.js'
+import { partOpen, type DelegatedTask } from './delegated-tasks.js'
 import { readFileInTurn, writeJsonFile } from './json-file.js'
 import type { VaultPaths } from './vault.js'
 
@@ -18,6 +18,7 @@ const STATES: readonly InboxState[] = ['queued', 'claimed', 'waiting', 'done', '
 const OPEN: readonly InboxState[] = ['queued', 'claimed', 'waiting']
 const INBOX_DIR = 'bot-inbox'
 const REPORT = 'report:'
+const ENDED = { done: 'done', failed: 'failed', stopped: 'stopped' } as const
 
 export interface PeerThread { root: string; job: string; part: string; hop: number; path: string[]; due?: string }
 export type PeerRefusal = 'self' | 'loop' | 'hop' | 'open-limit' | 'pair-limit' | 'daily-limit' | 'budget' | 'target-gone' | 'inbox-full'
@@ -53,7 +54,7 @@ export interface UnresolvedMessage { id: string; botId: string; at: string; reas
 export const inboxFile = (paths: VaultPaths, botId: string): string => join(paths.cache, INBOX_DIR, `${botId}.json`)
 export const inboxTurnKey = (id: string): string => `inbox:${id}`
 export const owedItemId = (task: string): string => `${REPORT}${task}`
-export const owedTask = (item: Pick<InboxItem, 'id' | 'kind'>): string | undefined => item.kind === 'bot_reply' && item.id.startsWith(REPORT) ? item.id.slice(REPORT.length) : undefined
+export const owedTask = (item: Pick<InboxItem, 'id' | 'kind' | 'replyTo'>): string | undefined => item.kind !== 'bot_reply' ? undefined : item.id.startsWith(REPORT) ? item.id.slice(REPORT.length) : item.replyTo?.job
 const isOpen = (item: InboxItem): boolean => OPEN.includes(item.state)
 const close = (item: InboxItem, to: InboxState, now: Date): void => { Object.assign(item, { state: to, closedAt: now.toISOString() }) }
 
@@ -246,12 +247,16 @@ export function recoverInbox(paths: VaultPaths, botId: string, read: () => Promi
     for (const turn of records.turns) {
       if (turn.role !== 'user' || !turn.inbox || had.has(turn.inbox)) continue
       const task = records.tasks.find(one => one.inbox === turn.inbox)
-      const ended = !!task && ['done', 'failed', 'stopped'].includes(task.state)
+      const ended = !!task && task.state in ENDED
       const lost = !turn.text.trim() ? 'text' as const : turn.attachments?.some(one => records.lostFiles.has(one)) ? 'file' as const : undefined
       if (lost && !ended) { unresolved.push({ id: turn.inbox, botId, at: turn.at, reason: lost }); continue }
       rebuilt({ id: turn.inbox, botId, kind: 'user', state: ended ? 'done' : 'queued', text: turn.text, createdAt: turn.at, attempts: 0, ...(ended ? { closedAt: now.toISOString() } : {}), ...(turn.attachments?.length ? { request: { attachments: turn.attachments } } : {}), ...(turn.turn ? { turn: turn.turn } : {}), ...(task ? { taskId: task.id } : {}) })
     }
     for (const task of records.tasks) if (task.botId === botId && records.owed(task)) rebuilt({ id: owedItemId(task.id), botId, kind: 'bot_reply', state: 'queued', text: '', createdAt: now.toISOString(), attempts: 0 })
+    for (const task of records.tasks) {
+      const to = task.from, state = ENDED[task.state as keyof typeof ENDED]
+      if (to?.botId === botId && state && partOpen(records.tasks.find(one => one.id === to.job), to.part)) rebuilt({ id: `reply:${to.job}:${to.part}`, botId, kind: 'bot_reply', state: 'queued', text: '', createdAt: task.finishedAt ?? task.updatedAt, attempts: 0, replyTo: { botId, job: to.job, part: to.part }, reply: { state } })
+    }
     await writeInbox(paths, botId, { items, unreadable: [] }, now)
     return { recovered, unresolved, quarantined }
   })

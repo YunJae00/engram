@@ -1,7 +1,7 @@
-import { chmod, readdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, chmod, readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { appendBotTurn, inboxFile, inboxTurnKey, listTasks, openItems, readBotTranscript, owedItemId, updateTask, type TeamMember } from 'core'
+import { appendBotTurn, enqueue, inboxFile, inboxTurnKey, listTasks, openItems, readBotTranscript, owedItemId, updateTask, type TeamMember } from 'core'
 import type { TurnOutcome } from '../src/main/task-runner.js'
 import { done, setup } from './task-runner-fixture.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
@@ -212,6 +212,34 @@ it('an unreadable inbox is set aside at launch and every waiting thing runs exac
   expect((await readBotTranscript(after.paths, BOT)).filter(turn => turn.inbox || turn.unresolved)).toEqual([])
   await after.runner.accept(due('점심 약속 알림'), 'scheduled', { id: 'scheduled:lunch' }).then(accepted => accepted.done)
   expect(after.sent.filter(one => one.request.scheduled)).toHaveLength(1)
+})
+
+it('a queued message older than the newest 400 turns is still rebuilt and answered once', async () => {
+  const first: World = await setup(async () => done('ok'))
+  await appendBotTurn(first.paths, BOT, { role: 'user', text: '회의실 예약 화요일로 옮겨 줘', at: new Date().toISOString(), inbox: 'i-deep', key: inboxTurnKey('i-deep') })
+  await first.runner.accept(due('아무 예약'), 'scheduled').then(accepted => accepted.done)
+  await appendFile(`${dirname(dirname(inboxFile(first.paths, BOT)))}/bot-chats/${BOT}.jsonl`, `${Array.from({ length: 450 }, (_, i) => JSON.stringify({ role: i % 2 ? 'assistant' : 'user', text: `지난 이야기 ${i}`, at: new Date().toISOString() })).join('\n')}\n`)
+  expect((await readBotTranscript(first.paths, BOT)).some(turn => turn.inbox)).toBe(false)
+  await writeFile(inboxFile(first.paths, BOT), garbage)
+  const world: World = await setup(async request => done(`답: ${request.message}`), undefined, first.paths)
+  await world.runner.resume()
+  await vi.waitFor(() => expect(world.sent.map(one => one.request.message.split('\n')[0])).toEqual(['회의실 예약 화요일로 옮겨 줘']))
+  await vi.waitFor(async () => expect(await queued(world)).toEqual([]))
+  expect((await readBotTranscript(world.paths, BOT, Infinity)).filter(turn => turn.inbox || turn.unresolved)).toEqual([])
+  expect(world.sent).toHaveLength(1)
+})
+
+it('a reply waiting in the inbox runs as a result step of its job and never as a message', async () => {
+  const { world, running, open } = await held()
+  const added = await enqueue(world.paths, { id: 'reply:ghost-job:m1', botId: BOT, kind: 'bot_reply', text: '', replyTo: { botId: BOT, job: 'ghost-job', part: 'm1' }, reply: { state: 'done' } })
+  expect(added.ok).toBe(true)
+  open()
+  await running
+  await vi.waitFor(async () => expect(await queued(world)).toEqual([]))
+  expect(world.sent.map(one => one.request.message)).toEqual(['지난달 지출 정리해 줘'])
+  expect((await listTasks(world.paths)).map(task => task.goal)).toEqual(['지난달 지출 정리해 줘'])
+  expect((JSON.parse(await readFile(inboxFile(world.paths, BOT), 'utf8')) as { items: { id: string; state: string }[] }).items.find(item => item.id === 'reply:ghost-job:m1')?.state).toBe('done')
+  expect(world.events.filter(event => event.type === 'chat:error')).toEqual([])
 })
 
 it('a message that cannot be rebuilt stays marked until the person writes again', async () => {

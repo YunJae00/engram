@@ -140,7 +140,7 @@ export function taskRunner(deps: {
       try {
         const lostFiles = new Set<string>()
         const found = await recoverInbox(paths, bot.id, async () => {
-          const turns = await readBotTranscript(paths, bot.id)
+          const turns = await readBotTranscript(paths, bot.id, Infinity)
           for (const file of new Set(turns.flatMap(turn => turn.inbox ? turn.attachments ?? [] : []))) if (!await deps.hasFile?.(file)) lostFiles.add(file)
           return { turns, tasks, lostFiles, owed: task => task.state === 'waiting' && !forPerson(task) && resultOwed(task) }
         })
@@ -164,7 +164,7 @@ export function taskRunner(deps: {
   const resolveUnread = async (botId: string): Promise<void> => {
     if (resolved.has(botId)) return
     resolved.add(botId)
-    for (const turn of await readBotTranscript(paths, botId)) if (turn.unresolved && turn.key) { const read = { ...turn }; delete read.unresolved; await replaceBotTurn(paths, botId, turn.key, read) }
+    for (const turn of await readBotTranscript(paths, botId, Infinity)) if (turn.unresolved && turn.key) { const read = { ...turn }; delete read.unresolved; await replaceBotTurn(paths, botId, turn.key, read) }
   }
   const inboxChanged = (botId: string): void => deps.broadcast({ type: 'inbox:changed', botId })
   const watched = new Map<string, { started(): void; ended(error?: unknown): void }[]>()

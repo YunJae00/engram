@@ -110,12 +110,14 @@ export interface DelegatedTask {
   answered?: true
   dueAt?: string
   inbox?: string
+  from?: { botId: string; job: string; part: string; hop: number; root: string }
   close?: { key: string; covers: string[]; phase: 'needed' | 'drafting' | 'ready' | 'delivered' | 'stopped'; draft?: string; fixedKind?: 'limit' | 'usage' | 'sign-in'; calls: number; files?: FileCard[]; asked?: string; final?: boolean }
 }
 
 export const TASK_MAX_TURNS = 50
 export const TASK_TOKEN_BUDGET = 300_000
 const AT_WORK: readonly MemberState[] = ['hired', 'working', 'waiting', 'reviewing']
+export const partOpen = (task: DelegatedTask | undefined, part: string): boolean => !!task?.team?.members.some(m => m.id === part && AT_WORK.includes(m.state))
 export function hireRefusal(task: DelegatedTask, parentId: string | null, parts: number, own: number, tasks: readonly DelegatedTask[]): string | undefined {
   const team = task.team!, parent = team.members.find(m => m.id === parentId), depth = (parent?.depth ?? 0) + 1
   const cap = hireCap(team), deepest = Math.min(team.maxDepth, TEAM_MAX_DEPTH), left = cap - team.hires
