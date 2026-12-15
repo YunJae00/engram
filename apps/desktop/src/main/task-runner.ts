@@ -1,3 +1,4 @@
+import { peerJob } from './part-tools.js'
 import { whenReady } from './answer.js'
 import { withModelCallContext } from './model-call-metrics.js'
 import { lendingSlot, waitLine } from './worker-pool.js'
@@ -56,7 +57,6 @@ import {
   rootOf,
   backKey,
   dropRequests,
-  handedFrom,
   peerHistory,
   partOpen,
   inboxItem,
@@ -73,6 +73,7 @@ import {
   type JobDraft,
   type PeerBack,
   type TeamMember,
+  type Persona,
   type FileCard,
   type InboxItem,
   type InboxKind,
@@ -94,7 +95,7 @@ import { signInMessage, usageLimitMessage } from './usage-limit.js'
 
 export interface PeerTurn { from: { id: string; name: string }; part: Partial<TeamMember> & Pick<TeamMember, 'brief'>; goal: string; due: number; hop: number }
 export interface TurnOutcome { handBack?: HandBack; delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
-export interface TaskTurn { peer?: PeerTurn; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; stored?: true }
+export interface TaskTurn { peer?: PeerTurn; teammate?: Persona; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; stored?: true }
 export type AcceptKind = Extract<InboxKind, 'user' | 'scheduled'>
 export interface Accepted { queued: boolean; id?: string; started: Promise<void>; done: Promise<void> }
 type Reason = Parameters<typeof continuationPrompt>[1]
@@ -375,8 +376,8 @@ export function taskRunner(deps: {
     const earlier = trails.get(id) ?? []
     refusedThisTurn.delete(id)
     const all = await listTasks(paths), peer = started.from && !extra?.report ? await peerTurn(started, all) : undefined
-    const handed = peer ? handedFrom(request.message) : undefined, asked = handed ? { ...request, message: handed.brief } : request
-    await withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(asked, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), ...(peer ? { peer: { value: peer, enumerable: true } } : {}), ...(current.get(channelOf(started))?.kind === 'user' ? {} : { background: { value: true as const, enumerable: true } }), tokenBudget: { value: rootLeft(all, rootOf(started)), enumerable: true } })))
+    const job = peer && await peerJob(paths, started.botId, peer), asked = job ? { ...request, message: job.task } : request
+    await withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(asked, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), ...(peer && job ? { peer: { value: peer, enumerable: true }, teammate: { value: job.persona, enumerable: true } } : {}), ...(current.get(channelOf(started))?.kind === 'user' ? {} : { background: { value: true as const, enumerable: true } }), tokenBudget: { value: rootLeft(all, rootOf(started)), enumerable: true } })))
     const refused = refusedThisTurn.delete(id)
     approved.set(id, (approved.get(id) ?? []).filter(grant => !grant.url.startsWith('engram://app/')))
     const outcome = deps.outcome(request.channel ?? '')

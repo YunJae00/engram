@@ -164,8 +164,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       session: lane,
       history,
       ...loop,
-      ...(teammate ? { persona: teammate } : {}),
-      ...(memory ? { memory } : {}),
+      ...(teammate ? { persona: teammate } : memory ? { memory } : {}),
       ...(picked ? { skills: picked } : {}),
       role,
       ...(role === 'build' ? { session: `${loop.session ?? lane}:build` } : {}),
@@ -189,24 +188,21 @@ export async function answer(world: World, message: string, options: AnswerOptio
     })
   }
   try {
+    memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
     const jobs = await listTasks(paths)
     if (waits && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)).map(tool => ({ ...tool, run: (args, ctx) => heard.length ? tool.run(args, ctx) : Promise.resolve(UNASKED_CHANGE) })); native = undefined }
-    const leadNotes = async (): Promise<PromptContext> => {
-      memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
-      const roster = await teamContext(paths, botId, jobs, new Set(answering.keys()))
-      const handedOut = internal ? '' : jobFacts(jobs, botId)
-      const me = (await loadBots(paths)).find(bot => bot.id === botId)
-      const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
-      const desk = world.friends ?? world.machine?.friends
-      const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
-      return { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster || handedOut ? { roster: [roster, handedOut].filter(Boolean).join('\n\n') } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: [calendarLine(), ...(threadKorean(internal ? '' : message, world.history) ? [KOREAN_THREAD] : [])].join('\n') }
-    }
-    const notes = teammate ? {} : await leadNotes()
+    const roster = await teamContext(paths, botId, jobs, new Set(answering.keys()))
+    const handedOut = internal ? '' : jobFacts(jobs, botId)
+    const me = (await loadBots(paths)).find(bot => bot.id === botId)
+    const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
+    const desk = world.friends ?? world.machine?.friends
+    const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
+    const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster || handedOut ? { roster: [roster, handedOut].filter(Boolean).join('\n\n') } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: [calendarLine(), ...(threadKorean(internal ? '' : message, world.history) ? [KOREAN_THREAD] : [])].join('\n') }
     const chat = chatMenu(everyTool)
     const handed = new AbortController()
     const build: AgentTool = { ...BUILD_TOOL, effect: 'act', facts: true, run: async args => { trace.built = { what: String(args['what'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
     try {
-      if (loop.role && loop.role !== 'lead') result = await step(loop.role, notes, everyTool, native)
+      if (loop.role && loop.role !== 'lead') result = await step(loop.role, teammate ? {} : notes, everyTool, native)
       else result = await step('lead', notes, chat.length < everyTool.length || native ? [...chat, build] : chat, undefined, handed.signal)
     } catch (cause) {
       const passed = trace.built

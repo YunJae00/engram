@@ -1,4 +1,4 @@
-import { ANSWER_NOW, LATE_CEILING_MS, LOOKUP_MAX_CALLS, checkedSearch, handBackTool, handedText, isSearchPage, keepRead, keepSources, LOOKUP_TOOLS, memberPersona, memberTask, skipWalls, teammateOf, timeBoxed, type AgentTool, type HandBack, type Persona, type VaultPaths } from 'core'
+import { ANSWER_NOW, LATE_CEILING_MS, LOOKUP_MAX_CALLS, checkedSearch, handBackTool, handedText, isSearchPage, keepRead, keepSources, loadBots, LOOKUP_TOOLS, memberPersona, memberTask, skipWalls, teammateOf, timeBoxed, type AgentTool, type HandBack, type Persona, type VaultPaths } from 'core'
 import type { PeerTurn } from './task-runner.js'
 import { roleMenu } from './tool-kit.js'
 
@@ -19,8 +19,8 @@ export const REPORT_ROUND_MS = 6_000
 export const reserveOf = (window: number, scale = 1): number => Math.min(window, Math.max(REPORT_ROUND_MS * scale, window * RESERVE_SHARE))
 
 export interface PeerJob { persona: Persona; task: string }
-export async function peerJob(paths: VaultPaths, to: { id: string; name: string }, peer: PeerTurn): Promise<PeerJob> {
-  const mate = await teammateOf(paths, to.id, peer.part.brief), member = { ...peer.part, role: to.name }
+export async function peerJob(paths: VaultPaths, botId: string, peer: PeerTurn): Promise<PeerJob> {
+  const mate = await teammateOf(paths, botId, peer.part.brief), member = { ...peer.part, role: (await loadBots(paths)).find(bot => bot.id === botId)?.name.trim() ?? '' }
   return { persona: memberPersona(member, mate), task: memberTask(member, peer.goal, undefined, new Date(), mate) }
 }
 

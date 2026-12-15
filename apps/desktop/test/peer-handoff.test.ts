@@ -10,7 +10,7 @@ it('one bot hands work to three bots at once: all three are delivered, none is m
   const gates: (() => void)[] = [], started: string[] = []
   const desk = await peerDesk(['미르', '하람', '도경', '은솔'], async step => {
     if (step.extra?.report) return said('하람, 도경, 은솔이 기차표를 다 찾아왔어요.')
-    if (step.extra?.peer) { started.push(step.bot); await new Promise<void>(open => gates.push(open)); return handedBack(`${step.bot} 기차표 ${step.request.message}`) }
+    if (step.extra?.peer) { started.push(step.bot); await new Promise<void>(open => gates.push(open)); return handedBack(`${step.bot} 기차표 ${step.extra.peer.part.brief}`) }
     const out = await step.use('assign', { ask: '세 도시 기차표', parts: [part('하람', '강릉 가는 기차표'), part('도경', '여수 가는 기차표'), part('은솔', '경주 가는 기차표')] })
     expect(out['refused']).toBeUndefined()
     expect((out['started'] as { who: string }[]).map(one => one.who)).toEqual(['하람', '도경', '은솔'])
@@ -76,7 +76,9 @@ it('the receiver works the request as itself: its own conversation is its histor
   await desk.idle()
   const request = seen.find(step => step.extra?.peer)!
   expect(request.bot).toBe('하람')
-  expect(request.request.message).toBe('수영장 쉬는 날')
+  expect(request.request.message).toBe(memberTask({ ...request.extra!.peer!.part, role: '하람' }, request.extra!.peer!.goal, undefined, new Date()))
+  expect(request.request.message).toContain('Your part:\n수영장 쉬는 날')
+  expect(request.extra?.teammate?.who).toMatch(/^You are 하람, .*You never write to the person\.$/)
   expect(request.request.history?.map(turn => turn.text)).toEqual(['도서관 쉬는 날이 언제야', '도서관은 화요일에 쉬어요.'])
   expect(request.extra).toMatchObject({ stored: true, background: true, peer: { from: { name: '미르' }, part: { brief: '수영장 쉬는 날', want: 1 }, hop: 1 } })
   expect(await desk.room('하람')).toEqual(['나>도서관 쉬는 날이 언제야', '도서관은 화요일에 쉬어요.', '미르>수영장 쉬는 날', '월요일에 쉬어요'])
@@ -182,7 +184,7 @@ it('the seventh ask of one pair within the hour is refused, six briefs are in th
   const desk = await peerDesk(['미르', '하람', '도경'], async step => {
     if (step.extra?.report) return said('정리했어요.')
     if (step.bot === '미르') { await step.use('assign', { ask: '묻기', parts: [part('하람', '도경한테 일곱 가지 묻기')] }); return said('하람한테 맡겼어요.') }
-    if (step.bot === '도경') return handedBack(`${step.request.message} 답`)
+    if (step.bot === '도경') return handedBack(`${step.extra!.peer!.part.brief} 답`)
     for (let n = 1; n <= 7; n++) outs.push(await step.use('ask_teammate', { who: '도경', question: `질문 ${n}` }))
     return said('도경한테 물어볼게요.')
   })
@@ -200,7 +202,7 @@ it('a then for a busy bot waits in its inbox and runs after, and the primary bot
   const given: [string, string][] = []
   const desk = await peerDesk(['미르', '하람', '도경'], async step => {
     if (step.extra?.report) return said(`${step.bot} 정리`)
-    if (step.extra?.peer) { given.push([step.request.message, memberTask(step.extra.peer.part, step.extra.peer.goal)]); return handedBack(`${step.bot}: ${step.request.message.split('\n')[0]}`) }
+    if (step.extra?.peer) { const first = step.extra.peer.part.brief.split('\n')[0]!; given.push([first, step.request.message]); return handedBack(`${step.bot}: ${first}`) }
     if (step.bot === '도경' && step.nth === 1) { await new Promise<void>(open => { free = open }); return said('도경 하던 일 끝') }
     if (step.bot === '하람') { await step.use('assign', { ask: '첫째에게', parts: [part('미르', '첫째가 받을 일')] }); return said('미르한테 맡겼어요.') }
     await step.use('assign', { ask: '이어서', parts: [part('하람', '먼저 찾기')], then: { who: '도경', brief: '이어서 쓰기' } })

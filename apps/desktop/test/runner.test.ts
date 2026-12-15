@@ -402,7 +402,7 @@ describe('jobs reached through the answer path', () => {
         return restartMenu.some(name => name === 'open_page') ? '| 물때 | 시간 |\n|---|---|\n| 밀물 | 열 시 |' : ''
       }
       if (job.tools.some(tool => tool.name === 'hand_back')) {
-        if (/Task: 썰물/.test(job.prompt)) {
+        if (/Your part:\n썰물/.test(job.prompt)) {
           if (++tideRuns === 1) await new Promise(resolve => job.signal?.addEventListener('abort', resolve, { once: true }))
           return handsBack(call, '썰물은 오후 네 시예요.', 'http://example.org/tide')
         }

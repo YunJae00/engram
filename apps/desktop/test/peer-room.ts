@@ -26,7 +26,7 @@ export function teamRunner(deps: Deps): Team {
     deps.memberStarted?.(job, part)
     const due = Date.now() + (deps.answerMs ?? TEAM_ANSWER_MS)
     const peer = { from: send.from, part: member, goal: task.goal, due, hop: peerThread(send.task, part).hop }
-    const work = peerWork(peer, await kit.toolsFor(`bot-${send.to.id}`), await team.asking(`bot-${send.to.id}`), scale), { persona, task: brief } = await peerJob(paths, send.to, peer)
+    const work = peerWork(peer, await kit.toolsFor(`bot-${send.to.id}`), await team.asking(`bot-${send.to.id}`), scale), { persona, task: brief } = await peerJob(paths, send.to.id, peer)
     const step = (prompt: string, tools: typeof work.tools, signal: AbortSignal) => (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
       signal, persona, session: send.to.id, guided: kit.guided, role: 'teammate',
       onStart: () => work.begin(), onToken: () => work.begin(), onStep: line => deps.step(`bot-${send.to.id}`, line),
