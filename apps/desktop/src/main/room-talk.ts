@@ -2,12 +2,10 @@ import { appendBotTurn, changeRooms, isGroupRoom, loadBots, mentionRoster, menti
 import type { ChatRequestDto, EngramEvent } from '../shared/types.js'
 import type { Accepted } from './task-runner.js'
 import { EVERYONE, EVERYONE_HANDLES } from './locale/mention-all.js'
-import { stopAsked } from './locale/stop-words.js'
 
 export interface RoomTalkDeps {
   paths: VaultPaths
   accept(request: ChatRequestDto, kind: 'user', options: { room: string; after?: { botId: string; id: string } }): Promise<Accepted>
-  stop(room: string): Promise<void>
   broadcast(event: EngramEvent): void
 }
 
@@ -25,7 +23,6 @@ export function roomTalk(deps: RoomTalkDeps) {
   const group = async (room: string, message: string, attachments: readonly string[], turn: string): Promise<void> => {
     const kept = (await readRooms(paths)).find(one => one.id === room && !one.archived)
     if (!kept) return
-    if (stopAsked(message)) { await heard(room, message, attachments, turn, []); await deps.stop(room); return }
     const named = mentions(message, [...mentionRoster(await loadBots(paths), room), ...EVERYONE_HANDLES.map(name => ({ id: EVERYONE, name }))])
     const joining = named.filter(id => id !== EVERYONE && !kept.members.includes(id))
     const joined = joining.length ? await changeRooms(paths, (rooms, bots) => { const one = rooms.find(r => r.id === room)!; one.members.push(...joining); return bots }) : undefined
@@ -38,7 +35,7 @@ export function roomTalk(deps: RoomTalkDeps) {
   }
   return async function talk(room: string, message: string, attachments: readonly string[] = [], turn = newTurnId()): Promise<boolean> {
     if (isGroupRoom(room)) { await group(room, message, attachments, turn); return true }
-    const guests = stopAsked(message) ? [] : mentions(message, mentionRoster(await loadBots(paths), room))
+    const guests = mentions(message, mentionRoster(await loadBots(paths), room))
     if (!guests.length) return false
     await heard(room, message, attachments, turn, guests)
     await ask(room, guests, message, attachments, turn)

@@ -19,7 +19,7 @@ async function groupDesk(members: readonly string[], script: Script) {
   const made = await changeRooms(desk.paths, (rooms, bots) => { const one = newRoom(members.map(name => desk.bots[name]!.id), bots); rooms.push(one); return one })
   if (!made.ok) throw new Error(made.reason)
   const group = made.value.id
-  const talk = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), stop: async one => { await desk.tasks.stopChannel(`bot-${one}`) }, broadcast: event => { desk.events.push(event) } })
+  const talk = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), broadcast: event => { desk.events.push(event) } })
   const lines = async () => (await readBotTranscript(desk.paths, group)).map(turn => turn.sent ? `→${turn.sent.to?.name ?? ''}` : turn.event ? `·${turn.event.kind}` : `${turn.role === 'user' ? '나' : turn.by?.name ?? '?'}>${turn.text}`)
   return { ...desk, group, say: (text: string) => talk(group, text), lines, overlapped: () => overlap }
 }
@@ -82,14 +82,14 @@ it('a speaker busy elsewhere is passed after the hold, the round goes on, and it
   expect((await desk.lines()).slice(1)).toEqual(['나린>나린: 회의는 3시예요.', '다솜>다솜: 회의는 3시예요.', '가람>가람: 회의는 3시예요.'])
 })
 
-it('a stop word in the group ends the speaker and drops the speakers still to come', async () => {
+it('a stop in the group ends the speaker and drops the speakers still to come', async () => {
   const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
     if (step.bot === '가람') await new Promise<never>(() => undefined)
     return said('나오면 안 되는 말이에요.')
   })
   await desk.say('@가람 @나린 @다솜 다음 주 일정 말해줘')
   await vi.waitFor(() => expect(desk.turns.map(turn => turn.bot)).toEqual(['가람']))
-  await desk.say('멈춰')
+  expect(await desk.tasks.stopChannel(`bot-${desk.group}`)).toBe(true)
   await desk.idle()
   expect(desk.turns.map(turn => turn.bot)).toEqual(['가람'])
   expect(await openItems(desk.paths)).toEqual([])
