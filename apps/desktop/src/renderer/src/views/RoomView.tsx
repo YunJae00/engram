@@ -50,7 +50,7 @@ function RoomHead({ row, naming, children }: { row: ListRow | undefined; naming?
   </header>
 }
 
-function useRoomWork(room: string): RoomWork & { guest: boolean } {
+function useRoomWork(room: string): RoomWork & { speaking: boolean } {
   const [jobs, setJobs] = useState<RoomJobsDto>({ jobs: [] })
   useEffect(() => {
     let live = true
@@ -61,7 +61,7 @@ function useRoomWork(room: string): RoomWork & { guest: boolean } {
   }, [room])
   const thread = () => botThreads.thread(room)
   const { busy, workLines, waiting, guest } = useSyncExternalStore(botThreads.subscribe, thread, thread)
-  return useMemo(() => ({ ...roomWork({ busy, workLines }, jobs, room), waiting, guest: !!guest }), [busy, workLines, waiting, guest, jobs, room])
+  return useMemo(() => ({ ...roomWork({ busy: busy && !guest, workLines }, jobs, room), waiting, speaking: busy }), [busy, workLines, waiting, guest, jobs, room])
 }
 
 function useRoomLine(room: string): RoomLineDto {
@@ -140,7 +140,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const bot = bots.find(one => one.id === room)
   const listRef = useRef<HTMLDivElement | null>(null)
   const thread = () => botThreads.thread(room)
-  const work = useRoomWork(room), { busy } = work
+  const work = useRoomWork(room), { busy, speaking } = work
   const { messages, loaded, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
   const { decision, shown, answer } = useRoomDecision(room, messages, busy)
   const frames = usePreviewFrames(botChannel(room))
@@ -179,7 +179,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && (group ? <p className="bot-empty group-empty" data-testid="group-empty">{t('group.empty', { names: nameList(seats, named) })}</p> : bot && <BotEmpty bot={bot} />)}
-          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} busy={work.busy && !work.guest} names={names} onResend={resend} onOpen={openSent} after={message => <PastChoices options={pastOptions(messages, message, decision)} />} foot={line.next.length || line.away.length || work.jobs.waiting?.length ? <RoomFoot line={line} waiting={work.jobs.waiting ?? []} names={named} lang={lang} onOpen={onOpen} /> : undefined}>
+          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} onOpen={openSent} after={message => <PastChoices options={pastOptions(messages, message, decision)} />} foot={line.next.length || line.away.length || work.jobs.waiting?.length ? <RoomFoot line={line} waiting={work.jobs.waiting ?? []} names={named} lang={lang} onOpen={onOpen} /> : undefined}>
             <DecisionMotion>
               <Choices decision={decision} scope={opened === room ? room : undefined} lang={lang} onPick={text => send(text)} />
               <ThreadAsks botId={room} shown={shown} />
@@ -188,7 +188,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
           </BotMessages>
         </div>
         {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
-        <BotComposer botId={room} initialDraft={draft} busy={busy} placeholder={t('bots.placeholder')} notice={<><MentionAway room={room} roster={roster} group={isGroupRoom(room)} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
+        <BotComposer botId={room} initialDraft={draft} busy={speaking} placeholder={t('bots.placeholder')} notice={<><MentionAway room={room} roster={roster} group={isGroupRoom(room)} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
       </div>
       <WorkPanel panel={panel} busy={busy} lang={lang} />
       <WebPane key={botChannel(room)} channel={botChannel(room)} busy={busy} docked={panel.shown && !compact} onStop={stop} />
