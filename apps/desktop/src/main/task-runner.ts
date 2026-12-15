@@ -197,12 +197,12 @@ export function taskRunner(deps: {
   }
   const inboxChanged = (botId: string): void => deps.broadcast({ type: 'inbox:changed', botId })
   const ENDED = ['done', 'failed', 'stopped']
-  const replyHome = async (to: { botId: string; job: string; part: string }, state: 'done' | 'nothing' | 'failed' | 'stopped'): Promise<void> => {
+  const peerDone = async (to: { botId: string; job: string; part: string }, state: 'done' | 'nothing' | 'failed' | 'stopped'): Promise<void> => {
     const added = await enqueue(paths, { id: replyItemId(to.job, to.part), botId: to.botId, kind: 'bot_reply', text: '', replyTo: { botId: to.botId, job: to.job, part: to.part }, reply: { state } })
     if (added.ok && !added.existing) void pump(to.botId).catch(error => flog('inbox', error))
   }
   const lostRequest = async (item: InboxItem): Promise<void> => {
-    if (item.kind === 'bot' && item.thread && item.replyExpected !== false) await replyHome({ botId: item.thread.path.at(-1)!, job: item.thread.job, part: item.thread.part }, item.state === 'dropped' ? 'stopped' : 'failed')
+    if (item.kind === 'bot' && item.thread && item.replyExpected !== false) await peerDone({ botId: item.thread.path.at(-1)!, job: item.thread.job, part: item.thread.part }, item.state === 'dropped' ? 'stopped' : 'failed')
   }
   const unchain = async (jobs: readonly string[]): Promise<void> => {
     if (!jobs.length) return
@@ -222,7 +222,7 @@ export function taskRunner(deps: {
   }
   const failing = new Map<string, 'failed' | 'nothing'>()
   const home = async (task: DelegatedTask | undefined): Promise<void> => {
-    if (task?.from && ENDED.includes(task.state)) await replyHome(task.from, task.state === 'done' ? 'done' : task.state === 'stopped' ? failing.get(task.id) ?? 'stopped' : 'failed').catch(error => flog('inbox', error))
+    if (task?.from && ENDED.includes(task.state)) await peerDone(task.from, task.state === 'done' ? 'done' : task.state === 'stopped' ? failing.get(task.id) ?? 'stopped' : 'failed').catch(error => flog('inbox', error))
   }
   const giveUp = (t: JobDraft, line: string, as: 'failed' | 'nothing' = 'failed'): void => { failing.set(t.id, as); closeJob(t, 'stopped', line) }
   const watched = new Map<string, { started(): void; ended(error?: unknown): void }[]>()
@@ -234,12 +234,12 @@ export function taskRunner(deps: {
     return seen
   }
   const queuedAfter = async (botId: string, id: string, seen: Pick<Accepted, 'started' | 'done'>): Promise<Accepted> => ({ queued: (await pump(botId))?.id !== id && !!watched.get(id), id, ...seen })
-  const owe = async (task: Pick<DelegatedTask, 'id' | 'botId'>): Promise<Accepted> => {
+  const owe = async (task: Pick<DelegatedTask, 'id' | 'botId'>, quiet = false): Promise<Accepted> => {
     const id = owedItemId(task.id)
     if (current.get(`bot-${task.botId}`)?.id === id) { owedAgain.add(id); return { queued: true, id, started: Promise.resolve(), done: Promise.resolve() } }
     const added = await enqueue(paths, { id, botId: task.botId, kind: 'bot_reply', text: '' })
     if (!added.ok) return { queued: false, started: Promise.resolve(), done: Promise.resolve() }
-    return queuedAfter(task.botId, added.item.id, watch(added.item.id))
+    return quiet ? { queued: true, id, started: Promise.resolve(), done: Promise.resolve() } : queuedAfter(task.botId, added.item.id, watch(added.item.id))
   }
   const oweSoon = (task: Pick<DelegatedTask, 'id' | 'botId'>): void => { void owe(task).catch(error => flog('inbox', error)) }
   const setState = (task: DelegatedTask, state: 'queued' | 'running' | 'waiting'): void => { Object.assign(task, transitionJob(task, { type: 'state', state })) }
@@ -808,7 +808,7 @@ export function taskRunner(deps: {
       const after = await listTasks(paths)
       for (const task of after) if (task.from && partOpen(after.find(one => one.id === task.from!.job), task.from.part)) await home(task)
       for (const [task, decision] of decided) {
-        if (decision === 'report') await enqueue(paths, { id: owedItemId(task.id), botId: task.botId, kind: 'bot_reply', text: '' })
+        if (decision === 'report') await owe(task, true)
         else if (decision === 'resume') await lineUp(task, 'restart')
       }
       unsettled.clear()

@@ -133,9 +133,9 @@ export const memberLifecycle = {
 }
 
 export interface Teammate { role?: string; work?: string; how?: string; memory?: string }
-export function memberPersona(member: Partial<TeamMember> & Pick<TeamMember, 'role'>, mate: Teammate = {}): Persona {
-  return { who: `You are ${member.role}${mate.role ? `, ${mate.role}` : ''}, on this person's team. A colleague who talks with the person gave you one part of a job: do that part only and hand it back. You never write to the person.`, rule: MEMBER_RULE }
-}
+const partWho = (name: string, role = ''): string => `You are ${name}${role ? `, ${role}` : ''}, on this person's team. A colleague who talks with the person gave you one part of a job: do that part only and hand it back. You never write to the person.`
+export const memberPersona = (member: Partial<TeamMember> & Pick<TeamMember, 'role'>): Persona => ({ who: partWho(member.role), rule: MEMBER_RULE })
+export const peerPersona = (name: string, mate: Teammate = {}): Persona => ({ who: partWho(name, mate.role), rule: MEMBER_RULE })
 
 type Period = [words: RegExp, name: string, means: string, inQuery: boolean, from: Date, to: Date]
 function periods(now: Date): Period[] {

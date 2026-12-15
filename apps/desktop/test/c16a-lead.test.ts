@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as core from 'core'
-import { AUTO_REVIEW, continuationPrompt, createBot, createTask, listTasks, memberPersona, partOutcome, settleMember, teammateOf, TAKEN_OFF, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
+import { AUTO_REVIEW, continuationPrompt, createBot, createTask, listTasks, peerPersona, partOutcome, settleMember, teammateOf, TAKEN_OFF, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { type TurnKit } from '../src/main/team-runner.js'
 import { teamRunner } from './peer-room.js'
@@ -266,7 +266,7 @@ describe('c16a r2: review findings', () => {
   it('#4: a teammate writes a date as its results give it; its own note asks for no report block and the host shows no day of its own', async () => {
     const paths = await vault('rule')
     const bot = await createBot(paths, { name: '하람' })
-    const persona = memberPersona({ id: 'm1', parentId: null, depth: 1, role: '하람', brief: '강릉 장날 찾기', lookup: true, state: 'hired', sessionKey: 's', hiredAt: new Date().toISOString() }, await teammateOf(paths, bot.id, ''))
+    const persona = peerPersona('하람', await teammateOf(paths, bot.id, ''))
     expect(persona.who).toContain('You are 하람, on this person\'s team.')
     expect(`${persona.who}${persona.rule}`).not.toMatch(/report block|"facts"/)
     expect(judged(core.MEMBER_RULE, persona)).toEqual(JUDGED)

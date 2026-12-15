@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
-import { ANSWER_NOW, calendarLine, jobState, partName, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, inboxItem, openItems, peerItemId, rootSpent, TASK_TOKEN_BUDGET, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, memberPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
+import { ANSWER_NOW, calendarLine, jobState, partName, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, inboxItem, openItems, peerItemId, rootSpent, TASK_TOKEN_BUDGET, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, peerPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
 import { SPEAK_RULE } from 'core/src/prompt'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
 import { memberLane, type TurnKit } from '../src/main/team-runner.js'
@@ -771,7 +771,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const team = teamRunner({ paths: p.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: persona })
     await use(team.tools('bot-b1', p.kit, () => undefined), 'assign', { ask: '피그마 새 기능 알려줘', parts: [{ who: '지민', brief: '피그마 새 기능 조사' }] })
     await vi.waitFor(() => expect(personas).toHaveLength(1))
-    expect(personas[0]!.startsWith(memberPersona({ role: '지민', lookup: true } as TeamMember, { role: '리서치 담당' }).who)).toBe(true)
+    expect(personas[0]!.startsWith(peerPersona('지민', { role: '리서치 담당' }).who)).toBe(true)
     expect(personas[0]).toContain('You are 지민, 리서치 담당, on this person\'s team.')
     expect(personas[0]).toContain('What the person said to the team earlier.')
     expect(personas[0]).toContain('지난주에 줌 요금제를 조사했다')

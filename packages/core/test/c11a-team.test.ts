@@ -4,7 +4,7 @@ import { openRuleLines } from './rules.js'
 import { createBot, updateBot } from '../src/bots.js'
 import * as company from '../src/company-tools.js'
 import { assignTool, handedFrom, handoffBrief, lateParts, partOutcome, teammateOf, type AssignHost } from '../src/company-tools.js'
-import { MEMBER_RULE, memberPersona, memberTask, teamNote } from '../src/team-hire-tools.js'
+import { MEMBER_RULE, memberPersona, memberTask, peerPersona, teamNote } from '../src/team-hire-tools.js'
 import { continuationPrompt, handedText, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
@@ -146,10 +146,12 @@ test('persona: no temperament the host picked, never "in every sentence", and no
   expect(self).toBe('You are 지아, 글 담당, a capable, friendly colleague on this person\'s team, talking with them on a messenger.')
   const mate = await teammateOf(paths, bot.id, '', NOW)
   expect(mate).toEqual({ role: '글 담당' })
-  const plain = memberPersona({ role: '지아' } as TeamMember, mate), turn = memberTask({ role: '지아', brief: '글 쓰기', want: 3 } as TeamMember, '글 써줘', undefined, NOW, mate)
-  for (const note of [self, SPEAK_RULE, turn, plain.who, plain.rule]) expect(note).not.toMatch(/in every sentence|더라고요|…네요|확인해 보니|temperament/)
-  for (const note of [self, SPEAK_RULE, turn, plain.who, plain.rule]) expect(note).not.toMatch(/```report|"facts"|"items"|"note"|JSON/)
+  const plain = peerPersona('지아', mate), helper = memberPersona({ role: '지아' } as TeamMember), turn = memberTask({ role: '지아', brief: '글 쓰기', want: 3 } as TeamMember, '글 써줘', undefined, NOW, mate)
+  for (const note of [self, SPEAK_RULE, turn, plain.who, plain.rule, helper.who]) expect(note).not.toMatch(/in every sentence|더라고요|…네요|확인해 보니|temperament/)
+  for (const note of [self, SPEAK_RULE, turn, plain.who, plain.rule, helper.who]) expect(note).not.toMatch(/```report|"facts"|"items"|"note"|JSON/)
   expect(plain.rule).toBe(MEMBER_RULE)
+  expect(plain.who).toContain('지아, 글 담당')
+  expect(helper.who).not.toContain('글 담당')
 })
 
 test('a teammate\'s answer is its result whatever its shape: prose, numbered lines or a fenced block are all kept as written and none becomes data', () => {

@@ -661,7 +661,7 @@ test('a finished job is written to the agent\'s own conversation, their memory a
   const memory = memoryBlock(await loadBotMemory(o.paths, PERSON_MEMORY), await loadBotMemory(o.paths, kim.id), '', new Date('2026-11-16T05:00:00.000Z'))
   const note = `${whoLine({ name: kim.name, role: kim.label! })}\n${memory}`
   const mate = await teammateOf(o.paths, kim.id, '', new Date('2026-11-16T05:00:00.000Z')), me = { role: '지민', brief: '리니어 조사' } as TeamMember
-  const peerNote = `${memberPersona(me, mate).who}\n${memberTask(me, '경쟁사 조사', undefined, new Date('2026-11-16T05:00:00.000Z'), mate)}`
+  const peerNote = `${peerPersona(me.role, mate).who}\n${memberTask(me, '경쟁사 조사', undefined, new Date('2026-11-16T05:00:00.000Z'), mate)}`
   expect(peerNote).toContain('You are 지민, 리서치 담당, on this person\'s team.')
   expect(peerNote).toContain('What the person said to the team earlier.')
   expect(peerNote).toContain('노션 신기능 조사 →')
@@ -1285,7 +1285,7 @@ test('c7: a way of speaking is the person\'s to give: none is picked when a team
   const part = (mate: typeof jiuMate) => memberTask({ role: '지우', brief: '동네 빵집 개점 소식' } as TeamMember, '동네 빵집 개점 소식 모아줘', undefined, new Date('2026-11-16T05:00:00.000Z'), mate)
   expect(part(jiuMate)).toContain('How you put things: 느긋하고 다정하게')
   expect(part(seoyeonMate)).not.toContain('How you put things')
-  for (const one of [memberPersona({ role: '지우' } as TeamMember, jiuMate), memberPersona({ role: '지우', lookup: true } as TeamMember, jiuMate)]) expect(`${one.who}${one.rule}`).not.toMatch(/temperament|말투|느긋/)
+  for (const one of [peerPersona('지우', jiuMate), peerPersona('지우', jiuMate)]) expect(`${one.who}${one.rule}`).not.toMatch(/temperament|말투|느긋/)
   expect(memberTask({ role: 'helper', brief: '동네 빵집 개점 소식' } as TeamMember, '동네 빵집 개점 소식 모아줘', undefined, new Date('2026-11-16T05:00:00.000Z'))).not.toMatch(/How you put things|말투/)
   for (const one of [memberPersona({ role: '지우' } as TeamMember), memberPersona({ role: '지우', lookup: true } as TeamMember)]) expect(`${one.who}${one.rule}`).not.toMatch(/temperament|말투|느긋/)
   const old = await createBot(paths, { name: '하린', purpose: '디자인 담당' })
@@ -1330,7 +1330,7 @@ test('stack-7: a named teammate on a lookup gets the member rule once and its na
   expect(whoLine({ name: kim.name, role: kim.label! })).toBe('You are 지민, 리서치 담당, a capable, friendly colleague on this person\'s team, talking with them on a messenger.')
   expect(persona.who).toBe('You are helper, on this person\'s team. A colleague who talks with the person gave you one part of a job: do that part only and hand it back. You never write to the person.')
   expect(`${persona.who}${persona.rule}`).not.toMatch(/```report|in every sentence|더라고요|temperament/)
-  const named = memberPersona(member, await teammateOf(paths, kim.id, ''))
+  const named = peerPersona(member.role, await teammateOf(paths, kim.id, ''))
   expect(named.rule).toBe(MEMBER_RULE)
   expect(judged(MEMBER_RULE, named)).toEqual(JUDGED)
   expect(named.who).toBe('You are 지민, 리서치 담당, on this person\'s team. A colleague who talks with the person gave you one part of a job: do that part only and hand it back. You never write to the person.')
@@ -1338,7 +1338,7 @@ test('stack-7: a named teammate on a lookup gets the member rule once and its na
   expect(helper.rule).toBe(MEMBER_RULE)
   expect(helper.who).toMatch(/^You are galaxyS27, on this person's team\./)
 })
-import { MEMBER_RULE, memberPersona } from '../src/team-hire-tools.js'
+import { MEMBER_RULE, memberPersona, peerPersona } from '../src/team-hire-tools.js'
 
 test('c9 fix 5: each later hand-off in one thread comes back as its own facts naming who has which part, and the host writes no sentence, never 보고', async () => {
   const said = async (o: Awaited<ReturnType<typeof office>>, args: Record<string, unknown>): Promise<Started> => {

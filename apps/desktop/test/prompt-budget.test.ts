@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { calendarLine, LOOKUP_TOOLS, UTILITY_BASE, createBot, createTask, HELPER_PERSONA, memberPersona, promptFor, recordFacts, runBot, updateTask, MEMBER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
+import { calendarLine, LOOKUP_TOOLS, UTILITY_BASE, createBot, createTask, HELPER_PERSONA, memberPersona, peerPersona, promptFor, recordFacts, runBot, updateTask, MEMBER_RULE, type AgentTool, type Engine, type NativeTools, type TeamMember, type ToolSessionJob, type VaultPaths } from 'core'
 import { updateBot } from '../../../packages/core/src/bots.js'
 import { answer, openWorld, worldTools } from '../src/main/answer.js'
 import { fitMachine } from '../src/main/runner.js'
@@ -273,7 +273,7 @@ describe('G1: every scenario is exactly its fixture size, under its ceiling, the
   it('a live teammate gets exactly the persona built from its member and its role on the team, and the runner appends nothing to it', () => {
     for (const engine of ENGINES) for (const name of LIVE) {
       const { persona: given, member } = live[engine][name]!
-      expect(given, `${engine} ${name}`).toEqual(memberPersona(member, { role: member.role === 'Bora' ? 'copy' : 'research' }))
+      expect(given, `${engine} ${name}`).toEqual(peerPersona(member.role, { role: member.role === 'Bora' ? 'copy' : 'research' }))
       expect(texts[engine][name]!.startsWith(`${given.who}\n`), `${engine} ${name}`).toBe(true)
     }
     expect(live.claude['teammate-live-writer']!.persona.rule).toBe(MEMBER_RULE)

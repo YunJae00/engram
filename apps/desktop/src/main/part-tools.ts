@@ -1,4 +1,4 @@
-import { ANSWER_NOW, LATE_CEILING_MS, LOOKUP_MAX_CALLS, checkedSearch, handBackTool, handedText, isSearchPage, keepRead, keepSources, loadBots, LOOKUP_TOOLS, memberPersona, memberTask, skipWalls, teammateOf, timeBoxed, type AgentTool, type HandBack, type Persona, type VaultPaths } from 'core'
+import { ANSWER_NOW, LATE_CEILING_MS, LOOKUP_MAX_CALLS, checkedSearch, handBackTool, handedText, isSearchPage, keepRead, keepSources, loadBots, LOOKUP_TOOLS, memberTask, peerPersona, skipWalls, teammateOf, timeBoxed, type AgentTool, type HandBack, type Persona, type VaultPaths } from 'core'
 import type { PeerTurn } from './task-runner.js'
 import { roleMenu } from './tool-kit.js'
 
@@ -21,7 +21,7 @@ export const reserveOf = (window: number, scale = 1): number => Math.min(window,
 export interface PeerJob { persona: Persona; task: string }
 export async function peerJob(paths: VaultPaths, botId: string, peer: PeerTurn): Promise<PeerJob> {
   const mate = await teammateOf(paths, botId, peer.part.brief), member = { ...peer.part, role: (await loadBots(paths)).find(bot => bot.id === botId)?.name.trim() ?? '' }
-  return { persona: memberPersona(member, mate), task: memberTask(member, peer.goal, undefined, new Date(), mate) }
+  return { persona: peerPersona(member.role, mate), task: memberTask(member, peer.goal, undefined, new Date(), mate) }
 }
 
 export interface PeerWork { tools: AgentTool[]; limits: { lookup?: true; maxCalls?: number }; handed: AbortSignal; begin(): void; end(): void; done(): void; timedOut(): boolean; back(): HandBack | undefined; said(): string; last(): { prompt: string; tools: AgentTool[]; signal: AbortSignal } | undefined }

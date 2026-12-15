@@ -30,7 +30,7 @@
     }
   },
   "scripts": {
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && node scripts/job-owner-scan.mjs && node --test scripts/job-owner-scan.test.mjs && node scripts/decision-owner-scan.mjs && node --test scripts/decision-owner-scan.test.mjs && pnpm run todo-scan && pnpm run comment-scan && pnpm run css-scan && pnpm run text-scan && pnpm run token-scan && pnpm run motion-scan && pnpm run dead-scan && node scripts/check-rules-files.mjs && pnpm run prompt-scan && pnpm run repo-scan && pnpm run ipc-scan && pnpm run friend-context-scan && pnpm run clock-scan && pnpm run spec-order-scan && pnpm run next-item-scan && pnpm run busy-throw-scan && pnpm run peer-scan",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run test && node scripts/job-owner-scan.mjs && node --test scripts/job-owner-scan.test.mjs && node scripts/decision-owner-scan.mjs && node --test scripts/decision-owner-scan.test.mjs && pnpm run todo-scan && pnpm run comment-scan && pnpm run css-scan && pnpm run text-scan && pnpm run token-scan && pnpm run motion-scan && pnpm run dead-scan && node scripts/check-rules-files.mjs && pnpm run prompt-scan && pnpm run repo-scan && pnpm run ipc-scan && pnpm run friend-context-scan && pnpm run clock-scan && pnpm run spec-order-scan && pnpm run next-item-scan && pnpm run busy-throw-scan && pnpm run peer-scan && pnpm run inbox-owner-scan",
     "check:quick": "node scripts/check-quick.mjs",
     "verify": "node scripts/check-quick.mjs && pnpm --filter desktop build && node scripts/e2e-affected.mjs",
     "runner": "cd apps/desktop && node ../../packages/core/node_modules/tsx/dist/cli.mjs scripts/runner.mts",
@@ -60,7 +60,8 @@
     "spec-order-scan": "node --test scripts/spec-order-scan.test.mjs && node scripts/spec-order-scan.mjs",
     "next-item-scan": "node --test scripts/next-item-scan.test.mjs && node scripts/next-item-scan.mjs",
     "busy-throw-scan": "node --test scripts/busy-throw-scan.test.mjs && node scripts/busy-throw-scan.mjs",
-    "peer-scan": "node --test scripts/peer-scan.test.mjs && node scripts/peer-scan.mjs"
+    "peer-scan": "node --test scripts/peer-scan.test.mjs && node scripts/peer-scan.mjs",
+    "inbox-owner-scan": "node --test scripts/inbox-owner-scan.test.mjs && node scripts/inbox-owner-scan.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

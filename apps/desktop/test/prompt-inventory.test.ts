@@ -26,7 +26,7 @@ import { BUILD_TOOL, friendPersona, HELPER_PERSONA, promptFor, promptParts, UTIL
 import type { Note } from '../../../packages/core/src/schema.js'
 import { distillPrompt, turnSkillPrompt } from '../../../packages/core/src/skills.js'
 import { playbookContext } from '../../../packages/core/src/task-playbooks.js'
-import { ANSWER_FROM_THIS, askTeammateTool, MEMBER_RULE, memberPersona, memberTask, TAKEN_OFF } from '../../../packages/core/src/team-hire-tools.js'
+import { ANSWER_FROM_THIS, askTeammateTool, MEMBER_RULE, peerPersona, memberTask, TAKEN_OFF } from '../../../packages/core/src/team-hire-tools.js'
 import { guidePrompt } from '../../../packages/core/src/work-guide.js'
 import { labelPrompt } from '../../../packages/core/src/work-map.js'
 import { taskPlan } from '../../../packages/core/src/agent-plan.js'
@@ -168,7 +168,7 @@ async function inventory(): Promise<Record<string, string>> {
   add('utility.base', UTILITY_BASE)
 
   const member = { id: 'm1', parentId: null, depth: 1, role: '{role}', brief: '{brief}', state: 'working', sessionKey: 'k', hiredAt: NOW.toISOString() } as TeamMember
-  add('teammate.who', memberPersona(member, { role: '{role on the team}' }).who)
+  add('teammate.who', peerPersona(member.role, { role: '{role on the team}' }).who)
   add('teammate.rule', MEMBER_RULE)
   add('teammate.turn', memberTask({ ...member, want: 3, period: { from: '{from}', to: '{to}' } }, '{ask card}', undefined, NOW, { work: '{work}', how: '{how}', memory: '{memory}' }))
   add('teammate.answer-from-this', ANSWER_FROM_THIS)
