@@ -53,10 +53,11 @@ function liveWork(bot: Bot, tasks: readonly DelegatedTask[]): { name: string; wo
   const own = tasks.filter(task => task.botId === bot.id)
   const parts = tasks.flatMap(task => (task.team?.members ?? []).filter(member => member.botId === bot.id).map(member => ({ member, open: task.state === 'running' || task.state === 'waiting', at: member.finishedAt ?? task.updatedAt })))
   const part = (state: (member: TeamMember) => boolean): string | undefined => { const hit = parts.find(one => one.open && state(one.member)); return hit && jobOf(hit.member) }
-  const goal = (test: (task: DelegatedTask) => boolean): string | undefined => { const hit = own.find(test); return hit && jobTitle(hit.goal) }
+  const named = (task: DelegatedTask): string => { const served = task.from && tasks.find(one => one.id === task.from!.job)?.team?.members.find(one => one.id === task.from!.part); return served ? jobOf(served) : jobTitle(task.goal) }
+  const goal = (test: (task: DelegatedTask) => boolean): string | undefined => { const hit = own.find(test); return hit && named(hit) }
   const working = goal(task => task.state === 'running' || task.state === 'queued' || task.state === 'waiting' && !!task.awaitingEmployees) ?? part(member => BUSY.includes(member.state))
   const waiting = working ? undefined : goal(task => task.state === 'waiting') ?? part(member => member.state === 'waiting')
-  const last = [...own.filter(task => task.state === 'done').map(task => ({ at: task.updatedAt, what: jobTitle(task.goal), unfinished: false })), ...parts.filter(one => one.member.state === 'done' || one.member.state === 'released').map(one => ({ at: one.at, what: jobOf(one.member), unfinished: !!one.member.unfinished }))].sort((a, b) => b.at.localeCompare(a.at))[0]
+  const last = [...own.filter(task => task.state === 'done').map(task => ({ at: task.updatedAt, what: named(task), unfinished: false })), ...parts.filter(one => one.member.state === 'done' || one.member.state === 'released').map(one => ({ at: one.at, what: jobOf(one.member), unfinished: !!one.member.unfinished }))].sort((a, b) => b.at.localeCompare(a.at))[0]
   return { name: bot.name.trim(), working, waiting, last }
 }
 

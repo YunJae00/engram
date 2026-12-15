@@ -845,6 +845,18 @@ test('who someone is and what everyone is doing, on the tasks as they were store
   noLane()
 })
 
+test('work a teammate does in its own room for another bot reads as the part it serves, while it works and once it is done', async () => {
+  const c = await company()
+  await c.run({ add: [{ name: '보람', role: '정리 담당' }] })
+  const bora = (await loadBots(c.paths)).find(bot => bot.name === '보람')!
+  const part = member({ id: 'm2', botId: bora.id, role: '보람', brief: 'Put every new Figma feature from the notes into one spreadsheet with its date', title: 'Put every new Figma feature from the notes into one spr…', topic: 'Figma feature sheet', state: 'working' })
+  const asked = { ...task({ id: 'job', botId: c.chief.id, state: 'running', goal: '피그마 새 기능 정리' }), team: { members: [part], hires: 0, maxHires: 6, maxDepth: 3, big: false } }
+  const own = (state: DelegatedTask['state']) => task({ id: 'own', botId: bora.id, state, goal: part.brief, from: { botId: c.chief.id, job: 'job', part: 'm2', hop: 1, root: 'job', path: [c.chief.id] }, updatedAt: '2026-11-16T05:00:00.000Z' })
+  expect(await context(c.paths, [asked, own('running')])).toContain('- 보람 (정리 담당). Now: working on Figma feature sheet.')
+  expect(await context(c.paths, [{ ...asked, state: 'done', team: { ...asked.team, members: [{ ...part, state: 'done' }] } }, own('done')])).toContain('- 보람 (정리 담당). Now: no work in hand. Last finished: Figma feature sheet (')
+  noLane()
+})
+
 test('the team record gets a line for every finished part: a hand-off says whose work it was made from, and nothing found is said plainly', async () => {
   const o = await office()
   const kim = (await o.named('지민'))!, park = (await o.named('서연'))!, at = new Date('2026-11-16T03:00:00.000Z')
