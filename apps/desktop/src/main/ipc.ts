@@ -20,6 +20,7 @@ import {
   guestTools,
   roomTurns,
   roomNote,
+  spoke,
   roomView,
   mentionRoster,
   badgeOf,
@@ -638,7 +639,7 @@ export function registerIpc(ctx: VaultContext): void {
     channels: () => [...chatAborts].map(entry => entry.channel),
     halt: channel => tasks.stopChannel(channel),
   })
-  const busy = (channel: string): boolean => answering.has(channel) || tasks.activeChannels().includes(channel) || tasks.inRoom(channel.slice('bot-'.length))
+  const busy = (channel: string): boolean => answering.has(channel) || tasks.activeChannels().includes(channel) || tasks.inRoom(channel.slice('bot-'.length)) !== undefined
   ipcMain.handle('chat:abort', (_e, channel?: string) => stopChat(channel))
   ipcMain.handle('queue:list', async (_e, room: unknown) => {
     const waiting = typeof room === 'string' && await isOwnRoom(paths, room) ? await openItems(paths, room) : []
@@ -746,7 +747,7 @@ export function registerIpc(ctx: VaultContext): void {
   }
   for (const link of heardLinks.splice(0)) void hearLink(link).catch(error => flog('friends', error))
   const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
-  ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...[...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), ...livePartRooms(await listTasks(paths))])], seen, room => visibleGates(`bot-${room}`, waitingNow(), permissionCardShown(`bot-${room}`)))))
+  ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...[...new Set([...answering, ...tasks.activeChannels()])].filter(lane => lane.startsWith('bot-')).map(lane => lane.slice(4)), ...livePartRooms(await listTasks(paths))])], seen, room => visibleGates(`bot-${room}`, waitingNow(), permissionCardShown(`bot-${room}`)), room => tasks.inRoom(room))))
   ipcMain.handle('rooms:jobs', async (_e, room: unknown) => typeof room === 'string' ? roomJobs(await listTasks(paths), room) : { jobs: [] })
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) await openRoom(open) })
   ipcMain.handle('rooms:windows', () => roomWindows())
@@ -1206,7 +1207,7 @@ export function registerIpc(ctx: VaultContext): void {
     return dtos
   })
 
-  const talk = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), broadcast })
+  const talk = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), stop: room => stopChat(`bot-${room}`), broadcast })
   ipcMain.handle('chat:send', async (_e, asked: unknown) => {
     const request = botChatRequest(asked)
     refuseLongMessage(request.attachments?.length ? request.message.replace(/\n\nAttached: [^\n]*$/, '') : request.message, threadKorean(request.message, request.history ?? []))
@@ -1315,7 +1316,7 @@ export function registerIpc(ctx: VaultContext): void {
       },
       retrieve: noteSearch(ctx.store, meaning, flog),
       ...(desk ? { office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => assertDesktopTurnNotStopped(channel) } } : {}),
-      ...(channel.startsWith('bot-') ? { bot: { schedule: botSchedule(channel.slice('bot-'.length)), changed, said: () => turnGoals.get(channel) ?? '', kept: (added: number) => broadcast({ type: 'bot:remembered', channel, botId: channel.slice('bot-'.length), added, touched: 0 }), picture: attachments.picture } } : {}),
+      ...(channel.startsWith('bot-') ? { bot: { schedule: botSchedule(channel.slice('bot-'.length)), changed, said: () => turnGoals.get(channel) ?? '', kept: (added: number) => broadcast({ type: 'bot:remembered', channel, botId: channel.slice('bot-'.length), added, touched: 0 }), picture: attachments.picture, here: () => tasks.running(channel)?.room ?? channel.slice('bot-'.length), rooms: room => broadcast({ type: 'room:changed', room }) } } : {}),
       ...(!webOnly && (!guided || engine.id === 'mock') && engine.desktopToolIsolation === true ? { files: { readable: [...attachments.paths, ...earlierOutputs.map((output) => output.path)], workFolder: native?.cwd ?? await workFolderFor(paths, channel), consent: { ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), korean: () => isKorean(turnGoals.get(channel) ?? turnGoals.get(leadOf(channel))), made: composed, turn: turnId }, host: appFileHost } } : {}),
       host: {
         activity: days => activitySummary(ctx, days),
@@ -1407,6 +1408,7 @@ export function registerIpc(ctx: VaultContext): void {
       const kept = await appendBotTurn(paths, view ? view.id : bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), id: said, ...(speaker ? { by: speaker, ...(turn?.room?.turn ? { turn: turn.room.turn } : {}) } : {}), ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}) }).then(() => true, error => { flog('chat-answer-save', error); return false })
       const outcome = turnOutcomes.get(channel)
       if (!kept && outcome) turnOutcomes.set(channel, { ...outcome, unkept: true })
+      if (kept && view) await spoke(paths, view.id, bot.id)
       if (firstTitle) {
         void asBackground(() => titleFor(engine, engineCwd(paths), request.message, cleaned))
           .then(async (name) => {

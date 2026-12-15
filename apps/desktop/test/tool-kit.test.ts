@@ -65,7 +65,7 @@ describe('the tool kit built from plain inputs', () => {
     expect(shape(plain.office)).toEqual(shape(app.office))
     expect(shape(plain.files)).toEqual(shape(app.files.filter(tool => tool.name !== 'render_file')))
     expect(app.files.map(tool => tool.name).filter(name => !plain.files.some(tool => tool.name === name))).toEqual(['render_file'])
-    expect(plain.team.map(tool => tool.name)).toEqual(['schedule', 'team'])
+    expect(plain.team.map(tool => tool.name)).toEqual(['schedule', 'team', 'room'])
     expect(shape(kitFor('plain').office)).toEqual(shape(officeBuilders(kitFor('app'))))
     expect(kitFor('plain').web.map(tool => tool.name)).toEqual(expect.arrayContaining(['search_web', 'open_page', 'search_memory']))
   })

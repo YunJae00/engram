@@ -117,6 +117,8 @@ function menuFor(world: World, channel: string, message: string, signal: AbortSi
       },
       changed: created => { if (created?.length) world.added = [...world.added ?? [], ...created] },
       said: () => message,
+      here: () => world.room?.id ?? botId,
+      rooms: () => {},
     },
     files: { readable: [], workFolder, consent: machine ? { ask: machine.ask } : {}, host: { app: { getPath: () => paths.workspace }, assertDesktopTurnNotStopped: () => signal?.throwIfAborted() } },
     ...(machine ? { office: { outputs: taskOutputs(paths, async () => workFolder, new Set(), lead), personal: message, assertActive: () => signal?.throwIfAborted() } } : {}),

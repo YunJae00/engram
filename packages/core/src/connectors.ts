@@ -145,7 +145,7 @@ export function connectorTools(deps: { paths: VaultPaths; named(): string; clien
     argsSchema: {
       type: 'object', additionalProperties: false,
       properties: {
-        add: { type: 'object', additionalProperties: false, required: ['name', 'address'], properties: { name: { type: 'string' }, address: { type: 'string' } }, description: 'A name for the service and its https address, as the person wrote it.' },
+        add: { type: 'object', required: ['name', 'address'], properties: { name: { type: 'string' }, address: { type: 'string' } }, description: 'A name for the service and its https address, as the person wrote it.' },
         list: { type: 'boolean', description: 'List connected services.' },
         remove: { type: 'string', description: 'Name of a connected service to remove.' },
       },

@@ -20,7 +20,7 @@ const READS = [
   'excel_workbooks', 'file_move', 'file_read', 'file_read_package', 'file_read_workbook', 'find_files', 'find_procedure', 'friend', 'hover',
   'keep_in_mind', 'list_apps', 'list_windows', 'look', 'look_desktop', 'notifications', 'open_page', 'outlook_calendar', 'outlook_mail',
   'outlook_read', 'page_each', 'page_steps', 'permission_state', 'ppt_read', 'preferences', 'press', 'press_key', 'press_point', 'propose_edit',
-  'propose_note', 'read_attachment', 'read_desktop', 'read_live_document', 'read_note', 'read_open_page', 'reveal', 'run_procedure', 'schedule',
+  'propose_note', 'read_attachment', 'read_desktop', 'read_live_document', 'read_note', 'read_open_page', 'reveal', 'room', 'run_procedure', 'schedule',
   'scroll', 'search_chats', 'search_memory', 'search_web', 'standing_approvals', 'steer', 'stop', 'team', 'teammate_settings',
   'type_text', 'upload_file', 'use_connector', 'verify', 'wait_for', 'word_read', 'work_calculate',
 ]

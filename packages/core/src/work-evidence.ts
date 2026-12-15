@@ -5,7 +5,7 @@ import { artifactId } from './file-work.js'
 interface PageCheck {
   id: string; url: string; ready: string; present?: string[]; absent?: string[]; timeoutMs?: number
 }
-const text = { type: 'string', minLength: 1, maxLength: 2000 }
+const text = { type: 'string', minLength: 1 }
 const pageUrl = { ...text, description: 'Exact URL from the latest browser observation, including redirects and path.' }
 const words = { type: 'array', items: text, maxItems: 12 }
 export function evidenceRegion(value: unknown, width: number, height: number): { x: number; y: number; width: number; height: number } | undefined {

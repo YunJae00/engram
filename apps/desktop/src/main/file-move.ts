@@ -49,7 +49,7 @@ export function fileMoveTool(paths: VaultPaths, lane: string, assertActive: () =
     name: 'file_move', effect: 'act', acts: false,
     description: "Move or rename the person's files and folders by paths relative to their workspace folder, up to 500 at once. Makes missing folders, never overwrites or deletes, needs no approval.",
     argsSchema: { type: 'object', additionalProperties: false, required: ['moves'], properties: {
-      moves: { type: 'array', minItems: 1, maxItems: 500, items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: { type: 'string' }, to: { type: 'string' } } } },
+      moves: { type: 'array', minItems: 1, maxItems: 500, items: { type: 'object', required: ['from', 'to'], properties: { from: { type: 'string' }, to: { type: 'string' } } } },
     } },
     async run(args, context) {
       context.signal?.throwIfAborted()

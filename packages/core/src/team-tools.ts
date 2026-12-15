@@ -5,6 +5,7 @@ import { resolveCharacter } from './bot-character.js'
 import { employees, teamDone, voiceOf, withVoice, workOf } from './company-tools.js'
 import { changeLinks, linkRoster, readLinks, validRule, type LinkRule } from './staff-link-policy.js'
 import type { VaultPaths } from './vault.js'
+import { changeRooms, isGroupRoom, newRoom, readRooms, roomEvent, type GroupRoom } from './group-rooms.js'
 import { BUILD } from './prompt.js'
 
 const said = (value: unknown, max: number): string => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -12,6 +13,7 @@ const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value)
 const names = (value: unknown): string[] => Array.isArray(value) ? value.map(one => said(one, 60)).filter(Boolean) : []
 const text = { type: 'string' } as const
 const end = { type: 'string', description: 'A teammate name or a role.' } as const
+const list = { type: 'array', items: text } as const
 
 const NO_WORK = 'none handed over yet; a teammate works only on a part handed to them'
 const ROLE_WORDS = 4
@@ -57,13 +59,13 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
     argsSchema: {
       type: 'object', additionalProperties: false,
       properties: {
-        add: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'role'], properties: { name: text, role: text, how: text, voice: text } } },
-        rename: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['who'], properties: { who: text, name: text, role: text, how: text, voice: text } } },
+        add: { type: 'array', items: { type: 'object', required: ['name', 'role'], properties: { name: text, role: text, how: text, voice: text } } },
+        rename: { type: 'array', items: { type: 'object', required: ['who'], properties: { who: text, name: text, role: text, how: text, voice: text } } },
         remove: { type: 'array', items: text },
         restore: { type: 'array', items: text },
         done: { type: 'array', items: text },
-        link: { type: 'array', description: 'Who may ask whom.', items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: end, to: text, days: { type: 'array', items: { type: 'integer' }, description: 'Weekdays, 0 is Sunday.' }, hours: { type: 'object', additionalProperties: false, properties: { from: { type: 'integer' }, to: { type: 'integer' } } }, perHour: { type: 'integer' }, approve: { type: 'boolean', description: 'Ask the person before each message.' } } } },
-        unlink: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: text, to: text } } },
+        link: { type: 'array', items: { type: 'object', required: ['from', 'to'], properties: { from: end, to: text, days: { type: 'array', items: { type: 'integer' }, description: 'Weekdays, 0 is Sunday.' }, hours: { type: 'object', properties: { from: { type: 'integer' }, to: { type: 'integer' } } }, perHour: { type: 'integer' }, approve: { type: 'boolean', description: 'Ask the person before each message.' } } } },
+        unlink: { type: 'array', items: { type: 'object', required: ['from', 'to'], properties: { from: text, to: text } } },
         links: { type: 'boolean' },
         avatar: { type: 'array', items: text, description: `[who, an attached picture's name or ${TINTS.join(', ')}, none]` },
       },
@@ -181,6 +183,46 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
         ...record,
         ...(args['links'] === true ? await shown() : {}),
       })
+    },
+  }
+}
+
+export function roomTool(paths: VaultPaths, here: () => string, changed: (room: string) => void): AgentTool {
+  return {
+    name: 'room', effect: 'act', acts: false,
+    facts: true,
+    description: 'Group rooms of 2 to 6 bots: none lists; create; add, remove, rename, removeRoom here; restore a name.',
+    argsSchema: { type: 'object', properties: { create: list, add: list, remove: list, rename: text, removeRoom: { type: 'boolean' }, restore: text } },
+    async run(args) {
+      const bots = (await loadBots(paths)).filter(bot => !bot.hidden), rooms = await readRooms(paths)
+      const nameOf = (id: string): string => bots.find(bot => bot.id === id)?.name.trim() ?? ''
+      const shown = (room: GroupRoom) => ({ name: room.name, members: room.members.map(nameOf) })
+      const refused: { who: string; reason: string }[] = []
+      const ids = (value: unknown): string[] => names(value).flatMap(name => { const bot = bots.find(one => botNameKey(one.name) === botNameKey(name)); if (!bot) refused.push({ who: name, reason: 'No bot of the person by that name.' }); return bot ? [bot.id] : [] })
+      const create = Array.isArray(args['create']), made = create ? ids(args['create']) : []
+      const restore = said(args['restore'], 60)
+      const target = create ? undefined : restore ? rooms.filter(room => room.archived && room.name === restore).at(-1) : rooms.find(room => !room.archived && room.id === here())
+      const add = ids(args['add']), remove = ids(args['remove']), rename = said(args['rename'], 60), removeRoom = args['removeRoom'] === true
+      const asked = !!(restore || add.length || remove.length || rename || removeRoom)
+      if (!create && !asked && !refused.length) return JSON.stringify({ rooms: rooms.filter(room => !room.archived).map(shown) })
+      if (!create && !target) refused.push({ who: restore || here(), reason: isGroupRoom(here()) || restore ? 'No such room.' : 'This is a chat with one bot, not a group room.' })
+      if (refused.length) return JSON.stringify({ changed: false, refused })
+      const done = await changeRooms(paths, (all, every) => {
+        if (create) { const room = newRoom(made, every); if (rename) Object.assign(room, { name: rename, named: true }); all.push(room); return room }
+        const room = all.find(one => one.id === target!.id)!
+        room.members = [...room.members.filter(id => !remove.includes(id)), ...add.filter(id => !room.members.includes(id))]
+        if (rename) Object.assign(room, { name: rename, named: true })
+        if (removeRoom) room.archived = true
+        if (restore) delete room.archived
+        return room
+      })
+      if (!done.ok) return JSON.stringify({ changed: false, refused: [{ who: create ? rename || 'new room' : target!.name, reason: done.reason }] })
+      const room = done.value
+      for (const id of create ? [] : add.filter(one => !target!.members.includes(one))) await roomEvent(paths, room.id, { kind: 'joined', who: { id, name: nameOf(id) } })
+      for (const id of create ? [] : remove.filter(one => target!.members.includes(one))) await roomEvent(paths, room.id, { kind: 'left', who: { id, name: nameOf(id) } })
+      if (rename && !create) await roomEvent(paths, room.id, { kind: 'renamed', name: rename })
+      changed(room.id)
+      return JSON.stringify({ changed: true, ...(create ? { created: shown(room) } : { room: shown(room) }), ...(removeRoom ? { removed: true, canReturn: true } : {}), ...(restore ? { restored: true } : {}) })
     },
   }
 }

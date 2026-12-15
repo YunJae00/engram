@@ -62,6 +62,7 @@ import {
   inboxItem,
   HOLD_DEFER_MS,
   pass,
+  spoke,
   loadBots,
   peerRestart,
   replyItemId,
@@ -293,9 +294,10 @@ export function taskRunner(deps: {
   const deliverClose = async (id: string): Promise<boolean> => {
     const task = (await listTasks(paths)).find(one => one.id === id)
     if (!task?.close || task.close.phase !== 'ready' || task.state === 'stopped') return false
-    const ready = task.close
-    const delivered = await deps.deliver(channelOf(task), ready.draft ?? '', ready.asked, ready.key, ready.files, () => !stopped.has(channelOf(task)), ready.fixedKind === 'sign-in', await roomOf(task)).catch((error: unknown) => { retryReady(id); throw error })
+    const ready = task.close, room = await roomOf(task)
+    const delivered = await deps.deliver(channelOf(task), ready.draft ?? '', ready.asked, ready.key, ready.files, () => !stopped.has(channelOf(task)), ready.fixedKind === 'sign-in', room).catch((error: unknown) => { retryReady(id); throw error })
     if (!delivered) { if (!stopped.has(channelOf(task))) retryReady(id); return false }
+    if (room) await spoke(paths, room.id, task.botId)
     await updateTask(paths, id, current => {
       if (current.close?.key !== ready.key || current.close.phase !== 'ready' || current.state === 'stopped') return
       Object.assign(current, transitionJob(current, { type: 'delivered' }))
@@ -778,7 +780,7 @@ export function taskRunner(deps: {
       inboxChanged(botId)
       return await stopRoom(botId) || ended.length > 0
     },
-    inRoom: (room: string): boolean => [...current.values()].some(item => item.room === room),
+    inRoom: (room: string): string | undefined => [...current.values()].find(item => item.room === room)?.botId,
     async resume(settled?: () => Promise<void>): Promise<void> {
       await start()
       let tasks = await listTasks(paths)

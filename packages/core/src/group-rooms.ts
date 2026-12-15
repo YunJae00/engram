@@ -79,7 +79,9 @@ export function speakers(room: Pick<GroupRoom, 'members' | 'lastActive'>, mentio
   return first ? [first] : []
 }
 
-export const spoke = (room: GroupRoom, botId: string): void => { room.lastActive = [botId, ...(room.lastActive ?? []).filter(id => id !== botId)] }
+export async function spoke(paths: VaultPaths, room: string, botId: string): Promise<void> {
+  if (isGroupRoom(room)) await changeRooms(paths, rooms => { const one = rooms.find(kept => kept.id === room); if (one) one.lastActive = [botId, ...(one.lastActive ?? []).filter(id => id !== botId)] })
+}
 
 export const roomEvent = (paths: VaultPaths, room: string, event: RoomEvent, now = new Date()): Promise<boolean> => appendBotTurn(paths, room, { role: 'assistant', text: '', at: now.toISOString(), event })
 

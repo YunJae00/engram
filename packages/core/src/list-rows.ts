@@ -6,11 +6,12 @@ export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListPal { friend: string; owner: string; connected: boolean }
-export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; working: readonly string[]; waiting?: readonly string[]; queued?: Readonly<Record<string, number>>; seen: Readonly<Record<string, string>>; since: string }
+export interface ListGroup { room: string; name: string; members: readonly string[]; createdAt: string; speaking?: string; turns: readonly ListTurn[] }
+export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; groups?: readonly ListGroup[]; working: readonly string[]; waiting?: readonly string[]; queued?: Readonly<Record<string, number>>; seen: Readonly<Record<string, string>>; since: string }
 
 export interface ListRow {
   room: string
-  kind: 'bot' | 'friend'
+  kind: 'bot' | 'friend' | 'group'
   name: string
   line: string
   lang: 'ko' | 'en'
@@ -31,8 +32,10 @@ export interface ListRow {
   connected?: boolean
   seen?: string
   tells?: boolean
+  members?: string[]
+  speaker?: string
 }
-export interface ListSection { friend?: string; owner?: string; connected?: boolean; rows: ListRow[] }
+export interface ListSection { friend?: string; owner?: string; connected?: boolean; group?: true; rows: ListRow[] }
 export interface ListRows { people: ListSection[]; chats: ListRow[] }
 
 const LINE_CHARS = 120
@@ -80,7 +83,8 @@ export function listRows(input: ListInput): ListRows {
     connected,
     rows: input.friends.filter(one => one.friend === friend).map(one => ({ ...row(one.room, 'friend', one.name, one.turns, input), owner, connected: one.connected, ...one.seen ? { seen: one.seen } : {}, tells: one.tells, ...one.avatar ? { avatar: one.avatar } : {} })),
   }))
-  const people: ListSection[] = [{ rows: mine }, ...friends]
+  const groups = [...input.groups ?? []].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(one => ({ ...row(one.room, 'group', one.name, one.turns, input), members: [...one.members], ...one.speaking ? { speaker: one.speaking } : {} }))
+  const people: ListSection[] = [{ rows: mine }, ...groups.length ? [{ group: true as const, rows: groups }] : [], ...friends]
   const chats = people.flatMap(section => section.rows).filter(one => one.at).sort((a, b) => b.at!.localeCompare(a.at!))
   return { people, chats }
 }
