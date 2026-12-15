@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeJsonFile, PING_MISSES, addBotTask, addConnector, backgroundOpen, markTold, runningFact, toldBy, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, openItems, appendBotTurn, backKey, finish, peerHistory, peerThread, sendPeer, RESULT_STEP_MS, TEAM_ANSWER_MS, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, transitionJob, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths, type PeerSend, type InboxItem } from 'core'
-import { answer, callIn, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
+import { answer, guestAnswers, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
@@ -437,9 +437,9 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
     }
     const hear = async (text: string): Promise<AnswerTrace[] | undefined> => {
       const at = performance.now() - startedAt
-      const called = await callIn(world, text, { signal: stop.signal })
+      const called = await guestAnswers(world, text, stop.signal)
       if (!called) return undefined
-      const answers = await Promise.all(called.answers)
+      const answers = called.answers
       answers.forEach(({ trace: one, rows }, index) => { if (rows.length) speakers.push({ name: called.called[index]!.name, text: one.final.text, ...(one.first ? { firstMs: Math.round(at + one.first.ms) } : {}), doneMs: Math.round(at + one.final.ms) }) })
       return answers.map(one => one.trace).sort((a, b) => (a.first?.ms ?? Infinity) - (b.first?.ms ?? Infinity))
     }

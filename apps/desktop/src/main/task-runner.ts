@@ -60,6 +60,8 @@ import {
   peerHistory,
   partOpen,
   inboxItem,
+  HOLD_DEFER_MS,
+  pass,
   loadBots,
   peerRestart,
   replyItemId,
@@ -95,7 +97,8 @@ import { signInMessage, usageLimitMessage } from './usage-limit.js'
 
 export interface PeerTurn { from: { id: string; name: string }; part: Partial<TeamMember> & Pick<TeamMember, 'brief'>; goal: string; due: number; hop: number }
 export interface TurnOutcome { handBack?: HandBack; delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
-export interface TaskTurn { peer?: PeerTurn; teammate?: Persona; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; stored?: true }
+export interface RoomTurn { id: string; turn?: string }
+export interface TaskTurn { room?: RoomTurn; peer?: PeerTurn; teammate?: Persona; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; stored?: true }
 export type AcceptKind = Extract<InboxKind, 'user' | 'scheduled'>
 export interface Accepted { queued: boolean; id?: string; started: Promise<void>; done: Promise<void> }
 type Reason = Parameters<typeof continuationPrompt>[1]
@@ -117,7 +120,7 @@ export function taskRunner(deps: {
   stop(channel: string, said: string): Promise<boolean>
   broadcast(event: EngramEvent): void
   remember(text: string): Promise<void>
-  deliver(channel: string, text: string, asked?: string, key?: string, files?: readonly FileCard[], allowed?: () => boolean, resend?: boolean): Promise<boolean>
+  deliver(channel: string, text: string, asked?: string, key?: string, files?: readonly FileCard[], allowed?: () => boolean, resend?: boolean, room?: RoomTurn): Promise<boolean>
   learn?(question: string, answer: string, goal: string): void
   notify(task: DelegatedTask): void
   meaning?: MeaningScores
@@ -276,6 +279,7 @@ export function taskRunner(deps: {
   const hold = (id: string, cardId: string, url: string, words: string) => { const byCard = held.get(id) ?? new Map<string, { url: string; words: string }[]>(); byCard.set(cardId, [...(byCard.get(cardId) ?? []).filter(h => h.url !== url || h.words !== words), { url, words }]); held.set(id, byCard) }
   const changed = () => deps.broadcast({ type: 'tasks:changed' })
   const channelOf = (task: DelegatedTask) => `bot-${task.botId}`
+  const roomOf = async (task: DelegatedTask): Promise<RoomTurn | undefined> => { if (!task.room) return undefined; const turn = task.inbox ? (await inboxItem(paths, task.botId, task.inbox))?.turn : undefined; return { id: task.room, ...(turn ? { turn } : {}) } }
   const prepareClose = async (id: string, draft: string, covers: readonly string[], files: readonly FileCard[] = [], asked?: string, fixedKind?: 'limit' | 'usage' | 'sign-in', final = true, keyOverride?: string): Promise<void> => {
     await updateTask(paths, id, task => {
       if (task.state === 'stopped' || task.close?.phase === 'ready') return
@@ -290,7 +294,7 @@ export function taskRunner(deps: {
     const task = (await listTasks(paths)).find(one => one.id === id)
     if (!task?.close || task.close.phase !== 'ready' || task.state === 'stopped') return false
     const ready = task.close
-    const delivered = await deps.deliver(channelOf(task), ready.draft ?? '', ready.asked, ready.key, ready.files, () => !stopped.has(channelOf(task)), ready.fixedKind === 'sign-in').catch((error: unknown) => { retryReady(id); throw error })
+    const delivered = await deps.deliver(channelOf(task), ready.draft ?? '', ready.asked, ready.key, ready.files, () => !stopped.has(channelOf(task)), ready.fixedKind === 'sign-in', await roomOf(task)).catch((error: unknown) => { retryReady(id); throw error })
     if (!delivered) { if (!stopped.has(channelOf(task))) retryReady(id); return false }
     await updateTask(paths, id, current => {
       if (current.close?.key !== ready.key || current.close.phase !== 'ready' || current.state === 'stopped') return
@@ -495,7 +499,7 @@ export function taskRunner(deps: {
         thisRun.add(id)
         if (why === 'approved' && task.approvals.some(a => a.answer && !a.settled)) note = await takeDecisions(task)
         const history = (await readBotTranscript(paths, task.botId)).filter(one => !one.error && !one.sent).map((one) => ({ role: one.role, text: one.text }))
-        const after = await turn(id, { engineId: '', botId: task.botId, channel, message: continuationPrompt(task, why, note), history }, { quiet: true, asked: task.goal, ...(task.scheduled ? { context: scheduledTurn(task.context) } : {}), ...(why === 'report' ? { report: true as const } : {}), ...(why === 'report' || why === 'restart' ? { waits: true as const } : {}) }, why === 'report' ? toldBy(task) : [])
+        const after = await turn(id, { engineId: '', botId: task.botId, channel, message: continuationPrompt(task, why, note), history }, { quiet: true, asked: task.goal, ...(task.room ? { room: { id: task.room } } : {}), ...(task.scheduled ? { context: scheduledTurn(task.context) } : {}), ...(why === 'report' ? { report: true as const } : {}), ...(why === 'report' || why === 'restart' ? { waits: true as const } : {}) }, why === 'report' ? toldBy(task) : [])
         if (after?.state !== 'running') { await finished(after); return }
         why = after.close?.phase === 'drafting' ? why : nextReason(after); note = ''
       }
@@ -542,7 +546,7 @@ export function taskRunner(deps: {
     let task: DelegatedTask | undefined
     let after: DelegatedTask | undefined
     try {
-      const history = (await listTasks(paths)).filter(t => t.botId === botId)
+      const where = item.room ?? botId, history = (await listTasks(paths)).filter(t => t.botId === botId && (t.room ?? t.botId) === where)
       const open = await openItems(paths, botId), owed = new Set(open.map(one => one.id))
       const lined = (t: DelegatedTask): boolean => open.some(one => one.state === 'queued' && (one.taskId === t.id || one.id === t.inbox))
       const active = item.kind === 'user' ? history.filter(t => ['queued', 'running', 'waiting'].includes(t.state) && !parked(t, owed) && !lined(t)) : []
@@ -559,7 +563,7 @@ export function taskRunner(deps: {
       }
       task ??= resumed ?? await createTask(paths, request.message, botId)
       const thread = item.kind === 'bot' ? item.thread : undefined
-      task = await edit(task.id, t => { t.inbox = item.id; if (thread && !t.from) t.from = { botId: thread.path.at(-1)!, job: thread.job, part: thread.part, hop: thread.hop, root: thread.root, path: thread.path }; if (t !== resumed && request.scheduled === true) { t.scheduled = true; if (request.context) t.context = request.context } }) ?? task
+      task = await edit(task.id, t => { t.inbox = item.id; if (item.room) t.room = item.room; if (thread && !t.from) t.from = { botId: thread.path.at(-1)!, job: thread.job, part: thread.part, hop: thread.hop, root: thread.root, path: thread.path }; if (t !== resumed && request.scheduled === true) { t.scheduled = true; if (request.context) t.context = request.context } }) ?? task
       if (thread) await deps.peer?.state(thread.job, thread.part, 'working')
       owners.set(channel, task.id)
       thisRun.add(task.id)
@@ -570,7 +574,7 @@ export function taskRunner(deps: {
         : resumed ? { context: withScheduled(resumed, `Continue the original task with this new instruction. Inspect the current state before repeating any action.\nOriginal task: ${resumed.goal}`) }
         : request.scheduled ? { get context() { return [scheduledTurn(request.context), hint()].filter(Boolean).join('\n\n') } }
         : { get context() { return hint() || undefined } }
-      after = await turn(task.id, { ...request, channel }, stored ? Object.defineProperties<TaskTurn>({ stored: true }, Object.getOwnPropertyDescriptors(extra)) : extra)
+      after = await turn(task.id, { ...request, channel }, stored || item.room ? Object.defineProperties<TaskTurn>({ ...(stored ? { stored: true as const } : {}), ...(item.room ? { room: { id: item.room, ...(item.turn ? { turn: item.turn } : {}) } } : {}) }, Object.getOwnPropertyDescriptors(extra)) : extra)
       if (after?.state === 'running') await proceed(after.id, nextReason(after))
       else await finished(after)
     } catch (error) {
@@ -601,9 +605,9 @@ export function taskRunner(deps: {
       else if (own && ['queued', 'running'].includes(own.state)) { owners.set(channel, own.id); thisRun.add(own.id); await proceed(own.id, own.approvals.some(a => a.answer && !a.settled) ? 'approved' : 'restart') }
       else if (!own) {
         await accepting.get(item.id)
-        const kept = item.kind === 'user' && !live.has(item.id) ? await keptTurn(paths, item.botId, inboxTurnKey(item.id)) : undefined, stored = !!kept || item.kind === 'bot'
+        const kept = item.kind === 'user' && !item.room && !live.has(item.id) ? await keptTurn(paths, item.botId, inboxTurnKey(item.id)) : undefined, stored = !!kept || item.kind === 'bot' || !!item.room
         if (kept && !kept.aside) await moveBotTurnLast(paths, item.botId, inboxTurnKey(item.id))
-        const asked = live.get(item.id) ?? { engineId: '', botId: item.botId, message: item.text, ...item.request, ...(item.turn ? { turn: item.turn } : {}), history: (item.kind === 'bot' ? peerHistory(await readBotTranscript(paths, item.botId)) : (await readBotTranscript(paths, item.botId)).filter(one => !one.progress && !one.error && !one.sent && one.inbox !== item.id)).map(one => ({ role: one.role, text: one.text, at: one.at, ...(one.attachments ? { attachments: one.attachments } : {}) })) }
+        const asked = (item.room ? undefined : live.get(item.id)) ?? { engineId: '', botId: item.botId, message: item.text, ...item.request, ...(item.turn ? { turn: item.turn } : {}), history: (item.kind === 'bot' ? peerHistory(await readBotTranscript(paths, item.botId)) : (await readBotTranscript(paths, item.botId)).filter(one => !one.progress && !one.error && !one.sent && one.inbox !== item.id)).map(one => ({ role: one.role, text: one.text, at: one.at, ...(one.attachments ? { attachments: one.attachments } : {}) })) }
         await direct(item, asked, stored)
       }
     } catch (error) { failed = true; throw error } finally {
@@ -614,7 +618,7 @@ export function taskRunner(deps: {
         await park(paths, item.botId, item.id, task.id)
         if (task.from) await deps.peer?.state(task.from.job, task.from.part, 'waiting')
         if ((await listTasks(paths)).find(t => t.id === task!.id)?.state === 'queued') await resumeItem(paths, item.botId, item.id)
-      } else await finish(paths, item.botId, item.id, task?.state === 'stopped' ? 'dropped' : failed || task?.state === 'failed' ? 'failed' : 'done', task?.id)
+      } else wakeAll(await finish(paths, item.botId, item.id, task?.state === 'stopped' ? 'dropped' : failed || task?.state === 'failed' ? 'failed' : 'done', task?.id))
       inboxChanged(item.botId)
       if (owedFor && owedAgain.delete(item.id)) { current.delete(channel); oweSoon({ id: owedFor, botId: item.botId }) }
     }
@@ -631,11 +635,43 @@ export function taskRunner(deps: {
     }
   }
 
+  async function stopRoom(room: string): Promise<boolean> {
+    const waiting = (await openItems(paths)).filter(item => item.room === room && item.state !== 'claimed')
+    const held: string[] = []
+    for (const item of waiting) { held.push(...await finish(paths, item.botId, item.id, 'dropped')); inboxChanged(item.botId) }
+    const speaking = [...current].filter(([, item]) => item.room === room).map(([channel]) => channel)
+    const jobs = (await listTasks(paths)).filter(t => t.room === room && ['queued', 'running', 'waiting'].includes(t.state))
+    for (const channel of new Set([...speaking, ...jobs.map(channelOf)])) { stopped.add(channel); stops.set(channel, (stops.get(channel) ?? 0) + 1) }
+    for (const task of jobs) {
+      await deps.peer?.stop(channelOf(task), speaking.includes(channelOf(task)), task.id)
+      await edit(task.id, t => { if (['queued', 'running', 'waiting'].includes(t.state)) closeJob(t, 'stopped', 'Stopped by you') })
+    }
+    for (const channel of speaking) if (!jobs.some(task => channelOf(task) === channel)) deps.abort(channel)
+    await unchain(jobs.map(task => task.id))
+    wakeAll(held)
+    return waiting.length > 0 || speaking.length > 0 || jobs.length > 0
+  }
+
+  const wakeAll = (bots: readonly string[]): void => { for (const one of bots) void pump(one).catch(error => flog('inbox', error)) }
+  const deferring = new Map<string, ReturnType<typeof setTimeout>>()
+  const startable = async (item: InboxItem): Promise<boolean> => { if (!item.after) return true; const before = await inboxItem(paths, item.after.botId, item.after.id); return !before || !['queued', 'claimed', 'waiting'].includes(before.state) || !!before.passed }
+  const passBusy = async (botId: string): Promise<void> => {
+    if (!channels.has(`bot-${botId}`)) return
+    for (const item of await openItems(paths, botId)) if (item.state === 'queued' && item.room && !item.passed && current.get(`bot-${botId}`)?.id !== item.id && await startable(item)) wakeAll(await pass(paths, botId, item.id))
+  }
+  function defer(botId: string): void {
+    if (deferring.has(botId)) return
+    const timer = setTimeout(() => { deferring.delete(botId); void passBusy(botId).catch(error => flog('inbox', error)) }, HOLD_DEFER_MS)
+    timer.unref?.()
+    deferring.set(botId, timer)
+  }
+
   function pump(botId: string): Promise<InboxItem | undefined> {
     const channel = `bot-${botId}`
     const turnOf = (pumping.get(botId) ?? start()).then(async () => {
       await start()
-      if (unsettled.has(botId) || deps.closing?.() || !acquire(channel)) return undefined
+      if (unsettled.has(botId) || deps.closing?.()) return undefined
+      if (!acquire(channel)) { defer(botId); return undefined }
       claiming.add(channel)
       const item = await claimNext(paths, botId).catch((error: unknown) => { flog('inbox', error); return undefined }).finally(() => claiming.delete(channel))
       if (!item) { channels.delete(channel); return undefined }
@@ -654,10 +690,13 @@ export function taskRunner(deps: {
       stopped.delete(channel)
       current.set(channel, item)
       deps.broadcast({ type: 'bot:working', channel, working: true })
+      if (item.room) deps.broadcast({ type: 'bot:working', channel: `bot-${item.room}`, working: true })
       inboxChanged(botId)
+      defer(botId)
       for (const one of watching) one.started()
       void run(item).then(() => undefined, (error: unknown) => { flog('tasks', error); return error ?? new Error('The turn failed.') }).then(failure => {
         current.delete(channel)
+        if (item.room && !channels.has(`bot-${item.room}`) && ![...current.values()].some(one => one.room === item.room)) deps.broadcast({ type: 'bot:working', channel: `bot-${item.room}`, working: false })
         for (const one of watching) one.ended(failure)
         release(channel)
       })
@@ -681,29 +720,29 @@ export function taskRunner(deps: {
     await pump(task.botId)
   }
 
-  async function accept(request: ChatRequestDto, kind: AcceptKind, options: { id?: string; aside?: boolean } = {}): Promise<Accepted> {
-    const botId = request.botId, channel = `bot-${botId}`
+  async function accept(request: ChatRequestDto, kind: AcceptKind, options: { id?: string; aside?: boolean; room?: string; after?: { botId: string; id: string } } = {}): Promise<Accepted> {
+    const botId = request.botId, channel = `bot-${botId}`, guest = options.room && options.room !== botId ? options.room : undefined
     if (request.channel && request.channel !== channel) throw new Error('The conversation channel does not match.')
     const refused: Accepted = { queued: false, started: Promise.resolve(), done: Promise.resolve() }
-    if (stopAsked(request.message) && await deps.stop(channel, request.message.trim())) return refused
+    if (!guest && stopAsked(request.message) && await deps.stop(channel, request.message.trim())) return refused
     const stopsBefore = stops.get(channel) ?? 0
-    const added = await enqueue(paths, { ...(options.id ? { id: options.id } : {}), botId, kind, text: request.message, ...(request.turn ? { turn: request.turn } : {}), request: { ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.context ? { context: request.context } : {}) } })
+    const added = await enqueue(paths, { ...(options.id ? { id: options.id } : {}), botId, kind, text: request.message, ...(request.turn ? { turn: request.turn } : {}), ...(guest ? { room: guest } : {}), ...(options.after ? { after: options.after } : {}), request: { ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.context ? { context: request.context } : {}) } })
     if (!added.ok) return refused
     const id = added.item.id
     live.set(id, request)
     born.set(id, stopsBefore)
     let settle = (): void => undefined
     accepting.set(id, new Promise<void>(resolve => { settle = resolve }))
-    if (kind === 'user') void resolveUnread(botId, withoutSecrets(request.message, request.message).trim()).catch(error => flog('inbox', error))
+    if (kind === 'user' && !guest) void resolveUnread(botId, withoutSecrets(request.message, request.message).trim()).catch(error => flog('inbox', error))
     const settled = (): void => { accepting.delete(id); settle() }
     const accepted = await queuedAfter(botId, id, watch(id)).catch((error: unknown) => { settled(); throw error })
     if (!accepted.queued) { settled(); return accepted }
     live.delete(id)
-    if (kind === 'user') await appendBotTurn(paths, botId, { role: 'user', text: withoutSecrets(request.message, request.message), at: added.item.createdAt, ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.turn ? { turn: request.turn } : {}), ...(options.aside ? { aside: true } : {}), inbox: id, key: inboxTurnKey(id) }).finally(settled)
+    if (kind === 'user' && !guest) await appendBotTurn(paths, botId, { role: 'user', text: withoutSecrets(request.message, request.message), at: added.item.createdAt, ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.turn ? { turn: request.turn } : {}), ...(options.aside ? { aside: true } : {}), inbox: id, key: inboxTurnKey(id) }).finally(settled)
     else settled()
     inboxChanged(botId)
     taskQueued(botId, kind === 'user' || await hasUnread(paths, botId))
-    if (kind === 'user' && !options.aside) setTimeout(() => { void openItems(paths, botId).then(open => { if (open.some(item => item.id === id && item.state === 'queued')) deps.broadcast({ type: 'bot:step', channel, line: waitLine(readsKorean(request.message)) }) }).catch(error => flog('inbox', error)) }, YIELD_MS).unref()
+    if (kind === 'user' && !options.aside && !guest) setTimeout(() => { void openItems(paths, botId).then(open => { if (open.some(item => item.id === id && item.state === 'queued')) deps.broadcast({ type: 'bot:step', channel, line: waitLine(readsKorean(request.message)) }) }).catch(error => flog('inbox', error)) }, YIELD_MS).unref()
     return accepted
   }
 
@@ -720,7 +759,7 @@ export function taskRunner(deps: {
       if (!queued) await done
       return { queued }
     },
-    stopChannel: async (channel: string): Promise<void> => {
+    stopChannel: async (channel: string): Promise<boolean> => {
       stopped.add(channel)
       stops.set(channel, (stops.get(channel) ?? 0) + 1)
       deps.abort(channel)
@@ -735,9 +774,11 @@ export function taskRunner(deps: {
       }
       await unchain(ended)
       const botId = channel.slice('bot-'.length)
-      for (const item of await openItems(paths, botId)) if (item.kind === 'user' && item.state !== 'claimed') { live.delete(item.id); born.delete(item.id); await finish(paths, botId, item.id, 'dropped'); for (const one of watched.get(item.id) ?? []) one.ended(); watched.delete(item.id) }
+      for (const item of await openItems(paths, botId)) if (item.kind === 'user' && item.state !== 'claimed' && !item.room) { live.delete(item.id); born.delete(item.id); await finish(paths, botId, item.id, 'dropped'); for (const one of watched.get(item.id) ?? []) one.ended(); watched.delete(item.id) }
       inboxChanged(botId)
+      return await stopRoom(botId) || ended.length > 0
     },
+    inRoom: (room: string): boolean => [...current.values()].some(item => item.room === room),
     async resume(settled?: () => Promise<void>): Promise<void> {
       await start()
       let tasks = await listTasks(paths)

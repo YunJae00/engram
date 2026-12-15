@@ -6,8 +6,9 @@ export function livePartRooms(tasks: readonly DelegatedTask[]): string[] {
 }
 
 export function roomJobs(tasks: readonly DelegatedTask[], room: string): RoomJobsDto {
-  const jobs = tasks.filter(task => task.botId === room || (task.team?.members ?? []).some(m => senderId(task, m) === room || partRoom(m)?.id === room))
-  return { jobs: jobs.flatMap(task => {
+  const jobs = tasks.filter(task => (task.room ?? task.botId) === room || (task.team?.members ?? []).some(m => senderId(task, m) === room || partRoom(m)?.id === room))
+  const waiting = [...new Set(tasks.filter(task => task.room === room && ['running', 'waiting'].includes(task.state) && (!!task.question || task.approvals.some(card => !card.answer))).map(task => task.botId))]
+  return { ...(waiting.length ? { waiting } : {}), jobs: jobs.flatMap(task => {
     const parts = jobParts(task).map((m): RoomPartDto => {
       const to = partRoom(m)
       const text = handBackText(m)

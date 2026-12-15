@@ -1,0 +1,104 @@
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { appendBotTurn, loadBots, type Bot, type BotTurn, type RoomEvent } from './bots.js'
+import { groupHistory } from './bot-inbox.js'
+import { writeJsonFile } from './json-file.js'
+import { isUntitledBotName } from './untitled-bot.js'
+import type { VaultPaths } from './vault.js'
+
+export const GROUP_ROOM = 'group-'
+export const GROUP_MIN = 2
+export const GROUP_MAX = 6
+
+export interface GroupRoom { id: string; name: string; named?: true; members: string[]; createdAt: string; lastActive?: string[]; archived?: true }
+export type RoomRefusal = 'too-few' | 'too-many' | 'twice' | 'not-mine' | 'no-room'
+
+export const isGroupRoom = (id: string): boolean => id.startsWith(GROUP_ROOM)
+
+const file = (paths: VaultPaths): string => join(paths.cache, 'rooms.json')
+
+const readable = (value: unknown): value is GroupRoom => {
+  const one = value as Partial<GroupRoom> | null
+  return typeof one?.id === 'string' && isGroupRoom(one.id) && typeof one.name === 'string' && typeof one.createdAt === 'string' && Array.isArray(one.members) && one.members.every(id => typeof id === 'string') && (one.lastActive === undefined || Array.isArray(one.lastActive))
+}
+
+async function readRaw(paths: VaultPaths): Promise<unknown[]> {
+  try {
+    const raw = JSON.parse(await readFile(file(paths), 'utf8')) as { rooms?: unknown } | null
+    return Array.isArray(raw?.rooms) ? raw.rooms : []
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw error
+  }
+}
+
+export async function readRooms(paths: VaultPaths): Promise<GroupRoom[]> {
+  return (await readRaw(paths)).filter(readable)
+}
+
+export function roomRefusal(room: Pick<GroupRoom, 'members'>, mine: readonly string[]): RoomRefusal | undefined {
+  if (new Set(room.members).size !== room.members.length) return 'twice'
+  if (room.members.some(id => !mine.includes(id))) return 'not-mine'
+  if (room.members.length < GROUP_MIN) return 'too-few'
+  if (room.members.length > GROUP_MAX) return 'too-many'
+  return undefined
+}
+
+export const generatedName = (members: readonly string[], bots: readonly Pick<Bot, 'id' | 'name'>[]): string =>
+  members.map(id => bots.find(bot => bot.id === id)?.name.trim() ?? '').filter(name => name && !isUntitledBotName(name)).join(', ')
+
+let queue: Promise<unknown> = Promise.resolve()
+export function changeRooms<T>(paths: VaultPaths, work: (rooms: GroupRoom[], bots: readonly Bot[]) => T | Promise<T>): Promise<{ ok: true; value: T } | { ok: false; reason: RoomRefusal; room: string }> {
+  const next = queue.then(async () => {
+    const raw = await readRaw(paths), rooms = raw.filter(readable), bots = await loadBots(paths)
+    const before = new Map(rooms.map(room => [room.id, JSON.stringify(room)]))
+    const value = await work(rooms, bots)
+    const mine = bots.filter(bot => !bot.hidden).map(bot => bot.id)
+    for (const room of rooms) {
+      if (before.get(room.id) === JSON.stringify(room)) continue
+      const reason = room.archived ? undefined : roomRefusal(room, mine)
+      if (reason) return { ok: false as const, reason, room: room.id }
+      if (!room.named) room.name = generatedName(room.members, bots)
+    }
+    if (rooms.every(room => before.get(room.id) === JSON.stringify(room)) && rooms.length === before.size) return { ok: true as const, value }
+    await mkdir(paths.cache, { recursive: true })
+    await writeJsonFile(file(paths), { rooms: [...rooms, ...raw.filter(one => !readable(one))] }, { space: 2 })
+    return { ok: true as const, value }
+  })
+  queue = next.catch(() => undefined)
+  return next
+}
+
+export const newRoom = (members: readonly string[], bots: readonly Pick<Bot, 'id' | 'name'>[], now = new Date()): GroupRoom => ({ id: `${GROUP_ROOM}${randomUUID()}`, name: generatedName(members, bots), members: [...members], createdAt: now.toISOString() })
+
+export function speakers(room: Pick<GroupRoom, 'members' | 'lastActive'>, mentioned: readonly string[], everyone: boolean): string[] {
+  const asked = everyone ? [...room.members, ...mentioned.filter(id => !room.members.includes(id))] : [...mentioned]
+  if (asked.length) return asked
+  const first = room.lastActive?.find(id => room.members.includes(id)) ?? room.members[0]
+  return first ? [first] : []
+}
+
+export const spoke = (room: GroupRoom, botId: string): void => { room.lastActive = [botId, ...(room.lastActive ?? []).filter(id => id !== botId)] }
+
+export const roomEvent = (paths: VaultPaths, room: string, event: RoomEvent, now = new Date()): Promise<boolean> => appendBotTurn(paths, room, { role: 'assistant', text: '', at: now.toISOString(), event })
+
+export interface RoomView { id: string; name: string; group: boolean; members: Bot[] }
+export async function roomView(paths: VaultPaths, id: string): Promise<RoomView | undefined> {
+  const bots = (await loadBots(paths)).filter(bot => !bot.hidden)
+  if (!isGroupRoom(id)) { const own = bots.find(bot => bot.id === id); return own && { id, name: own.name.trim(), group: false, members: [own] } }
+  const room = (await readRooms(paths)).find(one => one.id === id && !one.archived)
+  return room && { id, name: room.name, group: true, members: room.members.flatMap(member => bots.filter(bot => bot.id === member)) }
+}
+
+export function roomTurns<T extends BotTurn>(transcript: readonly T[], turn: string | undefined): { history: T[]; said: { name: string; text: string }[] } {
+  const asked = transcript.findIndex(one => one.role === 'user' && !one.by && one.turn === turn)
+  const said = asked < 0 ? [] : transcript.slice(asked + 1).filter(one => one.role === 'assistant' && !!one.by && one.turn === turn && !one.progress && !one.error && one.text.trim()).map(one => ({ name: one.by!.name, text: one.text }))
+  return { history: groupHistory(asked < 0 ? transcript : transcript.slice(0, asked)), said }
+}
+
+export function roomNote(room: RoomView, speaker: string, said: readonly { name: string; text: string }[]): string {
+  const others = room.members.filter(bot => bot.id !== speaker).map(bot => bot.name.trim())
+  const where = room.group ? `the group room "${room.name}", with the person${others.length ? `, ${others.join(', ')}` : ''}` : `${room.name}'s chat, where the person called you in by name; ${room.name} is there too`
+  return [`You are speaking in ${where}. Everyone there reads your reply: answer this message as yourself, for your own part; hand longer work over with assign.`, ...said.length ? ['Already said there in reply to this message:', ...said.map(one => `${one.name}: ${one.text}`)] : []].join('\n')
+}

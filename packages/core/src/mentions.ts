@@ -1,12 +1,11 @@
 import type { AgentTool } from './agent-loop.js'
 import type { Bot } from './bots.js'
 import { botNameKey } from './bot-fields.js'
-import { CALLED_IN_MAX } from './delegated-tasks.js'
 import { LOOKUP_TOOLS } from './team-hire-tools.js'
 import { isUntitledBotName } from './untitled-bot.js'
 
 const WORD = /[\p{L}\p{N}]/u
-const CALLED_IN_TOOLS = new Set([...LOOKUP_TOOLS, 'file_read', 'file_read_package', 'file_read_workbook', 'find_files'].filter(name => name !== 'ask_person'))
+const GUEST_TOOLS = new Set([...LOOKUP_TOOLS, 'file_read', 'file_read_package', 'file_read_workbook', 'find_files', 'assign'].filter(name => name !== 'ask_person'))
 
 export function mentionRoster(bots: readonly Bot[], room: string): Bot[] {
   return bots.filter(bot => bot.id !== room && !bot.hidden && bot.name.trim() && !isUntitledBotName(bot.name.trim()))
@@ -25,6 +24,4 @@ export function mentions(text: string, roster: readonly Pick<Bot, 'id' | 'name'>
   return found
 }
 
-export const calledIn = (text: string, bots: readonly Bot[], room: string): Bot[] => mentions(text, mentionRoster(bots, room)).slice(0, CALLED_IN_MAX).map(id => bots.find(bot => bot.id === id)!)
-
-export const calledInTools = (menu: readonly AgentTool[]): AgentTool[] => menu.filter(tool => CALLED_IN_TOOLS.has(tool.name))
+export const guestTools = (menu: readonly AgentTool[]): AgentTool[] => menu.filter(tool => GUEST_TOOLS.has(tool.name))

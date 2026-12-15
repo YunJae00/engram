@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { backgroundOpen, handOverFirst, jobFacts, keptItem, preferences, calendarLine, CALLED_IN_MS, CALLED_IN_STEPS, calledIn, calledInTools, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { guestTools, mentionRoster, mentions, roomNote, roomView, backgroundOpen, handOverFirst, jobFacts, keptItem, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -191,13 +191,13 @@ export async function answer(world: World, message: string, options: AnswerOptio
     memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
     const jobs = await listTasks(paths)
     if (waits && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)).map(tool => ({ ...tool, run: (args, ctx) => heard.length ? tool.run(args, ctx) : Promise.resolve(UNASKED_CHANGE) })); native = undefined }
-    const roster = await teamContext(paths, botId, jobs, new Set(answering.keys()))
+    const roster = await teamContext(paths, botId, jobs)
     const handedOut = internal ? '' : jobFacts(jobs, botId)
     const me = (await loadBots(paths)).find(bot => bot.id === botId)
     const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
     const desk = world.friends ?? world.machine?.friends
     const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
-    const notes: PromptContext = { ...context?.(), ...(me ? { self: { ...selfOf(me), ...(room ? { calledIn: true } : {}) } } : {}), ...(roster || handedOut ? { roster: [roster, handedOut].filter(Boolean).join('\n\n') } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: [calendarLine(), ...(threadKorean(internal ? '' : message, world.history) ? [KOREAN_THREAD] : [])].join('\n') }
+    const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), ...(roster || handedOut ? { roster: [roster, handedOut].filter(Boolean).join('\n\n') } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: [calendarLine(), ...(threadKorean(internal ? '' : message, world.history) ? [KOREAN_THREAD] : [])].join('\n') }
     const chat = chatMenu(everyTool)
     const handed = new AbortController()
     const build: AgentTool = { ...BUILD_TOOL, effect: 'act', facts: true, run: async args => { trace.built = { what: String(args['what'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
@@ -236,38 +236,20 @@ export async function answer(world: World, message: string, options: AnswerOptio
 type FriendLine = { name: string; owner: string; connected: boolean }
 export const friendsLine = (friends: readonly FriendLine[]): string => friends.length ? `Friends' bots, asked with ask_peer: ${friends.map(one => `${one.name} (${one.owner}'s bot, ${one.connected ? 'reachable now' : 'away'})`).join(', ')}.` : ''
 
-export interface CallInOptions {
-  signal?: AbortSignal
-  heard?(called: Bot[]): Promise<void> | void
-  each?(bot: Bot, world: World): Promise<Pick<AnswerOptions, 'tools' | 'onToken' | 'onReset' | 'onStep'>> | Pick<AnswerOptions, 'tools' | 'onToken' | 'onReset' | 'onStep'>
-}
-
-export interface CalledAnswer extends Answered { rows: World['history'] }
-
-const answering = new Map<string, number>()
-const hold = (id: string, by: number): void => { const left = (answering.get(id) ?? 0) + by; if (left > 0) answering.set(id, left); else answering.delete(id) }
-
-export async function callIn(world: World, message: string, options: CallInOptions = {}): Promise<{ called: Bot[]; answers: Promise<CalledAnswer>[] } | undefined> {
+export interface GuestAnswer extends Answered { rows: World['history'] }
+export async function guestAnswers(world: World, message: string, signal?: AbortSignal): Promise<{ called: Bot[]; answers: GuestAnswer[] } | undefined> {
   const bots = await loadBots(world.paths)
-  const called = calledIn(message, bots, world.botId)
-  if (!called.length) return undefined
-  const roomName = bots.find(bot => bot.id === world.botId)?.name.trim() ?? ''
-  await options.heard?.(called)
-  const prepared = await Promise.all(called.map(async bot => {
-    const speaking: World = { ...world, botId: bot.id, room: { id: world.botId, name: roomName, speaker: bot.name.trim() } }
-    return { speaking, own: await options.each?.(bot, speaking) ?? {} }
-  }))
-  const before = new Set(world.history)
-  for (const bot of called) hold(bot.id, 1)
-  const answers = prepared.map(async ({ speaking, own }) => {
-    const signal = AbortSignal.any([...(options.signal ? [options.signal] : []), AbortSignal.timeout(CALLED_IN_MS)])
-    const done = await answer(speaking, message, { ...own, internal: true, signal, role: 'teammate', maxCalls: CALLED_IN_STEPS, tools: calledInTools(own.tools ?? worldTools(speaking, message, signal)) }).finally(() => hold(speaking.botId, -1))
-    const rows = world.history.filter(row => !before.has(row) && row.by?.id === speaking.botId)
-    if (!options.signal?.aborted) return { ...done, rows }
-    for (const row of rows) world.history.splice(world.history.indexOf(row), 1)
-    return { ...done, rows: [] }
-  })
-  world.history.push({ role: 'user', text: message, mentions: called.map(bot => bot.id) })
+  const called = mentions(message, mentionRoster(bots, world.botId)).map(id => bots.find(bot => bot.id === id)!)
+  const view = await roomView(world.paths, world.botId)
+  if (!called.length || !view) return undefined
+  const before = [...world.history], answers: GuestAnswer[] = []
+  for (const bot of called) {
+    const speaking: World = { ...world, history: [...before], botId: bot.id, room: { id: world.botId, name: view.name, speaker: bot.name.trim() } }
+    const said = answers.flatMap(one => one.rows.filter(row => row.role === 'assistant' && !row.progress && row.text.trim()).map(row => ({ name: row.by?.name ?? '', text: row.text })))
+    const done = await answer(speaking, message, { internal: true, ...(signal ? { signal } : {}), tools: guestTools(worldTools(speaking, message, signal)), context: () => ({ turn: roomNote(view, bot.id, said) }) })
+    answers.push({ ...done, rows: signal?.aborted ? [] : speaking.history.slice(before.length).filter(row => row.by?.id === bot.id) })
+  }
+  world.history.push({ role: 'user', text: message, mentions: called.map(bot => bot.id) }, ...answers.flatMap(one => one.rows))
   return { called, answers }
 }
 

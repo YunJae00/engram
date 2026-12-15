@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { claimNext, createTask, enqueue, INBOX_PRIORITY, listTasks, openItems, park, owedItemId, replyItemId, sendPeer, updateTask, type InboxKind, type TaskTeam, type TeamMember, type VaultPaths } from 'core'
+import { claimNext, createTask, enqueue, HOLD_DEFER_MS, INBOX_PRIORITY, listTasks, openItems, park, owedItemId, replyItemId, sendPeer, updateTask, type InboxKind, type TaskTeam, type TeamMember, type VaultPaths } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 
@@ -101,6 +101,29 @@ const TRIGGERS: Trigger[] = [
     await queue()
     await made.world.runner.stopChannel(`bot-${SENDER}`)
     expect((await listTasks(made.world.paths)).filter(task => task.botId === BOT && task.from?.job === job.id).map(task => task.state)).toEqual(['stopped'])
+    open(); return made
+  } },
+  { name: 'the speaker before it in a group round is done, so its hold is lifted', fire: async (made, queue) => {
+    await seated(made.world.paths)
+    const open = made.hold(), before = made.world.sent.length
+    const ahead = await made.world.runner.accept({ engineId: '', botId: SENDER, channel: `bot-${SENDER}`, message: '먼저 말할 차례', history: [] }, 'user', { room: 'group-round' })
+    await vi.waitFor(() => expect(made.world.sent).toHaveLength(before + 1))
+    await made.world.runner.accept(said('다음 말할 차례'), 'user', { room: 'group-round', after: { botId: SENDER, id: ahead.id! } })
+    await queue()
+    expect(made.world.runner.activeChannels()).toEqual([`bot-${SENDER}`])
+    open(); return made
+  } },
+  { name: 'the speaker before it in a group round stays busy elsewhere and is passed', fire: async (made, queue) => {
+    await seated(made.world.paths)
+    const open = made.hold(), before = made.world.sent.length
+    void made.world.runner.accept({ engineId: '', botId: SENDER, channel: `bot-${SENDER}`, message: '자기 방에서 하던 일', history: [] }, 'user')
+    await vi.waitFor(() => expect(made.world.sent).toHaveLength(before + 1))
+    const ahead = await made.world.runner.accept({ engineId: '', botId: SENDER, channel: `bot-${SENDER}`, message: '먼저 말할 차례', history: [] }, 'user', { room: 'group-round' })
+    await made.world.runner.accept(said('다음 말할 차례'), 'user', { room: 'group-round', after: { botId: SENDER, id: ahead.id! } })
+    await queue()
+    expect(made.world.runner.activeChannels()).toEqual([`bot-${SENDER}`])
+    await vi.advanceTimersByTimeAsync(HOLD_DEFER_MS + 10)
+    await vi.waitFor(async () => expect((await openItems(made.world.paths, BOT)).filter(item => item.state === 'queued')).toHaveLength(0))
     open(); return made
   } },
   { name: 'the app restarts', fire: async (made, queue) => { await holding(made); await queue(); const next = await made.restart(); await next.world.runner.resume(); return next } },

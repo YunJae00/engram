@@ -12,7 +12,7 @@ export const handBack = (text: string, source = 'https://found.example/it'): Ste
 export const assign = (...parts: { who: string; brief: string; reply?: false; make?: true }[]): Step => ({ tool: 'assign', args: { ask: parts.map(part => part.brief).join(', '), parts } })
 export const ask = (who: string, question: string): Step => ({ tool: 'ask_teammate', args: { who, question } })
 
-export async function peerWorld(prefix: string, names: readonly string[], turns: Turns): Promise<{ paths: VaultPaths; bots: Record<string, Bot>; launch(next?: Turns): Promise<ElectronApplication> }> {
+export async function peerWorld(prefix: string, names: readonly string[], turns: Turns): Promise<{ paths: VaultPaths; userData: string; bots: Record<string, Bot>; launch(next?: Turns): Promise<ElectronApplication> }> {
   await mkdir(tmp, { recursive: true })
   const root = await mkdtemp(join(tmp, `${prefix}-`)), userData = await mkdtemp(join(tmp, `${prefix}-data-`)), mock = await mkdtemp(join(tmp, `${prefix}-mock-`))
   const paths = await initVault(root, { git: false })
@@ -24,7 +24,7 @@ export async function peerWorld(prefix: string, names: readonly string[], turns:
   await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'ko' }))
   const launch = async (next?: Turns): Promise<ElectronApplication> => { if (next) await writeFile(join(mock, 'script.json'), JSON.stringify({ turns: next })); return launched() }
   const launched = (): Promise<ElectronApplication> => electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock, ENGRAM_TEST_FAST_SCHEDULE: '1', ENGRAM_HIDDEN: '1' } })
-  return { paths, bots, launch }
+  return { paths, userData, bots, launch }
 }
 
 export const room = async (paths: VaultPaths, bot: Bot): Promise<string[]> => (await readBotTranscript(paths, bot.id)).filter(turn => !turn.progress).map(turn => turn.sent ? `→${turn.sent.to?.name ?? ''}` : `${turn.role === 'user' ? turn.by ? `${turn.by.name}>` : '나>' : ''}${turn.text}`)

@@ -17,7 +17,7 @@ interface AsideIpcDeps {
   accept(request: ChatRequestDto, aside: boolean): Promise<Accepted>
   read(botId: string, id: string): Promise<void>
   followUp(channel: string, text: string): Promise<boolean>
-  callIn?(channel: string, text: string): Promise<boolean>
+  talk?(channel: string, text: string, attachments: string[]): Promise<boolean>
   stop?(channel: string, said: string): Promise<void>
 }
 type Said = { ok: boolean; reply?: string; action?: 'stop'; inbox?: string; waits?: boolean }
@@ -45,7 +45,7 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
       setImmediate(() => { void deps.stop!(channel, reply).catch(error => flog('aside', error)) })
       return { ok: true, action: 'stop', reply }
     }
-    if (busy && !attachments.length && deps.callIn && await deps.callIn(channel, text.trim())) return { ok: true }
+    if (await deps.talk?.(channel, text.trim(), attachments)) return { ok: true }
     const queued = (sayChain.get(channel) ?? Promise.resolve()).then(() => store(channel, text.trim(), attachments))
     sayChain.set(channel, queued.catch(() => undefined))
     return (await queued).said

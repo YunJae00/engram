@@ -159,6 +159,7 @@ export interface RoomPartDto {
 
 export interface RoomJobsDto {
   jobs: { id: string; parts: RoomPartDto[] }[]
+  waiting?: string[]
 }
 
 export interface TurnSpeaker { id: string; name: string }

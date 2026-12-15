@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { BOT_NAME_CHARS, calledIn, cardFor, createBot, initVault, listRows, loadBots, mentionRoster, recordFacts, renameBot, shownFacts, teamTool, type BotFact } from '../src/index.js'
+import { BOT_NAME_CHARS, cardFor, createBot, initVault, listRows, loadBots, mentionRoster, mentions, recordFacts, renameBot, shownFacts, teamTool, type BotFact } from '../src/index.js'
 import { botNameKey, cleanName } from '../src/bot-fields.js'
 import { updateBot } from '../src/bots.js'
 import { writeJsonFile } from '../src/json-file.js'
@@ -114,6 +114,6 @@ it('bots whose names differ only in letter case cannot coexist, so an @ name alw
   await expect(updateBot(paths, upper.id, { name: 'MOSS 2' })).rejects.toThrow(/already has that name/)
   await updateBot(paths, upper.id, { name: 'MOSS' })
   const bots = await loadBots(paths)
-  expect(calledIn('@moss 봐줘', bots, room.id).map(bot => bot.id)).toEqual([upper.id])
-  expect(calledIn('@Moss 2 봐줘', bots, room.id).map(bot => bot.id)).toEqual([lower.id])
+  expect(mentions('@moss 봐줘', mentionRoster(bots, room.id))).toEqual([upper.id])
+  expect(mentions('@Moss 2 봐줘', mentionRoster(bots, room.id))).toEqual([lower.id])
 })

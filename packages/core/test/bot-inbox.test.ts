@@ -48,6 +48,13 @@ test('a parked item waits with its task and comes back with its kind and age', a
   expect((await openItems(paths, 'b1')).find(one => one.id === first.id)).toMatchObject({ state: 'queued', createdAt: first.createdAt, kind: 'user', taskId: 't-7' })
 })
 
+test('the same words sent to two bots at the same moment get two different ids, so one bot\'s item never names another bot\'s work', async () => {
+  const paths = await desk()
+  const one = await added(paths, { botId: 'b1', kind: 'user', text: '장바구니 같이 봐줘', room: 'b0' }, day(2))
+  const two = await added(paths, { botId: 'b2', kind: 'user', text: '장바구니 같이 봐줘', room: 'b0' }, day(2))
+  expect(one.id).not.toBe(two.id)
+})
+
 test('two callers enqueueing at once both keep their item', async () => {
   const paths = await desk()
   await Promise.all(Array.from({ length: 12 }, (_, n) => enqueue(paths, { botId: 'b1', kind: n % 2 ? 'user' : 'scheduled', text: `동시에 ${n}` })))

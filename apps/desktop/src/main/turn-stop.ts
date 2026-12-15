@@ -8,7 +8,7 @@ export interface StopWork {
   channels(): string[]
   goal(channel: string): string | undefined
   abort(channel?: string): void
-  halt(channel: string): Promise<void>
+  halt(channel: string): Promise<boolean | void>
 }
 
 const LIVE = ['queued', 'running', 'waiting']
@@ -31,8 +31,7 @@ export function stopper(paths: VaultPaths, work: StopWork): (channel?: string) =
     const halted = work.halt(channel)
     work.abort(channel)
     const held = (await listed).filter(task => `bot-${task.botId}` === channel).map(task => task.id)
-    const live = ends.length > 0 || held.length > 0
-    await halted
+    const live = (await halted) === true || ends.length > 0 || held.length > 0
     await Promise.all(ends)
     if (!live) return
     const transcript = channel.startsWith('bot-') ? await readBotTranscript(paths, channel.slice(4), 6).catch(() => []) : []

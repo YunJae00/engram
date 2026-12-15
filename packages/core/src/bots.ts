@@ -69,6 +69,8 @@ export interface SentMark {
   state: SentState
 }
 
+export type RoomEvent = { kind: 'joined' | 'left'; who: { id: string; name: string } } | { kind: 'renamed'; name: string }
+
 export interface BotTurn {
   id?: string
   role: 'user' | 'assistant'
@@ -95,6 +97,7 @@ export interface BotTurn {
   part?: string
   inbox?: string
   unresolved?: boolean
+  event?: RoomEvent
 }
 
 interface BotSuggestion {
@@ -517,10 +520,12 @@ function said({ role, text }: Pick<BotTurn, 'role' | 'text'>): { text: string; o
   return { text: withoutReplies(text) }
 }
 
-export function readTurn({ by, mentions, options, sent, job, part, ...turn }: BotTurn): BotTurn {
+const roomEvent = (event: RoomEvent | undefined): event is RoomEvent => event?.kind === 'renamed' ? typeof event.name === 'string' : (event?.kind === 'joined' || event?.kind === 'left') && speaker(event.who)
+
+export function readTurn({ by, mentions, options, sent, job, part, event, ...turn }: BotTurn): BotTurn {
   const shown = said(turn)
   const mark = sentMark(sent)
-  return { ...turn, text: shown.text, ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : shown.options ? { options: shown.options } : {}), ...(mark ? { sent: mark } : {}), ...(typeof job === 'string' ? { job } : {}), ...(typeof part === 'string' ? { part } : {}) }
+  return { ...turn, text: shown.text, ...(roomEvent(event) ? { event } : {}), ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : shown.options ? { options: shown.options } : {}), ...(mark ? { sent: mark } : {}), ...(typeof job === 'string' ? { job } : {}), ...(typeof part === 'string' ? { part } : {}) }
 }
 
 const lineId = (line: number): string => `r${line}`

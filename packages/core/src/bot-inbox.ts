@@ -14,6 +14,7 @@ type InboxState = 'queued' | 'claimed' | 'waiting' | 'done' | 'failed' | 'droppe
 export const INBOX_MAX_ATTEMPTS = 2
 export const INBOX_OPEN_MAX = 50
 export const INBOX_KEEP_CLOSED_DAYS = 7
+export const HOLD_DEFER_MS = 2_000
 const KINDS: readonly InboxKind[] = ['user', 'bot_reply', 'bot', 'scheduled']
 const STATES: readonly InboxState[] = ['queued', 'claimed', 'waiting', 'done', 'failed', 'dropped']
 const OPEN: readonly InboxState[] = ['queued', 'claimed', 'waiting']
@@ -158,8 +159,8 @@ export function enqueue(paths: VaultPaths, item: Omit<InboxItem, 'id' | 'state' 
       if (refused) return { ok: false, reason: refused }
     } else if (item.kind === 'scheduled' && items.filter(isOpen).length >= INBOX_OPEN_MAX) return { ok: false, reason: 'inbox-full' }
     const at = now.toISOString()
-    const added: InboxItem = { ...item, id: item.id ?? `i-${now.getTime().toString(36)}-${String(items.filter(one => one.createdAt === at).length).padStart(4, '0')}-${createHash('sha256').update(`${at}\n${items.length}\n${item.text}`).digest('hex').slice(0, 6)}`, state: note ? 'done' : 'queued', createdAt: at, attempts: 0, ...(note ? { closedAt: at } : {}) }
-    if (KEPT[added.kind] && !note) await writeJsonFile(keptFile(paths, added), added)
+    const added: InboxItem = { ...item, id: item.id ?? `i-${now.getTime().toString(36)}-${String(items.filter(one => one.createdAt === at).length).padStart(4, '0')}-${createHash('sha256').update(`${item.botId}\n${at}\n${items.length}\n${item.text}`).digest('hex').slice(0, 6)}`, state: note ? 'done' : 'queued', createdAt: at, attempts: 0, ...(note ? { closedAt: at } : {}) }
+    if ((KEPT[added.kind] || added.room) && !note) await writeJsonFile(keptFile(paths, added), added)
     if (kept >= 0) items.splice(kept, 1)
     items.push(added)
     return { ok: true, item: added, position: waiting() }
@@ -268,6 +269,11 @@ export function peerHistory<T extends Pick<BotTurn, 'role' | 'text' | 'progress'
   return kept
 }
 
+export const GROUP_HISTORY_TURNS = 40
+export function groupHistory<T extends Pick<BotTurn, 'progress' | 'error' | 'sent' | 'inbox' | 'event'>>(turns: readonly T[]): T[] {
+  return turns.filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.inbox && !turn.event).slice(-GROUP_HISTORY_TURNS)
+}
+
 export const inboxItem = (paths: VaultPaths, botId: string, id: string): Promise<InboxItem | undefined> => inTurn(paths, botId, () => readInbox(paths, botId)).then(file => file.items.find(item => item.id === id), () => undefined)
 
 export const openForRoot = (items: readonly InboxItem[], root: string): InboxItem[] => items.filter(item => isOpen(item) && item.thread?.root === root)
@@ -316,9 +322,9 @@ export function recoverInbox(paths: VaultPaths, botId: string, read: () => Promi
       const to = task.from, state = ENDED[task.state as keyof typeof ENDED]
       if (to?.botId === botId && state && partOpen(records.tasks.find(one => one.id === to.job), to.part)) rebuilt({ id: replyItemId(to.job, to.part), botId, kind: 'bot_reply', state: 'queued', text: '', createdAt: task.finishedAt ?? task.updatedAt, attempts: 0, replyTo: { botId, job: to.job, part: to.part }, reply: { state } })
     }
-    for (const name of await readdir(keptDir(paths, botId)).catch(() => [] as string[])) {
-      const kept: unknown = await readFile(join(keptDir(paths, botId), name), 'utf8').then(JSON.parse, () => undefined)
-      if (!readableItem(kept) || kept.botId !== botId || had.has(kept.id)) continue
+    const keptItems = (await Promise.all((await readdir(keptDir(paths, botId)).catch(() => [] as string[])).map(name => readFile(join(keptDir(paths, botId), name), 'utf8').then(JSON.parse as (text: string) => unknown, () => undefined)))).filter(readableItem).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+    for (const kept of keptItems) {
+      if (kept.botId !== botId || had.has(kept.id)) continue
       const task = records.tasks.find(one => one.id === kept.taskId || one.inbox === kept.id && one.createdAt >= kept.createdAt)
       if (task && task.state in ENDED) await rm(keptFile(paths, kept), { force: true })
       else rebuilt({ ...kept, state: 'queued', attempts: 0, ...(task ? { taskId: task.id } : {}) })

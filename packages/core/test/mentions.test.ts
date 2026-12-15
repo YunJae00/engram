@@ -4,8 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { conversation, historyFor } from '../src/agent-history.js'
 import { createBot, readBotTranscript, type Bot } from '../src/bots.js'
-import { CALLED_IN_MAX } from '../src/delegated-tasks.js'
-import { calledIn, calledInTools, mentionRoster, mentions } from '../src/mentions.js'
+import { guestTools, mentionRoster, mentions } from '../src/mentions.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -33,15 +32,14 @@ describe('mentions read syntax, not wording', () => {
     expect(mentions('@다온'.normalize('NFD') + ' 안녕', roster)).toEqual(['d'])
   })
 
-  it('calls in at most three, in order of first appearance', () => {
-    expect(calledIn('@한결 @River @다온 @다온희 같이', team, 'room').map(one => one.id)).toEqual(['h', 'r', 'd'])
-    expect(CALLED_IN_MAX).toBe(3)
+  it('keeps every bot named, in order of first appearance, so a fourth one waits its turn instead of being dropped', () => {
+    expect(mentions('@한결 @River @다온 @다온희 같이', roster)).toEqual(['h', 'r', 'd', 'dh'])
   })
 
-  it('leaves a called-in bot only reading tools', () => {
+  it('leaves a guest in another bot\'s room reading tools and handing work over', () => {
     const names = ['search_web', 'open_page', 'read_pages', 'file_read', 'find_files', 'search_memory', 'ask_person', 'assign', 'steer', 'stop', 'team', 'schedule', 'ask_teammate', 'keep_in_mind', 'file_move', 'file_create_docx', 'press', 'type_text', 'desktop_click', 'send_mail']
     const menu = names.map(name => ({ name, effect: 'read', description: '', argsSchema: {}, run: async () => '' }) as AgentTool)
-    expect(calledInTools(menu).map(tool => tool.name)).toEqual(['search_web', 'open_page', 'read_pages', 'file_read', 'find_files', 'search_memory'])
+    expect(guestTools(menu).map(tool => tool.name)).toEqual(['search_web', 'open_page', 'read_pages', 'file_read', 'find_files', 'search_memory', 'assign'])
   })
 })
 

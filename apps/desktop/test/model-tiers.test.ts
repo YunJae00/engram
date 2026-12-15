@@ -206,7 +206,7 @@ describe('s1a: the team lane\'s model does the team\'s work', () => {
     expect(chat).not.toMatch(/takesCompanyLane|COMPANY_LANE_TOOLS|companyNote|lastReplyOf/)
     expect(chat).toContain("audit, primary: bot.primary === true, named, said: [request.message, ...attachments.codes].join('\\n') }))\n")
     expect(source('answer.ts')).toContain('const jobs = await listTasks(paths)\n')
-    expect(source('answer.ts')).toContain('const roster = await teamContext(paths, botId, jobs, new Set(answering.keys()))\n')
+    expect(source('answer.ts')).toContain('const roster = await teamContext(paths, botId, jobs)\n')
     expect(source('tool-kit.ts')).toContain('team: bot ? [scheduleTool(bot.schedule), teamTool(paths, bot.changed, bot.picture)] : [],')
   })
   it('the tier is set by the step, never its words: the report turn is a lead step on the small tier for every bot alike, and no turn gets a model or effort of its own', () => {

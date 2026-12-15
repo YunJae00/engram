@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { askOwnerTool, askTeammateTool, calledInTools, checkedSearch, evidenceTools, handBackTool, keepRead, keepSources, skipWalls, timeBoxed, type AgentTool, type TeamMember } from 'core'
+import { askOwnerTool, askTeammateTool, guestTools, checkedSearch, evidenceTools, handBackTool, keepRead, keepSources, skipWalls, timeBoxed, type AgentTool, type TeamMember } from 'core'
 import { taskPlan } from '../../../packages/core/src/agent-plan.js'
 import { collectionProgress } from '../../../packages/core/src/collection-progress.js'
 import { chatMenu } from '../src/main/tool-kit.js'
@@ -37,7 +37,7 @@ it('every tool the app registers on either engine declares its effect, and only 
     expect(full.filter(tool => tool.effect === 'read').map(tool => tool.name).sort(), engineId).toEqual(READ_ONLY)
     expect(part.filter(tool => tool.effect === 'read').map(tool => tool.name).filter(name => !READ_ONLY.includes(name)), engineId).toEqual(['read_pages'])
     expect(undeclared(chatMenu(full)), engineId).toEqual([])
-    expect(undeclared(calledInTools(full)), engineId).toEqual([])
+    expect(undeclared(guestTools(full)), engineId).toEqual([])
   }
 }, 60_000)
 

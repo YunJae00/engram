@@ -10,13 +10,17 @@ import { answering, takeAsides, turnGoals, turnIds, workSoFar } from './turn-sta
 import { pickQuickFiles } from './quick-files.js'
 import type { EngineStatusDto, FriendSheetDto } from '../shared/types.js'
 import { synchronizeFilingProbe } from './vault.js'
+import { roomTalk } from './room-talk.js'
 import {
   withoutSecrets,
   noteActivation,
   appendBotTurn,
   keptTurn,
   newTurnId,
-  calledIn,
+  guestTools,
+  roomTurns,
+  roomNote,
+  roomView,
   mentionRoster,
   badgeOf,
   classifyEngineError,
@@ -133,7 +137,7 @@ import { startFirstFiling } from './first-filing.js'
 import { registerFirstSetupIpc } from './first-setup.js'
 import { meaningScores, skillShortlist } from './meaning.js'
 import { setTimeout as delay } from 'node:timers/promises'
-import { answer, callIn, greet, laneOf, type CalledAnswer, type AnswerOptions, type World } from './answer.js'
+import { answer, greet, type AnswerOptions } from './answer.js'
 import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl } from './agent-browser.js'
@@ -591,7 +595,6 @@ function askBeforePress(channel: string, approvals: ReturnType<typeof approvalsS
 }
 
 const chatAborts = new Set<{ controller: AbortController; channel: string; ended: Promise<void> }>()
-const calledIns = new Set<{ controller: AbortController; channel: string; ended: Promise<void> }>()
 
 export function abortAllChat(channel?: string): void {
   dropFollowUps(channel)
@@ -603,7 +606,7 @@ export function abortAllChat(channel?: string): void {
   for (const [lane, claim] of routineLanes) {
     if (channel === undefined || channel === lane) claim.abort()
   }
-  for (const entry of [...chatAborts, ...calledIns]) {
+  for (const entry of chatAborts) {
     if (channel !== undefined && entry.channel !== channel) continue
     entry.controller.abort()
   }
@@ -629,13 +632,13 @@ export function registerIpc(ctx: VaultContext): void {
   const lastTurns = new Map<string, { message: string; steps: TurnStep[]; keepGoal?: string; execution?: NonNullable<Routine['task']>['execution']; scripts?: TurnScript[] }>()
 
   const stopChat = stopper(paths, {
-    ends: channel => [...chatAborts, ...calledIns].filter(entry => channel === undefined || entry.channel === channel).map(entry => entry.ended),
+    ends: channel => [...chatAborts].filter(entry => channel === undefined || entry.channel === channel).map(entry => entry.ended),
     goal: channel => turnGoals.get(channel),
     abort: abortAllChat,
-    channels: () => [...chatAborts, ...calledIns].map(entry => entry.channel),
+    channels: () => [...chatAborts].map(entry => entry.channel),
     halt: channel => tasks.stopChannel(channel),
   })
-  const busy = (channel: string): boolean => answering.has(channel) || tasks.activeChannels().includes(channel) || [...calledIns].some(run => run.channel === channel)
+  const busy = (channel: string): boolean => answering.has(channel) || tasks.activeChannels().includes(channel) || tasks.inRoom(channel.slice('bot-'.length))
   ipcMain.handle('chat:abort', (_e, channel?: string) => stopChat(channel))
   ipcMain.handle('queue:list', async (_e, room: unknown) => {
     const waiting = typeof room === 'string' && await isOwnRoom(paths, room) ? await openItems(paths, room) : []
@@ -650,7 +653,7 @@ export function registerIpc(ctx: VaultContext): void {
     running: channel => tasks.running(channel)?.kind,
     accept: (request, aside) => tasks.accept(request, 'user', { aside }),
     read: (botId, id) => tasks.read(botId, id),
-    callIn: (channel, text) => callInChat({ engineId: '', message: text, history: [], channel, botId: channel.slice('bot-'.length) }),
+    talk: (channel, text, attachments) => talk(channel.slice('bot-'.length), text, attachments),
     followUp,
     stop: stopChat,
   })
@@ -1050,12 +1053,13 @@ export function registerIpc(ctx: VaultContext): void {
     broadcast,
     remember: async (text) => { await writeCapture(paths.inbox, text); runPipelineSoon(ctx, 'librarian: task result') },
     reviewRules: () => approvals.reviewRules(),
-    deliver: async (channel, text, asked, key, files, allowed, resend) => {
+    deliver: async (channel, text, asked, key, files, allowed, resend, room) => {
       const body = finishProgress(channel, text)
-      const botId = channel.replace(/^bot-/, '')
-      const added = await appendBotTurn(paths, botId, { role: 'assistant', text: body, work: progressWork(channel), at: shownAt(channel), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}), ...(key ? { key } : {}), ...(files?.length ? { files: [...files] } : {}) }, allowed)
-      if (added) broadcast({ type: 'chat:done', channel, text: body, ...(files?.length ? { files: [...files] } : {}), ...(resend ? { resend: true } : {}) })
-      return added || !!(key && await keptTurn(paths, botId, key))
+      const botId = channel.replace(/^bot-/, ''), where = room?.id ?? botId
+      const by = room && { id: botId, name: (await loadBots(paths)).find(bot => bot.id === botId)?.name.trim() ?? '' }
+      const added = await appendBotTurn(paths, where, { role: 'assistant', text: body, work: progressWork(channel), at: shownAt(channel), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}), ...(key ? { key } : {}), ...(files?.length ? { files: [...files] } : {}), ...(by ? { by, ...(room.turn ? { turn: room.turn } : {}) } : {}) }, allowed)
+      if (added) broadcast({ type: 'chat:done', channel: `bot-${where}`, text: body, ...(files?.length ? { files: [...files] } : {}), ...(resend ? { resend: true } : {}), ...(by ? { by } : {}) })
+      return added || !!(key && await keptTurn(paths, where, key))
     },
     learn: (question, answer, goal) => learnFromAnswer(ctx, question, answer, goal),
     notify: (task) => { void team.settled(task).catch(error => flog('team', error)); told.task(task) },
@@ -1202,51 +1206,14 @@ export function registerIpc(ctx: VaultContext): void {
     return dtos
   })
 
+  const talk = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), broadcast })
   ipcMain.handle('chat:send', async (_e, asked: unknown) => {
     const request = botChatRequest(asked)
     refuseLongMessage(request.attachments?.length ? request.message.replace(/\n\nAttached: [^\n]*$/, '') : request.message, threadKorean(request.message, request.history ?? []))
     if (request.message.trim().startsWith('/')) return sendChat(request)
-    const channel = request.channel ?? `bot-${request.botId}`
-    if (!request.attachments?.length && await callInChat(request)) return broadcast({ type: 'bot:working', channel, working: false })
+    if (await talk(request.botId, request.message, request.attachments, request.turn)) return
     return tasks.chat(request)
   })
-
-  async function callInChat(request: ChatRequestDto): Promise<boolean> {
-    const channel = request.channel ?? `bot-${request.botId}`
-    if (!calledIn(request.message, await loadBots(paths), request.botId).length) return false
-    const engine = await chatEngine(ctx.engines)
-    if (!engine || isLimited('claude', channel)) return false
-    const saved = (await readBotTranscript(paths, request.botId)).filter(turn => !turn.progress && !turn.error && !turn.sent)
-    const world: World = { paths, botId: request.botId, engine, history: saved.map(turn => ({ role: turn.role, text: turn.text, at: turn.at, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }
-    const settings = await loadSettings()
-    const run = { controller: new AbortController(), channel, ended: Promise.resolve() }
-    const called = await callIn(world, request.message, {
-      signal: run.controller.signal,
-      heard: async bots => { await appendBotTurn(paths, request.botId, { role: 'user', text: withoutSecrets(request.message, request.message), at: new Date().toISOString(), mentions: bots.map(bot => bot.id) }) },
-      each: async (bot, speaking) => {
-        const lane = `bot-${laneOf(speaking)}`, by = { id: bot.id, name: bot.name.trim() }
-        return {
-          tools: await botToolSet({ channel: lane, engine, settings, permission: 'auto', native: undefined, attachments: await readChatAttachments(paths, undefined), earlierOutputs: [], recovery: null, guided: false, webOnly: false, audit: () => undefined }),
-          onToken: text => broadcast({ type: 'chat:token', channel, by, text }),
-          onReset: () => broadcast({ type: 'chat:token', channel, by, text: '', reset: true }),
-        }
-      },
-    })
-    if (!called) return false
-    const deliver = async (bot: { id: string; name: string }, { trace, rows }: CalledAnswer): Promise<void> => {
-      const by = { id: bot.id, name: bot.name.trim() }
-      if (!rows.length) return void broadcast({ type: 'chat:done', channel, by, text: '' })
-      for (const row of rows.filter(one => one.text.trim() && !one.progress))
-        await appendBotTurn(paths, request.botId, { role: 'assistant', text: withoutSecrets(row.text, request.message), at: new Date().toISOString(), by, ...(row.error ? { error: true, provider: brainName(engine.id) } : {}) })
-      broadcast(trace.error ? { type: 'chat:error', channel, by, message: trace.error, provider: brainName(engine.id) } : { type: 'chat:done', channel, by, text: trace.final.text })
-      const filing = ctx.engines[0]
-      if (!trace.error && trace.end === 'done' && trace.final.text.trim() && filing)
-        void asBackground(() => tierPurpose.run('memory', () => rememberTurn({ engine: filing, workdir: engineCwd(paths), paths, botId: bot.id, message: request.message, answer: trace.final.text, places: [] }))).catch(error => flog('bot-memory', error))
-    }
-    run.ended = Promise.all(called.answers.map((answering, index) => answering.then(done => deliver(called.called[index]!, done)).catch(error => flog('called-in', error)))).then(() => { calledIns.delete(run) })
-    calledIns.add(run)
-    return true
-  }
 
   async function sendChat(request: ChatRequestDto, recovery?: string, savedRoutine?: Routine, turn?: TaskTurn): Promise<void> {
     if ([...chatAborts].some(entry => entry.channel === (request.channel ?? 'panel'))) throw new Error('The previous turn is still stopping. Please try again shortly.')
@@ -1403,8 +1370,12 @@ export function registerIpc(ctx: VaultContext): void {
     const engine = await chatEngine(ctx.engines)
     try { assertDesktopChatEngine(channel, engine) }
     catch (error) { if (turn?.quiet) throw error; broadcast({ type: 'chat:error', channel, message: error instanceof Error ? error.message : 'Computer access is unavailable for this connection.' }); return }
-    const transcript = await readBotTranscript(paths, bot.id)
-    const savedHistory = (turn?.peer ? peerHistory(transcript) : transcript.filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.inbox)).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
+    const view = turn?.room && await roomView(paths, turn.room.id)
+    if (turn?.room && !view) return
+    const speaker = view ? { id: bot.id, name: bot.name.trim() } : undefined, shownIn = view ? `bot-${view.id}` : channel
+    const transcript = await readBotTranscript(paths, view ? view.id : bot.id)
+    const inRoom = view ? roomTurns(transcript, turn?.room?.turn) : undefined
+    const savedHistory = (inRoom ? inRoom.history : turn?.peer ? peerHistory(transcript) : transcript.filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.inbox)).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
     if (!request.scheduled || turn) await recordAsk()
     const sayHeld = async (said: string, resend: boolean): Promise<void> => {
       await recordAsk()
@@ -1433,7 +1404,7 @@ export function registerIpc(ctx: VaultContext): void {
       }
       await recordAsk()
       const said = newTurnId()
-      const kept = await appendBotTurn(paths, bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), id: said, ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}) }).then(() => true, error => { flog('chat-answer-save', error); return false })
+      const kept = await appendBotTurn(paths, view ? view.id : bot.id, { role: 'assistant', text: cleaned, work: progressWork(channel), at: shownAt(channel), id: said, ...(speaker ? { by: speaker, ...(turn?.room?.turn ? { turn: turn.room.turn } : {}) } : {}), ...(turn?.asked ? { asked: withoutSecrets(turn.asked, turn.asked) } : {}), ...(files.length ? { files: [...files] } : {}), ...(options.length ? { options: [...options] } : {}) }).then(() => true, error => { flog('chat-answer-save', error); return false })
       const outcome = turnOutcomes.get(channel)
       if (!kept && outcome) turnOutcomes.set(channel, { ...outcome, unkept: true })
       if (firstTitle) {
@@ -1448,7 +1419,7 @@ export function registerIpc(ctx: VaultContext): void {
           .catch(() => undefined)
       }
       answering.delete(channel)
-      broadcast({ type: 'chat:done', channel, text: cleaned, id: said, ...(options.length ? { options: [...options] } : {}), ...(files.length ? { files: [...files] } : {}) })
+      broadcast({ type: 'chat:done', channel: shownIn, text: cleaned, id: said, ...(speaker ? { by: speaker } : {}), ...(options.length ? { options: [...options] } : {}), ...(files.length ? { files: [...files] } : {}) })
       markEngineOk(engine.id, (engine as Engine & { accountProfile?: string }).accountProfile)
     }
 
@@ -1476,7 +1447,7 @@ export function registerIpc(ctx: VaultContext): void {
       takeTurnScripts(channel)
       const named = [request.message, ...savedHistory.filter(one => one.role === 'user').map(one => one.text)].join('\n')
       const native = (engine.id === 'claude' || engine.id === 'codex') && settings.nativeTools !== false
-        ? await botNativeTools({ paths, channel, home: homeFolders(), cwd: workFolder, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, named, ask: team.askFor(channel, async () => 'approve'), onStep: (line) => { toolStarted = true; broadcast({ type: 'bot:step', channel, line }) }, audit: (tool, detail) => audit('step', { tool, detail }) })
+        ? await botNativeTools({ paths, channel, home: homeFolders(), cwd: workFolder, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, named, ask: team.askFor(channel, async () => 'approve'), onStep: (line) => { toolStarted = true; broadcast({ type: 'bot:step', channel: shownIn, line }) }, audit: (tool, detail) => audit('step', { tool, detail }) })
         : undefined
       const nativeSince = Date.now()
       await record.start()
@@ -1495,31 +1466,31 @@ export function registerIpc(ctx: VaultContext): void {
         compactObservations: process.env.ENGRAM_COMPACT_OBSERVATIONS !== '0',
         onMetric: metric => flog('harness', JSON.stringify({ ...metric, channel })),
         onStep: (line) => {
-          broadcast({ type: 'bot:step', channel, line })
+          broadcast({ type: 'bot:step', channel: shownIn, line })
           const said = /^([a-z_]+): ([^]*)$/.exec(line)
           if (said && /^(open|read|look|press|page_steps|scroll|hover|type_text|choose|reveal|desktop_|read_desktop|look_desktop|open_app)/.test(said[1]!)) clearApplicationWork(channel)
           audit('step', said ? { tool: said[1]!, detail: said[2]! } : { detail: line })
         },
-        onToken: text => { peer?.begin(); if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted) broadcast({ type: 'chat:token', channel, text }) },
-        onReset: tool => { broadcast({ type: 'chat:token', channel, text: '', reset: true, ...(tool ? { tool } : {}) }) },
+        onToken: text => { peer?.begin(); if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted) broadcast({ type: 'chat:token', channel: shownIn, text, ...(speaker ? { by: speaker } : {}) }) },
+        onReset: tool => { broadcast({ type: 'chat:token', channel: shownIn, text: '', reset: true, ...(tool ? { tool } : {}), ...(speaker ? { by: speaker } : {}) }) },
         ...(stored.plan ? { plan: stored.plan } : {}),
         onPlan: (plan, finding) => record.plan(plan, finding),
         onObservation: (tool: string, observation: string, committed?: Record<string, unknown>) => {
           const written = record.observe(tool, observation, committed)
           if (process.env['ENGRAM_STEP_DETAIL'] === '1')
-            broadcast({ type: 'bot:step', channel, line: `  <- ${tool}: ${observation.slice(0, 300).replace(/\n/g, ' ')}` })
+            broadcast({ type: 'bot:step', channel: shownIn, line: `  <- ${tool}: ${observation.slice(0, 300).replace(/\n/g, ' ')}` })
           broadcast({ type: 'bot:observed', channel })
           audit('result', { tool, detail: observation })
           return written
         },
       } satisfies AnswerOptions
-      const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, request.message, {
+      const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, ...(view && speaker ? { room: { id: view.id, name: view.name, speaker: speaker.name } } : {}), history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, request.message, {
         ...(peer && turn?.teammate ? { signal: AbortSignal.any([signal, peer.handed]), internal: true, role: 'teammate' as const, teammate: turn.teammate, tools: peer.tools, tokenBudget: turn?.tokenBudget, ...peer.limits } : {
           signal,
           internal: !!turn?.quiet,
           waits: !!turn?.waits,
           scheduled: !!request.scheduled,
-          ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
+          ...leadJobOptions({ tools: view && !view.group ? guestTools(everyTool) : everyTool, context: () => ({ attachments: attachments.context, recovery, turn: [view ? roomNote(view, bot.id, inRoom?.said ?? []) : '', turn?.context ?? ''].filter(Boolean).join('\n\n') || undefined, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
         }),
         ...loop,
       })

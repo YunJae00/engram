@@ -53,9 +53,10 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
     broadcast: event => { events.push(event) },
     remember: async () => undefined,
     notify: task => { void team.settled(task) },
-    deliver: async (channel, text, _asked, key, _files, allowed) => {
-      const added = await appendBotTurn(paths, channel.slice(4), { role: 'assistant', text, at: new Date().toISOString(), ...(key ? { key } : {}) }, allowed)
-      return added || !!(key && await keptTurn(paths, channel.slice(4), key))
+    deliver: async (channel, text, _asked, key, _files, allowed, _resend, room) => {
+      const where = room?.id ?? channel.slice(4), by = room ? { id: channel.slice(4), name: nameOf(channel.slice(4)) } : undefined
+      const added = await appendBotTurn(paths, where, { role: 'assistant', text, at: new Date().toISOString(), ...(key ? { key } : {}), ...(by ? { by, ...(room?.turn ? { turn: room.turn } : {}) } : {}) }, allowed)
+      return added || !!(key && await keptTurn(paths, where, key))
     },
     peer: { state: (job, part, state) => team.peerState(job, part, state), back: (job, part, back) => team.peerBack(job, part, back), stop: async (channel, running, task) => { if (running) aborts.get(channel)?.abort(); if (task) await team.stop(channel, task) } },
   })
@@ -65,7 +66,7 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
   const chat = (to: string, message: string) => tasks.chat({ engineId: '', botId: bots[to]!.id, channel: `bot-${bots[to]!.id}`, message, history: [] })
   const room = async (name: string): Promise<string[]> => (await readBotTranscript(paths, bots[name]!.id)).map(turn => turn.sent ? `→${turn.sent.to?.name ?? 'helpers'}:${turn.sent.state}` : `${turn.role === 'user' ? turn.by ? `${turn.by.name}>` : '나>' : ''}${turn.text}`)
   const jobs = async (name: string): Promise<DelegatedTask[]> => (await listTasks(paths)).filter(task => task.botId === bots[name]!.id)
-  const stop = (name: string): Promise<void> => tasks.stopChannel(`bot-${bots[name]!.id}`)
+  const stop = (name: string): Promise<boolean> => tasks.stopChannel(`bot-${bots[name]!.id}`)
   const idle = (): Promise<void> => vi.waitFor(async () => { if (tasks.activeChannels().length || (await openItems(paths)).length) throw new Error('still working') }, { timeout: 4_000 })
   return { paths, bots, team, tasks, events, turns, chat, room, jobs, stop, idle, call: (name: string, ...args: unknown[]) => handlers.get(name)!({}, ...args) }
 }

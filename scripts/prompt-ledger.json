@@ -158,6 +158,7 @@
       "class": "gate",
       "against": [
         "apps/desktop/src/main/aside-ipc.ts#registerAsideIpc(text)",
+        "apps/desktop/src/main/room-talk.ts#roomTalk(message)",
         "apps/desktop/src/main/runner.ts#runCase(next.text)",
         "apps/desktop/src/main/task-runner.ts#taskRunner(request.message)",
         "text"
@@ -943,6 +944,7 @@
         "name",
         "packages/core/src/bot-tools.ts#botTools(bot.name.trim())",
         "packages/core/src/bots.ts#freeName(name)",
+        "packages/core/src/group-rooms.ts#generatedName(name)",
         "packages/core/src/list-rows.ts#listRows(bot.name.trim())",
         "packages/core/src/mentions.ts#mentionRoster(bot.name.trim())"
       ],

@@ -1,7 +1,7 @@
 import './helpers/as-mac.js'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { calledInTools, identity, keepFriend, readFriends } from 'core'
+import { guestTools, identity, keepFriend, readFriends } from 'core'
 import { MEMBER_BLOCKED } from '../../../packages/core/src/team-hire-tools.js'
 import { openWorld, worldTools } from '../src/main/answer.js'
 import { memorySecrets } from '../src/main/connectors.js'
@@ -25,7 +25,7 @@ it('the lead menu of the app and of the runner each hold the friend tool and ask
   const runnerMenu = worldTools(world, '대패질 순서 알려줘')
   const names = (tools: { name: string }[]) => tools.map(one => one.name).filter(name => FRIEND.includes(name))
   expect({ app: appMenu.length, appSize: size(appMenu), runner: runnerMenu.length, runnerSize: size(runnerMenu) }).toEqual({ app: 83, appSize: 47742, runner: 53, runnerSize: 30094 })
-  expect({ app: names(appMenu), runner: names(runnerMenu), member: FRIEND.filter(name => MEMBER_BLOCKED.test(name)), calledIn: names(calledInTools(runnerMenu)), helper: names(worldTools({ ...world, botId: `${world.botId}~look-1` }, '톱밥 찾아줘')) }).toEqual({ app: FRIEND, runner: FRIEND, member: FRIEND, calledIn: [], helper: [] })
+  expect({ app: names(appMenu), runner: names(runnerMenu), member: FRIEND.filter(name => MEMBER_BLOCKED.test(name)), guest: names(guestTools(runnerMenu)), helper: names(worldTools({ ...world, botId: `${world.botId}~look-1` }, '톱밥 찾아줘')) }).toEqual({ app: FRIEND, runner: FRIEND, member: FRIEND, guest: [], helper: [] })
   const shape = JSON.stringify(runnerMenu.map(one => [one.name, one.description, one.argsSchema]))
   for (let at = 0; at < 50; at++) {
     const made = await identity(memorySecrets(), true)
