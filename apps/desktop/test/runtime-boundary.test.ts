@@ -265,20 +265,20 @@ const ownChildren = (): number[] => pgrep(['-P', String(process.pid)]).map(one =
 const ownRuntimes = (name: string): number[] => pgrep(['-P', String(process.pid)]).filter(one => one.command === name).map(one => one.pid)
 const wait = (ms: number): Promise<void> => new Promise(go => setTimeout(go, ms))
 
-interface CutRun { bodies: string[]; requestAt: number[]; messageAt: number; gone: boolean; grew: boolean; runtimesBefore: number[]; runtimesAtCommand: number[]; runtimesAfter: number[]; answer?: string; error?: string }
+interface CutRun { bodies: string[]; requestAt: number[]; messageAt: number; spawned: { at: number; pid: number }[]; gone: boolean; grew: boolean; runtimesBefore: number[]; runtimesAtCommand: number[]; runtimesAfter: number[]; answer?: string; error?: string }
 
 async function cutWhileCommandRuns(engine: 'claude' | 'codex', kind: 'message' | 'stop', failFirstEnd = false): Promise<CutRun> {
   if (engine === 'codex') expect(codexCommands, 'the Codex runtime runs a native command under sandbox-exec, and this machine refuses sandbox-exec').toBe(true)
   const { runToolSession } = await import('../../../packages/core/src/agent-session.js')
   const { ProcessClient } = await import('../src/main/process-client.js')
-  const realEnd = ProcessClient.prototype.endCommands
+  const realEnd = ProcessClient.prototype.endCommands, realEmit = ProcessClient.prototype.emit
   let failed = !failFirstEnd
   ProcessClient.prototype.endCommands = async function (this: InstanceType<typeof ProcessClient>) { const clean = await realEnd.call(this); if (failed) return clean; failed = true; return false }
   const cwd = mkdtempSync(join(resolve('tmp'), `rb-cut-${engine}-`))
   writeFileSync(join(cwd, 'family.mjs'), FAMILY_SCRIPT)
   const started = Date.now()
   const runtime = basename(engine === 'claude' ? join(CLAUDE_RUNTIME, 'runtime', 'claude') : codexBinary()!)
-  const run: CutRun = { bodies: [], requestAt: [], messageAt: 0, gone: false, grew: true, runtimesBefore: ownRuntimes(runtime), runtimesAtCommand: [], runtimesAfter: [] }
+  const run: CutRun = { bodies: [], requestAt: [], messageAt: 0, spawned: [], gone: false, grew: true, runtimesBefore: ownRuntimes(runtime), runtimesAtCommand: [], runtimesAfter: [] }
   const command = `${JSON.stringify(process.execPath)} family.mjs`
   const endpoint = await modelEndpoint(engine === 'claude' ? 'anthropic' : 'openai', (index, body) => {
     run.bodies.push(JSON.stringify(body)); run.requestAt.push(Date.now() - started)
@@ -286,6 +286,7 @@ async function cutWhileCommandRuns(engine: 'claude' | 'codex', kind: 'message' |
     return { text: '바꾼 주제로 답했어요.', input: 2_000 }
   })
   open.push(endpoint)
+  ProcessClient.prototype.emit = function (this: InstanceType<typeof ProcessClient>, event: string | symbol, ...args: unknown[]) { if (event === 'spawn') run.spawned.push({ at: Date.now() - started, pid: this.pid! }); return realEmit.call(this, event, ...args) }
   const waiting: string[] = [], wakes = new Set<() => void>()
   const stop = new AbortController()
   const listed = (): number[] => { try { return readFileSync(join(cwd, 'family.list'), 'utf8').split(/\s+/).filter(Boolean).map(Number) } catch { return [] } }
@@ -332,6 +333,7 @@ async function cutWhileCommandRuns(engine: 'claude' | 'codex', kind: 'message' |
     return run
   } finally {
     ProcessClient.prototype.endCommands = realEnd
+    ProcessClient.prototype.emit = realEmit
     for (const pid of listed()) if (living(pid)) process.kill(pid, 'SIGKILL')
   }
 }
@@ -370,9 +372,12 @@ describe('a native command is ended with the cut, on the real runtimes', () => {
       expect(run.runtimesAfter.filter(pid => !run.runtimesBefore.includes(pid))).toHaveLength(1)
       expect(run.gone).toBe(true)
       expect(run.grew).toBe(false)
+      const started = run.spawned.filter(one => one.at > run.messageAt && run.runtimesAfter.includes(one.pid))
+      expect(started).toHaveLength(1)
+      expect(started[0]!.at - run.messageAt).toBeLessThanOrEqual(runtimeMs(1_500))
       const next = run.requestAt.findIndex(at => at > run.messageAt)
       expect(next).toBeGreaterThan(0)
-      expect(run.requestAt[next]! - run.messageAt).toBeLessThanOrEqual(runtimeMs(1_500))
+      expect(run.requestAt[next]).toBeGreaterThan(started[0]!.at)
       expect(run.bodies[next]).toContain('그거 말고 다른 걸로 해 줘')
       expect(run.answer).toBe('바꾼 주제로 답했어요.')
     }, 60_000)
