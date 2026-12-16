@@ -5,7 +5,7 @@ import { windowPng } from './navigation.js'
 import { assign, flicker, handBack, NO_ERROR, peerWorld, say, visibleRows, watchRows, type Step } from './peer-world.js'
 import { roomWindow } from './room-window.mjs'
 
-const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/ux-flow/shots/', import.meta.url))
+const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/ux-flow/shots/visual/', import.meta.url))
 let app: ElectronApplication | undefined
 test.afterEach(async () => { await app?.close(); app = undefined })
 
@@ -16,7 +16,8 @@ const BRIEF = '다음 배포 버전 번호 확인'
 const BACK = '다음 배포는 0.8.154예요.'
 const RESULT = 'Codebase가 확인해 왔어요. 다음 배포는 0.8.154예요.'
 const lead = (...after: Step[]): Step[] => [{ say: FIRST }, assign({ who: 'Codebase', brief: BRIEF }), ...after]
-const part = (ms: number): Step[] => [{ say: '버전 볼게요.' }, { wait: ms }, handBack(BACK, 'https://release.example/next')]
+const LOOKING = '전에 나눈 얘기 살펴보는 중'
+const part = (ms: number): Step[] => [{ say: '버전 볼게요.' }, { tool: 'search_memory', args: { query: '배포 버전' } }, { wait: ms }, handBack(BACK, 'https://release.example/next')]
 
 async function shot(page: Page, name: string): Promise<void> {
   await mkdir(SHOTS, { recursive: true })
@@ -37,8 +38,10 @@ test('a delegation shows one first line and one item in the asking room, the res
   await mine.waitForTimeout(2000)
   await shot(mine, 's1-delegate-02-2s')
   await expect.poll(() => visibleRows(mine), { timeout: 20_000 }).toEqual([`나:${ASKED}`, `봇:${FIRST}`, '항목:Codebase·진행 중'])
+  await expect(mine.getByTestId('sent-line')).toHaveText(LOOKING)
   await shot(mine, 's1-delegate-03-item')
   await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual([`나:${ASKED}`, `봇:${FIRST}`, '항목:Codebase·완료', `봇:${RESULT}`])
+  await expect(mine.getByTestId('sent-line')).toHaveCount(0)
   await shot(mine, 's1-delegate-04-result')
   expect(flicker(await rows())).toEqual([])
   const theirs = await roomWindow(app, receiver!.id)
@@ -111,4 +114,30 @@ test('a delegating turn that ends with a call still open is not run again, also 
   await mine.reload()
   await expect.poll(() => visibleRows(mine), { timeout: 20_000 }).toEqual([`나:${ASKED}`, `봇:${FIRST}`, '항목:Codebase·진행 중'])
   await expect(mine.getByText(SENT)).toHaveCount(0)
+})
+
+test('a bot named with @ in a 1:1 room works through the room\'s own bot: one first line, one item, one result here, and only a log line in the named bot\'s room', async () => {
+  const MENTION = '@Codebase 지난주 머지된 브랜치 개수 세어 줘'
+  const COUNTED = 'Codebase가 세어 왔어요. 지난주엔 브랜치 7개가 머지됐어요.'
+  const world = await peerWorld('e2e-flow-mention', ['Marketer', 'Codebase'], {
+    Marketer: [[{ say: FIRST }, assign({ who: 'Codebase', brief: '지난주 머지된 브랜치 세기' }), { say: SENT }], [{ say: COUNTED }]],
+    Codebase: [[{ say: '머지 기록 볼게요.' }, { tool: 'search_memory', args: { query: '머지' } }, { wait: 5000 }, handBack('지난주엔 브랜치 7개가 머지됐어요.', 'https://git.example/merged')]],
+  })
+  app = await world.launch()
+  const { Marketer: sender, Codebase: receiver } = world.bots
+  const page = await roomWindow(app, sender!.id)
+  const rows = watchRows(page)
+  const mine = await say(app, sender!, MENTION)
+  await shot(mine, 's4-mention-01-enter')
+  await expect.poll(() => visibleRows(mine), { timeout: 20_000 }).toEqual([`나:${MENTION}`, `봇:${FIRST}`, '항목:Codebase·진행 중'])
+  await expect(mine.getByTestId('sent-line')).toHaveText(LOOKING)
+  await shot(mine, 's4-mention-02-item')
+  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual([`나:${MENTION}`, `봇:${FIRST}`, '항목:Codebase·완료', `봇:${COUNTED}`])
+  await shot(mine, 's4-mention-03-result')
+  expect(flicker(await rows())).toEqual([])
+  const theirs = await roomWindow(app, receiver!.id)
+  await expect.poll(() => visibleRows(theirs), { timeout: 10_000 }).toEqual(['기록:Marketer가 맡긴 일'])
+  await expect(theirs.locator('.bubble-msg.user')).toHaveCount(0)
+  await shot(theirs, 's4-mention-04-receiver')
+  await expect(mine.locator(NO_ERROR)).toHaveCount(0)
 })
