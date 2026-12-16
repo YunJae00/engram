@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp } from './navigation.js'
 import { listWindow } from './room-window.mjs'
+import { visibleRows } from './peer-world.js'
 
 const TMP = join(fileURLToPath(new URL('../../../tmp', import.meta.url)))
 const MAIN = fileURLToPath(new URL('../out/main/index.js', import.meta.url))
@@ -78,7 +79,7 @@ test.afterEach(async () => {
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true })
 })
 
-test('a handover shows a marker and a working row, opens the brief, then keeps the finished state', async () => {
+test('a handover shows one first line and one item with a working row, expands the brief and the hand-back in place, and keeps the finished state', async () => {
   const { list, vault, profile } = await launch([{ wait: 4000 }, handBack])
   const room = list.locator('[data-testid=main-room]')
   await expect(room.getByTestId('bots-input')).toBeVisible()
@@ -88,7 +89,7 @@ test('a handover shows a marker and a working row, opens the brief, then keeps t
   const marker = room.getByTestId('sent-marker')
   await expect(marker).toBeVisible({ timeout: 30_000 })
   await expect(marker).toHaveAttribute('data-state', 'running')
-  await expect(room.getByText(LINE)).toBeVisible()
+  await expect.poll(() => visibleRows(room)).toEqual([`나:${ASK}`, `봇:${LINE}`, '항목:숙소조사·진행 중'])
   const row = list.locator('.list-row').filter({ has: list.locator('.list-row-name', { hasText: /^숙소조사$/ }) })
   await expect(row).toBeVisible()
   const working = row.locator('[data-working]')
@@ -98,11 +99,13 @@ test('a handover shows a marker and a working row, opens the brief, then keeps t
   expect(motion.some(one => one.kind === 'marker' && (one.names.includes('enter-up') || one.motion === 'arrived'))).toBe(true)
   expect(motion.some(one => one.kind === 'row' && one.motion === 'enter')).toBe(true)
   await marker.getByRole('button').click()
-  await expect(room.getByTestId('sent-by')).toHaveText('Openus가 보냄')
-  await expect(room.getByText(BRIEF)).toBeVisible()
-  await expect(room.locator('.bubble-msg.user.by-bot')).toBeVisible()
-  await expect(room.getByText(FOUND)).toBeVisible({ timeout: 30_000 })
-  const caption = await room.getByTestId('sent-by').innerText()
+  await expect(marker.getByTestId('sent-brief')).toHaveText(BRIEF)
+  await expect(marker).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
+  await expect(marker.getByTestId('sent-brief').locator('p')).toHaveText([BRIEF, FOUND])
+  await expect.poll(() => visibleRows(room)).toEqual([`나:${ASK}`, `봇:${LINE}`, '항목:숙소조사·완료'])
+  await row.click()
+  await expect.poll(() => visibleRows(room)).toEqual(['기록:Openus가 맡긴 일'])
+  const caption = await room.getByTestId('request-line').innerText()
   expect(caption).not.toMatch(/\(/)
   expect(caption).not.toMatch(/파트|[0-9a-f]{8,}/)
   await list.locator('.list-row').filter({ has: list.locator('.list-row-name', { hasText: /^Openus$/ }) }).click()
@@ -114,7 +117,7 @@ test('a handover shows a marker and a working row, opens the brief, then keeps t
   await expect(again.locator('[data-testid=main-room]').getByTestId('sent-marker')).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
 })
 
-test('a part that ends without a result reads 못 끝냄, never 실패, and a quiet line', async () => {
+test('a part that ends without a result reads 못 끝냄, never 실패, and its log line in the other room carries a quiet line', async () => {
   const { list } = await launch([])
   const room = list.locator('[data-testid=main-room]')
   await room.getByTestId('bots-input').fill(ASK)
@@ -123,7 +126,11 @@ test('a part that ends without a result reads 못 끝냄, never 실패, and a qu
   await expect(marker).toHaveAttribute('data-state', 'failed', { timeout: 45_000 })
   await expect(marker.getByTestId('sent-status')).toHaveText('못 끝냄')
   await expect(room.getByText('실패')).toHaveCount(0)
+  await expect.poll(() => visibleRows(room)).toEqual([`나:${ASK}`, `봇:${LINE}`, '항목:숙소조사·못 끝냄'])
   await marker.getByRole('button').click()
+  await expect(marker.getByTestId('sent-brief').locator('p')).toHaveText([BRIEF])
+  await list.locator('.list-row').filter({ has: list.locator('.list-row-name', { hasText: /^숙소조사$/ }) }).click()
+  await expect.poll(() => visibleRows(room)).toEqual(['기록:Openus가 맡긴 일'])
   await expect(room.getByTestId('sent-quiet')).toHaveCount(1)
   await expect(room.getByTestId('sent-quiet')).toHaveText('결과를 가져오지 못했어요')
   await expect(room.getByText('실패')).toHaveCount(0)
