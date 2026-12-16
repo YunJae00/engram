@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { guestTools, mentionRoster, mentions, roomNote, roomView, backgroundOpen, handOverFirst, jobFacts, keptItem, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { mentionRoster, mentions, backgroundOpen, handOverFirst, jobFacts, keptItem, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -30,7 +30,7 @@ export interface World {
   courier?: WebCourier
   history: (Omit<NonNullable<LoopOptions['history']>[number], 'by'> & { progress?: boolean; error?: string; result?: boolean; by?: Speaker; mentions?: string[] })[]
   team?: ReturnType<typeof teamRunner>
-  room?: Speaker & { speaker: string; guest?: true }
+  room?: Speaker & { speaker: string }
   clock?(): Date
   machine?: Machine
   friends?: Pick<Desk, 'list'>
@@ -172,10 +172,10 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const fact = tool.run(args, ctx)
     if (DELEGATING.includes(tool.name)) handing.push(fact.then(said => { if (startedWork(tool.name, said)) delegations++ }, () => undefined))
     return fact
-  } })
+  }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; called.push(tool.name); return tool.runRich!(args, ctx) } } : {}) })
   const heard: string[] = []
   const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })
-  let everyTool = (room?.guest ? guestTools : (menu: AgentTool[]) => menu)(tools ?? worldTools(world, message, signal)), native = offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message))
+  let everyTool = tools ?? worldTools(world, message, signal), native = offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message))
   let memory: string | undefined
   const handOver = handOverFirst()
   const step = (role: NonNullable<LoopOptions['role']>, notes: PromptContext, menu: AgentTool[], commands?: NativeTools, stop?: AbortSignal): Promise<AgentLoopResult> => {
@@ -266,23 +266,6 @@ export async function answer(world: World, message: string, options: AnswerOptio
 
 type FriendLine = { name: string; owner: string; connected: boolean }
 export const friendsLine = (friends: readonly FriendLine[]): string => friends.length ? `Friends' bots, asked with ask_peer: ${friends.map(one => `${one.name} (${one.owner}'s bot, ${one.connected ? 'reachable now' : 'away'})`).join(', ')}.` : ''
-
-export interface GuestAnswer extends Answered { rows: World['history'] }
-export async function guestAnswers(world: World, message: string, signal?: AbortSignal): Promise<{ called: Bot[]; answers: GuestAnswer[] } | undefined> {
-  const bots = await loadBots(world.paths)
-  const called = mentions(message, mentionRoster(bots, world.botId)).map(id => bots.find(bot => bot.id === id)!)
-  const view = await roomView(world.paths, world.botId)
-  if (!called.length || !view) return undefined
-  const before = [...world.history], answers: GuestAnswer[] = []
-  for (const bot of called) {
-    const speaking: World = { ...world, history: [...before], botId: bot.id, room: { id: world.botId, name: view.name, speaker: bot.name.trim(), guest: true } }
-    const said = answers.flatMap(one => one.rows.filter(row => row.role === 'assistant' && !row.progress && row.text.trim()).map(row => ({ name: row.by?.name ?? '', text: row.text })))
-    const done = await answer(speaking, message, { internal: true, ...(signal ? { signal } : {}), context: () => ({ turn: roomNote(view, bot.id, said) }) })
-    answers.push({ ...done, rows: signal?.aborted ? [] : speaking.history.slice(before.length).filter(row => row.by?.id === bot.id) })
-  }
-  world.history.push({ role: 'user', text: message, mentions: called.map(bot => bot.id) }, ...answers.flatMap(one => one.rows))
-  return { called, answers }
-}
 
 const greeting = new Set<string>()
 
