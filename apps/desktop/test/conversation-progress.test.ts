@@ -9,21 +9,21 @@ import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import { conversationProgress, stopTurn } from '../src/main/conversation-progress.js'
 import { setup } from './task-runner-fixture.js'
 
-it('keeps progress and steering in chronological order through completion, reload, and the next question', () => {
+it('keeps the kept first line and steering in chronological order through completion, reload, and the next question', () => {
   const store = createBotThreads()
   store.begin('one', 'Read all four items')
   store.handleEvent({ type: 'chat:token', channel: 'bot-one', text: 'Two items are confirmed; checking the remaining two.' })
-  store.handleEvent({ type: 'chat:token', channel: 'bot-one', text: '', reset: true })
+  store.handleEvent({ type: 'chat:first', channel: 'bot-one', id: 't-1', key: 'first:t-1', text: 'Two items are confirmed; checking the remaining two.' })
   store.noteUser('one', 'Include the dates', [], true)
-  store.handleEvent({ type: 'chat:token', channel: 'bot-one', text: 'All four items and their dates are confirmed.' })
   store.handleEvent({ type: 'chat:done', channel: 'bot-one', text: 'All four items and their dates are confirmed.' })
   const expected = ['Read all four items', 'Two items are confirmed; checking the remaining two.', 'Include the dates', 'All four items and their dates are confirmed.']
   expect(store.thread('one').messages.map(m => m.text)).toEqual(expected)
   const disk = store.thread('one').messages
   store.load('one', disk)
-  expect(store.thread('one').messages[1]?.progress).toBe(true)
+  expect(store.thread('one').messages[1]).toMatchObject({ key: 'first:t-1', text: expected[1] })
+  expect(store.thread('one').messages[1]?.progress).toBeUndefined()
   const history = store.begin('one', 'Which is newest?')
-  expect(history.map(message => message.text)).not.toContain(expected[1])
+  expect(history.map(message => message.text)).toEqual(expected)
   expect(store.thread('one').messages.slice(0, 4).map(m => m.text)).toEqual(expected)
 })
 
@@ -37,23 +37,22 @@ it('does not repeat a partial streamed answer when steering arrives before its f
   expect(store.thread('one').messages.map(m => m.text)).toEqual(['Read the items', 'Checked two. The titles are A and B.', 'Only show titles'])
 })
 
-it('shows a progress turn followed directly by its full answer as one bubble after reload', () => {
+it('reads a stored first line and the answer under it back as the two rows they are, even when the answer repeats its words', () => {
   const store = createBotThreads()
-  store.load('one', [{ role: 'user', text: 'Q' }, { role: 'assistant', text: 'A ', progress: true }, { role: 'assistant', text: 'A B' }])
-  expect(store.thread('one').messages.map(m => m.text)).toEqual(['Q', 'A B'])
+  store.load('one', [{ role: 'user', text: 'Q' }, { role: 'assistant', text: 'Checking the bins.', key: 'first:t-2' }, { role: 'assistant', text: 'Checking the bins. Both are empty.' }])
+  expect(store.thread('one').messages.map(m => m.text)).toEqual(['Q', 'Checking the bins.', 'Checking the bins. Both are empty.'])
 })
 
-it('keeps a mid-stream message above the answer it shaped after reload', () => {
+it('keeps a mid-stream message under the first line and above the answer it shaped after reload', () => {
   const store = createBotThreads()
-  const partial = 'Counted to thirty.\n\n```replies\nMore up to 50'
   const full = 'Counted to thirty.\n\n```replies\nMore up to 50\nThanks\n```'
   store.load('one', [
-    { role: 'user', text: 'Count to thirty' }, { role: 'assistant', text: partial, progress: true },
-    { role: 'user', text: 'Then only the even ones' }, { role: 'assistant', text: full },
+    { role: 'user', text: 'Count to thirty' }, { role: 'assistant', text: 'Counting now.', key: 'first:t-3' },
+    { role: 'user', text: 'Then only the even ones', aside: true }, { role: 'assistant', text: full },
     { role: 'user', text: 'Kings please' }, { role: 'assistant', text: 'Here are the kings.' },
   ])
-  expect(store.thread('one').messages.map(m => m.text)).toEqual(['Count to thirty', 'Then only the even ones', full, 'Kings please', 'Here are the kings.'])
-  expect(store.thread('one').messages[2]!.progress).toBeUndefined()
+  expect(store.thread('one').messages.map(m => m.text)).toEqual(['Count to thirty', 'Counting now.', 'Then only the even ones', full, 'Kings please', 'Here are the kings.'])
+  expect(store.thread('one').messages[3]!.progress).toBeUndefined()
 })
 
 it('a stop after the first text stores only the stop line, not the streamed words', async () => {

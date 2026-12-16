@@ -48,13 +48,14 @@ describe('botThreads earlier pages', () => {
     expect(store.thread(BOT).cursor).toBe(600)
   })
 
-  it('cursor counts disk turns and stops on a short page', async () => {
+  it('cursor counts disk turns, draws each stored turn as one row, and stops on a short page', async () => {
     const all = history(560)
-    all[558] = { ...all[558]!, role: 'assistant', text: 'part', progress: true }
+    all[558] = { ...all[558]!, role: 'assistant', text: 'part', key: 'first:t558' }
     all[559] = { ...all[559]!, text: 'part and the rest' }
     const store = createBotThreads(BOT)
     store.load(BOT, newest(all, 400))
-    expect(store.thread(BOT).messages).toHaveLength(399)
+    expect(store.thread(BOT).messages).toHaveLength(400)
+    expect(store.thread(BOT).messages.slice(-2).map(m => m.text)).toEqual(['part', 'part and the rest'])
     expect(store.thread(BOT)).toMatchObject({ cursor: 400, pageDone: false })
     const read = reader(all)
     await store.loadEarlier(BOT, read)

@@ -49,8 +49,9 @@ describe('Korean particles after a filled value', () => {
   })
 
   it('a thread line fills its particle the same way', () => {
-    expect(threadT('ko')('sent.by', { name: 'Openus' })).toBe('Openus가 보냄')
-    expect(threadT('ko')('sent.by', { name: '숙소조사' })).toBe('숙소조사가 보냄')
+    expect(threadT('ko')('request.from', { name: 'Openus' })).toBe('Openus가 맡긴 일')
+    expect(threadT('ko')('request.from', { name: '숙소조사' })).toBe('숙소조사가 맡긴 일')
+    expect(threadT('ko')('request.from', { name: '하람' })).toBe('하람이 맡긴 일')
   })
 
   it('leaves unknown placeholders and English untouched', () => {

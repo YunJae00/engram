@@ -319,17 +319,21 @@ describe('what the turn is doing lasts only while it runs', () => {
 })
 
 describe('words written before an action', () => {
-  it('stay as ordered progress messages after an action begins', () => {
+  it('become the turn\'s stored first line in place when the action begins, and the answer lands in a new row under it', () => {
     const store = createBotThreads(BOT)
     store.begin(BOT, 'q')
     store.handleEvent({ type: 'chat:token', channel, text: 'Let me check the page.' })
-    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
+    store.handleEvent({ type: 'chat:first', channel, id: 't-9', key: 'first:t-9', text: 'Let me check the page.' })
     const thread = store.thread(BOT)
-    expect(thread.messages.at(-1)?.text).toBe('')
-    expect(thread.messages.at(-2)).toMatchObject({ text: 'Let me check the page.', progress: true, streaming: false })
+    expect(thread.messages.map(({ role, text, key, streaming, progress }) => ({ role, text, key, streaming, progress }))).toEqual([
+      { role: 'user', text: 'q', key: undefined, streaming: undefined, progress: undefined },
+      { role: 'assistant', text: 'Let me check the page.', key: 'first:t-9', streaming: undefined, progress: undefined },
+      { role: 'assistant', text: '', key: undefined, streaming: true, progress: undefined },
+    ])
     expect(thread.workLines).toEqual([])
-    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
-    expect(store.thread(BOT).messages.filter(message => message.progress)).toHaveLength(1)
+    store.handleEvent({ type: 'chat:done', channel, text: 'The page says nine.' })
+    expect(store.thread(BOT).messages.map(message => message.text)).toEqual(['q', 'Let me check the page.', 'The page says nine.'])
+    expect(store.thread(BOT).messages.some(message => message.progress)).toBe(false)
   })
 })
 
@@ -348,14 +352,17 @@ describe('a question\'s options', () => {
 })
 
 describe('no draft is held for a check', () => {
-  it('a reset keeps the words already shown on their own row, the message carries no checking mark, and the answer arrives once after them', () => {
+  it('a kept first line stays on its own row, a later reset clears only unkept words, the message carries no checking mark, and the answer arrives once after it', () => {
     const store = createBotThreads(BOT)
     store.begin(BOT, 'Summarize last week')
     store.handleEvent({ type: 'bot:working', channel, working: true })
     store.handleEvent({ type: 'chat:token', channel, text: 'Draft total: 58 hr' })
+    store.handleEvent({ type: 'chat:first', channel, id: 't-4', key: 'first:t-4', text: 'Draft total: 58 hr' })
     store.carryOn(BOT)
     store.handleEvent({ type: 'bot:step', channel, line: 'note: Checking the result against your request' })
+    store.handleEvent({ type: 'chat:token', channel, text: 'Half-written' })
     store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
+    expect(store.thread(BOT).messages.filter(m => m.role === 'assistant').map(m => m.text)).toEqual(['Draft total: 58 hr', ''])
     expect(store.thread(BOT).messages.some(m => 'checking' in m)).toBe(false)
     store.handleEvent({ type: 'chat:done', channel, text: 'Checked total: 58 hr' })
     expect(store.thread(BOT).messages.filter(m => m.role === 'assistant').map(m => m.text)).toEqual(['Draft total: 58 hr', 'Checked total: 58 hr'])
@@ -383,17 +390,16 @@ it('stops the delegated task immediately and ignores its late working notificati
   expect(store.thread('stop-task').stopped).toBe(false)
 })
 
-it('keeps the whole answer after a message that came between its stored opening words and the rest', () => {
+it('reads every stored turn back once, in stored order: a kept first line, the answer under it and a message sent between turns', () => {
   const store = createBotThreads(BOT)
   store.load(BOT, [
-    { role: 'assistant', text: 'A ', progress: true },
     { role: 'user', text: 'Q' },
-    { role: 'assistant', text: 'A B' },
-    { role: 'assistant', text: 'Checking another page.', progress: true },
+    { role: 'assistant', text: 'Looking at the shed list.', key: 'first:t-1' },
+    { role: 'assistant', text: 'The shed has two ladders.' },
     { role: 'user', text: 'Next' },
     { role: 'assistant', text: 'Done.' },
   ])
-  expect(store.thread(BOT).messages.map(message => message.text)).toEqual(['Q', 'A B', 'Checking another page.', 'Next', 'Done.'])
+  expect(store.thread(BOT).messages.map(message => message.text)).toEqual(['Q', 'Looking at the shed list.', 'The shed has two ladders.', 'Next', 'Done.'])
 })
 
 it('keeps live steering progress separate from the final answer suffix', () => {

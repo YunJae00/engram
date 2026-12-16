@@ -1,31 +1,18 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import { aimSent, scrollSent } from '../src/renderer/src/lib/sentTurn.js'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { expect, it, vi } from 'vitest'
+vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, roomJobs: async () => ({ jobs: [] }) } }))
+import { BotMessages } from '../src/renderer/src/components/BotMessages.js'
+import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 
-const store = (): Storage => {
-  const kept = new Map<string, string>()
-  return { getItem: key => kept.get(key) ?? null, setItem: (key, value) => { kept.set(key, value) }, removeItem: key => { kept.delete(key) }, clear: () => kept.clear(), key: () => null, get length() { return kept.size } }
-}
-
-const thread = (turns: string[]) => {
-  const scrolled: string[] = [], aimed: string[] = []
-  const nodes = turns.map(turn => ({ getAttribute: (name: string) => name === 'data-turn' ? turn : null, scrollIntoView: () => { scrolled.push(turn) }, setAttribute: (name: string, value: string) => { aimed.push(`${turn}:${name}=${value}`) }, ownerDocument: null }))
-  return { root: { querySelectorAll: () => nodes } as unknown as ParentNode, scrolled, aimed }
-}
-
-afterEach(() => { vi.unstubAllGlobals() })
-
-it('a marker clicked in one window brings an already open window of the receiving room to the brief once', () => {
-  vi.stubGlobal('localStorage', store())
-  vi.stubGlobal('sessionStorage', store())
-  aimSent('garden', 'brief:job-7:p2')
-  vi.stubGlobal('sessionStorage', store())
-  const other = thread(['brief:job-7:p1']), receiver = thread(['brief:job-7:p1', 'brief:job-7:p2'])
-  scrollSent('pantry', receiver.root)
-  scrollSent('garden', other.root)
-  expect(receiver.scrolled).toEqual([])
-  scrollSent('garden', receiver.root)
-  scrollSent('garden', receiver.root)
-  expect(receiver.scrolled).toEqual(['brief:job-7:p2'])
-  expect(receiver.aimed).toEqual(['brief:job-7:p2:data-motion=aimed'])
-  expect(other.aimed).toEqual([])
+it('a request in the receiving room is one closed line that expands in place, with no link or button that opens another room', () => {
+  const request: BotMessage = { role: 'user', text: '다락방 전구 규격 알아봐 줘', at: '2026-12-12T00:00:00.000Z', by: { id: 'b-fern', name: '고사리' }, job: 'j7', part: 'p2', key: 'brief:j7:p2' }
+  const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'b-moss', messages: [request], busy: false, workLines: [], jobs: { jobs: [{ id: 'j7', parts: [{ id: 'p2', brief: request.text, receiver: { id: 'b-moss', name: '이끼' }, state: 'running' }] }] } }))
+  expect(html.match(/data-testid="request-line"/g)).toHaveLength(1)
+  expect(html).toContain('data-turn="brief:j7:p2"')
+  expect(html).toContain('aria-expanded="false"')
+  expect(html).toContain('<span class="request-from">고사리가 맡긴 일</span>')
+  expect(html).not.toContain('다락방 전구 규격')
+  expect(html).not.toMatch(/<a |href=|data-motion="aimed"|bubble-msg/)
+  expect(html.match(/<button/g)).toHaveLength(1)
 })

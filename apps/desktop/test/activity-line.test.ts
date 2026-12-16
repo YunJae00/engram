@@ -126,7 +126,7 @@ describe('the live activity line', () => {
     expect(back.indexOf('누가 맡는지도')).toBeLessThan(back.indexOf('정해진 건 세 가지예요.'))
   })
 
-  it('keeps shown words above every message sent after them, in the order they were sent, and the next words land below those messages', () => {
+  it('keeps the kept first line above every message sent after it, in the order they were sent, and the answer lands below those messages', () => {
     const store = createBotThreads()
     store.begin(id, '이사 업체 견적 세 군데 받아 줘')
     store.noteUser(id, '포장 이사로', [], true)
@@ -137,10 +137,12 @@ describe('the live activity line', () => {
     const places = ['포장 이사로', '견적 사이트부터', '날짜는 다음 달 말', '엘리베이터 있어', '생각하는 중'].map(one => shown.indexOf(one))
     expect(places[0]).toBeGreaterThan(-1)
     expect(places).toEqual([...places].sort((a, b) => a - b))
-    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
-    store.handleEvent({ type: 'chat:token', channel, text: '세 곳 견적을 모았어요.' })
+    store.handleEvent({ type: 'chat:first', channel, id: 't-m', key: 'first:t-m', text: '견적 사이트부터 볼게요.' })
+    store.handleEvent({ type: 'chat:done', channel, text: '세 곳 견적을 모았어요.' })
     const next = text(draw(store))
-    expect(next.indexOf('엘리베이터 있어')).toBeLessThan(next.indexOf('세 곳 견적을 모았어요.'))
+    const order = ['포장 이사로', '견적 사이트부터', '날짜는 다음 달 말', '엘리베이터 있어', '세 곳 견적을 모았어요.'].map(one => next.indexOf(one))
+    expect(order[0]).toBeGreaterThan(-1)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
   })
 
   it.each([
@@ -170,50 +172,59 @@ describe('the live activity line', () => {
     await vi.waitFor(() => expect(lines(draw(store))).toEqual([]))
   })
 
-  it('closes a turn that ended with no answer with the plain no-answer line, never a stop it did not have, live and read back, and never keeps its in-between sentences', async () => {
-    const store = working()
+  it('adds no host line to a turn that ended with no answer, never a stop it did not have, live and read back: its kept first line stays and its later sentences never show', async () => {
+    const store = createBotThreads()
+    store.begin(id, '지난달 택시 영수증 합계 내줘')
+    store.handleEvent({ type: 'chat:token', channel, text: ack })
+    store.handleEvent({ type: 'chat:first', channel, id: 't-a', key: 'first:t-a', text: ack })
+    for (const said of narration) store.handleEvent({ type: 'bot:step', channel, line: `said: ${said}` })
     store.handleEvent({ type: 'bot:working', channel, working: false })
     await vi.waitFor(() => expect(store.thread(id).busy).toBe(false))
     const live = draw(store)
     expect(lines(live)).toEqual([])
-    expect(text(live).match(/답을 받지 못하고 끝났어요\./g)).toHaveLength(1)
+    expect(text(live).split(ack)).toHaveLength(2)
+    expect(text(live)).not.toContain('답을 받지 못하고 끝났어요.')
     expect(text(live)).not.toContain('멈췄어요.')
-    for (const hidden of [ack, ...narration]) expect(live).not.toContain(hidden)
+    for (const hidden of narration) expect(live).not.toContain(hidden)
     const saved = createBotThreads()
     saved.load(id, [
       { role: 'user', text: '우리 동네 분리수거 요일 알려줘' },
-      { role: 'assistant', text: '구청 안내부터 찾아볼게요.', progress: true },
+      { role: 'assistant', text: '구청 안내부터 찾아볼게요.', key: 'first:t-b' },
       { role: 'user', text: '아니 그냥 내일 날씨나 알려줘' },
       { role: 'assistant', text: '내일은 맑아요.' },
       { role: 'user', text: '모레 약속 장소 근처 주차장도 봐줘' },
-      { role: 'assistant', text: '지도에서 주차장 볼게요.', progress: true },
+      { role: 'assistant', text: '지도에서 주차장 볼게요.', key: 'first:t-c' },
     ])
     const html = draw(saved)
-    expect(text(html)).toContain('내일은 맑아요.')
-    expect(text(html).match(/답을 받지 못하고 끝났어요\./g)).toHaveLength(2)
+    const order = ['구청 안내부터 찾아볼게요.', '내일은 맑아요.', '지도에서 주차장 볼게요.'].map(one => text(html).indexOf(one))
+    expect(order[0]).toBeGreaterThan(-1)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(html.match(/class="bubble-msg assistant"/g)).toHaveLength(3)
+    expect(text(html)).not.toContain('답을 받지 못하고 끝났어요.')
     expect(text(html)).not.toContain('멈췄어요.')
-    for (const hidden of ['구청 안내부터 찾아볼게요.', '지도에서 주차장 볼게요.']) expect(html).not.toContain(hidden)
     expect(lines(html)).toEqual([])
   })
 
-  it('ends a saved turn by what was really stored after its in-between sentence: another bot\'s answer, a stop, or an error', () => {
+  it('draws a saved turn exactly as stored after its first line: another bot\'s answer, a stop, or an error, and adds no host line', () => {
     const store = createBotThreads(), mate = { id: 'bot-mate', name: '바다' }
     store.load(id, [
       { role: 'user', text: '이번 달 관리비 고지서 정리해 줘' },
-      { role: 'assistant', text: '바다한테 고지서 넘길게요.', progress: true },
+      { role: 'assistant', text: '바다한테 고지서 넘길게요.', key: 'first:t-d' },
       { role: 'assistant', text: '관리비는 21만 4천 원이에요.', by: mate },
       { role: 'user', text: '작년 건강검진 결과도 찾아줘' },
-      { role: 'assistant', text: '메일함부터 볼게요.', progress: true },
+      { role: 'assistant', text: '메일함부터 볼게요.', key: 'first:t-e' },
       { role: 'assistant', text: '멈췄어요.' },
       { role: 'user', text: '그럼 택배 조회해 줘' },
-      { role: 'assistant', text: '송장 번호부터 볼게요.', progress: true },
+      { role: 'assistant', text: '송장 번호부터 볼게요.', key: 'first:t-f' },
       { role: 'assistant', text: 'HTTP 503', error: true },
     ])
     const html = draw(store)
-    expect(text(html)).toContain('관리비는 21만 4천 원이에요.')
+    const order = ['바다한테 고지서 넘길게요.', '관리비는 21만 4천 원이에요.', '메일함부터 볼게요.', '멈췄어요.', '송장 번호부터 볼게요.'].map(one => text(html).indexOf(one))
+    expect(order[0]).toBeGreaterThan(-1)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(text(html).match(/멈췄어요\./g)).toHaveLength(1)
+    expect(html.match(/data-testid="bubble-failed"/g)).toHaveLength(1)
     expect(text(html)).not.toContain('답을 받지 못하고 끝났어요.')
-    for (const hidden of ['고지서 넘길게요.', '메일함부터 볼게요.', '송장 번호부터 볼게요.']) expect(html).not.toContain(hidden)
   })
 
   it('keeps an in-between sentence hidden while the same bot is still working after a new message', async () => {
@@ -267,17 +278,18 @@ describe('the live activity line', () => {
     await vi.waitFor(() => expect(lines(draw(store))).toEqual(['“Team Shared Calendar Board” 여는 중']))
   })
 
-  it('reads older saved turns the same way: only the answer, no stored in-between sentences or steps', () => {
+  it('reads older saved turns the same way: the first line and the answer, never their stored steps or in-between sentences', () => {
     const store = createBotThreads()
     store.load(id, [
       { role: 'user', text: '창고 재고 세어 줘' },
-      { role: 'assistant', text: '재고표부터 열게요.', progress: true, work: ['read_file: 재고.xlsx'] },
-      { role: 'assistant', text: '시트가 두 개라 둘 다 볼게요.', progress: true, work: ['said: 두 번째 시트도 열었어요.', 'you: 반품 칸은 빼줘', 'read_file: 재고.xlsx'] },
-      { role: 'assistant', text: '모두 128개예요.', work: ['said: 다 셌어요.', 'excel_read: 재고.xlsx'] },
+      { role: 'assistant', text: '재고표부터 열게요.', key: 'first:t-g' },
+      { role: 'assistant', text: '모두 128개예요.', work: ['said: 시트가 두 개라 둘 다 볼게요.', 'read_file: 재고.xlsx', 'said: 두 번째 시트도 열었어요.', 'you: 반품 칸은 빼줘', 'said: 다 셌어요.', 'excel_read: 재고.xlsx'] },
     ])
     const html = draw(store)
-    expect(text(html)).toContain('모두 128개예요.')
-    for (const hidden of ['재고표부터 열게요.', '시트가 두 개라', '두 번째 시트도', '반품 칸은', '다 셌어요', 'read_file', '재고.xlsx']) expect(html).not.toContain(hidden)
+    expect(text(html).indexOf('재고표부터 열게요.')).toBeGreaterThan(-1)
+    expect(text(html).indexOf('재고표부터 열게요.')).toBeLessThan(text(html).indexOf('모두 128개예요.'))
+    expect(html.match(/class="bubble-msg assistant"/g)).toHaveLength(2)
+    for (const hidden of ['시트가 두 개라', '두 번째 시트도', '반품 칸은', '다 셌어요', 'read_file', 'excel_read', '재고.xlsx']) expect(html).not.toContain(hidden)
     expect(lines(html)).toEqual([])
   })
 })

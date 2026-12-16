@@ -40,7 +40,7 @@ it('normalizes a final answer before persistence after an in-flight user message
   expect(finishProgress('bot-fragment', 'Two checked. A new answer.')).toBe('Two checked. A new answer.')
 })
 
-it('closes the streamed words when a step follows them, and the answer keeps every step of its turn', async () => {
+it('sends nothing that changes drawn words when a step follows them, and the answer keeps every step of its turn', async () => {
   const paths = await vault()
   const progress = conversationProgress()
   bus.sent.length = 0
@@ -48,7 +48,7 @@ it('closes the streamed words when a step follows them, and the answer keeps eve
   expect(bus.sent).toEqual([])
   progress.observe({ type: 'chat:token', channel: 'bot-order', text: 'The first item is confirmed.' })
   progress.observe({ type: 'bot:step', channel: 'bot-order', line: 'app_read: Next region' })
-  expect(bus.sent).toEqual([{ type: 'chat:token', channel: 'bot-order', text: '', reset: true }])
+  expect(bus.sent).toEqual([])
   expect(progressWork('bot-order')).toEqual(['app_read: Fixture', 'app_read: Next region'])
   expect(await readBotTranscript(paths, 'order')).toEqual([])
 })

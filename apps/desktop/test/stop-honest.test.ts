@@ -28,14 +28,14 @@ const streaming = (ask: string, partial: string) => {
 }
 
 describe('stopping an answer', () => {
-  it('keeps a cut answer and adds the thread-language stopped line', () => {
+  it('keeps a cut answer as it was shown, as an ordinary row, and adds the thread-language stopped line', () => {
     expect(threadT('ko')('bubble.stopped')).toBe('멈췄어요.')
     expect(threadT('en')('bubble.stopped')).toBe('Stopped.')
     const store = streaming('정리해줘', '회의 안건을 정리했어요')
     expect(store.stop(BOT, 'x', threadT('ko')('bubble.stopped'))).toBe('멈췄어요.')
     const messages = store.thread(BOT).messages
     expect(messages.map(m => m.text)).toEqual(['정리해줘', '회의 안건을 정리했어요', '멈췄어요.'])
-    expect(messages[1]).toMatchObject({ progress: true, streaming: false })
+    expect(messages[1]).toEqual({ role: 'assistant', text: '회의 안건을 정리했어요', streaming: false })
     expect(messages[2]).toEqual({ role: 'assistant', text: '멈췄어요.' })
     expect(messages.some(m => m.streaming)).toBe(false)
   })

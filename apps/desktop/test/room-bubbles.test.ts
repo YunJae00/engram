@@ -113,25 +113,26 @@ it('every way a reply can be pending draws exactly one avatar and one typing car
   }
 })
 
-it('a turn with interim sentences draws none of them and the answer as one card, after it ends and after it is read back', async () => {
+it('a turn with interim sentences draws its first line and the answer as two cards and none of the later interim sentences, the same after it ends and after it is read back', async () => {
   const final = '일요일에도 여는 곳은 두 곳이에요.\n\n- 온누리약국 10시\n- 새봄약국 9시\n\n\n가기 전에 전화 한 번 해 보세요.\n\n원하시면 지도도 열어 드릴게요.'
   const interim = ['당번 약국부터 찾아볼게요.', '구청 안내에는 토요일만 있어서 약사회 목록도 볼게요.', '일요일 시간을 한 곳씩 확인하는 중이에요.', '마지막으로 전화번호를 모으고 있어요.']
   for (const n of [1, 2, 4]) {
-    const said = interim.slice(0, n), store = createBotThreads(), id = `bot-interim-${n}`, channel = `bot-${id}`
+    const [first, ...later] = interim.slice(0, n), store = createBotThreads(), id = `bot-interim-${n}`, channel = `bot-${id}`
     store.begin(id, '주말에 여는 약국 찾아줘')
-    for (const text of said) { store.handleEvent({ type: 'chat:token', channel, text }); store.handleEvent({ type: 'chat:token', channel, text: '', reset: true }) }
-    store.handleEvent({ type: 'chat:token', channel, text: final })
+    store.handleEvent({ type: 'chat:token', channel, text: first! })
+    store.handleEvent({ type: 'chat:first', channel, id: `t-${n}`, key: `first:t-${n}`, text: first! })
+    for (const text of later) store.handleEvent({ type: 'bot:step', channel, line: `said: ${text}` })
     store.handleEvent({ type: 'chat:done', channel, text: final })
     await vi.waitFor(() => expect(store.thread(id).busy).toBe(false))
     const again = createBotThreads()
-    again.load(id, [{ role: 'user', text: '주말에 여는 약국 찾아줘' }, ...said.map(text => ({ role: 'assistant' as const, text, progress: true })), { role: 'assistant', text: final }])
+    again.load(id, [{ role: 'user', text: '주말에 여는 약국 찾아줘' }, { role: 'assistant', text: first!, key: `first:t-${n}` }, { role: 'assistant', text: final }])
     for (const html of [render(store.thread(id).messages), render(again.thread(id).messages)]) {
-      for (const text of said) expect(html, `${n} narration`).not.toContain(text)
-      expect(count(html, 'class="bubble-msg assistant"'), `${n} filled boxes`).toBe(1)
+      for (const text of later) expect(html, `${n} later interim line`).not.toContain(text)
+      expect(count(html, 'class="bubble-msg assistant"'), `${n} filled boxes`).toBe(2)
       expect(count(html, 'class="avatar"'), `${n} avatar`).toBe(1)
       expect(html, `${n} no live line`).not.toContain('data-testid="bots-typing"')
-      const order = ['일요일에도 여는 곳은 두 곳이에요.', '원하시면 지도도 열어 드릴게요.'].map(text => html.indexOf(text))
-      expect(order.every(at => at >= 0), `${n} answer kept`).toBe(true)
+      const order = [first!, '일요일에도 여는 곳은 두 곳이에요.', '원하시면 지도도 열어 드릴게요.'].map(text => html.indexOf(text))
+      expect(order.every(at => at >= 0), `${n} first line and answer kept`).toBe(true)
       expect([...order].sort((a, b) => a - b), `${n} order`).toEqual(order)
     }
   }
