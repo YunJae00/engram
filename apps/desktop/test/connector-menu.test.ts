@@ -1,7 +1,7 @@
 import { mkdtemp, realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { expect, it } from 'vitest'
-import { addConnector, guestTools, readConnectors, type Engine, type ToolSessionJob } from 'core'
+import { addConnector, readConnectors, type Engine, type ToolSessionJob } from 'core'
 import { MEMBER_BLOCKED } from '../../../packages/core/src/team-hire-tools.js'
 import { openWorld, worldTools } from '../src/main/answer.js'
 import { fitMachine } from '../src/main/runner.js'
@@ -30,7 +30,6 @@ it('the lead has both connector tools, also on a scheduled run; a teammate part,
   expect(NAMES.every(name => MEMBER_BLOCKED.test(name))).toBe(true)
   const helper = worldTools({ ...world, botId: `${world.botId}~look-1` }, '책방주문 찾아줘').map(one => one.name)
   expect(helper.filter(name => NAMES.includes(name))).toEqual([])
-  expect(guestTools(worldTools(world, '책방주문 알려줘')).filter(one => NAMES.includes(one.name))).toEqual([])
 })
 
 it('the menu is the same size with no connector stored and with eight', async () => {

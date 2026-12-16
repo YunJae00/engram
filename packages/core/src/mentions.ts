@@ -1,11 +1,8 @@
-import type { AgentTool } from './agent-loop.js'
 import type { Bot } from './bots.js'
 import { botNameKey } from './bot-fields.js'
-import { LOOKUP_TOOLS } from './team-hire-tools.js'
 import { isUntitledBotName } from './untitled-bot.js'
 
 const WORD = /[\p{L}\p{N}]/u
-const GUEST_TOOLS = new Set([...LOOKUP_TOOLS, 'file_read', 'file_read_package', 'file_read_workbook', 'find_files', 'assign'].filter(name => name !== 'ask_person'))
 
 export function mentionRoster(bots: readonly Bot[], room: string): Bot[] {
   return bots.filter(bot => bot.id !== room && !bot.hidden && bot.name.trim() && !isUntitledBotName(bot.name.trim()))
@@ -23,5 +20,3 @@ export function mentions(text: string, roster: readonly Pick<Bot, 'id' | 'name'>
   }
   return found
 }
-
-export const guestTools = (menu: readonly AgentTool[]): AgentTool[] => menu.filter(tool => GUEST_TOOLS.has(tool.name))

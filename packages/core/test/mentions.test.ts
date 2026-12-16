@@ -1,10 +1,9 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { AgentTool } from '../src/agent-loop.js'
 import { conversation, historyFor } from '../src/agent-history.js'
 import { createBot, readBotTranscript, type Bot } from '../src/bots.js'
-import { guestTools, mentionRoster, mentions } from '../src/mentions.js'
+import { mentionRoster, mentions } from '../src/mentions.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
@@ -36,10 +35,9 @@ describe('mentions read syntax, not wording', () => {
     expect(mentions('@한결 @River @다온 @다온희 같이', roster)).toEqual(['h', 'r', 'd', 'dh'])
   })
 
-  it('leaves a guest in another bot\'s room reading tools and handing work over', () => {
-    const names = ['search_web', 'open_page', 'read_pages', 'file_read', 'find_files', 'search_memory', 'ask_person', 'assign', 'steer', 'stop', 'team', 'schedule', 'ask_teammate', 'keep_in_mind', 'file_move', 'file_create_docx', 'press', 'type_text', 'desktop_click', 'send_mail']
-    const menu = names.map(name => ({ name, effect: 'read', description: '', argsSchema: {}, run: async () => '' }) as AgentTool)
-    expect(guestTools(menu).map(tool => tool.name)).toEqual(['search_web', 'open_page', 'read_pages', 'file_read', 'find_files', 'search_memory', 'assign'])
+  it('names the bots a message in a room hands work to, never the room\'s own bot, so the room\'s bot stays the one that answers', () => {
+    expect(mentions('@본부 @한결 창고 열쇠 어디 뒀는지 알아봐 줘', mentionRoster(team, 'room'))).toEqual(['h'])
+    expect(mentions('@본부 창고 열쇠 어디 뒀어?', mentionRoster(team, 'room'))).toEqual([])
   })
 })
 

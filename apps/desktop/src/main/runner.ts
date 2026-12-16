@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeJsonFile, PING_MISSES, addBotTask, addConnector, backgroundOpen, markTold, runningFact, toldBy, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, openItems, finish, peerHistory, peerThread, sendPeer, RESULT_STEP_MS, TEAM_ANSWER_MS, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, transitionJob, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths, type PeerSend, type InboxItem } from 'core'
-import { answer, guestAnswers, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
+import { answer, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
@@ -436,14 +436,6 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
         if (one.friend.away) { hub.off(FAR); const [row] = await world.machine!.friends.rooms(); for (let miss = 0; row && miss < PING_MISSES; miss++) await world.machine!.friends.poke(row.room) }
       }
     }
-    const hear = async (text: string): Promise<AnswerTrace[] | undefined> => {
-      const at = performance.now() - startedAt
-      const called = await guestAnswers(world, text, stop.signal)
-      if (!called) return undefined
-      const answers = called.answers
-      answers.forEach(({ trace: one, rows }, index) => { if (rows.length) speakers.push({ name: called.called[index]!.name, text: one.final.text, ...(one.first ? { firstMs: Math.round(at + one.first.ms) } : {}), doneMs: Math.round(at + one.final.ms) }) })
-      return answers.map(one => one.trace).sort((a, b) => (a.first?.ms ?? Infinity) - (b.first?.ms ?? Infinity))
-    }
     const waiting = new Set<() => void>()
     const steered = (signal: AbortSignal): Promise<void> => new Promise(heard => { if (steer.length) return heard(); waiting.add(heard); signal.addEventListener('abort', () => heard(), { once: true }) })
     const peerTurns = new Map<string, Promise<void>>(), sends = new Map<string, PeerSend>()
@@ -542,8 +534,6 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
         void (async () => {
           const enteredAt = performance.now() - startedAt
           if (next.family) watched = watchFamily(join(world.paths.workspace, next.family.list), next.family.withinMs).then(seen => { family = seen })
-          const heard = await hear(next.text)
-          if (heard) { turns.push(...heard); replyAt = startedAt + Math.min(...speakers.slice(-heard.length).map(one => one.firstMs ?? Infinity)); secondWhileOpen = true; return }
           const line = stopAsked(next.text) ? stopLineIn([next.text, ...world.history.slice(-6).map(turn => turn.text)]) : undefined
           const busy = !trace || (await listTasks(world.paths)).some(current => current.id === task.id && backgroundOpen(current))
           if (line && team && busy) {
@@ -574,10 +564,8 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
         })().then(resolve, reject)
       }, next.afterMs) }; skipSecond = resolve; if (next.from === 'part' || next.from === 'command') armSecond = send; else if (next.from === 'token') armToken = send; else if (next.from === 'end') armEnd = send; else send() })
     }
-    const called = one.as || one.friend?.room ? undefined : await hear(message)
-    if (called) turns.unshift(...called.slice(1))
-    leadRunning = !one.as && !called
-    trace = one.friend?.room ? await roomAsk(world, message, one.friend.attach, one.friend.room === true ? undefined : nearRoomIds[one.friend.room]) : one.as ? await handBack(world, one.as, message, stop.signal) : called ? called[0]! : (await answer(world, message, { signal: AbortSignal.any([stop.signal, crash.signal]), takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) { midTurnTaken = true; bubbles = 1 } return said }, steered, onToken: text => { if (personStopped && text.trim()) spokeAfterStop = true; if (text.trim()) { const arm = armToken; armToken = undefined; arm?.() } if (midTurnTaken) { if ((midReply + text).trim()) midFirstAt = Math.min(midFirstAt, shownNow()); midReply += text; midSegment += text } }, onReset: () => { if (midTurnTaken && midSegment.trim()) { bubbles++; midReply += '\n\n' } midSegment = '' } })).trace
+    leadRunning = !one.as
+    trace = one.friend?.room ? await roomAsk(world, message, one.friend.attach, one.friend.room === true ? undefined : nearRoomIds[one.friend.room]) : one.as ? await handBack(world, one.as, message, stop.signal) : (await answer(world, message, { signal: AbortSignal.any([stop.signal, crash.signal]), takeSteer: () => { const said = steer.splice(0); if (midTurn && said.includes(midTurn.message)) { midTurnTaken = true; bubbles = 1 } return said }, steered, onToken: text => { if (personStopped && text.trim()) spokeAfterStop = true; if (text.trim()) { const arm = armToken; armToken = undefined; arm?.() } if (midTurnTaken) { if ((midReply + text).trim()) midFirstAt = Math.min(midFirstAt, shownNow()); midReply += text; midSegment += text } }, onReset: () => { if (midTurnTaken && midSegment.trim()) { bubbles++; midReply += '\n\n' } midSegment = '' } })).trace
     leadRunning = false
     if (crash.signal.aborted) {
       const resumed = await restarting
@@ -668,7 +656,7 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
     if (pick) {
       await toWork()
       leadRunning = true
-      turns.push(...(await hear(pick) ?? [(await answer(world, pick, { signal: stop.signal })).trace]))
+      turns.push((await answer(world, pick, { signal: stop.signal })).trace)
       leadRunning = false
       await team?.turnEnded(`bot-${world.botId}`)
       await drain()

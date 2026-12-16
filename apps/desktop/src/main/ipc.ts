@@ -1501,7 +1501,7 @@ export function registerIpc(ctx: VaultContext): void {
           return written
         },
       } satisfies AnswerOptions
-      const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, ...(view && speaker ? { room: { id: view.id, name: view.name, speaker: speaker.name, ...(view.group ? {} : { guest: true as const }) } } : {}), history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, request.message, {
+      const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, ...(view && speaker ? { room: { id: view.id, name: view.name, speaker: speaker.name } } : {}), history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, request.message, {
         ...(peer && turn?.teammate ? { signal: AbortSignal.any([signal, peer.handed]), internal: true, role: 'teammate' as const, teammate: turn.teammate, tools: peer.tools, tokenBudget: turn?.tokenBudget, ...peer.limits } : {
           signal,
           internal: !!turn?.quiet,

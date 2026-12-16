@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { loadBots, PERSON_MEMORY, recordFacts, teamTool, type Engine, type ToolSessionJob } from 'core'
-import { answer, guestAnswers, openWorld } from '../src/main/answer.js'
+import { answer, openWorld } from '../src/main/answer.js'
 import { appLeadJob, appWorld, scratchRoot } from './app-jobs.js'
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
@@ -42,14 +42,14 @@ describe('every reader gets the remembered block from the one function', () => {
     expect(job.prompt).toContain('청구서 파일 이름은 날짜로 시작한다')
   }, 60_000)
 
-  it('a teammate named in another room reads its own file and the person\'s through it', async () => {
+  it('a teammate speaking in a group room reads its own file and the person\'s through it', async () => {
     const jobs: ToolSessionJob[] = []
     const world = await openWorld(await temp(), scripted(jobs))
     await teamTool(world.paths, () => {}).run({ add: [{ name: '다온', role: '꽃 시세 담당' }] }, { task: '' })
     const daon = (await loadBots(world.paths)).find(bot => bot.name === '다온')!
     await recordFacts(world.paths, PERSON_MEMORY, [{ text: '시세는 부가세 포함으로 적는다', kind: 'how' }])
     await recordFacts(world.paths, daon.id, [{ text: '도매 시장은 새벽 4시에 연다', kind: 'how' }])
-    await guestAnswers(world, '@다온 장미 시세 알려줘')
+    await answer({ ...world, botId: daon.id, history: [], room: { id: 'room-flowers', name: '꽃집 방', speaker: '다온' } }, '@다온 장미 시세 알려줘', { internal: true })
     const job = jobs.find(one => one.sessionKey?.includes(daon.id))!
     expect(count(job.prompt, LEAD_IN)).toBe(1)
     expect(job.prompt).toContain('시세는 부가세 포함으로 적는다')
