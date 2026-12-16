@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { windowPng } from './navigation.js'
+import { visibleRows } from './peer-world.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 test('completed replies show no suggestion chips, hide their markup, and the follow-up is sent only when the person types it', async () => {
@@ -59,7 +60,7 @@ test('completed replies show no suggestion chips, hide their markup, and the fol
   } finally { await app.close() }
 })
 
-test('an unanswered later turn or a partial progress tail shows no reply chips from the earlier answer', async () => {
+test('an unanswered later turn or a progress tail an older version stored shows no reply chips from the earlier answer, and the tail draws no row and no host line', async () => {
   const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(tmp, { recursive: true })
   const paths = await initVault(await mkdtemp(join(tmp, 'reply-vault-')), { git: false })
@@ -86,8 +87,10 @@ test('an unanswered later turn or a partial progress tail shows no reply chips f
     await expect(page.locator('[data-testid="reply-chips"], [data-testid^="reply-chip-"]')).toHaveCount(0)
     page = await roomWindow(app, partial.id)
     await expect(page.locator('.bubble-msg.user').last()).toHaveText('하나 더 찾아줘')
-    await expect(page.getByTestId('bots-thread')).toContainText('답을 받지 못하고 끝났어요.')
+    await expect(page.locator('.bubble-msg.assistant')).toHaveCount(1)
+    await expect.poll(async () => (await visibleRows(page)).at(-1)).toBe('나:하나 더 찾아줘')
     await expect(page.getByTestId('bots-thread')).not.toContainText('찾는 중이에요.')
+    await expect(page.getByTestId('bots-thread')).not.toContainText('답을 받지 못하고')
     await expect(page.locator('[data-testid="reply-chips"], [data-testid^="reply-chip-"]')).toHaveCount(0)
   } finally { await app.close() }
 })
