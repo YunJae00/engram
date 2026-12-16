@@ -16,7 +16,6 @@ export function finishProgress(channel: string, text: string): string {
 }
 
 export async function stopTurn(paths: VaultPaths, channel: string, line: string): Promise<boolean> {
-  broadcast({ type: 'chat:token', channel, text: '', reset: true })
   const id = newTurnId(), bot = channel.startsWith('bot-')
   const stored = !bot || await appendBotTurn(paths, channel.slice(4), { id, role: 'assistant', text: line, at: new Date().toISOString() }).then(() => true, error => { flog('chat-stop', error); return false })
   broadcast({ type: 'chat:done', channel, text: line, ...(bot && stored ? { stop: id } : {}) })
@@ -35,7 +34,6 @@ export function conversationProgress() {
         if (event.reset) { said.delete(channel); since.delete(channel) }
         else if (event.text.trim() && !said.has(channel)) { said.add(channel); since.set(channel, new Date().toISOString()) }
       } else if (event.type === 'bot:step') {
-        if (said.has(channel)) broadcast({ type: 'chat:token', channel, text: '', reset: true })
         if (!/^\s*<- /.test(event.line)) work.set(channel, [...(work.get(channel) ?? []).slice(-63), withoutSecrets(event.line, saidSoFar(channel))])
       } else if (event.type === 'chat:done' || event.type === 'chat:error') {
         said.delete(channel); since.delete(channel); work.delete(channel)

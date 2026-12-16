@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { writeJsonFile, PING_MISSES, addBotTask, addConnector, backgroundOpen, markTold, runningFact, toldBy, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, openItems, appendBotTurn, backKey, finish, peerHistory, peerThread, sendPeer, RESULT_STEP_MS, TEAM_ANSWER_MS, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, transitionJob, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths, type PeerSend, type InboxItem } from 'core'
+import { writeJsonFile, PING_MISSES, addBotTask, addConnector, backgroundOpen, markTold, runningFact, toldBy, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, openItems, finish, peerHistory, peerThread, sendPeer, RESULT_STEP_MS, TEAM_ANSWER_MS, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, transitionJob, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths, type PeerSend, type InboxItem } from 'core'
 import { answer, guestAnswers, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
@@ -252,7 +252,6 @@ async function peerAnswer(world: World, team: ReturnType<typeof teamRunner>, sen
   work.done()
   if (crash?.aborted && !stop.aborted) return
   const back = work.back(), text = back ? work.said() : ran?.answer.trim() ?? ''
-  if (text) await appendBotTurn(paths, to, { role: 'assistant', text, at: new Date().toISOString(), key: backKey(job, part) })
   await finish(paths, to, item.id, text ? 'done' : 'failed')
   await team.peerBack(job, part, back ? { state: 'done', handBack: back } : signal.aborted ? { state: 'stopped' } : ran ? { state: 'done', answer: text } : { state: 'failed' })
 }

@@ -97,7 +97,7 @@ import { closingLang, ENDED_LOG, taskLimitMessage } from './task-closing.js'
 import { signInMessage, usageLimitMessage } from './usage-limit.js'
 
 export interface PeerTurn { from: { id: string; name: string }; part: Partial<TeamMember> & Pick<TeamMember, 'brief'>; goal: string; due: number; hop: number }
-export interface TurnOutcome { handBack?: HandBack; delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
+export interface TurnOutcome { handBack?: HandBack; shown?: true; delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
 export interface RoomTurn { id: string; turn?: string }
 export interface TaskTurn { room?: RoomTurn; peer?: PeerTurn; teammate?: Persona; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; stored?: true }
 export type AcceptKind = Extract<InboxKind, 'user' | 'scheduled'>
@@ -295,7 +295,7 @@ export function taskRunner(deps: {
     const task = (await listTasks(paths)).find(one => one.id === id)
     if (!task?.close || task.close.phase !== 'ready' || task.state === 'stopped') return false
     const ready = task.close, room = await roomOf(task)
-    const delivered = await deps.deliver(channelOf(task), ready.draft ?? '', ready.asked, ready.key, ready.files, () => !stopped.has(channelOf(task)), ready.fixedKind === 'sign-in', room).catch((error: unknown) => { retryReady(id); throw error })
+    const delivered = task.from && !ready.fixedKind ? true : await deps.deliver(channelOf(task), ready.draft ?? '', ready.asked, ready.key, ready.files, () => !stopped.has(channelOf(task)), ready.fixedKind === 'sign-in', room).catch((error: unknown) => { retryReady(id); throw error })
     if (!delivered) { if (!stopped.has(channelOf(task))) retryReady(id); return false }
     if (room) await spoke(paths, room.id, task.botId)
     await updateTask(paths, id, current => {
@@ -416,7 +416,7 @@ export function taskRunner(deps: {
       if (delivered) noteDone(t, 'answer', outcome?.answer ?? '')
       delete t.awaitingEmployees
       const pending = t.approvals.filter((a) => !a.answer)
-      if ((!outcome || outcome.errored || !outcome.answer.trim() && !outcome.unfinished || extra?.report && (outcome.asked || outcome.unkept)) && !pending.length && !t.question && !(t.answered && t.result?.trim() && !resultOwed(t) && !jobOpen(t)) && (!jobOpen(t) || t.team?.members.some(m => m.friend && m.late)) && !t.team?.members.some(m => m.state === 'waiting')) { retry = true; setState(t, 'running') }
+      if ((!outcome || outcome.errored || !outcome.answer.trim() && !outcome.unfinished && !outcome.shown || extra?.report && (outcome.asked || outcome.unkept)) && !pending.length && !t.question && !(t.answered && t.result?.trim() && !resultOwed(t) && !jobOpen(t)) && (!jobOpen(t) || t.team?.members.some(m => m.friend && m.late)) && !t.team?.members.some(m => m.state === 'waiting')) { retry = true; setState(t, 'running') }
       else if (!extra?.report && (outcome?.asked || t.question)) { setState(t, 'waiting'); t.question = outcome?.asked ? outcome.answer : t.question; logTask(t, 'Waiting for your answer') }
       else if ((extra?.report || (t.answered && before?.trim())) && (!outcome || !!outcome.errored || (!!extra?.report && (!!outcome.unkept || outcome.asked)) || (!outcome.answer.trim() && !outcome.unfinished))) { if (before !== undefined) t.result = before; continuations.delete(id); rest(t, 'Done; a later turn ended without a new answer after the answer.', !!extra?.report) }
       else if (!outcome) silent(t)
@@ -437,7 +437,7 @@ export function taskRunner(deps: {
           continuations.set(id, { count, reason })
           logTask(t, `Continuing unfinished work (${count}/${AUTO_CONTINUE_MAX})`)
         }
-      } else if (!outcome.answer.trim() && !t.scheduled) silent(t)
+      } else if (!outcome.answer.trim() && !t.scheduled && !outcome.shown) silent(t)
       else if (t.team?.members.some(m => m.state === 'waiting')) { setState(t, 'waiting'); logTask(t, 'Waiting for your answer') }
       else { continuations.delete(id); rest(t, outcome.answer.trim() ? 'Done' : 'Done; nothing new to tell.', false) }
     })

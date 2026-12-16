@@ -26,7 +26,7 @@ export function handBackText(m: TeamMember): string {
   return (m.state === 'done' || m.state === 'released') && !m.ended ? (m.result ?? '').replace(CUT_SHORT, '').trim() : ''
 }
 
-const shownBrief = (brief: string): string => handedFrom(brief)?.brief || brief
+export const shownBrief = (brief: string): string => handedFrom(brief)?.brief || brief
 
 export async function recordSent(paths: VaultPaths, sent: { from: SentWho; job: string; parts: SentPart[]; to?: SentWho; at?: string; state?: Extract<SentState, 'queued' | 'running' | 'done'> }): Promise<void> {
   if (!sent.parts.length) return
@@ -66,7 +66,4 @@ export async function notePartEnd(paths: VaultPaths, task: DelegatedTask, id: st
   if (kept?.sent) {
     await replaceBotTurn(paths, where, key, { ...kept, sent: { ...kept.sent, parts: siblings.map(one => one.id), state, ...(to ? { to } : { helpers: siblings.length }) } })
   }
-  const text = to ? handBackText(mine) : ''
-  if (!to || !text || mine.peer) return
-  await appendBotTurn(paths, to.id, { role: 'assistant', text, at: mine.finishedAt ?? new Date().toISOString(), job: task.id, part: mine.id, key: backKey(task.id, mine.id) })
 }

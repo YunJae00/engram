@@ -1,4 +1,4 @@
-import { handBackText, backKey, jobParts, markerAt, partRoom, partView, senderId, type DelegatedTask } from 'core'
+import { handBackText, jobParts, partRoom, partView, senderId, shownBrief, type DelegatedTask } from 'core'
 import type { RoomJobsDto, RoomPartDto } from '../shared/ipc-types-1.js'
 
 export function livePartRooms(tasks: readonly DelegatedTask[]): string[] {
@@ -12,7 +12,7 @@ export function roomJobs(tasks: readonly DelegatedTask[], room: string): RoomJob
     const parts = jobParts(task).map((m): RoomPartDto => {
       const to = partRoom(m)
       const text = handBackText(m)
-      return { id: m.id, state: partView(m), ...(to ? { receiver: to, marker: markerAt(task, m) } : {}), ...(text ? { result: backKey(task.id, m.id) } : {}) }
+      return { id: m.id, brief: shownBrief(m.brief), state: partView(m), ...(to ? { receiver: to } : {}), ...(text ? { result: text } : {}) }
     })
     return parts.length ? [{ id: task.id, parts }] : []
   }) }

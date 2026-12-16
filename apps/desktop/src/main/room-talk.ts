@@ -34,11 +34,8 @@ export function roomTalk(deps: RoomTalkDeps) {
     await ask(room, speakers({ ...kept, members }, asked, named.includes(EVERYONE)), message, attachments, turn)
   }
   return async function talk(room: string, message: string, attachments: readonly string[] = [], turn = newTurnId()): Promise<boolean> {
-    if (isGroupRoom(room)) { await group(room, message, attachments, turn); return true }
-    const guests = mentions(message, mentionRoster(await loadBots(paths), room))
-    if (!guests.length) return false
-    await heard(room, message, attachments, turn, guests)
-    await ask(room, guests, message, attachments, turn)
+    if (!isGroupRoom(room)) return false
+    await group(room, message, attachments, turn)
     return true
   }
 }

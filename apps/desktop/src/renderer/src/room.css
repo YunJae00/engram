@@ -36,23 +36,23 @@
 :is(.bubble-turn, .turn-after).arrived > :is(.bubble-msg, .bubble-caption, .bubble-failed, .activity-line):not(.room-state) { animation: enter-up var(--motion-slow) var(--ease); }
 .room-state[data-motion='rise'] { animation: enter-up var(--motion-slow) var(--ease); }
 .bubble-msg.user { max-width: min(72%, var(--bubble-max)); padding: 9px 14px; background: var(--accent); color: var(--on-accent); }
-.bubble-msg.user.by-bot { background: var(--fill-card); color: var(--text); }
-.bubble-msg.user.by-bot ::selection { background: var(--fill-selected); color: var(--text); }
-.bubble-by { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-1); margin-bottom: 2px; color: var(--text-3); font: var(--t-caption); }
-button.bubble-by { margin-left: auto; padding: 0; border: 0; background: transparent; cursor: pointer; }
-button.bubble-by:hover { color: var(--text); }
-[data-turn][data-motion='aimed'] { border-radius: var(--radius-bubble); animation: settle var(--motion-slow) var(--ease); }
-@media (prefers-reduced-motion: reduce) { [data-turn][data-motion='aimed'] { outline: 2px solid var(--accent-strong); outline-offset: 2px; } }
-.sent-marker { display: flex; justify-content: center; margin: var(--space-2) 0; }
+.sent-marker, .request-line { display: flex; flex-direction: column; align-items: flex-start; margin: var(--space-1) 0 var(--space-2); }
+.request-line.arrived { animation: enter-up var(--motion-slow) var(--ease); }
+.request-chip { display: inline-flex; align-items: center; gap: var(--space-2); padding: 4px 10px 4px 0; border: 0; background: transparent; color: var(--text-3); font: var(--t-caption); cursor: pointer; }
+.request-chip:hover { color: var(--text); }
+.sent-line { margin: 0 0 0 calc(20px + var(--space-2)); padding-left: 10px; color: var(--text-3); font: var(--t-caption); }
+.sent-brief { margin: var(--space-1) 0 0 calc(20px + var(--space-2)); padding: var(--space-2) var(--space-3); border-radius: var(--radius-bubble); background: var(--fill-card); color: var(--text-2); font: var(--t-caption); }
+.sent-brief p { margin: 0; white-space: pre-wrap; }
+.sent-brief p + p { margin-top: var(--space-1); }
 .sent-marker.arrived { animation: enter-up var(--motion-slow) var(--ease); }
-.sent-chip { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; padding: 4px 10px; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--text-2); font: var(--t-caption); }
+.sent-chip { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; padding: 4px 10px 4px 0; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--text-2); font: var(--t-caption); }
 button.sent-chip { cursor: pointer; }
 button.sent-chip:hover { color: var(--text); }
 .sent-name { color: var(--text); font-weight: 600; }
 .sent-state { display: inline-flex; align-items: center; gap: var(--space-1); }
 .sent-state[data-motion='swap'] { animation: fade-in var(--motion-fast) var(--ease); }
 .sent-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); animation: breathe var(--motion-loop) var(--ease) infinite; }
-.sent-quiet { align-self: flex-end; margin: var(--space-1) 0 0; color: var(--text-3); font: var(--t-caption); }
+.sent-quiet { align-self: flex-start; margin: var(--space-1) 0 0; color: var(--text-3); font: var(--t-caption); }
 .sent-quiet.arrived { animation: enter-up var(--motion-slow) var(--ease); }
 .bubble-msg.user { transition: opacity var(--motion) var(--ease); }
 .bubble-msg.user.waiting { opacity: 0.7; }

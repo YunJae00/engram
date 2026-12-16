@@ -63,10 +63,19 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
   onToken?(text: string): void
   onReset?(tool?: string): void
   onStep?(line: string): void
+  onFirst?(text: string): Promise<void>
   teammate?: Persona
 }
 
-export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failure?: unknown }
+export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failure?: unknown; first?: string; delegated?: true }
+
+const DELEGATING: readonly string[] = ['assign', 'ask_teammate']
+const startedWork = (tool: string, fact: string): boolean => {
+  try {
+    const said = JSON.parse(fact) as { started?: unknown[]; delivered?: unknown }
+    return tool === 'assign' ? !!said.started?.length : said.delivered === true
+  } catch { return false }
+}
 
 export function whenReady<T>(work: Promise<T>): () => T | undefined {
   let value: T | undefined
@@ -141,7 +150,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const { paths, botId, room } = world
   const lane = laneOf(world)
   const engine = world.team?.leadEngine(`bot-${lane}`, world.engine) ?? world.engine
-  const { signal, internal, waits, scheduled, result: resultRow, takeSteer, tools, context, onToken, onReset, onStep, skills, native: offered, teammate, ...loop } = options
+  const { signal, internal, waits, scheduled, result: resultRow, takeSteer, tools, context, onToken, onReset, onStep, onFirst, skills, native: offered, teammate, ...loop } = options
   const by = room ? { id: botId, name: room.speaker } : undefined
   const history = historyFor(world.history.filter(one => !one.progress && !one.error), botId, room)
   const asked = { role: 'user' as const, text: message }
@@ -153,6 +162,17 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const shortlist = whenReady(skills ? skills() : Promise.resolve(undefined))
   let firstRow: World['history'][number] | undefined
   let streamed = '', said = '', firstDone = false, result: AgentLoopResult | undefined, failure: unknown
+  let first: string | undefined, firstKept: Promise<void> = Promise.resolve(), delegations = 0
+  const called: string[] = []
+  const handedOff = (): boolean => first !== undefined && delegations > 0 && called.every(name => DELEGATING.includes(name))
+  const handing: Promise<void>[] = []
+  const kept = (tool: AgentTool): AgentTool => ({ ...tool, run: async (args, ctx) => {
+    await firstKept
+    called.push(tool.name)
+    const fact = tool.run(args, ctx)
+    if (DELEGATING.includes(tool.name)) handing.push(fact.then(said => { if (startedWork(tool.name, said)) delegations++ }, () => undefined))
+    return fact
+  } })
   const heard: string[] = []
   const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })
   let everyTool = (room?.guest ? guestTools : (menu: AgentTool[]) => menu)(tools ?? worldTools(world, message, signal)), native = offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message))
@@ -161,7 +181,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const step = (role: NonNullable<LoopOptions['role']>, notes: PromptContext, menu: AgentTool[], commands?: NativeTools, stop?: AbortSignal): Promise<AgentLoopResult> => {
     const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal
     const picked = shortlist()
-    return runBot({ engine, workdir: engineCwd(paths), tools: menu.map(handOver) }, message, {
+    return runBot({ engine, workdir: engineCwd(paths), tools: menu.map(handOver).map(kept) }, message, {
       guided: false,
       session: lane,
       history,
@@ -184,18 +204,25 @@ export async function answer(world: World, message: string, options: AnswerOptio
           trace.first = { text: shown.split('\n')[0]!, ms: trace.first?.ms ?? ms() }
           firstDone = shown.includes('\n')
         }
-        onToken?.(text)
+        if (first === undefined) onToken?.(text)
       },
-      onReset: tool => { said = streamed.trim() || said; streamed = ''; if (trace.first) firstDone = true; onReset?.(tool) },
+      onReset: tool => {
+        const text = streamed.trim()
+        if (text && onFirst && first === undefined) { first = text; firstKept = onFirst(text) }
+        else if (text && first !== undefined) onStep?.(`said: ${text}`)
+        said = text || said; streamed = ''; if (trace.first) firstDone = true; onReset?.(tool)
+      },
     })
   }
   try {
     memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
     const jobs = await listTasks(paths)
     if (waits && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)).map(tool => ({ ...tool, run: (args, ctx) => heard.length ? tool.run(args, ctx) : Promise.resolve(UNASKED_CHANGE) })); native = undefined }
-    const roster = await teamContext(paths, botId, jobs)
+    const bots = await loadBots(paths)
+    const named = room || internal ? [] : mentions(message, mentionRoster(bots, botId)).map(id => bots.find(bot => bot.id === id)!.name.trim())
+    const roster = [await teamContext(paths, botId, jobs), named.length ? `Named with @ in this message: ${named.join(', ')}.` : ''].filter(Boolean).join('\n')
     const handedOut = internal ? '' : jobFacts(jobs, botId)
-    const me = (await loadBots(paths)).find(bot => bot.id === botId)
+    const me = bots.find(bot => bot.id === botId)
     const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
     const desk = world.friends ?? world.machine?.friends
     const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
@@ -213,7 +240,9 @@ export async function answer(world: World, message: string, options: AnswerOptio
       firstDone = true
       result = await step('build', { ...notes, build: { what: passed.what, said: passed.said, heard } }, everyTool, native)
     }
-    const draft = result.answer.trim() ? result.answer : streamed.trim()
+    await firstKept
+    await Promise.all(handing)
+    const draft = handedOff() ? '' : result.answer.trim() ? result.answer : streamed.trim()
     result = { ...result, answer: scheduled && !draft ? '' : withMadeLinks(draft, result.steps.map(one => one.observation), message) }
     trace.final = { text: result.answer, ms: ms() }
   } catch (cause) {
@@ -232,7 +261,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const choices = result?.asked ? result.options : undefined
   if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace, resultRow, by, choices))
   else world.history.push(replyRow(trace, resultRow, by, choices))
-  return { trace, ...(result ? { result } : { failure }) }
+  return { trace, ...(result ? { result } : { failure }), ...(first !== undefined ? { first } : {}), ...(handedOff() ? { delegated: true as const } : {}) }
 }
 
 type FriendLine = { name: string; owner: string; connected: boolean }

@@ -1489,8 +1489,7 @@ export function registerIpc(ctx: VaultContext): void {
           if (said && /^(open|read|look|press|page_steps|scroll|hover|type_text|choose|reveal|desktop_|read_desktop|look_desktop|open_app)/.test(said[1]!)) clearApplicationWork(channel)
           audit('step', said ? { tool: said[1]!, detail: said[2]! } : { detail: line })
         },
-        onToken: text => { peer?.begin(); if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted) broadcast({ type: 'chat:token', channel, text }) },
-        onReset: tool => { broadcast({ type: 'chat:token', channel, text: '', reset: true, ...(tool ? { tool } : {}) }) },
+        onToken: text => { peer?.begin(); if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted && !peer) broadcast({ type: 'chat:token', channel, text }) },
         ...(stored.plan ? { plan: stored.plan } : {}),
         onPlan: (plan, finding) => record.plan(plan, finding),
         onObservation: (tool: string, observation: string, committed?: Record<string, unknown>) => {
@@ -1508,6 +1507,11 @@ export function registerIpc(ctx: VaultContext): void {
           internal: !!turn?.quiet,
           waits: !!turn?.waits,
           scheduled: !!request.scheduled,
+          onFirst: async (text: string) => {
+            const id = newTurnId(), key = `first:${id}`, said = finishProgress(channel, text)
+            const kept = await recordAsk().then(() => appendBotTurn(paths, view ? view.id : bot.id, { id, key, role: 'assistant', text: said, at: shownAt(channel), ...(speaker ? { by: speaker, ...(turn?.room?.turn ? { turn: turn.room.turn } : {}) } : {}) })).then(() => true, error => { flog('chat-first-save', error); return false })
+            if (kept && !signal.aborted) broadcast({ type: 'chat:first', channel, id, key, text: said })
+          },
           ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
         }),
         ...loop,
@@ -1528,13 +1532,16 @@ export function registerIpc(ctx: VaultContext): void {
       result.files = [...result.files ?? [], ...teamFiles(reporting).filter(card => !result.files?.some(one => one.href === card.href))]
       const linked = (): string => withFiles(result.answer, result.files)
       const finished = canLearnTurn(result)
-      turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, files: result.files, said: saidSoFar(channel), ...(back ? { handBack: back } : {}), ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && result.answer.trim() ? { delivered: true } : {}) })
+      turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !ran.delegated && !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, files: result.files, said: saidSoFar(channel), ...(back ? { handBack: back } : {}), ...(ran.first !== undefined ? { shown: true as const } : {}), ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && result.answer.trim() ? { delivered: true } : {}) })
       if ((!turn || result.asked) && (result.answer.trim() || result.files.length)) {
         await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)
         flog('chat-phase', JSON.stringify({ channel, phase: 'answer-delivered', ms: Date.now() - nativeSince }))
       } else if (request.scheduled && !turn) {
         if ((await listTasks(paths)).some(job => job.botId === bot.id && job.state === 'running' && (backgroundOpen(job) || lateOwed(job) || resultOwed(job)))) await recordAsk()
         else if (askShown) broadcast({ type: 'bot:quiet', botId: bot.id })
+      } else if (!turn && ran.first !== undefined) {
+        answering.delete(channel)
+        broadcast({ type: 'chat:done', channel, text: '' })
       } else if (!turn) {
         const said = usageLimitMessage(threadKorean(request.message, savedHistory))
         const stored = await appendBotTurn(paths, bot.id, { role: 'assistant', text: said, at: new Date().toISOString(), error: true, provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) }).then(() => true, (error) => { flog('chat-error-save', error); return false })

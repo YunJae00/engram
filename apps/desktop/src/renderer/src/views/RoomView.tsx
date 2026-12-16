@@ -16,7 +16,7 @@ import { useStickToBottom } from '../lib/useStickToBottom.js'
 import { useLoadEarlier } from '../lib/useLoadEarlier.js'
 import { botChannel, type BotMessage } from '../lib/botThreads.js'
 import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
-import { aimSent, roomWork, scrollSent, useSentTurn, type RoomWork } from '../lib/sentTurn.js'
+import { roomWork, type RoomWork } from '../lib/sentTurn.js'
 import { BotMessages, type Speaker } from '../components/BotMessages.js'
 import { Choices, PastChoices } from '../components/Choices.js'
 import { DecisionMotion } from '../components/DecisionMotion.js'
@@ -53,7 +53,7 @@ function RoomHead({ row, naming, children }: { row: ListRow | undefined; naming?
   </header>
 }
 
-function useRoomWork(room: string): RoomWork & { speaking: boolean } {
+function useRoomWork(room: string): RoomWork & { speaking: boolean; partLines: Record<string, readonly string[]> } {
   const [jobs, setJobs] = useState<RoomJobsDto>({ jobs: [] })
   useEffect(() => {
     let live = true
@@ -64,7 +64,11 @@ function useRoomWork(room: string): RoomWork & { speaking: boolean } {
   }, [room])
   const thread = () => botThreads.thread(room)
   const { busy, workLines, waiting, guest } = useSyncExternalStore(botThreads.subscribe, thread, thread)
-  return useMemo(() => ({ ...roomWork({ busy: busy && !guest, workLines }, jobs, room), waiting, speaking: busy }), [busy, workLines, waiting, guest, jobs, room])
+  const { threads } = useSyncExternalStore(botThreads.subscribe, botThreads.getSnapshot, botThreads.getSnapshot)
+  const receivers = jobs.jobs.flatMap(job => job.parts.flatMap(part => part.state === 'running' && part.receiver ? [part.receiver.id] : []))
+  const partKey = JSON.stringify(receivers.map(id => [id, threads[id]?.workLines ?? []]))
+  const partLines = useMemo(() => Object.fromEntries(JSON.parse(partKey) as [string, string[]][]), [partKey])
+  return useMemo(() => ({ ...roomWork({ busy: busy && !guest, workLines }, jobs, room), waiting, speaking: busy, partLines }), [busy, workLines, waiting, guest, jobs, room, partLines])
 }
 
 function useRoomLine(room: string): RoomLineDto {
@@ -159,12 +163,6 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   }, [room])
   const { away, toFoot } = useStickToBottom(listRef, messages.slice(older), room)
   useLoadEarlier(listRef, room, older)
-  useSentTurn(room, listRef, messages)
-  const openSent = (next: string, turn: string) => {
-    aimSent(next, turn)
-    if (next === room) scrollSent(room, listRef.current)
-    else onOpen?.(next)
-  }
   const send = (message: string, attachments: ChatAttachmentDto[] = []) => {
     if (message || attachments.length) answer(message, text => void sendBotMessage(api, botThreads, room, text, attachments))
   }
@@ -182,7 +180,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && (group ? <p className="bot-empty group-empty" data-testid="group-empty">{t('group.empty', { names: nameList(seats, named) })}</p> : bot && <BotEmpty bot={bot} />)}
-          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} onOpen={openSent} after={message => <PastChoices options={pastOptions(messages, message, decision)} />} foot={line.next.length || line.away.length || work.jobs.waiting?.length ? <RoomFoot line={line} waiting={work.jobs.waiting ?? []} names={named} lang={lang} onOpen={onOpen} /> : undefined}>
+          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} after={message => <PastChoices options={pastOptions(messages, message, decision)} />} foot={line.next.length || line.away.length || work.jobs.waiting?.length ? <RoomFoot line={line} waiting={work.jobs.waiting ?? []} names={named} lang={lang} onOpen={onOpen} /> : undefined}>
             <DecisionMotion>
               <Choices decision={decision} scope={opened === room ? room : undefined} lang={lang} onPick={text => send(text)} />
               <ThreadAsks botId={room} shown={shown} />
@@ -217,7 +215,6 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
   }, [room])
   const messages = turns.filter(turn => !stateTurn(turn))
   useStickToBottom(listRef, messages, room)
-  useSentTurn(room, listRef, messages)
   const tt = threadT(threadLang(turns))
   const last = turns.at(-1), state = local ?? (last && !last.turn ? stateTurn(last) : undefined)
   const asked = new Map(turns.filter(turn => turn.role === 'assistant' && turn.turn).map(turn => [turn.turn!, stateTurn(turn)]))

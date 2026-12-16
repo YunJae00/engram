@@ -3,18 +3,6 @@ import type { ChatTurnDto } from '../../../shared/types.js'
 const isAnswer = (turn: ChatTurnDto): boolean => turn.role === 'assistant' && !turn.progress
 const isProgress = (turn: ChatTurnDto): boolean => turn.role === 'assistant' && !!turn.progress
 
-export function shownTurns<T extends ChatTurnDto>(list: T[]): (T | null)[] {
-  const out: (T | null)[] = [...list]
-  let from = 0
-  for (let j = 0; j < list.length; j++) {
-    const answer = list[j]!
-    if (!isAnswer(answer)) continue
-    for (let i = from; i < j; i++) if (isProgress(list[i]!) && !!list[i]!.text.trim() && answer.text.startsWith(list[i]!.text)) out[i] = null
-    from = j + 1
-  }
-  return out
-}
-
 export function askOrder<T extends ChatTurnDto>(list: T[], late?: T[]): T[] {
   const out: T[] = [], held: T[][] = []
   const said = (turn: T): boolean => turn.role === 'user' && !!turn.aside

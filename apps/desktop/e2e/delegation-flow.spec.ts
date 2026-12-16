@@ -1,6 +1,7 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
+import { windowPng } from './navigation.js'
 import { assign, flicker, handBack, NO_ERROR, peerWorld, say, visibleRows, watchRows, type Step } from './peer-world.js'
 import { roomWindow } from './room-window.mjs'
 
@@ -19,7 +20,7 @@ const part = (ms: number): Step[] => [{ say: '버전 볼게요.' }, { wait: ms }
 
 async function shot(page: Page, name: string): Promise<void> {
   await mkdir(SHOTS, { recursive: true })
-  await page.screenshot({ path: `${SHOTS}${name}.png` })
+  await windowPng(app!, page, `${SHOTS}${name}.png`)
 }
 
 test('a delegation shows one first line and one item in the asking room, the result lands under it, and the other room keeps one log line', async () => {

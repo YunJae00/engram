@@ -1,12 +1,11 @@
 import type { ChatAttachmentDto, ChatTurnDto, EngramEvent } from '../../../shared/types.js'
-import { askOrder, shownTurns } from './transcriptOrder.js'
+import { askOrder } from './transcriptOrder.js'
 
 export interface BotMessage extends ChatTurnDto {
   streaming?: boolean
   error?: boolean
   errorKind?: string
   provider?: string
-  open?: boolean
 }
 
 
@@ -104,26 +103,24 @@ function pendingTail(list: BotMessage[]): BotMessage[] {
   return before && before.role === 'user' ? list.slice(at - 1) : list.slice(at)
 }
 
-type Spoken = Extract<EngramEvent, { type: 'chat:token' | 'chat:done' | 'chat:error' }> & { by: NonNullable<BotMessage['by']> }
+type Spoken = Extract<EngramEvent, { type: 'chat:token' | 'chat:first' | 'chat:done' | 'chat:error' }> & { by: NonNullable<BotMessage['by']> }
 function spoken(list: BotMessage[], event: Spoken): BotMessage[] {
   let at = list.length - 1
   while (at >= 0 && !(list[at]!.streaming && list[at]!.by?.id === event.by.id)) at--
   const row = list[at]
   const next = [...list]
-  const mine = (m: BotMessage) => m.open && m.by?.id === event.by.id
-  const closed = next.map(m => mine(m) ? { ...m, open: undefined } : m)
-  if (event.type === 'chat:error') return [...(row ? [...closed.slice(0, at), ...closed.slice(at + 1)] : closed), { role: 'assistant', text: event.message, error: true, by: event.by, ...(event.provider ? { provider: event.provider } : {}) }]
+  if (event.type === 'chat:error') return [...(row ? [...next.slice(0, at), ...next.slice(at + 1)] : next), { role: 'assistant', text: event.message, error: true, by: event.by, ...(event.provider ? { provider: event.provider } : {}) }]
   if (event.type === 'chat:done') {
-    if (!event.text.trim()) return next.filter((m, i) => i !== at && !mine(m))
+    if (!event.text.trim()) return next.filter((_, i) => i !== at)
     const kept = event.key ? { key: event.key } : {}
-    if (row) return closed.map((m, i) => i === at ? { ...m, ...kept, text: event.text, streaming: false } : m)
-    return next.some(m => m.by?.id === event.by.id && m.text === event.text) ? closed : [...closed, { role: 'assistant', text: event.text, by: event.by, ...kept }]
+    if (row) return next.map((m, i) => i === at ? { ...m, ...kept, text: event.text, streaming: false } : m)
+    return next.some(m => m.by?.id === event.by.id && m.text === event.text) ? next : [...next, { role: 'assistant', text: event.text, by: event.by, ...kept }]
   }
-  if (event.reset) {
-    if (!row?.text.trim()) return next
-    next[at] = { ...row, streaming: false, progress: true, open: true }
-    return [...next, { role: 'assistant', text: '', streaming: true, by: event.by }]
+  if (event.type === 'chat:first') {
+    const kept: BotMessage = { role: 'assistant', text: event.text, id: event.id, key: event.key, by: event.by }
+    return [...(row ? [...next.slice(0, at), kept, ...next.slice(at + 1)] : [...next, kept]), { role: 'assistant', text: '', streaming: true, by: event.by }]
   }
+  if (event.reset) return row ? next.map((m, i) => i === at ? { ...m, text: '' } : m) : next
   if (!row) return [...next, { role: 'assistant', text: event.text, streaming: true, by: event.by }]
   next[at] = { ...row, text: row.text + event.text }
   return next
@@ -223,7 +220,7 @@ export function createBotThreads(initialSelected: string | null = null) {
       }
       const window = turns.map(identity), fromDisk: BotMessage[] = []
       let firstShown: string | undefined
-      for (const turn of shownTurns(shown)) if (turn) { fromDisk.push(toMessage(turn)); firstShown ??= identity(turn) }
+      for (const turn of shown) { fromDisk.push(toMessage(turn)); firstShown ??= identity(turn) }
       const start = current.older > 0 && window.length ? alignAt(current.coverage, window) : -1
       const keep = start >= 0 && firstShown !== undefined ? current.messages.findIndex((message, at) => at >= current.older && identity(message) === firstShown) : -1
       const arrived = window.length - (current.coverage.length - start)
@@ -255,10 +252,9 @@ export function createBotThreads(initialSelected: string | null = null) {
       const fresh = page.slice(0, page.length - overlap), seen = fresh.map(identity)
       const late: ChatTurnDto[] = []
       const ordered = askOrder(fresh, late)
-      const said = shownTurns<ChatTurnDto>([...ordered, ...current.messages])
       const added: BotMessage[] = []
-      for (const turn of said.slice(0, ordered.length)) {
-        if (turn && !had.has(identity(turn))) { had.add(identity(turn)); added.push(toMessage(turn)) }
+      for (const turn of ordered) {
+        if (!had.has(identity(turn))) { had.add(identity(turn)); added.push(toMessage(turn)) }
       }
       const waiting = late.filter(turn => !had.has(identity(turn))).map(toMessage), moved = waiting.length
       const rest: BotMessage[] = []
@@ -374,7 +370,7 @@ export function createBotThreads(initialSelected: string | null = null) {
       settle(
         id,
         cut
-          ? [...current.messages.slice(0, at), { ...current.messages[at]!, streaming: false, progress: true }, ...current.messages.slice(at + 1), { role: 'assistant' as const, text: marker! }]
+          ? [...current.messages.slice(0, at), { ...current.messages[at]!, streaming: false }, ...current.messages.slice(at + 1), { role: 'assistant' as const, text: marker! }]
           : at >= 0 && !current.messages[at]!.text ? [...current.messages.slice(0, at), ...current.messages.slice(at + 1), { ...current.messages[at]!, streaming: false, text: fallback }]
           : current.messages.some(m => m.role === 'assistant' && m.streaming && !m.by) ? current.messages.map((m) => (m.role === 'assistant' && m.streaming && !m.by ? { ...m, streaming: false, text: m.text || fallback } : m))
           : [...current.messages.filter(m => !m.streaming || m.text).map(m => m.streaming ? { ...m, streaming: false } : m), { role: 'assistant' as const, text: fallback }],
@@ -403,7 +399,7 @@ export function createBotThreads(initialSelected: string | null = null) {
         })
         return id
       }
-      if ((event.type === 'chat:token' || event.type === 'chat:done' || event.type === 'chat:error') && event.by) {
+      if ((event.type === 'chat:token' || event.type === 'chat:first' || event.type === 'chat:done' || event.type === 'chat:error') && event.by) {
         patch(id, { messages: spoken(current.messages, { ...event, by: event.by }) }, event.type === 'chat:token' && current.messages.some(row => row.streaming && row.by?.id === event.by!.id && row.text.trim()))
         return id
       }
@@ -417,15 +413,20 @@ export function createBotThreads(initialSelected: string | null = null) {
         patch(id, { awaitingModel: false, workLines: [...current.workLines.slice(1 - WORK_LINES_KEPT), event.line] }, true)
         return id
       }
+      if (event.type === 'chat:first') {
+        const at = streamingAt(current.messages), next = [...current.messages]
+        const kept: BotMessage = { role: 'assistant', text: event.text, id: event.id, key: event.key }
+        if (at < 0) next.push(kept, { role: 'assistant', text: '', streaming: true })
+        else { next[at] = kept; next.splice(asidesEnd(next, at), 0, { role: 'assistant', text: '', streaming: true }) }
+        patch(id, { messages: next })
+        return id
+      }
       if (event.type === 'chat:token') {
         const at = streamingAt(current.messages)
         if (at < 0) return id
         const next = [...current.messages]
         if (event.reset) {
-          if (next[at]!.text.trim()) {
-            next[at] = { ...next[at]!, streaming: false, progress: true }
-            next.splice(asidesEnd(next, at), 0, { role: 'assistant', text: '', streaming: true })
-          }
+          next[at] = { ...next[at]!, text: '' }
           patch(id, { messages: next }, true)
           return id
         }
