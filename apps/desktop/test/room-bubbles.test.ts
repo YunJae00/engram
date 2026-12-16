@@ -185,3 +185,18 @@ it('an old answer with a suggestion block reads as the answer alone, with no cho
   expect(html).not.toContain('reply-chip')
   expect(html).not.toMatch(/replies|비 온 뒤에는|추천 오일/)
 })
+
+it('an interim line an older version stored draws no row, whatever comes after it, so a reloaded room reads the same before and after its answer lands', () => {
+  const before = render([
+    { role: 'user', text: '목포 가는 버스 첫차 알아봐', at: at(10, 0) },
+    { role: 'assistant', text: '터미널 시간표 볼게요.', at: at(10, 0, 3), progress: true },
+  ])
+  const after = render([
+    { role: 'user', text: '목포 가는 버스 첫차 알아봐', at: at(10, 0) },
+    { role: 'assistant', text: '터미널 시간표 볼게요.', at: at(10, 0, 3), progress: true },
+    { role: 'assistant', text: '첫차는 오전 6시 10분이에요.', at: at(10, 0, 40) },
+  ])
+  const bubbles = (html: string) => [...html.matchAll(/class="bubble-msg (user|assistant)[^"]*"[^>]*>([\s\S]*?)<\/div>/g)].map(match => `${match[1]}:${match[2]!.replace(/<[^>]+>/g, '').trim()}`)
+  expect(bubbles(before)).toEqual(['user:목포 가는 버스 첫차 알아봐'])
+  expect(bubbles(after)).toEqual(['user:목포 가는 버스 첫차 알아봐', 'assistant:첫차는 오전 6시 10분이에요.'])
+})

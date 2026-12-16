@@ -115,7 +115,7 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
         return <Fragment key={firstKey + i}><RequestLine message={m} speaker={{ id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) }} lang={lang} result={partOf(m, jobs)?.result} arrived={arrivedAt(open.current, firstKey + i)} />{note && <p className="sent-quiet" role="status" data-testid="sent-quiet">{threadT(lang)(note)}</p>}</Fragment>
       }
       if (m.event) return <p key={firstKey + i} className="room-event" role="note" data-testid="room-event">{eventLine(m.event, threadT(lang))}</p>
-      if (m.role === 'assistant' && kinds[i] !== 'pending' && (restated[i] || (!m.text.trim() && !m.attachments?.length && !failed(m)))) return null
+      if (m.role === 'assistant' && kinds[i] !== 'pending' && (m.progress || restated[i] || (!m.text.trim() && !m.attachments?.length && !failed(m)))) return null
       const live = i === lastAssistant && busy && !m.by
       const known = m.by && bots.find(bot => bot.id === m.by!.id), speaker = m.by ? m.by.id === self?.id ? self : { id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) } : self
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))
