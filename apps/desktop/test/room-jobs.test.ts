@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { appendBotTurn, createBot, readBotTranscript, updateBot } from '../../../packages/core/src/bots.js'
+import { createBot, readBotTranscript, updateBot } from '../../../packages/core/src/bots.js'
 import { createTask, listTasks, updateTask } from '../../../packages/core/src/delegated-tasks.js'
 import { initVault } from '../../../packages/core/src/vault.js'
 import { livePartRooms, roomJobs } from '../src/main/room-jobs.js'
@@ -7,7 +7,7 @@ import { readList, roomSeen } from '../src/main/rooms.js'
 import { roomOf } from '../src/main/friends.js'
 import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
 
-test('room jobs follow the ledger, and a bot with a live part is working until it ends', async () => {
+test('room jobs follow the ledger with each part\'s brief and hand-back, and a bot with a live part is working until it ends', async () => {
   const paths = await initVault(await tmpVaultRoot('room-jobs'), { git: false })
   const lead = await updateBot(paths, (await createBot(paths, { name: 'Openus' })).id, { primary: true })
   const scout = await updateBot(paths, (await createBot(paths, { name: '숙소조사' })).id, { label: '숙소 담당' })
@@ -21,8 +21,8 @@ test('room jobs follow the ledger, and a bot with a live part is working until i
   })
   const live = await listTasks(paths)
   expect(roomJobs(live, lead.id)).toEqual({ jobs: [{ id: task.id, parts: [
-    { id: 'm1', receiver: { id: scout.id, name: '숙소조사' }, marker: { room: lead.id, key: `sent:${task.id}:${scout.id}` }, state: 'running' },
-    { id: 'm2', receiver: { id: scout.id, name: '숙소조사' }, marker: { room: lead.id, key: `sent:${task.id}:${scout.id}` }, state: 'waiting' },
+    { id: 'm1', receiver: { id: scout.id, name: '숙소조사' }, brief: '하카타 숙소', state: 'running' },
+    { id: 'm2', receiver: { id: scout.id, name: '숙소조사' }, brief: '둘째', state: 'waiting' },
   ] }] })
   expect(livePartRooms(live)).toEqual([scout.id])
   const seen = roomSeen()
@@ -34,10 +34,9 @@ test('room jobs follow the ledger, and a bot with a live part is working until i
   expect(livePartRooms(ended)).toEqual([])
   const rest = await readList(paths, [], [], livePartRooms(ended), seen, () => 0)
   expect(rest.people[0]!.rows.find(row => row.room === scout.id)?.working).toBe(false)
-  await appendBotTurn(paths, scout.id, { role: 'assistant', text: '찾았어요', at: new Date().toISOString(), job: task.id, part: 'm1', key: `back:${task.id}:m1` })
   await updateTask(paths, task.id, one => { const member = one.team!.members[0]!; member.state = 'done'; member.result = '찾았어요' })
-  expect(roomJobs(await listTasks(paths), scout.id).jobs[0]!.parts[0]).toMatchObject({ state: 'done', result: `back:${task.id}:m1` })
-  expect(await readBotTranscript(paths, scout.id)).toHaveLength(1)
+  expect(roomJobs(await listTasks(paths), scout.id).jobs[0]!.parts[0]).toMatchObject({ state: 'done', result: '찾았어요' })
+  expect(await readBotTranscript(paths, scout.id)).toEqual([])
 })
 
 test('a part handed over from an earlier job shows in the giver\'s room even when this job reuses the part id', async () => {

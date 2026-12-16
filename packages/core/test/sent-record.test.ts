@@ -44,13 +44,14 @@ test('assign stores one marker and the receiver\'s by-attributed brief, and two 
   expect(briefs.map(turn => turn.key)).toEqual([briefKey('t1', 'm1'), briefKey('t1', 'm2')])
 })
 
-test('a hand-back stores the receiver\'s answer linked to the part, and an empty end stores none', async () => {
+test('a hand-back ends the marker and writes nothing into the receiver\'s room, which keeps only the request, and an empty end stores nothing either', async () => {
   const o = await desk()
   await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: 't1', to: { id: o.kim.id, name: '지민' }, parts: [{ id: 'm1', brief: '노션 조사' }], at })
   const done = { ...o.task, team: { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '노션 조사', botId: o.kim.id, background: true, state: 'done', result: '노션이 회의록을 냈습니다.', sessionKey: 's', hiredAt: at, finishedAt: at }], hires: 1, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } } as DelegatedTask
   await notePartEnd(o.paths, done, 'm1')
-  const answer = (await readBotTranscript(o.paths, o.kim.id)).find(turn => turn.role === 'assistant')
-  expect(answer).toMatchObject({ text: '노션이 회의록을 냈습니다.', job: 't1', part: 'm1', key: backKey('t1', 'm1') })
+  expect((await readBotTranscript(o.paths, o.kim.id)).map(turn => [turn.role, turn.key])).toEqual([['user', briefKey('t1', 'm1')]])
+  expect((await readBotTranscript(o.paths, o.kim.id)).some(turn => turn.key === backKey('t1', 'm1'))).toBe(false)
+  expect(handBackText(done.team!.members[0]!)).toBe('노션이 회의록을 냈습니다.')
   expect((await readBotTranscript(o.paths, o.lead.id))[0]!.sent!.state).toBe('done')
   const empty = { ...done, team: { ...done.team!, members: [{ ...done.team!.members[0]!, id: 'm2', state: 'done', unfinished: true, result: '' }] } } as DelegatedTask
   await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: 't2', to: { id: o.kim.id, name: '지민' }, parts: [{ id: 'm2', brief: '빈 조사' }], at })
@@ -129,7 +130,7 @@ test('a part handed over from an earlier job ends on the giver\'s marker even wh
   expect((await readBotTranscript(o.paths, o.lead.id)).filter(turn => turn.sent)).toEqual([])
 })
 
-test('a part that handed back is shown in the receiving room whatever its words begin with, and a part that ended without one is not, from its recorded end alone', async () => {
+test('a part that handed back keeps its words for the item whatever they begin with, never writes them into the receiving room, and a part that ended without one has none, from its recorded end alone', async () => {
   const o = await desk()
   const brief = 'List the deploys that failed this week'
   const task = { ...o.task, team: { members: [], hires: 0, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } } as DelegatedTask
@@ -140,7 +141,7 @@ test('a part that handed back is shown in the receiving room whatever its words 
   const out = JSON.parse(await handBackTool(m, () => 1000, back => memberLifecycle.finish(m, { answer: '', handBack: back }, at)).run({ items: [{ text: words, sources: ['https://status.example/billing'] }], status: 'done' }, { task: '' }))
   expect(out.accepted).toBe(true)
   await notePartEnd(o.paths, task, m.id)
-  expect((await readBotTranscript(o.paths, o.kim.id)).find(turn => turn.role === 'assistant')?.text).toBe(words)
+  expect((await readBotTranscript(o.paths, o.kim.id)).map(turn => [turn.role, turn.text])).toEqual([['user', brief]])
   expect((await readBotTranscript(o.paths, o.lead.id)).find(turn => turn.sent)!.sent!.state).toBe('done')
   releaseMember(m, at)
   expect(handBackText(m)).toBe(words)

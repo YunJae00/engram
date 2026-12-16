@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { HOLD_DEFER_MS, openItems, readBotTranscript, roomNote, roomTurns, roomView } from 'core'
+import { HOLD_DEFER_MS, openItems, readBotTranscript } from 'core'
 import { roomTalk } from '../src/main/room-talk.js'
 import { peerDesk, said, type Script } from './peer-desk.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
@@ -21,17 +21,19 @@ async function guestDesk(script: Script) {
   return { ...desk, talk: (room: string, text: string) => talk(desk.bots[room]!.id, text), lines, overlapped: () => overlap }
 }
 
-it('a bot named in another bot\'s room answers there as itself, through its own inbox, and the room\'s own bot says nothing', async () => {
-  const desk = await guestDesk(async step => said(`${step.bot}가 볼게요: 화분 물 주기는 금요일이에요.`))
-  expect(await desk.talk('미르', '@하랑 화분 물 주는 날 알려줘')).toBe(true)
+it('a bot named in a 1:1 room does not answer there: the room\'s own bot runs the message, and the named bot runs nothing', async () => {
+  const desk = await guestDesk(async step => said(`${step.bot}: 하랑한테 화분 물 주는 날 물어볼게요.`))
+  expect(await desk.talk('미르', '@하랑 화분 물 주는 날 알려줘')).toBe(false)
+  expect(await desk.lines('미르')).toEqual([])
+  await desk.chat('미르', '@하랑 화분 물 주는 날 알려줘')
   await desk.idle()
-  expect(desk.turns.map(turn => turn.bot)).toEqual(['하랑'])
-  expect(await desk.lines('미르')).toEqual(['나>@하랑 화분 물 주는 날 알려줘', '하랑>하랑가 볼게요: 화분 물 주기는 금요일이에요.'])
+  expect(desk.turns.map(turn => turn.bot)).toEqual(['미르'])
+  expect(await desk.lines('미르')).toEqual(['나>@하랑 화분 물 주는 날 알려줘', '미르>미르: 하랑한테 화분 물 주는 날 물어볼게요.'])
   expect(await desk.lines('하랑')).toEqual([])
   expect(await desk.talk('미르', '화분 몇 개야?')).toBe(false)
 })
 
-it('a busy guest answers after the work it is doing, once, and never runs two turns at once across rooms', async () => {
+it('a busy bot named in a 1:1 room gets nothing queued, and the room\'s own bot answers while it is still busy', async () => {
   let free = (): void => undefined
   const desk = await guestDesk(async step => {
     if (step.bot === '하랑' && step.nth === 1) { await new Promise<void>(open => { free = open }); return said('책장 정리 끝났어요.') }
@@ -39,36 +41,31 @@ it('a busy guest answers after the work it is doing, once, and never runs two tu
   })
   void desk.chat('하랑', '책장 정리해줘')
   await vi.waitFor(() => expect(desk.turns.map(turn => turn.bot)).toEqual(['하랑']))
-  await desk.talk('미르', '@하랑 우산 어디 뒀지?')
-  expect((await openItems(desk.paths, desk.bots['하랑']!.id)).map(item => [item.state, item.room ?? ''])).toEqual([['claimed', ''], ['queued', desk.bots['미르']!.id]])
+  expect(await desk.talk('미르', '@하랑 우산 어디 뒀지?')).toBe(false)
+  void desk.chat('미르', '@하랑 우산 어디 뒀지?')
+  await vi.waitFor(() => expect(desk.turns.map(turn => turn.bot)).toEqual(['하랑', '미르']))
+  expect((await openItems(desk.paths, desk.bots['하랑']!.id)).map(item => [item.state, item.room ?? ''])).toEqual([['claimed', '']])
   free()
   await desk.idle()
-  expect(desk.turns.map(turn => turn.bot)).toEqual(['하랑', '하랑'])
+  expect(desk.turns.map(turn => turn.bot)).toEqual(['하랑', '미르'])
   expect(desk.overlapped()).toBe(false)
-  expect((await desk.lines('미르')).filter(line => line.startsWith('하랑>'))).toEqual(['하랑>하랑: 우산은 현관에 있어요.'])
+  expect(await desk.lines('미르')).toEqual(['나>@하랑 우산 어디 뒀지?', '미르>미르: 우산은 현관에 있어요.'])
   expect(await desk.lines('하랑')).toEqual(['나>책장 정리해줘', '하랑>책장 정리 끝났어요.'])
 })
 
-it('two guests answer one after another, and the second one is given the first one\'s reply', async () => {
-  const opened: string[][] = []
-  const desk = await guestDesk(async step => {
-    opened.push((await readBotTranscript(desk.paths, desk.bots['미르']!.id)).map(turn => turn.text))
-    return said(step.bot === '하랑' ? '현관 센서는 배터리가 반이에요.' : '하랑 말대로 이번 주에 갈아요.')
-  })
-  await desk.talk('미르', '@하랑 @소담 현관 센서 배터리 어때?')
+it('two bots named in a 1:1 room make one turn of the room\'s own bot, and neither named bot speaks there', async () => {
+  const desk = await guestDesk(async step => said(step.bot === '미르' ? '하랑이랑 소담한테 나눠 물어볼게요.' : '이 말은 나오면 안 돼요.'))
+  expect(await desk.talk('미르', '@하랑 @소담 현관 센서 배터리 어때?')).toBe(false)
+  await desk.chat('미르', '@하랑 @소담 현관 센서 배터리 어때?')
   await desk.idle()
-  expect(desk.turns.map(turn => turn.bot)).toEqual(['하랑', '소담'])
-  expect(opened[1]).toContain('현관 센서는 배터리가 반이에요.')
-  const room = await readBotTranscript(desk.paths, desk.bots['미르']!.id)
-  const view = (await roomView(desk.paths, desk.bots['미르']!.id))!
-  const seen = roomTurns(room.slice(0, -1), room[0]!.turn)
-  expect(seen.history).toEqual([])
-  expect(seen.said).toEqual([{ name: '하랑', text: '현관 센서는 배터리가 반이에요.' }])
-  expect(roomNote(view, desk.bots['소담']!.id, seen.said)).toContain('하랑: 현관 센서는 배터리가 반이에요.')
+  expect(desk.turns.map(turn => turn.bot)).toEqual(['미르'])
+  expect(await desk.lines('미르')).toEqual(['나>@하랑 @소담 현관 센서 배터리 어때?', '미르>하랑이랑 소담한테 나눠 물어볼게요.'])
+  expect(await desk.lines('하랑')).toEqual([])
+  expect(await desk.lines('소담')).toEqual([])
   expect(desk.overlapped()).toBe(false)
 })
 
-it('a guest who stays busy is passed after the hold, the one after it answers, and the passed one answers later', async () => {
+it('a busy named bot holds nothing back in a 1:1 room: no hold passes, the room\'s own bot answers once, and the busy bot only finishes its own work', async () => {
   let free = (): void => undefined
   const desk = await guestDesk(async step => {
     if (step.bot === '하랑' && step.nth === 1) { await new Promise<void>(open => { free = open }); return said('세금 계산 끝났어요.') }
@@ -76,25 +73,27 @@ it('a guest who stays busy is passed after the hold, the one after it answers, a
   })
   void desk.chat('하랑', '세금 계산해줘')
   await vi.waitFor(() => expect(desk.turns.map(turn => turn.bot)).toEqual(['하랑']))
-  await desk.talk('미르', '@하랑 @소담 택배 언제 와?')
+  expect(await desk.talk('미르', '@하랑 @소담 택배 언제 와?')).toBe(false)
+  void desk.chat('미르', '@하랑 @소담 택배 언제 와?')
   await vi.advanceTimersByTimeAsync(HOLD_DEFER_MS + 10)
-  await vi.waitFor(() => expect(desk.turns.map(turn => turn.bot)).toEqual(['하랑', '소담']))
+  await vi.waitFor(() => expect(desk.turns.map(turn => turn.bot)).toEqual(['하랑', '미르']))
   free()
   await desk.idle()
-  expect(desk.turns.map(turn => turn.bot)).toEqual(['하랑', '소담', '하랑'])
-  expect((await desk.lines('미르')).slice(1)).toEqual(['소담>소담: 택배는 오후에 와요.', '하랑>하랑: 택배는 오후에 와요.'])
+  expect(desk.turns.map(turn => turn.bot)).toEqual(['하랑', '미르'])
+  expect((await desk.lines('미르')).slice(1)).toEqual(['미르>미르: 택배는 오후에 와요.'])
 })
 
-it('a stop in the host room ends the guest that speaks and drops the guests still to come', async () => {
+it('a stop in a 1:1 room ends the room\'s own bot, and no named bot was ever started', async () => {
   const desk = await guestDesk(async step => {
-    if (step.bot === '하랑') await new Promise<never>(() => undefined)
+    if (step.bot === '미르') await new Promise<never>(() => undefined)
     return said('이건 나오면 안 돼요.')
   })
-  await desk.talk('미르', '@하랑 @소담 @이든 오늘 회의실 비었어?')
-  await vi.waitFor(() => expect(desk.turns.map(turn => turn.bot)).toEqual(['하랑']))
+  expect(await desk.talk('미르', '@하랑 @소담 @이든 오늘 회의실 비었어?')).toBe(false)
+  void desk.chat('미르', '@하랑 @소담 @이든 오늘 회의실 비었어?')
+  await vi.waitFor(() => expect(desk.turns.map(turn => turn.bot)).toEqual(['미르']))
   expect(await desk.stop('미르')).toBe(true)
   await desk.idle()
-  expect(desk.turns.map(turn => turn.bot)).toEqual(['하랑'])
+  expect(desk.turns.map(turn => turn.bot)).toEqual(['미르'])
   expect(await openItems(desk.paths)).toEqual([])
   expect((await desk.lines('미르')).filter(line => !line.startsWith('나>'))).toEqual([])
 })

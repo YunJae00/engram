@@ -151,7 +151,7 @@ it('a receiver that asks the person shows as waiting at the sender, raises its c
   const theirs = (await desk.jobs('하람'))[0]!
   await desk.call('tasks:decide', theirs.id, theirs.approvals[0]!.id, 'approve')
   await desk.idle()
-  expect((await desk.room('하람')).at(-1)).toBe('보냈어요')
+  expect(await desk.room('하람')).toEqual(['미르>견적서 보내기'])
   expect((await desk.room('미르')).at(-1)).toBe('하람이 보냈어요.')
   expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)
   expect(peerItemId(theirs.from!.job, 'm1')).toBe(theirs.inbox)

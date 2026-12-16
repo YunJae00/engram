@@ -96,7 +96,7 @@ it('a stop in the group ends the speaker and drops the speakers still to come', 
   expect((await desk.lines()).filter(line => !line.startsWith('나>'))).toEqual([])
 })
 
-it('work a member hands over from the group shows its marker in the group, the request in the receiver\'s own room, and the result back in the group from that member', async () => {
+it('work a member hands over from the group shows its marker in the group, only the request as a log turn in the receiver\'s own room, and the result back in the group from that member', async () => {
   const desk = await groupDesk(['가람', '나린'], async step => {
     if (step.extra?.report) return said('라온이 찾아왔어요. 꽃집은 9시에 열어요.')
     if (step.extra?.peer) return handedBack('꽃집은 9시에 열어요')
@@ -106,6 +106,6 @@ it('work a member hands over from the group shows its marker in the group, the r
   await desk.say('@가람 꽃집 여는 시각은 라온이 맡아 줘')
   await desk.idle()
   expect(await desk.lines()).toEqual(['나>@가람 꽃집 여는 시각은 라온이 맡아 줘', '→라온', '가람>라온한테 맡겼어요.', '가람>라온이 찾아왔어요. 꽃집은 9시에 열어요.'])
-  expect(await desk.room('라온')).toEqual(['가람>동네 꽃집 여는 시간', '꽃집은 9시에 열어요'])
+  expect(await desk.room('라온')).toEqual(['가람>동네 꽃집 여는 시간'])
   expect(await desk.room('가람')).toEqual([])
 })

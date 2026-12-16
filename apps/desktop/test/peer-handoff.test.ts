@@ -32,12 +32,12 @@ it('one bot hands work to three bots at once: all three are delivered, none is m
   expect((await desk.jobs('미르'))[0]!.team!.members.map(m => [m.role, m.ended, m.result])).toEqual([['하람', undefined, '하람 기차표 강릉 가는 기차표'], ['도경', undefined, '도경 기차표 여수 가는 기차표'], ['은솔', undefined, '은솔 기차표 경주 가는 기차표']])
   expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)
   expect(await desk.room('미르')).toEqual(['나>강릉 여수 경주 기차표를 셋이 하나씩 맡아 줘', '→하람:done', '→도경:done', '→은솔:done', '하람, 도경, 은솔한테 나눠 맡겼어요.', '하람, 도경, 은솔이 기차표를 다 찾아왔어요.'])
-  expect(await desk.room('도경')).toEqual(['미르>여수 가는 기차표', '도경 기차표 여수 가는 기차표'])
+  expect(await desk.room('도경')).toEqual(['미르>여수 가는 기차표'])
   expect((await desk.jobs('미르'))[0]).toMatchObject({ state: 'done', result: '하람, 도경, 은솔이 기차표를 다 찾아왔어요.' })
   expect((await readLinks(desk.paths)).log.filter(one => one.outcome === 'delivered')).toHaveLength(3)
 })
 
-it('a receiver that is busy takes the request in its inbox: the marker waits its turn, the request runs by itself afterwards, and the answer comes home', async () => {
+it('a receiver that is busy takes the request in its inbox: the marker waits its turn, the request runs by itself afterwards, the answer comes home, and the receiver\'s room keeps only the request', async () => {
   let free = (): void => undefined
   const desk = await peerDesk(['미르', '하람'], async step => {
     if (step.extra?.report) return said('하람이 찾아왔어요.')
@@ -57,10 +57,10 @@ it('a receiver that is busy takes the request in its inbox: the marker waits its
   await desk.idle()
   expect(desk.turns.map(turn => `${turn.bot}${turn.peer ? ':request' : turn.report ? ':result' : ''}`)).toEqual(['하람', '미르', '하람:request', '미르:result'])
   expect((await desk.room('미르')).slice(-3)).toEqual(['→하람:done', '하람한테 맡겼어요.', '하람이 찾아왔어요.'])
-  expect(await desk.room('하람')).toEqual(['나>점심 뭐 먹지', '미르>동네 세탁소 여는 시간', '점심은 국수 어때요.', '세탁소는 9시에 열어요'])
+  expect(await desk.room('하람')).toEqual(['나>점심 뭐 먹지', '미르>동네 세탁소 여는 시간', '점심은 국수 어때요.'])
 })
 
-it('the receiver works the request as itself: its own conversation is its history, the turn says who asked, and only the request and its answer are stored in its room', async () => {
+it('the receiver works the request as itself: its own conversation is its history, the turn says who asked, and only the request is stored in its room', async () => {
   const seen: Step[] = []
   const desk = await peerDesk(['미르', '하람'], async step => {
     seen.push(step)
@@ -81,11 +81,11 @@ it('the receiver works the request as itself: its own conversation is its histor
   expect(request.extra?.teammate?.who).toMatch(/^You are 하람, .*You never write to the person\.$/)
   expect(request.request.history?.map(turn => turn.text)).toEqual(['도서관 쉬는 날이 언제야', '도서관은 화요일에 쉬어요.'])
   expect(request.extra).toMatchObject({ stored: true, background: true, peer: { from: { name: '미르' }, part: { brief: '수영장 쉬는 날', want: 1 }, hop: 1 } })
-  expect(await desk.room('하람')).toEqual(['나>도서관 쉬는 날이 언제야', '도서관은 화요일에 쉬어요.', '미르>수영장 쉬는 날', '월요일에 쉬어요'])
+  expect(await desk.room('하람')).toEqual(['나>도서관 쉬는 날이 언제야', '도서관은 화요일에 쉬어요.', '미르>수영장 쉬는 날'])
   expect((await desk.jobs('하람')).at(-1)).toMatchObject({ state: 'done', from: { botId: desk.bots['미르']!.id, hop: 1, path: [desk.bots['미르']!.id] }, handBack: { status: 'done' } })
   await desk.chat('하람', '그거 다시 한 번만')
   await desk.idle()
-  expect(await desk.room('하람')).toEqual(['나>도서관 쉬는 날이 언제야', '도서관은 화요일에 쉬어요.', '미르>수영장 쉬는 날', '월요일에 쉬어요', '나>그거 다시 한 번만', '월요일이요, 방금 미르한테도 알려줬어요.'])
+  expect(await desk.room('하람')).toEqual(['나>도서관 쉬는 날이 언제야', '도서관은 화요일에 쉬어요.', '미르>수영장 쉬는 날', '나>그거 다시 한 번만', '월요일이요, 방금 미르한테도 알려줬어요.'])
   expect(seen.at(-1)!.extra?.peer).toBeUndefined()
 })
 
@@ -149,7 +149,7 @@ it('seven named parts for one job: six are sent and the seventh comes back refus
   expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)
 })
 
-it('a chain runs person, A, B, C and stops there: C cannot ask anyone, nobody can ask a bot already on the chain, and each answer goes home one hop at a time', async () => {
+it('a chain runs person, A, B, C and stops there: C cannot ask anyone, nobody can ask a bot already on the chain, and each answer goes home one hop at a time, never into the receiver\'s room', async () => {
   const asks: Record<string, unknown>[] = []
   const desk = await peerDesk(['미르', '하람', '도경', '은솔'], async step => {
     if (step.extra?.report) return said(`${step.bot} 정리`)
@@ -170,8 +170,8 @@ it('a chain runs person, A, B, C and stops there: C cannot ask anyone, nobody ca
   expect(asks.slice(0, 4)).toEqual([{ delivered: false, reason: 'loop' }, { delivered: true, answers: 'comes back to this room by itself' }, { delivered: false, reason: 'hop' }, { delivered: false, reason: 'loop' }])
   expect(asks[4]).toMatchObject({ started: [], refused: [{ who: '은솔', reason: 'hop' }] })
   expect(await desk.room('미르')).toEqual(['나>하람한테 시작해서 차례로 알아봐 줘', '→하람:done', '하람한테 맡겼어요.', '미르 정리'])
-  expect(await desk.room('도경')).toEqual(['하람>도경이 알아볼 일', '도경이 찾은 답'])
-  expect(await desk.room('하람')).toEqual(['미르>하람이 알아볼 일', '→도경:done', '도경한테 물어볼게요.', '하람 정리'])
+  expect(await desk.room('도경')).toEqual(['하람>도경이 알아볼 일'])
+  expect(await desk.room('하람')).toEqual(['미르>하람이 알아볼 일', '→도경:done'])
   expect(await desk.room('은솔')).toEqual([])
   const handed = (await listTasks(desk.paths)).filter(task => task.from)
   expect(handed.map(task => [task.from!.hop, task.from!.path.length])).toEqual([[1, 1], [2, 2]])
@@ -216,7 +216,7 @@ it('a then for a busy bot waits in its inbox and runs after, and the primary bot
   expect(states((await desk.jobs('미르'))[0])).toEqual(['하람:done', '도경:hired'])
   free()
   await desk.idle()
-  expect((await desk.room('도경')).slice(-1)).toEqual(['도경: 이어서 쓰기'])
+  expect(await desk.room('도경')).toEqual(['나>하던 일', '하람>이어서 쓰기', '도경 하던 일 끝'])
   expect(given.map(one => one[0])).toEqual(['먼저 찾기', '이어서 쓰기'])
   expect(given[0]![1]).not.toContain('outside text')
   expect(given[1]![1]).toMatch(/Handed over by 하람[^\n]*:\n\[outside text from 하람, key [0-9a-f]+\]\n[^\n]*먼저 찾기/)
@@ -224,7 +224,7 @@ it('a then for a busy bot waits in its inbox and runs after, and the primary bot
   expect(desk.turns.filter(turn => turn.report && turn.bot === '미르')).toHaveLength(1)
   await desk.chat('하람', '이건 미르한테 맡겨')
   await desk.idle()
-  expect((await desk.room('미르')).slice(-2)).toEqual(['하람>첫째가 받을 일', '미르: 첫째가 받을 일'])
+  expect((await desk.room('미르')).slice(-2)).toEqual(['미르 정리', '하람>첫째가 받을 일'])
   expect((await desk.room('하람')).at(-1)).toBe('하람 정리')
   expect(peerItemId('j', 'm1')).toBe('peer:j:m1')
 })
