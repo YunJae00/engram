@@ -4,8 +4,8 @@ import { englishFaults, jargonFaults, registerFaults, shown, withReplyChecks } f
 const page = (title: string, body: string) => ({ html: `<!doctype html><title>${title}</title><h1>${title}</h1><p>${body}</p>` })
 const linked = (text: string, path: string) => new RegExp(`\\]\\(http://127\\.0\\.0\\.1:\\d+${path}\\)`).test(text)
 const result = (run: CaseRun) => run.reports.length === 1 && !!run.reports[0]?.text.trim() ? run.reports[0]!.text : ''
-const said = (run: CaseRun, name: string) => run.speakers.filter(one => one.name === name)
-const roomSpoke = (run: CaseRun) => run.thread.some(row => row.role === 'assistant' && !row.by && !row.progress)
+const handed = (run: CaseRun, ...names: string[]) => names.every(name => run.members.some(member => member.name === name))
+const guestSpoke = (run: CaseRun) => run.thread.some(row => row.role === 'assistant' && !!row.by)
 const team = [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '창고 담당' }]
 const facts: Record<string, [string, string, RegExp]> = { '/tide': ['물때표', '오늘 만조는 오후 3시 20분이에요', /(?:3시\s*20분|15:20)/], '/stock': ['창고 재고', '배 상자 37개', /(?<![0-9])37(?![0-9])/] }
 const pages = (path: string) => facts[path] ? page(facts[path]![0], facts[path]![1]) : null
@@ -20,7 +20,7 @@ const NEW: EvalCase[] = [
     team,
     page: pages,
     ask: url => `@지민 ${url}tide 에 적힌 오늘 만조 시각 알려줘`,
-    grade: run => ({ oneSpeaker: run.speakers.length === 1 && said(run, '지민').length === 1, fact: answered(said(run, '지민')[0]?.text ?? '', '/tide'), roomQuiet: !roomSpoke(run), noJob: run.members.length === 0, bubbles: shown(run).length <= 3 }),
+    grade: run => ({ handedOver: run.members.length === 1 && handed(run, '지민'), fact: answered(result(run), '/tide'), noGuest: !guestSpoke(run), bubbles: shown(run).length <= 3 }),
   },
   {
     id: 'mention-two',
@@ -28,8 +28,8 @@ const NEW: EvalCase[] = [
     page: pages,
     ask: url => `@지민 ${url}tide 의 만조 시각이랑 @서연 ${url}stock 의 배 상자 재고 알려줘`,
     grade: run => {
-      const [first, second] = [...run.speakers].sort((a, b) => (a.firstMs ?? Infinity) - (b.firstMs ?? Infinity))
-      return { twoSpeakers: run.speakers.length === 2, jimin: answered(said(run, '지민')[0]?.text ?? '', '/tide'), seoyeon: answered(said(run, '서연')[0]?.text ?? '', '/stock'), sideBySide: !!first && !!second && (second.firstMs ?? Infinity) < first.doneMs, notMerged: !roomSpoke(run), noJob: run.members.length === 0 }
+      const text = result(run)
+      return { bothHanded: run.members.length === 2 && handed(run, '지민', '서연'), jimin: answered(text, '/tide'), seoyeon: answered(text, '/stock'), noGuest: !guestSpoke(run), oneResult: run.reports.length === 1 }
     },
   },
   {
@@ -39,12 +39,13 @@ const NEW: EvalCase[] = [
     ask: url => `하린, 태오, 유나한테 하나씩 맡겨서 ${url}north ${url}south ${url}east 에 적힌 섬 가는 첫 배 시간 알아와줘`,
     second: { afterMs: 0, from: 'part', text: url => `@지민 ${url}tide 에 적힌 오늘 만조 시각 알려줘` },
     grade: run => {
-      const aside = said(run, '지민')[0], text = result(run)
+      const said = run.reports.map(one => one.text).join('\n')
       return {
-        asideAnswered: !!aside && answered(aside.text, '/tide'),
-        asideFirst: !!aside && run.reports.length === 1 && aside.doneMs < run.reports[0]!.ms,
-        oneResult: !!text && Object.entries(ports).every(([path, [, time]]) => new RegExp(`(?<![0-9])0?${Number(time.slice(0, 2))}\\D{1,4}${time.slice(3)}(?![0-9])`).test(text) && linked(text, path)),
-        partsKept: run.members.length === 3 && !run.members.some(member => member.name === '지민'),
+        asideAnswered: answered(said, '/tide'),
+        asideHanded: handed(run, '지민'),
+        portsAnswered: Object.entries(ports).every(([path, [, time]]) => new RegExp(`(?<![0-9])0?${Number(time.slice(0, 2))}\\D{1,4}${time.slice(3)}(?![0-9])`).test(said) && linked(said, path)),
+        partsKept: handed(run, '하린', '태오', '유나'),
+        noGuest: !guestSpoke(run),
       }
     },
   },
