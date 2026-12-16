@@ -52,22 +52,21 @@ describe('the first line is the lead\'s own words, not a host waiting line', () 
     expect(() => source('first-line.ts')).toThrow()
   })
 
-  it('stack-3: a lookup\'s first line is the lead\'s own and stays after a reset, and nothing is held back from the stream', () => {
+  it('stack-3: a lookup\'s first line is the lead\'s own, is kept as its own row once the tool call starts, and nothing is held back from the stream', () => {
     const store = createBotThreads()
     store.begin('1', '애플 주식 지금 얼마야')
-    store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '지금 시세 확인할게요.\n\n' })
-    store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '', reset: true })
-    store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '지금 1주에 181달러예요.' })
+    store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '지금 시세 확인할게요.' })
+    store.handleEvent({ type: 'chat:first', channel: 'bot-1', id: 't1', key: 'first:t1', text: '지금 시세 확인할게요.' })
     store.handleEvent({ type: 'chat:done', channel: 'bot-1', text: '지금 1주에 181달러예요.' })
-    expect(store.thread('1').messages.map(message => message.text)).toEqual(['애플 주식 지금 얼마야', '지금 시세 확인할게요.\n\n', '지금 1주에 181달러예요.'])
+    expect(store.thread('1').messages.map(message => [message.text, message.key ?? '', !!message.streaming])).toEqual([['애플 주식 지금 얼마야', '', false], ['지금 시세 확인할게요.', 'first:t1', false], ['지금 1주에 181달러예요.', '', false]])
     const ipc = source('ipc.ts')
     expect(ipc).not.toContain('ack: { channel,')
-    expect(ipc).toContain("if (!signal.aborted) broadcast({ type: 'chat:token', channel, text })")
+    expect(ipc).toContain("if (!signal.aborted && !peer) broadcast({ type: 'chat:token', channel, text })")
     expect(ipc).not.toContain('replying')
     expect(source('aside-ipc.ts')).not.toMatch(/asideVoice|heldRounds|quick\(/)
   })
 
-  it('a line the lead writes before a tool call is closed when the call starts and is not kept in the transcript', async () => {
+  it('a line the lead writes before a tool call is stored once by the turn\'s own first-line store, and the progress tracker neither resets the stream nor stores it', async () => {
     const root = await mkdtemp(join(process.cwd(), 'tmp/c3c-')), paths = await initVault(root, { git: false })
     try {
       const progress = conversationProgress(), channel = 'bot-1'
@@ -76,10 +75,10 @@ describe('the first line is the lead\'s own words, not a host waiting line', () 
       bus.sent.length = 0
       progress.observe({ type: 'chat:token', channel, text: '콩떡이 기억해 둘게요.\n\n' })
       progress.observe({ type: 'bot:step', channel, line: 'keep_in_mind: 콩떡' } as never)
-      expect(bus.sent.filter(event => event.type === 'chat:token' && event.reset)).toHaveLength(1)
-      progress.observe({ type: 'chat:token', channel, text: '', reset: true })
+      expect(bus.sent).toEqual([])
       expect((await readBotTranscript(paths, '1')).map(turn => turn.text)).toEqual(['우리 강아지 이름은 콩떡이야. 기억해'])
-      expect(source('ipc.ts')).toContain('onReset: tool => { broadcast(')
+      expect(source('ipc.ts')).not.toContain('onReset:')
+      expect(source('ipc.ts')).toContain("const id = newTurnId(), key = `first:${id}`, said = finishProgress(channel, text)")
     } finally { turnGoals.delete('bot-1'); await rm(root, { recursive: true, force: true }) }
   })
 
@@ -193,23 +192,24 @@ describe('the lead\'s words stream as written, before and between tool calls', (
     expect(await streamed(['지금 1달러에 1,385원이에요.'])).toEqual(['지금 1달러에 1,385원이에요.'])
   })
 
-  it('keeps every interim line in the live thread as the model wrote it and stores none, with no language check by the host; the Korean rule is in the prompt', async () => {
+  it('keeps the first line as its own row and every later interim line in the live line, as the model wrote them, and stores no progress turn, with no language check by the host; the Korean rule is in the prompt', async () => {
     const store = createBotThreads()
     store.begin('1', 'fixtures/meeting-notes.md 팀에 공유하기 좋게 정리해줘')
     store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: 'I\'ll read the file first.' })
-    store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '', reset: true })
-    store.handleEvent({ type: 'chat:token', channel: 'bot-1', text: '결정사항이랑 할 일 위주로 정리했어요.' })
+    store.handleEvent({ type: 'chat:first', channel: 'bot-1', id: 'f1', key: 'first:f1', text: 'I\'ll read the file first.' })
     store.handleEvent({ type: 'chat:done', channel: 'bot-1', text: '결정사항이랑 할 일 위주로 정리했어요.' })
     expect(store.thread('1').messages.map(message => message.text)).toEqual(['fixtures/meeting-notes.md 팀에 공유하기 좋게 정리해줘', 'I\'ll read the file first.', '결정사항이랑 할 일 위주로 정리했어요.'])
     expect(sessionRules({ engineId: 'claude', desktop: false, tools: [] })).toContain(SPEAK_RULE)
     store.begin('2', '도시 네 곳 날씨 정리해줘')
-    store.handleEvent({ type: 'chat:token', channel: 'bot-2', text: '셋 중 둘은 끝났어요.' })
-    store.handleEvent({ type: 'chat:token', channel: 'bot-2', text: '', reset: true })
-    expect(store.thread('2').messages.find(message => message.progress)?.text).toBe('셋 중 둘은 끝났어요.')
+    store.handleEvent({ type: 'chat:first', channel: 'bot-2', id: 'f2', key: 'first:f2', text: '날씨부터 볼게요.' })
+    store.handleEvent({ type: 'bot:step', channel: 'bot-2', line: 'said: 셋 중 둘은 끝났어요.' })
+    expect(store.thread('2').workLines).toEqual(['said: 셋 중 둘은 끝났어요.'])
+    expect(store.thread('2').messages.map(message => message.text)).toEqual(['도시 네 곳 날씨 정리해줘', '날씨부터 볼게요.', ''])
     store.begin('3', 'Read all four items')
-    store.handleEvent({ type: 'chat:token', channel: 'bot-3', text: 'Two of four are done.' })
-    store.handleEvent({ type: 'chat:token', channel: 'bot-3', text: '', reset: true })
-    expect(store.thread('3').messages.find(message => message.progress)?.text).toBe('Two of four are done.')
+    store.handleEvent({ type: 'chat:first', channel: 'bot-3', id: 'f3', key: 'first:f3', text: 'Reading them now.' })
+    store.handleEvent({ type: 'bot:step', channel: 'bot-3', line: 'said: Two of four are done.' })
+    expect(store.thread('3').workLines).toEqual(['said: Two of four are done.'])
+    expect(store.thread('3').messages.some(message => message.progress)).toBe(false)
 
     const root = await mkdtemp(join(process.cwd(), 'tmp/c3c-')), paths = await initVault(root, { git: false })
     try {

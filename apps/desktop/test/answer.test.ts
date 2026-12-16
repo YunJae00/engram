@@ -430,6 +430,52 @@ describe('a correction, a file sort and a slide fix are the model\'s own tool ca
   it('answer.ts has no reply of its own', () => {
     const own = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')
     expect(own).not.toMatch(/desk-lane|keptFix|plainKeep|slideTitleFix|fixSlideTitle|sortByKind|keepAsk|const host/)
-    expect(own).toContain("return runBot({ engine, workdir: engineCwd(paths), tools: menu.map(handOver) }, message, {")
+    expect(own).toContain("return runBot({ engine, workdir: engineCwd(paths), tools: menu.map(handOver).map(kept) }, message, {")
+  })
+})
+
+describe('a delegating step keeps only its first line', () => {
+  const handing = (said: { before?: string; after: string }): Engine => ({
+    id: 'mock', desktopToolIsolation: true,
+    detect: async () => ({ installed: true, loggedIn: true }),
+    run: async function* () { yield { type: 'result', text: '' } },
+    runTools: async (job: ToolSessionJob) => {
+      if (said.before) job.onToken?.(said.before)
+      const assign = job.tools.find(tool => tool.name === 'assign')!
+      job.onReset?.('assign')
+      await assign.run({ parts: [{ who: '서진', brief: '사내 체육대회 장소 후보 찾기' }] }, { task: '' })
+      job.onToken?.(said.after)
+      return { answer: said.after }
+    },
+  }) as unknown as Engine
+  const assign: AgentTool = { name: 'assign', description: 'hands work over', argsSchema: { type: 'object' }, acts: false, facts: true, run: async () => JSON.stringify({ started: [{ who: '서진', part: '체육대회 장소' }] }) }
+
+  it('stores the line written before the call once, streams nothing after it, and answers nothing: the first line and the item are the whole turn', async () => {
+    const kept: string[] = [], streamed: string[] = []
+    const done = await answer(await openWorld(await temp(), handing({ before: '서진한테 장소 찾아달라고 할게요.', after: '서진한테 넘겼어요.' })), '체육대회 장소 서진한테 알아봐 달라고 해', { tools: [assign], onFirst: async text => { kept.push(text) }, onToken: text => { streamed.push(text) } })
+    expect(kept).toEqual(['서진한테 장소 찾아달라고 할게요.'])
+    expect(streamed).toEqual(['서진한테 장소 찾아달라고 할게요.'])
+    expect(done.result?.answer).toBe('')
+    expect(done.first).toBe('서진한테 장소 찾아달라고 할게요.')
+    expect(done.delegated).toBe(true)
+  })
+
+  it('with no line before the call, keeps no first line and the text after the call is the answer', async () => {
+    const kept: string[] = []
+    const done = await answer(await openWorld(await temp(), handing({ after: '서진한테 장소 후보 찾아 달라고 맡겼어요.' })), '체육대회 장소 서진한테 알아봐 달라고 해', { tools: [assign], onFirst: async text => { kept.push(text) } })
+    expect(kept).toEqual([])
+    expect(done.result?.answer).toBe('서진한테 장소 후보 찾아 달라고 맡겼어요.')
+    expect(done.first).toBeUndefined()
+    expect(done.delegated).toBeUndefined()
+  })
+
+  it('a step that also read something keeps its answer: only a step whose every call handed work over drops its trailing text', async () => {
+    const look: AgentTool = { name: 'search_web', description: 'searches', argsSchema: { type: 'object' }, acts: false, run: async () => 'results' }
+    const engine = { ...handing({ before: '장소부터 볼게요.', after: '잠실 체육관이 비어 있어요. 서진한테 예약도 맡겼어요.' }) } as Engine
+    const runTools = engine.runTools!
+    engine.runTools = async job => { job.onToken?.('장소부터 볼게요.'); job.onReset?.('search_web'); await job.tools.find(tool => tool.name === 'search_web')!.run({}, { task: '' }); return runTools({ ...job, onToken: () => undefined }) }
+    const done = await answer(await openWorld(await temp(), engine), '체육대회 장소 찾고 서진한테 예약 맡겨', { tools: [assign, look], onFirst: async () => undefined })
+    expect(done.result?.answer).toBe('잠실 체육관이 비어 있어요. 서진한테 예약도 맡겼어요.')
+    expect(done.delegated).toBeUndefined()
   })
 })

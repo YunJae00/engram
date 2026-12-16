@@ -150,8 +150,8 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
 
   it('"멈춰" during a desk build the lead handed to the build step ends the build at once and ends the turn as stopped: no reply is posted for a file that was not made', async () => {
     const stop = new AbortController()
-    let built: Promise<string> | undefined
-    const build: AgentTool = { name: 'word_write', effect: 'act', description: '', argsSchema: { type: 'object', properties: {}, required: [] }, acts: true, run: (_args, context) => new Promise<string>((_resolve, reject) => context.signal!.addEventListener('abort', () => reject(new Error('stopped')))) }
+    let built: Promise<string> | undefined, writing: Promise<string> | undefined
+    const build: AgentTool = { name: 'word_write', effect: 'act', description: '', argsSchema: { type: 'object', properties: {}, required: [] }, acts: true, run: (_args, context) => writing = new Promise<string>((_resolve, reject) => context.signal!.addEventListener('abort', () => reject(new Error('stopped')))) }
     const engine = new class extends MockEngine { async runTools(job: ToolSessionJob): Promise<ToolSessionResult> {
       const handOff = job.tools.find(tool => tool.name === 'build')
       if (handOff) { await Promise.resolve(handOff.run({ what: '회고 메모 워드' }, { task: '' })).catch(() => undefined); return { answer: '' } }
@@ -163,7 +163,8 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
     setTimeout(() => stop.abort(), 50)
     const began = Date.now()
     const { result, trace } = await answerTurn(await openWorld(await mkdtemp(join(temporary, 'engram-s16-stop-')), engine), '회고 메모 워드로 정리해줘', { tools: [build], signal: stop.signal })
-    await expect(built).rejects.toThrow('stopped')
+    await expect(writing).rejects.toThrow('stopped')
+    await expect(built).rejects.toThrow()
     expect(Date.now() - began).toBeLessThan(3000)
     expect(result).toBeUndefined()
     expect(trace.end).toBe('stop')

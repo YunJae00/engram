@@ -177,7 +177,8 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
   })
 
   it('an aborted turn ends with the stop line or nothing, never an empty finished bubble, and no held draft is dropped from the screen', () => {
-    expect(ipc).not.toMatch(/type: 'chat:done', channel, text: ''/)
+    expect(ipc.match(/type: 'chat:done', channel, text: ''/g)).toEqual(["type: 'chat:done', channel, text: ''"])
+    expect(ipc).toContain("} else if (!turn && ran.first !== undefined) {\n        answering.delete(channel)\n        broadcast({ type: 'chat:done', channel, text: '' })\n")
     for (const gone of ['answerOnly', 'holdTaskResult', 'dropHeldDraft', 'Not verified as complete.', 'keepStopMark', 'noteStopped']) expect(ipc).not.toContain(gone)
   })
 })

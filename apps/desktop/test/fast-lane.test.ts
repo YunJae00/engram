@@ -38,7 +38,7 @@ it('gives a short question and a short job the same call, and the host asks neit
 
 it('gives a lookup the chat menu like any turn, the shell only to the build step, and hands mid-turn words to the running turn', () => {
   const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-  expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).toContain("return runBot({ engine, workdir: engineCwd(paths), tools: menu.map(handOver) }, message, {")
+  expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).toContain("return runBot({ engine, workdir: engineCwd(paths), tools: menu.map(handOver).map(kept) }, message, {")
   expect(ipc).toContain('...(native && !reportTurn ? { native } : {}),')
   expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).toContain("result = await step('build', { ...notes, build: { what: passed.what, said: passed.said, heard } }, everyTool, native)")
   expect(ipc).toContain('takeSteer: () => { const said = takeFollowUps(channel); steered.push(...said); return said }, steered: signal => followUpSaid(channel, signal)')
@@ -83,9 +83,10 @@ it('streams a lookup turn\'s words as they come, like any turn, with nothing hel
     expect(trace.final.text).toBe('지금 1달러에 1,385원이에요.')
   } finally { await rm(root, { recursive: true, force: true }) }
   const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-  expect(ipc).toContain("if (!signal.aborted) broadcast({ type: 'chat:token', channel, text })")
+  expect(ipc).toContain("if (!signal.aborted && !peer) broadcast({ type: 'chat:token', channel, text })")
   expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/firstLineState|\bheld\b/)
-  expect(ipc).toContain('onReset: tool => { broadcast(')
+  expect(ipc).not.toContain('onReset:')
+  expect(ipc).toContain('onFirst: async (text: string) => {')
 })
 
 it('posts a lookup\'s answer as written, a failure report included, and no host line is put after it', async () => {
