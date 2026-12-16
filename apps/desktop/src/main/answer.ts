@@ -164,7 +164,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let streamed = '', said = '', firstDone = false, result: AgentLoopResult | undefined, failure: unknown
   let first: string | undefined, firstKept: Promise<void> = Promise.resolve(), delegations = 0
   const called: string[] = []
-  const handedOff = (): boolean => first !== undefined && delegations > 0 && called.every(name => DELEGATING.includes(name))
+  const handedOff = (): boolean => first !== undefined && !heard.length && delegations > 0 && called.every(name => DELEGATING.includes(name))
   const handing: Promise<void>[] = []
   const kept = (tool: AgentTool): AgentTool => ({ ...tool, run: async (args, ctx) => {
     await firstKept

@@ -478,4 +478,20 @@ describe('a delegating step keeps only its first line', () => {
     expect(done.result?.answer).toBe('잠실 체육관이 비어 있어요. 서진한테 예약도 맡겼어요.')
     expect(done.delegated).toBeUndefined()
   })
+
+  it('a step that read a message the person sent meanwhile keeps the text it wrote for that message', async () => {
+    const asked = ['회의실 프로젝터 리모컨 어디 있지?'], reply = '리모컨은 회의실 서랍 맨 위 칸에 있어요.'
+    const engine = { ...handing({ after: '' }) } as Engine
+    engine.runTools = async job => {
+      job.onToken?.('서진한테 장소 찾아달라고 할게요.')
+      job.onReset?.('assign')
+      const seen = await job.tools.find(tool => tool.name === 'assign')!.run({ parts: [{ who: '서진', brief: '사내 체육대회 장소 후보 찾기' }] }, { task: '' })
+      const text = typeof seen === 'string' ? seen : seen.text
+      return { answer: text.includes('리모컨') ? reply : '' }
+    }
+    const done = await answer(await openWorld(await temp(), engine), '체육대회 장소 서진한테 알아봐 달라고 해', { tools: [assign], onFirst: async () => undefined, takeSteer: () => asked.splice(0) })
+    expect(asked).toEqual([])
+    expect(done.result?.answer).toBe(reply)
+    expect(done.delegated).toBeUndefined()
+  })
 })

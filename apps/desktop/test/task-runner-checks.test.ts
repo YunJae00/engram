@@ -95,7 +95,7 @@ it('ends a delivered answer that names a sign-in done, and keeps continuing work
   await cut.chat('공지 네 개 다 읽어줘')
   expect((await listTasks(cut.paths))[0]).toMatchObject({ state: 'done', turns: 2 })
   const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
-  expect(ipc).toContain("...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && result.answer.trim() ? { delivered: true } : {})")
+  expect(ipc).toContain("...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && linked().trim() ? { delivered: true } : {})")
 })
 
 const budgetStop = { answer: '리드 목록 세 개 중 두 개까지 합쳤어요.', asked: false, unfinished: true, unfinishedReason: 'The task token budget (56,032 new tokens available for this turn) was reached.', steps: 1, budgetExhausted: true, tokensUsed: 56_032 }

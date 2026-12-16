@@ -1452,6 +1452,7 @@ export function registerIpc(ctx: VaultContext): void {
     const reportTurn = turn?.report === true && !guided && !recovery && !savedRoutine && !attachments.paths.length
     let resendAfterOutage = false
     let toolStarted = false
+    let firstKept: { key: string; text: string } | undefined
     let afterAnswer: (() => Promise<void>) | undefined
     try {
       assertDesktopChatEngine(channel, engine)
@@ -1509,6 +1510,7 @@ export function registerIpc(ctx: VaultContext): void {
           scheduled: !!request.scheduled,
           onFirst: async (text: string) => {
             const id = newTurnId(), key = `first:${id}`, said = finishProgress(channel, text)
+            firstKept = { key, text: said }
             const kept = await recordAsk().then(() => appendBotTurn(paths, view ? view.id : bot.id, { id, key, role: 'assistant', text: said, at: shownAt(channel), ...(speaker ? { by: speaker, ...(turn?.room?.turn ? { turn: turn.room.turn } : {}) } : {}) })).then(() => true, error => { flog('chat-first-save', error); return false })
             if (kept && !signal.aborted) broadcast({ type: 'chat:first', channel, id, key, text: said })
           },
@@ -1530,9 +1532,9 @@ export function registerIpc(ctx: VaultContext): void {
       endDesktopTurn(channel)
       await deliverOutputs(paths, native?.cwd ?? workFolder, result, nativeSince, request.message)
       result.files = [...result.files ?? [], ...teamFiles(reporting).filter(card => !result.files?.some(one => one.href === card.href))]
-      const linked = (): string => withFiles(result.answer, result.files)
+      const linked = (): string => result.answer.trim() || !firstKept ? withFiles(result.answer, result.files) : firstKept.text
       const finished = canLearnTurn(result)
-      turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !ran.delegated && !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, files: result.files, said: saidSoFar(channel), ...(back ? { handBack: back } : {}), ...(ran.first !== undefined ? { shown: true as const } : {}), ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && result.answer.trim() ? { delivered: true } : {}) })
+      turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !ran.delegated && !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, files: result.files, said: saidSoFar(channel), ...(back ? { handBack: back } : {}), ...(firstKept && !result.answer.trim() ? { firstKey: firstKept.key } : {}), ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && linked().trim() ? { delivered: true } : {}) })
       if ((!turn || result.asked) && (result.answer.trim() || result.files.length)) {
         await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)
         flog('chat-phase', JSON.stringify({ channel, phase: 'answer-delivered', ms: Date.now() - nativeSince }))

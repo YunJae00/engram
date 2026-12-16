@@ -99,10 +99,10 @@ describe('stack-11: a reply in a Korean thread with no Korean word gets the word
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(existsSync(new URL('../src/main/first-line.ts', import.meta.url))).toBe(false)
   })
-  it('ipc runs no pass over the answer before delivery: the files are attached to the answer the model wrote', () => {
+  it('ipc runs no pass over the answer before delivery: the files are attached to the answer the model wrote, and a step whose only words are its stored first line closes with that line as written', () => {
     expect(ipcTurn().match(/result\.answer = /g)).toBeNull()
     expect(ipc()).not.toMatch(/answerOnly/)
-    expect(ipc()).toMatch(/const linked = \(\): string => withFiles\(result\.answer, result\.files\)/)
+    expect(ipc()).toMatch(/const linked = \(\): string => result\.answer\.trim\(\) \|\| !firstKept \? withFiles\(result\.answer, result\.files\) : firstKept\.text/)
   })
 })
 
