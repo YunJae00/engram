@@ -40,6 +40,7 @@
 .request-line.arrived { animation: enter-up var(--motion-slow) var(--ease); }
 .request-chip { display: inline-flex; align-items: center; gap: var(--space-2); padding: 4px 10px 4px 0; border: 0; background: transparent; color: var(--text-3); font: var(--t-caption); cursor: pointer; }
 .request-chip:hover { color: var(--text); }
+.request-from { color: inherit; }
 .sent-line { margin: 0 0 0 calc(20px + var(--space-2)); padding-left: 10px; color: var(--text-3); font: var(--t-caption); }
 .sent-brief { margin: var(--space-1) 0 0 calc(20px + var(--space-2)); padding: var(--space-2) var(--space-3); border-radius: var(--radius-bubble); background: var(--fill-card); color: var(--text-2); font: var(--t-caption); }
 .sent-brief p { margin: 0; white-space: pre-wrap; }
