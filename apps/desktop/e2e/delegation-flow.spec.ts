@@ -50,7 +50,7 @@ test('a delegation shows one first line and one item in the asking room, the res
 
 test('another question asked while the work is out is answered at once, and no row above it moves', async () => {
   const world = await peerWorld('e2e-flow-aside', ['Marketer', 'Codebase'], {
-    Marketer: [lead({ say: SENT }), [{ say: '오늘은 수요일이에요.' }], [{ say: RESULT }]],
+    Marketer: [lead({ say: SENT }), [{ say: '창고 열쇠는 경비실에 맡겨 뒀어요.' }], [{ say: RESULT }]],
     Codebase: [part(9000)],
   })
   app = await world.launch()
@@ -61,10 +61,10 @@ test('another question asked while the work is out is answered at once, and no r
   await shot(mine, 's2-aside-01-enter')
   await expect.poll(() => visibleRows(mine), { timeout: 20_000 }).toEqual([`나:${ASKED}`, `봇:${FIRST}`, '항목:Codebase·진행 중'])
   await shot(mine, 's2-aside-02-item')
-  await say(app, sender!, '오늘 무슨 요일이야?')
-  await expect.poll(() => visibleRows(mine), { timeout: 20_000 }).toEqual([`나:${ASKED}`, `봇:${FIRST}`, '항목:Codebase·진행 중', '나:오늘 무슨 요일이야?', '봇:오늘은 수요일이에요.'])
+  await say(app, sender!, '창고 열쇠 누가 갖고 있어?')
+  await expect.poll(() => visibleRows(mine), { timeout: 20_000 }).toEqual([`나:${ASKED}`, `봇:${FIRST}`, '항목:Codebase·진행 중', '나:창고 열쇠 누가 갖고 있어?', '봇:창고 열쇠는 경비실에 맡겨 뒀어요.'])
   await shot(mine, 's2-aside-03-answered')
-  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual([`나:${ASKED}`, `봇:${FIRST}`, '항목:Codebase·완료', '나:오늘 무슨 요일이야?', '봇:오늘은 수요일이에요.', `봇:${RESULT}`])
+  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual([`나:${ASKED}`, `봇:${FIRST}`, '항목:Codebase·완료', '나:창고 열쇠 누가 갖고 있어?', '봇:창고 열쇠는 경비실에 맡겨 뒀어요.', `봇:${RESULT}`])
   await shot(mine, 's2-aside-04-result')
   expect(flicker(await rows())).toEqual([])
   const theirs = await roomWindow(app, receiver!.id)
