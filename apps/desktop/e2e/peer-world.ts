@@ -1,4 +1,4 @@
-import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { _electron as electron, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { createBot, initVault, listTasks, readBotTranscript, resetBotsToV2, type Bot, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { roomWindow } from './room-window.mjs'
 
 const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
-export interface Step { say?: string; tool?: string; args?: Record<string, unknown>; wait?: number }
+export interface Step { say?: string; tool?: string; args?: Record<string, unknown>; wait?: number; detach?: true }
 export type Turns = Record<string, Step[][]>
 export const handBack = (text: string, source = 'https://found.example/it'): Step => ({ tool: 'hand_back', args: { items: [{ text, sources: [source] }], status: 'done' } })
 export const assign = (...parts: { who: string; brief: string; reply?: false; make?: true }[]): Step => ({ tool: 'assign', args: { ask: parts.map(part => part.brief).join(', '), parts } })
@@ -37,3 +37,37 @@ export async function say(app: ElectronApplication, bot: Bot, text: string): Pro
   return page
 }
 export const NO_ERROR = '[data-testid=chat-notice], [data-testid=bubble-resend], .bubble-msg.error'
+
+function rowsOf(root: Element): string[] {
+  return [...root.querySelectorAll<HTMLElement>('.bubble-msg, [data-testid=sent-marker], [data-testid=request-line], [data-testid=room-event]')].filter(node => node.getClientRects().length).map(node => {
+    const text = node.innerText.replace(/\s+/g, ' ').trim()
+    if (node.matches('[data-testid=sent-marker]')) return `항목:${node.querySelector<HTMLElement>('.sent-name')?.innerText.trim() ?? ''}·${node.querySelector<HTMLElement>('[data-testid=sent-status]')?.innerText.trim() ?? ''}`
+    if (node.matches('[data-testid=request-line]')) return `기록:${node.querySelector<HTMLElement>('.request-from')?.innerText.trim() ?? text}`
+    if (node.matches('[data-testid=room-event]')) return `알림:${text}`
+    return `${node.classList.contains('user') ? '나' : '봇'}:${text}`
+  })
+}
+
+export const visibleRows = (root: Page | Locator): Promise<string[]> => ('goto' in root ? root.locator('body') : root).evaluate(rowsOf)
+
+const sameRow = (before: string, after: string): boolean => before === after || before.startsWith('항목:') && after.startsWith(before.slice(0, before.indexOf('·') + 1)) || before.startsWith('봇:') && after.startsWith(before)
+
+export function flicker(samples: readonly string[][]): string[] {
+  return samples.flatMap((after, at) => {
+    const before = samples[at - 1]
+    return before && before.some((row, i) => !after[i] || !sameRow(row, after[i]!)) ? [`${JSON.stringify(before)} -> ${JSON.stringify(after)}`] : []
+  })
+}
+
+export function watchRows(root: Page | Locator, everyMs = 100): () => Promise<string[][]> {
+  const log: string[][] = []
+  let on = true
+  const sampled = (async () => {
+    while (on) {
+      const now = await visibleRows(root).catch(() => undefined)
+      if (now && JSON.stringify(now) !== JSON.stringify(log.at(-1))) log.push(now)
+      await new Promise(resolve => setTimeout(resolve, everyMs))
+    }
+  })()
+  return async () => { on = false; await sampled; return log }
+}

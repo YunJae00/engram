@@ -19,3 +19,21 @@ it('the big tier can be given its own canned reply, and falls back to the shared
   expect(await said('BOT-STEP', 'big')).toBe('{"tool":"render_file"}')
   expect(await said('BOT-ANSWER', 'big')).toBe('대패')
 })
+
+it('a scripted turn streams text before a tool, resets at the tool, and answers only with the text after the last tool', async () => {
+  const engine = new MockEngine({ script: JSON.stringify({ lead: [{ say: '서랍장 치수 볼게요.' }, { tool: 'look' }, { say: '서랍장은 폭 80cm예요.' }] }) })
+  const seen: string[] = []
+  const look = { name: 'look', description: '', argsSchema: {}, run: async () => { seen.push('run'); return 'ok' } }
+  const result = await engine.runTools!({ system: '', prompt: '', tools: [look], onToken: (text: string) => seen.push(`token:${text}`), onReset: (tool?: string) => seen.push(`reset:${tool}`) } as never)
+  expect(seen).toEqual(['token:서랍장 치수 볼게요.', 'reset:look', 'run', 'token:서랍장은 폭 80cm예요.'])
+  expect(result.answer).toBe('서랍장은 폭 80cm예요.')
+})
+
+it('a scripted turn that ends with a tool answers nothing, and a detached tool is left running when the turn ends', async () => {
+  let release: () => void = () => undefined
+  const engine = new MockEngine({ script: JSON.stringify({ lead: [{ say: '서랍장 치수 볼게요.' }, { tool: 'look', detach: true }] }) })
+  const look = { name: 'look', description: '', argsSchema: {}, run: () => new Promise<string>(resolve => { release = () => resolve('ok') }) }
+  const result = await engine.runTools!({ system: '', prompt: '', tools: [look] } as never)
+  expect(result.answer).toBe('')
+  release()
+})

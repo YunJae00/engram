@@ -4,7 +4,7 @@ import { jobKindOf } from '../jobs/prompts.js'
 import type { Engine, EngineDetection, EngineEvent, EngineJobInput, ToolSessionJob, ToolSessionResult } from './types.js'
 
 type MockResponse = string | ((prompt: string) => string)
-interface ScriptStep { say?: string; tool?: string; args?: Record<string, unknown>; wait?: number; setup?: number }
+interface ScriptStep { say?: string; tool?: string; args?: Record<string, unknown>; wait?: number; setup?: number; detach?: true }
 interface Script { lead?: ScriptStep[]; part?: ScriptStep[]; turns?: Record<string, ScriptStep[][]> }
 
 export class MockEngine implements Engine {
@@ -41,7 +41,10 @@ export class MockEngine implements Engine {
       if (!step.tool) continue
       const tool = job.tools.find(one => one.name === step.tool)
       if (!tool) return { answer, error: `missing ${step.tool}` }
-      await tool.run(step.args ?? {})
+      job.onReset?.(step.tool)
+      answer = ''
+      if (step.detach) void tool.run(step.args ?? {}).catch(() => undefined)
+      else await tool.run(step.args ?? {})
     }
     return { answer }
   }
