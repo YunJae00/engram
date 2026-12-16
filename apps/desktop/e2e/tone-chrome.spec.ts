@@ -191,9 +191,10 @@ test('messenger tokens and chrome on key screens', async () => {
     await expect(menu).toBeVisible()
     await expect(list.getByTestId('create-bot-dialog')).toHaveCount(0)
     await expect(menu.getByRole('button', { name: /upload|photo/i })).toHaveCount(0)
-    await list.keyboard.press('ArrowDown')
     await expect(list.getByTestId('list-new-bot')).toBeFocused()
-    expect((await styleOf(list, '[data-testid="list-new-bot"]', ['background-color', 'color']))).toEqual({ 'background-color': tokens['--fill-control'], color: tokens['--text'] })
+    await list.keyboard.press('ArrowDown')
+    await expect(list.getByTestId('list-new-group')).toBeFocused()
+    expect((await styleOf(list, '[data-testid="list-new-group"]', ['background-color', 'color']))).toEqual({ 'background-color': tokens['--fill-control'], color: tokens['--text'] })
     await windowPng(app, menu, join(SHOTS, 'menu-light.png'))
   } finally {
     await closeTestApp(app)

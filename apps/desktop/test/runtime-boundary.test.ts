@@ -219,12 +219,13 @@ function startedBy(root: number): string[] {
 withPosixProcessGroups('a copy of the runtime that has not become its program yet is not counted as something it started', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'rb-copy-'))
   writeFileSync(join(cwd, 'copy.mjs'), `import { spawn } from 'node:child_process'
-if (!process.env.RB_COPY) { spawn(process.execPath, process.argv.slice(1), { stdio: 'ignore', env: { ...process.env, RB_COPY: '1' } }); spawn('sleep', ['60'], { stdio: 'ignore' }) }
+if (!process.env.RB_COPY) { spawn(process.execPath, process.argv.slice(1), { stdio: 'ignore', env: { ...process.env, RB_COPY: '1' } }); spawn('sleep', ['60'], { stdio: 'ignore' }); console.log('spawned') }
 setTimeout(() => process.exit(0), 60000)
 `)
-  const child = spawn(process.execPath, [join(cwd, 'copy.mjs')], { stdio: 'ignore', detached: true })
+  const child = spawn(process.execPath, [join(cwd, 'copy.mjs')], { stdio: ['ignore', 'pipe', 'ignore'], detached: true })
   open.push({ close: () => { try { process.kill(-child.pid!, 'SIGKILL') } catch { child.kill() } } })
-  await vi.waitFor(() => expect(pgrep(['-g', String(child.pid!)])).toHaveLength(3), { timeout: 20_000 })
+  await new Promise(go => createInterface({ input: child.stdout }).once('line', go))
+  expect(pgrep(['-g', String(child.pid!)])).toHaveLength(3)
   expect(startedBy(child.pid!)).toEqual(['sleep'])
 })
 
@@ -391,6 +392,7 @@ describe('a native command is ended with the cut, on the real runtimes', () => {
       const next = run.requestAt.findIndex(at => at > run.messageAt)
       expect(next).toBeGreaterThan(0)
       expect(run.requestAt[next]).toBeGreaterThan(started[0]!.at)
+      expect(run.requestAt[next]! - run.messageAt).toBeLessThanOrEqual(runtimeMs(1_500))
       expect(run.bodies[next]).toContain('그거 말고 다른 걸로 해 줘')
       expect(run.answer).toBe('바꾼 주제로 답했어요.')
     }, 60_000)
