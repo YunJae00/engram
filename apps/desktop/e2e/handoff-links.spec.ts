@@ -114,12 +114,12 @@ test('under reduced motion the item changes its words from waiting to working to
   await say(app, receiver!, '택배 언제 와?')
   const mine = await ask(list, sender!, '망원시장 떡집 몇 시에 여는지 도경한테 물어봐')
   const marker = mine.getByTestId('sent-marker')
-  const still = () => marker.evaluate(one => [...one.querySelectorAll('*'), one].every(node => { const style = getComputedStyle(node); return style.animationName === 'none' && style.transitionDuration.split(',').every(time => parseFloat(time) === 0) }))
+  const moving = () => marker.evaluate(one => [one, ...one.querySelectorAll('*')].flatMap(node => { const style = getComputedStyle(node); return style.animationName === 'none' && style.transitionDuration.split(',').every(time => parseFloat(time) === 0) ? [] : [`${node.tagName.toLowerCase()}.${[...node.classList].join('.')} ${style.animationName} ${style.transitionDuration} ${matchMedia('(prefers-reduced-motion: reduce)').matches}`] }))
   const words: string[] = []
   for (const [state, word] of [['queued', '차례 기다리는 중'], ['running', '진행 중'], ['done', '완료']] as const) {
     await expect(marker).toHaveAttribute('data-state', state, { timeout: 30_000 })
     await expect(marker.getByTestId('sent-status')).toHaveText(word)
-    expect(await still()).toBe(true)
+    expect(await moving()).toEqual([])
     words.push(await marker.getByTestId('sent-status').innerText())
   }
   expect(words).toEqual(['차례 기다리는 중', '진행 중', '완료'])

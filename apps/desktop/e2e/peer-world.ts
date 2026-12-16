@@ -39,12 +39,19 @@ export async function say(app: ElectronApplication, bot: Bot, text: string): Pro
 export const NO_ERROR = '[data-testid=chat-notice], [data-testid=bubble-resend], .bubble-msg.error'
 
 function rowsOf(root: Element): string[] {
+  const shown = (node: Node): string => [...node.childNodes].map(child => {
+    if (child.nodeType === Node.TEXT_NODE) return child.parentElement!.checkVisibility({ visibilityProperty: true }) ? (child as Text).data : ''
+    if (!(child instanceof Element) || !child.checkVisibility()) return ''
+    if (child.tagName === 'BR') return ' '
+    const display = getComputedStyle(child).display
+    return display.startsWith('inline') || display === 'contents' ? shown(child) : ` ${shown(child)} `
+  }).join('')
+  const text = (node: Element | null): string => node ? shown(node).replace(/\s+/g, ' ').trim() : ''
   return [...root.querySelectorAll<HTMLElement>('.bubble-msg, [data-testid=sent-marker], [data-testid=request-line], [data-testid=room-event]')].filter(node => node.getClientRects().length).map(node => {
-    const text = node.innerText.replace(/\s+/g, ' ').trim()
-    if (node.matches('[data-testid=sent-marker]')) return `항목:${node.querySelector<HTMLElement>('.sent-name')?.innerText.trim() ?? ''}·${node.querySelector<HTMLElement>('[data-testid=sent-status]')?.innerText.trim() ?? ''}`
-    if (node.matches('[data-testid=request-line]')) return `기록:${node.querySelector<HTMLElement>('.request-from')?.innerText.trim() ?? text}`
-    if (node.matches('[data-testid=room-event]')) return `알림:${text}`
-    return `${node.classList.contains('user') ? '나' : '봇'}:${text}`
+    if (node.matches('[data-testid=sent-marker]')) return `항목:${text(node.querySelector('.sent-name'))}·${text(node.querySelector('[data-testid=sent-status]'))}`
+    if (node.matches('[data-testid=request-line]')) return `기록:${text(node.querySelector('.request-from') ?? node)}`
+    if (node.matches('[data-testid=room-event]')) return `알림:${text(node)}`
+    return `${node.classList.contains('user') ? '나' : '봇'}:${text(node)}`
   })
 }
 

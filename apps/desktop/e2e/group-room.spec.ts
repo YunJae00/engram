@@ -147,6 +147,8 @@ test('a group with history keeps every message in the same order after a restart
   await expect(page.getByText('나린: 두 번째 답이에요.')).toBeVisible({ timeout: 20_000 })
   await send(page, '@가람 세 번째 질문')
   await expect(page.getByText('가람: 세 번째 답이에요.')).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => lines(world.paths, id), { timeout: 20_000 }).toEqual(['나>첫 질문이에요', '가람>가람: 첫 번째 답이에요.', '나>@나린 두 번째 질문', '나린>나린: 두 번째 답이에요.', '나>@가람 세 번째 질문', '가람>가람: 세 번째 답이에요.'])
+  await expect.poll(() => openItems(world.paths), { timeout: 20_000 }).toEqual([])
   const before = await lines(world.paths, id)
   await app.close()
   app = await world.launch({})
