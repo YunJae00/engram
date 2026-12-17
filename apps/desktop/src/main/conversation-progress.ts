@@ -1,3 +1,4 @@
+import { roomOfChannel } from '../shared/place.js'
 import { appendBotTurn, newTurnId, withoutSecrets, type VaultPaths } from 'core'
 import type { EngramEvent } from '../shared/types.js'
 import { asides, turnGoals } from './turn-state.js'
@@ -16,8 +17,8 @@ export function finishProgress(channel: string, text: string): string {
 }
 
 export async function stopTurn(paths: VaultPaths, channel: string, line: string): Promise<boolean> {
-  const id = newTurnId(), bot = channel.startsWith('bot-')
-  const stored = !bot || await appendBotTurn(paths, channel.slice(4), { id, role: 'assistant', text: line, at: new Date().toISOString() }).then(() => true, error => { flog('chat-stop', error); return false })
+  const id = newTurnId(), room = roomOfChannel(channel), bot = room !== undefined
+  const stored = !room || await appendBotTurn(paths, room, { id, role: 'assistant', text: line, at: new Date().toISOString() }).then(() => true, error => { flog('chat-stop', error); return false })
   broadcast({ type: 'chat:done', channel, text: line, ...(bot && stored ? { stop: id } : {}) })
   return stored
 }

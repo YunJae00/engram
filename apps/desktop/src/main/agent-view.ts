@@ -1,3 +1,4 @@
+import { botChannel } from '../shared/place.js'
 import type { CDPSession, Frame, Page } from 'playwright-core'
 import type { AgentInputDto } from '../shared/types.js'
 import { broadcast } from './engine-health.js'
@@ -146,7 +147,7 @@ async function followNow(page: Page, generation: number): Promise<void> {
 }
 
 export function startAgentView(): void {
-  onRoomFocus(room => { void lookAtLane(`bot-${room}`).catch(error => flog('agent-view', error)) })
+  onRoomFocus(room => { void lookAtLane(botChannel(room)).catch(error => flog('agent-view', error)) })
   setNativeInputSink((page) => {
     const lane = laneOf(page)
     if (lane) touched.set(lane, Date.now())

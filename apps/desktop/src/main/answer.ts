@@ -1,3 +1,4 @@
+import { place, type Place } from '../shared/place.js'
 import { join } from 'node:path'
 import { mentionRoster, mentions, backgroundOpen, handOverFirst, jobFacts, keptItem, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
@@ -38,7 +39,7 @@ export interface World {
 
 export const peekIn = (paths: VaultPaths): Peek => async watch => watch.tool === 'files' ? peekFiles(paths, watch.args['folder']) : null
 
-export const laneOf = (world: Pick<World, 'botId' | 'room'>): string => world.room ? `${world.room.id}@${world.botId}` : world.botId
+export const placeOfWorld = (world: Pick<World, 'botId' | 'room'>): Place => place(world.room?.id ?? world.botId, world.botId)
 
 export interface AnswerTrace {
   message: string
@@ -107,8 +108,8 @@ export async function commandsFor(world: World, channel: string, message: string
 
 function menuFor(world: World, channel: string, message: string, signal: AbortSignal | undefined, own?: NativeTools): AgentTool[] {
   const { paths, botId, machine } = world
-  const lead = `bot-${laneOf(world)}`
-  const workFolder = own?.cwd ?? join(taskRoot(paths), `bot-${botId}`)
+  const lead = placeOfWorld(world).channel
+  const workFolder = own?.cwd ?? join(taskRoot(paths), lead)
   return fullMenu({
     paths,
     channel,
@@ -138,7 +139,7 @@ function menuFor(world: World, channel: string, message: string, signal: AbortSi
 }
 
 export function worldTools(world: World, message: string, signal?: AbortSignal): AgentTool[] {
-  return menuFor(world, `bot-${laneOf(world)}`, message, signal)
+  return menuFor(world, placeOfWorld(world).channel, message, signal)
 }
 
 const UNASKED_CHANGE = JSON.stringify({ changed: false, reason: 'The person has said nothing new in this step, so the job runs on as it stands.' })
@@ -148,8 +149,8 @@ const replyRow = (trace: AnswerTrace, result?: boolean, by?: Speaker, options?: 
 
 export async function answer(world: World, message: string, options: AnswerOptions = {}): Promise<Answered> {
   const { paths, botId, room } = world
-  const lane = laneOf(world)
-  const engine = world.team?.leadEngine(`bot-${lane}`, world.engine) ?? world.engine
+  const { lane, channel } = placeOfWorld(world)
+  const engine = world.team?.leadEngine(channel, world.engine) ?? world.engine
   const { signal, internal, waits, scheduled, result: resultRow, takeSteer, tools, context, onToken, onReset, onStep, onFirst, skills, native: offered, teammate, ...loop } = options
   const by = room ? { id: botId, name: room.speaker } : undefined
   const history = historyFor(world.history.filter(one => !one.progress && !one.error), botId, room)
@@ -158,7 +159,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const started = performance.now()
   const ms = () => Math.round(performance.now() - started)
   const trace: AnswerTrace = { message, steps: [], final: { text: '', ms: 0 }, end: 'done' }
-  const channel = `bot-${lane}`, session = resultRow ? `report:${lane}` : lane
+  const session = resultRow ? `report:${lane}` : lane
   const shortlist = whenReady(skills ? skills() : Promise.resolve(undefined))
   let firstRow: World['history'][number] | undefined
   let streamed = '', said = '', firstDone = false, result: AgentLoopResult | undefined, failure: unknown

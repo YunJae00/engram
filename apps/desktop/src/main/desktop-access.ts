@@ -66,7 +66,7 @@ const choices = new Map<string, number>()
 let generation = 0
 const owner = heldWindow<BrowserWindow>(() => { void closeDesktopAccess() })
 let releaseControl: (lane: string, reason: string) => void = () => undefined
-const LANE = /^bot-[a-zA-Z0-9_-]{1,140}$/
+const LANE = /^bot-[a-zA-Z0-9_@-]{1,140}$/
 export function setDesktopReleaseHook(hook: typeof releaseControl): void { releaseControl = hook }
 let laneWorking: (lane: string) => boolean = () => true
 let labelsOff: string[] = []

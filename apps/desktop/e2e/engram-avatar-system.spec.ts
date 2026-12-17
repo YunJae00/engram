@@ -58,7 +58,7 @@ async function sharp(avatar: Locator, px: number): Promise<string> {
       const r = el.getBoundingClientRect(), s = getComputedStyle(el)
       if (s.overflow !== 'visible' && (b.left < r.left - 0.5 || b.right > r.right + 0.5 || b.top < r.top - 0.5 || b.bottom > r.bottom + 0.5)) clipped = true
     }
-    return { box: [a.width, a.height], face: [b.width, b.height], canvases: node.querySelectorAll('canvas, .bot-orb').length, clipped, moving: node.getAnimations({ subtree: true }).length }
+    return { box: [a.width, a.height], face: [b.width, b.height], canvases: node.querySelectorAll('canvas').length, clipped, moving: node.getAnimations({ subtree: true }).length }
   })
   expect(m.box).toEqual([px, px])
   expect(m.face).toEqual([px, px])

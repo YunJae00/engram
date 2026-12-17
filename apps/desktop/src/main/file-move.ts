@@ -1,3 +1,4 @@
+import { roomOfChannel } from '../shared/place.js'
 import { link, lstat, mkdir, realpath, unlink } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import type { AgentTool, VaultPaths } from 'core'
@@ -19,7 +20,6 @@ const PLACED_CAP = 2_000
 export interface Placed { at: number; by: string }
 const placed = new Map<string, Placed>()
 export const placedBy = (real: string): Placed | undefined => placed.get(real)
-export const roomOf = (lane: string): string => lane.replace(/^bot-/, '').split('~')[0]!
 
 async function placer(paths: VaultPaths) {
   const root = await actual(paths.workspace)
@@ -85,7 +85,7 @@ export function fileMoveTool(paths: VaultPaths, lane: string, assertActive: () =
         for (const move of done.reverse()) await renameWithRetry(move.to, move.from).catch(() => undefined)
         throw new Error(`Nothing was moved: ${error instanceof Error ? error.message : String(error)}`)
       }
-      for (const move of plan) { placed.delete(move.to); placed.set(move.to, { at: Date.now(), by: roomOf(lane) }) }
+      for (const move of plan) { placed.delete(move.to); placed.set(move.to, { at: Date.now(), by: roomOfChannel(lane) ?? lane }) }
       while (placed.size > PLACED_CAP) placed.delete(placed.keys().next().value!)
       if ((await Promise.all(plan.map(async move => !!await lstat(move.to).catch(() => null) && !await lstat(move.from).catch(() => null)))).every(Boolean)) context.onObservedAfterAction?.()
       const folders = new Map<string, string[]>()

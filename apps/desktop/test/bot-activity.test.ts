@@ -11,7 +11,7 @@ describe('bot activity', () => {
   it('each bot in the list is working or not on its own, from the lanes the app is answering in', () => {
     expect(rows(['b']).map(row => [row.room, row.working])).toEqual([['a', false], ['b', true], ['c', false]])
     expect(rows([]).every(row => !row.working)).toBe(true)
-    expect(readFileSync(join(__dirname, '../src/main/ipc.ts'), 'utf8')).toMatch(/'rooms:list'[^\n]*\[\.\.\.answering, \.\.\.tasks\.activeChannels\(\)\][^\n]*lane\.startsWith\('bot-'\)/)
+    expect(readFileSync(join(__dirname, '../src/main/ipc.ts'), 'utf8')).toMatch(/'rooms:list'[^\n]*\[\.\.\.answering, \.\.\.tasks\.activeChannels\(\)\][^\n]*roomOfChannel\(lane\)/)
   })
 
   it('a room is busy while it works, and a failure, retry, completion or stop sets it back', () => {

@@ -7,6 +7,7 @@ import { tapBroadcast } from './engine-health.js'
 import { flog } from './flog.js'
 import { asides, STEER_CAP, turnGoals, turnIds, workSoFar } from './turn-state.js'
 import { stopAsked, stopLineIn } from './locale/stop-words.js'
+import { botOfPlace, roomOfChannel } from '../shared/place.js'
 
 
 interface AsideIpcDeps {
@@ -40,8 +41,8 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
     const busy = deps.busy(channel)
     if (busy && deps.stop && stopAsked(text)) {
       stops.set(channel, (stops.get(channel) ?? 0) + 1)
-      const reply = stopLineIn([text, turnGoals.get(channel) ?? '', ...(await readBotTranscript(deps.paths, channel.slice('bot-'.length), 6).catch(() => [])).map(turn => turn.text)])
-      await appendBotTurn(deps.paths, channel.slice('bot-'.length), { role: 'user', text: text.trim(), at: new Date().toISOString(), aside: true })
+      const reply = stopLineIn([text, turnGoals.get(channel) ?? '', ...(await readBotTranscript(deps.paths, roomOfChannel(channel) ?? '', 6).catch(() => [])).map(turn => turn.text)])
+      await appendBotTurn(deps.paths, roomOfChannel(channel) ?? '', { role: 'user', text: text.trim(), at: new Date().toISOString(), aside: true })
       setImmediate(() => { void deps.stop!(channel, reply).catch(error => flog('aside', error)) })
       return { ok: true, action: 'stop', reply }
     }
@@ -51,7 +52,7 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
     return (await queued).said
   })
   const store = async (channel: string, said: string, attachments: string[]): Promise<{ said: Said | Promise<Said> }> => {
-    const botId = channel.slice('bot-'.length)
+    const botId = botOfPlace(channel) ?? ''
     const now = deps.running(channel), injects = !attachments.length && !now?.room && deps.reading(channel), steers = injects && now?.kind === 'user'
     const turn = steers ? turnIds.get(channel) : undefined, stopsBefore = stops.get(channel) ?? 0
     const accepted = await deps.accept({ engineId: '', botId, channel, message: said, history: [], ...(attachments.length ? { attachments } : {}), ...(turn ? { turn } : {}) }, steers)

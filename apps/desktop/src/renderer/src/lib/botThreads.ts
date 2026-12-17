@@ -1,3 +1,4 @@
+import { botChannel, placeOf, roomOfChannel } from '../../../shared/place.js'
 import type { ChatAttachmentDto, ChatTurnDto, EngramEvent } from '../../../shared/types.js'
 import { askOrder } from './transcriptOrder.js'
 
@@ -41,7 +42,6 @@ interface BotThreadsSnapshot {
 export type BotThreadsStore = ReturnType<typeof createBotThreads>
 
 const EMPTY: BotThread = { unapplied: [], waiting: [], messages: [], loaded: false, busy: false, workLines: [], draft: '', attachments: [], adopted: false, stopped: false, startedAt: null, doneSeen: 0, older: 0, cursor: 0, pageDone: false, pageLoading: false, window: [], coverage: [], unseenAppend: 0 }
-const CHANNEL_PREFIX = 'bot-'
 const WORK_LINES_KEPT = 64
 const TRANSCRIPT_CAP = 400
 const PAGE_SIZE = 100
@@ -67,12 +67,10 @@ export function failedTurnAsks(list: readonly BotMessage[], at: number): BotMess
   return above?.role === 'user' && !above.aside ? [above] : []
 }
 
-export function botChannel(botId: string): string {
-  return `${CHANNEL_PREFIX}${botId}`
-}
+export { botChannel }
 
 export function botOfChannel(channel: string): string | null {
-  return channel.startsWith(CHANNEL_PREFIX) ? channel.slice(CHANNEL_PREFIX.length) : null
+  return roomOfChannel(channel) ?? null
 }
 
 function streamingAt(list: BotMessage[]): number {
@@ -383,10 +381,12 @@ export function createBotThreads(initialSelected: string | null = null) {
     },
     handleEvent(event: EngramEvent): string | null {
       if (!('channel' in event) || !event.channel) return null
-      const id = botOfChannel(event.channel)
-      if (!id) return null
-      const current = thread(id)
+      const at = placeOf(event.channel)
+      if (!at) return null
+      const id = at.room, current = thread(id)
+      const by = 'by' in event && event.by ? event.by : at.botId !== at.room ? { id: at.botId, name: '' } : undefined
       if (event.type === 'bot:working') {
+        if (at.botId !== at.room) return null
         if (current.stopped && event.working) return id
         if (event.guest && (event.working ? current.busy && !current.guest : !current.guest)) return id
         patch(id, {
@@ -399,8 +399,8 @@ export function createBotThreads(initialSelected: string | null = null) {
         })
         return id
       }
-      if ((event.type === 'chat:token' || event.type === 'chat:first' || event.type === 'chat:done' || event.type === 'chat:error') && event.by) {
-        patch(id, { messages: spoken(current.messages, { ...event, by: event.by }) }, event.type === 'chat:token' && current.messages.some(row => row.streaming && row.by?.id === event.by!.id && row.text.trim()))
+      if ((event.type === 'chat:token' || event.type === 'chat:first' || event.type === 'chat:done' || event.type === 'chat:error') && by) {
+        patch(id, { messages: spoken(current.messages, { ...event, by }) }, event.type === 'chat:token' && current.messages.some(row => row.streaming && row.by?.id === by.id && row.text.trim()))
         return id
       }
       if (event.type === 'chat:done' && event.stop && current.stopping === true) patch(id, { stopping: event.stop })

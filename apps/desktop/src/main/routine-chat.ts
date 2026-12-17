@@ -1,3 +1,4 @@
+import { botChannel } from '../shared/place.js'
 import { appendBotTurn, createBot, fillSlots, listRoutines, outside, routineBlock, routineTaskPrompt, type Routine, type RoutineBlock, type RoutineRunResult, type VaultPaths } from 'core'
 import type { EngramEvent } from '../shared/types.js'
 
@@ -47,7 +48,7 @@ export function startRoutineChat(
     const saved = (await listRoutines(paths)).find((routine) => routine.id === id)
     if (!saved) return { ok: false, error: 'That routine no longer exists.' }
     const bot = await createBot(paths, { name: saved.name })
-    const channel = `bot-${bot.id}`
+    const channel = botChannel(bot.id)
     const message = saved.task?.goal ?? `Run ${saved.name}.`
     await appendBotTurn(paths, bot.id, { role: 'user', text: message, at: new Date().toISOString() })
     deps.active(channel, true)

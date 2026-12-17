@@ -136,7 +136,7 @@ describe('a kept fact is corrected by the model\'s own keep_in_mind call (M2)', 
   })
   it('is never made by the host: answer has no correction of its own and ipc hands it no kept facts to correct with', () => {
     const own = source('answer.ts')
-    for (const gone of ['keptFix', 'keepAsk', 'fixArgs', 'remembered', 'shared']) expect(own, gone).not.toContain(gone)
+    for (const gone of ['keptFix', 'keepAsk', 'fixArgs', 'remembered', 'shared']) expect(own, gone).not.toMatch(new RegExp(`(?<!/)${gone}(?!/)`))
     expect(source('ipc.ts')).not.toContain('shared: personMemory.facts.map(fact => fact.text),')
     expect(own).not.toMatch(/deskLight|light: true|modelHint/)
   })

@@ -1,3 +1,4 @@
+import { botChannel } from '../../../shared/place.js'
 import { AlertTriangle, CircleHelp, PauseCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { DelegatedTaskDto } from '../../../shared/types.js'
@@ -46,7 +47,7 @@ export function TaskApprovals({ botId, shown }: { botId: string; shown?: RoomSho
   }, [botId])
   const loaded = held?.botId === botId, task = loaded ? held.task : null
   useEffect(() => {
-    if (task?.state === 'waiting' && !awaitingEmployees(task)) webPane.attention(`bot-${botId}`)
+    if (task?.state === 'waiting' && !awaitingEmployees(task)) webPane.attention(botChannel(botId))
   }, [task, botId])
   const pending = task?.approvals.filter((a) => !a.answer) ?? []
   const view = approvalView(task, shown && { ...shown, repeats: answerText(task?.question ?? '').trim() === answerText(shown.question).trim() })

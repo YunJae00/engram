@@ -1,3 +1,4 @@
+import { botChannel } from '../../../shared/place.js'
 import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type {
   AbsorbStatusDto,
@@ -158,7 +159,7 @@ export function useAppEvents(options: AppEventsOptions): void {
           }, 2000)
         }
       }
-      if (event.type === 'routine:chat') setters.routine({ running: true, routineId: event.routineId, channel: `bot-${event.botId}`, name: event.name, steps: [] })
+      if (event.type === 'routine:chat') setters.routine({ running: true, routineId: event.routineId, channel: botChannel(event.botId), name: event.name, steps: [] })
       if (event.type === 'chat:done' || event.type === 'chat:error') {
         setters.routine((previous) => previous.channel === event.channel ? { running: false, steps: [] } : previous)
       }

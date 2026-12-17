@@ -4,12 +4,13 @@ import { join } from 'node:path'
 import { claimNext, createTask, enqueue, HOLD_DEFER_MS, INBOX_PRIORITY, listTasks, openItems, park, owedItemId, replyItemId, sendPeer, updateTask, type InboxKind, type TaskTeam, type TeamMember, type VaultPaths } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
+import { botChannel, place, placeOf } from '../src/shared/place.js'
 
 fakeClockEach()
 
 type World = Awaited<ReturnType<typeof setup>>
 interface Desk { world: World; starts: string[]; hold(): () => void; restart(): Promise<Desk> }
-const BOT = 'bot-1', CHANNEL = `bot-${BOT}`
+const BOT = 'bot-1', CHANNEL = botChannel(BOT)
 const KINDS = Object.keys(INBOX_PRIORITY) as InboxKind[]
 const said = (message: string) => ({ engineId: '', botId: BOT, channel: CHANNEL, message, history: [] })
 let serial = 0
@@ -37,7 +38,7 @@ export const ORDER_TRIGGERS: Record<InboxKind, (desk: Desk, label: string) => Pr
 
 async function desk(at?: World['paths']): Promise<Desk> {
   const starts: string[] = [], gates: Promise<void>[] = []
-  const world: World = await setup(async () => { await gates.shift(); return done('했어요') }, undefined, at, event => { if (event.type === 'bot:working' && event.working && event.channel === CHANNEL) starts.push(world.runner.running(CHANNEL)?.id ?? '') })
+  const world: World = await setup(async () => { await gates.shift(); return done('했어요') }, undefined, at, event => { if (event.type === 'bot:working' && event.working && placeOf(event.channel)?.botId === BOT) starts.push(world.runner.running(event.channel)?.id ?? '') })
   const made: Desk = { world, starts, hold: () => { let open = (): void => undefined; gates.push(new Promise(resolve => { open = resolve })); return open }, restart: () => desk(world.paths) }
   return made
 }
@@ -99,29 +100,29 @@ const TRIGGERS: Trigger[] = [
     void made.world.runner.wake(BOT)
     await vi.waitFor(() => expect(made.world.sent).toHaveLength(before + 1))
     await queue()
-    await made.world.runner.stopChannel(`bot-${SENDER}`)
+    await made.world.runner.stopChannel(botChannel(SENDER))
     expect((await listTasks(made.world.paths)).filter(task => task.botId === BOT && task.from?.job === job.id).map(task => task.state)).toEqual(['stopped'])
     open(); return made
   } },
   { name: 'the speaker before it in a group round is done, so its hold is lifted', fire: async (made, queue) => {
     await seated(made.world.paths)
     const open = made.hold(), before = made.world.sent.length
-    const ahead = await made.world.runner.accept({ engineId: '', botId: SENDER, channel: `bot-${SENDER}`, message: '먼저 말할 차례', history: [] }, 'user', { room: 'group-round' })
+    const ahead = await made.world.runner.accept({ engineId: '', botId: SENDER, channel: place('group-round', SENDER).channel, message: '먼저 말할 차례', history: [] }, 'user', { room: 'group-round' })
     await vi.waitFor(() => expect(made.world.sent).toHaveLength(before + 1))
-    await made.world.runner.accept(said('다음 말할 차례'), 'user', { room: 'group-round', after: { botId: SENDER, id: ahead.id! } })
+    await made.world.runner.accept({ ...said('다음 말할 차례'), channel: place('group-round', BOT).channel }, 'user', { room: 'group-round', after: { botId: SENDER, id: ahead.id! } })
     await queue()
-    expect(made.world.runner.activeChannels()).toEqual([`bot-${SENDER}`])
+    expect(made.world.runner.activeChannels()).toEqual([botChannel(SENDER), place('group-round', SENDER).channel])
     open(); return made
   } },
   { name: 'the speaker before it in a group round stays busy elsewhere and is passed', fire: async (made, queue) => {
     await seated(made.world.paths)
     const open = made.hold(), before = made.world.sent.length
-    void made.world.runner.accept({ engineId: '', botId: SENDER, channel: `bot-${SENDER}`, message: '자기 방에서 하던 일', history: [] }, 'user')
+    void made.world.runner.accept({ engineId: '', botId: SENDER, channel: botChannel(SENDER), message: '자기 방에서 하던 일', history: [] }, 'user')
     await vi.waitFor(() => expect(made.world.sent).toHaveLength(before + 1))
-    const ahead = await made.world.runner.accept({ engineId: '', botId: SENDER, channel: `bot-${SENDER}`, message: '먼저 말할 차례', history: [] }, 'user', { room: 'group-round' })
-    await made.world.runner.accept(said('다음 말할 차례'), 'user', { room: 'group-round', after: { botId: SENDER, id: ahead.id! } })
+    const ahead = await made.world.runner.accept({ engineId: '', botId: SENDER, channel: place('group-round', SENDER).channel, message: '먼저 말할 차례', history: [] }, 'user', { room: 'group-round' })
+    await made.world.runner.accept({ ...said('다음 말할 차례'), channel: place('group-round', BOT).channel }, 'user', { room: 'group-round', after: { botId: SENDER, id: ahead.id! } })
     await queue()
-    expect(made.world.runner.activeChannels()).toEqual([`bot-${SENDER}`])
+    expect(made.world.runner.activeChannels()).toEqual([botChannel(SENDER)])
     await vi.advanceTimersByTimeAsync(HOLD_DEFER_MS + 10)
     await vi.waitFor(async () => expect((await openItems(made.world.paths, BOT)).filter(item => item.state === 'queued')).toHaveLength(0))
     open(); return made

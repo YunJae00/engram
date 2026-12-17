@@ -139,7 +139,7 @@ test('messenger tokens and chrome on key screens', async () => {
     }
     await page.setViewportSize({ width: 1280, height: 800 })
 
-    await expect(page.locator('.bot-info-panel [role="tab"], .bot-info-pane [role="tab"]')).toHaveCount(0)
+    await expect(page.getByTestId('bot-info-pane')).toHaveCount(0)
 
     const rings: string[] = []
     for (let step = 0; step < 12; step++) {

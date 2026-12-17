@@ -1,3 +1,4 @@
+import { botOfPlace, workChannel } from '../shared/place.js'
 import { EngineCallError, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
@@ -66,7 +67,7 @@ export function teamRunner(deps: {
   const leadWaits = new Map<string, (() => void)[]>()
   const pendingReports = new Map<string, Promise<void>>()
   const charge = (leadChannel: string, tokens: number) => { const lead = leads.get(leadChannel); if (!lead) return false; lead.spent += tokens; lead.job.onUsage?.(tokens); return true }
-  const channelOf = (task: DelegatedTask) => `bot-${task.botId}`
+  const channelOf = workChannel
   const now = () => new Date().toISOString()
   const looked = new Map<string, { sources: string[]; kept: string[] }>()
   const find = async (taskId: string) => (await listTasks(paths)).find(t => t.id === taskId)
@@ -384,7 +385,7 @@ export function teamRunner(deps: {
       return new Proxy(engine, { get: (target, prop) => { if (prop === 'runTools') return runTools; const value = Reflect.get(target, prop, target) as unknown; return typeof value === 'function' ? value.bind(target) : value } })
     },
     tools(channel: string, kit: TurnKit, staffChanged: () => void): AgentTool[] {
-      const leadChannel = leadOf(channel), self = leadChannel.slice('bot-'.length)
+      const leadChannel = leadOf(channel), self = botOfPlace(leadChannel) ?? ''
       if (!/^bot-[^~]+$/.test(leadChannel) || laneMember(channel)) return []
       const load = async () => (await listTasks(paths)).find(t => t.state === 'running' && channelOf(t) === leadChannel)
       void load().then(task => {
@@ -411,7 +412,7 @@ export function teamRunner(deps: {
       return [assignTool(paths, jobHost, staffChanged), steerTool(paths, jobHost, staffChanged), ...(deps.stop ? [stopTool(async () => { const stopped = await halt(leadChannel); void deps.stop!(leadChannel).catch(error => flog('team', error)); return stopped })] : [])]
     },
     async asking(channel: string): Promise<AgentTool[]> {
-      const leadChannel = leadOf(channel), self = leadChannel.slice('bot-'.length), kit = kits.get(leadChannel)
+      const leadChannel = leadOf(channel), self = botOfPlace(leadChannel) ?? '', kit = kits.get(leadChannel)
       if (!kit || laneMember(channel)) return []
       const links = await readLinks(paths).catch(() => ({ rules: [], log: [] }))
       const names = addressable(links.rules, await linkRoster(paths), links.log, { id: self, hop: 0, path: [self] }).filter(mate => mate.id !== self).map(mate => mate.name)

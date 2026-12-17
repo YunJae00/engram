@@ -1,8 +1,9 @@
-import { forgetFactText, installSkill, keepHowToTool, keepInMindTool, loadBotMemory, loadBots, PERSON_MEMORY, readBotTranscript, readSkillsLedger, recordFacts, searchChatsTool, skillContentHash, skillSlug, syncPersonNote, withoutSecrets, type AgentTool, type VaultPaths } from 'core'
+import { forgetFactText, installSkill, keepHowToTool, keepInMindTool, loadBotMemory, loadBots, PERSON_MEMORY, readBotTranscript, readRooms, readSkillsLedger, recordFacts, searchChatsTool, skillContentHash, skillSlug, syncPersonNote, withoutSecrets, type AgentTool, type VaultPaths } from 'core'
 import { replacedLines, unkeptLine } from 'core/src/bot-memory'
+import { placeOf } from '../shared/place.js'
 
 export function learningTools(paths: VaultPaths, channel: string, said: () => string, kept?: (added: number) => void): AgentTool[] {
-  const botId = channel.startsWith('bot-') ? channel.slice('bot-'.length) : ''
+  const at = placeOf(channel), botId = at?.botId ?? '', room = at && at.room !== at.botId ? at.room : undefined
   return [
     keepInMindTool({
       keep: async (facts, kind, scope, replaces = []) => {
@@ -31,9 +32,9 @@ export function learningTools(paths: VaultPaths, channel: string, said: () => st
       },
     }),
     searchChatsTool({
-      chats: async () => Promise.all((await loadBots(paths)).map(async bot => ({
-        name: bot.name,
-        turns: (await readBotTranscript(paths, bot.id).catch(() => [])).filter(turn => !turn.error).map(turn => ({ role: turn.role, text: turn.text, at: turn.at })),
+      chats: async () => Promise.all((room ? (await readRooms(paths)).filter(one => one.id === room) : await loadBots(paths)).map(async chat => ({
+        name: chat.name,
+        turns: (await readBotTranscript(paths, chat.id).catch(() => [])).filter(turn => !turn.error).map(turn => ({ role: turn.role, text: turn.text, at: turn.at })),
       }))),
     }),
   ]

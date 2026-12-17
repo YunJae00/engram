@@ -70,7 +70,7 @@ export class DesktopControlLease {
 
   reserve(lane: string, name: string): string {
     this.expire()
-    if (typeof lane !== 'string' || !/^bot-[a-zA-Z0-9_-]{1,140}$/.test(lane)) throw new Error('Choose a valid chat first.')
+    if (typeof lane !== 'string' || !/^bot-[a-zA-Z0-9_@-]{1,140}$/.test(lane)) throw new Error('Choose a valid chat first.')
     if (typeof name !== 'string' || !name.trim() || name.length > 1024 || name.includes('\0')) throw new Error('Choose a valid app window name.')
     if (this.grant) throw new Error('Another desktop control request is already pending or running.')
     const expiresAt = this.deadline()

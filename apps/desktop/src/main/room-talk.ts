@@ -1,8 +1,9 @@
 import { appendBotTurn, changeRooms, isGroupRoom, loadBots, mentionRoster, mentions, newTurnId, openItems, readBotTranscript, readRooms, roomEvent, speakers, withoutSecrets, type VaultPaths } from 'core'
 import { flog } from './flog.js'
 import type { ChatRequestDto, EngramEvent } from '../shared/types.js'
-import type { Accepted } from './task-runner.js'
+import type { Accepted, TaskTurn } from './task-runner.js'
 import { EVERYONE, EVERYONE_HANDLES } from './locale/mention-all.js'
+import { botChannel, place } from '../shared/place.js'
 
 export interface RoomTalkDeps {
   paths: VaultPaths
@@ -14,9 +15,9 @@ export function roomTalk(deps: RoomTalkDeps) {
   const { paths } = deps
   const heard = (room: string, message: string, attachments: readonly string[], turn: string, named: readonly string[]) => appendBotTurn(paths, room, { role: 'user', text: withoutSecrets(message, message), at: new Date().toISOString(), turn, ...(named.length ? { mentions: [...named] } : {}), ...(attachments.length ? { attachments: [...attachments] } : {}) })
   const ask = async (room: string, who: readonly string[], message: string, attachments: readonly string[], turn: string, after?: { botId: string; id: string }): Promise<void> => {
-    deps.broadcast({ type: 'bot:working', channel: `bot-${room}`, working: false })
+    deps.broadcast({ type: 'bot:working', channel: botChannel(room), working: false })
     for (const botId of who) {
-      const accepted = await deps.accept({ engineId: '', botId, channel: `bot-${botId}`, message, history: [], turn, ...(attachments.length ? { attachments: [...attachments] } : {}) }, 'user', { room, ...(after ? { after } : {}) })
+      const accepted = await deps.accept({ engineId: '', botId, channel: place(room, botId).channel, message, history: [], turn, ...(attachments.length ? { attachments: [...attachments] } : {}) }, 'user', { room, ...(after ? { after } : {}) })
       if (!accepted.id) continue
       const by = { botId, id: accepted.id }
       after = by
@@ -51,3 +52,5 @@ export function roomTalk(deps: RoomTalkDeps) {
     return true
   }
 }
+
+export const withContext = (turn: TaskTurn, note: string): TaskTurn => Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(turn), context: { get: () => [note, turn.context].filter(Boolean).join('\n\n'), enumerable: true } })

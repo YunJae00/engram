@@ -12,6 +12,7 @@ vi.mock('../src/main/flog.js', () => ({ flog: () => {} }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
 import { taskRunner, type TaskTurn, type TurnOutcome } from '../src/main/task-runner.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { botChannel, placeOf } from '../src/shared/place.js'
 
 export interface Step { bot: string; request: ChatRequestDto; extra: TaskTurn | undefined; nth: number; use(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>>; stopped: AbortSignal }
 export type Script = (step: Step) => Promise<TurnOutcome | undefined>
@@ -54,7 +55,7 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
     remember: async () => undefined,
     notify: task => { void team.settled(task) },
     deliver: async (channel, text, _asked, key, _files, allowed, _resend, room) => {
-      const where = room?.id ?? channel.slice(4), by = room ? { id: channel.slice(4), name: nameOf(channel.slice(4)) } : undefined
+      const at = placeOf(channel)!, where = room?.id ?? at.room, by = room ? { id: at.botId, name: nameOf(at.botId) } : undefined
       const added = await appendBotTurn(paths, where, { role: 'assistant', text, at: new Date().toISOString(), ...(key ? { key } : {}), ...(by ? { by, ...(room?.turn ? { turn: room.turn } : {}) } : {}) }, allowed)
       return added || !!(key && await keptTurn(paths, where, key))
     },
@@ -63,10 +64,10 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
   team.reportTo((channel, id) => { void tasks.report(id, channel) })
   handlers.clear()
   tasks.register()
-  const chat = (to: string, message: string) => tasks.chat({ engineId: '', botId: bots[to]!.id, channel: `bot-${bots[to]!.id}`, message, history: [] })
+  const chat = (to: string, message: string) => tasks.chat({ engineId: '', botId: bots[to]!.id, channel: botChannel(bots[to]!.id), message, history: [] })
   const room = async (name: string): Promise<string[]> => (await readBotTranscript(paths, bots[name]!.id)).map(turn => turn.sent ? `→${turn.sent.to?.name ?? 'helpers'}:${turn.sent.state}` : `${turn.role === 'user' ? turn.by ? `${turn.by.name}>` : '나>' : ''}${turn.text}`)
   const jobs = async (name: string): Promise<DelegatedTask[]> => (await listTasks(paths)).filter(task => task.botId === bots[name]!.id)
-  const stop = (name: string): Promise<boolean> => tasks.stopChannel(`bot-${bots[name]!.id}`)
+  const stop = (name: string): Promise<boolean> => tasks.stopChannel(botChannel(bots[name]!.id))
   const idle = (): Promise<void> => vi.waitFor(async () => { if (tasks.activeChannels().length || (await openItems(paths)).length) throw new Error('still working') }, { timeout: 4_000 })
   return { paths, bots, team, tasks, events, turns, chat, room, jobs, stop, idle, call: (name: string, ...args: unknown[]) => handlers.get(name)!({}, ...args) }
 }

@@ -1,3 +1,4 @@
+import { botChannel } from '../shared/place.js'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
@@ -5,7 +6,7 @@ import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeJsonFile, PING_MISSES, addBotTask, addConnector, backgroundOpen, markTold, runningFact, toldBy, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, openItems, finish, peerHistory, peerThread, sendPeer, RESULT_STEP_MS, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, transitionJob, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths, type PeerSend, type InboxItem } from 'core'
-import { answer, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
+import { answer, greet, openWorld, peekIn, placeOfWorld, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
@@ -220,7 +221,7 @@ async function handBack(world: World, as: 'teammate' | 'helper', message: string
   const deps = { engine: world.engine, workdir: engineCwd(world.paths) }
   try {
     const text = as === 'helper'
-      ? await lookAsHelper({ ...deps, channel: `bot-${world.botId}`, guided: false, toolsFor: async () => worldTools(world, message, signal), onStep }, message, 0, signal)
+      ? await lookAsHelper({ ...deps, channel: placeOfWorld(world).channel, guided: false, toolsFor: async () => worldTools(world, message, signal), onStep }, message, 0, signal)
       : (await runBot({ ...deps, tools: worldTools(world, message, signal).filter(tool => LOOKUP_TOOLS.has(tool.name)) }, message, {
         guided: false, role: 'teammate', lookup: true, signal, onStep,
         persona: memberPersona({ role: MEMBER_NAME }),
@@ -242,7 +243,7 @@ async function peerAnswer(world: World, team: ReturnType<typeof teamRunner>, sen
   const asked = (await listTasks(paths)).find(task => task.id === job), member = asked?.team?.members.find(m => m.id === part)
   const due = (Date.parse(send.task.dueAt ?? '') || 0) - RESULT_STEP_MS
   const peer = { from: send.from, part: member ?? send.part, goal: asked?.goal ?? send.part.brief, due, hop: peerThread(send.task, part).hop }
-  const work = peerWork(peer, worldTools({ ...world, botId: to }, send.part.brief, signal), await team.asking(`bot-${to}`)), own = await peerJob(paths, to, peer)
+  const work = peerWork(peer, worldTools({ ...world, botId: to }, send.part.brief, signal), await team.asking(botChannel(to))), own = await peerJob(paths, to, peer)
   const mate: World = { ...world, botId: to, history: peerHistory(await readBotTranscript(paths, to)).map(turn => ({ role: turn.role, text: turn.text, at: turn.at })) }
   const ran = (await answer(mate, own.task, { signal: AbortSignal.any([signal, work.handed]), internal: true, role: 'teammate', teammate: own.persona, tools: work.tools, onToken: () => work.begin(), ...work.limits })).result
   work.end()
@@ -450,7 +451,7 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
       return made
     }
     let team = newTeam()
-    if (team) stop.signal.addEventListener('abort', () => { stopped = team?.stop(`bot-${world.botId}`) }, { once: true })
+    if (team) stop.signal.addEventListener('abort', () => { stopped = team?.stop(placeOfWorld(world).channel) }, { once: true })
     await settle(settleMs)
     const own = await seedFiles(world.paths, one.files ?? {})
     if (one.team) await teamTool(world.paths, () => {}).run({ add: one.team }, { task: '' })
@@ -507,7 +508,7 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
         const disk = await readFile(tasksFile)
         restarted = { at: new Date().toISOString() }
         crash.abort()
-        await team?.stop(`bot-${world.botId}`)
+        await team?.stop(placeOfWorld(world).channel)
         await settle(settleMs)
         await writeFile(tasksFile, disk)
         dropSessions?.([world.botId, `${world.botId}:deep`, ...JSON.parse(disk.toString('utf8')).tasks.flatMap((one: { team?: { members: { sessionKey: string }[] } }) => one.team?.members.map(member => member.sessionKey) ?? [])])
@@ -521,7 +522,7 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
         leadRunning = true
         const resumed = (await answer(world, continuationPrompt(current!, 'restart'), { signal: stop.signal, internal: true, waits: true })).trace
         leadRunning = false
-        await team?.turnEnded(`bot-${world.botId}`)
+        await team?.turnEnded(placeOfWorld(world).channel)
         return resumed
       })()
     }
@@ -581,7 +582,7 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
       midTurn.first = { text: reply.split('\n')[0]!, ms: Math.round(replyAt - midTurnAt) }
       midTurn.final = { text: reply, ms }
     }
-    await team?.turnEnded(`bot-${world.botId}`)
+    await team?.turnEnded(placeOfWorld(world).channel)
     let nextReport = 0
     const drain = async (): Promise<void> => {
       while (!stop.signal.aborted) {
@@ -656,7 +657,7 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
       leadRunning = true
       turns.push((await answer(world, pick, { signal: stop.signal })).trace)
       leadRunning = false
-      await team?.turnEnded(`bot-${world.botId}`)
+      await team?.turnEnded(placeOfWorld(world).channel)
       await drain()
     }
     if (armSecond) { armSecond = undefined; skipSecond?.() }

@@ -152,7 +152,7 @@ export async function avatarArt(avatar: Locator): Promise<string> {
   const art = avatar.locator('[data-art]')
   await expect(art).toHaveCount(1)
   await expect(art).toBeVisible()
-  await expect(avatar.locator('svg:not([data-art]), img:not([data-art]), canvas, .bot-orb')).toHaveCount(0)
+  await expect(avatar.locator('svg:not([data-art]), img:not([data-art]), canvas')).toHaveCount(0)
   await expect.poll(() => art.evaluate(node => node instanceof HTMLImageElement ? node.complete && node.naturalWidth > 0 : node instanceof SVGSVGElement && node.getBBox().width > 0)).toBe(true)
   return art.evaluate(node => node.outerHTML.replace(/\s+/g, ' ').trim())
 }

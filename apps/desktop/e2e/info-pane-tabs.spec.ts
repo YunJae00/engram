@@ -38,7 +38,7 @@ test('there is no info pane, title pill or tabs: the bot shows in its list row, 
     await expect(pane).toHaveCount(0)
 
     await expect(view.locator('[role=tablist], [role=tab], [role=tabpanel]')).toHaveCount(0)
-    await expect(page.locator('.bot-info-panel')).toHaveCount(0)
+    await expect(page.getByTestId('bots-thread')).toHaveCount(1)
     await expect(list.locator('[data-testid="list-row-vis-routine"] .list-row-name')).toHaveText('Weekly report')
     await expect(list.locator('[data-testid="list-row-vis-routine"] .avatar')).toBeVisible()
     await expect(page.getByTestId('room-head').locator('strong')).toHaveText('Weekly report')

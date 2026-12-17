@@ -18,7 +18,7 @@ const visible = new Set<string>()
 let polling: ReturnType<typeof setInterval> | undefined
 const refreshing = new Set<string>()
 export function setWorkPreviewVisible(lane: string, showing: boolean): void {
-  if (typeof lane !== 'string' || !/^bot-[a-zA-Z0-9_-]{1,140}$/.test(lane) || typeof showing !== 'boolean') throw new Error('Invalid preview visibility.')
+  if (typeof lane !== 'string' || !/^bot-[a-zA-Z0-9_@-]{1,140}$/.test(lane) || typeof showing !== 'boolean') throw new Error('Invalid preview visibility.')
   if (showing) visible.add(lane); else visible.delete(lane)
   const refresh = async (lane: string) => {
     if (refreshing.has(lane) || !retry.ready(lane)) return

@@ -94,6 +94,7 @@ import { READ_CARD } from './read-card.js'
 import { allowedByRule, readRules, reviewAction } from './review-gate.js'
 import { closingLang, ENDED_LOG, taskLimitMessage } from './task-closing.js'
 import { signInMessage, usageLimitMessage } from './usage-limit.js'
+import { botChannel, place, placeOf, workChannel, workChannel as placeFor } from '../shared/place.js'
 
 export interface PeerTurn { from: { id: string; name: string }; part: Partial<TeamMember> & Pick<TeamMember, 'brief'>; goal: string; due: number; hop: number }
 export interface TurnOutcome { handBack?: HandBack; firstKey?: string; delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
@@ -141,10 +142,10 @@ export function taskRunner(deps: {
     channels.add(channel)
     return true
   }
-  const release = (channel: string) => {
+  const release = (channel: string, shown = true) => {
     if (!channels.delete(channel)) return
-    deps.broadcast({ type: 'bot:working', channel, working: false })
-    void pump(channel.slice('bot-'.length)).catch(error => flog('inbox', error))
+    if (shown) deps.broadcast({ type: 'bot:working', channel, working: false })
+    void pump(placeOf(channel)!.botId).catch(error => flog('inbox', error))
   }
   const live = new Map<string, ChatRequestDto>()
   const accepting = new Map<string, Promise<void>>()
@@ -216,7 +217,7 @@ export function taskRunner(deps: {
       await edit(task.id, t => { closeJob(t, 'stopped', 'Stopped: the job it was part of was stopped.') })
       next.push(task.id)
     }
-    for (const item of running) { const channel = `bot-${item.botId}`; if (works(channel) && stopped.has(channel) === false) { stopped.add(channel); await deps.peer?.stop(channel, true) } }
+    for (const item of running) { const channel = placeFor(item); if (works(channel) && stopped.has(channel) === false) { stopped.add(channel); await deps.peer?.stop(channel, true) } }
     await unchain(next)
   }
   const failing = new Map<string, 'failed' | 'nothing'>()
@@ -235,7 +236,7 @@ export function taskRunner(deps: {
   const queuedAfter = async (botId: string, id: string, seen: Pick<Accepted, 'started' | 'done'>): Promise<Accepted> => ({ queued: (await pump(botId))?.id !== id && !!watched.get(id), id, ...seen })
   const owe = async (task: Pick<DelegatedTask, 'id' | 'botId'>, quiet = false): Promise<Accepted> => {
     const id = owedItemId(task.id)
-    if (current.get(`bot-${task.botId}`)?.id === id) { owedAgain.add(id); return { queued: true, id, started: Promise.resolve(), done: Promise.resolve() } }
+    if (current.get(botChannel(task.botId))?.id === id) { owedAgain.add(id); return { queued: true, id, started: Promise.resolve(), done: Promise.resolve() } }
     const added = await enqueue(paths, { id, botId: task.botId, kind: 'bot_reply', text: '' })
     if (!added.ok) return { queued: false, started: Promise.resolve(), done: Promise.resolve() }
     return quiet ? { queued: true, id, started: Promise.resolve(), done: Promise.resolve() } : queuedAfter(task.botId, added.item.id, watch(added.item.id))
@@ -278,7 +279,7 @@ export function taskRunner(deps: {
   const blocker = (t: DelegatedTask, url: string, words: string) => url.startsWith('file:') ? t.approvals.find(a => !a.answer && !a.settled && (a.url !== url || a.words !== words) && kindOf(a.url, a.words) === kindOf(url, words)) : undefined
   const hold = (id: string, cardId: string, url: string, words: string) => { const byCard = held.get(id) ?? new Map<string, { url: string; words: string }[]>(); byCard.set(cardId, [...(byCard.get(cardId) ?? []).filter(h => h.url !== url || h.words !== words), { url, words }]); held.set(id, byCard) }
   const changed = () => deps.broadcast({ type: 'tasks:changed' })
-  const channelOf = (task: DelegatedTask) => `bot-${task.botId}`
+  const channelOf = workChannel
   const roomOf = async (task: DelegatedTask): Promise<RoomTurn | undefined> => { if (!task.room) return undefined; const turn = task.inbox ? (await inboxItem(paths, task.botId, task.inbox))?.turn : undefined; return { id: task.room, ...(turn ? { turn } : {}) } }
   const prepareClose = async (id: string, draft: string, covers: readonly string[], files: readonly FileCard[] = [], asked?: string, fixedKind?: 'limit' | 'usage' | 'sign-in', final = true, keyOverride?: string): Promise<void> => {
     await updateTask(paths, id, task => {
@@ -527,9 +528,11 @@ export function taskRunner(deps: {
     } finally { running.delete(id); approved.delete(id) }
   }
 
-  async function result(id: string, channel: string): Promise<void> {
+  async function result(id: string): Promise<void> {
     const before = (await listTasks(paths)).find(t => t.id === id)
-    if (before?.close?.phase === 'ready') { await deliverClose(id); return }
+    if (!before) return
+    if (before.close?.phase === 'ready') { await deliverClose(id); return }
+    const channel = channelOf(before)
     if (stopped.has(channel) || (before?.state === 'waiting' && forPerson(before))) return
     const task = await edit(id, t => {
       if (t.state !== 'waiting' || forPerson(t)) return
@@ -543,7 +546,7 @@ export function taskRunner(deps: {
   }
 
   async function direct(item: InboxItem, request: ChatRequestDto, stored: boolean): Promise<void> {
-    const botId = item.botId, channel = `bot-${botId}`
+    const botId = item.botId, channel = placeFor(item)
     let task: DelegatedTask | undefined
     let after: DelegatedTask | undefined
     try {
@@ -597,13 +600,13 @@ export function taskRunner(deps: {
   }
 
   async function run(item: InboxItem): Promise<void> {
-    const channel = `bot-${item.botId}`, owedFor = owedTask(item)
+    const channel = placeFor(item), owedFor = owedTask(item)
     let failed = false
     try {
       const own = owedFor || item.replyTo ? undefined : (await listTasks(paths)).find(t => t.id === item.taskId || t.inbox === item.id)
       if (item.replyTo) await landed(item)
-      else if (owedFor) await result(owedFor, channel)
-      else if (own && ['queued', 'running'].includes(own.state)) { owners.set(channel, own.id); thisRun.add(own.id); await proceed(own.id, own.approvals.some(a => a.answer && !a.settled) ? 'approved' : 'restart') }
+      else if (owedFor) await result(owedFor)
+      else if (own && ['queued', 'running'].includes(own.state)) { owners.set(channelOf(own), own.id); thisRun.add(own.id); await proceed(own.id, own.approvals.some(a => a.answer && !a.settled) ? 'approved' : 'restart') }
       else if (!own) {
         await accepting.get(item.id)
         const kept = item.kind === 'user' && !item.room && !live.has(item.id) ? await keptTurn(paths, item.botId, inboxTurnKey(item.id)) : undefined, stored = !!kept || item.kind === 'bot' || !!item.room
@@ -657,8 +660,8 @@ export function taskRunner(deps: {
   const deferring = new Map<string, ReturnType<typeof setTimeout>>()
   const startable = async (item: InboxItem): Promise<boolean> => { if (!item.after) return true; const before = await inboxItem(paths, item.after.botId, item.after.id); return !before || !['queued', 'claimed', 'waiting'].includes(before.state) || !!before.passed }
   const passBusy = async (botId: string): Promise<void> => {
-    if (!channels.has(`bot-${botId}`)) return
-    for (const item of await openItems(paths, botId)) if (item.state === 'queued' && item.room && !item.passed && current.get(`bot-${botId}`)?.id !== item.id && await startable(item)) wakeAll(await pass(paths, botId, item.id))
+    if (!channels.has(botChannel(botId))) return
+    for (const item of await openItems(paths, botId)) if (item.state === 'queued' && item.room && !item.passed && current.get(placeFor(item))?.id !== item.id && await startable(item)) wakeAll(await pass(paths, botId, item.id))
   }
   function defer(botId: string): void {
     if (deferring.has(botId)) return
@@ -668,7 +671,7 @@ export function taskRunner(deps: {
   }
 
   function pump(botId: string): Promise<InboxItem | undefined> {
-    const channel = `bot-${botId}`
+    const channel = botChannel(botId)
     const turnOf = (pumping.get(botId) ?? start()).then(async () => {
       await start()
       if (unsettled.has(botId) || deps.closing?.()) return undefined
@@ -680,7 +683,8 @@ export function taskRunner(deps: {
       watched.delete(item.id)
       const bornAt = born.get(item.id)
       born.delete(item.id)
-      if (item.kind === 'user' && bornAt !== undefined && bornAt !== (stops.get(channel) ?? 0)) {
+      const at = placeFor(item)
+      if (item.kind === 'user' && bornAt !== undefined && bornAt !== (stops.get(at) ?? 0)) {
         await finish(paths, botId, item.id, 'dropped')
         for (const one of watching) one.ended()
         channels.delete(channel)
@@ -688,18 +692,20 @@ export function taskRunner(deps: {
         queueMicrotask(() => { void pump(botId).catch(error => flog('inbox', error)) })
         return undefined
       }
-      stopped.delete(channel)
-      current.set(channel, item)
-      deps.broadcast({ type: 'bot:working', channel, working: true })
-      if (item.room) deps.broadcast({ type: 'bot:working', channel: `bot-${item.room}`, working: true, guest: true })
+      stopped.delete(at)
+      current.set(at, item)
+      channels.add(at)
+      deps.broadcast({ type: 'bot:working', channel: at, working: true })
+      if (item.room) deps.broadcast({ type: 'bot:working', channel: botChannel(item.room), working: true, guest: true })
       inboxChanged(botId)
       defer(botId)
       for (const one of watching) one.started()
       void run(item).then(() => undefined, (error: unknown) => { flog('tasks', error); return error ?? new Error('The turn failed.') }).then(failure => {
-        current.delete(channel)
-        if (item.room && !channels.has(`bot-${item.room}`) && ![...current.values()].some(one => one.room === item.room)) deps.broadcast({ type: 'bot:working', channel: `bot-${item.room}`, working: false, guest: true })
+        current.delete(at)
+        if (at !== channel) { channels.delete(at); deps.broadcast({ type: 'bot:working', channel: at, working: false }) }
+        if (item.room && !channels.has(botChannel(item.room)) && ![...current.values()].some(one => one.room === item.room)) deps.broadcast({ type: 'bot:working', channel: botChannel(item.room), working: false, guest: true })
         for (const one of watching) one.ended(failure)
-        release(channel)
+        release(channel, at === channel)
       })
       return item
     })
@@ -722,11 +728,11 @@ export function taskRunner(deps: {
   }
 
   async function accept(request: ChatRequestDto, kind: AcceptKind, options: { id?: string; aside?: boolean; room?: string; after?: { botId: string; id: string } } = {}): Promise<Accepted> {
-    const botId = request.botId, channel = `bot-${botId}`, guest = options.room && options.room !== botId ? options.room : undefined
-    if (request.channel && request.channel !== channel) throw new Error('The conversation channel does not match.')
+    const botId = request.botId, channel = botChannel(botId), guest = options.room && options.room !== botId ? options.room : undefined, at = place(guest ?? botId, botId).channel
+    if (request.channel && request.channel !== at) throw new Error('The conversation channel does not match.')
     const refused: Accepted = { queued: false, started: Promise.resolve(), done: Promise.resolve() }
     if (!guest && stopAsked(request.message) && await deps.stop(channel, request.message.trim())) return refused
-    const stopsBefore = stops.get(channel) ?? 0
+    const stopsBefore = stops.get(at) ?? 0
     const added = await enqueue(paths, { ...(options.id ? { id: options.id } : {}), botId, kind, text: request.message, ...(request.turn ? { turn: request.turn } : {}), ...(guest ? { room: guest } : {}), ...(options.after ? { after: options.after } : {}), request: { ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.context ? { context: request.context } : {}) } })
     if (!added.ok) return refused
     const id = added.item.id
@@ -751,10 +757,11 @@ export function taskRunner(deps: {
   return {
     accept,
     wake: (botId: string): void => { void pump(botId).catch(error => flog('inbox', error)) },
-    async report(id: string, channel: string): Promise<void> { const owed = await owe({ id, botId: channel.slice('bot-'.length) }); if (!owed.queued) await owed.done },
+    async report(id: string, channel: string): Promise<void> { const owed = await owe({ id, botId: placeOf(channel)!.botId }); if (!owed.queued) await owed.done },
     async read(botId: string, id: string): Promise<void> { await finish(paths, botId, id, 'done'); inboxChanged(botId); taskQueued(botId, await hasUnread(paths, botId)) },
     running: (channel: string): InboxItem | undefined => current.get(channel),
     activeChannels: (): string[] => [...channels].filter(channel => !claiming.has(channel)),
+    doing: (botId: string): InboxItem | undefined => [...current.values()].find(item => item.botId === botId),
     async chat(request: ChatRequestDto): Promise<{ queued: boolean }> {
       const { queued, done } = await accept(request, 'user')
       if (!queued) await done
@@ -774,7 +781,7 @@ export function taskRunner(deps: {
         await edit(task.id, t => { if (['queued', 'running', 'waiting'].includes(t.state)) closeJob(t, 'stopped', 'Stopped by you') })
       }
       await unchain(ended)
-      const botId = channel.slice('bot-'.length)
+      const botId = placeOf(channel)?.botId ?? ''
       for (const item of await openItems(paths, botId)) if (item.kind === 'user' && item.state !== 'claimed' && !item.room) { live.delete(item.id); born.delete(item.id); await finish(paths, botId, item.id, 'dropped'); for (const one of watched.get(item.id) ?? []) one.ended(); watched.delete(item.id) }
       inboxChanged(botId)
       return await stopRoom(botId) || ended.length > 0
@@ -799,7 +806,7 @@ export function taskRunner(deps: {
       const fates = new Map<string, ReturnType<typeof peerRestart>>()
       for (const task of tasks) for (const m of task.team?.members ?? []) if (m.peer && m.botId) fates.set(m.peer.inbox, peerRestart(await inboxItem(paths, m.botId, m.peer.inbox)))
       for (const task of tasks.filter(t => ['queued', 'running', 'waiting'].includes(t.state) && t.close?.phase !== 'ready')) {
-        const mine = (): boolean => thisRun.has(task.id) || channels.has(channelOf(task))
+        const mine = (): boolean => thisRun.has(task.id) || channels.has(botChannel(task.botId))
         if (mine()) continue
         await edit(task.id, (t, all) => { if (!mine() && ['queued', 'running', 'waiting'].includes(t.state)) decided.push([task, restartJob(t, new Date((deps.now ?? Date.now)()), all, m => fates.get(m.peer?.inbox ?? '') ?? 'end')]) })
       }
@@ -892,7 +899,7 @@ export function taskRunner(deps: {
       }) as Ask
     },
     async lend(botId: string, goal: string, what: { words: string; url: string }, waitMs: number, signal: AbortSignal): Promise<'approve' | 'always' | 'cancel' | 'later'> {
-      const channel = `bot-${botId}`
+      const channel = botChannel(botId)
       if (!isRoom(botId) || !acquire(channel)) return 'cancel'
       deps.broadcast({ type: 'bot:working', channel, working: true })
       const task = await createTask(paths, goal, botId)

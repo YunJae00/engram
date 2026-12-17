@@ -32,7 +32,7 @@ export function registerDesktopIpc(): void {
   handle('desktop:previewVisible', setWorkPreviewVisible)
   handle('desktop:previewStream', setWorkPreviewStream)
   handle('desktop:previewStreamEvent', (lane: string, detail: { event: string; reason?: string; attempt?: number }) => {
-    if (typeof lane !== 'string' || !/^bot-[a-zA-Z0-9_-]{1,140}$/.test(lane) || !detail || !['start', 'live', 'retry', 'failed', 'ended'].includes(detail.event)
+    if (typeof lane !== 'string' || !/^bot-[a-zA-Z0-9_@-]{1,140}$/.test(lane) || !detail || !['start', 'live', 'retry', 'failed', 'ended'].includes(detail.event)
       || detail.reason !== undefined && (typeof detail.reason !== 'string' || detail.reason.length > 500)
       || detail.attempt !== undefined && (!Number.isInteger(detail.attempt) || detail.attempt < 0 || detail.attempt > 5)) throw new Error('Invalid preview stream event.')
     flog('desktop-stream', JSON.stringify({ lane, event: detail.event, reason: detail.reason, attempt: detail.attempt }))

@@ -1,3 +1,4 @@
+import { roomOfChannel, workChannel } from '../shared/place.js'
 import { listTasks, readBotTranscript, updateTask, type VaultPaths } from 'core'
 import { stopTurn } from './conversation-progress.js'
 import { stopLineIn } from './locale/stop-words.js'
@@ -23,18 +24,18 @@ export function stopper(paths: VaultPaths, work: StopWork): (channel?: string) =
     stopping.set(key, next)
     return next
   }
-  const jobs = async (): Promise<string[]> => (await liveJobs(paths)).map(task => `bot-${task.botId}`)
+  const jobs = async (): Promise<string[]> => (await liveJobs(paths)).map(workChannel)
   const room = (channel: string): Promise<void> => once(channel, async () => {
     const ends = work.ends(channel)
     const goal = work.goal(channel)
     const listed = liveJobs(paths)
     const halted = work.halt(channel)
     work.abort(channel)
-    const held = (await listed).filter(task => `bot-${task.botId}` === channel).map(task => task.id)
+    const held = (await listed).filter(task => workChannel(task) === channel).map(task => task.id)
     const live = (await halted) === true || ends.length > 0 || held.length > 0
     await Promise.all(ends)
     if (!live) return
-    const transcript = channel.startsWith('bot-') ? await readBotTranscript(paths, channel.slice(4), 6).catch(() => []) : []
+    const room = roomOfChannel(channel), transcript = room ? await readBotTranscript(paths, room, 6).catch(() => []) : []
     const line = stopLineIn([goal ?? '', ...transcript.map(turn => turn.text)])
     if (await stopTurn(paths, channel, line)) return
     for (const id of held) if ((await updateTask(paths, id, task => { if (task.state === 'stopped') task.unshown = line }).catch(error => { flog('chat-stop', error) }))?.state === 'stopped') return

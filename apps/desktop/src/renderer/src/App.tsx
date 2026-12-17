@@ -1,3 +1,4 @@
+import { botChannel } from '../../shared/place.js'
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { api } from './api.js'
 import { AppNotices, Toast, useToastDismiss } from './components/AppNotices.js'
@@ -50,7 +51,7 @@ function RoomShell({ room }: { room: string }) {
   const name = rows?.people.flatMap(section => section.rows).find(row => row.room === room)?.name
   useEffect(() => { if (name) document.title = name }, [name])
   useEffect(() => api.onEvent((e) => {
-    if (e.type === 'task:notice' && e.foreground?.lane === `bot-${room}`) showToast(takenNotice(room, e.foreground.app))
+    if (e.type === 'task:notice' && e.foreground?.lane === botChannel(room)) showToast(takenNotice(room, e.foreground.app))
   }), [room, showToast])
   return <Windowed testId="room-shell"><Suspense fallback={null}><RoomView room={room} rows={rows} onOpen={next => { if (next !== room) void api.roomOpen(next) }} /></Suspense></Windowed>
 }
@@ -119,7 +120,7 @@ function MainPanes({ personName, notices, onSettings }: { personName: string; no
     window.addEventListener('mouseup', up)
   }
   useEffect(() => api.onEvent((e) => {
-    if (e.type === 'task:notice' && shown.current && e.foreground?.lane === `bot-${shown.current}`) showToast(takenNotice(shown.current, e.foreground.app))
+    if (e.type === 'task:notice' && shown.current && e.foreground?.lane === botChannel(shown.current)) showToast(takenNotice(shown.current, e.foreground.app))
   }), [showToast])
   return <div className="main-shell" data-testid="main-shell" data-narrow={narrow || undefined} style={{ '--sidebar-width': `${width}px` } as CSSProperties}>
     <ListBody rows={rows} personName={personName} selected={narrow ? null : selected} notices={notices} onPick={pick} onDetach={detach} onSettings={onSettings} />

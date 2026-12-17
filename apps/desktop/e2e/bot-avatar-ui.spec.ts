@@ -71,7 +71,7 @@ test.describe.serial('bot avatar ui', () => {
     await expect(avatar).toBeVisible()
     await square(avatar, 40)
     await still(avatar)
-    await expect(row('vis-chat').locator('.avatar-primary, .bot-activity-icon')).toHaveCount(0)
+    await expect(row('vis-chat').locator('.avatar-primary')).toHaveCount(0)
     await expect(list.locator('[data-testid="list-section-mine"] .avatar:not(:has(> svg[data-art], > img[data-art]))')).toHaveCount(0)
     await expect(list.locator('[data-testid="list-section-mine"] [data-icon="bot-face"]')).toHaveCount(0)
   })

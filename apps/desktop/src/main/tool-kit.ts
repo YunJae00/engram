@@ -1,3 +1,4 @@
+import { botOfPlace } from '../shared/place.js'
 import { activationRerank, askPeerTool, botTools, connectorTools, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, PROFILE_TYPE, recallFacts, roomTool, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
 import { standingApprovalsTool } from './approval-tools.js'
 import { availableMemory } from './available-memory.js'
@@ -36,7 +37,7 @@ export interface ToolKit {
 export function toolKit(inputs: ToolKitInputs): ToolKit {
   const { paths, channel, bot, files, office } = inputs
   return {
-    web: botTools({ ...inputs.web, batchReads: inputs.web?.batchReads !== false && channel.includes('~'), paths, courier: inputs.courier, retrieve: inputs.retrieve, facts: query => recallFacts(paths, channel.startsWith('bot-') ? channel.slice('bot-'.length) : '', query), onMetric: metric => inputs.log('harness', JSON.stringify({ ...metric, channel })) }),
+    web: botTools({ ...inputs.web, batchReads: inputs.web?.batchReads !== false && channel.includes('~'), paths, courier: inputs.courier, retrieve: inputs.retrieve, facts: query => recallFacts(paths, botOfPlace(channel) ?? '', query), onMetric: metric => inputs.log('harness', JSON.stringify({ ...metric, channel })) }),
     team: bot ? [scheduleTool(bot.schedule), teamTool(paths, bot.changed, bot.picture), roomTool(paths, bot.here, bot.rooms)] : [],
     learning: bot ? learningTools(paths, channel, bot.said, bot.kept) : [],
     files: files ? botFileTools(paths, channel, files.readable, [files.workFolder], files.consent, files.host) : [],
@@ -82,7 +83,7 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
     deskActivityTool(host.activity),
     notificationsTool(host.notifications),
     { ...standingApprovalsTool(host.approvals), acts: false, effect: 'act' as const },
-    ...bot && !isHelperLane(channel) ? [teammateSettingsTool(paths, channel.slice('bot-'.length), host.changed)] : [],
+    ...bot && !isHelperLane(channel) ? [teammateSettingsTool(paths, botOfPlace(channel) ?? '', host.changed)] : [],
     ...bot && !channel.includes('~') ? [host.preferences.tool(host.confirm)] : [],
     ...connectors && bot && !isHelperLane(channel) ? connectorTools({ paths, ...connectors }) : [],
     ...friends && bot && !isHelperLane(channel) ? [friendTool({ paths, ...friends })] : [],

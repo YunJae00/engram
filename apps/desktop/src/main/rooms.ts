@@ -1,3 +1,4 @@
+import { roomOfChannel } from '../shared/place.js'
 import { isGroupRoom, readRooms, readJsonFile, writeJsonFile, listRows, listTasks, loadBots, onBotTurn, openItems, turnKey, readBotTranscript, readBotTurnsWithUnanswered, type ListPal, type ListRows, type VaultPaths } from 'core'
 import type { RoomRow } from './friends.js'
 import { roomFocused } from './room-window.js'
@@ -48,7 +49,7 @@ export async function readList(paths: VaultPaths, circle: readonly ListPal[], fr
     groups,
     working: [...working, ...groups.filter(one => one.speaking !== undefined).map(one => one.room)],
     queued,
-    steps: Object.fromEntries([...workSoFar].flatMap(([lane, lines]) => { const step = lines.filter(isStep).at(-1); return lane.startsWith('bot-') && step ? [[lane.slice('bot-'.length), step]] : [] })),
+    steps: Object.fromEntries([...workSoFar].flatMap(([lane, lines]) => { const step = lines.filter(isStep).at(-1); const room = lane.includes('~') ? undefined : roomOfChannel(lane); return room && step ? [[room, step]] : [] })),
     waiting: waitingRooms([...bots.map(bot => ({ id: bot.id, busy: working.includes(bot.id), turns: bot.turns })), ...rooms.map(one => ({ id: one.room, busy: working.includes(one.room), friend: true, turns: one.turns }))], await listTasks(paths).catch(() => []), gates),
     seen: Object.fromEntries(seen.seen),
     since: seen.since,

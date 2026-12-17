@@ -9,6 +9,7 @@ const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknow
 vi.mock('electron', () => ({ ipcMain: { handle: (name: string, fn: (...args: unknown[]) => unknown) => handlers.set(name, fn) } }))
 vi.mock('../src/main/flog.js', () => ({ flog: () => {} }))
 import { taskRunner, type TaskTurn, type TurnOutcome } from '../src/main/task-runner.js'
+import { botChannel, roomOfChannel } from '../src/shared/place.js'
 
 type Script = (request: ChatRequestDto, turn: number, extra: TaskTurn | undefined, runner: ReturnType<typeof taskRunner>) => Promise<TurnOutcome | undefined>
 export const done = (answer: string, steps = 0): TurnOutcome => ({ answer, asked: false, unfinished: false, steps })
@@ -40,18 +41,18 @@ export async function setup(script: Script, offered?: (channel: string) => boole
       await deliveryHook?.('before', runner)
       const fault = failDelivery?.()
       if (fault === true) throw new Error('scripted transcript failure')
-      const added = await appendBotTurn(paths, channel.slice(4), { role: 'assistant', text, at: new Date().toISOString(), ...(key ? { key } : {}) }, allowed)
+      const added = await appendBotTurn(paths, roomOfChannel(channel)!, { role: 'assistant', text, at: new Date().toISOString(), ...(key ? { key } : {}) }, allowed)
       await deliveryHook?.('after', runner)
       if (fault === 'after') throw new Error('scripted transcript failure')
       if (added) { delivered.push(text); deliveredAsked.push(asked); events.push({ type: 'chat:done', channel, text }) }
-      return added || !!(key && await keptTurn(paths, channel.slice(4), key))
+      return added || !!(key && await keptTurn(paths, roomOfChannel(channel)!, key))
     },
     ...(closing ? { closing } : {}),
   })
   handlers.clear()
   runner.register()
   const call = (name: string, ...args: unknown[]) => handlers.get(name)!({}, ...args)
-  const chat = (message: string, botId = 'bot-1') => runner.chat({ engineId: '', botId, channel: `bot-${botId}`, message, history: [] })
+  const chat = (message: string, botId = 'bot-1') => runner.chat({ engineId: '', botId, channel: botChannel(botId), message, history: [] })
   const settle = async (state: string) => vi.waitFor(async () => {
     const task = (await listTasks(paths)).at(-1)!
     expect(task.state).toBe(state)
