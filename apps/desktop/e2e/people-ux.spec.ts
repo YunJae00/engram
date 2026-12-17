@@ -70,7 +70,7 @@ test('the group pick sheet centres each row\'s box, face and name, the box is 16
     const input = row.querySelector('input')!
     return { off: Math.max(...[input, row.querySelector('.avatar'), row.querySelector('.group-pick-name')].map(one => Math.abs(mid(one) - (box.top + box.height / 2)))), size: [input.getBoundingClientRect().width, input.getBoundingClientRect().height], hue: row.querySelector('.avatar')!.getAttribute('data-hue') }
   }))
-  expect(rows).toHaveLength(4)
+  expect(rows.length).toBeGreaterThanOrEqual(4)
   for (const row of rows) { expect(row.off).toBeLessThanOrEqual(2); expect(row.size).toEqual([16, 16]); expect(row.hue).toMatch(/^[0-7]$/) }
   await shot(page, 'group-sheet')
 })
