@@ -3,7 +3,7 @@ import type { CpuInfo } from 'node:os'
 const execFileSpy = vi.hoisted(() => vi.fn())
 vi.mock('node:child_process', async (load) => ({ ...(await load<typeof import('node:child_process')>()), execFile: execFileSpy }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { asBackground, whileWaitingForPerson, withLease, cpuBusyFromTimes, idleBeyond, insideSlot, nextTarget, parseMacSysctl, sampler, waitLine, withTurnPriority, workerBase, WorkerPool, type Sample } from '../src/main/worker-pool.js'
+import { asBackground, slotted, warmCap, whileWaitingForPerson, withLease, cpuBusyFromTimes, idleBeyond, insideSlot, nextTarget, parseMacSysctl, sampler, waitLine, withTurnPriority, workerBase, WorkerPool, type Sample } from '../src/main/worker-pool.js'
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import type { EngineCwd, ToolSessionJob } from 'core'
 
@@ -40,23 +40,27 @@ describe('workerBase', () => {
 })
 
 describe('nextTarget', () => {
-  it('shrinks on low free memory, swap growth or busy CPU, never below 1', () => {
-    expect(nextTarget({ target: 3, healthy: 1 }, 5, lowFree)).toEqual({ target: 2, healthy: 0 })
-    expect(nextTarget({ target: 3, healthy: 0 }, 5, { ...healthy, swapGrowthBytes: 65 * MB })).toEqual({ target: 2, healthy: 0 })
-    expect(nextTarget({ target: 3, healthy: 0 }, 5, { ...healthy, cpuBusyPct: 95 })).toEqual({ target: 2, healthy: 0 })
-    expect(nextTarget({ target: 1, healthy: 0 }, 5, lowFree)).toEqual({ target: 1, healthy: 0 })
+  it('shrinks on low free memory, swap growth or busy CPU, never below three side by side (or the base when it is smaller)', () => {
+    expect(nextTarget({ target: 4, healthy: 1 }, 5, lowFree)).toEqual({ target: 3, healthy: 0 })
+    expect(nextTarget({ target: 4, healthy: 0 }, 5, { ...healthy, swapGrowthBytes: 65 * MB })).toEqual({ target: 3, healthy: 0 })
+    expect(nextTarget({ target: 4, healthy: 0 }, 5, { ...healthy, cpuBusyPct: 95 })).toEqual({ target: 3, healthy: 0 })
+    expect(nextTarget({ target: 3, healthy: 0 }, 5, lowFree)).toEqual({ target: 3, healthy: 0 })
+    expect(nextTarget({ target: 2, healthy: 0 }, 2, lowFree)).toEqual({ target: 2, healthy: 0 })
+    let windows = { target: 5, healthy: 0 }
+    for (let i = 0; i < 20; i++) windows = nextTarget(windows, 5, { freePct: 22, swapGrowthBytes: 0, cpuBusyPct: 30 })
+    expect(windows.target).toBe(3)
   })
   it('grows only after two healthy samples in a row and never above base', () => {
-    let s = { target: 2, healthy: 0 }
-    s = nextTarget(s, 3, healthy)
-    expect(s.target).toBe(2)
-    s = nextTarget(s, 3, { freePct: 30, swapGrowthBytes: 0, cpuBusyPct: 10 })
-    s = nextTarget(s, 3, healthy)
-    expect(s.target).toBe(2)
-    s = nextTarget(s, 3, healthy)
+    let s = { target: 3, healthy: 0 }
+    s = nextTarget(s, 4, healthy)
     expect(s.target).toBe(3)
-    s = nextTarget(nextTarget(s, 3, healthy), 3, healthy)
+    s = nextTarget(s, 4, { freePct: 30, swapGrowthBytes: 0, cpuBusyPct: 10 })
+    s = nextTarget(s, 4, healthy)
     expect(s.target).toBe(3)
+    s = nextTarget(s, 4, healthy)
+    expect(s.target).toBe(4)
+    s = nextTarget(nextTarget(s, 4, healthy), 4, healthy)
+    expect(s.target).toBe(4)
   })
 })
 
@@ -110,16 +114,18 @@ describe('sampler', () => {
 
 describe('WorkerPool', () => {
   it('re-reads the target at each acquire before granting', async () => {
-    const { p, sample } = pool(3, [lowFree, lowFree])
+    const { p, sample } = pool(5, [lowFree, lowFree])
     const a = track(p.acquire())
     await flush()
     expect(sample).toHaveBeenCalledTimes(1)
-    expect(p.target).toBe(2)
+    expect(p.target).toBe(4)
     const b = track(p.acquire())
     const c = track(p.acquire())
+    const d = track(p.acquire())
     await flush()
-    expect(p.target).toBe(1)
-    expect([a.settled, b.settled, c.settled]).toEqual([true, false, false])
+    expect(sample).toHaveBeenCalledTimes(2)
+    expect(p.target).toBe(3)
+    expect([a.settled, b.settled, c.settled, d.settled]).toEqual([true, true, true, false])
   })
 
   it('grants background turns in FIFO order', async () => {
@@ -149,14 +155,13 @@ describe('WorkerPool', () => {
     expect(order).toEqual(['queued', 'title'])
   })
 
-  it('tells listeners when the target changes, so the idle cap follows at once', async () => {
-    const { p } = pool(3, [lowFree])
-    const seen: number[] = []
-    p.onTarget(target => seen.push(target))
+  it('the warm session cap follows the machine, not the moment\'s target, so a falling target closes no warm bot', async () => {
+    const { p } = pool(5, [lowFree, lowFree])
+    expect(warmCap(p)).toBe(6)
     await p.sampleNow()
-    expect(seen).toEqual([2])
     await p.sampleNow()
-    expect(seen).toEqual([2])
+    expect(p.target).toBe(3)
+    expect(warmCap(p)).toBe(6)
   })
 
   it('lets an interactive turn go ahead of background turns', async () => {
@@ -273,18 +278,18 @@ describe('WorkerPool', () => {
   })
 
   it('a shrinking target never aborts running turns; new turns wait', async () => {
-    const { p, queue } = pool(3, [healthy, healthy, healthy])
-    const turns = [track(p.acquire()), track(p.acquire()), track(p.acquire())]
+    const { p, queue } = pool(5, [healthy, healthy, healthy, healthy, healthy])
+    const turns = [track(p.acquire()), track(p.acquire()), track(p.acquire()), track(p.acquire()), track(p.acquire())]
     await flush()
-    expect(p.running).toBe(3)
+    expect(p.running).toBe(5)
     queue.splice(0, queue.length, lowFree, lowFree)
     await p.sampleNow()
     await p.sampleNow()
-    expect(p.target).toBe(1)
+    expect(p.target).toBe(3)
     const waiting = track(p.acquire())
     await flush()
-    expect(p.target).toBe(1)
-    expect(p.running).toBe(3)
+    expect(p.target).toBe(3)
+    expect(p.running).toBe(5)
     turns[0]!.release?.()
     turns[1]!.release?.()
     await flush()
@@ -292,6 +297,17 @@ describe('WorkerPool', () => {
     turns[2]!.release?.()
     await flush()
     expect(waiting.settled).toBe(true)
+  })
+
+  it('a tool of a slotted job runs in its turn\'s slot, so a nested turn from a tool call borrows it instead of waiting forever', async () => {
+    const { p } = pool(1)
+    const outer = (await p.lease())!
+    let nested = false
+    const job = slotted({ tools: [{ name: 'ask_teammate', description: '', argsSchema: {}, run: async () => { const inner = await p.lease(); nested = !!inner; inner?.end(); return 'ok' } }] } as unknown as ToolSessionJob, outer)
+    await expect(job.tools[0]!.run({})).resolves.toBe('ok')
+    expect(nested).toBe(true)
+    expect(p.running).toBe(1)
+    outer.end()
   })
 
   it('a turn started from inside a slot takes no slot of its own', async () => {

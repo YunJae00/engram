@@ -2,11 +2,13 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { execFile } from 'node:child_process'
 import os from 'node:os'
 import { promisify } from 'node:util'
+import type { ToolSessionJob } from 'core'
 import { flog } from './flog.js'
 
 const MB = 1024 * 1024
 const WORKER_BYTES = 600 * MB
 const MAX_BASE = 8
+const SIDE_BY_SIDE = 3
 
 export function workerBase(totalBytes: number, cores: number): number {
   const memBase = Math.floor((totalBytes * 0.4) / WORKER_BYTES)
@@ -18,7 +20,7 @@ export interface Sample { freePct: number; swapGrowthBytes: number; cpuBusyPct: 
 interface TargetState { target: number; healthy: number }
 
 export function nextTarget(state: TargetState, base: number, s: Sample): TargetState {
-  const clamp = (n: number): number => Math.min(base, Math.max(1, n))
+  const clamp = (n: number): number => Math.min(base, Math.max(SIDE_BY_SIDE, n))
   if (s.freePct < 25 || s.swapGrowthBytes > 64 * MB || s.cpuBusyPct > 90) return { target: clamp(state.target - 1), healthy: 0 }
   if (s.freePct >= 40 && s.swapGrowthBytes <= 0 && s.cpuBusyPct < 70) {
     const healthy = state.healthy + 1
@@ -106,6 +108,14 @@ export function inCallerSlot<T>(run: () => T): T { return scope.run({ interactiv
 export const currentLease = (): Lease | undefined => scope.getStore()?.lease
 export function inTurnSlot<T>(lease: Lease | undefined, run: () => T): T { return lease ? withLease(lease, run) : insideSlot(run) }
 export function withLease<T>(lease: Lease, run: () => T): T { return scope.run({ interactive: false, inside: true, lease }, run) }
+export function slotted(job: ToolSessionJob, lease: Lease): ToolSessionJob {
+  const native = job.native
+  return {
+    ...job,
+    tools: job.tools.map(tool => ({ ...tool, run: args => inTurnSlot(lease, () => tool.run(args)) })),
+    ...(native ? { native: { ...native, decide: (name, input, signal) => inTurnSlot(lease, () => native.decide(name, input, signal)) } } : {}),
+  }
+}
 export async function whileWaitingForPerson<T>(run: () => Promise<T>): Promise<T> {
   const lease = scope.getStore()?.lease
   if (!lease) return run()
@@ -185,7 +195,6 @@ export class WorkerPool {
   private readonly sample: () => Promise<Sample>
   private readonly intervalMs: number
   private readonly log: (line: string) => void
-  private readonly targetListeners: ((target: number) => void)[] = []
 
   constructor(opts: { base: number; sample: () => Promise<Sample>; intervalMs?: number; log?: (line: string) => void }) {
     this.base = opts.base
@@ -196,8 +205,6 @@ export class WorkerPool {
   }
 
   get queued(): number { return this.waiters.length }
-
-  onTarget(listener: (target: number) => void): void { this.targetListeners.push(listener) }
 
   acquire(signal?: AbortSignal): Promise<(() => void) | null> {
     if (signal?.aborted) return Promise.resolve(null)
@@ -235,7 +242,6 @@ export class WorkerPool {
         this.healthy = next.healthy
         if (old !== next.target) {
           this.log(`target ${old} -> ${next.target} (free ${Math.round(s.freePct)}%, swap +${Math.round(s.swapGrowthBytes / MB)} MB, cpu ${Math.round(s.cpuBusyPct)}%)`)
-          for (const listener of this.targetListeners) { try { listener(next.target) } catch (err) { this.log(`target listener failed: ${err instanceof Error ? err.message : String(err)}`) } }
         }
       } catch (err) {
         this.log(`sample failed, target held at ${this.target}: ${err instanceof Error ? err.message : String(err)}`)
@@ -296,5 +302,7 @@ export class WorkerPool {
     return free ? new Lease(this, free, interactive, signal) : null
   }
 }
+
+export const warmCap = (pool: Pick<WorkerPool, 'base'>): number => pool.base + 1
 
 export const workerPool = new WorkerPool({ base: workerBase(os.totalmem(), os.cpus().length), sample: sampler() })

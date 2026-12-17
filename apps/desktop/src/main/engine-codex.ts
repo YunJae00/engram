@@ -1,4 +1,5 @@
 import { modelCall } from './model-call-metrics.js'
+import { slotted, workerPool } from './worker-pool.js'
 import { availableMemory } from './available-memory.js'
 import { mkdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
@@ -186,6 +187,8 @@ export class CodexEngine implements CloudEngine {
       yield { type: 'error', message: 'the ChatGPT runtime is not part of this build', kind: 'crash' }
       return
     }
+    const lease = await workerPool.lease(job.signal)
+    if (!lease) return
     const selected = this.selected(job)
     const abort = new AbortController()
     const budget = job.timeoutMs ?? ENGINE_BUDGETS.job
@@ -222,6 +225,7 @@ export class CodexEngine implements CloudEngine {
       const message = err instanceof Error ? err.message : String(err)
       yield { type: 'error', message, kind: cloudErrorKind(message) }
     } finally {
+      lease.end()
       metric.end()
       clearTimeout(timer)
       job.signal?.removeEventListener('abort', onAbort)
@@ -271,6 +275,9 @@ export class CodexEngine implements CloudEngine {
     logSessionTools('codex', job)
     const binary = codexBinary()
     if (!binary) return { answer: '', error: 'the ChatGPT runtime is not part of this build' }
+    const lease = await workerPool.lease(job.signal)
+    if (!lease) return { answer: '', error: 'canceled' }
+    job = slotted(job, lease)
     const selected = this.selected(job)
     const metric = modelCall('codex', job.prompt.length + job.system.length, selected.effort, job.tools.length)
     const onToken = job.onToken
@@ -313,6 +320,7 @@ export class CodexEngine implements CloudEngine {
       if (job.signal?.aborted) return { answer: '', error: 'canceled' }
       return { answer: '', error: err instanceof Error ? err.message : String(err) }
     } finally {
+      lease.end()
       metric.end()
       job.signal?.removeEventListener('abort', onAbort)
       if (!pooled) await server?.close()

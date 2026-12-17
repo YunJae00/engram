@@ -5,7 +5,7 @@ import { claudeEffort, claudeEnv, claudeFirstCallBytes, textOf, type SessionPool
 import type { CloudEngine } from './engine-cloud.js'
 import { LOGIN_TIMEOUT_MS, runText, STATUS_TIMEOUT_MS, StatusCache, type CloudLoginOptions } from './run-text.js'
 import { flog } from './flog.js'
-import { withLease, workerPool } from './worker-pool.js'
+import { warmCap, withLease, workerPool } from './worker-pool.js'
 import { claudeRetryAfterMs, cloudErrorKind, providerErrorKind } from './usage-limit.js'
 import { CLAUDE_RUNTIME_VERSION, HAIKU_55, workModelFor } from './claude-runtime-version.js'
 import { spawnRuntime } from './process-client.js'
@@ -203,4 +203,4 @@ export class ClaudeEngine implements CloudEngine {
   private async sdk(): Promise<SessionSdk> { return (await this.inputs.sdk()) as SessionSdk }
 }
 
-export function trimWarm(inputs: ClaudeInputs): void { inputs.sessions.trim(workerPool.target + 1) }
+export function trimWarm(inputs: ClaudeInputs): void { inputs.sessions.trim(warmCap(workerPool)) }

@@ -10,7 +10,6 @@ import { afterFirstClaudeSession, claudeSessionStarted, installedClaudeBinary, l
 import { accountEnvironment, activeAccountProfile } from './account-profiles.js'
 import { clearBrainConnection, hasBrainConnection, loadBrainConnections, probeConnection } from './brain-connections.js'
 import { logSessionTools } from './session-diagnostics.js'
-import { workerPool } from './worker-pool.js'
 import type { CloudLoginOptions } from './run-text.js'
 
 export type CloudEngineId = 'claude' | 'codex'
@@ -82,7 +81,6 @@ export const claudeInputs: ClaudeInputs = {
   sessions: claudeSessions,
 }
 setInterval(() => { claudeSessions.sweep(); trimWarm(claudeInputs) }, 60_000).unref()
-workerPool.onTarget(() => trimWarm(claudeInputs))
 
 export function claudeEngine(profile = activeAccountProfile('claude')): ClaudeEngine {
   return new ClaudeEngine(claudeInputs, profile)
