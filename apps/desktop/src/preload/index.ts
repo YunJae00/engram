@@ -47,6 +47,7 @@ const api: EngramApi = {
   copyText: (text) => ipcRenderer.invoke('clipboard:writeText', text),
   activityGet: () => ipcRenderer.invoke('activity:get'),
   reportLongTask: (ms: number) => ipcRenderer.send('ui:longtask', ms),
+  dimTitleBar: (on: boolean) => ipcRenderer.send('window:dim', on),
   absorbStatus: () => ipcRenderer.invoke('absorb:status'),
   librarianPending: () => ipcRenderer.invoke('librarian:pending'),
   onboardDefaults: () => ipcRenderer.invoke('onboard:defaults'),

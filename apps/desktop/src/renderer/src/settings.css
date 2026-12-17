@@ -86,6 +86,4 @@
 .markdown-table :is(th, td) { min-width: 100px; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); text-align: left; }
 .markdown-table th { background: var(--fill-card); font-weight: 600; }
 .markdown-table tr:last-child td { border-bottom: 0; }
-label:has(> input:is([type='checkbox'], [type='radio'])) { display: flex; align-items: flex-start; gap: var(--space-2); }
-input:is([type='checkbox'], [type='radio']) { flex: 0 0 14px; width: 14px; height: 14px; margin: calc(.75em - 7px) 0 0; padding: 0; accent-color: var(--accent-strong); }
 .settings-skeleton, .settings-load-error { padding: var(--space-2) var(--space-6) var(--space-6); }

@@ -14,6 +14,27 @@ const PARENT_STYLED = new Map([
   ['onboard-note', 'inherits the onboarding body text; nothing about it differs'],
 ])
 
+export function unscopedSelectors(css) {
+  const found = []
+  const text = css.replace(/\/\*[\s\S]*?\*\//g, ' ')
+  const skip = (from) => { let depth = 0; for (let at = from; at < text.length; at++) { if (text[at] === '{') depth++; else if (text[at] === '}' && --depth === 0) return at + 1 } return text.length }
+  let start = 0
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at]
+    if (char === '}' || char === ';') { start = at + 1; continue }
+    if (char !== '{') continue
+    const prelude = text.slice(start, at).trim()
+    if (/^@(keyframes|font-face|property|page)\b/.test(prelude)) { at = skip(at) - 1; start = at + 1; continue }
+    start = at + 1
+    if (prelude.startsWith('@')) continue
+    for (const selector of prelude.split(/,(?![^(]*\))/)) {
+      const bare = selector.replace(/:where\((?:[^()]|\([^()]*\))*\)/g, '').trim()
+      if (bare && !/[.#]-?[_a-zA-Z]/.test(bare) && !/^(?:\*|(?::root|html|body|::selection)\b)/.test(bare)) found.push(selector.trim())
+    }
+  }
+  return found
+}
+
 export function definedClasses(css) {
   const names = new Set()
   const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, ' ')
@@ -144,7 +165,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const { spec, name, stale } of drift) console.error(`  ${spec}  ${name ? `.${name}` : ''}  ${stale ? 'selects a class no component writes: update the spec to the current markup' : `is listed in ${STALE_SELECTORS} but no longer stale: remove it from the list`}`)
   }
 
-  if (fatal.length > 0 || unused.length > 0 || drift.length > 0) process.exit(1)
+  const BASE = new Set(['styles.css', 'tokens.css', 'fonts.css'])
+  const sheets = [...stylesheetText(STYLESHEET).matchAll(/@import\s+['"](\.[^'"]+\.css)['"]/g)].map(match => resolve(RENDERER, match[1])).filter(file => !BASE.has(file.split(/[\\/]/).at(-1)))
+  const unscoped = sheets.flatMap(file => unscopedSelectors(readFileSync(file, 'utf8')).map(selector => ({ where: repoPath(RENDERER, file), selector })))
+  if (unscoped.length > 0) {
+    console.error(`css-orphan-scan: ${unscoped.length} selector(s) in a feature stylesheet reach elements app-wide:`)
+    for (const { where, selector } of unscoped) console.error(`  ${where}  ${selector}`)
+    console.error('\nScope the rule under the feature\'s class, or move a true base rule into styles.css inside :where().')
+  }
+
+  if (fatal.length > 0 || unused.length > 0 || drift.length > 0 || unscoped.length > 0) process.exit(1)
 
   console.log('css-orphan-scan: clean')
 }

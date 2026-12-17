@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { AppSettingsDto, UpdateCheckDto } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { useEscape } from '../lib/useEscape.js'
+import { useDimmedTitleBar } from '../lib/useDimmedTitleBar.js'
 import { useApp } from '../state.js'
 import { EngineSettings } from '../components/EngineSettings.js'
 import { SettingsStatus } from '../components/SettingsStatus.js'
@@ -53,6 +54,7 @@ export function SettingsView({ onClose }: { onClose(): void }) {
   }, [update?.state])
 
   useEscape(onClose)
+  useDimmedTitleBar()
 
   if (!settings || !ready)
     return <SettingsLoading failed={ready && !settings} onClose={onClose} onRetry={() => { setReady(false); setAttempt((value) => value + 1) }} />

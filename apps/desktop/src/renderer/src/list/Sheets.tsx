@@ -6,6 +6,7 @@ import { api } from '../api.js'
 import { t, uiLanguage, uiLocale, type StringKey } from '../i18n.js'
 import { bubbleTime } from '../lib/timeDivider.js'
 import { useEscape } from '../lib/useEscape.js'
+import { useDimmedTitleBar } from '../lib/useDimmedTitleBar.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import { BotName } from '../components/BotName.js'
 import { armAddedClose } from './addedClose.js'
@@ -18,6 +19,7 @@ const COPIED_MS = 2000
 function Sheet({ label, testId, onClose, children }: { label: string; testId: string; onClose(): void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
   useEscape(onClose)
+  useDimmedTitleBar()
   useEffect(() => { box.current?.focus() }, [])
   const trap = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Tab') return

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { definedClasses, selectedClasses, selectorDrift, unusedClasses } from './css-orphan-scan.mjs'
+import { definedClasses, selectedClasses, selectorDrift, unscopedSelectors, unusedClasses } from './css-orphan-scan.mjs'
 
 const sheet = definedClasses('.card { } .card-open { } .tone-warm { } .tone-cool { } .ghost { } .preview { } .row.dim { } .cell { } .mark { } /* .gone { } */')
 
@@ -36,4 +36,11 @@ test('a spec that selects a class the components stopped writing fails, and a li
     { spec: 'yard.spec.ts', name: 'crate', stale: false },
     { spec: 'gone.spec.ts', name: '', stale: false },
   ])
+})
+
+test('a feature stylesheet may not style elements app-wide: a selector with no class outside :where() is reported, scoped and base ones are not', () => {
+  const css = `label:has(> input[type='checkbox']) { display: flex } .pick-row > input, select { width: 16px } .markdown-table th { padding: 0 }
+    :where(button[aria-pressed]) { color: red } * { margin: 0 } :root { --x: 1 } @media (prefers-reduced-motion) { *::before { animation: none } textarea { resize: none } }
+    @keyframes spin { from { opacity: 0 } 50% { opacity: 1 } } /* p { color: red } */`
+  assert.deepEqual(unscopedSelectors(css), ["label:has(> input[type='checkbox'])", 'select', 'textarea'])
 })

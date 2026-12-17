@@ -101,6 +101,7 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   copyText(text: string): Promise<void>
   activityGet(): Promise<boolean>
   reportLongTask(ms: number): void
+  dimTitleBar(on: boolean): void
   absorbStatus(): Promise<AbsorbStatusDto>
   librarianPending(): Promise<PendingWorkDto>
   onboardDefaults(): Promise<{ defaultRoot: string }>

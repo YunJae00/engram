@@ -58,6 +58,7 @@ import { recordStalls } from './stall-recorder.js'
 import { markFirstSetup } from './first-setup.js'
 import { friendLoopback } from './friend-window.js'
 import { userDataPath } from './user-data.js'
+import { GROUND, titleBarColors } from './title-bar.js'
 
 app.setPath('userData', userDataPath(app.getPath('appData'), process.env['ENGRAM_USERDATA']))
 initLog(join(app.getPath('userData'), 'logs'))
@@ -169,20 +170,20 @@ function hardenWebContents(contents: WebContents): void {
   })
 }
 
-const GROUND = { dark: '#1B1B1D', light: '#FFFFFF' } as const
-
 function appGround(): string {
   return nativeTheme.shouldUseDarkColors ? GROUND.dark : GROUND.light
 }
 
-function titleBarColors(): { color: string; symbolColor: string } {
-  return nativeTheme.shouldUseDarkColors ? { color: GROUND.dark, symbolColor: '#C9C9CD' } : { color: GROUND.light, symbolColor: '#4A4B50' }
+const dimmedBy = new Map<number, number>()
+function paintTitleBar(win: BrowserWindow): void {
+  if (process.platform === 'darwin' || win.isDestroyed()) return
+  try { win.setTitleBarOverlay({ ...titleBarColors(nativeTheme.shouldUseDarkColors, (dimmedBy.get(win.webContents.id) ?? 0) > 0), height: 40 }) } catch { }
 }
 
 function windowFrame(): Partial<Electron.BrowserWindowConstructorOptions> {
   return process.platform === 'darwin'
     ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 16 } }
-    : { titleBarStyle: 'hidden', titleBarOverlay: { ...titleBarColors(), height: 40 } }
+    : { titleBarStyle: 'hidden', titleBarOverlay: { ...titleBarColors(nativeTheme.shouldUseDarkColors, false), height: 40 } }
 }
 
 const FRAME_ATTEMPT = () => join(app.getPath('userData'), 'window-frame-attempt')
@@ -239,9 +240,7 @@ async function createMainWindow(hash?: string): Promise<void> {
     for (const one of BrowserWindow.getAllWindows()) {
       if (one.isDestroyed() || one === quickWin.get()) continue
       one.setBackgroundColor(appGround())
-      if (framelessOk && process.platform !== 'darwin') {
-        try { one.setTitleBarOverlay({ ...titleBarColors(), height: 40 }) } catch { }
-      }
+      paintTitleBar(one)
     }
   })
   win.webContents.on('render-process-gone', (_e, details) => {
@@ -403,6 +402,12 @@ function registerBaseIpc(): void {
     win.setBounds({ ...quickAnchor, y: Math.max(area.y + 12, quickAnchor.y + quickAnchor.height - height), height })
   })
   ipcMain.on('quick:hide', () => quickWin.get()?.hide())
+  ipcMain.on('window:dim', (event, on: unknown) => {
+    const win = BrowserWindow.fromWebContents(event.sender), id = event.sender.id
+    if (!win || typeof on !== 'boolean') return
+    dimmedBy.set(id, Math.max(0, (dimmedBy.get(id) ?? 0) + (on ? 1 : -1)))
+    paintTitleBar(win)
+  })
   ipcMain.on('ui:longtask', (_e, ms: unknown) => { if (typeof ms === 'number' && ms >= 200) { flog('renderer-longtask', `${Math.round(ms)}ms`); noteStall(ms) } })
 
   ipcMain.handle('update:install', () => {
