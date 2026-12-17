@@ -14,10 +14,13 @@ it('no window spec captures through the page: a never-shown window may produce n
 it('captures one element as its own box of the window that holds it', async () => {
   const box = { x: 12, y: 40, width: 300, height: 88 }
   const evaluate = vi.fn<(...call: unknown[]) => Promise<string>>(async () => Buffer.from('png').toString('base64'))
-  const page = { url: () => 'file:///index.html#room/a' }
+  const drawn = vi.fn(async () => undefined)
+  const page = { url: () => 'file:///index.html#room/a', evaluate: drawn }
   const element = { page: () => page, evaluate: async () => box }
   expect((await windowPng({ evaluate } as never, element as never)).toString()).toBe('png')
   expect(evaluate.mock.calls[0]![1]).toEqual([page.url(), box])
+  expect(drawn.mock.invocationCallOrder[0]).toBeLessThan(evaluate.mock.invocationCallOrder[0]!)
   await windowPng({ evaluate } as never, page as never)
   expect(evaluate.mock.calls[1]![1]).toEqual([page.url(), undefined])
+  expect(drawn.mock.invocationCallOrder[1]).toBeLessThan(evaluate.mock.invocationCallOrder[1]!)
 })
