@@ -74,3 +74,21 @@ test('a part one bot asked of another lists in the asker\'s room, and a friend\'
   expect(roomJobs(live, friendRoomId).jobs[0]!.parts.find(part => part.id === 'm2')).toMatchObject({ receiver: { id: friendRoomId }, state: 'running' })
   expect(livePartRooms(live)).toEqual([helper.id, friendRoomId])
 })
+
+test('in the room that handed work over, a part that came back stays working until its result is told there, so the item never shows a verdict before the answer', async () => {
+  const paths = await initVault(await tmpVaultRoot('room-jobs-owed'), { git: false })
+  const asker = await createBot(paths, { name: '하루' })
+  const doer = await createBot(paths, { name: '나래' })
+  const task = await createTask(paths, '부산 KTX 첫차 시간', asker.id)
+  await updateTask(paths, task.id, one => {
+    one.state = 'running'
+    one.team = { members: [{ id: 'm1', parentId: null, depth: 1, role: '나래', brief: '부산 KTX 첫차', botId: doer.id, background: true, state: 'done', handBack: { items: [{ text: '05:13 출발', sources: ['https://www.letskorail.com'] }], status: 'partial' }, sessionKey: 's1', hiredAt: task.createdAt }], hires: 1, maxHires: 6, maxDepth: 2, big: false }
+  })
+  const state = async (room: string) => roomJobs(await listTasks(paths), room).jobs[0]!.parts[0]!.state
+  expect(await state(asker.id)).toBe('running')
+  expect(await state(doer.id)).toBe('partial')
+  await updateTask(paths, task.id, one => { one.team!.members[0]!.told = true })
+  expect(await state(asker.id)).toBe('partial')
+  await updateTask(paths, task.id, one => { one.team!.members[0]!.told = undefined; one.state = 'stopped' })
+  expect(await state(asker.id)).toBe('partial')
+})

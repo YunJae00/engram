@@ -962,7 +962,7 @@ export const en = {
   'sent.queued': 'Waiting its turn',
   'sent.running': 'Working',
   'sent.done': 'Done',
-  'sent.partial': 'Not all found',
+  'sent.partial': 'Partly done',
   'sent.failed': 'Not finished',
   'sent.stopped': 'Stopped',
   'sent.waiting': 'Waiting for an answer',

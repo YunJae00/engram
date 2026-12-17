@@ -536,7 +536,7 @@ export const ko4 = {
   'sent.queued': '차례 기다리는 중',
   'sent.running': '진행 중',
   'sent.done': '완료',
-  'sent.partial': '다 못 찾음',
+  'sent.partial': '일부만 했어요',
   'sent.failed': '못 끝냄',
   'sent.stopped': '멈춤',
   'sent.waiting': '답을 기다리는 중',

@@ -31,7 +31,7 @@ describe('sent marker', () => {
     expect(status(failed)).toBe('못 끝냄')
     expect(failed).not.toContain('실패')
     const short = renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [{ role: 'user', text: '숙소 조사해줘' }, marker('running')], busy: false, workLines: [], jobs: jobs('partial', '하카타 호텔 하나만 찾았어요.') }))
-    expect(status(short)).toBe('다 못 찾음')
+    expect(status(short)).toBe('일부만 했어요')
     expect(short).not.toContain('완료')
   })
 
