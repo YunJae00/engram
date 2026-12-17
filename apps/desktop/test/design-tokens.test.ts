@@ -123,7 +123,7 @@ describe('token scan', () => {
     expect(native("const bar = { color: 'rgb(30, 30, 30)', symbolColor: '#faf7f0' }")).toEqual(['window colour rgb(30, 30, 30) is not a value of the token file'])
     expect(native("new BrowserWindow({ backgroundColor: '#FAF7F0' })")).toEqual([])
     expect(native("new BrowserWindow({ transparent: true, backgroundColor: '#00000000' })")).toEqual([])
-    for (const theme of ['light', 'dark'] as const) for (const name of ['--bg-window', '--text-2']) expect(readFileSync(join(ROOT, 'apps/desktop/src/main/index.ts'), 'utf8'), `${theme} ${name}`).toContain(`'${raw(theme, name)}'`)
+    for (const theme of ['light', 'dark'] as const) for (const name of ['--bg-window', '--text-2']) expect(readFileSync(join(ROOT, 'apps/desktop/src/main/title-bar.ts'), 'utf8'), `${theme} ${name}`).toContain(`'${raw(theme, name)}'`)
   })
 
   it('flags an accent colour filling anything but a small marked control, including through a mix or a hover', () => {
