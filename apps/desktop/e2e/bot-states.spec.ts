@@ -6,7 +6,7 @@ import { assign, peerWorld } from './peer-world.js'
 import { windowPng } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 
-const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/grok-parity/shots/impl/', import.meta.url))
+const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/parity/shots/impl/', import.meta.url))
 let app: ElectronApplication | undefined
 test.afterEach(async () => { await app?.close().catch(() => undefined) })
 
@@ -52,6 +52,7 @@ test('each bot\'s face carries its one state on its list row, the room head, the
     done: await stateOf(rowFace(finisher.id)),
     idle: await stateOf(rowFace(first.id)),
   }), { timeout: 30_000 }).toEqual({ thinking: 'thinking', working: 'working', waiting: 'waiting', blocked: 'blocked', done: 'done', idle: 'idle' })
+  await expect(list.getByTestId(`list-row-${thinker.id}`).locator('.list-row-main')).toContainText('생각하는 중')
   await mkdir(SHOTS, { recursive: true })
   await writeFile(`${SHOTS}B2-1-list-states.png`, await windowPng(app, list))
   expect(await list.evaluate(() => document.getAnimations().filter(one => one instanceof CSSAnimation && (one.effect as KeyframeEffect).target?.closest('.list-row') && !(one.effect as KeyframeEffect).target!.closest('.avatar')).map(one => `${(one as CSSAnimation).animationName} ${(one.effect as KeyframeEffect).target!.className}`))).toEqual([])

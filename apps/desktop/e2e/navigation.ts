@@ -73,6 +73,7 @@ export async function windowPng(app: ElectronApplication, target: Page | Locator
     const box = node.getBoundingClientRect()
     return { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }
   }) : undefined
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
   const png = Buffer.from(await app.evaluate(async ({ BrowserWindow }, [url, rect]) => {
     const win = BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!
     return (await win.webContents.capturePage(rect, { stayHidden: true, stayAwake: true })).toPNG().toString('base64')

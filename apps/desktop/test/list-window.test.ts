@@ -16,7 +16,7 @@ const now = new Date().toISOString()
 const row = (over: Partial<ListRow>): ListRow => ({ room: 'r', kind: 'bot', name: 'r', line: '', lang: 'ko', mine: false, unread: 0, working: false, ...over })
 const rows: ListRows = {
   people: [
-    { rows: [row({ room: 'lead', name: 'Openus', primary: true, line: '셋 다 정리했어요.', at: now, unread: 3 }), row({ room: 'jimin', name: '지민', working: true }), row({ room: 'seoyeon', name: '서연', line: '강릉 바다 물때 봐줘', mine: true, at: now })] },
+    { rows: [row({ room: 'lead', name: 'Openus', primary: true, line: '셋 다 정리했어요.', at: now, unread: 3 }), row({ room: 'jimin', name: '지민', working: true }), row({ room: 'doyun', name: '도윤', working: true, step: 'search_memory: 꽃집' }), row({ room: 'seoyeon', name: '서연', line: '강릉 바다 물때 봐줘', mine: true, at: now })] },
     { friend: 'aa', owner: '하람', connected: true, rows: [row({ room: 'friend-aa', kind: 'friend', name: '하늘', owner: '하람', connected: true })] },
   ],
   chats: [],
@@ -29,13 +29,14 @@ it('shows me once, as the small face at the foot, then my bots first with the le
   expect(html.match(/data-testid="list-me"/g)).toHaveLength(1)
   expect(html).toMatch(/<footer class="list-foot"><button [^>]*data-testid="list-me"[^>]*title="윤재"/)
   const order = [...html.matchAll(/data-testid="list-row-([^"]+)"/g)].map(match => match[1])
-  expect(order).toEqual(['lead', 'jimin', 'seoyeon', 'friend-aa'])
+  expect(order).toEqual(['lead', 'jimin', 'doyun', 'seoyeon', 'friend-aa'])
   expect(html.indexOf('data-testid="list-section-mine"')).toBeLessThan(html.indexOf('data-testid="list-section-friend"'))
   expect(html).toContain('My bots')
   expect(html).toContain('하람&#x27;s bots')
   expect(html).toContain('셋 다 정리했어요.')
   expect(html).toContain('You: 강릉 바다 물때 봐줘')
-  expect(html).toContain('Working on it')
+  expect(html).toMatch(/data-testid="list-row-jimin"[^]*?Thinking[^]*?data-testid="list-row-doyun"/)
+  expect(html).toMatch(/data-testid="list-row-doyun"[^]*?Searching your memory for “꽃집”[^]*?data-testid="list-row-seoyeon"/)
   expect(html.match(/data-testid="list-unread"[^>]*>3</g)).toHaveLength(1)
   expect(html).not.toContain('data-testid="list-no-friends"')
 })

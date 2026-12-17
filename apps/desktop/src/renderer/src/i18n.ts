@@ -67,7 +67,6 @@ export const en = {
   'list.addFriend': 'Add friend',
   'list.newBot': 'New bot',
   'list.settings': 'Settings',
-  'list.working': 'Working on it',
   'list.waiting': 'Waiting for your answer',
   'list.you': 'You: {text}',
   'list.from': '{name}: {text}',

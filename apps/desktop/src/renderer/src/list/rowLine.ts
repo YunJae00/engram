@@ -15,7 +15,7 @@ export function rowLabel(row: ListRow): string {
 export function rowLine(row: ListRow): string {
   if (row.working && row.speaker) return t('list.groupWorking', { name: row.speaker })
   if (row.working && row.saying) return displayTaskAnswer(row.saying, row.lang)
-  if (row.working && !row.from) return t('list.working')
+  if (row.working && !row.from) return activityLabel(t, row.step ? [row.step] : [])
   if (row.failed) return t('list.failed')
   if (!row.line) return ''
   if (row.from) return t('list.from', { name: row.from, text: row.line })
