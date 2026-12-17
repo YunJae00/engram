@@ -38,15 +38,19 @@ import { friendBotsOf, handleOf, mentionNotices, withHandles } from '../lib/ment
 import { rowTime } from '../list/time.js'
 import { botState } from '../../../shared/bot-state.js'
 import { rowLabel } from '../list/rowLine.js'
+import { ProfileSheet } from '../list/Sheets.js'
 
 function RoomHead({ row, naming, children }: { row: ListRow | undefined; naming?: { taken: readonly string[]; onNamed(): void }; children?: ReactNode }) {
+  const [profile, setProfile] = useState(false)
+  const Chip = row && row.kind !== 'group' ? 'button' : 'span'
   return <header className="room-head" data-testid="room-head">
     {row?.untitled && naming
-      ? <BotName key={row.room} id={row.room} name={row.name} taken={naming.taken} naming onNamed={naming.onNamed} />
-      : <span className="room-chip" title={row?.kind === 'bot' ? rowLabel(row) : undefined}>
+      ? <BotName key={row.room} id={row.room} name={row.name} taken={naming.taken} onNamed={naming.onNamed} />
+      : <Chip className="room-chip" title={row?.kind === 'bot' ? rowLabel(row) : undefined} {...Chip === 'button' ? { type: 'button' as const, onClick: () => setProfile(true) } : {}}>
         {row && <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} state={row.kind === 'bot' ? botState(row) : undefined} />}
         <strong>{row?.name ?? ''}</strong>
-      </span>}
+      </Chip>}
+    {profile && row && <ProfileSheet row={row} onClose={() => setProfile(false)} onChat={() => setProfile(false)} />}
     {row?.kind === 'friend' && <small data-testid="room-status">{[t('list.friendBots', { owner: row.owner ?? '' }), t(row.connected ? 'room.friendOn' : 'room.friendOff'), ...!row.connected && row.seen ? [t('room.friendSeen', { time: rowTime(row.seen) })] : []].join(' · ')}</small>}
     {children}
   </header>

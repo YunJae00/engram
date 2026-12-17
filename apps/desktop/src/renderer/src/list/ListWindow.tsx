@@ -208,6 +208,6 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
     {sheet === 'friend' && <AddFriendSheet onClose={() => setSheet(null)} />}
     {sheet === 'me' && <MySheet name={me} bots={mine.length} friends={friends} onClose={() => setSheet(null)} />}
     {sheet === 'group' && <GroupSheet bots={mine} onClose={() => setSheet(null)} onMade={room => { setShown(null); onPick(room) }} />}
-    {shown && <ProfileSheet row={shown} taken={mine.filter(one => one.room !== shown.room).map(one => one.name.trim())} onClose={() => setSheet(null)} onChat={() => { onPick(shown.room); setSheet(null) }} />}
+    {shown && <ProfileSheet row={shown} onClose={() => setSheet(null)} onChat={() => { onPick(shown.room); setSheet(null) }} />}
   </div>
 }

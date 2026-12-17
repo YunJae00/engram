@@ -8,7 +8,7 @@ import { bubbleTime } from '../lib/timeDivider.js'
 import { useEscape } from '../lib/useEscape.js'
 import { useDimmedTitleBar } from '../lib/useDimmedTitleBar.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
-import { BotName } from '../components/BotName.js'
+import { BotAbout } from './BotAbout.js'
 import { armAddedClose } from './addedClose.js'
 import { elided, exchangeView, heard, refusalKey, type FriendExchange } from './friendExchange.js'
 import { rowLine } from './rowLine.js'
@@ -65,12 +65,12 @@ function Mine() {
     : <section className="shared" data-testid="my-shared"><h3>{t('shared.mine')}</h3><p className="shared-note">{t('shared.none')}</p></section>
 }
 
-export function ProfileSheet({ row, taken = [], onClose, onChat }: { row: ListRow; taken?: readonly string[]; onClose(): void; onChat(): void }) {
+export function ProfileSheet({ row, onClose, onChat }: { row: ListRow; onClose(): void; onChat(): void }) {
   const line = rowLine(row)
   return <Sheet label={t('list.profile')} testId="profile-sheet" onClose={onClose}>
     <div className="profile">
       <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={72} />
-      {row.kind === 'bot' ? <BotName id={row.room} name={row.name} taken={taken} /> : <h2>{row.name}</h2>}
+      <h2 data-testid="profile-name">{row.name}</h2>
       {row.kind === 'friend'
         ? <>
           <p className="profile-line"><i className="list-dot" data-on={row.connected || undefined} />{t('list.friendBots', { owner: row.owner ?? '' })} · {t(row.connected ? 'list.online' : 'list.offline')}</p>
@@ -81,6 +81,7 @@ export function ProfileSheet({ row, taken = [], onClose, onChat }: { row: ListRo
           <p className="profile-line">{t(row.primary ? 'list.lead' : 'list.teammate')}</p>
           {row.role && <p className="profile-note" data-testid="profile-role">{row.role}</p>}
           {line && <p className="profile-last">{line}</p>}
+          {row.kind === 'bot' && <BotAbout id={row.room} />}
         </>}
       <button className="list-pill tint" data-testid="profile-chat" onClick={onChat}>{t('list.chat')}</button>
     </div>

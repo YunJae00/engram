@@ -58,6 +58,7 @@ import {
   processCapture,
   readBotTranscript,
   shownFacts,
+  botProfile,
   PERSON_MEMORY,
   ownerCard,
   sharedView,
@@ -779,6 +780,7 @@ export function registerIpc(ctx: VaultContext): void {
     return sheetCode(made['link'], made['expires'], made['reason'])
   })
   ipcMain.handle('person:known', () => shownFacts(paths, PERSON_MEMORY, KNOWN_SHOWN))
+  ipcMain.handle('bots:profile', (_e, id: unknown) => typeof id === 'string' ? botProfile(paths, id) : null)
   ipcMain.handle('friends:poke', async (_e, room: unknown) => typeof room === 'string' && isRoom(room) ? friends.poke(room) : 'offline')
   ipcMain.handle('friends:accept', async (_e, text: unknown): Promise<FriendSheetDto | null> => {
     if (typeof text !== 'string') return { refused: 'not_invite' }

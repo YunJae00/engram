@@ -4,10 +4,10 @@ import { BOT_NAME_CHARS, botNameKey } from '../../../../../../packages/core/src/
 import { api } from '../api.js'
 import { t } from '../i18n.js'
 
-interface BotNameProps { id: string; name: string; taken: readonly string[]; naming?: boolean; onNamed?(): void }
+interface BotNameProps { id: string; name: string; taken: readonly string[]; onNamed(): void }
 
-export function BotName({ id, name, taken, naming = false, onNamed }: BotNameProps) {
-  const [draft, setDraft] = useState<string | null>(naming ? '' : null)
+export function BotName({ id, name, taken, onNamed }: BotNameProps) {
+  const [draft, setDraft] = useState<string | null>('')
   const [failed, setFailed] = useState(false)
   const field = useRef<HTMLInputElement>(null)
   const editing = draft !== null
@@ -17,7 +17,7 @@ export function BotName({ id, name, taken, naming = false, onNamed }: BotNamePro
   const save = () => {
     if (!editing || clash) return
     if (!next || next === name) { setDraft(null); return }
-    void api.botUpdate(id, { name: next }).then(() => { if (!naming) setDraft(null); onNamed?.() }, () => setFailed(true))
+    void api.botUpdate(id, { name: next }).then(onNamed, () => setFailed(true))
   }
   const keys = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return

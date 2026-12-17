@@ -36,16 +36,16 @@ test.describe.serial('naming bots and my profile', () => {
     for (const dir of dirs) await rm(dir, { recursive: true, force: true })
   })
 
-  test('a new bot opens its room with the name field ready, and the name it gets shows in the list, the room head and the @ list', async () => {
+  test('a new bot opens its room with the name field ready, a name in use is refused as taken also in other letter case, and the name it gets shows in the list, the room head and the @ list', async () => {
     const before = await mine().locator('.list-row').count()
     await page.getByTestId('list-plus').click()
     await page.getByTestId('list-new-bot').click()
     const field = head().getByTestId('bot-name-field')
     await expect(field).toBeFocused()
     await expect(mine().locator('.list-row')).toHaveCount(before + 1)
-    await field.pressSequentially('Marigold')
+    await field.pressSequentially('mariGOLD')
     await field.press('Enter')
-    await expect(head().getByTestId('bot-name-note')).toBeVisible()
+    await expect(head().getByTestId('bot-name-note')).toHaveText('Another bot already has this name.')
     await expect(field).toBeFocused()
     await field.fill('  Juniper  ')
     await field.press('Enter')
@@ -59,22 +59,13 @@ test.describe.serial('naming bots and my profile', () => {
     await input.fill('')
   })
 
-  test('a bot is renamed from its profile, the new name shows at once in the list and the room head, and a name in use is refused as taken, also in other letter case', async () => {
+  test('a bot\'s profile names it and has nothing to edit; the name is changed by chat', async () => {
     await mine().locator('.list-row', { hasText: 'Juniper' }).locator('.list-row-face').click()
     const sheet = page.getByTestId('profile-sheet')
-    await sheet.getByTestId('bot-rename').click()
-    const field = sheet.getByTestId('bot-name-field')
-    await expect(field).toHaveValue('Juniper')
-    await field.fill('mariGOLD')
-    await field.press('Enter')
-    await expect(sheet.getByTestId('bot-name-note')).toHaveText('Another bot already has this name.')
-    await field.fill('Willow')
-    await field.press('Enter')
-    await expect(sheet.getByTestId('bot-name')).toContainText('Willow')
-    await expect(mine()).toContainText('Willow')
-    await expect(mine()).not.toContainText('Juniper')
+    await expect(sheet.getByTestId('profile-name')).toHaveText('Juniper')
+    await expect(sheet.locator('input, textarea, select, [contenteditable], [data-testid=bot-rename]')).toHaveCount(0)
     await sheet.getByTestId('profile-chat').click()
-    await expect(head().locator('.room-chip')).toHaveText('Willow')
+    await expect(head().locator('.room-chip')).toHaveText('Juniper')
   })
 
   test('the face at the foot of the list opens my own profile with my counts and what my bots know about me, and nothing above the search', async () => {

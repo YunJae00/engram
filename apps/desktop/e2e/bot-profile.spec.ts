@@ -1,0 +1,73 @@
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
+import { addBotTask, appendBotTurn, noteRuns, saveArtifact } from 'core'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { closeTestApp, windowPng } from './navigation.js'
+import { NO_ERROR, peerWorld, say } from './peer-world.js'
+import { listWindow } from './room-window.mjs'
+
+const SHOTS = join(fileURLToPath(new URL('../../../tmp/', import.meta.url)), 'factory/sessions/parity/shots/impl')
+const KEPT = '유약은 두 번 바른다'
+let app: ElectronApplication | undefined
+test.afterAll(async () => { await closeTestApp(app) })
+
+const items = (sheet: Locator, part: string): Promise<string[]> => sheet.getByTestId(part).locator('li').evaluateAll(rows => rows.map(row => (row as HTMLElement).innerText.replace(/\s+/g, ' ').trim()))
+async function profileOf(list: Page, name: string): Promise<Locator> {
+  await list.getByTestId('list-section-mine').locator('.list-row', { hasText: name }).locator('.list-row-face').click()
+  const sheet = list.getByTestId('profile-sheet')
+  await expect(sheet.getByTestId('profile-files')).toBeVisible()
+  return sheet
+}
+
+test('a bot\'s profile shows what it remembers, its routines and the files it made; a fact said and dropped in chat comes and goes there; a rename by chat shows at once; nothing on the profile is a field', async () => {
+  const world = await peerWorld('e2e-bot-profile', ['도예가'], {
+    도예가: [
+      [{ tool: 'keep_in_mind', args: { kind: 'how', scope: 'this bot', facts: [KEPT] } }, { say: '두 번 바를게요.' }],
+      [{ tool: 'keep_in_mind', args: { kind: 'how', replaces: [KEPT] } }, { say: '알겠어요.' }],
+      [{ tool: 'team', args: { rename: [{ who: '도예가', name: '물레' }] } }, { say: '이제 물레예요.' }],
+    ],
+  })
+  const potter = world.bots['도예가']!
+  const kiln = await addBotTask(world.paths, potter.id, { name: '가마 점검', goal: '가마 온도 기록 정리', schedule: { days: [2, 4], hour: 7, minute: 30 } })
+  await noteRuns(world.paths, [{ task: kiln.id, bot: potter.id, what: '가마 점검', at: new Date(Date.now() - 3_600_000).toISOString(), state: 'done' }])
+  const made = await saveArtifact(join(world.paths.cache, 'artifacts'), '가마일지.md', Buffer.from('# 가마일지\n\n화요일 1230도'))
+  await appendBotTurn(world.paths, potter.id, { role: 'assistant', text: '가마일지 만들었어요.', at: new Date(Date.now() - 7_200_000).toISOString(), files: [{ name: '가마일지.md', href: made.artifact }] })
+  app = await world.launch()
+
+  const room = await say(app, potter, '유약은 두 번 바르는 걸로 해 줘')
+  await expect(room.getByText('두 번 바를게요.')).toBeVisible({ timeout: 45_000 })
+  const list = await listWindow(app)
+  let sheet = await profileOf(list, '도예가')
+  await expect.poll(() => items(sheet, 'profile-facts')).toEqual([KEPT])
+  expect(await items(sheet, 'profile-routines')).toEqual([expect.stringMatching(/^가마 온도 기록 정리 매주 화, 목 오전 7:30 · 최근 .+ 끝남$/)])
+  expect(await items(sheet, 'profile-files')).toEqual(['가마일지.md'])
+  await expect(sheet.locator('input, textarea, select, [contenteditable]')).toHaveCount(0)
+  await expect(sheet.getByTestId('bot-rename')).toHaveCount(0)
+  await list.locator('.sheet-scrim').evaluate(scrim => Promise.all(scrim.getAnimations({ subtree: true }).filter(one => Number.isFinite(Number(one.effect?.getComputedTiming().endTime))).map(one => one.finished)))
+  await mkdir(SHOTS, { recursive: true })
+  await writeFile(join(SHOTS, 'B8-1-profile.png'), await windowPng(app, list))
+  await sheet.getByRole('button', { name: '가마일지.md' }).click()
+  await expect(list.getByTestId('artifact-sheet')).toContainText('화요일 1230도')
+  await list.keyboard.press('Escape')
+  await expect(list.getByTestId('artifact-sheet')).toHaveCount(0)
+  await list.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+
+  await room.getByTestId('bots-input').fill('유약 얘기는 잊어 줘')
+  await room.getByTestId('bots-input').press('Enter')
+  await expect(room.getByText('알겠어요.')).toBeVisible({ timeout: 45_000 })
+  await room.getByTestId('room-head').locator('.room-chip').click()
+  sheet = room.getByTestId('profile-sheet')
+  await expect(sheet.getByTestId('profile-facts')).toHaveText('기억하는 것아직 없어요.')
+  await expect(sheet.locator('input, textarea, select, [contenteditable]')).toHaveCount(0)
+  await room.keyboard.press('Escape')
+
+  await room.getByTestId('bots-input').fill('이름을 물레로 바꿔 줘')
+  await room.getByTestId('bots-input').press('Enter')
+  await expect(room.getByText('이제 물레예요.')).toBeVisible({ timeout: 45_000 })
+  await expect(room.getByTestId('room-head').locator('.room-chip')).toHaveText('물레')
+  await expect(list.getByTestId('list-section-mine').locator('.list-row', { hasText: '물레' })).toHaveCount(1)
+  await expect(list.getByTestId('list-section-mine').locator('.list-row', { hasText: '도예가' })).toHaveCount(0)
+  await expect(room.locator(NO_ERROR)).toHaveCount(0)
+})

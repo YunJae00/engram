@@ -85,12 +85,12 @@ it('search looks at exactly the words a row shows: its working, failed, own-mess
   expect(matches(idle, '화분')).toBe(true)
 })
 
-it('a profile shows who it is and one button to chat; my own bot\'s name has a rename button and nothing else on it is editable, and a friend\'s bot has no rename', () => {
+it('a profile shows who it is and one button to chat, and nothing on it is editable or renames, for my own bot and a friend\'s bot alike', () => {
   for (const one of [rows.people[0]!.rows[0]!, rows.people[1]!.rows[0]!]) {
     const html = renderToStaticMarkup(createElement(ProfileSheet, { row: one, onClose: () => undefined, onChat: () => undefined }))
     expect(html).toContain(one.name)
-    expect(html.match(/<button/g)).toHaveLength(one.kind === 'bot' ? 3 : 2)
-    expect(html.includes('data-testid="bot-rename"')).toBe(one.kind === 'bot')
+    expect(html.match(/<button/g)).toHaveLength(2)
+    expect(html).not.toContain('bot-rename')
     expect(html).toContain('data-testid="profile-chat"')
     expect(html).not.toMatch(/<(input|textarea|select)\b|contenteditable/)
   }
