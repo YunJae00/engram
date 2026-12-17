@@ -44,6 +44,14 @@ export function pointerFocusRings(css) {
   return found
 }
 
+export function windowGeometry(css) {
+  const found = []
+  for (const match of css.replace(/\/\*[\s\S]*?\*\//g, ' ').matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+    if (/data-platform/.test(match[1]) || /titlebar-area-/.test(match[2])) found.push(match[1].trim())
+  }
+  return found
+}
+
 export function definedClasses(css) {
   const names = new Set()
   const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, ' ')
@@ -190,7 +198,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error('\nDraw a focus ring only for keyboard focus: use :focus-visible, or :has(:focus-visible) on a container.')
   }
 
-  if (fatal.length > 0 || unused.length > 0 || drift.length > 0 || unscoped.length > 0 || rings.length > 0) process.exit(1)
+  const placed = [...sheets, resolve(STYLESHEET)].flatMap(file => windowGeometry(readFileSync(file, 'utf8')).map(selector => ({ where: repoPath(RENDERER, file), selector })))
+  if (placed.length > 0) {
+    console.error(`css-orphan-scan: ${placed.length} rule(s) place themselves around the window buttons outside tokens.css:`)
+    for (const { where, selector } of placed) console.error(`  ${where}  ${selector}`)
+    console.error('\nUse --title-start, --title-end and --title-below from tokens.css; only tokens.css reads the platform or the title-bar area.')
+  }
+
+  if (fatal.length > 0 || unused.length > 0 || drift.length > 0 || unscoped.length > 0 || rings.length > 0 || placed.length > 0) process.exit(1)
 
   console.log('css-orphan-scan: clean')
 }

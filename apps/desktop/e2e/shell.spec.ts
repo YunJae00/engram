@@ -108,12 +108,12 @@ test('no engine puts no banner over the list or the room and Settings opens from
   await expect(page.getByTestId('settings-view')).toHaveCount(0)
 })
 
-test('the list holds only plus in its head, search and the tabs above the rows, and my face and settings in its foot', async () => {
+test('the list holds my face and plus in its head, search and the tabs above the rows, and settings in its foot', async () => {
   await expect(page.getByTestId('engram-menu-button')).toHaveCount(0)
   const ids = (box: string) => page.locator(box).evaluateAll(rows => rows.map(row => row.getAttribute('data-testid')))
-  expect(await ids('.list-head button')).toEqual(['list-plus'])
+  expect(await ids('.list-head button')).toEqual(['list-me', 'list-plus'])
   expect(await ids('.list-body > button, .list-find button, .list-find input')).toEqual(['list-search', 'list-tab-people', 'list-tab-chats'])
-  expect(await ids('.list-foot button')).toEqual(['list-me', 'list-settings'])
+  expect(await ids('.list-foot button')).toEqual(['list-settings'])
   await expect(page.getByTestId('list-settings')).toBeVisible()
   await expect(page.getByTestId('list-window')).not.toContainText(/workspace/i)
   await expect(page.locator('summary')).toHaveCount(0)

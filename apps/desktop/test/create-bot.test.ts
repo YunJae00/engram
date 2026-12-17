@@ -22,7 +22,7 @@ describe('a new bot', () => {
     const list = readFileSync(join(SRC, 'list/ListWindow.tsx'), 'utf8')
     expect(list).toMatch(/const newBot = async \(\) => \{\s*setMenu\(false\)\s*const bot = await api\.botCreate\(\{ name: t\('list\.newBot'\) \}\)\s*onPick\(bot\.id\)\s*\}/)
     expect(list).toContain('onBot={() => void newBot()}')
-    expect(list).toMatch(/if \(isNewBotShortcut\(event\)\) \{ event\.preventDefault\(\); void newBot\(\) \}/)
+    expect(list).toMatch(/if \(press\?\.to === 'new'\) \{ event\.preventDefault\(\); void newBot\(\) \}/)
     expect([en['list.newBot'], ko4['list.newBot']]).toEqual(['New bot', '새 봇'])
     for (const gone of ['components/CreateBotDialog.tsx', 'lib/createBot.ts']) expect(existsSync(join(SRC, gone)), gone).toBe(false)
   })

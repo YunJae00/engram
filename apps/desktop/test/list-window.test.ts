@@ -23,11 +23,14 @@ const rows: ListRows = {
 }
 const render = (value: ListRows | null, selected: string | null = null, extra: Partial<ListProps> = {}) => renderToStaticMarkup(createElement(ListBody, { rows: value, personName: '윤재', selected, onPick: () => undefined, onDetach: () => undefined, onSettings: () => undefined, ...extra }))
 
-it('shows me once, as the small face at the foot, then my bots first with the lead on top, one section per friend, and each row\'s line, time and unread count', () => {
+it('shows me once, my face and name at the top beside +, then my bots first with the lead on top and starred, one section per friend, and each row\'s line, time and unread count', () => {
   const html = render(rows)
   expect(html).not.toContain('data-testid="list-profile"')
   expect(html.match(/data-testid="list-me"/g)).toHaveLength(1)
-  expect(html).toMatch(/<footer class="list-foot"><button [^>]*data-testid="list-me"[^>]*title="윤재"/)
+  expect(html).toMatch(/<header class="list-head"><div class="list-tools"><button [^>]*data-testid="list-me"[^>]*title="윤재"[^>]*>.*?<span class="list-chip-name">윤재<\/span><\/button><span class="list-anchor"><button [^>]*data-testid="list-plus"/)
+  expect(html).toMatch(/<footer class="list-foot"><button [^>]*data-testid="list-settings"[^>]*><svg[^]*?<\/button><\/footer>/)
+  expect(html.match(/data-testid="list-primary"/g)).toHaveLength(1)
+  expect(html).toMatch(/data-testid="list-row-lead"[^]*?data-testid="list-primary"[^>]*aria-label="Your main bot"[^]*?data-testid="list-row-jimin"/)
   const order = [...html.matchAll(/data-testid="list-row-([^"]+)"/g)].map(match => match[1])
   expect(order).toEqual(['lead', 'jimin', 'doyun', 'seoyeon', 'friend-aa'])
   expect(html.indexOf('data-testid="list-section-mine"')).toBeLessThan(html.indexOf('data-testid="list-section-friend"'))

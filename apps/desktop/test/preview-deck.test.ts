@@ -85,7 +85,7 @@ it('docks beside the chat when there is room and is a chip when there is not, ne
   const rule = (selector: string) => css.split('\n').find(line => line.startsWith(`${selector} {`)) ?? ''
   expect(rule(".work-panel[data-mode='docked']")).toBe(".work-panel[data-mode='docked'] { flex: none; width: var(--panel-width); }")
   expect(rule(".work-panel[data-mode='sheet']")).toContain('position: absolute; inset: 0 0 0 auto;')
-  expect(rule('.work-chip')).toContain('position: absolute; top: 8px; right: 12px;')
+  expect(rule('.work-chip')).toContain('position: absolute; top: 8px; right: calc(12px + var(--title-end));')
   expect(css).not.toMatch(/data-dragging|cursor: grab|--live-clear-right/)
 })
 

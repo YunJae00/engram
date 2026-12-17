@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { definedClasses, pointerFocusRings, selectedClasses, selectorDrift, unscopedSelectors, unusedClasses } from './css-orphan-scan.mjs'
+import { definedClasses, pointerFocusRings, selectedClasses, selectorDrift, unscopedSelectors, unusedClasses, windowGeometry } from './css-orphan-scan.mjs'
 
 const sheet = definedClasses('.card { } .card-open { } .tone-warm { } .tone-cool { } .ghost { } .preview { } .row.dim { } .cell { } .mark { } /* .gone { } */')
 
@@ -50,4 +50,10 @@ test('a focus ring is drawn only for keyboard focus: :focus and :focus-within ri
     .field:has(:focus-visible) { border-color: blue } .tools:focus-within { opacity: 1 } /* .old:focus { outline: 0 } */
     @media (forced-colors: active) { .chip:focus { border-color: Highlight } }`
   assert.deepEqual(pointerFocusRings(css), ['.pick-row:focus-within', 'input:focus', '.chip:focus'])
+})
+
+test('only the token file reads the platform or the title-bar area: a platform selector or a titlebar-area value elsewhere is reported', () => {
+  const css = `:root:not([data-platform="win32"]) .dock { margin-left: 90px } .dock-tools { padding-right: calc(100vw - env(titlebar-area-width)) }
+    .dock-tools { padding-right: var(--title-end) } .tray { top: calc(var(--title-below) + 8px) } /* [data-platform] .old { right: 9px } */`
+  assert.deepEqual(windowGeometry(css), [':root:not([data-platform="win32"]) .dock', '.dock-tools'])
 })

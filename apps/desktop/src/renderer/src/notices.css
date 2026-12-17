@@ -1,5 +1,4 @@
-.toast { position: fixed; top: 16px; right: 16px; z-index: 200; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 340px; max-width: calc(100vw - 32px); padding: 12px 14px; border-radius: 18px; background: color-mix(in srgb, var(--bg-raised) 92%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: var(--text); box-shadow: var(--shadow-float); pointer-events: none; animation: enter-down var(--motion) var(--ease); }
-:root:not([data-platform="darwin"]) .toast { top: 60px; }
+.toast { position: fixed; top: calc(16px + var(--title-below)); right: 16px; z-index: 200; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 340px; max-width: calc(100vw - 32px); padding: 12px 14px; border-radius: 18px; background: color-mix(in srgb, var(--bg-raised) 92%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: var(--text); box-shadow: var(--shadow-float); pointer-events: none; animation: enter-down var(--motion) var(--ease); }
 .toast-leaving { animation: exit-up var(--motion-fast) var(--ease-exit) forwards; }
 .toast-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 8px; background: var(--fill-hover); }
 .toast-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }

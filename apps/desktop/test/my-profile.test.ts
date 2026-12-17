@@ -29,10 +29,10 @@ it('with nothing kept yet my profile says how it fills, and it waits quietly bef
   expect(sheet(null)).not.toContain('data-testid="my-known"')
 })
 
-it('the person has one way into their profile, the face at the foot of the list, and no profile block above the search', () => {
+it('the person has one way into their profile, their face and name at the top of the list, and no profile block above the search', () => {
   const list = readFileSync(new URL('../src/renderer/src/list/ListWindow.tsx', import.meta.url), 'utf8')
   expect(list.match(/setSheet\('me'\)/g)).toHaveLength(1)
-  expect(list).toMatch(/<footer className="list-foot">\s*<button className="list-chip" data-testid="list-me"[^>]*onClick=\{\(\) => setSheet\('me'\)\}/)
+  expect(list).toMatch(/<div className="list-tools">\s*<button className="list-chip" data-testid="list-me"[^>]*onClick=\{\(\) => setSheet\('me'\)\}/)
   expect(list).not.toMatch(/list-profile|className="list-me"/)
   expect(readFileSync(new URL('../src/renderer/src/list.css', import.meta.url), 'utf8')).not.toMatch(/\.list-me\b/)
 })

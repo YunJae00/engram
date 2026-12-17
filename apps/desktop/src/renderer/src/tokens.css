@@ -39,6 +39,9 @@
   --radius-full: 999px;
 
   --title-height: 48px;
+  --title-start: env(titlebar-area-x, 0px);
+  --title-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  --title-below: env(titlebar-area-height, 0px);
   --toolbar-height: 44px;
   --section-height: 56px;
   --control: 32px;
@@ -105,6 +108,8 @@
   --vendor-warm: #C57655;
 }
 @media (min-resolution: 2dppx) { :root { --hairline: 0.5px; } }
+[data-platform='darwin'] { --title-start: 80px; }
+:root:not([data-platform='darwin']) { --title-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px))); --title-below: env(titlebar-area-height, 40px); }
 
 [data-theme='light'] {
   color-scheme: light;

@@ -1,4 +1,4 @@
-import { Plus, Search, Settings, X } from 'lucide-react'
+import { Plus, Search, Settings, Star, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import type { ListRow, ListRows, ListSection } from 'core'
 import type { EngramEvent } from '../../../shared/types.js'
@@ -9,7 +9,7 @@ import { rowTime } from './time.js'
 import { AddFriendSheet, GroupSheet, MySheet, ProfileSheet } from './Sheets.js'
 import { rowLabel, rowPreview, rowWaiting } from './rowLine.js'
 import { botState, isStep } from '../../../shared/bot-state.js'
-import { isNewBotShortcut } from '../lib/newBotShortcut.js'
+import { listKey } from '../lib/listKey.js'
 import { drawnOrder, sectionLeaving, useRowMotion, type Motion, type Moving } from './rowMotion.js'
 
 const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'bot:quiet', 'tasks:changed', 'inbox:changed', 'press:ask', 'routine:submit'])
@@ -75,6 +75,7 @@ function Row({ row, motion, query, selected, avatars, onPick, onDetach, onProfil
       <span className="list-row-text">
         <span className="list-row-top">
           <span className="list-row-name"><Found text={row.name} query={query} /></span>
+          {row.primary && <Star className="list-row-star" data-testid="list-primary" size={12} role="img" aria-label={t('list.lead')} />}
           <time className="list-row-time">{rowTime(row.at)}</time>
         </span>
         <span className="list-row-top">
@@ -135,14 +136,6 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
     const bot = await api.botCreate({ name: t('list.newBot') })
     onPick(bot.id)
   }
-  useEffect(() => {
-    const key = (event: globalThis.KeyboardEvent) => {
-      if (isNewBotShortcut(event)) { event.preventDefault(); void newBot() }
-      else if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') { event.preventDefault(); search.current?.focus(); search.current?.select() }
-    }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  })
   const travel = (event: KeyboardEvent<HTMLDivElement>) => {
     if (sheet || menu || event.nativeEvent.isComposing || event.keyCode === 229) return
     const items = [...root.current?.querySelectorAll<HTMLButtonElement>('.list-row-main, .list-foot-row') ?? []], at = items.indexOf(document.activeElement as HTMLButtonElement), typing = document.activeElement === search.current
@@ -155,6 +148,20 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
   const people = rows?.people.map(section => ({ section, rows: section.rows.filter(row => matches(row, query)) })).filter(one => one.rows.length > 0 || (!query && one.section.owner === undefined)) ?? []
   const chats = rows?.chats.filter(row => matches(row, query)) ?? []
   const live: Shown[] = tab === 'people' ? people.flatMap(one => one.rows.map(row => ({ room: row.room, row, section: one.section }))) : chats.map(row => ({ room: row.room, row }))
+  useEffect(() => {
+    const key = (event: globalThis.KeyboardEvent) => {
+      const press = listKey(event)
+      if (press?.to === 'new') { event.preventDefault(); void newBot() }
+      else if (press?.to === 'search') { event.preventDefault(); search.current?.focus(); search.current?.select() }
+      else if (press) {
+        const at = live.findIndex(one => one.room === selected)
+        const room = live[press.to === 'row' ? press.at : at < 0 ? (press.by > 0 ? 0 : live.length - 1) : at + press.by]?.room
+        if (room) { event.preventDefault(); onPick(room) }
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
   const { rows: shownRows, settle } = useRowMotion(rows ? `${tab}\n${query}` : '', live)
   const sections = drawnOrder(people.map(one => one.section), shownRows.flatMap(one => one.item.section ?? []), sectionKey)
   const mine = rows?.people[0]?.rows ?? []
@@ -165,6 +172,7 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
   return <div ref={root} className="list-window" data-testid="list-window" onKeyDown={travel}>
     <header className="list-head">
       <div className="list-tools">
+        <button className="list-chip" data-testid="list-me" title={me} onClick={() => setSheet('me')}><Avatar name={me} seed={me} size={28} /><span className="list-chip-name">{me}</span></button>
         <span className="list-anchor">
           <button ref={plus} className="list-icon" data-testid="list-plus" aria-label={t('list.add')} title={t('list.add')} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(value => !value)}><Plus size={18} aria-hidden /></button>
           {menu && <PlusMenu onClose={() => { setMenu(false); plus.current?.focus() }} onGroup={() => { setMenu(false); setSheet('group', plus.current) }} onBot={() => void newBot()} />}
@@ -195,7 +203,6 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
       </div>
     </div>
     <footer className="list-foot">
-      <button className="list-chip" data-testid="list-me" aria-label={t('list.profile')} title={me} onClick={() => setSheet('me')}><Avatar name={me} seed={me} size={28} /></button>
       <button className="list-icon" data-testid="list-settings" aria-label={t('list.settings')} title={t('list.settings')} onClick={onSettings}><Settings size={17} aria-hidden /></button>
     </footer>
     {sheet === 'friend' && <AddFriendSheet onClose={() => setSheet(null)} />}
