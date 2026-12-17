@@ -18,7 +18,7 @@ test('a member working in a group shows its live turn and its page in the group 
   const made = await changeRooms(world.paths, (rooms, bots) => { const one = newRoom([soi!.id, teo!.id, raon!.id], bots); rooms.push(one); return one })
   if (!made.ok) throw new Error(made.reason)
   const group = made.value.id
-  app = await world.launch()
+  app = await world.launch(undefined, { ENGRAM_BROWSER_EXTERNAL: '1' })
   const list = await listWindow(app)
   await windowSize(app, list, 1600, 900)
   const pane = list.locator('[data-testid=main-room]')

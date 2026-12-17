@@ -149,7 +149,8 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const work = useRoomWork(room), { busy, speaking } = work
   const { messages, loaded, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
   const { decision, shown, answer } = useRoomDecision(room, messages, busy)
-  const lane = useSyncExternalStore(botThreads.subscribe, () => thread().lane ?? botChannel(room))
+  const laneOf = () => thread().lane ?? botChannel(room)
+  const lane = useSyncExternalStore(botThreads.subscribe, laneOf, laneOf)
   const frames = usePreviewFrames(lane)
   const { compact, host } = useCompactBrowser(lane)
   const paged = usePageShown(lane)
