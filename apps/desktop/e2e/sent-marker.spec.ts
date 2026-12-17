@@ -14,12 +14,13 @@ const ASK = '숙소조사 봇 만들어서 하카타역 근처 숙소 조사 시
 const BRIEF = '하카타역 근처 숙소 후보를 찾아줘'
 const LINE = '숙소조사를 맡길게요.'
 const FOUND = '하카타 호텔은 역에서 5분이에요.'
+const RESULT = '숙소조사가 찾았어요. 하카타 호텔이 역에서 5분이에요.'
 
-const script = (part: unknown[]) => JSON.stringify({
-  lead: [
+const script = (part: unknown[], result?: string) => JSON.stringify({
+  turns: { Openus: [[
     { say: LINE },
     { tool: 'assign', args: { ask: '하카타역 근처 숙소', parts: [{ who: '숙소조사', brief: BRIEF }] } },
-  ],
+  ], ...result ? [[{ say: result }]] : []] },
   part,
 })
 
@@ -28,7 +29,7 @@ const handBack = { tool: 'hand_back', args: { items: [{ text: FOUND, sources: ['
 let app: ElectronApplication | undefined
 const dirs: string[] = []
 
-async function launch(part: unknown[]): Promise<{ list: Page; vault: string; profile: string }> {
+async function launch(part: unknown[], result?: string): Promise<{ list: Page; vault: string; profile: string }> {
   await mkdir(TMP, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'e2e-sent-')), profile = await mkdtemp(join(TMP, 'e2e-sent-profile-')), mock = await mkdtemp(join(TMP, 'e2e-sent-mock-'))
   dirs.push(vault, profile, mock)
@@ -37,7 +38,7 @@ async function launch(part: unknown[]): Promise<{ list: Page; vault: string; pro
   const lead = (await loadBots(paths)).find(bot => bot.primary)
   if (lead?.name !== 'Openus') throw new Error('the lead is Openus')
   await writeFile(join(profile, 'settings.json'), JSON.stringify({ theme: 'light', uiLanguage: 'ko' }))
-  await writeFile(join(mock, 'script.json'), script(part))
+  await writeFile(join(mock, 'script.json'), script(part, result))
   await writeFile(join(mock, 'default.md'), '네.')
   app = await electron.launch({ args: [MAIN, '--no-sandbox'], env: {
     ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile, ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock,
@@ -80,7 +81,7 @@ test.afterEach(async () => {
 })
 
 test('a handover shows one first line and one item with a working row, expands the brief and the hand-back in place, and keeps the finished state', async () => {
-  const { list, vault, profile } = await launch([{ wait: 4000 }, handBack])
+  const { list, vault, profile } = await launch([{ wait: 4000 }, handBack], RESULT)
   const room = list.locator('[data-testid=main-room]')
   await expect(room.getByTestId('bots-input')).toBeVisible()
   await watch(list)
@@ -102,7 +103,7 @@ test('a handover shows one first line and one item with a working row, expands t
   expect(motion.some(one => one.kind === 'row' && one.motion === 'enter')).toBe(true)
   await expect(marker).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
   await expect(marker.getByTestId('sent-brief').locator('p')).toHaveText([BRIEF, FOUND])
-  await expect.poll(() => visibleRows(room)).toEqual([`나:${ASK}`, `봇:${LINE}`, '항목:숙소조사·완료'])
+  await expect.poll(() => visibleRows(room)).toEqual([`나:${ASK}`, `봇:${LINE}`, '항목:숙소조사·완료', `봇:${RESULT}`])
   await row.click()
   await expect.poll(() => visibleRows(room)).toEqual(['기록:Openus가 맡긴 일'])
   const caption = await room.getByTestId('request-line').innerText()
