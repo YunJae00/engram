@@ -263,6 +263,20 @@ describe('answer is the one entry the app and the runner share', () => {
   })
 })
 
+describe('a room is its own conversation', () => {
+  it('a bot answering in a group room runs in that room\'s own session, whatever session its 1:1 options carried, also for a result step', async () => {
+    const keys: string[] = []
+    const engine = fake(async job => { keys.push(job.sessionKey ?? ''); return '좋아요.' })
+    const world = await openWorld(await temp(), engine)
+    const room = { id: 'room-7', name: '주말 모임', speaker: '가람' }
+    await answer(world, '주말에 등산 갈까?', { internal: true })
+    await answer({ ...world, room }, '주말에 등산 갈까?', { internal: true })
+    await answer({ ...world, room }, '결과 정리해 줘', { internal: true, result: true })
+    await answer(world, '결과 정리해 줘', { internal: true, result: true })
+    expect(keys).toEqual([world.botId, `room-7@${world.botId}`, `report:room-7@${world.botId}`, `report:${world.botId}`])
+  })
+})
+
 describe('two tiers: the small lead hands a file to make to the big tier with build', () => {
   const build = (job: ToolSessionJob) => job.tools.find(one => one.name === 'build')!
   it('a file to make streams one sentence, calls build, and the big tier carries on in its own session with the build menu', async () => {

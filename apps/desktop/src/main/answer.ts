@@ -50,7 +50,7 @@ export interface AnswerTrace {
   error?: string
 }
 
-export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' | 'onToken' | 'onReset' | 'onStep' | 'context' | 'skills'> {
+export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' | 'onToken' | 'onReset' | 'onStep' | 'context' | 'skills' | 'session'> {
   signal?: AbortSignal
   internal?: boolean
   waits?: boolean
@@ -158,7 +158,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const started = performance.now()
   const ms = () => Math.round(performance.now() - started)
   const trace: AnswerTrace = { message, steps: [], final: { text: '', ms: 0 }, end: 'done' }
-  const channel = `bot-${lane}`
+  const channel = `bot-${lane}`, session = resultRow ? `report:${lane}` : lane
   const shortlist = whenReady(skills ? skills() : Promise.resolve(undefined))
   let firstRow: World['history'][number] | undefined
   let streamed = '', said = '', firstDone = false, result: AgentLoopResult | undefined, failure: unknown
@@ -183,13 +183,13 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const picked = shortlist()
     return runBot({ engine, workdir: engineCwd(paths), tools: menu.map(handOver).map(kept) }, message, {
       guided: false,
-      session: lane,
       history,
       ...loop,
+      session,
       ...(teammate ? { persona: teammate } : memory ? { memory } : {}),
       ...(picked ? { skills: picked } : {}),
       role,
-      ...(role === 'build' ? { session: `${loop.session ?? lane}:build` } : {}),
+      ...(role === 'build' ? { session: `${session}:build` } : {}),
       ...(commands ? { native: commands } : {}),
       ...(ended ? { signal: ended } : {}),
       ...(steer ? { takeSteer: steer } : {}),

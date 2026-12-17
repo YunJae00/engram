@@ -40,27 +40,27 @@ async function moveCheckpoints(paths: VaultPaths): Promise<void> {
   await writeFile(marker, '')
 }
 
-export async function readResume(paths: VaultPaths, botId: string, history: readonly { role: string; text: string }[]): Promise<{ text: string; unread: string[]; plan?: JobPlan }> {
+export async function readResume(paths: VaultPaths, botId: string, history: readonly { role: string; text: string }[], room?: string): Promise<{ text: string; unread: string[]; plan?: JobPlan }> {
   await checkpointsMoved(paths)
-  const tasks = await listTasks(paths), unread = unreadOf(tasks, botId), plan = currentJob(tasks, botId)?.record?.plan
+  const tasks = (await listTasks(paths)).filter(t => t.room === room), unread = unreadOf(tasks, botId), plan = currentJob(tasks, botId)?.record?.plan
   return { text: resumeText(latestRecord(tasks, botId)?.record, unread, history), unread, ...(plan ? { plan } : {}) }
 }
 
 export const hasUnread = async (paths: VaultPaths, botId: string): Promise<boolean> => (await openItems(paths, botId)).some(item => item.kind === 'user' && item.state === 'queued')
 
-export function turnRecord(paths: VaultPaths, botId: string, request: string) {
+export function turnRecord(paths: VaultPaths, botId: string, request: string, room?: string) {
   let job: string | undefined, timer: ReturnType<typeof setTimeout> | undefined, noted = 0
   const observed: AgentLoopStep[] = []
   const interrupted = (): AgentLoopResult => ({ answer: '', steps: observed.slice(), fellBack: false, incomplete: TURN_INTERRUPTED })
   const write = (change: (task: DelegatedTask) => void, read: readonly string[] = []): Promise<void> => changeTasks(paths, tasks => {
     const task = tasks.find(t => t.id === job)
     if (task) { change(task); task.updatedAt = new Date().toISOString() }
-    if (read.length) for (const t of mine(tasks, botId)) dropUnread(t, read)
+    if (read.length) for (const t of mine(tasks, botId).filter(one => one.room === room)) dropUnread(t, read)
   }).catch(error => flog('record', error))
   const flush = (): Promise<void> => { clearTimeout(timer); timer = undefined; const now = interrupted(); return write(t => noteTurn(t, request, now)) }
   return {
     async start(): Promise<void> {
-      job = currentJob(await listTasks(paths), botId)?.id
+      job = currentJob((await listTasks(paths)).filter(t => t.room === room), botId)?.id
       await write(t => noteTurn(t, request, { answer: '', steps: [], fellBack: false, incomplete: TURN_STARTED }))
     },
     observe(tool: string, observation: string, committed?: Record<string, unknown>): Promise<void> | undefined {

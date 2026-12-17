@@ -94,3 +94,20 @@ it('moves each bot checkpoint into its job once, renaming the folder first and k
   await again.checkpointsMoved(paths)
   expect(await readFile(join(paths.cache, 'tasks.json'), 'utf8')).toBe(after)
 })
+
+it('a turn in a group room reads and writes only the jobs of that room, and a 1:1 turn never sees the room\'s', async () => {
+  const own = await running('mir', '부산 숙소 가격 알아봐 줘')
+  const grouped = await running('mir', '팀 회식 장소 골라 줘')
+  await updateTask(paths, grouped.id, t => { t.room = 'room-1' })
+  const alone1 = turnRecord(paths, 'mir', '부산 숙소 가격 알아봐 줘'), room1 = turnRecord(paths, 'mir', '팀 회식 장소 골라 줘', 'room-1')
+  await alone1.start(); await room1.start()
+  await alone1.observe('open_page', '해운대 호텔 1박 18만 원', { target: 'x' })
+  await room1.observe('open_page', '을지로 고깃집 예약 가능', { target: 'y' })
+  expect((await recordOf(own.id))!.actions).toEqual([{ tool: 'open_page', args: { target: 'x' } }])
+  expect((await recordOf(grouped.id))!.actions).toEqual([{ tool: 'open_page', args: { target: 'y' } }])
+  const inRoom = (await readResume(paths, 'mir', [], 'room-1')).text, alone = (await readResume(paths, 'mir', [])).text
+  expect(inRoom).toContain('회식')
+  expect(inRoom).not.toContain('부산')
+  expect(alone).toContain('부산')
+  expect(alone).not.toContain('회식')
+})

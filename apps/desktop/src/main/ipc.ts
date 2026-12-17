@@ -281,8 +281,8 @@ function refuseLongMessage(typed: string, korean: boolean): void {
   if (typed.trim().length > MESSAGE_CHARS) throw new Error(tIn(korean ? 'ko' : 'en', 'chat.tooLong'))
 }
 
-type LeadJob = Pick<AnswerOptions, 'tools' | 'context' | 'tokenBudget' | 'skills' | 'resume' | 'guided' | 'memory' | 'onScreen' | 'session' | 'native'>
-type LeadJobInput = Required<Pick<LeadJob, 'tools' | 'context' | 'skills' | 'guided'>> & Pick<LeadJob, 'tokenBudget' | 'resume' | 'native'> & { reportTurn: boolean; bot: { id: string }; memory: string; onScreen: string }
+type LeadJob = Pick<AnswerOptions, 'tools' | 'context' | 'tokenBudget' | 'skills' | 'resume' | 'guided' | 'memory' | 'onScreen' | 'result' | 'native'>
+type LeadJobInput = Required<Pick<LeadJob, 'tools' | 'context' | 'skills' | 'guided'>> & Pick<LeadJob, 'tokenBudget' | 'resume' | 'native'> & { reportTurn: boolean; memory: string; onScreen: string }
 
 export function screenLine(open: { on: boolean; url?: string }, previousUrl: string | undefined): string {
   if (open.on && open.url && open.url !== 'about:blank') return `On screen right now: the browser is open at ${open.url}, the same window as last turn.`
@@ -290,7 +290,7 @@ export function screenLine(open: { on: boolean; url?: string }, previousUrl: str
 }
 
 export function leadJobOptions(input: LeadJobInput): LeadJob {
-  const { tools, context, tokenBudget, skills, reportTurn, resume, bot, guided, memory, onScreen, native } = input
+  const { tools, context, tokenBudget, skills, reportTurn, resume, guided, memory, onScreen, native } = input
   return {
     tools,
     context,
@@ -300,7 +300,7 @@ export function leadJobOptions(input: LeadJobInput): LeadJob {
     guided,
     ...(memory ? { memory } : {}),
     ...(onScreen ? { onScreen } : {}),
-    session: reportTurn ? `report:${bot.id}` : bot.id,
+    ...(reportTurn ? { result: true } : {}),
     ...(native && !reportTurn ? { native } : {}),
   }
 }
@@ -1359,7 +1359,7 @@ export function registerIpc(ctx: VaultContext): void {
       if (!bot || !engine?.warm || engine.id === 'mock') return
       const settings = await loadSettings()
       const tools = await botToolSet({ channel, engine, settings, permission: 'auto', native: undefined, attachments: await readChatAttachments(paths, undefined, new AbortController().signal), earlierOutputs: [], recovery: undefined, guided: false, webOnly: false, audit: () => undefined, primary: bot.primary === true })
-      await answer({ paths, botId: bot.id, engine, friends, history: [] }, '', { internal: true, warm: true, ...leadJobOptions({ tools, context: () => ({}), tokenBudget: undefined, skills: async () => [], reportTurn: false, bot, guided: false, memory: '', onScreen: '' }) })
+      await answer({ paths, botId: bot.id, engine, friends, history: [] }, '', { internal: true, warm: true, ...leadJobOptions({ tools, context: () => ({}), tokenBudget: undefined, skills: async () => [], reportTurn: false, guided: false, memory: '', onScreen: '' }) })
     } catch (error) { flog('warm', error) } finally { warmingLeads.delete(room) }
   }
 
@@ -1456,9 +1456,9 @@ export function registerIpc(ctx: VaultContext): void {
     let afterAnswer: (() => Promise<void>) | undefined
     try {
       assertDesktopChatEngine(channel, engine)
-      const stored = await readResume(paths, bot.id, savedHistory)
+      const stored = await readResume(paths, bot.id, savedHistory, view?.id)
       const resume = stored.text
-      const record = turnRecord(paths, bot.id, request.message)
+      const record = turnRecord(paths, bot.id, request.message, view?.id)
       const skillLedger = await readSkillsLedger(paths)
       const permission = 'auto' as PermissionMode
       const workFolder = settings.nativeTools !== false ? engine.claimWorkFolder?.(channel, await workFolderFor(paths, channel)) ?? await workFolderFor(paths, channel) : await workFolderFor(paths, channel)
@@ -1514,7 +1514,7 @@ export function registerIpc(ctx: VaultContext): void {
             const kept = await recordAsk().then(() => appendBotTurn(paths, view ? view.id : bot.id, { id, key, role: 'assistant', text: said, at: shownAt(channel), ...(speaker ? { by: speaker, ...(turn?.room?.turn ? { turn: turn.room.turn } : {}) } : {}) })).then(() => true, error => { flog('chat-first-save', error); return false })
             if (kept && !signal.aborted) broadcast({ type: 'chat:first', channel, id, key, text: said })
           },
-          ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, bot, guided, memory, onScreen, native }),
+          ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel, view?.id), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, guided, memory, onScreen, native }),
         }),
         ...loop,
       })

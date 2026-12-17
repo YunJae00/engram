@@ -70,7 +70,8 @@ export function teamRunner(deps: {
   const now = () => new Date().toISOString()
   const looked = new Map<string, { sources: string[]; kept: string[] }>()
   const find = async (taskId: string) => (await listTasks(paths)).find(t => t.id === taskId)
-  const remember = (task: DelegatedTask) => { if (task.team && !TERMINAL.includes(task.state)) notes.set(channelOf(task), teamNote(task.team)); else notes.delete(channelOf(task)) }
+  const noteKey = (channel: string, room?: string): string => room ? `${channel}#${room}` : channel
+  const remember = (task: DelegatedTask) => { const key = noteKey(channelOf(task), task.room); if (task.team && !TERMINAL.includes(task.state)) notes.set(key, teamNote(task.team)); else notes.delete(key) }
   async function change<T>(taskId: string, work: (task: DelegatedTask, tasks: readonly DelegatedTask[]) => T): Promise<T | undefined> {
     if (deps.closing?.()) return undefined
     let out: T | undefined
@@ -471,7 +472,7 @@ export function teamRunner(deps: {
       await noteEnded(taskId, [part])
     },
     reportPending(taskId: string): Promise<void> | undefined { return pendingReports.get(taskId) },
-    note: (channel: string): string => notes.get(channel) ?? '',
+    note: (channel: string, room?: string): string => notes.get(noteKey(channel, room)) ?? '',
     async stop(channel: string, only?: string): Promise<void> { await halt(channel, only) },
     settled: settle,
     async turnEnded(channel: string): Promise<void> {
