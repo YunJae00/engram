@@ -582,3 +582,15 @@ it('a message naming a teammate while work runs goes to that teammate, also when
     expect((await readBotTranscript(paths, 'florist')).map(turn => turn.text)).toEqual(['수국도 넣어줘'])
   } finally { await rm(cache, { recursive: true, force: true }) }
 })
+
+it('a message said in a bot\'s own room while that bot speaks in a group room never reaches the group turn: it waits in its own room and runs next', async () => {
+  const { paths, done } = await tempPaths('aside-other-room-')
+  const held: string[] = []
+  registerAsideIpc({ ...acceptor(paths), running: () => ({ kind: 'user', room: 'room-picnic' }), paths, busy: () => true, reading: () => true, followUp: async (_channel, text) => { held.push(text); return true }, setOffersAside: async () => {} })
+  try {
+    expect(await handlers.get('chat:say')!({}, 'bot-solo', '내일 우산 챙겨야 해?')).toMatchObject({ ok: true, waits: true })
+    expect(held).toEqual([])
+    expect(await unread(paths, 'solo')).toEqual(['내일 우산 챙겨야 해?'])
+    expect((await readBotTranscript(paths, 'solo')).map(turn => [turn.role, turn.text, turn.aside ?? false])).toEqual([['user', '내일 우산 챙겨야 해?', false]])
+  } finally { await done() }
+})

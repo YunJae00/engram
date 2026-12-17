@@ -3,7 +3,7 @@ import { enqueue, finish, inboxTurnKey, openItems, withoutSecrets } from 'core'
 import type { ChatRequestDto } from '../src/shared/types.js'
 
 export const acceptor = (paths: VaultPaths, running: 'user' | 'scheduled' = 'user') => ({
-  running: () => running,
+  running: () => ({ kind: running }),
   accept: async (request: ChatRequestDto, aside: boolean) => {
     const added = await enqueue(paths, { botId: request.botId, kind: 'user', text: request.message, ...(request.turn ? { turn: request.turn } : {}), ...(request.attachments?.length ? { request: { attachments: request.attachments } } : {}) })
     if (!added.ok) throw new Error(added.reason)

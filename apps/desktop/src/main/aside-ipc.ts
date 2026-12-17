@@ -1,6 +1,6 @@
 import { conversationProgress } from './conversation-progress.js'
 import { ipcMain } from 'electron'
-import { appendBotTurn, readBotTranscript, type InboxKind, type VaultPaths } from 'core'
+import { appendBotTurn, readBotTranscript, type InboxItem, type VaultPaths } from 'core'
 import type { ChatRequestDto } from '../shared/types.js'
 import type { Accepted } from './task-runner.js'
 import { tapBroadcast } from './engine-health.js'
@@ -13,7 +13,7 @@ interface AsideIpcDeps {
   paths: VaultPaths
   busy(channel: string): boolean
   reading(channel: string): boolean
-  running(channel: string): InboxKind | undefined
+  running(channel: string): Pick<InboxItem, 'kind' | 'room'> | undefined
   accept(request: ChatRequestDto, aside: boolean): Promise<Accepted>
   read(botId: string, id: string): Promise<void>
   followUp(channel: string, text: string): Promise<boolean>
@@ -52,7 +52,7 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
   })
   const store = async (channel: string, said: string, attachments: string[]): Promise<{ said: Said | Promise<Said> }> => {
     const botId = channel.slice('bot-'.length)
-    const injects = !attachments.length && deps.reading(channel), steers = injects && deps.running(channel) === 'user'
+    const now = deps.running(channel), injects = !attachments.length && !now?.room && deps.reading(channel), steers = injects && now?.kind === 'user'
     const turn = steers ? turnIds.get(channel) : undefined, stopsBefore = stops.get(channel) ?? 0
     const accepted = await deps.accept({ engineId: '', botId, channel, message: said, history: [], ...(attachments.length ? { attachments } : {}), ...(turn ? { turn } : {}) }, steers)
     if (!accepted.id) return { said: { ok: !accepted.queued } }

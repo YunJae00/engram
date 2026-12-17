@@ -652,7 +652,7 @@ export function registerIpc(ctx: VaultContext): void {
     paths,
     busy,
     reading: readingFollowUps,
-    running: channel => tasks.running(channel)?.kind,
+    running: channel => tasks.running(channel),
     accept: (request, aside) => tasks.accept(request, 'user', { aside }),
     read: (botId, id) => tasks.read(botId, id),
     talk: (channel, text, attachments) => talk(channel.slice('bot-'.length), text, attachments),
