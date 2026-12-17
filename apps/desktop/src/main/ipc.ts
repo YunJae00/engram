@@ -1246,9 +1246,10 @@ export function registerIpc(ctx: VaultContext): void {
     flog('chat-phase', JSON.stringify({ channel: entry.channel, phase: 'started' }))
     const releaseBrowser = holdAgentBrowser()
     const memoryWait = !request.scheduled && !savedRoutine && !turn?.quiet ? turnRunning() : undefined
+    let slotWaitMs = 0
     try {
       if (savedRoutine?.task) await markRoutineRun(paths, savedRoutine.id, 'failed')
-      return await withTurnPriority({ interactive: !request.scheduled && !savedRoutine && !turn?.quiet && !turn?.background, korean: threadKorean(request.message, request.history ?? []), say: line => broadcast({ type: 'bot:step', channel: entry.channel, line }) }, () => withModelCallContext({ channel: entry.channel, purpose: 'task' }, () => handleChatSend(request, controller.signal, recovery, savedRoutine, turn)))
+      return await withTurnPriority({ interactive: !request.scheduled && !savedRoutine && !turn?.quiet && !turn?.background, korean: threadKorean(request.message, request.history ?? []), say: line => broadcast({ type: 'bot:step', channel: entry.channel, line }), waited: ms => { slotWaitMs += ms } }, () => withModelCallContext({ channel: entry.channel, purpose: 'task' }, () => handleChatSend(request, controller.signal, recovery, savedRoutine, turn)))
     } finally {
       memoryWait?.()
       chatAborts.delete(entry)
@@ -1258,7 +1259,7 @@ export function registerIpc(ctx: VaultContext): void {
       turnGoals.delete(entry.channel); workSoFar.delete(entry.channel)
       void team.turnEnded(entry.channel).catch(error => flog('team', error))
       takeAsides(entry.channel)
-      flog('chat-phase', JSON.stringify({ channel: entry.channel, phase: 'released', ms: Math.round(performance.now() - started), aborted: controller.signal.aborted }))
+      flog('chat-phase', JSON.stringify({ channel: entry.channel, phase: 'released', ms: Math.round(performance.now() - started), slotWaitMs, aborted: controller.signal.aborted }))
       releaseBrowser()
       if (savedRoutine?.task) {
         if (controller.signal.aborted) await markRoutineRun(paths, savedRoutine.id, 'aborted').catch(error => flog('routine', error))

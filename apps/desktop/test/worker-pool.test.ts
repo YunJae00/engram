@@ -320,6 +320,26 @@ describe('WorkerPool', () => {
     expect(p.running).toBe(1)
   })
 
+  it('a turn is told how long it waited for its slot, through acquire and through a lease', async () => {
+    const { p } = pool(1)
+    const a = track(p.acquire())
+    await flush()
+    const waits: number[] = []
+    const viaAcquire = track(withTurnPriority({ interactive: false, waited: ms => waits.push(ms) }, () => p.acquire()))
+    await vi.advanceTimersByTimeAsync(1500)
+    a.release?.()
+    await flush()
+    expect(viaAcquire.settled).toBe(true)
+    expect(waits).toEqual([1500])
+    const leased = withTurnPriority({ interactive: false, waited: ms => waits.push(ms) }, () => p.lease())
+    await vi.advanceTimersByTimeAsync(700)
+    viaAcquire.release?.()
+    await flush()
+    ;(await leased)?.end()
+    expect(waits).toEqual([1500, 700])
+    p.stop()
+  })
+
   it('a waiting interactive turn says once after 2 s, in the thread language', async () => {
     for (const korean of [true, false]) {
       const { p } = pool(1)

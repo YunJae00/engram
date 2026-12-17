@@ -99,7 +99,7 @@ export function sampler(deps: SamplerDeps = {}): () => Promise<Sample> {
   }
 }
 
-interface TurnScope { interactive: boolean; korean?: boolean; say?: (line: string) => void; inside?: boolean; lease?: Lease }
+interface TurnScope { interactive: boolean; korean?: boolean; say?: (line: string) => void; waited?: (ms: number) => void; inside?: boolean; lease?: Lease }
 const scope = new AsyncLocalStorage<TurnScope>()
 export function withTurnPriority<T>(value: Omit<TurnScope, 'inside' | 'lease'>, run: () => T): T { return scope.run(value, run) }
 export function asBackground<T>(run: () => T): T { return scope.run({ interactive: false }, run) }
@@ -214,6 +214,7 @@ export class WorkerPool {
       this.ticker = setInterval(() => void this.sampleNow(), this.intervalMs).unref()
       this.log(`base ${this.base}`)
     }
+    const since = Date.now()
     return new Promise(resolve => {
       const onAbort = (): void => {
         const at = this.waiters.indexOf(waiter)
@@ -223,7 +224,7 @@ export class WorkerPool {
         resolve(null)
         this.pump()
       }
-      const waiter: Waiter = { interactive: store?.interactive === true || store?.lease?.interactive === true, ready: false, grant: release => { signal?.removeEventListener('abort', onAbort); resolve(release) } }
+      const waiter: Waiter = { interactive: store?.interactive === true || store?.lease?.interactive === true, ready: false, grant: release => { signal?.removeEventListener('abort', onAbort); store?.waited?.(Date.now() - since); resolve(release) } }
       const say = store?.say
       if (waiter.interactive && say) waiter.timer = setTimeout(() => say(waitLine(store.korean === true)), 2000)
       this.waiters.push(waiter)
@@ -298,7 +299,7 @@ export class WorkerPool {
         unlock()
       }
     }
-    const free = await scope.run({ interactive }, () => this.acquire(signal))
+    const free = await scope.run({ interactive, waited: store?.waited }, () => this.acquire(signal))
     return free ? new Lease(this, free, interactive, signal) : null
   }
 }
