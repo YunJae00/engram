@@ -263,8 +263,8 @@ export async function dropRequests(paths: VaultPaths, jobs: readonly string[], n
 
 export const PEER_HISTORY_TURNS = 12
 export const PEER_HISTORY_CHARS = 6_000
-export function peerHistory<T extends Pick<BotTurn, 'role' | 'text' | 'progress' | 'error' | 'sent' | 'by' | 'inbox'>>(turns: readonly T[]): T[] {
-  const kept = turns.filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.inbox && !(turn.role === 'user' && turn.by)).slice(-PEER_HISTORY_TURNS)
+export function peerHistory<T extends Pick<BotTurn, 'role' | 'text' | 'progress' | 'error' | 'sent' | 'card' | 'by' | 'inbox'>>(turns: readonly T[]): T[] {
+  const kept = turns.filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.card && !turn.inbox && !(turn.role === 'user' && turn.by)).slice(-PEER_HISTORY_TURNS)
   let size = kept.reduce((sum, turn) => sum + turn.text.length, 0)
   while (kept.length > 1 && size > PEER_HISTORY_CHARS) size -= kept.shift()!.text.length
   return kept

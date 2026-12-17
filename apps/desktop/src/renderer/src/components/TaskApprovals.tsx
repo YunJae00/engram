@@ -1,8 +1,8 @@
 import { botChannel } from '../../../shared/place.js'
-import { AlertTriangle, CircleHelp, PauseCircle } from 'lucide-react'
+import { CircleHelp, PauseCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { DelegatedTaskDto } from '../../../shared/types.js'
-import { appGateTitle, commandGate, displayTaskAnswer, threadWords, type ThreadTranslate } from '../lib/threadLang.js'
+import { displayTaskAnswer, threadWords } from '../lib/threadLang.js'
 import { api } from '../api.js'
 import { webPane } from '../lib/webPane.js'
 import { useThreadT } from '../lib/useThreadT.js'
@@ -12,29 +12,8 @@ import { useEntered } from '../lib/arrival.js'
 import { DecisionCard } from './DecisionCard.js'
 import { approvalView, awaitingEmployees, type RoomShown } from '../../../shared/task-waits.js'
 
-const OWNER_CARD = 'engram://friends/owner'
-
-function OwnerCard({ t, id, url, words, busy, entered, decide }: { t: ThreadTranslate; id: string; url: string; words: string; busy: boolean; entered: boolean; decide(id: string, answer: 'approve' | 'approve-task' | 'decline'): Promise<void> }) {
-  const asked = new URL(url).searchParams, item = asked.get('item')
-  return <DecisionCard
-    entered={entered}
-    testId={`task-approval-${id}`}
-    icon={<AlertTriangle size={14} />}
-    label={t('shared.asked', { who: asked.get('from') ?? '' })}
-    title={words}
-    sub={item === null ? asked.get('says') ?? undefined : t('shared.tellItem', { title: item })}
-    actions={<>
-      <button className="secondary" disabled={busy} onClick={() => void decide(id, 'decline')}>{t('shared.tellNot')}</button>
-      {item !== null && <button className="secondary" disabled={busy} onClick={() => void decide(id, 'approve-task')}>{t('shared.tellAlways')}</button>}
-      <button className="primary" disabled={busy} onClick={() => void decide(id, 'approve')}>{t('shared.tell')}</button>
-    </>}
-  />
-}
-
 export function TaskApprovals({ botId, shown }: { botId: string; shown?: RoomShown | undefined }) {
   const [held, setHeld] = useState<{ botId: string; task: DelegatedTaskDto | null }>()
-  const [pendingDecision, setPendingDecision] = useState(false)
-  const [error, setError] = useState('')
   const t = useThreadT(botId)
   useEffect(() => {
     let live = true
@@ -49,10 +28,9 @@ export function TaskApprovals({ botId, shown }: { botId: string; shown?: RoomSho
   useEffect(() => {
     if (task?.state === 'waiting' && !awaitingEmployees(task)) webPane.attention(botChannel(botId))
   }, [task, botId])
-  const pending = task?.approvals.filter((a) => !a.answer) ?? []
   const view = approvalView(task, shown && { ...shown, repeats: answerText(task?.question ?? '').trim() === answerText(shown.question).trim() })
   const hidden = !task || view === 'hidden', said = view === 'status'
-  const entered = useEntered(loaded ? botId : undefined, hidden ? [] : said ? [task.id] : pending.map((a) => a.id))
+  const entered = useEntered(loaded ? botId : undefined, said && task ? [task.id] : [])
   if (!task || hidden) return null
   if (said) {
     const log = task.log.at(-1)?.line
@@ -73,34 +51,5 @@ export function TaskApprovals({ botId, shown }: { botId: string; shown?: RoomSho
       </div>
     )
   }
-  const decide = async (id: string, answer: 'approve' | 'approve-task' | 'decline') => {
-    setPendingDecision(true); setError('')
-    try { await api.taskDecide(task.id, id, answer) }
-    catch (cause) { setError(String(cause)) }
-    finally { setPendingDecision(false) }
-  }
-  return (
-    <div className="chat-approval decision-stack" data-testid="task-approvals" role="region" aria-label={t('approvals.region')}>
-      {error && <p role="alert">{error}</p>}
-      {pending.map((a) => a.url.startsWith(OWNER_CARD) ? <OwnerCard key={a.id} t={t} id={a.id} url={a.url} words={a.words} busy={pendingDecision} entered={entered.includes(a.id)} decide={decide} /> : (
-        <DecisionCard
-          key={a.id}
-          entered={entered.includes(a.id)}
-          testId={`task-approval-${a.id}`}
-          hint={a.url.startsWith('engram://computer-control/') ? threadWords(t.lang).controlHint : a.url.startsWith('engram://preferences/') || a.url.startsWith('engram://friends/') ? undefined : t('card.pressHint')}
-          icon={<AlertTriangle size={14} />}
-          label={`${t('card.needsOk')}${pending.length > 1 ? ` · ${pending.length}` : ''}`}
-          title={a.url.startsWith('engram://computer-control/') ? threadWords(t.lang).controlTitle : a.url === 'engram://friends/log' ? t('card.friendLog') : a.url.startsWith('engram://preferences/') || a.url.startsWith('engram://friends/') ? a.words : a.url.startsWith('file:') ? commandGate(a.words, t.lang).title : (a.url.startsWith('engram://app/') ? appGateTitle(a.words, t.lang) : null) ?? t('card.press', { words: a.words })}
-          sub={a.url.startsWith('engram:') ? undefined : a.host}
-          actions={<>
-            <button className="secondary" disabled={pendingDecision} onClick={() => void decide(a.id, 'decline')}>{t('card.decline')}</button>
-            {!a.url.startsWith('engram://computer-control/') && <button className="secondary" disabled={pendingDecision} onClick={() => void decide(a.id, 'approve-task')}>{threadWords(t.lang).approveTask}</button>}
-            <button className="primary" disabled={pendingDecision} onClick={() => void decide(a.id, 'approve')}>{t('card.continue')}</button>
-          </>}
-        >
-          {a.url.startsWith('file:') && commandGate(a.words, t.lang).body && <pre className="approval-command">{commandGate(a.words, t.lang).body}</pre>}
-        </DecisionCard>
-      ))}
-    </div>
-  )
+  return null
 }

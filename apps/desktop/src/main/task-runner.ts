@@ -50,6 +50,7 @@ import {
   readBotTranscript,
   recordPlaybook,
   restartJob,
+  ROUTINE_CARD_TTL_MS,
   routineCardExpired,
   jobSpent,
   rootLeft,
@@ -95,6 +96,7 @@ import { closingLang, ENDED_LOG, taskLimitMessage } from './task-closing.js'
 import { roomFloor } from './room-floor.js'
 import { signInMessage, usageLimitMessage } from './usage-limit.js'
 import { botChannel, place, placeOf, workChannel, workChannel as placeFor } from '../shared/place.js'
+import { cardFate } from '../shared/task-waits.js'
 
 const FIXED_KEY = /^(sign-in|usage):/
 
@@ -159,6 +161,7 @@ export function taskRunner(deps: {
   const forPerson = (task: DelegatedTask) => !!task.question || task.approvals.some(a => !a.answer)
   const recover = async (): Promise<void> => {
     const tasks = await listTasks(paths)
+    for (const task of tasks) if (!ENDED.includes(task.state)) await keepCards(task).catch(error => flog('tasks', error))
     for (const botId of await inboxBots(paths)) {
       const bot = { id: botId }
       try {
@@ -341,7 +344,7 @@ export function taskRunner(deps: {
     if (task.close?.phase === 'delivered' && task.result?.trim() && !jobOpen(task) && !resultOwed(task)) { await edit(id, t => { closeJob(t, 'delivered', 'Done') }); return true }
     const korean = closingLang([], task.goal) === 'ko'
     const fixedKind = kind === 'auth' ? 'sign-in' : 'usage'
-    const lastGood = (await readBotTranscript(paths, task.room ?? task.botId, Infinity)).filter(one => one.role === 'assistant' && !one.progress && !one.error && !one.event && !FIXED_KEY.test(one.key ?? '')).at(-1)
+    const lastGood = (await readBotTranscript(paths, task.room ?? task.botId, Infinity)).filter(one => one.role === 'assistant' && !one.progress && !one.error && !one.event && !one.card && !FIXED_KEY.test(one.key ?? '')).at(-1)
     await prepareClose(id, fixedKind === 'sign-in' ? signInMessage(korean) : usageLimitMessage(korean), [], [], undefined, fixedKind, true, `${fixedKind}:${lastGood?.id ?? lastGood?.at ?? 'start'}`)
     await deliverClose(id)
     return true
@@ -361,9 +364,39 @@ export function taskRunner(deps: {
     }
     return false
   }
+  const cardRows = new Map<string, string>()
+  const keepCards = async (t: DelegatedTask | undefined): Promise<void> => {
+    for (const a of t?.approvals ?? []) {
+      const key = `card:${t!.id}:${a.id}`, fate = cardFate(t!, a)
+      if (cardRows.get(key) === (fate ?? 'open')) continue
+      const card = { task: t!.id, id: a.id, words: a.words, url: a.url, host: a.host, ...(fate ? { fate } : {}) }
+      const kept = await keptTurn(paths, t!.botId, key)
+      if (!kept) await appendBotTurn(paths, t!.botId, { role: 'assistant', text: '', at: a.at, key, card })
+      else if (fate && !kept.card?.fate) await replaceBotTurn(paths, t!.botId, key, { ...kept, card })
+      cardRows.set(key, fate ?? 'open')
+      if (!fate && background(t!) && !expiring.has(key)) {
+        expiring.add(key)
+        setTimeout(() => void expireCards(t!.id).catch(error => flog('tasks', error)), Math.max(0, Date.parse(a.at) + ROUTINE_CARD_TTL_MS - (deps.now ?? Date.now)()))
+      }
+    }
+  }
+  const expiring = new Set<string>()
+  const background = (t: DelegatedTask): boolean => !!(t.scheduled || t.from || t.lent)
+  const expire = (t: JobDraft): void => {
+    if (!background(t) || !['queued', 'running', 'waiting'].includes(t.state)) return
+    const due = t.approvals.filter(a => !a.answer && !a.settled && routineCardExpired(a.at, (deps.now ?? Date.now)()))
+    for (const a of due) Object.assign(a, { answer: 'decline', settled: true, ended: 'expired' })
+    if (due.length) logTask(t, 'Approval card expired after 30 minutes')
+  }
+  const expireCards = async (id: string): Promise<void> => {
+    let ready = false
+    await edit(id, t => { ready = t.state === 'waiting' && !t.question && t.approvals.every(a => !!a.answer); if (ready) setState(t, 'queued') })
+    if (ready) await carryOn(id, 'approved')
+  }
   const edit = async (id: string, change: (task: JobDraft, tasks: readonly DelegatedTask[]) => void) => {
     if (deps.closing?.()) return undefined
-    const task = await updateTask(paths, id, change)
+    const task = await updateTask(paths, id, (t, all) => { expire(t); change(t, all) })
+    await keepCards(task)
     changed()
     await home(task)
     return task
@@ -505,7 +538,7 @@ export function taskRunner(deps: {
         owners.set(channel, id)
         thisRun.add(id)
         if (why === 'approved' && task.approvals.some(a => a.answer && !a.settled)) note = await takeDecisions(task)
-        const history = (await readBotTranscript(paths, task.botId)).filter(one => !one.error && !one.sent).map((one) => ({ role: one.role, text: one.text }))
+        const history = (await readBotTranscript(paths, task.botId)).filter(one => !one.error && !one.sent && !one.card).map((one) => ({ role: one.role, text: one.text }))
         const after = await turn(id, { engineId: '', botId: task.botId, channel, message: continuationPrompt(task, why, note), history }, { quiet: true, asked: task.goal, ...(task.room ? { room: { id: task.room } } : {}), ...(task.scheduled ? { context: scheduledTurn(task.context) } : {}), ...(why === 'report' ? { report: true as const } : {}), ...(why === 'report' || why === 'restart' ? { waits: true as const } : {}) }, why === 'report' ? toldBy(task) : [])
         if (after?.state !== 'running') { await finished(after); return }
         why = after.close?.phase === 'drafting' ? why : nextReason(after); note = ''
@@ -614,7 +647,7 @@ export function taskRunner(deps: {
         await accepting.get(item.id)
         const kept = item.kind === 'user' && !item.room && !live.has(item.id) ? await keptTurn(paths, item.botId, inboxTurnKey(item.id)) : undefined, stored = !!kept || item.kind === 'bot' || !!item.room
         if (kept && !kept.aside) await moveBotTurnLast(paths, item.botId, inboxTurnKey(item.id))
-        const asked = (item.room ? undefined : live.get(item.id)) ?? { engineId: '', botId: item.botId, message: item.text, ...item.request, ...(item.turn ? { turn: item.turn } : {}), history: (item.kind === 'bot' ? peerHistory(await readBotTranscript(paths, item.botId)) : (await readBotTranscript(paths, item.botId)).filter(one => !one.progress && !one.error && !one.sent && one.inbox !== item.id)).map(one => ({ role: one.role, text: one.text, at: one.at, ...(one.attachments ? { attachments: one.attachments } : {}) })) }
+        const asked = (item.room ? undefined : live.get(item.id)) ?? { engineId: '', botId: item.botId, message: item.text, ...item.request, ...(item.turn ? { turn: item.turn } : {}), history: (item.kind === 'bot' ? peerHistory(await readBotTranscript(paths, item.botId)) : (await readBotTranscript(paths, item.botId)).filter(one => !one.progress && !one.error && !one.sent && !one.card && one.inbox !== item.id)).map(one => ({ role: one.role, text: one.text, at: one.at, ...(one.attachments ? { attachments: one.attachments } : {}) })) }
         await direct(item, asked, stored)
       }
     } catch (error) { failed = true; throw error } finally {
@@ -913,6 +946,7 @@ export function taskRunner(deps: {
       signal.addEventListener('abort', stop, { once: true })
       try {
         const said = await this.askFor(channel, async () => 'approve', waitMs)!(what)
+        if (said === 'later') await edit(task.id, t => { for (const a of t.approvals) if (!a.answer) Object.assign(a, { answer: 'decline', settled: true, ended: 'expired' }) })
         return said === 'approve' && (await listTasks(paths)).find(t => t.id === task.id)?.approvals.some(a => a.url === what.url && a.answer === 'approve-task') ? 'always' : said
       } finally {
         signal.removeEventListener('abort', stop)

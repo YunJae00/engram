@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { sendEngramEvent } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
+import { visibleRows } from './peer-world.js'
 
 type Left = { inert: boolean; hidden: string | null; name: string; duration: string; pointer: string; ids: number; focused: boolean; slot: string | null }
 type Sample = { ghosts: number; live: number; over: number | null; tops: Record<string, number | null>; flow: Record<string, number | null>; gaps: Record<string, number | null> }
@@ -111,54 +112,52 @@ async function approvalRoom(paths: VaultPaths, name: string, ids: string[], opti
 }
 const answers = async (paths: VaultPaths, task: string) => (await listTasks(paths)).find(one => one.id === task)!.approvals.map(one => one.answer)
 
-test('an approval card leaves as an inert copy on the 220 ms token, and at once with reduced motion', async () => {
+test('each approval card is its own row and settles where it stood as one line, with no leaving copy, also under reduced motion', async () => {
   const { paths, app, seeded } = await world('approval', async made => ({
     mixed: await approvalRoom(made, 'Motion fixture', ['first', 'second'], ['왼쪽부터', '오른쪽부터']),
     pair: await approvalRoom(made, 'Pair fixture', ['third', 'fourth']),
     calm: await approvalRoom(made, 'Calm fixture', ['fifth', 'sixth']),
   }))
+  const asked = (id: string) => `카드:“Confirm ${id}” 눌러도 될까요?`
+  const settled = (id: string, fate: string) => `결정:“Confirm ${id}” 눌러도 될까요? · ${fate}`
+  const flowOf = (page: Page, selector: string) => page.evaluate(s => { const node = document.querySelector<HTMLElement>(s)!, thread = node.closest<HTMLElement>('.bots-thread')!; return Math.round(node.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop) }, selector)
   try {
     const page = await room(app, seeded.mixed.bot)
-    const cards = page.getByTestId('task-approvals')
-    await expect(cards.locator('.decision-card')).toHaveCount(2)
+    const thread = page.getByTestId('bots-thread')
+    await expect(page.getByTestId('task-approvals')).toHaveCount(2)
     await expect(page.getByTestId('choices').locator('.decision-card')).toHaveCount(1)
-    const names = { choice: '[data-testid=choices] .decision-card', first: '[data-testid=task-approval-first]', second: '[data-testid=task-approval-second]' }
-    const declined = await through(page, names, () => page.getByTestId('task-approval-first').locator('button.secondary').first().click())
-    expect(declined.during.length).toBeGreaterThanOrEqual(3)
-    for (const one of declined.during) {
-      expect(one.ghosts).toBe(1)
-      expect(one.live).toBe(2)
-      expect([one.tops['second'], one.flow['second']]).toEqual([declined.before.tops['second'], declined.before.flow['second']])
-      expect([one.tops['choice'], one.flow['choice']]).toEqual([declined.before.tops['choice'], declined.before.flow['choice']])
-    }
-    expect(declined.after.flow['second']).toBe(declined.before.flow['first'])
-    expect(declined.after.flow['choice']).toBe(declined.before.flow['choice'])
-    expect(await left(page)).toEqual([GONE])
+    await expect.poll(() => visibleRows(thread)).toEqual(['나:두 군데 다 눌러줘', '봇:어느 쪽부터 누를까요?', asked('first'), asked('second')])
+    const firstAt = await flowOf(page, '[data-testid=task-approvals]:has([data-testid=task-approval-first])')
+    await page.getByTestId('task-approval-first').locator('button.secondary').first().click()
+    await expect.poll(() => visibleRows(thread)).toEqual(['나:두 군데 다 눌러줘', '봇:어느 쪽부터 누를까요?', settled('first', '거절함'), asked('second')])
+    expect(await flowOf(page, '[data-testid=card-line-first]')).toBe(firstAt)
+    await expect(page.getByTestId('choices').locator('.decision-card')).toHaveCount(1)
     await expect(page.locator(EXIT)).toHaveCount(0)
-    await expect(cards.locator('.decision-card')).toHaveCount(1)
+    expect(await left(page)).toEqual([])
     await expect.poll(() => answers(paths, seeded.mixed.task)).toEqual(['decline', undefined])
 
     const two = await room(app, seeded.pair.bot)
-    await expect(two.getByTestId('task-approvals').locator('.decision-card')).toHaveCount(2)
-    const lower = await through(two, { third: '[data-testid=task-approval-third]' }, () => two.getByTestId('task-approval-fourth').locator('button.secondary').first().click())
-    expect(lower.during.length).toBeGreaterThanOrEqual(3)
-    for (const one of lower.during) expect(one.tops['third']).toBe(lower.before.tops['third'])
-    expect(lower.after.flow['third']).toBe(lower.before.flow['third'])
-    const last = await through(two, {}, () => two.getByTestId('task-approval-third').locator('button.secondary').first().click())
-    expect(last.during.length).toBeGreaterThanOrEqual(3)
-    expect(last.during.every(one => one.ghosts === 1 && one.live === 0)).toBe(true)
-    expect((await left(two)).slice(0, 2)).toEqual([GONE, GONE])
+    const pair = two.getByTestId('bots-thread')
+    await expect.poll(() => visibleRows(pair)).toEqual(['나:두 군데 다 눌러줘', asked('third'), asked('fourth')])
+    const thirdAt = await flowOf(two, '[data-testid=task-approvals]:has([data-testid=task-approval-third])')
+    await two.getByTestId('task-approval-fourth').locator('button.secondary').first().click()
+    await expect.poll(() => visibleRows(pair)).toEqual(['나:두 군데 다 눌러줘', asked('third'), settled('fourth', '거절함')])
+    expect(await flowOf(two, '[data-testid=task-approvals]:has([data-testid=task-approval-third])')).toBe(thirdAt)
+    await two.getByTestId('task-approval-third').locator('button.secondary').first().click()
+    await expect.poll(() => visibleRows(pair)).toEqual(['나:두 군데 다 눌러줘', settled('third', '거절함'), settled('fourth', '거절함')])
+    expect(await flowOf(two, '[data-testid=card-line-third]')).toBe(thirdAt)
+    expect(await left(two)).toEqual([])
     await expect.poll(() => answers(paths, seeded.pair.task)).toEqual(['decline', 'decline'])
 
     const still = await room(app, seeded.calm.bot)
+    const calm = still.getByTestId('bots-thread')
     await still.emulateMedia({ reducedMotion: 'reduce' })
-    await expect(still.getByTestId('task-approvals').locator('.decision-card')).toHaveCount(2)
+    await expect.poll(() => visibleRows(calm)).toEqual(['나:두 군데 다 눌러줘', asked('fifth'), asked('sixth')])
     await still.getByTestId('task-approval-fifth').locator('button.secondary').first().click()
-    await expect(still.getByTestId('task-approval-fifth')).toHaveCount(0)
-    await expect(still.getByTestId('task-approval-sixth')).toHaveCount(1)
+    await expect.poll(() => visibleRows(calm)).toEqual(['나:두 군데 다 눌러줘', settled('fifth', '거절함'), asked('sixth')])
     expect(await longAnimations(still)).toBe(0)
     await still.getByTestId('task-approval-sixth').locator('button.primary').click()
-    await expect(still.getByTestId('task-approval-sixth')).toHaveCount(0)
+    await expect.poll(() => visibleRows(calm)).toEqual(['나:두 군데 다 눌러줘', settled('fifth', '거절함'), settled('sixth', '허용함')])
     expect(await left(still)).toEqual([])
     expect(await longAnimations(still)).toBe(0)
     await expect.poll(() => answers(paths, seeded.calm.task)).toEqual(['decline', 'approve'])

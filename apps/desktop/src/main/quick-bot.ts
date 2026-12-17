@@ -17,6 +17,6 @@ export async function quickPrimary(paths: VaultPaths) {
   if (primaries.length !== 1) throw new Error('No primary bot to send to. Make one bot primary first.')
   const bot = primaries[0]!
   const channel = botChannel(bot.id)
-  const history = (await readBotTranscript(paths, bot.id)).filter(turn => !turn.progress && !turn.error && !turn.sent).map(turn => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments }))
+  const history = (await readBotTranscript(paths, bot.id)).filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.card).map(turn => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments }))
   return { bot, channel, history }
 }

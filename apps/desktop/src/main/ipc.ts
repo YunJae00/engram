@@ -752,7 +752,7 @@ export function registerIpc(ctx: VaultContext): void {
   onRoomWindows(rooms => broadcast({ type: 'room:window', rooms }))
   hearLink = async link => {
     const primary = (await loadBots(paths)).find(bot => bot.primary)
-    if (primary) await tasks.chat({ engineId: '', botId: primary.id, message: link, history: (await readBotTranscript(paths, primary.id, 40)).map(turn => ({ role: turn.role, text: turn.text })) })
+    if (primary) await tasks.chat({ engineId: '', botId: primary.id, message: link, history: (await readBotTranscript(paths, primary.id, 40)).filter(turn => !turn.card).map(turn => ({ role: turn.role, text: turn.text })) })
   }
   for (const link of heardLinks.splice(0)) void hearLink(link).catch(error => flog('friends', error))
   const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
@@ -1024,7 +1024,7 @@ export function registerIpc(ctx: VaultContext): void {
     },
     runPrompt: async ({ id, room, name, goal, context }) => {
       const channel = botChannel(room)
-      const history = (await readBotTranscript(paths, room)).filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.inbox).map(turn => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments }))
+      const history = (await readBotTranscript(paths, room)).filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.card && !turn.inbox).map(turn => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments }))
       const accepted = await tasks.accept({ engineId: '', botId: room, channel, message: goal, history, scheduled: true, ...(context ? { context } : {}) }, 'scheduled', { id: `scheduled:${id}` })
       if (!accepted.id) return { ok: false }
       let begun = ''
@@ -1410,7 +1410,7 @@ export function registerIpc(ctx: VaultContext): void {
     const transcript = await readBotTranscript(paths, view ? view.id : bot.id)
     const inRoom = view ? roomTurns(transcript, turn?.room?.turn) : undefined
     if (turn && view) turn = withContext(turn, roomNote(view, bot.id, inRoom?.said ?? []))
-    const savedHistory = (inRoom ? inRoom.history : turn?.peer ? peerHistory(transcript) : transcript.filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.inbox)).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
+    const savedHistory = (inRoom ? inRoom.history : turn?.peer ? peerHistory(transcript) : transcript.filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.card && !turn.inbox)).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
     if (!request.scheduled || turn) await recordAsk()
     const sayHeld = async (said: string, resend: boolean): Promise<void> => {
       await recordAsk()

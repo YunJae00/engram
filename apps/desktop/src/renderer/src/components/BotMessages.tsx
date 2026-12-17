@@ -11,6 +11,7 @@ import { ErrorAnswer, isProviderError } from './ErrorAnswer.js'
 import { UserMessage } from './ChatAttachment.js'
 import { ActivityLine } from './ActivityLine.js'
 import { SentMarker } from './SentMarker.js'
+import { ApprovalRow } from './ApprovalRow.js'
 import { markerState, partNote } from '../lib/sentTurn.js'
 import type { RoomJobsDto } from '../../../shared/ipc-types-1.js'
 import { activityLabel } from '../lib/pendingStatus.js'
@@ -99,11 +100,11 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
   open.current = arrival(open.current, scope, firstKey + messages.length, kinds.flatMap((kind, index) => kind === 'pending' ? [firstKey + index] : []))
   const trailing = shown.map(message => after?.(message))
   notes.current = added(notes.current, scope, [...trailing.flatMap((note, index) => note ? [] : [firstKey + index]), ...foot ? [] : [FOOT]])
-  const lastAssistant = shown.reduce((found, message, index) => message.role === 'assistant' && !message.sent ? index : found, -1)
+  const lastAssistant = shown.reduce((found, message, index) => message.role === 'assistant' && !message.sent && !message.card ? index : found, -1)
   const lang = threadLang(messages)
   const anchorBase = `--copy-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const dividers = dividerBefore(shown), now = new Date(), skips = laterFiles(shown), restated = restatedAnswers(shown)
-  const turnAt = shown.map((m, i) => !m.sent && !m.event && !(m.role === 'user' && m.by) && !(m.role === 'assistant' && kinds[i] !== 'pending' && (m.progress || restated[i] || (!m.text.trim() && !m.attachments?.length && !failed(m)))))
+  const turnAt = shown.map((m, i) => !m.sent && !m.event && !m.card && !(m.role === 'user' && m.by) && !(m.role === 'assistant' && kinds[i] !== 'pending' && (m.progress || restated[i] || (!m.text.trim() && !m.attachments?.length && !failed(m)))))
   const runEnd = runEnds(shown, shown.map((m, i) => (turnAt[i]! && kinds[i] !== 'pending' && !m.streaming) || (!m.sent && !m.event && m.role === 'user' && !!m.by)), dividers, sender)
   let before: BotMessage | undefined
   return <ChatFiles.Provider value={linkedFiles(messages)}>
@@ -119,6 +120,7 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
         before = m
         return <Fragment key={firstKey + i}><RequestLine message={m} speaker={{ id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) }} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} />{note && <p className="sent-quiet" role="status" data-testid="sent-quiet">{threadT(lang)(note)}</p>}</Fragment>
       }
+      if (m.card) return <ApprovalRow key={firstKey + i} mark={m.card} t={threadT(lang)} arrived={arrivedAt(open.current, firstKey + i)} />
       if (m.event) return <p key={firstKey + i} className="room-event" role="note" data-testid="room-event">{eventLine(m.event, threadT(lang))}</p>
       if (!turnAt[i]) return null
       const live = i === lastAssistant && busy && !m.by

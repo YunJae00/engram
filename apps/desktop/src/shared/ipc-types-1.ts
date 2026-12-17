@@ -146,6 +146,7 @@ export interface ChatTurnDto {
   inbox?: string
   unresolved?: boolean
   event?: import('core').RoomEvent
+  card?: import('core').CardMark
   sent?: { job: string; parts: string[]; to?: TurnSpeaker; helpers?: number; state: RoomPartState }
 }
 
@@ -179,7 +180,7 @@ export interface DelegatedTaskDto {
   updatedAt: string
   finishedAt?: string
   question?: string
-  approvals: { id: string; words: string; host: string; url: string; at: string; answer?: 'approve' | 'approve-task' | 'decline'; settled?: boolean }[]
+  approvals: { id: string; words: string; host: string; url: string; at: string; answer?: 'approve' | 'approve-task' | 'decline'; settled?: boolean; ended?: 'expired' | 'closed' }[]
   result?: string
   log: { at: string; line: string }[]
   awaitingEmployees?: boolean

@@ -1,5 +1,5 @@
 import { test, expect, _electron as electron } from '@playwright/test'
-import { initVault, resetBotsToV2, createBot, appendBotTurn, createTask, updateTask, listTasks } from 'core'
+import { initVault, resetBotsToV2, createBot, appendBotTurn, createTask, updateTask } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
@@ -13,10 +13,13 @@ test('the chat shows localized approval and choice cards without overflow', asyn
   await resetBotsToV2(paths)
   const bot = await createBot(paths, { name: 'Approval fixture' })
   await appendBotTurn(paths, bot.id, { role: 'user', text: '내용 확인해줘', at: new Date().toISOString() })
+  const shown = `${'echo safe; '.repeat(30)}Remove-Item report.txt`
+  const command = `Run this command outside the sandbox?\n${shown}`
   const task = await createTask(paths, 'Review content', bot.id)
   await updateTask(paths, task.id, value => {
     value.state = 'waiting'
     value.approvals.push({ id: 'split-approval', words: 'Submit review', url: 'https://example.test/review', host: 'example.test', at: new Date().toISOString() })
+    value.approvals.push({ id: 'command-approval', words: command, url: 'file:///work#command-one', host: '', at: new Date(Date.now() + 1).toISOString() })
   })
   const app = await electron.launch({
     args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'],
@@ -29,21 +32,11 @@ test('the chat shows localized approval and choice cards without overflow', asyn
     await page.setViewportSize({ width: 950, height: 900 })
     await expect(page.getByTestId('mission-layout-2')).toHaveCount(0)
     const tile = page.getByTestId('room-view')
-    const approval = tile.getByTestId('task-approvals')
-    await expect(approval).toContainText('진행하기 전에')
-    await expect(approval.getByRole('button', { name: '진행해 주세요' })).toBeVisible()
-    const shown = `${'echo safe; '.repeat(30)}Remove-Item report.txt`
-    const command = `Run this command outside the sandbox?\n${shown}`
-    await updateTask(paths, task.id, value => {
-      value.state = 'running'
-      value.approvals[0]!.words = command
-      value.approvals[0]!.url = 'file:///work#command-one'
-    })
-    await app.evaluate(({ ipcMain }, tasks) => {
-      ipcMain.removeHandler('tasks:list')
-      ipcMain.handle('tasks:list', () => tasks)
-    }, await listTasks(paths))
-    await sendEngramEvent(app, { type: 'tasks:changed' })
+    await expect(tile.getByTestId('task-approvals')).toHaveCount(2)
+    const asked = tile.getByTestId('task-approvals').filter({ has: page.getByTestId('task-approval-split-approval') })
+    await expect(asked).toContainText('진행하기 전에')
+    await expect(asked.getByRole('button', { name: '진행해 주세요' })).toBeVisible()
+    const approval = tile.getByTestId('task-approvals').filter({ has: page.getByTestId('task-approval-command-approval') })
     await expect(approval.locator('.approval-command')).toHaveText(shown)
     await expect(approval.locator('.decision-card-title')).toHaveText('제 작업 폴더 밖에서 해야 하는 일이에요. 실행해도 될까요?')
     await expect(approval.getByText('진행하기 전에')).toHaveCount(1)

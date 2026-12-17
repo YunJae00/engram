@@ -69,6 +69,17 @@ export interface SentMark {
   state: SentState
 }
 
+export type CardFate = 'approved' | 'declined' | 'expired' | 'closed'
+
+export interface CardMark {
+  task: string
+  id: string
+  words: string
+  url: string
+  host: string
+  fate?: CardFate
+}
+
 export type RoomEvent = { kind: 'joined' | 'left'; who: { id: string; name: string } } | { kind: 'renamed'; name: string }
 
 export interface BotTurn {
@@ -98,6 +109,7 @@ export interface BotTurn {
   inbox?: string
   unresolved?: boolean
   event?: RoomEvent
+  card?: CardMark
 }
 
 interface BotSuggestion {
@@ -513,6 +525,14 @@ function sentMark(value: unknown): SentMark | undefined {
   return { job: one.job, parts: [...one.parts], state: one.state, ...(to ? { to } : {}), ...(helpers ? { helpers } : {}) }
 }
 
+const CARD_FATES = ['approved', 'declined', 'expired', 'closed']
+
+function cardMark(value: unknown): CardMark | undefined {
+  const one = value as CardMark | undefined
+  if (!one || ![one.task, one.id, one.words, one.url, one.host].every(field => typeof field === 'string') || one.fate !== undefined && !CARD_FATES.includes(one.fate)) return undefined
+  return { task: one.task, id: one.id, words: one.words, url: one.url, host: one.host, ...(one.fate ? { fate: one.fate } : {}) }
+}
+
 function said({ role, text }: Pick<BotTurn, 'role' | 'text'>): { text: string; options?: string[] } {
   if (role !== 'assistant') return { text }
   const ask = parseAsk(text)
@@ -522,10 +542,10 @@ function said({ role, text }: Pick<BotTurn, 'role' | 'text'>): { text: string; o
 
 const roomEvent = (event: RoomEvent | undefined): event is RoomEvent => event?.kind === 'renamed' ? typeof event.name === 'string' : (event?.kind === 'joined' || event?.kind === 'left') && speaker(event.who)
 
-export function readTurn({ by, mentions, options, sent, job, part, event, ...turn }: BotTurn): BotTurn {
+export function readTurn({ by, mentions, options, sent, job, part, event, card, ...turn }: BotTurn): BotTurn {
   const shown = said(turn)
-  const mark = sentMark(sent)
-  return { ...turn, text: shown.text, ...(roomEvent(event) ? { event } : {}), ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : shown.options ? { options: shown.options } : {}), ...(mark ? { sent: mark } : {}), ...(typeof job === 'string' ? { job } : {}), ...(typeof part === 'string' ? { part } : {}) }
+  const mark = sentMark(sent), asked = cardMark(card)
+  return { ...turn, text: shown.text, ...(roomEvent(event) ? { event } : {}), ...(asked ? { card: asked } : {}), ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : shown.options ? { options: shown.options } : {}), ...(mark ? { sent: mark } : {}), ...(typeof job === 'string' ? { job } : {}), ...(typeof part === 'string' ? { part } : {}) }
 }
 
 const lineId = (line: number): string => `r${line}`

@@ -2,7 +2,11 @@ interface WaitingTask { state: string; question?: string | undefined; approvals:
 export const awaitingEmployees = (task: WaitingTask): boolean =>
   task.state === 'waiting' && !task.question && !task.approvals.some(approval => !approval.answer) && task.awaitingEmployees === true
 
-export interface DecisionTurn { id?: string; role: string; text: string; at?: string; options?: readonly string[]; error?: boolean; streaming?: boolean; progress?: boolean; sent?: unknown }
+type CardFate = 'approved' | 'declined' | 'expired' | 'closed'
+export const cardFate = (task: { state: string }, card: { answer?: string | undefined; ended?: 'expired' | 'closed' | undefined }): CardFate | undefined =>
+  card.ended ?? (card.answer === 'decline' ? 'declined' : card.answer ? 'approved' : ['done', 'failed', 'stopped'].includes(task.state) ? 'closed' : undefined)
+
+export interface DecisionTurn { id?: string; role: string; text: string; at?: string; options?: readonly string[]; error?: boolean; streaming?: boolean; progress?: boolean; sent?: unknown; card?: unknown }
 export interface DecisionJob extends WaitingTask { id: string; botId: string; approvals: readonly { id: string; answer?: unknown }[]; team?: { members: readonly { state: string }[] } | undefined }
 export interface RoomDecision { id: string; choice?: string; room: string; kind: 'approval' | 'choice' | 'question'; question: string; options: string[]; actionable: boolean; waitingPart?: true }
 export interface RoomShown { failure: boolean; question: string }
@@ -14,7 +18,7 @@ const GATED = ['running', 'waiting', 'failed']
 const NOTHING_SHOWN: RoomShown = { failure: false, question: '' }
 
 const lastSaid = (room: DecisionRoom, transcript: readonly DecisionTurn[]): DecisionTurn | undefined => {
-  const last = transcript.filter(turn => !turn.sent && !turn.progress).at(-1)
+  const last = transcript.filter(turn => !turn.sent && !turn.card && !turn.progress).at(-1)
   return !room.busy && last?.role === 'assistant' && !last.streaming && !last.error ? last : undefined
 }
 
@@ -44,7 +48,7 @@ export function roomDecision(room: DecisionRoom, transcript: readonly DecisionTu
 }
 
 export const pastOptions = (transcript: readonly DecisionTurn[], turn: DecisionTurn, open: RoomDecision | undefined): readonly string[] =>
-  turn.options?.length && !(open?.options.length === turn.options.length && transcript.filter(one => !one.sent && !one.progress).at(-1) === turn) ? turn.options : []
+  turn.options?.length && !(open?.options.length === turn.options.length && transcript.filter(one => !one.sent && !one.card && !one.progress).at(-1) === turn) ? turn.options : []
 
 export const waitingRooms = (rooms: readonly (DecisionRoom & { turns: readonly DecisionTurn[] })[], jobs: readonly DecisionJob[], gates: (room: string) => number): string[] =>
   rooms.filter(room => roomDecision(room, room.turns, jobs, gates(room.id))?.actionable).map(room => room.id)

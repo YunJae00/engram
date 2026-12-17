@@ -154,7 +154,7 @@ export function setAside(task: DelegatedTask, line: string, now = new Date()): b
   if (!jobParts(task).some(m => !m.told)) return false
   for (const m of jobParts(task)) if (m.state === 'waiting') Object.assign(m, { ended: 'stopped', state: 'failed', finishedAt: now.toISOString() })
   delete task.question
-  for (const a of task.approvals) if (!a.answer) Object.assign(a, { answer: 'decline', settled: true })
+  for (const a of task.approvals) if (!a.answer) Object.assign(a, { answer: 'decline', settled: true, ended: 'closed' })
   Object.assign(task, transitionJob(task, { type: 'state', state: 'waiting' }))
   task.awaitingEmployees = true
   logTask(task, line)

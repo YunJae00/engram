@@ -13,7 +13,8 @@ vi.mock('react', async real => {
 })
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, friendShared: async () => ({ items: [] }), tasksList: async () => [] } }))
 const { MySheet, ProfileSheet } = await import('../src/renderer/src/list/Sheets.js')
-const { TaskApprovals } = await import('../src/renderer/src/components/TaskApprovals.js')
+const { ApprovalRow } = await import('../src/renderer/src/components/ApprovalRow.js')
+const { threadT } = await import('../src/renderer/src/lib/threadLang.js')
 
 const mine: SharedView = { items: [{ title: '작업대 치수', line: '가로 180 세로 75', to: ['누리(대패)', '끌'], ask: false, at: '2026-12-03T09:00:00.000Z' }, { title: '목재 단가', line: '참나무 한 장', to: null, ask: true, at: '2026-12-03T09:00:00.000Z' }] }
 const friendRow: ListRow = { room: 'friend-aa', kind: 'friend', name: '대패', owner: '누리', connected: true, line: '', lang: 'ko', mine: false, unread: 0, working: false }
@@ -48,14 +49,17 @@ it('a friend\'s profile shows what that friend can ask my bots, read only: work 
 it('the owner card in a friend\'s room says whose bot asked, the friend\'s own question, and what would go out; always tell is offered only for an ask-first item it can remember', () => {
   const card = (url: string): DelegatedTaskDto => ({ id: 't1', goal: '대패', botId: 'friend-aa', state: 'running', turns: 0, createdAt: '', updatedAt: '', log: [], approvals: [{ id: 'a1', words: '합판 얼마 주고 샀어요?', host: '', url, at: '' }] })
   const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(one => one[1])
-  held.states = [{ botId: 'friend-aa', task: card(ownerCard('누리', { item: '목재 단가' })) }, false, '']
-  const html = renderToStaticMarkup(createElement(TaskApprovals, { botId: 'friend-aa' }))
+  const row = (url: string) => createElement(ApprovalRow, { mark: { task: 't1', id: 'a1', words: '합판 얼마 주고 샀어요?', url, host: '' }, t: threadT('en'), arrived: false })
+  const asked = ownerCard('누리', { item: '목재 단가' })
+  held.states = [card(asked), false, '']
+  const html = renderToStaticMarkup(row(asked))
   expect(html).toContain('누리&#x27;s bot asked')
   expect(html).toContain('합판 얼마 주고 샀어요?')
   expect(html).toContain('May I tell them “목재 단가”?')
   expect(buttons(html)).toEqual(['Don&#x27;t tell', 'Always tell', 'Tell'])
-  held.states = [{ botId: 'friend-aa', task: card(ownerCard('누리', { says: '합판은 한 장 삼만 원에 샀다고 해도 될까요?' })) }, false, '']
-  const plain = renderToStaticMarkup(createElement(TaskApprovals, { botId: 'friend-aa' }))
+  const says = ownerCard('누리', { says: '합판은 한 장 삼만 원에 샀다고 해도 될까요?' })
+  held.states = [card(says), false, '']
+  const plain = renderToStaticMarkup(row(says))
   expect(plain).toContain('누리&#x27;s bot asked')
   expect(plain).toContain('합판 얼마 주고 샀어요?')
   expect(plain).toContain('합판은 한 장 삼만 원에 샀다고 해도 될까요?')

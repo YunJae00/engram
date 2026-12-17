@@ -21,6 +21,7 @@ interface TaskApproval {
   at: string
   answer?: 'approve' | 'approve-task' | 'decline'
   settled?: boolean
+  ended?: 'expired' | 'closed'
 }
 
 export type MemberState = 'hired' | 'working' | 'waiting' | 'reviewing' | 'done' | 'failed' | 'released'

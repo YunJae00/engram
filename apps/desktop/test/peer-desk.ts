@@ -65,7 +65,7 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
   handlers.clear()
   tasks.register()
   const chat = (to: string, message: string) => tasks.chat({ engineId: '', botId: bots[to]!.id, channel: botChannel(bots[to]!.id), message, history: [] })
-  const room = async (name: string): Promise<string[]> => (await readBotTranscript(paths, bots[name]!.id)).map(turn => turn.sent ? `→${turn.sent.to?.name ?? 'helpers'}:${turn.sent.state}` : `${turn.role === 'user' ? turn.by ? `${turn.by.name}>` : '나>' : ''}${turn.text}`)
+  const room = async (name: string): Promise<string[]> => (await readBotTranscript(paths, bots[name]!.id)).map(turn => turn.card ? `card:${turn.card.words}:${turn.card.fate ?? 'open'}` : turn.sent ? `→${turn.sent.to?.name ?? 'helpers'}:${turn.sent.state}` : `${turn.role === 'user' ? turn.by ? `${turn.by.name}>` : '나>' : ''}${turn.text}`)
   const jobs = async (name: string): Promise<DelegatedTask[]> => (await listTasks(paths)).filter(task => task.botId === bots[name]!.id)
   const stop = (name: string): Promise<boolean> => tasks.stopChannel(botChannel(bots[name]!.id))
   const idle = (): Promise<void> => vi.waitFor(async () => { if (tasks.activeChannels().length || (await openItems(paths)).length) throw new Error('still working') }, { timeout: 4_000 })
