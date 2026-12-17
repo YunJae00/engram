@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Avatar, avatarHue, BotMark, MASCOT } from '../src/renderer/src/components/Avatar.js'
 import { BotEmpty } from '../src/renderer/src/components/BotEmpty.js'
+import { MemberStrip } from '../src/renderer/src/components/MemberStrip.js'
+import { listRows } from 'core'
 import type { BotDto } from '../src/shared/types.js'
 
 const SRC = join(__dirname, '../src')
@@ -45,4 +47,14 @@ it('bots with no picture or colour of their own still look different: the defaul
   expect(hues).toEqual(['bot-openus', 'bot-seoyeon', 'bot-doyun', 'bot-jimin'].map(seed => String(avatarHue(seed))))
   expect(new Set(hues).size).toBeGreaterThan(1)
   expect(renderToStaticMarkup(createElement(Avatar, { name: 'x', seed: 'bot-openus', image: MASCOT, hue: 2, size: 40 }))).toContain('data-hue="2"')
+})
+
+describe('group header faces', () => {
+  it('each member face in the group header carries that bot\'s own state, so who is working shows on its avatar', () => {
+    const bots = ['가람', '나린', '다솜'].map((name, i) => ({ id: `b${i}`, name, createdAt: `2026-12-0${i + 1}T00:00:00Z`, turns: [] }))
+    const rows = listRows({ bots, circle: [], friends: [], working: ['b1'], waiting: ['b2'], seen: {}, since: '2026-12-01T00:00:00Z' })
+    const html = renderToStaticMarkup(createElement(MemberStrip, { seats: bots.map(bot => bot.id), bots: bots.map(bot => ({ id: bot.id, name: bot.name })) as unknown as BotDto[], rows }))
+    const faces = [...html.matchAll(/data-testid="member-(b\d)"[^]*?<\/button>/g)].map(m => [m[1], /data-state="(\w+)"/.exec(m[0])?.[1] ?? 'idle'])
+    expect(faces).toEqual([['b0', 'idle'], ['b1', 'working'], ['b2', 'waiting']])
+  })
 })
