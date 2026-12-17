@@ -124,3 +124,8 @@ it('a message that could not be read back marks its row as not answered until th
   expect(row([{ ...said, unresolved: true }], ['lead']).failed).toBeUndefined()
   expect(row([said]).failed).toBeUndefined()
 })
+
+it('a working bot row carries the step it is on, and a bot that is not working carries none even if a step was left behind', () => {
+  const rows = listRows(input({ bots: [bot('a', '2026-01-01'), bot('b', '2026-01-02'), bot('c', '2026-01-03')], working: ['a', 'c'], steps: { a: 'read_file: 영수증.pdf', b: 'search_web: 우산' } }))
+  expect(rows.people[0]!.rows.map(one => [one.room, one.working, one.step])).toEqual([['a', true, 'read_file: 영수증.pdf'], ['b', false, undefined], ['c', true, undefined]])
+})

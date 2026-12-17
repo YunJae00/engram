@@ -7,7 +7,7 @@ import { SentMarker } from '../src/renderer/src/components/SentMarker.js'
 import { t } from '../src/renderer/src/i18n.js'
 import { markerState, partOf } from '../src/renderer/src/lib/sentTurn.js'
 import { BotMessages } from '../src/renderer/src/components/BotMessages.js'
-import { botState, BOT_STATES } from '../src/shared/bot-state.js'
+import { botState, BOT_STATES, isStep } from '../src/shared/bot-state.js'
 import { rowLabel } from '../src/renderer/src/list/rowLine.js'
 import type { RoomJobsDto, RoomPartState } from '../src/shared/ipc-types-1.js'
 
@@ -63,11 +63,13 @@ describe('the handoff marker', () => {
 describe('a bot\'s state is one value, derived the same way everywhere a bot is shown', () => {
   it.each([
     [{ waiting: true, working: true, queued: 2 }, 'waiting'],
-    [{ working: true, queued: 3 }, 'working'],
-    [{ working: true, stepping: true }, 'working'],
-    [{ working: true, stepping: false }, 'thinking'],
+    [{ working: true, queued: 3, step: 'read_file: 창고.xlsx' }, 'working'],
+    [{ working: true, step: 'search_web: 망원동 꽃집' }, 'working'],
+    [{ working: true }, 'thinking'],
+    [{ working: true, queued: 3 }, 'thinking'],
     [{ working: false, failed: true, unread: 1 }, 'blocked'],
-    [{ working: true, failed: true }, 'working'],
+    [{ working: true, failed: true }, 'thinking'],
+    [{ working: false, step: 'open_page: https://example.com' }, 'idle'],
     [{ unread: 2 }, 'done'],
     [{ unread: 0 }, 'idle'],
     [{ queued: 1 }, 'idle'],
@@ -79,15 +81,21 @@ describe('a bot\'s state is one value, derived the same way everywhere a bot is 
   })
 
   it('walks failure to blocked and back to idle on the next good turn, and an unseen result to done and back to idle once seen', () => {
-    const walk = [{ working: true, stepping: false }, { working: true, stepping: true }, { failed: true }, { working: true, stepping: false }, { unread: 1 }, {}]
+    const walk = [{ working: true }, { working: true, step: 'search_web: 비 소식' }, { failed: true }, { working: true }, { unread: 1 }, {}]
     expect(walk.map(botState)).toEqual(['thinking', 'working', 'blocked', 'thinking', 'done', 'idle'])
   })
 
-  it('a row reads its state word aloud, and a friend\'s bot keeps only its name and unread count', () => {
+  it('a step line is any work line but a tool\'s returned result, the same test for the live turn and the row', () => {
+    expect(['search_web: 망원동 꽃집', 'open_page: https://example.com', 'Checking the current page to continue the routine', '1/3: 표 만들기'].map(isStep)).toEqual([true, true, true, true])
+    expect(['  <- search_web: 결과 세 개', '<- read_file: 내용'].map(isStep)).toEqual([false, false])
+  })
+
+  it('a row reads its state aloud and on hover, naming the step a working bot is on, and a friend\'s bot keeps only its name and unread count', () => {
     expect(rowLabel(row({ queued: 2 }))).toMatch(/^이끼, \S.*2/)
     expect(rowLabel(row({ waiting: true, working: true }))).toBe(`이끼, ${t('presence.waiting')}`)
-    expect(rowLabel(row({ working: true, unread: 1 }))).toMatch(new RegExp(`^이끼, ${t('presence.working')}, `))
-    expect(rowLabel(row({ working: true, queued: 1 }))).toMatch(new RegExp(`^이끼, ${t('presence.working')}, \\S.*1`))
+    expect(rowLabel(row({ working: true, unread: 1 }))).toMatch(new RegExp(`^이끼, ${t('bots.thinking')}, `))
+    expect(rowLabel(row({ working: true, step: 'search_web: 망원동 꽃집' }))).toBe(`이끼, ${t('bots.stepSearchWeb', { arg: '망원동 꽃집' })}`)
+    expect(rowLabel(row({ working: true, step: 'search_web: 망원동 꽃집', queued: 1 }))).toMatch(new RegExp(`^이끼, ${t('bots.stepSearchWeb', { arg: '망원동 꽃집' })}, \\S.*1`))
     expect(rowLabel(row({}))).toBe('이끼')
     expect(rowLabel(row({ kind: 'friend', working: true }))).toBe('이끼')
   })

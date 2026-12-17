@@ -15,7 +15,7 @@ const stateOf = (face: Locator): Promise<string | null> => face.getAttribute('da
 test('each bot\'s face carries its one state on its list row, the room head, the group\'s member strip and beside its live turn, with no dots anywhere', async () => {
   const world = await peerWorld('e2e-bot-states', ['하람', '도경', '바다', '은솔', '누리', '지우'], {
     하람: [[{ say: '도경한테 맡길게요.' }, assign({ who: '도경', brief: '망원동 꽃집 여는 시간 찾기' })]],
-    도경: [[{ say: '꽃집 볼게요.' }, { wait: 120_000 }]],
+    도경: [[{ say: '꽃집 볼게요.' }, { tool: 'search_memory', args: { query: '꽃집' } }, { wait: 120_000 }]],
     바다: [[{ wait: 120_000 }]],
   })
   const later = new Date(Date.now() + 60 * 60_000).toISOString(), before = new Date(Date.now() - 60_000).toISOString()
@@ -43,14 +43,15 @@ test('each bot\'s face carries its one state on its list row, the room head, the
   await pane.getByTestId('bots-input').press('Enter')
   const live = pane.locator('.bubble-turn.live .avatar')
   await expect.poll(() => stateOf(live.first()), { timeout: 30_000 }).toBe('thinking')
-  await expect(pane.getByTestId('room-head').locator('.avatar')).toHaveCount(1)
+  await expect(pane.getByTestId('room-head').locator('.avatar')).toHaveAttribute('data-state', 'thinking')
   await expect.poll(async () => ({
+    thinking: await stateOf(rowFace(thinker.id)),
     working: await stateOf(rowFace(worker.id)),
     waiting: await stateOf(rowFace(asker.id)),
     blocked: await stateOf(rowFace(stuck.id)),
     done: await stateOf(rowFace(finisher.id)),
     idle: await stateOf(rowFace(first.id)),
-  }), { timeout: 30_000 }).toEqual({ working: 'working', waiting: 'waiting', blocked: 'blocked', done: 'done', idle: 'idle' })
+  }), { timeout: 30_000 }).toEqual({ thinking: 'thinking', working: 'working', waiting: 'waiting', blocked: 'blocked', done: 'done', idle: 'idle' })
   await mkdir(SHOTS, { recursive: true })
   await writeFile(`${SHOTS}B2-1-list-states.png`, await windowPng(app, list))
   await expect(list.locator('.bubble-dots, .presence-dot, .typing-dots')).toHaveCount(0)
@@ -64,7 +65,9 @@ test('each bot\'s face carries its one state on its list row, the room head, the
   await expect.poll(async () => [await stateOf(strip.getByTestId(`member-${worker.id}`).locator('.avatar')), await stateOf(strip.getByTestId(`member-${asker.id}`).locator('.avatar'))]).toEqual(['working', 'waiting'])
   await writeFile(`${SHOTS}B2-2-group-head.png`, await windowPng(app, list))
   await strip.getByTestId(`member-${worker.id}`).hover()
-  await expect(strip.getByTestId(`member-${worker.id}`)).toHaveAttribute('title', /.+/)
+  const hover = await list.getByTestId(`list-row-${worker.id}`).locator('.list-row-main').getAttribute('title')
+  expect(hover).toMatch(/^도경, \S/)
+  await expect(strip.getByTestId(`member-${worker.id}`)).toHaveAttribute('title', hover!)
   await writeFile(`${SHOTS}B2-3-hover.png`, await windowPng(app, list))
   await open(worker.id)
   await pane.getByTestId('request-line').getByRole('button').click()

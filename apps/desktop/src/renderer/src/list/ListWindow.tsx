@@ -8,7 +8,7 @@ import { Avatar, avatarFace } from '../components/Avatar.js'
 import { rowTime } from './time.js'
 import { AddFriendSheet, GroupSheet, MySheet, ProfileSheet } from './Sheets.js'
 import { rowLabel, rowPreview, rowWaiting } from './rowLine.js'
-import { botState } from '../../../shared/bot-state.js'
+import { botState, isStep } from '../../../shared/bot-state.js'
 import { isNewBotShortcut } from '../lib/newBotShortcut.js'
 import { drawnOrder, sectionLeaving, useRowMotion, type Motion, type Moving } from './rowMotion.js'
 
@@ -27,7 +27,7 @@ export function useListRows(): ListRows | null {
     const load = () => void api.roomsList().then(next => { if (alive) setRows(next) }).catch(() => undefined)
     load()
     const off = api.onEvent(event => {
-      if (!RELOAD_ON.has(event.type)) return
+      if (!RELOAD_ON.has(event.type) && !(event.type === 'bot:step' && isStep(event.line))) return
       window.clearTimeout(timer)
       timer = window.setTimeout(load, RELOAD_MS)
     })
@@ -70,7 +70,7 @@ function Row({ row, motion, query, selected, avatars, onPick, onDetach, onProfil
   }, [motion, row.room, onSettled])
   const click = (event: MouseEvent) => { if (event.metaKey || event.ctrlKey) onDetach(row.room); else onPick(row.room) }
   return <li ref={box} className="list-row" data-testid={`list-row-${row.room}`} data-kind={row.kind} data-motion={motion}>
-    <button className="list-row-main" aria-current={selected === row.room || undefined} onClick={click} onDoubleClick={() => onDetach(row.room)} onContextMenu={event => { event.preventDefault(); onProfile(row) }} aria-label={rowLabel(row)}>
+    <button className="list-row-main" aria-current={selected === row.room || undefined} onClick={click} onDoubleClick={() => onDetach(row.room)} onContextMenu={event => { event.preventDefault(); onProfile(row) }} aria-label={rowLabel(row)} title={rowLabel(row)}>
       <span className="list-row-face" onClick={event => { event.stopPropagation(); if (row.kind !== 'group') onProfile(row) }}><Faces row={row} avatars={avatars} /></span>
       <span className="list-row-text">
         <span className="list-row-top">

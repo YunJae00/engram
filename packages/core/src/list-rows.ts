@@ -7,7 +7,7 @@ export interface ListBot { id: string; name: string; createdAt: string; role?: s
 export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListPal { friend: string; owner: string; connected: boolean }
 export interface ListGroup { room: string; name: string; members: readonly string[]; createdAt: string; speaking?: string; turns: readonly ListTurn[] }
-export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; groups?: readonly ListGroup[]; working: readonly string[]; waiting?: readonly string[]; queued?: Readonly<Record<string, number>>; seen: Readonly<Record<string, string>>; since: string }
+export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; groups?: readonly ListGroup[]; working: readonly string[]; waiting?: readonly string[]; queued?: Readonly<Record<string, number>>; steps?: Readonly<Record<string, string>>; seen: Readonly<Record<string, string>>; since: string }
 
 export interface ListRow {
   room: string
@@ -23,6 +23,7 @@ export interface ListRow {
   queued?: number
   from?: string
   saying?: string
+  step?: string
   failed?: true
   primary?: true
   untitled?: true
@@ -67,6 +68,7 @@ function row(room: string, kind: ListRow['kind'], name: string, turns: readonly 
     working,
     ...input.waiting?.includes(room) ? { waiting: true as const } : {},
     ...working && latest?.role === 'assistant' ? { saying: lineOf(latest.text) } : {},
+    ...working && input.steps?.[room] ? { step: input.steps[room] } : {},
     ...input.queued?.[room] ? { queued: input.queued[room] } : {},
     ...!working && (turns.at(-1)?.error || turns.some(turn => turn.unresolved)) ? { failed: true as const } : {},
   }

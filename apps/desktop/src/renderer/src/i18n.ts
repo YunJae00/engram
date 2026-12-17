@@ -76,7 +76,6 @@ export const en = {
   'list.noMatches': 'No bots or chats found',
   'list.failed': 'Couldn\'t answer',
   'list.queued': 'Waiting its turn · {n}',
-  'presence.working': 'Working',
   'presence.waiting': 'Waiting for you',
   'main.pick': 'Pick a chat from the list.',
   'list.unread': '{n} unread',
