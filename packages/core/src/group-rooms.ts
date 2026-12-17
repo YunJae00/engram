@@ -99,5 +99,5 @@ export function roomTurns<T extends BotTurn>(transcript: readonly T[], turn: str
 export function roomNote(room: RoomView, speaker: string, said: readonly { name: string; text: string }[]): string {
   const others = room.members.filter(bot => bot.id !== speaker).map(bot => bot.name.trim())
   const where = room.group ? `the group room "${room.name}", with the person${others.length ? `, ${others.join(', ')}` : ''}` : `${room.name}'s chat, where the person called you in by name; ${room.name} is there too`
-  return [`You are speaking in ${where}. Everyone there reads your reply: answer this message as yourself, for your own part; hand longer work over with assign.`, ...said.length ? ['Already said there in reply to this message:', ...said.map(one => `${one.name}: ${one.text}`)] : []].join('\n')
+  return [`You are speaking in ${where}. Everyone there reads your reply: answer this message as yourself, for your own part; hand longer work over with assign.${room.group ? ' Never speak for another member: when it asks them too, write @ and their name and they answer for themselves.' : ''}`, ...said.length ? ['Already said there in reply to this message:', ...said.map(one => `${one.name}: ${one.text}`)] : []].join('\n')
 }

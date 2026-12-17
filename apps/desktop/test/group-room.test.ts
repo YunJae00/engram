@@ -109,3 +109,14 @@ it('work a member hands over from the group shows its marker in the group, only 
   expect(await desk.room('라온')).toEqual(['가람>동네 꽃집 여는 시간'])
   expect(await desk.room('가람')).toEqual([])
 })
+
+it('a speaker that names other members brings them in: each answers for itself as its own card, in the order named, once per message, and nobody answers in another\'s name', async () => {
+  const desk = await groupDesk(['가람', '나린', '다솜'], async step => said(step.bot === '가람' ? '저는 일정 정리를 잘해요. @다솜 @나린 둘도 직접 말해 줘요. @가람' : step.bot === '다솜' ? '다솜: 저는 자료 찾기요. @나린 @가람' : `${step.bot}: 저는 제 일을 말할게요.`))
+  await desk.say('각자 잘하는 거 하나씩 말해 줄래?')
+  await desk.idle()
+  expect(desk.turns.map(turn => turn.bot)).toEqual(['가람', '다솜', '나린'])
+  expect((await desk.lines()).slice(1)).toEqual(['가람>저는 일정 정리를 잘해요. @다솜 @나린 둘도 직접 말해 줘요. @가람', '다솜>다솜: 저는 자료 찾기요. @나린 @가람', '나린>나린: 저는 제 일을 말할게요.'])
+  await desk.say('오늘 점심 뭐 먹지?')
+  await desk.idle()
+  expect(desk.turns.map(turn => turn.bot)).toEqual(['가람', '다솜', '나린', '나린'])
+})

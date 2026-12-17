@@ -1,4 +1,5 @@
-import { appendBotTurn, changeRooms, isGroupRoom, loadBots, mentionRoster, mentions, newTurnId, readRooms, roomEvent, speakers, withoutSecrets, type VaultPaths } from 'core'
+import { appendBotTurn, changeRooms, isGroupRoom, loadBots, mentionRoster, mentions, newTurnId, openItems, readBotTranscript, readRooms, roomEvent, speakers, withoutSecrets, type VaultPaths } from 'core'
+import { flog } from './flog.js'
 import type { ChatRequestDto, EngramEvent } from '../shared/types.js'
 import type { Accepted } from './task-runner.js'
 import { EVERYONE, EVERYONE_HANDLES } from './locale/mention-all.js'
@@ -12,13 +13,24 @@ export interface RoomTalkDeps {
 export function roomTalk(deps: RoomTalkDeps) {
   const { paths } = deps
   const heard = (room: string, message: string, attachments: readonly string[], turn: string, named: readonly string[]) => appendBotTurn(paths, room, { role: 'user', text: withoutSecrets(message, message), at: new Date().toISOString(), turn, ...(named.length ? { mentions: [...named] } : {}), ...(attachments.length ? { attachments: [...attachments] } : {}) })
-  const ask = async (room: string, who: readonly string[], message: string, attachments: readonly string[], turn: string): Promise<void> => {
+  const ask = async (room: string, who: readonly string[], message: string, attachments: readonly string[], turn: string, after?: { botId: string; id: string }): Promise<void> => {
     deps.broadcast({ type: 'bot:working', channel: `bot-${room}`, working: false })
-    let after: { botId: string; id: string } | undefined
     for (const botId of who) {
       const accepted = await deps.accept({ engineId: '', botId, channel: `bot-${botId}`, message, history: [], turn, ...(attachments.length ? { attachments: [...attachments] } : {}) }, 'user', { room, ...(after ? { after } : {}) })
-      if (accepted.id) after = { botId, id: accepted.id }
+      if (!accepted.id) continue
+      const by = { botId, id: accepted.id }
+      after = by
+      void accepted.done.then(() => named(room, by, message, attachments, turn)).catch(error => flog('room', error))
     }
+  }
+  const named = async (room: string, by: { botId: string; id: string }, message: string, attachments: readonly string[], turn: string): Promise<void> => {
+    const kept = (await readRooms(paths)).find(one => one.id === room && !one.archived)
+    if (!kept) return
+    const transcript = (await readBotTranscript(paths, room)).filter(one => one.turn === turn)
+    const said = transcript.filter(one => one.role === 'assistant' && one.by?.id === by.botId).map(one => one.text).join('\n')
+    const taken = new Set([...(await openItems(paths)).filter(item => item.room === room && item.turn === turn).map(item => item.botId), ...transcript.flatMap(one => one.by ? [one.by.id] : [])])
+    const who = mentions(said, (await loadBots(paths)).filter(bot => kept.members.includes(bot.id))).filter(id => !taken.has(id))
+    if (who.length) await ask(room, who, message, attachments, turn, by)
   }
   const group = async (room: string, message: string, attachments: readonly string[], turn: string): Promise<void> => {
     const kept = (await readRooms(paths)).find(one => one.id === room && !one.archived)
