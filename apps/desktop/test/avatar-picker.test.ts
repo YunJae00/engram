@@ -16,7 +16,7 @@ describe('faces', () => {
     expect(new Set(hues).size).toBeGreaterThan(1)
     expect(avatarHue('윤재')).toBe(avatarHue('윤재'))
     const html = face({ name: ' 윤재', seed: ' 윤재', size: 40 })
-    expect(html).toBe(`<span class="avatar" data-face="initial" data-size="40" data-hue="${avatarHue(' 윤재')}" aria-hidden="true">윤</span>`)
+    expect(html).toMatch(new RegExp(`^<span class="avatar" data-face="initial" data-size="40" data-hue="${avatarHue(' 윤재')}" data-state="idle" data-beat="[0-5]" aria-hidden="true">윤</span>$`))
     expect(face({ name: '😀 Joy', seed: 'joy', size: 28 })).toContain('>😀</span>')
   })
 
@@ -24,7 +24,7 @@ describe('faces', () => {
     const bot = face({ name: 'Helper', seed: 'bot-x', size: 40 }), friend = face({ name: 'Friend', seed: 'friend-aa', size: 40 })
     expect(bot).toContain(`data-hue="${avatarHue('bot-x')}"`)
     expect(friend).toContain(`data-hue="${avatarHue('friend-aa')}"`)
-    for (const html of [bot, friend]) expect(html).toMatch(/^<span class="avatar" data-face="initial" data-size="40" data-hue="\d" aria-hidden="true">[HF]<\/span>$/)
+    for (const html of [bot, friend]) expect(html).toMatch(/^<span class="avatar" data-face="initial" data-size="40" data-hue="\d" data-state="idle" data-beat="[0-5]" aria-hidden="true">[HF]<\/span>$/)
     for (const gone of ['components/AvatarPicker.tsx', 'lib/avatarPicker.ts', 'list/Face.tsx']) expect(existsSync(join(SRC, gone)), gone).toBe(false)
     for (const file of ['list/ListWindow.tsx', 'list/Sheets.tsx', 'views/RoomView.tsx']) expect(readFileSync(join(SRC, file), 'utf8'), file).not.toMatch(/AvatarPicker|type="file"|avatar-picker/)
   })

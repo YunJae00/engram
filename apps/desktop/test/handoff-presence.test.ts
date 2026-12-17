@@ -4,10 +4,10 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, roomJobs: async () => ({ jobs: [] }) } }))
 import type { ListRow, SentMark } from 'core'
 import { SentMarker } from '../src/renderer/src/components/SentMarker.js'
-import { Presence } from '../src/renderer/src/components/Presence.js'
+import { t } from '../src/renderer/src/i18n.js'
 import { markerState, partOf } from '../src/renderer/src/lib/sentTurn.js'
 import { BotMessages } from '../src/renderer/src/components/BotMessages.js'
-import { presenceKey, presenceOf } from '../src/renderer/src/lib/presence.js'
+import { botState, BOT_STATES } from '../src/shared/bot-state.js'
 import { rowLabel } from '../src/renderer/src/list/rowLine.js'
 import type { RoomJobsDto, RoomPartState } from '../src/shared/ipc-types-1.js'
 
@@ -60,36 +60,35 @@ describe('the handoff marker', () => {
   })
 })
 
-describe('presence is one value, derived the same way everywhere a bot is shown', () => {
+describe('a bot\'s state is one value, derived the same way everywhere a bot is shown', () => {
   it.each([
     [{ waiting: true, working: true, queued: 2 }, 'waiting'],
     [{ working: true, queued: 3 }, 'working'],
-    [{ queued: 1 }, 'queued'],
+    [{ working: true, stepping: true }, 'working'],
+    [{ working: true, stepping: false }, 'thinking'],
+    [{ working: false, failed: true, unread: 1 }, 'blocked'],
+    [{ working: true, failed: true }, 'working'],
+    [{ unread: 2 }, 'done'],
+    [{ unread: 0 }, 'idle'],
+    [{ queued: 1 }, 'idle'],
     [{ working: false, queued: 0 }, 'idle'],
     [{}, 'idle'],
-  ] as const)('%o is %s', (bot, presence) => {
-    expect(presenceOf(bot)).toBe(presence)
+  ] as const)('%o is %s', (bot, state) => {
+    expect(botState(bot)).toBe(state)
+    expect(BOT_STATES).toContain(state)
   })
 
-  it('draws nothing for an idle bot and a dot with its word otherwise', () => {
-    expect(renderToStaticMarkup(createElement(Presence, { of: 'idle', word: true }))).toBe('')
-    expect(presenceKey('idle')).toBeUndefined()
-    const queued = renderToStaticMarkup(createElement(Presence, { of: 'queued', word: '차례 2번째' }))
-    expect(queued).toContain('data-state="queued"')
-    expect(queued).toContain('차례 2번째')
-    expect(renderToStaticMarkup(createElement(Presence, { of: 'working' }))).not.toContain('presence-word')
+  it('walks failure to blocked and back to idle on the next good turn, and an unseen result to done and back to idle once seen', () => {
+    const walk = [{ working: true, stepping: false }, { working: true, stepping: true }, { failed: true }, { working: true, stepping: false }, { unread: 1 }, {}]
+    expect(walk.map(botState)).toEqual(['thinking', 'working', 'blocked', 'thinking', 'done', 'idle'])
   })
 
   it('a row reads its state word aloud, and a friend\'s bot keeps only its name and unread count', () => {
     expect(rowLabel(row({ queued: 2 }))).toMatch(/^이끼, \S.*2/)
-    expect(rowLabel(row({ waiting: true, working: true }))).toBe(`이끼, ${presenceWord('waiting')}`)
-    expect(rowLabel(row({ working: true, unread: 1 }))).toMatch(new RegExp(`^이끼, ${presenceWord('working')}, `))
-    expect(rowLabel(row({ working: true, queued: 1 }))).toMatch(new RegExp(`^이끼, ${presenceWord('working')}, \\S.*1`))
+    expect(rowLabel(row({ waiting: true, working: true }))).toBe(`이끼, ${t('presence.waiting')}`)
+    expect(rowLabel(row({ working: true, unread: 1 }))).toMatch(new RegExp(`^이끼, ${t('presence.working')}, `))
+    expect(rowLabel(row({ working: true, queued: 1 }))).toMatch(new RegExp(`^이끼, ${t('presence.working')}, \\S.*1`))
     expect(rowLabel(row({}))).toBe('이끼')
     expect(rowLabel(row({ kind: 'friend', working: true }))).toBe('이끼')
   })
 })
-
-function presenceWord(state: 'waiting' | 'working'): string {
-  return renderToStaticMarkup(createElement(Presence, { of: state, word: true })).replace(/.*<small[^>]*>([^<]*)<\/small>.*/, '$1')
-}

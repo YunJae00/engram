@@ -51,7 +51,9 @@ export async function run(page, { app, paths, expect, roomWindow }) {
         await noSteps()
         await preservedText()
       }
-      if (reducedMotion === 'reduce') for (const dot of await typing.locator('.bubble-dots i').all()) await expect(dot).toHaveCSS('animation-name', 'none')
+      const face = thread.locator('.bubble-turn.live .avatar[data-state="working"]')
+      await expect(face).toHaveCount(1)
+      await expect(face.locator('.avatar-body')).toHaveCSS('animation-name', reducedMotion === 'reduce' ? 'none' : 'avatar-work')
       const answer = `Checked with ${reducedMotion}.`
       await append({ role: 'user', text: question })
       await append({ role: 'assistant', text: answer, work: liveWork })

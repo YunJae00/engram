@@ -8,8 +8,7 @@ import { Avatar, avatarFace } from '../components/Avatar.js'
 import { rowTime } from './time.js'
 import { AddFriendSheet, GroupSheet, MySheet, ProfileSheet } from './Sheets.js'
 import { rowLabel, rowPreview, rowWaiting } from './rowLine.js'
-import { Presence } from '../components/Presence.js'
-import { presenceOf } from '../lib/presence.js'
+import { botState } from '../../../shared/bot-state.js'
 import { isNewBotShortcut } from '../lib/newBotShortcut.js'
 import { drawnOrder, sectionLeaving, useRowMotion, type Motion, type Moving } from './rowMotion.js'
 
@@ -54,9 +53,9 @@ interface Shown { room: string; row: ListRow; section?: ListSection }
 const STACKED = 3
 
 function Faces({ row, avatars }: { row: ListRow; avatars: Map<string, ListRow> }) {
-  if (row.kind !== 'group') return <><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={40} />{row.kind === 'friend' ? <i className="list-dot" data-on={row.connected || undefined} role="img" aria-label={t(row.connected ? 'list.online' : 'list.offline')} /> : <Presence of={presenceOf(row)} />}</>
+  if (row.kind !== 'group') return <><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={40} state={row.kind === 'bot' ? botState(row) : undefined} />{row.kind === 'friend' && <i className="list-dot" data-on={row.connected || undefined} role="img" aria-label={t(row.connected ? 'list.online' : 'list.offline')} />}</>
   const members = row.members ?? [], more = members.length - STACKED
-  return <span className="list-stack" data-testid="list-stack">{members.slice(0, STACKED).map(id => { const one = avatars.get(id); return <Avatar key={id} name={one?.name ?? ''} seed={id} {...avatarFace(one?.avatar)} size={20} /> })}{more > 0 && <span className="list-stack-more">+{more}</span>}</span>
+  return <span className="list-stack" data-testid="list-stack">{members.slice(0, STACKED).map(id => { const one = avatars.get(id); return <Avatar key={id} name={one?.name ?? ''} seed={id} {...avatarFace(one?.avatar)} size={20} state={one && botState(one)} /> })}{more > 0 && <span className="list-stack-more">+{more}</span>}</span>
 }
 
 function Row({ row, motion, query, selected, avatars, onPick, onDetach, onProfile, onSettled }: { row: ListRow; motion: Motion | undefined } & RowActions) {

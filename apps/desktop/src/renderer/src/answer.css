@@ -70,5 +70,60 @@
 .avatar[data-hue='5'] { background: var(--avatar-5); color: var(--avatar-ink-5); }
 .avatar[data-hue='6'] { background: var(--avatar-6); color: var(--avatar-ink-6); }
 .avatar[data-hue='7'] { background: var(--avatar-7); color: var(--avatar-ink-7); }
+.avatar[data-face='character'] { overflow: visible; border-radius: 0; background: none; }
+.avatar[data-face='character'] > svg { overflow: visible; }
+.avatar[data-hue='0'] .avatar-coat { fill: var(--coat-0); }
+.avatar[data-hue='1'] .avatar-coat { fill: var(--coat-1); }
+.avatar[data-hue='2'] .avatar-coat { fill: var(--coat-2); }
+.avatar[data-hue='3'] .avatar-coat { fill: var(--coat-3); }
+.avatar[data-hue='4'] .avatar-coat { fill: var(--coat-4); }
+.avatar[data-hue='5'] .avatar-coat { fill: var(--coat-5); }
+.avatar[data-hue='6'] .avatar-coat { fill: var(--coat-6); }
+.avatar[data-hue='7'] .avatar-coat { fill: var(--coat-7); }
+.avatar-lids, .avatar-dots, .avatar-bang { fill: var(--paper); }
+.avatar-body, .avatar-look { transform-origin: 50px 56px; }
+.avatar-lids, .avatar-dots circle { transform-box: fill-box; transform-origin: center; }
+.avatar-dots, .avatar-bang { opacity: 0; }
+.avatar[data-beat='0'] { --avatar-beat: 0s; }
+.avatar[data-beat='1'] { --avatar-beat: -1.7s; }
+.avatar[data-beat='2'] { --avatar-beat: -3.1s; }
+.avatar[data-beat='3'] { --avatar-beat: -4.4s; }
+.avatar[data-beat='4'] { --avatar-beat: -5.3s; }
+.avatar[data-beat='5'] { --avatar-beat: -2.6s; }
+.avatar .avatar-lids { animation: avatar-blink var(--motion-avatar-blink) var(--ease-linear) var(--avatar-beat) infinite; }
+.avatar[data-state='idle'] .avatar-body { animation: avatar-breathe var(--motion-avatar-breath) var(--ease-in-out) var(--avatar-beat) infinite; }
+.avatar[data-state='idle'] .avatar-look { animation: avatar-glance var(--motion-avatar-glance) var(--ease-in-out) var(--avatar-beat) infinite; }
+.avatar[data-state='thinking'] .avatar-body { animation: avatar-ponder var(--motion-avatar-ponder) var(--ease-in-out) var(--avatar-beat) infinite; }
+.avatar[data-state='thinking'] .avatar-look { opacity: 0; }
+.avatar[data-state='thinking'] .avatar-dots { opacity: 1; }
+.avatar[data-state='thinking'] .avatar-dots circle { animation: avatar-ripple var(--motion-avatar-ripple) var(--ease-in-out) infinite; }
+.avatar[data-state='thinking'] .avatar-dots circle:nth-child(2) { animation-delay: var(--motion-avatar-ripple-step); }
+.avatar[data-state='thinking'] .avatar-dots circle:nth-child(3) { animation-delay: calc(2 * var(--motion-avatar-ripple-step)); }
+.avatar[data-state='working'] .avatar-body { animation: avatar-work var(--motion-avatar-work) var(--ease-in-out) var(--avatar-beat) infinite; }
+.avatar[data-state='working'] .avatar-look { transform: translate(-6px, 6px); }
+.avatar[data-state='working'] .avatar-lids { animation-duration: var(--motion-avatar-blink-busy); }
+.avatar[data-state='waiting'] .avatar-body { animation: avatar-sway var(--motion-avatar-sway) var(--ease-in-out) var(--avatar-beat) infinite; }
+.avatar[data-state='waiting'] .avatar-look { animation: avatar-shift var(--motion-avatar-shift) var(--ease-in-out) var(--avatar-beat) infinite; }
+.avatar[data-state='waiting'] .avatar-lids { animation: none; transform: scaleY(0.3); }
+.avatar[data-state='blocked'][data-motion='react'] .avatar-body { animation: avatar-shake var(--motion-avatar-shake) var(--ease-in-out) 2; }
+.avatar[data-state='blocked'] .avatar-look { opacity: 0; }
+.avatar[data-state='blocked'] .avatar-bang { opacity: 1; }
+.avatar[data-state='done'] .avatar-body { animation: avatar-breathe var(--motion-avatar-breath) var(--ease-in-out) var(--avatar-beat) infinite; }
+.avatar[data-state='done'][data-motion='react'] .avatar-body { animation: avatar-breathe var(--motion-avatar-breath) var(--ease-in-out) var(--motion-avatar-cheer) infinite, avatar-cheer var(--motion-avatar-cheer) var(--ease) 1; }
+.avatar[data-state='done'] .avatar-look { transform: translate(3px, -4px); }
+.avatar[data-state='done'] .avatar-lids { animation: none; transform: scaleY(0.55); }
+.avatar:not([data-face='character'])[data-state='thinking'], .avatar:not([data-face='character'])[data-state='working'] { animation: avatar-breathe var(--motion-settle) var(--ease-in-out) infinite; }
+.avatar:not([data-face='character'])[data-state='blocked'][data-motion='react'] { animation: avatar-shake var(--motion-avatar-shake) var(--ease-in-out) 2; }
+.avatar:not([data-face='character'])[data-state='done'][data-motion='react'] { animation: avatar-cheer var(--motion-avatar-cheer) var(--ease) 1; }
+@keyframes avatar-blink { 0%, 95%, 100% { transform: scaleY(1); } 96.5% { transform: scaleY(0.08); } 98.4% { transform: scaleY(1.08); } }
+@keyframes avatar-breathe { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-1.5px) scale(1.025); } }
+@keyframes avatar-glance { 0%, 34%, 100% { transform: translate(0, 0); } 38%, 58% { transform: translate(-7px, 2px); } 62%, 80% { transform: translate(3px, -3px); } }
+@keyframes avatar-ponder { 0%, 100% { transform: rotate(-7deg) translateY(0); } 50% { transform: rotate(5deg) translateY(-2px); } }
+@keyframes avatar-ripple { 0%, 60%, 100% { transform: scale(0.7); opacity: 0.55; } 30% { transform: scale(1.15); opacity: 1; } }
+@keyframes avatar-work { 0%, 100% { transform: translateY(0) rotate(0deg); } 10%, 30%, 50% { transform: translateY(2.5px) rotate(-3deg); } 20%, 40%, 60% { transform: translateY(-1px) rotate(1deg); } 72% { transform: translateY(0) scale(0.92, 1.06) rotate(0deg); } 86% { transform: translateY(-4px) rotate(360deg); } 92% { transform: translateY(0) scale(1.06, 0.94) rotate(360deg); } 99.9% { transform: rotate(360deg); } }
+@keyframes avatar-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes avatar-shift { 0%, 100% { transform: translate(-5px, 1px); } 50% { transform: translate(5px, 1px); } }
+@keyframes avatar-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px) rotate(-4deg); } 75% { transform: translateX(4px) rotate(4deg); } }
+@keyframes avatar-cheer { 0% { transform: translateY(0) scale(1); } 18% { transform: translateY(2px) scale(1.12, 0.88); } 45% { transform: translateY(-16px) scale(0.94, 1.08) rotate(180deg); } 70% { transform: translateY(0) scale(1.08, 0.92) rotate(360deg); } 85% { transform: translateY(-5px) rotate(360deg); } 100% { transform: translateY(0) rotate(360deg); } }
 .bubble-msg-body .stream-open > :last-child { margin-bottom: 0; }
 

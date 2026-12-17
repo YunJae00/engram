@@ -15,7 +15,6 @@ vi.mock('../src/renderer/src/components/TaskApprovals.js', () => ({ TaskApproval
 vi.mock('../src/renderer/src/components/BotComposer.js', () => ({ BotComposer: () => null }))
 vi.mock('../src/renderer/src/components/WebPane.js', () => ({ WebPane: () => null }))
 const { RoomView } = await import('../src/renderer/src/views/RoomView.js')
-const { BotMark } = await import('../src/renderer/src/components/Avatar.js')
 const { botThreads } = await import('../src/renderer/src/lib/botThreadsLive.js')
 
 const PAYLOADS = [
@@ -47,10 +46,10 @@ it.each([
   expect(html).toContain('data-room')
   expect(html).toContain('&lt;img')
   expect(html).toContain('&lt;script&gt;')
-  const own = renderToStaticMarkup(createElement(BotMark, { size: 15 })).replace(' class="bot-mark" width="15" height="15"', '')
-  expect(html).toContain(own)
-  expect(live(html.replaceAll(own, ''))).toEqual([])
-  expect(live(`${html.replaceAll(own, '')}<img src="x" onerror="x()">`)).not.toEqual([])
+  const own = /<svg viewBox="0 0 100 100" aria-hidden="true" data-art="true">[\s\S]*?<\/svg>/g
+  expect(html).toMatch(own)
+  expect(live(html.replace(own, ''))).toEqual([])
+  expect(live(`${html.replace(own, '')}<img src="x" onerror="x()">`)).not.toEqual([])
   expect(html).toContain('열기')
 })
 

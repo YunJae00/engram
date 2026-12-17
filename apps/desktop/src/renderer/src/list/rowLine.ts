@@ -1,13 +1,13 @@
 import type { ListRow } from 'core'
 import { t } from '../i18n.js'
 import { displayTaskAnswer } from '../lib/threadLang.js'
-import { presenceKey, presenceOf } from '../lib/presence.js'
+import { botState } from '../../../shared/bot-state.js'
 
 export const rowPreview = (row: ListRow): string => rowLine(row) || row.role || ''
 export const rowWaiting = (row: ListRow): string => row.waiting ? t('list.waiting') : !row.working && row.queued ? t('list.queued', { n: row.queued }) : ''
 
 export function rowLabel(row: ListRow): string {
-  const presence = row.kind === 'friend' ? 'idle' : presenceOf(row), state = presence === 'queued' || presence === 'idle' ? undefined : presenceKey(presence)
+  const now = row.kind === 'friend' ? 'idle' : botState(row), state = now === 'waiting' ? 'presence.waiting' : now === 'working' || now === 'thinking' ? 'presence.working' : undefined
   return [row.name, ...state ? [t(state)] : [], ...row.queued ? [t('list.queued', { n: row.queued })] : [], ...row.unread ? [t('list.unread', { n: row.unread })] : []].join(', ')
 }
 

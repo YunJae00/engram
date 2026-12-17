@@ -52,12 +52,13 @@ it('a day change or a quiet quarter of an hour puts one centred divider before t
   expect(count(html, 'data-testid="bubble-speaker"')).toBe(3)
 })
 
-it('the reply being made is one live line with dots and a step word under one avatar, the header says nothing about it, and the words show as they arrive above that line, ending as one card', async () => {
+it('the reply being made is one live line with a step word under one avatar that moves as thinking, the header says nothing about it, and the words show as they arrive above that line, ending as one card', async () => {
   const room = 'bot-typing'
   botThreads.begin(room, '다음 주 서울 행사 정리해줘')
   const waiting = renderToStaticMarkup(createElement(RoomView, { room }))
   expect(count(waiting, 'data-testid="bots-typing"')).toBe(1)
-  expect(waiting).toMatch(/<div class="activity-line" data-testid="bots-typing" role="status"><span class="bubble-dots" aria-hidden="true">.*?<span class="activity-label" data-testid="activity-label">생각하는 중<\/span>/)
+  expect(waiting).toMatch(/<div class="activity-line" data-testid="bots-typing" role="status"><span class="activity-label" data-testid="activity-label">생각하는 중<\/span>/)
+  expect(waiting).not.toMatch(/bubble-dots|presence-dot/)
   expect(waiting).not.toContain('bubble-msg assistant')
   expect(waiting).not.toContain('typing-row')
   const head = /<header class="room-head"[\s\S]*?<\/header>/.exec(waiting)![0]
@@ -75,7 +76,7 @@ it('the reply being made is one live line with dots and a step word under one av
   expect(count(written, 'class="bubble-msg assistant"')).toBe(1)
 })
 
-it('every way a reply can be pending draws exactly one avatar and one typing card in the run of each bot at work, and no speaker row without a bubble', async () => {
+it('every way a reply can be pending draws exactly one moving avatar and one typing card in the run of each bot at work, and no speaker row without a bubble', async () => {
   const mate = { id: 'bot-mate', name: '서연' }
   const states: Record<string, (store: ReturnType<typeof createBotThreads>, id: string) => void | Promise<void>> = {
     'just sent': (store, id) => { store.begin(id, '창고 재고 세어 줘') },
@@ -106,7 +107,8 @@ it('every way a reply can be pending draws exactly one avatar and one typing car
     expect(count(html, 'role="status"'), name).toBe(working)
     const runs = html.split('data-testid="bubble-speaker"').slice(-working)
     for (const run of runs) {
-      expect(count(run, 'class="avatar"'), name).toBe(1)
+      expect(count(run, 'data-state="thinking"') + count(run, 'data-state="working"'), name).toBe(1)
+      expect(count(run, 'class="avatar"'), name).toBeLessThanOrEqual(2)
       expect(count(run, 'data-testid="bots-typing"'), name).toBe(1)
     }
     for (const turn of html.split('<div class="bubble-turn theirs').slice(1)) if (turn.includes('data-testid="bubble-speaker"')) expect(turn, name).toMatch(/class="(bubble-msg|activity-line)/)

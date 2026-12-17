@@ -6,13 +6,18 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { resolveCharacter } from '../../../packages/core/src/bot-character.js'
 import { contrastRatio, type Rgba } from '../e2e/visual/spec.js'
-import { Avatar, AVATAR_HUES, BotMark, MASCOT, avatarFace, avatarHue } from '../src/renderer/src/components/Avatar.js'
+import { Avatar, AVATAR_HUES, AVATAR_SHAPES, BotMark, MASCOT, avatarFace, avatarHue, avatarShape } from '../src/renderer/src/components/Avatar.js'
+import { BOT_STATES } from '../src/shared/bot-state.js'
 
 const SRC = join(__dirname, '../src/renderer/src')
 const SIZES = [20, 28, 40, 72] as const
 const PIXEL = 'data:image/png;base64,iVBORw0KGgo='
 
 const FACE = renderToStaticMarkup(createElement(BotMark, { size: 15 })).replace(' class="bot-mark" width="15" height="15"', '')
+const esc = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const opening = (face: string, size: number, hue: number | string = avatarHue('bot-x'), state = 'idle') => `<span class="avatar" data-face="${face}" data-size="${size}" data-hue="${hue}" data-state="${state}" data-beat="[0-5]" aria-hidden="true">`
+const exact = (html: string) => new RegExp(`^${esc(html).replace(esc('data-beat="[0-5]"'), 'data-beat="[0-5]"')}$`)
+const character = (seed: string) => /<svg[\s\S]*<\/svg>/.exec(renderToStaticMarkup(createElement(Avatar, { name: '', seed, size: 40 })))![0]
 type Props = Partial<Parameters<typeof Avatar>[0]>
 const render = (props: Props = {}) => renderToStaticMarkup(createElement(Avatar, { name: '도윤', seed: 'bot-x', size: 40, ...props }))
 const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
@@ -23,9 +28,9 @@ describe('avatar', () => {
   it('is an image or an initial at every size, and never a canvas, a drawn wave or a gradient', () => {
     for (const size of SIZES) {
       const initial = render({ size })
-      expect(initial).toBe(`<span class="avatar" data-face="initial" data-size="${size}" data-hue="${avatarHue('bot-x')}" aria-hidden="true">도</span>`)
+      expect(initial).toMatch(exact(`${opening('initial', size)}도</span>`))
       const image = render({ size, image: PIXEL })
-      expect(image).toBe(`<span class="avatar" data-face="picture" data-size="${size}" data-hue="${avatarHue('bot-x')}" aria-hidden="true"><img data-art="true" src="${PIXEL}" alt="" draggable="false"/></span>`)
+      expect(image).toMatch(exact(`${opening('picture', size)}<img data-art="true" src="${PIXEL}" alt="" draggable="false"/></span>`))
       for (const html of [initial, image]) expect(html).not.toMatch(/<canvas|<svg|<path|gradient|data-motion|data-character/)
     }
   })
@@ -36,7 +41,7 @@ describe('avatar', () => {
     expect(render({ name: '😀 Joy' })).toContain('>😀</span>')
     for (const name of ['', '   ']) {
       const blank = render({ name, size: 72 })
-      expect(blank).toBe(`<span class="avatar" data-face="mascot" data-size="72" data-hue="${avatarHue('bot-x')}" aria-hidden="true">${FACE}</span>`)
+      expect(blank).toMatch(exact(`${opening('character', 72)}${character('bot-x')}</span>`))
     }
   })
 
@@ -54,59 +59,71 @@ describe('avatar', () => {
     expect(avatarFace({ image: PIXEL })).toEqual({ image: PIXEL })
     expect(avatarFace({ image: 'data:image/jpeg;base64,/9j/4AAQ' })).toEqual({ image: 'data:image/jpeg;base64,/9j/4AAQ' })
     for (const other of [{ image: 'avatars/a.png' }, { image: 'https://example.com/a.png' }, { image: 'javascript:alert(1)' }, { image: 'data:image/svg+xml;base64,PHN2Zz4=' }, { image: 'data:image/png;base64,iVBO"/><script>' }, { image: `data:image/jpeg;base64,${'A'.repeat(9_000)}` }, { image: 7 }, { tint: 8 }, { tint: -1 }, { tint: '2' }, { character: 'orb-teal' }, { body: 1, face: 2, accessory: 3, palette: 4 }, null, undefined, 'x']) expect(avatarFace(other), JSON.stringify(other)).toEqual({ image: MASCOT })
-    for (const size of SIZES) expect(render({ size, ...avatarFace(undefined) })).toBe(`<span class="avatar" data-face="mascot" data-size="${size}" data-hue="${avatarHue('bot-x')}" aria-hidden="true">${FACE}</span>`)
+    for (const size of SIZES) expect(render({ size, ...avatarFace(undefined) })).toMatch(exact(`${opening('character', size)}${character('bot-x')}</span>`))
     for (let tint = 0; tint < AVATAR_HUES; tint++) {
       expect(avatarFace({ tint })).toEqual({ image: MASCOT, hue: tint })
-      expect(render({ ...avatarFace({ tint }) })).toBe(`<span class="avatar" data-face="mascot" data-size="40" data-hue="${tint}" aria-hidden="true">${FACE}</span>`)
+      expect(render({ ...avatarFace({ tint }) })).toMatch(exact(`${opening('character', 40, tint)}${character('bot-x')}</span>`))
     }
   })
 
-  it('draws the default face as two eyes and a mouth alone, in the colour of the text around it: no outline, body or tuft, so the circle and the ink both come from tokens', () => {
-    const html = render(avatarFace(undefined))
-    expect(html.replace(/ points="[^"]+"/g, '')).toBe(`<span class="avatar" data-face="mascot" data-size="40" data-hue="${avatarHue('bot-x')}" aria-hidden="true">${FACE.replace(/ points="[^"]+"/g, '')}</span>`)
-    expect(FACE.replace(/ points="[^"]+"/g, '')).toBe('<svg viewBox="217 177 88 88" fill="currentColor" aria-hidden="true" data-art="true"><polygon></polygon><polygon></polygon><polygon></polygon></svg>')
-    expect(FACE).not.toMatch(/#[0-9a-f]{3,8}\b|stroke|<circle|<rect|<path/i)
-    const box = [217, 177, 88, 88] as const
-    const half = box[2] / 2, cx = box[0] + half, cy = box[1] + half
-    const shapes = [...FACE.matchAll(/points="([^"]+)"/g)].map(match => match[1]!.split(' ').map(pair => pair.split(',').map(Number) as [number, number]))
-    const span = (shape: [number, number][], axis: 0 | 1) => Math.max(...shape.map(point => point[axis])) - Math.min(...shape.map(point => point[axis]))
-    const mid = (shape: [number, number][], axis: 0 | 1) => (Math.max(...shape.map(point => point[axis])) + Math.min(...shape.map(point => point[axis]))) / 2
-    const [mouth, right, left] = shapes as [[number, number][], [number, number][], [number, number][]]
-    expect(mid(left, 0)).toBeLessThan(cx)
-    expect(mid(right, 0)).toBeGreaterThan(cx)
-    expect(Math.abs(mid(left, 1) - mid(right, 1))).toBeLessThan(2)
-    expect(mid(mouth, 1), 'the mouth is under the eyes').toBeGreaterThan(Math.max(mid(left, 1), mid(right, 1)) + span(left, 1))
-    const all = shapes.flat()
-    const reach = Math.max(...all.map(([x, y]) => Math.hypot(x - cx, y - cy))) / half
-    expect(reach, 'the face sits inside the circle of every slot, unclipped').toBeLessThan(0.9)
-    expect(reach, 'and fills it').toBeGreaterThan(0.75)
-    expect(Math.abs(mid(all, 0) - cx), 'centred across').toBeLessThan(1)
-    expect(Math.abs(mid(all, 1) - cy), 'centred down').toBeLessThan(1)
-    for (const slot of [15, ...SIZES]) {
-      for (const eye of [left, right]) expect(span(eye, 0) * slot / box[2], `an eye in a ${slot}px slot`).toBeGreaterThanOrEqual(2)
-      expect(span(mouth, 0) * slot / box[2], `the mouth in a ${slot}px slot`).toBeGreaterThanOrEqual(6)
+  it('draws each bot as its own character: a solid shape and two eye pills from the bot\'s seed, in its coat, with the thinking dots and the alert mark it turns into; no stroke, gradient or literal colour', () => {
+    const seeds = Array.from({ length: 200 }, (_, n) => `bot-${n}`)
+    for (const seed of seeds.slice(0, 40)) {
+      const svg = character(seed)
+      expect(svg).toMatch(/^<svg viewBox="0 0 100 100" aria-hidden="true" data-art="true"><g class="avatar-body"><path class="avatar-coat" d="[^"]+"><\/path><g class="avatar-look"><g class="avatar-lids">(<rect x="[\d.]+" y="[\d.]+" width="12" height="22" rx="6" transform="rotate\(12 [\d.]+ [\d.]+\)"><\/rect>){2}<\/g><\/g><g class="avatar-dots">(<circle cx="\d+" cy="52" r="7"><\/circle>){3}<\/g><g class="avatar-bang"><rect [^>]+><\/rect><circle [^>]+><\/circle><\/g><\/g><\/svg>$/)
+      expect(svg).toContain(`d="${AVATAR_SHAPES[avatarShape(seed)]}"`)
+      expect(svg).not.toMatch(/#[0-9a-f]{3,8}\b|stroke|gradient|fill=/i)
+      expect(character(seed), 'the same bot always looks the same').toBe(svg)
     }
+    expect(new Set(seeds.map(avatarShape)).size, 'every shape is in use').toBe(AVATAR_SHAPES.length)
+    const looks = new Set(seeds.slice(0, 12).map(seed => `${avatarShape(seed)}:${avatarHue(seed)}:${character(seed)}`))
+    expect(looks.size, 'a dozen bots look like a dozen characters').toBe(12)
+    for (const shape of AVATAR_SHAPES) for (const value of shape.match(/\d+(?:\.\d+)?/g)!.map(Number)) {
+      expect(value, shape).toBeGreaterThanOrEqual(5)
+      expect(value, shape).toBeLessThanOrEqual(95)
+    }
+    for (const slot of [15, ...SIZES]) expect(12 * slot / 100, `an eye in a ${slot}px slot`).toBeGreaterThanOrEqual(1.8)
     const css = readFileSync(join(SRC, 'answer.css'), 'utf8'), tokens = readFileSync(join(SRC, 'tokens.css'), 'utf8')
+    for (let hue = 0; hue < AVATAR_HUES; hue++) {
+      expect(css).toContain(`.avatar[data-hue='${hue}'] .avatar-coat { fill: var(--coat-${hue}); }`)
+      expect(tokens).toMatch(new RegExp(`--coat-${hue}: #[0-9A-F]{6};`))
+    }
+    expect(css).toContain('.avatar-lids, .avatar-dots, .avatar-bang { fill: var(--paper); }')
     expect(css).toMatch(/\n\.avatar \{[^}]*background: var\(--avatar-bg\); color: var\(--avatar-ink\);/)
-    expect(css).toContain('\n.avatar > svg { width: 100%; height: 100%; }\n')
+    expect(css).toContain("\n.avatar[data-face='character'] { overflow: visible; border-radius: 0; background: none; }\n")
     expect(readFileSync(join(SRC, 'native-browser.css'), 'utf8')).toContain('\n.bot-mark { flex: none; display: block; border-radius: 50%; background: var(--avatar-bg); color: var(--avatar-ink); }\n')
     for (const theme of ['light', 'dark']) {
       const start = tokens.indexOf(`[data-theme='${theme}'] {`), block = tokens.slice(start, tokens.indexOf('\n}', start))
       const fill = /--avatar-bg: (#[0-9A-F]{6});/.exec(block)?.[1], ink = /--avatar-ink: (#[0-9A-F]{6});/.exec(block)?.[1]
       expect(fill && ink, theme).toBeTruthy()
-      expect(contrastRatio(rgba(ink!), [rgba(fill!)])!, `${theme} face on its circle`).toBeGreaterThanOrEqual(4.5)
+      expect(contrastRatio(rgba(ink!), [rgba(fill!)])!, `${theme} mark on its circle`).toBeGreaterThanOrEqual(4.5)
     }
     expect(readFileSync(join(SRC, '../../../build/icon.svg'), 'utf8')).toContain(`fill="${/--avatar-ink: (#[0-9A-F]{6});/.exec(tokens)![1]}"`)
   })
 
+  it('moves by its state alone: each of the six states has its own motion from tokens, a state that changes is marked so its one-off reaction plays then and not when a room opens, and reduced motion leaves a still face per state', () => {
+    const css = readFileSync(join(SRC, 'answer.css'), 'utf8')
+    for (const state of BOT_STATES) expect(css, state).toMatch(new RegExp(`\\.avatar\\[data-state='${state}'\\][^{]*\\{[^}]*animation: avatar-[a-z]+ var\\(--motion-avatar-`))
+    for (const once of ['avatar-shake', 'avatar-cheer']) for (const rule of css.split('\n').filter(line => line.includes(`${once} var`))) expect(rule, once).toContain("[data-motion='react']")
+    for (const rule of css.split('\n').filter(line => line.startsWith('.avatar') && line.includes('animation'))) expect(rule.replace(/var\(--[\w-]+\)/g, ''), rule).not.toMatch(/\d(?:ms|s)\b/)
+    expect(css).toContain(".avatar[data-state='waiting'] .avatar-lids { animation: none; transform: scaleY(0.3); }")
+    expect(css).toContain(".avatar[data-state='thinking'] .avatar-dots { opacity: 1; }")
+    expect(css).toContain(".avatar[data-state='blocked'] .avatar-bang { opacity: 1; }")
+    expect(readFileSync(join(SRC, 'motion.css'), 'utf8')).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\*[^{]*\{ animation: none !important; transition: none !important; \}/)
+    const quiet = render({ name: '', state: 'working' })
+    expect(quiet).toContain('data-state="working"')
+    expect(quiet).not.toContain('data-motion')
+    expect(renderToStaticMarkup(createElement(Avatar, { name: '', seed: 'bot-x', size: 40 }))).toContain('data-state="idle"')
+  })
+
   it('takes the default face from one drawing in one component everywhere: the main process, preload and shared code draw none, and nothing else holds a face', () => {
     const app = join(SRC, '../..'), avatar = join('components', 'Avatar.tsx')
-    const named = sources(app).filter(file => /mascot|assets\/avatar|viewBox="217 177 88 88"/i.test(readFileSync(file, 'utf8')))
+    const named = sources(app).filter(file => /mascot|assets\/avatar|viewBox="0 0 100 100"/i.test(readFileSync(file, 'utf8')))
     expect(named.map(file => file.slice(app.length + 1))).toEqual([join('renderer/src', avatar)])
     const source = readFileSync(join(SRC, avatar), 'utf8')
-    expect(source.match(/<polygon|<svg/g)).toEqual(['<svg', '<polygon'])
-    expect(source.match(/\bface\(/g)).toHaveLength(3)
-    expect(source).toContain("export const BotMark = ({ size }: { size: number }) => face('bot-mark', size)")
+    expect(source.match(/<path|<svg/g)).toEqual(['<svg', '<path'])
+    expect(source.match(/\bface\(/g)).toHaveLength(2)
+    expect(source).toContain("export const BotMark = ({ size }: { size: number }) => face('bot-mark', size, '')")
     expect(renderToStaticMarkup(createElement(BotMark, { size: 15 }))).toBe(FACE.replace('<svg ', '<svg class="bot-mark" width="15" height="15" '))
     const marks = sources(SRC).filter(file => /className="bot-mark"|'bot-mark'/.test(readFileSync(file, 'utf8')))
     expect(marks.map(file => file.slice(SRC.length + 1))).toEqual([avatar])
@@ -151,21 +168,21 @@ describe('avatar', () => {
     for (const gone of ['components/BotOrb.tsx', 'components/BotAvatar.tsx', 'lib/orbWave.ts', 'lib/botAvatar.ts', 'list/Face.tsx', 'bot-orb.css', 'bot-avatar.css']) expect(names).not.toContain(gone)
   })
 
-  it('is one small component whose only state is the image that failed: no effect, timer or observer', () => {
+  it('is one small component whose only state is the image that failed and the state it last drew: motion is CSS alone, with no effect, timer or observer', () => {
     const source = readFileSync(join(SRC, 'components/Avatar.tsx'), 'utf8')
-    expect(source).not.toMatch(/useEffect|useLayoutEffect|useRef|requestAnimationFrame|setInterval|setTimeout|Observer|<canvas/)
-    expect(source.match(/useState/g)).toHaveLength(2)
-    expect(source.match(/^import /gm)).toHaveLength(2)
-    expect(source.split('\n').length).toBeLessThan(30)
+    expect(source).not.toMatch(/useEffect|useLayoutEffect|useRef|requestAnimationFrame|setInterval|setTimeout|Observer|<canvas|animate\(/)
+    expect(source.match(/useState/g)).toHaveLength(3)
+    expect(source.match(/^import /gm)).toHaveLength(3)
+    expect(source.split('\n').length).toBeLessThan(64)
   })
 
-  it('styles every size and hue as a still circle from tokens, with no animation, gradient, shadow or border', () => {
+  it('styles every size and hue from tokens, a picture or an initial as a circle, with no gradient, shadow, border or literal colour', () => {
     const css = readFileSync(join(SRC, 'answer.css'), 'utf8')
     const rules = css.split('\n').filter(line => line.startsWith('.avatar'))
     expect(rules.find(line => line.startsWith('.avatar {'))).toMatch(/border-radius: 50%;/)
     for (const size of SIZES) expect(css).toContain(`.avatar[data-size='${size}'] { width: ${size}px; height: ${size}px;`)
     for (let hue = 0; hue < AVATAR_HUES; hue++) expect(css).toContain(`.avatar[data-hue='${hue}'] { background: var(--avatar-${hue}); color: var(--avatar-ink-${hue}); }`)
-    expect(rules.join('\n')).not.toMatch(/animation|transition|gradient|box-shadow|border:|#[0-9a-f]{3,8}\b/i)
+    expect(rules.join('\n')).not.toMatch(/transition|gradient|box-shadow|border:|#[0-9a-f]{3,8}\b/i)
   })
 
   it('gives one bot the same colour in its list row, its room chip, its bubbles and its empty room, because each passes the bot\'s id as the seed', () => {

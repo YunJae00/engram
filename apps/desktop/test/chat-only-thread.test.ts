@@ -4,6 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { ActivityLine } from '../src/renderer/src/components/ActivityLine.js'
+import { Avatar } from '../src/renderer/src/components/Avatar.js'
 import { threadWords } from '../src/renderer/src/lib/threadLang.js'
 
 vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
@@ -20,13 +21,16 @@ describe('a question the teammate asked', () => {
 })
 
 describe('the waiting line in a Korean thread', () => {
-  it('is one status line with hidden dots, no tooltip and only the step word as text, drawn by one component', () => {
-    const html = renderToStaticMarkup(createElement(ActivityLine, { label: '메일 살펴보는 중' }))
+  it('is one status line led by the speaker\'s moving face, with no dots, no tooltip and only the step word as text, drawn by one component', () => {
+    const html = renderToStaticMarkup(createElement(ActivityLine, { label: '메일 살펴보는 중', face: createElement(Avatar, { name: '', seed: 'bot-x', size: 20, state: 'working' }) }))
+    expect(html).toMatch(/^<div class="activity-line" data-testid="bots-typing" role="status"><span class="avatar" data-face="character" data-size="20" data-hue="\d" data-state="working" /)
+    expect(renderToStaticMarkup(createElement(ActivityLine, { label: '메일 살펴보는 중' }))).toBe('<div class="activity-line" data-testid="bots-typing" role="status"><span class="activity-label" data-testid="activity-label">메일 살펴보는 중</span></div>')
     expect(html).not.toMatch(/title=/)
     expect(html.replace(/<[^>]+>/g, '').trim()).toBe('메일 살펴보는 중')
     expect(html).toContain('aria-hidden="true"')
     expect(html).not.toContain('bubble-msg')
-    expect(files(SRC).filter(file => /data-testid="bots-typing"|bubble-dots/.test(readFileSync(file, 'utf8')) && !file.endsWith('.css'))).toEqual([join(SRC, 'components/ActivityLine.tsx')])
+    expect(files(SRC).filter(file => /data-testid="bots-typing"/.test(readFileSync(file, 'utf8')) && !file.endsWith('.css'))).toEqual([join(SRC, 'components/ActivityLine.tsx')])
+    expect(files(SRC).filter(file => /bubble-dots|bubble-dot\b|presence-dot/.test(readFileSync(file, 'utf8')))).toEqual([])
   })
 })
 

@@ -77,7 +77,6 @@ export const en = {
   'list.failed': 'Couldn\'t answer',
   'list.queued': 'Waiting its turn · {n}',
   'presence.working': 'Working',
-  'presence.queued': 'Waiting its turn',
   'presence.waiting': 'Waiting for you',
   'main.pick': 'Pick a chat from the list.',
   'list.unread': '{n} unread',

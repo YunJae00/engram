@@ -36,18 +36,17 @@ import { Avatar, avatarFace } from '../components/Avatar.js'
 import type { Mentionable } from '../components/ChatComposer.js'
 import { friendBotsOf, handleOf, mentionNotices, withHandles } from '../lib/mentionHelp.js'
 import { rowTime } from '../list/time.js'
-import { Presence } from '../components/Presence.js'
-import { presenceOf } from '../lib/presence.js'
+import { botState } from '../../../shared/bot-state.js'
+import { rowLabel } from '../list/rowLine.js'
 
 function RoomHead({ row, naming, children }: { row: ListRow | undefined; naming?: { taken: readonly string[]; onNamed(): void }; children?: ReactNode }) {
   return <header className="room-head" data-testid="room-head">
     {row?.untitled && naming
       ? <BotName key={row.room} id={row.room} name={row.name} taken={naming.taken} naming onNamed={naming.onNamed} />
-      : <span className="room-chip">
-        {row && <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} />}
+      : <span className="room-chip" title={row?.kind === 'bot' ? rowLabel(row) : undefined}>
+        {row && <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} state={row.kind === 'bot' ? botState(row) : undefined} />}
         <strong>{row?.name ?? ''}</strong>
       </span>}
-    {row?.kind === 'bot' && <span className="room-presence" data-testid="room-presence"><Presence of={presenceOf(row)} word /></span>}
     {row?.kind === 'friend' && <small data-testid="room-status">{[t('list.friendBots', { owner: row.owner ?? '' }), t(row.connected ? 'room.friendOn' : 'room.friendOff'), ...!row.connected && row.seen ? [t('room.friendSeen', { time: rowTime(row.seen) })] : []].join(' · ')}</small>}
     {children}
   </header>
