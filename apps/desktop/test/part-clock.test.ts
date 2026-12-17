@@ -1,0 +1,43 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { ANSWER_FROM_THIS, TEAM_ANSWER_MS, type AgentTool } from 'core'
+import { peerWork } from '../src/main/part-tools.js'
+
+const rows = (query: string): string => `results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:\n- 결과 — https://a.example/1 — 요약 — 12월 17일`
+const reader = (name: string, seen: string[]): AgentTool => ({ name, effect: 'read', acts: false, description: '', argsSchema: {}, run: async args => { seen.push(String(args['query'] ?? args['url'] ?? '')); return rows(String(args['query'] ?? 'page')) } })
+
+beforeEach(() => { vi.useFakeTimers() })
+
+function work(brief: string, due: number, seen: string[]) {
+  const peer = { from: { id: 'a', name: '지우' }, part: { brief, lookup: true as const }, goal: brief, due, hop: 1 }
+  return peerWork(peer, [reader('search_web', seen), reader('open_page', seen)], [])
+}
+
+it.each([
+  ['내일 아침 부산행 KTX 첫차 시간 알아봐 줘', 0],
+  ['테슬라 오늘 종가 찾아봐 줘', TEAM_ANSWER_MS],
+])('a part that waited for a free slot past its due still runs its first lookup and is told to keep looking (%s)', async (brief, waited) => {
+  const seen: string[] = []
+  const part = work(brief, Date.now() + waited, seen)
+  await vi.advanceTimersByTimeAsync(waited + 60_000)
+  part.begin()
+  const search = part.tools.find(tool => tool.name === 'search_web')!
+  const out = await search.run({ query: brief }, { task: brief })
+  expect(seen).toEqual([brief, 'https://a.example/1'])
+  expect(out).not.toContain(ANSWER_FROM_THIS)
+  expect(out).toContain('https://a.example/1')
+  const back = part.tools.find(tool => tool.name === 'hand_back')!
+  expect(JSON.parse(await back.run({ items: [], status: 'nothing' }, { task: brief }))).toMatchObject({ accepted: false, keepLooking: true })
+  part.end(); part.done()
+})
+
+it('the time a part has is counted from when its bot starts, with the job due kept when it is later', async () => {
+  const seen: string[] = []
+  const part = work('제주 렌터카 가격 비교해 줘', Date.now() + 3 * TEAM_ANSWER_MS, seen)
+  await vi.advanceTimersByTimeAsync(TEAM_ANSWER_MS)
+  part.begin()
+  await vi.advanceTimersByTimeAsync(TEAM_ANSWER_MS)
+  const out = await part.tools.find(tool => tool.name === 'open_page')!.run({ url: 'https://a.example/1' }, { task: '' })
+  expect(out).not.toContain(ANSWER_FROM_THIS)
+  expect(part.timedOut()).toBe(false)
+  part.end(); part.done()
+})

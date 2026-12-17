@@ -23,8 +23,10 @@ export const LOOKUP_ROUND_MS = 9_000
 export const ANSWER_FROM_THIS = 'No further search or read will run. Hand back now what you have, in the person\'s language.'
 export function timeBoxed(tool: AgentTool, left: () => number): AgentTool {
   if (tool.name === 'ask_person') return tool
-  const closing = (out: string): string => left() < LOOKUP_ROUND_MS ? `${out}\n\n${ANSWER_FROM_THIS}` : out
-  return { ...tool, run: async (args, context) => left() < LOOKUP_CALL_MS ? ANSWER_FROM_THIS : closing(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { if (left() < LOOKUP_CALL_MS) return { text: ANSWER_FROM_THIS }; const out = await tool.runRich!(args, context); return { ...out, text: closing(out.text) } } } : {}) }
+  let told = false
+  const closing = (out: string): string => { if (left() >= LOOKUP_ROUND_MS) return out; told = true; return `${out}\n\n${ANSWER_FROM_THIS}` }
+  const refused = (): boolean => told && left() < LOOKUP_CALL_MS
+  return { ...tool, run: async (args, context) => refused() ? ANSWER_FROM_THIS : closing(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { if (refused()) return { text: ANSWER_FROM_THIS }; const out = await tool.runRich!(args, context); return { ...out, text: closing(out.text) } } } : {}) }
 }
 
 export function skipWalls(tool: AgentTool): AgentTool {

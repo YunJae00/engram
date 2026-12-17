@@ -235,6 +235,7 @@ describe('team hire tools', () => {
     expect(await echo.run({}, { task: '' })).toBe('read')
     expect(MEMBER_RULE).not.toMatch(/"[^"]*"/)
     expect(MEMBER_RULE).not.toMatch(/\bkind\b/)
+    expect(await late.run({}, { task: '' })).toBe(`read\n\n${ANSWER_FROM_THIS}`)
     expect(await late.run({}, { task: '' })).toBe(ANSWER_FROM_THIS)
     expect(MEMBER_RULE.length).toBeLessThanOrEqual(600)
     expect(MEMBER_RULE).not.toMatch(/\p{Script=Hangul}/u)

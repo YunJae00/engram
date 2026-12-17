@@ -113,7 +113,7 @@ export function teamRunner(deps: {
     if (signal?.aborted) control.abort(); else signal?.addEventListener('abort', stop, { once: true })
     live.set(key, { control, channel: leadChannel })
     let retry = false, next: string | undefined, used = 0, role = id, goal = '', due = Date.now() + answerMs
-    let watched: WatchEnd | undefined, refusedKind = false, acted = false, unsent: ReturnType<typeof setTimeout> | undefined
+    let watched: WatchEnd | undefined, refusedKind = false, acted = false
     const watch = stallWatch({ start: PART_WATCH_MS.start * scale, silence: PART_WATCH_MS.silence * scale }, () => deps.waitingForPerson(leadChannel), reason => { watched = reason; control.abort() })
     let charged = leads.has(leadChannel)
     try {
@@ -136,9 +136,8 @@ export function teamRunner(deps: {
       control.signal.addEventListener('abort', () => toolRound.abort(), { once: true })
       due -= RESULT_STEP_MS * scale
       const cut = (): void => { timedOut = true; control.abort() }
-      unsent = setTimeout(cut, Math.max(0, due - Date.now()))
-      const sent = (): void => { clearTimeout(unsent); watch.dispatched() }
-      const heard = (): void => { clearTimeout(unsent); watch.responded() }
+      const sent = (): void => { watch.dispatched() }
+      const heard = (): void => { watch.responded() }
       const begun = () => {
         if (!me.lookup || startedAt !== undefined) return
         startedAt = Date.now()
@@ -186,7 +185,6 @@ export function teamRunner(deps: {
           break
         }
       } catch (error) { errored = true; refusedKind = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota'); flog('team', error) }
-      clearTimeout(unsent)
       watch.release()
       const back = (handed || candidate && handBackAttempted) && !halting.has(leadChannel) && !signal?.aborted ? handed ?? candidate : undefined
       const outcome: MemberOutcome = { ...(back ? { answer: '', handBack: back } : asked && !control.signal.aborted ? { answer, asked: true } : { answer: '' }), files: cards }
@@ -211,7 +209,6 @@ export function teamRunner(deps: {
       })
       if (!retry) await noteEnded(taskId, [id])
     } catch (error) { await endPart(taskId, id, error) } finally {
-      clearTimeout(unsent)
       watch.release()
       signal?.removeEventListener('abort', stop)
       live.delete(key)

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { writeJsonFile, PING_MISSES, addBotTask, addConnector, backgroundOpen, markTold, runningFact, toldBy, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, openItems, finish, peerHistory, peerThread, sendPeer, RESULT_STEP_MS, TEAM_ANSWER_MS, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, transitionJob, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths, type PeerSend, type InboxItem } from 'core'
+import { writeJsonFile, PING_MISSES, addBotTask, addConnector, backgroundOpen, markTold, runningFact, toldBy, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, openItems, finish, peerHistory, peerThread, sendPeer, RESULT_STEP_MS, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, transitionJob, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths, type PeerSend, type InboxItem } from 'core'
 import { answer, greet, openWorld, peekIn, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
 import type { ClaudeInputs } from './engine-claude.js'
@@ -240,7 +240,7 @@ async function peerAnswer(world: World, team: ReturnType<typeof teamRunner>, sen
   const { paths } = world, job = send.task.id, part = send.part.id, to = send.to.id
   await team.peerState(job, part, 'working')
   const asked = (await listTasks(paths)).find(task => task.id === job), member = asked?.team?.members.find(m => m.id === part)
-  const due = Math.max((Date.parse(send.task.dueAt ?? '') || 0) - RESULT_STEP_MS, Date.now() + TEAM_ANSWER_MS)
+  const due = (Date.parse(send.task.dueAt ?? '') || 0) - RESULT_STEP_MS
   const peer = { from: send.from, part: member ?? send.part, goal: asked?.goal ?? send.part.brief, due, hop: peerThread(send.task, part).hop }
   const work = peerWork(peer, worldTools({ ...world, botId: to }, send.part.brief, signal), await team.asking(`bot-${to}`)), own = await peerJob(paths, to, peer)
   const mate: World = { ...world, botId: to, history: peerHistory(await readBotTranscript(paths, to)).map(turn => ({ role: turn.role, text: turn.text, at: turn.at })) }

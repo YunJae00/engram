@@ -67,7 +67,6 @@ import {
   peerRestart,
   replyItemId,
   RESULT_STEP_MS,
-  TEAM_ANSWER_MS,
   updateTask,
   withoutReplies,
   withoutSecrets,
@@ -454,7 +453,7 @@ export function taskRunner(deps: {
   async function peerTurn(task: DelegatedTask, tasks: readonly DelegatedTask[]): Promise<PeerTurn> {
     const from = task.from!, job = tasks.find(one => one.id === from.job), part = job?.team?.members.find(m => m.id === from.part)
     const sender = part?.givenBy?.botId ?? from.botId, name = (await loadBots(paths)).find(bot => bot.id === sender)?.name.trim() ?? ''
-    return { from: { id: sender, name }, part: part ?? { brief: task.goal }, goal: job?.goal ?? task.goal, due: Math.max((Date.parse(job?.dueAt ?? '') || 0) - RESULT_STEP_MS, Date.now() + TEAM_ANSWER_MS), hop: from.hop }
+    return { from: { id: sender, name }, part: part ?? { brief: task.goal }, goal: job?.goal ?? task.goal, due: (Date.parse(job?.dueAt ?? '') || 0) - RESULT_STEP_MS, hop: from.hop }
   }
 
   const withScheduled = (task: DelegatedTask, line: string): string => task.scheduled ? `${scheduledTurn(task.context)}\n\n${line}` : line

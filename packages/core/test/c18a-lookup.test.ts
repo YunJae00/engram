@@ -161,7 +161,7 @@ describe('c18a rule 5: the turn ends on time, by a plain line to the model', () 
     expect(out.got[1]).toContain('https://news.example/e')
     expect(out.got[1]).toContain('https://round.example/about')
   })
-  it('a round that fits (c19a): with a round left the result is untouched; with less it ends on the plain line; with no time for a call the search is not run', async () => {
+  it('a round that fits (c19a): with a round left the result is untouched; with less it ends on the plain line; with no time left the first search still runs and ends on that line', async () => {
     const ask = '제천 청풍 케이블카 요금'
     const found = page('q', [row('https://news.example/1', '청풍 케이블카 개장', '관광객 늘어')])
     const run = async (left: number) => {
@@ -172,7 +172,8 @@ describe('c18a rule 5: the turn ends on time, by a plain line to the model', () 
     expect(await run(LOOKUP_ROUND_MS)).toEqual({ queries: ['q'], got: [found] })
     expect(await run(LOOKUP_ROUND_MS - 1)).toEqual({ queries: ['q'], got: [`${found}\n\n${ANSWER_FROM_THIS}`] })
     expect(await run(LOOKUP_CALL_MS)).toEqual({ queries: ['q'], got: [`${found}\n\n${ANSWER_FROM_THIS}`] })
-    expect(await run(LOOKUP_CALL_MS - 1)).toEqual({ queries: [], got: [ANSWER_FROM_THIS] })
+    expect(await run(LOOKUP_CALL_MS - 1)).toEqual({ queries: ['q'], got: [`${found}\n\n${ANSWER_FROM_THIS}`] })
+    expect(await run(0)).toEqual({ queries: ['q'], got: [`${found}\n\n${ANSWER_FROM_THIS}`] })
   })
   it('"멈춰" while two pages are being read: it returns at once, and nothing more is searched or read', async () => {
     const stop = new AbortController(), ask = '부산 송도 케이블카 요금'
