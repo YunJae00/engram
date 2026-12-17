@@ -2,7 +2,7 @@ import { AlertTriangle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { CardMark } from 'core'
 import type { DelegatedTaskDto } from '../../../shared/types.js'
-import { cardFate } from '../../../shared/task-waits.js'
+import { cardView } from '../../../shared/task-waits.js'
 import { appGateTitle, commandGate, threadWords, type ThreadTranslate } from '../lib/threadLang.js'
 import { api } from '../api.js'
 import { DecisionCard } from './DecisionCard.js'
@@ -49,8 +49,7 @@ export function ApprovalRow({ mark, t, arrived }: { mark: CardMark; t: ThreadTra
   const task = useTask(mark.task)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const live = task?.approvals.find(one => one.id === mark.id)
-  const fate = mark.fate ?? (task === null ? 'closed' : task && live ? cardFate(task, live) : undefined)
+  const { fate, live, open } = cardView(task, mark.id, mark.fate)
   if (fate) return <p className="card-line" role="note" data-testid={`card-line-${mark.id}`} data-fate={fate}>{cardTitle(t, mark)} · {t(FATE_WORD[fate])}</p>
   if (!task || !live) return null
   const decide = async (answer: 'approve' | 'approve-task' | 'decline') => {
@@ -59,7 +58,6 @@ export function ApprovalRow({ mark, t, arrived }: { mark: CardMark; t: ThreadTra
     catch (cause) { setError(String(cause)) }
     finally { setBusy(false) }
   }
-  const open = task.approvals.filter(one => !one.answer)
   return (
     <div className="chat-approval decision-stack" data-testid="task-approvals" role="region" aria-label={t('approvals.region')}>
       {error && <p role="alert">{error}</p>}
@@ -69,7 +67,7 @@ export function ApprovalRow({ mark, t, arrived }: { mark: CardMark; t: ThreadTra
           testId={`task-approval-${mark.id}`}
           hint={mark.url.startsWith('engram://computer-control/') ? threadWords(t.lang).controlHint : mark.url.startsWith('engram://preferences/') || mark.url.startsWith('engram://friends/') ? undefined : t('card.pressHint')}
           icon={<AlertTriangle size={14} />}
-          label={`${t('card.needsOk')}${open.length > 1 ? ` · ${open.length}` : ''}`}
+          label={`${t('card.needsOk')}${open > 1 ? ` · ${open}` : ''}`}
           title={cardTitle(t, mark)}
           sub={mark.url.startsWith('engram:') ? undefined : mark.host}
           actions={<>

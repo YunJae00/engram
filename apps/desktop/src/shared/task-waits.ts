@@ -6,6 +6,11 @@ type CardFate = 'approved' | 'declined' | 'expired' | 'closed'
 export const cardFate = (task: { state: string }, card: { answer?: string | undefined; ended?: 'expired' | 'closed' | undefined }): CardFate | undefined =>
   card.ended ?? (card.answer === 'decline' ? 'declined' : card.answer ? 'approved' : ['done', 'failed', 'stopped'].includes(task.state) ? 'closed' : undefined)
 
+export function cardView(task: { state: string; approvals: readonly { id: string; answer?: string | undefined; ended?: 'expired' | 'closed' | undefined }[] } | null | undefined, id: string, stored: CardFate | undefined): { fate: CardFate | undefined; live: boolean; open: number } {
+  const live = task?.approvals.find(one => one.id === id)
+  return { fate: stored ?? (task === null ? 'closed' : task && live ? cardFate(task, live) : undefined), live: !!live, open: task?.approvals.filter(one => !one.answer).length ?? 0 }
+}
+
 export interface DecisionTurn { id?: string; role: string; text: string; at?: string; options?: readonly string[]; error?: boolean; streaming?: boolean; progress?: boolean; sent?: unknown; card?: unknown }
 export interface DecisionJob extends WaitingTask { id: string; botId: string; approvals: readonly { id: string; answer?: unknown }[]; team?: { members: readonly { state: string }[] } | undefined }
 export interface RoomDecision { id: string; choice?: string; room: string; kind: 'approval' | 'choice' | 'question'; question: string; options: string[]; actionable: boolean; waitingPart?: true }
