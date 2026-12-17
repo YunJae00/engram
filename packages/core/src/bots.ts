@@ -358,7 +358,7 @@ export async function removeBotTask(paths: VaultPaths, botId: string, taskId: st
   })
 }
 
-export async function markBotTask(paths: VaultPaths, botId: string, taskId: string, patch: Partial<Pick<BotTask, 'lastRunAt' | 'since' | 'seen'>>): Promise<void> {
+export async function markBotTask(paths: VaultPaths, botId: string, taskId: string, patch: Partial<Pick<BotTask, 'lastRunAt' | 'since' | 'seen' | 'paused'>>): Promise<void> {
   await mutateBots(paths, (bots) => {
     const task = bots.find((b) => b.id === botId)?.tasks?.find((x) => x.id === taskId)
     if (task) Object.assign(task, patch)

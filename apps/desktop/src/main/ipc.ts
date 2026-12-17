@@ -31,6 +31,7 @@ import {
   AuthError,
   engineCwd,
   listCards,
+  pauseKept,
   readRuns,
   type ScheduleDeps,
   teamFiles,
@@ -124,7 +125,7 @@ import { connectEngine, disconnectEngine, engineLogins, cancelEngineLogin, reope
 import { engineStates } from './vault.js'
 import { registerAccountIpc } from './account-ipc.js'
 import { closeClaudeSession, cloudEngine } from './engine-cloud.js'
-import { startStanding } from './standing.js'
+import { runNow, startStanding } from './standing.js'
 import { peekWatch } from './task-watch.js'
 import { keepTask, WATCHABLE } from './watch-files.js'
 import { taskRunner, type TaskTurn, type TurnOutcome } from './task-runner.js'
@@ -1015,7 +1016,7 @@ export function registerIpc(ctx: VaultContext): void {
   ipcMain.handle('routines:submitDone', (_e, routineId: string, verdict: 'approve' | 'always' | 'cancel') => {
     routineSubmitWaiters.get(String(routineId))?.(verdict === 'approve' || verdict === 'always' ? verdict : 'cancel')
   })
-  startStanding({
+  const standing: Parameters<typeof startStanding>[0] = {
     paths,
     runRoutine: async (id) => {
       const reply = await beginRoutine(id)
@@ -1054,7 +1055,8 @@ export function registerIpc(ctx: VaultContext): void {
     },
     peek: watch => peekWatch(paths, watch),
     log: error => flog('standing', error),
-  }, !app.isPackaged && process.env['ENGRAM_ENGINE'] === 'mock' && process.env['ENGRAM_USERDATA'] && process.env['ENGRAM_TEST_FAST_SCHEDULE'] === '1' ? 100 : undefined)
+  }
+  startStanding(standing, !app.isPackaged && process.env['ENGRAM_ENGINE'] === 'mock' && process.env['ENGRAM_USERDATA'] && process.env['ENGRAM_TEST_FAST_SCHEDULE'] === '1' ? 100 : undefined)
 
   awayReady(vaultIo(paths), () => broadcast({ type: 'notices:changed' }))
   let closing = false
@@ -1278,10 +1280,11 @@ export function registerIpc(ctx: VaultContext): void {
   }
 
   const botSchedule = (botId: string): ScheduleDeps => ({
-    list: async () => (await loadBots(paths)).flatMap(bot => bot.tasks ?? []),
+    list: async () => (await loadBots(paths)).flatMap(bot => (bot.tasks ?? []).map(task => ({ ...task, owner: bot.name }))),
     runs: () => readRuns(paths),
     add: async (input) => { const task = await keepTask(paths, botId, input, watch => peekWatch(paths, watch)); broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }); return task },
     remove: (id) => removeScheduled(paths, id),
+    change: async (id, to) => { const done = to === 'run' ? await runNow(standing, id) : await pauseKept(paths, id, to === 'pause', new Date()); broadcast({ type: 'bots:changed' }); return done },
     watchable: WATCHABLE,
   })
 

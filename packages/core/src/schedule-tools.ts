@@ -1,13 +1,17 @@
 import type { AgentTool } from './agent-loop.js'
-import type { BotTask, TaskWatch } from './bots.js'
-import { EVERY_MAX, EVERY_MIN, isSchedule, localDay, localTime, nextDue, type Schedule } from './schedule.js'
+import { loadBots, markBotTask, type BotTask, type TaskWatch } from './bots.js'
+import { EVERY_MAX, EVERY_MIN, isSchedule, keptAt, localDay, localTime, nextDue, type Schedule } from './schedule.js'
+import type { VaultPaths } from './vault.js'
 import type { RunLine } from './schedule-runs.js'
 
+export type KeptTask = BotTask & { owner?: string }
+
 export interface ScheduleDeps {
-  list(): Promise<BotTask[]>
+  list(): Promise<KeptTask[]>
   runs?(): Promise<RunLine[]>
   add(input: { name: string; goal: string; schedule?: Schedule; watch?: TaskWatch }): Promise<BotTask>
   remove(id: string): Promise<boolean>
+  change(id: string, to: 'pause' | 'resume' | 'run'): Promise<boolean>
   watchable?: string[]
   now?(): Date
 }
@@ -25,8 +29,15 @@ export function scheduleWords(schedule: Schedule): string {
 
 export const keptItem = (task: BotTask): boolean => !!(task.schedule || task.watch) && !task.routineId
 
+export async function pauseKept(paths: VaultPaths, id: string, paused: boolean, now: Date): Promise<boolean> {
+  const owner = (await loadBots(paths)).find(bot => (bot.tasks ?? []).some(task => task.id === id && keptItem(task)))
+  if (owner) await markBotTask(paths, owner.id, id, paused ? { paused: true } : { paused: undefined, since: keptAt(now) })
+  return !!owner
+}
+
 const watchWords = (watch: TaskWatch): string => watch.tool === 'files' && typeof watch.args['folder'] === 'string' ? `files in ${watch.args['folder']}` : watch.tool
 
+const CHANGED = { remove: 'removed', pause: 'paused', resume: 'resumed', run: 'started' } as const
 const RUNS_SHOWN = 5
 const EARLIER_SHOWN = 10
 const ENDS = new Set(['started', 'done', 'failed', 'stopped'])
@@ -38,12 +49,12 @@ function shown(line: RunLine): string {
   return `${short(line.at)} ${line.state}${line.late && line.due ? `, late for ${short(line.due)}` : ''}`
 }
 
-function described(task: BotTask, lines: RunLine[], now: Date): Record<string, unknown> {
+function described(task: KeptTask, lines: RunLine[], now: Date): Record<string, unknown> {
   const own = lines.filter(line => line.task === task.id)
   const next = task.schedule && nextDue(task.schedule, now)
   const missed = own.filter(line => ENDS.has(line.state)).at(-1)?.missed
   return {
-    id: task.id, what: task.goal, when: task.schedule ? scheduleWords(task.schedule) : 'when something new appears',
+    id: task.id, ...(task.owner ? { owner: task.owner } : {}), what: task.goal, ...(task.paused ? { paused: true } : {}), when: task.schedule ? scheduleWords(task.schedule) : 'when something new appears',
     ...(task.watch ? { onlyWhenNew: watchWords(task.watch) } : {}),
     ...(next ? { next: short(next.toISOString()) } : {}),
     ...(own.length ? { lastState: own.at(-1)!.state, ...(missed ? { missed } : {}), runs: own.slice(-RUNS_SHOWN).map(shown) } : task.lastRunAt ? { lastRun: short(task.lastRunAt) } : {}),
@@ -71,12 +82,12 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
   return {
     name: 'schedule', effect: 'act', acts: false,
     facts: true,
-    description: 'Keep work to run later by itself at a local time, once on a date or on given days, optionally repeating, or whenever something new appears; list what is kept and how it ran, or remove one by id.',
+    description: 'Keep work to run by itself at a local time, once on a date or on given days, maybe repeating, or when something new appears. list: what is kept, whose, how it ran. run: once now.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['action'],
       properties: {
-        action: { type: 'string', enum: ['add', 'list', 'remove'] },
-        what: { type: 'string', description: 'Their request in their words, complete enough to run alone.' }, time: { type: 'string', description: 'HH:MM, 24-hour.' },
+        action: { type: 'string', enum: ['add', 'list', ...Object.keys(CHANGED)] },
+        what: { type: 'string', description: 'Their request in their words, enough to run alone.' }, time: { type: 'string', description: 'HH:MM, 24-hour.' },
         days: { type: 'array', description: '0 Sunday to 6 Saturday.', items: { type: 'integer', minimum: 0, maximum: 6 } },
         date: { type: 'string', description: 'YYYY-MM-DD, for once.' }, id: { type: 'string' },
         every: { type: 'integer', description: 'Repeat every this many minutes from time.', minimum: EVERY_MIN, maximum: EVERY_MAX },
@@ -91,12 +102,12 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
         const earlier = lines.filter(line => !ids.has(line.task)).slice(-EARLIER_SHOWN).map(line => ({ what: line.what.slice(0, 80), run: shown(line) }))
         return JSON.stringify({ scheduled: kept.map(task => described(task, lines, now)), ...(earlier.length ? { earlier } : {}) })
       }
-      if (action === 'remove') {
-        const id = typeof args['id'] === 'string' ? args['id'] : ''
-        if (!id || !await deps.remove(id)) throw new Error('No scheduled task has that id here; call schedule with action "list" for the ids.')
-        return JSON.stringify({ removed: id })
+      if (typeof action === 'string' && Object.hasOwn(CHANGED, action)) {
+        const id = typeof args['id'] === 'string' ? args['id'] : '', to = action as keyof typeof CHANGED
+        if (!id || !await (to === 'remove' ? deps.remove(id) : deps.change(id, to))) throw new Error('No scheduled task has that id here; call schedule with action "list" for the ids.')
+        return JSON.stringify({ [CHANGED[to]]: id })
       }
-      if (action !== 'add') throw new Error('action is "add", "list" or "remove".')
+      if (action !== 'add') throw new Error(`action is one of add, list, ${Object.keys(CHANGED).join(', ')}.`)
       const what = typeof args['what'] === 'string' ? args['what'].trim() : ''
       if (!what || what.length > 500) throw new Error('what is the request to run, 1 to 500 characters.')
       const asked = args['onlyWhenNew']

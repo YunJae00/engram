@@ -1,4 +1,4 @@
-import { endRun, isSchedule, keptAt, keptRunLine, LATE_MS, lateLine, loadBotsStrict, markBotTask, noteRuns, outside, owed, readRuns, removeBotTask, SEEN_CAP, type Bot, type BotTask, type RunLine, type TaskWatch, type VaultPaths } from 'core'
+import { endRun, isSchedule, keptAt, keptItem, keptRunLine, LATE_MS, lateLine, loadBotsStrict, markBotTask, noteRuns, outside, owed, readRuns, removeBotTask, SEEN_CAP, type Bot, type BotTask, type RunLine, type TaskWatch, type VaultPaths } from 'core'
 import type { Peek, WatchItem } from './watch-files.js'
 
 export const STANDING_TICK_MS = 60_000
@@ -75,7 +75,7 @@ export function newItemsLine(items: WatchItem[], source: string): string {
 async function started(deps: StandingDeps, bot: Bot, task: BotTask, rooms: Set<string>, now: Date): Promise<boolean> {
   if (task.paused === true || going.has(task.id) || (!task.schedule && (!task.watch || task.routineId))) return false
   if (!task.lastRunAt && !task.since) { await markBotTask(deps.paths, bot.id, task.id, { since: keptAt(now) }); return false }
-  const found = task.schedule ? owed(task.schedule, task.lastRunAt ?? task.since, now) : { due: now, missed: [] }
+  const found = task.schedule ? owed(task.schedule, (task.since ?? '') > (task.lastRunAt ?? '') ? task.since : task.lastRunAt, now) : { due: now, missed: [] }
   if (!found) return false
   const at = now.toISOString()
   const line = (state: RunLine['state'], extra: Partial<RunLine> = {}): RunLine => ({ task: task.id, bot: bot.id, what: task.goal, ...(task.schedule ? { due: found.due.toISOString() } : {}), at, state, ...extra })
@@ -87,7 +87,8 @@ async function started(deps: StandingDeps, bot: Bot, task: BotTask, rooms: Set<s
     await noteRuns(deps.paths, [...begun.slice(0, -1), { ...begun.at(-1)!, state: reply.ok ? 'done' : 'failed' }])
     return reply.ok
   }
-  if (!deps.runPrompt) return false
+  const run = deps.runPrompt
+  if (!run) return false
   let fresh: WatchItem[] = []
   let seen: string[] | undefined
   if (task.watch) {
@@ -107,15 +108,31 @@ async function started(deps: StandingDeps, bot: Bot, task: BotTask, rooms: Set<s
     begun[begun.length - 1]!.fresh = fresh.length
   }
   const late = lateLine(found, now)
-  const begin = Date.now()
-  const room = task.chat && rooms.has(task.chat) ? task.chat : bot.id
   const context = [keptRunLine(task.name, task.lastRunAt), task.watch && fresh.length ? newItemsLine(fresh, task.watch.tool) : '', late ?? ''].filter(Boolean).join('\n')
-  const reply = await deps.runPrompt({ id: task.id, room, name: task.name, goal: task.goal, context })
+  const taken = () => task.schedule?.on ? removeBotTask(deps.paths, bot.id, task.id) : markBotTask(deps.paths, bot.id, task.id, { lastRunAt: at, ...(seen ? { seen } : {}) })
+  return launch(deps, run, { bot, task, room: task.chat && rooms.has(task.chat) ? task.chat : bot.id, begun, context, taken, ...(seen ? { seen } : {}) })
+}
+
+export async function runNow(deps: StandingDeps, taskId: string): Promise<boolean> {
+  const run = deps.runPrompt, bots = run && await readBots(deps)
+  const bot = bots?.find(one => (one.tasks ?? []).some(task => task.id === taskId))
+  const task = bot?.tasks?.find(one => one.id === taskId)
+  if (!run || !bots || !bot || !task || !shaped(task) || !keptItem(task)) return false
+  if (going.has(task.id)) return true
+  const begun: RunLine[] = [{ task: task.id, bot: bot.id, what: task.goal, at: (deps.now?.() ?? new Date()).toISOString(), state: 'started' }]
+  const room = task.chat && bots.some(one => one.id === task.chat) ? task.chat : bot.id
+  return launch(deps, run, { bot, task, room, begun, context: keptRunLine(task.name, task.lastRunAt), taken: async () => undefined })
+}
+
+interface Launch { bot: Bot; task: BotTask; room: string; begun: RunLine[]; context: string; taken(): Promise<void>; seen?: string[] }
+
+async function launch(deps: StandingDeps, run: NonNullable<StandingDeps['runPrompt']>, { bot, task, room, begun, context, taken, seen }: Launch): Promise<boolean> {
+  const begin = Date.now(), at = begun.at(-1)!.at
+  const reply = await run({ id: task.id, room, name: task.name, goal: task.goal, context })
   if (!reply.ok) return false
   const ended = reply.ended.catch((): RunEnd => ({ state: 'failed' }))
   going.add(task.id)
-  if (task.schedule?.on) await removeBotTask(deps.paths, bot.id, task.id)
-  else await markBotTask(deps.paths, bot.id, task.id, { lastRunAt: at, ...(seen ? { seen } : {}) })
+  await taken()
   const finish = (reply.started ?? Promise.resolve()).then(() => noteRuns(deps.paths, begun)).then(() => ended).then(async end => {
     await endRun(deps.paths, task.id, at, end.state)
     if (task.watch && seen) await keepOwn(deps, bot, task.id, task.watch, seen, { room, since: begin })

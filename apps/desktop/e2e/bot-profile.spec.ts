@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { closeTestApp, windowPng } from './navigation.js'
-import { NO_ERROR, peerWorld, say } from './peer-world.js'
+import { NO_ERROR, peerWorld, say, visibleRows } from './peer-world.js'
 import { listWindow } from './room-window.mjs'
 
 const SHOTS = join(fileURLToPath(new URL('../../../tmp/', import.meta.url)), 'factory/sessions/parity/shots/impl')
@@ -69,5 +69,44 @@ test('a bot\'s profile shows what it remembers, its routines and the files it ma
   await expect(room.getByTestId('room-head').locator('.room-chip')).toHaveText('물레')
   await expect(list.getByTestId('list-section-mine').locator('.list-row', { hasText: '물레' })).toHaveCount(1)
   await expect(list.getByTestId('list-section-mine').locator('.list-row', { hasText: '도예가' })).toHaveCount(0)
+  await expect(room.locator(NO_ERROR)).toHaveCount(0)
+})
+
+test('a routine paused by chat reads 꺼 둠 on its profile; resumed it is on again; run now gives one line and then the routine\'s own result in the same room', async () => {
+  const world = await peerWorld('e2e-routine-chat', ['정원사'], {})
+  const gardener = world.bots['정원사']!
+  const soil = await addBotTask(world.paths, gardener.id, { name: '흙 확인', goal: '베란다 화분 흙 마름 확인', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 6, minute: 15 } })
+  const act = (action: string) => ({ tool: 'schedule', args: { action, id: soil.id } })
+  app = await world.launch({
+    정원사: [
+      [act('pause'), { say: '흙 확인은 꺼 둘게요.' }],
+      [act('resume'), { say: '다시 켰어요.' }],
+      [act('run'), { say: '지금 한 번 볼게요.' }],
+      [{ say: '흙이 말랐어요. 오늘 물 주세요.' }],
+    ],
+  })
+  const routine = /^베란다 화분 흙 마름 확인 매일 오전 6:15/
+  const room = await say(app, gardener, '흙 확인 잠깐 멈춰 둬')
+  await expect(room.getByText('흙 확인은 꺼 둘게요.')).toBeVisible({ timeout: 45_000 })
+  const list = await listWindow(app)
+  let sheet = await profileOf(list, '정원사')
+  expect(await items(sheet, 'profile-routines')).toEqual([expect.stringMatching(new RegExp(`${routine.source} · 꺼 둠$`))])
+  await list.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+
+  await room.getByTestId('bots-input').fill('흙 확인 다시 켜 줘')
+  await room.getByTestId('bots-input').press('Enter')
+  await expect(room.getByText('다시 켰어요.')).toBeVisible({ timeout: 45_000 })
+  sheet = await profileOf(list, '정원사')
+  expect(await items(sheet, 'profile-routines')).toEqual([expect.stringMatching(new RegExp(`${routine.source}$`))])
+  await list.keyboard.press('Escape')
+
+  await room.getByTestId('bots-input').fill('흙 확인 지금 한 번 해 줘')
+  await room.getByTestId('bots-input').press('Enter')
+  await expect(room.getByText('흙이 말랐어요. 오늘 물 주세요.')).toBeVisible({ timeout: 45_000 })
+  await expect.poll(() => visibleRows(room.getByTestId('bots-thread'))).toEqual(['나:흙 확인 잠깐 멈춰 둬', '봇:흙 확인은 꺼 둘게요.', '나:흙 확인 다시 켜 줘', '봇:다시 켰어요.', '나:흙 확인 지금 한 번 해 줘', '봇:지금 한 번 볼게요.', '나:예약해 둔 요청 베란다 화분 흙 마름 확인', '봇:흙이 말랐어요. 오늘 물 주세요.'])
+  await room.getByTestId('bots-thread').evaluate(thread => Promise.all(thread.getAnimations({ subtree: true }).filter(one => Number.isFinite(Number(one.effect?.getComputedTiming().endTime))).map(one => one.finished)))
+  await mkdir(SHOTS, { recursive: true })
+  await writeFile(join(SHOTS, 'B9-1-run-now.png'), await windowPng(app, room))
   await expect(room.locator(NO_ERROR)).toHaveCount(0)
 })

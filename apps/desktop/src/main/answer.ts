@@ -1,6 +1,6 @@
 import { place, type Place } from '../shared/place.js'
 import { join } from 'node:path'
-import { mentionRoster, mentions, backgroundOpen, handOverFirst, jobFacts, keptItem, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { mentionRoster, mentions, backgroundOpen, handOverFirst, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -120,12 +120,13 @@ function menuFor(world: World, channel: string, message: string, signal: AbortSi
     log: () => {},
     bot: {
       schedule: {
-        list: async () => (await loadBots(paths)).flatMap(bot => bot.tasks ?? []),
+        list: async () => (await loadBots(paths)).flatMap(bot => (bot.tasks ?? []).map(task => ({ ...task, owner: bot.name }))),
         runs: () => readRuns(paths),
         add: input => keepTask(paths, botId, input, peekIn(paths), world.clock?.()),
         watchable: WATCHABLE,
         ...(world.clock ? { now: world.clock } : {}),
         remove: async id => { const owner = (await loadBots(paths)).find(bot => bot.tasks?.some(task => task.id === id && keptItem(task))); if (owner) await removeBotTask(paths, owner.id, id); return !!owner },
+        change: async (id, to) => to !== 'run' && pauseKept(paths, id, to === 'pause', world.clock?.() ?? new Date()),
       },
       changed: created => { if (created?.length) world.added = [...world.added ?? [], ...created] },
       said: () => message,

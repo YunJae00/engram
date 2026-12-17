@@ -2,9 +2,9 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { addBotTask, createBot, inboxFile, initVault, listTasks, loadBots, openItems, readRuns, updateTask, type VaultPaths } from 'core'
+import { addBotTask, createBot, inboxFile, initVault, listTasks, loadBots, openItems, pauseKept, readRuns, updateTask, type VaultPaths } from 'core'
 import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
-import { standingTick, startStanding, stopStanding, STANDING_TICK_MS, type RunEnd, type ScheduledRun } from '../src/main/standing.js'
+import { runNow, standingTick, startStanding, stopStanding, STANDING_TICK_MS, type RunEnd, type ScheduledRun } from '../src/main/standing.js'
 import { watchKeys } from '../src/main/task-watch.js'
 import { peekFiles, type Peek } from '../src/main/watch-files.js'
 import { FENCE } from '../../../packages/core/test/outside-text.js'
@@ -317,6 +317,50 @@ describe('standingTick', () => {
     const tasks = (await loadBots(paths))[0]?.tasks ?? []
     expect(tasks.map((t) => t.name)).toEqual(['Notice', 'Call', 'Next'])
     expect(tasks.find((t) => t.id === routine.id)?.lastRunAt).toBeUndefined()
+  })
+})
+
+describe('a kept request paused, resumed or run now by chat', () => {
+  const daily = { days: [0, 1, 2, 3, 4, 5, 6], hour: 6, minute: 15 }
+  const world = async () => {
+    const paths = await tempPaths()
+    const bot = await createBot(paths, { name: '하린', purpose: '화분 돌보기' })
+    const task = await addBotTask(paths, bot.id, { name: '물주기', goal: '베란다 화분 흙 마름 확인', schedule: daily }, new Date(2026, 2, 2, 20, 0))
+    const { said, runPrompt } = runs(), finishing: Promise<void>[] = []
+    const at = (day: number, hour: number, minute: number) => ({ paths, runRoutine: async () => ({ ok: false }), runPrompt, now: () => new Date(2026, 2, day, hour, minute), track: (finish: Promise<void>) => finishing.push(finish) })
+    const tick = async (day: number, hour: number, minute: number) => { const started = await standingTick(at(day, hour, minute)); await Promise.all(finishing.splice(0)); return started }
+    const stored = async () => (await loadBots(paths))[0]!.tasks!.find(one => one.id === task.id)!
+    const lines = async () => (await readRuns(paths)).filter(line => line.task === task.id).map(line => ({ state: line.state, at: line.at, ...(line.missed ? { missed: line.missed } : {}), ...(line.late ? { late: true } : {}) }))
+    return { paths, task, said, at, tick, stored, lines, finishing }
+  }
+
+  it('a paused request does not run while paused, and once resumed it owes nothing for the days it was off and runs at its next regular time', async () => {
+    const { paths, task, said, tick, stored, lines } = await world()
+    expect(await tick(3, 6, 16)).toEqual([task.id])
+    expect(await pauseKept(paths, task.id, true, new Date(2026, 2, 3, 9, 0))).toBe(true)
+    expect((await stored()).paused).toBe(true)
+    for (const day of [4, 5, 6]) expect(await tick(day, 6, 16)).toEqual([])
+    expect(await pauseKept(paths, task.id, false, new Date(2026, 2, 6, 13, 30))).toBe(true)
+    expect((await stored()).paused).toBeUndefined()
+    expect(await tick(6, 13, 31)).toEqual([])
+    expect(await tick(7, 6, 16)).toEqual([task.id])
+    expect(said.map(run => run.id)).toEqual([task.id, task.id])
+    expect(await lines()).toEqual([{ state: 'done', at: new Date(2026, 2, 3, 6, 16).toISOString() }, { state: 'done', at: new Date(2026, 2, 7, 6, 16).toISOString() }])
+    expect(await pauseKept(paths, 'task-none', true, new Date(2026, 2, 7, 7, 0))).toBe(false)
+  })
+
+  it('run now starts the request once in its own room and leaves its next regular time where it was', async () => {
+    const { task, said, at, tick, stored, lines, finishing } = await world()
+    expect(await tick(3, 6, 16)).toEqual([task.id])
+    const before = (await stored()).lastRunAt
+    expect(await runNow(at(3, 11, 5), task.id)).toBe(true)
+    await Promise.all(finishing.splice(0))
+    expect(said.map(run => ({ id: run.id, room: run.room, goal: run.goal }))).toEqual([1, 2].map(() => ({ id: task.id, room: said[0]!.room, goal: '베란다 화분 흙 마름 확인' })))
+    expect((await stored()).lastRunAt).toBe(before)
+    expect(await tick(3, 11, 6)).toEqual([])
+    expect(await tick(4, 6, 16)).toEqual([task.id])
+    expect(await lines()).toEqual([3, 3, 4].map((day, n) => ({ state: 'done', at: new Date(2026, 2, day, [6, 11, 6][n]!, [16, 5, 16][n]!).toISOString() })))
+    expect(await runNow(at(4, 7, 0), 'task-none')).toBe(false)
   })
 })
 

@@ -13,7 +13,7 @@ const parts = [
 ]
 const task = { id: 't1', goal: '이번 겨울 시립 전시랑 공연 일정 모아줘', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { ask: '겨울 시립 전시와 공연 일정, 날짜와 링크', members: parts, hires: 2, maxHires: 8, maxDepth: 2, big: false } } as unknown as DelegatedTask
 const host = {} as Parameters<typeof assignTool>[1]
-const SCHEDULE = { list: async () => [], add: async () => { throw new Error('unused') }, remove: async () => false }
+const SCHEDULE = { list: async () => [], add: async () => { throw new Error('unused') }, remove: async () => false, change: async () => false }
 
 describe('the merge turn and the team tools: one result text in both merge turns, facts in the hand-back, final descriptions', () => {
   it('every turn the app starts by itself tells the lead, right under its instruction, to reply in the language the person writes in, not the note\'s', () => {
@@ -53,7 +53,7 @@ describe('the merge turn and the team tools: one result text in both merge turns
   it('assign, steer and schedule say what one call does and returns, at most 220, with no Korean and no other tool\'s name; schedule ends no turn', () => {
     const assign = assignTool({} as VaultPaths, host, () => undefined), steer = steerTool({} as VaultPaths, host, () => undefined)
     const duty = scheduleTool({ ...SCHEDULE, watchable: ['notifications'] }), plain = scheduleTool(SCHEDULE)
-    expect([assign, steer, duty, plain].map(tool => tool.description.length)).toEqual([218, 194, 194, 194])
+    expect([assign, steer, duty, plain].map(tool => tool.description.length)).toEqual([218, 194, 178, 178])
     for (const tool of [assign, steer, duty]) expect(tool.description).not.toMatch(/\p{Script=Hangul}|\b(?:assign|steer|schedule|stop)\b/u)
     expect(duty.closes).toBeUndefined()
     const args = assign.argsSchema as { properties: { ask: { description: string }; parts: { items: { properties: Record<string, { description: string }> } }; then: { properties: { after: { description: string } } } } }

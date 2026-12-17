@@ -46,7 +46,7 @@ it('list gives each kept item its next time, last state, passed-over count and l
     line('t1', 10, 'done', { at: at(10, 13, 5), late: true, missed: 2 }),
     { task: 'gone', bot: 'bot-1', what: '세탁소 들르기 알려줘', due: at(5, 18, 30), at: at(6, 10), state: 'done' as const, late: true as const },
   ]
-  const tool = scheduleTool({ list: async () => [flour], runs: async () => lines, add: async () => { throw new Error('not here') }, remove: async () => false, now: () => new Date(2026, 11, 11, 8, 0) })
+  const tool = scheduleTool({ list: async () => [flour], runs: async () => lines, add: async () => { throw new Error('not here') }, remove: async () => false, change: async () => false, now: () => new Date(2026, 11, 11, 8, 0) })
   const listed = JSON.parse(await tool.run({ action: 'list' }, { task: '' }) as string)
   expect(listed.scheduled[0]).toEqual({
     id: 't1', what: '빵집 밀가루 주문량 확인', when: 'weekdays 07:40', next: '12-14 07:40', lastState: 'done', missed: 2,
@@ -57,7 +57,7 @@ it('list gives each kept item its next time, last state, passed-over count and l
 
 it('a task from before the history keeps its last run in the list', async () => {
   const old: BotTask = { id: 't1', name: '빵', goal: '식빵 굽는 시간', lastRunAt: at(4, 6), schedule: { days: [5], hour: 6, minute: 0 } }
-  const tool = scheduleTool({ list: async () => [old], runs: async () => [], add: async () => { throw new Error('not here') }, remove: async () => false, now: () => new Date(2026, 11, 6, 8, 0) })
+  const tool = scheduleTool({ list: async () => [old], runs: async () => [], add: async () => { throw new Error('not here') }, remove: async () => false, change: async () => false, now: () => new Date(2026, 11, 6, 8, 0) })
   expect(JSON.parse(await tool.run({ action: 'list' }, { task: '' }) as string).scheduled[0]).toEqual({ id: 't1', what: '식빵 굽는 시간', when: 'Fri 06:00', next: '12-11 06:00', lastRun: '12-04 06:00' })
 })
 
@@ -65,7 +65,7 @@ it('the list of twelve kept items with full histories and ten earlier lines stay
   const tasks: BotTask[] = Array.from({ length: 12 }, (_, n) => ({ id: `task-mj${n}abcd-${n}f3a`, name: '밀가루', goal: `빵집 밀가루 주문량 확인하고 모자라면 알려줘 ${n}`, since: at(1, 6), schedule: { days: [1, 2, 3, 4, 5], hour: 7, minute: 40 } }))
   const lines = tasks.flatMap(task => [line(task.id, 7, 'missed'), line(task.id, 8, 'missed'), line(task.id, 9, 'done', { late: true, missed: 2 }), line(task.id, 10, 'failed'), line(task.id, 11, 'done')])
   const gone = Array.from({ length: 10 }, (_, n) => line(`gone-${n}`, 5, 'done', { what: `지난 일 ${n}` }))
-  const tool = scheduleTool({ list: async () => tasks, runs: async () => [...gone, ...lines], add: async () => { throw new Error('not here') }, remove: async () => false, now: () => new Date(2026, 11, 11, 12, 0) })
+  const tool = scheduleTool({ list: async () => tasks, runs: async () => [...gone, ...lines], add: async () => { throw new Error('not here') }, remove: async () => false, change: async () => false, now: () => new Date(2026, 11, 11, 12, 0) })
   const text = await tool.run({ action: 'list' }, { task: '' }) as string
   expect(JSON.parse(text).scheduled[0].runs).toHaveLength(5)
   expect(text.length).toBeLessThan(4000)

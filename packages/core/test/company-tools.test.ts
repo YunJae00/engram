@@ -954,7 +954,7 @@ test('three short lines handed back come back as their three lines, and an asked
 
 test('c4 C7: asking for the schedules or cancelling the one just listed is the model\'s schedule call, which lists and removes by id; no host matcher reads the words', async () => {
   const tasks: BotTask[] = [{ id: 'a', name: '등대 개방 시간 알려줘', goal: '등대 개방 시간 알려줘', schedule: { days: [3], hour: 10, minute: 0 } } as BotTask]
-  const tool = scheduleTool({ list: async () => tasks, add: async () => { throw new Error('not here') }, remove: async id => { const at = tasks.findIndex(one => one.id === id); if (at < 0) return false; tasks.splice(at, 1); return true } })
+  const tool = scheduleTool({ list: async () => tasks, add: async () => { throw new Error('not here') }, remove: async id => { const at = tasks.findIndex(one => one.id === id); if (at < 0) return false; tasks.splice(at, 1); return true }, change: async () => false })
   const listed = JSON.parse(await tool.run({ action: 'list' }, { task: '' }) as string) as { scheduled: { id: string; when: string }[] }
   expect(listed.scheduled.map(one => [one.id, one.when])).toEqual([['a', 'Wed 10:00']])
   await tool.run({ action: 'remove', id: 'a' }, { task: '' })
@@ -1394,7 +1394,7 @@ test('s1a: a status ask or a question about what the team did over a span is ans
 test('s1a: one path: the lead\'s step calls team, assign or schedule add from one menu; no tool reply ends the turn and the lead\'s own line follows each; another wording of the same kind gets the same menu and options', async () => {
   const o = await office()
   const kept: BotTask[] = []
-  const schedule = scheduleTool({ list: async () => kept, add: async input => { const one = { id: `k${kept.length + 1}`, ...input }; kept.push(one); return one }, remove: async () => true, now: () => new Date(2026, 10, 18, 9, 0) })
+  const schedule = scheduleTool({ list: async () => kept, add: async input => { const one = { id: `k${kept.length + 1}`, ...input }; kept.push(one); return one }, remove: async () => true, change: async () => false, now: () => new Date(2026, 10, 18, 9, 0) })
   const menu = [teamTool(o.paths, o.changed), o.tool, schedule]
   const seen: { tools: string[]; effort?: string; hint?: string }[] = []
   const replies: Record<string, unknown>[] = []
