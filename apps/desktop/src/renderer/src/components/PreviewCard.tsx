@@ -12,6 +12,7 @@ export function paintedSize(stage: ParentNode | null): [number, number] {
 }
 
 export function previewIcon(frame: Pick<PreviewFrame, 'phase' | 'title' | 'activity' | 'source'>) {
+  if (frame.source === 'doc') return FileText
   if (frame.phase !== 'activity') return frame.source === 'web' ? Globe : AppWindow
   if (frame.title === 'Outlook') return frame.activity === 'Checking your calendar' ? Calendar : Mail
   return frame.title === 'Excel' ? FileSpreadsheet : frame.title === 'PowerPoint' ? Presentation : FileText

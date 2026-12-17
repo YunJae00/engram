@@ -10,7 +10,7 @@ vi.mock('../src/renderer/src/lib/appPreviewStream.js', () => ({ setAppPreviewVis
 vi.mock('../src/renderer/src/lib/agentMirrorLive.js', () => ({ agentMirror: {} }))
 const frame = (id: string, at: number, source: 'web' | 'app' = 'app'): PreviewFrame => ({ id, at, source, title: id, phase: 'ready' })
 function Room({ frames, busy = true, compact = false, paged = false, lane = 'unit-panel' }: { frames: PreviewFrame[]; busy?: boolean; compact?: boolean; paged?: boolean; lane?: string }) {
-  const panel = useWorkPanel(lane, frames, busy, compact, paged)
+  const panel = useWorkPanel(lane, frames, [], busy, compact, paged)
   return createElement('div', null, createElement(WorkChip, { panel, lang: 'ko' }), createElement(WorkPanel, { panel, busy, lang: 'ko' }))
 }
 const room = (props: Parameters<typeof Room>[0]) => renderToStaticMarkup(createElement(Room, props))

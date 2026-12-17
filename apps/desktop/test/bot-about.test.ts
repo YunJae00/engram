@@ -60,6 +60,10 @@ it('with nothing kept each part says so, and the profile sheet itself has no fie
 
 it('a file in the profile opens the way an answer card opens it, and the name is changed only where a new bot is named', () => {
   const source = readFileSync(new URL('../src/renderer/src/list/BotAbout.tsx', import.meta.url), 'utf8')
-  expect(source).toContain("new CustomEvent('engram:open-artifact', { detail: file.href })")
-  expect(readFileSync(new URL('../src/renderer/src/list/Sheets.tsx', import.meta.url), 'utf8')).not.toContain('BotName')
+  const sheets = readFileSync(new URL('../src/renderer/src/list/Sheets.tsx', import.meta.url), 'utf8')
+  const room = readFileSync(new URL('../src/renderer/src/views/RoomView.tsx', import.meta.url), 'utf8')
+  expect(source).toContain('onClick={() => onFile(file.href)}')
+  expect(sheets).toContain('<BotAbout id={row.room} onFile={href => { openFile(row.room, href); onChat() }} />')
+  expect(room).toContain("const open = (event: Event) => openFile(room, String((event as CustomEvent<string>).detail))")
+  expect(sheets).not.toContain('BotName')
 })

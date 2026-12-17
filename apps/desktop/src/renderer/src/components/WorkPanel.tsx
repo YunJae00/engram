@@ -7,9 +7,14 @@ import { keepTabInView } from '../lib/tabRow.js'
 import { setAppPreviewVisible } from '../lib/appPreviewStream.js'
 import { PreviewCard, previewIcon } from './PreviewCard.js'
 import type { PreviewFrame } from './usePreviewFrames.js'
+import { useNewer, type DocTab } from '../lib/docTabs.js'
+import { renderMarkdown } from '../lib/markdown.js'
+import type { ArtifactViewDto } from '../../../shared/types.js'
+import { t } from '../i18n.js'
 
 type Choice = 'auto' | 'open' | 'closed'
 const choices = new Map<string, Choice>()
+const raised = new Map<string, number>()
 
 export function shownFrames(all: PreviewFrame[], busy: boolean): PreviewFrame[] {
   return all.filter(frame => frame.phase !== 'empty' && (busy || frame.phase !== 'activity'))
@@ -30,9 +35,11 @@ export function previewAppVisible(frame: PreviewFrame | undefined, shown: boolea
   return shown && frame?.source === 'app' && frame.phase !== 'activity'
 }
 
-export function useWorkPanel(lane: string, all: PreviewFrame[], busy: boolean, compact: boolean, paged: boolean) {
+export const docFrame = (tab: DocTab): PreviewFrame => ({ id: `doc:${tab.id}`, source: 'doc', title: tab.name, at: tab.at, phase: 'ready' })
+
+export function useWorkPanel(lane: string, all: PreviewFrame[], docs: readonly DocTab[], busy: boolean, compact: boolean, paged: boolean) {
   const presence = useId()
-  const frames = shownFrames(all, busy)
+  const frames = [...shownFrames(all, busy), ...docs.map(docFrame)]
   const [choice, setChoice] = useState<Choice>(() => choices.get(lane) ?? 'auto')
   const [selected, setSelected] = useState<string>()
   const choose = (next: Choice) => { choices.set(lane, next); setChoice(next) }
@@ -40,6 +47,13 @@ export function useWorkPanel(lane: string, all: PreviewFrame[], busy: boolean, c
   const working = busy && frames.length > 0
   useEffect(() => { if (working && choices.get(lane) === 'closed') choose('auto') }, [working, lane])
   useEffect(() => { if (paged && choices.get(lane) === 'open') choose('auto') }, [paged, lane])
+  const opened = docs.reduce<DocTab | undefined>((last, tab) => !last || tab.at > last.at ? tab : last, undefined)
+  useEffect(() => {
+    if (!opened || raised.get(lane) === opened.at) return
+    raised.set(lane, opened.at)
+    setSelected(docFrame(opened).id)
+    choose('open')
+  }, [opened, lane])
   const shown = !paged && frames.length > 0 && panelShown(choice, compact)
   const front = frontFrame(frames, selected)
   const live = frames.some(frame => previewAppVisible(frame, shown))
@@ -64,7 +78,7 @@ export function WorkPanel({ panel, busy, lang }: { panel: Panel; busy: boolean; 
   const words = threadWords(lang).workPreview
   return <aside className="work-panel" data-testid="work-panel" data-mode={panel.compact ? 'sheet' : 'docked'} data-lane={lane} aria-label={words.title}>
     <header className="work-panel-head">
-      {frames.length < 2 ? <strong className="work-panel-title">{words.title}</strong> : <div className="work-tabs" role="tablist" aria-label={words.choose} onKeyDown={event => {
+      {frames.length < 2 ? <strong className="work-panel-title">{front.source === 'doc' ? front.title : words.title}</strong> : <div className="work-tabs" role="tablist" aria-label={words.choose} onKeyDown={event => {
         if (frames.length < 2 || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return
         event.preventDefault()
         panel.select(previewNeighbor(frames, front.id, event.key === 'ArrowRight' ? 1 : -1))
@@ -76,6 +90,23 @@ export function WorkPanel({ panel, busy, lang }: { panel: Panel; busy: boolean; 
       {front.source === 'web' && <button type="button" className="work-panel-act" data-testid="work-panel-bigger" aria-label={words.openBeside} title={words.openBeside} onClick={() => webPane.open(lane)}><Maximize2 size={15} aria-hidden /></button>}
       <button type="button" className="work-panel-act" data-testid="work-panel-close" aria-label={words.hide} title={words.hide} onClick={panel.close}><X size={15} aria-hidden /></button>
     </header>
-    <PreviewCard key={previewSlot(front, lane)} frame={front} busy={busy} lang={lang} lane={lane} />
+    {front.source === 'doc' ? <DocView key={front.id} id={front.id.slice('doc:'.length)} /> : <PreviewCard key={previewSlot(front, lane)} frame={front} busy={busy} lang={lang} lane={lane} />}
   </aside>
+}
+
+function DocView({ id }: { id: string }) {
+  const shown = useNewer(id) ?? id
+  const [view, setView] = useState<ArtifactViewDto | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let alive = true
+    setError('')
+    window.engram.artifactRead(shown).then(next => { if (alive) setView(next) }).catch(() => { if (alive) { setView(null); setError(t('artifact.unavailable')) } })
+    return () => { alive = false }
+  }, [shown])
+  return <div className="work-doc" data-testid="work-doc" data-file={shown} aria-busy={!view && !error}>
+    {error && <p className="computer-error" role="alert">{error}</p>}
+    {view && view.text === null && <p className="setting-hint">{t('artifact.noPreview')}</p>}
+    {view?.text && (/\.md$/i.test(view.name) ? <div className="bubble-msg-body">{renderMarkdown(view.text)}</div> : <pre>{view.text}</pre>)}
+  </div>
 }

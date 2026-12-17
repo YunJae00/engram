@@ -3,7 +3,6 @@ import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type M
 import { api } from './api.js'
 import { AppNotices, Toast, useToastDismiss } from './components/AppNotices.js'
 import { ComputerStatus } from './components/ComputerStatus.js'
-import { ArtifactSheet } from './components/ArtifactSheet.js'
 import { FirstSetup } from './components/FirstSetup.js'
 import { AppProvider } from './state.js'
 import { useShellState } from './state-slices.js'
@@ -25,19 +24,8 @@ const SettingsView = lazy(() => import('./views/SettingsView.js').then((m) => ({
 function Windowed({ testId, children }: { testId: string; children: ReactNode }) {
   const { toast } = useShellState()
   const hideToast = useToastDismiss()
-  const [artifactId, setArtifactId] = useState<string | null>(null)
-  useEffect(() => {
-    const openArtifact = (event: Event) => {
-      const id = String((event as CustomEvent<string>).detail)
-      if (/\.(md|txt|csv|tsv|json)$/i.test(id)) setArtifactId(id)
-      else void api.artifactOpen(id).catch(() => setArtifactId(id))
-    }
-    window.addEventListener('engram:open-artifact', openArtifact)
-    return () => window.removeEventListener('engram:open-artifact', openArtifact)
-  }, [])
   return <div className="shell" data-testid={testId} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'none' }} onDrop={(event) => event.preventDefault()}>
     {children}
-    {artifactId && <ArtifactSheet id={artifactId} onClose={() => setArtifactId(null)} />}
     {toast && <Toast key={toast.id} message={toast.message} onDone={hideToast} />}
     <ComputerStatus />
   </div>

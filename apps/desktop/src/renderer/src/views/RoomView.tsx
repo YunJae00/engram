@@ -23,6 +23,8 @@ import { DecisionMotion } from '../components/DecisionMotion.js'
 import { pastOptions } from '../../../shared/task-waits.js'
 import { useRoomDecision } from '../lib/useRoomDecision.js'
 import { WorkChip, WorkPanel, useWorkPanel } from '../components/WorkPanel.js'
+import { ChatFiles, openFile, useDocTabs } from '../lib/docTabs.js'
+import { linkedFiles } from '../markdown.js'
 import { usePageShown, usePreviewFrames } from '../components/usePreviewFrames.js'
 import { useCompactBrowser } from '../lib/useCompactBrowser.js'
 import { WebPane } from '../components/WebPane.js'
@@ -158,8 +160,14 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const frames = usePreviewFrames(lane)
   const { compact, host } = useCompactBrowser(lane)
   const paged = usePageShown(lane)
-  const panel = useWorkPanel(lane, frames, busy, compact, paged === 'side' || paged === 'full')
+  const docs = useDocTabs(room)
+  const panel = useWorkPanel(lane, frames, docs, busy, compact, paged === 'side' || paged === 'full')
   const lang = threadLang(messages)
+  useEffect(() => {
+    const open = (event: Event) => openFile(room, String((event as CustomEvent<string>).detail))
+    window.addEventListener('engram:open-artifact', open)
+    return () => window.removeEventListener('engram:open-artifact', open)
+  }, [room])
   const [opened, setOpened] = useState<string | null>(null)
   useEffect(() => {
     let live = true
@@ -196,7 +204,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
         {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
         <BotComposer botId={room} initialDraft={draft} busy={speaking} placeholder={t('bots.placeholder')} notice={<><MentionAway room={room} roster={roster} group={isGroupRoom(room)} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
       </div>
-      <WorkPanel panel={panel} busy={busy} lang={lang} />
+      <ChatFiles.Provider value={linkedFiles(messages)}><WorkPanel panel={panel} busy={busy} lang={lang} /></ChatFiles.Provider>
       <WebPane key={lane} channel={lane} busy={busy} docked={panel.shown && !compact} onStop={stop} />
     </section>
   </>

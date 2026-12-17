@@ -9,6 +9,7 @@ import { useEscape } from '../lib/useEscape.js'
 import { useDimmedTitleBar } from '../lib/useDimmedTitleBar.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import { BotAbout } from './BotAbout.js'
+import { openFile } from '../lib/docTabs.js'
 import { armAddedClose } from './addedClose.js'
 import { elided, exchangeView, heard, refusalKey, type FriendExchange } from './friendExchange.js'
 import { rowLine } from './rowLine.js'
@@ -81,7 +82,7 @@ export function ProfileSheet({ row, onClose, onChat }: { row: ListRow; onClose()
           <p className="profile-line">{t(row.primary ? 'list.lead' : 'list.teammate')}</p>
           {row.role && <p className="profile-note" data-testid="profile-role">{row.role}</p>}
           {line && <p className="profile-last">{line}</p>}
-          {row.kind === 'bot' && <BotAbout id={row.room} />}
+          {row.kind === 'bot' && <BotAbout id={row.room} onFile={href => { openFile(row.room, href); onChat() }} />}
         </>}
       <button className="list-pill tint" data-testid="profile-chat" onClick={onChat}>{t('list.chat')}</button>
     </div>

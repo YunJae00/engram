@@ -48,11 +48,9 @@ test('a bot\'s profile shows what it remembers, its routines and the files it ma
   await mkdir(SHOTS, { recursive: true })
   await writeFile(join(SHOTS, 'B8-1-profile.png'), await windowPng(app, list))
   await sheet.getByRole('button', { name: '가마일지.md' }).click()
-  await expect(list.getByTestId('artifact-sheet')).toContainText('화요일 1230도')
-  await list.keyboard.press('Escape')
-  await expect(list.getByTestId('artifact-sheet')).toHaveCount(0)
-  await list.keyboard.press('Escape')
   await expect(sheet).toHaveCount(0)
+  await expect(room.getByTestId('work-panel').getByTestId('work-doc')).toHaveText('가마일지화요일 1230도')
+  await expect(list.getByTestId('main-room').getByTestId('work-panel')).toHaveCount(0)
 
   await room.getByTestId('bots-input').fill('유약 얘기는 잊어 줘')
   await room.getByTestId('bots-input').press('Enter')

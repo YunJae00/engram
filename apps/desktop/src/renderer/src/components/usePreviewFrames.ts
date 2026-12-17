@@ -10,7 +10,7 @@ import { appPreviewFor } from '../lib/appPreviewStream.js'
 import type { FrameSource } from './FrameScreen.js'
 
 export type PreviewFrame = {
-  id: string; source: 'app' | 'web'; title: string; at: number; image?: string; stream?: FrameSource
+  id: string; source: 'app' | 'web' | 'doc'; title: string; at: number; image?: string; stream?: FrameSource
   hiddenByEngram?: number; live?: boolean; reconnecting?: boolean; connecting?: boolean
   activity?: string
   phase: 'activity' | 'ready' | 'waiting' | 'delayed' | 'no-snapshot' | 'unavailable' | 'empty'

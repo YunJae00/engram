@@ -30,7 +30,7 @@ function Part({ heading, none, testId, children }: { heading: StringKey; none: b
   </section>
 }
 
-export function BotAbout({ id }: { id: string }) {
+export function BotAbout({ id, onFile }: { id: string; onFile(href: string): void }) {
   const [about, setAbout] = useState<BotProfile | null>(null)
   useEffect(() => { void api.botProfile(id).then(setAbout, () => setAbout(null)) }, [id])
   if (!about) return null
@@ -41,7 +41,7 @@ export function BotAbout({ id }: { id: string }) {
       return <li key={at} data-paused={routine.paused || undefined}><span>{routine.what}</span><span className="shared-note">{[routineWhen(routine), ...state ? [state] : []].join(' · ')}</span></li>
     })}</Part>
     <Part heading="profile.files" none={!about.files.length} testId="profile-files">{about.files.map(file => <li key={file.href}>
-      <button type="button" className="profile-file" onClick={() => window.dispatchEvent(new CustomEvent('engram:open-artifact', { detail: file.href }))}>{file.name}</button>
+      <button type="button" className="profile-file" onClick={() => onFile(file.href)}>{file.name}</button>
     </li>)}</Part>
   </>
 }
