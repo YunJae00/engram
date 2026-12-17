@@ -1,13 +1,16 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { createBot, vaultPaths } from 'core'
+import { createBot, loadBots, readBotTranscript, vaultPaths } from 'core'
 import { closeTestApp, openSettings, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
+import { visibleRows } from './peer-world.js'
 import { access, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 const REPO_TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 const MAIN_ENTRY = fileURLToPath(new URL('../out/main/index.js', import.meta.url))
 const PREVIEW = join(REPO_TMP, 'onboarding-preview')
+const SHOTS = join(REPO_TMP, 'factory/sessions/parity/shots/impl')
+const HELLO = 'Hi Yunjae, I am Openus. I can look things up, sort your files and make documents for you.'
 let app: ElectronApplication
 let page: Page
 let vaultRoot: string
@@ -22,7 +25,7 @@ test.beforeEach(async () => {
   const userData = await mkdtemp(join(REPO_TMP, 'e2e-home-'))
   await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'en' }))
   mockDir = join(userData, 'mock')
-  await mkdir(mockDir); await writeFile(join(mockDir, 'default.txt'), 'OK')
+  await mkdir(mockDir); await writeFile(join(mockDir, 'default.txt'), HELLO)
   vaultRoot = join(await mkdtemp(join(REPO_TMP, 'e2e-onboard-')), 'Openus')
   const env = { ...process.env, ENGRAM_VAULT: '', ENGRAM_USERDATA: userData, ENGRAM_ONBOARD_ROOT: vaultRoot, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1', ENGRAM_BROWSER_EXTERNAL: '0' }
   app = await electron.launch({ timeout: 90000, args: [MAIN_ENTRY, '--no-sandbox'], env })
@@ -67,8 +70,16 @@ test('a fresh start asks for verified AI, then a name, and lands on the list', a
   expect(await page.evaluate(() => window.engram.settingsGet().then(settings => [settings.workMap, settings.workFiles, settings.workApps]))).toEqual([false, false, false])
   expect(await page.evaluate(() => window.engram.settingsGet().then(settings => [settings.defaultEngine, settings.aiSelections?.filing]))).toMatchObject(['claude', { engine: 'claude', model: '' }])
   await access(join(vaultRoot, 'workspace', 'AGENTS.md'))
+  const [first] = await loadBots(vaultPaths(vaultRoot))
+  expect(first).toMatchObject({ primary: true })
+  await expect.poll(async () => (await readBotTranscript(vaultPaths(vaultRoot), first!.id, 10)).map(row => [row.role, row.text]), { timeout: 30000 }).toEqual([['assistant', HELLO]])
+  await expect(page.getByTestId(`list-row-${first!.id}`).locator('.list-row-main')).toHaveAttribute('aria-current', 'true')
+  await expect.poll(() => visibleRows(page.getByTestId('bots-thread'))).toEqual([`봇:${HELLO}`])
+  await mkdir(SHOTS, { recursive: true })
+  await writeFile(join(SHOTS, 'B7-1-first-screen.png'), await windowPng(app, page))
   const lead = await roomWindow(app)
-  await expect(lead.locator('[data-testid="bots-thread"] [data-testid="bot-empty"]')).toBeVisible()
+  await expect.poll(() => visibleRows(lead.getByTestId('bots-thread'))).toEqual([`봇:${HELLO}`])
+  await expect(lead.locator('[data-testid="bots-thread"] [data-testid="bot-empty"]')).toHaveCount(0)
   await app.evaluate(() => { process.env['ENGRAM_ENGINE'] = 'none' })
   const fresh = await createBot(vaultPaths(vaultRoot), { name: 'New bot' })
   const titled = await page.evaluate(async id => {
@@ -218,7 +229,7 @@ test('first-run login states, then a room with no direct browser entry', async (
   const conversationsBefore = await page.evaluate(() => window.engram.botsList().then(bots => bots.length))
   const room = await roomWindow(app)
   await room.setViewportSize({ width: 1100, height: 825 })
-  await expect(room.locator('[data-testid="bots-thread"] [data-testid="bot-empty"]')).toBeVisible()
+  await expect.poll(() => visibleRows(room.getByTestId('bots-thread'))).toEqual([`봇:${HELLO}`])
   await expect(room.getByTestId('bots-input-add')).toHaveAttribute('aria-label', 'Add to conversation')
   await room.getByTestId('bots-input-add').click()
   expect(await room.getByTestId('composer-menu').getByRole('menuitem').evaluateAll(items => items.map(item => (item as HTMLElement).dataset['testid']))).toEqual(['composer-add-file', 'composer-add-photo'])

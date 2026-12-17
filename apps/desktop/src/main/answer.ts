@@ -275,14 +275,14 @@ export const friendsLine = (friends: readonly FriendLine[]): string => friends.l
 
 const greeting = new Set<string>()
 
-export async function greet(world: Pick<World, 'paths' | 'engine' | 'courier'>, botId: string, keep: (row: World['history'][number]) => Promise<void>): Promise<void> {
+export async function greet(world: Pick<World, 'paths' | 'engine' | 'courier'>, botId: string, keep: (row: World['history'][number]) => Promise<void>, person?: string): Promise<void> {
   if (greeting.has(botId)) return
   greeting.add(botId)
   try {
     const bot = (await loadBots(world.paths)).find(one => one.id === botId)
-    if (!bot || bot.primary || (await readBotTranscript(world.paths, botId, 1)).length) return
+    if (!bot || (await readBotTranscript(world.paths, botId, 1)).length) return
     const own: World = { paths: world.paths, botId, engine: world.engine, ...(world.courier ? { courier: world.courier } : {}), history: [] }
-    const { trace } = await answer(own, GREETING, { internal: true, tools: [] })
+    const { trace } = await answer(own, person ? `${GREETING} Their name is ${JSON.stringify(person)}.` : GREETING, { internal: true, tools: [] })
     const row = own.history.at(-1)
     if (!trace.error && row?.role === 'assistant' && row.text.trim() && !(await readBotTranscript(world.paths, botId, 1)).length) await keep(row)
   } finally { greeting.delete(botId) }

@@ -1,4 +1,4 @@
-import { writeJsonFile, createPidLedger, engineCwd, isFriendLink, joinTeam, killAllEngineChildrenSync, LINK_SCHEMES, loadAbsorbState, normalizeCapture, reclassifyImported, runImport, setSpawnObserver, sweepStaleEnginePids } from 'core'
+import { writeJsonFile, createPidLedger, engineCwd, isFriendLink, joinTeam, loadBots, killAllEngineChildrenSync, LINK_SCHEMES, loadAbsorbState, normalizeCapture, reclassifyImported, runImport, setSpawnObserver, sweepStaleEnginePids } from 'core'
 import { app, BrowserWindow, crashReporter, globalShortcut, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, shell, type WebContents } from 'electron'
 import { rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -7,7 +7,7 @@ import type { NoteDto, OnboardPayload } from '../shared/types.js'
 import { registerSettingsIpc, setBrainChoiceHook } from './config-ipc.js'
 import { allowNavigation, isAllowedExternalUrl, RENDERER_CSP } from './security.js'
 import { detectApiKeyEnv } from './installer.js'
-import { abortAllChat, broadcast, drainAbsorbQueue, friendLinkOpened, registerEngineIpc, registerIpc, revalidateEngines, runPipelineAsync, scheduleAutoTidy, startEngineWatch, toDto } from './ipc.js'
+import { abortAllChat, broadcast, drainAbsorbQueue, friendLinkOpened, greetNew, registerEngineIpc, registerIpc, revalidateEngines, runPipelineAsync, scheduleAutoTidy, startEngineWatch, toDto } from './ipc.js'
 import { fixMacPath } from './macos-path.js'
 import { watchNotes, type NotesWatchHandle } from './notes-watch.js'
 import { loadSettings, updateSettings } from './settings.js'
@@ -455,6 +455,7 @@ function registerBaseIpc(): void {
     await saveVaultRoot(payload.root)
     await markFirstSetup(ctx)
     await updateSettings(settings => ({ ...settings, personName: payload.personName.trim() }))
+    greetNew(ctx, (await loadBots(ctx.paths)).filter(bot => bot.primary).map(bot => bot.id), revalidateEngines(ctx))
     if (payload.importFolder) {
       await runImport(ctx.paths, payload.importFolder, {
         onProgress: (done, total) => broadcast({ type: 'import:progress', done, total }),

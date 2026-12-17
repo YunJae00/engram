@@ -618,6 +618,19 @@ export function abortAllChat(channel?: string): void {
 let onEnginesChanged: (() => Promise<void>) | null = null
 let onFilingProbe: ((states: EngineStatusDto[]) => Promise<void>) | null = null
 
+export function greetNew(ctx: VaultContext, ids: readonly string[], after: Promise<unknown> = Promise.resolve()): void {
+  void after.then(async () => {
+    const engine = await chatEngine(ctx.engines)
+    const person = (await loadSettings()).personName?.trim()
+    if (engine) await Promise.all(ids.map(id => greet({ paths: ctx.paths, engine }, id, async row => {
+      const said = newTurnId()
+      await appendBotTurn(ctx.paths, id, { role: 'assistant', text: row.text, at: new Date().toISOString(), ...(row.options ? { options: row.options } : {}), id: said })
+      broadcast({ type: 'chat:done', channel: botChannel(id), text: row.text, id: said, ...(row.options ? { options: row.options } : {}) })
+      broadcast({ type: 'bots:changed' })
+    }, person)))
+  }).catch(error => flog('greeting', error))
+}
+
 export function registerIpc(ctx: VaultContext): void {
   const meaning = { full: semanticQuery, live: semanticQueryIfLive }
   setDesktopEngineResolver(async () => chatEngine(ctx.engines))
@@ -676,22 +689,11 @@ export function registerIpc(ctx: VaultContext): void {
     if (shortcut !== true && !visitedOrigins.has(origin) && !browserOrigins.has(origin)) return null
     return siteIcon(origin)
   })
-  const greetNew = (ids: readonly string[], after: Promise<unknown> = Promise.resolve()): void => {
-    void after.then(async () => {
-      const engine = await chatEngine(ctx.engines)
-      if (engine) await Promise.all(ids.map(id => greet({ paths, engine }, id, async row => {
-        const said = newTurnId()
-        await appendBotTurn(paths, id, { role: 'assistant', text: row.text, at: new Date().toISOString(), ...(row.options ? { options: row.options } : {}), id: said })
-        broadcast({ type: 'chat:done', channel: botChannel(id), text: row.text, id: said, ...(row.options ? { options: row.options } : {}) })
-        broadcast({ type: 'bots:changed' })
-      })))
-    }).catch(error => flog('greeting', error))
-  }
   ipcMain.handle('bots:create', async (_e, input: Parameters<typeof createBot>[1]) => {
     const bot = await createBot(paths, { name: input.name, purpose: input.purpose, ...(Object.hasOwn(input, 'character') ? { character: input.character } : {}) })
     await rememberSelections([botChannel(bot.id)])
     broadcast({ type: 'bots:changed' })
-    greetNew([bot.id])
+    greetNew(ctx, [bot.id])
     return bot
   })
   ipcMain.handle('quick:pickFiles', (event, count: unknown) => pickQuickFiles(event.sender, paths, count))
@@ -1294,7 +1296,7 @@ export function registerIpc(ctx: VaultContext): void {
     await loadBrainConnections()
     const composed = new Set<string>(), turnId = randomUUID()
     const desk = !webOnly && permission !== 'plan' && engine.desktopToolIsolation === true
-    const changed = (created: readonly string[] = []) => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }); if (created.length) greetNew(created, [...chatAborts].find(entry => entry.channel === channel)?.ended) }
+    const changed = (created: readonly string[] = []) => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }); if (created.length) greetNew(ctx, created, [...chatAborts].find(entry => entry.channel === channel)?.ended) }
     return fullMenu({
       paths,
       channel,
