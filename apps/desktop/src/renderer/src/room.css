@@ -88,9 +88,9 @@ button.sent-chip:hover { color: var(--text); }
 
 .bots-write { position: relative; z-index: 3; flex: none; margin: 0 var(--gutter) var(--space-4); }
 .chat-write { position: relative; display: flex; flex-direction: column; gap: var(--space-1); padding: 10px 10px var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-composer); background: var(--bg-raised); transition: border-color var(--motion) var(--ease), box-shadow var(--motion) var(--ease); }
-.chat-write:focus-within { border-color: var(--line-strong); box-shadow: 0 0 0 3px var(--fill-control); }
+.chat-write:has(:focus-visible) { border-color: var(--line-strong); box-shadow: 0 0 0 3px var(--fill-control); }
 .chat-write textarea { width: 100%; min-width: 0; min-height: 28px; max-height: min(196px, 28vh); padding: 2px 6px; overflow-y: auto; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text); font: var(--t-chat); letter-spacing: -0.01em; resize: none; field-sizing: content; }
-.chat-write textarea:focus { border: 0; outline: none; box-shadow: none; }
+.chat-write textarea:focus-visible { border: 0; outline: none; box-shadow: none; }
 .chat-write textarea::placeholder { color: var(--text-3); }
 .chat-write-footer { display: flex; align-items: center; gap: var(--space-2); min-height: var(--control); }
 .chat-write-tools { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-1); }

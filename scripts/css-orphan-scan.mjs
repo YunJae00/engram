@@ -35,6 +35,15 @@ export function unscopedSelectors(css) {
   return found
 }
 
+export function pointerFocusRings(css) {
+  const found = []
+  for (const match of css.replace(/\/\*[\s\S]*?\*\//g, ' ').matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+    if (!/\b(outline|box-shadow|border-color)\s*:/.test(match[2])) continue
+    for (const selector of match[1].split(/,(?![^(]*\))/)) if (/:focus(?!-visible)/.test(selector)) found.push(selector.trim())
+  }
+  return found
+}
+
 export function definedClasses(css) {
   const names = new Set()
   const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, ' ')
@@ -174,7 +183,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error('\nScope the rule under the feature\'s class, or move a true base rule into styles.css inside :where().')
   }
 
-  if (fatal.length > 0 || unused.length > 0 || drift.length > 0 || unscoped.length > 0) process.exit(1)
+  const rings = [...sheets, resolve(STYLESHEET)].flatMap(file => pointerFocusRings(readFileSync(file, 'utf8')).map(selector => ({ where: repoPath(RENDERER, file), selector })))
+  if (rings.length > 0) {
+    console.error(`css-orphan-scan: ${rings.length} focus ring(s) drawn on a mouse click too:`)
+    for (const { where, selector } of rings) console.error(`  ${where}  ${selector}`)
+    console.error('\nDraw a focus ring only for keyboard focus: use :focus-visible, or :has(:focus-visible) on a container.')
+  }
+
+  if (fatal.length > 0 || unused.length > 0 || drift.length > 0 || unscoped.length > 0 || rings.length > 0) process.exit(1)
 
   console.log('css-orphan-scan: clean')
 }

@@ -25,7 +25,7 @@
 .browser-address-field > .computer-spinner { right: 12px; }
 .live-address { width: 100%; min-width: 0; height: var(--control); padding: 0 34px; border: 1px solid transparent; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text); font: var(--t-secondary); text-overflow: ellipsis; }
 .live-address:hover { background: var(--fill-selected); }
-.live-address:focus { border-color: var(--line-strong); background: var(--bg-raised); box-shadow: 0 0 0 3px var(--fill-control); }
+.live-address:focus-visible { border-color: var(--line-strong); background: var(--bg-raised); box-shadow: 0 0 0 3px var(--fill-control); }
 .web-pane-stop { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px; border-radius: var(--radius-full); background: var(--text); color: var(--bg-window); font: var(--t-caption); font-weight: 600; }
 .web-pane-back { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text); font: var(--t-caption); font-weight: 600; white-space: nowrap; transition: background var(--motion) var(--ease); }
 .web-pane-back:hover { background: var(--fill-selected); }

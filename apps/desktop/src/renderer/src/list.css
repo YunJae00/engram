@@ -23,9 +23,9 @@
 .list-menu button { display: block; width: 100%; height: var(--control); padding: 0 var(--space-3); border-radius: 8px; text-align: left; font: var(--t-body); color: var(--text); }
 .list-menu button:hover, .list-menu button:focus-visible { background: var(--fill-control); outline: none; }
 .list-search { display: flex; align-items: center; gap: var(--space-2); height: var(--control); padding: 0 var(--space-2) 0 10px; border-radius: var(--radius-row); background: var(--fill-control); color: var(--text-3); transition: box-shadow var(--motion) var(--ease); }
-.list-search:focus-within { box-shadow: 0 0 0 2px var(--ring); }
+.list-search:has(:focus-visible) { box-shadow: 0 0 0 2px var(--ring); }
 .list-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--text); font: var(--t-body); box-shadow: none; outline: none; }
-.list-search input:is(:focus, :focus-visible) { box-shadow: none; outline: none; }
+.list-search input:focus-visible { box-shadow: none; outline: none; }
 .list-find { position: sticky; top: 0; z-index: 3; padding: var(--space-1) var(--space-1) var(--space-2); background: var(--bg-sidebar); }
 .list-tabs { display: flex; gap: var(--space-1); margin-top: var(--space-3); }
 .list-tabs button { height: 28px; padding: 0 var(--space-3); border-radius: var(--radius-full); font: var(--t-secondary); font-weight: 600; color: var(--text-3); transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
@@ -156,7 +156,6 @@
 .group-pick { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
 .group-pick-row { display: flex; align-items: center; gap: var(--space-3); min-height: var(--row-height); padding: 0 var(--space-2); border-radius: var(--radius-row); cursor: pointer; transition: background var(--motion-fast) var(--ease); }
 .group-pick-row:hover { background: var(--fill-control); }
-.group-pick-row:focus-within { outline: 2px solid var(--text-2); outline-offset: -2px; }
 .group-pick-row > input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .group-pick-name { font: var(--t-body); font-weight: 600; }
 .group-pick-role { min-width: 0; overflow: hidden; color: var(--text-2); font: var(--t-secondary); text-overflow: ellipsis; white-space: nowrap; }

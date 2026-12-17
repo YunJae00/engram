@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { definedClasses, selectedClasses, selectorDrift, unscopedSelectors, unusedClasses } from './css-orphan-scan.mjs'
+import { definedClasses, pointerFocusRings, selectedClasses, selectorDrift, unscopedSelectors, unusedClasses } from './css-orphan-scan.mjs'
 
 const sheet = definedClasses('.card { } .card-open { } .tone-warm { } .tone-cool { } .ghost { } .preview { } .row.dim { } .cell { } .mark { } /* .gone { } */')
 
@@ -43,4 +43,11 @@ test('a feature stylesheet may not style elements app-wide: a selector with no c
     :where(button[aria-pressed]) { color: red } * { margin: 0 } :root { --x: 1 } @media (prefers-reduced-motion) { *::before { animation: none } textarea { resize: none } }
     @keyframes spin { from { opacity: 0 } 50% { opacity: 1 } } /* p { color: red } */`
   assert.deepEqual(unscopedSelectors(css), ["label:has(> input[type='checkbox'])", 'select', 'textarea'])
+})
+
+test('a focus ring is drawn only for keyboard focus: :focus and :focus-within rings are reported, :focus-visible and non-ring focus rules are not', () => {
+  const css = `.pick-row:focus-within { outline: 2px solid gray } input:focus, .note:focus-visible { box-shadow: 0 0 0 3px blue }
+    .field:has(:focus-visible) { border-color: blue } .tools:focus-within { opacity: 1 } /* .old:focus { outline: 0 } */
+    @media (forced-colors: active) { .chip:focus { border-color: Highlight } }`
+  assert.deepEqual(pointerFocusRings(css), ['.pick-row:focus-within', 'input:focus', '.chip:focus'])
 })

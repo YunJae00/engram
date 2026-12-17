@@ -64,7 +64,12 @@ test('the group pick sheet centres each row\'s box, face and name, the box is 16
   await page.getByTestId('list-new-group').click()
   const sheet = page.getByTestId('group-sheet')
   for (const name of ['Openus', 'test']) await sheet.getByTestId(`group-pick-${world.bots[name]!.id}`).click()
-  await sheet.getByTestId(`group-pick-${world.bots['test']!.id}`).locator('input').focus()
+  const rings = await sheet.locator('.group-pick-row').evaluateAll(all => all.flatMap(row => [row, row.querySelector('input')!]).map(one => `${getComputedStyle(one).outlineStyle} ${getComputedStyle(one).boxShadow}`))
+  expect(rings.length).toBeGreaterThanOrEqual(8)
+  expect(rings.filter(one => one !== 'none none')).toEqual([])
+  await shot(page, 'group-sheet')
+  await page.keyboard.press('Shift+Tab')
+  expect(await sheet.locator('.group-pick-row input:focus').evaluate(one => getComputedStyle(one).outlineStyle)).toBe('solid')
   const rows = await sheet.locator('.group-pick-row').evaluateAll(all => all.map(row => {
     const box = row.getBoundingClientRect(), mid = (one: Element | null) => { const r = one!.getBoundingClientRect(); return r.top + r.height / 2 }
     const input = row.querySelector('input')!
@@ -72,5 +77,4 @@ test('the group pick sheet centres each row\'s box, face and name, the box is 16
   }))
   expect(rows.length).toBeGreaterThanOrEqual(4)
   for (const row of rows) { expect(row.off).toBeLessThanOrEqual(2); expect(row.size).toEqual([16, 16]); expect(row.hue).toMatch(/^[0-7]$/) }
-  await shot(page, 'group-sheet')
 })

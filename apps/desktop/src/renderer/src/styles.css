@@ -57,7 +57,7 @@ input, textarea, select {
   padding: 6px 12px;
   transition: border-color var(--motion) var(--ease), box-shadow var(--motion) var(--ease);
 }
-input:focus, textarea:focus, select:focus { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 30%, transparent); outline: none; }
+input:focus-visible, textarea:focus-visible, select:focus-visible { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 30%, transparent); outline: none; }
 input::placeholder, textarea::placeholder { color: var(--text-3); }
 
 .shell { position: relative; display: flex; flex-direction: column; height: 100%; background: var(--bg-window); overflow: hidden; }
