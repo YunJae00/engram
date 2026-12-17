@@ -70,9 +70,9 @@ test('seven named parts for one job: six markers are made and the tool result gi
   const sender = world.bots['하람']!
   const mine = await say(app, sender, '일곱 구역 가로등 점검을 한 명씩 맡겨 줘')
   await expect(mine.getByTestId('sent-marker')).toHaveCount(6, { timeout: 30_000 })
-  const results = (await readAudit(world.paths, new Date().toISOString().slice(0, 10))).filter(entry => entry.kind === 'result' && entry.tool === 'assign').map(entry => entry.detail ?? '')
-  expect(results).toHaveLength(2)
-  expect(JSON.parse(results[1]!)).toMatchObject({ started: [{ who: '서우' }, { who: '나은' }], refused: [{ who: '로운', reason: 'open-limit' }] })
+  const assigned = async (): Promise<string[]> => (await readAudit(world.paths, new Date().toISOString().slice(0, 10))).filter(entry => entry.kind === 'result' && entry.tool === 'assign').map(entry => entry.detail ?? '')
+  await expect.poll(async () => (await assigned()).length).toBe(2)
+  expect(JSON.parse((await assigned())[1]!)).toMatchObject({ started: [{ who: '서우' }, { who: '나은' }], refused: [{ who: '로운', reason: 'open-limit' }] })
   expect(await room(world.paths, world.bots['로운']!)).toEqual([])
   await expect.poll(() => visibleRows(mine), { timeout: 60_000 }).toEqual(['나:일곱 구역 가로등 점검을 한 명씩 맡겨 줘', '봇:일곱 명한테 나눠 맡길게요.', ...names.slice(0, 6).map(name => `항목:${name}·완료`), '봇:여섯 구역 점검이 끝났어요.'])
   await expect(mine.locator(NO_ERROR)).toHaveCount(0)
