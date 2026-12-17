@@ -1,7 +1,7 @@
 .room-window { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--bg-window); color: var(--text); font: var(--t-body); container: conversation / inline-size; }
 .room-window :focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; box-shadow: none; }
 
-.room-head { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: var(--title-height); padding: 6px calc(var(--space-4) + var(--title-end)); -webkit-app-region: drag; }
+.room-head { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: var(--title-height); padding: 6px calc(var(--space-4) + var(--title-end)) 6px var(--space-4); -webkit-app-region: drag; }
 .room-chip { display: inline-flex; align-items: center; gap: 6px; max-width: min(56%, 320px); height: 30px; padding: 0 12px 0 5px; border-radius: var(--radius-full); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), var(--shadow-raised); }
 .room-chip strong { min-width: 0; overflow: hidden; font: var(--t-name); text-overflow: ellipsis; white-space: nowrap; }
 .room-head small { font: var(--t-caption); color: var(--text-3); }
