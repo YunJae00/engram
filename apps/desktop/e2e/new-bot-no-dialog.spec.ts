@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { characterIndex, defaultCharacter, resolveCharacter } from '../../../packages/core/src/bot-character.js'
-import { closeTestApp, mascotArt } from './navigation.js'
+import { closeTestApp, characterArt } from './navigation.js'
 import { listWindow, shownRoom } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 
@@ -81,7 +81,7 @@ test.describe('new bot without a dialog', () => {
     expect(created.templateId).toBeFalsy()
     expect(created.label).toBeFalsy()
     await expect(room.locator('[data-testid="bot-empty"] h2')).toHaveText('New bot')
-    expect(await mascotArt(list.locator(`[data-testid="list-row-${created.id}"] .avatar`))).toBe(await mascotArt(room.locator('[data-testid="bot-empty"] .avatar')))
+    expect(await characterArt(list.locator(`[data-testid="list-row-${created.id}"] .avatar`))).toBe(await characterArt(room.locator('[data-testid="bot-empty"] .avatar')))
     await list.waitForTimeout(1000)
     await expect(room.locator('.bubble-turn.mine')).toHaveCount(0)
   })

@@ -116,7 +116,7 @@ test.describe.serial('bot avatar ui', () => {
     await expect(list.evaluate(() => window.engram.botUpdate('vis-new', { avatar: { image: 'data:image/svg+xml;base64,PHN2Zz4=' } }))).rejects.toThrow()
     await list.evaluate(() => window.engram.botUpdate('vis-chat', { avatar: { tint: 4 } }))
     await expect(rowFace('vis-chat')).toHaveAttribute('data-hue', '4')
-    await expect(rowFace('vis-chat')).toHaveAttribute('data-face', 'mascot')
+    await expect(rowFace('vis-chat')).toHaveAttribute('data-face', 'character')
     expect(await still(rowFace('vis-chat'))).toMatch(/^<svg /)
   })
 

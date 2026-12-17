@@ -71,7 +71,7 @@ test.afterEach(async () => {
 test('a new bot row opens its space and slides in over the enter token while what is below moves down smoothly, then the mark clears', async () => {
   const page = await launch('none', seedVisualVault)
   await expect(page.locator('.list-row[data-motion]')).toHaveCount(0)
-  expect(await page.evaluate(() => document.getAnimations().filter(one => one instanceof CSSAnimation && (one.effect as KeyframeEffect).target?.closest('.list-row')).map(one => `${(one as CSSAnimation).animationName} ${(one.effect as KeyframeEffect).target!.className}`))).toEqual([])
+  expect(await page.evaluate(() => document.getAnimations().filter(one => one instanceof CSSAnimation && (one.effect as KeyframeEffect).target?.closest('.list-row') && !(one.effect as KeyframeEffect).target!.closest('.avatar')).map(one => `${(one as CSSAnimation).animationName} ${(one.effect as KeyframeEffect).target!.className}`))).toEqual([])
   await watchList(page)
   const start = (await listLog(page)).frames.at(-1) ?? await restBelow(page)
   const id = await newBot(page), row = page.getByTestId(`list-row-${id}`)
@@ -196,5 +196,5 @@ test('a turn that arrives in an open room rises in over the slow token, and reop
   room = await roomWindow(app!, id)
   await expect(room.locator('.bubble-msg.assistant').last()).toContainText('Record this if you want it kept')
   await expect(room.locator('.bubble-turn.arrived')).toHaveCount(0)
-  expect(await room.evaluate(() => document.querySelector('[data-testid=bots-thread]')!.getAnimations({ subtree: true }).length)).toBe(0)
+  expect(await room.evaluate(() => document.querySelector('[data-testid=bots-thread]')!.getAnimations({ subtree: true }).filter(one => !(one.effect as KeyframeEffect).target?.closest('.avatar')).length)).toBe(0)
 })

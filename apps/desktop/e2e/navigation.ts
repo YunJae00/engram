@@ -156,9 +156,9 @@ export async function avatarArt(avatar: Locator): Promise<string> {
   return art.evaluate(node => node.outerHTML.replace(/\s+/g, ' ').trim())
 }
 
-export async function mascotArt(avatar: Locator): Promise<string> {
+export async function characterArt(avatar: Locator): Promise<string> {
   const art = await avatarArt(avatar)
-  await expect(avatar).toHaveAttribute('data-face', 'mascot')
+  await expect(avatar).toHaveAttribute('data-face', 'character')
   expect(art).toMatch(/^<svg /)
   return art
 }

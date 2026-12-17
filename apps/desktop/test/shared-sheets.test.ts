@@ -20,7 +20,7 @@ const friendRow: ListRow = { room: 'friend-aa', kind: 'friend', name: '대패', 
 const editable = /<(input|textarea|select)\b|contenteditable|draggable="true"/
 
 it('my profile lists what I share, each with the person who may ask, the gate and the day it was taken ahead of its first line, and nothing on it can be edited or pressed but close', () => {
-  held.states = [[], undefined, mine]
+  held.states = [[], undefined, { state: 'idle', moved: false }, mine]
   const html = renderToStaticMarkup(createElement(MySheet, { name: '소담', bots: 2, friends: 0, onClose: () => undefined }))
   expect(html).toContain('data-testid="my-shared"')
   expect(html).toContain('Shared info')
@@ -29,12 +29,12 @@ it('my profile lists what I share, each with the person who may ask, the gate an
   expect(html).toContain('Everyone · Asks you first · December 3, 2026 · 참나무 한 장')
   expect(html.match(/<button/g)).toHaveLength(1)
   expect(html).not.toMatch(editable)
-  held.states = [[], undefined, { items: [] }]
+  held.states = [[], undefined, { state: 'idle', moved: false }, { items: [] }]
   expect(renderToStaticMarkup(createElement(MySheet, { name: '소담', bots: 2, friends: 0, onClose: () => undefined }))).toContain('Nothing yet. Tell me in chat to add something.')
 })
 
 it('a friend\'s profile shows what that friend can ask my bots, read only: work status, the shared titles, and the bots they see', () => {
-  held.states = [undefined, { items: [mine.items[1]!], work: false, bots: ['톱밥', '사포'] }]
+  held.states = [undefined, { state: 'idle', moved: false }, { items: [mine.items[1]!], work: false, bots: ['톱밥', '사포'] }]
   const html = renderToStaticMarkup(createElement(ProfileSheet, { row: friendRow, onClose: () => undefined, onChat: () => undefined }))
   expect(html).toContain('What 누리 can ask about')
   expect(html).toMatch(/Work status<\/span><span class="shared-note">Off/)

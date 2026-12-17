@@ -1,8 +1,9 @@
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { appendBotTurn, changeRooms, newRoom, type Bot } from 'core'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { assign, peerWorld } from './peer-world.js'
+import { windowPng } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 
 const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/grok-parity/shots/impl/', import.meta.url))
@@ -51,7 +52,7 @@ test('each bot\'s face carries its one state on its list row, the room head, the
     idle: await stateOf(rowFace(first.id)),
   }), { timeout: 30_000 }).toEqual({ working: 'working', waiting: 'waiting', blocked: 'blocked', done: 'done', idle: 'idle' })
   await mkdir(SHOTS, { recursive: true })
-  await list.screenshot({ path: `${SHOTS}B2-1-list-states.png` })
+  await writeFile(`${SHOTS}B2-1-list-states.png`, await windowPng(app, list))
   await expect(list.locator('.bubble-dots, .presence-dot, .typing-dots')).toHaveCount(0)
   for (const [id, state] of [[worker.id, 'working'], [asker.id, 'waiting'], [stuck.id, 'blocked']] as const) {
     await open(id)
@@ -61,12 +62,12 @@ test('each bot\'s face carries its one state on its list row, the room head, the
   await pane.locator(`[data-room="${group.id}"]`).waitFor({ state: 'attached' })
   const strip = pane.getByTestId('member-strip')
   await expect.poll(async () => [await stateOf(strip.getByTestId(`member-${worker.id}`).locator('.avatar')), await stateOf(strip.getByTestId(`member-${asker.id}`).locator('.avatar'))]).toEqual(['working', 'waiting'])
-  await list.screenshot({ path: `${SHOTS}B2-2-group-head.png` })
+  await writeFile(`${SHOTS}B2-2-group-head.png`, await windowPng(app, list))
   await strip.getByTestId(`member-${worker.id}`).hover()
   await expect(strip.getByTestId(`member-${worker.id}`)).toHaveAttribute('title', /.+/)
-  await list.screenshot({ path: `${SHOTS}B2-3-hover.png` })
+  await writeFile(`${SHOTS}B2-3-hover.png`, await windowPng(app, list))
   await open(worker.id)
   await pane.getByTestId('request-line').getByRole('button').click()
   await expect(pane.getByTestId('request-brief').locator('p')).toHaveText(['망원동 꽃집 여는 시간 찾기'])
-  await list.screenshot({ path: `${SHOTS}B2-4-receiver-log.png` })
+  await writeFile(`${SHOTS}B2-4-receiver-log.png`, await windowPng(app, list))
 })

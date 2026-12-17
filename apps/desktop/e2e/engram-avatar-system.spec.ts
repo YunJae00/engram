@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { initVault } from 'core'
 import { characterIndex, ORBS, defaultCharacter, resolveCharacter } from '../../../packages/core/src/bot-character.js'
-import { closeTestApp, mascotArt, windowSize } from './navigation.js'
+import { closeTestApp, characterArt, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { seedVisualVault, CHAT_ID } from './visual/seed.js'
 
@@ -49,7 +49,7 @@ const list = (page: Page) => page.evaluate(() => window.engram.botsList())
 
 async function sharp(avatar: Locator, px: number): Promise<string> {
   await avatar.scrollIntoViewIfNeeded()
-  const src = await mascotArt(avatar)
+  const src = await characterArt(avatar)
   const m = await avatar.evaluate(node => {
     const img = node.querySelector('[data-art]')!
     const a = node.getBoundingClientRect(), b = img.getBoundingClientRect()
@@ -74,11 +74,17 @@ test.afterEach(async () => {
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true })
 })
 
-test('8-character assignment, one mascot face on the list and in the room, and no picker or photo', async () => {
+test('8-character assignment, each bot its own face on the list and in the room, and no picker or photo', async () => {
   const { app, page } = await launch()
+  const faces = new Map<string, string>()
+  const own = async (id: string, avatar: Locator, px: number) => {
+    const art = await sharp(avatar, px)
+    expect(art, id).toBe(faces.get(id) ?? art)
+    faces.set(id, art)
+  }
 
-  const face = await sharp(rowAvatar(page, CHAT_ID), 40)
-  for (const id of ['vis-budget', PHOTO_ID]) expect(await sharp(rowAvatar(page, id), 40)).toBe(face)
+  for (const id of [CHAT_ID, 'vis-budget', PHOTO_ID]) await own(id, rowAvatar(page, id), 40)
+  expect(new Set(faces.values()).size).toBe(3)
 
   const before = (await list(page)).length
   for (let i = 0; i < 5; i++) await page.evaluate(n => window.engram.botCreate({ name: `Chat ${n}` }), i)
@@ -90,19 +96,19 @@ test('8-character assignment, one mascot face on the list and in the room, and n
     const expected = defaultCharacter(made[i]!.id, characterIndex(resolveCharacter(prev.id, prev.avatar)))
     expect(made[i]!.avatar).toEqual({ character: expected })
     expect(expected).not.toBe(resolveCharacter(prev.id, prev.avatar))
-    expect(await sharp(rowAvatar(page, made[i]!.id), 40)).toBe(face)
+    await own(made[i]!.id, rowAvatar(page, made[i]!.id), 40)
   }
 
   await page.reload()
   await expect(page.getByTestId('list-window')).toBeVisible()
-  for (const bot of made) expect(await sharp(rowAvatar(page, bot.id), 40)).toBe(face)
+  for (const bot of made) await own(bot.id, rowAvatar(page, bot.id), 40)
   expect((await list(page)).slice(-5).map(b => b.avatar)).toEqual(made.map(b => b.avatar))
 
   const target = made[2]!
   const chat = await room(app, target.id)
   const empty = chat.locator('[data-testid="bot-empty"] > .avatar')
-  expect(await sharp(empty, 72)).toBe(face)
-  expect(await sharp(chat.getByTestId('room-head').locator('.avatar'), 20)).toBe(face)
+  await own(target.id, empty, 72)
+  await own(target.id, chat.getByTestId('room-head').locator('.avatar'), 20)
   for (const id of ['bots-title-pill', 'bot-info-pane', 'bot-info-avatar', 'avatar-picker', 'create-bot-dialog']) await expect(chat.getByTestId(id)).toHaveCount(0)
   await expect(chat.getByTestId('room-view').getByRole('tab')).toHaveCount(0)
   await expect(chat.getByRole('radio')).toHaveCount(0)
@@ -110,14 +116,14 @@ test('8-character assignment, one mascot face on the list and in the room, and n
   const choice = ORBS.find(id => id !== (target.avatar as { character: string }).character)!
   await page.evaluate(([id, character]) => window.engram.botUpdate(id!, { avatar: { character: character as never } }), [target.id, choice])
   await expect.poll(async () => (await list(page)).find(b => b.id === target.id)?.avatar).toEqual({ character: choice })
-  expect(await sharp(rowAvatar(page, target.id), 40)).toBe(face)
-  expect(await sharp(empty, 72)).toBe(face)
+  await own(target.id, rowAvatar(page, target.id), 40)
+  await own(target.id, empty, 72)
 
   const photo = await room(app, PHOTO_ID)
   const view = photo.getByTestId('room-view')
   await expect(photo.getByTestId('bot-info-pane')).toHaveCount(0)
   await expect(view.getByText(/restore|photo|upload/i)).toHaveCount(0)
   await expect(view.locator('img[src*="bot-avatars"], img[src^="blob:"]')).toHaveCount(0)
-  expect(await sharp(photo.locator('[data-testid="bot-empty"] > .avatar'), 72)).toBe(face)
+  await own(PHOTO_ID, photo.locator('[data-testid="bot-empty"] > .avatar'), 72)
   await expect(page.locator(`[data-testid="list-row-${PHOTO_ID}"] img[src*="bot-avatars"]`)).toHaveCount(0)
 })

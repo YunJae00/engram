@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, mascotArt, sendEngramEvent, windowSize, windowPng } from './navigation.js'
+import { closeTestApp, characterArt, sendEngramEvent, windowSize, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp')
@@ -45,7 +45,7 @@ test.afterAll(async () => {
   for (const dir of dirs) await rm(dir, { recursive: true, force: true })
 })
 
-test('mascot avatars: list rows, no chat header, picker or info pane, persistence across relaunch, and quiet motion', async () => {
+test('character avatars: each bot its own face on list rows, no chat header, picker or info pane, persistence across relaunch, and living motion', async () => {
   test.setTimeout(180_000)
   await mkdir(SHOTS, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'e2e-ux-icons-')), profile = await mkdtemp(join(TMP, 'e2e-ux-icons-profile-'))
@@ -66,14 +66,13 @@ test('mascot avatars: list rows, no chat header, picker or info pane, persistenc
   let list = await launch(vault, profile)
   const ids = [one.id, two.id, old.id]
 
-  const face = (page: Page, id: string) => mascotArt(rowAvatar(page, id))
+  const face = (page: Page, id: string) => characterArt(rowAvatar(page, id))
+  const faces = new Map<string, string>()
   for (const id of ids) {
-    await face(list, id)
+    faces.set(id, await face(list, id))
     await expect(rowAvatar(list, id)).toHaveAttribute('data-hue', /^[0-7]$/)
   }
-  const mascot = await face(list, one.id)
-  expect(await face(list, two.id), 'every default row draws the same face').toBe(mascot)
-  expect(await face(list, old.id), 'a stored legacy face draws the mascot').toBe(mascot)
+  const own = (id: string) => faces.get(id)!
   await windowPng(app!, list.getByTestId('list-window'), join(SHOTS, 'list.png'))
 
   let page = await room(one.id)
@@ -88,15 +87,14 @@ test('mascot avatars: list rows, no chat header, picker or info pane, persistenc
   const choice = 'orb-blue'
   await list.evaluate(([id, character]) => window.engram.botUpdate(id!, { avatar: { character: character as never } }), [one.id, choice])
   await expect.poll(() => avatarOf(list, one.id)).toEqual({ character: choice })
-  expect(await face(list, one.id)).toBe(mascot)
-  expect(await mascotArt(page.getByTestId('room-head').locator('.avatar'))).toBe(mascot)
+  expect(await face(list, one.id)).toBe(own(one.id))
+  expect(await characterArt(page.getByTestId('room-head').locator('.avatar'))).toBe(own(one.id))
 
   await closeTestApp(app)
   list = await launch(vault, profile)
-  expect(await face(list, one.id)).toBe(mascot)
+  for (const id of ids) expect(await face(list, id), 'a face survives a relaunch, a stored legacy face included').toBe(own(id))
   expect(await avatarOf(list, one.id)).toEqual({ character: choice })
   expect(await avatarOf(list, old.id)).toEqual(LEGACY)
-  expect(await face(list, old.id)).toBe(mascot)
 
   await list.emulateMedia({ reducedMotion: 'no-preference' })
   page = await room(two.id)
@@ -105,11 +103,18 @@ test('mascot avatars: list rows, no chat header, picker or info pane, persistenc
   await expect(page.getByTestId('bots-typing')).toBeVisible()
   await expect(page.getByTestId('room-status')).toHaveCount(0)
   await expect(page.locator('[data-testid="bots-typing"] .avatar')).toHaveCount(0)
-  expect(await mascotArt(page.locator('[data-testid="room-head"] .avatar'))).toBe(mascot)
+  expect(await characterArt(page.locator('[data-testid="room-head"] .avatar'))).toBe(own(two.id))
   await expect(page.locator('[data-testid="room-head"] .avatar')).toHaveAttribute('data-size', '20')
   for (const id of ids) await expect(rowAvatar(list, id)).toHaveAttribute('data-size', '40')
-  expect(await animationsIn(page, '.avatar'), 'a working room keeps its faces still').toEqual([])
-  expect(await animationsIn(list, '.avatar'), 'list faces never animate').toEqual([])
+  for (const [shown, where] of [[page, 'the room'], [list, 'the list']] as const) {
+    const moves = await animationsIn(shown, '.avatar')
+    expect(moves.length, `${where} faces move`).toBeGreaterThan(0)
+    for (const move of moves) {
+      expect(move.css, where).toBe(true)
+      expect(move.duration, where).toBeGreaterThan(0)
+      expect(move.props.filter(prop => prop !== 'transform' && prop !== 'opacity'), `${where} moves only transform and opacity`).toEqual([])
+    }
+  }
 
   const mutations = await list.evaluate(() => new Promise<number>(done => {
     let count = 0
@@ -132,20 +137,21 @@ test('mascot avatars: list rows, no chat header, picker or info pane, persistenc
   const small = page.locator('[data-testid="room-head"] .avatar')
   await expect(big).toHaveAttribute('data-size', '72')
   await expect(small).toHaveAttribute('data-size', '20')
-  expect(await mascotArt(big)).toBe(mascot)
-  expect(await mascotArt(small)).toBe(mascot)
+  const blankFace = await characterArt(big)
+  expect(await characterArt(small)).toBe(blankFace)
   const moving = () => page.evaluate(() => document.getAnimations().filter(a => (a.effect as KeyframeEffect | null)?.target?.closest('.avatar')).map(a => a.playState))
-  for (const reducedMotion of ['reduce', 'no-preference'] as const) {
-    await page.emulateMedia({ reducedMotion })
-    await page.waitForTimeout(300)
-    expect(await moving(), `faces under ${reducedMotion}`).toEqual([])
-  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.waitForTimeout(300)
+  expect(await moving(), 'faces under reduce are still').toEqual([])
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect.poll(async () => (await moving()).length, 'an idle face breathes, blinks and looks around').toBeGreaterThan(0)
+  expect(new Set(await moving())).toEqual(new Set(['running']))
   await big.evaluate(node => { node.dataset['probe'] = '1' })
   for (const px of [48, 32]) {
     await page.evaluate(([id, purpose]) => window.engram.botUpdate(id!, { purpose: purpose! }), [blank, `drawn at ${px}`])
     await expect.poll(() => list.evaluate(async id => (await window.engram.botsList()).find(bot => bot.id === id)?.purpose, blank)).toBe(`drawn at ${px}`)
     await expect(big).toHaveAttribute('data-probe', '1')
-    expect(await mascotArt(big)).toBe(mascot)
-    expect(await moving()).toEqual([])
+    expect(await characterArt(big)).toBe(blankFace)
+    expect(new Set(await moving())).toEqual(new Set(['running']))
   }
 })
