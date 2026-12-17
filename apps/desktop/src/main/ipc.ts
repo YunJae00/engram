@@ -19,6 +19,7 @@ import {
   newTurnId,
   roomTurns,
   roomNote,
+  replyNote,
   changeRooms,
   newRoom,
   roomView,
@@ -671,7 +672,7 @@ export function registerIpc(ctx: VaultContext): void {
     running: channel => tasks.running(channel),
     accept: (request, aside) => tasks.accept(request, 'user', { aside }),
     read: (botId, id) => tasks.read(botId, id),
-    talk: (channel, text, attachments) => talk(roomOfChannel(channel) ?? '', text, attachments),
+    talk: (channel, text, attachments, re) => talk(roomOfChannel(channel) ?? '', text, attachments, undefined, re),
     followUp,
     stop: stopChat,
   })
@@ -1238,7 +1239,7 @@ export function registerIpc(ctx: VaultContext): void {
     const request = botChatRequest(asked)
     refuseLongMessage(request.attachments?.length ? request.message.replace(/\n\nAttached: [^\n]*$/, '') : request.message, threadKorean(request.message, request.history ?? []))
     if (request.message.trim().startsWith('/')) return sendChat(request)
-    if (await talk(request.botId, request.message, request.attachments, request.turn)) return
+    if (await talk(request.botId, request.message, request.attachments, request.turn, request.re)) return
     return tasks.chat(request)
   })
 
@@ -1394,7 +1395,7 @@ export function registerIpc(ctx: VaultContext): void {
       if (recordedRequests.has(request)) return
       recordedRequests.add(request)
       if (recovery || turn?.quiet || turn?.stored) return
-      await appendBotTurn(paths, bot.id, { role: 'user', text: withoutSecrets(request.message, request.message), at: requestReceived.get(request) ?? new Date().toISOString(), ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.turn ? { turn: request.turn } : {}) })
+      await appendBotTurn(paths, bot.id, { role: 'user', text: withoutSecrets(request.message, request.message), at: requestReceived.get(request) ?? new Date().toISOString(), ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.turn ? { turn: request.turn } : {}), ...(request.re ? { re: request.re } : {}) })
     }
     const settings = await loadSettings()
     const engine = await chatEngine(ctx.engines)
@@ -1412,6 +1413,8 @@ export function registerIpc(ctx: VaultContext): void {
     const transcript = await readBotTranscript(paths, view ? view.id : bot.id)
     const inRoom = view ? roomTurns(transcript, turn?.room?.turn) : undefined
     if (turn && view) turn = withContext(turn, roomNote(view, bot.id, inRoom?.said ?? []))
+    const quoted = request.re ? transcript.find(one => one.id === request.re) : undefined
+    if (turn && quoted) turn = withContext(turn, replyNote(quoted, bot.id))
     const savedHistory = (inRoom ? inRoom.history : turn?.peer ? peerHistory(transcript) : transcript.filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.card && !turn.inbox)).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
     if (!request.scheduled || turn) await recordAsk()
     const sayHeld = async (said: string, resend: boolean): Promise<void> => {

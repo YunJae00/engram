@@ -39,6 +39,7 @@ Built by one function. Nothing is added elsewhere.
 - The job's ask card when writing a result (section 6).
 - Source table: every page and search row a tool returned in this job, with title, address, date and a short excerpt. The model copies an address from it when it links a source.
 - Files the person named or the job created, by display name.
+- On a reply: the message replied to.
 - On a peer request: the teammate's own recent conversation in its room, who asked, and what to hand back (count, period, due time).
 - In a room with several bots: section 14.
 It never sees ids, file-system paths, tool-internal states or other teammates' raw logs.
@@ -152,7 +153,8 @@ first visible text ≤ 2 s; simple answer done ≤ 8 s; one lookup ≤ 20 s; fil
   - a 1:1 room, `@name` of another bot of mine: the room's bot answers. It is told, as a fact, which bot was named, and hands that bot the work (`assign`); the result comes back into this room as one answer. A guest answering under its own name happens only in a group room.
   - a group room, mentions: the mentioned bots, in the order of mention, three at most in one go. A fourth is not dropped: it waits in line and speaks after the third.
   - a group room, `@모두`: every member, in member order.
-  - a group room, no mention: every member gets the message at the same time and decides for itself. A member with nothing to add passes and nothing is shown for it. If all pass, the member most recently active in the room, else the first member, answers. No member answers for another.
+  - a group room, a reply to a member's message: that member, as if mentioned, first in order.
+  - a group room, no mention and no reply target: every member gets the message at the same time and decides for itself. A member with nothing to add passes and nothing is shown for it. If all pass, the member most recently active in the room, else the first member, answers. No member answers for another.
   - a speaker's own reply that names other members with `@name`: each named member then answers the same message in turn as itself, after the reply that named it. Each member speaks at most once per message of the person. No member answers for another.
   - a bot of mine that is not a member, mentioned in a group room: it joins (an event line) and answers. A name that is no bot is plain text; a mention never makes a bot.
 - In turn. Addressed speakers (mentions, `@모두`, a member named by a speaker) run one after another and each sees the replies before it. Unaddressed members run at the same time; one reply streams and the others are drawn whole as they finish, so the words of one member are never drawn inside another's. There is no round scheduler: each speaker's turn is the person's message in that bot's inbox, held until the speaker before it is done when it is addressed, and the one function of section 2 step 5 picks it.

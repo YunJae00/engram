@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { changeRooms, HOLD_DEFER_MS, newRoom, openItems, readBotTranscript, readRooms } from 'core'
+import { changeRooms, HOLD_DEFER_MS, newRoom, openItems, readBotTranscript, readRooms, replyNote, speakers } from 'core'
 import { roomTalk } from '../src/main/room-talk.js'
 import { handedBack, peerDesk, said, type Script } from './peer-desk.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
@@ -21,7 +21,7 @@ async function groupDesk(members: readonly string[], script: Script) {
   const group = made.value.id
   const talk = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), broadcast: event => { desk.events.push(event) } })
   const lines = async () => (await readBotTranscript(desk.paths, group)).map(turn => turn.sent ? `→${turn.sent.to?.name ?? ''}` : turn.event ? `·${turn.event.kind}` : `${turn.role === 'user' ? '나' : turn.by?.name ?? '?'}>${turn.text}`)
-  return { ...desk, group, say: (text: string) => talk(group, text), lines, overlapped: () => overlap }
+  return { ...desk, group, say: (text: string, re?: string) => talk(group, text, [], undefined, re), lines, overlapped: () => overlap }
 }
 
 it('a round of three speaks strictly one at a time, and each later speaker is started after the replies before it are in the room', async () => {
@@ -189,4 +189,47 @@ it('a speaker that names other members brings them in: each answers for itself a
   await desk.say('@나린 오늘 점심 뭐 먹지?')
   await desk.idle()
   expect(desk.turns.map(turn => turn.bot)).toEqual(['가람', '다솜', '나린', '나린'])
+})
+
+it('a reply to a member\'s message goes to that member alone, as if named, and carries what it answers; a reply to the person\'s own message is heard by every member', async () => {
+  const offered: Record<string, boolean[]> = {}, replied: Record<string, (string | undefined)[]> = {}
+  const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
+    (offered[step.bot] ??= []).push(!!step.extra?.room?.unaddressed);
+    (replied[step.bot] ??= []).push(step.request.re)
+    if (step.extra?.room?.unaddressed && step.bot !== '나린') return { ...said(''), passed: true }
+    return said(`${step.bot}: 화분은 일주일에 한 번이면 돼요.`)
+  })
+  await desk.say('베란다 화분 물은 얼마나 자주 줘?')
+  await desk.idle()
+  const rows = await readBotTranscript(desk.paths, desk.group)
+  const mine = rows.find(turn => turn.role === 'user')!, hers = rows.find(turn => turn.by?.name === '나린')!
+  const before = desk.turns.length
+  await desk.say('겨울에도 그래?', hers.id)
+  await desk.idle()
+  expect(desk.turns.slice(before).map(turn => turn.bot)).toEqual(['나린'])
+  expect(offered['나린']).toEqual([true, false])
+  expect(replied['나린']).toEqual([undefined, hers.id])
+  expect((await readBotTranscript(desk.paths, desk.group)).filter(turn => turn.role === 'user').map(turn => [turn.text, turn.re])).toEqual([['베란다 화분 물은 얼마나 자주 줘?', undefined], ['겨울에도 그래?', hers.id]])
+  const again = desk.turns.length
+  await desk.say('아 실내 화분 얘기야', mine.id)
+  await desk.idle()
+  expect(desk.turns.slice(again).map(turn => turn.bot).sort()).toEqual(['가람', '나린', '다솜'])
+  expect([offered['가람']!.at(-1), offered['나린']!.at(-1), offered['다솜']!.at(-1)]).toEqual([true, true, true])
+})
+
+it('who speaks for a reply is decided by code: the member replied to comes first, ahead of the ones named, and a reply to a bot that is not a member changes nothing', () => {
+  const room = { members: ['a', 'b', 'c'] }
+  expect(speakers(room, ['c'], false, 'b')).toEqual(['b', 'c'])
+  expect(speakers(room, ['b', 'c'], false, 'b')).toEqual(['b', 'c'])
+  expect(speakers(room, [], false, 'b')).toEqual(['b'])
+  expect(speakers(room, [], false, 'z')).toEqual(['a', 'b', 'c'])
+  expect(speakers(room, ['c'], false, 'z')).toEqual(['c'])
+  expect(speakers(room, [], true, 'c')).toEqual(['a', 'b', 'c'])
+})
+
+it('the speaker is told which message the person answered, as a fact, whoever wrote it', () => {
+  expect(replyNote({ role: 'assistant', text: '**토요일** 오전이 비어 있어요.\n다른 날도 볼까요?', by: { id: 'm', name: '서연 ' } }, 'me')).toBe('This message is a reply to 서연\'s message: "**토요일** 오전이 비어 있어요.\\n다른 날도 볼까요?"')
+  expect(replyNote({ role: 'assistant', text: '우산 챙기세요.' }, 'me')).toBe('This message is a reply to your earlier message: "우산 챙기세요."')
+  expect(replyNote({ role: 'assistant', text: '우산 챙기세요.', by: { id: 'me', name: '지우' } }, 'me')).toBe('This message is a reply to your earlier message: "우산 챙기세요."')
+  expect(replyNote({ role: 'user', text: '내일 비 와?' }, 'me')).toBe('This message is a reply to their own earlier message: "내일 비 와?"')
 })

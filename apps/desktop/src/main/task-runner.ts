@@ -770,7 +770,7 @@ export function taskRunner(deps: {
     const refused: Accepted = { queued: false, started: Promise.resolve(), done: Promise.resolve() }
     if (!guest && stopAsked(request.message) && await deps.stop(channel, request.message.trim())) return refused
     const stopsBefore = stops.get(at) ?? 0
-    const added = await enqueue(paths, { ...(options.id ? { id: options.id } : {}), botId, kind, text: request.message, ...(request.turn ? { turn: request.turn } : {}), ...(guest ? { room: guest } : {}), ...(options.after ? { after: options.after } : {}), ...(guest && options.unaddressed ? { unaddressed: true as const } : {}), request: { ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.context ? { context: request.context } : {}) } })
+    const added = await enqueue(paths, { ...(options.id ? { id: options.id } : {}), botId, kind, text: request.message, ...(request.turn ? { turn: request.turn } : {}), ...(guest ? { room: guest } : {}), ...(options.after ? { after: options.after } : {}), ...(guest && options.unaddressed ? { unaddressed: true as const } : {}), request: { ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.context ? { context: request.context } : {}), ...(request.re ? { re: request.re } : {}) } })
     if (!added.ok) return refused
     const id = added.item.id
     live.set(id, request)
@@ -782,7 +782,7 @@ export function taskRunner(deps: {
     const accepted = await queuedAfter(botId, id, watch(id)).catch((error: unknown) => { settled(); throw error })
     if (!accepted.queued) { settled(); return accepted }
     live.delete(id)
-    if (kind === 'user' && !guest) await appendBotTurn(paths, botId, { role: 'user', text: withoutSecrets(request.message, request.message), at: added.item.createdAt, ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.turn ? { turn: request.turn } : {}), ...(options.aside ? { aside: true } : {}), inbox: id, key: inboxTurnKey(id) }).finally(settled)
+    if (kind === 'user' && !guest) await appendBotTurn(paths, botId, { role: 'user', text: withoutSecrets(request.message, request.message), at: added.item.createdAt, ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.turn ? { turn: request.turn } : {}), ...(request.re ? { re: request.re } : {}), ...(options.aside ? { aside: true } : {}), inbox: id, key: inboxTurnKey(id) }).finally(settled)
     else settled()
     inboxChanged(botId)
     if (kind === 'user' && !options.aside && !guest) setTimeout(() => { void openItems(paths, botId).then(open => { if (open.some(item => item.id === id && item.state === 'queued')) deps.broadcast({ type: 'bot:step', channel, line: waitLine(readsKorean(request.message)) }) }).catch(error => flog('inbox', error)) }, YIELD_MS).unref()

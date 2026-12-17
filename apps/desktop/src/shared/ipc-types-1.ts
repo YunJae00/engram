@@ -138,6 +138,7 @@ export interface ChatTurnDto {
   files?: import('core').FileCard[]
   by?: TurnSpeaker
   mentions?: string[]
+  re?: string
   options?: string[]
   turn?: string
   key?: string
@@ -196,6 +197,7 @@ export interface ChatRequestDto {
   scheduled?: boolean
   context?: string
   turn?: string
+  re?: string
 }
 
 export interface ChatAttachmentDto {

@@ -31,4 +31,9 @@ describe('a chat request main is handed', () => {
     expect(botChatRequest(asked).turn).toBe('t-mf3k2-4')
     for (const turn of [7, '', '../../x', 'x'.repeat(65), { id: 't' }]) expect(botChatRequest({ ...asked, turn })).not.toHaveProperty('turn')
   })
+  it('keeps the message a reply answers, and drops a reply target that is not a plain id while keeping the rest', () => {
+    const asked = { engineId: '', message: '그거 몇 시까지야?', history: [], botId: 'b-1', turn: 't-q8', re: '0b5e3c1a-77d2-4f0e-9a51-2c4d6e8f1a3b' }
+    expect(botChatRequest(asked).re).toBe('0b5e3c1a-77d2-4f0e-9a51-2c4d6e8f1a3b')
+    for (const re of [3, '', 'a/b', 'y'.repeat(65), ['r1']]) expect(botChatRequest({ ...asked, re })).toEqual({ engineId: '', message: '그거 몇 시까지야?', history: [], botId: 'b-1', turn: 't-q8' })
+  })
 })

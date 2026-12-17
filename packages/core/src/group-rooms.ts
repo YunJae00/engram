@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { appendBotTurn, loadBots, type Bot, type BotTurn, type RoomEvent } from './bots.js'
 import { groupHistory } from './bot-inbox.js'
 import { GROUP_MAX, GROUP_MIN, GROUP_ROOM, isGroupRoom } from './group-shape.js'
+import { contextExcerpt } from './context-excerpt.js'
 import { writeJsonFile } from './json-file.js'
 import { isUntitledBotName } from './untitled-bot.js'
 import type { VaultPaths } from './vault.js'
@@ -69,8 +70,9 @@ export function changeRooms<T>(paths: VaultPaths, work: (rooms: GroupRoom[], bot
 
 export const newRoom = (members: readonly string[], bots: readonly Pick<Bot, 'id' | 'name'>[], now = new Date()): GroupRoom => ({ id: `${GROUP_ROOM}${randomUUID()}`, name: generatedName(members, bots), members: [...members], createdAt: now.toISOString() })
 
-export function speakers(room: Pick<GroupRoom, 'members' | 'lastActive'>, mentioned: readonly string[], everyone: boolean): string[] {
-  const asked = everyone ? [...room.members, ...mentioned.filter(id => !room.members.includes(id))] : [...mentioned]
+export function speakers(room: Pick<GroupRoom, 'members' | 'lastActive'>, mentioned: readonly string[], everyone: boolean, replied?: string): string[] {
+  const named = replied && room.members.includes(replied) ? [replied, ...mentioned.filter(id => id !== replied)] : mentioned
+  const asked = everyone ? [...room.members, ...named.filter(id => !room.members.includes(id))] : [...named]
   return asked.length ? asked : [...room.members]
 }
 
@@ -100,4 +102,9 @@ export function roomNote(room: RoomView, speaker: string, said: readonly { name:
   const others = room.members.filter(bot => bot.id !== speaker).map(bot => bot.name.trim())
   const where = room.group ? `the group room "${room.name}", with the person${others.length ? `, ${others.join(', ')}` : ''}` : `${room.name}'s chat, where the person called you in by name; ${room.name} is there too`
   return [`You are speaking in ${where}. Everyone there reads your reply: answer this message as yourself, for your own part; hand longer work over with assign.${room.group ? ' Never speak for another member: when it asks them too, write @ and their name and they answer for themselves.' : ''}`, ...said.length ? ['Already said there in reply to this message:', ...said.map(one => `${one.name}: ${one.text}`)] : []].join('\n')
+}
+
+export function replyNote(target: Pick<BotTurn, 'role' | 'text' | 'by'>, self: string): string {
+  const whose = target.role === 'user' ? 'their own earlier message' : target.by && target.by.id !== self ? `${target.by.name.trim()}'s message` : 'your earlier message'
+  return `This message is a reply to ${whose}: ${JSON.stringify(contextExcerpt(target.text, 600))}`
 }

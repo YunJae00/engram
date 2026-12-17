@@ -100,6 +100,7 @@ export interface BotTurn {
   files?: FileCard[]
   by?: { id: string; name: string }
   mentions?: string[]
+  re?: string
   options?: string[]
   turn?: string
   key?: string

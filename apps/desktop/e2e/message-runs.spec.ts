@@ -2,7 +2,7 @@ import { expect, test, type ElectronApplication } from '@playwright/test'
 import { appendBotTurn, changeRooms, newRoom } from 'core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { peerWorld, visibleRows } from './peer-world.js'
+import { NO_ERROR, peerWorld, visibleRows } from './peer-world.js'
 import { windowPng, windowSize } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 
@@ -49,4 +49,52 @@ test('a group thread reads like a messenger: every run shows its time once at it
   await writeFile(`${SHOTS}B4-3-times.png`, await windowPng(app, list))
   await pane.getByTestId('bubble-failed').scrollIntoViewIfNeeded()
   await writeFile(`${SHOTS}B10-1-failed-in-group.png`, await windowPng(app, list))
+})
+
+test('답장 on a member\'s message in a group addresses that member alone: the composer quotes it, the sent bubble carries the quote, and the quote leads back to the message', async () => {
+  const world = await peerWorld('e2e-message-reply', ['한결', '하윤', '도담', '이솔'], {
+    도담: [[{ say: '뚝섬에서 빌려 타면 편해요.' }]],
+  })
+  const [hayun, dodam, isol] = ['하윤', '도담', '이솔'].map(name => { const bot = world.bots[name]; if (!bot) throw new Error(name); return bot })
+  const made = await changeRooms(world.paths, (rooms, bots) => { const one = newRoom([hayun!.id, dodam!.id, isol!.id], bots); rooms.push(one); return one })
+  if (!made.ok) throw new Error(made.reason)
+  const group = made.value.id
+  const earlier = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  await appendBotTurn(world.paths, group, { role: 'user', text: '이번 주말에 뭐 할까', at: earlier(6) })
+  await appendBotTurn(world.paths, group, { id: 'hayun-1', role: 'assistant', text: '전시 보러 가요.', at: earlier(6), by: { id: hayun!.id, name: '하윤' } })
+  await appendBotTurn(world.paths, group, { id: 'dodam-1', role: 'assistant', text: '자전거 타요.', at: earlier(5), by: { id: dodam!.id, name: '도담' } })
+  await appendBotTurn(world.paths, group, { role: 'assistant', text: '집에서 쉬어요.', at: earlier(5), by: { id: isol!.id, name: '이솔' } })
+  app = await world.launch()
+  const list = await listWindow(app)
+  await windowSize(app, list, 1600, 900)
+  const pane = list.locator('[data-testid=main-room]')
+  await list.getByTestId(`list-row-${group}`).click()
+  const thread = pane.getByTestId('bots-thread')
+  await expect.poll(async () => await visibleRows(thread), { timeout: 30_000 }).toEqual(['나:이번 주말에 뭐 할까', '봇:전시 보러 가요.', '봇:자전거 타요.', '봇:집에서 쉬어요.'])
+  await pane.locator('[data-msg="hayun-1"]').click({ button: 'right' })
+  await expect(pane.getByTestId('reply-compose')).toHaveText('하윤에게 답장전시 보러 가요.')
+  await pane.getByTestId('reply-cancel').click()
+  await expect(pane.getByTestId('reply-compose')).toHaveCount(0)
+  const target = pane.locator('[data-msg="dodam-1"]')
+  await target.hover()
+  await target.getByTestId('bubble-reply').click()
+  await expect(pane.getByTestId('reply-compose')).toHaveText('도담에게 답장자전거 타요.')
+  await expect(pane.getByTestId('bots-input')).toBeFocused()
+  await pane.getByTestId('bots-input').fill('어디서 빌려?')
+  await mkdir(SHOTS, { recursive: true })
+  await list.evaluate(() => Promise.all(document.getAnimations().filter(one => Number.isFinite(Number(one.effect?.getComputedTiming().endTime))).map(one => one.finished)))
+  await writeFile(`${SHOTS}B4-1-reply-compose.png`, await windowPng(app, list))
+  await pane.getByTestId('bots-input').press('Enter')
+  await expect.poll(async () => await visibleRows(thread), { timeout: 30_000 }).toEqual(['나:이번 주말에 뭐 할까', '봇:전시 보러 가요.', '봇:자전거 타요.', '봇:집에서 쉬어요.', '나:어디서 빌려?', '봇:뚝섬에서 빌려 타면 편해요.'])
+  await expect(pane.getByTestId('bots-typing')).toHaveCount(0, { timeout: 30_000 })
+  await expect(pane.getByTestId('reply-compose')).toHaveCount(0)
+  await expect(pane.getByTestId('bubble-speaker')).toHaveText(['하윤', '도담', '이솔', '도담'])
+  await expect(pane.getByTestId('bubble-quote')).toHaveText(['도담자전거 타요.'])
+  const quote = await pane.getByTestId('bubble-quote').boundingBox(), bubble = await pane.locator('.bubble-msg.user').last().boundingBox()
+  expect(quote!.y + quote!.height).toBeLessThanOrEqual(bubble!.y + 1)
+  await list.evaluate(() => Promise.all(document.getAnimations().filter(one => Number.isFinite(Number(one.effect?.getComputedTiming().endTime))).map(one => one.finished)))
+  await writeFile(`${SHOTS}B4-2-reply-sent.png`, await windowPng(app, list))
+  await pane.getByTestId('bubble-quote').click()
+  await expect(target).toBeFocused()
+  await expect(pane.locator(NO_ERROR)).toHaveCount(0)
 })

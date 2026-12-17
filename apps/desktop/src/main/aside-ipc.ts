@@ -8,6 +8,7 @@ import { flog } from './flog.js'
 import { asides, STEER_CAP, turnGoals, turnIds, workSoFar } from './turn-state.js'
 import { stopAsked, stopLineIn } from './locale/stop-words.js'
 import { botOfPlace, roomOfChannel } from '../shared/place.js'
+import { turnId } from './chat-request.js'
 
 
 interface AsideIpcDeps {
@@ -18,7 +19,7 @@ interface AsideIpcDeps {
   accept(request: ChatRequestDto, aside: boolean): Promise<Accepted>
   read(botId: string, id: string): Promise<void>
   followUp(channel: string, text: string): Promise<boolean>
-  talk?(channel: string, text: string, attachments: string[]): Promise<boolean>
+  talk?(channel: string, text: string, attachments: string[], re?: string): Promise<boolean>
   stop?(channel: string, said: string): Promise<void>
 }
 type Said = { ok: boolean; reply?: string; action?: 'stop'; inbox?: string; waits?: boolean }
@@ -35,9 +36,10 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
   })
   const stops = new Map<string, number>()
   const sayChain = new Map<string, Promise<unknown>>()
-  ipcMain.handle('chat:say', async (_e, channel: unknown, text: unknown, files: unknown): Promise<Said> => {
+  ipcMain.handle('chat:say', async (_e, channel: unknown, text: unknown, files: unknown, replied: unknown): Promise<Said> => {
     if (typeof channel !== 'string' || !channel.startsWith('bot-') || typeof text !== 'string' || !text.trim() || text.length > STEER_CAP) return { ok: false }
     const attachments = Array.isArray(files) ? files.filter((one): one is string => typeof one === 'string') : []
+    const re = turnId(replied) ? replied : undefined
     const busy = deps.busy(channel)
     if (busy && deps.stop && stopAsked(text)) {
       stops.set(channel, (stops.get(channel) ?? 0) + 1)
@@ -46,16 +48,16 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
       setImmediate(() => { void deps.stop!(channel, reply).catch(error => flog('aside', error)) })
       return { ok: true, action: 'stop', reply }
     }
-    if (await deps.talk?.(channel, text.trim(), attachments)) return { ok: true }
-    const queued = (sayChain.get(channel) ?? Promise.resolve()).then(() => store(channel, text.trim(), attachments))
+    if (await deps.talk?.(channel, text.trim(), attachments, re)) return { ok: true }
+    const queued = (sayChain.get(channel) ?? Promise.resolve()).then(() => store(channel, text.trim(), attachments, re))
     sayChain.set(channel, queued.catch(() => undefined))
     return (await queued).said
   })
-  const store = async (channel: string, said: string, attachments: string[]): Promise<{ said: Said | Promise<Said> }> => {
+  const store = async (channel: string, said: string, attachments: string[], re: string | undefined): Promise<{ said: Said | Promise<Said> }> => {
     const botId = botOfPlace(channel) ?? ''
     const now = deps.running(channel), injects = !attachments.length && !now?.room && deps.reading(channel), steers = injects && now?.kind === 'user'
     const turn = steers ? turnIds.get(channel) : undefined, stopsBefore = stops.get(channel) ?? 0
-    const accepted = await deps.accept({ engineId: '', botId, channel, message: said, history: [], ...(attachments.length ? { attachments } : {}), ...(turn ? { turn } : {}) }, steers)
+    const accepted = await deps.accept({ engineId: '', botId, channel, message: said, history: [], ...(attachments.length ? { attachments } : {}), ...(turn ? { turn } : {}), ...(re ? { re } : {}) }, steers)
     if (!accepted.id) return { said: { ok: !accepted.queued } }
     const id = accepted.id
     if (!accepted.queued || !injects || !deps.reading(channel) || (stops.get(channel) ?? 0) !== stopsBefore) return { said: { ok: true, inbox: id, ...(accepted.queued && !steers ? { waits: true } : {}) } }

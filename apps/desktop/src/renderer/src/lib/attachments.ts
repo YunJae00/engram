@@ -10,17 +10,18 @@ type ChatApi = Pick<EngramApi, 'chatSend' | 'chatSay' | 'onEvent'> & Partial<Pic
 export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[] = []): Promise<void> {
   const said = chatMessage(draft, attachments)
   if (!said) return
-  if (!store.thread(botId).busy) return sendNow(api, store, botId, draft, attachments)
+  const re = store.thread(botId).reply
+  if (!store.thread(botId).busy) return sendNow(api, store, botId, draft, attachments, re)
   const stopCount = store.thread(botId).stopCount, ids = attachments.map(file => file.id)
-  store.noteUser(botId, said, ids, !attachments.length)
+  store.noteUser(botId, said, ids, !attachments.length, re)
   if (store.thread(botId).draft.trim() === draft.trim()) store.setDraft(botId, '')
   if (attachments.length) store.setAttachments(botId, [])
-  const answer = await api.chatSay(botChannel(botId), said, ids).catch((): Awaited<ReturnType<ChatApi['chatSay']>> => ({ ok: false }))
+  const answer = await api.chatSay(botChannel(botId), said, ids, ...re ? [re] : []).catch((): Awaited<ReturnType<ChatApi['chatSay']>> => ({ ok: false }))
   if (store.thread(botId).stopCount !== stopCount) return
   if (answer.action === 'stop') { store.stop(botId, answer.reply ?? '', answer.reply); await api.chatAbort?.(botChannel(botId)).catch(() => undefined); store.stopEnded(botId); return }
   if (answer.inbox) store.seatUser(botId, said, answer.inbox, answer.waits === true)
   if (answer.ok) return
-  await api.chatSend({ engineId: '', message: said, history: [], attachments: ids, channel: botChannel(botId), botId }).catch(() => {
+  await api.chatSend({ engineId: '', message: said, history: [], attachments: ids, channel: botChannel(botId), botId, ...(re ? { re } : {}) }).catch(() => {
     if (!store.thread(botId).draft && !store.thread(botId).attachments.length) { store.setAttachments(botId, attachments); store.setDraft(botId, draft, true) }
   })
 }
@@ -34,11 +35,11 @@ export async function resendFailed(api: ChatApi, store: BotThreadsStore, botId: 
   if (asks.length) await sendBotMessage(api, store, botId, asks.map(ask => ask.draft).filter(Boolean).join('\n\n'), asks.flatMap(ask => ask.files))
 }
 
-async function sendNow(api: ChatApi, store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[]): Promise<void> {
+async function sendNow(api: ChatApi, store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[], re: string | undefined): Promise<void> {
   const message = chatMessage(draft, attachments)
   const ids = attachments.map(one => one.id)
   const again = !!store.thread(botId).restored
-  const history = store.begin(botId, message, ids), turn = store.thread(botId).turn
+  const history = store.begin(botId, message, ids, false, re), turn = store.thread(botId).turn
   let settled = false
   const putBack = () => {
     if (!again && !store.thread(botId).draft && !store.thread(botId).attachments.length) { store.setAttachments(botId, attachments); store.setDraft(botId, draft, true) }
@@ -55,7 +56,7 @@ async function sendNow(api: ChatApi, store: BotThreadsStore, botId: string, draf
     else if (event.type === 'chat:error' && event.channel === channel) fail(event.message)
   })
   try {
-    await api.chatSend({ engineId: '', message, history, attachments: ids, channel, botId, ...(turn ? { turn } : {}) })
+    await api.chatSend({ engineId: '', message, history, attachments: ids, channel, botId, ...(turn ? { turn } : {}), ...(re ? { re } : {}) })
   } catch (cause) { fail(cause instanceof Error ? cause.message : String(cause)) }
   finally { unsubscribe() }
 }

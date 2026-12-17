@@ -1,5 +1,5 @@
-import { Clock } from 'lucide-react'
-import { Fragment, cloneElement, isValidElement, memo, useId, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
+import { Clock, Reply } from 'lucide-react'
+import { Fragment, cloneElement, isValidElement, memo, useId, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react'
 import { failedTurnAsks, type BotMessage } from '../lib/botThreads.js'
 import type { BotDto } from '../../../shared/types.js'
 import { isStep } from '../../../shared/bot-state.js'
@@ -20,13 +20,33 @@ import { sameTurn } from '../lib/sameTurn.js'
 import { added, arrival, arrivedAt, type Arrival } from '../lib/arrival.js'
 import { bubbleTime, dividerBefore, dividerLabel, runEnds } from '../lib/timeDivider.js'
 import { eventLine, lateReply } from '../lib/roomLines.js'
+import { motionMs } from '../lib/motion.js'
 
 const failed = (message: BotMessage) => !!message.error || (message.role === 'assistant' && isProviderError(message.text))
 const withRise = (node: ReactNode, rise: boolean): ReactNode => rise && isValidElement<{ className?: string }>(node) && /\broom-state\b/.test(String(node.props.className ?? '')) ? cloneElement(node as ReactElement<{ 'data-motion'?: string }>, { 'data-motion': 'rise' }) : node
 
 export type Speaker = { id: string; name: string; avatar?: BotDto['avatar'] }
 type TurnKind = 'card' | 'pending'
-type TurnProps = { message: BotMessage; kind: TurnKind; activity: string | null; live: boolean; arrived: boolean; divider: string | null; lang: ThreadLang; anchor: string; skipFiles: string; speaker?: Speaker; who?: Speaker | undefined; stepping?: boolean; time: string | null; stamp: boolean; names?: readonly string[] | undefined; past: boolean; onResend?: (() => void) | undefined; wait?: 'queued' | 'unresolved' | undefined }
+type Quote = { id: string; name: string; text: string }
+type TurnProps = { quote?: Quote | undefined; onReply?: ((id: string) => void) | undefined; message: BotMessage; kind: TurnKind; activity: string | null; live: boolean; arrived: boolean; divider: string | null; lang: ThreadLang; anchor: string; skipFiles: string; speaker?: Speaker; who?: Speaker | undefined; stepping?: boolean; time: string | null; stamp: boolean; names?: readonly string[] | undefined; past: boolean; onResend?: (() => void) | undefined; wait?: 'queued' | 'unresolved' | undefined }
+
+const quoteLine = (text: string): string => (text.split('\n').find(line => line.trim()) ?? '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_\x60#>|]/g, '').trim()
+const showTurn = (id: string): void => {
+  const target = document.querySelector<HTMLElement>(`[data-msg="${CSS.escape(id)}"]`)
+  target?.scrollIntoView({ block: 'center', behavior: motionMs('--motion') ? 'smooth' : 'auto' })
+  target?.focus({ preventScroll: true })
+}
+
+export function replyQuote(messages: readonly BotMessage[], id: string, bots: readonly BotDto[], self: Speaker | undefined, lang: ThreadLang): Quote | undefined {
+  const target = messages.find(one => one.id === id)
+  if (!target) return undefined
+  const name = target.role === 'user' ? threadT(lang)('reply.me') : target.by ? bots.find(bot => bot.id === target.by!.id)?.name.trim() || target.by.name : self?.name.trim() ?? ''
+  return { id, name, text: quoteLine(target.text) }
+}
+
+function QuoteLine({ quote }: { quote: Quote }) {
+  return <button type="button" className="bubble-quote" data-testid="bubble-quote" onClick={() => showTurn(quote.id)}><span className="bubble-quote-name">{quote.name}</span><span className="bubble-quote-text">{quote.text}</span></button>
+}
 
 const PENDING: BotMessage = { role: 'assistant', text: '', streaming: true }
 const FOOT = -Infinity
@@ -51,15 +71,18 @@ function RequestLine({ message: m, speaker, lang, arrived }: { message: BotMessa
   </div>
 }
 
-const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live, arrived, divider: label, lang, anchor, skipFiles, speaker, who, stepping, time, stamp, names, past, onResend, wait }: TurnProps) {
+const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, kind, activity, live, arrived, divider: label, lang, anchor, skipFiles, speaker, who, stepping, time, stamp, names, past, onResend, wait }: TurnProps) {
   const divider = label !== null && <div className="bubble-time-divider" role="separator">{label}</div>
   const when = time ? { title: time, 'aria-description': time } : {}
   const clock = stamp && time && <time className="bubble-stamp" data-testid="bubble-stamp" dateTime={m.at}>{time}</time>
-  if (m.role !== 'assistant') return <div className={`bubble-turn mine${arrived ? ' arrived' : ''}`}>{divider}<div className={`bubble-msg user${m.scheduled ? ' scheduled' : ''}${wait === 'queued' ? ' waiting' : ''}`} {...(m.key ? { 'data-turn': m.key } : {})} {...when}>
+  const reply = onReply && m.id ? { 'data-msg': m.id, tabIndex: -1, onContextMenu: (event: MouseEvent) => { event.preventDefault(); onReply(m.id!) } } : m.id ? { 'data-msg': m.id, tabIndex: -1 } : {}
+  const replyButton = onReply && m.id && <button type="button" className="bubble-reply" data-testid="bubble-reply" aria-label={threadT(lang)('reply.action')} title={threadT(lang)('reply.action')} onClick={() => onReply(m.id!)}><Reply size={13} aria-hidden /></button>
+  if (m.role !== 'assistant') return <div className={`bubble-turn mine${arrived ? ' arrived' : ''}`} {...reply}>{divider}{quote && <QuoteLine quote={quote} />}<div className={`bubble-msg user${m.scheduled ? ' scheduled' : ''}${wait === 'queued' ? ' waiting' : ''}`} {...(m.key ? { 'data-turn': m.key } : {})} {...when}>
     {m.scheduled && <small className="bubble-scheduled" data-testid="bubble-scheduled"><Clock size={11} aria-hidden /> {threadWords(lang).scheduled}</small>}
     <UserMessage text={m.text} attachments={m.attachments} lang={lang} names={names} />
+    {replyButton}
   </div>{clock}{wait && <p className="inbox-note" role="status" data-testid="inbox-note" data-state={wait}>{threadT(lang)(wait === 'queued' ? 'inbox.queuedUser' : 'inbox.unresolved')}</p>}</div>
-  return <div className={`bubble-turn theirs${m.streaming || live ? ' live' : ''}${arrived ? ' arrived' : ''}${speaker ? ' run-start' : ''}`}>
+  return <div className={`bubble-turn theirs${m.streaming || live ? ' live' : ''}${arrived ? ' arrived' : ''}${speaker ? ' run-start' : ''}`} {...reply}>
     {divider}
     {speaker && <div className="bubble-speaker" data-testid="bubble-speaker"><Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={28} state={kind === 'pending' ? stepping ? 'working' : 'thinking' : undefined} /><span>{speaker.name}</span></div>}
     {failed(m)
@@ -68,6 +91,7 @@ const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live
         ? <ActivityLine label={activity ?? ''} face={speaker ? undefined : who && <Avatar name={who.name} seed={who.id} {...avatarFace(who.avatar)} size={20} state={stepping ? 'working' : 'thinking'} />} />
         : drawnBubbles(m, lang).map(text => <div key="answer" className="bubble-msg assistant" style={{ '--copy-anchor': anchor } as CSSProperties} {...when}>
             <StreamingAnswer text={text} done={!m.streaming} skipFiles={skipFiles} staleLinks={staleLinks(m)} />
+            {replyButton}
           </div>)}
     {!!m.attachments?.length && <div className="bubble-msg assistant"><UserMessage text="" attachments={m.attachments} lang={lang} /></div>}
     {clock}
@@ -76,7 +100,7 @@ const MessageTurn = memo(function MessageTurn({ message: m, kind, activity, live
 
 const sender = (m: BotMessage | undefined): string => m ? m.role === 'assistant' ? `a:${m.by?.id ?? ''}` : 'u' : ''
 
-export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, busy, workLines, waiting = [], names, onResend, after, foot, children, jobs = { jobs: [] }, partLines = {} }: {
+export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, busy, workLines, waiting = [], names, onResend, onReply, after, foot, children, jobs = { jobs: [] }, partLines = {} }: {
   firstKey?: number
   scope?: string | undefined
   bots?: readonly BotDto[]
@@ -87,6 +111,7 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
   waiting?: readonly string[]
   names?: readonly string[]
   onResend?: () => void
+  onReply?: ((id: string) => void) | undefined
   after?: (message: BotMessage) => ReactNode
   foot?: ReactNode
   children?: ReactNode
@@ -128,7 +153,7 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))
       before = m
       const arrived = arrivedAt(open.current, firstKey + i), noted = arrived || arrivedAt(notes.current, firstKey + i)
-      return <Fragment key={firstKey + i}>{lateReply(shown, i) && <p className="late-reply" data-testid="late-reply">{threadT(lang)('group.lateReply')}</p>}<MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} {...kinds[i] === 'pending' ? { who: speaker, stepping: !m.by && workLines.some(isStep) } : {}} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
+      return <Fragment key={firstKey + i}>{lateReply(shown, i) && <p className="late-reply" data-testid="late-reply">{threadT(lang)('group.lateReply')}</p>}<MessageTurn {...m.role === 'user' && m.re ? { quote: replyQuote(shown, m.re, bots, self, lang) } : {}} onReply={kinds[i] === 'card' && !m.streaming && !failed(m) ? onReply : undefined} message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} {...kinds[i] === 'pending' ? { who: speaker, stepping: !m.by && workLines.some(isStep) } : {}} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} stamp={runEnd[i]!} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')} wait={m.role !== 'user' ? undefined : m.unresolved ? 'unresolved' : m.inbox && !m.aside && waiting.includes(m.inbox) ? 'queued' : undefined}
         onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{withRise(trailing[i], noted)}</div>}</Fragment>

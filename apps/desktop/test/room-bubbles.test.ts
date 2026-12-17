@@ -218,3 +218,18 @@ it('an interim line an older version stored draws no row, whatever comes after i
   expect(bubbles(before)).toEqual(['user:목포 가는 버스 첫차 알아봐'])
   expect(bubbles(after)).toEqual(['user:목포 가는 버스 첫차 알아봐', 'assistant:첫차는 오전 6시 10분이에요.'])
 })
+
+it('a reply shows the message it answers as one quote line above its bubble, named by who wrote it, and only stored, finished messages offer 답장', () => {
+  const messages: Messages = [
+    { id: 'u1', role: 'user', text: '토요일 등산 코스 골라줘', at: at(9, 0) },
+    { id: 'a1', role: 'assistant', text: '**북한산** 둘레길이 좋아요. [지도](https://map.example.test)\n두 시간쯤 걸려요.', at: at(9, 0, 20), by: { id: 'bot-mate', name: '서연' } },
+    { id: 'u2', role: 'user', text: '거기 주차는 돼?', at: at(9, 1), re: 'a1' },
+    { id: 'u3', role: 'user', text: '아 이건 내 얘기였어', at: at(9, 2), re: 'u1' },
+    { id: 'u4', role: 'user', text: '예전 거에 답장', at: at(9, 3), re: 'gone' },
+  ]
+  const html = renderToStaticMarkup(createElement(BotMessages, { messages: [...messages, { role: 'assistant', text: '', streaming: true }], self, busy: true, workLines: [], onReply: () => undefined }))
+  expect([...html.matchAll(/data-testid="bubble-quote"><span class="bubble-quote-name">([^<]+)<\/span><span class="bubble-quote-text">([^<]+)<\/span>/g)].map(match => [match[1], match[2]])).toEqual([['서연', '북한산 둘레길이 좋아요. 지도'], ['나', '토요일 등산 코스 골라줘']])
+  expect([...html.matchAll(/data-msg="([^"]+)"/g)].map(match => match[1])).toEqual(['u1', 'a1', 'u2', 'u3', 'u4'])
+  expect(count(html, 'data-testid="bubble-reply"')).toBe(5)
+  expect(count(render(messages), 'data-testid="bubble-reply"')).toBe(0)
+})

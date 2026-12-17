@@ -25,7 +25,7 @@ const KEPT: Record<InboxKind, boolean> = { user: false, bot_reply: false, bot: t
 
 export interface PeerThread { root: string; job: string; part: string; hop: number; path: string[]; due?: string }
 export type PeerRefusal = 'self' | 'loop' | 'hop' | 'open-limit' | 'pair-limit' | 'daily-limit' | 'budget' | 'target-gone' | 'inbox-full'
-export interface ChatRequestShape { attachments?: string[]; scheduled?: boolean; context?: string }
+export interface ChatRequestShape { attachments?: string[]; scheduled?: boolean; context?: string; re?: string }
 
 export interface InboxItem {
   id: string
@@ -316,7 +316,7 @@ export function recoverInbox(paths: VaultPaths, botId: string, read: () => Promi
       const ended = !!task && task.state in ENDED
       const lost = !turn.text.trim() ? 'text' as const : turn.attachments?.some(one => records.lostFiles.has(one)) ? 'file' as const : undefined
       if (lost && !ended) { unresolved.push({ id: turn.inbox, botId, at: turn.at, reason: lost }); continue }
-      rebuilt({ id: turn.inbox, botId, kind: 'user', state: ended ? 'done' : 'queued', text: turn.text, createdAt: turn.at, attempts: 0, ...(ended ? { closedAt: now.toISOString() } : {}), ...(turn.attachments?.length ? { request: { attachments: turn.attachments } } : {}), ...(turn.turn ? { turn: turn.turn } : {}), ...(task ? { taskId: task.id } : {}) })
+      rebuilt({ id: turn.inbox, botId, kind: 'user', state: ended ? 'done' : 'queued', text: turn.text, createdAt: turn.at, attempts: 0, ...(ended ? { closedAt: now.toISOString() } : {}), ...(turn.attachments?.length || turn.re ? { request: { ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.re ? { re: turn.re } : {}) } } : {}), ...(turn.turn ? { turn: turn.turn } : {}), ...(task ? { taskId: task.id } : {}) })
     }
     for (const task of records.tasks) if (task.botId === botId && records.owed(task)) rebuilt({ id: owedItemId(task.id), botId, kind: 'bot_reply', state: 'queued', text: '', createdAt: now.toISOString(), attempts: 0 })
     for (const task of records.tasks) {

@@ -1,4 +1,4 @@
-import { ArrowDown } from 'lucide-react'
+import { ArrowDown, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { ListRow, ListRows } from 'core'
 import { isRoom, stateTurn, type RoomState } from '../../../shared/rooms.js'
@@ -11,14 +11,14 @@ import { t } from '../i18n.js'
 import { resendFailed, sendBotMessage } from '../lib/attachments.js'
 import { chatTrouble } from '../lib/connectionStatus.js'
 import { useShellState } from '../state-slices.js'
-import { threadLang, threadT } from '../lib/threadLang.js'
+import { threadLang, threadT, type ThreadLang } from '../lib/threadLang.js'
 import { useStickToBottom } from '../lib/useStickToBottom.js'
 import { useLoadEarlier } from '../lib/useLoadEarlier.js'
 import { botChannel, type BotMessage } from '../lib/botThreads.js'
 import { placeOf } from '../../../shared/place.js'
 import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
 import { roomWork, type RoomWork } from '../lib/sentTurn.js'
-import { BotMessages, type Speaker } from '../components/BotMessages.js'
+import { BotMessages, replyQuote, type Speaker } from '../components/BotMessages.js'
 import { Choices, PastChoices } from '../components/Choices.js'
 import { DecisionMotion } from '../components/DecisionMotion.js'
 import { pastOptions } from '../../../shared/task-waits.js'
@@ -137,6 +137,16 @@ function MentionAway({ room, roster, group }: { room: string; roster: readonly M
   </>
 }
 
+function ReplyNotice({ room, messages, bots, self, lang }: { room: string; messages: readonly BotMessage[]; bots: readonly BotDto[]; self: Speaker | undefined; lang: ThreadLang }) {
+  const re = useSyncExternalStore(botThreads.subscribe, () => botThreads.thread(room).reply)
+  const quote = re ? replyQuote(messages, re, bots, self, lang) : undefined
+  if (!quote) return null
+  return <p className="chat-notice" role="status" data-testid="reply-compose">
+    <span className="reply-compose-to">{t('reply.to', { name: quote.name })}</span><span className="reply-compose-text">{quote.text}</span>
+    <button type="button" className="chat-file-action" data-testid="reply-cancel" aria-label={t('reply.cancel')} title={t('reply.cancel')} onClick={() => botThreads.replyTo(room, undefined)}><X size={13} aria-hidden /></button>
+  </p>
+}
+
 function ChatNotice() {
   const { engines, enginesDetected } = useShellState()
   const trouble = chatTrouble(engines, enginesDetected)
@@ -154,6 +164,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const names = useMemo(() => roster.map(handleOf), [roster])
   const zone = useRef<HTMLDivElement | null>(null)
   const resend = useCallback(() => void resendFailed(api, botThreads, room), [room])
+  const reply = useCallback((id: string) => { botThreads.replyTo(room, id); zone.current?.querySelector('textarea')?.focus() }, [room])
   const bot = bots.find(one => one.id === room)
   const listRef = useRef<HTMLDivElement | null>(null)
   const thread = () => botThreads.thread(room)
@@ -203,7 +214,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && (group ? <p className="bot-empty group-empty" data-testid="group-empty">{t('group.empty', { names: nameList(seats, named) })}</p> : bot && <BotEmpty bot={bot} />)}
-          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} after={message => <PastChoices options={pastOptions(messages, message, decision)} />} foot={line.next.length || line.away.length || work.jobs.waiting?.length ? <RoomFoot line={line} waiting={work.jobs.waiting ?? []} names={named} lang={lang} onOpen={onOpen} /> : undefined}>
+          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} onReply={reply} after={message => <PastChoices options={pastOptions(messages, message, decision)} />} foot={line.next.length || line.away.length || work.jobs.waiting?.length ? <RoomFoot line={line} waiting={work.jobs.waiting ?? []} names={named} lang={lang} onOpen={onOpen} /> : undefined}>
             <DecisionMotion>
               <Choices decision={decision} scope={opened === room ? room : undefined} lang={lang} onPick={text => send(text)} />
               <ThreadAsks botId={room} shown={shown} />
@@ -212,7 +223,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
           </BotMessages>
         </div>
         {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
-        <BotComposer botId={room} initialDraft={draft} busy={speaking} placeholder={t('bots.placeholder')} notice={<><MentionAway room={room} roster={roster} group={isGroupRoom(room)} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
+        <BotComposer botId={room} initialDraft={draft} busy={speaking} placeholder={t('bots.placeholder')} notice={<><ReplyNotice room={room} messages={messages} bots={bots} self={self} lang={lang} /><MentionAway room={room} roster={roster} group={isGroupRoom(room)} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
       </div>
       <ChatFiles.Provider value={linkedFiles(messages)}><WorkPanel panel={panel} busy={busy} lang={lang} seats={screens} onSeat={seat} /></ChatFiles.Provider>
       <WebPane key={lane} channel={lane} busy={busy} docked={panel.shown && !compact} onStop={stop} toolbar={<SeatTabs seats={screens} lane={lane} lang={lang} onSeat={seat} />} />
