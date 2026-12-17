@@ -50,6 +50,26 @@ describe('a task that ends without the model answering', () => {
     expect((await assistant(t.paths)).map(turn => turn.text)).toEqual([expect.stringMatching(/^AI가 아직 연결되지 않았어요/)])
   })
 
+  it('while signed out, three messages in a row store the sign-in line once; after an answer comes back, the next outage writes it once more', async () => {
+    let signedIn = false
+    const t = await setup(async () => { if (!signedIn) throw new AuthError(); return done('화분 세 개 모두 물 줬어요.') })
+    const ask = async (text: string, state: string) => {
+      await appendBotTurn(t.paths, 'bot-1', { role: 'user', text, at: new Date().toISOString() })
+      await t.chat(text)
+      await t.settle(state)
+    }
+    for (const text of ['베란다 화분 물 줬는지 봐 줘', '흙 마른 것도 같이', '아직이야?']) await ask(text, 'failed')
+    const line = expect.stringMatching(/^AI가 아직 연결되지 않았어요/)
+    expect((await assistant(t.paths)).map(turn => turn.text)).toEqual([line])
+    signedIn = true
+    await ask('이제 다시 봐 줘', 'done')
+    signedIn = false
+    for (const text of ['내일 아침에도 볼까', '응 부탁해']) await ask(text, 'failed')
+    const rows = (await readBotTranscript(t.paths, 'bot-1')).map(turn => turn.role === 'user' ? `나: ${turn.text}` : turn.text)
+    expect(rows).toEqual(['나: 베란다 화분 물 줬는지 봐 줘', line, '나: 흙 마른 것도 같이', '나: 아직이야?', '나: 이제 다시 봐 줘', '화분 세 개 모두 물 줬어요.', '나: 내일 아침에도 볼까', line, '나: 응 부탁해'])
+    expect(texts(t.events, 'chat:error')).toEqual([])
+  })
+
   it('retries an empty answer and stores the task limit line only when the hard call cap ends', async () => {
     const t = await setup(async () => done(''))
     await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '출장비 영수증 합쳐줘', at: new Date().toISOString() })

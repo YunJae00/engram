@@ -47,4 +47,6 @@ test('a group thread reads like a messenger: every run shows its time once at it
   await expect(pane.getByTestId('bubble-stamp').first()).toBeVisible()
   await mkdir(SHOTS, { recursive: true })
   await writeFile(`${SHOTS}B4-3-times.png`, await windowPng(app, list))
+  await pane.getByTestId('bubble-failed').scrollIntoViewIfNeeded()
+  await writeFile(`${SHOTS}B10-1-failed-in-group.png`, await windowPng(app, list))
 })

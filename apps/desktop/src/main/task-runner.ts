@@ -96,6 +96,8 @@ import { roomFloor } from './room-floor.js'
 import { signInMessage, usageLimitMessage } from './usage-limit.js'
 import { botChannel, place, placeOf, workChannel, workChannel as placeFor } from '../shared/place.js'
 
+const FIXED_KEY = /^(sign-in|usage):/
+
 export interface PeerTurn { from: { id: string; name: string }; part: Partial<TeamMember> & Pick<TeamMember, 'brief'>; goal: string; due: number; hop: number }
 export interface TurnOutcome { passed?: true; handBack?: HandBack; firstKey?: string; delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
 export interface RoomTurn { id: string; turn?: string; unaddressed?: true }
@@ -339,7 +341,8 @@ export function taskRunner(deps: {
     if (task.close?.phase === 'delivered' && task.result?.trim() && !jobOpen(task) && !resultOwed(task)) { await edit(id, t => { closeJob(t, 'delivered', 'Done') }); return true }
     const korean = closingLang([], task.goal) === 'ko'
     const fixedKind = kind === 'auth' ? 'sign-in' : 'usage'
-    await prepareClose(id, fixedKind === 'sign-in' ? signInMessage(korean) : usageLimitMessage(korean), [], [], undefined, fixedKind)
+    const lastGood = (await readBotTranscript(paths, task.room ?? task.botId, Infinity)).filter(one => one.role === 'assistant' && !one.progress && !one.error && !one.event && !FIXED_KEY.test(one.key ?? '')).at(-1)
+    await prepareClose(id, fixedKind === 'sign-in' ? signInMessage(korean) : usageLimitMessage(korean), [], [], undefined, fixedKind, true, `${fixedKind}:${lastGood?.id ?? lastGood?.at ?? 'start'}`)
     await deliverClose(id)
     return true
   }
