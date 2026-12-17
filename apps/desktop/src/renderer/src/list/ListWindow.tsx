@@ -99,8 +99,8 @@ function Section({ section, rows, ...actions }: { section: ListSection; rows: Mo
 
 export function PlusMenu({ onGroup, onBot, onClose }: { onGroup(): void; onBot(): void; onClose(): void }) {
   const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { box.current?.querySelector<HTMLButtonElement>('button')?.focus() }, [])
   useEffect(() => {
-    box.current?.querySelector<HTMLButtonElement>('button')?.focus()
     const away = (event: globalThis.MouseEvent) => { if (!box.current?.contains(event.target as Node)) onClose() }
     window.addEventListener('mousedown', away)
     return () => window.removeEventListener('mousedown', away)
