@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { BotMark } from '../src/renderer/src/components/Avatar.js'
+import { Avatar, avatarHue, BotMark, MASCOT } from '../src/renderer/src/components/Avatar.js'
 import { BotEmpty } from '../src/renderer/src/components/BotEmpty.js'
 import type { BotDto } from '../src/shared/types.js'
 
@@ -35,7 +35,14 @@ describe('bot avatar ui', () => {
   it('an empty room shows the bot large, as the mascot until it has its own image, with its name and label', () => {
     const bot = { id: 'bot-x', name: 'Helper', label: 'Notes', primary: true, createdAt: '2026-01-01T00:00:00.000Z' } as unknown as BotDto
     const html = renderToStaticMarkup(createElement(BotEmpty, { bot }))
-    expect(html).toBe(`<div class="bot-empty" data-testid="bot-empty"><span class="avatar" data-face="mascot" data-size="72" aria-hidden="true">${renderToStaticMarkup(createElement(BotMark, { size: 15 })).replace(' class="bot-mark" width="15" height="15"', '')}</span><h2 class="bot-empty-name">Helper</h2><p class="bot-empty-label">Notes</p></div>`)
+    expect(html).toBe(`<div class="bot-empty" data-testid="bot-empty"><span class="avatar" data-face="mascot" data-size="72" data-hue="${avatarHue('bot-x')}" aria-hidden="true">${renderToStaticMarkup(createElement(BotMark, { size: 15 })).replace(' class="bot-mark" width="15" height="15"', '')}</span><h2 class="bot-empty-name">Helper</h2><p class="bot-empty-label">Notes</p></div>`)
     expect(renderToStaticMarkup(createElement(BotEmpty, { bot: { ...bot, label: undefined } as unknown as BotDto }))).not.toContain('bot-empty-label')
   })
+})
+
+it('bots with no picture or colour of their own still look different: the default face takes a colour from each bot, the same every time', () => {
+  const hues = ['bot-openus', 'bot-seoyeon', 'bot-doyun', 'bot-jimin'].map(seed => renderToStaticMarkup(createElement(Avatar, { name: seed, seed, image: MASCOT, size: 40 })).match(/data-hue="(\d)"/)?.[1])
+  expect(hues).toEqual(['bot-openus', 'bot-seoyeon', 'bot-doyun', 'bot-jimin'].map(seed => String(avatarHue(seed))))
+  expect(new Set(hues).size).toBeGreaterThan(1)
+  expect(renderToStaticMarkup(createElement(Avatar, { name: 'x', seed: 'bot-openus', image: MASCOT, hue: 2, size: 40 }))).toContain('data-hue="2"')
 })

@@ -69,7 +69,7 @@ test('mascot avatars: list rows, no chat header, picker or info pane, persistenc
   const face = (page: Page, id: string) => mascotArt(rowAvatar(page, id))
   for (const id of ids) {
     await face(list, id)
-    await expect(rowAvatar(list, id)).not.toHaveAttribute('data-hue')
+    await expect(rowAvatar(list, id)).toHaveAttribute('data-hue', /^[0-7]$/)
   }
   const mascot = await face(list, one.id)
   expect(await face(list, two.id), 'every default row draws the same face').toBe(mascot)

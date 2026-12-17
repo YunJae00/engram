@@ -20,7 +20,7 @@ export function Avatar({ name, seed, image, hue, size }: { name: string; seed: s
   const [failed, setFailed] = useState<string>()
   const shown = image === failed ? undefined : image
   const initial = [...name.trim()][0]?.toUpperCase()
-  return <span className="avatar" data-face={shown === MASCOT || !(shown || initial) ? MASCOT : shown ? 'picture' : 'initial'} data-size={size} data-hue={shown ? hue : avatarHue(seed)} aria-hidden>
+  return <span className="avatar" data-face={shown === MASCOT || !(shown || initial) ? MASCOT : shown ? 'picture' : 'initial'} data-size={size} data-hue={hue ?? avatarHue(seed)} aria-hidden>
     {shown === MASCOT ? face() : shown ? <img data-art src={shown} alt="" draggable={false} onError={() => setFailed(shown)} /> : initial ?? face()}
   </span>
 }
