@@ -25,7 +25,7 @@
   { "path": "packages/core/src/", "token": "engram-artifact*", "reason": "internal link scheme stored in saved threads" },
   { "path": "apps/", "token": "engram://*", "reason": "internal approval card addresses, never shown" },
   { "path": "packages/core/src/friend-tools.ts", "token": "engram://*", "reason": "internal approval card addresses, never shown" },
-  { "path": "apps/desktop/src/renderer/src/components/TaskApprovals.tsx", "token": "engram:", "reason": "internal approval card address prefix, never shown" },
+  { "path": "apps/desktop/src/renderer/src/components/ApprovalRow.tsx", "token": "engram:", "reason": "internal approval card address prefix, never shown" },
   { "path": "apps/desktop/src/", "token": "engram:*", "reason": "IPC and window event channel names" },
   { "path": "packages/core/src/", "token": "engram:*", "reason": "markers inside files already written to the person's vault" },
   { "path": "apps/desktop/src/preload/index.ts", "token": "engram", "reason": "renderer bridge name window.engram" },

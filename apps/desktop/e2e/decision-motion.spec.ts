@@ -120,7 +120,12 @@ test('each approval card is its own row and settles where it stood as one line, 
   }))
   const asked = (id: string) => `카드:“Confirm ${id}” 눌러도 될까요?`
   const settled = (id: string, fate: string) => `결정:“Confirm ${id}” 눌러도 될까요? · ${fate}`
-  const flowOf = (page: Page, selector: string) => page.evaluate(s => { const node = document.querySelector<HTMLElement>(s)!, thread = node.closest<HTMLElement>('.bots-thread')!; return Math.round(node.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop) }, selector)
+  const flowOf = (page: Page, selector: string) => page.evaluate(s => {
+    const node = document.querySelector<HTMLElement>(s)!
+    let above = node.previousElementSibling
+    while (above && getComputedStyle(above).display === 'contents') above = above.lastElementChild ?? above.previousElementSibling
+    return { above: above?.textContent ?? null, gap: Math.round(node.getBoundingClientRect().top - above!.getBoundingClientRect().bottom) }
+  }, selector)
   try {
     const page = await room(app, seeded.mixed.bot)
     const thread = page.getByTestId('bots-thread')
@@ -130,7 +135,7 @@ test('each approval card is its own row and settles where it stood as one line, 
     const firstAt = await flowOf(page, '[data-testid=task-approvals]:has([data-testid=task-approval-first])')
     await page.getByTestId('task-approval-first').locator('button.secondary').first().click()
     await expect.poll(() => visibleRows(thread)).toEqual(['나:두 군데 다 눌러줘', '봇:어느 쪽부터 누를까요?', settled('first', '거절함'), asked('second')])
-    expect(await flowOf(page, '[data-testid=card-line-first]')).toBe(firstAt)
+    expect(await flowOf(page, '[data-testid=card-line-first]')).toEqual(firstAt)
     await expect(page.getByTestId('choices').locator('.decision-card')).toHaveCount(1)
     await expect(page.locator(EXIT)).toHaveCount(0)
     expect(await left(page)).toEqual([])
@@ -142,10 +147,10 @@ test('each approval card is its own row and settles where it stood as one line, 
     const thirdAt = await flowOf(two, '[data-testid=task-approvals]:has([data-testid=task-approval-third])')
     await two.getByTestId('task-approval-fourth').locator('button.secondary').first().click()
     await expect.poll(() => visibleRows(pair)).toEqual(['나:두 군데 다 눌러줘', asked('third'), settled('fourth', '거절함')])
-    expect(await flowOf(two, '[data-testid=task-approvals]:has([data-testid=task-approval-third])')).toBe(thirdAt)
+    expect(await flowOf(two, '[data-testid=task-approvals]:has([data-testid=task-approval-third])')).toEqual(thirdAt)
     await two.getByTestId('task-approval-third').locator('button.secondary').first().click()
     await expect.poll(() => visibleRows(pair)).toEqual(['나:두 군데 다 눌러줘', settled('third', '거절함'), settled('fourth', '거절함')])
-    expect(await flowOf(two, '[data-testid=card-line-third]')).toBe(thirdAt)
+    expect(await flowOf(two, '[data-testid=card-line-third]')).toEqual(thirdAt)
     expect(await left(two)).toEqual([])
     await expect.poll(() => answers(paths, seeded.pair.task)).toEqual(['decline', 'decline'])
 
