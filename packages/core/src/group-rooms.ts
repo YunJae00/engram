@@ -71,10 +71,10 @@ export const newRoom = (members: readonly string[], bots: readonly Pick<Bot, 'id
 
 export function speakers(room: Pick<GroupRoom, 'members' | 'lastActive'>, mentioned: readonly string[], everyone: boolean): string[] {
   const asked = everyone ? [...room.members, ...mentioned.filter(id => !room.members.includes(id))] : [...mentioned]
-  if (asked.length) return asked
-  const first = room.lastActive?.find(id => room.members.includes(id)) ?? room.members[0]
-  return first ? [first] : []
+  return asked.length ? asked : [...room.members]
 }
+
+export const latest = (room: Pick<GroupRoom, 'members' | 'lastActive'>): string | undefined => room.lastActive?.find(id => room.members.includes(id)) ?? room.members[0]
 
 export async function spoke(paths: VaultPaths, room: string, botId: string): Promise<void> {
   if (isGroupRoom(room)) await changeRooms(paths, rooms => { const one = rooms.find(kept => kept.id === room); if (one) one.lastActive = [botId, ...(one.lastActive ?? []).filter(id => id !== botId)] })

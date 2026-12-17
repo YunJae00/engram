@@ -176,7 +176,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const seats = seatsOf(row)
   const self: Speaker | undefined = bot ? { id: bot.id, name: bot.name, ...bot.avatar ? { avatar: bot.avatar } : {} } : row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }
   return <>
-    <RoomHead row={row} naming={{ taken: bots.filter(one => one.id !== room).map(one => one.name.trim()), onNamed: () => zone.current?.querySelector('textarea')?.focus() }}>{group && <MemberStrip seats={seats} bots={bots} rows={rows} onOpen={onOpen} />}<WorkChip panel={panel} lang={lang} /></RoomHead>
+    <RoomHead row={row} naming={{ taken: bots.filter(one => one.id !== room).map(one => one.name.trim()), onNamed: () => zone.current?.querySelector('textarea')?.focus() }}>{group && <MemberStrip room={room} seats={seats} bots={bots} rows={rows} onOpen={onOpen} />}<WorkChip panel={panel} lang={lang} /></RoomHead>
     <section className="room-body bots-main" ref={host}>
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>

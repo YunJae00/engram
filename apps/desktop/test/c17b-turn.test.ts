@@ -122,7 +122,8 @@ describe('a correction reaches the model as typed, and the thread says what it c
   it('the model reads the meaning from the thread and the named file with its own call; no route or pre-read is left in answer or ipc', () => {
     for (const gone of ['namedText', 'namedBy', 'askNow', 'routeAsk', 'fileGiven', 'const meant', 'deskLane', 'deskKind', 'deskLight']) expect(own).not.toContain(gone)
     expect(ipc.split('\n').filter(line => /\brouted\b|\bdeskLane\(|\bdeskKind\(|\brouteAsk\(/.test(line))).toEqual([])
-    expect(own).toContain("else result = await step('lead', notes, chat.length < everyTool.length || native ? [...chat, build] : chat, undefined, handed.signal)")
+    expect(own).toContain("const lead = [...chat.length < everyTool.length || native ? [...chat, build] : chat, ...pass ? [passing] : []]")
+    expect(own).toContain("else result = await step('lead', notes, lead, undefined, handed.signal)")
     expect(ipc).toMatch(/await deliverAnswer\(result\.answer, result\.asked \? result\.options : \[\], result\.files\)/)
   })
   it('a reshape keeps every fact and constraint, and a changed fact is the model\'s to carry', async () => {

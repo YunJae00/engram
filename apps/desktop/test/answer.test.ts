@@ -228,7 +228,7 @@ describe('answer is the one entry the app and the runner share', () => {
     const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
     const own = readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')
     for (const file of [ipc, own]) expect(file).not.toMatch(/fastLane|firstSearch|swapRounds|laneToday|\bLANE_|laneSearches|laneChanged|searchFor|keepRead|skipWalls|lookup: true/)
-    expect(own).not.toMatch(/firstLine|FirstLine|quick|ack:/)
+    expect(own).not.toMatch(/firstLine|FirstLine|quick|\back:/)
   })
 
   it('ipc makes a bot\'s answer through answer, with no runBot call of its own', () => {

@@ -35,11 +35,11 @@ export async function lookAt(paths: VaultPaths, seen: RoomSeen, room: string): P
 
 export const seeLanded = (paths: VaultPaths, seen: RoomSeen, changed: (room: string) => void): void => onBotTurn(room => { void (roomFocused(room) ? lookAt(paths, seen, room) : Promise.resolve(false)).then(() => changed(room)) })
 
-export async function readList(paths: VaultPaths, circle: readonly ListPal[], friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen, gates: (room: string) => number, speaking: (room: string) => string | undefined = () => undefined): Promise<ListRows> {
+export async function readList(paths: VaultPaths, circle: readonly ListPal[], friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen, gates: (room: string) => number, speaking: (room: string) => readonly string[] = () => []): Promise<ListRows> {
   const turns = (room: string) => readBotTurnsWithUnanswered(paths, room, TURNS).catch(() => [])
   const bots = await Promise.all((await loadBots(paths)).map(async bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, role: bot.purpose, ...bot.primary ? { primary: true as const } : {}, ...bot.avatar ? { avatar: bot.avatar } : {}, turns: await turns(bot.id) })))
   const rooms = await Promise.all(friends.map(async one => ({ ...one, turns: await turns(one.room) })))
-  const groups = await Promise.all((await readRooms(paths).catch(() => [])).filter(one => !one.archived).map(async one => { const who = speaking(one.id); return { room: one.id, name: one.name, members: one.members, createdAt: one.createdAt, ...who ? { speaking: bots.find(bot => bot.id === who)?.name ?? '' } : {}, turns: await turns(one.id) } }))
+  const groups = await Promise.all((await readRooms(paths).catch(() => [])).filter(one => !one.archived).map(async one => { const who = speaking(one.id); return { room: one.id, name: one.name, members: one.members, createdAt: one.createdAt, ...who.length ? { speaking: bots.find(bot => bot.id === who[0])?.name ?? '', live: who } : {}, turns: await turns(one.id) } }))
   const queued: Record<string, number> = {}
   for (const item of await openItems(paths).catch(() => [])) if (item.state === 'queued') queued[item.botId] = (queued[item.botId] ?? 0) + 1
   return listRows({

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { createBot, loadBots, readBotTranscript } from '../src/bots.js'
 import { isGroupRoom } from '../src/group-shape.js'
-import { changeRooms, generatedName, newRoom, readRooms, roomNote, roomRefusal, roomTurns, roomView, speakers, spoke, type GroupRoom } from '../src/group-rooms.js'
+import { changeRooms, generatedName, newRoom, readRooms, roomNote, roomRefusal, roomTurns, roomView, speakers, spoke, latest, type GroupRoom } from '../src/group-rooms.js'
 import { MEMBER_BLOCKED } from '../src/team-hire-tools.js'
 import { roomTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
@@ -9,16 +9,18 @@ import { tmpVaultRoot } from './helpers.js'
 
 const room = (members: string[], lastActive?: string[]): GroupRoom => ({ id: 'group-a', name: '', members, createdAt: '2026-12-15T00:00:00.000Z', ...(lastActive ? { lastActive } : {}) })
 
-test('who speaks: the named bots in the order named, every member for everyone, else the one most recently active, else the first member', () => {
+test('who speaks: the named bots in the order named, every member for everyone, every member for a message that names nobody; the fallback is the one most recently active, else the first member', () => {
   const four = room(['a', 'b', 'c', 'd'])
   expect(speakers(four, ['c', 'a'], false)).toEqual(['c', 'a'])
   expect(speakers(four, ['d', 'c', 'b', 'a'], false)).toEqual(['d', 'c', 'b', 'a'])
   expect(speakers(four, [], true)).toEqual(['a', 'b', 'c', 'd'])
   expect(speakers(four, ['x'], true)).toEqual(['a', 'b', 'c', 'd', 'x'])
-  expect(speakers(four, [], false)).toEqual(['a'])
-  expect(speakers(room(['a', 'b', 'c'], ['c', 'b']), [], false)).toEqual(['c'])
-  expect(speakers(room(['a', 'b'], ['gone', 'b']), [], false)).toEqual(['b'])
-  expect(speakers(room(['a', 'b'], ['gone']), [], false)).toEqual(['a'])
+  expect(speakers(four, [], false)).toEqual(['a', 'b', 'c', 'd'])
+  expect(speakers(room(['a', 'b', 'c'], ['c', 'b']), [], false)).toEqual(['a', 'b', 'c'])
+  expect(latest(four)).toBe('a')
+  expect(latest(room(['a', 'b', 'c'], ['c', 'b']))).toBe('c')
+  expect(latest(room(['a', 'b'], ['gone', 'b']))).toBe('b')
+  expect(latest(room(['a', 'b'], ['gone']))).toBe('a')
 })
 
 test('a group room holds two to six of the person\'s own bots, none twice', () => {

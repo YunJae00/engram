@@ -32,6 +32,7 @@ Phases: **first** = the person's own turn before any answer; **booked** = answer
 | F7 | hidden-before | thrown error | one usage line | ask, usage line | failed |
 | F8 | hidden-before | empty reply | one usage line | ask, usage line | failed |
 | F9 | first | any failure | the turn's own one line | ask, that line | failed or waiting; the task adds no line |
+| P1 | group member, message named nobody | passes | nothing | nothing | done; the inbox item done, no row |
 
 ## Interim lines
 

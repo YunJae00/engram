@@ -57,6 +57,7 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
   waits?: boolean
   result?: boolean
   scheduled?: boolean
+  pass?: boolean
   takeSteer?(): string[]
   tools?: AgentTool[]
   context?(): PromptContext
@@ -68,9 +69,10 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
   teammate?: Persona
 }
 
-export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failure?: unknown; first?: string; delegated?: true }
+export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failure?: unknown; first?: string; delegated?: true; passed?: true }
 
 const DELEGATING: readonly string[] = ['assign', 'ask_teammate']
+const PASS_TOOL = { name: 'pass', description: 'Nobody named you here and you have nothing to add for your own part: end your turn, and nothing of yours is shown.', argsSchema: { type: 'object', properties: {} } }
 const startedWork = (tool: string, fact: string): boolean => {
   try {
     const said = JSON.parse(fact) as { started?: unknown[]; delivered?: unknown }
@@ -151,7 +153,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const { paths, botId, room } = world
   const { lane, channel } = placeOfWorld(world)
   const engine = world.team?.leadEngine(channel, world.engine) ?? world.engine
-  const { signal, internal, waits, scheduled, result: resultRow, takeSteer, tools, context, onToken, onReset, onStep, onFirst, skills, native: offered, teammate, ...loop } = options
+  const { signal, internal, waits, scheduled, pass, result: resultRow, takeSteer, tools, context, onToken, onReset, onStep, onFirst, skills, native: offered, teammate, ...loop } = options
   const by = room ? { id: botId, name: room.speaker } : undefined
   const history = historyFor(world.history.filter(one => !one.progress && !one.error), botId, room)
   const asked = { role: 'user' as const, text: message }
@@ -163,7 +165,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const shortlist = whenReady(skills ? skills() : Promise.resolve(undefined))
   let firstRow: World['history'][number] | undefined
   let streamed = '', said = '', firstDone = false, result: AgentLoopResult | undefined, failure: unknown
-  let first: string | undefined, firstKept: Promise<void> = Promise.resolve(), delegations = 0
+  let first: string | undefined, firstKept: Promise<void> = Promise.resolve(), delegations = 0, nothingToAdd = false
   const called: string[] = []
   const handedOff = (): boolean => first !== undefined && !heard.length && delegations > 0 && called.every(name => DELEGATING.includes(name))
   const handing: Promise<void>[] = []
@@ -231,15 +233,18 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const chat = chatMenu(everyTool)
     const handed = new AbortController()
     const build: AgentTool = { ...BUILD_TOOL, effect: 'act', facts: true, run: async args => { trace.built = { what: String(args['what'] ?? ''), said: streamed.trim() || said, ms: ms() }; handed.abort(); return 'Passed on.' } }
+    const passing: AgentTool = { ...PASS_TOOL, effect: 'act', facts: true, run: async () => { nothingToAdd = true; handed.abort(); return 'Passed.' } }
+    const lead = [...chat.length < everyTool.length || native ? [...chat, build] : chat, ...pass ? [passing] : []]
     try {
       if (loop.role && loop.role !== 'lead') result = await step(loop.role, teammate ? {} : notes, everyTool, native)
-      else result = await step('lead', notes, chat.length < everyTool.length || native ? [...chat, build] : chat, undefined, handed.signal)
+      else result = await step('lead', notes, lead, undefined, handed.signal)
     } catch (cause) {
       const passed = trace.built
-      if (!passed || signal?.aborted) throw cause
+      if ((!passed && !nothingToAdd) || signal?.aborted) throw cause
       streamed = ''
       firstDone = true
-      result = await step('build', { ...notes, build: { what: passed.what, said: passed.said, heard } }, everyTool, native)
+      if (passed) result = await step('build', { ...notes, build: { what: passed.what, said: passed.said, heard } }, everyTool, native)
+      else result = { answer: '', steps: [], fellBack: false }
     }
     await firstKept
     await Promise.all(handing)
@@ -262,7 +267,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const choices = result?.asked ? result.options : undefined
   if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace, resultRow, by, choices))
   else world.history.push(replyRow(trace, resultRow, by, choices))
-  return { trace, ...(result ? { result } : { failure }), ...(first !== undefined ? { first } : {}), ...(handedOff() ? { delegated: true as const } : {}) }
+  return { trace, ...(result ? { result } : { failure }), ...(first !== undefined ? { first } : {}), ...(handedOff() ? { delegated: true as const } : {}), ...(nothingToAdd ? { passed: true as const } : {}) }
 }
 
 type FriendLine = { name: string; owner: string; connected: boolean }

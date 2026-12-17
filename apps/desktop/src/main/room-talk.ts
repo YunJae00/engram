@@ -1,4 +1,4 @@
-import { appendBotTurn, changeRooms, isGroupRoom, loadBots, mentionRoster, mentions, newTurnId, openItems, readBotTranscript, readRooms, roomEvent, speakers, withoutSecrets, type VaultPaths } from 'core'
+import { appendBotTurn, changeRooms, inboxItem, isGroupRoom, latest, loadBots, mentionRoster, mentions, newTurnId, openItems, readBotTranscript, readRooms, roomEvent, speakers, withoutSecrets, type VaultPaths } from 'core'
 import { flog } from './flog.js'
 import type { ChatRequestDto, EngramEvent } from '../shared/types.js'
 import type { Accepted, TaskTurn } from './task-runner.js'
@@ -7,7 +7,7 @@ import { botChannel, place } from '../shared/place.js'
 
 export interface RoomTalkDeps {
   paths: VaultPaths
-  accept(request: ChatRequestDto, kind: 'user', options: { room: string; after?: { botId: string; id: string } }): Promise<Accepted>
+  accept(request: ChatRequestDto, kind: 'user', options: { room: string; after?: { botId: string; id: string }; unaddressed?: true }): Promise<Accepted>
   broadcast(event: EngramEvent): void
 }
 
@@ -23,6 +23,16 @@ export function roomTalk(deps: RoomTalkDeps) {
       after = by
       void accepted.done.then(() => named(room, by, message, attachments, turn)).catch(error => flog('room', error))
     }
+  }
+  const hearAll = async (room: string, members: readonly string[], message: string, attachments: readonly string[], turn: string, first: string | undefined): Promise<void> => {
+    deps.broadcast({ type: 'bot:working', channel: botChannel(room), working: false })
+    const accepted = await Promise.all(members.map(botId => deps.accept({ engineId: '', botId, channel: place(room, botId).channel, message, history: [], turn, ...(attachments.length ? { attachments: [...attachments] } : {}) }, 'user', { room, unaddressed: true })))
+    if (!first || !accepted.some(one => one.id)) return
+    void Promise.all(accepted.map(async (one, at) => { if (!one.id) return; await one.done.catch(() => undefined); await named(room, { botId: members[at]!, id: one.id }, message, attachments, turn) })).then(async () => {
+      const passed = (await Promise.all(accepted.map((one, at) => one.id ? inboxItem(paths, members[at]!, one.id) : undefined))).every(item => !item || item.state === 'done')
+      const answered = (await readBotTranscript(paths, room)).some(one => one.turn === turn && one.role === 'assistant' && !!one.by)
+      if (passed && !answered) await ask(room, [first], message, attachments, turn)
+    }).catch(error => flog('room', error))
   }
   const named = async (room: string, by: { botId: string; id: string }, message: string, attachments: readonly string[], turn: string): Promise<void> => {
     const kept = (await readRooms(paths)).find(one => one.id === room && !one.archived)
@@ -44,7 +54,9 @@ export function roomTalk(deps: RoomTalkDeps) {
     if (joined?.ok) deps.broadcast({ type: 'room:changed', room })
     const asked = named.filter(id => members.includes(id))
     await heard(room, message, attachments, turn, asked)
-    await ask(room, speakers({ ...kept, members }, asked, named.includes(EVERYONE)), message, attachments, turn)
+    const who = speakers({ ...kept, members }, asked, named.includes(EVERYONE))
+    if (asked.length || named.includes(EVERYONE)) await ask(room, who, message, attachments, turn)
+    else await hearAll(room, who, message, attachments, turn, latest({ ...kept, members }))
   }
   return async function talk(room: string, message: string, attachments: readonly string[] = [], turn = newTurnId()): Promise<boolean> {
     if (!isGroupRoom(room)) return false

@@ -48,6 +48,7 @@ export interface InboxItem {
   taskId?: string
   after?: { botId: string; id: string }
   passed?: true
+  unaddressed?: true
 }
 
 export type EnqueueResult = { ok: true; item: InboxItem; position: number; existing?: true } | { ok: false; reason: PeerRefusal }

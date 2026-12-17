@@ -640,7 +640,7 @@ export function registerIpc(ctx: VaultContext): void {
     channels: () => [...chatAborts].map(entry => entry.channel),
     halt: channel => tasks.stopChannel(channel),
   })
-  const busy = (channel: string): boolean => answering.has(channel) || tasks.activeChannels().includes(channel) || tasks.inRoom(roomOfChannel(channel) ?? '') !== undefined
+  const busy = (channel: string): boolean => answering.has(channel) || tasks.activeChannels().includes(channel) || tasks.inRoom(roomOfChannel(channel) ?? '').length > 0
   ipcMain.handle('chat:abort', (_e, channel?: string) => stopChat(channel))
   ipcMain.handle('queue:list', async (_e, room: unknown) => {
     const waiting = typeof room === 'string' && await isOwnRoom(paths, room) ? await openItems(paths, room) : []
@@ -1390,7 +1390,12 @@ export function registerIpc(ctx: VaultContext): void {
     const view = turn?.room && await roomView(paths, turn.room.id)
     if (turn?.room && !view) return
     const speaker = view ? { id: bot.id, name: bot.name.trim() } : undefined
-    if (view && speaker) broadcast({ type: 'chat:token', channel, text: '' })
+    const floor = view?.group ? view.id : undefined, waitingWords: EngramEvent[] = []
+    const floorCast = (event: EngramEvent): void => {
+      if (!floor || (!waitingWords.length && tasks.floor.holds(floor, bot.id))) { broadcast(event); return }
+      if (waitingWords.push(event) === 1) void tasks.floor.take(floor, bot.id, false).then(() => { for (const one of waitingWords.splice(0)) broadcast(one) })
+    }
+    if (view && speaker && !turn?.room?.unaddressed) broadcast({ type: 'chat:token', channel, text: '' })
     const transcript = await readBotTranscript(paths, view ? view.id : bot.id)
     const inRoom = view ? roomTurns(transcript, turn?.room?.turn) : undefined
     if (turn && view) turn = withContext(turn, roomNote(view, bot.id, inRoom?.said ?? []))
@@ -1491,7 +1496,7 @@ export function registerIpc(ctx: VaultContext): void {
           if (said && /^(open|read|look|press|page_steps|scroll|hover|type_text|choose|reveal|desktop_|read_desktop|look_desktop|open_app)/.test(said[1]!)) clearApplicationWork(channel)
           audit('step', said ? { tool: said[1]!, detail: said[2]! } : { detail: line })
         },
-        onToken: text => { peer?.begin(); if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted && !peer) broadcast({ type: 'chat:token', channel, text }) },
+        onToken: text => { peer?.begin(); if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted && !peer) floorCast({ type: 'chat:token', channel, text }) },
         ...(stored.plan ? { plan: stored.plan } : {}),
         onPlan: (plan, finding) => record.plan(plan, finding),
         onObservation: (tool: string, observation: string, committed?: Record<string, unknown>) => {
@@ -1509,11 +1514,13 @@ export function registerIpc(ctx: VaultContext): void {
           internal: !!turn?.quiet,
           waits: !!turn?.waits,
           scheduled: !!request.scheduled,
+          pass: !!turn?.room?.unaddressed,
           onFirst: async (text: string) => {
             const id = newTurnId(), key = `first:${id}`, said = finishProgress(channel, text)
             firstKept = { key, text: said }
+            if (floor) await tasks.floor.take(floor, bot.id, false)
             const kept = await recordAsk().then(() => appendBotTurn(paths, view ? view.id : bot.id, { id, key, role: 'assistant', text: said, at: shownAt(channel), ...(speaker ? { by: speaker, ...(turn?.room?.turn ? { turn: turn.room.turn } : {}) } : {}) })).then(() => true, error => { flog('chat-first-save', error); return false })
-            if (kept && !signal.aborted) broadcast({ type: 'chat:first', channel, id, key, text: said })
+            if (kept && !signal.aborted) floorCast({ type: 'chat:first', channel, id, key, text: said })
           },
           ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel, view?.id), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, guided, memory, onScreen, native }),
         }),
@@ -1535,7 +1542,7 @@ export function registerIpc(ctx: VaultContext): void {
       result.files = [...result.files ?? [], ...teamFiles(reporting).filter(card => !result.files?.some(one => one.href === card.href))]
       const linked = (): string => result.answer.trim() || !firstKept ? withFiles(result.answer, result.files) : firstKept.text
       const finished = canLearnTurn(result)
-      turnOutcomes.set(channel, { tokensUsed, budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !ran.delegated && !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, files: result.files, said: saidSoFar(channel), ...(back ? { handBack: back } : {}), ...(firstKept && !result.answer.trim() ? { firstKey: firstKept.key } : {}), ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && linked().trim() ? { delivered: true } : {}) })
+      turnOutcomes.set(channel, { tokensUsed, ...(ran.passed ? { passed: true as const } : {}), budgetExhausted: result.budgetExhausted, answer: linked(), asked: !!result.asked, unfinished: !ran.delegated && !!(result.incomplete || result.stopped), unfinishedReason: result.incomplete || (result.stopped ? result.answer : undefined), steps: result.steps.length, trail: result.steps, files: result.files, said: saidSoFar(channel), ...(back ? { handBack: back } : {}), ...(firstKept && !result.answer.trim() ? { firstKey: firstKept.key } : {}), ...(!result.asked && !result.stopped && !result.budgetExhausted && !result.incomplete && linked().trim() ? { delivered: true } : {}) })
       if ((!turn || result.asked) && (result.answer.trim() || result.files.length)) {
         await deliverAnswer(result.answer, result.asked ? result.options : [], result.files)
         flog('chat-phase', JSON.stringify({ channel, phase: 'answer-delivered', ms: Date.now() - nativeSince }))
