@@ -22,7 +22,7 @@ type Messages = Parameters<typeof BotMessages>[0]['messages']
 const render = (messages: Messages, busy = false) => renderToStaticMarkup(createElement(BotMessages, { messages, self, busy, workLines: [] }))
 const count = (html: string, needle: string) => html.split(needle).length - 1
 
-it('an incoming run shows the sender\'s avatar and name once, and each bubble carries its exact time as a tooltip instead of a stamp under it', () => {
+it('an incoming run shows the sender\'s avatar and name once, each run shows its time once at its end, and each bubble keeps its exact time as a tooltip', () => {
   const html = render([
     { role: 'user', text: '강릉 바다 물때 봐줘', at: at(9, 0) },
     { role: 'assistant', text: '지금 확인할게요.', at: at(9, 0, 5) },
@@ -35,8 +35,9 @@ it('an incoming run shows the sender\'s avatar and name once, and each bubble ca
   const speakers = [...html.matchAll(/data-testid="bubble-speaker">.*?<span>([^<]+)<\/span>/g)].map(match => match[1])
   expect(speakers).toEqual(['지우', '서연'])
   expect(count(html, 'class="avatar"')).toBe(2)
-  expect(html).not.toContain('bubble-time"')
-  expect(html).not.toContain('<time')
+  expect([...html.matchAll(/data-testid="bubble-stamp"[^>]*>([^<]+)<\/time>/g)].map(match => match[1])).toEqual(['오전 9:00', '오전 9:02', '오전 9:02'])
+  const turns = html.split(/<div class="bubble-turn /).slice(1)
+  expect(turns.map(turn => turn.includes('bubble-stamp'))).toEqual([true, false, false, true, true])
   expect([...html.matchAll(/class="bubble-msg [^"]*"[^>]*title="([^"]+)" aria-description="\1"/g)]).toHaveLength(5)
   for (const text of ['지금 확인할게요.', '부산은 맑아요.', '내일은 비가 와요.']) expect(html).toContain(text)
 })

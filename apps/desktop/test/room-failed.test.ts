@@ -13,11 +13,11 @@ type Messages = Parameters<typeof BotMessages>[0]['messages']
 const draw = (messages: Messages, busy = false) => renderToStaticMarkup(createElement(BotMessages, { messages, self: { id: 'bot-1', name: '나래' }, busy, workLines: [], onResend: () => undefined }))
 const count = (html: string, needle: string) => html.split(needle).length - 1
 
-it('a turn that failed is one line under my message with one way to send it again, and no avatar, card or banner', () => {
+it('a turn that failed is still that bot\'s turn: its face and name open the run, then one line with one way to send it again, and no card or banner', () => {
   const html = draw([{ role: 'user', text: '어제 회의 메모 묶어 줘' }, { role: 'assistant', text: 'socket hang up', error: true }])
   expect(count(html, 'data-testid="bubble-failed"')).toBe(1)
   expect(count(html, 'data-testid="bubble-resend"')).toBe(1)
-  expect(html).not.toContain('bubble-speaker')
+  expect([...html.matchAll(/data-testid="bubble-speaker">.*?<span>([^<]+)<\/span>/g)].map(match => match[1])).toEqual(['나래'])
   expect(html).not.toContain('bubble-msg assistant')
   expect(html).not.toContain('socket hang up')
 })
@@ -150,4 +150,16 @@ it('the composer says sign in or check the connection only when no AI can answer
   expect(chatTrouble([{ ...ok, healthy: false, healthReason: 'network' }, ok], true)).toBeNull()
   expect(chatTrouble([{ ...ok, healthy: false, healthReason: 'network' }, { ...ok, healthy: false, healthReason: 'network' }], true)).toBe('offline')
   expect(chatTrouble([{ ...ok, healthy: false, healthReason: 'outage' }], true)).toBeNull()
+})
+
+it('in a group a failed turn carries the member\'s own name, and the next member\'s run starts under its own', () => {
+  const html = renderToStaticMarkup(createElement(BotMessages, { messages: [
+    { role: 'user', text: '토요일 산책 코스 하나씩 골라 봐' },
+    { role: 'assistant', text: '한강 쪽이 좋겠어요.', by: { id: 'bot-a', name: '하윤' } },
+    { role: 'assistant', text: 'socket hang up', error: true, by: { id: 'bot-b', name: '도담' } },
+    { role: 'assistant', text: '북악 스카이웨이도 괜찮아요.', by: { id: 'bot-c', name: '이솔' } },
+  ], busy: false, workLines: [] }))
+  expect([...html.matchAll(/data-testid="bubble-speaker">.*?<span>([^<]+)<\/span>/g)].map(match => match[1])).toEqual(['하윤', '도담', '이솔'])
+  const failedTurn = html.split('<div class="bubble-turn theirs').find(turn => turn.includes('bubble-failed'))!
+  expect(failedTurn).toContain('<span>도담</span>')
 })

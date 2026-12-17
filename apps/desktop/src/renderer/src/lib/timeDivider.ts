@@ -31,3 +31,13 @@ export function bubbleTime(at: string, lang: ThreadLang): string {
   const d = new Date(Date.parse(at))
   return Number.isFinite(d.getTime()) ? new Intl.DateTimeFormat(lang === 'ko' ? 'ko-KR' : 'en-US', { hour: 'numeric', minute: '2-digit' }).format(d) : ''
 }
+
+export function runEnds<T>(messages: readonly T[], inRun: readonly boolean[], dividers: readonly boolean[], sender: (message: T) => string): boolean[] {
+  const out: boolean[] = []
+  let next = -1
+  for (let i = messages.length - 1; i >= 0; i--) {
+    out[i] = inRun[i]! && (next < 0 || dividers[next]! || sender(messages[next]!) !== sender(messages[i]!))
+    if (inRun[i]) next = i
+  }
+  return out
+}

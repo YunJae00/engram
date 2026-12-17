@@ -31,6 +31,7 @@
 .bubble-speaker .avatar { position: absolute; top: 0; left: calc(-1 * var(--avatar-gutter)); }
 .bubble-time-divider { align-self: stretch; margin: var(--space-4) 0 var(--space-2); color: var(--text-3); font: var(--t-caption); font-variant-numeric: tabular-nums; text-align: center; }
 .bubble-turn.theirs > .bubble-time-divider { margin-left: calc(-1 * var(--avatar-gutter)); }
+.bubble-stamp { margin-top: 2px; color: var(--text-3); font: var(--t-caption); font-variant-numeric: tabular-nums; }
 
 .bubble-msg { position: relative; box-sizing: border-box; min-width: 0; max-width: 100%; border-radius: var(--radius-bubble); overflow-wrap: break-word; }
 :is(.bubble-turn, .turn-after).arrived > :is(.bubble-msg, .bubble-caption, .bubble-failed, .activity-line):not(.room-state) { animation: enter-up var(--motion-slow) var(--ease); }
@@ -115,7 +116,7 @@ button.sent-chip:hover { color: var(--text); }
 .chat-notice > span { flex: 1; min-width: 0; }
 .text-button { flex: none; padding: 2px 0; color: var(--accent-text); font: var(--t-secondary); font-weight: 600; }
 .text-button:hover { text-decoration: underline; }
-.bubble-failed { align-self: flex-end; display: flex; align-items: baseline; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); max-width: min(100%, var(--card-max)); padding: 0 2px; color: var(--danger-text); font: var(--t-secondary); letter-spacing: 0; text-align: right; }
+.bubble-failed { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); max-width: min(100%, var(--card-max)); padding: 0 2px; color: var(--danger-text); font: var(--t-secondary); letter-spacing: 0; }
 .bubble-failed p { margin: 0; }
 .bubble-failed.past { color: var(--text-3); }
 .chat-attachment-status { padding: 0 6px; color: var(--text-2); font: var(--t-secondary); }

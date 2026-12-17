@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DIVIDER_GAP_MS, dividerBefore, dividerLabel } from '../src/renderer/src/lib/timeDivider'
+import { DIVIDER_GAP_MS, dividerBefore, dividerLabel, runEnds } from '../src/renderer/src/lib/timeDivider'
 import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 
 const iso = (y: number, mo: number, d: number, h: number, mi: number, s = 0, ms = 0) => new Date(y, mo, d, h, mi, s, ms).toISOString()
@@ -70,5 +70,17 @@ describe('loaded threads keep their times', () => {
     const times = ['2026-01-06T09:00:00Z', '2026-01-06T09:00:06Z', '2026-01-07T10:30:00Z', '2026-01-07T10:30:04Z']
     store.load(BOT, times.map((at, i) => ({ role: i % 2 ? 'assistant' as const : 'user' as const, text: `t${i}`, at })))
     expect(dividerBefore(store.thread(BOT).messages)).toEqual([false, false, true, false])
+  })
+})
+
+describe('runEnds', () => {
+  const who = (m: string) => m[0]!
+  it('marks the last message of each run of one sender, and a divider or another sender ends a run', () => {
+    const messages = ['a1', 'a2', 'b1', 'b2', 'b3', 'a3']
+    expect(runEnds(messages, messages.map(() => true), [false, false, false, false, true, false], who)).toEqual([false, true, false, true, true, true])
+  })
+  it('steps over rows that are not turns, so a marker between two bubbles of one sender does not split their run', () => {
+    const messages = ['a1', 'x', 'a2', 'b1']
+    expect(runEnds(messages, [true, false, true, true], [false, false, false, false], who)).toEqual([false, false, true, true])
   })
 })
