@@ -11,6 +11,8 @@ import { useNewer, type DocTab } from '../lib/docTabs.js'
 import { renderMarkdown } from '../lib/markdown.js'
 import type { ArtifactViewDto } from '../../../shared/types.js'
 import { t } from '../i18n.js'
+import { Avatar, avatarFace } from './Avatar.js'
+import type { BotDto } from '../../../shared/types.js'
 
 type Choice = 'auto' | 'open' | 'closed'
 const choices = new Map<string, Choice>()
@@ -33,6 +35,19 @@ export function panelShown(choice: Choice, compact: boolean): boolean {
 }
 export function previewAppVisible(frame: PreviewFrame | undefined, shown: boolean): boolean {
   return shown && frame?.source === 'app' && frame.phase !== 'activity'
+}
+
+export const watchedLane = (here: readonly string[], latest: string, chosen?: string): string =>
+  chosen && here.includes(chosen) ? chosen : here.includes(latest) || !here.length ? latest : here.at(-1)!
+
+export interface Seat { lane: string; id: string; name: string; avatar?: BotDto['avatar'] }
+
+export function SeatTabs({ seats, lane, lang, onSeat }: { seats: readonly Seat[]; lane: string; lang: ThreadLang; onSeat(lane: string): void }) {
+  if (!seats.length) return null
+  return <div className="work-seats" role="tablist" aria-label={threadWords(lang).workPreview.whose} data-testid="work-seats">{seats.map(seat =>
+    <button key={seat.lane} type="button" role="tab" className="work-seat" data-testid={`work-seat-${seat.id}`} aria-selected={seat.lane === lane} onClick={() => onSeat(seat.lane)}>
+      <Avatar name={seat.name} seed={seat.id} {...avatarFace(seat.avatar)} size={20} /><span>{seat.name}</span>
+    </button>)}</div>
 }
 
 export const docFrame = (tab: DocTab): PreviewFrame => ({ id: `doc:${tab.id}`, source: 'doc', title: tab.name, at: tab.at, phase: 'ready' })
@@ -72,11 +87,12 @@ export function WorkChip({ panel, lang }: { panel: Panel; lang: ThreadLang }) {
   return <button type="button" className="work-chip" data-testid="work-chip" onClick={panel.open}><Icon size={14} aria-hidden />{threadWords(lang).workPreview.show}</button>
 }
 
-export function WorkPanel({ panel, busy, lang }: { panel: Panel; busy: boolean; lang: ThreadLang }) {
+export function WorkPanel({ panel, busy, lang, seats, onSeat }: { panel: Panel; busy: boolean; lang: ThreadLang; seats: readonly Seat[]; onSeat(lane: string): void }) {
   const { front, frames, lane } = panel
   if (!front || !panel.shown) return null
   const words = threadWords(lang).workPreview
   return <aside className="work-panel" data-testid="work-panel" data-mode={panel.compact ? 'sheet' : 'docked'} data-lane={lane} aria-label={words.title}>
+    <SeatTabs seats={seats} lane={lane} lang={lang} onSeat={onSeat} />
     <header className="work-panel-head">
       {frames.length < 2 ? <strong className="work-panel-title">{front.source === 'doc' ? front.title : words.title}</strong> : <div className="work-tabs" role="tablist" aria-label={words.choose} onKeyDown={event => {
         if (frames.length < 2 || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return

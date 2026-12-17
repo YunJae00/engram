@@ -69,6 +69,7 @@
 .list-badge { flex: none; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--badge); color: var(--on-accent); font: var(--t-micro); line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 .list-dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
 .list-dot[data-on] { background: var(--ok); }
+.list-row-face > .screen-mark { right: -2px; bottom: -2px; }
 .list-row-face > .list-dot { position: absolute; right: 0; bottom: 0; width: 10px; height: 10px; box-shadow: 0 0 0 2px var(--bg-sidebar); }
 .list-empty { padding: var(--space-6) var(--space-4); text-align: center; color: var(--text-2); font: var(--t-secondary); }
 .list-empty p { margin-bottom: var(--space-3); }

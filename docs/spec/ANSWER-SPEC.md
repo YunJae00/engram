@@ -164,3 +164,4 @@ first visible text ≤ 2 s; simple answer done ≤ 8 s; one lookup ≤ 20 s; fil
 
 ## 15. The work panel
 - A document a bot made opens in the panel beside the chat. Clicking a file card of a text, Markdown, CSV or JSON file opens it as a tab of that room's work panel; the chat and its input stay usable while it is open. When a later turn changes the file, the open tab shows the newer version. Other files open in the computer's own app.
+- Each bot has its own pages per room. The panel of a room shows the page or app a bot is working on in that room, one tab per bot. A mark by a bot's avatar says it is using a screen.

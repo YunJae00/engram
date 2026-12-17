@@ -20,6 +20,7 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   agentNavigate(lane: string, direction: 'back' | 'forward' | 'reload'): Promise<void>
   agentResize(lane: string, width: number, height: number): Promise<void>
   agentLane(lane: string): Promise<{ on: boolean; url?: string }>
+  agentLanes(): Promise<string[]>
   aiCheck(): Promise<void>
   agentTab(lane: string, id: string): Promise<void>
   agentState(): Promise<{ on: boolean; url?: string; lane?: string; tabs?: BrowserTabDto[] }>

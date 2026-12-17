@@ -6,9 +6,10 @@ export class BrowserLanes {
   private owners = new WeakMap<Page, string>()
   private lastUrls = new Map<string, string>()
 
-  constructor(private restored: (page: Page, lane: string) => void) {}
+  constructor(private restored: (page: Page, lane: string) => void, private changed: () => void = () => undefined) {}
 
   get size(): number { return this.current.size }
+  open(): string[] { return [...this.current.keys()] }
   get(lane: string): Page | undefined { return this.current.get(lane) }
   lastUrl(lane: string): string | undefined {
     const current = this.current.get(lane)?.url()
@@ -21,7 +22,9 @@ export class BrowserLanes {
     if (page.isClosed()) return
     const owner = this.owners.get(page)
     if (owner && owner !== lane) throw new Error('This browser page belongs to another conversation')
+    const fresh = !this.current.has(lane)
     this.current.set(lane, page)
+    if (fresh) this.changed()
     if (this.owners.has(page)) return
     this.owners.set(page, lane)
     const members = this.members.get(lane) ?? new Set<Page>()
@@ -40,6 +43,7 @@ export class BrowserLanes {
       } else {
         this.current.delete(lane)
         this.members.delete(lane)
+        this.changed()
       }
     })
   }
@@ -48,13 +52,15 @@ export class BrowserLanes {
     this.lastUrls.delete(lane)
     for (const page of this.members.get(lane) ?? []) this.owners.delete(page)
     this.members.delete(lane)
-    this.current.delete(lane)
+    if (this.current.delete(lane)) this.changed()
   }
 
   clear(): void {
     for (const [lane, page] of this.current) this.lastUrls.set(lane, page.url())
+    const had = this.current.size > 0
     this.current.clear()
     this.members.clear()
     this.owners = new WeakMap()
+    if (had) this.changed()
   }
 }

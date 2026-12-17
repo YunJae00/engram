@@ -2,16 +2,17 @@ import { createElement } from 'react'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
-import { WorkChip, WorkPanel, frontFrame, panelShown, previewAppVisible, previewNeighbor, previewSlot, shownFrames, useWorkPanel } from '../src/renderer/src/components/WorkPanel.js'
+import { WorkChip, WorkPanel, watchedLane, frontFrame, panelShown, previewAppVisible, previewNeighbor, previewSlot, shownFrames, useWorkPanel } from '../src/renderer/src/components/WorkPanel.js'
 import type { PreviewFrame } from '../src/renderer/src/components/usePreviewFrames.js'
+import type { Seat } from '../src/renderer/src/components/WorkPanel.js'
 vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
 vi.mock('../src/renderer/src/lib/webPane.js', () => ({ webPane: {} }))
 vi.mock('../src/renderer/src/lib/appPreviewStream.js', () => ({ setAppPreviewVisible: () => undefined }))
 vi.mock('../src/renderer/src/lib/agentMirrorLive.js', () => ({ agentMirror: {} }))
 const frame = (id: string, at: number, source: 'web' | 'app' = 'app'): PreviewFrame => ({ id, at, source, title: id, phase: 'ready' })
-function Room({ frames, busy = true, compact = false, paged = false, lane = 'unit-panel' }: { frames: PreviewFrame[]; busy?: boolean; compact?: boolean; paged?: boolean; lane?: string }) {
+function Room({ frames, busy = true, compact = false, paged = false, lane = 'unit-panel', seats = [] }: { frames: PreviewFrame[]; busy?: boolean; compact?: boolean; paged?: boolean; lane?: string; seats?: Seat[] }) {
   const panel = useWorkPanel(lane, frames, [], busy, compact, paged)
-  return createElement('div', null, createElement(WorkChip, { panel, lang: 'ko' }), createElement(WorkPanel, { panel, busy, lang: 'ko' }))
+  return createElement('div', null, createElement(WorkChip, { panel, lang: 'ko' }), createElement(WorkPanel, { panel, busy, lang: 'ko', seats, onSeat: () => undefined }))
 }
 const room = (props: Parameters<typeof Room>[0]) => renderToStaticMarkup(createElement(Room, props))
 
@@ -101,4 +102,20 @@ it('shows no panel for a browser with no page open, and keeps the panel of a pag
   expect(shownFrames([office, page], true)).toEqual([office, page])
   expect(room({ frames: [empty], lane: 'one' })).toBe('<div></div>')
   expect(room({ frames: [empty], compact: true, lane: 'one' })).toBe('<div></div>')
+})
+
+it('a group panel has one tab per member on a screen in that room, the shown one selected, and a 1:1 panel has none', () => {
+  const seats: Seat[] = [{ lane: 'bot-kiln@clay', id: 'clay', name: '흙손' }, { lane: 'bot-kiln@glaze', id: 'glaze', name: '유약' }]
+  const html = room({ frames: [frame('page', 1, 'web')], lane: 'bot-kiln@glaze', seats })
+  expect([...html.matchAll(/data-testid="work-seat-(\w+)"[^>]*aria-selected="(\w+)"/g)].map(m => `${m[1]}:${m[2]}`)).toEqual(['clay:false', 'glaze:true'])
+  expect([...html.matchAll(/class="work-seat"[^>]*>.*?<span>([^<]+)<\/span>/g)].map(m => m[1])).toEqual(['흙손', '유약'])
+  expect(room({ frames: [frame('page', 1, 'web')], lane: 'bot-clay' })).not.toContain('work-seats')
+})
+it('the panel watches the member the person picked while it is on a screen, else the newest member at work', () => {
+  const here = ['bot-kiln@clay', 'bot-kiln@glaze']
+  expect(watchedLane(here, 'bot-kiln@clay', 'bot-kiln@glaze')).toBe('bot-kiln@glaze')
+  expect(watchedLane(here, 'bot-kiln@clay')).toBe('bot-kiln@clay')
+  expect(watchedLane(['bot-kiln@clay'], 'bot-kiln@clay', 'bot-kiln@glaze')).toBe('bot-kiln@clay')
+  expect(watchedLane(['bot-kiln@glaze'], 'bot-kiln@clay')).toBe('bot-kiln@glaze')
+  expect(watchedLane([], 'bot-kiln')).toBe('bot-kiln')
 })

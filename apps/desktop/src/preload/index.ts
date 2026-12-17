@@ -121,6 +121,7 @@ const api: EngramApi = {
   agentNavigate: (lane: string, direction: 'back' | 'forward' | 'reload') => ipcRenderer.invoke('agent:navigate', lane, direction),
   agentResize: (lane: string, width: number, height: number) => ipcRenderer.invoke('agent:resize', lane, width, height),
   agentLane: (lane: string) => ipcRenderer.invoke('agent:lane', lane),
+  agentLanes: () => ipcRenderer.invoke('agent:lanes'),
   agentState: () => ipcRenderer.invoke('agent:state'),
   agentTab: (lane: string, id: string) => ipcRenderer.invoke('agent:tab', lane, id),
   search: (query: string, strict?: boolean) => ipcRenderer.invoke('search:query', query, strict),

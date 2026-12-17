@@ -196,9 +196,14 @@ async function launchPatiently<T>(launch: () => Promise<T>): Promise<T> {
   }
 }
 export const DEFAULT_LANE = 'default'
+const laneWatchers = new Set<(open: string[]) => void>()
 const lanes = new BrowserLanes((page, lane) => {
   for (const watcher of pageWatchers) watcher(page, lane)
-})
+}, () => { for (const watcher of laneWatchers) watcher(lanes.open()) })
+
+export function openLanes(): string[] { return lanes.open() }
+
+export function watchOpenLanes(watcher: (open: string[]) => void): void { laneWatchers.add(watcher) }
 let allocatingPages = 0
 let activeLane = DEFAULT_LANE
 const LANE_MIN_FREE = LAUNCH_MIN_FREE

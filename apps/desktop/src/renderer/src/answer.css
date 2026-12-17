@@ -56,6 +56,7 @@
 .answer-error p { margin: 0; }
 
 .avatar { flex: none; display: inline-grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--avatar-bg); color: var(--avatar-ink); font-family: var(--font); font-weight: 600; line-height: 1; letter-spacing: 0; user-select: none; }
+.screen-mark { position: absolute; display: inline-grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; background: var(--bg-raised); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
 .avatar > img { width: 100%; height: 100%; object-fit: cover; }
 .avatar > svg { width: 100%; height: 100%; }
 .avatar[data-size='20'] { width: 20px; height: 20px; font-size: 10px; }

@@ -56,7 +56,7 @@ describe('group header faces', () => {
   it('each member face in the group header carries that bot\'s own state, so who is working on a step and who is only thinking shows on its avatar', () => {
     const bots = ['가람', '나린', '다솜', '라온'].map((name, i) => ({ id: `b${i}`, name, createdAt: `2026-12-0${i + 1}T00:00:00Z`, turns: [] }))
     const rows = listRows({ bots, circle: [], friends: [], working: ['b1', 'b3'], waiting: ['b2'], steps: { b1: 'search_web: 성수동 카페' }, seen: {}, since: '2026-12-01T00:00:00Z' })
-    const html = renderToStaticMarkup(createElement(MemberStrip, { seats: bots.map(bot => bot.id), bots: bots.map(bot => ({ id: bot.id, name: bot.name })) as unknown as BotDto[], rows }))
+    const html = renderToStaticMarkup(createElement(MemberStrip, { seats: bots.map(bot => bot.id), bots: bots.map(bot => ({ id: bot.id, name: bot.name })) as unknown as BotDto[], rows, screens: [], onWatch: () => undefined }))
     const faces = [...html.matchAll(/data-testid="member-(b\d)"[^]*?<\/button>/g)].map(m => [m[1], /data-state="(\w+)"/.exec(m[0])?.[1] ?? 'idle'])
     expect(faces).toEqual([['b0', 'idle'], ['b1', 'working'], ['b2', 'waiting'], ['b3', 'thinking']])
   })

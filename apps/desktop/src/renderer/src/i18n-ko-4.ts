@@ -365,6 +365,7 @@ export const ko4 = {
   'list.failed': '답하지 못했어요',
   'list.queued': '차례를 기다려요 · {n}개',
   'presence.waiting': '답을 기다려요',
+  'presence.screen': '화면을 쓰고 있어요',
   'main.pick': '목록에서 대화를 골라 주세요.',
   'list.unread': '안 읽은 메시지 {n}개',
   'list.online': '켜져 있음',

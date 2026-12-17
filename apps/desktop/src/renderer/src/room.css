@@ -153,6 +153,11 @@ button.sent-chip:hover { color: var(--text); }
 .work-panel[data-mode='sheet'] { position: absolute; inset: 0 0 0 auto; width: min(var(--panel-width), 100%); box-shadow: var(--shadow-float); }
 .work-panel-head { display: flex; align-items: center; gap: var(--space-1); min-height: var(--control); }
 .work-panel-title { flex: 1; min-width: 0; padding-left: 2px; overflow: hidden; font: var(--t-name); text-overflow: ellipsis; white-space: nowrap; }
+.work-seats { display: flex; gap: var(--space-1); padding: var(--space-1) var(--space-2) 0; overflow-x: auto; scrollbar-width: thin; }
+.work-seat { flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 160px; height: 28px; padding: 0 10px 0 4px; border-radius: var(--radius-full); color: var(--text-2); font: var(--t-caption); transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
+.work-seat > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-seat:hover { color: var(--text); }
+.work-seat[aria-selected='true'] { background: var(--fill-control); color: var(--text); }
 .work-tabs { flex: 1; min-width: 0; display: flex; gap: var(--space-1); overflow-x: auto; scrollbar-width: thin; }
 .work-tab { flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 160px; height: 28px; padding: 0 10px; border-radius: var(--radius-full); color: var(--text-2); font: var(--t-caption); transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
 .work-tab > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -194,6 +199,9 @@ button.sent-chip:hover { color: var(--text); }
 
 .member-strip { display: inline-flex; align-items: center; gap: 2px; margin-left: var(--space-2); }
 .member-face { position: relative; display: inline-flex; padding: 2px; border-radius: 50%; }
+.member-face > .screen-mark { right: -2px; bottom: -2px; }
+.room-face { position: relative; display: inline-flex; }
+.room-face > .screen-mark { right: -4px; bottom: -4px; }
 .member-face:hover { background: var(--fill-control); }
 .room-event { align-self: stretch; margin: var(--space-3) 0; color: var(--text-3); font: var(--t-caption); text-align: center; }
 .late-reply { margin: var(--space-2) 0 0 var(--avatar-gutter); color: var(--text-3); font: var(--t-caption); }

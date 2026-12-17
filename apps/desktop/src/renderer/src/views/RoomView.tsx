@@ -15,6 +15,7 @@ import { threadLang, threadT } from '../lib/threadLang.js'
 import { useStickToBottom } from '../lib/useStickToBottom.js'
 import { useLoadEarlier } from '../lib/useLoadEarlier.js'
 import { botChannel, type BotMessage } from '../lib/botThreads.js'
+import { placeOf } from '../../../shared/place.js'
 import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
 import { roomWork, type RoomWork } from '../lib/sentTurn.js'
 import { BotMessages, type Speaker } from '../components/BotMessages.js'
@@ -22,7 +23,7 @@ import { Choices, PastChoices } from '../components/Choices.js'
 import { DecisionMotion } from '../components/DecisionMotion.js'
 import { pastOptions } from '../../../shared/task-waits.js'
 import { useRoomDecision } from '../lib/useRoomDecision.js'
-import { WorkChip, WorkPanel, useWorkPanel } from '../components/WorkPanel.js'
+import { SeatTabs, WorkChip, WorkPanel, useWorkPanel, watchedLane, type Seat } from '../components/WorkPanel.js'
 import { ChatFiles, openFile, useDocTabs } from '../lib/docTabs.js'
 import { linkedFiles } from '../markdown.js'
 import { usePageShown, usePreviewFrames } from '../components/usePreviewFrames.js'
@@ -35,21 +36,25 @@ import { BotEmpty } from '../components/BotEmpty.js'
 import { BotName } from '../components/BotName.js'
 import { TaskApprovals } from '../components/TaskApprovals.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
+import { ScreenMark } from '../components/ScreenMark.js'
+import { useScreenLanes } from '../lib/screenLanes.js'
+import { webPane } from '../lib/webPane.js'
 import type { Mentionable } from '../components/ChatComposer.js'
 import { friendBotsOf, handleOf, mentionNotices, withHandles } from '../lib/mentionHelp.js'
 import { rowTime } from '../list/time.js'
-import { botState } from '../../../shared/bot-state.js'
+import { botState, roomScreens } from '../../../shared/bot-state.js'
 import { rowLabel } from '../list/rowLine.js'
 import { ProfileSheet } from '../list/Sheets.js'
 
 function RoomHead({ row, naming, children }: { row: ListRow | undefined; naming?: { taken: readonly string[]; onNamed(): void }; children?: ReactNode }) {
+  const screens = useScreenLanes(), screen = !!row && screens.includes(botChannel(row.room))
   const [profile, setProfile] = useState(false)
   const Chip = row && row.kind !== 'group' ? 'button' : 'span'
   return <header className="room-head" data-testid="room-head">
     {row?.untitled && naming
       ? <BotName key={row.room} id={row.room} name={row.name} taken={naming.taken} onNamed={naming.onNamed} />
       : <Chip className="room-chip" title={row?.kind === 'bot' ? rowLabel(row) : undefined} {...Chip === 'button' ? { type: 'button' as const, onClick: () => setProfile(true) } : {}}>
-        {row && <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} state={row.kind === 'bot' ? botState(row) : undefined} />}
+        {row && <span className="room-face"><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} state={row.kind === 'bot' ? botState(row) : undefined} />{row.kind === 'bot' && screen && <ScreenMark />}</span>}
         <strong>{row?.name ?? ''}</strong>
       </Chip>}
     {profile && row && <ProfileSheet row={row} onClose={() => setProfile(false)} onChat={() => setProfile(false)} />}
@@ -156,7 +161,10 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const { messages, loaded, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
   const { decision, shown, answer } = useRoomDecision(room, messages, busy)
   const laneOf = () => thread().lane ?? botChannel(room)
-  const lane = useSyncExternalStore(botThreads.subscribe, laneOf, laneOf)
+  const latest = useSyncExternalStore(botThreads.subscribe, laneOf, laneOf)
+  const here = roomScreens(useScreenLanes(), room)
+  const [watched, watch] = useState<{ room: string; lane: string }>()
+  const lane = watchedLane(here, latest, watched?.room === room ? watched.lane : undefined)
   const frames = usePreviewFrames(lane)
   const { compact, host } = useCompactBrowser(lane)
   const paged = usePageShown(lane)
@@ -186,9 +194,11 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   }
   const group = isGroupRoom(room), line = useRoomLine(room), named = useMemo(() => new Map(bots.map(one => [one.id, one.name.trim()])), [bots])
   const seats = seatsOf(row)
+  const screens: Seat[] = group ? here.flatMap(one => { const id = placeOf(one)?.botId, who = bots.find(bot => bot.id === id); return who ? [{ lane: one, id: who.id, name: who.name, avatar: who.avatar }] : [] }) : []
+  const seat = (one: string) => watch({ room, lane: one })
   const self: Speaker | undefined = bot ? { id: bot.id, name: bot.name, ...bot.avatar ? { avatar: bot.avatar } : {} } : row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }
   return <>
-    <RoomHead row={row} naming={{ taken: bots.filter(one => one.id !== room).map(one => one.name.trim()), onNamed: () => zone.current?.querySelector('textarea')?.focus() }}>{group && <MemberStrip room={room} seats={seats} bots={bots} rows={rows} onOpen={onOpen} />}<WorkChip panel={panel} lang={lang} /></RoomHead>
+    <RoomHead row={row} naming={{ taken: bots.filter(one => one.id !== room).map(one => one.name.trim()), onNamed: () => zone.current?.querySelector('textarea')?.focus() }}>{group && <MemberStrip room={room} seats={seats} bots={bots} rows={rows} onOpen={onOpen} screens={here} onWatch={one => { seat(one); webPane.open(one) }} />}<WorkChip panel={panel} lang={lang} /></RoomHead>
     <section className="room-body bots-main" ref={host}>
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
@@ -204,8 +214,8 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
         {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
         <BotComposer botId={room} initialDraft={draft} busy={speaking} placeholder={t('bots.placeholder')} notice={<><MentionAway room={room} roster={roster} group={isGroupRoom(room)} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
       </div>
-      <ChatFiles.Provider value={linkedFiles(messages)}><WorkPanel panel={panel} busy={busy} lang={lang} /></ChatFiles.Provider>
-      <WebPane key={lane} channel={lane} busy={busy} docked={panel.shown && !compact} onStop={stop} />
+      <ChatFiles.Provider value={linkedFiles(messages)}><WorkPanel panel={panel} busy={busy} lang={lang} seats={screens} onSeat={seat} /></ChatFiles.Provider>
+      <WebPane key={lane} channel={lane} busy={busy} docked={panel.shown && !compact} onStop={stop} toolbar={<SeatTabs seats={screens} lane={lane} lang={lang} onSeat={seat} />} />
     </section>
   </>
 }

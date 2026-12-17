@@ -144,7 +144,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { answer, greet, type AnswerOptions } from './answer.js'
 import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
-import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl } from './agent-browser.js'
+import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl, openLanes, watchOpenLanes } from './agent-browser.js'
 import { forgetPermissionGiveUp, permissionCardShown, permissionWaiting, registerPermissionCardIpc } from './desktop-permission-state.js'
 import { appDesk } from './desk-port.js'
 import { connectorAddressRule, connectorClient } from './connectors.js'
@@ -984,6 +984,7 @@ export function registerIpc(ctx: VaultContext): void {
   }
 
   startAgentView()
+  watchOpenLanes(lanes => broadcast({ type: 'agent:lanes', lanes }))
   registerBrowserTabs()
   ipcMain.handle('agent:watch', (_e, on: boolean) => watchAgentView(on === true))
   ipcMain.handle('agent:input', (_e, input: AgentInputDto, lane: string) => agentViewInput(input, lane))
@@ -1012,6 +1013,7 @@ export function registerIpc(ctx: VaultContext): void {
     pressAskWaiters.get(String(channel))?.(verdict === 'approve' || verdict === 'always' ? verdict : 'cancel')
   })
   ipcMain.handle('agent:lane', (_e, lane: string) => lookAtLane(String(lane)))
+  ipcMain.handle('agent:lanes', () => openLanes())
 
   ipcMain.handle('routines:submitDone', (_e, routineId: string, verdict: 'approve' | 'always' | 'cancel') => {
     routineSubmitWaiters.get(String(routineId))?.(verdict === 'approve' || verdict === 'always' ? verdict : 'cancel')
