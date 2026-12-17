@@ -111,7 +111,7 @@ const TRIGGERS: Trigger[] = [
     await vi.waitFor(() => expect(made.world.sent).toHaveLength(before + 1))
     await made.world.runner.accept({ ...said('다음 말할 차례'), channel: place('group-round', BOT).channel }, 'user', { room: 'group-round', after: { botId: SENDER, id: ahead.id! } })
     await queue()
-    expect(made.world.runner.activeChannels()).toEqual([botChannel(SENDER), place('group-round', SENDER).channel])
+    expect(made.world.runner.activeChannels()).toEqual([place('group-round', SENDER).channel])
     open(); return made
   } },
   { name: 'the speaker before it in a group round stays busy elsewhere and is passed', fire: async (made, queue) => {

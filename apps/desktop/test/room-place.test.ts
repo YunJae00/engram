@@ -92,6 +92,22 @@ it('stop typed in a member\'s own room leaves that member\'s group turn running 
   expect((await readBotTranscript(desk.paths, desk.group)).filter(turn => turn.by).map(turn => turn.text)).toEqual(['하늘: 그룹 답이에요.'])
 })
 
+it('while a member speaks in a group, only the group place is live, so the member\'s own room shows no turn running', async () => {
+  let free = (): void => undefined
+  const desk = await roomDesk(async step => {
+    if (step.extra?.room) { await new Promise<void>(open => { free = open }); return said(`${step.bot}: 표 정리했어요.`) }
+    return said('제 방 답이에요.')
+  })
+  const 하늘 = desk.bots['하늘']!.id
+  await desk.say('@하늘 지난달 지출 표로 정리해줘')
+  await vi.waitFor(() => expect(desk.ran).toHaveLength(1))
+  expect(desk.tasks.activeChannels()).toEqual([place(desk.group, 하늘).channel])
+  expect(desk.tasks.doing(하늘)?.room).toBe(desk.group)
+  free()
+  await desk.idle()
+  expect(desk.tasks.activeChannels()).toEqual([])
+})
+
 it('a member busy in its own room speaks in the group after that turn, never beside it, on one slot', async () => {
   let free = (): void => undefined
   const desk = await roomDesk(async step => {
@@ -147,6 +163,20 @@ it('the window files a group turn\'s words under the room, spoken by the member,
   expect(store.thread('group-w').messages.filter(m => m.by).map(m => [m.by?.id, m.text])).toEqual([['bot-5', '회의는 세 시예요.']])
   expect(store.thread('group-w').workLines).toEqual(['일정 보는 중'])
   expect(store.thread('bot-5')).toMatchObject({ busy: false, messages: [], workLines: [] })
+})
+
+it('the room keeps the place of the member that last worked in it, so its work panel follows that member\'s pages; a bot\'s own room keeps none', () => {
+  const store = createBotThreads(), first = place('porch', 'bot-a'), second = place('porch', 'bot-b')
+  store.handleEvent({ type: 'bot:working', channel: botChannel('porch'), working: true, guest: true })
+  store.handleEvent({ type: 'bot:step', channel: `${first.channel}~helper`, line: '지도 여는 중' })
+  expect(store.thread('porch').lane).toBe(first.channel)
+  store.handleEvent({ type: 'chat:token', channel: second.channel, text: '표는 여기 있어요.' })
+  expect(store.thread('porch').lane).toBe(second.channel)
+  store.handleEvent({ type: 'bot:working', channel: botChannel('porch'), working: false, guest: true })
+  expect(store.thread('porch').lane).toBe(second.channel)
+  store.handleEvent({ type: 'bot:working', channel: botChannel('bot-a'), working: true })
+  store.handleEvent({ type: 'bot:step', channel: botChannel('bot-a'), line: '메일 보는 중' })
+  expect(store.thread('bot-a').lane).toBeUndefined()
 })
 
 it('no file but the place module builds a bot channel from an id', async () => {

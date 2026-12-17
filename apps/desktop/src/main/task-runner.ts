@@ -760,7 +760,7 @@ export function taskRunner(deps: {
     async report(id: string, channel: string): Promise<void> { const owed = await owe({ id, botId: placeOf(channel)!.botId }); if (!owed.queued) await owed.done },
     async read(botId: string, id: string): Promise<void> { await finish(paths, botId, id, 'done'); inboxChanged(botId); taskQueued(botId, await hasUnread(paths, botId)) },
     running: (channel: string): InboxItem | undefined => current.get(channel),
-    activeChannels: (): string[] => [...channels].filter(channel => !claiming.has(channel)),
+    activeChannels: (): string[] => [...channels].filter(channel => !claiming.has(channel) && (current.has(channel) || ![...current.keys()].some(at => placeOf(at)!.botId === placeOf(channel)!.botId))),
     doing: (botId: string): InboxItem | undefined => [...current.values()].find(item => item.botId === botId),
     async chat(request: ChatRequestDto): Promise<{ queued: boolean }> {
       const { queued, done } = await accept(request, 'user')

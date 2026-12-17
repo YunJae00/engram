@@ -88,3 +88,14 @@ test('a room window brought back to the front takes the page view back from the 
   expect(agentViewState()).toEqual({ on: true, url: 'https://ledger.test/', lane: 'bot-ledger' })
   expect(state.sent.at(-1)).toMatchObject({ type: 'agent:live', on: true, lane: 'bot-ledger', url: 'https://ledger.test/' })
 })
+
+test('a group room window brought back to the front shows the page of the member it last looked at, not its own empty lane', async () => {
+  await lookAtLane('bot-porch@tide')
+  await open('bot-porch@tide', 'https://tide.test/')
+  await lookAtLane('bot-atlas')
+  await open('bot-atlas', 'https://atlas.test/')
+  state.focus!('porch')
+  await settle()
+  expect(agentViewState()).toEqual({ on: true, url: 'https://tide.test/', lane: 'bot-porch@tide' })
+  expect(state.active).toBe('bot-porch@tide')
+})

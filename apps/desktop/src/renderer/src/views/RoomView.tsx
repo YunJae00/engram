@@ -149,10 +149,11 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const work = useRoomWork(room), { busy, speaking } = work
   const { messages, loaded, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
   const { decision, shown, answer } = useRoomDecision(room, messages, busy)
-  const frames = usePreviewFrames(botChannel(room))
-  const { compact, host } = useCompactBrowser(botChannel(room))
-  const paged = usePageShown(botChannel(room))
-  const panel = useWorkPanel(botChannel(room), frames, busy, compact, paged === 'side' || paged === 'full')
+  const lane = useSyncExternalStore(botThreads.subscribe, () => thread().lane ?? botChannel(room))
+  const frames = usePreviewFrames(lane)
+  const { compact, host } = useCompactBrowser(lane)
+  const paged = usePageShown(lane)
+  const panel = useWorkPanel(lane, frames, busy, compact, paged === 'side' || paged === 'full')
   const lang = threadLang(messages)
   const [opened, setOpened] = useState<string | null>(null)
   useEffect(() => {
@@ -191,7 +192,7 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
         <BotComposer botId={room} initialDraft={draft} busy={speaking} placeholder={t('bots.placeholder')} notice={<><MentionAway room={room} roster={roster} group={isGroupRoom(room)} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
       </div>
       <WorkPanel panel={panel} busy={busy} lang={lang} />
-      <WebPane key={botChannel(room)} channel={botChannel(room)} busy={busy} docked={panel.shown && !compact} onStop={stop} />
+      <WebPane key={lane} channel={lane} busy={busy} docked={panel.shown && !compact} onStop={stop} />
     </section>
   </>
 }

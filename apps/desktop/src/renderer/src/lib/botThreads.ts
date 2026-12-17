@@ -19,6 +19,7 @@ export interface BotThread {
   busy: boolean
   taskWorking?: boolean
   guest?: boolean
+  lane?: string
   awaitingModel?: boolean
   workLines: string[]
   draft: string
@@ -383,7 +384,9 @@ export function createBotThreads(initialSelected: string | null = null) {
       if (!('channel' in event) || !event.channel) return null
       const at = placeOf(event.channel)
       if (!at) return null
-      const id = at.room, current = thread(id)
+      const id = at.room
+      if (at.botId !== at.room && thread(id).lane !== at.channel) patch(id, { lane: at.channel })
+      const current = thread(id)
       const by = 'by' in event && event.by ? event.by : at.botId !== at.room ? { id: at.botId, name: '' } : undefined
       if (event.type === 'bot:working') {
         if (at.botId !== at.room) return null

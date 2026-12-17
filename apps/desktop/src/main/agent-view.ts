@@ -1,4 +1,4 @@
-import { botChannel } from '../shared/place.js'
+import { botChannel, roomOfChannel } from '../shared/place.js'
 import type { CDPSession, Frame, Page } from 'playwright-core'
 import type { AgentInputDto } from '../shared/types.js'
 import { broadcast } from './engine-health.js'
@@ -28,6 +28,7 @@ let mirror: Mirror | null = null
 let viewers = 0
 const looked = new Set<string>()
 let standIn: string | null = null
+const roomLanes = new Map<string, string>()
 
 function viewLane(): string {
   const chosen = activeLaneName()
@@ -147,7 +148,7 @@ async function followNow(page: Page, generation: number): Promise<void> {
 }
 
 export function startAgentView(): void {
-  onRoomFocus(room => { void lookAtLane(botChannel(room)).catch(error => flog('agent-view', error)) })
+  onRoomFocus(room => { void lookAtLane(roomLanes.get(room) ?? botChannel(room)).catch(error => flog('agent-view', error)) })
   setNativeInputSink((page) => {
     const lane = laneOf(page)
     if (lane) touched.set(lane, Date.now())
@@ -172,6 +173,8 @@ export async function lookAtLane(lane: string): Promise<{ on: boolean; url?: str
   if (lanePage(shown)) standIn = shown
   setActiveLane(lane)
   looked.add(lane)
+  const room = roomOfChannel(lane)
+  if (room) roomLanes.set(room, lane)
   const page = lanePage(lane)
   if (mirror?.page === page && page) return { on: true, url: page.url() }
   if (page) {
