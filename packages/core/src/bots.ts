@@ -417,9 +417,9 @@ export async function updateBot(paths: VaultPaths, id: string, patch: BotPatch):
   })
 }
 
-const turnListeners = new Set<(botId: string) => void>()
+const turnListeners = new Set<(botId: string, turn?: BotTurn) => void>()
 
-export const onBotTurn = (listener: (botId: string) => void): void => { turnListeners.add(listener) }
+export const onBotTurn = (listener: (botId: string, turn?: BotTurn) => void): void => { turnListeners.add(listener) }
 
 export const newTurnId = (): string => randomUUID()
 
@@ -442,7 +442,7 @@ export function appendBotTurn(paths: VaultPaths, botId: string, said: BotTurn, a
     if (compactAt.size >= 256) compactAt.delete(compactAt.keys().next().value!)
     compactAt.set(file, Buffer.byteLength(data) + TRANSCRIPT_COMPACT_BYTES)
     return true
-  }, file).then(written => { if (written) for (const listener of turnListeners) listener(botId); return written })
+  }, file).then(written => { if (written) for (const listener of turnListeners) listener(botId, turn); return written })
 }
 
 export function replaceBotTurn(paths: VaultPaths, botId: string, key: string, turn: BotTurn): Promise<boolean> {
@@ -467,7 +467,7 @@ export function replaceBotTurn(paths: VaultPaths, botId: string, key: string, tu
     await renameWithRetry(scratch, file)
     compactAt.delete(file)
     return true
-  }, file).then(written => { if (written) for (const listener of turnListeners) listener(botId); return written })
+  }, file).then(written => { if (written) for (const listener of turnListeners) listener(botId, turn); return written })
 }
 
 export function moveBotTurnLast(paths: VaultPaths, botId: string, key: string): Promise<boolean> {

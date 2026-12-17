@@ -2,8 +2,6 @@ import { peerJob } from './part-tools.js'
 import { whenReady } from './answer.js'
 import { withModelCallContext } from './model-call-metrics.js'
 import { lendingSlot, waitLine } from './worker-pool.js'
-import { hasUnread } from './record-store.js'
-import { taskQueued } from './task-notify.js'
 import { ipcMain } from 'electron'
 import {
   appendBotTurn,
@@ -480,8 +478,7 @@ export function taskRunner(deps: {
     const trail = trails.get(task.id) ?? []
     if (task.state !== 'waiting') trails.delete(task.id)
     if (['done', 'waiting', 'failed'].includes(task.state) && !parked(task, await owedIn(task.botId)) && !(task.scheduled && task.state === 'done' && !task.result?.trim())) {
-      taskQueued(task.botId, await hasUnread(paths, task.botId))
-      try { deps.notify(task) } catch (error) { flog('task-notify', error) }
+      try { deps.notify(task) } catch (error) { flog('arrivals', error) }
     }
     if (task.state !== 'done' || !task.result) return
     await recordPlaybook(paths, task.goal, trail).catch((error) => flog('tasks', error))
@@ -599,8 +596,6 @@ export function taskRunner(deps: {
       await finished(failed)
       if (cancelled) return
       throw error
-    } finally {
-      taskQueued(botId, await hasUnread(paths, botId))
     }
   }
 
@@ -754,7 +749,6 @@ export function taskRunner(deps: {
     if (kind === 'user' && !guest) await appendBotTurn(paths, botId, { role: 'user', text: withoutSecrets(request.message, request.message), at: added.item.createdAt, ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.turn ? { turn: request.turn } : {}), ...(options.aside ? { aside: true } : {}), inbox: id, key: inboxTurnKey(id) }).finally(settled)
     else settled()
     inboxChanged(botId)
-    taskQueued(botId, kind === 'user' || await hasUnread(paths, botId))
     if (kind === 'user' && !options.aside && !guest) setTimeout(() => { void openItems(paths, botId).then(open => { if (open.some(item => item.id === id && item.state === 'queued')) deps.broadcast({ type: 'bot:step', channel, line: waitLine(readsKorean(request.message)) }) }).catch(error => flog('inbox', error)) }, YIELD_MS).unref()
     return accepted
   }
@@ -764,7 +758,7 @@ export function taskRunner(deps: {
     accept,
     wake: (botId: string): void => { void pump(botId).catch(error => flog('inbox', error)) },
     async report(id: string, channel: string): Promise<void> { const owed = await owe({ id, botId: placeOf(channel)!.botId }); if (!owed.queued) await owed.done },
-    async read(botId: string, id: string): Promise<void> { await finish(paths, botId, id, 'done'); inboxChanged(botId); taskQueued(botId, await hasUnread(paths, botId)) },
+    async read(botId: string, id: string): Promise<void> { await finish(paths, botId, id, 'done'); inboxChanged(botId) },
     running: (channel: string): InboxItem | undefined => current.get(channel),
     activeChannels: (): string[] => [...channels].filter(channel => !claiming.has(channel) && (current.has(channel) || ![...current.keys()].some(at => placeOf(at)!.botId === placeOf(channel)!.botId))),
     doing: (botId: string): InboxItem | undefined => [...current.values()].find(item => item.botId === botId),

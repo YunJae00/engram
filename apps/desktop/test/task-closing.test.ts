@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { appendBotTurn, AuthError, createTask, listTasks, readBotTranscript, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask } from 'core'
 import { done, setup } from './task-runner-fixture.js'
-import { noticeText } from '../src/main/task-notify.js'
 import { taskLimitMessage } from '../src/main/task-closing.js'
 
 const texts = (events: { type: string }[], type: string) => events.filter(e => e.type === type).map(e => (e as { text?: string; message?: string }).text ?? (e as { message?: string }).message ?? '')
@@ -97,11 +96,5 @@ describe('a task that ends without the model answering', () => {
     expect(texts(t.events, 'chat:error')).toEqual([])
     expect(texts(t.events, 'chat:done')).toEqual([taskLimitMessage(true)])
     expect((await assistant(t.paths)).map(turn => turn.text)).toEqual([taskLimitMessage(true)])
-  })
-
-  it('picks the notice language from the latest person message', () => {
-    expect(noticeText({ state: 'done', goal: 'Prepare the report', approvals: [] }, [{ role: 'user', text: '보고서 정리해줘' }])[0]).toBe('Openus: 다 했어요')
-    expect(noticeText({ state: 'done', goal: '보고서 정리', approvals: [] }, [{ role: 'user', text: '보고서' }, { role: 'user', text: 'Now in English' }])[0]).toBe('Openus: Done')
-    expect(noticeText({ state: 'failed', goal: '보고서 정리', approvals: [] })[0]).toBe('Openus: 멈췄어요')
   })
 })

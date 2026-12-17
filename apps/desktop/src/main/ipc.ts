@@ -130,7 +130,8 @@ import { taskRunner, type TaskTurn, type TurnOutcome } from './task-runner.js'
 import { canLearnTurn } from './task-result-state.js'; import { leadOf, teamRunner } from './team-runner.js'
 import { peerWork } from './part-tools.js'
 import { activeAccountProfile } from './account-profiles.js'
-import { taskNotices, surfaceBot } from './task-notify.js'
+import { arrived, hearArrivals, roomNames, surfaceRoom, taskArrival } from './arrivals.js'
+import { awayReady, vaultIo } from './away-summary.js'
 import { isKorean } from './task-closing.js'
 import { startWorkMap, workMapShortcuts } from './work-map-job.js'
 import { learnFromAnswer, workGuide } from './work-guide-learn.js'
@@ -704,7 +705,7 @@ export function registerIpc(ctx: VaultContext): void {
     refuseLongMessage(message, threadKorean(request.message, history))
     await rememberSelections([channel])
     broadcast({ type: 'bot:quick', botId: bot.id, message, attachments })
-    surfaceBot(bot.id)
+    surfaceRoom(bot.id)
     void (message.startsWith('/') ? sendChat(request) : tasks.chat(request)).catch(error => flog('quick-bot', error))
     return bot.id
   })
@@ -732,6 +733,9 @@ export function registerIpc(ctx: VaultContext): void {
   tapBroadcast(event => { if (event.type === 'bots:changed') void friends.sync().catch(error => flog('friends', error)) })
   powerMonitor.on('resume', () => friends.wake())
   tapBroadcast(holdWaiting)
+  hearArrivals(roomNames(paths, () => friends.rooms()))
+  let gates = 0
+  tapBroadcast(event => { if ((event.type === 'press:ask' || event.type === 'routine:submit') && event.channel) arrived({ room: botOfPlace(event.channel) ?? '', key: `gate:${++gates}`, body: event.type === 'press:ask' ? event.words : event.name, waits: true }) })
   app.once('before-quit', () => void friends.close().catch(error => flog('friends', error)))
   const waitingNow = () => stillWaiting(one => one.type === 'press:ask' ? pressAskWaiters.has(one.channel)
     : one.type === 'routine:wall' ? routineWallWaiters.has(one.routineId)
@@ -1048,10 +1052,10 @@ export function registerIpc(ctx: VaultContext): void {
     log: error => flog('standing', error),
   }, !app.isPackaged && process.env['ENGRAM_ENGINE'] === 'mock' && process.env['ENGRAM_USERDATA'] && process.env['ENGRAM_TEST_FAST_SCHEDULE'] === '1' ? 100 : undefined)
 
-  const told = taskNotices(paths, broadcast)
+  awayReady(vaultIo(paths), () => broadcast({ type: 'notices:changed' }))
   let closing = false
   app.once('before-quit', () => { closing = true })
-  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => { broadcast({ type: 'tasks:changed' }); told.team() }, stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, closing: () => closing })
+  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => broadcast({ type: 'tasks:changed' }), stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, closing: () => closing })
   const tasks = taskRunner({
     paths,
     closing: () => closing,
@@ -1077,7 +1081,7 @@ export function registerIpc(ctx: VaultContext): void {
       return added || !!(key && await keptTurn(paths, where, key))
     },
     learn: (question, answer, goal) => learnFromAnswer(ctx, question, answer, goal),
-    notify: (task) => { void team.settled(task).catch(error => flog('team', error)); told.task(task) },
+    notify: (task) => { void team.settled(task).catch(error => flog('team', error)); arrived(taskArrival(task)) },
     meaning: meaningScores,
     peer: { state: (job, part, state) => team.peerState(job, part, state), back: (job, part, back) => team.peerBack(job, part, back), stop: async (channel, running, task) => { if (running) abortAllChat(channel); if (task) await team.stop(channel, task) } },
   })

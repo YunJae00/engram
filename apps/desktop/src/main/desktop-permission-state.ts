@@ -5,6 +5,8 @@ import type { PermissionCardDto } from '../shared/types.js'
 import type { AgentTool } from 'core'
 import type { DesktopHost } from './desktop-host.js'
 import { PERMISSION_STATE_DESCRIPTION } from './desktop-opt-in.js'
+import { arrived } from './arrivals.js'
+import { botOfPlace } from '../shared/place.js'
 
 export type PermissionName = 'accessibility' | 'screenRecording' | 'inputMonitoring'
 type PermissionState = Record<PermissionName, boolean>
@@ -110,7 +112,9 @@ export function permissionDenied(error: unknown): boolean {
 }
 
 const cards = new Map<string, PermissionCardDto>()
+let raised = 0
 function setCard(lane: string, card: PermissionCardDto | null): void {
+  if (card && !cards.has(lane)) arrived({ room: botOfPlace(lane) ?? '', key: `permission:${lane}:${++raised}`, body: card.title, waits: true })
   if (card) cards.set(lane, card); else cards.delete(lane)
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send('desktop:permissionCardChanged', lane, card)
 }

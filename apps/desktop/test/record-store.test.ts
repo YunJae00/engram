@@ -10,8 +10,8 @@ vi.mock('core', async importOriginal => {
   return { ...real, changeTasks: (...args: Parameters<typeof real.changeTasks>) => { writes.count++; return real.changeTasks(...args) } }
 })
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { addUnread, changeTasks, createTask, enqueue, finish, listTasks, updateTask, type VaultPaths } from 'core'
-import { checkpointsMoved, hasUnread, readResume, turnRecord } from '../src/main/record-store.js'
+import { addUnread, changeTasks, createTask, enqueue, finish, listTasks, openItems, updateTask, type VaultPaths } from 'core'
+import { checkpointsMoved, readResume, turnRecord } from '../src/main/record-store.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
 beforeEach(() => { fakeClock() })
@@ -44,6 +44,7 @@ it('puts a committed action on disk before the step returns', async () => {
 })
 
 it('keeps a mid-work message unread in the inbox until the step that read it closes it, and a stop empties it', async () => {
+  const hasUnread = async (paths: VaultPaths, botId: string) => (await openItems(paths, botId)).some(item => item.kind === 'user' && item.state === 'queued')
   await running('camp')
   const said = async (text: string) => { const added = await enqueue(paths, { botId: 'camp', kind: 'user', text }); if (!added.ok) throw new Error(added.reason); return added.item.id }
   expect(await hasUnread(paths, 'camp')).toBe(false)

@@ -243,23 +243,6 @@
       ],
       "owner": "step3-pgen-e"
     },
-    "apps/desktop/src/main/task-notify.ts#noticeText": {
-      "hits": 2,
-      "class": "debt",
-      "against": [
-        "closingLang(transcript, task.goal)",
-        "paused ? 'paused' : task.state === 'done' ? 'done' : task.state === 'failed' ? 'failed' : task.question ? 'question' : 'approval'"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "apps/desktop/src/main/task-notify.ts#teamReported": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "ko ? 'ko' : 'en'"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "apps/desktop/src/main/usage-limit.ts#threadKorean": {
       "hits": 2,
       "class": "debt",

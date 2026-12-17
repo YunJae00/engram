@@ -1,6 +1,6 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { renameWithRetry, changeTasks, dropUnread, openItems, latestRecord, listTasks, noteAction, notePlan, noteTurn, readableRecord, resumeText, TURN_INTERRUPTED, TURN_STARTED, type AgentLoopResult, type AgentLoopStep, type DelegatedTask, type JobPlan, type VaultPaths } from 'core'
+import { renameWithRetry, changeTasks, dropUnread, latestRecord, listTasks, noteAction, notePlan, noteTurn, readableRecord, resumeText, TURN_INTERRUPTED, TURN_STARTED, type AgentLoopResult, type AgentLoopStep, type DelegatedTask, type JobPlan, type VaultPaths } from 'core'
 import { flog } from './flog.js'
 
 const OPEN = ['queued', 'running', 'waiting']
@@ -45,8 +45,6 @@ export async function readResume(paths: VaultPaths, botId: string, history: read
   const tasks = (await listTasks(paths)).filter(t => t.room === room), unread = unreadOf(tasks, botId), plan = currentJob(tasks, botId)?.record?.plan
   return { text: resumeText(latestRecord(tasks, botId)?.record, unread, history), unread, ...(plan ? { plan } : {}) }
 }
-
-export const hasUnread = async (paths: VaultPaths, botId: string): Promise<boolean> => (await openItems(paths, botId)).some(item => item.kind === 'user' && item.state === 'queued')
 
 export function turnRecord(paths: VaultPaths, botId: string, request: string, room?: string) {
   let job: string | undefined, timer: ReturnType<typeof setTimeout> | undefined, noted = 0

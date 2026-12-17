@@ -44,7 +44,7 @@ import { overlayPointer, showControlOverlay } from './desktop-overlay.js'
 import { closeOfficeHost, primeOffice } from './office-host.js'
 import { stopDesktopControl } from './desktop-control.js'
 import { registerDevIpc } from './dev-ipc.js'
-import { setTaskSurface } from './task-notify.js'
+import { setSurface } from './arrivals.js'
 import { setBadgeHost } from './unread-badge.js'
 import { quickBotBounds } from './quick-bot.js'
 import { finishAppReset, registerAppReset } from './app-reset.js'
@@ -85,7 +85,7 @@ function surfaceMain(): void {
   win.show()
   win.focus()
 }
-setTaskSurface(room => {
+setSurface(room => {
   if (roomWindows().includes(room)) void openRoom(room).catch(error => flog('room', error))
   else { surfaceMain(); broadcast({ type: 'room:pick', room }) }
 })
