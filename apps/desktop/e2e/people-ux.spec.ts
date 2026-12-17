@@ -15,7 +15,7 @@ async function shot(page: Page, name: string): Promise<void> {
   await windowPng(app!, page, `${SHOTS}${name}.png`)
 }
 
-test('asked all at once with no mention, the first member answers for itself and names the others, and each of them answers as its own card', async () => {
+test('asked through one member, it answers for itself and names the others, and each of them answers as its own card', async () => {
   const world = await peerWorld('e2e-people-group', ['가람', '나린', '다솜'], {
     가람: [[{ say: '저는 일정이랑 할 일 정리를 잘해요. @나린 @다솜 둘도 직접 말해 줘요.' }]],
     나린: [[{ say: '저는 자료 찾아서 링크 붙이는 걸 잘해요.' }]],
@@ -27,9 +27,9 @@ test('asked all at once with no mention, the first member answers for itself and
   const page = await roomWindow(app, id)
   const rows = watchRows(page)
   const input = page.getByTestId('bots-input')
-  await input.fill('너네 각자 뭐 잘해?')
+  await input.fill('@가람 너네 각자 뭐 잘해?')
   await input.press('Enter')
-  await expect.poll(() => visibleRows(page), { timeout: 40_000 }).toEqual(['나:너네 각자 뭐 잘해?', '봇:저는 일정이랑 할 일 정리를 잘해요. @나린 @다솜 둘도 직접 말해 줘요.', '봇:저는 자료 찾아서 링크 붙이는 걸 잘해요.', '봇:저는 표랑 문서 만드는 걸 잘해요.'])
+  await expect.poll(() => visibleRows(page), { timeout: 40_000 }).toEqual(['나:@가람 너네 각자 뭐 잘해?', '봇:저는 일정이랑 할 일 정리를 잘해요. @나린 @다솜 둘도 직접 말해 줘요.', '봇:저는 자료 찾아서 링크 붙이는 걸 잘해요.', '봇:저는 표랑 문서 만드는 걸 잘해요.'])
   await expect(page.locator('.bubble-speaker')).toHaveText(['가람', '나린', '다솜'])
   await shot(page, 'group-each-answers')
   expect(flicker(await rows())).toEqual([])

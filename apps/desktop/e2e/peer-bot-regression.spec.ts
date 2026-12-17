@@ -271,7 +271,8 @@ test('8e. work split between unnamed helpers still comes back as one answer', as
 test('9. a group made from + with three bots opens at once, sits under its section, and keeps every message in order after a restart', async () => {
   const w = await world('e2e-reg-group-make', ['가람', '나린', '다솜'], {
     가람: [[{ say: '가람: 첫 답이에요.' }], [{ say: '가람: 세 번째 답이에요.' }]],
-    나린: [[{ say: '나린: 두 번째 답이에요.' }]],
+    나린: [[{ tool: 'pass' }], [{ say: '나린: 두 번째 답이에요.' }]],
+    다솜: [[{ tool: 'pass' }]],
   })
   let app = await w.start()
   const list = await listWindow(app)
@@ -298,11 +299,11 @@ test('9. a group made from + with three bots opens at once, sits under its secti
   expect(await groupLines(w.paths, id)).toEqual(before)
 })
 
-test('10. two mentioned members answer one after another as themselves, and with no mention only the one who spoke last answers', async () => {
+test('10. two mentioned members answer one after another as themselves, and with no mention each member decides: the ones with nothing to add stay silent', async () => {
   const w = await world('e2e-reg-group-round', ['가람', '나린', '다솜'], {
-    가람: [[{ say: '가람이에요, 회의는 두 시예요.' }]],
+    가람: [[{ say: '가람이에요, 회의는 두 시예요.' }], [{ tool: 'pass' }]],
     나린: [[{ wait: 1500 }, { say: '나린이에요, 저는 세 시에 돼요.' }], [{ say: '나린이 또 답해요: 회의실은 2층이에요.' }]],
-    다솜: [[{ say: '다솜은 나오면 안 돼요.' }]],
+    다솜: [[{ tool: 'pass' }], [{ say: '다솜은 나오면 안 돼요.' }]],
   })
   const app = await w.start()
   const list = await listWindow(app)

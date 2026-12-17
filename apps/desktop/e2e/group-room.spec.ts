@@ -37,10 +37,10 @@ test('a group made by chat in the first bot\'s room shows under the group sectio
   await expect(page.getByTestId('member-strip').getByRole('button')).toHaveCount(3)
 })
 
-test('two named members answer one after another under their own names, and with no mention only the one who spoke last answers', async () => {
+test('two named members answer one after another under their own names, and with no mention each member decides: the ones with nothing to add stay silent', async () => {
   const world = await peerWorld('e2e-group-round', ['미르', '가람', '나린', '다솜'], {
-    가람: [[{ say: '가람이에요, 첫 차는 여섯 시예요.' }]],
-    나린: [[{ wait: 1500 }, { say: '나린이에요, 저는 일곱 시 차 탈게요.' }]],
+    가람: [[{ tool: 'pass' }]],
+    나린: [[{ wait: 1500 }, { say: '나린이에요, 저는 일곱 시 차 탈게요.' }], [{ tool: 'pass' }]],
     다솜: [[{ say: '다솜이에요, 저는 여덟 시요.' }], [{ say: '다솜이 또 답해요: 우산 챙기세요.' }]],
   })
   const { 가람: first, 나린: second, 다솜: third } = world.bots
@@ -60,11 +60,11 @@ test('two named members answer one after another under their own names, and with
   await expect(page.locator(NO_ERROR)).toHaveCount(0)
 })
 
-test('in a new group with no mention exactly one bot answers, the first member', async () => {
+test('in a new group where every member passes on a message that names nobody, exactly one bot answers, the first member', async () => {
   const world = await peerWorld('e2e-group-first', ['미르', '가람', '나린', '다솜'], {
-    가람: [[{ say: '가람이 먼저 답해요.' }]],
-    나린: [[{ say: '나린은 나오면 안 돼요.' }]],
-    다솜: [[{ say: '다솜은 나오면 안 돼요.' }]],
+    가람: [[{ tool: 'pass' }], [{ say: '가람이 먼저 답해요.' }]],
+    나린: [[{ tool: 'pass' }], [{ say: '나린은 나오면 안 돼요.' }]],
+    다솜: [[{ tool: 'pass' }], [{ say: '다솜은 나오면 안 돼요.' }]],
   })
   const id = await seedGroup(world.paths, [world.bots['가람']!, world.bots['나린']!, world.bots['다솜']!])
   app = await world.launch()
@@ -136,7 +136,7 @@ test('a stop word during a round of three ends it with one stop line and nothing
 test('a group with history keeps every message in the same order after a restart', async () => {
   const world = await peerWorld('e2e-group-restart', ['미르', '가람', '나린'], {
     가람: [[{ say: '가람: 첫 번째 답이에요.' }], [{ say: '가람: 세 번째 답이에요.' }]],
-    나린: [[{ say: '나린: 두 번째 답이에요.' }]],
+    나린: [[{ tool: 'pass' }], [{ say: '나린: 두 번째 답이에요.' }]],
   })
   const id = await seedGroup(world.paths, [world.bots['가람']!, world.bots['나린']!])
   app = await world.launch()
