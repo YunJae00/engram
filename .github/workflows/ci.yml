@@ -96,6 +96,13 @@ jobs:
           name: playwright-report-${{ matrix.os }}-${{ matrix.shard }}
           path: apps/desktop/test-results
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: window-shots-${{ matrix.os }}-${{ matrix.shard }}
+          path: tmp/factory/sessions/**/shots/**/*.png
+          if-no-files-found: ignore
+          retention-days: 7
 
   e2e-affected-shards:
     if: ${{ !inputs.native_only && inputs.skip_e2e }}
@@ -128,6 +135,13 @@ jobs:
         with:
           name: playwright-report-affected-${{ matrix.os }}-${{ matrix.shard }}
           path: apps/desktop/test-results
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: window-shots-affected-${{ matrix.os }}-${{ matrix.shard }}
+          path: tmp/factory/sessions/**/shots/**/*.png
+          if-no-files-found: ignore
           retention-days: 7
 
   e2e-affected:

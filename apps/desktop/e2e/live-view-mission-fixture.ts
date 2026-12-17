@@ -38,6 +38,8 @@ export async function checkMissionLiveView(app: ElectronApplication, list: Page,
   await page.setViewportSize({ width: 1680, height: 950 })
   await page.evaluate(({ url, id }) => window.engram.agentGo(`${url}scroll`, `bot-${id}`), { url: siteUrl, id: bots[3]!.id })
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}scroll`)
+  await expect(page.getByTestId('web-pane')).toHaveAttribute('data-mode', 'side')
+  await expect(page.getByTestId('web-pane')).not.toHaveAttribute('data-motion')
   await page.getByTestId('web-pane').evaluate(async (node) => { await Promise.all(node.getAnimations().map((animation) => animation.finished)) })
   await page.evaluate(async (lane) => {
     const rect = document.querySelector('.web-pane-stage')!.getBoundingClientRect()

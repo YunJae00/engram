@@ -87,9 +87,9 @@ test('a mentioned bot busy in its own room is passed: the other answers first an
   const page = await roomWindow(app, id)
   await send(page, '@가람 @나린 회의 언제 어디야?')
   await expect(page.getByText('나린: 회의실은 2층이에요.')).toBeVisible({ timeout: 20_000 })
-  expect(await lines(world.paths, id)).toEqual(['나>@가람 @나린 회의 언제 어디야?', '나린>나린: 회의실은 2층이에요.'])
+  await expect.poll(() => lines(world.paths, id)).toEqual(['나>@가람 @나린 회의 언제 어디야?', '나린>나린: 회의실은 2층이에요.'])
   await expect(page.getByText('가람: 회의는 세 시예요.')).toBeVisible({ timeout: 30_000 })
-  expect((await lines(world.paths, id)).at(-1)).toBe('가람>가람: 회의는 세 시예요.')
+  await expect.poll(async () => (await lines(world.paths, id)).at(-1)).toBe('가람>가람: 회의는 세 시예요.')
   for (const one of [page, theirs]) await expect(one.locator(NO_ERROR)).toHaveCount(0)
 })
 

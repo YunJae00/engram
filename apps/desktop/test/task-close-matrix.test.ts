@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { createTask, listTasks, readBotTranscript, updateTask } from 'core'
 import { done, setup } from './task-runner-fixture.js'
-import { fakeClock } from './helpers/fake-clock.js'
+import { fakeClock, ripe } from './helpers/fake-clock.js'
 
 it('keeps a closing answer pending when transcript delivery fails before writing', async () => {
   const world = await setup(async () => done('예약 가능한 시간은 오후 두 시예요.'), undefined, undefined, undefined, undefined, () => true)
@@ -21,70 +21,73 @@ it('routes state requested by a task editor through the transition before persis
 })
 
 it('keeps one keyed draft across model, append, stop and restart outcomes', async () => {
-  for (const parts of [false, true]) for (const model of ['answer', 'empty', 'throw', 'cap'] as const) for (const append of ['ok', 'before', 'after'] as const) for (const stop of ['none', 'before', 'during', 'after'] as const) for (const restart of [false, true]) {
-    const label = JSON.stringify({ parts, model, append, stop, restart })
-    const final = model === 'cap' ? '이번 일은 여기까지 할 수 있어요. 못 끝낸 부분은 이어서 해볼게요.' : model === 'answer' ? '정리된 답이에요.' : '두 번째 답이에요.'
-    let calls = 0, faulted = false, stopped = false, rowsWhenStopped: string[] | undefined
-    const world = await setup(async () => {
-      calls++
-      if (model === 'empty' && calls === 1) return done('')
-      if (model === 'throw' && calls === 1) throw new Error('temporary link drop')
-      return done(final)
-    }, undefined, undefined, undefined, undefined, () => {
-      if (faulted || append === 'ok') return false
-      faulted = true
-      return append === 'before' ? true : 'after'
-    }, async (phase, runner) => {
-      if (stopped) return
-      if (phase === 'before' && (stop === 'before' || stop === 'during' && append === 'before') || phase === 'after' && stop === 'during' && append !== 'before') {
-        stopped = true
-        await runner.stopChannel('bot-bot-1')
+  fakeClock(0)
+  try {
+    for (const parts of [false, true]) for (const model of ['answer', 'empty', 'throw', 'cap'] as const) for (const append of ['ok', 'before', 'after'] as const) for (const stop of ['none', 'before', 'during', 'after'] as const) for (const restart of [false, true]) {
+      const label = JSON.stringify({ parts, model, append, stop, restart })
+      const final = model === 'cap' ? '이번 일은 여기까지 할 수 있어요. 못 끝낸 부분은 이어서 해볼게요.' : model === 'answer' ? '정리된 답이에요.' : '두 번째 답이에요.'
+      let calls = 0, faulted = false, stopped = false, rowsWhenStopped: string[] | undefined
+      const world = await setup(async () => {
+        calls++
+        if (model === 'empty' && calls === 1) return done('')
+        if (model === 'throw' && calls === 1) throw new Error('temporary link drop')
+        return done(final)
+      }, undefined, undefined, undefined, undefined, () => {
+        if (faulted || append === 'ok') return false
+        faulted = true
+        return append === 'before' ? true : 'after'
+      }, async (phase, runner) => {
+        if (stopped) return
+        if (phase === 'before' && (stop === 'before' || stop === 'during' && append === 'before') || phase === 'after' && stop === 'during' && append !== 'before') {
+          stopped = true
+          await runner.stopChannel('bot-bot-1')
+          rowsWhenStopped = (await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.role === 'assistant' && turn.key).map(turn => turn.key!)
+        }
+      })
+      if (parts || model === 'cap') {
+        const task = await createTask(world.paths, '봄 학기 강좌 개강일 모아줘', 'bot-1')
+        await updateTask(world.paths, task.id, current => {
+          current.state = 'waiting'
+          if (model === 'cap') current.turns = 50
+          if (!parts) current.question = '계속할까요?'
+          else current.team = { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '행사 일정', botId: 'helper-1', lookup: true, background: true, state: 'done', result: '행사는 토요일이에요. https://example.org/event', sessionKey: 'member-m1', hiredAt: new Date().toISOString(), finishedAt: new Date().toISOString() }], hires: 1, maxHires: 6, maxDepth: 2, big: false }
+        })
+        if (parts) await world.runner.report(task.id, 'bot-bot-1').catch(() => undefined)
+        else await world.chat('봄 학기 강좌 개강일 모아줘').catch(() => undefined)
+      } else await world.chat('봄 학기 강좌 개강일 모아줘').catch(() => undefined)
+      if (stop === 'after') {
+        await world.runner.stopChannel('bot-bot-1')
         rowsWhenStopped = (await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.role === 'assistant' && turn.key).map(turn => turn.key!)
       }
-    })
-    if (parts || model === 'cap') {
-      const task = await createTask(world.paths, '봄 학기 강좌 개강일 모아줘', 'bot-1')
-      await updateTask(world.paths, task.id, current => {
-        current.state = 'waiting'
-        if (model === 'cap') current.turns = 50
-        if (!parts) current.question = '계속할까요?'
-        else current.team = { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '행사 일정', botId: 'helper-1', lookup: true, background: true, state: 'done', result: '행사는 토요일이에요. https://example.org/event', sessionKey: 'member-m1', hiredAt: new Date().toISOString(), finishedAt: new Date().toISOString() }], hires: 1, maxHires: 6, maxDepth: 2, big: false }
-      })
-      if (parts) await world.runner.report(task.id, 'bot-bot-1').catch(() => undefined)
-      else await world.chat('봄 학기 강좌 개강일 모아줘').catch(() => undefined)
-    } else await world.chat('봄 학기 강좌 개강일 모아줘').catch(() => undefined)
-    if (stop === 'after') {
-      await world.runner.stopChannel('bot-bot-1')
-      rowsWhenStopped = (await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.role === 'assistant' && turn.key).map(turn => turn.key!)
+      const before = (await listTasks(world.paths))[0]!
+      const key = before.close?.key
+      expect(key, label).toBeTruthy()
+      expect(before.close?.draft, label).toBe(final)
+      if (restart) {
+        const resumed = await setup(async () => done('should not replace the draft'), undefined, world.paths)
+        await resumed.runner.resume()
+        expect((await listTasks(world.paths))[0]!.close?.key, label).toBe(key)
+        expect(resumed.sent, label).toHaveLength(0)
+      }
+      const task = (await listTasks(world.paths))[0]!
+      const allRows = (await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.role === 'assistant' && turn.key)
+      const rows = allRows.filter(turn => turn.key === key)
+      expect(new Set(world.attemptedKeys), label).toEqual(new Set([key!]))
+      expect(new Set(allRows.map(turn => turn.key)), label).toEqual(new Set(allRows.length ? [key] : []))
+      for (const written of new Set(allRows.map(turn => turn.key))) expect(allRows.filter(turn => turn.key === written), label).toHaveLength(1)
+      if (rowsWhenStopped) expect(allRows.map(turn => turn.key), label).toEqual(rowsWhenStopped)
+      expect(calls, label).toBe(model === 'cap' ? 0 : model === 'answer' ? 1 : 2)
+      expect(rows.length, label).toBeLessThanOrEqual(1)
+      if (rows.length) expect(rows[0]!.text, label).toBe(final)
+      if (task.state === 'done' || task.state === 'failed') expect(rows, label).toHaveLength(1)
+      if (stop === 'before' || stop === 'during') expect(task.state, label).toBe('stopped')
+      if (stop === 'none' && (append === 'ok' || restart)) expect(task.state, label).toBe(model === 'cap' ? 'failed' : 'done')
+      if (stop === 'none' && append !== 'ok' && !restart) expect(task.close?.phase, label).toBe('ready')
+      if (task.close?.phase === 'ready') expect(task.state, label).not.toMatch(/^(done|failed)$/)
+      if (model === 'cap') expect(task.close?.fixedKind, label).toBe('limit')
+      else expect(task.close?.fixedKind, label).toBeUndefined()
     }
-    const before = (await listTasks(world.paths))[0]!
-    const key = before.close?.key
-    expect(key, label).toBeTruthy()
-    expect(before.close?.draft, label).toBe(final)
-    if (restart) {
-      const resumed = await setup(async () => done('should not replace the draft'), undefined, world.paths)
-      await resumed.runner.resume()
-      expect((await listTasks(world.paths))[0]!.close?.key, label).toBe(key)
-      expect(resumed.sent, label).toHaveLength(0)
-    }
-    const task = (await listTasks(world.paths))[0]!
-    const allRows = (await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.role === 'assistant' && turn.key)
-    const rows = allRows.filter(turn => turn.key === key)
-    expect(new Set(world.attemptedKeys), label).toEqual(new Set([key!]))
-    expect(new Set(allRows.map(turn => turn.key)), label).toEqual(new Set(allRows.length ? [key] : []))
-    for (const written of new Set(allRows.map(turn => turn.key))) expect(allRows.filter(turn => turn.key === written), label).toHaveLength(1)
-    if (rowsWhenStopped) expect(allRows.map(turn => turn.key), label).toEqual(rowsWhenStopped)
-    expect(calls, label).toBe(model === 'cap' ? 0 : model === 'answer' ? 1 : 2)
-    expect(rows.length, label).toBeLessThanOrEqual(1)
-    if (rows.length) expect(rows[0]!.text, label).toBe(final)
-    if (task.state === 'done' || task.state === 'failed') expect(rows, label).toHaveLength(1)
-    if (stop === 'before' || stop === 'during') expect(task.state, label).toBe('stopped')
-    if (stop === 'none' && (append === 'ok' || restart)) expect(task.state, label).toBe(model === 'cap' ? 'failed' : 'done')
-    if (stop === 'none' && append !== 'ok' && !restart) expect(task.close?.phase, label).toBe('ready')
-    if (task.close?.phase === 'ready') expect(task.state, label).not.toMatch(/^(done|failed)$/)
-    if (model === 'cap') expect(task.close?.fixedKind, label).toBe('limit')
-    else expect(task.close?.fixedKind, label).toBeUndefined()
-  }
+  } finally { vi.useRealTimers() }
 })
 
 it('writes a late teammate hand-back while model budget remains', async () => {
@@ -154,8 +157,8 @@ it('keeps an owner retrying a ready draft in the same run, with no restart and n
     expect(before.close).toMatchObject({ phase: 'ready', draft: '수영장은 아침 여섯 시에 열어요.' })
     await vi.advanceTimersByTimeAsync(1000)
     expect((await listTasks(world.paths))[0]!.close).toMatchObject({ key: before.close!.key, phase: 'ready' })
-    await vi.advanceTimersByTimeAsync(2000)
-    await vi.waitFor(async () => expect((await listTasks(world.paths))[0]!).toMatchObject({ state: 'done', close: { key: before.close!.key, phase: 'delivered' } }))
+    await ripe(async () => (await listTasks(world.paths))[0]!.close?.phase === 'delivered')
+    expect((await listTasks(world.paths))[0]!).toMatchObject({ state: 'done', close: { key: before.close!.key, phase: 'delivered' } })
     expect(new Set(world.attemptedKeys)).toEqual(new Set([before.close!.key]))
     expect(world.sent).toHaveLength(1)
     expect((await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.key).map(turn => turn.text)).toEqual(['수영장은 아침 여섯 시에 열어요.'])

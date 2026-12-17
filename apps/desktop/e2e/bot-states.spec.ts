@@ -54,7 +54,7 @@ test('each bot\'s face carries its one state on its list row, the room head, the
   }), { timeout: 30_000 }).toEqual({ thinking: 'thinking', working: 'working', waiting: 'waiting', blocked: 'blocked', done: 'done', idle: 'idle' })
   await mkdir(SHOTS, { recursive: true })
   await writeFile(`${SHOTS}B2-1-list-states.png`, await windowPng(app, list))
-  await expect(list.locator('.bubble-dots, .presence-dot, .typing-dots')).toHaveCount(0)
+  expect(await list.evaluate(() => document.getAnimations().filter(one => one instanceof CSSAnimation && (one.effect as KeyframeEffect).target?.closest('.list-row') && !(one.effect as KeyframeEffect).target!.closest('.avatar')).map(one => `${(one as CSSAnimation).animationName} ${(one.effect as KeyframeEffect).target!.className}`))).toEqual([])
   for (const [id, state] of [[worker.id, 'working'], [asker.id, 'waiting'], [stuck.id, 'blocked']] as const) {
     await open(id)
     await expect(pane.getByTestId('room-head').locator('.avatar')).toHaveAttribute('data-state', state)
