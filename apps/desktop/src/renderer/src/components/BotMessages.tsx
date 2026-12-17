@@ -104,7 +104,7 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
   const anchorBase = `--copy-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
   const dividers = dividerBefore(shown), now = new Date(), skips = laterFiles(shown), restated = restatedAnswers(shown)
   const turnAt = shown.map((m, i) => !m.sent && !m.event && !(m.role === 'user' && m.by) && !(m.role === 'assistant' && kinds[i] !== 'pending' && (m.progress || restated[i] || (!m.text.trim() && !m.attachments?.length && !failed(m)))))
-  const runEnd = runEnds(shown, shown.map((m, i) => turnAt[i]! || (!m.sent && !m.event && m.role === 'user' && !!m.by)), dividers, sender)
+  const runEnd = runEnds(shown, shown.map((m, i) => (turnAt[i]! && kinds[i] !== 'pending' && !m.streaming) || (!m.sent && !m.event && m.role === 'user' && !!m.by)), dividers, sender)
   let before: BotMessage | undefined
   return <ChatFiles.Provider value={linkedFiles(messages)}>
     {shown.map((m, i) => {
@@ -127,7 +127,7 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
       before = m
       const arrived = arrivedAt(open.current, firstKey + i), noted = arrived || arrivedAt(notes.current, firstKey + i)
       return <Fragment key={firstKey + i}>{lateReply(shown, i) && <p className="late-reply" data-testid="late-reply">{threadT(lang)('group.lateReply')}</p>}<MessageTurn message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} {...kinds[i] === 'pending' ? { who: speaker, stepping: !m.by && workLines.some(isStep) } : {}} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
-        skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} stamp={runEnd[i]! && kinds[i] !== 'pending' && !m.streaming} names={m.role === 'user' ? names : undefined}
+        skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} stamp={runEnd[i]!} names={m.role === 'user' ? names : undefined}
         past={shown.slice(i + 1).some(later => later.role === 'user')} wait={m.role !== 'user' ? undefined : m.unresolved ? 'unresolved' : m.inbox && !m.aside && waiting.includes(m.inbox) ? 'queued' : undefined}
         onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{withRise(trailing[i], noted)}</div>}</Fragment>
     })}

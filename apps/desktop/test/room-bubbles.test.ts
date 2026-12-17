@@ -42,6 +42,21 @@ it('an incoming run shows the sender\'s avatar and name once, each run shows its
   for (const text of ['지금 확인할게요.', '부산은 맑아요.', '내일은 비가 와요.']) expect(html).toContain(text)
 })
 
+it('a finished bubble keeps the time of its run while the same bot\'s next turn is still being made, so nothing above that turn moves', () => {
+  const earlier = [
+    { role: 'user' as const, text: '창고 재고표 다시 맞춰줘', at: at(14, 10) },
+    { role: 'assistant' as const, text: '선반 번호부터 볼게요.', at: at(14, 10, 4) },
+  ]
+  const stamps = (html: string) => html.split(/<div class="bubble-turn /).slice(1).map(turn => turn.includes('bubble-stamp'))
+  expect(stamps(render(earlier))).toEqual([true, true])
+  for (const making of [{ role: 'assistant' as const, text: '', streaming: true }, { role: 'assistant' as const, text: '3번 선반이', streaming: true, at: at(14, 11) }]) {
+    const shown = stamps(render([...earlier, making], true))
+    expect(shown.length).toBeGreaterThan(2)
+    expect(shown).toEqual([true, true, ...shown.slice(2).map(() => false)])
+  }
+  expect(stamps(render([...earlier, { role: 'assistant', text: '3번 선반이 두 개 모자라요.', at: at(14, 11) }]))).toEqual([true, false, true])
+})
+
 it('a day change or a quiet quarter of an hour puts one centred divider before the next message, and a new run starts after it', () => {
   const html = render([
     { role: 'assistant', text: '어제 정리해 둔 표예요.', at: new Date(2026, 11, 7, 23, 58).toISOString() },

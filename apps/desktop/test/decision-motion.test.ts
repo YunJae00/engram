@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { leave, leaves, settle, type LeavingNode } from '../src/renderer/src/lib/decisionMotion.js'
+import { leave, leaves, removeInPlace, settle, type LeavingNode } from '../src/renderer/src/lib/decisionMotion.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
 const css = (name: string) => readFileSync(fileURLToPath(new URL(`../src/renderer/src/${name}`, import.meta.url)), 'utf8')
@@ -72,6 +72,29 @@ it('a rapid re-ask leaves the old copy and never copies a copy again', () => {
   expect(leaves(approval())).toBe(true)
   expect(leaves(first)).toBe(false)
   expect(leaves(node({ class: 'bubble-msg assistant' }))).toBe(false)
+})
+
+it('a card taken out of the room leaves its copy in the same removal, so no layout ever sees its slot empty; other nodes and reduced motion pass straight through', () => {
+  const steps: string[] = []
+  const parent = {
+    removeChild: <T>(child: T): T => { steps.push(`remove ${(child as Fake).attributes?.['data-testid'] ?? 'text'}`); return child },
+    insertBefore: (node: unknown, before: unknown) => { steps.push(`insert ${(node as Fake).attributes['data-motion']} before ${(before as Fake | null)?.attributes['data-testid'] ?? 'end'}`); return node },
+  }
+  const holding = new Set<LeavingNode>()
+  let ms = 220
+  removeInPlace(parent as unknown as Node, holding, () => ms)
+  removeInPlace(parent as unknown as Node, holding, () => ms)
+  const card = Object.assign(approval(), { nodeType: 1, nextSibling: Object.assign(choice(), { nodeType: 1 }) })
+  ;(parent as unknown as Node).removeChild(card as unknown as Node)
+  expect(steps).toEqual(['insert exit before choice-card', 'remove task-approvals'])
+  expect([...holding].map(one => (one as Fake).attributes['data-motion'])).toEqual(['exit'])
+  steps.length = 0
+  ;(parent as unknown as Node).removeChild(Object.assign(node({ class: 'bubble-msg assistant', 'data-testid': 'bubble' }), { nodeType: 1, nextSibling: null }) as unknown as Node)
+  ;(parent as unknown as Node).removeChild({ nodeType: 3, nextSibling: null } as unknown as Node)
+  ms = 0
+  ;(parent as unknown as Node).removeChild(Object.assign(choice(), { nodeType: 1, nextSibling: null }) as unknown as Node)
+  expect(steps).toEqual(['remove bubble', 'remove text', 'remove choice-card'])
+  expect(holding.size).toBe(1)
 })
 
 type Placed = Fake & { held: unknown[]; append(copy: unknown): void; previousElementSibling: unknown; nextElementSibling: unknown; isConnected: boolean }

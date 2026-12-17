@@ -77,6 +77,7 @@ const left = (page: Page) => probed(page, probe => probe.left)
 
 async function through(page: Page, names: Record<string, string>, act: () => Promise<unknown>): Promise<{ before: Sample; during: Sample[]; after: Sample }> {
   const sample = () => page.evaluate(`window.probe.sample(${JSON.stringify(names)})`) as Promise<Sample>
+  await expect.poll(() => page.evaluate(() => { const thread = document.querySelector('.bots-thread')!; return Math.round(thread.scrollHeight - thread.clientHeight - thread.scrollTop) })).toBe(0)
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
   const before = await sample()
   expect(before.ghosts).toBe(0)

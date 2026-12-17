@@ -42,15 +42,35 @@ export function settle(holding: Set<LeavingNode>, added: readonly LeavingNode[])
   }
 }
 
-export function watchLeaving(root: HTMLElement): () => void {
-  const holding = new Set<LeavingNode>()
-  const seen = new MutationObserver(changes => {
-    const ms = motionMs('--motion-slow')
-    for (const change of changes) for (const gone of change.removedNodes) {
-      if (!(gone instanceof HTMLElement) || !leaves(gone)) continue
-      const copy = leave(gone, placed => change.target.insertBefore(placed as HTMLElement, change.nextSibling?.parentNode === change.target ? change.nextSibling : null), ms)
+const covered = new WeakSet<object>()
+
+export function removeInPlace(parent: Pick<Node, 'removeChild' | 'insertBefore'>, holding: Set<LeavingNode>, ms: () => number): void {
+  if (covered.has(parent)) return
+  covered.add(parent)
+  const remove = parent.removeChild.bind(parent)
+  parent.removeChild = <T extends Node>(child: T): T => {
+    const node = child as unknown as LeavingNode
+    if (child.nodeType === 1 && leaves(node)) {
+      const copy = leave(node, placed => parent.insertBefore(placed as unknown as Node, child.nextSibling), ms())
       if (copy) holding.add(copy)
     }
+    return remove(child)
+  }
+}
+
+const holdings = new WeakMap<HTMLElement, Set<LeavingNode>>()
+
+export function watchLeaving(root: HTMLElement): () => void {
+  const holding = holdings.get(root) ?? new Set<LeavingNode>()
+  holdings.set(root, holding)
+  const ms = () => motionMs('--motion-slow')
+  const cover = () => {
+    removeInPlace(root, holding, ms)
+    for (const card of root.querySelectorAll(CARD)) for (let at = card.parentElement; at && at !== root; at = at.parentElement) removeInPlace(at, holding, ms)
+  }
+  cover()
+  const seen = new MutationObserver(changes => {
+    cover()
     settle(holding, changes.flatMap(change => [...change.addedNodes]).filter(node => node instanceof HTMLElement))
     if (document.activeElement === document.body) root.closest('.bots-chat')?.querySelector('textarea')?.focus()
   })
