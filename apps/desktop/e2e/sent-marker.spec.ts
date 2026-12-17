@@ -80,7 +80,7 @@ test.afterEach(async () => {
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true })
 })
 
-test('a handover shows one first line and one item with a working row, expands the brief and the hand-back in place, and keeps the finished state', async () => {
+test('a handover shows one first line and one item with a working row, expands the brief only in place, and keeps the finished state', async () => {
   const { list, vault, profile } = await launch([{ wait: 4000 }, handBack], RESULT)
   const room = list.locator('[data-testid=main-room]')
   await expect(room.getByTestId('bots-input')).toBeVisible()
@@ -102,7 +102,7 @@ test('a handover shows one first line and one item with a working row, expands t
   expect(motion.some(one => one.kind === 'marker' && (one.names.includes('enter-up') || one.motion === 'arrived'))).toBe(true)
   expect(motion.some(one => one.kind === 'row' && one.motion === 'enter')).toBe(true)
   await expect(marker).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
-  await expect(marker.getByTestId('sent-brief').locator('p')).toHaveText([BRIEF, FOUND])
+  await expect(marker.getByTestId('sent-brief').locator('p')).toHaveText([BRIEF])
   await expect.poll(() => visibleRows(room)).toEqual([`나:${ASK}`, `봇:${LINE}`, '항목:숙소조사·완료', `봇:${RESULT}`])
   await row.click()
   await expect.poll(() => visibleRows(room)).toEqual(['기록:Openus가 맡긴 일'])

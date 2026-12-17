@@ -90,7 +90,7 @@ test('the first bot is handed work like any other: its room keeps one log line n
   await expect.poll(() => visibleRows(theirs), { timeout: 30_000 }).toEqual(['기록:하람이 맡긴 일'])
   await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:내일 첫차 시간 Openus한테 물어봐 줘', '봇:Openus한테 맡길게요.', '항목:Openus·완료', '봇:Openus가 알려줬어요. 첫차는 5시 10분이에요.'])
   await mine.getByTestId('sent-marker').getByRole('button').click()
-  await expect(mine.getByTestId('sent-brief').locator('p')).toHaveText(['내일 아침 버스 첫차 시간 알아보기', '첫차는 5시 10분에 떠나요.'])
+  await expect(mine.getByTestId('sent-brief').locator('p')).toHaveText(['내일 아침 버스 첫차 시간 알아보기'])
   expect(await room(world.paths, primary)).toEqual(['하람>내일 아침 버스 첫차 시간 알아보기'])
   expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일'])
   await expect(theirs.locator(NO_ERROR)).toHaveCount(0)

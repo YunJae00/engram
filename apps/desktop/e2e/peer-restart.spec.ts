@@ -27,7 +27,7 @@ test('a request that was being worked on when the app closed keeps one log line 
   const again = await roomWindow(app, sender!.id)
   await expect.poll(() => visibleRows(again), { timeout: 30_000 }).toEqual(['나:연남동 열쇠 가게 번호 도경한테 찾아 달라고 해', '봇:도경한테 맡길게요.', '항목:도경·완료', '봇:도경이 번호를 찾아왔어요.'])
   await again.getByTestId('sent-marker').getByRole('button').click()
-  await expect(again.getByTestId('sent-brief').locator('p')).toHaveText(['연남동 열쇠 가게 전화번호 찾기', '열쇠 가게 번호는 02-555-0100이에요.'])
+  await expect(again.getByTestId('sent-brief').locator('p')).toHaveText(['연남동 열쇠 가게 전화번호 찾기'])
   await expect.poll(async () => (await openItems(world.paths)).length, { timeout: 30_000 }).toBe(0)
   await theirs.waitForTimeout(2_000)
   expect((await room(world.paths, sender!)).filter(line => line === '도경이 번호를 찾아왔어요.')).toHaveLength(1)

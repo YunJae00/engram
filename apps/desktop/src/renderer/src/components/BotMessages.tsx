@@ -10,7 +10,7 @@ import { ErrorAnswer, isProviderError } from './ErrorAnswer.js'
 import { UserMessage } from './ChatAttachment.js'
 import { ActivityLine } from './ActivityLine.js'
 import { SentMarker } from './SentMarker.js'
-import { markerState, partNote, partOf } from '../lib/sentTurn.js'
+import { markerState, partNote } from '../lib/sentTurn.js'
 import type { RoomJobsDto } from '../../../shared/ipc-types-1.js'
 import { activityLabel } from '../lib/pendingStatus.js'
 import { threadLang, threadT, threadWords, type ThreadLang } from '../lib/threadLang.js'
@@ -38,14 +38,14 @@ function pendingAt(messages: readonly BotMessage[], busy: boolean): number {
 const turnKinds = (messages: readonly BotMessage[], pending: number): TurnKind[] =>
   messages.map((message, index) => index === pending || (message.by && message.streaming && !message.text.trim()) ? 'pending' : 'card')
 
-function RequestLine({ message: m, speaker, lang, result, arrived }: { message: BotMessage; speaker: Speaker; lang: ThreadLang; result?: string | undefined; arrived: boolean }) {
+function RequestLine({ message: m, speaker, lang, arrived }: { message: BotMessage; speaker: Speaker; lang: ThreadLang; arrived: boolean }) {
   const [open, setOpen] = useState(false)
   return <div className={`request-line${arrived ? ' arrived' : ''}`} data-testid="request-line" {...(m.key ? { 'data-turn': m.key } : {})}>
     <button type="button" className="request-chip" aria-expanded={open} onClick={() => setOpen(was => !was)}>
       <Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={20} />
       <span className="request-from">{threadT(lang)('request.from', { name: speaker.name })}</span>
     </button>
-    {open && <div className="sent-brief" data-testid="request-brief"><p>{m.text}</p>{result && <p>{result}</p>}</div>}
+    {open && <div className="sent-brief" data-testid="request-brief"><p>{m.text}</p></div>}
   </div>
 }
 
@@ -107,12 +107,12 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
         const sent = m.sent, state = markerState(sent, jobs)
         const known = sent.to && bots.find(bot => bot.id === sent.to!.id)
         const parts = jobs.jobs.find(job => job.id === sent.job)?.parts.filter(part => sent.parts.includes(part.id)) ?? []
-        return <Fragment key={firstKey + i}><SentMarker mark={sent} turn={m.key} state={state} lang={lang} face={known?.avatar} arrived={arrivedAt(open.current, firstKey + i)} briefs={parts.map(part => part.brief)} results={parts.flatMap(part => part.result ? [part.result] : [])} work={sent.to ? partLines[sent.to.id] ?? [] : []} /></Fragment>
+        return <Fragment key={firstKey + i}><SentMarker mark={sent} turn={m.key} state={state} lang={lang} face={known?.avatar} arrived={arrivedAt(open.current, firstKey + i)} briefs={parts.map(part => part.brief)} work={sent.to ? partLines[sent.to.id] ?? [] : []} /></Fragment>
       }
       if (m.role === 'user' && m.by) {
         const known = bots.find(bot => bot.id === m.by!.id), note = partNote(m, jobs)
         before = m
-        return <Fragment key={firstKey + i}><RequestLine message={m} speaker={{ id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) }} lang={lang} result={partOf(m, jobs)?.result} arrived={arrivedAt(open.current, firstKey + i)} />{note && <p className="sent-quiet" role="status" data-testid="sent-quiet">{threadT(lang)(note)}</p>}</Fragment>
+        return <Fragment key={firstKey + i}><RequestLine message={m} speaker={{ id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) }} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} />{note && <p className="sent-quiet" role="status" data-testid="sent-quiet">{threadT(lang)(note)}</p>}</Fragment>
       }
       if (m.event) return <p key={firstKey + i} className="room-event" role="note" data-testid="room-event">{eventLine(m.event, threadT(lang))}</p>
       if (m.role === 'assistant' && kinds[i] !== 'pending' && (m.progress || restated[i] || (!m.text.trim() && !m.attachments?.length && !failed(m)))) return null

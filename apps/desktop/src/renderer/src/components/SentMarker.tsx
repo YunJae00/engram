@@ -19,7 +19,7 @@ function useSwap(state: RoomPartState): number {
   return swaps
 }
 
-export function SentMarker({ mark, turn, state, lang, face, arrived, briefs, results, work }: {
+export function SentMarker({ mark, turn, state, lang, face, arrived, briefs, work }: {
   mark: SentMark
   turn?: string | undefined
   state: RoomPartState
@@ -27,7 +27,6 @@ export function SentMarker({ mark, turn, state, lang, face, arrived, briefs, res
   face?: BotDto['avatar']
   arrived: boolean
   briefs: readonly string[]
-  results: readonly string[]
   work: readonly string[]
 }) {
   const tt = threadT(lang), swaps = useSwap(state), [open, setOpen] = useState(false)
@@ -45,6 +44,6 @@ export function SentMarker({ mark, turn, state, lang, face, arrived, briefs, res
       <span key={swaps} className="sent-state" data-testid="sent-status" data-motion={swaps ? 'swap' : undefined}>{state === 'running' && <i className="sent-dot" aria-hidden />}{state === 'done' && <Check size={12} aria-hidden />}<span aria-live="polite">{status}</span></span>
     </button>
     {line && <p className="sent-line" data-testid="sent-line">{line}</p>}
-    {open && <div className="sent-brief" data-testid="sent-brief">{[...briefs, ...results].map((text, at) => <p key={at}>{text}</p>)}</div>}
+    {open && <div className="sent-brief" data-testid="sent-brief">{briefs.map((text, at) => <p key={at}>{text}</p>)}</div>}
   </div>
 }

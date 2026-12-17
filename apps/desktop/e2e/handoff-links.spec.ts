@@ -23,7 +23,7 @@ const inView = (node: Locator) => node.evaluate(one => {
   return box.top >= thread.top - 1 && box.bottom <= thread.bottom + 1
 })
 
-test('the item and the log line each open in place by keyboard, showing the brief and the hand-back, and neither moves the person to another room', async () => {
+test('the item and the log line each open in place by keyboard, showing the brief only, and neither moves the person to another room', async () => {
   const world = await peerWorld('e2e-handoff-keys', ['하람', '도경'], {
     하람: [[{ say: '도경한테 맡길게요.' }, assign({ who: '도경', brief: '연남동 세탁소 문 닫는 날 찾기' })], [{ say: '도경이 찾아왔어요. 세탁소는 일요일에 쉬어요.' }]],
     도경: [[{ say: '세탁소 쉬는 날 볼게요.' }, handBack('연남 세탁소는 일요일에 쉬어요.', 'https://laundry.example/days')]],
@@ -40,7 +40,7 @@ test('the item and the log line each open in place by keyboard, showing the brie
   await marker.getByRole('button').focus()
   await list.keyboard.press('Enter')
   await expect(marker.getByRole('button')).toHaveAttribute('aria-expanded', 'true')
-  await expect(marker.getByTestId('sent-brief').locator('p')).toHaveText(['연남동 세탁소 문 닫는 날 찾기', '연남 세탁소는 일요일에 쉬어요.'])
+  await expect(marker.getByTestId('sent-brief').locator('p')).toHaveText(['연남동 세탁소 문 닫는 날 찾기'])
   expect(list.url()).toBe(at)
   await expect(mine.locator(`[data-room="${sender!.id}"]`)).toBeAttached()
   expect(await visibleRows(mine)).toEqual(['나:연남동 세탁소 언제 쉬는지 도경한테 알아봐 줘', '봇:도경한테 맡길게요.', '항목:도경·완료', '봇:도경이 찾아왔어요. 세탁소는 일요일에 쉬어요.'])
@@ -52,7 +52,7 @@ test('the item and the log line each open in place by keyboard, showing the brie
   await line.getByRole('button', { name: '하람이 맡긴 일' }).focus()
   const there = list.url()
   await list.keyboard.press('Enter')
-  await expect(theirs.getByTestId('request-brief').locator('p')).toHaveText(['연남동 세탁소 문 닫는 날 찾기', '연남 세탁소는 일요일에 쉬어요.'])
+  await expect(theirs.getByTestId('request-brief').locator('p')).toHaveText(['연남동 세탁소 문 닫는 날 찾기'])
   expect(list.url()).toBe(there)
   await expect(theirs.locator(`[data-room="${receiver!.id}"]`)).toBeAttached()
   await expect(theirs.locator(NO_ERROR)).toHaveCount(0)

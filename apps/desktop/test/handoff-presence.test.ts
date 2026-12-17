@@ -38,7 +38,7 @@ describe('the handoff marker', () => {
   })
 
   it('names its state for a screen reader once, in a live word, and never says 실패 for a part that did not finish', () => {
-    const base = { mark: mark(['p0']), lang: 'ko' as const, arrived: false, briefs: [], results: [], work: [] }
+    const base = { mark: mark(['p0']), lang: 'ko' as const, arrived: false, briefs: [], work: [] }
     const done = renderToStaticMarkup(createElement(SentMarker, { ...base, turn: 'sent:j4:b-moss', state: 'done' }))
     expect(done.match(/aria-live/g)).toHaveLength(1)
     expect(done).toContain('<span aria-live="polite">완료</span>')
