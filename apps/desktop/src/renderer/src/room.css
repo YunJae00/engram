@@ -20,9 +20,10 @@ button.room-chip { -webkit-app-region: no-drag; }
 .turn-after.arrived:not(:empty) { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); min-width: 0; width: 100%; }
 
 .bubble-turn { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.bubble-reply { position: absolute; top: 50%; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text-2); opacity: 0; transform: translateY(-50%); transition: opacity var(--motion) var(--ease); }
-.bubble-msg.user > .bubble-reply { right: calc(100% + var(--space-1)); }
-.bubble-msg.assistant > .bubble-reply { top: 2px; left: calc(100% + var(--space-1)); transform: none; }
+.bubble-reply { position: fixed; position-anchor: var(--copy-anchor); display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text-2); opacity: 0; transition: opacity var(--motion) var(--ease); }
+.bubble-msg.user { anchor-name: var(--copy-anchor); }
+.bubble-msg.user > .bubble-reply { top: calc(anchor(center) - 12px); right: calc(anchor(left) + var(--space-1)); }
+.bubble-msg.assistant > .bubble-reply { top: calc(anchor(top) + 2px); left: calc(anchor(right) + var(--space-1)); }
 .bubble-turn:hover .bubble-reply, .bubble-reply:focus-visible { opacity: 1; }
 .bubble-quote { display: flex; flex-direction: column; align-items: flex-start; max-width: min(72%, var(--bubble-max)); padding: 2px var(--space-2); border-left: 2px solid var(--line); color: var(--text-2); font: var(--t-caption); text-align: left; }
 .bubble-quote-name { font-weight: 600; }

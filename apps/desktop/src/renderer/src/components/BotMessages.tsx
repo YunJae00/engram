@@ -77,7 +77,7 @@ const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, kind
   const clock = stamp && time && <time className="bubble-stamp" data-testid="bubble-stamp" dateTime={m.at}>{time}</time>
   const reply = onReply && m.id ? { 'data-msg': m.id, tabIndex: -1, onContextMenu: (event: MouseEvent) => { event.preventDefault(); onReply(m.id!) } } : m.id ? { 'data-msg': m.id, tabIndex: -1 } : {}
   const replyButton = onReply && m.id && <button type="button" className="bubble-reply" data-testid="bubble-reply" aria-label={threadT(lang)('reply.action')} title={threadT(lang)('reply.action')} onClick={() => onReply(m.id!)}><Reply size={13} aria-hidden /></button>
-  if (m.role !== 'assistant') return <div className={`bubble-turn mine${arrived ? ' arrived' : ''}`} {...reply}>{divider}{quote && <QuoteLine quote={quote} />}<div className={`bubble-msg user${m.scheduled ? ' scheduled' : ''}${wait === 'queued' ? ' waiting' : ''}`} {...(m.key ? { 'data-turn': m.key } : {})} {...when}>
+  if (m.role !== 'assistant') return <div className={`bubble-turn mine${arrived ? ' arrived' : ''}`} {...reply}>{divider}{quote && <QuoteLine quote={quote} />}<div className={`bubble-msg user${m.scheduled ? ' scheduled' : ''}${wait === 'queued' ? ' waiting' : ''}`} style={{ '--copy-anchor': anchor } as CSSProperties} {...(m.key ? { 'data-turn': m.key } : {})} {...when}>
     {m.scheduled && <small className="bubble-scheduled" data-testid="bubble-scheduled"><Clock size={11} aria-hidden /> {threadWords(lang).scheduled}</small>}
     <UserMessage text={m.text} attachments={m.attachments} lang={lang} names={names} />
     {replyButton}
