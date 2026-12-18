@@ -123,7 +123,7 @@ test.describe('visual', () => {
   test('plus-menu', async () => {
     await capture('plus-menu', async list => {
       await list.getByTestId('list-plus').click()
-      await expect(list.getByTestId('list-plus-menu').getByRole('menuitem')).toHaveCount(2)
+      await expect(list.getByTestId('list-plus-menu').getByRole('menuitem')).toHaveCount(3)
       await expect(list.getByTestId('create-bot-dialog')).toHaveCount(0)
       return list
     })

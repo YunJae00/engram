@@ -40,12 +40,12 @@ test.afterEach(async () => {
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true })
 })
 
-test('+ opens a menu of exactly two items; New bot makes an untitled bot and shows its room in the same window with no dialog', async () => {
+test('+ opens a menu of exactly three items; New bot makes an untitled bot and shows its room in the same window with no dialog', async () => {
   const before = await botList()
   await plus().click()
   await expect(menu()).toBeVisible()
-  await expect(menu().getByRole('menuitem')).toHaveCount(2)
-  await expect(menu().getByRole('menuitem')).toHaveText(['New bot', 'New group'])
+  await expect(menu().getByRole('menuitem')).toHaveCount(3)
+  await expect(menu().getByRole('menuitem')).toHaveText(['New bot', 'New group', 'Add friend'])
   await expect(page.getByTestId('list-new-bot')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(menu()).toHaveCount(0)
@@ -67,7 +67,7 @@ test('+ opens a menu of exactly two items; New bot makes an untitled bot and sho
   expect(app!.windows()).toHaveLength(1)
 })
 
-test('arrow keys move through the two items, Enter on New bot creates exactly one bot, and Cmd/Ctrl+N makes another', async () => {
+test('arrow keys move through the three items, Enter on New bot creates exactly one bot, and Cmd/Ctrl+N makes another', async () => {
   const before = await botList()
   await plus().focus()
   await page.keyboard.press('Enter')
@@ -75,9 +75,11 @@ test('arrow keys move through the two items, Enter on New bot creates exactly on
   await page.keyboard.press('ArrowDown')
   await expect(page.getByTestId('list-new-group')).toBeFocused()
   await page.keyboard.press('ArrowDown')
+  await expect(page.getByTestId('list-add-friend')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
   await expect(page.getByTestId('list-new-bot')).toBeFocused()
   await page.keyboard.press('ArrowUp')
-  await expect(page.getByTestId('list-new-group')).toBeFocused()
+  await expect(page.getByTestId('list-add-friend')).toBeFocused()
   await page.keyboard.press('ArrowDown')
   await expect(page.getByTestId('list-new-bot')).toBeFocused()
   await page.keyboard.press('Enter')

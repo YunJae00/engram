@@ -80,7 +80,7 @@ test('character avatars: each bot its own face on list rows, no chat header, pic
   for (const id of ['bots-title-pill', 'bot-info-pane', 'bot-info-avatar', 'avatar-picker', 'create-bot-dialog']) await expect(page.getByTestId(id)).toHaveCount(0)
   await expect(page.getByRole('radio')).toHaveCount(0)
   await list.getByTestId('list-plus').click()
-  await expect(list.getByTestId('list-plus-menu').getByRole('menuitem')).toHaveCount(2)
+  await expect(list.getByTestId('list-plus-menu').getByRole('menuitem')).toHaveText(['New bot', 'New group', 'Add friend'])
   await expect(list.getByTestId('avatar-picker')).toHaveCount(0)
   await list.keyboard.press('Escape')
 
