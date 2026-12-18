@@ -1,13 +1,24 @@
 import type { AgentTool, AgentToolContext, DeclaredTool, ToolOutcome } from './agent-loop.js'
-import type { PageMove, WebCourier } from './web-types.js'
+import type { PageMove, WebCourier, WebPage } from './web-types.js'
 import { findOf, pageReport, str } from './page-report.js'
 import { makeMove, pageEachTool } from './page-each.js'
 import { LEFT_FOR_PERSON, READER, readerOf } from './people-text.js'
 
 const PAGE_STEPS_MAX = 12
 
+export const WALL_UNREAD = 'That source needs the person (a sign-in or a robot check) and was not read. Read another source; if none has it, name this as the missing part.'
+
+export type SignIn = (url: string, signal?: AbortSignal) => Promise<boolean>
+
+export async function pastWall(page: WebPage, signIn: SignIn | undefined, again: () => Promise<WebPage>, signal?: AbortSignal): Promise<WebPage | undefined> {
+  for (let at = page; ; at = await again()) {
+    if (!at.wall) return at
+    if (!signIn || !await signIn(at.url, signal)) return undefined
+  }
+}
+
 interface PageToolDeps {
-  wallMet?(url: string): void
+  signIn?: SignIn
 }
 
 export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] {
@@ -25,12 +36,8 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
     if (move.refused !== undefined)
       return `"${move.refused || what}" was not pressed: it would submit or commit something and the person did not allow it. Say what is left undone, in one line`
     if (!move.ok) return `that did not work: ${move.error ?? `could not ${what}`} - read_open_page lists the page's controls with their numbers; a control is named by its words or its number (#12)`
-    const page = await readOpen(signal)
-    if (page.wall) {
-      deps.wallMet?.(page.url)
-      const question = /[가-힣]/.test(context.task ?? '') ? '열린 페이지에서 로그인이나 확인을 마치고 다 되면 알려줄래?' : 'Can you complete the sign-in or check in the open page and tell me when it is done?'
-      return `The page needs the person to sign in or pass a check. It stays open in this thread. Call ask_person with this question: ${question} Then stop and wait.`
-    }
+    const page = await pastWall(await readOpen(signal), deps.signIn, () => readOpen(signal), signal)
+    if (!page) return WALL_UNREAD
     if (!page.text.trim() && !page.dialog && !page.controls?.length && !page.faults?.length && !page.downloads?.length)
       return `${what}: done, but the page shows nothing readable yet - call read_open_page in a moment, or look at it with look`
     const answered = Boolean(page.dialog) || Boolean(page.faults?.length) || Boolean(page.downloads?.length)

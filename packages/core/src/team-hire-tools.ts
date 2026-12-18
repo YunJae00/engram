@@ -4,6 +4,7 @@ import type { Persona } from './prompt.js'
 import { createMember, handedFrom, handedText, hireCap, jobPart, partName, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
+import { WALL_UNREAD } from './bot-page-tools.js'
 
 export const MEMBER_RULE = 'Hand back what you found, each item with address and date, or a short account and the files you made. The person reads items as your answer: no notes on how you read. A number not read for this exact thing is labeled. When one way fails try another, then say what is missing. Time is short: hand back as soon as the results hold your part.'
 export const MEMBER_BLOCKED = /^(team|assign|steer|stop|schedule|keep_in_mind|keep_how_to|connect|use_connector|friend|ask_peer|room)$/
@@ -31,7 +32,7 @@ export function timeBoxed(tool: AgentTool, left: () => number): AgentTool {
 
 export function skipWalls(tool: AgentTool): AgentTool {
   if (tool.name === 'ask_person') return tool
-  const skip = (text: string): string => parseAsk(text) ? 'That source needs the person (a sign-in or a robot check) and was not read. Read another source; if none has it, name this as the missing part.' : text
+  const skip = (text: string): string => parseAsk(text) ? WALL_UNREAD : text
   return { ...tool, run: async (args, context) => skip(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, context); return { ...out, text: skip(out.text) } } } : {}) }
 }
 

@@ -1,8 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { runToolSession } from '../src/agent-session.js'
-import { formatAsk } from '../src/ask.js'
-import { pageTools } from '../src/bot-page-tools.js'
+import { pageTools, WALL_UNREAD } from '../src/bot-page-tools.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 
 const workdir = 'tmp/harness-wait' as EngineCwd
@@ -61,18 +60,17 @@ it('parks a partial collection at its reported barrier and retains it through ou
   expect(result.incomplete).toBeUndefined()
 })
 
-it('directs a login-wall response into ask_person', async () => {
+it('a login wall the host cannot ask about is a plain fact, never an instruction to ask in words', async () => {
   const wall = { url: 'https://example.test', title: 'Sign in', text: 'Sign in', wall: 'login' as const }
-  const tools = [...pageTools({}, { fetchPage: async () => wall, readOpen: async () => wall, press: async () => ({ ok: true }) }),
-    { ...tool('ask_person'), run: async () => formatAsk('Please sign in and tell me when it is done.', []) }]
+  const tools = pageTools({}, { fetchPage: async () => wall, readOpen: async () => wall, press: async () => ({ ok: true }) })
   const run = vi.fn(async (job: ToolSessionJob) => {
     const response = await job.tools.find(t => t.name === 'press')!.run({ target: 'Continue' })
-    expect(String(response)).toContain('Call ask_person with this question:')
-    await job.tools.find(t => t.name === 'ask_person')!.run({})
-    return { answer: 'Sign in once and I will read the other seven.' }
+    expect(String(response)).toContain(WALL_UNREAD)
+    expect(String(response)).not.toContain('ask_person')
+    return { answer: 'That report needs a sign-in, so I could not read it.' }
   })
   const result = await runToolSession({ engine: engine(run), workdir, tools }, 'Read the report')
-  expect(result.asked).toBe(true)
-  expect(result.answer).toBe('Please sign in and tell me when it is done.')
+  expect(result.asked).toBeUndefined()
+  expect(result.answer).toBe('That report needs a sign-in, so I could not read it.')
   expect(run).toHaveBeenCalledOnce()
 })

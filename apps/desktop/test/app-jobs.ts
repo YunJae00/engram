@@ -129,7 +129,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
     return fullMenu({
       paths, channel, log: () => undefined,
       courier: { ...appCourier({ askBeforePress: async () => 'approve', lane: channel, onLook: () => undefined, onAside: () => undefined }), fetchPage: offline },
-      web: { batchReads: true, skillNotes: () => [], wallMet: () => undefined, searchTemplate: async () => null, runProcedure: async () => '', guided: false, learnSearch: async () => undefined },
+      web: { batchReads: true, skillNotes: () => [], searchTemplate: async () => null, runProcedure: async () => '', guided: false, learnSearch: async () => undefined },
       retrieve: async () => [],
       office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => undefined },
       ...(channel.startsWith('bot-') ? { bot: { schedule: { list: async () => [], add: async () => { throw new Error('not here') }, remove: async () => false, watchable: WATCHABLE, ...(input.primary ? { duty: true as const } : {}) }, changed: () => undefined, said: () => '', kept: () => undefined } } : {}),

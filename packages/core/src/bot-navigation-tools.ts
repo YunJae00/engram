@@ -3,17 +3,13 @@ import type { BotToolDeps } from './bot-tools.js'
 import { answersTheQuestion, askedCount, calendarDates, datedWithYear, defaultSearchTemplate, deriveSearchTemplate, inPeriod, newsTemplate, periodSince, resultDay, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
 import { namedTarget, resolveResultLinks } from './search-links.js'
 import { findOf, linkReport, pageReport, partOf, str } from './page-report.js'
-import { pageTools } from './bot-page-tools.js'
+import { pageTools, pastWall, WALL_UNREAD } from './bot-page-tools.js'
 import { browserReadBatch } from './browser-read-batch.js'
 import { measuredCourier } from './harness-metrics.js'
-import { formatAsk } from './ask.js'
 import { localPageUrl } from './tool-args.js'
 import { periodSpans } from './team-hire-tools.js'
 export const HOST_TODAY = /^\S+ calendar, today first: .*$/gm
 
-const signInAsk = (task: string | undefined, search = false): string => formatAsk(/[가-힣]/.test(task ?? '')
-  ? search ? '열린 검색 페이지에서 로그인을 마치고 다 되면 알려줘.' : '열린 페이지에서 로그인이나 확인을 마치고 다 되면 알려줘.'
-  : search ? 'Please sign in on the open search page, then tell me when it is done.' : 'Please sign in or complete the check in the open page, then tell me when it is done.', [])
 
 const RESULTS_CAP = 8
 const NEWS_CAP = 12
@@ -72,7 +68,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
   if (deps.courier) {
     const courier = measuredCourier(deps.courier, deps.onMetric)
     const batch = deps.batchReads !== false
-    if (batch) tools.push(browserReadBatch(courier, deps.wallMet, deps.onMetric))
+    if (batch) tools.push(browserReadBatch(courier, deps.signIn, deps.onMetric))
     tools.push(
       {
         name: 'open_page', effect: 'read', acts: false,
@@ -119,10 +115,9 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
               throw new Error(`${host} did not answer in time (${again instanceof Error ? again.message.slice(0, 160) : String(again)}). It may be slow or busy: take another route to the same thing, or come back to it later in the turn.`)
             }
           }
-          if (page.wall) {
-            deps.wallMet?.(url)
-            return signInAsk(context.task)
-          }
+          const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(url, context.signal), context.signal)
+          if (!passed) return WALL_UNREAD
+          page = passed
           if (deps.learnSearch && deps.searchTemplate && !(await deps.searchTemplate()) && looksLikeSearchFor(url, context.task ?? '', page))
             await deps.learnSearch(deriveSearchTemplate(url)!).catch(() => undefined)
           if (deps.guided !== false && isFurniture(page)) {
@@ -170,7 +165,9 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
             if (context.signal?.aborted) throw err
             return `the search for "${query}" did not run: the results page could not be loaded (${err instanceof Error ? err.message.slice(0, 200) : String(err)}). Nothing was searched, so this says nothing about what exists — search again once, or open a site that would hold it with open_page`
           }
-          if (page.wall) return signInAsk(context.task, true)
+          const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(url, context.signal), context.signal)
+          if (!passed) return WALL_UNREAD
+          page = passed
           const at = page.url || url, now = new Date(), cap = news ? together ? NEWS_COUNTED_CAP : NEWS_CAP : RESULTS_CAP
           const list = (from: typeof page, where: string) => searchResults((from.links ?? []).map(link => ({ ...link, url: namedTarget(link.url) ?? link.url })), from.text, query, where, cap, now)
           const listed = list(page, at), counted = news && count !== undefined
@@ -217,18 +214,16 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
         argsSchema: { type: 'object', properties: { part: { type: 'integer' }, find: { type: 'string' } } },
         async run(args, context) {
           if (!courier.readOpen) return 'nothing is open — use open_page first'
-          const page = await courier.readOpen(context.signal)
-          if (page.wall) {
-            deps.wallMet?.(page.url)
-            return signInAsk(context.task)
-          }
+          const readOpen = courier.readOpen
+          const page = await pastWall(await readOpen(context.signal), deps.signIn, () => readOpen(context.signal), context.signal)
+          if (!page) return WALL_UNREAD
           if (!page.text.trim())
             return 'the open page shows nothing readable - it may draw itself with scripts, or hold nothing; read_open_page again in a moment, look at it with look, and say which is unknown rather than reporting an empty result'
           return pageReport(page, partOf(args), findOf(args))
         },
       },
     )
-    tools.push(...pageTools({ wallMet: deps.wallMet }, courier))
+    tools.push(...pageTools({ ...deps.signIn ? { signIn: deps.signIn } : {} }, courier))
   }
 
   return tools.map(tool => tool.name === 'open_page' ? tool : {

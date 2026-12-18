@@ -154,6 +154,7 @@ import { friendDesk, friendStanding, qrImage } from './friends.js'
 import { OWNER_MS } from './friend-answer.js'
 import { isRoom } from '../shared/rooms.js'
 import { botChannel, botOfPlace, placeOf, roomOfChannel, workChannel } from '../shared/place.js'
+import { signInFor } from './page-sign-in.js'
 import { livePartRooms, roomJobs } from './room-jobs.js'
 import { isOwnRoom, lookAt, readList, seeLanded, storedSeen } from './rooms.js'
 import { showUnread } from './unread-badge.js'
@@ -309,16 +310,8 @@ export function leadJobOptions(input: LeadJobInput): LeadJob {
   }
 }
 
-const WALL_HOLD_MS = 10 * 60_000
 const homeFolders = (): string[] => (['documents', 'desktop', 'downloads'] as const).map(name => app.getPath(name))
 const OUTAGE_RESEND_MS = 15_000
-const wallHolds = new Map<string, () => void>()
-function releaseWallHold(channel: string): void {
-  const release = wallHolds.get(channel)
-  if (!release) return
-  wallHolds.delete(channel)
-  release()
-}
 
 let pipelineRunning = false
 let pipelineQueued = false
@@ -1325,18 +1318,7 @@ export function registerIpc(ctx: VaultContext): void {
       web: {
         batchReads: process.env.ENGRAM_BATCH_READS !== '0',
         skillNotes: () => ctx.store.getAll(),
-        wallMet: (url) => {
-          audit('wall', { url })
-          if (wallHolds.has(channel)) return
-          const release = holdAgentBrowser()
-          wallHolds.set(channel, release)
-          setTimeout(() => {
-            if (wallHolds.get(channel) === release) {
-              wallHolds.delete(channel)
-              release()
-            }
-          }, WALL_HOLD_MS).unref()
-        },
+        signIn: (url, signal) => { audit('wall', { url }); return signInFor(channel, (lane, confirm) => team.askFor(lane, confirm))(url, signal) },
         searchTemplate: async () => (await loadSettings()).searchTemplate || null,
         runProcedure: (id, slots, signal, again) => recovery
           ? Promise.resolve('The saved replay already ran. Inspect the current page and continue only unfinished work; do not replay it again.')
@@ -1465,7 +1447,6 @@ export function registerIpc(ctx: VaultContext): void {
       markEngineOk(engine.id, (engine as Engine & { accountProfile?: string }).accountProfile)
     }
 
-    releaseWallHold(channel)
     const guided = !engine.runTools && engine.id !== 'claude' && engine.id !== 'codex'
     await syncPersonNote(paths).catch((error) => flog('bot-memory', error))
     const memory = [await workGuide(paths), await workMapShortcuts(ctx), taskRecall(ctx.store, request.message)].filter(Boolean).join('\n\n')
@@ -1644,7 +1625,7 @@ export function registerIpc(ctx: VaultContext): void {
       clearApplicationWork(channel)
       endDesktopTurn(channel); endQuietTurn(channel); jobEnded(channel); forgetPermissionGiveUp(channel)
       warmLater(3_000)
-      if (!wallHolds.has(channel)) armIdleClose()
+      armIdleClose()
     }
     await afterAnswer?.().catch(error => flog('chat-after-answer', error))
     if (resendAfterOutage && !signal.aborted) {

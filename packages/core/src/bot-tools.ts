@@ -7,6 +7,7 @@ import type { AgentTool } from './agent-loop.js'
 import { listRoutines, routineSlotExamples, routineSlots, routineStepLabel } from './routine.js'
 import { annotateStaleCards, listSkills, relevantSkillCards, readSkillFile, readSkillsLedger, staleSkills } from './skills.js'
 import type { WebCourier } from './web-types.js'
+import type { SignIn } from './bot-page-tools.js'
 import { answersTheQuestion, SEMANTIC_NOISE, SEMANTIC_SURE } from './search-template.js'
 import { cleanOptions, formatAsk, WHO_MAX } from './ask.js'
 import { isUntitledBotName } from './untitled-bot.js'
@@ -58,7 +59,7 @@ export interface BotToolDeps {
   facts?(query: string): Promise<string[]>
   learnSearch?(template: string): Promise<void>
   guided?: boolean
-  wallMet?(url: string): void
+  signIn?: SignIn
 }
 
 const RESULTS_CAP = 8

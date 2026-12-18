@@ -1,21 +1,70 @@
-import { expect, it } from 'vitest'
-import { pageTools } from '../src/bot-page-tools.js'
-import type { WebCourier } from '../src/web-types.js'
+import { describe, expect, it, vi } from 'vitest'
+import { pageTools, WALL_UNREAD, type SignIn } from '../src/bot-page-tools.js'
+import { navigationTools } from '../src/bot-navigation-tools.js'
+import type { AgentTool, AgentToolContext } from '../src/agent-loop.js'
+import type { WebCourier, WebPage } from '../src/web-types.js'
+import type { VaultPaths } from '../src/vault.js'
 
-const wall = { url: 'https://example.test/login', title: 'Sign in', text: 'Sign in', wall: 'login' as const }
-const courier = { fetchPage: async () => wall, readOpen: async () => wall, press: async () => ({ ok: true, changed: true }) } as unknown as WebCourier
+const walled = (url: string): WebPage => ({ url, title: 'Members only', text: 'Enter your member number and passcode', wall: 'login' })
+const behind = (url: string): WebPage => ({ url, title: 'Statement', text: `Statement for March: balance 412,000. ${'row '.repeat(120)}` })
 
-const handoff = async (task: string): Promise<string> => {
-  const press = pageTools({}, courier).find(tool => tool.name === 'press')!
-  const out = await press.run({ target: 'Continue' }, { task, signal: new AbortController().signal } as never)
-  return typeof out === 'string' ? out : (out as { text: string }).text
+function site() {
+  let passed = false
+  const courier: WebCourier = {
+    fetchPage: async url => passed ? behind(url) : walled(url),
+    readOpen: async () => passed ? behind('https://bank.example/statement') : walled('https://bank.example/login'),
+    press: async () => ({ ok: true, changed: true }),
+  }
+  return { courier, pass: () => { passed = true } }
 }
 
-it('a sign-in wall after a page move asks in Korean in a Korean task', async () => {
-  const text = await handoff('보고서를 열어줘')
-  expect(/this question: (.*?) Then stop/.exec(text)?.[1]).toMatch(/[가-힣]/)
-})
+const context = (task: string): AgentToolContext => ({ task, signal: new AbortController().signal }) as AgentToolContext
+const textOf = (out: unknown): string => typeof out === 'string' ? out : (out as { text: string }).text
+const tools = (courier: WebCourier, signIn?: SignIn): AgentTool[] => [
+  ...navigationTools({ paths: {} as VaultPaths, retrieve: async () => [], courier, batchReads: true, ...signIn ? { signIn } : {} }),
+]
+const calls: [string, Record<string, unknown>][] = [
+  ['press', { target: 'Statements' }],
+  ['open_page', { url: 'https://bank.example/statement' }],
+  ['read_open_page', {}],
+  ['search_web', { query: 'march statement' }],
+  ['read_pages', { pages: [{ url: 'https://bank.example/statement', ready: 'Statement' }] }],
+]
 
-it('keeps the English question in an English task', async () => {
-  expect(await handoff('Open the report')).toContain('Can you complete the sign-in or check in the open page')
+describe('a page only the person can get past', () => {
+  it.each(calls)('%s raises one card for the wall and, once the person is done, reads the page behind it in the same call', async (name, args) => {
+    const { courier, pass } = site()
+    const signIn = vi.fn<SignIn>(async () => { pass(); return true })
+    const out = textOf(await tools(courier, signIn).find(tool => tool.name === name)!.run(args, context('3월 명세서 잔액 알려줘')))
+    expect(signIn).toHaveBeenCalledTimes(1)
+    expect(signIn.mock.calls[0]![0]).toMatch(name === 'search_web' ? /^https:\/\// : /^https:\/\/bank\.example\//)
+    expect(out).not.toContain(WALL_UNREAD)
+    if (name !== 'search_web') expect(out).toContain('412,000')
+  })
+
+  it.each(calls)('%s returns one plain fact when the card is declined, expired or stopped, and asks nobody in words', async (name, args) => {
+    const { courier } = site()
+    const signIn = vi.fn<SignIn>(async () => false)
+    const out = textOf(await tools(courier, signIn).find(tool => tool.name === name)!.run(args, context('3월 명세서 잔액 알려줘')))
+    expect(signIn).toHaveBeenCalledTimes(1)
+    expect(out).toContain(WALL_UNREAD)
+    expect(out).not.toMatch(/[가-힣]|ask_person/)
+  })
+
+  it('a wall still there after the person hands back raises the next card, never two for one wall', async () => {
+    const { courier, pass } = site()
+    let answered = 0
+    const signIn = vi.fn<SignIn>(async () => { answered += 1; if (answered === 2) pass(); return true })
+    const press = pageTools({ signIn }, courier).find(tool => tool.name === 'press')!
+    const out = textOf(await press.run({ target: 'Statements' }, context('Read my statement')))
+    expect(signIn).toHaveBeenCalledTimes(2)
+    expect(out).toContain('412,000')
+  })
+
+  it('with no host to ask, the wall is the same fact in any language of the task', async () => {
+    const { courier } = site()
+    const press = pageTools({}, courier).find(tool => tool.name === 'press')!
+    for (const task of ['보고서를 열어줘', 'Open the report'])
+      expect(textOf(await press.run({ target: 'Continue' }, context(task)))).toBe(WALL_UNREAD)
+  })
 })

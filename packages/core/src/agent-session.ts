@@ -21,6 +21,7 @@ import { ANSWER_FROM_THIS } from './team-hire-tools.js'
 import { closedCut, delivered } from './outside.js'
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { WALL_UNREAD } from './bot-page-tools.js'
 
 
 export const SESSION_MAX_CALLS = 120
@@ -92,7 +93,7 @@ export const EMITTERS: readonly { row: EmitterRow; texts: readonly string[]; cha
   { row: 'landed', texts: [LANDED_HEAD], charge: 'bytes' },
   { row: 'step', texts: [RETRY_STEP, COMMANDS_ALLOWED], charge: 'bytes' },
   { row: 'once', texts: [BUDGET_WARNING], charge: 'start' },
-  { row: 'tool', texts: [LENGTH_LINE, PICTURE_LINE, ANSWER_FROM_THIS, 'That source needs the person (a sign-in or a robot check) and was not read. Read another source; if none has it, name this as the missing part.', 'The question is already with the person. Reply with that question and nothing else.', 'A card is already with the person. End your answer now, in one line.', 'The turn already ended with your last reply to the person. Call nothing more.', 'The question is with the person. Reply with exactly that question and nothing else.', 'that tool is not available this turn', 'The call was canceled.', 'This turn has no commands.', 'The permission check failed.'], charge: 'bytes' },
+  { row: 'tool', texts: [LENGTH_LINE, PICTURE_LINE, ANSWER_FROM_THIS, WALL_UNREAD, 'The question is already with the person. Reply with that question and nothing else.', 'A card is already with the person. End your answer now, in one line.', 'The turn already ended with your last reply to the person. Call nothing more.', 'The question is with the person. Reply with exactly that question and nothing else.', 'that tool is not available this turn', 'The call was canceled.', 'This turn has no commands.', 'The permission check failed.'], charge: 'bytes' },
 ]
 const spent = new Set<string>()
 const byteSize = (text: string): number => Buffer.byteLength(text)

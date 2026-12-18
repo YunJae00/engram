@@ -328,22 +328,6 @@
       ],
       "owner": "step3-pgen-e"
     },
-    "packages/core/src/bot-navigation-tools.ts#signInAsk": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "task ?? ''"
-      ],
-      "owner": "step3-pgen-e"
-    },
-    "packages/core/src/bot-page-tools.ts#pageTools": {
-      "hits": 1,
-      "class": "debt",
-      "against": [
-        "context.task ?? ''"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "packages/core/src/collection-progress.ts#collectionProgress": {
       "hits": 1,
       "class": "debt",

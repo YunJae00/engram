@@ -3,6 +3,7 @@ import type { WebCourier } from './web-types.js'
 import type { HarnessMetric } from './harness-metrics.js'
 import { pageReport } from './page-report.js'
 import { checkPage } from './work-evidence.js'
+import { pastWall, WALL_UNREAD, type SignIn } from './bot-page-tools.js'
 
 export function parseReadBatch(observation: string): { completed: number; requested: number; pages: { url: string; ready: boolean; observation: string; status?: number }[] } | undefined {
   try {
@@ -23,7 +24,7 @@ function normalizedUrl(value: string): string {
   return url.href
 }
 
-export function browserReadBatch(courier: WebCourier, wallMet?: (url: string) => void, emit?: (metric: HarnessMetric) => void): AgentTool {
+export function browserReadBatch(courier: WebCourier, signIn?: SignIn, emit?: (metric: HarnessMetric) => void): AgentTool {
   return {
     name: 'read_pages', effect: 'read', acts: false,
     description: 'Read 1 to 4 known web addresses in order in the current tab, each checked for its ready text. Stops at the first mismatch, sign-in or error and never submits.',
@@ -49,9 +50,13 @@ export function browserReadBatch(courier: WebCourier, wallMet?: (url: string) =>
       try {
         for (const request of requests) {
           context.signal?.throwIfAborted()
-          const page = await courier.fetchPage(request.url, context.signal)
+          const first = await courier.fetchPage(request.url, context.signal)
+          const page = await pastWall(first, signIn, () => courier.fetchPage(request.url, context.signal), context.signal)
           context.signal?.throwIfAborted()
-          if (page.wall) wallMet?.(page.url)
+          if (!page) {
+            reports.push({ url: first.url, ready: false, observation: WALL_UNREAD })
+            return `${completed ? '' : 'that did not work: '}${JSON.stringify({ summary: `Batch stopped: ${completed}/${requests.length} readiness checks passed. ${WALL_UNREAD}`, completed, requested: requests.length, pages: reports })}`
+          }
           const destinationMatches = normalizedUrl(page.url) === normalizedUrl(request.url) || page.requestedUrl === request.url
           const failed = !destinationMatches || page.dialog && !page.text.trim() || page.status && page.status >= 400 || page.faults?.length || checkPage(page, { id: `page-${completed + 1}`, url: page.url, ready: request.ready }).status !== 'passed'
           reports.push({ url: page.url, ready: !failed, ...(page.status ? { status: page.status } : {}), observation: pageReport(page, 1, request.find) })

@@ -1,5 +1,6 @@
 import { parseReadBatch } from './browser-read-batch.js'
 import type { AgentLoopStep, AgentTool } from './agent-loop.js'
+import { WALL_UNREAD } from './bot-page-tools.js'
 
 const normalize = (text: string) => text.normalize('NFKC').replace(/\s+/g, ' ').trim()
 export function collectionProgress(steps: AgentLoopStep[]) {
@@ -25,7 +26,7 @@ export function collectionProgress(steps: AgentLoopStep[]) {
       if (args.status !== undefined) {
         if (!['complete', 'partial', 'blocked'].includes(String(args.status)) || typeof args.summary !== 'string' || !args.summary.trim() || args.summary.length > 2000) throw new Error('Supply complete, partial or blocked and a short explanation against the original request.')
         const barrier = steps.some(step => /"error"\s*:\s*"(?:accessibility|screen_recording|input_monitoring|policy)_denied"|requires manual control|complete sign-in or security steps/i.test(step.observation))
-        const status = args.status === 'blocked' && !barrier && !steps.some(step => step.observation.startsWith('that did not work:') || /\bHTTP [45]\d\d\b|"error"\s*:\s*"policy_denied"|^The page needs the person to sign in or pass a check\./i.test(step.observation) || step.tool === 'read_pages' && parseReadBatch(step.observation)?.pages.some(page => !page.ready)) ? 'partial' : String(args.status)
+        const status = args.status === 'blocked' && !barrier && !steps.some(step => step.observation.startsWith('that did not work:') || /\bHTTP [45]\d\d\b|"error"\s*:\s*"policy_denied"/i.test(step.observation) || step.observation.startsWith(WALL_UNREAD) || step.tool === 'read_pages' && parseReadBatch(step.observation)?.pages.some(page => !page.ready)) ? 'partial' : String(args.status)
         if (args.status === 'complete' && missing().length) throw new Error(pending() ?? 'Unverified items remain. Finish partial and disclose them.')
         const evidence = typeof args.evidenceStep === 'number' && Number.isInteger(args.evidenceStep) ? steps[args.evidenceStep - 1] : undefined
         if (args.status === 'complete' && (!evidence || evidence.tool === 'collect_results' || !evidence.observation.trim() || evidence.observation.startsWith('that did not work:'))) throw new Error('Cite the observation that establishes the result or barrier.')

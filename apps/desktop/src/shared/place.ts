@@ -18,3 +18,7 @@ export const placeOf = (channel: string): Place | undefined => {
 export const roomOfChannel = (channel: string): string | undefined => placeOf(channel)?.room
 export const botOfPlace = (channel: string): string | undefined => placeOf(channel)?.botId
 export const workChannel = (work: { room?: string | undefined; botId: string }): string => place(work.room ?? work.botId, work.botId).channel
+
+const SIGN_IN_CARD = 'engram://sign-in/'
+export const signInCard = (channel: string): string => `${SIGN_IN_CARD}${encodeURIComponent(channel)}`
+export const signInChannel = (url: string): string | undefined => url.startsWith(SIGN_IN_CARD) ? decodeURIComponent(url.slice(SIGN_IN_CARD.length)) : undefined

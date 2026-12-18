@@ -181,7 +181,7 @@ it('a card that is there when its room has loaded stays at rest, and one that tu
   expect(cards).toHaveLength(7)
   for (const name of cards.filter(name => name !== 'ApprovalRow.tsx')) expect(readFileSync(new URL(`components/${name}`, dir), 'utf8')).toMatch(/useEntered\(/)
   const row = readFileSync(new URL('components/ApprovalRow.tsx', dir), 'utf8')
-  expect(row.match(/entered=\{[^}]*\}/g)).toEqual(['entered={entered}', 'entered={arrived}', 'entered={arrived}'])
+  expect(row.match(/entered=\{[^}]*\}/g)).toEqual(['entered={entered}', 'entered={entered}', 'entered={arrived}', 'entered={arrived}', 'entered={arrived}'])
   expect(readFileSync(new URL('components/BotMessages.tsx', dir), 'utf8')).toMatch(/<ApprovalRow [^>]*arrived=\{arrivedAt\(open\.current, firstKey \+ i\)\}/)
 })
 

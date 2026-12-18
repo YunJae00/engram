@@ -6,6 +6,7 @@ import { formatAsk } from '../src/ask.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { inside, unwrapped } from './outside-text.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
+import { WALL_UNREAD } from '../src/bot-page-tools.js'
 
 beforeEach(() => { fakeClock() })
 
@@ -232,7 +233,7 @@ it('finishes a blocked collection once without rewriting it as incomplete', asyn
     await job.tools.find(tool => tool.name === 'collect_results')!.run({ status: 'blocked', summary: 'Sign in to continue.', evidenceStep: 1 })
     return { answer: 'Sign in to continue.' }
   })
-  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [{ name: 'open_page', effect: 'read', description: 'read', argsSchema: {}, run: async () => 'The page needs the person to sign in or pass a check.' }] }, 'Read the report')
+  const result = await runToolSession({ engine, workdir: WORKDIR, tools: [{ name: 'open_page', effect: 'read', description: 'read', argsSchema: {}, run: async () => WALL_UNREAD }] }, 'Read the report')
   expect(result.answer).toBe('Sign in to continue.')
   expect(result.asked).toBe(true)
   expect(result.incomplete).toBeUndefined()
