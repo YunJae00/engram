@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { ownerCard } from 'core'
+import { listTasks, ownerCard } from 'core'
+import { approvalView } from '../src/shared/task-waits.js'
 import { cards, setup } from './task-runner-fixture.js'
 
 it('the owner card a friend\'s question raises answers tell, always tell or don\'t tell from the button the owner pressed', async () => {
@@ -9,5 +10,7 @@ it('the owner card a friend\'s question raises answers tell, always tell or don\
     const task = await cards(paths, 1)
     await call('tasks:decide', task.id, task.approvals[0]!.id, pressed)
     expect(await asked, pressed).toBe(said)
+    const [held] = await listTasks(paths)
+    expect([held!.botId, held!.state, approvalView(held)], pressed).toEqual(['bot-1', 'stopped', 'hidden'])
   }
 })

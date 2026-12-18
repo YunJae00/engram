@@ -950,7 +950,7 @@ export function taskRunner(deps: {
         return said === 'approve' && (await listTasks(paths)).find(t => t.id === task.id)?.approvals.some(a => a.url === what.url && a.answer === 'approve-task') ? 'always' : said
       } finally {
         signal.removeEventListener('abort', stop)
-        await edit(task.id, t => { if (t.state === 'running') closeJob(t, 'delivered', 'Done') })
+        await edit(task.id, t => { if (t.state === 'running') closeJob(t, 'stopped', 'Done') })
         owners.delete(channel)
         release(channel)
       }

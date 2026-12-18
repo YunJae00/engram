@@ -281,9 +281,10 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   }
   const deliver = (id: string, again = false): Promise<void> => inLane(`out:${id}`, async () => {
     if (closed) return
-    await dropEnded()
     const waiting = sendable(await readOutbox(deps.paths), id, again).filter(one => !through.get(id)?.has(one.id))
     for (const [at, entry] of waiting.entries()) {
+      await dropEnded()
+      if (!(await readOutbox(deps.paths)).some(one => one.id === entry.id)) continue
       const files = await Promise.all((entry.files ?? []).map(file => deps.files!.bytes(file))).catch(() => undefined)
       if (!files) { await land(entry, { refused: 'file_refused' }); continue }
       if (!(await active()).includes(id)) return

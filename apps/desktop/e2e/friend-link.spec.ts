@@ -104,7 +104,8 @@ test('after one app is closed and started again, the two reach each other from s
   await room.getByTestId('bots-input').press('Enter')
   await expect.poll(async () => (await readBotTranscript(shop.paths, id, 50)).filter(turn => turn.role === 'assistant' && turn.text.trim()).length, { timeout: 120_000 }).toBe(1)
   const far = `friend-${(await readFriends(back.paths)).friends[0]!.id.slice(0, 16)}`
-  await expect.poll(async () => (await readBotTranscript(back.paths, far, 50)).filter(turn => turn.text === 'Is the bench finished?').length, { timeout: 30_000 }).toBe(1)
+  await expect.poll(async () => (await Promise.all((await loadBots(back.paths)).map(one => readBotTranscript(back.paths, one.id, 50)))).flat().flatMap(turn => turn.heard ? [[turn.heard.question, turn.heard.state]] : []), { timeout: 30_000 }).toEqual([['Is the bench finished?', 'answered']])
+  expect(await readBotTranscript(back.paths, far, 50)).toEqual([])
 })
 
 test('a question asked while the friend app is closed right after an answer reaches it once it starts again, with this app open the whole time', async () => {

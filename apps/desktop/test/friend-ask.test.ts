@@ -20,10 +20,11 @@ const engineOf = (script: Script, jobs: ToolSessionJob[]): Engine => ({ id: 'cla
 interface Side { paths: VaultPaths; desk: Desk; secrets: FriendSecrets; address: string; jobs: ToolSessionJob[]; landed: OutboxEntry[]; tries: number[]; store: Map<string, FriendFile> }
 const memoryFiles = (store: Map<string, FriendFile>): FilePort => ({
   save: async (name, bytes) => { const id = `${randomUUID()}-${name}`; store.set(id, { name, bytes: Buffer.from(bytes) }); return id },
-  bytes: async id => { const file = store.get(id); if (!file) throw new Error('gone'); return file },
+  bytes: async id => { if (stall) { stalled++; await stall } const file = store.get(id); if (!file) throw new Error('gone'); return file },
   text: async id => { const file = store.get(id)!; return /\.png$/.test(file.name) ? `Image ${JSON.stringify(file.name)}.` : `Attachment ${JSON.stringify(file.name)}:\n${file.bytes.toString('utf8')}` },
 })
 let held: Promise<void> | undefined
+let stall: Promise<void> | undefined, stalled = 0
 async function side(hub: PairedHub, address: string, bot: string, person: string, script: Script, owner: () => Promise<OwnerSaid> = async () => 'cancel', from?: Pick<Side, 'paths' | 'secrets'>): Promise<Side> {
   const paths = from?.paths ?? await initVault(join(await realpath(await mkdtemp(resolve('tmp/friend-ask-'))), 'vault'), { git: false })
   if (!from) await createBot(paths, { name: bot })
@@ -116,6 +117,32 @@ it('a question waits in the outbox only while its part of the work is open: part
   expect(new Set(asks(hub, back.address)).size).toBe(1)
   expect((await readOutbox(sodam.paths)).map(one => one.text)).toEqual(['캔버스 크기는요?'])
   expect((await readExchanges(sodam.paths)).map(one => one.question)).toEqual(['캔버스 크기는요?'])
+})
+
+it('a part stopped while the questions before it are still going out to the friend who is back is never sent: each question is checked as it goes, not once for the lot', async () => {
+  const { hub, sodam, nuri, friend } = await shop(async job => `답: ${questions(job).slice(-12)}`)
+  await away(hub, sodam, nuri, friend.id)
+  const drawing = await openPart(sodam.paths, friend.id, '도면 받았어요?'), nails = await openPart(sodam.paths, friend.id, '못은 몇 개 남았어요?')
+  await sodam.desk.queue({ friend: friend.id, text: '도면 받았어요?', from: 'bot', thread: 'bot-sodam', files: [await attach(sodam, '도면.txt', Buffer.from('가로 90'))], ...drawing })
+  await sodam.desk.queue({ friend: friend.id, text: '못은 몇 개 남았어요?', from: 'bot', thread: 'bot-sodam', ...nails })
+  await vi.waitFor(async () => expect((await readOutbox(sodam.paths)).map(one => [one.state, one.away])).toEqual([['queued', true], ['queued', true]]))
+  let release: () => void = () => undefined
+  stall = new Promise(done => { release = done })
+  stalled = 0
+  try {
+    hub.on(nuri.address)
+    await nuri.desk.close()
+    await side(hub, nuri.address, '대패', '누리', async job => `답: ${questions(job).slice(-12)}`, undefined, nuri)
+    await vi.waitFor(() => expect(stalled).toBeGreaterThan(0))
+    await updateTask(sodam.paths, nails.job, t => { t.state = 'stopped'; t.team!.members[0]!.state = 'released' })
+  } finally {
+    stall = undefined
+    release()
+  }
+  await vi.waitFor(() => expect(sodam.landed).toHaveLength(1))
+  expect(sodam.landed.map(one => one.text)).toEqual(['도면 받았어요?'])
+  expect(new Set(asks(hub, nuri.address)).size).toBe(1)
+  expect((await readOutbox(sodam.paths)).map(one => one.text)).toEqual(['도면 받았어요?'])
 })
 
 it('a stopped part queued for a friend who never comes back is dropped at expiry, not told as undelivered', async () => {
