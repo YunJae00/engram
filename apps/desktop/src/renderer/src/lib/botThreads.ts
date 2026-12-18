@@ -283,7 +283,8 @@ export function createBotThreads(initialSelected: string | null = null) {
     put(id: string, message: BotMessage): void {
       const messages = thread(id).messages, keyed = message.key ? messages.findIndex(one => one.key === message.key) : -1
       const at = keyed < 0 && message.role === 'user' && message.inbox ? messages.map(one => one.role === 'user' && !one.key && one.text === message.text && (!one.inbox || one.inbox === message.inbox)).lastIndexOf(true) : keyed
-      patch(id, { messages: at < 0 ? [...messages, message] : messages.map((one, index) => index === at ? message : one) })
+      const live = streamingAt(messages)
+      patch(id, { messages: at >= 0 ? messages.map((one, index) => index === at ? message : one) : live < 0 ? [...messages, message] : [...messages.slice(0, live), message, ...messages.slice(live)] })
     },
     forget(id: string): void {
       pageTokens.delete(id)

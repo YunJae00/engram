@@ -29,3 +29,17 @@ it.each([
   expect(keys).toEqual(['sent:j1:b2', 'sent:j2:b2'])
   expect(store.thread('lead').messages.filter(m => m.text === asked.text)).toHaveLength(1)
 })
+
+it('a stored row that lands while the turn is live keeps its place when the turn ends, so the row is never drawn again', () => {
+  const store = createBotThreads()
+  store.load('lead', earlier)
+  store.begin('lead', '정원이한테 화분 값 물어봐 줘')
+  store.handleEvent({ type: 'chat:first', channel: 'bot-lead', text: '정원이한테 물어볼게요.', id: 't2', key: 'first:t2' })
+  store.put('lead', mark('j2', 5))
+  const place = () => store.thread('lead').messages.findIndex(m => m.key === 'sent:j2:b2')
+  const first = store.thread('lead').messages.findIndex(m => m.key === 'first:t2')
+  expect(place()).toBe(first + 1)
+  store.handleEvent({ type: 'bot:working', channel: 'bot-lead', working: false })
+  expect(place()).toBe(first + 1)
+  expect(store.thread('lead').messages.some(m => m.streaming)).toBe(false)
+})
