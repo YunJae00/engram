@@ -1,4 +1,4 @@
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { changeRooms, newRoom, openItems, readBotTranscript, readRooms, type Bot, type VaultPaths } from 'core'
 import { assign, handBack, NO_ERROR, peerWorld, room, say, visibleRows } from './peer-world.js'
 import { listWindow, roomWindow } from './room-window.mjs'
@@ -35,6 +35,13 @@ test('a group made by chat in the first bot\'s room shows under the group sectio
   await expect(page.getByTestId('room-view')).toHaveAttribute('data-kind', 'group')
   await expect(page.getByTestId('group-empty')).toHaveText('가람, 나린, 다솜이 함께 있는 방이에요. @로 부르면 그 팀원이 답해요.')
   await expect(page.getByTestId('member-strip').getByRole('button')).toHaveCount(3)
+  const coats = (stack: Locator) => stack.locator('> .avatar').evaluateAll(nodes => nodes.map(node => [node.getAttribute('data-hue'), getComputedStyle(node).boxShadow]))
+  const rowStack = section.getByTestId('list-stack'), headStack = page.getByTestId('room-head').getByTestId('list-stack')
+  await expect(headStack.locator('> .avatar')).toHaveCount(3)
+  const drawn = await coats(rowStack)
+  expect(await coats(headStack)).toEqual(drawn)
+  expect(drawn.map(([, ring]) => ring)).toEqual(['none', 'none', 'none'])
+  expect(new Set(drawn.map(([hue]) => hue)).size).toBe(3)
 })
 
 test('two named members answer one after another under their own names, and with no mention each member decides: the ones with nothing to add stay silent', async () => {

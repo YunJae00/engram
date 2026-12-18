@@ -38,13 +38,9 @@ describe('bot character', () => {
     expect(fnv1a('코멧')).toBe(0xed752cd3)
   })
 
-  it('defaults to hash % 8, steps past the previous orb, wraps 7 to 0, and falls back for bad ids', () => {
-    const own = fnv1a('bot-a') % 8
-    expect(defaultCharacter('bot-a')).toBe(ORBS[own])
-    expect(defaultCharacter('bot-a', own)).toBe(ORBS[(own + 1) % 8])
-    expect(defaultCharacter('bot-a', (own + 3) % 8)).toBe(ORBS[own])
+  it('defaults to hash % 8 and falls back for bad ids', () => {
+    expect(defaultCharacter('bot-a')).toBe(ORBS[fnv1a('bot-a') % 8])
     expect(defaultCharacter('w3')).toBe('orb-silver')
-    expect(defaultCharacter('w3', 7)).toBe('orb-violet')
     for (const bad of ['', '   ', undefined, null, 42]) expect(defaultCharacter(bad)).toBe(FALLBACK_CHARACTER)
     expect(characterIndex('07-oval')).toBe(6)
     expect(characterIndex('16-diamond')).toBe(7)
@@ -92,25 +88,29 @@ describe('bot character', () => {
     expect(() => newBotId(all, now, 0.5)).toThrow('no free bot id')
   })
 
-  it('explicit picks skip the collision step', () => {
-    expect(assignCharacter('bot-a', { id: 'bot-a' }, 'orb-rose')).toBe('orb-rose')
-    expect(assignCharacter('bot-a', { id: 'bot-a' }, '09-pill')).toBe('orb-violet')
-    expect(assignCharacter('bot-a', { id: 'bot-a' })).not.toBe(defaultCharacter('bot-a'))
-    expect(assignCharacter('bot-a', undefined)).toBe(defaultCharacter('bot-a'))
+  it('picks the orb fewest bots wear, nearest after its own hash, and explicit picks skip that', () => {
+    expect(assignCharacter('bot-a', [{ id: 'bot-a' }], 'orb-rose')).toBe('orb-rose')
+    expect(assignCharacter('bot-a', [{ id: 'bot-a' }], '09-pill')).toBe('orb-violet')
+    expect(assignCharacter('bot-a', [])).toBe(defaultCharacter('bot-a'))
+    const own = characterIndex(defaultCharacter('bot-a'))
+    expect(assignCharacter('bot-a', [{ id: 'x', avatar: { character: ORBS[own] } }])).toBe(ORBS[(own + 1) % 8])
+    expect(assignCharacter('w3', [{ id: 'x', avatar: { character: 'orb-silver' } }])).toBe('orb-violet')
+    const allButOne = ORBS.filter((_, n) => n !== (own + 5) % 8).map((character, n) => ({ id: `b${n}`, avatar: { character } }))
+    expect(assignCharacter('bot-a', allButOne)).toBe(ORBS[(own + 5) % 8])
+    const twice = [...ORBS, ...ORBS.filter((_, n) => n !== (own + 2) % 8)].map((character, n) => ({ id: `c${n}`, avatar: { character } }))
+    expect(assignCharacter('bot-a', twice)).toBe(ORBS[(own + 2) % 8])
   })
 })
 
 describe('createBot assignment', () => {
-  it('stores a character from the real id, never repeating the previous face, stable on reload', async () => {
+  it('stores a character no other bot wears while one is free, then the least worn, stable on reload', async () => {
     const paths = await vault()
     const made = []
-    for (let i = 0; i < 6; i++) made.push(await createBot(paths, { name: `Chat ${i}` }))
+    for (let i = 0; i < 12; i++) made.push(await createBot(paths, { name: `Chat ${i}` }))
     const stored = await loadBots(paths)
-    for (let i = 0; i < made.length; i++) {
-      const prev = i === 0 ? undefined : characterIndex(resolveCharacter(made[i - 1]!.id, made[i - 1]!.avatar))
-      expect(stored[i]!.avatar).toEqual({ character: defaultCharacter(made[i]!.id, prev) })
-      if (i > 0) expect(stored[i]!.avatar).not.toEqual(stored[i - 1]!.avatar)
-    }
+    for (let i = 0; i < made.length; i++) expect(stored[i]!.avatar).toEqual({ character: assignCharacter(made[i]!.id, stored.slice(0, i)) })
+    expect(new Set(stored.slice(0, 8).map(b => JSON.stringify(b.avatar))).size).toBe(8)
+    expect(new Set(stored.slice(8).map(b => JSON.stringify(b.avatar))).size).toBe(4)
     expect((await loadBots(paths)).map(b => b.avatar)).toEqual(stored.map(b => b.avatar))
   })
 
@@ -142,7 +142,8 @@ describe('createBot assignment', () => {
     const old = (await loadBots(paths))[0]!
     expect(resolveCharacter(old.id, old.avatar)).toBe(defaultCharacter(bot.id))
     const next = await createBot(paths, { name: 'Next' })
-    expect(next.avatar).toEqual({ character: defaultCharacter(next.id, characterIndex(defaultCharacter(bot.id))) })
+    expect(next.avatar).toEqual({ character: assignCharacter(next.id, [old]) })
+    expect(next.avatar).not.toEqual({ character: defaultCharacter(bot.id) })
 
     const broken = await vault()
     await mkdir(join(broken.cache, 'bots.json'), { recursive: true })

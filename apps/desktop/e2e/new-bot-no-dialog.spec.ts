@@ -2,7 +2,7 @@ import { expect, test, _electron as electron, type ElectronApplication, type Loc
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { characterIndex, defaultCharacter, resolveCharacter } from '../../../packages/core/src/bot-character.js'
+import { assignCharacter } from '../../../packages/core/src/bot-character.js'
 import { closeTestApp, characterArt } from './navigation.js'
 import { listWindow, shownRoom } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
@@ -73,11 +73,10 @@ test.describe('new bot without a dialog', () => {
     const { room, id } = await newBot(app, list)
     await expect.poll(async () => (await bots(list)).filter(one => !ids.has(one.id)).length).toBe(1)
     const created = (await bots(list)).find(one => !ids.has(one.id))!
-    const prev = before.at(-1)!
     expect(created.id).toBe(id)
     await expect(list.getByTestId(`list-row-${id}`).locator('button')).toHaveAttribute('aria-current', 'true')
     expect(created.name).toBe('New bot')
-    expect(created.avatar).toEqual({ character: defaultCharacter(created.id, characterIndex(resolveCharacter(prev.id, prev.avatar))) })
+    expect(created.avatar).toEqual({ character: assignCharacter(created.id, before) })
     expect(created.templateId).toBeFalsy()
     expect(created.label).toBeFalsy()
     await expect(room.locator('[data-testid="bot-empty"] h2')).toHaveText('New bot')

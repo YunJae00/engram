@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { resolveCharacter } from '../../../packages/core/src/bot-character.js'
+import { CHARACTERS, ORBS, resolveCharacter } from '../../../packages/core/src/bot-character.js'
 import { contrastRatio, type Rgba } from '../e2e/visual/spec.js'
 import { Avatar, AVATAR_HUES, AVATAR_SHAPES, BotMark, MASCOT, avatarFace, avatarHue, avatarShape } from '../src/renderer/src/components/Avatar.js'
 import { BOT_STATES } from '../src/shared/bot-state.js'
@@ -55,13 +55,15 @@ describe('avatar', () => {
     expect(hues).toEqual(Array.from({ length: 200 }, (_, n) => avatarHue(`bot-${n}`)))
   })
 
-  it('draws a bot\'s own picture only as a small PNG or JPEG data address, a preset as the mascot on its tint, and the mascot for anything else', () => {
+  it('draws a bot\'s own picture only as a small PNG or JPEG data address, a preset or a stored character as the mascot on its colour, and the mascot for anything else', () => {
     expect(avatarFace({ image: PIXEL })).toEqual({ image: PIXEL })
     expect(avatarFace({ image: 'data:image/jpeg;base64,/9j/4AAQ' })).toEqual({ image: 'data:image/jpeg;base64,/9j/4AAQ' })
-    for (const other of [{ image: 'avatars/a.png' }, { image: 'https://example.com/a.png' }, { image: 'javascript:alert(1)' }, { image: 'data:image/svg+xml;base64,PHN2Zz4=' }, { image: 'data:image/png;base64,iVBO"/><script>' }, { image: `data:image/jpeg;base64,${'A'.repeat(9_000)}` }, { image: 7 }, { tint: 8 }, { tint: -1 }, { tint: '2' }, { character: 'orb-teal' }, { body: 1, face: 2, accessory: 3, palette: 4 }, null, undefined, 'x']) expect(avatarFace(other), JSON.stringify(other)).toEqual({ image: MASCOT })
+    for (const other of [{ image: 'avatars/a.png' }, { image: 'https://example.com/a.png' }, { image: 'javascript:alert(1)' }, { image: 'data:image/svg+xml;base64,PHN2Zz4=' }, { image: 'data:image/png;base64,iVBO"/><script>' }, { image: `data:image/jpeg;base64,${'A'.repeat(9_000)}` }, { image: 7 }, { tint: 8 }, { tint: -1 }, { tint: '2' }, { character: 'orb-moss' }, { body: 1, face: 2, accessory: 3, palette: 4 }, null, undefined, 'x']) expect(avatarFace(other), JSON.stringify(other)).toEqual({ image: MASCOT })
     for (const size of SIZES) expect(render({ size, ...avatarFace(undefined) })).toMatch(exact(`${opening('character', size)}${character('bot-x')}</span>`))
     for (let tint = 0; tint < AVATAR_HUES; tint++) {
       expect(avatarFace({ tint })).toEqual({ image: MASCOT, hue: tint })
+      expect(avatarFace({ character: ORBS[tint] })).toEqual({ image: MASCOT, hue: tint })
+      expect(avatarFace({ character: CHARACTERS[tint + 8] })).toEqual({ image: MASCOT, hue: tint })
       expect(render({ ...avatarFace({ tint }) })).toMatch(exact(`${opening('character', 40, tint)}${character('bot-x')}</span>`))
     }
   })

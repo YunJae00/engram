@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { initVault } from 'core'
-import { characterIndex, ORBS, defaultCharacter, resolveCharacter } from '../../../packages/core/src/bot-character.js'
+import { assignCharacter, ORBS, resolveCharacter } from '../../../packages/core/src/bot-character.js'
 import { closeTestApp, characterArt, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { seedVisualVault, CHAT_ID } from './visual/seed.js'
@@ -92,10 +92,11 @@ test('8-character assignment, each bot its own face on the list and in the room,
   expect(bots.length).toBe(before + 5)
   const made = bots.slice(-5)
   for (let i = 0; i < made.length; i++) {
-    const prev = bots[bots.length - 5 + i - 1]!
-    const expected = defaultCharacter(made[i]!.id, characterIndex(resolveCharacter(prev.id, prev.avatar)))
+    const earlier = bots.slice(0, bots.length - 5 + i)
+    const expected = assignCharacter(made[i]!.id, earlier)
     expect(made[i]!.avatar).toEqual({ character: expected })
-    expect(expected).not.toBe(resolveCharacter(prev.id, prev.avatar))
+    const worn = earlier.map(one => resolveCharacter(one.id, one.avatar)), times = (orb: string) => worn.filter(one => one === orb).length
+    expect(times(expected)).toBe(Math.min(...ORBS.map(times)))
     await own(made[i]!.id, rowAvatar(page, made[i]!.id), 40)
   }
 

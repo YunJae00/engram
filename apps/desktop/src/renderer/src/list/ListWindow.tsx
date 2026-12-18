@@ -54,11 +54,15 @@ interface Shown { room: string; row: ListRow; section?: ListSection }
 
 const STACKED = 3
 
+export function GroupFace({ row, rows, size }: { row: ListRow; rows: ReadonlyMap<string, ListRow>; size: 20 | 40 }) {
+  const members = row.members ?? [], more = members.length - STACKED
+  return <span className="list-stack" data-size={size} data-testid="list-stack">{members.slice(0, STACKED).map(id => { const one = rows.get(id); return <Avatar key={id} name={one?.name ?? ''} seed={id} {...avatarFace(one?.avatar)} size={size === 40 ? 20 : 12} state={one && botState(one)} /> })}{more > 0 && <span className="list-stack-more">+{more}</span>}</span>
+}
+
 function Faces({ row, avatars }: { row: ListRow; avatars: Map<string, ListRow> }) {
   const screens = useScreenLanes()
   if (row.kind !== 'group') return <><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={40} state={botState(row)} away={row.connected === false} />{row.kind === 'friend' && <i className="list-dot" data-on={row.connected || undefined} role="img" aria-label={t(row.connected ? 'list.online' : 'list.offline')} />}{row.kind === 'bot' && onScreen(screens, row.room) && <ScreenMark />}</>
-  const members = row.members ?? [], more = members.length - STACKED
-  return <span className="list-stack" data-testid="list-stack">{members.slice(0, STACKED).map(id => { const one = avatars.get(id); return <Avatar key={id} name={one?.name ?? ''} seed={id} {...avatarFace(one?.avatar)} size={20} state={one && botState(one)} /> })}{more > 0 && <span className="list-stack-more">+{more}</span>}</span>
+  return <GroupFace row={row} rows={avatars} size={40} />
 }
 
 function Row({ row, motion, query, selected, avatars, onPick, onDetach, onProfile, onSettled }: { row: ListRow; motion: Motion | undefined } & RowActions) {

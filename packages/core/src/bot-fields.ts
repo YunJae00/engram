@@ -1,5 +1,5 @@
 import type { BotAvatar, BotPatch } from './bots.js'
-import { isCharacterId } from './bot-character.js'
+import { characterIndex, isCharacterId } from './bot-character.js'
 
 export const AVATAR_RANGES = { body: 5, face: 5, accessory: 8, palette: 7 } as const
 export const TINTS = ['peach', 'amber', 'green', 'teal', 'blue', 'violet', 'lilac', 'rose'] as const
@@ -8,6 +8,7 @@ const AVATAR_IMAGE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/
 
 export const isAvatarImage = (value: unknown): value is string => typeof value === 'string' && value.length <= AVATAR_IMAGE_CHARS && AVATAR_IMAGE.test(value)
 export const isTint = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < TINTS.length
+export const characterHue = (value: unknown): number | undefined => isCharacterId(value) ? characterIndex(value) : undefined
 
 export const BOT_LABEL_CHARS = 40
 export const BOT_NAME_CHARS = 40

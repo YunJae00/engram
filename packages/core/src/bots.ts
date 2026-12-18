@@ -312,7 +312,7 @@ export async function createBot(
   await mutateBots(paths, (bots) => {
     bot.id = newBotId(new Set(bots.map((b) => b.id)), now)
     bot.name = freeName(bots, name)
-    bot.avatar = { character: assignCharacter(bot.id, bots.at(-1), input.character) }
+    bot.avatar = { character: assignCharacter(bot.id, bots, input.character) }
     bots.push(bot)
     if (!bots.some((b) => b.primary === true)) bot.primary = true
   })

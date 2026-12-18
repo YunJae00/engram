@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { isAvatarImage, isTint } from '../../../../../../packages/core/src/bot-fields.js'
+import { characterHue, isAvatarImage, isTint } from '../../../../../../packages/core/src/bot-fields.js'
 import type { BotState } from '../../../shared/bot-state.js'
 
 export const AVATAR_HUES = 8
@@ -40,11 +40,12 @@ const face = (className: string | undefined, size: number | undefined, seed: str
 }
 
 export function avatarFace(avatar: unknown): { image: string; hue?: number } {
-  const { image, tint } = (avatar ?? {}) as { image?: unknown; tint?: unknown }
-  return isAvatarImage(image) ? { image } : isTint(tint) ? { image: MASCOT, hue: tint } : { image: MASCOT }
+  const { image, tint, character } = (avatar ?? {}) as { image?: unknown; tint?: unknown; character?: unknown }
+  const hue = isTint(tint) ? tint : characterHue(character)
+  return isAvatarImage(image) ? { image } : hue === undefined ? { image: MASCOT } : { image: MASCOT, hue }
 }
 
-export function Avatar({ name, seed, image, hue, size, state = 'idle', away }: { name: string; seed: string; image?: string | undefined; hue?: number | undefined; size: 20 | 28 | 40 | 72; state?: BotState | undefined; away?: boolean | undefined }) {
+export function Avatar({ name, seed, image, hue, size, state = 'idle', away }: { name: string; seed: string; image?: string | undefined; hue?: number | undefined; size: 12 | 20 | 28 | 40 | 72; state?: BotState | undefined; away?: boolean | undefined }) {
   const [failed, setFailed] = useState<string>()
   const [was, setWas] = useState({ state, moved: false })
   if (was.state !== state) setWas({ state, moved: true })

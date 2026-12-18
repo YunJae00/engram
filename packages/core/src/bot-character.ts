@@ -34,11 +34,8 @@ export function fnv1a(id: string): number {
 
 const validId = (id: unknown): id is string => typeof id === 'string' && id.trim() !== ''
 
-export function defaultCharacter(id: unknown, previousIndex?: number): OrbId {
-  if (!validId(id)) return FALLBACK_CHARACTER
-  let index = fnv1a(id) % ORBS.length
-  if (index === previousIndex) index = (index + 1) % ORBS.length
-  return ORBS[index]!
+export function defaultCharacter(id: unknown): OrbId {
+  return validId(id) ? ORBS[fnv1a(id) % ORBS.length]! : FALLBACK_CHARACTER
 }
 
 export function characterIndex(character: CharacterId): number {
@@ -73,7 +70,10 @@ export function newBotId(taken: ReadonlySet<string>, now: Date, random = Math.ra
   throw new Error('no free bot id is left for this moment; try again')
 }
 
-export function assignCharacter(id: string, previous: { id: string; avatar?: unknown } | undefined, explicit?: CharacterId): OrbId {
+export function assignCharacter(id: string, bots: readonly { id: string; avatar?: unknown }[], explicit?: CharacterId): OrbId {
   if (explicit !== undefined) return orbOf(explicit)
-  return defaultCharacter(id, previous ? characterIndex(resolveCharacter(previous.id, previous.avatar)) : undefined)
+  const worn = bots.map(bot => characterIndex(resolveCharacter(bot.id, bot.avatar)))
+  const count = (index: number) => worn.filter(one => one === index).length
+  const start = characterIndex(defaultCharacter(id))
+  return ORBS[ORBS.map((_, step) => (start + step) % ORBS.length).reduce((best, index) => count(index) < count(best) ? index : best)]!
 }
