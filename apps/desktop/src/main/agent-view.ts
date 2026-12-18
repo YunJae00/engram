@@ -165,12 +165,12 @@ export function startAgentView(): void {
 const held = new Map<string, () => void>()
 const backs = new Map<string, Promise<void>>()
 
-export const heldLanes = (): string[] => [...held.keys()]
+export const takenLanes = (): string[] => [...held.keys()]
 
 export function takeOver(lane: string): void {
   if (held.has(lane)) return
   backs.set(lane, new Promise<void>(resolve => held.set(lane, resolve)))
-  broadcast({ type: 'agent:held', lanes: heldLanes() })
+  broadcast({ type: 'agent:taken', lanes: takenLanes() })
 }
 
 export function handBack(lane: string): void {
@@ -179,7 +179,7 @@ export function handBack(lane: string): void {
   held.delete(lane)
   backs.delete(lane)
   release()
-  broadcast({ type: 'agent:held', lanes: heldLanes() })
+  broadcast({ type: 'agent:taken', lanes: takenLanes() })
 }
 
 export const handedBack = (lane: string): Promise<void> | null => backs.get(lane) ?? null

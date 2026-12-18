@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, 
 import { api } from '../api.js'
 import { agentMirror } from '../lib/agentMirrorLive.js'
 import { useWebPane, webPane } from '../lib/webPane.js'
-import { useHeldLanes } from '../lib/screenLanes.js'
+import { useTakenLanes } from '../lib/screenLanes.js'
 import { usePageShown } from './usePreviewFrames.js'
 import { BotMark } from './Avatar.js'
 import { MirrorSurface } from './MirrorSurface.js'
@@ -111,7 +111,7 @@ export function WebPane({ channel, busy, docked, onStop, children, toolbar }: { 
     return () => document.removeEventListener('visibilitychange', changed)
   }, [])
   const { folded, phase, compact } = useWebPane(channel)
-  const yours = useHeldLanes().includes(channel)
+  const yours = useTakenLanes().includes(channel)
   const strip = yours || (busy && phase !== 'idle')
   const paged = usePageShown(channel)
   useEffect(() => {

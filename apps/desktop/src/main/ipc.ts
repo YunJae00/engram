@@ -176,7 +176,7 @@ import { asBackground, withTurnPriority } from './worker-pool.js'
 import { releaseDesktop, setDesktopLaneWorking } from './desktop-access.js'
 import { removeScheduled } from './notices-ipc.js'
 import { appCourier } from './app-courier.js'
-import { agentViewGo, agentViewInput, agentViewState, handBack, heldLanes, laneState, lookAtLane, refreshAgentView, resetLaneView, startAgentView, takeOver, watchAgentView } from './agent-view.js'
+import { agentViewGo, agentViewInput, agentViewState, handBack, takenLanes, laneState, lookAtLane, refreshAgentView, resetLaneView, startAgentView, takeOver, watchAgentView } from './agent-view.js'
 import { browserHistory, browserNavigate, browserResize } from './browser-navigation.js'
 import { clearApplicationWork } from './application-work.js'
 import { titleFor } from './bot-title.js'
@@ -757,7 +757,7 @@ export function registerIpc(ctx: VaultContext): void {
   }
   for (const link of heardLinks.splice(0)) void hearLink(link).catch(error => flog('friends', error))
   const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
-  ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...[...new Set([...answering, ...tasks.activeChannels()])].flatMap(lane => { const at = roomOfChannel(lane); return at ? [at] : [] }), ...livePartRooms(await listTasks(paths))])], seen, room => visibleGates(botChannel(room), waitingNow(), permissionCardShown(botChannel(room))), room => tasks.inRoom(room), heldLanes())))
+  ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...[...new Set([...answering, ...tasks.activeChannels()])].flatMap(lane => { const at = roomOfChannel(lane); return at ? [at] : [] }), ...livePartRooms(await listTasks(paths))])], seen, room => visibleGates(botChannel(room), waitingNow(), permissionCardShown(botChannel(room))), room => tasks.inRoom(room), takenLanes())))
   ipcMain.handle('rooms:jobs', async (_e, room: unknown) => typeof room === 'string' ? roomJobs(await listTasks(paths), room) : { jobs: [] })
   ipcMain.handle('rooms:create', async (_e, members: unknown): Promise<string | null> => {
     if (!Array.isArray(members) || !members.every(id => typeof id === 'string')) return null
@@ -985,7 +985,7 @@ export function registerIpc(ctx: VaultContext): void {
   }
 
   startAgentView()
-  watchOpenLanes(lanes => { broadcast({ type: 'agent:lanes', lanes }); for (const lane of heldLanes()) if (!lanes.includes(lane)) handBack(lane) })
+  watchOpenLanes(lanes => { broadcast({ type: 'agent:lanes', lanes }); for (const lane of takenLanes()) if (!lanes.includes(lane)) handBack(lane) })
   registerBrowserTabs()
   ipcMain.handle('agent:watch', (_e, on: boolean) => watchAgentView(on === true))
   ipcMain.handle('agent:input', (_e, input: AgentInputDto, lane: string) => agentViewInput(input, lane))
@@ -1015,7 +1015,7 @@ export function registerIpc(ctx: VaultContext): void {
   })
   ipcMain.handle('agent:lane', (_e, lane: string) => lookAtLane(String(lane)))
   ipcMain.handle('agent:lanes', () => openLanes())
-  ipcMain.handle('agent:held', () => heldLanes())
+  ipcMain.handle('agent:taken', () => takenLanes())
   ipcMain.handle('agent:hold', (_e, lane: string, on: boolean) => { if (on === true) takeOver(String(lane)); else handBack(String(lane)) })
 
   ipcMain.handle('routines:submitDone', (_e, routineId: string, verdict: 'approve' | 'always' | 'cancel') => {

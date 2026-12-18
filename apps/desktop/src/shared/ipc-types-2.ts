@@ -62,7 +62,7 @@ export type EngramEvent =
   | { type: 'firstSetup:changed'; status: FirstSetupDto }
   | { type: 'agent:live'; on: boolean; url?: string; lane?: string }
   | { type: 'agent:lanes'; lanes: string[] }
-  | { type: 'agent:held'; lanes: string[] }
+  | { type: 'agent:taken'; lanes: string[] }
   | { type: 'agent:pointer'; x: number; y: number; kind: 'move' | 'press' }
   | { type: 'chat:steer-returned'; channel: string; texts: string[] }
   | { type: 'chat:steer-unapplied'; channel: string; texts: string[] }

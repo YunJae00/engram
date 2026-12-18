@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { EngramEvent } from '../../../shared/types.js'
 import { api } from '../api.js'
 
-function laneList(type: 'agent:lanes' | 'agent:held', ask: () => Promise<string[]>): () => readonly string[] {
+function laneList(type: 'agent:lanes' | 'agent:taken', ask: () => Promise<string[]>): () => readonly string[] {
   let lanes: readonly string[] = []
   let asked = false
   const listeners = new Set<() => void>()
@@ -21,4 +21,4 @@ function laneList(type: 'agent:lanes' | 'agent:held', ask: () => Promise<string[
 }
 
 export const useScreenLanes = laneList('agent:lanes', () => api.agentLanes())
-export const useHeldLanes = laneList('agent:held', () => api.agentHeld())
+export const useTakenLanes = laneList('agent:taken', () => api.agentTaken())

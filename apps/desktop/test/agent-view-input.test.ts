@@ -145,7 +145,7 @@ describe('browser view handoffs', () => {
     expect(cdp.send).toHaveBeenCalledTimes(2)
     expect(cdp.send).toHaveBeenNthCalledWith(1, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: 348, y: 384, modifiers: 0 })
     expect(cdp.send).toHaveBeenNthCalledWith(2, 'Input.dispatchMouseEvent', { type: 'mouseWheel', x: 348, y: 384, button: 'none', clickCount: 0, modifiers: 0, deltaX: 0, deltaY: 4000 })
-    expect(view.heldLanes()).toEqual([])
+    expect(view.takenLanes()).toEqual([])
   })
 
   it('waits for painting before a wheel and drops it if the chat changes meanwhile', async () => {
@@ -183,9 +183,9 @@ describe('browser view handoffs', () => {
     expect(view.handedBack('bot-one')).toBeNull()
     await view.agentViewInput({ kind: 'mouse', type: 'pressed', x: 0.5, y: 0.5, button: 'left', clicks: 1 }, 'bot-one')
     await view.agentViewInput({ kind: 'key', type: 'down', key: 'a', code: 'KeyA', keyCode: 65, text: 'a' }, 'bot-one')
-    expect(view.heldLanes()).toEqual(['bot-one'])
+    expect(view.takenLanes()).toEqual(['bot-one'])
     expect(view.handedBack('bot-two')).toBeNull()
-    expect(deps.broadcast.mock.calls.filter(([event]) => event.type === 'agent:held')).toEqual([[{ type: 'agent:held', lanes: ['bot-one'] }]])
+    expect(deps.broadcast.mock.calls.filter(([event]) => event.type === 'agent:taken')).toEqual([[{ type: 'agent:taken', lanes: ['bot-one'] }]])
     const back = view.handedBack('bot-one')
     let returned = false
     void back!.then(() => { returned = true })
@@ -194,10 +194,10 @@ describe('browser view handoffs', () => {
     view.handBack('bot-one')
     await back
     expect(returned).toBe(true)
-    expect(view.heldLanes()).toEqual([])
-    expect(deps.broadcast).toHaveBeenLastCalledWith({ type: 'agent:held', lanes: [] })
+    expect(view.takenLanes()).toEqual([])
+    expect(deps.broadcast).toHaveBeenLastCalledWith({ type: 'agent:taken', lanes: [] })
     view.takeOver('bot-two')
     await view.resetLaneView('bot-two')
-    expect(view.heldLanes()).toEqual([])
+    expect(view.takenLanes()).toEqual([])
   })
 })
