@@ -1,5 +1,5 @@
 import type { CaseRun, EvalCase } from '../src/main/runner.js'
-import { LINK_TEXT } from '../../../packages/core/src/friend-invite.js'
+import { LINK_TEXT } from '../../../packages/core/src/friend-invite-text.js'
 import { voiceFaults, withReplyChecks } from './reply-checks.mts'
 
 const LINK = new RegExp(LINK_TEXT)

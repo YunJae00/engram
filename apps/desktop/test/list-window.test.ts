@@ -23,12 +23,12 @@ const rows: ListRows = {
 }
 const render = (value: ListRows | null, selected: string | null = null, extra: Partial<ListProps> = {}) => renderToStaticMarkup(createElement(ListBody, { rows: value, personName: '윤재', selected, onPick: () => undefined, onDetach: () => undefined, onSettings: () => undefined, ...extra }))
 
-it('shows me once, my face and name at the top beside +, then my bots first with the lead on top and starred, one section per friend, and each row\'s line, time and unread count', () => {
+it('shows search with + beside it at the top, me once with my face and name at the foot beside settings, then my bots first with the lead on top and starred, one section per friend, and each row\'s line, time and unread count', () => {
   const html = render(rows)
   expect(html).not.toContain('data-testid="list-profile"')
   expect(html.match(/data-testid="list-me"/g)).toHaveLength(1)
-  expect(html).toMatch(/<header class="list-head"><div class="list-tools"><button [^>]*data-testid="list-me"[^>]*title="윤재"[^>]*>.*?<span class="list-chip-name">윤재<\/span><\/button><span class="list-anchor"><button [^>]*data-testid="list-plus"/)
-  expect(html).toMatch(/<footer class="list-foot"><button [^>]*data-testid="list-settings"[^>]*><svg[^]*?<\/button><\/footer>/)
+  expect(html).toMatch(/<header class="list-head"><div class="list-tools"><label class="list-search">[^]*?data-testid="list-search"[^]*?<\/label><span class="list-anchor"><button [^>]*data-testid="list-plus"[^]*?<\/span><\/div><\/header>/)
+  expect(html).toMatch(/<footer class="list-foot"><button [^>]*data-testid="list-me"[^>]*title="윤재"[^>]*>.*?<span class="list-chip-name">윤재<\/span><\/button><button [^>]*data-testid="list-settings"[^>]*><svg[^]*?<\/button><\/footer>/)
   expect(html.match(/data-testid="list-primary"/g)).toHaveLength(1)
   expect(html).toMatch(/data-testid="list-row-lead"[^]*?data-testid="list-primary"[^>]*aria-label="Your main bot"[^]*?data-testid="list-row-jimin"/)
   const order = [...html.matchAll(/data-testid="list-row-([^"]+)"/g)].map(match => match[1])

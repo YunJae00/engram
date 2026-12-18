@@ -220,3 +220,8 @@ button.sent-chip:hover { color: var(--text); }
 .mention-item { display: contents; }
 .mention-head { flex: none; padding: var(--space-2) var(--space-2) 2px; color: var(--text-3); font: var(--t-caption); }
 .mention-none { flex: none; display: flex; align-items: center; height: var(--control); padding: 0 var(--space-2); color: var(--text-2); font: var(--t-secondary); }
+.invite-card { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 320px; }
+.invite-card > .chat-file-label { flex: 1; }
+.invite-copy { flex: none; display: inline-flex; white-space: nowrap; align-items: center; gap: var(--space-1); height: 28px; padding: 0 10px; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text); font: var(--t-caption); font-weight: 600; transition: background var(--motion) var(--ease); }
+.invite-copy:hover { background: var(--fill-selected); }
+.bubble-msg.assistant .invite-copy { background: var(--bg-raised); }

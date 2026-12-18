@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { cleanName } from './bot-fields.js'
 import { fingerprint, type Identity } from './friends.js'
+import { FRIEND_LINK, LINK_START, LINK_TEXT } from './friend-invite-text.js'
 
 export interface LinkBody { v: number; kind: 'invite' | 'reply'; person: string; bot: string; key: string; token: string; expires: string; wire: string }
 export interface OpenedLink extends LinkBody { id: string; form?: typeof CODE_FORM }
@@ -8,11 +9,7 @@ export type InviteReason = 'expired' | 'damaged' | 'own' | 'used' | 'unknown_rep
 export const INVITE_REASONS: readonly InviteReason[] = ['expired', 'damaged', 'own', 'used', 'unknown_reply', 'version', 'blocked', 'unreachable', 'not_invite', 'full', 'no_key']
 export type InviteRefusal = { refused: string; reason: InviteReason }
 
-export const LINK_SCHEMES = ['openus', 'engram'], FRIEND_LINK = `${LINK_SCHEMES[0]}://friend/`
-const LINK_START = new RegExp(`^(?:${LINK_SCHEMES.join('|')})://friend/`)
-export const isFriendLink = (text: string): boolean => LINK_START.test(text)
 export const LINK_VERSION = 2, CODE_FORM = 1, LINK_CHARS = 1_500, PASTE_CHARS = 4_000, INVITE_MINUTES = 30
-export const LINK_TEXT = new RegExp(`(?:${LINK_SCHEMES.join('|')})://friend/[\\w-]+(?:\\.[\\w-]+)?`, 'g')
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 const CODE_START = 'OP0', CODE_END = '0', TOKEN_BYTES = 9, KEY_BYTES = 32, SUM_BYTES = 4

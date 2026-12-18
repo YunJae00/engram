@@ -105,7 +105,7 @@ function Section({ section, rows, ...actions }: { section: ListSection; rows: Mo
   </section>
 }
 
-export function PlusMenu({ onGroup, onBot, onClose }: { onGroup(): void; onBot(): void; onClose(): void }) {
+export function PlusMenu({ onGroup, onBot, onFriend, onClose }: { onGroup(): void; onBot(): void; onFriend(): void; onClose(): void }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => { box.current?.querySelector<HTMLButtonElement>('button')?.focus() }, [])
   useEffect(() => {
@@ -121,6 +121,7 @@ export function PlusMenu({ onGroup, onBot, onClose }: { onGroup(): void; onBot()
   return <div ref={box} className="list-menu" role="menu" data-testid="list-plus-menu" onKeyDown={keys}>
     <button role="menuitem" data-testid="list-new-bot" onClick={onBot}>{t('list.newBot')}</button>
     <button role="menuitem" data-testid="list-new-group" onClick={onGroup}>{t('list.newGroup')}</button>
+    <button role="menuitem" data-testid="list-add-friend" onClick={onFriend}>{t('list.addFriend')}</button>
   </div>
 }
 
@@ -145,7 +146,7 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
   }
   const travel = (event: KeyboardEvent<HTMLDivElement>) => {
     if (sheet || menu || event.nativeEvent.isComposing || event.keyCode === 229) return
-    const items = [...root.current?.querySelectorAll<HTMLButtonElement>('.list-row-main, .list-foot-row') ?? []], at = items.indexOf(document.activeElement as HTMLButtonElement), typing = document.activeElement === search.current
+    const items = [...root.current?.querySelectorAll<HTMLButtonElement>('.list-row-main') ?? []], at = items.indexOf(document.activeElement as HTMLButtonElement), typing = document.activeElement === search.current
     if (at < 0 && !typing) return
     if (event.key === 'ArrowDown') { event.preventDefault(); items[Math.min(at + 1, items.length - 1)]?.focus() }
     else if (event.key === 'ArrowUp') { event.preventDefault(); if (at > 0) items[at - 1]!.focus(); else search.current?.focus() }
@@ -179,20 +180,19 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
   return <div ref={root} className="list-window" data-testid="list-window" onKeyDown={travel}>
     <header className="list-head">
       <div className="list-tools">
-        <button className="list-chip" data-testid="list-me" title={me} onClick={() => setSheet('me')}><Avatar name={me} seed={me} size={28} /><span className="list-chip-name">{me}</span></button>
-        <span className="list-anchor">
-          <button ref={plus} className="list-icon" data-testid="list-plus" aria-label={t('list.add')} title={t('list.add')} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(value => !value)}><Plus size={18} aria-hidden /></button>
-          {menu && <PlusMenu onClose={() => { setMenu(false); plus.current?.focus() }} onGroup={() => { setMenu(false); setSheet('group', plus.current) }} onBot={() => void newBot()} />}
-        </span>
-      </div>
-    </header>
-    <div className="list-body">
-      <div className="list-find">
         <label className="list-search">
           <Search size={15} aria-hidden />
           <input ref={search} data-testid="list-search" placeholder={t('list.search')} aria-label={t('list.search')} value={query} onChange={event => setQuery(event.target.value)} />
           {query && <button className="list-icon small" aria-label={t('list.close')} onClick={() => { setQuery(''); search.current?.focus() }}><X size={12} aria-hidden /></button>}
         </label>
+        <span className="list-anchor">
+          <button ref={plus} className="list-icon" data-testid="list-plus" aria-label={t('list.add')} title={t('list.add')} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(value => !value)}><Plus size={18} aria-hidden /></button>
+          {menu && <PlusMenu onClose={() => { setMenu(false); plus.current?.focus() }} onGroup={() => { setMenu(false); setSheet('group', plus.current) }} onFriend={() => { setMenu(false); setSheet('friend', plus.current) }} onBot={() => void newBot()} />}
+        </span>
+      </div>
+    </header>
+    <div className="list-body">
+      <div className="list-find">
         <div className="list-tabs" role="tablist">
           {(['people', 'chats'] as const).map(one => <button key={one} role="tab" aria-selected={tab === one} data-testid={`list-tab-${one}`} onClick={() => setTab(one)}>{t(one === 'people' ? 'list.tabPeople' : 'list.tabChats')}</button>)}
         </div>
@@ -202,7 +202,7 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
       {tab === 'people'
         ? <>
           {sections.map(section => <Section key={sectionKey(section)} section={section} rows={shownRows.filter(one => one.item.section && sectionKey(one.item.section) === sectionKey(section))} {...actions} />)}
-          {!query && <div className="list-empty list-foot-add" data-testid={friendless ? 'list-no-friends' : undefined}>{friendless && <p>{t('list.noFriends')}</p>}<button className="list-pill list-foot-row" data-testid="list-add-friend" onClick={event => setSheet('friend', event.currentTarget)}>{t('list.addFriend')}</button></div>}
+          {!query && friendless && <p className="list-empty list-foot-add" data-testid="list-no-friends">{t('list.noFriends')}</p>}
         </>
         : shownRows.length ? <ul className="list-rows list-chats" data-testid="list-chats">{shownRows.map(one => <Row key={one.item.room} row={one.item.row} motion={one.motion} {...actions} />)}</ul>
           : <p className="list-empty">{query ? t('list.noMatches') : t('list.noChats')}</p>}
@@ -210,6 +210,7 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
       </div>
     </div>
     <footer className="list-foot">
+      <button className="list-chip" data-testid="list-me" title={me} onClick={() => setSheet('me')}><Avatar name={me} seed={me} size={28} /><span className="list-chip-name">{me}</span></button>
       <button className="list-icon" data-testid="list-settings" aria-label={t('list.settings')} title={t('list.settings')} onClick={onSettings}><Settings size={17} aria-hidden /></button>
     </footer>
     {sheet === 'friend' && <AddFriendSheet onClose={() => setSheet(null)} />}

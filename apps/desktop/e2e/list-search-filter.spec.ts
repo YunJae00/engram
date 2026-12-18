@@ -94,11 +94,11 @@ test.describe.serial('list search', () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
   })
 
-  test('the list has no notifications bell; the footer keeps only settings and my face is at the top', async () => {
+  test('the list has no notifications bell; the footer keeps only my face and settings', async () => {
     await expect(page.getByTestId('notices-bell')).toHaveCount(0)
     const foot = page.locator('.list-foot')
-    await expect(foot.locator('button')).toHaveCount(1)
-    await expect(page.locator('.list-head').getByTestId('list-me')).toBeVisible()
+    await expect(foot.locator('button')).toHaveCount(2)
+    await expect(foot.getByTestId('list-me')).toBeVisible()
     await expect(foot.getByTestId('list-settings')).toBeVisible()
     await expect(foot.getByTestId('list-settings')).toHaveAttribute('aria-label', 'Settings')
   })

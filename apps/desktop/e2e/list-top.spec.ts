@@ -28,23 +28,30 @@ async function buttonArea(app: ElectronApplication, page: Page): Promise<Box> {
   return { x: free!.right, y: 0, width: free!.width - free!.right, height: free!.height }
 }
 
-const heads = (page: Page): Promise<(Box & { id: string })[]> => page.locator('.list-head button, .room-head button, .room-head .room-chip, .room-head .bot-name, [data-testid="work-chip"]').evaluateAll(nodes => nodes.filter(node => node.getClientRects().length).map(node => {
+const heads = (page: Page): Promise<(Box & { id: string })[]> => page.locator('.list-head button, .list-head .list-search, .room-head button, .room-head .room-chip, .room-head .bot-name, [data-testid="work-chip"]').evaluateAll(nodes => nodes.filter(node => node.getClientRects().length).map(node => {
   const box = node.getBoundingClientRect()
   return { id: node.getAttribute('data-testid') ?? node.className, x: box.x, y: box.y, width: box.width, height: box.height }
 }))
 const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
-test('my face and name sit at the top of the list and open my profile, the lead row carries the star, and Cmd or Ctrl+K, +1 to 9 and Alt+arrows reach search and rooms', async () => {
+test('search with + to its right is the top row of the list, my face and name sit at its foot left of settings and open my profile, the lead row carries the star, and Cmd or Ctrl+K, +1 to 9 and Alt+arrows reach search and rooms', async () => {
   const world = await peerWorld('e2e-list-top', ['미르', '가람'], {})
   app = await world.launch()
   const page = await listWindow(app)
   await windowSize(app, page, 1040, 720)
   const me = page.getByTestId('list-me')
-  await expect(page.locator('.list-head').getByTestId('list-me')).toBeVisible()
-  await expect(page.locator('.list-foot button')).toHaveCount(1)
-  await expect(page.locator('.list-foot').getByTestId('list-settings')).toBeVisible()
-  const [face, search] = [await me.boundingBox(), await page.getByTestId('list-search').boundingBox()]
-  expect(face!.y + face!.height).toBeLessThanOrEqual(search!.y)
+  await expect(page.locator('.list-head').getByTestId('list-search')).toBeVisible()
+  await expect(page.locator('.list-head').getByTestId('list-plus')).toBeVisible()
+  await expect(page.locator('.list-foot button')).toHaveCount(2)
+  await expect(page.locator('.list-foot').getByTestId('list-me')).toBeVisible()
+  const [search, plus, face, gear, rowsBox] = await Promise.all([page.locator('.list-head .list-search').boundingBox(), page.getByTestId('list-plus').boundingBox(), me.boundingBox(), page.getByTestId('list-settings').boundingBox(), page.locator('.list-panel').boundingBox()])
+  expect(Math.abs((search!.y + search!.height / 2) - (plus!.y + plus!.height / 2))).toBeLessThanOrEqual(1)
+  expect(search!.height).toBe(plus!.height)
+  expect(search!.x + search!.width).toBeLessThan(plus!.x)
+  expect(search!.y + search!.height).toBeLessThanOrEqual(rowsBox!.y)
+  expect(face!.y).toBeGreaterThanOrEqual(rowsBox!.y)
+  expect(Math.abs((face!.y + face!.height / 2) - (gear!.y + gear!.height / 2))).toBeLessThanOrEqual(1)
+  expect(face!.x + face!.width).toBeLessThan(gear!.x)
   const rows = await page.locator('.list-row').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-testid')!.slice('list-row-'.length)))
   expect(rows.slice(1)).toEqual([world.bots['미르']!.id, world.bots['가람']!.id])
   await expect(page.getByTestId('list-primary')).toHaveCount(1)
