@@ -268,6 +268,57 @@ test('8a2. a friend\'s bot named with @ in my bot\'s own room is asked by that b
   await windowPng(shopApp, mine, `${SHOTS}A2-4-away.png`)
 })
 
+test('8a3. a friend\'s bot named with @ in a group room, with no member named, is asked by the member who spoke last: its card waits in that member\'s own room, and the item sits under that member\'s first line in the group', async () => {
+  const loop = { ENGRAM_FRIEND_LOOPBACK: '1' }
+  const shop = await world('e2e-reg-friend-group', ['소라', '하람'], {
+    하람: [[{ tool: 'friend', args: { invite: true } }, { say: '초대 링크를 만들었어요.' }], [{ say: '하람이에요, 장은 제가 볼게요.' }], [{ say: '도담한테 물어볼게요.' }, { tool: 'ask_peer', args: { who: '도담', question: '이번 주 토요일 공방 열어요?' } }], [{ say: '도담 말로는 토요일에도 공방을 연대요.' }]],
+    소라: [[{ say: '소라는 나오면 안 돼요.' }]],
+  })
+  const pal = await world('e2e-reg-friend-group-b', ['도담'], {})
+  const links = async (paths: VaultPaths, bot: Bot): Promise<string[]> => (await readBotTranscript(paths, bot.id)).flatMap(turn => turn.role === 'assistant' ? invitesIn(turn.text) : [])
+  const shopApp = await shop.start(undefined, loop)
+  const mine = await say(shopApp, shop.bots['하람']!, '친구 초대 링크 만들어 줘')
+  await expect.poll(async () => (await links(shop.paths, shop.bots['하람']!)).length, { timeout: 30_000 }).toBeGreaterThan(0)
+  const invite = (await links(shop.paths, shop.bots['하람']!))[0]!
+  const palApp = await pal.start({ 도담: [[{ tool: 'friend', args: { accept: invite } }, { say: '받았어요.' }], [{ wait: 3000 }, { say: '토요일에도 공방 열어요.' }]] }, loop)
+  await say(palApp, pal.bots['도담']!, `이 초대 받아 줘 ${invite}`)
+  await expect.poll(async () => (await links(pal.paths, pal.bots['도담']!)).length, { timeout: 30_000 }).toBeGreaterThan(0)
+  const reply = (await links(pal.paths, pal.bots['도담']!)).at(-1)!
+  const list = await listWindow(shopApp)
+  await list.getByTestId('list-add-friend').click()
+  const sheet = list.getByTestId('add-friend-sheet')
+  await sheet.getByTestId('friend-take').click()
+  await sheet.getByTestId('friend-paste').fill(reply)
+  await sheet.getByTestId('friend-open').click()
+  await expect.poll(async () => (await readFriends(shop.paths)).friends.map(one => one.status), { timeout: 30_000 }).toEqual(['active'])
+  const friend = (await readFriends(shop.paths)).friends[0]!, owner = friend.owner.trim() || friend.name
+  await list.getByTestId('list-plus').click()
+  await list.getByTestId('list-new-group').click()
+  for (const name of ['소라', '하람']) await list.getByTestId('group-sheet').getByTestId(`group-pick-${shop.bots[name]!.id}`).click()
+  await list.getByTestId('group-create').click()
+  await expect.poll(async () => (await readRooms(shop.paths)).length, { timeout: 10_000 }).toBe(1)
+  const id = (await readRooms(shop.paths))[0]!.id
+  const group = await roomWindow(shopApp, id)
+  await send(group, '@하람 이번 주 장보기 누가 해?')
+  await expect(group.getByText('하람이에요, 장은 제가 볼게요.')).toBeVisible({ timeout: 30_000 })
+  await send(group, '@도담 이번 주 토요일에 공방 여는지 알아봐 줘')
+  await expect(mine.locator('.chat-approval')).toBeVisible({ timeout: 30_000 })
+  await expect(group.locator('.chat-approval')).toHaveCount(0)
+  await mine.locator('.chat-approval button.primary').click()
+  const item = group.getByTestId('sent-marker')
+  await expect(item.locator('.sent-name')).toHaveText(`${owner}의 도담`, { timeout: 30_000 })
+  await expect(item).toContainText('물어봄')
+  await expect(item).toHaveAttribute('data-asked', 'answered', { timeout: 60_000 })
+  await expect(group.getByText('도담 말로는 토요일에도 공방을 연대요.')).toHaveCount(1, { timeout: 60_000 })
+  const asked = '나:@도담 이번 주 토요일에 공방 여는지 알아봐 줘'
+  await expect.poll(async () => { const rows = await visibleRows(group); return rows.slice(rows.indexOf(asked)) }, { timeout: 20_000 }).toEqual([asked, '봇:도담한테 물어볼게요.', `항목:${owner}의 도담·답 왔어요`, '봇:도담 말로는 토요일에도 공방을 연대요.'])
+  expect((await groupLines(shop.paths, id)).filter(line => line.startsWith('하람>도담') || line.startsWith('소라>'))).toEqual(['하람>도담한테 물어볼게요.', '하람>도담 말로는 토요일에도 공방을 연대요.'])
+  await expect(group.getByText('소라는 나오면 안 돼요.')).toHaveCount(0)
+  expect((await readRooms(shop.paths))[0]!.members).toEqual([shop.bots['소라']!.id, shop.bots['하람']!.id])
+  await windowPng(shopApp, group, `${SHOTS}A2-3-group-asker.png`)
+  await expect(group.locator(NO_ERROR)).toHaveCount(0)
+})
+
 test('8b. a bot named with @ in another bot\'s 1:1 room is handed the work by that room\'s bot, and the answer comes back there from the room\'s bot', async () => {
   const w = await world('e2e-reg-guest', ['하람', '도경'], { 하람: [[{ say: '도경한테 물어볼게요.' }, assign({ who: '도경', brief: '회의실 층수 확인' })], [{ say: '도경이 알려줬어요. 회의실은 3층이에요.' }]], 도경: [[{ say: '이 말은 나오면 안 돼요.' }, handBack('회의실은 3층이에요.')]] })
   const app = await w.start()
