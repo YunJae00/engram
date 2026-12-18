@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { closeTestApp, sendEngramEvent, windowSize } from './navigation.js'
+import { closeTestApp, sendEngramEvent, settleAnimations, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { appendBotTurn, createBot, initVault, resetBotsToV2, type Bot } from 'core'
 import { createServer, type Server } from 'node:http'
@@ -101,7 +101,7 @@ test('a finished web preview in the docked work panel leaves the answer readable
   const threadBox = () => thread.evaluate((node) => { const { top, bottom, left, right } = node.getBoundingClientRect(); return { top, bottom, left, right } })
   const pinned = () => thread.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop <= 1)
   await expect.poll(pinned).toBe(true)
-  await pane.evaluate(async (node) => { await Promise.all(node.getAnimations().map((animation) => animation.finished)) })
+  await settleAnimations(pane)
   const before = await threadBox()
   const lane = `bot-${bots[0]!.id}`
 
@@ -113,7 +113,7 @@ test('a finished web preview in the docked work panel leaves the answer readable
   await expect(card).toBeVisible({ timeout: 20_000 })
   await expect(card).toHaveAttribute('data-source', 'web')
   await expect(card.locator('canvas[data-painted]')).toHaveCount(1, { timeout: 20_000 })
-  await panel.evaluate(async (node) => { await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished)) })
+  await settleAnimations(panel)
   const after = await threadBox()
   for (const side of ['top', 'bottom', 'left'] as const) expect(Math.abs(after[side] - before[side]), side).toBeLessThanOrEqual(1)
   expect(Math.abs(after.right - (await panel.boundingBox())!.x)).toBeLessThanOrEqual(1)
@@ -124,6 +124,6 @@ test('a finished web preview in the docked work panel leaves the answer readable
   const data = await app.evaluate(({ nativeImage }, size) => nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0x80), size).toDataURL(), size)
   await sendEngramEvent(app, { type: 'desktop:preview', frames: [{ id: `${lane}:window:1`, lane, title: 'Owned app', at: Date.now(), captureState: 'ready', current: false, data }] })
   await expect(panel.locator('.work-tab')).toHaveCount(2, { timeout: 20_000 })
-  await panel.evaluate(async (node) => { await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished)) })
+  await settleAnimations(panel)
   await expectAnswerClear(page, pane)
 })

@@ -3,7 +3,7 @@ import { addBotTask, appendBotTurn, noteRuns, saveArtifact } from 'core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, windowPng } from './navigation.js'
+import { closeTestApp, settleAnimations, windowPng } from './navigation.js'
 import { NO_ERROR, peerWorld, say, visibleRows } from './peer-world.js'
 import { listWindow } from './room-window.mjs'
 
@@ -44,7 +44,7 @@ test('a bot\'s profile shows what it remembers, its routines and the files it ma
   expect(await items(sheet, 'profile-files')).toEqual(['가마일지.md'])
   await expect(sheet.locator('input, textarea, select, [contenteditable]')).toHaveCount(0)
   await expect(sheet.getByTestId('bot-rename')).toHaveCount(0)
-  await list.locator('.sheet-scrim').evaluate(scrim => Promise.all(scrim.getAnimations({ subtree: true }).filter(one => Number.isFinite(Number(one.effect?.getComputedTiming().endTime))).map(one => one.finished)))
+  await settleAnimations(list.locator('.sheet-scrim'))
   await mkdir(SHOTS, { recursive: true })
   await writeFile(join(SHOTS, 'B8-1-profile.png'), await windowPng(app, list))
   await sheet.getByRole('button', { name: '가마일지.md' }).click()
@@ -103,7 +103,7 @@ test('a routine paused by chat reads 꺼 둠 on its profile; resumed it is on ag
   await room.getByTestId('bots-input').press('Enter')
   await expect(room.getByText('흙이 말랐어요. 오늘 물 주세요.')).toBeVisible({ timeout: 45_000 })
   await expect.poll(() => visibleRows(room.getByTestId('bots-thread'))).toEqual(['나:흙 확인 잠깐 멈춰 둬', '봇:흙 확인은 꺼 둘게요.', '나:흙 확인 다시 켜 줘', '봇:다시 켰어요.', '나:흙 확인 지금 한 번 해 줘', '봇:지금 한 번 볼게요.', '나:예약해 둔 요청 베란다 화분 흙 마름 확인', '봇:흙이 말랐어요. 오늘 물 주세요.'])
-  await room.getByTestId('bots-thread').evaluate(thread => Promise.all(thread.getAnimations({ subtree: true }).filter(one => Number.isFinite(Number(one.effect?.getComputedTiming().endTime))).map(one => one.finished)))
+  await settleAnimations(room.getByTestId('bots-thread'))
   await mkdir(SHOTS, { recursive: true })
   await writeFile(join(SHOTS, 'B9-1-run-now.png'), await windowPng(app, room))
   await expect(room.locator(NO_ERROR)).toHaveCount(0)

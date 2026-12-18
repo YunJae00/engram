@@ -3,7 +3,7 @@ import { appendBotTurn, createTask, listTasks, updateTask, type Bot } from 'core
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { peerWorld, visibleRows } from './peer-world.js'
-import { windowPng, windowSize } from './navigation.js'
+import { settleAnimations, windowPng, windowSize } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 
 const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/parity/shots/impl/', import.meta.url))
@@ -41,7 +41,7 @@ test('an allowed card stays where it stood as one line, also after a relaunch', 
   await expect.poll(() => visibleRows(thread(list)), { timeout: 30_000 }).toEqual(settled)
   await expect(list.getByTestId('task-approvals')).toHaveCount(0)
   await mkdir(SHOTS, { recursive: true })
-  await list.evaluate(() => Promise.all(document.getAnimations().filter(one => Number.isFinite(one.effect?.getComputedTiming().endTime)).map(one => one.finished)))
+  await settleAnimations(list)
   await writeFile(`${SHOTS}B11-1-settled-approved.png`, await windowPng(app, list))
 })
 
@@ -58,6 +58,6 @@ test('a routine\'s card nobody answered for 30 minutes reads expired and its act
   const card = (await listTasks(world.paths)).find(t => t.id === task.id)!.approvals[0]!
   expect([card.answer, card.settled, card.ended]).toEqual(['decline', true, 'expired'])
   await mkdir(SHOTS, { recursive: true })
-  await list.evaluate(() => Promise.all(document.getAnimations().filter(one => Number.isFinite(one.effect?.getComputedTiming().endTime)).map(one => one.finished)))
+  await settleAnimations(list)
   await writeFile(`${SHOTS}B11-2-expired.png`, await windowPng(app, list))
 })

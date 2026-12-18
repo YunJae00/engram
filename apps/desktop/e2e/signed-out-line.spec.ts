@@ -2,7 +2,7 @@ import { expect, test, type ElectronApplication } from '@playwright/test'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { peerWorld, visibleRows } from './peer-world.js'
-import { windowPng, windowSize } from './navigation.js'
+import { settleAnimations, windowPng, windowSize } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 
 const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/parity/shots/impl/', import.meta.url))
@@ -42,7 +42,7 @@ test('while no AI is signed in, three messages get one sign-in line; once signed
   await expect.poll(async () => await visibleRows(pane.getByTestId('bots-thread')), { timeout: 30_000 }).toEqual(['나:빨래 언제 걷을까', `봇:${SIGN_IN}`, '나:비 온대', '나:아직 연결 안 됐어?', '나:이제 됐지? 빨래 언제 걷어', '봇:빨래는 오후 세 시에 걷으면 돼요.'])
   await expect(pane.getByTestId('bots-typing')).toHaveCount(0, { timeout: 30_000 })
   await expect(list.getByTestId(`list-row-${raon.id}`).locator('.list-row-line')).toHaveText('빨래는 오후 세 시에 걷으면 돼요.')
-  await pane.getByTestId('bots-thread').evaluate(node => Promise.all(node.getAnimations({ subtree: true }).filter(one => one.effect?.getComputedTiming().endTime !== Infinity).map(one => one.finished)))
+  await settleAnimations(pane.getByTestId('bots-thread'))
   await mkdir(SHOTS, { recursive: true })
   await writeFile(`${SHOTS}B10-2-row-after-recovery.png`, await windowPng(app, list))
 })

@@ -1,7 +1,7 @@
 import { expect, test, chromium, type ElectronApplication, type Page } from '@playwright/test'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expandPreview, windowPng } from './navigation.js'
+import { expandPreview, settleAnimations, windowPng } from './navigation.js'
 import { roomWindow } from './room-window.mjs'
 
 export async function checkMissionLiveView(app: ElectronApplication, list: Page, siteUrl: string, browserPort: number, output: string): Promise<void> {
@@ -40,7 +40,7 @@ export async function checkMissionLiveView(app: ElectronApplication, list: Page,
   await expect(page.getByTestId('live-address')).toHaveValue(`${siteUrl}scroll`)
   await expect(page.getByTestId('web-pane')).toHaveAttribute('data-mode', 'side')
   await expect(page.getByTestId('web-pane')).not.toHaveAttribute('data-motion')
-  await page.getByTestId('web-pane').evaluate(async (node) => { await Promise.all(node.getAnimations().map((animation) => animation.finished)) })
+  await settleAnimations(page.getByTestId('web-pane'))
   await page.evaluate(async (lane) => {
     const rect = document.querySelector('.web-pane-stage')!.getBoundingClientRect()
     const width = Math.round(rect.width / 8) * 8, height = Math.round(rect.height / 8) * 8

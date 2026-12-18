@@ -66,6 +66,14 @@ export async function windowSize(app: ElectronApplication, page: Page, width: nu
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
 }
 
+export async function settleAnimations(target: Page | Locator): Promise<void> {
+  const settle = async (node: Element | void) => {
+    const moving = () => (node ? node.getAnimations({ subtree: true }) : document.getAnimations()).filter(one => one.playState === 'running' && Number.isFinite(Number(one.effect?.getComputedTiming().endTime)))
+    for (let left = moving(); left.length; left = moving()) await Promise.all(left.map(one => one.finished.catch(() => undefined)))
+  }
+  await ('page' in target ? target.evaluate(settle) : target.evaluate(settle))
+}
+
 export async function windowPng(app: ElectronApplication, target: Page | Locator, path?: string): Promise<Buffer> {
   const page = 'page' in target ? target.page() : target
   const rect = 'page' in target ? await target.evaluate(node => {

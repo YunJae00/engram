@@ -3,7 +3,7 @@ import { appendBotTurn, changeRooms, newRoom } from 'core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { NO_ERROR, peerWorld, visibleRows } from './peer-world.js'
-import { windowPng, windowSize } from './navigation.js'
+import { settleAnimations, windowPng, windowSize } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 
 const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/parity/shots/impl/', import.meta.url))
@@ -82,7 +82,7 @@ test('답장 on a member\'s message in a group addresses that member alone: the 
   await expect(pane.getByTestId('bots-input')).toBeFocused()
   await pane.getByTestId('bots-input').fill('어디서 빌려?')
   await mkdir(SHOTS, { recursive: true })
-  await list.evaluate(() => Promise.all(document.getAnimations().filter(one => Number.isFinite(Number(one.effect?.getComputedTiming().endTime))).map(one => one.finished)))
+  await settleAnimations(list)
   await writeFile(`${SHOTS}B4-1-reply-compose.png`, await windowPng(app, list))
   await pane.getByTestId('bots-input').press('Enter')
   await expect.poll(async () => await visibleRows(thread), { timeout: 30_000 }).toEqual(['나:이번 주말에 뭐 할까', '봇:전시 보러 가요.', '봇:자전거 타요.', '봇:집에서 쉬어요.', '나:어디서 빌려?', '봇:뚝섬에서 빌려 타면 편해요.'])
@@ -92,7 +92,7 @@ test('답장 on a member\'s message in a group addresses that member alone: the 
   await expect(pane.getByTestId('bubble-quote')).toHaveText(['도담자전거 타요.'])
   const quote = await pane.getByTestId('bubble-quote').boundingBox(), bubble = await pane.locator('.bubble-msg.user').last().boundingBox()
   expect(quote!.y + quote!.height).toBeLessThanOrEqual(bubble!.y + 1)
-  await list.evaluate(() => Promise.all(document.getAnimations().filter(one => Number.isFinite(Number(one.effect?.getComputedTiming().endTime))).map(one => one.finished)))
+  await settleAnimations(list)
   await writeFile(`${SHOTS}B4-2-reply-sent.png`, await windowPng(app, list))
   await pane.getByTestId('bubble-quote').click()
   await expect(target).toBeFocused()
