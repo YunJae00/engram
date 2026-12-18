@@ -35,7 +35,7 @@ it.each([
     const line = signInMessage(korean)
     expect(calls).toHaveLength(1)
     expect(events.filter(event => event.type === 'chat:error')).toEqual([])
-    expect(events.filter(event => event.type === 'chat:done')).toEqual([{ type: 'chat:done', channel: world.channel, text: line, resend: true }])
+    expect(events.filter(event => event.type === 'chat:done')).toEqual([{ type: 'chat:done', channel: world.channel, text: line, resend: true, key: 'sign-in:start' }])
     const stored = (await readBotTranscript(world.paths, world.bot.id)).filter(turn => !turn.progress)
     expect(stored.map(turn => [turn.role, turn.text, !!turn.error])).toEqual([['user', ask, false], ['assistant', line, false]])
     await vi.waitFor(() => expect(engineHealthOf(id)).toEqual({ healthy: false, reason: 'auth' }))

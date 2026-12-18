@@ -1081,7 +1081,7 @@ export function registerIpc(ctx: VaultContext): void {
       const botId = placeOf(channel)?.botId ?? '', where = room?.id ?? botId
       const by = room && { id: botId, name: (await loadBots(paths)).find(bot => bot.id === botId)?.name.trim() ?? '' }
       const added = await appendBotTurn(paths, where, { role: 'assistant', text: body, work: progressWork(channel), at: shownAt(channel), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}), ...(key ? { key } : {}), ...(files?.length ? { files: [...files] } : {}), ...(by ? { by, ...(room.turn ? { turn: room.turn } : {}) } : {}) }, allowed)
-      if (added) broadcast({ type: 'chat:done', channel, text: body, ...(files?.length ? { files: [...files] } : {}), ...(resend ? { resend: true } : {}), ...(by ? { by, ...(key ? { key } : {}) } : {}) })
+      if (added) broadcast({ type: 'chat:done', channel, text: body, ...(files?.length ? { files: [...files] } : {}), ...(resend ? { resend: true } : {}), ...(key ? { key } : {}), ...(by ? { by } : {}) })
       return added || !!(key && await keptTurn(paths, where, key))
     },
     learn: (question, answer, goal) => learnFromAnswer(ctx, question, answer, goal),

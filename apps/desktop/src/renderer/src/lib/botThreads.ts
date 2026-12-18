@@ -445,7 +445,7 @@ export function createBotThreads(initialSelected: string | null = null) {
       }
       if (event.type === 'chat:done') {
         const at = streamingAt(current.messages), next = [...current.messages]
-        if (at >= 0) next[at] = { ...next[at]!, text: event.text || next[at]!.text, streaming: false, ...(event.id ? { id: event.id } : {}), ...(event.evidence ? { evidence: event.evidence } : {}), ...(event.files?.length ? { files: event.files } : {}), ...(event.options?.length ? { options: event.options } : {}) }
+        if (at >= 0) next[at] = { ...next[at]!, text: event.text || next[at]!.text, streaming: false, ...(event.id ? { id: event.id } : {}), ...(event.key ? { key: event.key } : {}), ...(event.evidence ? { evidence: event.evidence } : {}), ...(event.files?.length ? { files: event.files } : {}), ...(event.options?.length ? { options: event.options } : {}) }
         settle(id, at >= 0 ? underAsides(next, at) : next)
         return id
       }

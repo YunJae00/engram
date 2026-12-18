@@ -220,3 +220,16 @@ it('a row stored while the room was still answering is drawn once the answer set
   await vi.waitFor(() => expect(botThreads.thread('late-ask').messages.map(m => m.text)).toEqual(['Pick a day', 'Saturday works.', 'Which time suits you?']))
   expect(botThreads.thread('late-ask').busy).toBe(false)
 })
+
+it('an answer that settles while its bot keeps working is drawn once when the room reads its stored row back', async () => {
+  botThreads.load('kept-once', [{ role: 'assistant', text: 'Morning' }])
+  botThreads.begin('kept-once', 'Check the plants now')
+  fixture.receive({ type: 'bot:working', channel: 'bot-kept-once', working: true })
+  fixture.receive({ type: 'chat:done', channel: 'bot-kept-once', text: 'The fern needs water.', key: 'answer:i-7' })
+  fixture.botTranscript.mockReset().mockReturnValue(new Promise(() => {})).mockResolvedValueOnce([{ role: 'assistant', text: 'Morning' }, { role: 'user', text: 'Check the plants now' }, { role: 'assistant', text: 'The fern needs water.', key: 'answer:i-7' }])
+  fixture.receive({ type: 'room:changed', room: 'kept-once' })
+  await vi.waitFor(() => expect(fixture.botTranscript).toHaveBeenCalled())
+  await new Promise(resolve => setImmediate(resolve))
+  expect(botThreads.thread('kept-once').busy).toBe(true)
+  expect(botThreads.thread('kept-once').messages.map(m => m.text)).toEqual(['Morning', 'Check the plants now', 'The fern needs water.'])
+})
