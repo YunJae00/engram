@@ -1,6 +1,6 @@
 import type { CharacterId } from '../../../../packages/core/src/bot-character.js'
 import type { InviteReason } from '../../../../packages/core/src/friend-invite.js'
-import type { ChatTurnDto, NoteDto, CardDto, InboxDto, BotDto, BotTurnDto, RoutineBlockDto, UpdateCheckDto, EngineStatusDto, DelegatedTaskDto, ChatRequestDto, ChatAttachmentDto, ChatAttachmentPreviewDto, SweepReportDto, SearchHitDto, BrainFabricDto, AbsorbStatusDto, PendingWorkDto, EngramEvent, AgentInputDto, NativeSurfaceDto, BrowserTabDto, RoomJobsDto, RoomLineDto } from './types.js'
+import type { NoteDto, CardDto, InboxDto, BotDto, BotTurnDto, RoutineBlockDto, UpdateCheckDto, EngineStatusDto, DelegatedTaskDto, ChatRequestDto, ChatAttachmentDto, ChatAttachmentPreviewDto, SweepReportDto, SearchHitDto, BrainFabricDto, AbsorbStatusDto, PendingWorkDto, EngramEvent, AgentInputDto, NativeSurfaceDto, BrowserTabDto, RoomJobsDto, RoomLineDto } from './types.js'
 import type { DesktopApi } from './desktop.js'
 import type { DevelopersApi } from './developers.js'
 
@@ -61,7 +61,6 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   roomOpen(room: string): Promise<void>
   roomShow(room: string | null): Promise<boolean>
   roomWindows(): Promise<string[]>
-  roomTurns(room: string): Promise<ChatTurnDto[]>
   roomSend(room: string, text: string, attachments: string[]): Promise<void>
   routineRun(
     id: string,

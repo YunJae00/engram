@@ -158,6 +158,7 @@ it('every decision and approval card in a room is mounted inside the one motion 
   const view = css('views/RoomView.tsx')
   const inside = [...view.matchAll(/<DecisionMotion>([\s\S]*?)<\/DecisionMotion>/g)].map(match => match[1]!).join('\n')
   for (const card of ['<Choices ', '<ThreadAsks ', '<PermissionCard ', '<TaskApprovals ']) expect(view.split(card).length - 1, card).toBe(inside.split(card).length - 1)
-  expect(inside.split('<TaskApprovals ').length - 1).toBe(1)
+  expect(inside.split('<ThreadAsks ').length - 1).toBe(1)
+  expect(view).not.toContain('<TaskApprovals ')
   for (const gate of ['TaskApprovals', 'PermissionCard', 'PressGate', 'SubmitGate', 'ThreadAsks']) expect(css(`components/${gate}.tsx`), gate).not.toMatch(/DecisionMotion|decisionMotion/)
 })

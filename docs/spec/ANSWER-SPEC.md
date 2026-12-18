@@ -145,6 +145,7 @@ first visible text ≤ 2 s; simple answer done ≤ 8 s; one lookup ≤ 20 s; fil
 - When the model can answer from what it has, its text is the answer, sent as written (section 5 rules apply). When it cannot, it says so (refused) or calls `ask_owner`, which shows the existing approval card in that friend's room; the friend's side shows it is waiting. Approve gives the model the go-ahead as the tool result; decline ends the ask as refused.
 - Every exchange is stored as turns of that friend's room and one line goes to the exchange log (who, when, question, answer), listed and deleted by chat.
 - In a friend's room, what the person types goes to the friend's bot as typed: no lead step, no card. The friend bot's answer is stored as that room's turn.
+- A friend's bot's room looks and behaves like a bot room: the same view, bubbles and times, and the bot's avatar shows whether it is answering, waiting for its owner, or refused, and is drawn dimmed while it is away. It has no work panel and no stop.
 - No key, fingerprint, address, token, message id or state name is shown to the person.
 
 ## 14. Rooms with several bots

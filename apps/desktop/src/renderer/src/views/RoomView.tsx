@@ -34,7 +34,6 @@ import { PermissionCard } from '../components/PermissionCard.js'
 import { BotComposer } from '../components/BotComposer.js'
 import { BotEmpty } from '../components/BotEmpty.js'
 import { BotName } from '../components/BotName.js'
-import { TaskApprovals } from '../components/TaskApprovals.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import { ScreenMark } from '../components/ScreenMark.js'
 import { useScreenLanes } from '../lib/screenLanes.js'
@@ -54,7 +53,7 @@ function RoomHead({ row, naming, children }: { row: ListRow | undefined; naming?
     {row?.untitled && naming
       ? <BotName key={row.room} id={row.room} name={row.name} taken={naming.taken} onNamed={naming.onNamed} />
       : <Chip className="room-chip" title={row?.kind === 'bot' ? rowLabel(row) : undefined} {...Chip === 'button' ? { type: 'button' as const, onClick: () => setProfile(true) } : {}}>
-        {row && <span className="room-face"><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} state={row.kind === 'bot' ? botState(row) : undefined} />{row.kind === 'bot' && screen && <ScreenMark />}</span>}
+        {row && <span className="room-face"><Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} state={row.kind === 'group' ? undefined : botState(row)} away={row.connected === false} />{row.kind === 'bot' && screen && <ScreenMark />}</span>}
         <strong>{row?.name ?? ''}</strong>
       </Chip>}
     {profile && row && <ProfileSheet row={row} onClose={() => setProfile(false)} onChat={() => setProfile(false)} />}
@@ -157,7 +156,17 @@ function ChatNotice() {
   </p>
 }
 
-function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | undefined; rows: ListRows | null; onOpen?: (room: string) => void }) {
+interface RoomCaps { asks: boolean; stop: boolean; panel: boolean; mentions: boolean; lead: boolean }
+const roomCaps = (room: string): RoomCaps => isRoom(room)
+  ? { asks: true, stop: false, panel: false, mentions: false, lead: false }
+  : { asks: false, stop: true, panel: true, mentions: true, lead: true }
+
+function AskCaption({ state, lang }: { state: RoomState | undefined; lang: ThreadLang }) {
+  return state && state !== 'sent' ? <p className="bubble-caption room-state" role="status" data-testid="room-state">{threadT(lang)(`room.${state}`)}</p> : null
+}
+
+function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefined; rows: ListRows | null; onOpen?: ((room: string) => void) | undefined }) {
+  const caps = roomCaps(room)
   const bots = useBots()
   const roster = useRoster(room, bots, rows, isGroupRoom(room) ? seatsOf(row) : undefined)
   const poke = useCallback(() => { for (const one of roster) if (one.owner !== undefined) void api.friendPoke(one.id).catch(() => undefined) }, [roster])
@@ -169,7 +178,8 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const listRef = useRef<HTMLDivElement | null>(null)
   const thread = () => botThreads.thread(room)
   const work = useRoomWork(room), { busy, speaking } = work
-  const { messages, loaded, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
+  const { messages: turns, loaded, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
+  const messages = useMemo(() => caps.asks ? turns.filter(turn => !stateTurn(turn)) : turns, [caps.asks, turns])
   const { decision, shown, answer } = useRoomDecision(room, messages, busy)
   const laneOf = () => thread().lane ?? botChannel(room)
   const latest = useSyncExternalStore(botThreads.subscribe, laneOf, laneOf)
@@ -181,12 +191,13 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   const paged = usePageShown(lane)
   const docs = useDocTabs(room)
   const panel = useWorkPanel(lane, frames, docs, busy, compact, paged === 'side' || paged === 'full')
-  const lang = threadLang(messages)
+  const lang = threadLang(turns)
   useEffect(() => {
     const open = (event: Event) => openFile(room, String((event as CustomEvent<string>).detail))
     window.addEventListener('engram:open-artifact', open)
     return () => window.removeEventListener('engram:open-artifact', open)
   }, [room])
+  useEffect(() => { if (caps.asks) void api.friendPoke(room).catch(() => undefined) }, [caps.asks, room])
   const [opened, setOpened] = useState<string | null>(null)
   useEffect(() => {
     let live = true
@@ -195,26 +206,43 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
   }, [room])
   const { away, toFoot } = useStickToBottom(listRef, messages.slice(older), room)
   useLoadEarlier(listRef, room, older)
-  const send = (message: string, attachments: ChatAttachmentDto[] = []) => {
-    if (message || attachments.length) answer(message, text => void sendBotMessage(api, botThreads, room, text, attachments))
+  const send = (message: string, attachments: readonly ChatAttachmentDto[] = []) => {
+    if (!message && !attachments.length) return
+    if (!caps.asks) return answer(message, text => void sendBotMessage(api, botThreads, room, text, [...attachments]))
+    botThreads.setDraft(room, '')
+    botThreads.setAttachments(room, [])
+    void api.roomSend(room, message, attachments.map(one => one.id))
   }
   const stop = () => {
     const line = threadT(lang)('bubble.stopped')
     botThreads.stop(room, line, line)
     void api.chatAbort(botChannel(room)).catch(() => undefined).then(() => botThreads.stopEnded(room))
   }
+  const asked = new Map(caps.asks ? turns.filter(turn => turn.role === 'assistant' && turn.turn).map(turn => [turn.turn!, stateTurn(turn)]) : [])
+  const last = turns.at(-1), askState = caps.asks && last && !last.turn ? stateTurn(last) : undefined
   const group = isGroupRoom(room), line = useRoomLine(room), named = useMemo(() => new Map(bots.map(one => [one.id, one.name.trim()])), [bots])
   const seats = seatsOf(row)
   const screens: Seat[] = group ? here.flatMap(one => { const id = placeOf(one)?.botId, who = bots.find(bot => bot.id === id); return who ? [{ lane: one, id: who.id, name: who.name, avatar: who.avatar }] : [] }) : []
   const seat = (one: string) => watch({ room, lane: one })
   const self: Speaker | undefined = bot ? { id: bot.id, name: bot.name, ...bot.avatar ? { avatar: bot.avatar } : {} } : row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }
+  const empty = caps.asks
+    ? row && <div className="bot-empty" data-testid="friend-empty">
+      <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={72} state={botState(row)} away={row.connected === false} />
+      <h2 className="bot-empty-name">{row.name}</h2>
+      <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
+    </div>
+    : group ? <p className="bot-empty group-empty" data-testid="group-empty">{t('group.empty', { names: nameList(seats, named) })}</p> : bot && <BotEmpty bot={bot} />
+  const foot = askState ? <AskCaption state={askState} lang={lang} /> : line.next.length || line.away.length || work.jobs.waiting?.length ? <RoomFoot line={line} waiting={work.jobs.waiting ?? []} names={named} lang={lang} onOpen={onOpen} /> : undefined
+  const notice = caps.asks
+    ? row?.connected === false && <p className="chat-notice" role="status" data-testid="friend-away"><span>{t('room.friendAway')}</span></p>
+    : <><ReplyNotice room={room} messages={messages} bots={bots} self={self} lang={lang} /><MentionAway room={room} roster={roster} group={group} /><ChatNotice /></>
   return <>
-    <RoomHead row={row} naming={{ taken: bots.filter(one => one.id !== room).map(one => one.name.trim()), onNamed: () => zone.current?.querySelector('textarea')?.focus() }}>{group && <MemberStrip room={room} seats={seats} bots={bots} rows={rows} onOpen={onOpen} screens={here} onWatch={one => { seat(one); webPane.open(one) }} />}<WorkChip panel={panel} lang={lang} /></RoomHead>
+    <RoomHead row={row} naming={{ taken: bots.filter(one => one.id !== room).map(one => one.name.trim()), onNamed: () => zone.current?.querySelector('textarea')?.focus() }}>{group && <MemberStrip room={room} seats={seats} bots={bots} rows={rows} onOpen={onOpen} screens={here} onWatch={one => { seat(one); webPane.open(one) }} />}{caps.panel && <WorkChip panel={panel} lang={lang} />}</RoomHead>
     <section className="room-body bots-main" ref={host}>
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
-          {messages.length === 0 && loaded && !busy && (group ? <p className="bot-empty group-empty" data-testid="group-empty">{t('group.empty', { names: nameList(seats, named) })}</p> : bot && <BotEmpty bot={bot} />)}
-          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} onResend={resend} onReply={reply} after={message => <PastChoices options={pastOptions(messages, message, decision)} />} foot={line.next.length || line.away.length || work.jobs.waiting?.length ? <RoomFoot line={line} waiting={work.jobs.waiting ?? []} names={named} lang={lang} onOpen={onOpen} /> : undefined}>
+          {messages.length === 0 && loaded && !busy && empty}
+          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} {...caps.lead ? { onResend: resend, onReply: reply } : {}} after={message => <>{message.role === 'user' && message.turn && <AskCaption state={asked.get(message.turn)} lang={lang} />}<PastChoices options={pastOptions(messages, message, decision)} /></>} foot={foot}>
             <DecisionMotion>
               <Choices decision={decision} scope={opened === room ? room : undefined} lang={lang} onPick={text => send(text)} />
               <ThreadAsks botId={room} shown={shown} />
@@ -223,63 +251,10 @@ function BotRoom({ room, row, rows, onOpen }: { room: string; row: ListRow | und
           </BotMessages>
         </div>
         {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
-        <BotComposer botId={room} initialDraft={draft} busy={speaking} placeholder={t('bots.placeholder')} notice={<><ReplyNotice room={room} messages={messages} bots={bots} self={self} lang={lang} /><MentionAway room={room} roster={roster} group={isGroupRoom(room)} /><ChatNotice /></>} roster={roster} onMentionOpen={poke} dropZone={zone} onSend={send} onStop={stop} />
+        <BotComposer botId={room} initialDraft={draft} busy={caps.stop && speaking} placeholder={caps.asks ? t('room.friendPlaceholder', { name: row?.name ?? '' }) : t('bots.placeholder')} notice={notice} {...caps.mentions ? { roster, onMentionOpen: poke } : {}} dropZone={zone} onSend={send} onStop={stop} />
       </div>
-      <ChatFiles.Provider value={linkedFiles(messages)}><WorkPanel panel={panel} busy={busy} lang={lang} seats={screens} onSeat={seat} /></ChatFiles.Provider>
-      <WebPane key={lane} channel={lane} busy={busy} docked={panel.shown && !compact} onStop={stop} toolbar={<SeatTabs seats={screens} lane={lane} lang={lang} onSeat={seat} />} />
-    </section>
-  </>
-}
-
-function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
-  const work = useRoomWork(room)
-  const shown = () => botThreads.thread(room).messages
-  const turns = useSyncExternalStore(botThreads.subscribe, shown, shown)
-  const [local, setLocal] = useState<RoomState | null>(null)
-  const [opened, setOpened] = useState<string | null>(null)
-  const listRef = useRef<HTMLDivElement | null>(null)
-  const zone = useRef<HTMLDivElement | null>(null)
-  useEffect(() => { void api.friendPoke(room).catch(() => undefined) }, [room])
-  useEffect(() => {
-    let live = true
-    const load = () => void api.roomTurns(room).then(next => { if (live) { botThreads.load(room, next); setOpened(room) } }).catch(() => undefined)
-    load()
-    const off = api.onEvent(event => { if (event.type === 'room:changed' && event.room === room) load() })
-    return () => { live = false; off() }
-  }, [room])
-  const messages = turns.filter(turn => !stateTurn(turn))
-  useStickToBottom(listRef, messages, room)
-  const tt = threadT(threadLang(turns))
-  const last = turns.at(-1), state = local ?? (last && !last.turn ? stateTurn(last) : undefined)
-  const asked = new Map(turns.filter(turn => turn.role === 'assistant' && turn.turn).map(turn => [turn.turn!, stateTurn(turn)]))
-  const status = (message: BotMessage) => {
-    const shown = message.role === 'user' && message.turn ? asked.get(message.turn) : undefined
-    return shown && shown !== 'sent' && <p className="bubble-caption room-state" role="status" data-testid="room-state">{tt(`room.${shown}`)}</p>
-  }
-  const foot = state && state !== 'sent' && <p className="bubble-caption room-state" role="status" data-testid="room-state">{tt(`room.${state}`)}</p>
-  const send = (text: string, attachments: readonly ChatAttachmentDto[]) => {
-    if (!text && !attachments.length) return
-    setLocal(null)
-    botThreads.setDraft(room, '')
-    botThreads.setAttachments(room, [])
-    void api.roomSend(room, text, attachments.map(one => one.id))
-  }
-  return <>
-    <RoomHead row={row} />
-    <section className="room-body bots-main">
-      <div className="bots-chat" ref={zone}>
-        <div className="bots-thread conversation-thread" data-testid="room-thread" data-room={room} ref={listRef}>
-          {messages.length === 0 && row && <div className="bot-empty" data-testid="friend-empty">
-            <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={72} />
-            <h2 className="bot-empty-name">{row.name}</h2>
-            <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
-          </div>}
-          <BotMessages scope={opened === room ? room : undefined} messages={messages} self={row && { id: row.room, name: row.name, ...row.avatar ? { avatar: row.avatar } : {} }} {...work} after={status} foot={foot}>
-            <DecisionMotion><TaskApprovals botId={room} /></DecisionMotion>
-          </BotMessages>
-        </div>
-        <BotComposer botId={room} initialDraft="" busy={false} placeholder={t('room.friendPlaceholder', { name: row?.name ?? '' })} notice={row?.connected === false && <p className="chat-notice" role="status" data-testid="friend-away"><span>{t('room.friendAway')}</span></p>} dropZone={zone} onSend={send} onStop={() => undefined} />
-      </div>
+      {caps.panel && <ChatFiles.Provider value={linkedFiles(messages)}><WorkPanel panel={panel} busy={busy} lang={lang} seats={screens} onSeat={seat} /></ChatFiles.Provider>}
+      {caps.panel && <WebPane key={lane} channel={lane} busy={busy} docked={panel.shown && !compact} onStop={stop} toolbar={<SeatTabs seats={screens} lane={lane} lang={lang} onSeat={seat} />} />}
     </section>
   </>
 }
@@ -287,6 +262,6 @@ function FriendRoom({ room, row }: { room: string; row: ListRow | undefined }) {
 export function RoomView({ room, rows, onOpen }: { room: string; rows: ListRows | null; onOpen?: (room: string) => void }) {
   const row = rows?.people.flatMap(section => section.rows).find(one => one.room === room)
   return <div className="room-window bots-view" data-testid="room-view" data-kind={isRoom(room) ? 'friend' : isGroupRoom(room) ? 'group' : 'bot'}>
-    {isRoom(room) ? <FriendRoom room={room} row={row} /> : <BotRoom room={room} row={row} rows={rows} onOpen={onOpen} />}
+    <Room room={room} row={row} rows={rows} onOpen={onOpen} />
   </div>
 }

@@ -90,13 +90,14 @@ describe('a bot\'s state is one value, derived the same way everywhere a bot is 
     expect(['  <- search_web: 결과 세 개', '<- read_file: 내용'].map(isStep)).toEqual([false, false])
   })
 
-  it('a row reads its state aloud and on hover, naming the step a working bot is on, and a friend\'s bot keeps only its name and unread count', () => {
+  it('a row reads its state aloud and on hover, naming the step a working bot is on, and a friend\'s bot reads the same states from what its link stored', () => {
     expect(rowLabel(row({ queued: 2 }))).toMatch(/^이끼, \S.*2/)
     expect(rowLabel(row({ waiting: true, working: true }))).toBe(`이끼, ${t('presence.waiting')}`)
     expect(rowLabel(row({ working: true, unread: 1 }))).toMatch(new RegExp(`^이끼, ${t('bots.thinking')}, `))
     expect(rowLabel(row({ working: true, step: 'search_web: 망원동 꽃집' }))).toBe(`이끼, ${t('bots.stepSearchWeb', { arg: '망원동 꽃집' })}`)
     expect(rowLabel(row({ working: true, step: 'search_web: 망원동 꽃집', queued: 1 }))).toMatch(new RegExp(`^이끼, ${t('bots.stepSearchWeb', { arg: '망원동 꽃집' })}, \\S.*1`))
     expect(rowLabel(row({}))).toBe('이끼')
-    expect(rowLabel(row({ kind: 'friend', working: true }))).toBe('이끼')
+    expect(rowLabel(row({ kind: 'friend', working: true }))).toBe(`이끼, ${t('bots.thinking')}`)
+    expect(rowLabel(row({ kind: 'friend', waiting: true }))).toBe(`이끼, ${t('presence.waiting')}`)
   })
 })

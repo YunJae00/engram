@@ -92,6 +92,7 @@
 .avatar[data-beat='4'] { --avatar-beat: -5.3s; }
 .avatar[data-beat='5'] { --avatar-beat: -2.6s; }
 .avatar .avatar-lids { animation: avatar-blink var(--motion-avatar-blink) var(--ease-linear) var(--avatar-beat) infinite; }
+.avatar[data-away] { opacity: .45; }
 .avatar[data-state='idle'] .avatar-body { animation: avatar-breathe var(--motion-avatar-breath) var(--ease-in-out) var(--avatar-beat) infinite; }
 .avatar[data-state='idle'] .avatar-look { animation: avatar-glance var(--motion-avatar-glance) var(--ease-in-out) var(--avatar-beat) infinite; }
 .avatar[data-state='thinking'] .avatar-body { animation: avatar-ponder var(--motion-avatar-ponder) var(--ease-in-out) var(--avatar-beat) infinite; }

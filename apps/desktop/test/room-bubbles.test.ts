@@ -163,7 +163,7 @@ it('my own bot\'s room holds its header, one thread and the input, and no list, 
   expect(html.match(/data-testid="bots-thread"/g)).toHaveLength(1)
   expect(html).toContain('data-room="bot-plain"')
   expect(html.match(/data-testid="bots-input"/g)).toHaveLength(1)
-  for (const absent of ['list-window', 'list-row', 'app-sidebar', 'topbar', 'room-thread']) expect(html).not.toContain(absent)
+  for (const absent of ['list-window', 'list-row', 'app-sidebar', 'topbar', 'friend-empty', 'friend-away']) expect(html).not.toContain(absent)
 })
 
 it('an old question row reads as its question with its choices, in the room and in the list row, and the stored file is left as it was', async () => {

@@ -8,7 +8,7 @@ export const rowPreview = (row: ListRow): string => rowLine(row) || row.role || 
 export const rowWaiting = (row: ListRow): string => row.waiting ? t('list.waiting') : !row.working && row.queued ? t('list.queued', { n: row.queued }) : ''
 
 export function rowLabel(row: ListRow): string {
-  const now = row.kind === 'friend' ? 'idle' : botState(row), doing = now === 'waiting' ? t('presence.waiting') : now === 'working' || now === 'thinking' ? activityLabel(t, row.step ? [row.step] : []) : undefined
+  const now = botState(row), doing = now === 'waiting' ? t('presence.waiting') : now === 'working' || now === 'thinking' ? activityLabel(t, row.step ? [row.step] : []) : undefined
   return [row.name, ...doing ? [doing] : [], ...row.queued ? [t('list.queued', { n: row.queued })] : [], ...row.unread ? [t('list.unread', { n: row.unread })] : []].join(', ')
 }
 

@@ -1,8 +1,9 @@
 import type { BotAvatar } from './bots.js'
 import { scriptLanguage } from './task-proposal.js'
 import { isUntitledBotName } from './untitled-bot.js'
+import { friendAsk } from './friend-room.js'
 
-export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; unresolved?: boolean; by?: { id: string; name: string } }
+export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; unresolved?: boolean; by?: { id: string; name: string }; turn?: string; work?: string[] }
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListPal { friend: string; owner: string; connected: boolean }
@@ -54,7 +55,8 @@ export function lineOf(text: string): string {
 function row(room: string, kind: ListRow['kind'], name: string, turns: readonly ListTurn[], input: ListInput): ListRow {
   const said = turns.filter(turn => !turn.progress && !turn.error && turn.text.trim())
   const last = said.at(-1)
-  const working = input.working.includes(room)
+  const ask = kind === 'friend' ? friendAsk(turns) : undefined
+  const working = ask === 'asking' || input.working.includes(room)
   const latest = turns.filter(turn => turn.text.trim() && !turn.error).at(-1)
   const mark = input.seen[room]
   const fresh = mark === undefined ? turns.filter(turn => turn.at > input.since) : turns.slice(turns.map(turnKey).lastIndexOf(mark) + 1)
@@ -68,11 +70,11 @@ function row(room: string, kind: ListRow['kind'], name: string, turns: readonly 
     ...last ? { at: last.at } : {},
     unread: fresh.filter(countsUnread).length,
     working,
-    ...input.waiting?.includes(room) ? { waiting: true as const } : {},
+    ...ask === 'waiting' || input.waiting?.includes(room) ? { waiting: true as const } : {},
     ...working && latest?.role === 'assistant' ? { saying: lineOf(latest.text) } : {},
     ...working && input.steps?.[room] ? { step: input.steps[room] } : {},
     ...input.queued?.[room] ? { queued: input.queued[room] } : {},
-    ...!working && (turns.at(-1)?.error || turns.some(turn => turn.unresolved)) ? { failed: true as const } : {},
+    ...!working && (ask === 'refused' || turns.at(-1)?.error || turns.some(turn => turn.unresolved)) ? { failed: true as const } : {},
   }
 }
 

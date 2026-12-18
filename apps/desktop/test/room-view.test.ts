@@ -1,12 +1,16 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
-import { ROOM_STATES } from '../src/shared/rooms.js'
+import { ROOM_STATES } from '../../../packages/core/src/friend-room.js'
 
-const fake = vi.hoisted(() => ({ props: [] as Record<string, unknown>[], api: { roomTurns: vi.fn(async () => []), roomSend: vi.fn(async () => undefined), tasksList: vi.fn(async () => []), onEvent: vi.fn(() => () => {}) } }))
+const fake = vi.hoisted(() => ({ props: [] as Record<string, unknown>[], api: { roomSend: vi.fn(async () => undefined), botTranscript: vi.fn(async () => []), botsList: vi.fn(async () => []), chatActive: vi.fn(async () => []), tasksList: vi.fn(async () => []), onEvent: vi.fn(() => () => {}) } }))
 vi.mock('../src/renderer/src/api.js', () => ({ api: fake.api }))
 vi.mock('../src/renderer/src/components/BotMessages.js', async () => { const react = await import('react'); return { BotMessages: (props: { messages: unknown[]; after?: (message: unknown) => unknown; foot?: unknown; children?: unknown }) => { fake.props.push(props); const { messages, after, foot, children } = props; return react.createElement('div', { 'data-testid': 'bot-messages' }, ...messages.map(message => after?.(message) as never), foot as never, children as never) } } })
-vi.mock('../src/renderer/src/components/TaskApprovals.js', async () => { const react = await import('react'); return { TaskApprovals: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'room-cards', 'data-room': botId }) } })
+vi.mock('../src/renderer/src/components/ThreadAsks.js', async () => { const react = await import('react'); return { ThreadAsks: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'room-cards', 'data-room': botId }) } })
+vi.mock('../src/renderer/src/components/PermissionCard.js', () => ({ PermissionCard: () => null }))
+vi.mock('../src/renderer/src/state-slices.js', () => ({ useBotState: () => ({ pressAsks: [], routineSubmit: null }) }))
+vi.mock('../src/renderer/src/components/usePreviewFrames.js', () => ({ usePreviewFrames: () => [], usePageShown: () => null }))
+vi.mock('../src/renderer/src/lib/useCompactBrowser.js', () => ({ useCompactBrowser: () => ({ compact: false }) }))
 vi.mock('../src/renderer/src/components/BotComposer.js', async () => { const react = await import('react'); return { BotComposer: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'bots-input', 'data-room': botId }) } })
 import { RoomView } from '../src/renderer/src/views/RoomView.js'
 import { tIn } from '../src/renderer/src/i18n.js'
@@ -15,15 +19,24 @@ import { botThreads } from '../src/renderer/src/lib/botThreadsLive.js'
 import { useThreadT } from '../src/renderer/src/lib/useThreadT.js'
 import { threadT } from '../src/renderer/src/lib/threadLang.js'
 
-it('a friend\'s room view holds one thread view and the input, and no list, top bar or pane', () => {
+it('a friend\'s room view holds one thread view and the input, and no list, top bar, work panel or pane', () => {
   const html = renderToStaticMarkup(createElement(RoomView, { room: 'friend-0123456789abcdef', rows: null }))
   expect(html).toContain('data-testid="room-view"')
-  expect(html.match(/data-testid="room-thread"/g)).toHaveLength(1)
+  expect(html.match(/data-testid="bots-thread"/g)).toHaveLength(1)
   expect(html.match(/data-testid="bot-messages"/g)).toHaveLength(1)
   expect(html).toContain('data-testid="room-cards" data-room="friend-0123456789abcdef"')
   expect(html).toContain('data-testid="bots-input" data-room="friend-0123456789abcdef"')
   expect(html).toContain('data-testid="room-head"')
-  for (const absent of ['app-sidebar', 'sidebar-friends', 'topbar', 'web-pane', 'bot-info', 'list-window', 'list-row']) expect(html).not.toContain(absent)
+  for (const absent of ['app-sidebar', 'sidebar-friends', 'topbar', 'web-pane', 'work-panel', 'work-chip', 'bot-info', 'list-window', 'list-row']) expect(html).not.toContain(absent)
+})
+
+it('one room view draws every kind of room: what differs by kind is read from one capability record', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const source = await readFile(new URL('../src/renderer/src/views/RoomView.tsx', import.meta.url), 'utf8')
+  expect(source.match(/function \w*Room\(/g)).toEqual(['function Room('])
+  expect(source.match(/isRoom\(/g)).toHaveLength(2)
+  expect(source).toMatch(/const roomCaps = \(room: string\): RoomCaps => isRoom\(room\)/)
+  expect(source).toMatch(/data-kind=\{isRoom\(room\)/)
 })
 
 it('every state a friend\'s end can give has a chip line in Korean and in English', () => {

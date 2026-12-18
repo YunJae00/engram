@@ -106,7 +106,7 @@ it('a line a room adds under the whole thread arrives when it is added, and one 
   expect(source).toMatch(/\.\.\.foot \? \[\] : \[FOOT\]/)
   expect(source).toMatch(/\{foot && <div className=\{arrivedAt\(notes\.current, FOOT\) \? 'turn-after arrived' : 'turn-after'\}>\{withRise\(foot, arrivedAt\(notes\.current, FOOT\)\)\}<\/div>\}/)
   const room = readFileSync(new URL('../src/renderer/src/views/RoomView.tsx', import.meta.url), 'utf8')
-  expect(room).toMatch(/after=\{status\} foot=\{foot\}/)
+  expect(room).toMatch(/<AskCaption state=\{asked\.get\(message\.turn\)\} lang=\{lang\} \/>.*foot=\{foot\}/)
 })
 
 it('a busy room opened on a turn in flight draws every waiting line live and at rest', () => {

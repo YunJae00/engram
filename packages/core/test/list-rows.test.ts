@@ -129,3 +129,25 @@ it('a working bot row carries the step it is on, and a bot that is not working c
   const rows = listRows(input({ bots: [bot('a', '2026-01-01'), bot('b', '2026-01-02'), bot('c', '2026-01-03')], working: ['a', 'c'], steps: { a: 'read_file: 영수증.pdf', b: 'search_web: 우산' } }))
   expect(rows.people[0]!.rows.map(one => [one.room, one.working, one.step])).toEqual([['a', true, 'read_file: 영수증.pdf'], ['b', false, undefined], ['c', true, undefined]])
 })
+
+it('a friend\'s bot row carries its state from what the link stored for the last question: asking, owner asked, away, refused, answered and unseen', () => {
+  const botState = (row: { working: boolean; waiting?: true; failed?: true; unread: number }) => row.waiting ? 'waiting' : row.working ? 'thinking' : row.failed ? 'blocked' : row.unread ? 'done' : 'idle'
+  const at = (n: number) => `2026-12-09T00:00:0${n}.000Z`
+  const asked = { role: 'user' as const, text: '이번 주 회의 언제야?', at: at(1), turn: 'q1' }
+  const state = (work: string, n = 2, turn: string | null = 'q1') => ({ role: 'assistant' as const, text: '', at: at(n), progress: true, work: [work], ...turn ? { turn } : {} })
+  const answer = { role: 'assistant' as const, text: '목요일 3시예요.', at: at(3), turn: 'q1', by: { id: 'friend-1', name: '바다봇' } }
+  const shown = (turns: ListInput['friends'][number]['turns'], connected = true, seen: Record<string, string> = {}) => {
+    const row = listRows(input({ friends: [{ room: 'friend-1', friend: 'g', name: '바다봇', owner: '가온', connected, tells: true, turns }], seen })).people[1]!.rows[0]!
+    return [botState(row), row.connected]
+  }
+  expect(shown([])).toEqual(['idle', true])
+  expect(shown([asked])).toEqual(['thinking', true])
+  expect(shown([asked, state('sent')])).toEqual(['thinking', true])
+  expect(shown([asked, state('sent'), state('waiting', 3)])).toEqual(['waiting', true])
+  expect(shown([asked, state('queued')], false)).toEqual(['idle', false])
+  for (const refused of ['declined', 'not_delivered', 'rate', 'no_answer', 'file_refused']) expect(shown([asked, state(refused)]), refused).toEqual(['blocked', true])
+  expect(shown([state('hidden', 1, null)])).toEqual(['blocked', true])
+  expect(shown([asked, state('sent'), answer])).toEqual(['done', true])
+  expect(shown([asked, state('sent'), answer], true, { 'friend-1': turnKey(answer) })).toEqual(['idle', true])
+  expect(shown([asked, state('declined'), { ...asked, at: at(4), turn: 'q2' }])).toEqual(['thinking', true])
+})

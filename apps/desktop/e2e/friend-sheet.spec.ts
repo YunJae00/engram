@@ -109,7 +109,7 @@ test('two people become friends through the add-friend sheet, and one sees the o
   await room.getByTestId('bots-input').fill('How is the finishing going?')
   await room.getByTestId('bots-input').press('Enter')
   await expect.poll(async () => (await readBotTranscript(near.paths, id, 50)).filter(turn => turn.role === 'assistant' && turn.text).map(turn => turn.by?.name), { timeout: 60_000 }).toEqual(['Chisel'])
-  await expect(room.getByTestId('room-thread').locator('.bubble-msg.assistant')).toHaveCount(1)
+  await expect(room.getByTestId('bots-thread').locator('.bubble-msg.assistant')).toHaveCount(1)
 
   const dot = section.getByRole('heading').locator('.list-dot')
   await expect(dot).toHaveAttribute('data-on', 'true')

@@ -767,7 +767,6 @@ export function registerIpc(ctx: VaultContext): void {
   ipcMain.handle('rooms:open', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) await openRoom(open) })
   ipcMain.handle('rooms:windows', () => roomWindows())
   ipcMain.handle('rooms:show', async (_e, room: unknown) => { const open = await anyRoom(room); return room === null ? showInMain(null) : !!open && showInMain(open) })
-  ipcMain.handle('rooms:turns', async (_e, room: unknown) => { const open = await anyRoom(room); if (open) void warmLead(open); return open ? readBotTranscript(paths, open) : [] })
   const sheetCode = (link: unknown, expires: unknown, reason: unknown): FriendSheetDto => typeof link === 'string' && typeof expires === 'string' ? { code: shownCode(link), link, expires, qr: `data:image/png;base64,${qrImage(link, appImage).toString('base64')}` } : { refused: INVITE_REASONS.find(one => one === reason) ?? 'unreachable' }
   const failed = (error: unknown): Record<string, unknown> => { flog('friends', error); return {} }
   ipcMain.handle('friends:invite', async (): Promise<FriendSheetDto> => {

@@ -40,8 +40,8 @@ describe('room work comes from the job ledger for every room kind', () => {
 
   it('every room view hands its thread the one derived room work, never fixed busy or step props', () => {
     const source = readFileSync(new URL('../src/renderer/src/views/RoomView.tsx', import.meta.url), 'utf8')
-    const rooms = [...source.matchAll(/^function (\w+Room)\(/gm)].map(match => match[1])
-    expect(rooms.length).toBeGreaterThanOrEqual(2)
+    const rooms = [...source.matchAll(/^function (\w*Room)\(/gm)].map(match => match[1])
+    expect(rooms).toEqual(['Room'])
     for (const room of rooms) {
       const body = source.slice(source.indexOf(`function ${room}(`)).split(/\n}\n/)[0]!
       expect(body, room).toMatch(/const work = useRoomWork\(room\)/)
