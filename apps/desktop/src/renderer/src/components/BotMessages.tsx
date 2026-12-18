@@ -138,7 +138,7 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
         const sent = m.sent, state = markerState(sent, jobs)
         const known = sent.to && bots.find(bot => bot.id === sent.to!.id)
         const parts = jobs.jobs.find(job => job.id === sent.job)?.parts.filter(part => sent.parts.includes(part.id)) ?? []
-        return <Fragment key={firstKey + i}><SentMarker mark={sent} turn={m.key} state={state} lang={lang} face={known?.avatar} arrived={arrivedAt(open.current, firstKey + i)} briefs={parts.map(part => part.brief)} work={sent.to ? partLines[sent.to.id] ?? [] : []} /></Fragment>
+        return <Fragment key={firstKey + i}><SentMarker mark={sent} turn={m.key} state={state} lang={lang} face={known?.avatar} arrived={arrivedAt(open.current, firstKey + i)} briefs={parts.map(part => part.brief)} work={sent.to ? partLines[sent.to.id] ?? [] : []} friend={parts.find(part => part.owner !== undefined)} /></Fragment>
       }
       if (m.role === 'user' && m.by) {
         const known = bots.find(bot => bot.id === m.by!.id), note = partNote(m, jobs)

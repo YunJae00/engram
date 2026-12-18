@@ -68,7 +68,7 @@ function useRoomWork(room: string): RoomWork & { speaking: boolean; partLines: R
     let live = true
     const load = () => void api.roomJobs(room).then(next => { if (live) setJobs(next) }).catch(() => undefined)
     load()
-    const off = api.onEvent(event => { if (event.type === 'tasks:changed') load() })
+    const off = api.onEvent(event => { if (event.type === 'tasks:changed' || event.type === 'room:changed') load() })
     return () => { live = false; off() }
   }, [room])
   const thread = () => botThreads.thread(room)

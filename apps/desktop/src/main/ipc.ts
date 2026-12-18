@@ -65,6 +65,7 @@ import {
   ownerCard,
   sharedView,
   readFriends,
+  readOutbox,
   type SharedView,
   fileText,
   priorOutputLines,
@@ -751,7 +752,7 @@ export function registerIpc(ctx: VaultContext): void {
   for (const link of heardLinks.splice(0)) void hearLink(link).catch(error => flog('friends', error))
   const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
   ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...[...new Set([...answering, ...tasks.activeChannels()])].flatMap(lane => { const at = roomOfChannel(lane); return at ? [at] : [] }), ...livePartRooms(await listTasks(paths))])], seen, room => visibleGates(botChannel(room), waitingNow(), permissionCardShown(botChannel(room))), room => tasks.inRoom(room), takenLanes())))
-  ipcMain.handle('rooms:jobs', async (_e, room: unknown) => typeof room === 'string' ? roomJobs(await listTasks(paths), room) : { jobs: [] })
+  ipcMain.handle('rooms:jobs', async (_e, room: unknown) => typeof room === 'string' ? roomJobs(await listTasks(paths), room, { outbox: await readOutbox(paths), friends: (await readFriends(paths)).friends }) : { jobs: [] })
   ipcMain.handle('rooms:create', async (_e, members: unknown): Promise<string | null> => {
     if (!Array.isArray(members) || !members.every(id => typeof id === 'string')) return null
     const made = await changeRooms(paths, (rooms, bots) => { const room = newRoom(members as string[], bots); rooms.push(room); return room })

@@ -78,7 +78,7 @@ export const REFUSED_WORDS: Record<string, string> = {
 }
 
 export type OutboxState = 'queued' | 'sent' | 'answered' | 'refused' | 'undelivered'
-export interface OutboxEntry { id: string; friend: string; text: string; files?: string[]; bot?: string; from: 'person' | 'bot'; thread: string; job?: string; part?: string; at: string; state: OutboxState; answer?: string; reason?: string }
+export interface OutboxEntry { id: string; friend: string; text: string; files?: string[]; bot?: string; from: 'person' | 'bot'; thread: string; job?: string; part?: string; at: string; state: OutboxState; away?: boolean; owner?: true; answer?: string; reason?: string }
 export const OUTBOX_OPEN = 50, OUTBOX_MS = 7 * 86_400_000
 
 const outboxPath = (paths: VaultPaths) => join(paths.cache, 'friend-outbox.json')
@@ -87,6 +87,8 @@ const isEntry = (value: unknown): value is OutboxEntry => {
   return typeof one === 'object' && one !== null && ['id', 'friend', 'text', 'thread', 'at'].every(field => typeof one[field as keyof OutboxEntry] === 'string') && ['person', 'bot'].includes(one.from) && ['queued', 'sent', 'answered', 'refused', 'undelivered'].includes(one.state)
 }
 export const isOpen = (entry: OutboxEntry): boolean => entry.state === 'queued' || entry.state === 'sent'
+export type FriendPartState = 'sending' | 'away' | 'answering' | 'owner' | Exclude<OutboxState, 'queued' | 'sent'>
+export const friendPartState = (entry: Pick<OutboxEntry, 'state' | 'away' | 'owner'>): FriendPartState => entry.state === 'queued' ? entry.away ? 'away' : 'sending' : entry.state === 'sent' ? entry.owner ? 'owner' : 'answering' : entry.state
 
 export async function readOutbox(paths: VaultPaths): Promise<OutboxEntry[]> {
   return (await readRecordFile(outboxPath(paths), 'entries')).records.filter(isEntry)
@@ -126,7 +128,7 @@ export function readOutcome(body: string): Outcome | 'waiting' | undefined {
 
 export const ackDraft = (answer: Pick<Envelope, 'from' | 're'>, now: Date): Draft => ({ id: `k:${answer.re}`, to: answer.from, kind: 'ack', re: answer.re!, at: now.getTime(), ttl: OUTBOX_MS, body: '' })
 
-export function settleOutbox(paths: VaultPaths, id: string, change: Partial<Pick<OutboxEntry, 'state' | 'answer' | 'reason'>>): Promise<OutboxEntry | undefined> {
+export function settleOutbox(paths: VaultPaths, id: string, change: Partial<Pick<OutboxEntry, 'state' | 'away' | 'owner' | 'answer' | 'reason'>>): Promise<OutboxEntry | undefined> {
   return changeOutbox(paths, entries => {
     const entry = entries.find(one => one.id === id)
     if (!entry || !isOpen(entry)) return undefined

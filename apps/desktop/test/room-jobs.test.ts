@@ -2,6 +2,7 @@ import { expect, test } from 'vitest'
 import { createBot, readBotTranscript, updateBot } from '../../../packages/core/src/bots.js'
 import { createTask, listTasks, updateTask } from '../../../packages/core/src/delegated-tasks.js'
 import { initVault } from '../../../packages/core/src/vault.js'
+import type { OutboxEntry } from '../../../packages/core/src/friend-exchange.js'
 import { livePartRooms, roomJobs } from '../src/main/room-jobs.js'
 import { readList, roomSeen } from '../src/main/rooms.js'
 import { roomOf } from '../src/main/friends.js'
@@ -91,4 +92,20 @@ test('in the room that handed work over, a part that came back stays working unt
   expect(await state(asker.id)).toBe('partial')
   await updateTask(paths, task.id, one => { one.team!.members[0]!.told = undefined; one.state = 'stopped' })
   expect(await state(asker.id)).toBe('partial')
+})
+
+test('a part my bot asked of a friend\'s bot carries that friend\'s name as owner and a state read from its outbox entry, never the answer as its state, and a stopped one keeps the plain stopped state', async () => {
+  const paths = await initVault(await tmpVaultRoot('room-jobs-friend'), { git: false })
+  const lead = await updateBot(paths, (await createBot(paths, { name: 'Openus' })).id, { primary: true })
+  const task = await createTask(paths, '공방 예약', lead.id)
+  const member = (id: string, state: 'working' | 'done' | 'failed') => ({ id, parentId: null, depth: 1, role: '모래', brief: `질문 ${id}`, friend: 'f1', friendBot: 'b7', background: true as const, state, ...state === 'failed' ? { ended: 'stopped' as const } : state === 'done' ? { result: '토요일 열 시에 돼요.' } : {}, sessionKey: id, hiredAt: task.createdAt })
+  await updateTask(paths, task.id, one => {
+    one.state = 'running'
+    one.team = { members: ['m1', 'm2', 'm3', 'm4'].map(id => member(id, 'working')).concat(member('m5', 'done'), member('m6', 'failed')), hires: 6, maxHires: 6, maxDepth: 2, big: false }
+  })
+  const entry = (part: string, state: OutboxEntry['state'], more: Partial<OutboxEntry> = {}): OutboxEntry => ({ id: part, friend: 'f1', text: '', from: 'bot', thread: lead.id, job: task.id, part, at: task.createdAt, state, ...more })
+  const asks = (first: Partial<OutboxEntry>) => ({ outbox: [entry('m1', 'queued', first), entry('m2', 'sent'), entry('m3', 'sent', { owner: true }), entry('m4', 'undelivered'), entry('m6', 'sent')], friends: [{ id: 'f1', name: '해든', owner: ' 해든 ' }] })
+  const seen = async (first: Partial<OutboxEntry>) => roomJobs(await listTasks(paths), lead.id, asks(first)).jobs[0]!.parts.map(part => [part.id, part.owner, part.asked ?? part.state])
+  expect(await seen({})).toEqual([['m1', '해든', 'sending'], ['m2', '해든', 'answering'], ['m3', '해든', 'owner'], ['m4', '해든', 'undelivered'], ['m5', '해든', 'answered'], ['m6', '해든', 'stopped']])
+  expect((await seen({ away: true }))[0]).toEqual(['m1', '해든', 'away'])
 })

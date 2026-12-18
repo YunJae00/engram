@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { changeRooms, HOLD_DEFER_MS, newRoom, openItems, readBotTranscript, readRooms, replyNote, speakers } from 'core'
+import { changeRooms, HOLD_DEFER_MS, keepFriend, newRoom, openItems, readBotTranscript, readRooms, replyNote, speakers } from 'core'
 import { roomTalk } from '../src/main/room-talk.js'
 import { handedBack, peerDesk, said, type Script } from './peer-desk.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
@@ -79,6 +79,23 @@ it('when every member passes, the one most recently active in the room answers o
   expect(desk.turns.map(turn => turn.bot).slice(4)).toEqual(['나린'])
   expect(offered).toEqual(['나린', '나린'])
   expect((await desk.lines()).slice(1)).toEqual(['나린>나린: 제가 볼게요.', '나>흠 다음 주는 어떨까', '나린>나린: 제가 볼게요.'])
+})
+
+it('a message that names only a friend\'s bot is not offered to every member: the member most recently active asks it, with no pass on its menu, and the friend\'s bot never joins', async () => {
+  const offered: Record<string, boolean> = {}
+  const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
+    offered[step.bot] = !!step.extra?.room?.unaddressed
+    return said(`${step.bot}: 물어볼게요.`)
+  })
+  await keepFriend(desk.paths, { key: 'friend-key-윤슬', bot: '소리', owner: '윤슬' }, 'active')
+  await desk.say('@나린 화분 물 줬어?')
+  await desk.idle()
+  for (const key of Object.keys(offered)) delete offered[key]
+  await desk.say('@소리 이번 달 전시 일정 알아?')
+  await desk.idle()
+  expect(offered).toEqual({ 나린: false })
+  expect((await readRooms(desk.paths)).find(room => room.id === desk.group)!.members).toHaveLength(3)
+  expect((await desk.lines()).slice(-2)).toEqual(['나>@소리 이번 달 전시 일정 알아?', '나린>나린: 물어볼게요.'])
 })
 
 it('a member busy in its own room joins the round when free: the other two answer now and its reply lands after theirs', async () => {

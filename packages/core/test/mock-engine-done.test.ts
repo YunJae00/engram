@@ -38,3 +38,10 @@ it('a scripted turn that ends with a tool answers nothing, and a detached tool i
   expect(result.answer).toBe('')
   release()
 })
+
+it('a bot\'s scripted turns play for its own step whether or not it has a role after its name', async () => {
+  const engine = new MockEngine({ script: JSON.stringify({ turns: { 소담: [[{ say: '수요일은 쉬어요.' }]], 이랑: [[{ say: '목요일에 열어요.' }]] } }) }) as Engine
+  const step = (system: string) => engine.runTools!({ system, prompt: '언제 쉬어요?', tools: [], workdir: '.' } as never)
+  expect((await step('You are 소담. Talk with your owner\'s friend.')).answer).toBe('수요일은 쉬어요.')
+  expect((await step('You are 이랑, 꽃집 담당. Talk with your owner\'s friend.')).answer).toBe('목요일에 열어요.')
+})

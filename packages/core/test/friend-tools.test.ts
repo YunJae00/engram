@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { appendExchange, askOwnerTool, askPeerTool, changeFriends, codeLink, createBot, friendTool, identity, initVault, keepFriend, loadBots, makeCode, newToken, readExchanges, readFriends, readInvite, type Exchange, type Friend, type FriendDesk, type FriendSecrets } from '../src/index.js'
+import { appendExchange, askOwnerTool, friendPartState, mentions, peerRoster, askPeerTool, changeFriends, codeLink, createBot, friendTool, identity, initVault, keepFriend, loadBots, makeCode, newToken, readExchanges, readFriends, readInvite, type Exchange, type Friend, type FriendDesk, type FriendSecrets } from '../src/index.js'
 import { tmpVaultRoot } from './helpers.js'
 
 const keyOf = async () => {
@@ -317,4 +317,26 @@ it('the bot picked by name, with or without its owner, is the one asked, and the
   expect(await shop.ask({ who: '대패', question: '오늘 쉬어요?' })).toMatchObject({ asked: '대패' })
   expect(shop.opened).toEqual(['대패/bed: 튤립 구근 심었어요?', '대패/pond: 물 갈았어요?', '대패/lead: 오늘 쉬어요?'])
   expect(shop.cards).toEqual(['화단지기: 튤립 구근 심었어요?'])
+})
+
+it('a friend\'s bot named with @ is read by code: two friends with a bot of the same name are told apart only by owner, a unique name is enough, and a name one of my bots also has needs the owner', () => {
+  const friend = (name: string, bot: string, status: Friend['status'] = 'active') => ({ id: name, key: name, name, bot, owner: name, status, scopes: ['work'], addedAt: '2026-12-01T00:00:00.000Z' }) as Friend
+  const roster = peerRoster([friend('하윤', '별이'), friend('도담', '별이'), friend('시우', '구름'), friend('나래', '바람'), friend('은호', '노을', 'pending')], [{ name: '바람' }])
+  expect(mentions('@별이 내일 몇 시야?', roster)).toEqual([])
+  expect(mentions('@별이 (도담) 내일 몇 시야?', roster)).toEqual(['별이 (도담)'])
+  expect(mentions('@구름 주말에 시간 돼?', roster)).toEqual(['구름 (시우)'])
+  expect(mentions('@바람 주말에 시간 돼?', roster)).toEqual([])
+  expect(mentions('@바람 (나래) 주말에 시간 돼?', roster)).toEqual(['바람 (나래)'])
+  expect(mentions('@노을 안녕', roster)).toEqual([])
+})
+
+it('the state of a question my bot asked a friend\'s bot comes from its outbox entry alone: a delivery that found them away, and their owner being asked, are stored on it', () => {
+  const states = (['queued', 'sent', 'answered', 'refused', 'undelivered'] as const).flatMap(state => [false, true].flatMap(owner => [false, true].map(away => `${state}${owner ? '+owner' : ''}${away ? '+away' : ''} → ${friendPartState({ state, away, ...owner ? { owner: true as const } : {} })}`)))
+  expect(states).toEqual([
+    'queued → sending', 'queued+away → away', 'queued+owner → sending', 'queued+owner+away → away',
+    'sent → answering', 'sent+away → answering', 'sent+owner → owner', 'sent+owner+away → owner',
+    'answered → answered', 'answered+away → answered', 'answered+owner → answered', 'answered+owner+away → answered',
+    'refused → refused', 'refused+away → refused', 'refused+owner → refused', 'refused+owner+away → refused',
+    'undelivered → undelivered', 'undelivered+away → undelivered', 'undelivered+owner → undelivered', 'undelivered+owner+away → undelivered',
+  ])
 })

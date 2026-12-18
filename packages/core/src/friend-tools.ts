@@ -1,5 +1,6 @@
 import type { AgentTool } from './agent-loop.js'
 import { loadBots } from './bots.js'
+import { botNameKey } from './bot-fields.js'
 import { dropExchanges, shownExchanges, type OutboxEntry } from './friend-exchange.js'
 import { QUESTION_CHARS } from './friend-link.js'
 import { invitesIn } from './friend-invite.js'
@@ -181,6 +182,11 @@ export interface PeerHost {
 }
 
 const choice = (friend: Friend, bot = friend.name) => `${bot} (${friend.owner})`
+
+export function peerRoster(friends: readonly Friend[], mine: readonly { name: string }[]): { id: string; name: string }[] {
+  const pairs = friends.filter(one => one.status === 'active').flatMap(friend => friendBots(friend).map(bot => ({ id: choice(friend, bot.name), name: bot.name })))
+  return pairs.flatMap(one => [{ id: one.id, name: one.id }, ...[...pairs, ...mine].filter(other => botNameKey(other.name) === botNameKey(one.name)).length === 1 ? [one] : []])
+}
 
 export function askPeerTool(host: PeerHost): AgentTool {
   return {

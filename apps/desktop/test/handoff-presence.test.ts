@@ -52,6 +52,22 @@ describe('the handoff marker', () => {
     expect(english).toContain('Handed to <span class="sent-name">이끼</span>')
   })
 
+  it('a question asked of a friend\'s bot reads as asked, names the bot with its owner, and shows the ask state from the link, never a step line', () => {
+    const base = { mark: { job: 'j5', parts: ['p0'], to: { id: 'friend-f1-b7', name: '모래' }, state: 'running' as const }, lang: 'ko' as const, arrived: false, briefs: ['토요일 공방 예약 돼요?'], work: [], state: 'running' as const }
+    const states = { sending: '보내는 중', away: '자리에 없어요', answering: '답하는 중', owner: '주인에게 확인 중', answered: '답 왔어요', refused: '답을 못 받았어요', undelivered: '전달 못 했어요' } as const
+    for (const [asked, words] of Object.entries(states)) {
+      const html = renderToStaticMarkup(createElement(SentMarker, { ...base, friend: { owner: '해든', asked: asked as keyof typeof states } }))
+      expect(html).toContain(`<span aria-live="polite">${words}</span>`)
+      expect(html).toContain('<span class="sent-name">해든의 모래</span>에게 물어봄')
+      expect(html).toContain(`data-asked="${asked}"`)
+      expect(html).not.toContain('맡김')
+    }
+    const english = renderToStaticMarkup(createElement(SentMarker, { ...base, lang: 'en', friend: { owner: '해든', asked: 'owner' } }))
+    expect(english).toContain('Asked <span class="sent-name">해든&#x27;s 모래</span>')
+    expect(english).toContain('Checking with their owner')
+    expect(english).not.toContain('sent-line')
+  })
+
   it('a request in the receiver\'s room reads its own part of the ledger, and a message from the person has none', () => {
     const brief = { role: 'user', text: '재고 세어줘', by: { id: 'b-fern' }, job: 'j4', part: 'p0' }
     expect(partOf(brief, ledger('running'))).toEqual({ id: 'p0', brief: '창고 칸 1 세기', state: 'running', receiver: { id: 'b-moss', name: '이끼' } })

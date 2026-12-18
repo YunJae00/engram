@@ -21,7 +21,7 @@ export class MockEngine implements Engine {
     try { script = JSON.parse(raw) as Script } catch { return }
     const played = new Set<string>()
     Object.defineProperty(this, 'runTools', { configurable: true, writable: true, value: (job: ToolSessionJob) => {
-      const own = Object.entries(script.turns ?? {}).find(([name]) => job.sessionKey === name || job.system.includes(`You are ${name},`))?.[1]
+      const own = Object.entries(script.turns ?? {}).find(([name]) => job.sessionKey === name || [',', '.'].some(end => job.system.includes(`You are ${name}${end}`)))?.[1]
       if (own) return this.play(job, own.shift() ?? [])
       const key = job.sessionKey?.startsWith('team-') || job.tools.some(tool => tool.name === 'hand_back') ? job.sessionKey ?? 'part' : 'lead'
       if (played.has(key)) return Promise.resolve({ answer: '' })

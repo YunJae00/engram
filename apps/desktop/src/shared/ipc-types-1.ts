@@ -159,6 +159,8 @@ export interface RoomPartDto {
   brief: string
   state: RoomPartState
   result?: string
+  owner?: string
+  asked?: import('core').FriendPartState
 }
 
 export interface RoomLineDto { next: string[]; away: string[] }

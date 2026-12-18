@@ -150,3 +150,13 @@ test('a part that handed back keeps its words for the item whatever they begin w
   releaseMember(lost, at)
   expect(handBackText(lost)).toBe('')
 })
+
+test('a friend\'s bot\'s answer to my bot ends the item and is never copied into my room for that bot, which keeps only the question', async () => {
+  const o = await desk()
+  const room = 'friend-abcdef01234567-b1'
+  await recordSent(o.paths, { from: { id: o.lead.id, name: o.lead.name }, job: 't1', to: { id: room, name: '별이' }, parts: [{ id: 'm1', brief: '다음 주 회의실 비어?' }], at })
+  const done = { ...o.task, team: { members: [{ id: 'm1', parentId: null, depth: 1, role: '별이', brief: '다음 주 회의실 비어?', friend: 'abcdef01234567', friendBot: 'b1', background: true, state: 'done', result: '수요일 오후가 비어요.', sessionKey: 's', hiredAt: at, finishedAt: at }], hires: 1, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } } as DelegatedTask
+  await notePartEnd(o.paths, done, 'm1')
+  expect((await readBotTranscript(o.paths, room)).map(turn => [turn.role, turn.text, turn.key])).toEqual([['user', '다음 주 회의실 비어?', briefKey('t1', 'm1')]])
+  expect((await readBotTranscript(o.paths, o.lead.id))[0]!.sent).toMatchObject({ to: { id: room, name: '별이' }, state: 'done' })
+})

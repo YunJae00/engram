@@ -196,6 +196,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     if (!entry) return
     if (said !== 'waiting') return land(entry, said)
     if (entry.from === 'person') await keepState(entry.thread, 'waiting', undefined, entry.id)
+    else if (await settleOutbox(deps.paths, entry.id, { owner: true })) notify()
   }
 
   const cards = new Map<string, FriendCard>()
@@ -290,7 +291,8 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
   })
   const through = new Map<string, Set<string>>()
   const moved = (entry: OutboxEntry, sent: Sent) => inLane('land', async () => {
-    const open = sent === 'unreachable' ? (await readOutbox(deps.paths)).some(one => one.id === entry.id && isOpen(one)) : !!await settleOutbox(deps.paths, entry.id, { state: 'sent' })
+    const open = !!await settleOutbox(deps.paths, entry.id, sent === 'unreachable' ? { away: true } : { state: 'sent', away: false })
+    if (open && entry.from === 'bot') notify()
     if (!open || entry.from !== 'person') return
     const last = (await readBotTranscript(deps.paths, entry.thread)).filter(one => one.turn === entry.id && one.role === 'assistant').at(-1), shown = last && stateTurn(last)
     if (sent === 'delivered' && shown === 'queued') await keepState(entry.thread, 'sent', undefined, entry.id)

@@ -1507,7 +1507,7 @@ describe('a part owned by a friend\'s bot', () => {
     expect(w.reported).toHaveLength(2)
   })
 
-  it('however a friend part ends, the asking room\'s marker leaves running and an answer lands in the friend\'s room', async () => {
+  it('however a friend part ends, the asking room\'s marker leaves running and the friend\'s room keeps only the question, never the answer', async () => {
     const { recordSent } = await import('core')
     const room = `friend-${'f'.repeat(16)}`, mark = async (w: Awaited<ReturnType<typeof world>>) => (await readBotTranscript(w.paths, 'b1')).find(turn => turn.sent)?.sent?.state
     for (const end of ['answer', 'refused', 'stop'] as const) {
@@ -1522,7 +1522,7 @@ describe('a part owned by a friend\'s bot', () => {
       else await w.team.stop('bot-b1')
       expect(await mark(w)).toBe(end === 'answer' ? 'done' : end === 'stop' ? 'stopped' : 'failed')
       const texts = (await readBotTranscript(w.paths, room)).map(turn => turn.text)
-      expect(texts).toEqual(end === 'answer' ? ['작업대 사포 남았어요?', '사포는 두 장 남았어요.'] : ['작업대 사포 남았어요?'])
+      expect(texts).toEqual(['작업대 사포 남았어요?'])
     }
   })
 

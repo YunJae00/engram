@@ -1,4 +1,4 @@
-import { appendBotTurn, changeRooms, inboxItem, isGroupRoom, latest, loadBots, mentionRoster, mentions, newTurnId, openItems, readBotTranscript, readRooms, roomEvent, speakers, withoutSecrets, type VaultPaths } from 'core'
+import { appendBotTurn, changeRooms, inboxItem, isGroupRoom, latest, loadBots, mentionRoster, mentions, newTurnId, openItems, peerRoster, readBotTranscript, readFriends, readRooms, roomEvent, speakers, withoutSecrets, type VaultPaths } from 'core'
 import { flog } from './flog.js'
 import type { ChatRequestDto, EngramEvent } from '../shared/types.js'
 import type { Accepted, TaskTurn } from './task-runner.js'
@@ -49,7 +49,8 @@ export function roomTalk(deps: RoomTalkDeps) {
   const group = async (room: string, said: Said): Promise<void> => {
     const kept = (await readRooms(paths)).find(one => one.id === room && !one.archived)
     if (!kept) return
-    const named = mentions(said.message, [...mentionRoster(await loadBots(paths), room), ...EVERYONE_HANDLES.map(name => ({ id: EVERYONE, name }))])
+    const bots = await loadBots(paths)
+    const named = mentions(said.message, [...mentionRoster(bots, room), ...EVERYONE_HANDLES.map(name => ({ id: EVERYONE, name }))])
     const joining = named.filter(id => id !== EVERYONE && !kept.members.includes(id))
     const joined = joining.length ? await changeRooms(paths, (rooms, bots) => { const one = rooms.find(r => r.id === room)!; one.members.push(...joining); return bots }) : undefined
     const members = joined?.ok ? [...kept.members, ...joining] : kept.members
@@ -60,6 +61,7 @@ export function roomTalk(deps: RoomTalkDeps) {
     await heard(room, said, asked)
     const who = speakers({ ...kept, members }, asked, named.includes(EVERYONE), replied)
     if (asked.length || named.includes(EVERYONE) || (replied && members.includes(replied))) await ask(room, who, said)
+    else if (mentions(said.message, peerRoster((await readFriends(paths)).friends, bots)).length) await ask(room, [latest({ ...kept, members })!], said)
     else await hearAll(room, who, said, latest({ ...kept, members }))
   }
   return async function talk(room: string, message: string, attachments: readonly string[] = [], turn = newTurnId(), re?: string): Promise<boolean> {

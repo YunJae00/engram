@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createTask, listTasks, loadBots, teamTool, updateTask, type AgentTool, type Engine, type ToolSessionJob } from 'core'
+import { createTask, keepFriend, listTasks, loadBots, teamTool, updateTask, type AgentTool, type Engine, type ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
@@ -45,6 +45,18 @@ describe('a bot the person names with @ in a 1:1 room is handed the work by the 
     expect(told(jobs[0]!)).not.toContain('called you in by name')
     expect(done.trace.final.text).toBe('다온이랑 한결한테 나눠 맡길게요.')
     expect(world.history.map(row => [row.role, row.by?.name ?? ''])).toEqual([['user', ''], ['assistant', '']])
+  })
+
+  it('a friend\'s bot named with @ is a fact with its owner for the room\'s bot to ask, only when asking a friend\'s bot is on its menu, and is never one of my bots', async () => {
+    const jobs: ToolSessionJob[] = []
+    const engine = fake(async job => { jobs.push(job); return '물어볼게요.' })
+    const { world } = await florist(engine)
+    await keepFriend(world.paths, { key: 'friend-key-하람', bot: '단풍', owner: '하람' }, 'active')
+    await answer(world, '@단풍 다음 주 화요일 납품 가능한지 알아봐 줘', { tools: [...MENU, tool('ask_peer')] })
+    await answer(world, '@단풍 다음 주 화요일 납품 가능한지 알아봐 줘', { tools: MENU })
+    expect(told(jobs[0]!)).toContain("Friends' bots named with @ in this message, to ask with ask_peer: 단풍 (하람).")
+    expect(told(jobs[0]!)).not.toContain(NAMED)
+    expect(told(jobs[1]!)).not.toContain("Friends' bots named")
   })
 
   it('the room\'s bot speaks as itself under the room\'s rules, never as the named bot, and no named bot is told to answer for its part', async () => {
