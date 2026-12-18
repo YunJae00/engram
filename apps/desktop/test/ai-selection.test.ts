@@ -5,23 +5,33 @@ import { loadSettings } from '../src/main/settings.js'
 import type { AppSettingsDto } from '../src/shared/types.js'
 
 vi.mock('../src/main/settings.js', () => ({ loadSettings: vi.fn(), updateSettings: vi.fn() }))
-const status = vi.hoisted(() => ({ current: { installed: true, loggedIn: true } as { installed: boolean; loggedIn: boolean; conclusive?: boolean } }))
+const status = vi.hoisted(() => ({ current: { installed: true, loggedIn: true } as { installed: boolean; loggedIn: boolean; conclusive?: boolean }, signedOut: [] as string[] }))
 vi.mock('core', async (original) => ({
   ...await original<typeof import('core')>(),
   createEngine: (id: string) => ({
-    id, detect: async () => status.current,
+    id, detect: async () => status.signedOut.includes(id) ? { installed: true, loggedIn: false } : status.current,
     async *run() { yield { type: 'result', text: 'ok' } },
   }),
 }))
 
-it('keeps every conversation on Claude, even with a stored codex choice or while Claude is at its usage limit', async () => {
-  vi.mocked(loadSettings).mockResolvedValue({ defaultEngine: 'codex', claudeModel: 'opus', codexModel: 'gpt', autoStart: false, teamSync: 'manual', aiSelections: { 'bot-1': { engine: 'codex', model: 'gpt' } } })
+it('runs every conversation on the stored engine, never another one while it is at its usage limit, and on the other vendor only when the stored one is signed out', async () => {
+  vi.mocked(loadSettings).mockResolvedValue({ defaultEngine: 'claude', claudeModel: 'opus', codexModel: 'gpt', autoStart: false, teamSync: 'manual', aiSelections: { 'bot-1': { engine: 'claude', model: 'opus' } } })
   expect((await chatEngine([]))!.id).toBe('claude')
   noteLimited('claude', 'bot-1', 60_000)
   expect(isLimited('claude', 'bot-1')).toBe(true)
   expect((await chatEngine([]))!.id).toBe('claude')
   noteLimited('codex', 'bot-1')
   expect((await chatEngine([]))!.id).toBe('claude')
+  status.signedOut = ['claude']
+  expect((await chatEngine([]))!.id).toBe('codex')
+  status.signedOut = ['claude', 'codex']
+  expect(await chatEngine([])).toBeUndefined()
+  vi.mocked(loadSettings).mockResolvedValue({ defaultEngine: 'codex', claudeModel: 'opus', codexModel: 'gpt', autoStart: false, teamSync: 'manual', aiSelections: {} })
+  status.signedOut = []
+  expect((await chatEngine([]))!.id).toBe('codex')
+  status.signedOut = ['codex']
+  expect((await chatEngine([]))!.id).toBe('claude')
+  status.signedOut = []
   expect(limitedAt('claude', 'bot-1')).toBeGreaterThan(Date.now())
   expect(isLimited('claude', 'bot-1', Date.now() + 61_000)).toBe(false)
   noteLimited('claude', 'bot-9')

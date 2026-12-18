@@ -34,7 +34,7 @@ export function Onboarding() {
   const [name, setName] = useState('')
   const ready = brains.filter(connectionConfirmed)
   const limited = (id: 'claude' | 'codex') => usage.some(account => account.provider === id && account.profile === (profiles?.selected[id] ?? 'system') && (account.usage?.windows ?? []).some(window => (window.used ?? 0) >= 100 && (window.resetsAt === undefined || window.resetsAt > Date.now())))
-  const claudeReady = ready.some(brain => brain.id === 'claude')
+  const chosen = (['claude', 'codex'] as const).find(id => ready.some(brain => brain.id === id))
 
   const loadBrains = async (fresh = false): Promise<EngineStatusDto[] | null> => {
     const at = ++revision.current
@@ -70,18 +70,18 @@ export function Onboarding() {
     finally { signing.current = false; setConnecting(null); await loadBrains() }
   }
   const finish = async () => {
-    if (completing.current || signing.current || installing || loading || !root.trim() || !claudeReady || !name.trim()) return
+    if (completing.current || signing.current || installing || loading || !root.trim() || !chosen || !name.trim()) return
     completing.current = true; setFinishing(true); setError(''); setCheckFailed(null)
     try {
-      const states = await api.engineStates(['claude'])
-      const available = states.find(brain => brain.id === 'claude' && connectionConfirmed(brain))
-      setBrains(held => [...held.filter(brain => brain.id !== 'claude'), ...states])
+      const states = await api.engineStates([chosen])
+      const available = states.find(brain => brain.id === chosen && connectionConfirmed(brain))
+      setBrains(held => [...held.filter(brain => brain.id !== chosen), ...states])
       if (!available) throw new Error(t('onboard.notVerified'))
-      await api.settingsSet({ defaultEngine: 'claude' })
-      await api.aiSelectionSet('filing', { engine: 'claude', model: '' })
+      await api.settingsSet({ defaultEngine: chosen })
+      await api.aiSelectionSet('filing', { engine: chosen, model: '' })
       await api.onboardComplete({ root: root.trim(), importFolder: null, teamUrl: null, firstCapture: null, personName: name.trim() })
     }
-    catch (cause) { const message = apiErrorText(cause instanceof Error ? cause.message : t('onboard.finishFailed')); completing.current = false; setFinishing(false); const aiFailed = /AI|Claude|ChatGPT|connection/i.test(message); setCheckFailed(aiFailed ? 'claude' : null); if (aiFailed) setStep(1); setError(message) }
+    catch (cause) { const message = apiErrorText(cause instanceof Error ? cause.message : t('onboard.finishFailed')); completing.current = false; setFinishing(false); const aiFailed = /AI|Claude|ChatGPT|connection/i.test(message); setCheckFailed(aiFailed ? chosen ?? null : null); if (aiFailed) setStep(1); setError(message) }
   }
   const loginAction = (action: Promise<unknown>) => void action.catch(() => setError(t('onboard.loginWindowFailed')))
 
@@ -94,7 +94,7 @@ export function Onboarding() {
       <h1>{t('onboard.aiTitle')}</h1>
       <p className="onboard-lead">{t('onboard.aiLead')}</p>
       <div className="onboard-providers" aria-busy={loading}>
-        {(['claude'] as const).map(id => {
+        {(['claude', 'codex'] as const).map(id => {
           const state = brains.find(brain => brain.id === id)
           const login = logins.find(item => item.id === id && (item.profile ?? 'system') === (profiles?.selected[id] ?? 'system'))
           const connected = connectionConfirmed(state)
@@ -115,7 +115,7 @@ export function Onboarding() {
     {error && <div className="onboard-fail" role="alert">{error}{step === 1 && <button className="secondary" data-testid="onboard-brains-retry" disabled={loading || !!connecting} onClick={() => { setError(''); void loadBrains() }}>{t('onboard.checkAgain')}</button>}</div>}
     <div className="onboard-actions">
       {step === 2 && <button className="secondary" disabled={finishing} onClick={() => { setError(''); setStep(1) }}>{t('onboard.back')}</button>}
-      <button ref={primary} className="primary" data-testid={step === 1 ? 'onboard-ai-next' : 'onboard-finish'} disabled={step === 1 ? loading || !!connecting || installing || !claudeReady || !root.trim() : finishing || !claudeReady || !name.trim()} onClick={event => { if (event.detail > 1) return; if (step === 2) { void finish(); return } setError(''); setStep(2) }}>
+      <button ref={primary} className="primary" data-testid={step === 1 ? 'onboard-ai-next' : 'onboard-finish'} disabled={step === 1 ? loading || !!connecting || installing || !chosen || !root.trim() : finishing || !chosen || !name.trim()} onClick={event => { if (event.detail > 1) return; if (step === 2) { void finish(); return } setError(''); setStep(2) }}>
         {step === 2 && finishing ? <><LoaderCircle size={14} className="computer-spinner" aria-hidden />{t('onboard.checkingAi')}</> : step === 2 ? t('onboard.finish') : t('onboard.continue')}
       </button>
     </div>

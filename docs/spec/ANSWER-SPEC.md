@@ -123,6 +123,7 @@ first visible text ≤ 2 s; simple answer done ≤ 8 s; one lookup ≤ 20 s; fil
 
 ## 11. Models
 - Two tiers: small and big. One table in core maps each role to a tier, the same for both vendors. Each vendor maps only tier to model id and effort.
+- Vendor: every model call runs on the vendor the person signed in with at setup (Claude or ChatGPT), or on the other one when that one is signed out and the other is signed in. A usage limit never moves work to the other vendor. The menu and the tiers are the same on both.
 - Small: the lead on every message in every room, a group room included; teammates, a named teammate on a peer request included; unnamed helpers, the answer step, background chores. A peer request and a group turn use these same roles, so no vendor has a table of its own for them.
 - Big: only the build step, the one step the lead starts by calling `build`. The tools that create or change file content or run code are only on the build menu, so the small tier cannot make a file and the big tier runs only after `build`.
 - The small tier runs with the model's extended thinking off; a small-tier call that thinks is a defect.

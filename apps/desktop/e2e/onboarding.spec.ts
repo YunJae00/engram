@@ -161,8 +161,28 @@ test('setup continues as soon as Claude is signed in, with no model step', async
   await expect(page.getByTestId('onboard-brain-claude')).toHaveText('Signed in')
   await expect(page.getByTestId('onboard-choice')).toHaveCount(0)
   await expect(page.getByTestId('onboard-model')).toHaveCount(0)
-  await expect(page.getByTestId('onboard-connect-codex')).toHaveCount(0)
+  await expect(page.getByTestId('onboard-connect-codex')).toBeDisabled()
   await expect(page.getByTestId('onboard-ai-next')).toBeEnabled()
+})
+
+test('with only ChatGPT signed in, setup finishes and chat is set to run on ChatGPT', async () => {
+  await app.evaluate(({ ipcMain, BrowserWindow }, dir) => {
+    process.env['ENGRAM_ENGINE'] = 'mock'; process.env['ENGRAM_MOCK_DIR'] = dir
+    ipcMain.removeHandler('engines:states'); ipcMain.handle('engines:states', () => [{ id: 'claude', installed: true, loggedIn: false }, { id: 'codex', installed: true, loggedIn: true }])
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', { type: 'engines:detected' })
+  }, mockDir)
+  await expect(page.getByTestId('onboard-brain-codex')).toHaveText('Signed in')
+  await expect(page.getByTestId('onboard-connect-claude')).toBeEnabled()
+  await expect(page.getByTestId('onboard-ai-next')).toBeEnabled()
+  expect(await page.locator('.onboard-card').evaluate(card => card.scrollHeight <= card.clientHeight)).toBe(true)
+  await mkdir(SHOTS, { recursive: true })
+  await writeFile(join(SHOTS, 'B10-3-chatgpt-only.png'), await windowPng(app, page))
+  await page.getByTestId('onboard-ai-next').click()
+  await page.getByTestId('onboard-name').fill('Dain')
+  await page.getByTestId('onboard-finish').click()
+  await expect(page.getByTestId('list-window')).toBeVisible({ timeout: 60000 })
+  const settings = await page.evaluate(() => window.engram.settingsGet())
+  expect([settings.defaultEngine, settings.aiSelections?.['filing']?.engine]).toEqual(['codex', 'codex'])
 })
 
 test('first-run login states, then a room with no direct browser entry', async () => {
@@ -188,7 +208,7 @@ test('first-run login states, then a room with no direct browser entry', async (
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', { type: 'engines:detected' })
   }, mockDir)
   await expect(page.getByTestId('onboard-connect-claude')).toBeVisible()
-  await expect(page.getByTestId('onboard-connect-codex')).toHaveCount(0)
+  await expect(page.getByTestId('onboard-connect-codex')).toBeEnabled()
   await screenshot('01-connect-ai.png')
   await page.getByTestId('onboard-connect-claude').click()
   await expect(page.getByRole('alert')).toContainText('Sign-in did not finish')

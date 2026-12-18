@@ -1369,11 +1369,11 @@ export function registerIpc(ctx: VaultContext): void {
   const warmingLeads = new Set<string>()
   async function warmLead(room: string): Promise<void> {
     const channel = botChannel(room)
-    if (isRoom(room) || warmingLeads.has(room) || answering.has(channel) || isLimited('claude', channel)) return
+    if (isRoom(room) || warmingLeads.has(room) || answering.has(channel)) return
     warmingLeads.add(room)
     try {
       const bot = (await loadBots(paths)).find(one => one.id === room), engine = await chatEngine(ctx.engines)
-      if (!bot || !engine?.warm || engine.id === 'mock') return
+      if (!bot || !engine?.warm || engine.id === 'mock' || isLimited(engine.id, channel)) return
       const settings = await loadSettings()
       const tools = await botToolSet({ channel, engine, settings, permission: 'auto', native: undefined, attachments: await readChatAttachments(paths, undefined, new AbortController().signal), earlierOutputs: [], recovery: undefined, guided: false, webOnly: false, audit: () => undefined, primary: bot.primary === true })
       await answer({ paths, botId: bot.id, engine, friends, history: [] }, '', { internal: true, warm: true, ...leadJobOptions({ tools, context: () => ({}), tokenBudget: undefined, skills: async () => [], reportTurn: false, guided: false, memory: '', onScreen: '' }) })
@@ -1423,10 +1423,10 @@ export function registerIpc(ctx: VaultContext): void {
       turnOutcomes.set(channel, { answer: said, asked: true, unfinished: true, steps: 0 })
       broadcast({ type: 'chat:done', channel, text: said, ...(resend ? { resend } : {}) })
     }
-    if (!engine || isLimited('claude', channel)) {
+    if (!engine || isLimited(engine.id, channel)) {
       if (turn) throw engine ? new QuotaError() : new AuthError()
       const korean = threadKorean(request.message, savedHistory)
-      await sayHeld(engine ? usageLimitMessage(korean, limitedAt('claude', channel)) : signInMessage(korean), !engine)
+      await sayHeld(engine ? usageLimitMessage(korean, limitedAt(engine.id, channel)) : signInMessage(korean), !engine)
       return
     }
     const attachmentIds = chatAttachmentIds(request.attachments, savedHistory)

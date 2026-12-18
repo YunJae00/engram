@@ -34,7 +34,7 @@ import { AppNotices } from '../src/renderer/src/components/AppNotices.js'
 import { ListBody } from '../src/renderer/src/list/ListWindow.js'
 import { Onboarding } from '../src/renderer/src/views/Onboarding.js'
 
-const PICKERS = /model-picker|provider-pick|effort|onboard-choice|onboard-choose-|onboard-model|ChatGPT/
+const PICKERS = /model-picker|provider-pick|effort|onboard-choice|onboard-choose-|onboard-model/
 const RENDERER = resolve(__dirname, '../src/renderer/src')
 const code = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(one => one.isDirectory() ? code(join(dir, one.name)) : /\.tsx?$/.test(one.name) && !/^i18n/.test(one.name) ? [join(dir, one.name)] : [])
 const WORKDIR = 'C:/tmp' as EngineCwd
@@ -77,7 +77,7 @@ describe('one engine, no knobs', () => {
     expect(fixture.query.mock.lastCall![0].options.model).toBe('opus')
   })
 
-  it('loads an old Codex choice as Claude and drops stored effort', async () => {
+  it('keeps a stored ChatGPT choice for every scope, falls back to Claude for an unknown one, and drops stored effort', async () => {
     await mkdir(resolve('tmp'), { recursive: true })
     fixture.root = await mkdtemp(resolve('tmp/one-engine-settings-'))
     await writeFile(resolve(fixture.root, 'settings.json'), JSON.stringify({
@@ -85,24 +85,31 @@ describe('one engine, no knobs', () => {
       aiSelections: { filing: { engine: 'codex', model: 'gpt', effort: 'high' } },
     }))
     const loaded = await loadSettings()
-    expect(loaded.defaultEngine).toBe('claude')
-    expect(loaded.aiSelections['filing']?.engine).toBe('claude')
+    expect(loaded.defaultEngine).toBe('codex')
+    expect(loaded.aiSelections['filing']?.engine).toBe('codex')
     expect(loaded.aiSelections['filing']).not.toHaveProperty('effort')
     expect(loaded).not.toHaveProperty('claudeEffort')
     expect(loaded).not.toHaveProperty('codexEffort')
     expect(loaded.claudeModel).toBe('sonnet')
+    await writeFile(resolve(fixture.root, 'settings.json'), JSON.stringify({ defaultEngine: 'gemini', aiSelections: { filing: { engine: 'codex', model: '' } } }))
+    const unknown = await loadSettings()
+    expect(unknown.defaultEngine).toBe('claude')
+    expect(unknown.aiSelections['filing']?.engine).toBe('claude')
   })
 
-  it('renders no engine, model or effort picker in the list window, its notices or onboarding', () => {
+  it('renders no model or effort picker in the list window, its notices or onboarding, and onboarding offers a sign-in to either vendor', () => {
     const list = renderToStaticMarkup(createElement(ListBody, { rows: { people: [{ rows: [{ room: 'b1', kind: 'bot', name: 'Helper', line: 'Hi', lang: 'en', mine: false, unread: 0, working: false }] }], chats: [] }, personName: 'Me', onSettings: vi.fn() }))
     expect(list).toContain('Helper')
     expect(list).not.toMatch(PICKERS)
+    expect(list).not.toContain('ChatGPT')
     const notices = renderToStaticMarkup(createElement(AppNotices, { engines: [{ id: 'claude', healthy: false, healthReason: 'auth' }] as never, enginesDetected: true, pendingWork: { inbox: 0, notes: 0 }, update: null, vaultReady: true, onOpenSettings: vi.fn() }))
     expect(notices).toContain('Claude')
     expect(notices).not.toMatch(PICKERS)
+    expect(notices).not.toContain('ChatGPT')
     const onboarding = renderToStaticMarkup(createElement(Onboarding))
     expect(onboarding).toContain('onboard-step-1')
     expect(onboarding).toContain('Claude')
+    expect(onboarding).toContain('ChatGPT')
     expect(onboarding).not.toMatch(PICKERS)
   })
 
@@ -123,10 +130,10 @@ describe('usage limit in a conversation', () => {
     expect(source).toMatch(/usageLimitMessage\(/)
     expect(source).toMatch(/if \(turn\) \{ void noteEngineFailure\(engine, kind, ctx\)\.then\(\(\) => revalidateEngines\(ctx\)\); throw err \}/)
     expect(source.indexOf('if (turn) { void noteEngineFailure')).toBeGreaterThan(source.indexOf("if (kind === 'quota') noteLimited(engine.id, channel"))
-    expect(source.indexOf("if (!engine || isLimited('claude', channel)) {")).toBeGreaterThan(source.indexOf('recordedRequests.add(request)'))
+    expect(source.indexOf("if (!engine || isLimited(engine.id, channel)) {")).toBeGreaterThan(source.indexOf('recordedRequests.add(request)'))
     expect(source).toMatch(/if \(kind === 'quota'\) \{/)
-    const pre = source.slice(source.indexOf('const sayHeld = async'), source.indexOf("if (!engine || isLimited('claude', channel)) {") + 500)
-    expect(pre).toMatch(/await sayHeld\(engine \? usageLimitMessage\(korean, limitedAt\('claude', channel\)\) : signInMessage\(korean\), !engine\)/)
+    const pre = source.slice(source.indexOf('const sayHeld = async'), source.indexOf("if (!engine || isLimited(engine.id, channel)) {") + 500)
+    expect(pre).toMatch(/await sayHeld\(engine \? usageLimitMessage\(korean, limitedAt\(engine.id, channel\)\) : signInMessage\(korean\), !engine\)/)
     expect(pre).toMatch(/appendBotTurn\(paths, bot\.id, \{ role: 'assistant', text: said/)
     expect(pre).toMatch(/turnOutcomes\.set\(channel, \{ answer: said, asked: true/)
   })

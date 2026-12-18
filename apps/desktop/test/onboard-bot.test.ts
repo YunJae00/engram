@@ -25,6 +25,6 @@ describe('onboarding', () => {
     expect(source).toMatch(/data-testid="onboard-name"[^>]*maxLength=\{40\}/)
     expect(source).toContain("personName: name.trim() })")
     expect(source).not.toContain('settingsSet({ defaultEngine: \'claude\', personName')
-    expect(source).toMatch(/!claudeReady \|\| !name\.trim\(\)\) return/)
+    expect(source).toMatch(/!chosen \|\| !name\.trim\(\)\) return/)
   })
 })

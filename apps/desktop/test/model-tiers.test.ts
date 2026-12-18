@@ -7,8 +7,8 @@ import { MODEL_TIER, vaultPaths, type EngineCwd, type ToolSessionJob } from 'cor
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 
 const fixture = vi.hoisted(() => ({
-  query: vi.fn(), binary: vi.fn(), flog: vi.fn(), created: [] as string[],
-  settings: { defaultEngine: 'codex', aiSelections: { filing: { engine: 'codex', model: 'chosen' } } },
+  query: vi.fn(), binary: vi.fn(), flog: vi.fn(), created: [] as string[], signedOut: [] as string[],
+  settings: { defaultEngine: 'codex' as 'claude' | 'codex', aiSelections: { filing: { engine: 'codex', model: 'chosen' } } },
 }))
 vi.mock('electron', () => ({ app: { getPath: (name: string) => join('C:/home', name), isPackaged: false } }))
 vi.mock('../src/main/flog.js', () => ({ flog: fixture.flog }))
@@ -19,7 +19,7 @@ vi.mock('../src/main/engine-cloud.js', async original => ({ ...await original<ty
 vi.mock('../src/main/setup-connection.js', () => ({ verifySetupConnection: async () => undefined }))
 vi.mock('core', async original => ({ ...await original<typeof import('core')>(), createEngine: (id: string) => {
   fixture.created.push(id)
-  return { id, detect: async () => ({ installed: true, loggedIn: true }), async *run() { yield { type: 'result', text: 'OK' } } }
+  return { id, detect: async () => ({ installed: true, loggedIn: !fixture.signedOut.includes(id) }), async *run() { yield { type: 'result', text: 'OK' } } }
 } }))
 
 import { chosenTier, claudeTiers, tierPurpose, trimWarm } from '../src/main/engine-claude.js'
@@ -39,7 +39,7 @@ const tiers = (): { purpose: string; tier: string; model: string }[] => fixture.
 const drain = async (events: AsyncIterable<unknown>): Promise<void> => { for await (const event of events) void event }
 
 beforeEach(() => {
-  vi.clearAllMocks(); fixture.created = []
+  vi.clearAllMocks(); fixture.created = []; fixture.signedOut = []; fixture.settings.defaultEngine = 'codex'
   vi.stubEnv('ENGRAM_CLAUDE_MODEL', ''); vi.stubEnv('ENGRAM_ENGINE', 'auto')
   fixture.binary.mockReturnValue('fixture-claude')
   fixture.query.mockImplementation(async function* () { yield { type: 'result', subtype: 'success', result: 'fixture answer' } })
@@ -108,15 +108,18 @@ describe('no host first line', () => {
   })
 })
 
-describe('no Codex on in-app paths', () => {
-  it('builds background engines as Claude whatever is stored', async () => {
-    expect((await resolveEngines()).map(engine => engine.id)).toEqual(['claude'])
+describe('in-app paths run on the stored engine', () => {
+  it('builds background engines from the stored choice, and on the other signed-in vendor when the stored one is signed out', async () => {
+    expect((await resolveEngines()).map(engine => engine.id)).toEqual(['codex'])
     const ctx = { engines: [] } as unknown as Parameters<typeof refreshEngines>[0]
-    expect((await refreshEngines(ctx, true)).map(engine => engine.id)).toEqual(['claude'])
-    expect((await refreshEngines(ctx, true)).map(engine => engine.id)).toEqual(['claude'])
+    expect((await refreshEngines(ctx, true)).map(engine => engine.id)).toEqual(['codex'])
+    expect((await refreshEngines(ctx, true)).map(engine => engine.id)).toEqual(['codex'])
     await checkAISelection()
-    expect(fixture.created.length).toBeGreaterThanOrEqual(3)
-    expect(new Set(fixture.created)).toEqual(new Set(['claude']))
+    expect(new Set(fixture.created)).toEqual(new Set(['codex']))
+    fixture.settings.defaultEngine = 'claude'; fixture.signedOut = ['claude']
+    expect((await resolveEngines()).map(engine => engine.id)).toEqual(['codex'])
+    fixture.signedOut = ['claude', 'codex']
+    expect(await resolveEngines()).toEqual([])
   })
 
 })

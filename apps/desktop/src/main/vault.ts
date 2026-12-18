@@ -10,7 +10,7 @@ import {
   type EngineId,
   type VaultPaths, ENGINE_ORDER, keepsEngine, mergeWorkspace, resetBotsToV2 } from 'core'
 import { loadSettings } from './settings.js'
-import { aiSelection, withModel } from './ai-selection.js'
+import { aiSelection, engineOrder, modelOf, withModel } from './ai-selection.js'
 import { app } from 'electron'
 import { join } from 'node:path'
 import { currentWorkspaceRoot, registerWorkspace, workspacesToMerge } from './workspaces.js'
@@ -46,7 +46,6 @@ export async function saveVaultRoot(root: string): Promise<void> {
   await registerWorkspace({ name: 'Openus', root, kind: 'personal' })
 }
 
-const filing = (settings: Parameters<typeof aiSelection>[0]) => ({ ...aiSelection(settings, 'filing'), engine: 'claude' as const })
 
 export async function resolveEngines(keep: Iterable<EngineId> = []): Promise<Engine[]> {
   const engineFlag = process.env['ENGRAM_ENGINE'] ?? 'auto'
@@ -57,17 +56,19 @@ export async function resolveEngines(keep: Iterable<EngineId> = []): Promise<Eng
     return [dir ? await MockEngine.fromDir(dir, Number.isFinite(gapMs) ? { gapMs } : {}) : new MockEngine({}, hang)]
   }
   if (engineFlag === 'none') return []
-  const selection = filing(await loadSettings())
-  const chosen = selection.engine
-  const engine = Object.assign(withModel(createEngine(chosen), selection.model, selection.effort), { authConfirmed: false })
-  const known = keepSet(keep).has(chosen)
-  try {
-    const detection = await engine.detect()
-    engine.authConfirmed = detection.loggedIn && detection.conclusive !== false
-    return keepsEngine(detection, known) ? [engine] : []
-  } catch {
-    return known ? [engine] : []
+  const settings = await loadSettings()
+  for (const chosen of engineOrder(settings)) {
+    const engine = Object.assign(withModel(createEngine(chosen), modelOf(settings, chosen), aiSelection(settings, 'filing').effort), { authConfirmed: false })
+    const known = keepSet(keep).has(chosen)
+    try {
+      const detection = await engine.detect()
+      engine.authConfirmed = detection.loggedIn && detection.conclusive !== false
+      if (keepsEngine(detection, known)) return [engine]
+    } catch {
+      if (known) return [engine]
+    }
   }
+  return []
 }
 
 function keepSet(keep: Iterable<EngineId>): Set<EngineId> {
@@ -94,19 +95,24 @@ export async function engineStates(ids: readonly EngineId[] = ENGINE_ORDER): Pro
 }
 
 export async function synchronizeFilingProbe(ctx: VaultContext, states: EngineStatusDto[]): Promise<void> {
-  const selection = filing(await loadSettings())
-  const status = states.find(state => state.id === selection.engine)
-  const current = ctx.engines.find(engine => engine.id === selection.engine) as (Engine & { authConfirmed?: boolean }) | undefined
-  if (status && status.conclusive !== false && (status.loggedIn && status.installed) !== (current?.authConfirmed === true)) await revalidateEngines(ctx, false, false)
+  let wanted: string | undefined
+  for (const id of engineOrder(await loadSettings())) {
+    const status = states.find(state => state.id === id)
+    if (!status || status.conclusive === false) return
+    if (status.loggedIn && status.installed) { wanted = id; break }
+  }
+  const current = ctx.engines[0] as (Engine & { authConfirmed?: boolean }) | undefined
+  if (wanted !== (current?.authConfirmed ? current.id : undefined)) await revalidateEngines(ctx, false, false)
 }
 
 export async function refreshEngines(ctx: VaultContext, selectionOnly = false): Promise<Engine[]> {
   const revision = (detectionRevision.get(ctx) ?? 0) + 1
   detectionRevision.set(ctx, revision)
   if (selectionOnly && (process.env['ENGRAM_ENGINE'] ?? 'auto') === 'auto') {
-    const selection = filing(await loadSettings())
-    const next = withModel(createEngine(selection.engine), selection.model, selection.effort) as Engine & { authConfirmed?: boolean; accountProfile?: string }
-    const previous = ctx.engines.find(engine => engine.id === selection.engine) as typeof next | undefined
+    const settings = await loadSettings()
+    const [id] = engineOrder(settings)
+    const previous = ctx.engines.find(engine => engine.id === id) as (Engine & { authConfirmed?: boolean; accountProfile?: string }) | undefined
+    const next = withModel(createEngine(id), modelOf(settings, id), aiSelection(settings, 'filing').effort) as Engine & { authConfirmed?: boolean; accountProfile?: string }
     if (previous && previous.accountProfile === next.accountProfile) {
       next.authConfirmed = previous.authConfirmed
       if (detectionRevision.get(ctx) === revision) ctx.engines = [next]

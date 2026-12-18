@@ -6,7 +6,7 @@ const prime = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('core', async importOriginal => ({ ...await importOriginal<typeof import('core')>(), createEngine: (id: string) => ({ id, detect: () => detect(id) }) }))
 vi.mock('electron', () => ({ app: { getPath: () => `${process.cwd()}/tmp/engine-states` }, BrowserWindow: { getAllWindows: () => [{ webContents: { id: 1, send } }] } }))
 vi.mock('../src/main/desktop-overlay.js', () => ({ overlayWindowIds: () => [] }))
-vi.mock('../src/main/settings.js', () => ({ loadSettings: async () => ({ defaultEngine: 'codex', aiSelections: { filing: { engine: 'codex', model: 'chosen', effort: 'high' } } }) }))
+vi.mock('../src/main/settings.js', () => ({ loadSettings: async () => ({ defaultEngine: 'claude', aiSelections: { filing: { engine: 'claude', model: 'chosen', effort: 'high' } } }) }))
 vi.mock('../src/main/work-map-job.js', () => ({ primeWorkMap: prime }))
 import { engineStates, refreshEngines, synchronizeFilingProbe, type VaultContext } from '../src/main/vault.js'
 import { revalidateEngines } from '../src/main/engine-health.js'

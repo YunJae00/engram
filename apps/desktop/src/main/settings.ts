@@ -54,7 +54,7 @@ async function readSettings(): Promise<AppSettings> {
     delete raw.recordTasks
     delete raw.computerUse
     const merged = { ...DEFAULT_SETTINGS, ...raw }
-    merged.defaultEngine = 'claude'
+    if (!['claude', 'codex'].includes(merged.defaultEngine)) merged.defaultEngine = 'claude'
     merged.workMap = merged.workMap === true
     merged.workFiles = merged.workFiles === true
     merged.workApps = merged.workApps === true
@@ -64,7 +64,7 @@ async function readSettings(): Promise<AppSettings> {
       /^(filing|panel|bot-[a-zA-Z0-9_-]{1,100})$/.test(scope) && value && ['claude', 'codex'].includes(value.engine) && typeof value.model === 'string' && value.model.length <= 200))
     if (!['system', 'light', 'dark'].includes(merged.theme)) merged.theme = DEFAULT_THEME
     if (!['system', 'ko', 'en'].includes(merged.uiLanguage)) merged.uiLanguage = 'system'
-    for (const selection of Object.values(merged.aiSelections)) { selection.engine = 'claude'; delete selection.effort }
+    for (const selection of Object.values(merged.aiSelections)) { selection.engine = merged.defaultEngine; delete selection.effort }
     delete merged.claudeEffort
     delete merged.codexEffort
     return merged

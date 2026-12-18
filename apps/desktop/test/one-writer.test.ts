@@ -161,7 +161,7 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
   })
 
   it('a hidden task turn that finds the AI signed out or limited before it starts hands that to the task and writes nothing itself', () => {
-    const early = ipc.slice(ipc.indexOf("if (!engine || isLimited('claude', channel)) {"))
+    const early = ipc.slice(ipc.indexOf("if (!engine || isLimited(engine.id, channel)) {"))
     const first = early.slice(early.indexOf('\n') + 1, early.indexOf('\n', early.indexOf('\n') + 1))
     expect(first).toBe('      if (turn) throw engine ? new QuotaError() : new AuthError()')
   })
