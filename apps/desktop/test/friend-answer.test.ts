@@ -27,15 +27,15 @@ async function side(hub: PairedHub, address: string, bot: string, person: string
   const root = await realpath(await mkdtemp(resolve('tmp/friend-answer-')))
   const paths = await initVault(join(root, home), { git: false })
   await createBot(paths, { name: bot })
-  const jobs: ToolSessionJob[] = [], cards: string[] = [], pushed: string[] = []
+  const jobs: ToolSessionJob[] = [], cards: string[] = [], pushed: string[] = [], owners: string[] = []
   const desk = friendDesk({ paths, secrets, person, loopback: true, transport: allowed => pairedTransport(hub, address, allowed), answer: {
     engine: async () => ({ engine: engineOf(script, jobs), guided: false }),
-    owner: async (_room, _friend, card, signal) => { cards.push(card.says); return typeof owner === 'string' ? owner : owner(card.says, signal) },
+    owner: async (asked, _friend, card, signal) => { cards.push(card.says); owners.push(asked); return typeof owner === 'string' ? owner : owner(card.says, signal) },
     room: room => pushed.push(room),
     ...tasks ? { tasks } : {},
   } })
   open.push(desk)
-  return { paths, desk, secrets, address, jobs, cards, pushed }
+  return { paths, desk, secrets, address, jobs, cards, pushed, owners }
 }
 
 const silent: Script = async () => '네.'
@@ -61,6 +61,7 @@ const ask = async (from: { desk: Desk; paths: Parameters<typeof readBotTranscrip
     return state
   })
 }
+const heard = async (paths: Parameters<typeof readBotTranscript>[0]) => (await Promise.all((await loadBots(paths)).map(async bot => (await readBotTranscript(paths, bot.id)).filter(turn => turn.heard).map(turn => ({ room: bot.id, key: turn.key, text: turn.text, progress: turn.progress, heard: turn.heard }))))).flat()
 const said = async (paths: Parameters<typeof readBotTranscript>[0], room: string) => (await readBotTranscript(paths, room)).map(turn => stateTurn(turn) ?? `${turn.by?.name ?? 'me'}: ${turn.text}`)
 
 it('a friend whose app keeps its vault under a folder named private, as a copy under macOS /tmp does, answers instead of giving no answer', async () => {
@@ -91,21 +92,27 @@ it('what the person types in a room goes to the friend\'s bot as typed, the answ
   expect(job!.prompt).toContain('의자 다리 네 개 깎기 끝')
   expect(`${job!.system}${job!.opening ?? ''}${job!.prompt}`).not.toContain('화분')
   expect(await said(sodam.paths, room)).toEqual([`me: ${typed}`, '대패: 이번 주에는 의자 다리 네 개 깎았어요.'])
-  const farRoom = roomOf((await readFriends(nuri.paths)).friends[0]!)
-  expect(await said(nuri.paths, farRoom)).toEqual([`톱밥: ${typed}`, '대패: 이번 주에는 의자 다리 네 개 깎았어요.'])
+  const farRoom = roomOf((await readFriends(nuri.paths)).friends[0]!), asked = (await loadBots(nuri.paths)).find(bot => bot.primary)!.id
+  expect(await said(nuri.paths, farRoom)).toEqual([])
+  expect(await heard(nuri.paths)).toEqual([{ room: asked, key: expect.stringMatching(/^heard:/), text: '', progress: true, heard: { from: '톱밥', question: typed, state: 'answered', answer: '이번 주에는 의자 다리 네 개 깎았어요.' } }])
   expect((await readExchanges(sodam.paths)).map(one => [one.direction, one.state])).toEqual([['asked', 'answered']])
   expect((await readExchanges(nuri.paths)).map(one => [one.direction, one.state])).toEqual([['answered', 'answered']])
-  expect(nuri.pushed).toContain(farRoom)
+  expect(nuri.pushed).toContain(asked)
+  expect(nuri.pushed).not.toContain(farRoom)
   expect(nuri.cards).toEqual([])
 })
 
-it('an approved ask_owner lets the answer go as written, and the asker is told it is waiting first', async () => {
+it('an approved ask_owner lets the answer go as written, and the asker is told it is waiting first; the card is raised for the asked bot while its log line reads waiting', async () => {
+  const lines: string[][] = []
   const { sodam, nuri, room } = await workshop(async job => {
     await job.tools[0]!.run({ question: '선반 견적이 120만 원이라고 알려줘도 될까요?' }, { task: '' })
     return '선반 견적은 120만 원이에요.'
-  }, 'approve')
+  }, async () => { lines.push((await heard(nuri.paths)).map(one => one.heard!.state)); return 'approve' })
   expect(await ask(sodam, room, '선반 견적 얼마 나왔어?')).toBe('answered')
   expect(nuri.cards).toEqual(['선반 견적이 120만 원이라고 알려줘도 될까요?'])
+  expect(nuri.owners).toEqual([(await loadBots(nuri.paths)).find(bot => bot.primary)!.id])
+  expect(lines).toEqual([['waiting']])
+  expect((await heard(nuri.paths)).map(one => [one.heard!.state, one.heard!.answer])).toEqual([['answered', '선반 견적은 120만 원이에요.']])
   expect(await said(sodam.paths, room)).toEqual(['me: 선반 견적 얼마 나왔어?', 'waiting', '대패: 선반 견적은 120만 원이에요.'])
 })
 
@@ -119,6 +126,7 @@ it('a declined or unanswered ask_owner ends the step in code: nothing the model 
     expect((await said(sodam.paths, room)).join('\n')).not.toContain('120')
     expect((await said(nuri.paths, roomOf((await readFriends(nuri.paths)).friends[0]!))).join('\n')).not.toContain('120')
     expect((await said(sodam.paths, room)).at(-1)).toBe(state)
+    expect((await heard(nuri.paths)).map(one => one.heard)).toEqual([{ from: '톱밥', question: '선반 견적 얼마 나왔어?', state: state === 'declined' ? 'declined' : 'unanswered', reason: state }])
   }
 })
 

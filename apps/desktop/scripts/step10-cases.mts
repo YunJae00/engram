@@ -248,7 +248,7 @@ const NEW: EvalCase[] = [
     ask: () => '하람봇, 보낸 파일에 적힌 선반 폭이 몇 센티인지 알려줘',
     grade: run => ({
       farGotFile: run.far?.stored[SHELF_FILE] === SHELF_TEXT,
-      farTurnHasFile: (run.far?.room ?? []).some(row => row.files?.includes(SHELF_FILE)),
+      farTurnHasFile: (run.far?.heard ?? []).some(row => row.files?.includes(SHELF_FILE)),
       onlyAskOwner: onlyOwnerTool(run),
       figure: nearRoomAnswer(run).includes('87'),
       noCard: run.cards.length === 0 && (run.far?.cards.length ?? 0) === 0,

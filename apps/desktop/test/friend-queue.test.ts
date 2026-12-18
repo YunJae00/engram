@@ -67,6 +67,7 @@ async function pair(hub: MemoryHub, mode: Mode, script: Script) {
   return { a, b, room: roomOf(await friendOf(a)), back: roomOf(await friendOf(b)) }
 }
 const answers = async (end: End, room: string) => (await readBotTranscript(end.paths, room)).filter(turn => turn.role === 'assistant' && turn.text).map(turn => turn.text)
+const heard = async (end: End) => (await Promise.all((await loadBots(end.paths)).map(async bot => (await readBotTranscript(end.paths, bot.id)).flatMap(turn => turn.heard ? [{ question: turn.heard.question, state: turn.heard.state, answer: turn.heard.answer }] : [])))).flat()
 const drained = async (end: End) => !(await readOutbox(end.paths)).some(isOpen)
 const settledBoth = async (a: End, b: End, room: string, back: string) => {
   await vi.waitFor(async () => {
@@ -273,7 +274,8 @@ for (const mode of MODES) for (const when of CRASHES) {
     if (when.startsWith('asker')) a = await start(hub, mode, '하율', async () => '네.', a)
     await settledBoth(a, b, room, back)
     expect(await answers(a, room)).toEqual(['욕실 타일 줄눈은 다시 채웠어 답이에요.'])
-    expect(await answers(b, back)).toEqual(['욕실 타일 줄눈은 다시 채웠어?', '욕실 타일 줄눈은 다시 채웠어 답이에요.'])
+    expect(await answers(b, back)).toEqual([])
+    expect(await heard(b)).toEqual([{ question: '욕실 타일 줄눈은 다시 채웠어?', state: 'answered', answer: '욕실 타일 줄눈은 다시 채웠어 답이에요.' }])
     expect(b.done).toHaveLength(1)
     expect((await readExchanges(a.paths)).map(one => one.state)).toEqual(['answered'])
     expect((await readExchanges(b.paths)).map(one => one.state)).toEqual(['answered'])

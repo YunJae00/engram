@@ -306,7 +306,7 @@ it('a schedule that runs while a question is open is its own task and never answ
 
 it('the approval slot that is lent to a friend\'s room is never lent in one of my own bots\' rooms', async () => {
   const world: World = await setup(async () => done('ok'))
-  const lent = await world.runner.lend(BOT, '하늘', { words: '답해도 될까요?', url: 'engram://owner/haneul' }, 0, new AbortController().signal)
+  const lent = await world.runner.lend(BOT, BOT, '하늘', { words: '답해도 될까요?', url: 'engram://owner/haneul' }, 0, new AbortController().signal)
   expect(lent).toBe('cancel')
   expect(await listTasks(world.paths)).toEqual([])
   expect(world.runner.activeChannels()).toEqual([])

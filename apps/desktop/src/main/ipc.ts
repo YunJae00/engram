@@ -153,7 +153,7 @@ import { connectorAddressRule, connectorClient } from './connectors.js'
 import { connectorSecrets } from './connector-secrets.js'
 import { friendDesk, friendStanding, qrImage } from './friends.js'
 import { OWNER_MS } from './friend-answer.js'
-import { isRoom } from '../shared/rooms.js'
+import { friendRoom, isRoom } from '../shared/rooms.js'
 import { botChannel, botOfPlace, placeOf, roomOfChannel, workChannel } from '../shared/place.js'
 import { signInFor } from './page-sign-in.js'
 import { livePartRooms, roomJobs } from './room-jobs.js'
@@ -725,7 +725,7 @@ export function registerIpc(ctx: VaultContext): void {
   onSettingsSaved(settings => { person = settings.personName?.trim() ?? '' })
   const friends = friendDesk({ paths, secrets: connectorSecrets(paths, 'friend-key.json'), transport: friendWindowTransport, avatar: repainted, loopback: friendLoopback(), get person() { return person }, answer: {
     engine: async () => { const engine = await chatEngine(ctx.engines); return engine ? { engine, guided: !engine.runTools && engine.id !== 'claude' && engine.id !== 'codex' } : undefined },
-    owner: (room, friend, card, signal) => tasks.lend(room, friend.name, { words: card.asked, url: ownerCard(friend.owner || friend.name, card.item === undefined ? { says: card.says } : { item: card.item }) }, OWNER_MS, signal),
+    owner: (bot, friend, card, signal) => tasks.lend(friendRoom(friend.id), bot, friend.name, { words: card.asked, url: ownerCard(friend.owner || friend.name, card.item === undefined ? { says: card.says } : { item: card.item }) }, OWNER_MS, signal),
     left: room => closeRoom(room),
     room: room => broadcast({ type: 'room:changed', room }),
   }, image: appImage, files: { save: async (name, bytes) => (await saveChatAttachment(paths, name, bytes)).id, text: (id, signal) => chatAttachmentText(paths, id, signal), bytes: id => readAttachment(paths, id) }, standing: friendStanding(approvals), landed: entry => void team.landed(entry).catch(error => flog('friends', error)), changed: added => broadcast({ type: 'room:changed', room: '', ...added ? { added } : {} }) })

@@ -1,7 +1,7 @@
 import { mkdtemp, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createBot, createTask, friendLanded, friendPart, initVault, jobState, listTasks, updateTask, isOpen, OUTBOX_MS, PING_MISSES, pairedHub, pairedTransport, readExchanges, readFriends, readOutbox, type Engine, type FriendFile, type FriendSecrets, readBotTranscript, type OutboxEntry, type PairedHub, type ToolSessionJob, type VaultPaths } from 'core'
+import { createBot, createTask, loadBots, friendLanded, friendPart, initVault, jobState, listTasks, updateTask, isOpen, OUTBOX_MS, PING_MISSES, pairedHub, pairedTransport, readExchanges, readFriends, readOutbox, type Engine, type FriendFile, type FriendSecrets, readBotTranscript, type OutboxEntry, type PairedHub, type ToolSessionJob, type VaultPaths } from 'core'
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, qrText, roomOf, SWEEP_MS, type Desk, type FilePort, type ImagePort } from '../src/main/friends.js'
 import type { OwnerSaid } from '../src/main/friend-answer.js'
@@ -310,7 +310,9 @@ it('a 400 KB file attached in a friend\'s room arrives with the same name and by
   await sodam.desk.send(roomOf(friend), '이 파일에 적힌 폭이 몇이야?', [id])
   await vi.waitFor(async () => expect((await turns(sodam, friend)).at(-1)).toBe('assistant:폭은 87센티예요.'))
   const [farFriend] = (await readFriends(nuri.paths)).friends
-  expect((await turns(nuri, farFriend!))[0]).toBe('assistant:이 파일에 적힌 폭이 몇이야? [선반.txt]')
+  expect(await turns(nuri, farFriend!)).toEqual([])
+  const asked = (await Promise.all((await loadBots(nuri.paths)).map(async bot => (await readBotTranscript(nuri.paths, bot.id)).flatMap(turn => turn.heard ? [turn.heard] : [])))).flat()
+  expect(asked.map(one => [one.question, one.files?.map(file => file.slice(37)), one.state])).toEqual([['이 파일에 적힌 폭이 몇이야?', ['선반.txt'], 'answered']])
   expect([...nuri.store.values()].map(one => [one.name, one.bytes.equals(body)])).toEqual([['선반.txt', true]])
   const job = nuri.jobs[0]!
   expect(job.tools.map(tool => tool.name)).toEqual(['ask_owner'])

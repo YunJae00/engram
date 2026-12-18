@@ -88,18 +88,20 @@ describe('an approval card is a stored row that settles where it stood', () => {
     expect(await cards(paths)).toEqual([row(task.id, task.approvals[0]!.id, 'declined')])
   })
 
-  it('expires a card raised by a friend\'s ask when its line wait ends, and the ask gets nothing', async () => {
+  it('expires a card raised by a friend\'s ask in the asked bot\'s own room when its line wait ends, and the ask gets nothing', async () => {
     const paths = await vault()
     const { runner } = runnerOn(paths)
     const room = friendRoom('mina')
-    const said = runner.lend(room, 'Mina', { words: 'Book the kiln slot', url: KILN }, 2_000, new AbortController().signal)
+    const said = runner.lend(room, 'bot-1', 'Mina', { words: 'Book the kiln slot', url: KILN }, 2_000, new AbortController().signal)
     const task = await vi.waitFor(async () => {
-      const one = (await listTasks(paths)).find(t => t.botId === room)!
+      const one = (await listTasks(paths)).find(t => t.botId === 'bot-1')!
       expect(one.approvals).toHaveLength(1)
       return one
     }, { timeout: 5000 })
+    expect(task.room).toBe(room)
     expect(await said).toBe('later')
-    expect(await cards(paths, room)).toEqual([row(task.id, task.approvals[0]!.id, 'expired')])
+    expect(await cards(paths)).toEqual([row(task.id, task.approvals[0]!.id, 'expired')])
+    expect(await cards(paths, room)).toEqual([])
   })
 
   it('closes the row of a card whose work was stopped before an answer', async () => {

@@ -80,6 +80,18 @@ export interface CardMark {
   fate?: CardFate
 }
 
+const HEARD_STATES = ['answering', 'waiting', 'answered', 'declined', 'unanswered'] as const
+export type HeardState = typeof HEARD_STATES[number]
+
+export interface HeardMark {
+  from: string
+  question: string
+  state: HeardState
+  answer?: string
+  reason?: string
+  files?: string[]
+}
+
 export type RoomEvent = { kind: 'joined' | 'left'; who: { id: string; name: string } } | { kind: 'renamed'; name: string }
 
 export interface BotTurn {
@@ -111,6 +123,7 @@ export interface BotTurn {
   unresolved?: boolean
   event?: RoomEvent
   card?: CardMark
+  heard?: HeardMark
 }
 
 interface BotSuggestion {
@@ -541,12 +554,18 @@ function said({ role, text }: Pick<BotTurn, 'role' | 'text'>): { text: string; o
   return { text: withoutReplies(text) }
 }
 
+function heardMark(value: unknown): HeardMark | undefined {
+  const one = value as HeardMark | undefined
+  if (!one || typeof one.from !== 'string' || typeof one.question !== 'string' || !HEARD_STATES.includes(one.state) || [one.answer, one.reason].some(field => field !== undefined && typeof field !== 'string')) return undefined
+  return { from: one.from, question: one.question, state: one.state, ...(one.answer !== undefined ? { answer: one.answer } : {}), ...(one.reason !== undefined ? { reason: one.reason } : {}), ...(texts(one.files) ? { files: one.files } : {}) }
+}
+
 const roomEvent = (event: RoomEvent | undefined): event is RoomEvent => event?.kind === 'renamed' ? typeof event.name === 'string' : (event?.kind === 'joined' || event?.kind === 'left') && speaker(event.who)
 
-export function readTurn({ by, mentions, options, sent, job, part, event, card, ...turn }: BotTurn): BotTurn {
+export function readTurn({ by, mentions, options, sent, job, part, event, card, heard, ...turn }: BotTurn): BotTurn {
   const shown = said(turn)
-  const mark = sentMark(sent), asked = cardMark(card)
-  return { ...turn, text: shown.text, ...(roomEvent(event) ? { event } : {}), ...(asked ? { card: asked } : {}), ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : shown.options ? { options: shown.options } : {}), ...(mark ? { sent: mark } : {}), ...(typeof job === 'string' ? { job } : {}), ...(typeof part === 'string' ? { part } : {}) }
+  const mark = sentMark(sent), asked = cardMark(card), log = heardMark(heard)
+  return { ...turn, text: shown.text, ...(roomEvent(event) ? { event } : {}), ...(asked ? { card: asked } : {}), ...(log ? { heard: log } : {}), ...(speaker(by) ? { by: { id: by.id, name: by.name } } : {}), ...(texts(mentions) ? { mentions } : {}), ...(texts(options) ? { options } : shown.options ? { options: shown.options } : {}), ...(mark ? { sent: mark } : {}), ...(typeof job === 'string' ? { job } : {}), ...(typeof part === 'string' ? { part } : {}) }
 }
 
 const lineId = (line: number): string => `r${line}`

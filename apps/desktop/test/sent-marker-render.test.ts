@@ -47,4 +47,21 @@ describe('sent marker', () => {
     expect(html).toContain('결과를 가져오지 못했어요')
     expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/j1|m1|scout/)
   })
+
+  it('an ask from a friend\'s side is one closed log line in the asked bot\'s room with who asked and its state, never a bubble, and the friend\'s words stay folded', () => {
+    const said: [string, string][] = [['answering', '답하는 중'], ['waiting', '확인 기다리는 중'], ['answered', '답했어요'], ['declined', '거절했어요'], ['unanswered', '답하지 못했어요']]
+    for (const [state, label] of said) {
+      const heard: BotMessage = { role: 'assistant', text: '', progress: true, at: '2026-12-18T00:00:00.000Z', key: 'heard:f1:e1', heard: { from: '연우', question: '다음 주 화요일 공방 대관 돼요?', state: state as 'answering', ...state === 'answered' ? { answer: '화요일 오후는 비어 있어요.' } : {} } }
+      const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [{ role: 'user', text: '내일 일정 알려줘', at: '2026-12-17T23:59:00.000Z' }, { role: 'assistant', text: '내일은 비어 있어요.', at: '2026-12-17T23:59:01.000Z' }, heard], busy: false, workLines: [], jobs: { jobs: [] }, partLines: {} }))
+      expect(html.match(/data-testid="request-line"/g), state).toHaveLength(1)
+      expect(html.match(/class="bubble-msg (user|assistant)/g), state).toHaveLength(2)
+      expect(html).toContain(`data-heard="${state}"`)
+      expect(html).toContain('<span class="request-from">연우 님이 물어본 것</span>')
+      expect(/data-testid="heard-state"[^>]*>([^<]*)</.exec(html)?.[1], state).toBe(label)
+      expect(html).toContain('aria-expanded="false"')
+      expect(html).not.toContain('data-testid="heard-brief"')
+      expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/공방 대관|화요일 오후|heard:f1|\banswering\b|\bdeclined\b/)
+      expect(html.indexOf('내일은 비어 있어요.')).toBeLessThan(html.indexOf('data-testid="request-line"'))
+    }
+  })
 })

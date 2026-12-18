@@ -935,12 +935,12 @@ export function taskRunner(deps: {
         }
       }) as Ask
     },
-    async lend(botId: string, goal: string, what: { words: string; url: string }, waitMs: number, signal: AbortSignal): Promise<'approve' | 'always' | 'cancel' | 'later'> {
-      const channel = botChannel(botId)
-      if (!isRoom(botId) || !acquire(channel)) return 'cancel'
+    async lend(room: string, botId: string, goal: string, what: { words: string; url: string }, waitMs: number, signal: AbortSignal): Promise<'approve' | 'always' | 'cancel' | 'later'> {
+      const { channel } = place(room, botId)
+      if (!isRoom(room) || !acquire(channel)) return 'cancel'
       deps.broadcast({ type: 'bot:working', channel, working: true })
       const task = await createTask(paths, goal, botId)
-      await edit(task.id, t => { setState(t, 'running'); t.lent = true })
+      await edit(task.id, t => { setState(t, 'running'); t.lent = true; t.room = room })
       owners.set(channel, task.id)
       const stop = () => void edit(task.id, t => { if (t.state === 'running') closeJob(t, 'stopped', 'Stopped') })
       signal.addEventListener('abort', stop, { once: true })

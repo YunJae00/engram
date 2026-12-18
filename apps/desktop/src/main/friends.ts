@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import jsQR from 'jsqr'
 import qrcode from 'qrcode-generator'
-import { restartJob, ruleCovers, ruleFor, saveArtifact, fileGuard, type FriendFile, allowedAddress, appendBotTurn, appendExchange, isOpen, changeFriends, dropOutbox, envelopeId, expireOutbox, friendPartOpen, presence, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sealed, sendable, settleOutbox, verified, type OutboxEntry, ackDraft, ackInbox, answerDraft, askDraft, dropInbox, openBody, readAsk, readBotTranscript, readInbox, readOutcome, sealBody, wireBytes, unacked, waitingDraft, type Draft, type Outcome, type Sent, DEFAULT_RANGES, cardFor, readFriendCard, friendBots, type FriendBot, type FriendCard, identity, INVITE_MINUTES, keepFriend, listTasks, loadBots, codeLink, makeCode, makeLink, readInvite, newToken, readFriends, updateTask, type BotTurn, type Envelope, type Friend, type FriendDesk, type Here, type Identity, type ListPal, type OpenedLink, type FriendSecrets, type Pairing, type Presence, type Routes, type Transport, type VaultPaths } from 'core'
+import { restartJob, ruleCovers, ruleFor, saveArtifact, fileGuard, type FriendFile, allowedAddress, appendBotTurn, keptTurn, replaceBotTurn, appendExchange, isOpen, changeFriends, dropOutbox, envelopeId, expireOutbox, friendPartOpen, presence, queueOutbox, readOutbox, reopenFriendPart, resendable, resendOutbox, sealed, sendable, settleOutbox, verified, type OutboxEntry, ackDraft, ackInbox, answerDraft, askDraft, dropInbox, openBody, readAsk, readBotTranscript, readInbox, readOutcome, sealBody, wireBytes, unacked, waitingDraft, type Draft, type Outcome, type Sent, DEFAULT_RANGES, cardFor, readFriendCard, friendBots, type FriendBot, type FriendCard, identity, INVITE_MINUTES, keepFriend, listTasks, loadBots, codeLink, makeCode, makeLink, readInvite, newToken, readFriends, updateTask, type BotTurn, type HeardMark, type Envelope, type Friend, type FriendDesk, type Here, type Identity, type ListPal, type OpenedLink, type FriendSecrets, type Pairing, type Presence, type Routes, type Transport, type VaultPaths } from 'core'
 import { friendRoom, stateTurn, type RoomState } from '../shared/rooms.js'
 import type { ApprovalsStore } from './approvals.js'
 import { attachmentError } from '../shared/attachments.js'
@@ -93,6 +93,11 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     const kept = { ...turn, at: now().toISOString() }
     if (await appendBotTurn(deps.paths, room, kept)) deps.answer.room?.(room, kept)
   }
+  const keepHeard = async (room: string, key: string, heard: HeardMark) => {
+    const kept = await keptTurn(deps.paths, room, key)
+    const turn: BotTurn = { ...kept ?? { role: 'assistant', text: '', progress: true, key, at: now().toISOString() }, heard }
+    if (kept ? await replaceBotTurn(deps.paths, room, key, turn) : await appendBotTurn(deps.paths, room, turn)) deps.answer.room?.(room, turn)
+  }
   const keepState = (room: string, state: RoomState, key?: string, turn?: string) => keepTurn(room, { role: 'assistant', text: '', progress: true, work: [state], ...key ? { key } : {}, ...turn ? { turn } : {} })
 
   const leaving = new Set<string>()
@@ -103,7 +108,7 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     return read
   }
   const answering = friendAnswer({
-    paths: deps.paths, answer: deps.answer, ...deps.standing ? { standing: deps.standing } : {}, ...deps.files ? { files: deps.files } : {}, now, closed: () => closed, friends: async () => (await book()).friends, roomOf: friend => roomOf(friend), keepTurn, keepState, inLane,
+    paths: deps.paths, answer: deps.answer, ...deps.standing ? { standing: deps.standing } : {}, ...deps.files ? { files: deps.files } : {}, now, closed: () => closed, friends: async () => (await book()).friends, keepHeard, inLane,
     told: { waiting: entry => void post(waitingDraft(entry, envelopeId(), now().getTime())), done: entry => void reply(entry.from).catch(() => undefined) },
   })
   const names = async () => ({ person: deps.person ?? '', bot: (await loadBots(deps.paths)).find(one => one.primary)?.name.trim() ?? '' })

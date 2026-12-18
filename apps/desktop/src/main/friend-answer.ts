@@ -1,6 +1,5 @@
-import { addressedBot, ANSWER_CHARS, RATE_MINUTE, appendExchange, endInbox, keptTurn, envelopeId, keepInbox, outcomeOf, readInbox, OUTBOX_MS, type InboxEntry, askOwnerTool, changeFriends, engineCwd, fileGuard, friendPersona, gatedItem, guard, listTasks, loadBots, localDay, outside, runBot, sharedFor, type Bot, type BotTurn, type DelegatedTask, type Engine, type Exchange, type Friend, type FriendFile, type Guarded, type Outcome, type Refusal, type Serve, type VaultPaths } from 'core'
+import { addressedBot, ANSWER_CHARS, RATE_MINUTE, appendExchange, endInbox, keptTurn, envelopeId, keepInbox, outcomeOf, readInbox, OUTBOX_MS, type InboxEntry, askOwnerTool, changeFriends, engineCwd, fileGuard, friendPersona, gatedItem, guard, listTasks, loadBots, localDay, outside, runBot, sharedFor, type Bot, type BotTurn, type DelegatedTask, type Engine, type Exchange, type Friend, type FriendFile, type Guarded, type HeardMark, type HeardState, type Outcome, type Refusal, type Serve, type VaultPaths } from 'core'
 import { attachmentError } from '../shared/attachments.js'
-import type { RoomState } from '../shared/rooms.js'
 
 export const ANSWER_MS = 30_000, ANSWER_CALLS = 4, OWNER_MS = 600_000
 export type OwnerSaid = 'approve' | 'always' | 'cancel' | 'later'
@@ -8,7 +7,7 @@ export type OwnerSaid = 'approve' | 'always' | 'cancel' | 'later'
 export interface AnswerPorts {
   engine(): Promise<{ engine: Engine; guided: boolean } | undefined>
   tasks?(): Promise<readonly DelegatedTask[]>
-  owner(room: string, friend: Friend, card: { asked: string; says: string; item?: string }, signal: AbortSignal): Promise<OwnerSaid>
+  owner(bot: string, friend: Friend, card: { asked: string; says: string; item?: string }, signal: AbortSignal): Promise<OwnerSaid>
   room?(room: string, turn: BotTurn): void
   left?(room: string): void
 }
@@ -21,9 +20,7 @@ export interface AnswerDeps {
   now(): Date
   closed(): boolean
   friends(): Promise<readonly Friend[]>
-  roomOf(friend: Friend): string
-  keepTurn(room: string, turn: Omit<BotTurn, 'at'>): Promise<void>
-  keepState(room: string, state: RoomState, key?: string): Promise<void>
+  keepHeard(room: string, key: string, heard: HeardMark): Promise<void>
   inLane<T>(id: string, work: () => Promise<T>): Promise<T>
   told: Tell
 }
@@ -34,7 +31,7 @@ export interface Asked { from: string; id: string; at: number; question: string;
 export const sized = (files: readonly FriendFile[]) => files.map(one => ({ name: one.name, size: one.bytes.length }))
 
 export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Asked, tell?: Tell): Promise<void>; resume(): Promise<void>; halt(id: string, reason: Refusal): Promise<void>; stopAll(): Promise<void> } {
-  const { now, keepTurn, keepState, inLane } = deps
+  const { now, inLane } = deps
   const lastMinute = new Map<string, number[]>()
   const steps = new Map<string, Set<{ stop(reason: Refusal): void }>>()
 
@@ -60,7 +57,7 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
   }
 
   async function answerFriend(entry: InboxEntry, waiting: () => void, seen: Pick<Exchange, 'used' | 'gated'>): Promise<Outcome> {
-    const { from: id, bot: addressed = '', question, files = [] } = entry, said = `said:${id}:${entry.id}`
+    const { from: id, bot: addressed = '', question, files = [] } = entry, said = `heard:${id}:${entry.id}`
     const abort = new AbortController()
     let ended: Refusal | undefined, clock: NodeJS.Timeout | undefined
     const end = (reason: Refusal) => { ended ??= reason; abort.abort() }
@@ -73,12 +70,13 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
     }
     const { friend } = opened
     let bot = opened.bot
-    const room = deps.roomOf(friend), kept = await keptTurn(deps.paths, room, said)
-    if (kept) {
+    const room = bot.id, kept = (await keptTurn(deps.paths, room, said))?.heard
+    if (kept && kept.state !== 'answering' && kept.state !== 'waiting') {
       steps.get(id)?.delete(step)
-      return kept.progress ? { refused: kept.work?.[0] as Refusal } : { answer: kept.text }
+      return kept.state === 'answered' ? { answer: kept.answer ?? '' } : { refused: (kept.reason ?? 'no_answer') as Refusal }
     }
-    await keepTurn(room, { role: 'assistant', text: question, by: { id: room, name: friend.name }, key: `heard:${id}:${entry.id}`, ...files.length ? { attachments: [...files] } : {} })
+    const line = (state: HeardState, more: Pick<HeardMark, 'answer' | 'reason'> = {}) => deps.keepHeard(room, said, { from: friend.name, question, state, ...files.length ? { files: [...files] } : {}, ...more })
+    await line('answering')
     const tick = () => { clearTimeout(clock); clock = setTimeout(() => end('no_answer'), ANSWER_MS) }
     let askFirst: string[] = []
     const ask = async (words: string, title?: string): Promise<{ agreed: boolean; text?: string } | { refused: string; askFirst: string[] }> => {
@@ -99,6 +97,7 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
       if (item && await deps.standing?.covers(friend.id, item.id)) { const still = await unchanged(); return still ? agreed(item.text) : denied(still) }
       clearTimeout(clock)
       waiting()
+      await line('waiting')
       const owner = new AbortController(), wait = setTimeout(() => owner.abort(), OWNER_MS)
       abort.signal.addEventListener('abort', () => owner.abort(), { once: true })
       const said = await deps.answer.owner(room, friend, { asked: question, says: words, ...item ? { item: item.title } : {} }, owner.signal).catch((): OwnerSaid => 'cancel').finally(() => clearTimeout(wait))
@@ -106,7 +105,7 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
       if (yes) { const still = await unchanged(); if (!still) return denied(still) }
       if (item) seen.gated = { title: item.title, agreed: yes }
       if (said === 'always' && item) await deps.standing?.keep(friend.id, item.id)
-      if (yes) { tick(); return agreed(item?.text) }
+      if (yes) { tick(); await line('answering'); return agreed(item?.text) }
       end(said === 'later' || owner.signal.aborted ? 'no_answer' : 'declined')
       return { agreed: false }
     }
@@ -129,8 +128,8 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
     const outcome = await run
     steps.get(id)?.delete(step)
     if (deps.closed()) return outcome
-    if ('answer' in outcome) await keepTurn(room, { role: 'assistant', text: outcome.answer, by: { id: bot.id, name: bot.name }, key: said })
-    else if (outcome.refused !== 'blocked' && outcome.refused !== 'removed') await keepState(room, outcome.refused, said)
+    if ('answer' in outcome) await line('answered', { answer: outcome.answer })
+    else await line(outcome.refused === 'declined' ? 'declined' : 'unanswered', { reason: outcome.refused })
     return outcome
   }
 

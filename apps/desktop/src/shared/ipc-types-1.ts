@@ -148,6 +148,7 @@ export interface ChatTurnDto {
   unresolved?: boolean
   event?: import('core').RoomEvent
   card?: import('core').CardMark
+  heard?: import('core').HeardMark
   sent?: { job: string; parts: string[]; to?: TurnSpeaker; helpers?: number; state: RoomPartState }
 }
 

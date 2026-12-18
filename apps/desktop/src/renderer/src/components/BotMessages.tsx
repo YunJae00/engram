@@ -71,6 +71,17 @@ function RequestLine({ message: m, speaker, lang, arrived }: { message: BotMessa
   </div>
 }
 
+function HeardLine({ heard, turn, lang, arrived }: { heard: NonNullable<BotMessage['heard']>; turn?: string | undefined; lang: ThreadLang; arrived: boolean }) {
+  const [open, setOpen] = useState(false), t = threadT(lang)
+  return <div className={`request-line${arrived ? ' arrived' : ''}`} data-testid="request-line" data-heard={heard.state} {...(turn ? { 'data-turn': turn } : {})}>
+    <button type="button" className="request-chip" aria-expanded={open} onClick={() => setOpen(was => !was)}>
+      <span className="request-from">{t('heard.from', { name: heard.from })}</span>
+      <span className="sent-state" data-testid="heard-state">{t(`heard.${heard.state}`)}</span>
+    </button>
+    {open && <div className="sent-brief" data-testid="heard-brief"><UserMessage text={heard.question} attachments={heard.files} lang={lang} />{heard.answer !== undefined && <p data-testid="heard-answer">{heard.answer}</p>}</div>}
+  </div>
+}
+
 const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, kind, activity, live, arrived, divider: label, lang, anchor, skipFiles, speaker, who, stepping, time, stamp, names, past, onResend, wait }: TurnProps) {
   const divider = label !== null && <div className="bubble-time-divider" role="separator">{label}</div>
   const when = time ? { title: time, 'aria-description': time } : {}
@@ -145,6 +156,7 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
         before = m
         return <Fragment key={firstKey + i}><RequestLine message={m} speaker={{ id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) }} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} />{note && <p className="sent-quiet" role="status" data-testid="sent-quiet">{threadT(lang)(note)}</p>}</Fragment>
       }
+      if (m.heard) return <HeardLine key={firstKey + i} heard={m.heard} turn={m.key} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} />
       if (m.card) return <ApprovalRow key={firstKey + i} mark={m.card} t={threadT(lang)} arrived={arrivedAt(open.current, firstKey + i)} />
       if (m.event) return <p key={firstKey + i} className="room-event" role="note" data-testid="room-event">{eventLine(m.event, threadT(lang))}</p>
       if (!turnAt[i]) return null
