@@ -56,17 +56,24 @@ async function inTurnOn(lane: string, url: string, work: () => Promise<PageMove>
   finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel) }
 }
 
-const HANDS_STILL_MS = 4_000
 const ASIDE_AT_MOST_MS = 5 * 60_000
 
-async function stepAside(lane: string, touchedAt: (lane: string) => number, signal: AbortSignal | undefined, say?: (phase: 'aside' | 'resume') => void): Promise<void> {
-  if (Date.now() - touchedAt(lane) >= HANDS_STILL_MS) return
+async function stepAside(back: Promise<void> | null, signal: AbortSignal | undefined, say?: (phase: 'aside' | 'resume') => void): Promise<void> {
+  if (!back) return
+  signal?.throwIfAborted()
   say?.('aside')
-  const from = Date.now()
-  while (Date.now() - touchedAt(lane) < HANDS_STILL_MS && Date.now() - from < ASIDE_AT_MOST_MS) {
-    if (signal?.aborted) throw new Error('stopped')
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let stop: () => void = () => {}
+  const outcome = await new Promise<'back' | 'cap' | 'stop'>(resolve => {
+    timer = setTimeout(() => resolve('cap'), ASIDE_AT_MOST_MS)
+    stop = () => resolve('stop')
+    signal?.addEventListener('abort', stop, { once: true })
+    void back.then(() => resolve('back'))
+  })
+  clearTimeout(timer)
+  signal?.removeEventListener('abort', stop)
+  if (outcome === 'stop') throw new Error('stopped')
+  if (outcome === 'cap') throw new Error('The person has held this page for 5 minutes. Nothing was done on it; it stays theirs until they hand it back.')
   say?.('resume')
 }
 
@@ -77,7 +84,7 @@ export interface WebNetwork {
 
 export interface CourierDeps {
   network: WebNetwork
-  touchedAt(lane: string): number
+  handedBack(lane: string): Promise<void> | null
   askBeforePress?: Ask
   lane?: string
   awaitCompletion?: boolean
@@ -89,7 +96,7 @@ export function agentCourier(deps: CourierDeps): WebCourier {
   const ask = deps.askBeforePress
   const lane = deps.lane ?? DEFAULT_LANE
   const ensurePage = () => ensureAgentPage(lane)
-  const aside = (signal?: AbortSignal) => stepAside(lane, deps.touchedAt, signal, deps.onAside)
+  const aside = (signal?: AbortSignal) => stepAside(deps.handedBack(lane), signal, deps.onAside)
   let seen: { at: string; names: Set<string> } | null = null
   const placeOf = (url: string) => { try { const parsed = new URL(url); return parsed.origin + parsed.pathname } catch { return url } }
   const markReading = (read: WebPage): WebPage => {
@@ -188,6 +195,7 @@ export function agentCourier(deps: CourierDeps): WebCourier {
       return deps.network.follow(url, signal)
     },
     async fetchPage(url, signal) {
+      await aside(signal)
       const got = await withAbort(tabOrPlain(ensurePage, /^https?:\/\//i.test(url) ? () => fetchPlainPage(url, signal, deps.network.fetch) : undefined, signal), signal)
       if ('read' in got) { flog('browser', `read without a tab: ${new URL(url).host}`); return got.read }
       const page = got.tab

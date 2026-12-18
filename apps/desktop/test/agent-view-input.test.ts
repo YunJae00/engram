@@ -11,6 +11,7 @@ vi.mock('../src/main/agent-browser.js', () => ({
   lanePage: (lane: string) => deps.pages.get(lane),
   ensureAgentPage: async (lane: string) => deps.pages.get(lane),
   laneOf: (page: unknown) => [...deps.pages].find(([, held]) => held === page)?.[0],
+  resetLane: vi.fn(async () => undefined),
   tabId: (page: unknown) => `tab-${[...deps.pages].find(([, held]) => held === page)?.[0]}`,
 }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: deps.broadcast }))
@@ -144,7 +145,7 @@ describe('browser view handoffs', () => {
     expect(cdp.send).toHaveBeenCalledTimes(2)
     expect(cdp.send).toHaveBeenNthCalledWith(1, 'Input.dispatchMouseEvent', { type: 'mouseMoved', x: 348, y: 384, modifiers: 0 })
     expect(cdp.send).toHaveBeenNthCalledWith(2, 'Input.dispatchMouseEvent', { type: 'mouseWheel', x: 348, y: 384, button: 'none', clickCount: 0, modifiers: 0, deltaX: 0, deltaY: 4000 })
-    expect(view.touchedAt('bot-one')).toBe(0)
+    expect(view.heldLanes()).toEqual([])
   })
 
   it('waits for painting before a wheel and drops it if the chat changes meanwhile', async () => {
@@ -171,5 +172,32 @@ describe('browser view handoffs', () => {
     deps.broadcast.mockClear()
     await view.agentViewInput({ kind: 'mouse', type: 'wheel', x: 0.5, y: 0.5, deltaY: 4000 }, 'bot-one')
     expect(deps.broadcast).toHaveBeenCalledWith(expect.objectContaining({ type: 'agent:frame', data: 'frame', lane: 'bot-one', page: 'tab-bot-one' }))
+  })
+
+  it('a key or click into the page puts that lane in the person\'s hands until hand-back; a wheel does not, and other lanes stay free', async () => {
+    fixture('bot-one')
+    fixture('bot-two')
+    const view = await import('../src/main/agent-view.js')
+    await view.lookAtLane('bot-one')
+    await view.agentViewInput({ kind: 'mouse', type: 'wheel', x: 0.5, y: 0.5, deltaY: 40 }, 'bot-one')
+    expect(view.handedBack('bot-one')).toBeNull()
+    await view.agentViewInput({ kind: 'mouse', type: 'pressed', x: 0.5, y: 0.5, button: 'left', clicks: 1 }, 'bot-one')
+    await view.agentViewInput({ kind: 'key', type: 'down', key: 'a', code: 'KeyA', keyCode: 65, text: 'a' }, 'bot-one')
+    expect(view.heldLanes()).toEqual(['bot-one'])
+    expect(view.handedBack('bot-two')).toBeNull()
+    expect(deps.broadcast.mock.calls.filter(([event]) => event.type === 'agent:held')).toEqual([[{ type: 'agent:held', lanes: ['bot-one'] }]])
+    const back = view.handedBack('bot-one')
+    let returned = false
+    void back!.then(() => { returned = true })
+    await Promise.resolve()
+    expect(returned).toBe(false)
+    view.handBack('bot-one')
+    await back
+    expect(returned).toBe(true)
+    expect(view.heldLanes()).toEqual([])
+    expect(deps.broadcast).toHaveBeenLastCalledWith({ type: 'agent:held', lanes: [] })
+    view.takeOver('bot-two')
+    await view.resetLaneView('bot-two')
+    expect(view.heldLanes()).toEqual([])
   })
 })

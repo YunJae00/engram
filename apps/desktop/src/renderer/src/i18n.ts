@@ -289,6 +289,8 @@ export const en = {
   'live.takeOverHint': 'Click or type to take over',
   'live.yours': 'The page is yours',
   'live.yoursHint': 'Work waits until you are done',
+  'live.takeOver': 'Take over',
+  'live.handBack': "I'm done",
   'live.close': 'Close',
   'live.waiting': 'Opening the page',
   'live.hint': 'Click and type here as you would in the browser — a sign-in or a check lands on the page.',

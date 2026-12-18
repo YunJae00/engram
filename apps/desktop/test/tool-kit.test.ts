@@ -6,7 +6,7 @@ import { initVault, type AgentTool, type VaultPaths } from 'core'
 const state = vi.hoisted(() => ({ home: '' }))
 vi.mock('electron', () => ({ app: { getPath: (name: string) => `${state.home}/${name}`, isPackaged: false }, net: {}, shell: { openPath: vi.fn(), showItemInFolder: vi.fn() }, nativeImage: {}, BrowserWindow: class {}, session: {}, ipcMain: { removeHandler: vi.fn(), handle: vi.fn() }, screen: { getCursorScreenPoint: () => ({ x: 0, y: 0 }), getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1440, height: 900 } }) } }))
 vi.mock('../src/main/desktop-control.js', () => ({ assertDesktopTurnNotStopped: () => undefined }))
-vi.mock('../src/main/agent-view.js', () => ({ touchedAt: () => 0 }))
+vi.mock('../src/main/agent-view.js', () => ({ handedBack: () => null }))
 vi.mock('../src/main/office-host.js', () => ({ officeApps: () => ({ word: true, powerpoint: true, excel: true, outlook: true }), officeSupported: () => true, officeRequest: vi.fn() }))
 vi.mock('../src/main/desktop-access.js', () => ({ bindDesktopForLane: vi.fn() }))
 vi.mock('../src/main/work-preview.js', () => ({ showWorkPreview: vi.fn(), officeWorkPreview: () => () => {} }))
@@ -45,7 +45,7 @@ function kitFor(how: 'app' | 'plain', ask: Ask = async () => 'approve', korean =
   const made = new Set<string>()
   return toolKit({
     paths, channel: 'bot-orchard', log: () => undefined, retrieve: async () => [],
-    courier: how === 'app' ? appCourier({ lane: 'bot-orchard' }) : agentCourier({ network: offline, touchedAt: () => 0, lane: 'bot-orchard' }),
+    courier: how === 'app' ? appCourier({ lane: 'bot-orchard' }) : agentCourier({ network: offline, handedBack: () => null, lane: 'bot-orchard' }),
     bot: { schedule, changed: () => undefined, said: () => '' },
     files: { readable: [], workFolder: work, consent: { ask, korean: () => korean, made, turn: 't-1' }, host: how === 'app' ? appFileHost : plainHost(state.home) },
     office: { outputs: taskOutputs(paths, async () => work, made, 't-1'), personal: '', assertActive: () => undefined },
@@ -148,7 +148,7 @@ describe('the tool kit built from plain inputs', () => {
 })
 
 describe('who reads several pages in one call', () => {
-  const webOf = (channel: string, web?: Inputs['web']) => toolKit({ paths, channel, log: () => undefined, retrieve: async () => [], courier: agentCourier({ network: offline, touchedAt: () => 0, lane: channel }), ...(web ? { web } : {}) }).web.map(tool => tool.name)
+  const webOf = (channel: string, web?: Inputs['web']) => toolKit({ paths, channel, log: () => undefined, retrieve: async () => [], courier: agentCourier({ network: offline, handedBack: () => null, lane: channel }), ...(web ? { web } : {}) }).web.map(tool => tool.name)
 
   it('the voice in a room reads one page at a time and hands several to the team; a teammate or helper keeps the batch reader', () => {
     expect(webOf('bot-greenhouse')).toContain('open_page')

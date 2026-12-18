@@ -111,6 +111,8 @@ export const ko1 = {
   'live.takeOverHint': '직접 하시려면 누르거나 입력하세요',
   'live.yours': '지금은 직접 쓰고 계세요',
   'live.yoursHint': '다 하실 때까지 기다릴게요',
+  'live.takeOver': '직접 하기',
+  'live.handBack': '다 했어요',
   'live.close': '닫기',
   'live.waiting': '페이지 여는 중',
   'live.hint': '브라우저에서처럼 여기서 클릭하고 입력하세요. 로그인이나 확인 절차도 페이지에 반영돼요.',

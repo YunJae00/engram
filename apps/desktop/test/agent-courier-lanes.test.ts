@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentCourier as courierWith, type CourierDeps } from '../src/main/agent-courier.js'
-import { handOn, pressOn, pressPoint } from '../src/main/page-actions.js'
+import { handOn, pressOn, pressPoint, scrollPage } from '../src/main/page-actions.js'
 import { readWhenReady } from '../src/main/page-ready.js'
 
 const browser = vi.hoisted(() => ({
@@ -28,7 +28,7 @@ vi.mock('../src/main/page-mask.js', () => ({ maskSecrets: vi.fn() }))
 vi.mock('../src/main/page-ready.js', () => ({ readWhenReady: vi.fn() }))
 
 const offline = { fetch: () => Promise.reject(new Error('offline')), follow: async () => null }
-const agentCourier = (deps: Partial<CourierDeps> = {}) => courierWith({ network: offline, touchedAt: () => 0, ...deps })
+const agentCourier = (deps: Partial<CourierDeps> = {}) => courierWith({ network: offline, handedBack: () => null, ...deps })
 
 function fixture() {
   const click = vi.fn().mockResolvedValue(undefined)
@@ -219,4 +219,50 @@ it('isolates site queues by conversation and expires a blocked queued action wit
     await vi.advanceTimersByTimeAsync(0)
     expect(pressPoint).toHaveBeenCalledTimes(2)
   } finally { vi.useRealTimers() }
+})
+
+describe('a page the person took over', () => {
+  beforeEach(() => { vi.clearAllMocks() })
+  it('waits on the held lane until it is handed back, however still the hands are, while another lane keeps working', async () => {
+    vi.useFakeTimers()
+    try {
+      browser.ensureAgentPage.mockResolvedValue({ url: () => 'https://form-fixture.test' })
+      vi.mocked(scrollPage).mockResolvedValue({ ok: true })
+      let release!: () => void
+      const back = new Promise<void>(resolve => { release = resolve })
+      const phases: string[] = []
+      const handedBack = (lane: string) => lane === 'bot-held' ? back : null
+      const held = agentCourier({ lane: 'bot-held', handedBack, onAside: phase => phases.push(phase) }).scroll!('down')
+      const free = agentCourier({ lane: 'bot-free', handedBack }).scroll!('down')
+      expect(await free).toEqual({ ok: true })
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(scrollPage).toHaveBeenCalledTimes(1)
+      expect(phases).toEqual(['aside'])
+      release()
+      expect(await held).toEqual({ ok: true })
+      expect(scrollPage).toHaveBeenCalledTimes(2)
+      expect(phases).toEqual(['aside', 'resume'])
+    } finally { vi.useRealTimers() }
+  })
+  it('at the cap does nothing on the page and returns one refusal saying the person still holds it', async () => {
+    vi.useFakeTimers()
+    try {
+      browser.ensureAgentPage.mockResolvedValue({ url: () => 'https://form-fixture.test' })
+      const phases: string[] = []
+      const courier = agentCourier({ lane: 'bot-held', handedBack: () => new Promise<void>(() => {}), onAside: phase => phases.push(phase) })
+      const typing = expect(courier.typeText!('name', 'Haneul', false)).rejects.toThrow('until they hand it back')
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+      await typing
+      expect(phases).toEqual(['aside'])
+      expect(browser.ensureAgentPage).not.toHaveBeenCalled()
+    } finally { vi.useRealTimers() }
+  })
+  it('a stop while waiting ends the wait without touching the page', async () => {
+    browser.ensureAgentPage.mockResolvedValue({ url: () => 'https://form-fixture.test' })
+    const controller = new AbortController()
+    const clicking = expect(agentCourier({ lane: 'bot-held', handedBack: () => new Promise<void>(() => {}) }).clickOn!('Send', controller.signal)).rejects.toThrow('stopped')
+    controller.abort()
+    await clicking
+    expect(browser.ensureAgentPage).not.toHaveBeenCalled()
+  })
 })

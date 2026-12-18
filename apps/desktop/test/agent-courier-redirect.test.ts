@@ -14,7 +14,7 @@ vi.mock('electron', () => ({
   },
 }))
 vi.mock('../src/main/agent-browser.js', () => ({ DEFAULT_LANE: 'default', NAV_TIMEOUT_MS: 15000, agentAbortable: <T>(work: Promise<T>) => work }))
-vi.mock('../src/main/agent-view.js', () => ({ touchedAt: () => 0 }))
+vi.mock('../src/main/agent-view.js', () => ({ handedBack: () => null }))
 
 const { appCourier } = await import('../src/main/app-courier.js')
 

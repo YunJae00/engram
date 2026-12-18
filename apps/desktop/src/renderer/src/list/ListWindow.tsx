@@ -14,7 +14,7 @@ import { botState, isStep, onScreen } from '../../../shared/bot-state.js'
 import { listKey } from '../lib/listKey.js'
 import { drawnOrder, sectionLeaving, useRowMotion, type Motion, type Moving } from './rowMotion.js'
 
-const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'bot:quiet', 'tasks:changed', 'inbox:changed', 'press:ask', 'routine:submit'])
+const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'bot:quiet', 'tasks:changed', 'inbox:changed', 'press:ask', 'routine:submit', 'agent:held'])
 const RELOAD_MS = 250
 
 export function matches(row: ListRow, query: string): boolean {

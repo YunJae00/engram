@@ -25,7 +25,7 @@ vi.mock('../src/main/agent-browser.js', () => ({
   ensureAgentPage: () => Promise.reject(new Error('Not enough free memory to open a browser tab')),
   armIdleClose: () => undefined,
 }))
-vi.mock('../src/main/agent-view.js', () => ({ touchedAt: () => 0 }))
+vi.mock('../src/main/agent-view.js', () => ({ handedBack: () => null }))
 
 const { appCourier } = await import('../src/main/app-courier.js')
 const { agentCourier } = await import('../src/main/agent-courier.js')
@@ -58,7 +58,7 @@ const plainNetwork = {
 }
 
 it('reads a page and follows a redirect the same through a plain network as through the app courier', async () => {
-  const plain = agentCourier({ network: plainNetwork, touchedAt: () => 0, lane: 'bot-lighthouse' })
+  const plain = agentCourier({ network: plainNetwork, handedBack: () => null, lane: 'bot-lighthouse' })
   const app = appCourier({ lane: 'bot-lighthouse' })
   const viaPlain = await plain.fetchPage(`${base}/almanac`)
   const viaApp = await app.fetchPage(`${base}/almanac`)

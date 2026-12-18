@@ -151,7 +151,7 @@ export function startAgentView(): void {
   onRoomFocus(room => { void lookAtLane(roomLanes.get(room) ?? botChannel(room)).catch(error => flog('agent-view', error)) })
   setNativeInputSink((page) => {
     const lane = laneOf(page)
-    if (lane) touched.set(lane, Date.now())
+    if (lane) takeOver(lane)
   })
   watchAgentPages((page, lane) => {
     if (lane && looked.has(lane) && !lanePage(activeLaneName())) standIn = lane
@@ -162,11 +162,27 @@ export function startAgentView(): void {
   })
 }
 
-const touched = new Map<string, number>()
+const held = new Map<string, () => void>()
+const backs = new Map<string, Promise<void>>()
 
-export function touchedAt(lane: string): number {
-  return touched.get(lane) ?? 0
+export const heldLanes = (): string[] => [...held.keys()]
+
+export function takeOver(lane: string): void {
+  if (held.has(lane)) return
+  backs.set(lane, new Promise<void>(resolve => held.set(lane, resolve)))
+  broadcast({ type: 'agent:held', lanes: heldLanes() })
 }
+
+export function handBack(lane: string): void {
+  const release = held.get(lane)
+  if (!release) return
+  held.delete(lane)
+  backs.delete(lane)
+  release()
+  broadcast({ type: 'agent:held', lanes: heldLanes() })
+}
+
+export const handedBack = (lane: string): Promise<void> | null => backs.get(lane) ?? null
 
 export async function lookAtLane(lane: string): Promise<{ on: boolean; url?: string }> {
   const shown = viewLane()
@@ -192,6 +208,7 @@ export async function lookAtLane(lane: string): Promise<{ on: boolean; url?: str
 export async function resetLaneView(lane: string): Promise<void> {
   const page = lanePage(lane)
   const viewed = lane === viewLane()
+  handBack(lane)
   if (page && mirror?.page === page) await drop()
   await resetLane(lane)
   if (viewed) say(false)
@@ -226,7 +243,7 @@ export async function agentViewInput(input: AgentInputDto, lane: string): Promis
   const m = mirror
   if (!m || m.lane !== lane || viewLane() !== lane) return
   const hands = input.kind === 'key' || input.kind === 'text' || (input.kind === 'mouse' && (input.type === 'pressed' || input.type === 'released'))
-  if (hands) touched.set(laneOf(m.page) ?? viewLane(), Date.now())
+  if (hands) takeOver(laneOf(m.page) ?? viewLane())
   try {
     await withPreviewInput(m.page, async () => {
       if (mirror !== m || viewLane() !== lane || m.page.isClosed()) return

@@ -1,20 +1,24 @@
 import { useSyncExternalStore } from 'react'
+import type { EngramEvent } from '../../../shared/types.js'
 import { api } from '../api.js'
 
-let lanes: readonly string[] = []
-let asked = false
-const listeners = new Set<() => void>()
-const publish = (next: readonly string[]) => { lanes = next; for (const listener of listeners) listener() }
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  if (!asked) {
-    asked = true
-    let heard = false
-    api.onEvent(event => { if (event.type === 'agent:lanes') { heard = true; publish(event.lanes) } })
-    void api.agentLanes().then(open => { if (!heard) publish(open) }).catch(() => undefined)
+function laneList(type: 'agent:lanes' | 'agent:held', ask: () => Promise<string[]>): () => readonly string[] {
+  let lanes: readonly string[] = []
+  let asked = false
+  const listeners = new Set<() => void>()
+  const publish = (next: readonly string[]) => { lanes = next; for (const listener of listeners) listener() }
+  const subscribe = (listener: () => void): () => void => {
+    listeners.add(listener)
+    if (!asked) {
+      asked = true
+      let heard = false
+      api.onEvent((event: EngramEvent) => { if (event.type === type) { heard = true; publish(event.lanes) } })
+      void ask().then(open => { if (!heard) publish(open) }).catch(() => undefined)
+    }
+    return () => { listeners.delete(listener) }
   }
-  return () => { listeners.delete(listener) }
+  return () => useSyncExternalStore(subscribe, () => lanes, () => lanes)
 }
 
-export const useScreenLanes = (): readonly string[] => useSyncExternalStore(subscribe, () => lanes, () => lanes)
+export const useScreenLanes = laneList('agent:lanes', () => api.agentLanes())
+export const useHeldLanes = laneList('agent:held', () => api.agentHeld())

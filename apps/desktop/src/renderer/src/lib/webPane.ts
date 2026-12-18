@@ -8,7 +8,7 @@ interface WebPaneState {
   expanded: boolean
   floating: boolean
   compact: boolean
-  phase: 'idle' | 'working' | 'aside'
+  phase: 'idle' | 'working'
 }
 const EMPTY: WebPaneState = { folded: false, wanted: false, expanded: false, floating: false, compact: false, phase: 'idle' }
 const lanes = new Map<string, WebPaneState>()
@@ -61,9 +61,7 @@ export const webPane = {
       set(lane, { phase: 'working', ...(entering ? { folded: false, wanted: true, floating: true, expanded: false } : {}) })
       return entering
     }
-    if (tool === 'aside' || tool === 'resume') {
-      if (state(lane).phase !== 'idle') set(lane, { phase: tool === 'aside' ? 'aside' : 'working' })
-    } else if (/^(app_(read|set|press|text)$|excel_|ppt_|word_|outlook_|desktop_|read_desktop|look_desktop|read_live_document|edit_live_document|open_app)/.test(tool)) set(lane, { phase: 'idle' })
+    if (/^(app_(read|set|press|text)$|excel_|ppt_|word_|outlook_|desktop_|read_desktop|look_desktop|read_live_document|edit_live_document|open_app)/.test(tool)) set(lane, { phase: 'idle' })
     return false
   },
 }

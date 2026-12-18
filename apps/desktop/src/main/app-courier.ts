@@ -1,7 +1,7 @@
 import { net } from 'electron'
 import type { WebCourier } from 'core'
 import { agentCourier, type CourierDeps, type WebNetwork } from './agent-courier.js'
-import { touchedAt } from './agent-view.js'
+import { handedBack } from './agent-view.js'
 
 const shellNetwork: WebNetwork = {
   fetch: (to, init) => net.fetch(to, init),
@@ -20,4 +20,4 @@ const shellNetwork: WebNetwork = {
   },
 }
 
-export const appCourier = (deps: Omit<CourierDeps, 'network' | 'touchedAt'> = {}): WebCourier => agentCourier({ ...deps, network: shellNetwork, touchedAt })
+export const appCourier = (deps: Omit<CourierDeps, 'network' | 'handedBack'> = {}): WebCourier => agentCourier({ ...deps, network: shellNetwork, handedBack })

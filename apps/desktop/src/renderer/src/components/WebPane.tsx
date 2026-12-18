@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, 
 import { api } from '../api.js'
 import { agentMirror } from '../lib/agentMirrorLive.js'
 import { useWebPane, webPane } from '../lib/webPane.js'
+import { useHeldLanes } from '../lib/screenLanes.js'
 import { usePageShown } from './usePreviewFrames.js'
 import { BotMark } from './Avatar.js'
 import { MirrorSurface } from './MirrorSurface.js'
@@ -110,6 +111,8 @@ export function WebPane({ channel, busy, docked, onStop, children, toolbar }: { 
     return () => document.removeEventListener('visibilitychange', changed)
   }, [])
   const { folded, phase, compact } = useWebPane(channel)
+  const yours = useHeldLanes().includes(channel)
+  const strip = yours || (busy && phase !== 'idle')
   const paged = usePageShown(channel)
   useEffect(() => {
     if (!active) return
@@ -210,8 +213,9 @@ export function WebPane({ channel, busy, docked, onStop, children, toolbar }: { 
           </span>
           {loading && <div className="web-pane-loading" data-testid="web-pane-loading" role="progressbar" aria-label={t('web.opening')} />}
         </div>
-        <div className="web-work-status" data-testid="web-work-status" role="status" aria-live="polite" aria-hidden={!busy || phase === 'idle'}>
-          <div><BotMark size={15} /><strong>{t(phase === 'aside' ? 'live.yours' : 'live.working')}</strong><span>{t(phase === 'aside' ? 'live.yoursHint' : 'live.takeOverHint')}</span></div>
+        <div className="web-work-status" data-testid="web-work-status" data-held={yours || undefined} role="status" aria-live="polite" aria-hidden={!strip}>
+          <div><BotMark size={15} /><strong>{t(yours ? 'live.yours' : 'live.working')}</strong><span>{t(yours ? 'live.yoursHint' : 'live.takeOverHint')}</span>
+            {strip && <button className="web-hold" data-testid={yours ? 'web-hand-back' : 'web-take-over'} onClick={() => void api.agentHold(channel, !yours).catch(() => {})}>{t(yours ? 'live.handBack' : 'live.takeOver')}</button>}</div>
         </div>
         <div className="web-pane-stage" ref={stage} data-loading={loading || undefined}>
           {(!liveHere && !frameHere) || (mine && url === 'about:blank') ? <BrowserStart /> : <>

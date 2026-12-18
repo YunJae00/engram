@@ -14,7 +14,7 @@ it('opens actual browser tools in their own chat, preserving each fold and phase
   expect(webPane.getSnapshot('a').folded).toBe(true)
   expect(webPane.getSnapshot('b').folded).toBe(false)
   step('a', 'aside')
-  expect(webPane.getSnapshot('a').phase).toBe('aside')
+  expect(webPane.getSnapshot('a').phase).toBe('working')
   expect(webPane.getSnapshot('b').phase).toBe('working')
   step('a', 'resume')
   step('a', 'excel_write')
