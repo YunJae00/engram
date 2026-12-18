@@ -6,6 +6,7 @@ import { runsIn } from './sentTurn.js'
 export const botThreads = createBotThreads()
 const pendingReloads = new Set<string>()
 const partBusy = new Set<string>()
+const changedWhileBusy = new Set<string>()
 
 const readQueue = (id: string) => api.queueList(id).then(waiting => botThreads.setWaiting(id, waiting)).catch(() => undefined)
 
@@ -78,18 +79,19 @@ api.onEvent((event) => {
   const busyBefore = before?.busy
   const handled = botThreads.handleEvent(event)
   if (handled) {
-    if (event.type === 'chat:done' && adoptedBefore) {
-      if (botThreads.thread(handled).taskWorking) pendingReloads.add(handled)
-      void reloadFromDisk(handled)
-    }
-    if (event.type === 'bot:working' && event.working && !busyBefore && botThreads.thread(handled).busy) partBusy.add(handled)
-    if (event.type === 'bot:working' && !event.working && (event.guest || (pendingReloads.delete(handled) || partBusy.delete(handled)) && !botThreads.thread(handled).stopped) && !botThreads.thread(handled).busy)
-      void reloadFromDisk(handled)
+    const now = botThreads.thread(handled)
+    const adoptedDone = event.type === 'chat:done' && !!adoptedBefore
+    if (adoptedDone && now.taskWorking) pendingReloads.add(handled)
+    if (event.type === 'bot:working' && event.working && !busyBefore && now.busy) partBusy.add(handled)
+    const released = event.type === 'bot:working' && !event.working && (event.guest || (pendingReloads.delete(handled) || partBusy.delete(handled)) && !now.stopped) && !now.busy
+    const changed = !now.busy && !now.stopped && changedWhileBusy.delete(handled)
+    if (adoptedDone || released || changed) void reloadFromDisk(handled)
     return
   }
   if (event.type === 'room:changed' && event.room && botThreads.getSnapshot().threads[event.room]) {
     const id = event.room
     if (!botThreads.thread(id).busy) { void reloadFromDisk(id); return }
+    changedWhileBusy.add(id)
     void api.botTranscript(id).then(turns => {
       for (const turn of turns) if (turn.key) botThreads.put(id, toMessage(turn))
     }).catch(() => undefined)

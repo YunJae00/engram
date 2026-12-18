@@ -3,6 +3,11 @@ const SETTLED = '[data-testid=list-window], [data-testid=shell], [data-testid=on
 export async function listWindow(app, timeout = 120_000) {
   const first = await app.firstWindow({ timeout })
   await first.waitForSelector(SETTLED, { state: 'attached', timeout })
+  await first.waitForFunction(() => {
+    const main = globalThis.document.querySelector('[data-testid=main-room]')
+    const room = main?.querySelector('[data-testid=room-view]')
+    return !main || (room ? !!room.querySelector('[data-testid=bots-input]') : !!main.querySelector('[data-testid=main-empty]'))
+  }, null, { timeout })
   return first
 }
 

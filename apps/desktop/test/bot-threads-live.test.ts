@@ -206,3 +206,17 @@ it('a job handed over while its room answers the person waits in the inbox: the 
   fixture.receive({ type: 'bot:working', channel: 'bot-both-at-once', working: false })
   expect(botThreads.thread('both-at-once').busy).toBe(false)
 })
+
+it('a row stored while the room was still answering is drawn once the answer settles, even with no key to put in place', async () => {
+  botThreads.begin('late-ask', 'Pick a day')
+  fixture.receive({ type: 'bot:working', channel: 'bot-late-ask', working: true })
+  const settled = [{ role: 'user' as const, text: 'Pick a day' }, { role: 'assistant' as const, text: 'Saturday works.' }, { role: 'assistant' as const, text: 'Which time suits you?', options: ['Morning', 'Evening'] }]
+  fixture.botTranscript.mockReset().mockResolvedValue(settled)
+  fixture.receive({ type: 'room:changed', room: 'late-ask' })
+  await Promise.resolve()
+  expect(botThreads.thread('late-ask').messages.map(m => m.text)).not.toContain('Which time suits you?')
+  fixture.receive({ type: 'chat:done', channel: 'bot-late-ask', text: 'Saturday works.' })
+  fixture.receive({ type: 'bot:working', channel: 'bot-late-ask', working: false })
+  await vi.waitFor(() => expect(botThreads.thread('late-ask').messages.map(m => m.text)).toEqual(['Pick a day', 'Saturday works.', 'Which time suits you?']))
+  expect(botThreads.thread('late-ask').busy).toBe(false)
+})
