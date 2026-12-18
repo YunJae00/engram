@@ -26,13 +26,13 @@ test('a page the person takes over stays theirs past any still pause, and the bo
     const world = await peerWorld('e2e-page-takeover', ['하늘'], {
       하늘: [[{ say: '예약 폼 열게요.' }, { tool: 'open_page', args: { url } }, { wait: 10_000 }, { tool: 'page_steps', args: { steps: [{ do: 'type', target: 'Name', text: 'Haneul', reader: 'app' }] } }, { say: '이름 넣었어요.' }]],
     })
-    const sky = world.bots['하늘']!
+    const haneul = world.bots['하늘']!
     app = await world.launch(undefined, { ENGRAM_BROWSER_EXTERNAL: '1' })
-    const pane = await roomWindow(app, sky.id, 60_000)
+    const pane = await roomWindow(app, haneul.id, 60_000)
     await windowSize(app, pane, 1400, 900)
     await pane.getByTestId('bots-input').fill('예약 폼에 내 이름 넣어줘')
     await pane.getByTestId('bots-input').press('Enter')
-    const lane = `bot-${sky.id}`
+    const lane = `bot-${haneul.id}`
     await expect(pane.getByTestId('activity-label')).not.toHaveText('', { timeout: 30_000 })
     const size = { width: 1280, height: 720 }
     const data = await app.evaluate(({ nativeImage }, size) => nativeImage.createFromBuffer(Buffer.alloc(size.width * size.height * 4, 0x60), size).toPNG().toString('base64'), size)
