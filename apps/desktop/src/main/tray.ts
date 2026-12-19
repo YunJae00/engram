@@ -7,7 +7,7 @@ const MARK_BOX = { cx: 50, cy: 50, size: 84 }
 
 function markAlpha(gx: number, gy: number): number {
   const dx = gx - 50
-  const body = Math.hypot(dx, gy - TIP.foot) <= TIP.r || (gy >= TIP.y && gy <= TIP.foot && Math.abs(dx) <= TIP.r * ((gy - TIP.y) / (TIP.foot - TIP.y)) ** 0.8)
+  const body = Math.hypot(dx, gy - TIP.foot) <= TIP.r || (gy >= TIP.y && gy <= TIP.foot && Math.abs(dx) <= TIP.r * ((gy - TIP.y) / (TIP.foot - TIP.y)) ** 0.5)
   const eye = EYES.some(([x, y]) => {
     const u = (gx - x) * Math.cos(TILT) + (gy - y) * Math.sin(TILT), v = (gy - y) * Math.cos(TILT) - (gx - x) * Math.sin(TILT)
     return (u / 6) ** 2 + (v / 11) ** 2 <= 1
