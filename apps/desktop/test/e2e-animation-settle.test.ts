@@ -37,3 +37,23 @@ test('settling a page with nothing finite running waits for no frame at all', as
   } finally { vi.unstubAllGlobals() }
   expect(painted).toBe(0)
 })
+
+test('a tiling check measures in the frame the last finite animation ends, paying no paint frames after it on every poll', async () => {
+  const { expectTiled } = await import('../e2e/navigation.js')
+  const box = (left: number, right: number) => ({ left, right, top: 0, bottom: 600, width: right - left, height: 600 })
+  const sliding = { frames: 2, playState: 'running', effect: { getComputedTiming: () => ({ endTime: 220 }) } }
+  const looping = { playState: 'running', effect: { getComputedTiming: () => ({ endTime: Number.POSITIVE_INFINITY }) } }
+  const chat = { getAttribute: () => 'chat', getBoundingClientRect: () => box(0, 800) }
+  const main = { children: [chat], getBoundingClientRect: () => box(0, 800), getAnimations: () => [looping, sliding] }
+  let painted = 0
+  vi.stubGlobal('getComputedStyle', () => ({ display: 'block', visibility: 'visible', position: 'static', minWidth: '0', minHeight: '0' }))
+  vi.stubGlobal('requestAnimationFrame', (done: () => void) => {
+    painted += 1
+    if (--sliding.frames <= 0) sliding.playState = 'finished'
+    done()
+  })
+  try {
+    await expectTiled({ locator: () => ({ evaluate: (fn: (el: unknown) => unknown) => fn(main) }) } as never)
+  } finally { vi.unstubAllGlobals() }
+  expect([sliding.playState, painted]).toEqual(['finished', 2])
+})

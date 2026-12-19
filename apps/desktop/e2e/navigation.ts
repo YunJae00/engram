@@ -126,8 +126,8 @@ export function roomGaps(room: Box, boxes: Box[]): string[] {
 
 export async function expectTiled(page: Page): Promise<void> {
   await expect.poll(async () => {
-    await settleAnimations(page.locator('.bots-main'))
     const [room, boxes, problems] = await page.locator('.bots-main').evaluate(async (main) => {
+      while (main.getAnimations({ subtree: true }).some(one => one.playState === 'running' && Number.isFinite(Number(one.effect?.getComputedTiming().endTime)))) await new Promise(done => requestAnimationFrame(done))
       const room = main.getBoundingClientRect(), problems: string[] = []
       const name = (node: Element) => node.getAttribute('data-testid') ?? node.className
       const shown = [...main.children].filter((node) => {
