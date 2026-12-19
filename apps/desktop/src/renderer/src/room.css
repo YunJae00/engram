@@ -80,6 +80,7 @@ button.sent-chip:hover { color: var(--text); }
 .activity-line { display: flex; align-items: center; gap: var(--space-2); max-width: min(calc(100% - var(--avatar-gutter)), var(--card-max)); min-height: 28px; padding: 0 2px; color: var(--text-2); font: var(--t-secondary); letter-spacing: 0; }
 .activity-label { position: relative; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .activity-gone { position: absolute; inset: 0; overflow: hidden; text-overflow: ellipsis; pointer-events: none; opacity: 0; }
+.activity-gone::before { content: attr(data-gone); }
 .activity-gone[data-motion='swap'] { opacity: 1; animation: fade-out var(--motion-fast) var(--ease) forwards; }
 @media (prefers-reduced-motion: reduce) { .activity-gone { display: none; } }
 

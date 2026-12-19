@@ -5,6 +5,6 @@ export function ActivityLine({ label, face }: { label: string; face?: ReactNode 
   if (shown.label !== label) setShown({ label, gone: shown.label, turn: shown.turn + 1 })
   return <div className="activity-line" data-testid="bots-typing" role="status">
     {face}
-    <span className="activity-label" data-testid="activity-label">{label}{shown.gone && <span key={shown.turn} className="activity-gone" data-motion="swap" aria-hidden="true">{shown.gone}</span>}</span>
+    <span className="activity-label" data-testid="activity-label">{label}{shown.gone && <span key={shown.turn} className="activity-gone" data-motion="swap" data-gone={shown.gone} aria-hidden="true" />}</span>
   </div>
 }

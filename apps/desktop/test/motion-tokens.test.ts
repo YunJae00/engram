@@ -146,7 +146,7 @@ it('a friend room state line rises on the slow token only when it arrives, and a
   expect(current).toBeLessThan(settle)
 })
 
-it('a waiting line drawn for the first time carries no motion, and a changed label keeps its one span while only the outgoing words fade, gone at once under reduced motion', () => {
+it('a waiting line drawn for the first time carries no motion, and a changed label keeps its one span while only the outgoing words fade, drawn from an attribute so the text of the line is the new label alone, gone at once under reduced motion', () => {
   const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'quay', messages: [{ role: 'user', text: 'weigh the crates' }], busy: true, workLines: ['search_web: tide table'] }))
   expect(html).toContain('data-testid="activity-label"')
   expect(html).not.toContain('activity-gone')
@@ -154,6 +154,7 @@ it('a waiting line drawn for the first time carries no motion, and a changed lab
   const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(rule => /\.activity-(label|gone)/.test(rule[1]!) && /\banimation/.test(rule[2]!))
   expect(rules.map(rule => rule[1]!.trim())).toEqual(['.activity-gone[data-motion=\'swap\']'])
   expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.activity-gone \{ display: none; \} \}/)
+  expect(css).toContain('.activity-gone::before { content: attr(data-gone); }')
 })
 
 it('a card that is there when its room has loaded stays at rest, and one that turns up afterwards enters once', () => {
