@@ -52,6 +52,13 @@ describe('desk loop', () => {
     expect(result.screen).toContain('c3 Button "Post" [p]')
   })
 
+  it('replaces a field that holds text by passing its whole current value, not the shortened one in the view', async () => {
+    const long = 'a draft that is longer than the forty characters the view keeps'
+    const desk = scriptedDesk([field('c1', 'Title', long)])
+    await deskLoop(inputs(desk, [plan([act({ do: 'set', id: 'c1', text: 'Weekly', reader: 'app' })])]))
+    expect(desk.calls[1]!.args).toMatchObject({ control: 'c1', text: 'Weekly', expected: long })
+  })
+
   it('stops between actions: the next action is never called', async () => {
     const stop = new AbortController()
     const desk = scriptedDesk([field('c1', 'Title'), button('c2', 'Post')], { app_set: () => { stop.abort(); return undefined } })
