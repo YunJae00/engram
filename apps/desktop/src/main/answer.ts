@@ -1,6 +1,6 @@
 import { place, type Place } from '../shared/place.js'
 import { join } from 'node:path'
-import { mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, handOverFirst, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, handOverFirst, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, lineOf, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -213,7 +213,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       onReset: tool => {
         const text = streamed.trim()
         if (text && onFirst && first === undefined) { first = text; firstKept = onFirst(text) }
-        else if (text && first !== undefined) onStep?.(`said: ${text}`)
+        else if (text && first !== undefined) onStep?.(`said: ${lineOf(text)}`)
         said = text || said; streamed = ''; if (trace.first) firstDone = true; onReset?.(tool)
       },
     })

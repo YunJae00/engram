@@ -1,4 +1,4 @@
-import { COMMANDS_ALLOWED, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { COMMANDS_ALLOWED, rateWait, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
 import { logCallInputs } from './session-diagnostics.js'
@@ -65,6 +65,7 @@ interface Turn {
   idle?: ReturnType<typeof setTimeout>
   stalled?: boolean
   retried?: boolean
+  rateTries?: number
   changes: Map<string, string[]>
   controller: AbortController
   cancel(): void
@@ -304,14 +305,17 @@ class CodexSession {
         return
       }
       if (status === 'completed') { this.finish(turn, { answer: turn.answer, ...(!turn.answer && turn.note ? { note: turn.note } : {}) }); return }
-      const failed = object(object(params['turn'])['error']), said = text(failed['message'])
-      this.finish(turn, status === 'interrupted' ? { answer: turn.answer, error: 'canceled' } : { answer: turn.answer, error: said || 'The ChatGPT turn failed.', errorKind: providerErrorKind({ code: failed['codexErrorInfo'], said }) })
+      const failed = object(object(params['turn'])['error']), said = text(failed['message']), errorKind = providerErrorKind({ code: failed['codexErrorInfo'], said })
+      const wait = status === 'interrupted' || !turn.acted ? undefined : rateWait(said, errorKind, turn.rateTries = (turn.rateTries ?? 0) + 1)
+      if (wait !== undefined) { this.next(turn, job.give?.('step', RETRY_STEP) ?? RETRY_STEP, new Promise(go => setTimeout(() => go(this.turn === turn && !turn.settled), wait))); return }
+      this.finish(turn, status === 'interrupted' ? { answer: turn.answer, error: 'canceled' } : { answer: turn.answer, error: said || 'The ChatGPT turn failed.', errorKind })
       this.close()
       return
     }
     if (method === 'error' && !params['willRetry']) {
-      const failed = object(params['error']), said = text(failed['message'])
-      this.finish(turn, { answer: turn.answer, error: said || 'The ChatGPT runtime reported an error.', errorKind: providerErrorKind({ code: failed['codexErrorInfo'], said }) })
+      const failed = object(params['error']), said = text(failed['message']), errorKind = providerErrorKind({ code: failed['codexErrorInfo'], said })
+      if (turn.acted && errorKind === 'rate') return
+      this.finish(turn, { answer: turn.answer, error: said || 'The ChatGPT runtime reported an error.', errorKind })
       this.close()
     }
   }

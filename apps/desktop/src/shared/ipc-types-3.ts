@@ -142,7 +142,6 @@ export interface AppSettingsDto {
   autoStart: boolean
   teamSync: 'auto' | 'manual'
   semanticModel?: string
-  searchTemplate?: string
   agentBrowser?: string
   claudeModel?: string
   codexModel?: string

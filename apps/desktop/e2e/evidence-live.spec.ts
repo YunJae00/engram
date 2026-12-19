@@ -16,7 +16,7 @@ for (const engine of ['codex', 'claude'] as const) test(`live ${engine} chat com
   await resetBotsToV2(paths)
   const bot = await createBot(paths, { name: 'Evidence test', purpose: '' })
   const model = process.env.ENGRAM_LIVE_MODEL ?? (engine === 'codex' ? 'gpt-5.5' : 'sonnet')
-  await writeFile(join(data, 'settings.json'), JSON.stringify({ defaultEngine: engine, [`${engine}Model`]: model, searchTemplate: 'https://www.google.com/search?q={q}', computerUse: false }))
+  await writeFile(join(data, 'settings.json'), JSON.stringify({ defaultEngine: engine, [`${engine}Model`]: model, computerUse: false }))
   let uploaded = Buffer.alloc(0)
   const server = createServer((req, res) => {
     if (req.method === 'POST') { const chunks: Buffer[] = []; req.on('data', chunk => { chunks.push(chunk) }); req.on('end', () => { uploaded = Buffer.concat(chunks); res.end('saved') }); return }

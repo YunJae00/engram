@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { openStepSchema, stepSchema } from '../src/agent-prompt.js'
 import { titleFromMessage } from '../src/bots.js'
-import { looksLikeSearchFor } from '../src/bot-navigation-tools.js'
+import { navigationTools } from '../src/bot-navigation-tools.js'
+import type { BotToolDeps } from '../src/bot-tools.js'
 import type { AgentTool } from '../src/agent-loop.js'
 
 const tools: AgentTool[] = [
@@ -11,22 +12,15 @@ const tools: AgentTool[] = [
 
 const links = (count: number) => Array.from({ length: count }, (_, i) => ({ text: `result ${i}`, url: `https://x.example/${i}` }))
 
-describe('a search shape is learned only from a search the bot ran for its task', () => {
-  it('a results page whose address carries the task words is the search', () => {
-    expect(looksLikeSearchFor('https://find.example/results?q=electron+memory+leak', 'find the electron memory leak thread', { links: links(12) })).toBe(true)
-  })
-
-  it('a query string alone is not a search - videos, tickets and trackers carry them too', () => {
-    expect(looksLikeSearchFor('https://video.example/watch?v=dQw4w9WgXcQ', 'find the electron memory leak thread', { links: links(12) })).toBe(false)
-    expect(looksLikeSearchFor('https://tickets.example/issue?id=4821', 'find the electron memory leak thread', { links: links(12) })).toBe(false)
-  })
-
-  it('a page with the task words but no list of links is an article, not results', () => {
-    expect(looksLikeSearchFor('https://blog.example/post?topic=electron+memory', 'find the electron memory leak thread', { links: links(2) })).toBe(false)
-  })
-
-  it('an unreadable address learns nothing', () => {
-    expect(looksLikeSearchFor('not a url?q=electron', 'electron', { links: links(12) })).toBe(false)
+describe('opening a page never changes where search_web searches', () => {
+  it('after open_page on a shop results address that carries the task words, the next search still goes to the default search', async () => {
+    const fetched: string[] = []
+    const fetchPage = async (url: string) => { fetched.push(url); return { url, title: 'results', text: '무릎 보호대 상품 목록 '.repeat(40), links: links(12) } }
+    const tools = navigationTools({ courier: { fetchPage }, guided: false } as unknown as BotToolDeps)
+    const task = '무릎 보호대 추천해줘'
+    await tools.find(one => one.name === 'open_page')!.run({ url: 'https://shop.example/search?keyword=무릎+보호대' }, { task })
+    await tools.find(one => one.name === 'search_web')!.run({ query: '등산 스틱 추천' }, { task: '등산 스틱 추천해줘' })
+    expect(fetched.at(-1)).toMatch(/^https:\/\/search\.naver\.com\/search\.naver\?query=/)
   })
 })
 

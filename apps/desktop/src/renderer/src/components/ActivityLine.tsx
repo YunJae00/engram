@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from 'react'
 
 export function ActivityLine({ label, face }: { label: string; face?: ReactNode }) {
-  const [shown, setShown] = useState({ label, swapped: false })
-  if (shown.label !== label) setShown({ label, swapped: true })
+  const [shown, setShown] = useState({ label, gone: '', turn: 0 })
+  if (shown.label !== label) setShown({ label, gone: shown.label, turn: shown.turn + 1 })
   return <div className="activity-line" data-testid="bots-typing" role="status">
     {face}
-    <span key={label} className="activity-label" data-motion={shown.swapped ? 'swap' : undefined} data-testid="activity-label">{label}</span>
+    <span className="activity-label" data-testid="activity-label">{label}{shown.gone && <span key={shown.turn} className="activity-gone" data-motion="swap" aria-hidden="true">{shown.gone}</span>}</span>
   </div>
 }

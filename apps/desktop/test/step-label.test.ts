@@ -13,10 +13,10 @@ it('drops empty parentheses when a step has no string argument', () => {
   expect(stepLabel(t, 'scroll: ')).toBe('Scrolling the page')
 })
 
-it('keeps parentheses that hold an argument', () => {
-  expect(stepLabel(t, 'press_point: Send')).toBe('Pressing the point it can see (Send)')
-  expect(stepLabel(ko, 'press_point: 보내기')).toBe('화면에서 보이는 곳을 누르는 중 (보내기)')
-  expect(stepLabel(t, 'scroll: down')).toBe('Scrolling the page (down)')
+it('leaves out the raw argument of a pointer press or a scroll, and keeps the words searched for', () => {
+  expect(stepLabel(t, 'press_point: 412,388')).toBe('Pressing the point it can see')
+  expect(stepLabel(ko, 'press_point: 412,388')).toBe('화면에서 보이는 곳을 누르는 중')
+  expect(stepLabel(t, 'scroll: down 640')).toBe('Scrolling the page')
   expect(stepLabel(t, 'search_web: lunch')).toBe('Searching the web for “lunch”')
 })
 

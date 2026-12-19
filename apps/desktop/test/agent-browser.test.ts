@@ -43,6 +43,12 @@ describe('classifyWall', () => {
     expect(classifyWall('https://sso.corp.com/sign-in?next=/wiki', 'SSO', '인증번호를 입력하세요', false)).toBe('login')
   })
 
+  it('reads a page with a sidebar sign-in box and a long body, as a portal or community post has, instead of calling it a wall', () => {
+    const post = '오늘 아침 동네 빵집에 새로 나온 무화과 깜빠뉴를 사 봤어요. 겉은 바삭하고 속은 촉촉했어요. '.repeat(40)
+    expect(classifyWall('https://cafe.example/board/123', '동네 빵집 후기', `로그인\n아이디\n비밀번호\n${post}`, true)).toBeNull()
+    expect(classifyWall('https://cafe.example/board/123', '동네 빵집 후기', '로그인\n아이디\n비밀번호\n짧은 안내', true)).toBe('login')
+  })
+
   it('carries on through an auth page that asks for nothing', () => {
     expect(classifyWall('https://a.com/login', 'Site', 'plain text', false)).toBe(null)
     expect(classifyWall('https://sso.corp.com/sso/redirect', 'Signing you in', 'Continue', false)).toBe(null)

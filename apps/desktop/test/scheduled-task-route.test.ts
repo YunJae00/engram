@@ -17,10 +17,13 @@ it('starts scheduled work from a saved route and explicitly waits for expired lo
   expect(t.sent[0]?.extra?.context?.split('\n\n')[0]).not.toMatch(/\b[a-z]+_[a-z_]+\b/)
 })
 
-it('a scheduled run with no answer reaches its cap, while an answer is delivered', async () => {
+it('a scheduled run with no answer fails after one more try, with no limit line, while an answer is delivered', async () => {
   const t = await setup(async request => done(request.message.includes('우편함') ? '' : '택배 두 개가 도착했어요.'))
   await t.runner.chat({ botId: 'bot-1', engineId: '', message: '우편함에 새로 온 거 있으면 말해줘', history: [], scheduled: true })
-  expect((await listTasks(t.paths)).at(-1)).toMatchObject({ state: 'failed', result: taskLimitMessage(true) })
+  const empty = (await listTasks(t.paths)).at(-1)!
+  expect(empty.state).toBe('failed')
+  expect(empty.result ?? '').not.toBe(taskLimitMessage(true))
+  expect(t.sent).toHaveLength(2)
   await t.runner.chat({ botId: 'bot-1', engineId: '', message: '택배 온 거 있어?', history: [], scheduled: true })
   expect(t.notified).toEqual(['failed: 우편함에 새로 온 거 있으면 말해줘', 'done: 택배 온 거 있어?'])
   await t.runner.chat({ botId: 'bot-2', engineId: '', message: '우편함 정리해줘', history: [] })

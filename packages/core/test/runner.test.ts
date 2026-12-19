@@ -19,7 +19,7 @@ function engineOf(id: string, handler: (prompt: string) => EngineEvent[]): Engin
 }
 
 const ok = (text: string) => [{ type: 'result', text } as EngineEvent]
-const quota = () => [{ type: 'error', message: '429 rate limit' } as EngineEvent]
+const quota = () => [{ type: 'error', message: "You've hit your usage limit" } as EngineEvent]
 const boom = () => [{ type: 'error', message: 'engine crashed' } as EngineEvent]
 const deadLogin = () => [{ type: 'error', message: 'Invalid API key · Please run /login' } as EngineEvent]
 
@@ -76,7 +76,7 @@ describe('job runner', () => {
     expect(report.failed[0]?.error).toContain('timed out')
   })
 
-  it('429 ??substitutes the next engine for the rest of the run', async () => {
+  it('a usage limit substitutes the next engine for the rest of the run', async () => {
     const applied: string[] = []
     let aCalls = 0
     const engineA = engineOf('claude', () => {
@@ -135,7 +135,7 @@ describe('job runner', () => {
     expect(report.haltReason).toBeUndefined()
   })
 
-  it('429 with no substitute defers the remainder', async () => {
+  it('a usage limit with no substitute defers the remainder', async () => {
     const applied: string[] = []
     const engineA = engineOf('claude', quota)
     const runner = new JobRunner(paths, [engineA])

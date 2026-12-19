@@ -39,7 +39,7 @@ export function registerSettingsIpc(): void {
     if (settings.theme !== undefined && !['system', 'light', 'dark'].includes(settings.theme)) throw new Error('Invalid appearance')
     if (settings.uiLanguage !== undefined && !['system', 'ko', 'en'].includes(settings.uiLanguage)) throw new Error('Invalid interface language')
     for (const key of ['autoStart', 'workMap', 'workFiles', 'workApps'] as const) if (settings[key] !== undefined && typeof settings[key] !== 'boolean') throw new Error('Invalid setting: ' + key)
-    for (const key of ['searchTemplate', 'agentBrowser', 'claudeModel', 'codexModel', 'semanticModel'] as const) if (settings[key] !== undefined && typeof settings[key] !== 'string') throw new Error('Invalid setting: ' + key)
+    for (const key of ['agentBrowser', 'claudeModel', 'codexModel', 'semanticModel'] as const) if (settings[key] !== undefined && typeof settings[key] !== 'string') throw new Error('Invalid setting: ' + key)
     if (settings.appsOff !== undefined) settings = { ...settings, appsOff: appsOffOf(settings.appsOff) }
     if (settings.personName !== undefined && (typeof settings.personName !== 'string' || settings.personName.trim().length > 40)) throw new Error('Invalid name')
     if (settings.teamSync !== undefined && !['auto', 'manual'].includes(settings.teamSync)) throw new Error('Invalid sync setting')

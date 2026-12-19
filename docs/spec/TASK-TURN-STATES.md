@@ -5,7 +5,7 @@ One task turn after the final-delivery cut: the first draft is delivered as soon
 ## Owners
 
 - **Stop line:** written only by `stopper` (`apps/desktop/src/main/turn-stop.ts`). It decides from one value taken when the stop arrives: was work live in the room (a running chat turn or a queued/running/waiting task)? It stops the work, waits for the running turn to end, then stores and shows one stop line. A second stop while the first is still running joins the first. No turn code writes a stop line.
-- **Failure line (sign-in, usage):** a turn the person sees (`turn.quiet` unset) writes its own line in `handleChatSend` and reports `errored` or `asked`; the task adds nothing. A hidden turn (`turn.quiet`) writes nothing and throws or returns an empty outcome; the task runner alone decides, from whether an answer was already delivered: keep it and end `done`, or show and store one line through `closeTask` and end `failed`.
+- **Failure line (sign-in, usage):** a turn the person sees (`turn.quiet` unset) writes its own line in `handleChatSend` and reports `errored` or `asked`; the task adds nothing. A hidden turn (`turn.quiet`) writes nothing and throws or returns an empty outcome; the task runner alone decides, from whether an answer was already delivered: keep it and end `done`, or, for a usage limit or sign-in, show and store one line through `closeTask` and end `failed`. Any other failure or an empty reply is tried once more; a second one stores one failed row (error and its kind) unless the turn stored its own, and ends `failed`.
 
 ## Table
 
@@ -29,9 +29,9 @@ Phases: **first** = the person's own turn before any answer; **booked** = answer
 | F4 | hidden-after | empty reply | answer only | ask, answer | done, result = answer |
 | F5 | hidden-before | usage limit | one usage line | ask, usage line | failed |
 | F6 | hidden-before | signed out / engine unavailable | one sign-in line | ask, sign-in line | failed |
-| F7 | hidden-before | thrown error | one usage line | ask, usage line | failed |
-| F8 | hidden-before | empty reply | one usage line | ask, usage line | failed |
-| F9 | first | any failure | the turn's own one line | ask, that line | failed or waiting; the task adds no line |
+| F7 | hidden-before | thrown error, again after one more try | one failed row | ask, failed row | failed |
+| F8 | hidden-before | empty reply, again after one more try | one failed row | ask, failed row | failed |
+| F9 | first | any failure, again after one more try | the turn's own one line | ask, that line | failed; the task adds no line |
 | P1 | group member, message named nobody | passes | nothing | nothing | done; the inbox item done, no row |
 
 ## Interim lines

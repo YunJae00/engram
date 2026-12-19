@@ -35,7 +35,7 @@ it('runs every conversation on the stored engine, never another one while it is 
   expect(limitedAt('claude', 'bot-1')).toBeGreaterThan(Date.now())
   expect(isLimited('claude', 'bot-1', Date.now() + 61_000)).toBe(false)
   noteLimited('claude', 'bot-9')
-  expect(isLimited('claude', 'bot-9')).toBe(true)
+  expect(isLimited('claude', 'bot-9')).toBe(false)
   expect(limitedAt('claude', 'bot-9')).toBeUndefined()
 })
 

@@ -36,7 +36,7 @@ function quotaEngine(message: string): Engine & { calls: number } {
 
 describe('the shared quota gate', () => {
   it('a quota halt carries the CLI retry-after out on the report', async () => {
-    const engine = quotaEngine('429 rate limit — retry after 600 seconds')
+    const engine = quotaEngine('usage limit reached — retry after 600 seconds')
     const runner = new JobRunner(paths, [engine], { retryDelayMs: 0 })
     const report = await runner.runAll([job('a'), job('b'), job('c')])
     expect(engine.calls).toBe(1)

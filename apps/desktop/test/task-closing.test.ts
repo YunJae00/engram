@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { appendBotTurn, AuthError, createTask, listTasks, readBotTranscript, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask } from 'core'
+import { appendBotTurn, AuthError, createTask, EMPTY_REPLY, listTasks, readBotTranscript, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { taskLimitMessage } from '../src/main/task-closing.js'
 
@@ -32,13 +32,14 @@ describe('a task that ends without the model answering', () => {
     }
   })
 
-  it('a Korean thread whose model call throws an English error shows only the Korean task limit line', async () => {
+  it('a model call that throws is tried once more, then stored as one failed row of its kind and never as the task limit line', async () => {
     const t = await setup(async () => { throw new Error('Upstream gateway closed the stream') })
     await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '택배 송장 번호 모아줘', at: new Date().toISOString() })
     await t.chat('택배 송장 번호 모아줘')
-    const shown = texts(t.events, 'chat:error')
-    expect(shown).toEqual([])
-    expect((await assistant(t.paths)).map(turn => turn.text)).toEqual([taskLimitMessage(true)])
+    expect(t.sent).toHaveLength(2)
+    expect(texts(t.events, 'chat:error')).toEqual(['Upstream gateway closed the stream'])
+    expect(texts(t.events, 'chat:done')).toEqual([])
+    expect(await assistant(t.paths)).toMatchObject([{ text: 'Upstream gateway closed the stream', error: true }])
     expect((await listTasks(t.paths)).at(-1)!.state).toBe('failed')
   })
 
@@ -70,17 +71,18 @@ describe('a task that ends without the model answering', () => {
     expect(texts(t.events, 'chat:error')).toEqual([])
   })
 
-  it('retries an empty answer and stores the task limit line only when the hard call cap ends', async () => {
+  it('asks once more after an empty answer, and a second empty one is one stored failed row, never the task limit line', async () => {
     const t = await setup(async () => done(''))
     await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '출장비 영수증 합쳐줘', at: new Date().toISOString() })
     await t.chat('출장비 영수증 합쳐줘')
     await t.settle('failed')
-    expect(t.sent).toHaveLength(TASK_MAX_TURNS)
-    expect(texts(t.events, 'chat:error')).toEqual([])
-    expect(texts(t.events, 'chat:done')).toEqual([taskLimitMessage(true)])
-    expect((await assistant(t.paths)).map(turn => turn.text)).toEqual([taskLimitMessage(true)])
+    expect(t.sent).toHaveLength(2)
+    expect(texts(t.events, 'chat:error')).toHaveLength(1)
+    expect(texts(t.events, 'chat:done')).toEqual([])
+    expect(await assistant(t.paths)).toMatchObject([{ text: EMPTY_REPLY, error: true, errorKind: 'crash' }])
     await t.runner.resume()
-    expect((await assistant(t.paths)).map(turn => turn.text)).toEqual([taskLimitMessage(true)])
+    expect(await assistant(t.paths)).toHaveLength(1)
+    expect(t.sent).toHaveLength(2)
   })
 
   it('an error before another task starts adds no fake host line', async () => {
@@ -107,14 +109,14 @@ describe('a task that ends without the model answering', () => {
     expect(t.sent).toHaveLength(1)
   })
 
-  it('an errored model outcome reaches the hard call cap with no generic host error', async () => {
+  it('an errored model outcome, whose turn stored its own failed row, is tried once more and then fails with no host line', async () => {
     const t = await setup(async () => ({ answer: '', asked: false, unfinished: true, steps: 0, errored: 'API Error: 400 does not support this model' }))
     await t.chat('회의록 정리해줘')
     const task = await t.settle('failed')
-    expect(t.sent).toHaveLength(TASK_MAX_TURNS)
-    expect(task.close?.fixedKind).toBe('limit')
+    expect(t.sent).toHaveLength(2)
+    expect(task.close?.fixedKind).toBeUndefined()
     expect(texts(t.events, 'chat:error')).toEqual([])
-    expect(texts(t.events, 'chat:done')).toEqual([taskLimitMessage(true)])
-    expect((await assistant(t.paths)).map(turn => turn.text)).toEqual([taskLimitMessage(true)])
+    expect(texts(t.events, 'chat:done')).toEqual([])
+    expect(await assistant(t.paths)).toEqual([])
   })
 })

@@ -1,26 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { answersTheQuestion, deriveSearchTemplate, searchResults, searchUrlFor } from '../src/search-template.js'
+import { answersTheQuestion, defaultSearchTemplate, searchResults, searchUrlFor } from '../src/search-template.js'
 
-describe('deriveSearchTemplate', () => {
-  it('learns the shape from a results address, whatever the site', () => {
-    expect(deriveSearchTemplate('https://search.example.co.kr/search?query=ai+동향&where=web')).toBe(
-      'https://search.example.co.kr/search?query={q}&where=web',
-    )
-    expect(deriveSearchTemplate('https://wiki.company.internal/find?text=deploy%20policy')).toBe(
-      'https://wiki.company.internal/find?text={q}',
-    )
-  })
-
-  it('picks the parameter that actually held the words when it is told them', () => {
-    const pasted = 'https://s.example.com/r?lang=ko&q=helm&session=abcdefghijklmnop'
-    expect(deriveSearchTemplate(pasted, 'helm')).toBe('https://s.example.com/r?lang=ko&q={q}&session=abcdefghijklmnop')
-  })
-
-  it('refuses what is not a results address', () => {
-    expect(deriveSearchTemplate('https://example.com/')).toBeNull()
-    expect(deriveSearchTemplate('not a url')).toBeNull()
-    expect(deriveSearchTemplate('file:///c:/secrets?q=x')).toBeNull()
-    expect(deriveSearchTemplate('https://example.com/?q=')).toBeNull()
+describe('defaultSearchTemplate', () => {
+  it('is the one search address, chosen by the words alone, with nothing learned from pages the bot opened', () => {
+    expect(defaultSearchTemplate('부산 해수욕장 개장일')).toBe('https://search.naver.com/search.naver?query={q}')
+    expect(defaultSearchTemplate('harbor ferry timetable')).toBe('https://www.bing.com/search?q={q}')
   })
 })
 

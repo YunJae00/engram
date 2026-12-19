@@ -5,6 +5,8 @@ import { pageReport } from './page-report.js'
 import { checkPage } from './work-evidence.js'
 import { pastWall, WALL_UNREAD, type SignIn } from './bot-page-tools.js'
 
+const NOT_READY = 'The page loaded but its ready text was not found; it is read as it is.'
+
 export function parseReadBatch(observation: string): { completed: number; requested: number; pages: { url: string; ready: boolean; observation: string; status?: number }[] } | undefined {
   try {
     const result = JSON.parse(observation.replace(/^that did not work: /, ''))
@@ -58,12 +60,13 @@ export function browserReadBatch(courier: WebCourier, signIn?: SignIn, emit?: (m
             return `${completed ? '' : 'that did not work: '}${JSON.stringify({ summary: `Batch stopped: ${completed}/${requests.length} readiness checks passed. ${WALL_UNREAD}`, completed, requested: requests.length, pages: reports })}`
           }
           const destinationMatches = normalizedUrl(page.url) === normalizedUrl(request.url) || page.requestedUrl === request.url
-          const failed = !destinationMatches || page.dialog && !page.text.trim() || page.status && page.status >= 400 || page.faults?.length || checkPage(page, { id: `page-${completed + 1}`, url: page.url, ready: request.ready }).status !== 'passed'
-          reports.push({ url: page.url, ready: !failed, ...(page.status ? { status: page.status } : {}), observation: pageReport(page, 1, request.find) })
+          const failed = !destinationMatches || page.dialog && !page.text.trim() || page.status && page.status >= 400 || page.faults?.length
+          const ready = !failed && checkPage(page, { id: `page-${completed + 1}`, url: page.url, ready: request.ready }).status === 'passed'
+          reports.push({ url: page.url, ready, ...(page.status ? { status: page.status } : {}), observation: `${ready || failed ? '' : `${NOT_READY}\n\n`}${pageReport(page, 1, request.find)}` })
           if (failed) {
             return `${completed ? '' : 'that did not work: '}${JSON.stringify({ summary: `Batch stopped: ${completed}/${requests.length} readiness checks passed. Inspect the failed page; do not repeat completed reads.`, completed, requested: requests.length, pages: reports })}`
           }
-          completed++
+          if (ready) completed++
         }
         return JSON.stringify({ summary: `Batch read: ${completed}/${requests.length} readiness checks passed. Page readiness is not task completion.`, completed, requested: requests.length, pages: reports })
       } catch (error) {

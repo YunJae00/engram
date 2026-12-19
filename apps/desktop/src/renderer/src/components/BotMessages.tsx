@@ -1,6 +1,6 @@
 import { Clock, Reply } from 'lucide-react'
 import { Fragment, cloneElement, isValidElement, memo, useId, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react'
-import { failedTurnAsks, type BotMessage } from '../lib/botThreads.js'
+import { failedTurnAsks, type BotMessage, type SpeakerWork } from '../lib/botThreads.js'
 import type { BotDto } from '../../../shared/types.js'
 import { isStep } from '../../../shared/bot-state.js'
 import { Avatar, avatarFace } from './Avatar.js'
@@ -112,7 +112,7 @@ const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, kind
 
 const sender = (m: BotMessage | undefined): string => m ? m.role === 'assistant' ? `a:${m.by?.id ?? ''}` : 'u' : ''
 
-export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, busy, workLines, waiting = [], roster, onResend, onReply, after, foot, children, jobs = { jobs: [] }, partLines = {} }: {
+export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, busy, workLines, awaitingModel = false, speakers = {}, waiting = [], roster, onResend, onReply, after, foot, children, jobs = { jobs: [] }, partLines = {} }: {
   firstKey?: number
   scope?: string | undefined
   bots?: readonly BotDto[]
@@ -120,6 +120,8 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
   messages: BotMessage[]
   busy: boolean
   workLines: string[]
+  awaitingModel?: boolean
+  speakers?: Readonly<Record<string, SpeakerWork>>
   waiting?: readonly string[]
   roster?: readonly Callable[]
   onResend?: () => void
@@ -163,10 +165,11 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
       if (!turnAt[i]) return null
       const live = i === lastAssistant && busy && !m.by
       const known = m.by && bots.find(bot => bot.id === m.by!.id), speaker = m.by ? m.by.id === self?.id ? self : { id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) } : self
+      const lane = m.by ? speakers[m.by.id] ?? { lines: [], awaiting: false } : { lines: workLines, awaiting: awaitingModel }
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))
       before = m
       const arrived = arrivedAt(open.current, firstKey + i), noted = arrived || arrivedAt(notes.current, firstKey + i)
-      return <Fragment key={firstKey + i}>{lateReply(shown, i) && <p className="late-reply" data-testid="late-reply">{threadT(lang)('group.lateReply')}</p>}<MessageTurn {...m.role === 'user' && m.re ? { quote: replyQuote(shown, m.re, bots, self, lang) } : {}} onReply={kinds[i] === 'card' && !m.streaming && !failed(m) ? onReply : undefined} message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), m.by ? [] : workLines) : null} {...kinds[i] === 'pending' ? { who: speaker, stepping: !m.by && workLines.some(isStep) } : {}} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
+      return <Fragment key={firstKey + i}>{lateReply(shown, i) && <p className="late-reply" data-testid="late-reply">{threadT(lang)('group.lateReply')}</p>}<MessageTurn {...m.role === 'user' && m.re ? { quote: replyQuote(shown, m.re, bots, self, lang) } : {}} onReply={kinds[i] === 'card' && !m.streaming && !failed(m) ? onReply : undefined} message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), lane.lines, lane.awaiting) : null} {...kinds[i] === 'pending' ? { who: speaker, stepping: lane.lines.some(isStep) } : {}} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} stamp={runEnd[i]!} roster={roster}
         past={shown.slice(i + 1).some(later => later.role === 'user')} wait={m.role !== 'user' ? undefined : m.unresolved ? 'unresolved' : m.inbox && !m.aside && waiting.includes(m.inbox) ? 'queued' : undefined}
         onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{withRise(trailing[i], noted)}</div>}</Fragment>

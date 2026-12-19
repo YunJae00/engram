@@ -25,7 +25,7 @@ const lone = '완도 여객선 첫 배 시간'
 const chain = [{ who: '서연', brief: '서연: 막배 시간' }, { brief: lone }], after = { who: '다온', brief: '그 시간에 맞춰 하루 일정 짜기' }
 const mate = (options: Options): boolean => /서연|다온/.test(options.persona?.who ?? '')
 
-async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamRunner>[0]> = {}, setupMs = 0) {
+async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamRunner>[0]> = {}, setupMs = 0, extra: AgentTool[] = []) {
   const root = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(root, { recursive: true })
   const paths = { cache: join(await mkdtemp(join(root, `engram-parts-${tag}-`)), '.engram') } as unknown as VaultPaths
@@ -33,7 +33,7 @@ async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamR
   const created = await createTask(paths, '완도 여객선 첫 배 시간 알아봐줘', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, ...more })
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => { if (setupMs && lane.includes('~')) await wait(setupMs); return [...team.tools(lane, kit, () => undefined), search, move] } }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => { if (setupMs && lane.includes('~')) await wait(setupMs); return [...team.tools(lane, kit, () => undefined), search, move, ...extra] } }
   const reported: string[] = []
   team.reportTo(channel => { reported.push(channel) })
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
@@ -165,6 +165,25 @@ it('true stall: silence after the first response ends the attempt as stalled and
   expect(runs).toBe(2)
   expect(one).toMatchObject({ state: 'done', attempts: [{ by: lone, ended: 'stalled' }] })
   expect(Date.now() - at).toBeLessThan(PART_WATCH_MS.start * 60_000 / TEAM_ANSWER_MS)
+})
+
+it('slow page: a reading tool that runs past the silence window is not a stall, and its end counts as heard', async () => {
+  let runs = 0
+  const silence = PART_WATCH_MS.silence * 120_000 / TEAM_ANSWER_MS
+  const slow: AgentTool = { ...search, name: 'open_page', run: async () => { await wait(silence + 10_000); return `opened ${page}: 첫 배 07:00` } }
+  const w = await desk('slow-page', async (deps, _prompt, options: Options = {}) => {
+    if (mate(options)) { await hand(deps.tools, '막배는 저녁 여섯 시예요.'); return found }
+    runs++
+    options.onStart?.(); options.onToken?.('첫')
+    await deps.tools.find(t => t.name === 'open_page')!.run({ url: page }, { task: '' })
+    await wait(silence - 1_000)
+    await hand(deps.tools, '첫 배는 아침 일곱 시예요.'); return found
+  }, { answerMs: 120_000 }, 0, [slow])
+  await w.assign(chain, after)
+  const one = (await w.settled()).find(m => m.role === 'helper')
+  expect(runs).toBe(1)
+  expect(one).toMatchObject({ state: 'done' })
+  expect(one).not.toHaveProperty('attempts')
 })
 
 it('approval hold: silence while the person is asked never counts as a stall', async () => {

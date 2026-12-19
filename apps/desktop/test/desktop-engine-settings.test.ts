@@ -20,7 +20,7 @@ vi.mock('../src/main/vault.js', () => ({ binaryProvider: vi.fn() }))
 vi.mock('../src/main/desktop-control.js', () => ({ stopDesktopControl: fake.stop }))
 import { registerSettingsIpc, setBrainChoiceHook } from '../src/main/config-ipc.js'
 
-const settings = { defaultEngine: 'claude', autoStart: false, teamSync: 'manual', searchTemplate: '', agentBrowser: '', claudeModel: '', codexModel: '' } as AppSettingsDto
+const settings = { defaultEngine: 'claude', autoStart: false, teamSync: 'manual', agentBrowser: '', claudeModel: '', codexModel: '' } as AppSettingsDto
 beforeEach(() => {
   vi.clearAllMocks()
   fake.handlers.clear()
@@ -45,10 +45,10 @@ describe('partial settings updates', () => {
   })
 
   it('preserves newer settings from the write queue rather than restoring the earlier read', async () => {
-    fake.load.mockResolvedValueOnce({ ...settings, workFiles: true, searchTemplate: 'old', claudeModel: 'old' })
-      .mockResolvedValue({ ...settings, workFiles: false, searchTemplate: 'new', claudeModel: 'new' })
-    await fake.handlers.get('settings:set')!(null, { theme: 'dark', searchTemplate: undefined })
-    expect(fake.save).toHaveBeenCalledWith(expect.objectContaining({ theme: 'dark', workFiles: false, searchTemplate: 'new', claudeModel: 'new' }))
+    fake.load.mockResolvedValueOnce({ ...settings, workFiles: true, agentBrowser: 'old', claudeModel: 'old' })
+      .mockResolvedValue({ ...settings, workFiles: false, agentBrowser: 'new', claudeModel: 'new' })
+    await fake.handlers.get('settings:set')!(null, { theme: 'dark', agentBrowser: undefined })
+    expect(fake.save).toHaveBeenCalledWith(expect.objectContaining({ theme: 'dark', workFiles: false, agentBrowser: 'new', claudeModel: 'new' }))
     expect(fake.stop).not.toHaveBeenCalled()
   })
 

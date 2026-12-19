@@ -46,7 +46,7 @@ export interface MissionFrameDto {
   at?: number
 }
 
-export type EngineHealthReason = 'auth' | 'quota' | 'outage' | 'network' | 'timeout' | 'crash' | 'unknown'
+export type EngineHealthReason = 'auth' | 'quota' | 'rate' | 'outage' | 'network' | 'timeout' | 'crash' | 'unknown'
 
 export interface EngineHealthDto {
   healthy: boolean

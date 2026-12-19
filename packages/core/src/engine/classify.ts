@@ -1,6 +1,8 @@
-export type EngineErrorKind = 'auth' | 'quota' | 'outage' | 'network' | 'timeout' | 'crash' | 'unknown'
+export type EngineErrorKind = 'auth' | 'quota' | 'rate' | 'outage' | 'network' | 'timeout' | 'crash' | 'unknown'
 
-const QUOTA = /\b429\b|rate.?limit|quota|usage limit|too many requests/i
+const QUOTA = /quota|usage limit|(?:hit|reached) your (?:\w+ )?limit|(?<!rate[ _-]?)limit reached|billing|(?:insufficient|exhausted|not enough|out of) credits?|credit balance/i
+
+const RATE = /\b429\b|rate.?limit|too many requests/i
 
 const AUTH =
   /invalid api key|please run\s+\/?login|\/login\b|not logged ?in|log ?in again|unauthori[sz]ed|authentication|credentials?\b|oauth|\b401\b|\b403\b|token (?:is |has )?expired|expired token|session expired/i
@@ -18,6 +20,7 @@ const CRASH =
 
 export function classifyEngineError(message: string, exitCode?: number | null): EngineErrorKind {
   if (QUOTA.test(message)) return 'quota'
+  if (RATE.test(message)) return 'rate'
   if (AUTH.test(message)) return 'auth'
   if (OUTAGE.test(message)) return 'outage'
   if (NETWORK.test(message)) return 'network'

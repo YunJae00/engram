@@ -58,7 +58,7 @@ describe('cloudErrorKind', () => {
   it('tells a sign-in problem from a limit from a crash', () => {
     expect(cloudErrorKind('Not logged in. Please run login.')).toBe('auth')
     expect(cloudErrorKind('HTTP 401 unauthorized')).toBe('auth')
-    expect(cloudErrorKind('rate limit exceeded, retry later')).toBe('quota')
+    expect(cloudErrorKind('rate limit exceeded, retry later')).toBe('rate')
     expect(cloudErrorKind('Third-party apps now draw from your extra usage')).not.toBe('quota')
     expect(cloudErrorKind('Credit service unavailable')).not.toBe('quota')
     expect(cloudErrorKind('Insufficient credits')).toBe('quota')

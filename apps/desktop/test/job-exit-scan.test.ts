@@ -74,7 +74,7 @@ it('the note that the late parts were shown is written only by the runner, after
 
 it('a turn counts as errored only when its fixed line was stored, and the closing line\'s write failure reaches the task write', () => {
   const chat = readFileSync(join(ROOT, 'apps/desktop/src/main/ipc.ts'), 'utf8').split('\n').filter(line => /errored: /.test(line))
-  expect(chat).toHaveLength(2)
+  expect(chat).toHaveLength(1)
   for (const line of chat) expect(line.trim()).toMatch(/^if \(stored\) turnOutcomes\.set\(/)
   const closing = readFileSync(join(ROOT, 'apps/desktop/src/main/task-closing.ts'), 'utf8')
   expect(closing).toContain('export const taskLimitMessage')

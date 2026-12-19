@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { appendBotTurn, readBotTranscript } from 'core'
+import { appendBotTurn, EMPTY_REPLY, readBotTranscript } from 'core'
 import type { EngramEvent } from '../src/shared/types.js'
 const heard = vi.hoisted(() => ({ events: [] as unknown[], tap: undefined as undefined | ((event: never) => void) }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: (event: never) => { heard.events.push(event); heard.tap?.(event) } }))
@@ -97,16 +97,15 @@ it('stores no interim words in any language when a step follows them or the turn
   heard.tap = undefined
 })
 
-it('an interrupted turn shows and stores the usage line once, and no other host closing', async () => {
+it('a turn interrupted twice stores one failed row and no host closing line', async () => {
   for (const asked of ['Tell me more', '더 알려줘']) {
     const t = await setup(async () => undefined)
     await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: asked, at: 'a' })
     await t.chat(asked)
     await t.settle('failed')
-    const shown = t.events.flatMap(e => e.type === 'chat:done' ? [e.text] : [])
-    expect(shown).toHaveLength(1)
-    expect((await readBotTranscript(t.paths, 'bot-1')).map(turn => [turn.role, turn.text])).toEqual([['user', asked], ['assistant', shown[0]]])
-    expect(t.events.filter(e => e.type === 'chat:error')).toEqual([])
+    expect(t.events.filter(e => e.type === 'chat:done')).toEqual([])
+    expect(t.events.filter(e => e.type === 'chat:error')).toHaveLength(1)
+    expect((await readBotTranscript(t.paths, 'bot-1')).map(turn => [turn.role, turn.text, !!turn.error])).toEqual([['user', asked, false], ['assistant', EMPTY_REPLY, true]])
   }
 })
 

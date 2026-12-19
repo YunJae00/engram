@@ -156,7 +156,7 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
     expect(quiet).toBeGreaterThan(0)
     expect(caught.slice(quiet, caught.indexOf('\n', quiet))).toContain('throw err')
     for (const text of ['deliverAnswer(', 'appendBotTurn(', "type: 'chat:error'"]) expect(caught.indexOf(text)).toBeGreaterThan(quiet)
-    expect(ipc).toContain('} else if (!turn) {')
+    expect(ipc).toContain("} else if (!turn) throw new EngineCallError(EMPTY_REPLY, 'crash')")
     expect(ipc).not.toMatch(/turn\?\.verification|held: true/)
   })
 

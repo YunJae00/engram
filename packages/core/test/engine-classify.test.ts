@@ -24,11 +24,23 @@ function engineOf(events: EngineEvent[]): Engine {
 }
 
 describe('classifyEngineError', () => {
-  it('reads a usage limit as quota, whatever wording the CLI used', () => {
-    expect(classifyEngineError('Error: 429 Too Many Requests')).toBe('quota')
-    expect(classifyEngineError('rate_limit_error: please slow down')).toBe('quota')
-    expect(classifyEngineError('You have reached your usage limit for this 5-hour window')).toBe('quota')
-    expect(classifyEngineError('quota exceeded')).toBe('quota')
+  it('tells a plan or period that is used up apart from a request to slow down, for both vendors\' wording', () => {
+    for (const said of [
+      'Claude AI usage limit reached|1767225600',
+      "You've hit your limit · resets 5pm (Asia/Seoul)",
+      '5-hour limit reached ∙ resets 3am',
+      "You've hit your usage limit. Upgrade to Pro or try again at 3:45 PM.",
+      'You exceeded your current quota, please check your plan and billing details. (insufficient_quota, 429)',
+      'Your credit balance is too low to access the Anthropic API.',
+      'quota exceeded',
+    ]) expect(classifyEngineError(said), said).toBe('quota')
+    for (const said of [
+      'Error: 429 Too Many Requests',
+      'rate_limit_error: please slow down',
+      'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed the rate limit for your organization of 40,000 input tokens per minute."}}',
+      'exceeded retry limit, last status: 429 Too Many Requests',
+      'Rate limit reached for gpt-5 in organization org-x on tokens per min (TPM): Limit 30000, Used 29000. Please try again in 2s.',
+    ]) expect(classifyEngineError(said), said).toBe('rate')
   })
 
   it('reads a dead or missing login as auth', () => {
@@ -63,8 +75,8 @@ describe('classifyEngineError', () => {
     expect(classifyEngineError('something odd happened', 0)).toBe('unknown')
   })
 
-  it('prefers quota over auth and auth over network when both appear', () => {
-    expect(classifyEngineError('401 unauthorized: rate limit exceeded')).toBe('quota')
+  it('prefers a limit over auth and auth over network when both appear', () => {
+    expect(classifyEngineError('401 unauthorized: rate limit exceeded')).toBe('rate')
     expect(classifyEngineError('fetch failed: 403 unauthorized')).toBe('auth')
   })
 })

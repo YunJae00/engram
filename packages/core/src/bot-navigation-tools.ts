@@ -1,6 +1,6 @@
 import type { AgentTool } from './agent-loop.js'
 import type { BotToolDeps } from './bot-tools.js'
-import { answersTheQuestion, askedCount, calendarDates, datedWithYear, defaultSearchTemplate, deriveSearchTemplate, inPeriod, newsTemplate, periodSince, resultDay, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
+import { answersTheQuestion, askedCount, calendarDates, datedWithYear, defaultSearchTemplate, inPeriod, newsTemplate, periodSince, resultDay, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
 import { namedTarget, resolveResultLinks } from './search-links.js'
 import { findOf, linkReport, pageReport, partOf, str } from './page-report.js'
 import { pageTools, pastWall, WALL_UNREAD } from './bot-page-tools.js'
@@ -20,17 +20,6 @@ const RESULT_TITLE_CAP = 100
 const RETRY_AFTER_MS = 2_500
 const PAGE_TEXT_MIN = 400
 const NAVIGATION_LINKS = 8
-
-export function looksLikeSearchFor(url: string, task: string, page: { links?: { text: string; url: string }[] }): boolean {
-  if (!deriveSearchTemplate(url) || (page.links?.length ?? 0) < NAVIGATION_LINKS) return false
-  let params: string[]
-  try {
-    params = [...new URL(url).searchParams.values()]
-  } catch {
-    return false
-  }
-  return params.some((value) => value.trim().length >= 2 && answersTheQuestion(value, task))
-}
 
 function isFurniture(page: { text: string; links?: { text: string; url: string }[] }): boolean {
   const words = page.text.trim().length
@@ -118,8 +107,6 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
           const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(url, context.signal), context.signal)
           if (!passed) return WALL_UNREAD
           page = passed
-          if (deps.learnSearch && deps.searchTemplate && !(await deps.searchTemplate()) && looksLikeSearchFor(url, context.task ?? '', page))
-            await deps.learnSearch(deriveSearchTemplate(url)!).catch(() => undefined)
           if (deps.guided !== false && isFurniture(page)) {
             if (insisted.has(url)) return linkReport(page)
             insisted.add(url)

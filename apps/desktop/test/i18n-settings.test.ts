@@ -276,7 +276,7 @@ const ko = { ...ko3, ...ko4 } as Partial<Record<StringKey, string>>
 const PLACEHOLDER_PARTICLE = /\{\w+\}["'”’]?(이|가|을|를|은|는|과|와|으로|로)([^(]|$)/
 const COUNTER_PARTICLE = /\}(개|초|자)(이|을|은|과|으로)([^가-힣]|$)|\}(건|번|명|분|곳|시간)(가|를|는|와|로)([^가-힣]|$)|\}일(가|를|는|와|으로)([^가-힣]|$)/
 
-const base = { defaultEngine: 'claude', autoStart: false, teamSync: 'manual', searchTemplate: '', agentBrowser: '', claudeModel: '', codexModel: '' } as AppSettingsDto
+const base = { defaultEngine: 'claude', autoStart: false, teamSync: 'manual', agentBrowser: '', claudeModel: '', codexModel: '' } as AppSettingsDto
 beforeEach(() => {
   vi.clearAllMocks()
   fake.handlers.clear()

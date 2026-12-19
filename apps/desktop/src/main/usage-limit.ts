@@ -38,13 +38,14 @@ export function threadKorean(message: string, history: { text: string }[]): bool
 
 export function cloudErrorKind(message: string): EngineErrorKind {
   if (/not logged in|not authenticated|log ?in|sign ?in|invalid api key|unauthorized|\b40[13]\b/i.test(message)) return 'auth'
-  if (/rate limit|too many requests|\b429\b|quota|usage limit|(?:insufficient|exhausted|not enough|out of) credits?/i.test(message)) return 'quota'
   return classifyEngineError(message)
 }
 
-const CODE_KIND: Record<string, EngineErrorKind> = { authentication_failed: 'auth', unauthorized: 'auth', billing_error: 'quota', rate_limit: 'quota', usagelimitexceeded: 'quota', usage_limit_exceeded: 'quota', insufficient_quota: 'quota', server_error: 'outage', serveroverloaded: 'outage', internalservererror: 'outage' }
-const statusKind = (status: unknown): EngineErrorKind | undefined => typeof status !== 'number' ? undefined : status === 401 || status === 403 ? 'auth' : status === 402 || status === 429 ? 'quota' : status >= 500 ? 'outage' : undefined
+const CODE_KIND: Record<string, EngineErrorKind> = { authentication_failed: 'auth', unauthorized: 'auth', billing_error: 'quota', rate_limit: 'rate', usagelimitexceeded: 'quota', usage_limit_exceeded: 'quota', insufficient_quota: 'quota', server_error: 'outage', serveroverloaded: 'outage', internalservererror: 'outage' }
+const statusKind = (status: unknown): EngineErrorKind | undefined => typeof status !== 'number' ? undefined : status === 401 || status === 403 ? 'auth' : status === 402 ? 'quota' : status === 429 ? 'rate' : status >= 500 ? 'outage' : undefined
 export function providerErrorKind(error: { status?: unknown; code?: unknown; said?: string }): EngineErrorKind {
   const code = error.code && typeof error.code === 'object' ? Object.values(error.code)[0] : error.code
-  return statusKind(error.status) ?? statusKind((code as { httpStatusCode?: unknown } | undefined)?.httpStatusCode) ?? (typeof code === 'string' ? CODE_KIND[code.toLowerCase()] : undefined) ?? (error.said === undefined ? 'unknown' : cloudErrorKind(error.said))
+  const said = error.said === undefined ? undefined : cloudErrorKind(error.said)
+  const kind = statusKind(error.status) ?? statusKind((code as { httpStatusCode?: unknown } | undefined)?.httpStatusCode) ?? (typeof code === 'string' ? CODE_KIND[code.toLowerCase()] : undefined) ?? said ?? 'unknown'
+  return kind === 'rate' && said === 'quota' ? 'quota' : kind
 }

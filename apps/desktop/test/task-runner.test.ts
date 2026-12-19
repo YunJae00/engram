@@ -183,11 +183,13 @@ it('claims a channel before disk awaits and does not dispatch after an early Sto
   expect((await listTasks(t.paths)).filter(task => task.state !== 'stopped')).toEqual([])
 })
 
-it('uses the bounded closing attempts after a rejected first send so the conversation is free', async () => {
-  const t = await setup(async () => { throw new Error('Provider unavailable') })
+it('tries a rejected lead turn once more, then fails the job with no limit line so the conversation is free', async () => {
+  let calls = 0
+  const t = await setup(async () => { calls++; throw new Error('Provider unavailable') })
   await t.chat('One job')
   expect((await listTasks(t.paths))[0]!.state).toBe('failed')
-  expect(t.delivered).toEqual([taskLimitMessage(false)])
+  expect(calls).toBe(2)
+  expect(t.delivered).toEqual([])
   await t.chat('Try a different job')
   expect(await listTasks(t.paths)).toHaveLength(2)
 })

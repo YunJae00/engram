@@ -39,7 +39,7 @@ it('shows search with + beside it at the top, me once with my face and name at t
   expect(html).toContain('셋 다 정리했어요.')
   expect(html).toContain('You: 강릉 바다 물때 봐줘')
   expect(html).toMatch(/data-testid="list-row-jimin"[^]*?Thinking[^]*?data-testid="list-row-doyun"/)
-  expect(html).toMatch(/data-testid="list-row-doyun"[^]*?Searching your memory for “꽃집”[^]*?data-testid="list-row-seoyeon"/)
+  expect(html).toMatch(/data-testid="list-row-doyun"[^]*?Looking back over earlier talks[^]*?data-testid="list-row-seoyeon"/)
   expect(html.match(/data-testid="list-unread"[^>]*>3</g)).toHaveLength(1)
   expect(html).not.toContain('data-testid="list-no-friends"')
 })

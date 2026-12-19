@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { OPENINGS_AT_ONCE, QUOTA_TRIES, pacedTools } from '../src/engine/pace.js'
+import { OPENINGS_AT_ONCE, RATE_TRIES, pacedTools } from '../src/engine/pace.js'
 import type { EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 
 const job = (over: Partial<ToolSessionJob> = {}): ToolSessionJob => ({ workdir: '/w' as EngineCwd, system: 's', prompt: 'p', tools: [], maxCalls: 5, ...over })
@@ -36,7 +36,7 @@ it('stops trying after the last try, or when the named wait is too long, and pas
   const out = tired(job())
   await vi.advanceTimersByTimeAsync(60_000)
   expect((await out).error).toMatch(/429/)
-  expect(calls).toBe(QUOTA_TRIES)
+  expect(calls).toBe(RATE_TRIES)
   let once = 0
   const long = pacedTools(fresh(), async () => { once++; return busy('usage limit reached, retry-after: 3600') })
   expect((await long(job())).error).toMatch(/usage limit/)

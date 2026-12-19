@@ -1,4 +1,4 @@
-import type { WebPage } from 'core'
+import { DOCUMENT_BYTES, extractDocumentText, type WebPage } from 'core'
 import { classifyWall } from './page-wall.js'
 
 const NO_ROOM = /not enough free memory/i
@@ -63,19 +63,25 @@ export function plainPage(html: string, url: string): WebPage {
 export async function fetchPlainPage(url: string, signal: AbortSignal | undefined, fetcher: (url: string, init: RequestInit) => Promise<Response>): Promise<WebPage> {
   const limit = AbortSignal.timeout(PLAIN_TIMEOUT_MS)
   const response = await fetcher(url, { signal: signal ? AbortSignal.any([signal, limit]) : limit, credentials: 'omit', redirect: 'follow', headers: { accept: 'text/html,application/xhtml+xml,text/plain;q=0.8' } })
-  const type = response.headers.get('content-type') ?? ''
-  if (type && !/html|text\/plain|xml/i.test(type)) throw new Error(`${url} is not a page of text (${type.split(';')[0]}).`)
+  const type = response.headers.get('content-type') ?? '', kind = type.split(';')[0]!.trim().toLowerCase(), file = !!kind && !/html|text\/plain|xml/.test(kind)
+  const status = response.status >= 400 ? { status: response.status } : {}
+  if (file && kind !== 'application/pdf') { await response.body?.cancel().catch(() => undefined); return { url: response.url || url, requestedUrl: url, title: '', text: `${url} is a file of type ${kind}, not a page of text; it was not read.`, links: [], ...status } }
+  const cap = file ? DOCUMENT_BYTES : PLAIN_MAX_BYTES
   const parts: Uint8Array[] = []
   let size = 0
   const reader = response.body?.getReader()
   try {
-    while (reader && size < PLAIN_MAX_BYTES) { const { done, value } = await reader.read(); if (done) break; parts.push(value); size += value.length }
+    while (reader && size < cap) { const { done, value } = await reader.read(); if (done) break; parts.push(value); size += value.length }
   } finally { await reader?.cancel().catch(() => undefined) }
-  const bytes = Buffer.concat(parts).subarray(0, PLAIN_MAX_BYTES)
+  const bytes = Buffer.concat(parts).subarray(0, cap)
+  if (file) {
+    const text = size < cap ? await extractDocumentText('page.pdf', { bytes, signal }) : null
+    return { url: response.url || url, requestedUrl: url, title: '', text: text ?? `${url} is a PDF document with no readable text${size < cap ? '' : ' within the size limit'}.`, links: [], ...status }
+  }
   let html: string
   try { html = new TextDecoder(/charset=["']?([\w-]+)/i.exec(type)?.[1] ?? 'utf-8').decode(bytes) } catch { html = new TextDecoder().decode(bytes) }
   const page = plainPage(html, response.url || url)
-  return { ...page, requestedUrl: url, ...(response.status >= 400 ? { status: response.status } : {}) }
+  return { ...page, requestedUrl: url, ...status }
 }
 
 export async function tabOrPlain<T>(tab: () => Promise<T>, plain: (() => Promise<WebPage>) | undefined, signal?: AbortSignal, waitMs = 8_000, stepMs = 1_000): Promise<{ tab: T } | { read: WebPage }> {

@@ -115,8 +115,8 @@ export function teamRunner(deps: {
     if (signal?.aborted) control.abort(); else signal?.addEventListener('abort', stop, { once: true })
     live.set(key, { control, channel: leadChannel })
     let retry = false, next: string | undefined, used = 0, role = id, goal = '', due = Date.now() + answerMs
-    let watched: WatchEnd | undefined, refusedKind = false, acted = false
-    const watch = stallWatch({ start: PART_WATCH_MS.start * scale, silence: PART_WATCH_MS.silence * scale }, () => deps.waitingForPerson(leadChannel), reason => { watched = reason; control.abort() })
+    let watched: WatchEnd | undefined, refusedKind = false, acted = false, inTools = 0
+    const watch = stallWatch({ start: PART_WATCH_MS.start * scale, silence: PART_WATCH_MS.silence * scale }, () => inTools > 0 || deps.waitingForPerson(leadChannel), reason => { watched = reason; control.abort() })
     let charged = leads.has(leadChannel)
     try {
       const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; due = taskDue(task); if (m?.state === 'hired' && !m.botId && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) return memberLifecycle.start(m)!; return undefined })
@@ -154,10 +154,15 @@ export function teamRunner(deps: {
       try {
         const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup)
         const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } })
-        const noted = (tool: AgentTool): AgentTool => tool.effect === 'read' ? tool : {
-          ...tool, run: (args, context) => { acted = true; return tool.run(args, context) },
-          ...(tool.runRich ? { runRich: (args, context) => { acted = true; return tool.runRich!(args, context) } } : {}),
+        const timed = async <T>(tool: AgentTool, work: () => Promise<T>): Promise<T> => {
+          if (tool.effect !== 'read') acted = true
+          inTools++
+          try { return await work() } finally { inTools--; heard() }
         }
+        const noted = (tool: AgentTool): AgentTool => ({
+          ...tool, run: (args, context) => timed(tool, () => tool.run(args, context)),
+          ...(tool.runRich ? { runRich: (args, context) => timed(tool, () => tool.runRich!(args, context)) } : {}),
+        })
         const tools = [...(me.lookup ? partTools(menu, me.brief, { left, searchDue: () => due - reserveMs }, sources, kept) : menu), { ...handBack, run: async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]) => {
           handBackAttempted = true
           const out = await handBack.run(args, context)
@@ -186,7 +191,7 @@ export function teamRunner(deps: {
           }
           break
         }
-      } catch (error) { errored = true; refusedKind = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota'); flog('team', error) }
+      } catch (error) { errored = true; refusedKind = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota' || error.kind === 'rate'); flog('team', error) }
       watch.release()
       const back = (handed || candidate && handBackAttempted) && !halting.has(leadChannel) && !signal?.aborted ? handed ?? candidate : undefined
       const outcome: MemberOutcome = { ...(back ? { answer: '', handBack: back } : asked && !control.signal.aborted ? { answer, asked: true } : { answer: '' }), files: cards }

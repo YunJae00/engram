@@ -1,24 +1,5 @@
 import { siteOf } from './search-links.js'
 
-export function deriveSearchTemplate(pasted: string, terms?: string): string | null {
-  let url: URL
-  try {
-    url = new URL(pasted.trim())
-  } catch {
-    return null
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
-  const params = [...url.searchParams.entries()]
-  if (params.length === 0) return null
-  const wanted = terms?.trim().toLowerCase()
-  const named = wanted ? params.find(([, value]) => value.trim().toLowerCase() === wanted) : undefined
-  const longest = params.reduce((best, one) => (one[1].length > best[1].length ? one : best), params[0]!)
-  const chosen = named ?? longest
-  if (chosen[1].trim().length < 2) return null
-  url.searchParams.set(chosen[0], '{q}')
-  return url.toString().replace('%7Bq%7D', '{q}')
-}
-
 export const defaultSearchTemplate = (query: string): string => /[가-힣]/.test(query) ? 'https://search.naver.com/search.naver?query={q}' : 'https://www.bing.com/search?q={q}'
 
 export function searchUrlFor(template: string, query: string): string | null {

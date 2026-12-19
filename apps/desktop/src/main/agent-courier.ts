@@ -201,7 +201,13 @@ export function agentCourier(deps: CourierDeps): WebCourier {
       const page = got.tab
       armIdleClose()
       const started = performance.now()
-      const response = await withAbort(page.goto(url, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS }), signal)
+      let download = false
+      const response = await withAbort(page.goto(url, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS }), signal).catch((error: unknown) => {
+        if (!/^https?:\/\//i.test(url) || !/ERR_ABORTED|download/i.test(String(error))) throw error
+        download = true
+        return null
+      })
+      if (download || response && !/html|xml|text\/plain/i.test(response.headers()['content-type'] ?? 'html')) return fetchPlainPage(url, signal, deps.network.fetch)
       const status = response?.status() ?? 0
       const loaded = performance.now()
       const result = await withAbort(readWhenReady(page, reading => readPage(page, reading), signal), signal)

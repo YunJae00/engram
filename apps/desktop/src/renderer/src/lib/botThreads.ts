@@ -22,6 +22,7 @@ export interface BotThread {
   lane?: string
   awaitingModel?: boolean
   workLines: string[]
+  speakers?: Readonly<Record<string, SpeakerWork>>
   draft: string
   reply?: string | undefined
   restored?: boolean
@@ -35,6 +36,8 @@ export interface BotThread {
   older: number; cursor: number; pageDone: boolean; pageLoading: boolean
   window: string[]; coverage: string[]; unseenAppend: number
 }
+
+export interface SpeakerWork { lines: string[]; awaiting: boolean }
 
 interface BotThreadsSnapshot {
   selectedId: string | null
@@ -378,7 +381,7 @@ export function createBotThreads(initialSelected: string | null = null) {
           : at >= 0 && !current.messages[at]!.text ? [...current.messages.slice(0, at), ...current.messages.slice(at + 1), { ...current.messages[at]!, streaming: false, text: fallback }]
           : current.messages.some(m => m.role === 'assistant' && m.streaming && !m.by) ? current.messages.map((m) => (m.role === 'assistant' && m.streaming && !m.by ? { ...m, streaming: false, text: m.text || fallback } : m))
           : [...current.messages.filter(m => !m.streaming || m.text).map(m => m.streaming ? { ...m, streaming: false } : m), { role: 'assistant' as const, text: fallback }],
-        { busy: false, taskWorking: false, awaitingModel: false, startedAt: null, stopped: true, stopping: true, stopCount: (current.stopCount ?? 0) + 1, waiting: [] },
+        { busy: false, taskWorking: false, awaitingModel: false, speakers: {}, startedAt: null, stopped: true, stopping: true, stopCount: (current.stopCount ?? 0) + 1, waiting: [] },
       )
       return cut ? marker! : fallback
     },
@@ -403,12 +406,18 @@ export function createBotThreads(initialSelected: string | null = null) {
           startedAt: event.working ? current.startedAt ?? Date.now() : null,
           doneSeen: current.doneSeen + 1,
           ...(event.working && !current.busy ? { adopted: true, messages: seated(current.messages) } : {}),
-          ...(!event.working ? { workLines: [], messages: current.messages.filter(m => !m.streaming || m.text).map(m => m.by ? m : { ...m, streaming: false }) } : {}),
+          ...(!event.working ? { workLines: [], speakers: {}, messages: current.messages.filter(m => !m.streaming || m.text).map(m => m.by ? m : { ...m, streaming: false }) } : {}),
         })
         return id
       }
       if ((event.type === 'chat:token' || event.type === 'chat:first' || event.type === 'chat:done' || event.type === 'chat:error') && by) {
-        patch(id, { messages: spoken(current.messages, { ...event, by }) }, event.type === 'chat:token' && current.messages.some(row => row.streaming && row.by?.id === by.id && row.text.trim()))
+        const ended = event.type === 'chat:done' || event.type === 'chat:error'
+        patch(id, { messages: spoken(current.messages, { ...event, by }), ...ended && current.speakers?.[by.id] ? { speakers: Object.fromEntries(Object.entries(current.speakers).filter(([who]) => who !== by.id)) } : {} }, event.type === 'chat:token' && current.messages.some(row => row.streaming && row.by?.id === by.id && row.text.trim()))
+        return id
+      }
+      if ((event.type === 'bot:step' || event.type === 'bot:observed') && at.botId !== at.room) {
+        const held = current.speakers?.[at.botId] ?? { lines: [], awaiting: false }
+        patch(id, { speakers: { ...current.speakers, [at.botId]: event.type === 'bot:step' ? { lines: [...held.lines.slice(1 - WORK_LINES_KEPT), event.line], awaiting: false } : { ...held, awaiting: true } } }, true)
         return id
       }
       if (event.type === 'chat:done' && event.stop && current.stopping === true) patch(id, { stopping: event.stop })

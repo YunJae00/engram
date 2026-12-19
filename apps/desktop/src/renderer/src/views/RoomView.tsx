@@ -73,12 +73,12 @@ function useRoomWork(room: string): RoomWork & { speaking: boolean; partLines: R
     return () => { live = false; off() }
   }, [room])
   const thread = () => botThreads.thread(room)
-  const { busy, workLines, waiting, guest } = useSyncExternalStore(botThreads.subscribe, thread, thread)
+  const { busy, workLines, awaitingModel, speakers, waiting, guest } = useSyncExternalStore(botThreads.subscribe, thread, thread)
   const { threads } = useSyncExternalStore(botThreads.subscribe, botThreads.getSnapshot, botThreads.getSnapshot)
   const receivers = jobs.jobs.flatMap(job => job.parts.flatMap(part => part.state === 'running' && part.receiver ? [part.receiver.id] : []))
   const partKey = JSON.stringify(receivers.map(id => [id, threads[id]?.workLines ?? []]))
   const partLines = useMemo(() => Object.fromEntries(JSON.parse(partKey) as [string, string[]][]), [partKey])
-  return useMemo(() => ({ ...roomWork({ busy: busy && !guest, workLines }, jobs, room), waiting, speaking: busy, partLines }), [busy, workLines, waiting, guest, jobs, room, partLines])
+  return useMemo(() => ({ ...roomWork({ busy: busy && !guest, workLines, awaitingModel, speakers }, jobs, room), waiting, speaking: busy, partLines }), [busy, workLines, awaitingModel, speakers, waiting, guest, jobs, room, partLines])
 }
 
 function useRoomLine(room: string): RoomLineDto {

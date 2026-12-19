@@ -34,17 +34,12 @@ export async function rememberSelections(scopes: string[]): Promise<void> {
   } }))
 }
 
-const limitedUntil = new Map<string, { until: number; known: boolean }>()
-const LIMIT_WAIT_MS = 30 * 60_000
+const limitedUntil = new Map<string, number>()
 export function noteLimited(id: string, scope: string, retryAfterMs?: number, now = Date.now()): void {
-  const known = !!retryAfterMs && retryAfterMs > 0
-  limitedUntil.set(`${scope}:${id}`, { until: now + (known ? retryAfterMs : LIMIT_WAIT_MS), known })
+  if (retryAfterMs && retryAfterMs > 0) limitedUntil.set(`${scope}:${id}`, now + retryAfterMs)
 }
-export const limitedAt = (id: string, scope: string): number | undefined => {
-  const held = limitedUntil.get(`${scope}:${id}`)
-  return held?.known ? held.until : undefined
-}
-export const isLimited = (id: string, scope: string, now = Date.now()): boolean => (limitedUntil.get(`${scope}:${id}`)?.until ?? 0) > now
+export const limitedAt = (id: string, scope: string): number | undefined => limitedUntil.get(`${scope}:${id}`)
+export const isLimited = (id: string, scope: string, now = Date.now()): boolean => (limitedUntil.get(`${scope}:${id}`) ?? 0) > now
 export const brainName = (id: string): string => id === 'claude' ? 'Claude' : id === 'codex' ? 'ChatGPT' : id
 
 export async function chatEngine(engines: Engine[]): Promise<Engine | undefined> {

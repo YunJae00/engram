@@ -1,15 +1,21 @@
-import { classifyEngineError, parseRetryAfterMs } from './classify.js'
+import { classifyEngineError, parseRetryAfterMs, type EngineErrorKind } from './classify.js'
 import type { ToolSessionJob, ToolSessionResult } from './types.js'
 
 export const OPENINGS_AT_ONCE = 3
-export const QUOTA_TRIES = 4
-export const QUOTA_FIRST_WAIT_MS = 2_000
-export const QUOTA_LONGEST_WAIT_MS = 20_000
+export const RATE_TRIES = 4
+export const RATE_FIRST_WAIT_MS = 2_000
+export const RATE_LONGEST_WAIT_MS = 20_000
 export const OPENING_HOLD_MS = 8_000
 
 interface Lane { opening: number; waiting: (() => void)[]; until: number }
 const lanes = new Map<string, Lane>()
 const laneOf = (id: string): Lane => { let lane = lanes.get(id); if (!lane) { lane = { opening: 0, waiting: [], until: 0 }; lanes.set(id, lane) } return lane }
+
+export function rateWait(error: string, kind: EngineErrorKind | undefined, attempt: number): number | undefined {
+  if ((kind ?? classifyEngineError(error)) !== 'rate' || attempt >= RATE_TRIES) return undefined
+  const wait = parseRetryAfterMs(error) ?? RATE_FIRST_WAIT_MS * 2 ** (attempt - 1)
+  return wait > RATE_LONGEST_WAIT_MS ? undefined : wait
+}
 
 function pause(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((go, fail) => {
@@ -57,9 +63,8 @@ export function pacedTools(vendor: string, runTools: (job: ToolSessionJob) => Pr
         onToken: text => { act(); job.onToken?.(text) },
         tools: job.tools.map(tool => ({ ...tool, run: args => { act(); return tool.run(args) } })),
       }).finally(open)
-      if (!result.error || acted || job.signal?.aborted || attempt >= QUOTA_TRIES || classifyEngineError(result.error) !== 'quota') return result
-      const wait = parseRetryAfterMs(result.error) ?? QUOTA_FIRST_WAIT_MS * 2 ** (attempt - 1)
-      if (wait > QUOTA_LONGEST_WAIT_MS) return result
+      const wait = !result.error || acted || job.signal?.aborted ? undefined : rateWait(result.error, result.errorKind, attempt)
+      if (wait === undefined) return result
       lane.until = Math.max(lane.until, Date.now() + wait)
     }
   }

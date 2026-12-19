@@ -1,13 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { appendBotTurn, AuthError, createTask, listTasks, QuotaError, readBotTranscript, transitionJob, updateTask } from 'core'
+import { appendBotTurn, AuthError, createTask, EMPTY_REPLY, listTasks, QuotaError, readBotTranscript, transitionJob, updateTask } from 'core'
 const heard = vi.hoisted(() => ({ events: [] as { type: string; text?: string }[] }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: (event: { type: string }) => { heard.events.push(event) } }))
 import { done, setup } from './task-runner-fixture.js'
 import { stopper } from '../src/main/turn-stop.js'
 import { signInMessage, usageLimitMessage } from '../src/main/usage-limit.js'
-import { taskLimitMessage } from '../src/main/task-closing.js'
 import type { TurnOutcome } from '../src/main/task-runner.js'
 
 const BOT = 'bot-1', ROOM = `bot-${BOT}`
@@ -100,15 +99,15 @@ it('S8: the stop button in an English thread stores the English stop line', asyn
   expect(await r.stored()).toEqual([english, 'Stopped.'])
 })
 
-const failures: { id: string; after: boolean; fail: () => Promise<TurnOutcome | undefined>; line?: string }[] = [
+const failures: { id: string; after: boolean; fail: () => Promise<TurnOutcome | undefined>; line?: string; failed?: string }[] = [
   { id: 'F1', after: true, fail: async () => { throw new QuotaError('usage limit reached', 60_000) } },
   { id: 'F2', after: true, fail: async () => { throw new AuthError() } },
   { id: 'F3', after: true, fail: async () => { throw new Error('Computer access is unavailable for this connection.') } },
   { id: 'F4', after: true, fail: async () => undefined },
   { id: 'F5', after: false, fail: async () => { throw new QuotaError('usage limit reached', 60_000) }, line: usageLimitMessage(true) },
   { id: 'F6', after: false, fail: async () => { throw new AuthError() }, line: signInMessage(true) },
-  { id: 'F7', after: false, fail: async () => { throw new Error('socket hang up') }, line: taskLimitMessage(true) },
-  { id: 'F8', after: false, fail: async () => undefined, line: taskLimitMessage(true) },
+  { id: 'F7', after: false, fail: async () => { throw new Error('socket hang up') }, failed: 'socket hang up' },
+  { id: 'F8', after: false, fail: async () => undefined, failed: EMPTY_REPLY },
 ]
 
 for (const row of failures) {
@@ -126,6 +125,11 @@ for (const row of failures) {
       expect(task.result).toBe(answer)
       expect(errors).toEqual([])
       expect(await r.stored()).toEqual([ask, answer])
+    } else if (row.failed) {
+      expect(errors).toHaveLength(1)
+      expect(r.t.events.filter(e => e.type === 'chat:done')).toEqual([])
+      expect(await r.stored()).toEqual([ask, row.failed])
+      expect((await readBotTranscript(r.t.paths, BOT)).at(-1)).toMatchObject({ error: true })
     } else {
       expect(errors).toEqual([])
       expect(r.t.events.filter(e => e.type === 'chat:done').map(e => e.type === 'chat:done' ? e.text : '')).toContain(row.line)
@@ -161,10 +165,11 @@ for (const row of failures) {
       expect(reopened.events.filter(e => e.type === 'chat:error')).toEqual([])
       expect(stored).toEqual([sale, draft])
     } else {
-      expect(stored).toEqual([sale, row.line])
+      const line = row.failed ?? row.line
+      expect(stored).toEqual([sale, line])
       const failed = disk.filter(seen => seen.state === 'failed')
       expect(failed.length).toBeGreaterThan(0)
-      expect(failed.map(seen => seen.texts)).toEqual(failed.map(() => [sale, row.line]))
+      expect(failed.map(seen => seen.texts)).toEqual(failed.map(() => [sale, line]))
     }
   })
 }
@@ -175,7 +180,7 @@ it('F9: an untrusted failure string does not become a sign-in line', async () =>
   await r.started.catch(() => undefined)
   await r.t.settle('failed')
   expect(r.t.events.filter(e => e.type === 'chat:error')).toEqual([])
-  expect(await r.stored()).toEqual([ask, taskLimitMessage(true)])
+  expect(await r.stored()).toEqual([ask])
 })
 
 it('every row of the state table is walked by this file', () => {

@@ -34,15 +34,20 @@ const WORK: Record<string, string | ((arg: string) => string)> = {
   excel_write: 'Updating the workbook in Excel', excel_read: 'Checking the workbook', excel_workbooks: 'Finding the workbook',
   outlook_mail: 'Looking through your mail', outlook_read: 'Reading a mail', outlook_draft: 'Drafting a mail', outlook_calendar: 'Checking your calendar', schedule: 'Keeping it for later',
   Read: arg => `Reading ${fileName(arg)}`, NotebookRead: arg => `Reading ${fileName(arg)}`,
-  Glob: arg => `Looking for files (${arg})`, Grep: arg => `Searching files for “${arg}”`, LS: 'Listing a folder',
+  Glob: 'Looking for files', Grep: 'Searching inside files', LS: 'Listing a folder',
   Write: arg => `Writing ${fileName(arg)}`, Edit: arg => `Editing ${fileName(arg)}`, MultiEdit: arg => `Editing ${fileName(arg)}`, NotebookEdit: arg => `Editing ${fileName(arg)}`,
-  Bash: arg => `Running a command (${arg.slice(0, 60)})`, PowerShell: arg => `Running a command (${arg.slice(0, 60)})`, Shell: arg => `Running a command (${arg.slice(0, 60)})`,
+  Bash: 'Running a command', PowerShell: 'Running a command', Shell: 'Running a command',
   file_read: arg => `Reading ${fileName(arg)}`, file_read_workbook: arg => `Reading the workbook ${fileName(arg)}`, file_read_package: arg => `Reading the document ${fileName(arg)}`,
   render_file: 'Rendering a file', file_create_copy: arg => `Saving ${fileName(arg)}`, file_create_workbook: arg => `Saving ${fileName(arg)}`, file_edit_package: arg => `Updating ${fileName(arg)}`,
   find_files: arg => `Finding files named like “${arg}”`, file_move: 'Moving files', open_skill: 'Reading a how-to it was shown',
-  outage: arg => `${arg} is not answering on its side; sending again shortly`,
+  outage: 'No answer came back; sending again shortly',
   task_plan: 'Planning the steps', report_result_check: 'Reporting the check', collect_results: 'Checking collected details',
   artifact_read: arg => `Reading ${fileName(arg)}`,
+  search_chats: 'Looking back over earlier chats', keep_in_mind: 'Writing something down', keep_how_to: 'Writing down how it is done', desk_activity: 'Looking at what was done today', notifications: 'Checking notifications',
+  assign: 'Handing out the parts', standing_approvals: 'Checking what is allowed', list_windows: 'Looking at the open windows', list_apps: 'Looking at the apps', look_desktop: 'Looking at the screen', read_desktop: 'Reading the screen', desktop_action: 'Working in an app', desktop_sequence: 'Working in an app',
+  read_live_document: 'Reading the open document', edit_live_document: 'Editing the open document', compose_live_document: 'Writing in the open document', verify: 'Checking the result', capture_evidence: 'Keeping a picture of the screen', wait_for: 'Waiting', upload_file: 'Uploading a file',
+  app_read: 'Reading the app', app_text: 'Reading text in the app', app_set: 'Typing into the app', app_press: 'Pressing in the app', open_app: 'Opening an app', page_steps: 'Pressing and typing on the page', read_pages: 'Reading a few pages',
+  ask_teammate: 'Asking the team', ask_peer: "Asking a friend's bot", ask_owner: 'Asking its owner', hand_back: 'Handing back what it found', build: 'Getting ready to make the file', connect: 'Connecting', use_connector: 'Using a connected app', find_skills: 'Looking for a how-to', friend: 'Sorting out friends', page_each: 'Looking through several pages', permission_state: 'Checking permissions', preferences: 'Sorting out settings', read_attachment: 'Reading the file you sent', room: 'Sorting out the room', steer: 'Changing the work', stop: 'Stopping', system_volume: 'Changing the volume', team: 'Sorting out the team', teammate_settings: 'Changing a teammate setting', work_calculate: 'Working it out',
 }
 const NAMED_PAGE: Record<string, StringKey> = { open_page: 'bots.stepOpenNamedPage', read_open_page: 'bots.stepReadNamedPage' }
 const pageName = (arg: string): string => (/^https?:\/\/([^/?#]+)/i.exec(arg)?.[1] ?? arg).replace(/^www\./i, '')
@@ -71,9 +76,9 @@ export function stepLabel(t: Translate, line: string, page = ''): string {
 }
 
 const SAID = 'said: '
-export function activityLabel(t: Translate, lines: readonly string[]): string {
+export function activityLabel(t: Translate, lines: readonly string[], awaiting = false): string {
   const line = lines.filter(isStep).at(-1)
   const page = lines.filter(one => one.startsWith('open_page: ')).at(-1)?.slice('open_page: '.length).trim()
-  const label = line === undefined ? t('bots.thinking') : stepLabel(t, line, page)
+  const label = line === undefined || awaiting ? t('bots.thinking') : stepLabel(t, line, page)
   return (t as { lang?: string }).lang === 'ko' && !readsKorean(label) ? t('bots.working') : label
 }

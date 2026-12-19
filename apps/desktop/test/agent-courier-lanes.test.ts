@@ -167,6 +167,22 @@ describe('courier new controls', () => {
     expect((await courier.readOpen!()).controls).toEqual(restored.controls)
   })
 
+  it('reads a link the tab turns into a download, or that answers with a file, without the tab, and a same-page open through the tab', async () => {
+    const file = 'https://ferry.example/timetable.zip'
+    const fetch = vi.fn(async () => new Response('x', { headers: { 'content-type': 'application/zip' } }))
+    const courier = agentCourier({ network: { ...offline, fetch } })
+    browser.ensureAgentPage.mockResolvedValue({ goto: vi.fn().mockRejectedValue(new Error('page.goto: Download is starting')), url: () => url })
+    expect((await courier.fetchPage(file)).text).toMatch(/file of type application\/zip/)
+    browser.ensureAgentPage.mockResolvedValue({ goto: vi.fn().mockResolvedValue({ headers: () => ({ 'content-type': 'application/zip' }), status: () => 200 }), url: () => url })
+    expect((await courier.fetchPage(file)).text).toMatch(/file of type application\/zip/)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(readWhenReady).not.toHaveBeenCalled()
+    browser.ensureAgentPage.mockResolvedValue({ goto: vi.fn().mockResolvedValue(null), url: () => url })
+    vi.mocked(readWhenReady).mockResolvedValueOnce(initial)
+    expect((await courier.fetchPage(`${url}#reports`)).text).toBe('Form')
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps each courier baseline separate', async () => {
     vi.mocked(readWhenReady).mockResolvedValueOnce(initial).mockResolvedValueOnce(opened).mockResolvedValueOnce(opened)
     const first = agentCourier({ lane: 'first' })

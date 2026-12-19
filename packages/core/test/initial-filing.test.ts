@@ -186,7 +186,7 @@ it('reports quota deferral and preserves the inbox for a later attempt', async (
   const capture = await writeCapture(paths.inbox, 'Keep this for later')
   const limited: Engine = {
     id: 'mock', detect: async () => ({ installed: true, loggedIn: true }),
-    async *run() { yield { type: 'error', message: '429 rate limit' } },
+    async *run() { yield { type: 'error', message: "You've hit your usage limit" } },
   }
   const report = await prepareInitialFiling(paths, [limited])
   expect(report.haltReason).toBe('quota')

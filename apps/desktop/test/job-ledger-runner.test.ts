@@ -506,11 +506,13 @@ describe('a lead that hands work out and then ends without a word', () => {
     })
   }
 
-  it('with nothing handed out, the same ending still closes the job as failed with the fixed line', async () => {
+  it('with nothing handed out, the same ending is asked once more and then closes the job as failed with one failed row, not the fixed line', async () => {
     const s = await setup(async () => done(''))
     await s.chat('지난달 전기요금 흐름 좀 알려줘')
     expect(jobState(await ended(s))).toBe('failed')
-    expect(fixedLines(s)).toHaveLength(1)
+    expect(s.sent).toHaveLength(2)
+    expect(fixedLines(s)).toHaveLength(0)
+    expect((await readBotTranscript(s.paths, 'bot-1')).filter(turn => turn.error)).toHaveLength(1)
   })
 })
 
@@ -689,7 +691,7 @@ describe('an interim result that was not stored leaves the finished parts for th
   })
 })
 
-describe('a job is never saved as failed without its fixed line in the thread', () => {
+describe('a job is never saved as failed without its line in the thread', () => {
   const blocked = async (s: World) => { await mkdir(s.paths.cache, { recursive: true }); await writeFile(join(s.paths.cache, 'bot-chats'), '') }
   const EXITS: Record<string, { steps: Step[]; parts: boolean; first?: true }> = {
     'the result step throws twice': { steps: ['throws', 'throws'], parts: true },
@@ -713,15 +715,17 @@ describe('a job is never saved as failed without its fixed line in the thread', 
       expect(reports(s)).toHaveLength(0)
       expect(['queued', 'running', 'waiting']).toContain((await job(s)).state)
       const pending = (await job(s)).close
-      expect(pending?.phase).toBe('ready')
+      if (first) expect(pending?.phase).not.toBe('ready')
+      else expect(pending?.phase).toBe('ready')
       expect(fixedLines(s)).toHaveLength(0)
       await rm(join(s.paths.cache, 'bot-chats'))
       const again = await setup(async () => { if (later === 'throws') throw new Error('the model call failed'); return done('결과: 정리했어요.') }, undefined, s.paths)
       await again.runner.resume()
       const task = await ended(again)
-      expect((await readBotTranscript(s.paths, 'bot-1')).filter(turn => turn.key === pending?.key).map(turn => turn.text)).toEqual([pending?.draft])
-      expect(jobState(task)).toBe(parts && later === 'answers' ? 'delivered' : 'failed')
-      expect(closing(again)).toHaveLength(parts && later === 'answers' ? 1 : 0)
+      if (!first) expect((await readBotTranscript(s.paths, 'bot-1')).filter(turn => turn.key === pending?.key).map(turn => turn.text)).toEqual([pending?.draft])
+      expect(jobState(task)).toBe(later === 'answers' && (parts || first) ? 'delivered' : 'failed')
+      expect(closing(again)).toHaveLength(later === 'answers' && (parts || first) ? 1 : 0)
+      if (first) expect((await readBotTranscript(s.paths, 'bot-1')).filter(turn => turn.error)).toHaveLength(later === 'throws' ? 1 : 0)
     })
   }
 })

@@ -28,6 +28,7 @@ import {
   classifyEngineError,
   engineBackoff,
   EngineCallError,
+  EMPTY_REPLY,
   QuotaError,
   AuthError,
   engineCwd,
@@ -1319,14 +1320,10 @@ export function registerIpc(ctx: VaultContext): void {
         batchReads: process.env.ENGRAM_BATCH_READS !== '0',
         skillNotes: () => ctx.store.getAll(),
         signIn: (url, signal) => { audit('wall', { url }); return signInFor(channel, (lane, confirm) => team.askFor(lane, confirm))(url, signal) },
-        searchTemplate: async () => (await loadSettings()).searchTemplate || null,
         runProcedure: (id, slots, signal, again) => recovery
           ? Promise.resolve('The saved replay already ran. Inspect the current page and continue only unfinished work; do not replay it again.')
           : runProcedureForBot(id, slots, again === true, channel, signal),
         guided,
-        learnSearch: async (template) => {
-          await updateSettings(settings => ({ ...settings, searchTemplate: settings.searchTemplate || template }))
-        },
       },
       retrieve: noteSearch(ctx.store, meaning, flog),
       ...(desk ? { office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => assertDesktopTurnNotStopped(channel) } } : {}),
@@ -1455,7 +1452,7 @@ export function registerIpc(ctx: VaultContext): void {
     }
     const onScreen = screenLine(laneState(channel), laneLastUrl(channel))
     const reportTurn = turn?.report === true && !guided && !recovery && !savedRoutine && !attachments.paths.length
-    let resendAfterOutage = false
+    let resendIn: number | undefined
     let toolStarted = false
     let firstKept: { key: string; text: string } | undefined
     let afterAnswer: (() => Promise<void>) | undefined
@@ -1552,12 +1549,7 @@ export function registerIpc(ctx: VaultContext): void {
       } else if (!turn && ran.first !== undefined) {
         answering.delete(channel)
         broadcast({ type: 'chat:done', channel, text: '' })
-      } else if (!turn) {
-        const said = usageLimitMessage(threadKorean(request.message, savedHistory))
-        const stored = await appendBotTurn(paths, bot.id, { role: 'assistant', text: said, at: new Date().toISOString(), error: true, provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) }).then(() => true, (error) => { flog('chat-error-save', error); return false })
-        broadcast({ type: 'chat:error', channel, message: said, provider: brainName(engine.id) })
-        if (stored) turnOutcomes.set(channel, { answer: '', asked: false, unfinished: true, steps: result.steps.length, trail: result.steps, errored: said })
-      }
+      } else if (!turn) throw new EngineCallError(EMPTY_REPLY, 'crash')
       afterAnswer = async () => {
         if (finished) await recordSkillUse(paths, result).catch(error => flog('skill-use', error))
         if (savedRoutine?.task) {
@@ -1609,13 +1601,13 @@ export function registerIpc(ctx: VaultContext): void {
         return
       }
       if (kind === 'auth') await sayHeld(signInMessage(korean), true)
-      else if (kind === 'outage' && !toolStarted && !outageRetried.has(request)) {
+      else if ((kind === 'outage' || said === EMPTY_REPLY) && !toolStarted && !outageRetried.has(request)) {
         outageRetried.add(request)
-        resendAfterOutage = true
-        broadcast({ type: 'bot:step', channel, line: `outage: ${brainName(engine.id)}` })
+        resendIn = kind === 'outage' ? OUTAGE_RESEND_MS : 0
+        if (kind === 'outage') broadcast({ type: 'bot:step', channel, line: `outage: ${brainName(engine.id)}` })
       }
       else {
-        const stored = kind !== 'outage' && await recordAsk().then(() => appendBotTurn(paths, bot.id, { role: 'assistant', text: withoutSecrets(said, request.message), at: new Date().toISOString(), error: true, ...(kind ? { errorKind: kind } : {}), provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) })).then(() => true, (error) => { flog('chat-error-save', error); return false })
+        const stored = await recordAsk().then(() => appendBotTurn(paths, bot.id, { role: 'assistant', text: withoutSecrets(said, request.message), at: new Date().toISOString(), error: true, ...(kind ? { errorKind: kind } : {}), provider: brainName(engine.id), ...(request.turn ? { turn: request.turn } : {}) })).then(() => true, (error) => { flog('chat-error-save', error); return false })
         broadcast({ type: 'chat:error', channel, message: said, kind, provider: brainName(engine.id) })
         if (stored) turnOutcomes.set(channel, { answer: '', asked: false, unfinished: true, steps: 0, errored: said })
       }
@@ -1629,11 +1621,11 @@ export function registerIpc(ctx: VaultContext): void {
       armIdleClose()
     }
     await afterAnswer?.().catch(error => flog('chat-after-answer', error))
-    if (resendAfterOutage && !signal.aborted) {
-      await delay(OUTAGE_RESEND_MS, undefined, { signal }).catch(() => undefined)
+    if (resendIn !== undefined && !signal.aborted) {
+      await delay(resendIn, undefined, { signal }).catch(() => undefined)
       if (signal.aborted) return
     }
-    if (resendAfterOutage && !signal.aborted) {
+    if (resendIn !== undefined && !signal.aborted) {
       broadcast({ type: 'chat:token', channel, text: '', reset: true })
       return handleChatSend(request, signal, recovery, savedRoutine, turn)
     }

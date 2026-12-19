@@ -57,7 +57,6 @@ export interface BotToolDeps {
   searchTemplate?(): Promise<string | null>
   runProcedure?(id: string, slots: Record<string, string>, signal?: AbortSignal, again?: boolean): Promise<string>
   facts?(query: string): Promise<string[]>
-  learnSearch?(template: string): Promise<void>
   guided?: boolean
   signIn?: SignIn
 }

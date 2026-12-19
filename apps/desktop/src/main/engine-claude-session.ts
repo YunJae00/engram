@@ -1,4 +1,4 @@
-import { NATIVE_OUTPUT_BYTES, RETRY_STEP, STEP_IDLE_MS, stalledEnd, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { NATIVE_OUTPUT_BYTES, rateWait, RETRY_STEP, STEP_IDLE_MS, stalledEnd, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { nativeOptions } from './engine-claude-native.js'
 import { allowedToolNames, toolSchema, TOOL_SERVER } from './engine-claude-tools.js'
 import { inputSchemaOf } from './codex-tool-server.js'
@@ -93,6 +93,7 @@ interface Turn {
   idle?: ReturnType<typeof setTimeout>
   stalled?: boolean
   retried?: boolean
+  rateTries?: number
   streaming?: boolean
   cut?: boolean
   reopen?: string
@@ -287,7 +288,14 @@ class WarmSession {
         const spoken = this.turn?.answer ?? ''
         if (result.is_error || (result.subtype !== 'success' && !spoken)) {
           const said = (result.errors?.length ? result.errors.join('; ') : result.result) || result.subtype
-          this.finish({ answer: spoken, error: said, errorKind: providerErrorKind({ status: result.api_error_status, code: failure, ...(result.errors?.length || result.is_error ? { said } : {}) }) })
+          const errorKind = providerErrorKind({ status: result.api_error_status, code: failure, ...(result.errors?.length || result.is_error ? { said } : {}) })
+          const turn = this.turn, wait = turn?.firstTool ? rateWait(said, errorKind, turn.rateTries = (turn.rateTries ?? 0) + 1) : undefined
+          if (turn && wait !== undefined) {
+            clearTimeout(turn.idle)
+            setTimeout(() => { if (this.turn === turn) this.resume(turn, turn.give?.('step', RETRY_STEP) ?? RETRY_STEP) }, wait)
+            continue
+          }
+          this.finish({ answer: spoken, error: said, errorKind })
           continue
         }
         const last = result.result?.trim() ?? '', note = this.turn?.note

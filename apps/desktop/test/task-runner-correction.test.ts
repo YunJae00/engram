@@ -1,7 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { AuthError, createTask, listTasks, QuotaError, readBotTranscript, updateTask } from 'core'
 import { signInMessage, usageLimitMessage } from '../src/main/usage-limit.js'
-import { taskLimitMessage } from '../src/main/task-closing.js'
 import { done, setup } from './task-runner-fixture.js'
 
 it.each([
@@ -38,15 +37,16 @@ it('keeps a delivered answer and adds no error line when a later call of the sam
   expect((await readBotTranscript(t.paths, 'bot-1')).filter(turn => turn.error)).toEqual([])
 })
 
-it('shows a task limit line after the bounded closing attempts produce no answer', async () => {
+it('stores one failed row and no task limit line when the follow-up call fails twice before any answer', async () => {
   const t = await setup(async (_request, turn) => {
     if (turn === 1) return { ...done('', 1), unfinished: true, unfinishedReason: 'List not built yet' }
     throw new Error('socket hang up')
   })
   await t.chat('주간 장보기 목록 정리해줘')
   await t.settle('failed')
-  expect(t.delivered).toEqual([taskLimitMessage(true)])
-  expect(t.events.filter(e => e.type === 'chat:error')).toEqual([])
+  expect(t.delivered).toEqual([])
+  expect(t.events.filter(e => e.type === 'chat:error')).toHaveLength(1)
+  expect((await readBotTranscript(t.paths, 'bot-1')).filter(turn => turn.error).map(turn => turn.text)).toEqual(['socket hang up'])
 })
 
 it('keeps a delivered answer, ends done and adds no limit line when a later call of the same task runs out of usage', async () => {

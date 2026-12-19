@@ -15,7 +15,6 @@ export interface AppSettings {
   defaultEngine: 'claude' | 'codex'
   autoStart: boolean
   teamSync: 'auto' | 'manual'
-  searchTemplate: string
   agentBrowser: string
   claudeModel: string
   codexModel: string
@@ -33,7 +32,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   defaultEngine: 'claude',
   autoStart: true,
   teamSync: 'auto',
-  searchTemplate: '',
   agentBrowser: '',
   claudeModel: '',
   codexModel: '',
@@ -50,7 +48,8 @@ function settingsPath(): string {
 
 async function readSettings(): Promise<AppSettings> {
   try {
-    const raw = JSON.parse(await readFile(settingsPath(), 'utf8')) as Partial<AppSettings> & { recordTasks?: unknown; computerUse?: unknown }
+    const raw = JSON.parse(await readFile(settingsPath(), 'utf8')) as Partial<AppSettings> & { recordTasks?: unknown; computerUse?: unknown; searchTemplate?: unknown }
+    delete raw.searchTemplate
     delete raw.recordTasks
     delete raw.computerUse
     const merged = { ...DEFAULT_SETTINGS, ...raw }

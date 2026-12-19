@@ -177,9 +177,11 @@ export class OutageError extends EngineCallError {
   }
 }
 
+export const EMPTY_REPLY = 'empty engine result'
+
 export async function collectResult(engine: Engine, job: EngineJobInput): Promise<string> {
   const text = await collectText(engine, job)
-  if (text.trim().length === 0) throw new EngineCallError(`[${engine.id}] empty engine result`, 'crash')
+  if (text.trim().length === 0) throw new EngineCallError(`[${engine.id}] ${EMPTY_REPLY}`, 'crash')
   return text
 }
 

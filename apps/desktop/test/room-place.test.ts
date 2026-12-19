@@ -161,7 +161,7 @@ it('the window files a group turn\'s words under the room, spoken by the member,
   store.handleEvent({ type: 'chat:token', channel: at.channel, text: '회의는 세 시예요.' })
   store.handleEvent({ type: 'bot:step', channel: at.channel, line: '일정 보는 중' })
   expect(store.thread('group-w').messages.filter(m => m.by).map(m => [m.by?.id, m.text])).toEqual([['bot-5', '회의는 세 시예요.']])
-  expect(store.thread('group-w').workLines).toEqual(['일정 보는 중'])
+  expect(store.thread('group-w').speakers?.['bot-5']).toEqual({ lines: ['일정 보는 중'], awaiting: false })
   expect(store.thread('bot-5')).toMatchObject({ busy: false, messages: [], workLines: [] })
 })
 

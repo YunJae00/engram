@@ -23,7 +23,9 @@ import {
   requeueClaimed,
   resumeItem,
   EngineCallError,
+  EMPTY_REPLY,
   classifyEngineError,
+  type EngineErrorKind,
   WAITING_ON_TEAM_LOG,
   closeJob,
   jobOpen,
@@ -259,6 +261,17 @@ export function taskRunner(deps: {
     setState(t, 'waiting'); t.awaitingEmployees = true; logTask(t, WAITING_ON_TEAM_LOG)
     if (again && !jobOpen(t) && !t.team?.members.some(m => m.state === 'waiting')) oweSoon(t)
   }
+  const failedOnce = new Set<string>()
+  const failRow = async (id: string, said: string, kind?: EngineErrorKind): Promise<DelegatedTask | undefined> => {
+    failedOnce.delete(id)
+    const task = (await listTasks(paths)).find(t => t.id === id)
+    if (!task) return undefined
+    if (kind) {
+      await appendBotTurn(paths, task.room ?? task.botId, { role: 'assistant', text: withoutSecrets(said, task.goal), at: new Date().toISOString(), error: true, errorKind: kind })
+      deps.broadcast({ type: 'chat:error', channel: channelOf(task), message: said, kind })
+    }
+    return edit(id, t => { if (t.state !== 'running' && t.state !== 'queued') return; for (const event of [{ type: 'close-needed', key: `${id}:failed`, covers: [] }, { type: 'drafting' }, { type: 'draft-ready', draft: '', final: true }, { type: 'delivered' }, { type: 'terminal', state: 'failed' }] satisfies JobEvent[]) Object.assign(t, transitionJob(t, event)); logTask(t, `Failed: ${said}`) })
+  }
   const silent = (t: DelegatedTask): void => { if (jobOpen(t) || resultOwed(t)) rest(t, ENDED_LOG, false); else closeJob(t, 'failed', ENDED_LOG) }
   const stopped = new Set<string>()
   const floor = roomFloor()
@@ -429,6 +442,8 @@ export function taskRunner(deps: {
     const trail = [...earlier, ...(outcome?.trail ?? [])]
     trails.set(id, trail)
     const visible = !!outcome && !outcome.unkept && !outcome.asked && !outcome.errored && !!outcome.answer.trim()
+    const failedTurn = !extra?.report && (!outcome || !!outcome.errored || !outcome.answer.trim() && !outcome.unfinished && !outcome.asked && !outcome.passed)
+    if (visible) failedOnce.delete(id)
     const spoke = visible && (!outcome.unfinished || outcome.delivered === true) && !outcome.budgetExhausted
     await edit(id, t => {
       if (t.state !== 'running') return
@@ -441,7 +456,7 @@ export function taskRunner(deps: {
       await prepareClose(id, outcome.answer, spoke && extra?.report ? told : [], outcome.files, extra?.asked, undefined, spoke, outcome.firstKey ?? (!spoke ? `${id}:turn:${started.turns}` : started.from && outcome.handBack ? backKey(started.from.job, started.from.part) : undefined))
       delivered = await deliverClose(id) && spoke
     }
-    let retry = false
+    let retry = false, failNow = false
     const after = await edit(id, (t, tasks) => {
       const spent = jobSpent(t, tasks)
       if (spoke) t.answered = true
@@ -455,7 +470,10 @@ export function taskRunner(deps: {
       delete t.awaitingEmployees
       const pending = t.approvals.filter((a) => !a.answer)
       if (outcome?.passed && !outcome.answer.trim() && !jobOpen(t) && !t.close) { for (const event of [{ type: 'close-needed', key: `${id}:pass`, covers: [] }, { type: 'drafting' }, { type: 'draft-ready', draft: '', final: true }, { type: 'delivered' }, { type: 'terminal', state: 'done' }] satisfies JobEvent[]) Object.assign(t, transitionJob(t, event)); logTask(t, 'Passed; nothing to add.') }
-      else if ((!outcome || outcome.errored || !outcome.answer.trim() && !outcome.unfinished || extra?.report && (outcome.asked || outcome.unkept)) && !pending.length && !t.question && !(t.answered && t.result?.trim() && !resultOwed(t) && !jobOpen(t)) && (!jobOpen(t) || t.team?.members.some(m => m.friend && m.late)) && !t.team?.members.some(m => m.state === 'waiting')) { retry = true; setState(t, 'running') }
+      else if ((!outcome || outcome.errored || !outcome.answer.trim() && !outcome.unfinished || extra?.report && (outcome.asked || outcome.unkept)) && !pending.length && !t.question && !(t.answered && t.result?.trim() && !resultOwed(t) && !jobOpen(t)) && (!jobOpen(t) || t.team?.members.some(m => m.friend && m.late)) && !t.team?.members.some(m => m.state === 'waiting')) {
+        if (failedTurn && failedOnce.has(id)) failNow = true
+        else { if (failedTurn) failedOnce.add(id); retry = true; setState(t, 'running') }
+      }
       else if (!extra?.report && (outcome?.asked || t.question)) { setState(t, 'waiting'); t.question = outcome?.asked ? outcome.answer : t.question; logTask(t, 'Waiting for your answer') }
       else if ((extra?.report || (t.answered && before?.trim())) && (!outcome || !!outcome.errored || (!!extra?.report && (!!outcome.unkept || outcome.asked)) || (!outcome.answer.trim() && !outcome.unfinished))) { if (before !== undefined) t.result = before; continuations.delete(id); rest(t, 'Done; a later turn ended without a new answer after the answer.', !!extra?.report) }
       else if (!outcome) silent(t)
@@ -480,6 +498,7 @@ export function taskRunner(deps: {
       else if (t.team?.members.some(m => m.state === 'waiting')) { setState(t, 'waiting'); logTask(t, 'Waiting for your answer') }
       else { continuations.delete(id); rest(t, outcome.answer.trim() ? 'Done' : 'Done; nothing new to tell.', false) }
     })
+    if (failNow && after) return failRow(id, outcome?.errored ?? EMPTY_REPLY, outcome?.errored ? undefined : 'crash')
     if (retry && after) { await retryClose(id, extra?.report ? told : []); return (await listTasks(paths)).find(t => t.id === id) }
     if (after?.state === 'waiting' && outcome?.budgetExhausted && jobSpent(after, await listTasks(paths))) {
       await prepareClose(id, taskLimitMessage(closingLang([], after.goal) === 'ko'), extra?.report ? told : [], [], undefined, 'limit')
@@ -510,7 +529,7 @@ export function taskRunner(deps: {
 
   async function finished(task: DelegatedTask | undefined): Promise<void> {
     if (!task) return
-    if (['done', 'failed', 'stopped'].includes(task.state)) { retried.delete(task.id); approvalScopes.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); approved.delete(task.id); continuations.delete(task.id); said.delete(task.id) }
+    if (['done', 'failed', 'stopped'].includes(task.state)) { failedOnce.delete(task.id); retried.delete(task.id); approvalScopes.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); approved.delete(task.id); continuations.delete(task.id); said.delete(task.id) }
     const trail = trails.get(task.id) ?? []
     if (task.state !== 'waiting') trails.delete(task.id)
     if (['done', 'waiting', 'failed'].includes(task.state) && !parked(task, await owedIn(task.botId)) && !(task.scheduled && task.state === 'done' && !task.result?.trim())) {
@@ -549,7 +568,11 @@ export function taskRunner(deps: {
       if (!cancelled && existing?.close?.phase === 'delivered' && existing.result?.trim() && !jobOpen(existing) && !resultOwed(existing)) { await edit(id, t => { closeJob(t, 'delivered', 'Done') }); return }
       if (!cancelled && await unavailableClose(id, error)) return
       if (!cancelled && existing?.from && why !== 'report' && !ENDED.includes(existing.state)) { await finished(await edit(id, t => { giveUp(t, `Failed: ${error instanceof Error ? error.message : String(error)}`) })); return }
-      if (!cancelled && existing && (!jobOpen(existing) || existing.team?.members.some(m => m.friend && m.late)) && !existing.team?.members.some(m => m.state === 'waiting') && await retryClose(id, why === 'report' ? toldBy(existing) : [])) {
+      const retriable = !cancelled && existing && (!jobOpen(existing) || existing.team?.members.some(m => m.friend && m.late)) && !existing.team?.members.some(m => m.state === 'waiting')
+      const bounded = retriable && why !== 'report'
+      if (bounded && failedOnce.has(id)) { await finished(await failRow(id, error instanceof Error ? error.message : String(error), error instanceof EngineCallError ? error.kind : classifyEngineError(error instanceof Error ? error.message : String(error)))); return }
+      if (bounded) failedOnce.add(id)
+      if (retriable && await retryClose(id, why === 'report' ? toldBy(existing) : [])) {
         running.delete(id)
         await proceed(id, why)
         return
@@ -627,6 +650,7 @@ export function taskRunner(deps: {
       if (pending) throw error
       if (!cancelled && task && await unavailableClose(task.id, error)) return
       if (!cancelled && existing?.from && !ENDED.includes(existing.state)) { await finished(await edit(existing.id, t => { giveUp(t, `Failed: ${error instanceof Error ? error.message : String(error)}`) })); return }
+      if (!cancelled && task) failedOnce.add(task.id)
       if (!cancelled && task && await retryClose(task.id)) { await proceed(task.id, 'limit'); return }
       const failed = task ? await edit(task.id, t => { if (t.state === 'running' || t.state === 'queued') closeJob(t, cancelled ? 'stopped' : 'failed', cancelled ? 'Stopped by you' : `Failed: ${error instanceof Error ? error.message : String(error)}`) }) : undefined
       await finished(failed)

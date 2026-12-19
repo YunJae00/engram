@@ -26,7 +26,25 @@ it('fetches without cookies and keeps a refusal status', async () => {
   const page = await fetchPlainPage('https://weather.example/x', undefined, fetcher)
   expect(fetcher.mock.calls[0]![1]).toMatchObject({ credentials: 'omit' })
   expect(page).toMatchObject({ title: '없음', status: 404, requestedUrl: 'https://weather.example/x' })
-  await expect(fetchPlainPage('https://weather.example/a.png', undefined, async () => new Response('x', { headers: { 'content-type': 'image/png' } }))).rejects.toThrow(/not a page of text/)
+})
+
+function pdfOf(line: string): Buffer {
+  const stream = `BT /F1 18 Tf 72 720 Td (${line}) Tj ET`
+  const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']
+  let body = '%PDF-1.4\n'
+  const offsets = objects.map((object, at) => { const offset = body.length; body += `${at + 1} 0 obj\n${object}\nendobj\n`; return offset })
+  const xref = body.length
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(body, 'latin1')
+}
+
+it('reads a PDF link as its text and names any other file by its kind, both as a read page rather than a failure', async () => {
+  const pdf = await fetchPlainPage('https://port.example/timetable.pdf', undefined, async () => new Response(pdfOf('Harbor ferry timetable: first boat 07:10'), { headers: { 'content-type': 'application/pdf' } }))
+  expect(pdf.text).toContain('first boat 07:10')
+  expect(pdf).toMatchObject({ url: 'https://port.example/timetable.pdf', requestedUrl: 'https://port.example/timetable.pdf', links: [] })
+  const picture = await fetchPlainPage('https://weather.example/a.png', undefined, async () => new Response('x', { headers: { 'content-type': 'image/png' } }))
+  expect(picture.text).toMatch(/file of type image\/png/)
+  expect(picture).not.toHaveProperty('wall')
 })
 
 it('answers a read from a plain fetch when there is no room for a tab', async () => {

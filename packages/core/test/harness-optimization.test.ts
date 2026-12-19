@@ -74,16 +74,16 @@ it('reads every action afresh and keeps full evidence while sending compact obse
   expect(sent.every(value => !value.includes('delta from'))).toBe(true)
 })
 
-it('validates every batch member before navigating and preserves partial results on an unexpected page', async () => {
+it('validates every batch member before navigating, and reads a loaded page that lacks its ready text as it is instead of stopping the batch', async () => {
   const fetchPage = vi.fn(async (url: string) => ({ ...page(), url, text: url.endsWith('/two') ? 'Login required' : 'Ready. Result one.' }))
   const tool = browserReadBatch({ fetchPage })
   await expect(tool.run({ pages: [{ url: 'https://example.com/one', ready: 'Ready' }, { url: 'javascript:alert(1)', ready: 'Ready' }] }, { task: 'Read' })).rejects.toThrow('HTTP')
   expect(fetchPage).not.toHaveBeenCalled()
   const result = await tool.run({ pages: ['one', 'two', 'three'].map(name => ({ url: `https://example.com/${name}`, ready: 'Ready' })) }, { task: 'Read' })
-  expect(fetchPage).toHaveBeenCalledTimes(2)
-  expect(result).toContain('Batch stopped: 1/3')
-  expect(JSON.parse(result).pages[0].ready).toBe(true)
-  expect(JSON.parse(result).pages[1].ready).toBe(false)
+  expect(fetchPage).toHaveBeenCalledTimes(3)
+  expect(result).toContain('Batch read: 2/3')
+  expect(JSON.parse(result).pages.map((one: { ready: boolean }) => one.ready)).toEqual([true, false, true])
+  expect(JSON.parse(result).pages[1].observation).toMatch(/ready text was not found[\s\S]*Login required/)
   expect(result).toContain('Result one.')
 })
 
