@@ -1,19 +1,10 @@
 import { PRIVACY_PANE } from './desktop-failure.js'
 export { PRIVACY_PANE }
 
-const EXTERNAL_HOST_ALLOWLIST = ['github.com'] as const
+export const isPrivacyPane = (raw: string): boolean => (Object.values(PRIVACY_PANE) as string[]).includes(raw)
 
 export function isAllowedExternalUrl(raw: string): boolean {
-  if ((Object.values(PRIVACY_PANE) as string[]).includes(raw)) return true
-  let url: URL
-  try {
-    url = new URL(raw)
-  } catch {
-    return false
-  }
-  if (url.protocol !== 'https:') return false
-  const host = url.hostname.toLowerCase()
-  return EXTERNAL_HOST_ALLOWLIST.some((h) => host === h || host.endsWith(`.${h}`))
+  return isPrivacyPane(raw) || (URL.canParse(raw) && ['http:', 'https:'].includes(new URL(raw).protocol))
 }
 
 export function allowNavigation(targetUrl: string, devServerUrl: string | undefined): boolean {

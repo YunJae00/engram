@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { CHARACTERS, ORBS, resolveCharacter } from '../../../packages/core/src/bot-character.js'
 import { contrastRatio, type Rgba } from '../e2e/visual/spec.js'
-import { Avatar, AVATAR_HUES, AVATAR_SHAPES, BotMark, MASCOT, avatarFace, avatarHue, avatarShape } from '../src/renderer/src/components/Avatar.js'
+import { Avatar, AVATAR_EYES, AVATAR_HUES, AVATAR_SHAPES, BotMark, MASCOT, avatarFace, avatarHue, avatarShape } from '../src/renderer/src/components/Avatar.js'
 import { BOT_STATES } from '../src/shared/bot-state.js'
 
 const SRC = join(__dirname, '../src/renderer/src')
@@ -15,13 +15,42 @@ const PIXEL = 'data:image/png;base64,iVBORw0KGgo='
 
 const FACE = renderToStaticMarkup(createElement(BotMark, { size: 15 })).replace(' class="bot-mark" width="15" height="15"', '')
 const esc = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const opening = (face: string, size: number, hue: number | string = avatarHue('bot-x'), state = 'idle') => `<span class="avatar" data-face="${face}" data-size="${size}" data-hue="${hue}" data-state="${state}" data-beat="[0-5]" aria-hidden="true">`
-const exact = (html: string) => new RegExp(`^${esc(html).replace(esc('data-beat="[0-5]"'), 'data-beat="[0-5]"')}$`)
+const opening = (face: string, size: number, hue: number | string = avatarHue('bot-x'), state = 'idle') => `<span class="avatar" data-face="${face}" data-size="${size}" data-hue="${hue}" data-state="${state}" data-beat="(?:[0-9]|1[01])" aria-hidden="true">`
+const exact = (html: string) => new RegExp(`^${esc(html).replace(esc('data-beat="(?:[0-9]|1[01])"'), 'data-beat="(?:[0-9]|1[01])"')}$`)
 const character = (seed: string) => /<svg[\s\S]*<\/svg>/.exec(renderToStaticMarkup(createElement(Avatar, { name: '', seed, size: 40 })))![0]
 type Props = Partial<Parameters<typeof Avatar>[0]>
 const render = (props: Props = {}) => renderToStaticMarkup(createElement(Avatar, { name: '도윤', seed: 'bot-x', size: 40, ...props }))
 const sources = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
   entry.isDirectory() ? sources(join(dir, entry.name)) : /\.(ts|tsx|css)$/.test(entry.name) ? [join(dir, entry.name)] : [])
+const outline = (d: string): number[][] => {
+  const tokens = d.match(/[A-Za-z]|-?\d+(?:\.\d+)?/g)!, points: number[][] = []
+  let at = 0, cmd = '', x = 0, y = 0, sx = 0, sy = 0, px = 0, py = 0
+  const num = () => Number(tokens[at++])
+  const curve = (p: number[][]) => { for (let k = 1; k <= 24; k++) { const t = k / 24, u = 1 - t, w = p.length === 4 ? [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t] : [u * u, 2 * u * t, t * t]; points.push([0, 1].map(axis => p.reduce((sum, q, i) => sum + w[i]! * q[axis]!, 0))) } }
+  while (at < tokens.length) {
+    if (/[A-Za-z]/.test(tokens[at]!)) cmd = tokens[at++]!
+    if (cmd === 'M') { x = sx = num(); y = sy = num(); points.push([x, y]); cmd = 'L'; px = x; py = y }
+    else if (cmd === 'L') { x = px = num(); y = py = num(); points.push([x, y]) }
+    else if (cmd === 'H') { x = px = num(); points.push([x, y]) }
+    else if (cmd === 'V') { y = py = num(); points.push([x, y]) }
+    else if (cmd === 'C' || cmd === 'S') { const a = cmd === 'C' ? [num(), num()] : [2 * x - px, 2 * y - py], b = [num(), num()], c = [num(), num()]; curve([[x, y], a, b, c]); [px, py] = b as [number, number]; [x, y] = c as [number, number] }
+    else if (cmd === 'Q') { const a = [num(), num()], c = [num(), num()]; curve([[x, y], a, c]); [px, py] = a as [number, number]; [x, y] = c as [number, number] }
+    else if (cmd === 'Z') { x = sx; y = sy }
+    else throw new Error(cmd)
+  }
+  return points
+}
+const pill = (cx: number, cy: number) => Array.from({ length: 72 }, (_, k) => { const a = k / 72 * 2 * Math.PI; return [cx + 6 * Math.cos(a), cy + 6 * Math.sin(a) + (Math.sin(a) >= 0 ? 5 : -5)] })
+const clearance = (body: number[][], points: number[][]) => Math.min(...points.map(([x, y]) => {
+  let inside = false, edge = Infinity
+  for (let a = 0, b = body.length - 1; a < body.length; b = a++) {
+    const [xa, ya] = body[a]!, [xb, yb] = body[b]!, dx = xb! - xa!, dy = yb! - ya!
+    if ((ya! > y!) !== (yb! > y!) && x! < dx * (y! - ya!) / (yb! - ya!) + xa!) inside = !inside
+    const t = Math.max(0, Math.min(1, ((x! - xa!) * dx + (y! - ya!) * dy) / (dx * dx + dy * dy || 1)))
+    edge = Math.min(edge, Math.hypot(x! - xa! - t * dx, y! - ya! - t * dy))
+  }
+  return inside ? edge : -edge
+}))
 const rgba = (hex: string): Rgba => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16), 1]
 
 describe('avatar', () => {
@@ -68,13 +97,13 @@ describe('avatar', () => {
     }
   })
 
-  it('draws each bot as its own character: a solid shape and two eye pills from the bot\'s seed, in its coat, with the thinking dots and the alert mark it turns into; no stroke, gradient or literal colour', () => {
+  it('draws each bot as its own character: a solid shape and two upright eye pills from the bot\'s seed, in its coat, with the alert mark it turns into and no thinking dots; no stroke, gradient or literal colour', () => {
     const seeds = Array.from({ length: 200 }, (_, n) => `bot-${n}`)
     for (const seed of seeds.slice(0, 40)) {
       const svg = character(seed)
-      expect(svg).toMatch(/^<svg viewBox="0 0 100 100" aria-hidden="true" data-art="true"><g class="avatar-body"><path class="avatar-coat" d="[^"]+"><\/path><g class="avatar-look"><g class="avatar-lids">(<rect x="[\d.]+" y="[\d.]+" width="12" height="22" rx="6" transform="rotate\(12 [\d.]+ [\d.]+\)"><\/rect>){2}<\/g><\/g><g class="avatar-dots">(<circle cx="\d+" cy="52" r="7"><\/circle>){3}<\/g><g class="avatar-bang"><rect [^>]+><\/rect><circle [^>]+><\/circle><\/g><\/g><\/svg>$/)
+      expect(svg).toMatch(/^<svg viewBox="0 0 100 100" aria-hidden="true" data-art="true"><g class="avatar-body"><path class="avatar-coat" d="[^"]+"><\/path><g class="avatar-look"><g class="avatar-gaze">(<rect class="avatar-lid" x="[\d.]+" y="[\d.]+" width="12" height="22" rx="6"><\/rect>){2}<\/g><\/g><g class="avatar-bang"><rect [^>]+><\/rect><circle [^>]+><\/circle><\/g><\/g><\/svg>$/)
       expect(svg).toContain(`d="${AVATAR_SHAPES[avatarShape(seed)]}"`)
-      expect(svg).not.toMatch(/#[0-9a-f]{3,8}\b|stroke|gradient|fill=/i)
+      expect(svg).not.toMatch(/#[0-9a-f]{3,8}\b|stroke|gradient|fill=|rotate|skew|matrix|avatar-dots|<circle cx="\d+" cy="52"/i)
       expect(character(seed), 'the same bot always looks the same').toBe(svg)
     }
     expect(new Set(seeds.map(avatarShape)).size, 'every shape is in use').toBe(AVATAR_SHAPES.length)
@@ -90,7 +119,8 @@ describe('avatar', () => {
       expect(css).toContain(`.avatar[data-hue='${hue}'] .avatar-coat { fill: var(--coat-${hue}); }`)
       expect(tokens).toMatch(new RegExp(`--coat-${hue}: #[0-9A-F]{6};`))
     }
-    expect(css).toContain('.avatar-lids, .avatar-dots, .avatar-bang { fill: var(--paper); }')
+    expect(css).toContain('.avatar-lid, .avatar-bang { fill: var(--paper); }')
+    expect(css.split('\n').filter(line => /^(?:\.avatar|@keyframes avatar-)/.test(line)).join('\n')).not.toMatch(/avatar-dots|avatar-lids|rotate|skew/)
     expect(css).toMatch(/\n\.avatar \{[^}]*background: var\(--avatar-bg\); color: var\(--avatar-ink\);/)
     expect(css).toContain("\n.avatar[data-face='character'] { overflow: visible; border-radius: 0; background: none; }\n")
     expect(readFileSync(join(SRC, 'native-browser.css'), 'utf8')).toContain('\n.bot-mark { flex: none; display: block; border-radius: 50%; background: var(--avatar-bg); color: var(--avatar-ink); }\n')
@@ -103,24 +133,127 @@ describe('avatar', () => {
     const icon = readFileSync(join(SRC, '../../../build/icon.svg'), 'utf8')
     expect(icon).toContain(`<path d="${AVATAR_SHAPES[avatarShape('')]}" fill="${/--coat-5: (#[0-9A-F]{6});/.exec(tokens)![1]}"/>`)
     expect(icon).toContain(`rx="22.5" fill="${/--avatar-5: (#[0-9A-F]{6});/.exec(tokens)![1]}"/>`)
-    const lids = [...FACE.matchAll(/<rect ([^>]*transform[^>]*)><\/rect>/g)].map(match => `<rect ${match[1]} fill="${/--paper: (#[0-9A-F]{6});/.exec(tokens)![1]}"/>`)
-    expect(lids).toHaveLength(2)
+    const lids = [...FACE.matchAll(/<rect class="avatar-lid" ([^>]*)><\/rect>/g)].map(match => `<rect ${match[1]} fill="${/--paper: (#[0-9A-F]{6});/.exec(tokens)![1]}"/>`)
+    expect(lids).toEqual(['<rect x="34" y="35" width="12" height="22" rx="6" fill="#FFFFFF"/>', '<rect x="54" y="35" width="12" height="22" rx="6" fill="#FFFFFF"/>'])
     for (const lid of lids) expect(icon).toContain(lid)
+    expect(icon).not.toMatch(/rotate|skew|matrix|transform/)
   })
 
-  it('moves by its state alone: each of the six states has its own motion from tokens, a state that changes is marked so its one-off reaction plays then and not when a room opens, and reduced motion leaves a still face per state', () => {
+  it('moves by its state alone: one set of endless loops runs in every state, a state only sets a pose and amplitudes that ease in, a state that changes is marked so its one-off reaction plays then and not when a room opens, and reduced motion leaves a still face per state', () => {
     const css = readFileSync(join(SRC, 'answer.css'), 'utf8')
-    for (const state of BOT_STATES) expect(css, state).toMatch(new RegExp(`\\.avatar\\[data-state='${state}'\\][^{]*\\{[^}]*animation: avatar-[a-z]+ var\\(--motion-avatar-`))
-    for (const once of ['avatar-shake', 'avatar-cheer']) for (const rule of css.split('\n').filter(line => line.includes(`${once} var`))) expect(rule, once).toContain("[data-motion='react']")
-    for (const rule of css.split('\n').filter(line => line.startsWith('.avatar') && line.includes('animation'))) expect(rule.replace(/var\(--[\w-]+\)/g, ''), rule).not.toMatch(/\d(?:ms|s)\b/)
-    expect(css).toContain(".avatar[data-state='waiting'] .avatar-lids { animation: none; transform: scaleY(0.3); }")
-    expect(css).toContain(".avatar[data-state='thinking'] .avatar-dots { opacity: 1; }")
+    const lines = css.split('\n')
+    for (const state of BOT_STATES.filter(state => state !== 'idle')) expect(css, state).toMatch(new RegExp(`\\n\\.avatar\\[data-state='${state}'\\] `))
+    for (const rule of lines.filter(line => line.includes('[data-state=') && /\.avatar-(?:body|gaze|lid)\b/.test(line.slice(0, line.indexOf('{'))))) expect(rule, 'a state swaps a loop').toBe('')
+    for (const rule of lines.filter(line => /^\.avatar\[data-state='\w+'\] \.avatar-look \{/.test(line))) expect(rule).toMatch(/\{ (?:transform: translate\(-?\d+px, -?\d+px\)|opacity: 0); \}$/)
+    for (const rule of lines.filter(line => /^\.avatar\[data-state='\w+'\] \{/.test(line))) expect(rule.replace(/ animation: avatar-nudge [^;]+;/, '')).toMatch(/^[^{]+\{(?: --avatar-(?:lid|wander|busy): [\d.]+;)+ \}$/)
+    for (const loop of ['avatar-breathe', 'avatar-bob', 'avatar-gaze', 'avatar-scan', 'avatar-blink']) expect(lines.filter(line => line.startsWith('.avatar') && line.includes(`${loop} var`)), loop).toHaveLength(1)
+    for (const loop of ['avatar-breathe', 'avatar-gaze', 'avatar-blink']) expect(css).toMatch(new RegExp(`${loop} var\\([^)]+\\) var\\(--ease[\\w-]*\\) var\\(--avatar-delay\\) infinite`))
+    for (const once of ['avatar-shake', 'avatar-cheer', 'avatar-perk']) for (const rule of lines.filter(line => line.includes(`${once} var`))) expect(rule, once).toContain("[data-motion='react']")
+    for (const rule of lines.filter(line => line.startsWith('.avatar') && /animation|transition/.test(line))) expect(rule.replace(/var\(--[\w-]+\)/g, ''), rule).not.toMatch(/\d(?:ms|s)\b/)
+    for (const name of ['--avatar-lid', '--avatar-busy', '--avatar-wander']) {
+      expect(css).toMatch(new RegExp(`@property ${name} \\{ syntax: '<number>'; inherits: true; initial-value: [01]; \\}`))
+      expect(css).toContain(`${name} var(--motion-avatar-pose) var(--ease-in-out)`)
+    }
     expect(css).toContain(".avatar[data-state='blocked'] .avatar-bang { opacity: 1; }")
+    expect(css).toContain('.avatar .avatar-lid { transform-box: fill-box; transform-origin: 50% 70%; transform: scale(1, var(--avatar-lid));')
     expect(readFileSync(join(SRC, 'motion.css'), 'utf8')).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\*[^{]*\{ animation: none !important; transition: none !important; \}/)
+    const still = BOT_STATES.map(state => `${/--avatar-lid: ([\d.]+)/.exec(lines.find(line => line.startsWith(`.avatar[data-state='${state}'] {`)) ?? '')?.[1] ?? 1}|${lines.find(line => line.startsWith(`.avatar[data-state='${state}'] .avatar-look`)) ?? 'rest'}`)
+    expect(new Set(still).size, 'six still faces under reduced motion').toBe(BOT_STATES.length)
     const quiet = render({ name: '', state: 'working' })
     expect(quiet).toContain('data-state="working"')
     expect(quiet).not.toContain('data-motion')
     expect(renderToStaticMarkup(createElement(Avatar, { name: '', seed: 'bot-x', size: 40 }))).toContain('data-state="idle"')
+  })
+
+  it('keeps both upright eyes at least 4 units inside the body for every shape, every eye anchor and every pose the motion can reach, and the brand mark at rest', () => {
+    const css = readFileSync(join(SRC, 'answer.css'), 'utf8')
+    const frame = (name: string) => css.slice(css.indexOf(`@keyframes ${name} {`), css.indexOf('\n', css.indexOf(`@keyframes ${name} {`)))
+    const gaze = [...frame('avatar-gaze').matchAll(/translate\((?:calc\()?(-?\d+)px[^,]*, (?:calc\()?(-?\d+)px/g)].map(match => [Number(match[1]), Number(match[2])])
+    const scan = [...frame('avatar-scan').matchAll(/translate\(calc\((-?\d+)px/g)].map(match => Number(match[1]))
+    expect(gaze.length).toBeGreaterThanOrEqual(4)
+    expect(scan.length).toBe(2)
+    const value = (state: string, name: string, rest: number) => Number(new RegExp(`\\.avatar\\[data-state='${state}'\\] \\{[^}]*${name}: ([\\d.]+)`).exec(css)?.[1] ?? rest)
+    const poses = BOT_STATES.filter(state => state !== 'blocked').flatMap(state => {
+      const [x, y] = (/translate\((-?\d+)px, (-?\d+)px\)/.exec(new RegExp(`\\.avatar\\[data-state='${state}'\\] \\.avatar-look \\{[^}]*`).exec(css)?.[0] ?? '')?.slice(1) ?? [0, 0]).map(Number) as [number, number]
+      const wander = value(state, '--avatar-wander', 1), busy = value(state, '--avatar-busy', 0)
+      return gaze.flatMap(([gx, gy]) => [0, ...scan].map(sx => [x! + gx! * wander + sx * busy, y! + gy! * wander]))
+    })
+    expect(poses.length).toBeGreaterThanOrEqual(25)
+    for (const [shape, d] of AVATAR_SHAPES.entries()) {
+      const body = outline(d)
+      expect(AVATAR_EYES[shape]!.length, `shape ${shape} anchors`).toBeGreaterThanOrEqual(1)
+      for (const [x, y] of AVATAR_EYES[shape]!) for (const [dx, dy] of poses) for (const cx of [x - 10, x + 10]) {
+        expect(clearance(body, pill(cx + dx!, y + dy!)), `shape ${shape} eye [${x},${y}] pose [${dx},${dy}]`).toBeGreaterThanOrEqual(4)
+      }
+    }
+    const used = new Set(Array.from({ length: 400 }, (_, n) => `${avatarShape(`bot-${n}`)}:${/<rect class="avatar-lid" x="([\d.]+)" y="([\d.]+)"/.exec(character(`bot-${n}`))!.slice(1).join(',')}`))
+    expect(used.size, 'every anchor is in use').toBe(AVATAR_EYES.flat().length)
+    const mark = [...FACE.matchAll(/<rect class="avatar-lid" x="([\d.]+)" y="([\d.]+)"/g)].map(match => [Number(match[1]) + 6, Number(match[2]) + 11])
+    expect(mark).toEqual([[40, 46], [60, 46]])
+    for (const [cx, cy] of mark) expect(clearance(outline(AVATAR_SHAPES[avatarShape('')]), pill(cx!, cy!)), 'brand mark at rest').toBeGreaterThanOrEqual(4)
+  })
+
+  it('blinks like a person: fast close, a short shut, a slower open, never past open, at an irregular rhythm with a double blink, and each bot on its own pace and phase', () => {
+    const css = readFileSync(join(SRC, 'answer.css'), 'utf8'), tokens = readFileSync(join(SRC, 'tokens.css'), 'utf8')
+    const life = Number(/--motion-avatar-life: (\d+)ms;/.exec(tokens)![1])
+    const paces = [...css.matchAll(/\.avatar\[data-beat='(\d+)'\] \{ --avatar-phase: ([\d.]+); --avatar-pace: ([\d.]+); \}/g)].map(match => ({ beat: Number(match[1]), phase: Number(match[2]), pace: Number(match[3]) }))
+    expect(paces.map(beat => beat.beat)).toEqual(Array.from({ length: 12 }, (_, n) => n))
+    expect(new Set(paces.map(beat => beat.pace)).size).toBe(12)
+    expect(new Set(paces.map(beat => beat.phase)).size).toBe(12)
+    for (const { pace, phase } of paces) { expect(pace).toBeGreaterThanOrEqual(0.88); expect(pace).toBeLessThanOrEqual(1.14); expect(phase).toBeLessThan(1) }
+    const beats = new Set(Array.from({ length: 200 }, (_, n) => /data-beat="(\d+)"/.exec(render({ seed: `bot-${n}` }))![1]))
+    expect(beats.size, '200 bots use all 12 beats').toBe(12)
+    const blink = css.slice(css.indexOf('@keyframes avatar-blink {'), css.indexOf('\n', css.indexOf('@keyframes avatar-blink {')))
+    const keys = [...blink.matchAll(/((?:[\d.]+%, )*[\d.]+%) \{ ([^}]+) \}/g)].map(match => ({ at: match[1]!.split(', ').map(parseFloat), body: match[2]! }))
+    expect(keys).toHaveLength(3)
+    const [open, shut, lift] = keys as [typeof keys[0], typeof keys[0], typeof keys[0]]
+    for (const { body } of keys) expect([...body.matchAll(/scale\(([\d.]+), ([^)]+)\)/g)].every(match => match[2] === 'var(--avatar-lid' || Number(match[2]) <= 1)).toBe(true)
+    expect(lift.body).toContain('animation-timing-function: var(--ease-lid-open)')
+    expect(css).toContain('avatar-blink var(--avatar-life) var(--ease-lid-close)')
+    const starts = shut.at.map(at => Math.max(...open.at.filter(o => o < at)))
+    expect(starts.length).toBeGreaterThanOrEqual(5)
+    for (const [index, start] of starts.entries()) {
+      const closed = shut.at[index]!, opened = lift.at[index]!, back = Math.min(...open.at.filter(o => o > opened))
+      for (const pace of [0.88, 1.14]) {
+        const ms = (span: number) => span / 100 * life * pace
+        expect(ms(closed - start), 'closing').toBeLessThanOrEqual(100)
+        expect(ms(opened - closed), 'shut').toBeGreaterThanOrEqual(30)
+        expect(ms(opened - closed), 'shut').toBeLessThanOrEqual(60)
+        expect(ms(back - opened), 'opening').toBeGreaterThanOrEqual(1.5 * ms(closed - start))
+      }
+    }
+    const gaps = starts.slice(1).map((start, index) => start - starts[index]!).concat(100 - starts.at(-1)! + starts[0]!)
+    expect(Math.min(...gaps) / 100 * life, 'a double blink').toBeLessThan(700)
+    const plain = gaps.filter(gap => gap / 100 * life >= 700)
+    expect(Math.max(...plain) / Math.min(...plain), 'blinks are not a metronome').toBeGreaterThanOrEqual(1.5)
+  })
+
+  it('moves the eyes in quick jumps with still holds between, hides the three larger jumps behind a blink, scans while working, and stills the gaze and breath where they cannot move a whole pixel', () => {
+    const css = readFileSync(join(SRC, 'answer.css'), 'utf8'), tokens = readFileSync(join(SRC, 'tokens.css'), 'utf8')
+    const life = Number(/--motion-avatar-life: (\d+)ms;/.exec(tokens)![1]), scanMs = Number(/--motion-avatar-scan: (\d+)ms;/.exec(tokens)![1])
+    const keysOf = (name: string) => {
+      const text = css.slice(css.indexOf(`@keyframes ${name} {`), css.indexOf('\n', css.indexOf(`@keyframes ${name} {`)))
+      return [...text.matchAll(/((?:[\d.]+%, )*[\d.]+%) \{ transform: ([^}]+); \}/g)].flatMap(match => match[1]!.split(', ').map(at => ({ at: parseFloat(at), pose: match[2]! }))).sort((a, b) => a.at - b.at)
+    }
+    const segments = (name: string) => { const keys = keysOf(name); return keys.slice(1).map((to, index) => ({ from: keys[index]!, to })) }
+    const moves = (name: string) => segments(name).filter(({ from, to }) => from.pose !== to.pose)
+    const holds = (name: string) => segments(name).filter(({ from, to }) => from.pose === to.pose)
+    for (const pace of [0.88, 1.14]) {
+      for (const { from, to } of moves('avatar-gaze')) expect((to.at - from.at) / 100 * life * pace, `gaze jump at ${from.at}%`).toBeLessThanOrEqual(140)
+      for (const { from, to } of moves('avatar-scan')) expect((to.at - from.at) / 100 * scanMs, `scan jump at ${from.at}%`).toBeLessThanOrEqual(140)
+    }
+    const stills = holds('avatar-gaze').map(({ from, to }) => (to.at - from.at) / 100 * life * 0.88).filter(ms => ms > 0)
+    expect(stills.filter(ms => ms < 1000), 'one short glance at most').toHaveLength(1)
+    const blink = css.slice(css.indexOf('@keyframes avatar-blink {'), css.indexOf('\n', css.indexOf('@keyframes avatar-blink {')))
+    const shut = blink.split(' { ')[2]!.split(' } ')[1]!.split(', ').map(parseFloat)
+    const covered = moves('avatar-gaze').filter(({ from, to }) => shut.some(at => from.at < at && at < to.at))
+    expect(covered.length, 'three larger jumps behind a blink').toBeGreaterThanOrEqual(3)
+    for (const size of [12, 20]) expect(css).toMatch(new RegExp(`\\.avatar\\[data-size='${size}'\\] \\{[^}]*--avatar-air: 0;`))
+    expect(/@keyframes avatar-gaze \{[^\n]*/.exec(css)![0].match(/var\(--avatar-wander\) \* var\(--avatar-air\)/g)!.length).toBeGreaterThanOrEqual(6)
+    for (const size of [12, 20, 28, 40, 72]) {
+      const bob = Number(new RegExp(`\\.avatar\\[data-size='${size}'\\] \\{[^}]*--avatar-bob: ([\\d.]+)px;`).exec(css)?.[1] ?? /\n\.avatar \{[^}]*--avatar-bob: ([\d.]+)px;/.exec(css)![1])
+      expect(bob * size / 100, `${size}px bob`).toBeGreaterThanOrEqual(1)
+    }
   })
 
   it('takes the default face from one drawing in one component everywhere: the main process, preload and shared code draw none, and nothing else holds a face', () => {
@@ -189,7 +322,8 @@ describe('avatar', () => {
     expect(rules.find(line => line.startsWith('.avatar {'))).toMatch(/border-radius: 50%;/)
     for (const size of SIZES) expect(css).toContain(`.avatar[data-size='${size}'] { width: ${size}px; height: ${size}px;`)
     for (let hue = 0; hue < AVATAR_HUES; hue++) expect(css).toContain(`.avatar[data-hue='${hue}'] { background: var(--avatar-${hue}); color: var(--avatar-ink-${hue}); }`)
-    expect(rules.join('\n')).not.toMatch(/transition|gradient|box-shadow|border:|#[0-9a-f]{3,8}\b/i)
+    expect(rules.join('\n')).not.toMatch(/gradient|box-shadow|border:|#[0-9a-f]{3,8}\b/i)
+    for (const rule of rules.filter(line => line.includes('transition'))) expect(rule.slice(rule.indexOf('transition')).match(/var\(--motion[\w-]*\)/g)!.every(token => token === 'var(--motion-avatar-pose)'), rule).toBe(true)
   })
 
   it('gives one bot the same colour in its list row, its room chip, its bubbles and its empty room, because each passes the bot\'s id as the seed', () => {

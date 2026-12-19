@@ -2,23 +2,22 @@ import { describe, expect, it } from 'vitest'
 import { allowNavigation, isAllowedExternalUrl, RENDERER_CSP } from '../src/main/security.js'
 
 describe('isAllowedExternalUrl (shell.openExternal gate)', () => {
-  it('allows https github.com and its subdomains', () => {
+  it('allows http and https pages on any host, so an answer link opens in the browser', () => {
     expect(isAllowedExternalUrl('https://github.com/new?name=x&visibility=private')).toBe(true)
-    expect(isAllowedExternalUrl('https://github.com/you/repo.git')).toBe(true)
-    expect(isAllowedExternalUrl('https://gist.github.com/you/abc')).toBe(true)
+    expect(isAllowedExternalUrl('https://finance.naver.com/marketindex/')).toBe(true)
+    expect(isAllowedExternalUrl('http://weather.example.kr/seoul')).toBe(true)
   })
 
-  it('refuses non-https schemes even for an allowed host', () => {
-    expect(isAllowedExternalUrl('http://github.com/new')).toBe(false)
+  it('refuses every other scheme', () => {
     expect(isAllowedExternalUrl('file:///etc/passwd')).toBe(false)
     expect(isAllowedExternalUrl('javascript:alert(1)')).toBe(false)
     expect(isAllowedExternalUrl('data:text/html,<script>1</script>')).toBe(false)
+    expect(isAllowedExternalUrl('mailto:someone@example.com')).toBe(false)
+    expect(isAllowedExternalUrl('engram-artifact:abc')).toBe(false)
+    expect(isAllowedExternalUrl('x-apple.systempreferences:com.apple.preference.security?Privacy_Camera')).toBe(false)
   })
 
-  it('refuses off-allowlist hosts and lookalikes', () => {
-    expect(isAllowedExternalUrl('https://evil.com')).toBe(false)
-    expect(isAllowedExternalUrl('https://github.com.evil.com')).toBe(false)
-    expect(isAllowedExternalUrl('https://notgithub.com')).toBe(false)
+  it('refuses what is not an address', () => {
     expect(isAllowedExternalUrl('not a url')).toBe(false)
     expect(isAllowedExternalUrl('')).toBe(false)
   })

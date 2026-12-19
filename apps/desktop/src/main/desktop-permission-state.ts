@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ipcMain, shell, systemPreferences } from 'electron'
-import { PRIVACY_PANE, isAllowedExternalUrl } from './security.js'
+import { PRIVACY_PANE, isPrivacyPane } from './security.js'
 import { desktopFailure, type DesktopFailureObservation } from './desktop-failure.js'
 import type { PermissionCardDto } from '../shared/types.js'
 import type { AgentTool } from 'core'
@@ -121,7 +121,7 @@ function setCard(lane: string, card: PermissionCardDto | null): void {
 export const permissionCardShown = (lane: string): boolean => cards.has(lane)
 export async function openPermissionPane(name: unknown): Promise<void> {
   const url = typeof name === 'string' && Object.hasOwn(PRIVACY_PANE, name) ? PRIVACY_PANE[name as PermissionName] : undefined
-  if (!url || !isAllowedExternalUrl(url)) throw new Error('Unknown permission.')
+  if (!url || !isPrivacyPane(url)) throw new Error('Unknown permission.')
   await shell.openExternal(url)
 }
 export function registerPermissionCardIpc(): void {

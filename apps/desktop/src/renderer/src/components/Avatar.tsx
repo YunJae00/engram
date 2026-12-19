@@ -6,7 +6,7 @@ export const AVATAR_HUES = 8
 export const MASCOT = 'mascot'
 export const AVATAR_SHAPES = [
   'M50 12C73 12 88 27 88 50S73 88 50 88 12 73 12 50 27 12 50 12Z',
-  'M50 6Q64 36 94 50 64 64 50 94 36 64 6 50 36 36 50 6Z',
+  'M50 6Q68 32 94 50 68 68 50 94 32 68 6 50 32 32 50 6Z',
   'M32 27H68C81 27 90 37 90 50S81 73 68 73H32C19 73 10 63 10 50S19 27 32 27Z',
   'M50 86C26 70 11 56 11 37 11 24 21 15 33 15 41 15 47 20 50 26 53 20 59 15 67 15 79 15 89 24 89 37 89 56 74 70 50 86Z',
   'M50 11 84 30V70L50 89 16 70V30Z',
@@ -16,8 +16,8 @@ export const AVATAR_SHAPES = [
   'M53 12C75 13 91 29 88 52 86 75 69 90 46 88 24 86 10 71 12 48 14 26 30 11 53 12Z',
   'M28 16H72C82 16 88 22 88 32V68C88 78 82 84 72 84H28C18 84 12 78 12 68V32C12 22 18 16 28 16Z',
 ] as const
-const EYES = [[58, 43], [52, 47], [61, 51], [55, 40]] as const
-
+const ROW = (y: number) => [[44, y], [50, y], [56, y]] as const
+export const AVATAR_EYES: readonly (readonly (readonly [number, number])[])[] = [ROW(51), [[47, 48]], ROW(50), [[50, 48]], [[45, 50], [50, 50], [55, 50]], [[51, 58]], ROW(53), [[50, 58]], ROW(50), ROW(50)]
 const mix = (seed: string, salt: number): number => {
   let sum = salt
   for (const char of seed) sum = (sum * 31 + char.codePointAt(0)!) % 9973
@@ -26,14 +26,14 @@ const mix = (seed: string, salt: number): number => {
 export const avatarHue = (seed: string): number => mix(seed, 0) % AVATAR_HUES
 export const avatarShape = (seed: string): number => mix(seed, 7) % AVATAR_SHAPES.length
 
-const eye = (x: number, y: number) => <rect x={x - 6} y={y - 11} width="12" height="22" rx="6" transform={`rotate(12 ${x} ${y})`} />
+const eye = (x: number, y: number) => <rect className="avatar-lid" x={x - 6} y={y - 11} width="12" height="22" rx="6" />
 const face = (className: string | undefined, size: number | undefined, seed: string) => {
-  const [x, y] = EYES[mix(seed, 13) % EYES.length]!
+  const anchors = AVATAR_EYES[avatarShape(seed)]!
+  const [x, y] = seed ? anchors[mix(seed, 13) % anchors.length]! : [50, 46]
   return <svg className={className} width={size} height={size} viewBox="0 0 100 100" aria-hidden data-art>
     <g className="avatar-body">
       <path className="avatar-coat" d={AVATAR_SHAPES[avatarShape(seed)]} />
-      <g className="avatar-look"><g className="avatar-lids">{eye(x - 10, y)}{eye(x + 10, y)}</g></g>
-      <g className="avatar-dots"><circle cx="33" cy="52" r="7" /><circle cx="50" cy="52" r="7" /><circle cx="67" cy="52" r="7" /></g>
+      <g className="avatar-look"><g className="avatar-gaze">{eye(x - 10, y)}{eye(x + 10, y)}</g></g>
       <g className="avatar-bang"><rect x="44" y="24" width="12" height="34" rx="6" /><circle cx="50" cy="71" r="6.5" /></g>
     </g>
   </svg>
@@ -52,7 +52,7 @@ export function Avatar({ name, seed, image, hue, size, state = 'idle', away }: {
   const shown = image === failed ? undefined : image
   const initial = [...name.trim()][0]?.toUpperCase()
   const drawn = shown === MASCOT || !(shown || initial)
-  return <span className="avatar" data-face={drawn ? 'character' : shown ? 'picture' : 'initial'} data-size={size} data-hue={hue ?? avatarHue(seed)} data-state={state} data-away={away || undefined} data-motion={was.moved ? 'react' : undefined} data-beat={mix(seed, 3) % 6} aria-hidden>
+  return <span className="avatar" data-face={drawn ? 'character' : shown ? 'picture' : 'initial'} data-size={size} data-hue={hue ?? avatarHue(seed)} data-state={state} data-away={away || undefined} data-motion={was.moved ? 'react' : undefined} data-beat={mix(seed, 3) % 12} aria-hidden>
     {drawn ? face(undefined, undefined, seed) : shown ? <img data-art src={shown} alt="" draggable={false} onError={() => setFailed(shown)} /> : initial}
   </span>
 }

@@ -1,17 +1,13 @@
 import { Menu, Tray, nativeImage } from 'electron'
 
 const TIP = { y: 10, foot: 62, r: 28 }
-const EYES = [[42, 47], [62, 47]] as const
-const TILT = (12 * Math.PI) / 180
+const EYES = [[40, 46], [60, 46]] as const
 const MARK_BOX = { cx: 50, cy: 50, size: 84 }
 
 function markAlpha(gx: number, gy: number): number {
   const dx = gx - 50
   const body = Math.hypot(dx, gy - TIP.foot) <= TIP.r || (gy >= TIP.y && gy <= TIP.foot && Math.abs(dx) <= TIP.r * ((gy - TIP.y) / (TIP.foot - TIP.y)) ** 0.5)
-  const eye = EYES.some(([x, y]) => {
-    const u = (gx - x) * Math.cos(TILT) + (gy - y) * Math.sin(TILT), v = (gy - y) * Math.cos(TILT) - (gx - x) * Math.sin(TILT)
-    return (u / 6) ** 2 + (v / 11) ** 2 <= 1
-  })
+  const eye = EYES.some(([x, y]) => ((gx - x) / 6) ** 2 + ((gy - y) / 11) ** 2 <= 1)
   return body && !eye ? 1 : 0
 }
 

@@ -124,7 +124,7 @@ describe('found items and suggested replies', () => {
     const html = answerHtml(`Found these:\n\n${table}`)
     expect(html).not.toMatch(/answer-card|<dl>|<dt>/)
     expect(html.match(/<div class="answer-table" tabindex="0"><table>/g)).toHaveLength(1)
-    expect(html).toContain('<td data-cell="short"><a data-short="true" href="https://example.com/a">AhnLab</a></td>')
+    expect(html).toContain('<td data-cell="short"><a data-short="true" target="_blank" rel="noopener noreferrer" href="https://example.com/a">AhnLab</a></td>')
     expect(html).toContain('<th data-cell="short">Deadline</th>')
     const prices = answerHtml('| 품목 | 값 | 받는 날 | 메모 |\n|---|---|---|---|\n| 원목 선반 | 48,500원 | 4/2(목)→4/5(일) | 벽에 다는 못은 따로 사야 하고 조립에 이십 분쯤 걸려요 |\n| 철제 선반 | 1,203,900원 | 4/9(목) | [가구살림](https://shop.example/steel-rack) |')
     expect(prices).toContain('<td data-cell="short" data-num="true">48,500원</td>')
@@ -132,7 +132,7 @@ describe('found items and suggested replies', () => {
     expect(prices).toContain('<td data-cell="short">4/2(목)→4/5(일)</td>')
     expect(prices).toContain('<td>벽에 다는 못은 따로 사야 하고 조립에 이십 분쯤 걸려요</td>')
     expect(prices).toContain('<th data-cell="short" data-num="true">값</th>')
-    expect(answerHtml('| a | b |\n|---|:-:|\n| https://very.long.example/path/that/never/breaks/anywhere/at/all | 7 |')).toMatch(/<td data-cell="short"><a href=[^>]+>https:\/\/very\.long[^<]+<\/a><\/td><td data-cell="short" align="center">7<\/td>/)
+    expect(answerHtml('| a | b |\n|---|:-:|\n| https://very.long.example/path/that/never/breaks/anywhere/at/all | 7 |')).toMatch(/<td data-cell="short"><a [^>]*href=[^>]+>https:\/\/very\.long[^<]+<\/a><\/td><td data-cell="short" align="center">7<\/td>/)
     expect(answerHtml('| Day | Hours |\n| --- | --- |\n| Mon | 8 |')).toContain('<div class="answer-table" tabindex="0"><table>')
   })
 
@@ -144,8 +144,8 @@ describe('found items and suggested replies', () => {
     const code = answerHtml('```sh\nls -la\n```')
     expect(code).toMatch(/^<div class="answer-code"><div class="answer-code-head"><button type="button" data-copy-code="true" aria-label="[^"]+" title="[^"]+"><svg[^>]*aria-hidden="true">.*<\/svg><\/button><\/div><pre><code class="language-sh">ls -la\n<\/code><\/pre>/)
     expect(code.match(/<button/g)).toHaveLength(1)
-    expect(answerHtml('[약사회 목록](https://pharm.example/duty)')).toContain('<a data-short="true" href="https://pharm.example/duty">')
-    expect(answerHtml('[이 문장은 스무 글자를 넘는 꽤 긴 링크 글이에요](https://pharm.example/duty)')).toContain('<a href="https://pharm.example/duty">')
+    expect(answerHtml('[약사회 목록](https://pharm.example/duty)')).toContain('<a data-short="true" target="_blank" rel="noopener noreferrer" href="https://pharm.example/duty">')
+    expect(answerHtml('[이 문장은 스무 글자를 넘는 꽤 긴 링크 글이에요](https://pharm.example/duty)')).toContain('<a target="_blank" rel="noopener noreferrer" href="https://pharm.example/duty">')
   })
 
   it('keeps a comparison of three or more rows as one table, with the source link of every row', () => {
@@ -154,7 +154,7 @@ describe('found items and suggested replies', () => {
     expect(html).not.toContain('answer-card')
     expect(html.match(/<tr>/g)).toHaveLength(4)
     for (const city of ['서울', '부산', '제주']) expect(html).toContain(`<td data-cell="short">${city}</td>`)
-    expect(html.match(/<a data-short="true" href="https:\/\/weather\.naver\.com\/today\/\d+"/g)).toHaveLength(3)
+    expect(html.match(/<a data-short="true" target="_blank" rel="noopener noreferrer" href="https:\/\/weather\.naver\.com\/today\/\d+"/g)).toHaveLength(3)
   })
 
   it('never draws a replies block, and the renderer has no reply list', () => {

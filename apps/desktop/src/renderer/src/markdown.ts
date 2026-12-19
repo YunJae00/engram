@@ -197,7 +197,7 @@ function renderAnswerHtml(text: string, sourceUrls: string[], roster: readonly C
     if (/^x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_(?:Accessibility|ScreenCapture|ListenEvent)$/.test(token.href))
       return link(token).replace('<a ', '<a target="_blank" rel="noopener noreferrer" ')
     if (!SAFE_HREF.test(token.href)) return renderer.parser.parseInline(token.tokens)
-    return token.text.length <= SHORT_LINK ? link(token).replace('<a ', '<a data-short="true" ') : link(token)
+    return link(token).replace('<a ', `<a ${token.text.length <= SHORT_LINK ? 'data-short="true" ' : ''}target="_blank" rel="noopener noreferrer" `)
   }
   const plain = renderer.text.bind(renderer)
   renderer.text = token => 'tokens' in token && token.tokens || ('escaped' in token && token.escaped) || !roster.length ? plain(token) : mentionChips(token.text, roster).map(part => part.one ? renderToStaticMarkup(createElement(MentionChip, { one: part.one, text: part.text })) : escapeHtml(part.text)).join('')

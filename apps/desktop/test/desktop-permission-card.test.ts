@@ -17,7 +17,7 @@ vi.mock('../src/main/desktop-access.js', () => ({ catalogHost: () => fake.host }
 import { forgetPermissionGiveUp, openPermissionPane, permissionCard, permissionDenied, permissionWaiting, registerPermissionCardIpc, stillOffHint, waitForPermission, type PermissionName } from '../src/main/desktop-permission-state.js'
 import { permissionFailure } from '../src/main/desktop-permission.js'
 import { retryOnPermission } from '../src/main/desktop-permission-retry.js'
-import { PRIVACY_PANE, isAllowedExternalUrl } from '../src/main/security.js'
+import { PRIVACY_PANE, isAllowedExternalUrl, isPrivacyPane } from '../src/main/security.js'
 import { desktopFailure } from '../src/main/desktop-failure.js'
 import { answerHtml } from '../src/renderer/src/markdown.js'
 
@@ -57,9 +57,12 @@ it('names the permission and why in the thread language', () => {
 
 it('opens only the exact settings pane', async () => {
   const base = 'x-apple.systempreferences:com.apple.preference.security'
-  for (const url of Object.values(PRIVACY_PANE)) expect(isAllowedExternalUrl(url)).toBe(true)
+  for (const url of Object.values(PRIVACY_PANE)) { expect(isPrivacyPane(url)).toBe(true); expect(isAllowedExternalUrl(url)).toBe(true) }
   for (const url of [`${base}?Privacy_ScreenCapture&x=1`, `${base}?Privacy_Camera`, `${base}?Privacy_AllFiles`, base, `X-APPLE.systempreferences:com.apple.preference.security?Privacy_ScreenCapture`,
-    ` ${PRIVACY_PANE.screenRecording}`, `${PRIVACY_PANE.screenRecording}#`, `${PRIVACY_PANE.screenRecording}\n`, 'https://evil.example/?Privacy_ScreenCapture']) expect(isAllowedExternalUrl(url)).toBe(false)
+    ` ${PRIVACY_PANE.screenRecording}`, `${PRIVACY_PANE.screenRecording}#`, `${PRIVACY_PANE.screenRecording}\n`, 'https://evil.example/?Privacy_ScreenCapture']) {
+    expect(isPrivacyPane(url)).toBe(false)
+    if (!url.startsWith('https:')) expect(isAllowedExternalUrl(url)).toBe(false)
+  }
   await openPermissionPane('screenRecording')
   expect(fake.open.mock.calls).toEqual([[`${base}?Privacy_ScreenCapture`]])
   for (const bad of ['camera', '__proto__', 'toString', 1, undefined]) await expect(openPermissionPane(bad)).rejects.toThrow('Unknown permission')
