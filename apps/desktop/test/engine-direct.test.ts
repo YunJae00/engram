@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { UTILITY_BASE, type EngineCwd, type EngineEvent, type EngineJobInput } from 'core'
+import { DESK_PLAN_SCHEMA, UTILITY_BASE, type EngineCwd, type EngineEvent, type EngineJobInput } from 'core'
 
 const fake = vi.hoisted(() => ({ connections: {} as Record<string, { baseUrl: string; model: string; key: string } | null>, binary: vi.fn(() => 'fixture-runtime'), flog: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => '' }, net: { fetch: (url: string, init: RequestInit) => fetch(url, init) }, safeStorage: {} }))
@@ -15,6 +15,7 @@ vi.mock('../src/main/engine-cloud.js', async (original) => ({ ...await original<
 import { ClaudeEngine, type ClaudeInputs } from '../src/main/engine-claude.js'
 import { CodexEngine } from '../src/main/engine-codex.js'
 import { SessionPool } from '../src/main/engine-claude-session.js'
+import { claudeSchema } from '../src/main/engine-direct.js'
 
 const KEY = 'sk-orchard-7f3a9c'
 const SCHEMA = { type: 'object', additionalProperties: false, required: ['crates', 'note'], properties: { crates: { type: 'integer' }, note: { type: 'string' } } }
@@ -61,6 +62,17 @@ function claudeInputs(): ClaudeInputs {
 }
 const engines = { claude: () => new ClaudeEngine(claudeInputs(), 'grove'), codex: () => new CodexEngine('grove') }
 const job = (extra: Partial<EngineJobInput> = {}): EngineJobInput => ({ prompt: PROMPT, workdir: '/orchard' as EngineCwd, jsonSchema: SCHEMA, ...extra })
+
+type Node = Record<string, unknown>
+function nodes(schema: unknown): Node[] {
+  if (Array.isArray(schema)) return schema.flatMap(nodes)
+  if (!schema || typeof schema !== 'object') return []
+  const node = schema as Node
+  const children = Object.entries(node).flatMap(([key, value]) => ['properties', '$defs', 'definitions'].includes(key) ? Object.values(value as Node).flatMap(nodes) : ['enum', 'const', 'required', 'default'].includes(key) ? [] : nodes(value))
+  return [node, ...children]
+}
+const CLAUDE_REFUSED = ['minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'maxItems', 'uniqueItems', 'oneOf', 'not']
+const OPENAI_REFUSED = ['allOf', 'not', 'if', 'then', 'else', 'dependentRequired', 'dependentSchemas', 'patternProperties']
 
 async function collect(events: AsyncIterable<EngineEvent>): Promise<EngineEvent[]> {
   const out: EngineEvent[] = []
@@ -172,6 +184,80 @@ describe('a structured one-shot over a saved key connection', () => {
     const lines = fake.flog.mock.calls.map(args => args.join(' '))
     expect(lines.filter(line => line.startsWith('model-call') && line.includes('"phase":"end"'))).toHaveLength(2)
     expect(lines.join('\n')).not.toContain(KEY)
+  })
+})
+
+describe('the schema each vendor is sent', () => {
+  it('sends Claude the desk plan schema with no keyword its structured outputs refuse', async () => {
+    answer = claudeReply('{"say":null,"vision":false,"done":true,"actions":[]}')
+    expect(await collect(engines.claude().run(job({ jsonSchema: DESK_PLAN_SCHEMA })))).toHaveLength(1)
+    const sent = nodes((heard[0]!.body as { output_config: { format: { schema: unknown } } }).output_config.format.schema)
+    expect(sent.flatMap(node => Object.keys(node).filter(key => CLAUDE_REFUSED.includes(key)))).toEqual([])
+    expect(sent.filter(node => typeof node['minItems'] === 'number' && node['minItems'] > 1)).toEqual([])
+    expect(sent.filter(node => node['type'] === 'object').every(node => node['additionalProperties'] === false)).toBe(true)
+    expect(sent.find(node => node['pattern'])).toMatchObject({ pattern: '^c[0-9]{1,5}$' })
+  })
+
+  it('sends ChatGPT the desk plan schema strict, with every key required and none it refuses', async () => {
+    answer = codexReply('{"say":null,"vision":false,"done":true,"actions":[]}')
+    expect(await collect(engines.codex().run(job({ jsonSchema: DESK_PLAN_SCHEMA })))).toHaveLength(1)
+    const sent = nodes((heard[0]!.body as { text: { format: { schema: unknown } } }).text.format.schema)
+    expect(sent.flatMap(node => Object.keys(node).filter(key => OPENAI_REFUSED.includes(key)))).toEqual([])
+    for (const node of sent.filter(one => one['type'] === 'object')) {
+      expect(node['additionalProperties']).toBe(false)
+      expect([...node['required'] as string[]].sort()).toEqual(Object.keys(node['properties'] as Node).sort())
+    }
+  })
+
+  it('drops the bounds Claude refuses from any schema and keeps names, values and nesting', () => {
+    const harvest = {
+      type: 'object', required: ['maxLength', 'baskets'],
+      properties: {
+        maxLength: { type: 'string', minLength: 2, maxLength: 9, enum: ['fig', 'plum'] },
+        baskets: { type: 'array', minItems: 3, maxItems: 8, uniqueItems: true, items: { $ref: '#/$defs/basket' } },
+        weight: { oneOf: [{ type: 'number', minimum: 0.5, exclusiveMaximum: 40, multipleOf: 0.5 }, { type: 'null' }] },
+        rows: { type: 'array', minItems: 1, items: { type: 'integer', maximum: 12, exclusiveMinimum: 0 } },
+      },
+      $defs: { basket: { type: 'object', properties: { fruit: { type: 'string', default: 'pear' } }, additionalProperties: true } },
+    }
+    expect(claudeSchema(harvest)).toEqual({
+      type: 'object', required: ['maxLength', 'baskets'], additionalProperties: false,
+      properties: {
+        maxLength: { type: 'string', enum: ['fig', 'plum'] },
+        baskets: { type: 'array', items: { $ref: '#/$defs/basket' } },
+        weight: { anyOf: [{ type: 'number' }, { type: 'null' }] },
+        rows: { type: 'array', minItems: 1, items: { type: 'integer' } },
+      },
+      $defs: { basket: { type: 'object', properties: { fruit: { type: 'string', default: 'pear' } }, additionalProperties: false } },
+    })
+  })
+})
+
+describe('a provider error that repeats the key', () => {
+  const echoes: [string, Answer][] = [
+    ['a 401 whose message quotes the key', json(401, { error: { type: 'authentication_error', message: `Invalid x-api-key: ${KEY}` } })],
+    ['a 400 whose message quotes the key twice', json(400, { error: { type: 'invalid_request_error', message: `key ${KEY} rejected; Bearer ${KEY} is not valid here` } })],
+    ['a 401 with a plain text body quoting the key', (_, res) => { res.writeHead(401, { 'content-type': 'text/plain' }); res.end(`denied for ${KEY}`) }],
+  ]
+
+  it.each(echoes)('keeps the key out of the error and the log for %s', async (_, reply) => {
+    answer = reply
+    for (const provider of ['claude', 'codex'] as const) {
+      const events = await collect(engines[provider]().run(job()))
+      expect(events).toHaveLength(1)
+      expect(events[0]).toMatchObject({ type: 'error' })
+      expect(JSON.stringify(events)).not.toContain(KEY)
+    }
+    expect(fake.flog.mock.calls.map(args => args.join(' ')).join('\n')).not.toContain(KEY)
+  })
+
+  it('hides a key saved with stray spaces when the gateway echoes it trimmed or encoded', async () => {
+    const padded = ' sk-orchard/9 b+ '
+    fake.connections['claude'] = { ...fake.connections['claude']!, key: padded }
+    answer = json(401, { error: { message: `bad key ${padded.trim()} (${encodeURIComponent(padded.trim())})` } })
+    const events = await collect(engines.claude().run(job()))
+    expect(JSON.stringify(events)).not.toMatch(/sk-orchard\/9 b\+|sk-orchard%2F9%20b%2B/)
+    expect(events).toEqual([{ type: 'error', message: 'bad key [hidden] ([hidden])', kind: 'auth' }])
   })
 })
 
