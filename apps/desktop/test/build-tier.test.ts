@@ -22,7 +22,7 @@ const READS = [
   'outlook_read', 'page_each', 'page_steps', 'permission_state', 'ppt_read', 'preferences', 'press', 'press_key', 'press_point', 'propose_edit',
   'propose_note', 'read_attachment', 'read_desktop', 'read_live_document', 'read_note', 'read_open_page', 'reveal', 'room', 'run_procedure', 'schedule',
   'scroll', 'search_chats', 'search_memory', 'search_web', 'standing_approvals', 'steer', 'stop', 'team', 'teammate_settings',
-  'type_text', 'upload_file', 'use_connector', 'verify', 'wait_for', 'word_read', 'work_calculate',
+  'type_text', 'upload_file', 'use_app', 'use_connector', 'verify', 'wait_for', 'word_read', 'work_calculate',
 ]
 const BUILD_CLASSES: Record<string, string[]> = {
   'document or file': ['capture_evidence', 'compose_live_document', 'edit_live_document', 'excel_write', 'file_create_copy', 'file_create_workbook', 'file_edit_package', 'ppt_build', 'ppt_edit', 'render_file', 'word_edit', 'word_write'],

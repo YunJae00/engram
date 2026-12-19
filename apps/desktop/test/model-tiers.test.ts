@@ -48,7 +48,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); closeClaudeSessions() 
 
 describe('two tiers', () => {
   it('maps every role to the small tier except the build step, in one table for both vendors', () => {
-    expect(MODEL_TIER).toEqual({ lead: 'small', teammate: 'small', helper: 'small', answer: 'small', chore: 'small', build: 'big' })
+    expect(MODEL_TIER).toEqual({ lead: 'small', teammate: 'small', helper: 'small', answer: 'small', chore: 'small', hands: 'small', build: 'big' })
   })
 
   it('each vendor maps exactly small and big to a model and an effort, and names no role', () => {
