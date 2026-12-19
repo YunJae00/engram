@@ -27,3 +27,13 @@ test('settling counts frames until no finite animation runs, so one whose finish
   } finally { vi.unstubAllGlobals() }
   expect([fading.playState, swapped.playState, looping.playState, painted]).toEqual(['finished', 'idle', 'running', 5])
 })
+
+test('settling a page with nothing finite running waits for no frame at all', async () => {
+  let painted = 0
+  vi.stubGlobal('requestAnimationFrame', (done: () => void) => { painted += 1; done() })
+  try {
+    const looping = { playState: 'running', effect: { getComputedTiming: () => ({ endTime: Number.POSITIVE_INFINITY }) } }, done = { playState: 'finished', effect: { getComputedTiming: () => ({ endTime: 200 }) } }
+    await settleAnimations({ page: () => undefined, evaluate: (fn: (el: unknown) => Promise<void>) => fn({ getAnimations: () => [looping, done] }) } as never)
+  } finally { vi.unstubAllGlobals() }
+  expect(painted).toBe(0)
+})

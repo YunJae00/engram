@@ -134,7 +134,7 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
   const root = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null), plus = useRef<HTMLButtonElement>(null), opener = useRef<HTMLElement | null>(null)
   const setSheet = (next: typeof sheet, from?: HTMLElement | null) => {
     if (next) opener.current = from ?? document.activeElement as HTMLElement | null
-    else { const back = opener.current; window.requestAnimationFrame(() => back?.focus()) }
+    else { const back = opener.current; window.requestAnimationFrame(() => { if (document.activeElement === document.body) back?.focus() }) }
     setShown(next)
   }
   const me = personName.trim() || t('list.me')

@@ -69,6 +69,7 @@ export async function windowSize(app: ElectronApplication, page: Page, width: nu
 export async function settleAnimations(target: Page | Locator): Promise<void> {
   const settle = async (node: Element | void) => {
     const moving = () => (node ? node.getAnimations({ subtree: true }) : document.getAnimations()).filter(one => one.playState === 'running' && Number.isFinite(Number(one.effect?.getComputedTiming().endTime)))
+    if (!moving().length) return
     while (moving().length) await new Promise(done => requestAnimationFrame(done))
     await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
   }
