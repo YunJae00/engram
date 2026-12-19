@@ -1,6 +1,6 @@
 import { ArrowUp, Image, Paperclip, Plus, Square } from 'lucide-react'
 import { botState } from '../../../shared/bot-state.js'
-import { ChatAttachment, PASTED } from './ChatAttachment.js'
+import { ChatAttachment, MentionText, PASTED } from './ChatAttachment.js'
 import { forwardRef, memo, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChatAttachmentDto } from '../../../shared/types.js'
@@ -8,7 +8,7 @@ import { ATTACHMENT_ACCEPT, ATTACHMENT_MAX_COUNT, batchRefusal, IMAGE_ACCEPT, ty
 import { t, type StringKey } from '../i18n.js'
 import { enterSends, keyIsComposing, useComposingGuard } from '../lib/composing.js'
 import { useAutoGrow } from '../lib/useAutoGrow.js'
-import { handleOf, mentionMatches, mentionQuery, withMention, type Callable, type MentionSection } from '../lib/mentionHelp.js'
+import { handleOf, mentionChips, mentionEdge, mentionMatches, mentionQuery, withMention, withoutMention, type Callable, type MentionSection } from '../lib/mentionHelp.js'
 import { Avatar, avatarFace } from './Avatar.js'
 
 const REFUSAL_MS = 4000
@@ -57,12 +57,14 @@ export const ChatComposer = memo(
     const [shut, setShut] = useState(-1)
     const [at, setAt] = useState(0)
     const menuRef = useRef<HTMLDivElement>(null)
+    const mirrorRef = useRef<HTMLDivElement>(null)
     const landing = useRef<number | null>(null)
     const asked = roster.length ? mentionQuery(value, caret) : null
     const matches = asked && asked.at !== shut ? mentionMatches(roster, asked.query) : []
     const chosen = Math.min(at, matches.length - 1)
     const none = !!asked && asked.at !== shut && !!asked.query && !matches.length
     const listed = matches.length > 0
+    const handles = roster.map(handleOf), chipped = mentionChips(value, roster).some(part => part.one)
     const listId = useId(), optionId = (index: number) => `${listId}-option-${index}`
     useEffect(() => { if (listed) onMentionOpen?.() }, [listed])
     useImperativeHandle(ref, () => inputRef.current!)
@@ -161,6 +163,9 @@ export const ChatComposer = memo(
         else mention(handleOf(matches[chosen]!))
         return
       }
+      const { selectionStart, selectionEnd } = event.currentTarget
+      const cut = (event.key === 'Backspace' || event.key === 'Delete') && selectionStart === selectionEnd ? withoutMention(value, selectionStart, handles, event.key) : null
+      if (cut) { event.preventDefault(); landing.current = cut.caret; setCaret(cut.caret); onChange(cut.text); return }
       if (event.key === 'Escape' && busy) { event.preventDefault(); onStop(); return }
       if (event.key !== 'Enter' || event.shiftKey) return
       event.preventDefault()
@@ -182,8 +187,12 @@ export const ChatComposer = memo(
         {notice}
         {attachments.length > 0 && <div className="chat-file-list" aria-label={t('composer.attachedFiles')}>{attachments.map(one => <ChatAttachment key={one.id} id={one.id} disabled={attaching || (busy && !canQueue) || disabled} onRemove={() => onAttachmentsChange?.(attachments.filter(file => file.id !== one.id))} />)}</div>}
         {refused && <p className="chat-attachment-error" role="alert" data-testid="composer-refused">{refused === 'count' ? t('composer.attachLimit', { count: ATTACHMENT_MAX_COUNT }) : t(`composer.refused.${refused}`)}</p>}
+        <div className="chat-input">
+        {chipped && <div ref={mirrorRef} className="chat-input-mirror" aria-hidden data-testid={testId ? `${testId}-chips` : undefined}><MentionText text={`${value} `} roster={roster} /></div>}
         <textarea
           ref={inputRef}
+          data-chips={chipped || undefined}
+          onScroll={event => { if (mirrorRef.current) mirrorRef.current.scrollTop = event.currentTarget.scrollTop }}
           data-testid={testId}
           autoFocus={autoFocus}
           rows={1}
@@ -192,7 +201,11 @@ export const ChatComposer = memo(
           placeholder={placeholder}
           value={value}
           onChange={(event) => { setCaret(event.target.selectionStart); setShut(-1); setAt(0); onChange(event.target.value) }}
-          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+          onSelect={(event) => {
+            const box = event.currentTarget, edge = box.selectionStart === box.selectionEnd ? mentionEdge(value, box.selectionStart, caret, handles) : box.selectionStart
+            if (edge !== box.selectionStart) box.setSelectionRange(edge, edge)
+            setCaret(edge)
+          }}
           onKeyDown={onKeyDown}
           onCompositionStart={ime.onCompositionStart}
           onCompositionEnd={ime.onCompositionEnd}
@@ -208,6 +221,7 @@ export const ChatComposer = memo(
             void attach(files.length ? files : [new File([text], PASTED, { type: 'text/plain' })])
           }}
         />
+        </div>
         <div className="chat-write-footer">
           <div className="chat-write-tools">{onAttachmentsChange && <>
             <button type="button" className="chat-add-button" aria-label={t('composer.add')} title={t('composer.attachHint')} aria-haspopup="menu" aria-expanded={menu} data-testid={testId ? `${testId}-add` : undefined} disabled={attaching || (busy && !canQueue) || disabled} onClick={() => setMenu(open => !open)}><Plus size={18} aria-hidden /></button>

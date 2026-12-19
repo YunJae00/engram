@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { mentionMatches, mentionParts, mentionQuery, withMention } from '../src/renderer/src/lib/mentionHelp.js'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import { mentionChips, mentionEdge, mentionMatches, mentionParts, mentionQuery, withMention, withoutMention } from '../src/renderer/src/lib/mentionHelp.js'
+import { UserMessage } from '../src/renderer/src/components/ChatAttachment.js'
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_COUNT, batchRefusal, type AttachmentRefusal } from '../src/shared/attachments.js'
 import { en } from '../src/renderer/src/i18n'
 import { ko } from '../src/renderer/src/i18n-ko'
+
+vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
 
 const roster = [{ id: 'a', name: '가람' }, { id: 'b', name: '가온' }, { id: 'c', name: 'Mina' }]
 
@@ -28,6 +33,29 @@ describe('the list that helps call a teammate in', () => {
     expect(mentionParts('@가람 표 좀 봐줘, mail@가온.kr 말고', ['가람', '가온'])).toEqual([{ text: '@가람', mention: true }, { text: ' 표 좀 봐줘, mail@가온.kr 말고' }])
     expect(mentionParts('그냥 글이에요', ['가람'])).toEqual([{ text: '그냥 글이에요' }])
     expect(mentionParts('@가람', [])).toEqual([{ text: '@가람' }])
+  })
+
+  it('treats a called name with spaces as one chip: Backspace or Delete takes the whole name, and the caret steps over it', () => {
+    const names = ['도쿄 항공권 봇', '도쿄']
+    const text = '@도쿄 항공권 봇 너 할 수 있는 게 뭐야'
+    expect(mentionChips(text, [{ id: 't', name: '도쿄 항공권 봇' }, { id: 'd', name: '도쿄' }])).toEqual([{ text: '@도쿄 항공권 봇', one: { id: 't', name: '도쿄 항공권 봇' } }, { text: ' 너 할 수 있는 게 뭐야' }])
+    expect(withoutMention(text, 9, names, 'Backspace')).toEqual({ text: ' 너 할 수 있는 게 뭐야', caret: 0 })
+    expect(withoutMention(text, 4, names, 'Backspace')).toEqual({ text: ' 너 할 수 있는 게 뭐야', caret: 0 })
+    expect(withoutMention(text, 0, names, 'Backspace')).toBeNull()
+    expect(withoutMention(text, 10, names, 'Backspace')).toBeNull()
+    expect(withoutMention(`가 ${text}`, 2, names, 'Delete')).toEqual({ text: '가  너 할 수 있는 게 뭐야', caret: 2 })
+    expect(withoutMention(text, 9, names, 'Delete')).toBeNull()
+    expect(mentionEdge(text, 1, 0, names)).toBe(9)
+    expect(mentionEdge(text, 8, 9, names)).toBe(0)
+    expect(mentionEdge(text, 11, 10, names)).toBe(11)
+  })
+
+  it('draws a called name in a sent message as a chip with the bot face and its name, and keeps the @ in the text so a copy reads as typed', () => {
+    const html = renderToStaticMarkup(createElement(UserMessage, { text: '@도쿄 항공권 봇 너 할 수 있는 게 뭐야', roster: [{ id: 'bot-t', name: '도쿄 항공권 봇' }] }))
+    const chip = /<span class="chat-mention" data-testid="mention-chip">(.*?)<\/span>도쿄 항공권 봇<\/span>/.exec(html)
+    expect(chip?.[1]).toMatch(/^<span class="chat-mention-at">@<span class="avatar" data-face="character"/)
+    expect(html.replace(/<[^>]+>/g, '')).toBe('@도쿄 항공권 봇 너 할 수 있는 게 뭐야')
+    expect(renderToStaticMarkup(createElement(UserMessage, { text: '@도쿄 항공권 봇 안녕' }))).not.toContain('mention-chip')
   })
 })
 

@@ -47,6 +47,26 @@ export function mentionParts(text: string, names: readonly string[]): { text: st
   return parts
 }
 
+export const mentionChips = <T extends Callable>(text: string, roster: readonly T[]): { text: string; one?: T }[] => mentionParts(text, roster.map(handleOf)).map(part => {
+  const one = part.mention ? roster.find(each => fold(handleOf(each).trim()) === fold(part.text.slice(1))) : undefined
+  return one ? { text: part.text, one } : { text: part.text }
+})
+
+const mentionSpans = (text: string, names: readonly string[]): [number, number][] => {
+  let from = 0
+  return mentionParts(text, names).flatMap(part => { const to = from + part.text.length, span: [number, number][] = part.mention ? [[from, to]] : []; from = to; return span })
+}
+
+export function withoutMention(text: string, caret: number, names: readonly string[], key: 'Backspace' | 'Delete'): { text: string; caret: number } | null {
+  const hit = mentionSpans(text, names).find(([from, to]) => key === 'Backspace' ? caret > from && caret <= to : caret >= from && caret < to)
+  return hit ? { text: text.slice(0, hit[0]) + text.slice(hit[1]), caret: hit[0] } : null
+}
+
+export function mentionEdge(text: string, caret: number, was: number, names: readonly string[]): number {
+  const hit = mentionSpans(text, names).find(([from, to]) => caret > from && caret < to)
+  return hit ? (caret > was ? hit[1] : hit[0]) : caret
+}
+
 export const friendBotsOf = (rows: ListRows | null): Callable[] => (rows?.people ?? []).filter(section => section.owner !== undefined).flatMap(section => section.rows.map(one => ({ id: one.room, name: one.name, ...one.avatar ? { avatar: one.avatar } : {}, owner: section.owner!, on: !!one.connected })))
 
 export function mentionedIn(draft: string, roster: readonly Callable[]): Callable[] {
