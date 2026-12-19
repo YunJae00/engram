@@ -89,12 +89,25 @@ describe('a structured one-shot over a saved key connection', () => {
     expect(call!.path).toBe('/v1/messages')
     expect(call!.headers).toMatchObject({ 'x-api-key': KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' })
     expect(call!.body).toEqual({
-      model: 'claude-haiku-5-5', max_tokens: 16000,
+      model: 'gateway-claude', max_tokens: 16000,
       system: [{ type: 'text', text: UTILITY_BASE, cache_control: { type: 'ephemeral' } }],
       messages: [{ role: 'user', content: PROMPT }],
       output_config: { format: { type: 'json_schema', schema: SCHEMA } },
       thinking: { type: 'disabled' },
     })
+  })
+
+  it('sends the model the connection was saved and checked with on both vendors, and the tier model when none was saved', async () => {
+    answer = claudeReply('{"crates":5,"note":"west"}')
+    await collect(engines.claude().run(job()))
+    answer = codexReply('{"crates":5,"note":"west"}')
+    await collect(engines.codex().run(job()))
+    fake.connections = { claude: { ...fake.connections['claude']!, model: '' }, codex: { ...fake.connections['codex']!, model: '' } }
+    answer = claudeReply('{"crates":6,"note":"south"}')
+    await collect(engines.claude().run(job()))
+    answer = codexReply('{"crates":6,"note":"south"}')
+    await collect(engines.codex().run(job()))
+    expect(heard.map(call => (call.body as { model: string }).model)).toEqual(['gateway-claude', 'gateway-gpt', 'claude-haiku-5-5', 'gpt-6-luna'])
   })
 
   it('puts a chosen effort into the Claude output settings', async () => {
