@@ -8,7 +8,7 @@ const view: DeskView = compactView({ title: 'Mail', snapshot: 'd'.repeat(32), co
   { id: 'c9', type: 'Button', name: 'Send', can: { set: false, press: true }, enabled: true, offscreen: false, focused: false, secret: false },
 ] }, 'Mail', ['Mail', 'Notes'])
 const act = (over: Partial<DeskAction>): DeskAction => ({ do: 'wait', id: null, name: null, role: null, text: null, reader: null, key: null, app: null, ...over })
-const plan = (actions: DeskAction[], over: Record<string, unknown> = {}): Record<string, unknown> => ({ say: null, actions, need_vision: false, done: false, ...over })
+const plan = (actions: DeskAction[], over: Record<string, unknown> = {}): Record<string, unknown> => ({ say: null, actions, vision: false, done: false, ...over })
 const invalid = (raw: unknown): string | undefined => { const out = parseDeskPlan(raw, view); return 'invalid' in out ? out.invalid : undefined }
 
 describe('desk plan', () => {
@@ -35,7 +35,7 @@ describe('desk plan', () => {
   it('refuses an empty plan that neither ends, asks nor needs a picture', () => {
     expect(invalid(plan([]))).toBe('empty')
     expect(invalid(plan([], { done: true }))).toBeUndefined()
-    expect(invalid(plan([], { need_vision: true }))).toBeUndefined()
+    expect(invalid(plan([], { vision: true }))).toBeUndefined()
     expect(invalid(plan([], { say: 'Which Kim do you mean?' }))).toBeUndefined()
   })
 

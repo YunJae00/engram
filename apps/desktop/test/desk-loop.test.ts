@@ -6,7 +6,7 @@ type Control = DeskObservation['controls'][number]
 const field = (id: string, name: string, value = ''): Control => ({ id, type: 'Edit', name, value, can: { set: true, press: false }, enabled: true, offscreen: false, focused: false, secret: false })
 const button = (id: string, name: string): Control => ({ id, type: 'Button', name, can: { set: false, press: true }, enabled: true, offscreen: false, focused: false, secret: false })
 const act = (over: Partial<DeskAction>): DeskAction => ({ do: 'wait', id: null, name: null, role: null, text: null, reader: null, key: null, app: null, ...over })
-const plan = (actions: DeskAction[], over: Record<string, unknown> = {}) => ({ say: null, actions, need_vision: false, done: false, ...over })
+const plan = (actions: DeskAction[], over: Record<string, unknown> = {}) => ({ say: null, actions, vision: false, done: false, ...over })
 
 function scriptedDesk(controls: Control[], answers: Record<string, (args: Record<string, unknown>) => Record<string, unknown> | undefined> = {}) {
   const seen = new Map<string, DeskObservation>()

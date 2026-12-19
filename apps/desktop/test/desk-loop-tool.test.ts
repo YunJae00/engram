@@ -8,13 +8,13 @@ import { roleMenu } from '../src/main/tool-kit.js'
 const snapshot = 'e'.repeat(32)
 const observation = { title: 'Fixture', snapshot, controls: [{ id: 'c1', type: 'Edit', name: 'Note', value: '', can: { set: true, press: false }, enabled: true, offscreen: false, focused: true, secret: false }] }
 const fake = (name: string, calls: string[]): AgentTool => ({ name, description: name, argsSchema: {}, effect: 'act', acts: name !== 'app_read', run: async () => { calls.push(name); return name === 'app_read' ? `Fixture [window:7:0] — snapshot ${snapshot} (person elsewhere)` : JSON.stringify({ landed: true, appNow: `Fixture — snapshot ${snapshot}` }) } })
-const planner = (plans: unknown[], jobs: EngineJobInput[]): Engine => ({ id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), async *run(job) { jobs.push(job); yield { type: 'result', text: JSON.stringify(plans.shift() ?? { say: null, actions: [], need_vision: false, done: true }) } } })
+const planner = (plans: unknown[], jobs: EngineJobInput[]): Engine => ({ id: 'mock', detect: async () => ({ installed: true, loggedIn: true }), async *run(job) { jobs.push(job); yield { type: 'result', text: JSON.stringify(plans.shift() ?? { say: null, actions: [], vision: false, done: true }) } } })
 
 function scene(enabled: boolean) {
   const calls: string[] = [], jobs: EngineJobInput[] = []
   const consent = { on: enabled, asked: 0 }
   const wrapped = desktopOptIn(['app_read', 'app_set', 'app_press'].map(name => fake(name, calls)), { enabled: async () => consent.on, enable: async () => { consent.on = true }, ask: async () => { consent.asked++; return 'approve' } }, { volume: vi.fn(), permissionState: vi.fn() })
-  const plans = [{ say: null, actions: [{ do: 'set', id: 'c1', name: null, role: null, text: 'buy milk', reader: 'app', key: null, app: null }], need_vision: false, done: false }]
+  const plans = [{ say: null, actions: [{ do: 'set', id: 'c1', name: null, role: null, text: 'buy milk', reader: 'app', key: null, app: null }], vision: false, done: false }]
   const tool = useAppTool({ tools: wrapped, engine: planner(plans, jobs), workdir: '/w' as EngineCwd, observation: one => one === snapshot ? observation : undefined, windows: async () => ['Fixture'], said: () => new Promise(() => undefined) })
   return { tool, calls, jobs, consent }
 }
@@ -46,7 +46,7 @@ describe('use_app', () => {
 
   it('the plan schema goes to Codex strict mode unchanged and comes back unchanged', () => {
     expect(strictSchema(DESK_PLAN_SCHEMA)).toEqual(DESK_PLAN_SCHEMA)
-    const answer = { say: null, actions: [{ do: 'press', id: 'c1', name: null, role: null, text: null, reader: null, key: null, app: null }], need_vision: false, done: false }
+    const answer = { say: null, actions: [{ do: 'press', id: 'c1', name: null, role: null, text: null, reader: null, key: null, app: null }], vision: false, done: false }
     expect(restoreOptionalFields(answer, DESK_PLAN_SCHEMA)).toEqual(answer)
   })
 

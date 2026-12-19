@@ -8,10 +8,10 @@ export const DESK_ACTIONS = 6
 const text = (max: number): object => ({ type: ['string', 'null'], maxLength: max })
 export const DESK_PLAN_SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['say', 'need_vision', 'done', 'actions'],
+  required: ['say', 'vision', 'done', 'actions'],
   properties: {
     say: text(60),
-    need_vision: { type: 'boolean' },
+    vision: { type: 'boolean' },
     done: { type: 'boolean' },
     actions: {
       type: 'array', maxItems: DESK_ACTIONS,
@@ -35,7 +35,7 @@ export const DESK_PLAN_SCHEMA = {
 
 export type DeskDo = typeof DOS[number]
 export interface DeskAction { do: DeskDo; id: string | null; name: string | null; role: string | null; text: string | null; reader: 'people' | 'app' | null; key: typeof KEYS[number] | null; app: string | null }
-export interface DeskPlan { say: string | null; actions: DeskAction[]; need_vision: boolean; done: boolean }
+export interface DeskPlan { say: string | null; actions: DeskAction[]; vision: boolean; done: boolean }
 export interface DeskStep { do: DeskDo; target?: string; delivery: 'delivered' | 'not_delivered' | 'delivery_uncertain' }
 
 const nullable = (value: unknown, max: number): value is string | null => value === null || (typeof value === 'string' && value.length <= max)
@@ -67,15 +67,15 @@ function fieldsMissing(action: DeskAction): boolean {
 
 export function parseDeskPlan(raw: unknown, view: DeskView): { plan: DeskPlan } | { invalid: string } {
   if (!record(raw) || !exact(raw, DESK_PLAN_SCHEMA.required)) return { invalid: 'shape' }
-  const { say, actions, need_vision, done } = raw
-  if (!nullable(say, 60) || typeof need_vision !== 'boolean' || typeof done !== 'boolean' || !Array.isArray(actions) || actions.length > DESK_ACTIONS || !actions.every(shaped)) return { invalid: 'shape' }
+  const { say, actions, vision, done } = raw
+  if (!nullable(say, 60) || typeof vision !== 'boolean' || typeof done !== 'boolean' || !Array.isArray(actions) || actions.length > DESK_ACTIONS || !actions.every(shaped)) return { invalid: 'shape' }
   const missing = actions.findIndex(fieldsMissing)
   if (missing >= 0) return { invalid: `fields_${actions[missing]!.do}` }
   if (actions.slice(1).some(action => action.id)) return { invalid: 'id_after_first' }
   const first = actions[0]
   if (first?.id && 'miss' in resolveTarget(view, { id: first.id })) return { invalid: 'unknown_id' }
-  if (!actions.length && !done && !need_vision && say === null) return { invalid: 'empty' }
-  return { plan: { say, actions, need_vision, done } }
+  if (!actions.length && !done && !vision && say === null) return { invalid: 'empty' }
+  return { plan: { say, actions, vision, done } }
 }
 
 export const DESK_PLAN_PREFIX = [
@@ -84,7 +84,7 @@ export const DESK_PLAN_PREFIX = [
   'Actions (do): open app by its name; find text, to list matching controls; press a control; set a control\'s whole text, with reader people when a person will read the words, app when the program will; key sends key to a control, or to the focused one with no target; scroll a control with an arrow key; wait for the app to settle.',
   'Target a control by id only in the first action. Ids change after any action, so later actions name the control by name and role exactly as listed.',
   'Plan up to six actions you are sure of from this view; stop the batch where you would need to see the result first. Never type a password. Pressing what sends, buys or deletes is fine: the app asks the person first.',
-  'done true only when the goal is visibly met in the view, with no actions. need_vision true only when the controls cannot reach the goal. When only the person can go on, or two controls fit and the view cannot tell them apart, return no actions and put one short sentence for them in say, in the language of the goal. Otherwise say is null.',
+  'done true only when the goal is visibly met in the view, with no actions. vision true only when the controls cannot reach the goal. When only the person can go on, or two controls fit and the view cannot tell them apart, return no actions and put one short sentence for them in say, in the language of the goal. Otherwise say is null.',
   'recent lists your last steps and whether each reached the app; facts are what the app reported about your last plan.',
 ].join('\n')
 

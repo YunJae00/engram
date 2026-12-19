@@ -56,7 +56,7 @@ try {
   })
   const field = (): string => [...issued.values()].at(-1)?.controls.find(one => one.name === 'Fixture message')?.id ?? 'c0'
   let plans = 0
-  const batch = () => plans++ ? { say: null, actions: [], need_vision: false, done: true } : { say: null, actions: [act({ do: 'set', id: field(), text: 'desk loop typed', reader: 'app' }), act({ do: 'press', name: 'Fixture send', role: 'AXButton' })], need_vision: false, done: false }
+  const batch = () => plans++ ? { say: null, actions: [], vision: false, done: true } : { say: null, actions: [act({ do: 'set', id: field(), text: 'desk loop typed', reader: 'app' }), act({ do: 'press', name: 'Fixture send', role: 'AXButton' })], vision: false, done: false }
   const started = performance.now()
   const done = await run(batch)
   await new Promise(resolve => setTimeout(resolve, 500))

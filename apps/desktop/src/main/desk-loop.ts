@@ -151,7 +151,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       const { plan } = checked
       if (!plan.actions.length) {
         if (plan.done) return finish('done')
-        if (plan.need_vision || view.bare) return finish('blocked', { reason: 'needs_vision', ...plan.say ? { question: plan.say } : {} })
+        if (plan.vision || view.bare) return finish('blocked', { reason: 'needs_vision', ...plan.say ? { question: plan.say } : {} })
         return finish('needs_person', { question: plan.say! })
       }
       for (const [index, action] of plan.actions.entries()) {
