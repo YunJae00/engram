@@ -1,3 +1,4 @@
+import { actionFailure } from './desktop-outcome.js'
 import { compactView, deskPlanPrompt, LEFT_FOR_PERSON, parseDeskPlan, resolveTarget, viewText, type AgentTool, type DeskAction, type DeskObservation, type DeskStep, type DeskView } from 'core'
 
 export const DESK_MAX_ACTIONS = 25
@@ -87,6 +88,8 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       const opened = await call('open_app', { app: action.app }, epoch)
       if (opened === undefined) return { end: 'stopped', reason: 'discarded' }
       steps.push({ do: 'open', target: action.app!, delivery: 'delivered' })
+      const failed = actionFailure('open_app', { app: action.app }, parsed(opened) ?? {})
+      if (failed) return { fact: `open: ${failed}` }
       const after = await read(action.app!, epoch)
       return 'fact' in after ? { fact: `open: ${short(opened)}` } : after
     }
@@ -108,9 +111,10 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       : action.do === 'key' ? { ...base, key: action.key }
         : action.do === 'scroll' ? { ...base, action: SCROLL[action.key as keyof typeof SCROLL] }
           : base
+    const name = action.do === 'set' ? 'app_set' : 'app_press'
     acted++
     let text: string | undefined
-    try { text = await call(action.do === 'set' ? 'app_set' : 'app_press', args, epoch) }
+    try { text = await call(name, args, epoch) }
     catch (error) {
       if (signal.aborted) { steps.push({ do: action.do, target: control.name, delivery: 'delivery_uncertain' }); return { end: 'stopped', reason: 'cancelled' } }
       throw error
@@ -123,7 +127,8 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
     if (result?.['error'] === 'policy_denied') return { end: 'blocked', reason: 'policy_denied' }
     const now = typeof result?.['appNow'] === 'string' ? seen(result['appNow'], view.app) : { fact: `result: ${short(text)}` }
     if (result?.['error']) return { fact: `${String(result['error'])}: ${short(String(result['hint'] ?? result['message'] ?? ''))}` }
-    return now
+    const failed = result && actionFailure(name, args, result)
+    return failed ? { fact: `${action.do} ${JSON.stringify(control.name)} not confirmed: ${failed}` } : now
   }
 
   try {
@@ -133,7 +138,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       if ('end' in first) return finish(first.end, { reason: first.reason })
       if ('fact' in first) facts.push(first.fact)
     }
-    let invalid = 0
+    let invalid = 0, last = ''
     while (true) {
       if (signal.aborted) return finish('stopped')
       if (tiers.t1 >= DESK_MAX_CALLS) return finish('out_of_budget', { reason: 'calls' })
@@ -157,7 +162,11 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       for (const [index, action] of plan.actions.entries()) {
         const outcome = await step(action, index, epoch)
         if ('end' in outcome) return finish(outcome.end, { reason: outcome.reason })
-        if ('fact' in outcome) { facts.push(outcome.fact); break }
+        if ('fact' in outcome) {
+          if (outcome.fact === last) return finish('blocked', { reason: short(outcome.fact) })
+          facts.push(last = outcome.fact)
+          break
+        }
       }
     }
   } catch (error) {

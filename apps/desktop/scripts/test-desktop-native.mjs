@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import readline from 'node:readline'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { testDesktopBrowser } from './test-desktop-browser.mjs'
 import { testDesktopInterruption } from './test-desktop-interruption.mjs'
 import { testDesktopPartial } from './test-desktop-partial.mjs'
@@ -144,6 +145,15 @@ try {
   const quietHelper = new Channel(path.join(output, 'EngramDesktop.exe'), ['--owner-pid', String(process.pid)])
   try { result.quiet = await testDesktopQuiet(quietHelper, fixture, target, until, notepadApp); result.previewCost = await measurePreviewCost(quietHelper, target); console.log(JSON.stringify({ previewCost: result.previewCost })) }
   finally { await quietHelper.close() }
+  result.stage = 'desk-loop'
+  const loopHelper = new Channel(path.join(output, 'EngramDesktop.exe'), ['--owner-pid', String(process.pid)])
+  try {
+    const tsx = path.join(path.dirname(createRequire(path.join(repository, 'packages/core/package.json')).resolve('tsx/package.json')), 'dist/esm/api/index.mjs')
+    const { tsImport } = await import(pathToFileURL(tsx).href)
+    const { testDesktopLoop } = await tsImport('./test-desktop-loop.mts', import.meta.url)
+    result.deskLoop = await testDesktopLoop(loopHelper, fixture, target, until)
+    console.log(JSON.stringify({ deskLoop: result.deskLoop }))
+  } finally { await loopHelper.close() }
   result.stage = 'application-frame'
   const frameHelper = new Channel(path.join(output, 'EngramDesktop.exe'), ['--owner-pid', String(process.pid)])
   try {

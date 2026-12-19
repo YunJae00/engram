@@ -21,8 +21,9 @@ function scriptedDesk(controls: Control[], answers: Record<string, (args: Record
   const acted = (name: string) => (args: Record<string, unknown>): string => {
     const answer = answers[name]?.(args)
     if (answer) return JSON.stringify(answer)
-    if (name === 'app_set') controls.find(one => one.id === args['control'])!.value = String(args['text'])
-    return JSON.stringify({ landed: true, appNow: scan() })
+    if (name !== 'app_set') return JSON.stringify({ pressed: 'ax', appNow: scan() })
+    controls.find(one => one.id === args['control'])!.value = String(args['text'])
+    return JSON.stringify({ landed: true, exact: true, value: args['text'], appNow: scan() })
   }
   const tools = [tool('app_read', scan), tool('app_set', acted('app_set')), tool('app_press', acted('app_press')), tool('open_app', () => 'Opened Fixture'), tool('app_text', () => '{"text":""}')]
   return { tools, calls, observation: (snapshot: string) => seen.get(snapshot) }
@@ -132,6 +133,50 @@ describe('desk loop', () => {
     const result = await deskLoop(inputs(desk, [plan([act({ do: 'open', app: 'Fixture' }), act({ do: 'set', name: 'Note', role: 'Edit', text: 'milk', reader: 'app' })])], { app: undefined }))
     expect(result.status).toBe('done')
     expect(desk.calls.map(one => one.name)).toEqual(['open_app', 'app_read', 'app_set'])
+  })
+
+  it.each([
+    ['the text did not take', { landed: false, exact: false, value: 'old draft' }],
+    ['the field reads back different text', { landed: true, exact: false, value: 'Status upd' }],
+    ['the window was still changing', { landed: true, exact: true, value: 'Status update', stillChanging: 'still_changing' }],
+  ])('a set that is not confirmed (%s) never lets the queued send run; the planner gets the fact', async (_, answer) => {
+    const desk = scriptedDesk([field('c1', 'Message', 'old draft'), button('c2', 'Send'), button('c3', 'Archive')], { app_set: () => answer })
+    const run = inputs(desk, [plan([act({ do: 'set', id: 'c1', text: 'Status update', reader: 'people' }), act({ do: 'press', name: 'Send', role: 'Button' }), act({ do: 'press', name: 'Archive', role: 'Button' })]), plan([], { say: 'The message field does not keep the text.' })])
+    const result = await deskLoop(run)
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'app_set'])
+    expect(run.prompts[1]).toContain('set "Message" not confirmed:')
+    expect(result).toMatchObject({ status: 'needs_person', steps: [{ do: 'set', target: 'Message' }] })
+  })
+
+  it.each([
+    ['an error', { error: 'action_failed', delivery: 'delivered_unverified', hint: 'not verified' }],
+    ['a press that did not land', { landed: false, pressed: 'none' }],
+    ['a stale read-back', { pressed: 'ax', observationMayBeStale: true }],
+    ['no visible effect', { pressed: 'ax', noEffect: true }],
+  ])('any action that fails mid-batch (%s) drops the rest of the batch', async (_, answer) => {
+    const desk = scriptedDesk([button('c1', 'Bold'), field('c2', 'Body'), button('c3', 'Post')], { app_press: args => args['control'] === 'c1' ? answer : undefined })
+    const run = inputs(desk, [plan([act({ do: 'press', id: 'c1' }), act({ do: 'set', name: 'Body', role: 'Edit', text: 'x', reader: 'app' }), act({ do: 'press', name: 'Post', role: 'Button' })])])
+    await deskLoop(run)
+    expect(desk.calls.slice(0, 2).map(one => one.name)).toEqual(['app_read', 'app_press'])
+    expect(run.prompts[1]).toMatch(/facts: .*(action_failed|not confirmed)/)
+  })
+
+  it('the same failure twice in a row ends blocked instead of trying again', async () => {
+    const desk = scriptedDesk([field('c1', 'Message'), button('c2', 'Send')], { app_set: () => ({ landed: false, exact: false, value: '' }) })
+    const again = () => plan([act({ do: 'set', id: 'c1', text: 'Hi', reader: 'people' }), act({ do: 'press', name: 'Send', role: 'Button' })])
+    const result = await deskLoop(inputs(desk, [again(), again(), again()]))
+    expect(result).toMatchObject({ status: 'blocked' })
+    expect(result.reason).toContain('not confirmed')
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'app_set', 'app_set'])
+  })
+
+  it('an app that does not open is a fact, not a read', async () => {
+    const desk = scriptedDesk([field('c1', 'Note')])
+    const tools = desk.tools.map(one => one.name === 'open_app' ? { ...one, run: async () => JSON.stringify({ opened: false, reason: 'not installed' }) } : one)
+    const run = inputs(desk, [plan([act({ do: 'open', app: 'Fixture' }), act({ do: 'set', name: 'Note', role: 'Edit', text: 'milk', reader: 'app' })]), plan([], { say: 'Fixture is not installed.' })], { app: undefined, tools })
+    expect(await deskLoop(run)).toMatchObject({ status: 'needs_person' })
+    expect(run.prompts[1]).toContain('open: could not open Fixture')
+    expect(desk.calls).toEqual([])
   })
 
   it('never calls a tool that was not handed to it', async () => {
