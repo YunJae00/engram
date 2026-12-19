@@ -11,7 +11,8 @@ import { commandText, LOGIN_TIMEOUT_MS, runText, STATUS_TIMEOUT_MS, StatusCache,
 import { cloudErrorKind } from './usage-limit.js'
 import { CodexAccount } from './codex-account.js'
 import { accountEnvironment, activeAccountProfile } from './account-profiles.js'
-import { brainConnection, hasBrainConnection, clearBrainConnection, codexProviderOverrides, loadBrainConnections, probeConnection } from './brain-connections.js'
+import { brainConnection, connectionFetch, hasBrainConnection, clearBrainConnection, codexProviderOverrides, loadBrainConnections, probeConnection } from './brain-connections.js'
+import { directRun } from './engine-direct.js'
 import { inputSchemaOf, startToolServer, type ToolServer } from './codex-tool-server.js'
 import { CodexVoice, VoiceLost, type VoiceAsk, type VoiceReply } from './engine-codex-voice.js'
 import { appServer, claimCodexWorkFolder, openCodexSpare, type CodexSpare, closeCodexSession as closeCodexNativeSession, closeCodexSessions as closeCodexNativeSessions, codexSpareCount, codexSpareFolders, runCodexNative, warmCodexSession } from './codex-native.js'
@@ -88,6 +89,10 @@ export function restoreOptionalFields(value: unknown, schema: unknown): unknown 
   return Object.fromEntries(Object.entries(value).filter(([key, item]) =>
     item !== null || !(key in properties) || required.has(key) || allowsNull(properties[key]),
   ).map(([key, item]) => [key, restoreOptionalFields(item, properties[key])]))
+}
+
+function restoredText(text: string, schema: object): string {
+  try { return JSON.stringify(restoreOptionalFields(JSON.parse(text), schema)) } catch { return text }
 }
 
 export function readLoginStatus(out: string, code: number | null): EngineDetection {
@@ -198,7 +203,12 @@ export class CodexEngine implements CloudEngine {
     const metric = modelCall('codex', job.prompt.length, selected.effort)
     const said: string[] = []
     let wake: (() => void) | undefined, done = false
+    const connection = job.jsonSchema ? brainConnection('codex', this.accountProfile) : null
     try {
+      if (connection && job.jsonSchema) {
+        for await (const event of directRun({ provider: 'codex', connection, model: selected.model, effort: selected.effort, prompt: job.prompt, schema: strictSchema(job.jsonSchema) as object, signal: abort.signal }, connectionFetch)) yield event.type === 'result' ? { type: 'result', text: restoredText(event.text, job.jsonSchema) } : event
+        return
+      }
       const reply = this.ask(job.workdir, job.prompt, {
         signal: abort.signal, ...(selected.effort ? { effort: selected.effort } : {}), ...(selected.model ? { model: selected.model } : {}),
         ...(job.jsonSchema ? { outputSchema: strictSchema(job.jsonSchema) } : {}),
@@ -211,11 +221,8 @@ export class CodexEngine implements CloudEngine {
         if (delta) yield { type: 'token', text: delta }
         else if (!done) await new Promise<void>(resolve => { wake = resolve })
       }
-      let { text } = await reply
-      if (job.jsonSchema) {
-        try { text = JSON.stringify(restoreOptionalFields(JSON.parse(text), job.jsonSchema)) } catch {}
-      }
-      yield { type: 'result', text }
+      const { text } = await reply
+      yield { type: 'result', text: job.jsonSchema ? restoredText(text, job.jsonSchema) : text }
     } catch (err) {
       if (job.signal?.aborted) return
       if (abort.signal.aborted) {
