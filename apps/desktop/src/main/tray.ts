@@ -1,24 +1,18 @@
 import { Menu, Tray, nativeImage } from 'electron'
 
-const HEAD = { cx: 12, cy: 13.3, r: 8.3, line: 0.85 }
-const EYES = [[9.7, 11.9], [14.3, 11.9]] as const
-const EYE = 0.95
-const STROKES = [
-  [10, 15.9, 12, 16.9, 0.7], [12, 16.9, 14, 15.9, 0.7],
-  [14.6, 3.4, 16.4, 1.7, 0.75], [16.6, 5.2, 19.6, 3.6, 0.75],
-] as const
-const MARK_BOX = { cx: 12, cy: 12, size: 22 }
-
-function nearStroke([ax, ay, bx, by, r]: readonly number[], gx: number, gy: number): boolean {
-  const dx = bx! - ax!, dy = by! - ay!
-  const t = Math.min(1, Math.max(0, ((gx - ax!) * dx + (gy - ay!) * dy) / (dx * dx + dy * dy)))
-  return Math.hypot(gx - ax! - t * dx, gy - ay! - t * dy) <= r!
-}
+const TIP = { y: 10, foot: 62, r: 28 }
+const EYES = [[42, 47], [62, 47]] as const
+const TILT = (12 * Math.PI) / 180
+const MARK_BOX = { cx: 50, cy: 50, size: 84 }
 
 function markAlpha(gx: number, gy: number): number {
-  if (Math.abs(Math.hypot(gx - HEAD.cx, gy - HEAD.cy) - HEAD.r) <= HEAD.line) return 1
-  if (EYES.some(([x, y]) => Math.hypot(gx - x, gy - y) <= EYE)) return 1
-  return STROKES.some(stroke => nearStroke(stroke, gx, gy)) ? 1 : 0
+  const dx = gx - 50
+  const body = Math.hypot(dx, gy - TIP.foot) <= TIP.r || (gy >= TIP.y && gy <= TIP.foot && Math.abs(dx) <= TIP.r * ((gy - TIP.y) / (TIP.foot - TIP.y)) ** 0.8)
+  const eye = EYES.some(([x, y]) => {
+    const u = (gx - x) * Math.cos(TILT) + (gy - y) * Math.sin(TILT), v = (gy - y) * Math.cos(TILT) - (gx - x) * Math.sin(TILT)
+    return (u / 6) ** 2 + (v / 11) ** 2 <= 1
+  })
+  return body && !eye ? 1 : 0
 }
 
 function paintGlyph(scale: number): Buffer {

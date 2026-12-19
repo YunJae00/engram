@@ -6,12 +6,9 @@ import { rasterize } from './svg-raster.mjs'
 
 const source = join(dirname(fileURLToPath(import.meta.url)), '..', 'build')
 const dir = process.argv[2] ?? source
-const master = (file) => rasterize(readFileSync(join(source, file), 'utf8'))
-const regular = master('icon.svg')
-const small = master('icon-small.svg')
-const SMALL_MAX = 48
+const master = rasterize(readFileSync(join(source, 'icon.svg'), 'utf8'))
 
-const renderIcon = (px) => resample(px <= SMALL_MAX ? small : regular, px).data
+const renderIcon = (px) => resample(master, px).data
 
 function encodeIco(entries) {
   const header = Buffer.alloc(6)
