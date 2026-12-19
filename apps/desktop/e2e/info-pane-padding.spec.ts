@@ -2,7 +2,7 @@ import { expect, test, _electron as electron, type ElectronApplication } from '@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, windowSize } from './navigation.js'
+import { closeTestApp, settleAnimations, windowSize } from './navigation.js'
 import { roomWindow } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 
@@ -36,7 +36,7 @@ test('no details pane: the chat fills the window to its right edge and its conte
     await expect(page.getByTestId('bots-title-pill')).toHaveCount(0)
     const pane = page.getByTestId('bot-info-pane')
     await expect(pane).toHaveCount(0)
-    await page.evaluate(() => Promise.all(document.getAnimations().map(one => one.finished.catch(() => undefined))))
+    await settleAnimations(page)
 
     const m = await page.locator('[data-testid="room-view"] .bots-main').evaluate(node => {
       const items = [...node.querySelectorAll('.bubble-msg, .chat-write')]

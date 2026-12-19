@@ -59,5 +59,6 @@ export async function testDesktopLoop(helper: Channel, fixture: Channel, target:
   const left = await fixture.request<FixtureState>('state')
   assert.equal(left.text, 'desk loop typed')
   assert.equal(left.clicks, 0, 'A stop after the first action leaves the press undone')
+  await fixture.request('quietReset')
   return { batchMs, done: done.tiers, stopped: stopped.steps }
 }

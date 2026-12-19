@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { avatarArt, closeTestApp, openSettings, sendEngramEvent, windowPng, windowSize } from './navigation.js'
+import { avatarArt, closeTestApp, openSettings, sendEngramEvent, settleAnimations, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -26,8 +26,6 @@ const DRAFT = '레이아웃을 바꿔도 남아 있어야 하는 초안'
 
 type Box = { left: number; top: number; right: number; bottom: number }
 const overlaps = (a: Box, b: Box) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
-
-const settle = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().filter(one => one.effect?.getComputedTiming().endTime !== Infinity).map(one => one.finished.catch(() => undefined))).then(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))))
 
 test('messenger screen finish and empty state', async () => {
   test.setTimeout(240_000)
@@ -55,7 +53,7 @@ test('messenger screen finish and empty state', async () => {
     await expect(list.getByTestId('list-window')).toBeVisible()
     await list.evaluate(id => window.engram.botUpdate(id, { label: '자료 조사', templateId: 'research' }), research.id)
     const shot = async (page: Page, name: string) => {
-      await settle(page)
+      await settleAnimations(page)
       await writeFile(join(SHOTS, name), await windowPng(app!, page))
     }
     const open = async (id: string) => {
@@ -227,7 +225,7 @@ test('onboarding keeps the cream surface', async () => {
     await expect(page.getByTestId('onboard-step-1')).toBeVisible({ timeout: 60000 })
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'))
     const shot = async (name: string) => {
-      await settle(page)
+      await settleAnimations(page)
       await writeFile(join(SHOTS, name), await windowPng(app!, page))
     }
     const surface = async (primary: string) => {
