@@ -1,8 +1,9 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import { Answer } from './Answer.js'
 import { REVEAL_STEP_MS, nextReveal } from '../lib/streamReveal.js'
+import type { Callable } from '../lib/mentionHelp.js'
 
-export const StreamingAnswer = memo(function StreamingAnswer({ text, done, skipFiles = '', staleLinks = '' }: { text: string; done: boolean; skipFiles?: string; staleLinks?: string }) {
+export const StreamingAnswer = memo(function StreamingAnswer({ text, done, skipFiles = '', staleLinks = '', roster }: { text: string; done: boolean; skipFiles?: string; staleLinks?: string; roster?: readonly Callable[] | undefined }) {
   const wrote = useRef(!done)
   if (!done) wrote.current = true
   const [shown, setShown] = useState(text.length)
@@ -26,5 +27,5 @@ export const StreamingAnswer = memo(function StreamingAnswer({ text, done, skipF
     }, REVEAL_STEP_MS)
     return () => clearInterval(timer)
   }, [text, done])
-  return <Answer text={text.slice(0, shown)} skipFiles={skipFiles} staleLinks={staleLinks} streaming={!done || shown < text.length} />
+  return <Answer text={text.slice(0, shown)} skipFiles={skipFiles} staleLinks={staleLinks} streaming={!done || shown < text.length} roster={roster} />
 })

@@ -132,9 +132,9 @@ test('under reduced motion the picker opens without moving, and no string in the
   expect((await main.getByTestId('group-sheet').innerText()).split('\n').filter(line => ENGLISH_RUN.test(line))).toEqual([])
 })
 
-test('a picked bot whose name has spaces sits in the composer as one chip with its face, Backspace takes it whole, and the sent message shows the same chip in 1:1 and group rooms', async () => {
+test('a picked bot whose name has spaces sits in the composer as one chip with its face, Backspace takes it whole, and the sent message and the answer naming a bot show the same chip in 1:1 and group rooms', async () => {
   const flight = '도쿄 항공권 봇'
-  const world = await peerWorld('e2e-mention-chip', [flight, '서연'], { [flight]: [[{ say: '항공권 가격을 찾아 드릴 수 있어요.' }], [{ say: '네, 볼게요.' }]] })
+  const world = await peerWorld('e2e-mention-chip', [flight, '서연'], { [flight]: [[{ say: '항공권 가격을 찾아 드릴 수 있어요. 숙소는 @서연 한테 물어봐요.' }], [{ say: '네, 볼게요.' }]] })
   const made = await changeRooms(world.paths, (rooms, bots) => { const one = newRoom([flight, '서연'].map(name => world.bots[name]!.id), bots); rooms.push(one); return one })
   app = await world.launch()
   const page = await roomWindow(app, made.ok ? made.value.id : '')
@@ -166,7 +166,9 @@ test('a picked bot whose name has spaces sits in the composer as one chip with i
   await expect(sent).toHaveText(`@${flight}`)
   await expect(sent.locator('.avatar[data-face]')).toBeVisible()
   await expect(page.locator('.bubble-msg.user').last()).toHaveText(`@${flight} 너 할수있는게 머야`)
-  await expect(page.getByText('항공권 가격을 찾아 드릴 수 있어요.')).toBeVisible({ timeout: 20_000 })
+  const answer = page.locator('.bubble-msg.assistant').filter({ hasText: '항공권 가격을 찾아 드릴 수 있어요.' })
+  await expect(answer.getByTestId('mention-chip')).toHaveText('@서연', { timeout: 20_000 })
+  await expect(answer.getByTestId('mention-chip').locator('.avatar[data-face]')).toBeVisible()
   await settleAnimations(page)
   await windowPng(app, page, `${SHOTS}3-mention-sent-bubble.png`)
   const own = await roomWindow(app, world.bots['서연']!.id)

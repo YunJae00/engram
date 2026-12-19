@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { mentionChips, mentionEdge, mentionMatches, mentionParts, mentionQuery, withMention, withoutMention } from '../src/renderer/src/lib/mentionHelp.js'
 import { UserMessage } from '../src/renderer/src/components/ChatAttachment.js'
+import { answerHtml } from '../src/renderer/src/markdown.js'
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_COUNT, batchRefusal, type AttachmentRefusal } from '../src/shared/attachments.js'
 import { en } from '../src/renderer/src/i18n'
 import { ko } from '../src/renderer/src/i18n-ko'
@@ -56,6 +57,18 @@ describe('the list that helps call a teammate in', () => {
     expect(chip?.[1]).toMatch(/^<span class="chat-mention-at">@<span class="avatar" data-face="character"/)
     expect(html.replace(/<[^>]+>/g, '')).toBe('@도쿄 항공권 봇 너 할 수 있는 게 뭐야')
     expect(renderToStaticMarkup(createElement(UserMessage, { text: '@도쿄 항공권 봇 안녕' }))).not.toContain('mention-chip')
+  })
+
+  it('draws a called bot in an answer as the same chip, only for bots on the room roster, and never inside code', () => {
+    const roster = [{ id: 'bot-t', name: '도쿄 항공권 봇' }, { id: 'bot-m', name: 'Mina' }]
+    const html = answerHtml('**@도쿄 항공권 봇** 한테 맡길게요. @Mina 도 같이 봐요. @서연 은 없어요. `@Mina`', [], roster)
+    const user = renderToStaticMarkup(createElement(UserMessage, { text: '@도쿄 항공권 봇', roster }))
+    expect(html).toContain(`<strong>${/<span class="chat-user-text">(.*)<\/span>$/.exec(user)![1]}</strong>`)
+    expect(html.match(/data-testid="mention-chip"/g)).toHaveLength(2)
+    expect(html).toContain('<code>@Mina</code>')
+    expect(html.replace(/<[^>]+>/g, '')).toContain('@도쿄 항공권 봇 한테 맡길게요. @Mina 도 같이 봐요. @서연 은 없어요.')
+    expect(answerHtml('@도쿄 항공권 봇 <b>', [])).not.toContain('mention-chip')
+    expect(answerHtml('@도쿄 항공권 봇 <b>', [], roster)).toContain('&lt;b&gt;')
   })
 })
 

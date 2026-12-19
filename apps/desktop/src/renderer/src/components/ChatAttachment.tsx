@@ -5,7 +5,7 @@ import { api } from '../api.js'
 import { uiLanguage } from '../i18n.js'
 import { threadWords } from '../lib/threadLang.js'
 import { mentionChips, type Callable } from '../lib/mentionHelp.js'
-import { Avatar, avatarFace } from './Avatar.js'
+import { MentionChip } from './Avatar.js'
 import { InviteCard, inviteLinks } from './InviteCard.js'
 
 export const PASTED = 'Pasted text.txt'
@@ -54,8 +54,6 @@ export function ChatAttachment({ id, onRemove, disabled = false, lang = uiLangua
     {text !== undefined ? <details><summary><FileText size={19} aria-hidden /><span><strong>{name === PASTED ? text.trim().split('\n')[0]?.slice(0, 70) || name : name}</strong><small>{name === PASTED ? words.pasted : name} · {words.read}</small></span></summary><pre>{text}</pre>{preview?.truncated && <small>{words.limited}</small>}</details> : <div className="chat-file-label">{!preview && !error ? <LoaderCircle size={18} className="spin" aria-label={words.loadingLabel} /> : !url && <Paperclip size={18} aria-hidden />}<span><strong>{name}</strong><small>{error ? words[error] : preview ? kilobytes(preview.size) : words.loading}</small></span></div>}
   </div>
 }
-
-const MentionChip = ({ one, text }: { one: Callable; text: string }) => <span className="chat-mention" data-testid="mention-chip"><span className="chat-mention-at">@<Avatar name={one.name} seed={one.id} {...avatarFace(one.avatar)} size={20} /></span>{text.slice(1)}</span>
 
 export const MentionText = ({ text, roster }: { text: string; roster: readonly Callable[] }) => <>{mentionChips(text, roster).map((part, index) => part.one ? <MentionChip key={index} one={part.one} text={part.text} /> : part.text)}</>
 
