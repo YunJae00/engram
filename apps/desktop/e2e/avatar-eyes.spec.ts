@@ -9,7 +9,7 @@ import { closeTestApp, windowPng, windowSize } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
-const SHOTS = join(TMP, 'factory', 'sessions', 'grok-gap-g1g2', 'shots')
+const SHOTS = join(TMP, 'factory', 'sessions', 'parity', 'shots', 'impl')
 const CELLS = AVATAR_SHAPES.flatMap((d, shape) => AVATAR_EYES[shape]!.map(([x, y]) => ({ d, x, y })))
 
 let app: ElectronApplication | undefined
