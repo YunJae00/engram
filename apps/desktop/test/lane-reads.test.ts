@@ -58,3 +58,25 @@ it('a read waiting for a slot that is stopped never runs and does not hold the s
   expect(ran).not.toHaveBeenCalled()
   expect(await read('bot-c', undefined, async (_, visible) => visible)).toBe(true)
 })
+
+it('a read stopped while its background tab is still opening closes that tab once it opens and frees the slot', async () => {
+  const shown: Tab = { name: 'shown', close: vi.fn(async () => undefined) }
+  const late: Tab = { name: 'harbor-late', close: vi.fn(async () => undefined) }
+  let opens!: (tab: Tab) => void
+  const read = laneReads<Tab>(2, async () => shown, () => new Promise<Tab>(go => { opens = go }), abortable)
+  let release!: () => void
+  const first = read('bot-harbor', undefined, () => new Promise<void>(go => { release = go }))
+  const stop = new AbortController()
+  const second = read('bot-harbor', stop.signal, async tab => abortable(tab(), stop.signal))
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+  stop.abort()
+  await expect(second).rejects.toThrow('canceled')
+  expect(late.close).not.toHaveBeenCalled()
+  opens(late)
+  for (let i = 0; i < 5; i++) await Promise.resolve()
+  expect(late.close).toHaveBeenCalledTimes(1)
+  expect(await read('bot-harbor', undefined, async (_, visible) => visible)).toBe(false)
+  release()
+  await first
+  expect(shown.close).not.toHaveBeenCalled()
+})

@@ -9,13 +9,13 @@ export function laneReads<P extends { close(): Promise<void> }>(most: number, vi
     held.count++
     const visible = !held.visible
     if (visible) held.visible = true
-    const opened: P[] = []
+    const opened: Promise<P>[] = []
     try {
-      return await work(visible ? () => visibleTab(lane) : async () => { const tab = await readingTab(); opened.push(tab); return tab }, visible)
+      return await work(visible ? () => visibleTab(lane) : () => { const tab = readingTab(); opened.push(tab); return tab }, visible)
     } finally {
       held.count--
       if (visible) held.visible = false
-      for (const tab of opened) void tab.close().catch(() => undefined)
+      for (const tab of opened) void tab.then(page => page.close()).catch(() => undefined)
       for (const go of held.waiting.splice(0)) go()
     }
   }
