@@ -43,6 +43,7 @@ async function sheet(): Promise<Page> {
       delete one.dataset['away']
       one.querySelector('.avatar-coat')!.setAttribute('d', cell.d)
       one.querySelectorAll('.avatar-lid').forEach((lid, side) => { lid.setAttribute('x', String(cell.x - 16 + 20 * side)); lid.setAttribute('y', String(cell.y - 11)) })
+      one.querySelector<HTMLElement>('.avatar-body')!.style.setProperty('--avatar-eye', `${cell.x}% ${(10 * cell.y + 44) / 10}%`)
       return one.outerHTML
     }
     const rows = cells.map((cell, row) => `<div style="display: flex; gap: 14px; align-items: center; margin-bottom: 10px">${states.map(state => make(cell, state, 72, row % 8)).join('')}<span style="width: 10px"></span>${states.map(state => make(cell, state, 20, row % 8)).join('')}</div>`).join('')
@@ -76,29 +77,30 @@ test('every shape and eye anchor in every state keeps two upright eyes, the blin
   const page = await sheet()
   const board = page.locator('#eyes')
   await expect(board.locator('.avatar[data-face="character"]')).toHaveCount(CELLS.length * BOT_STATES.length * 2 + 12 + BOT_STATES.length + 1)
-  expect(new Set(await board.locator('.avatar-body > g').evaluateAll(groups => groups.map(group => group.getAttribute('class'))))).toEqual(new Set(['avatar-look', 'avatar-bang']))
+  expect(new Set(await board.locator('.avatar-hop > *').evaluateAll(parts => parts.map(part => `${part.localName}.${part.getAttribute('class') ?? ''}`)))).toEqual(new Set(['svg.', 'span.avatar-look']))
+  expect(new Set(await board.locator('.avatar-scan > *').evaluateAll(parts => parts.map(part => `${part.localName}.${part.getAttribute('class')}`)))).toEqual(new Set(['svg.avatar-eyes']))
   expect(await board.locator('.avatar-lid').evaluateAll(lids => lids.filter(lid => lid.getAttribute('transform') !== null).length)).toBe(0)
   for (const state of BOT_STATES) await expect(board.locator(`#probe-${state} .avatar-look`)).toHaveCSS('opacity', state === 'blocked' ? '0' : '1')
 
   const names = await page.evaluate(() => document.querySelector('#probe-idle .avatar')!.getAnimations({ subtree: true }).map(one => (one as CSSAnimation).animationName).sort())
-  expect(names).toEqual(['avatar-blink', 'avatar-blink', 'avatar-bob', 'avatar-breathe', 'avatar-gaze', 'avatar-scan'])
+  expect(names).toEqual(['avatar-blink', 'avatar-bob', 'avatar-breathe', 'avatar-gaze', 'avatar-scan'])
 
   await at(page, '#probe-idle', 0.2155)
-  const shut = await matrix(page, '#probe-idle .avatar-lid')
+  const shut = await matrix(page, '#probe-idle .avatar-eyes')
   expect(shut[3]!).toBeCloseTo(0.1, 2)
   expect(shut[0]!).toBeCloseTo(1.12, 2)
   await at(page, '#probe-idle', 0.3)
-  expect((await matrix(page, '#probe-idle .avatar-gaze')).slice(4).map(value => Math.round(value * 100) / 100)).toEqual([-4, 1])
-  expect((await matrix(page, '#probe-idle .avatar-lid'))[3]!).toBeCloseTo(1, 2)
+  expect((await matrix(page, '#probe-idle .avatar-gaze')).slice(4).map(value => Math.round(value * 10) / 10)).toEqual([-2.9, 0.7])
+  expect((await matrix(page, '#probe-idle .avatar-eyes'))[3]!).toBeCloseTo(1, 2)
   await at(page, '#probe-thinking', 0.3)
-  expect((await matrix(page, '#probe-thinking .avatar-gaze')).slice(4).map(value => Math.round(value * 100) / 100)).toEqual([-1.6, 0.4])
-  expect((await matrix(page, '#probe-thinking .avatar-look')).slice(4)).toEqual([3, -4])
+  expect((await matrix(page, '#probe-thinking .avatar-gaze')).slice(4).map(value => Math.round(value * 10) / 10)).toEqual([-1.1, 0.3])
+  expect((await matrix(page, '#probe-thinking .avatar-look')).slice(4).map(value => Math.round(value * 10) / 10)).toEqual([2.2, -2.9])
   await at(page, '#probe-working', 0.02)
-  expect((await matrix(page, '#probe-working .avatar-lid'))[3]!).toBeCloseTo(0.92, 2)
-  expect((await matrix(page, '#probe-working .avatar-look')).slice(4)).toEqual([0, 5])
+  expect((await matrix(page, '#probe-working .avatar-look'))[3]!).toBeCloseTo(0.92, 2)
+  expect((await matrix(page, '#probe-working .avatar-look')).slice(4).map(value => Math.round(value * 10) / 10)).toEqual([0, 3.6])
   await at(page, '#probe-done', 0.02)
-  expect((await matrix(page, '#probe-done .avatar-lid'))[3]!).toBeCloseTo(0.6, 2)
-  for (const state of BOT_STATES) for (const part of ['.avatar-look', '.avatar-gaze', '.avatar-lid']) expect((await matrix(page, `#probe-${state} ${part}`)).slice(1, 3), `${state} ${part} stands upright`).toEqual([0, 0])
+  expect((await matrix(page, '#probe-done .avatar-look'))[3]!).toBeCloseTo(0.6, 2)
+  for (const state of BOT_STATES) for (const part of ['.avatar-look', '.avatar-gaze', '.avatar-scan', '.avatar-eyes']) expect((await matrix(page, `#probe-${state} ${part}`)).slice(1, 3), `${state} ${part} stands upright`).toEqual([0, 0])
 
   for (let frame = 0; frame < 12; frame++) await at(page, `#strip > .avatar:nth-child(${frame + 1})`, 0.2125 + frame * 0.03 / 19)
   for (let row = 1; row <= CELLS.length; row++) await at(page, `#eyes > div:nth-child(${row})`, 0)
@@ -135,7 +137,7 @@ test('every shape and eye anchor in every state keeps two upright eyes, the blin
   await expect.poll(() => page.evaluate(() => document.querySelector('#probes')!.getAnimations({ subtree: true }).length)).toBe(0)
   const still = await page.evaluate(states => states.map(state => {
     const one = document.querySelector(`#probe-${state}`)!
-    return `${getComputedStyle(one.querySelector('.avatar-look')!).transform}|${getComputedStyle(one.querySelector('.avatar-look')!).opacity}|${getComputedStyle(one.querySelector('.avatar-lid')!).transform}`
+    return `${getComputedStyle(one.querySelector('.avatar-look')!).transform}|${getComputedStyle(one.querySelector('.avatar-look')!).opacity}|${getComputedStyle(one.querySelector('.avatar-eyes')!).transform}`
   }), [...BOT_STATES])
   expect(new Set(still).size).toBe(BOT_STATES.length)
 })

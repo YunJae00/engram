@@ -35,7 +35,7 @@ it('a group room sits in its own derived section between my bots and friends, wi
   expect(html.indexOf('list-section-mine')).toBeLessThan(html.indexOf('list-section-group'))
   expect(html.indexOf('list-section-group')).toBeLessThan(html.indexOf('list-section-friend'))
   expect(html).toContain('Groups')
-  const stack = html.slice(html.indexOf('data-testid="list-stack"'), html.indexOf('</span></span>', html.indexOf('data-testid="list-stack"')))
+  const stack = html.slice(html.indexOf('data-testid="list-stack"'), html.indexOf('list-stack-more', html.indexOf('data-testid="list-stack"')))
   expect(stack.match(/class="avatar"/g)?.length).toBe(3)
   expect(html).toContain('+1')
   expect(html).toContain('여울: 내일 보자')

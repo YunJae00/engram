@@ -55,13 +55,16 @@
 .answer-file:hover { transform: translateY(-1px); }
 .answer-error p { margin: 0; }
 
-.avatar { flex: none; display: inline-grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--avatar-bg); color: var(--avatar-ink); font-family: var(--font); font-weight: 600; line-height: 1; letter-spacing: 0; user-select: none; --avatar-air: 1; --avatar-bob: 2.5px; --avatar-life: calc(var(--motion-avatar-life) * var(--avatar-pace)); --avatar-delay: calc(var(--motion-avatar-life) * var(--avatar-phase) * -1); transition: --avatar-lid var(--motion-avatar-pose) var(--ease-in-out), --avatar-busy var(--motion-avatar-pose) var(--ease-in-out), --avatar-wander var(--motion-avatar-pose) var(--ease-in-out); }
+.avatar { flex: none; display: inline-grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--avatar-bg); color: var(--avatar-ink); font-family: var(--font); font-weight: 600; line-height: 1; letter-spacing: 0; user-select: none; --avatar-air: 1; --avatar-bob: 2.5cqh; --avatar-lid: 1; --avatar-wander: 1; --avatar-busy: 0; --avatar-life: calc(var(--motion-avatar-life) * var(--avatar-pace)); --avatar-delay: calc(var(--motion-avatar-life) * var(--avatar-phase) * -1); }
 .screen-mark { position: absolute; display: inline-grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; background: var(--bg-raised); color: var(--text); box-shadow: 0 0 0 1px var(--line); }
 .avatar > img { width: 100%; height: 100%; object-fit: cover; }
-.avatar > svg { width: 100%; height: 100%; }
-.avatar[data-size='12'] { width: 12px; height: 12px; font-size: 6px; --avatar-air: 0; --avatar-bob: 9px; }
-.avatar[data-size='20'] { width: 20px; height: 20px; font-size: 10px; --avatar-air: 0; --avatar-bob: 5px; }
-.avatar[data-size='28'] { width: 28px; height: 28px; font-size: 13px; --avatar-bob: 4px; }
+.avatar > .avatar-body { width: 100%; height: 100%; }
+.avatar-body { position: relative; display: block; container-type: size; }
+.avatar-body svg, .avatar-look { position: absolute; top: 0; left: 0; display: block; width: 100cqw; height: 100cqh; overflow: visible; }
+.avatar-hop, .avatar-gaze, .avatar-scan { position: absolute; top: 0; left: 0; display: block; width: 0; height: 0; }
+.avatar[data-size='12'] { width: 12px; height: 12px; font-size: 6px; --avatar-air: 0; --avatar-bob: 9cqh; }
+.avatar[data-size='20'] { width: 20px; height: 20px; font-size: 10px; --avatar-air: 0; --avatar-bob: 5cqh; }
+.avatar[data-size='28'] { width: 28px; height: 28px; font-size: 13px; --avatar-bob: 4cqh; }
 .avatar[data-size='40'] { width: 40px; height: 40px; font-size: 17px; }
 .avatar[data-size='72'] { width: 72px; height: 72px; font-size: 30px; }
 .avatar[data-hue='0'] { background: var(--avatar-0); color: var(--avatar-ink-0); }
@@ -73,7 +76,6 @@
 .avatar[data-hue='6'] { background: var(--avatar-6); color: var(--avatar-ink-6); }
 .avatar[data-hue='7'] { background: var(--avatar-7); color: var(--avatar-ink-7); }
 .avatar[data-face='character'] { overflow: visible; border-radius: 0; background: none; }
-.avatar[data-face='character'] > svg { overflow: visible; }
 .avatar[data-hue='0'] .avatar-coat { fill: var(--coat-0); }
 .avatar[data-hue='1'] .avatar-coat { fill: var(--coat-1); }
 .avatar[data-hue='2'] .avatar-coat { fill: var(--coat-2); }
@@ -82,9 +84,6 @@
 .avatar[data-hue='5'] .avatar-coat { fill: var(--coat-5); }
 .avatar[data-hue='6'] .avatar-coat { fill: var(--coat-6); }
 .avatar[data-hue='7'] .avatar-coat { fill: var(--coat-7); }
-@property --avatar-lid { syntax: '<number>'; inherits: true; initial-value: 1; }
-@property --avatar-busy { syntax: '<number>'; inherits: true; initial-value: 0; }
-@property --avatar-wander { syntax: '<number>'; inherits: true; initial-value: 1; }
 .avatar-lid, .avatar-bang { fill: var(--paper); }
 .avatar-bang { opacity: 0; }
 .avatar[data-beat='0'] { --avatar-phase: 0.0; --avatar-pace: 1; }
@@ -100,29 +99,33 @@
 .avatar[data-beat='10'] { --avatar-phase: 0.83; --avatar-pace: 0.97; }
 .avatar[data-beat='11'] { --avatar-phase: 0.92; --avatar-pace: 1.05; }
 .avatar[data-away] { opacity: .45; }
-.avatar .avatar-body { transform-origin: 50px 88px; animation: avatar-breathe var(--motion-avatar-breath) var(--ease-in-out) var(--avatar-delay) infinite, avatar-bob var(--motion-avatar-bob) var(--ease-in-out) var(--avatar-delay) infinite; animation-composition: replace, add; }
+.avatar .avatar-body { transform-origin: 50% 88%; animation: avatar-breathe var(--motion-avatar-breath) var(--ease-in-out) var(--avatar-delay) infinite; }
+.avatar:is([data-size='12'], [data-size='20']) .avatar-body { animation: none; }
+.avatar .avatar-hop { height: calc(var(--avatar-busy) * var(--avatar-bob)); animation: avatar-bob var(--motion-avatar-bob) var(--ease-in-out) var(--avatar-delay) infinite; transition: height var(--motion-avatar-pose) var(--ease-in-out); }
 .avatar .avatar-look, .avatar .avatar-bang { transition: transform var(--motion-avatar-pose) var(--ease-in-out), opacity var(--motion-avatar-pose) var(--ease-in-out); }
-.avatar .avatar-gaze { animation: avatar-gaze var(--avatar-life) var(--ease-saccade) var(--avatar-delay) infinite, avatar-scan var(--motion-avatar-scan) var(--ease-saccade) var(--avatar-delay) infinite; animation-composition: replace, add; }
-.avatar .avatar-lid { transform-box: fill-box; transform-origin: 50% 70%; transform: scale(1, var(--avatar-lid)); animation: avatar-blink var(--avatar-life) var(--ease-lid-close) var(--avatar-delay) infinite; }
+.avatar .avatar-look { transform-origin: var(--avatar-eye); transform: scale(1, var(--avatar-lid)); }
+.avatar .avatar-gaze { width: calc(var(--avatar-wander) * var(--avatar-air) * 1cqw); height: calc(var(--avatar-wander) * var(--avatar-air) * 1cqh); animation: avatar-gaze var(--avatar-life) var(--ease-saccade) var(--avatar-delay) infinite; transition: width var(--motion-avatar-pose) var(--ease-in-out), height var(--motion-avatar-pose) var(--ease-in-out); }
+.avatar .avatar-scan { width: calc(var(--avatar-busy) * 1cqw); animation: avatar-scan var(--motion-avatar-scan) var(--ease-saccade) var(--avatar-delay) infinite; transition: width var(--motion-avatar-pose) var(--ease-in-out); }
+.avatar .avatar-eyes { transform-origin: var(--avatar-eye); animation: avatar-blink var(--avatar-life) var(--ease-lid-close) var(--avatar-delay) infinite; }
 .avatar[data-state='thinking'] { --avatar-wander: .4; }
-.avatar[data-state='thinking'] .avatar-look { transform: translate(3px, -4px); }
+.avatar[data-state='thinking'] .avatar-look { transform: translate(3%, -4%) scale(1, var(--avatar-lid)); }
 .avatar[data-state='working'] { --avatar-lid: .92; --avatar-wander: 0; --avatar-busy: 1; }
-.avatar[data-state='working'] .avatar-look { transform: translate(0px, 5px); }
+.avatar[data-state='working'] .avatar-look { transform: translate(0%, 5%) scale(1, var(--avatar-lid)); }
 .avatar[data-state='waiting'] { --avatar-wander: .5; animation: avatar-nudge var(--motion-avatar-nudge) var(--ease-in-out) infinite; }
-.avatar[data-state='waiting'] .avatar-look { transform: translate(0px, -1px); }
+.avatar[data-state='waiting'] .avatar-look { transform: translate(0%, -1%) scale(1, var(--avatar-lid)); }
 .avatar[data-state='blocked'] { --avatar-wander: 0; }
 .avatar[data-state='blocked'] .avatar-look { opacity: 0; }
 .avatar[data-state='blocked'] .avatar-bang { opacity: 1; }
 .avatar[data-state='done'] { --avatar-lid: .6; --avatar-wander: .4; }
-.avatar[data-state='done'] .avatar-look { transform: translate(0px, -2px); }
+.avatar[data-state='done'] .avatar-look { transform: translate(0%, -2%) scale(1, var(--avatar-lid)); }
 .avatar[data-state='thinking'][data-motion='react'], .avatar[data-state='working'][data-motion='react'] { animation: avatar-perk var(--motion-avatar-perk) var(--ease) 1; }
 .avatar[data-state='blocked'][data-motion='react'] { animation: avatar-shake var(--motion-avatar-shake) var(--ease-in-out) 2; }
 .avatar[data-state='done'][data-motion='react'] { animation: avatar-cheer var(--motion-avatar-cheer) var(--ease) 1; }
-@keyframes avatar-blink { 0%, 6%, 21%, 23.2%, 49%, 63%, 88%, 7.55%, 22.55%, 24.75%, 50.55%, 64.55%, 89.55%, 100% { transform: scale(1, var(--avatar-lid)); } 6.45%, 21.45%, 23.65%, 49.45%, 63.45%, 88.45% { transform: scale(1.12, .1); } 6.65%, 21.65%, 23.85%, 49.65%, 63.65%, 88.65% { transform: scale(1.12, .1); animation-timing-function: var(--ease-lid-open); } }
-@keyframes avatar-gaze { 0%, 21.3%, 35.6%, 49.3%, 63.9%, 75%, 80.6%, 100% { transform: translate(0px, 0px); } 21.9%, 35% { transform: translate(calc(-4px * var(--avatar-wander) * var(--avatar-air)), calc(1px * var(--avatar-wander) * var(--avatar-air))); } 49.9%, 63.3% { transform: translate(calc(3px * var(--avatar-wander) * var(--avatar-air)), calc(-2px * var(--avatar-wander) * var(--avatar-air))); } 75.6%, 80% { transform: translate(calc(-2px * var(--avatar-wander) * var(--avatar-air)), calc(-1px * var(--avatar-wander) * var(--avatar-air))); } }
-@keyframes avatar-scan { 0%, 26%, 91%, 100% { transform: translate(calc(-3px * var(--avatar-busy)), 0px); } 30%, 56% { transform: translate(0px, 0px); } 60%, 86% { transform: translate(calc(3px * var(--avatar-busy)), 0px); } }
-@keyframes avatar-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(calc(1 - .015 * var(--avatar-air)), calc(1 + .02 * var(--avatar-air))); } }
-@keyframes avatar-bob { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(calc(var(--avatar-busy) * var(--avatar-bob) * -1)); } }
+@keyframes avatar-blink { 0%, 6%, 21%, 23.2%, 49%, 63%, 88%, 7.55%, 22.55%, 24.75%, 50.55%, 64.55%, 89.55%, 100% { transform: scale(1, 1); } 6.45%, 21.45%, 23.65%, 49.45%, 63.45%, 88.45% { transform: scale(1.12, .1); } 6.65%, 21.65%, 23.85%, 49.65%, 63.65%, 88.65% { transform: scale(1.12, .1); animation-timing-function: var(--ease-lid-open); } }
+@keyframes avatar-gaze { 0%, 21.3%, 35.6%, 49.3%, 63.9%, 75%, 80.6%, 100% { transform: translate(0%, 0%); } 21.9%, 35% { transform: translate(-400%, 100%); } 49.9%, 63.3% { transform: translate(300%, -200%); } 75.6%, 80% { transform: translate(-200%, -100%); } }
+@keyframes avatar-scan { 0%, 26%, 91%, 100% { transform: translate(-300%, 0%); } 30%, 56% { transform: translate(0%, 0%); } 60%, 86% { transform: translate(300%, 0%); } }
+@keyframes avatar-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(.985, 1.02); } }
+@keyframes avatar-bob { 0%, 100% { transform: translateY(0%); } 50% { transform: translateY(-100%); } }
 @keyframes avatar-perk { 0%, 100% { transform: translateY(0%); } 40% { transform: translateY(-10%) scale(1.04, .96); } }
 @keyframes avatar-nudge { 0%, 70%, 78%, 84%, 90%, 100% { transform: translateY(0%); } 74% { transform: translateY(-8%); } 87% { transform: translateY(-5%); } }
 @keyframes avatar-shake { 0%, 100% { transform: translateX(0%); } 25% { transform: translateX(-8%); } 75% { transform: translateX(8%); } }

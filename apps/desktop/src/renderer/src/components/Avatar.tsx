@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { characterHue, isAvatarImage, isTint } from '../../../../../../packages/core/src/bot-fields.js'
 import type { BotState } from '../../../shared/bot-state.js'
 
@@ -30,13 +30,13 @@ const eye = (x: number, y: number) => <rect className="avatar-lid" x={x - 6} y={
 const face = (className: string | undefined, size: number | undefined, seed: string) => {
   const anchors = AVATAR_EYES[avatarShape(seed)]!
   const [x, y] = seed ? anchors[mix(seed, 13) % anchors.length]! : [50, 46]
-  return <svg className={className} width={size} height={size} viewBox="0 0 100 100" aria-hidden data-art>
-    <g className="avatar-body">
-      <path className="avatar-coat" d={AVATAR_SHAPES[avatarShape(seed)]} />
-      <g className="avatar-look"><g className="avatar-gaze">{eye(x - 10, y)}{eye(x + 10, y)}</g></g>
-      <g className="avatar-bang"><rect x="44" y="24" width="12" height="34" rx="6" /><circle cx="50" cy="71" r="6.5" /></g>
-    </g>
-  </svg>
+  const art = { viewBox: '0 0 100 100', 'aria-hidden': true } as const
+  return <span className={className ? `avatar-body ${className}` : 'avatar-body'} style={{ width: size, height: size, '--avatar-eye': `${x}% ${(10 * y + 44) / 10}%` } as CSSProperties} aria-hidden data-art>
+    <span className="avatar-hop">
+      <svg {...art}><path className="avatar-coat" d={AVATAR_SHAPES[avatarShape(seed)]} /><g className="avatar-bang"><rect x="44" y="24" width="12" height="34" rx="6" /><circle cx="50" cy="71" r="6.5" /></g></svg>
+      <span className="avatar-look"><span className="avatar-gaze"><span className="avatar-scan"><svg className="avatar-eyes" {...art}>{eye(x - 10, y)}{eye(x + 10, y)}</svg></span></span></span>
+    </span>
+  </span>
 }
 
 export function avatarFace(avatar: unknown): { image: string; hue?: number } {

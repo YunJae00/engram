@@ -38,7 +38,7 @@ describe('bot avatar ui', () => {
     const bot = { id: 'bot-x', name: 'Helper', label: 'Notes', primary: true, createdAt: '2026-01-01T00:00:00.000Z' } as unknown as BotDto
     const html = renderToStaticMarkup(createElement(BotEmpty, { bot }))
     const drawn = renderToStaticMarkup(createElement(Avatar, { name: '', seed: 'bot-x', size: 72 }))
-    expect(drawn).toMatch(new RegExp(`^<span class="avatar" data-face="character" data-size="72" data-hue="${avatarHue('bot-x')}" data-state="idle" data-beat="(?:[0-9]|1[01])" aria-hidden="true"><svg viewBox="0 0 100 100" `))
+    expect(drawn).toMatch(new RegExp(`^<span class="avatar" data-face="character" data-size="72" data-hue="${avatarHue('bot-x')}" data-state="idle" data-beat="(?:[0-9]|1[01])" aria-hidden="true"><span class="avatar-body" style="--avatar-eye:`))
     expect(html).toBe(`<div class="bot-empty" data-testid="bot-empty">${drawn}<h2 class="bot-empty-name">Helper</h2><p class="bot-empty-label">Notes</p></div>`)
     expect(drawn).not.toBe(renderToStaticMarkup(createElement(Avatar, { name: '', seed: 'bot-y', size: 72 })))
     expect(renderToStaticMarkup(createElement(BotEmpty, { bot: { ...bot, label: undefined } as unknown as BotDto }))).not.toContain('bot-empty-label')

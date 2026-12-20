@@ -144,7 +144,7 @@ test('invalid input creates nothing; Enter sends to the primary bot and starts t
   await transcriptHas(id, 'Say hello from my quick Bot')
   expect(await page.evaluate(() => window.engram.botsList().then(bots => bots.length))).toBe(initial)
   const room = await roomWindow(app, id)
-  await expect(room.getByTestId('room-head').locator('svg:not(.avatar > [data-art])')).toHaveCount(0)
+  await expect(room.getByTestId('room-head').locator('svg:not(.avatar > [data-art] svg)')).toHaveCount(0)
   await expect(room.getByTestId('bots-thread').getByText('Say hello from my quick Bot', { exact: true })).toBeVisible()
   await answeredAndIdle(id, 'Say hello from my quick Bot')
   await openPopup()

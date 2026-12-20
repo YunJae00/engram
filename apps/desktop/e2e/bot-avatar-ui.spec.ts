@@ -72,7 +72,7 @@ test.describe.serial('bot avatar ui', () => {
     await square(avatar, 40)
     await still(avatar)
     await expect(row('vis-chat').locator('.avatar-primary')).toHaveCount(0)
-    await expect(list.locator('[data-testid="list-section-mine"] .avatar:not(:has(> svg[data-art], > img[data-art]))')).toHaveCount(0)
+    await expect(list.locator('[data-testid="list-section-mine"] .avatar:not(:has(> span[data-art], > img[data-art]))')).toHaveCount(0)
     await expect(list.locator('[data-testid="list-section-mine"] [data-icon="bot-face"]')).toHaveCount(0)
   })
 
@@ -117,7 +117,7 @@ test.describe.serial('bot avatar ui', () => {
     await list.evaluate(() => window.engram.botUpdate('vis-chat', { avatar: { tint: 4 } }))
     await expect(rowFace('vis-chat')).toHaveAttribute('data-hue', '4')
     await expect(rowFace('vis-chat')).toHaveAttribute('data-face', 'character')
-    expect(await still(rowFace('vis-chat'))).toMatch(/^<svg /)
+    expect(await still(rowFace('vis-chat'))).toMatch(/^<span class="avatar-body" /)
   })
 
   test('avatars come back after a reload', async () => {

@@ -46,7 +46,7 @@ it.each([
   expect(html).toContain('data-room')
   expect(html).toContain('&lt;img')
   expect(html).toContain('&lt;script&gt;')
-  const own = /<svg viewBox="0 0 100 100" aria-hidden="true" data-art="true">[\s\S]*?<\/svg>/g
+  const own = /<span class="avatar-body" [^>]*data-art="true">[\s\S]*?<\/svg><\/span><\/span><\/span><\/span><\/span>/g
   expect(html).toMatch(own)
   expect(live(html.replace(own, ''))).toEqual([])
   expect(live(`${html.replace(own, '')}<img src="x" onerror="x()">`)).not.toEqual([])
