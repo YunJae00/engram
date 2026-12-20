@@ -61,3 +61,13 @@ it('takes the new identity when the bound window is listed again under another a
   await access.bindDesktopForLane(lane, { app: 'Notes window' })
   expect((await quiet.quietScan(lane, 'Notes window', undefined)).identity).toBe('d'.repeat(64))
 })
+
+it('reads browser windows without their own app id as no app, never as the shared browser process', async () => {
+  windows = [
+    { window: '340', pid: 440, title: 'Mail web app', aliases: ['msedge'], identity: '', minimized: false },
+    { window: '341', pid: 440, title: 'Chat web app', aliases: ['msedge'], identity: '', minimized: false },
+  ]
+  expect((await quiet.quietScan(lane, 'Mail web app', undefined)).identity).toBe('')
+  expect((await quiet.quietScan(lane, 'Chat web app', undefined)).identity).toBe('')
+  expect(access.desktopBinding(lane)).toMatchObject({ window: '341', identity: '' })
+})

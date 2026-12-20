@@ -132,7 +132,7 @@ internal static class DesktopNative
             var key = AppIdKey;
             PropertyValue value;
             if (store.GetValue(ref key, out value) != 0) return null;
-            try { return value.Type == 0 ? "" : value.Type == 31 ? Marshal.PtrToStringUni(value.Pointer) : null; }
+            try { return value.Type == 31 ? Marshal.PtrToStringUni(value.Pointer) : null; }
             finally { PropVariantClear(ref value); }
         }
         finally { Marshal.ReleaseComObject(store); }
@@ -156,7 +156,7 @@ internal static class DesktopNative
     {
         var appId = WindowAppId(window);
         var own = ProcessIdentity(pid);
-        if (appId == null || own == null) return "";
+        if (string.IsNullOrWhiteSpace(appId) || own == null) return "";
         var hosts = new SortedSet<string>(StringComparer.Ordinal) { own };
         var whole = true;
         EnumWindow visit = delegate(IntPtr child, IntPtr unused)

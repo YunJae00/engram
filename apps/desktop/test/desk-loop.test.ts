@@ -451,6 +451,23 @@ describe('desk loop, skill cache is bound to one app', () => {
     expect(nameless.calls.map(one => one.name)).toEqual(['app_read'])
   })
 
+  it('windows of one browser without their own app id share no task: neither stores one and neither replays the browser app task', async () => {
+    const skills = await skillStore()
+    const browserApp = () => '9'.repeat(64)
+    await learn(skills, {}, () => [posting()], () => scriptedDesk(board(), {}, browserApp))
+    skills.recorded = 0
+    const unlabeled = [() => scriptedDesk(board(), {}, () => ''), () => scriptedDesk(board(), {}, () => '')]
+    for (const window of unlabeled) await learn(skills, { app: 'Browser' }, () => [posting()], window)
+    expect(skills.recorded).toBe(0)
+    for (const window of unlabeled) {
+      const desk = window()
+      const planner = vi.fn(async () => plan([], { done: true }))
+      await deskLoop(inputs(desk, [], { skills, plan: planner, app: 'Browser' }))
+      expect(planner).toHaveBeenCalledOnce()
+      expect(desk.calls.map(one => one.name)).toEqual(['app_read'])
+    }
+  })
+
   it('a replayed step after which the app reads as another app stops the replay before the next step acts', async () => {
     const skills = await skillStore()
     await learn(skills)

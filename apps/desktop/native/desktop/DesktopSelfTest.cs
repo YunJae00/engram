@@ -223,15 +223,16 @@ internal static class DesktopSelfTest
             using (var ledger = new System.Windows.Forms.Form())
             using (var canvas = new System.Windows.Forms.Form())
             using (var plain = new System.Windows.Forms.Form())
+            using (var other = new System.Windows.Forms.Form())
             using (var self = System.Diagnostics.Process.GetCurrentProcess())
             {
                 LabelWindow(ledger.Handle, "Example.Ledger");
                 LabelWindow(canvas.Handle, "Example.CanvasBoard");
                 var ledgerId = DesktopNative.AppIdentity(ledger.Handle, self.Id);
                 var canvasId = DesktopNative.AppIdentity(canvas.Handle, self.Id);
-                var plainId = DesktopNative.AppIdentity(plain.Handle, self.Id);
-                Check(ledgerId.Length == 64 && canvasId.Length == 64 && plainId.Length == 64, "Windows of a readable process get an app identity");
-                Check(ledgerId != canvasId && ledgerId != plainId && canvasId != plainId, "Windows of one process with different app ids are different apps");
+                Check(ledgerId.Length == 64 && canvasId.Length == 64, "Windows with an app id in a readable process get an app identity");
+                Check(ledgerId != canvasId, "Windows of one process with different app ids are different apps");
+                Check(DesktopNative.AppIdentity(plain.Handle, self.Id) == "" && DesktopNative.AppIdentity(other.Handle, self.Id) == "", "Windows of one process without an app id get no app identity, so they never share one");
                 Check(DesktopNative.AppIdentity(ledger.Handle, self.Id) == ledgerId, "An app identity is stable across reads");
                 Check(DesktopNative.AppIdentity(IntPtr.Zero, 0) == "", "A window that cannot be identified gets no app identity");
             }
