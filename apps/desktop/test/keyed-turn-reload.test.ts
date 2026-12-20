@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined } }))
 const { createBotThreads } = await import('../src/renderer/src/lib/botThreads.js')
+const { botChannel, place } = await import('../src/shared/place.js')
 
 const at = (n: number) => new Date(Date.UTC(2026, 4, 2, 9, 0, n)).toISOString()
 const mark = (job: string, when: number) => ({ role: 'assistant' as const, text: '', at: at(when), key: `sent:${job}:b2`, sent: { job, parts: ['p1'], state: 'running' as const, to: { id: 'b2', name: '보람' } } })
@@ -42,4 +43,34 @@ it('a stored row that lands while the turn is live keeps its place when the turn
   store.handleEvent({ type: 'bot:working', channel: 'bot-lead', working: false })
   expect(place()).toBe(first + 1)
   expect(store.thread('lead').messages.some(m => m.streaming)).toBe(false)
+})
+
+it('a member\'s stored first bubble that reaches the room before its first-line event is drawn once, and the member keeps working under it', () => {
+  const store = createBotThreads(), at = place('group-q', 'bot-9'), by = { id: 'bot-9', name: '하람' }
+  store.handleEvent({ type: 'bot:working', channel: botChannel('group-q'), working: true, guest: true })
+  store.handleEvent({ type: 'bot:working', channel: at.channel, working: true })
+  store.handleEvent({ type: 'chat:token', channel: at.channel, text: '도서관 휴관일 볼게요.', by })
+  store.put('group-q', { role: 'assistant', text: '도서관 휴관일 볼게요.', id: 'f9', key: 'first:f9', by })
+  store.handleEvent({ type: 'chat:first', channel: at.channel, text: '도서관 휴관일 볼게요.', id: 'f9', key: 'first:f9', by })
+  const rows = () => store.thread('group-q').messages.filter(m => m.by?.id === 'bot-9')
+  expect(rows().filter(m => m.text === '도서관 휴관일 볼게요.')).toHaveLength(1)
+  expect(rows().at(-1)).toMatchObject({ streaming: true, text: '' })
+  store.handleEvent({ type: 'chat:token', channel: at.channel, text: '월요일마다 쉬어요.', by })
+  store.put('group-q', { role: 'assistant', text: '월요일마다 쉬어요.', id: 'a9', key: 'answer:a9', by })
+  store.handleEvent({ type: 'chat:done', channel: at.channel, text: '월요일마다 쉬어요.', id: 'a9', key: 'answer:a9', by })
+  expect(rows().map(m => [m.key, m.text, !!m.streaming])).toEqual([['first:f9', '도서관 휴관일 볼게요.', false], ['answer:a9', '월요일마다 쉬어요.', false]])
+})
+
+it('a bot\'s stored first bubble and answer that reach its own room before their events are each drawn once', () => {
+  const store = createBotThreads()
+  store.load('solo', earlier)
+  store.begin('solo', '이번 주 비 오는 날 알려 줘')
+  store.handleEvent({ type: 'chat:token', channel: 'bot-solo', text: '날씨 찾아볼게요.' })
+  store.put('solo', { role: 'assistant', text: '날씨 찾아볼게요.', id: 's1', key: 'first:s1' })
+  store.handleEvent({ type: 'chat:first', channel: 'bot-solo', text: '날씨 찾아볼게요.', id: 's1', key: 'first:s1' })
+  store.handleEvent({ type: 'chat:token', channel: 'bot-solo', text: '목요일에 비가 와요.' })
+  store.put('solo', { role: 'assistant', text: '목요일에 비가 와요.', id: 's2', key: 'answer:s2' })
+  store.handleEvent({ type: 'chat:done', channel: 'bot-solo', text: '목요일에 비가 와요.', id: 's2', key: 'answer:s2' })
+  const tail = store.thread('solo').messages.slice(-3).map(m => [m.role, m.text, !!m.streaming])
+  expect(tail).toEqual([['user', '이번 주 비 오는 날 알려 줘', false], ['assistant', '날씨 찾아볼게요.', false], ['assistant', '목요일에 비가 와요.', false]])
 })

@@ -107,6 +107,8 @@ function pendingTail(list: BotMessage[]): BotMessage[] {
 }
 
 type Spoken = Extract<EngramEvent, { type: 'chat:token' | 'chat:first' | 'chat:done' | 'chat:error' }> & { by: NonNullable<BotMessage['by']> }
+const storedKey = (list: BotMessage[], key: string | undefined): boolean => !!key && list.some(m => !m.streaming && m.key === key)
+
 function spoken(list: BotMessage[], event: Spoken): BotMessage[] {
   let at = list.length - 1
   while (at >= 0 && !(list[at]!.streaming && list[at]!.by?.id === event.by.id)) at--
@@ -114,12 +116,13 @@ function spoken(list: BotMessage[], event: Spoken): BotMessage[] {
   const next = [...list]
   if (event.type === 'chat:error') return [...(row ? [...next.slice(0, at), ...next.slice(at + 1)] : next), { role: 'assistant', text: event.message, error: true, by: event.by, ...(event.provider ? { provider: event.provider } : {}) }]
   if (event.type === 'chat:done') {
-    if (!event.text.trim()) return next.filter((_, i) => i !== at)
+    if (!event.text.trim() || storedKey(next, event.key)) return next.filter((_, i) => i !== at)
     const kept = event.key ? { key: event.key } : {}
     if (row) return next.map((m, i) => i === at ? { ...m, ...kept, text: event.text, streaming: false } : m)
     return next.some(m => m.by?.id === event.by.id && m.text === event.text) ? next : [...next, { role: 'assistant', text: event.text, by: event.by, ...kept }]
   }
   if (event.type === 'chat:first') {
+    if (storedKey(next, event.key)) return row ? next.map((m, i) => i === at ? { ...m, text: '' } : m) : [...next, { role: 'assistant', text: '', streaming: true, by: event.by }]
     const kept: BotMessage = { role: 'assistant', text: event.text, id: event.id, key: event.key, by: event.by }
     return [...(row ? [...next.slice(0, at), kept, ...next.slice(at + 1)] : [...next, kept]), { role: 'assistant', text: '', streaming: true, by: event.by }]
   }
@@ -443,7 +446,11 @@ export function createBotThreads(initialSelected: string | null = null) {
       if (event.type === 'chat:first') {
         const at = streamingAt(current.messages), next = [...current.messages]
         const kept: BotMessage = { role: 'assistant', text: event.text, id: event.id, key: event.key }
-        if (at < 0) next.push(kept, { role: 'assistant', text: '', streaming: true })
+        if (storedKey(next, event.key)) {
+          if (at < 0) next.push({ role: 'assistant', text: '', streaming: true })
+          else next[at] = { ...next[at]!, text: '' }
+        }
+        else if (at < 0) next.push(kept, { role: 'assistant', text: '', streaming: true })
         else { next[at] = kept; next.splice(asidesEnd(next, at), 0, { role: 'assistant', text: '', streaming: true }) }
         patch(id, { messages: next })
         return id
@@ -463,7 +470,7 @@ export function createBotThreads(initialSelected: string | null = null) {
         return id
       }
       if (event.type === 'chat:done') {
-        const at = streamingAt(current.messages), next = [...current.messages]
+        const kept = storedKey(current.messages, event.key), at = kept ? -1 : streamingAt(current.messages), next = current.messages.filter(m => !kept || !m.streaming || !!m.by)
         if (at >= 0) next[at] = { ...next[at]!, text: event.text || next[at]!.text, streaming: false, ...(event.id ? { id: event.id } : {}), ...(event.key ? { key: event.key } : {}), ...(event.evidence ? { evidence: event.evidence } : {}), ...(event.files?.length ? { files: event.files } : {}), ...(event.options?.length ? { options: event.options } : {}) }
         settle(id, at >= 0 ? underAsides(next, at) : next)
         return id
