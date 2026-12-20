@@ -19,7 +19,7 @@ export type Script = (step: Step) => Promise<TurnOutcome | undefined>
 export const said = (answer: string): TurnOutcome => ({ answer, asked: false, unfinished: false, steps: 0, delivered: true })
 export const handedBack = (text: string, source = 'https://found.example/it'): TurnOutcome => { const handBack: HandBack = { items: [{ text, sources: [source] }], status: 'done' }; return { ...said(text), handBack } }
 
-export async function peerDesk(names: readonly string[], script: Script, at?: VaultPaths) {
+export async function peerDesk(names: readonly string[], script: Script, at?: VaultPaths, make?: TurnKit['make']) {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const paths = at ?? await initVault(await mkdtemp(join(temporary, 'engram-peer-desk-')), { git: false })
@@ -28,7 +28,7 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
   else for (const bot of await loadBots(paths)) bots[bot.name] = bot
   const nameOf = (id: string): string => Object.values(bots).find(bot => bot.id === id)?.name ?? id
   const events: EngramEvent[] = [], turns: { bot: string; message: string; peer: boolean; report: boolean }[] = [], outcomes = new Map<string, TurnOutcome | undefined>(), aborts = new Map<string, AbortController>(), counts = new Map<string, number>()
-  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => team.tools(lane, kit, () => undefined) }
+  const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => team.tools(lane, kit, () => undefined), ...(make ? { make } : {}) }
   const team: ReturnType<typeof teamRunner> = teamRunner({
     paths, askFor: (channel, confirm, waitMs) => tasks.askFor(channel, confirm, waitMs), waitingForPerson: channel => tasks.waitingForPerson(channel), closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined,
     stop: async channel => { await tasks.stopChannel(channel) },

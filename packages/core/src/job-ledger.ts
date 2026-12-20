@@ -75,7 +75,7 @@ export function backToWork(task: DelegatedTask, m: TeamMember, state: 'hired' | 
 
 const dropped = (m: TeamMember): boolean => m.state === 'released' && (m.review?.note === TAKEN_OFF || (!m.result && !m.unfinished && !m.ended && !m.handBack))
 export const jobParts = (task: DelegatedTask): TeamMember[] => (task.team?.members ?? []).filter(m => m.background && jobPart(m) && !dropped(m))
-export const jobDeadline = (task: DelegatedTask): number => Date.parse(task.createdAt) + (jobParts(task).some(member => member.then) ? 45_000 : jobParts(task).length ? 35_000 : 60_000)
+export const jobDeadline = (task: DelegatedTask): number => Date.parse(task.createdAt) + (jobParts(task).some(member => member.own) ? 60_000 : jobParts(task).some(member => member.then) ? 45_000 : jobParts(task).length ? 35_000 : 60_000)
 export const jobDue = (task: DelegatedTask): number => task.dueAt ? Date.parse(task.dueAt) : Infinity
 
 export type PartViewState = 'queued' | 'running' | 'done' | 'partial' | 'failed' | 'waiting' | 'stopped'

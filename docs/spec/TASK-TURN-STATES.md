@@ -34,6 +34,20 @@ Phases: **first** = the person's own turn before any answer; **booked** = answer
 | F9 | first | any failure, again after one more try | the turn's own one line | ask, that line | failed; the task adds no line |
 | P1 | group member, message named nobody | passes | nothing | nothing | done; the inbox item done, no row |
 
+## Own parts
+
+`build()` hands the bot's own heavy work (a file, a document, code, an app on this computer) to a part of its own in the job of the turn, the same machinery `assign` uses. The lead step ends at once and the bot's slot is free; the part runs in the background on the build menu and its result comes back through the result step. `apps/desktop/test/own-part.test.ts` walks every row by id.
+
+| id | from | event | to | side effect |
+|---|---|---|---|---|
+| O1 | — | `build()` accepted | hired | job created or joined; the lead step ends; the task waits on the part |
+| O2 | — | `build()` refused by the job limits | — | a tool fact with the reason; nothing starts |
+| O3 | hired | no other own part of this bot is working | working | its steps show on the room's live line |
+| O4 | hired | another own part of this bot is working | hired | it waits and starts when that one ends, in order |
+| O5 | working | a message from the person | working | the message runs as its own lead step at once; the part goes on |
+| O6 | working | final text | done | result = its text and file cards; one result step is owed |
+| O7 | hired / working | stop | released | nothing marked failed; one stop line |
+
 ## Interim lines
 
 An interim line is the model's own text before a tool call. The host shows it and stores it as written, the same live, after reload and on any page of the transcript. The host does not check its language. Base hid an English interim line in a Korean thread twice: in main before storage and in the renderer while live. Cut 10 removes that language drop (plan cut 10, brief "the language drop of interim text"; ANSWER-SPEC §5 "the host never deletes a sentence", §8 voice rules "are not enforced by host checks"). Both halves go, so live and reload cannot disagree. Korean interim lines come from the prompt rule "In a Korean thread every line is Korean". An English interim line in a Korean room is a prompt defect to fix in the prompt, not in the host.

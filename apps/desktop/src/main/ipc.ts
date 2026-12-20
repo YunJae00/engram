@@ -145,7 +145,7 @@ import { startFirstFiling } from './first-filing.js'
 import { registerFirstSetupIpc } from './first-setup.js'
 import { meaningScores, skillShortlist } from './meaning.js'
 import { setTimeout as delay } from 'node:timers/promises'
-import { answer, greet, type AnswerOptions } from './answer.js'
+import { answer, greet, makePart, type AnswerOptions } from './answer.js'
 import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl, openLanes, watchOpenLanes } from './agent-browser.js'
@@ -1035,7 +1035,7 @@ export function registerIpc(ctx: VaultContext): void {
         broadcast({ type: 'notices:changed' })
         return item
       })
-      const chat = noticed.then(() => accepted.done).then(() => undefined, error => { flog('standing', error); return 'failed' as const })
+      const chat = noticed.then(() => accepted.done).then(() => jobEnd(), error => { flog('standing', error); return 'failed' as const })
       void chat.finally(async () => {
         const item = await noticed
         const last = (await readBotTranscript(paths, room).catch(() => [])).filter(turn => turn.role === 'assistant' && (turn.at ?? '') >= begun).at(-1)
@@ -1048,10 +1048,10 @@ export function registerIpc(ctx: VaultContext): void {
           const job = (await listTasks(paths)).filter(one => one.botId === room && one.scheduled && one.createdAt >= begun).sort((x, y) => x.createdAt.localeCompare(y.createdAt))[0]
           if (!job) return 'failed'
           if (job.state === 'done' || job.state === 'failed' || job.state === 'stopped') return job.state
-          await new Promise(done => setTimeout(done, 10_000))
+          await new Promise(done => setTimeout(done, 1_000))
         }
       }
-      return { ok: true, ...(accepted.queued ? { started: accepted.started } : {}), ended: chat.then(async failed => ({ state: failed ?? await jobEnd() })) }
+      return { ok: true, ...(accepted.queued ? { started: accepted.started } : {}), ended: chat.then(state => ({ state })) }
     },
     peek: watch => peekWatch(paths, watch),
     log: error => flog('standing', error),
@@ -1340,7 +1340,12 @@ export function registerIpc(ctx: VaultContext): void {
       },
       evidence: workEvidenceTools(paths, channel),
       attachments: attachments.tools,
-      team: { runner: team, kit: { engine, workdir: engineCwd(paths), guided, said: () => turnGoals.get(channel) ?? '', toolsFor: lane => botToolSet({ ...input, channel: lane, native: undefined }) }, changed: () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) } },
+      team: { runner: team, kit: { engine, workdir: engineCwd(paths), guided, said: () => turnGoals.get(channel) ?? '', toolsFor: lane => botToolSet({ ...input, channel: lane, native: undefined }), ...(at ? { make: async job => {
+        const since = Date.now(), said = input.said ?? turnGoals.get(channel) ?? ''
+        const made = await makePart({ paths, botId: at.botId, engine, friends, history: [], ...(at.room !== at.botId ? { room: { id: at.room, name: '', speaker: '' } } : {}) }, said, job, await botToolSet({ ...input, channel: job.lane }), native)
+        await deliverOutputs(paths, native?.cwd ?? await workFolderFor(paths, channel), made, since, said)
+        return made
+      } } : {}) }, changed: () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) } },
       ...(desk ? { apps: { desk: appDesk, office: appOffice, ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel') } } : {}),
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.said ?? '' },
       friends: { desk: friends, named: () => input.said ?? '', card: async what => await team.askFor(channel, async () => 'approve')?.(what) ?? 'cancel', file: async name => { const path = [...attachments.paths, ...earlierOutputs.map(output => output.path)].find(one => basename(one) === name), text = path ? await fileText(path) : undefined; return path && text !== undefined ? { text, attached: attachments.paths.includes(path) } : undefined } },

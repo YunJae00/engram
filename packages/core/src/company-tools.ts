@@ -11,6 +11,7 @@ import { REFUSED_WORDS } from './friend-exchange.js'
 import { createMember, delivered, jobPart, memberOpen, partName, peerItemId, rootOf, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, MEMBER_RESULT_CHARS, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { settleMember, TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
 import { backToWork, jobParts, markTold, cardParts, transitionJob } from './job-ledger.js'
+import { BUILD_TOOL } from './prompt.js'
 import type { VaultPaths } from './vault.js'
 export { handedFrom }
 
@@ -154,13 +155,13 @@ export type PartOutcome = 'found' | 'nothing-in-period' | 'working' | 'unfinishe
 export const partOutcome = (m: TeamMember): PartOutcome => atWork(m) ? 'working' : m.data?.nothing ? 'nothing-in-period' : m.data?.facts.length || m.data?.items?.length || (!m.unfinished && !m.data && !!delivered(m)) ? 'found' : 'unfinished'
 
 function partsOf(task: DelegatedTask | undefined): TeamMember[] {
-  const all = (task?.team?.members ?? []).filter(m => m.background && !!m.botId && !(m.state === 'released' && !m.result))
+  const all = (task?.team?.members ?? []).filter(m => m.background && (!!m.botId || !!m.own) && !(m.state === 'released' && !m.result))
   const shown = task ? cardParts(task) : []
   return all.some(m => m.told) || task?.team?.lateTold ? all.filter(m => shown.includes(m)) : all
 }
 export const teamFiles = (task: DelegatedTask | undefined): FileCard[] => [...new Map(partsOf(task).flatMap(m => m.cards ?? []).map(card => [card.href, card])).values()]
 export function lateParts(task: DelegatedTask): string[] {
-  const parts = (task.team?.members ?? []).filter(m => m.background && !!m.botId && jobPart(m))
+  const parts = (task.team?.members ?? []).filter(m => m.background && (!!m.botId || !!m.own) && jobPart(m))
   const open = parts.filter(atWork)
   return task.team?.lateTold || parts.some(m => m.late) ? [] : open.map(m => m.id)
 }
@@ -430,6 +431,25 @@ async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan
     ...(taken.length ? { takenOff: taken.map(m => m.topic || m.role) } : {}),
     ...(started.length ? { runs: 'in the background; the one result comes back to this thread by itself' } : {}),
   })
+}
+
+export function buildTool(host: Pick<AssignHost, 'change' | 'later'>): AgentTool {
+  return {
+    ...BUILD_TOOL, effect: 'act', acts: false, facts: true,
+    async run(args) {
+      const what = String(args['what'] ?? '').trim().slice(0, 1500)
+      if (!what) throw new Error('what needs the job.')
+      const made = await host.change((task, tasks = [task]) => {
+        const why = ENDED.includes(task.state) ? JOB_ENDED : hireRefusal({ ...task, team: task.team ?? newTeam() }, null, 1, 1, tasks)
+        if (why) return { why }
+        task.team ??= newTeam()
+        return { id: createMember(task, null, { role: UNNAMED, brief: what, own: true, make: true, background: true, title: jobTitle(what) }, new Date().toISOString()).id }
+      }) ?? { why: NO_JOB }
+      if ('why' in made) return JSON.stringify({ started: [], refused: [{ reason: made.why }] })
+      await host.later([made.id])
+      return JSON.stringify({ started: [{ part: jobTitle(what) }], runs: 'in the background; the one result comes back to this thread by itself' })
+    },
+  }
 }
 
 export const RUNNING_JOB_TOOLS: readonly string[] = ['steer', 'stop']

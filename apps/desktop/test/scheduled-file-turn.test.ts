@@ -21,9 +21,10 @@ afterAll(async () => { await rm(base, { recursive: true, force: true }) })
 it('a scheduled run that makes a file and writes no words shows its ask and the file card in the room, like the task it ends', async () => {
   const world = await appWorld('claude', join(base, 'claude'))
   await mkdir(join(host.home, 'userData'), { recursive: true })
+  let handed = false
   chosen.engine = { ...world.engine, runTools: async (job: ToolSessionJob) => {
-    const build = job.tools.find(tool => tool.name === 'build')
-    if (build) await build.run({ what: '화분 물주기 표' })
+    const build = handed ? undefined : job.tools.find(tool => tool.name === 'build')
+    if (build) { handed = true; await build.run({ what: '화분 물주기 표' }) }
     else await job.tools.find(tool => tool.name === 'file_create_copy')?.run({ name: '물주기.txt', content: '몬스테라 월요일\n스투키 격주' })
     return { answer: '' }
   } } as Engine
@@ -44,9 +45,10 @@ it('a scheduled run that makes a file and writes no words shows its ask and the 
 it('a scheduled run that made a file and wrote no words keeps its notice, named after the file', async () => {
   const world = await appWorld('claude', join(base, 'notice'))
   await mkdir(join(host.home, 'userData'), { recursive: true })
+  let handed = false
   chosen.engine = { ...world.engine, runTools: async (job: ToolSessionJob) => {
-    const build = job.tools.find(tool => tool.name === 'build')
-    if (build) await build.run({ what: '주간 장보기 목록' })
+    const build = handed ? undefined : job.tools.find(tool => tool.name === 'build')
+    if (build) { handed = true; await build.run({ what: '주간 장보기 목록' }) }
     else await job.tools.find(tool => tool.name === 'file_create_copy')?.run({ name: '장보기.txt', content: '우유\n달걀' })
     return { answer: '' }
   } } as Engine

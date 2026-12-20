@@ -159,10 +159,10 @@ async function inventory(): Promise<Record<string, string>> {
     task: '{task}', flags: flags(['open_app']), persona: '{persona}', memory: '{memory}', onScreen: '{on screen}', resume: '{resume}',
     skills: [{ name: '{skill}', description: '{skill description}' }],
     history: [{ role: 'user', text: '{earlier ask}' }, { role: 'assistant', text: '{earlier answer}' }],
-    context: { self: { brief: '{charter}' }, roster: '{roster}', attachments: '{attachments}', recovery: '{recovery}', turn: '{turn}', team: '{team}', outputs: '{outputs}', plan: true, calendar: '{calendar}', build: { what: '{what}', said: '{first line}', heard: ['{heard}'] } },
+    context: { self: { brief: '{charter}' }, roster: '{roster}', attachments: '{attachments}', recovery: '{recovery}', turn: '{turn}', team: '{team}', outputs: '{outputs}', plan: true, calendar: '{calendar}', build: { what: '{what}' } },
   }).prompt)
   add('lead.turn.opening', promptFor({ task: '', flags: flags([]), history: [{ role: 'user', text: '{earlier ask}' }, { role: 'assistant', text: '{earlier answer}' }] }).opening!)
-  add('lead.turn.bare', promptFor({ task: '{task}', flags: flags([]), context: { build: { what: '{what}', said: '', heard: [] } } }).prompt)
+  add('lead.turn.bare', promptFor({ task: '{task}', flags: flags([]), context: { build: { what: '{what}' } } }).prompt)
   add('lead.steer', withSteer('{text}', ['{said}']))
 
   add('utility.base', UTILITY_BASE)

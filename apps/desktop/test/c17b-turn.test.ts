@@ -14,6 +14,7 @@ import { SessionPool, type SdkUserMessage, type SessionSdk } from '../src/main/e
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { sessionRules } from '../../../packages/core/test/rules.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
+import { ownWork } from './helpers/own-work.js'
 fakeClockEach()
 
 const ipc = readFileSync(join(__dirname, '../src/main/ipc.ts'), 'utf8')
@@ -48,7 +49,7 @@ describe('a correction reaches the model as typed, and the thread says what it c
     expect(told.indexOf('냉동 품목은 312개예요.')).toBeLessThan(told.lastIndexOf(message))
     expect(told).not.toMatch(NO_HOST_NOTE)
   })
-  it('a 냉장 reply the model writes after a build is posted exactly as written, and the build gets only the arguments the model gave', async () => {
+  it('a 냉장 reply the model writes in its own part after a build is its result exactly as written, and the build gets only the arguments the model gave', async () => {
     const draft = '냉장 품목 수량은 205개예요.\n\n표로도 넣어 뒀어요.'
     const seen: Record<string, unknown>[] = []
     const book: AgentTool = { name: 'file_create_workbook', description: 'makes a workbook', argsSchema: { type: 'object', properties: {}, required: [] }, run: async args => { seen.push(args); return JSON.stringify({ markdownLink: '[냉장-수량.xlsx](engram-artifact:cold-count.xlsx)' }) } }
@@ -58,8 +59,9 @@ describe('a correction reaches the model as typed, and the thread says what it c
       await job.tools.find(tool => tool.name === 'file_create_workbook')!.run({ name: '냉장-수량.xlsx' }, { task: message })
       return draft
     }, earlier)
-    const { result } = await answerTurn(world, message, { tools: [book] })
-    expect(result!.answer).toBe(draft)
+    const work = await ownWork(world, message, [book])
+    await answerTurn(world, message, { tools: [book, work.build] })
+    expect((await work.part()).result).toBe(draft)
     expect(seen).toEqual([{ name: '냉장-수량.xlsx' }])
     expect(jobs).toHaveLength(2)
     expect(jobs[0]!.tools.map(tool => tool.name)).toEqual(['build'])
@@ -122,7 +124,7 @@ describe('a correction reaches the model as typed, and the thread says what it c
   it('the model reads the meaning from the thread and the named file with its own call; no route or pre-read is left in answer or ipc', () => {
     for (const gone of ['namedText', 'namedBy', 'askNow', 'routeAsk', 'fileGiven', 'const meant', 'deskLane', 'deskKind', 'deskLight']) expect(own).not.toContain(gone)
     expect(ipc.split('\n').filter(line => /\brouted\b|\bdeskLane\(|\bdeskKind\(|\brouteAsk\(/.test(line))).toEqual([])
-    expect(own).toContain("const lead = [...chat.length < everyTool.length || native ? [...chat, build] : chat, ...pass ? [passing] : []]")
+    expect(own).toContain("const lead = [...chat.filter(tool => tool.name !== BUILD_TOOL.name), ...making, ...pass ? [passing] : []]")
     expect(own).toContain("else result = await step('lead', notes, lead, undefined, handed.signal)")
     expect(ipc).toMatch(/await deliverAnswer\(result\.answer, result\.asked \? result\.options : \[\], result\.files\)/)
   })

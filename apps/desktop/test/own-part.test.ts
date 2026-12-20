@@ -1,0 +1,109 @@
+import { readFileSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { teamFiles, type AgentTool, type Engine, type ToolSessionJob } from 'core'
+import { peerDesk, said } from './peer-desk.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+import type { Made, MakeJob } from '../src/main/team-runner.js'
+
+fakeClockEach()
+
+const { makePart, openWorld } = await import('../src/main/answer.js')
+
+function maker() {
+  const jobs: MakeJob[] = [], finish: ((made: Made) => void)[] = []
+  const make = (job: MakeJob): Promise<Made> => { jobs.push(job); job.onStep('표 칸 채우는 중'); return new Promise<Made>(done => finish.push(done)) }
+  return { jobs, finish, make }
+}
+const own = async (desk: Awaited<ReturnType<typeof peerDesk>>) => (await desk.jobs('누리'))[0]?.team?.members.filter(m => m.own).map(m => m.state) ?? []
+
+it('O1 O3 O5 O6: build hands the file to a part of the bot\'s own, the slot is free at once, a later question is answered while the part works, and the part\'s file comes back through one result step', async () => {
+  const work = maker(), facts: Record<string, unknown>[] = []
+  const desk = await peerDesk(['누리'], async step => {
+    if (step.extra?.report) return said('동아리 회비 장부를 만들었어요.')
+    if (step.nth === 1) { facts.push(await step.use('build', { what: '동아리 회비 장부 엑셀' })); return said('회비 장부 파일 만들게요.') }
+    return said('한 시간은 3,600초예요.')
+  }, undefined, work.make)
+  await desk.chat('누리', '동아리 회비 장부 엑셀로 정리해 줘')
+  await vi.waitFor(() => expect(work.jobs).toHaveLength(1))
+  expect(facts).toEqual([{ started: [{ part: expect.any(String) }], runs: expect.stringContaining('background') }])
+  expect(work.jobs[0]!.what).toBe('동아리 회비 장부 엑셀')
+  expect(desk.tasks.activeChannels()).toEqual([])
+  expect(await own(desk)).toEqual(['working'])
+  expect((await desk.jobs('누리'))[0]!.state).toBe('waiting')
+
+  await desk.chat('누리', '한 시간은 몇 초야?')
+  await vi.waitFor(async () => expect(await desk.room('누리')).toContain('한 시간은 3,600초예요.'))
+  expect(await own(desk)).toEqual(['working'])
+  expect(work.jobs[0]!.signal.aborted).toBe(false)
+
+  let shown: ReturnType<typeof teamFiles> = []
+  desk.team.reportTo(async (channel, id) => { shown = teamFiles((await desk.jobs('누리')).find(one => one.id === id)); await desk.tasks.report(id, channel) })
+  work.finish[0]!({ answer: '회비 장부를 만들었어요.', files: [{ name: '회비 장부.xlsx', href: 'dues.xlsx' }] })
+  await desk.idle()
+  expect(shown).toEqual([{ name: '회비 장부.xlsx', href: 'dues.xlsx' }])
+  expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)
+  const [job] = await desk.jobs('누리')
+  expect(job!.state).toBe('done')
+  expect(job!.team!.members.filter(m => m.own).map(m => ({ result: m.result, ended: m.ended }))).toEqual([{ result: '회비 장부를 만들었어요.', ended: undefined }])
+  expect(job!.team!.members.find(m => m.own)!.cards).toEqual([{ name: '회비 장부.xlsx', href: 'dues.xlsx' }])
+  expect((await desk.room('누리')).filter(line => line === '동아리 회비 장부를 만들었어요.')).toHaveLength(1)
+})
+
+it('O4 O2: a second build waits as hired until the first own part ends, and a third one over the limit is refused with its reason', async () => {
+  const work = maker(), facts: Record<string, unknown>[] = []
+  const desk = await peerDesk(['누리'], async step => {
+    if (step.extra?.report) return said('둘 다 만들었어요.')
+    for (const what of ['출석부 엑셀', '공지문 문서', '발표 자료']) facts.push(await step.use('build', { what }))
+    return said('하나씩 만들게요.')
+  }, undefined, work.make)
+  await desk.chat('누리', '출석부랑 공지문 만들어 줘')
+  await vi.waitFor(() => expect(work.jobs).toHaveLength(1))
+  expect(facts[2]).toEqual({ started: [], refused: [{ reason: expect.stringMatching(/^Own part limit/) }] })
+  expect(await own(desk)).toEqual(['working', 'hired'])
+  expect(work.jobs.map(job => job.what)).toEqual(['출석부 엑셀'])
+  work.finish[0]!({ answer: '출석부를 만들었어요.' })
+  await vi.waitFor(() => expect(work.jobs.map(job => job.what)).toEqual(['출석부 엑셀', '공지문 문서']))
+  expect(await own(desk)).toEqual(['done', 'working'])
+  work.finish[1]!({ answer: '공지문을 만들었어요.' })
+  await desk.idle()
+  expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)
+})
+
+it('O7: a stop while the own part works aborts it and releases the part, nothing marked failed', async () => {
+  const work = maker()
+  const desk = await peerDesk(['누리'], async step => { await step.use('build', { what: '여행 경비 정산표' }); return said('정산표 만들게요.') }, undefined, work.make)
+  await desk.chat('누리', '여행 경비 정산표 만들어 줘')
+  await vi.waitFor(() => expect(work.jobs).toHaveLength(1))
+  await desk.stop('누리')
+  await vi.waitFor(() => expect(work.jobs[0]!.signal.aborted).toBe(true))
+  const [job] = await desk.jobs('누리')
+  expect(job!.state).toBe('stopped')
+  expect(job!.team!.members.map(m => ({ state: m.state, ended: m.ended }))).toEqual([{ state: 'released', ended: 'stopped' }])
+})
+
+it('every own-part row of the state table is walked by this file', () => {
+  const table = readFileSync(new URL('../../../docs/spec/TASK-TURN-STATES.md', import.meta.url), 'utf8')
+  const ids = [...table.matchAll(/^\| (O\d+) \|/gm)].map(match => match[1])
+  const titles = readFileSync(new URL(import.meta.url), 'utf8')
+  expect(ids.length).toBeGreaterThan(0)
+  for (const id of ids) expect(titles).toMatch(new RegExp(`it\\('[^']*\\b${id}\\b`))
+})
+
+it('the own part runs the same build step on both engines: big tier, its own build session, the build menu without build itself', async () => {
+  const shape = async (id: 'claude' | 'codex') => {
+    const seen: ToolSessionJob[] = []
+    const engine = { id, desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { seen.push(job); return { answer: '모임 안내문을 만들었어요.' } } } as unknown as Engine
+    const root = await mkdtemp(join(process.cwd(), 'tmp', 'own-part-'))
+    const tool = (name: string, buildOnly: boolean): AgentTool => ({ name, description: name, argsSchema: { type: 'object', properties: {} }, acts: !buildOnly, ...(buildOnly ? { buildOnly: true } : {}), run: async () => 'ok' })
+    try {
+      const world = await openWorld(root, engine)
+      const made = await makePart(world, '모임 안내문 문서로 써 줘', { what: '모임 안내문 문서', lane: 'x', signal: new AbortController().signal, tokenBudget: 50_000, onStep: () => undefined, onUsage: () => undefined, waitingForPerson: () => false }, [tool('file_read', false), tool('word_write', true)])
+      return { answer: made.answer, jobs: seen.map(job => ({ tier: job.tier, session: job.sessionKey?.replace(/^.*:/, ':'), tools: job.tools.map(one => one.name) })) }
+    } finally { await rm(root, { recursive: true, force: true }) }
+  }
+  const claude = await shape('claude'), codex = await shape('codex')
+  expect(claude).toEqual({ answer: '모임 안내문을 만들었어요.', jobs: [{ tier: 'big', session: ':build', tools: ['file_read', 'word_write'] }] })
+  expect(codex).toEqual(claude)
+})

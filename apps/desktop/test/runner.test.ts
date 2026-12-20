@@ -14,6 +14,7 @@ import { voiceFaults } from '../scripts/reply-checks.mts'
 import { logCallInputs } from '../src/main/session-diagnostics.js'
 import { unwrapped } from '../../../packages/core/test/outside-text.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
+import { ownWork } from './helpers/own-work.js'
 
 const scratch: string[] = []
 const resultRows = (reports: CaseRun['reports']) => reports.map(report => ({ role: 'assistant' as const, text: report.text, result: true }))
@@ -64,10 +65,12 @@ describe('a lead step while its teammates are at work', () => {
     const world = await openWorld(await temp(), engine)
     const tools = ['open_page', 'search_web', 'search_chats', 'assign', 'steer', 'stop', 'send_message'].map((name): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, acts: name === 'send_message', run: async () => '' }))
     const native = { cwd: world.paths.workspace } as NativeTools
+    const { build } = await ownWork(world, '새벽에 여는 빵집 두 곳 알아보고 그동안 단골집 사장님께 문자 보내줘', tools)
+    tools.push(build)
     const task = await createTask(world.paths, '새벽에 여는 빵집 두 곳 알아보고 그동안 단골집 사장님께 문자 보내줘', world.botId)
     const mate = (role: string, state: TeamMember['state']): TeamMember => ({ id: role, parentId: null, depth: 1, role, brief: '새벽 빵집 조사', background: true, state, sessionKey: `team-${role}`, hiredAt: new Date().toISOString() })
     const setTeam = (one: TeamMember['state']) => updateTask(world.paths, task.id, t => { t.state = 'running'; t.team = { members: [mate('지민', one), mate('서연', 'done')], hires: 2, maxHires: 6, maxDepth: 2, big: false } })
-    const current = async () => (await listTasks(world.paths))[0]!
+    const current = async () => (await listTasks(world.paths)).find(one => one.id === task.id)!
     await setTeam('working')
     await answer(world, continuationPrompt(await current(), 'restart'), { internal: true, waits: true, tools, native })
     for (const reason of ['approved', 'answer', 'limit'] as const) await answer(world, continuationPrompt(await current(), reason), { internal: true, tools, native })
@@ -280,20 +283,21 @@ describe('jobs reached through the answer path', () => {
     expect(heard).toContain('배 수확일 찾아줘')
   })
 
-  it('sends a second message after the first answer word, after the answer ended, or after a command started in the build step, and records where each one went', async () => {
+  it('a second message sent after the hand-off ended or after a command started in the own part is a turn of its own, answered while the part works, and the part\'s result still comes back', async () => {
     const engine = { ...fakeEngine(async job => {
       if (job.prompt.includes('앵두')) { job.onToken?.('앵두는 유월에 익어요.'); return '앵두는 유월에 익어요.' }
+      if (job.prompt.includes(HANDED_BACK)) return '감은 시월 둘째 주에 따요.'
       const build = job.tools.find(tool => tool.name === 'build')
-      if (build) { job.onToken?.('감 따는 날을 '); await build.run({ what: '감 따는 날 계산' }).catch(() => undefined); return '' }
+      if (build) { job.onToken?.('감 따는 날 계산할게요.'); await build.run({ what: '감 따는 날 계산' }).catch(() => undefined); return '' }
       job.native?.onCall?.('Bash', { command: 'sh family.sh' })
       await new Promise(resolve => setTimeout(resolve, 300))
       return '감은 시월 둘째 주에 따요.'
     }), id: 'claude' } as Engine
     const out = await temp()
     const plum = '앵두 익는 달도 알려줘'
-    const timed = (id: string, from: 'token' | 'end' | 'command'): EvalCase => ({ id, ask: () => '감 따는 날 찾아줘', second: { afterMs: 50, text: plum, from }, grade: run => ({ inLeadTurn: run.turns[0]?.message === plum && /유월/.test(run.trace.final.text), ownTurn: /유월/.test(run.turns[0]?.final.text ?? '') && /시월/.test(run.trace.final.text) }) })
-    const rows = await runCases([timed('word-timed', 'token'), timed('end-timed', 'end'), timed('command-timed', 'command')], engine, { out, workers: 1, deadlineMs: 8_000 })
-    expect(rows.map(row => row.checks)).toEqual([{ inLeadTurn: true, ownTurn: false }, { inLeadTurn: false, ownTurn: true }, { inLeadTurn: true, ownTurn: false }])
+    const timed = (id: string, from: 'end' | 'command'): EvalCase => ({ id, ask: () => '감 따는 날 찾아줘', second: { afterMs: 50, text: plum, from }, grade: run => ({ ownTurn: run.turns.some(turn => turn.message === plum && /유월/.test(turn.final.text)), result: run.reports.some(report => /시월/.test(report.text)) }) })
+    const rows = await runCases([timed('end-timed', 'end'), timed('command-timed', 'command')], engine, { out, workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(rows.map(row => row.checks)).toEqual([{ ownTurn: true, result: true }, { ownTurn: true, result: true }])
   })
 
   it('counts the lead\'s own line back to a message sent mid-answer as that turn\'s first visible text and as one of its bubbles', async () => {

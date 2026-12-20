@@ -10,7 +10,8 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 import { type TurnKit } from '../src/main/team-runner.js'
 import { teamRunner } from './peer-room.js'
 import { assigned } from './assigned.js'
-import { answer as answerTurn, openWorld } from '../src/main/answer.js'
+import { answer as answerTurn, openWorld, placeOfWorld } from '../src/main/answer.js'
+import { ownWork } from './helpers/own-work.js'
 import { drawnBubbles } from '../src/renderer/src/markdown.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { judged, JUDGED, openRuleLines } from '../../../packages/core/test/rules.js'
@@ -100,6 +101,11 @@ const WORKDIR = join(temporary, 'stack19') as EngineCwd
 const brain = (script: (job: ToolSessionJob) => Promise<ToolSessionResult>): Engine => ({ id: 'mock', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, runTools: async (job: ToolSessionJob) => { const build = job.tools.find(one => one.name === 'build'); if (!build) return script(job); await Promise.resolve(build.run({ what: job.prompt }, { task: '' })).catch(() => undefined); return { answer: '' } } }) as unknown as Engine
 const SLIDES = [{ title: '동네 도서관 소개' }, { title: '이용 시간', bullets: ['평일 오전 9시부터 밤 10시'] }, { title: '프로그램', bullets: ['주말 그림책 읽기'] }]
 const world = async (tag: string, engine: Engine) => { await mkdir(temporary, { recursive: true }); return openWorld(await mkdtemp(join(temporary, `engram-s19-${tag}-`)), engine) }
+const made = async (tag: string, engine: Engine, ask: string, tools: AgentTool[]) => {
+  const opened = await world(tag, engine), work = await ownWork(opened, ask, tools)
+  await answerTurn(opened, ask, { tools: [...tools, work.build] })
+  return work.part()
+}
 const receipt = { artifact: 'a9', path: '/out/동네 도서관 소개.pptx', markdownLink: '[동네 도서관 소개.pptx](engram-artifact:a9)', completeReadback: true }
 
 describe('stack-19: one clock (fake time) across both branches', () => {
@@ -125,7 +131,7 @@ describe('stack-19: one clock (fake time) across both branches', () => {
     expect(quick).toEqual([])
   }, 30_000)
 
-  it('a deck build ends under 60 s: 25 s to the build, a 2 s build, then the model\'s own reply closes the turn as written, and the host checks or reads back nothing', async () => {
+  it('a deck build ends under 60 s: 25 s to the build, a 2 s build, then the model\'s own reply is the own part\'s result as written, and the host checks or reads back nothing', async () => {
     const tools = officeTools({ run: async () => { await wait(2000); return receipt } })
     let read = 0, quick = 0
     const reader: AgentTool = { name: 'file_read_package', description: 'reads a package', argsSchema: { type: 'object' }, run: async () => { read++; return '{}' } }
@@ -136,12 +142,11 @@ describe('stack-19: one clock (fake time) across both branches', () => {
       await wait(1000)
       return { answer: reply }
     }), quick: async () => { quick++; return '' } } as Engine
-    const opened = await world('deck', engine)
     const since = Date.now()
-    const { result } = await answerTurn(opened, '동네 도서관 소개 발표 자료 3장 만들어줘', { tools: [...tools, reader] })
+    const part = await made('deck', engine, '동네 도서관 소개 발표 자료 3장 만들어줘', [...tools, reader])
     expect(Date.now() - since).toBeLessThan(60_000)
-    expect(result?.answer).toBe(reply)
-    expect(result?.files).toEqual([{ name: '동네 도서관 소개.pptx', href: 'a9' }])
+    expect(part.result).toBe(reply)
+    expect(part.cards).toEqual([{ name: '동네 도서관 소개.pptx', href: 'a9' }])
     expect([read, quick]).toEqual([0, 0])
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
   }, 30_000)
@@ -219,10 +224,10 @@ describe('stack-19: "멈춰" halts within 3 s and nothing posts after', () => {
     expect([searched.length, quick]).toEqual([2, 0])
   }, 30_000)
 
-  it('during a build: the turn ends at once, with no answer and no read-back', async () => {
-    const stop = new AbortController()
+  it('during a build: a stop of the room ends the own part at once, with no result and no read-back', async () => {
     let read = 0, stoppedAt = 0
-    const tools = officeTools({ run: async () => { setTimeout(() => { stoppedAt = Date.now(); stop.abort() }, 500); await wait(10_000); return receipt } })
+    const ask = '동네 도서관 소개 발표 자료 만들어줘'
+    const tools = officeTools({ run: async () => { setTimeout(() => { stoppedAt = Date.now(); void opened.team!.stop(placeOfWorld(opened).channel) }, 500); await wait(10_000); return receipt } })
     const reader: AgentTool = { name: 'file_read_package', description: 'reads a package', argsSchema: { type: 'object' }, run: async () => { read++; return '{}' } }
     const engine = brain(async job => {
       await job.tools.find(tool => tool.name === 'ppt_build')!.run({ slides: SLIDES }).catch(() => '')
@@ -230,11 +235,12 @@ describe('stack-19: "멈춰" halts within 3 s and nothing posts after', () => {
       await job.tools.find(tool => tool.name === 'file_read_package')!.run({}).catch(() => '')
       return { answer: '다 만들었어요.' }
     })
-    const { result, trace } = await answerTurn(await world('stop', engine), '동네 도서관 소개 발표 자료 만들어줘', { tools: [...tools, reader], signal: stop.signal })
+    const opened = await world('stop', engine), work = await ownWork(opened, ask, [...tools, reader])
+    await answerTurn(opened, ask, { tools: [...tools, reader, work.build] })
+    const part = await work.part()
     expect(stoppedAt).toBeGreaterThan(0)
     expect(Date.now() - stoppedAt).toBeLessThan(3000)
-    expect(result).toBeUndefined()
-    expect(trace.end).toBe('stop')
+    expect({ state: part.state, ended: part.ended, result: part.result }).toEqual({ state: 'released', ended: 'stopped', result: undefined })
     expect(read).toBe(0)
   }, 30_000)
 })
@@ -256,10 +262,10 @@ describe('stack-19: fixes after the branch results', () => {
     const book: AgentTool = { name: 'file_create_workbook', description: 'book', argsSchema: { type: 'object', properties: {} }, run: async () => JSON.stringify({ markdownLink: '[월별 지출.xlsx](engram-artifact:b1)' }) }
     let menu: unknown
     const engine = brain(async job => { menu = job.tools.find(tool => tool.name === 'file_create_workbook'); await job.tools.find(tool => tool.name === 'file_create_workbook')!.run({ name: '월별 지출.xlsx', sheets: [{ sheet: '합계', rows: [['1월', 1]] }] }); return { answer: reply } })
-    const { result } = await answerTurn(await world('book', engine), ask, { tools: [book] })
-    expect(result!.answer).toBe(reply)
-    expect(result!.answer).not.toContain('시트 1개로 만들었어요')
-    expect(result!.files).toEqual([{ name: '월별 지출.xlsx', href: 'b1' }])
+    const part = await made('book', engine, ask, [book])
+    expect(part.result).toBe(reply)
+    expect(part.result).not.toContain('시트 1개로 만들었어요')
+    expect(part.cards).toEqual([{ name: '월별 지출.xlsx', href: 'b1' }])
     expect(JSON.stringify(menu)).not.toMatch(/"reply"|"more"/)
   })
 })
@@ -271,14 +277,14 @@ describe('stack-19: Codex-cap decisions', () => {
     const reply = '봄 산행 안내 자료를 2장으로 만들었어요.'
     let schema: unknown
     const engine = brain(async job => { const tool = job.tools.find(one => one.name === 'ppt_build')!; schema = tool.argsSchema; await tool.run({ slides: [{ title: 'Spring hike plan and club goals 안내' }, { title: '일정' }] }); return { answer: reply } })
-    const { result } = await answerTurn(await world('title', engine), '봄 산행 안내 PPT 2장 만들어줘', { tools: [deck] })
+    const part = await made('title', engine, '봄 산행 안내 PPT 2장 만들어줘', [deck])
     expect(schema).toEqual({ type: 'object', properties: {}, required: [] })
-    expect(result!.answer).toBe(reply)
-    expect(result!.answer).not.toContain('Spring hike')
+    expect(part.result).toBe(reply)
+    expect(part.result).not.toContain('Spring hike')
   })
   it('c19b r3 #2: no build ends the turn, so a second file is still made and the model\'s answer after both is posted as written', async () => {
-    const made: string[] = []
-    const fake = (name: string, link: string): AgentTool => ({ name, description: name, argsSchema: { type: 'object', properties: {} }, run: async () => { made.push(name); return JSON.stringify({ artifact: link.slice(-3, -1), path: `/out/${link.slice(1, link.indexOf(']'))}`, markdownLink: link, completeReadback: true }) } })
+    const built: string[] = []
+    const fake = (name: string, link: string): AgentTool => ({ name, description: name, argsSchema: { type: 'object', properties: {} }, run: async () => { built.push(name); return JSON.stringify({ artifact: link.slice(-3, -1), path: `/out/${link.slice(1, link.indexOf(']'))}`, markdownLink: link, completeReadback: true }) } })
     const reply = '동네 축제 발표 자료랑 워드 안내문을 둘 다 만들었어요.'
     const engine = brain(async job => {
       await job.tools.find(tool => tool.name === 'ppt_build')!.run({ slides: [{ title: '동네 축제' }] })
@@ -286,10 +292,10 @@ describe('stack-19: Codex-cap decisions', () => {
       await job.tools.find(tool => tool.name === 'word_write')!.run({ title: '동네 축제' })
       return { answer: reply }
     })
-    const { result } = await answerTurn(await world('two', engine), '동네 축제 PPT랑 워드 둘 다 만들어줘', { tools: [fake('ppt_build', '[동네 축제.pptx](engram-artifact:p2)'), fake('word_write', '[동네 축제.docx](engram-artifact:w2)')] })
-    expect(made).toEqual(['ppt_build', 'word_write'])
-    expect(result!.answer).toBe(reply)
-    expect(result!.files).toEqual([{ name: '동네 축제.pptx', href: 'p2' }, { name: '동네 축제.docx', href: 'w2' }])
+    const part = await made('two', engine, '동네 축제 PPT랑 워드 둘 다 만들어줘', [fake('ppt_build', '[동네 축제.pptx](engram-artifact:p2)'), fake('word_write', '[동네 축제.docx](engram-artifact:w2)')])
+    expect(built).toEqual(['ppt_build', 'word_write'])
+    expect(part.result).toBe(reply)
+    expect(part.cards).toEqual([{ name: '동네 축제.pptx', href: 'p2' }, { name: '동네 축제.docx', href: 'w2' }])
   })
   it('c19a r3 #1: two facts read on one page are both in the hand-back, each on its own line, and linking each fact is the model\'s rule', () => {
     const page = 'https://fest.example/gangwon', at = new Date().toISOString()

@@ -1,0 +1,42 @@
+import { expect, test, type ElectronApplication } from '@playwright/test'
+import { appendBotTurn } from 'core'
+import { NO_ERROR, peerWorld, room, say, visibleRows } from './peer-world.js'
+import { closeTestApp } from './navigation.js'
+
+let app: ElectronApplication | undefined
+test.afterEach(async () => { await closeTestApp(app); app = undefined })
+
+const ACK = '회비 장부 파일 만들게요.'
+const ASIDE = '한 시간은 몇 초야?'
+const ASIDE_ANSWER = '한 시간은 3,600초예요.'
+const MADE = '회비 장부를 만들었어요.'
+const RESULT = '동아리 회비 장부를 파일로 만들었어요.'
+
+test('a file the bot makes runs as its own work: the ack shows at once, a question sent meanwhile is answered while it works, and one answer card with the file card follows', async () => {
+  const world = await peerWorld('e2e-own-work', ['누리'], { 누리: [
+    [{ say: ACK }, { tool: 'build', args: { what: '동아리 회비 장부' } }],
+    [{ wait: 5_000 }, { tool: 'file_create_copy', args: { name: '회비 장부.csv', content: '이름,회비\n하린,10000\n도경,10000\n' } }, { say: MADE }],
+    [{ say: ASIDE_ANSWER }],
+    [{ say: RESULT }],
+  ] })
+  const bot = world.bots['누리']!
+  await appendBotTurn(world.paths, bot.id, { role: 'assistant', text: '안녕하세요, 누리예요.', at: new Date(Date.now() - 60_000).toISOString() })
+  app = await world.launch()
+  const sent = Date.now()
+  const page = await say(app, bot, '동아리 회비 장부 파일로 정리해 줘')
+  await expect(page.locator('.bubble-msg.assistant', { hasText: ACK })).toBeVisible()
+  expect(Date.now() - sent).toBeLessThan(2_000)
+  await page.waitForTimeout(1_000)
+  const input = page.getByTestId('bots-input')
+  await input.fill(ASIDE)
+  await input.press('Enter')
+  await expect(page.locator('.bubble-msg.assistant', { hasText: ASIDE_ANSWER })).toBeVisible({ timeout: 4_000 })
+  await expect(page.locator('.bubble-msg.assistant', { hasText: RESULT })).toHaveCount(0)
+  const card = page.getByTestId('answer-file').filter({ hasText: '회비 장부.csv' })
+  await expect(card).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('.bubble-msg.assistant', { hasText: RESULT })).toHaveCount(1)
+  await expect(page.getByTestId('sent-marker')).toHaveCount(0)
+  await expect(page.locator(NO_ERROR)).toHaveCount(0)
+  await expect.poll(() => room(world.paths, bot)).toEqual(['안녕하세요, 누리예요.', '나>동아리 회비 장부 파일로 정리해 줘', ACK, `나>${ASIDE}`, ASIDE_ANSWER, expect.stringContaining(RESULT)])
+  expect((await visibleRows(page)).filter(row => row.startsWith('항목:'))).toEqual([])
+})

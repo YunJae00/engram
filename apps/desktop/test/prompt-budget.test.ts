@@ -225,7 +225,7 @@ const PINNED_EXEMPT: Record<'G2' | 'G3' | 'G4', string[]> = {
 const described = fixture('prompt-descriptions.json') as { sizes: Record<string, number[]>; kept: Record<string, string>; final: Record<string, string> }
 const descriptions = described.sizes
 const MENUS = {
-  lead: ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'propose_edit', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'schedule', 'team', 'room', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'connect', 'use_connector', 'friend', 'keep_in_mind', 'search_chats', 'work_calculate', 'file_read', 'file_read_workbook', 'file_read_package', 'find_files', 'file_move', 'app_read', 'app_text', 'list_apps', 'list_windows', 'read_desktop', 'look_desktop', 'permission_state', 'build', 'collect_results'],
+  lead: ['search_memory', 'read_note', 'find_procedure', 'propose_note', 'propose_edit', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'schedule', 'team', 'room', 'desk_activity', 'notifications', 'standing_approvals', 'teammate_settings', 'preferences', 'connect', 'use_connector', 'friend', 'keep_in_mind', 'search_chats', 'work_calculate', 'file_read', 'file_read_workbook', 'file_read_package', 'find_files', 'file_move', 'app_read', 'app_text', 'list_apps', 'list_windows', 'read_desktop', 'look_desktop', 'permission_state', 'collect_results'],
   reads: ['search_memory', 'read_note', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'ask_person', 'search_chats'],
   helper: ['search_memory', 'read_note', 'open_skill', 'find_skills', 'read_pages', 'open_page', 'search_web', 'read_open_page', 'search_chats'],
 }

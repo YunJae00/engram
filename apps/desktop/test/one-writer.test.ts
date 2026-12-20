@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { continuationPrompt, runBot, type AgentTool, type DelegatedTask, type Engine, type TeamMember, type ToolSessionJob } from 'core'
 import { fakeClock } from './helpers/fake-clock.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
+import { ownWork } from './helpers/own-work.js'
 
 beforeEach(() => { fakeClock() })
 
@@ -65,7 +66,7 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
     expect(result.answer).not.toContain('search.example')
   })
 
-  it('a build: the lead hands the file to the build step, which makes it by its own call on the build menu; its reply after the build is posted as written, and the file travels beside it as one card', async () => {
+  it('a build: the lead hands the file to its own part, which makes it by its own call on the build menu; its reply after the build is the part\'s result as written, and the file travels beside it as one card', async () => {
     const id = '5f0c1a2b-aaaa-bbbb-cccc-0123456789ab-등대 안내문.docx'
     const build = tool('word_write', async () => JSON.stringify({ artifact: id, markdownLink: `[등대 안내문.docx](engram-artifact:${encodeURIComponent(id)})`, completeReadback: true }))
     const jobs: ToolSessionJob[] = []
@@ -77,17 +78,18 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
       await job.tools.find(one => one.name === 'word_write')!.run({ title: '등대 안내문' })
       return DRAFT
     })
-    const { result: made } = await answer(await openWorld(root, engine), '등대 안내문을 문서 파일로 써줘', { tools: [build, tool('search_web', async () => 'unused')] }).finally(() => rm(root, { recursive: true, force: true }))
-    if (!made) throw new Error('no result')
+    const world = await openWorld(root, engine), work = await ownWork(world, '등대 안내문을 문서 파일로 써줘', [build, tool('search_web', async () => 'unused')])
+    await answer(world, '등대 안내문을 문서 파일로 써줘', { tools: [build, tool('search_web', async () => 'unused'), work.build] })
+    const made = await work.part().finally(() => rm(root, { recursive: true, force: true }))
     expect(jobs).toHaveLength(2)
     expect(jobs[0]!.tools.map(one => one.name)).toEqual(['search_web', 'build'])
     expect(jobs[1]!.tools.map(one => one.name)).toEqual(expect.arrayContaining(['word_write', 'search_web']))
     expect(jobs.map(one => one.tier)).toEqual(['small', 'big'])
-    expect(made.answer).toBe(DRAFT)
-    expect(stored(made.answer)).toBe(DRAFT)
-    expect(made.answer).not.toContain('engram-artifact:')
-    expect(made.files).toEqual([{ name: '등대 안내문.docx', href: encodeURIComponent(id) }])
-    expect(withFiles(made.answer, made.files)).toBe(`${DRAFT}\n\n[등대 안내문.docx](engram-artifact:${encodeURIComponent(id)})`)
+    expect(made.result).toBe(DRAFT)
+    expect(stored(made.result!)).toBe(DRAFT)
+    expect(made.result).not.toContain('engram-artifact:')
+    expect(made.cards).toEqual([{ name: '등대 안내문.docx', href: encodeURIComponent(id) }])
+    expect(withFiles(made.result!, made.cards)).toBe(`${DRAFT}\n\n[등대 안내문.docx](engram-artifact:${encodeURIComponent(id)})`)
   })
 
   it('team result: the lead step is handed every teammate\'s words and sources, and its draft is posted as written', async () => {

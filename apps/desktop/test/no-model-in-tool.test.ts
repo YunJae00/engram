@@ -40,7 +40,7 @@ async function build(name: string): Promise<{ during: number; menus: string[][];
       if (handOff) {
         job.onToken?.('슬라이드 만들게요.')
         await handOff.run({ what: '환영회 슬라이드 두 장' })
-        throw new Error('handed to the build step')
+        return { answer: '' }
       }
       const tool = job.tools.find(one => one.name.endsWith('ppt_build'))
       if (tool) {
@@ -54,7 +54,7 @@ async function build(name: string): Promise<{ during: number; menus: string[][];
   } as Engine
   registerIpc(world.ctx)
   await host.handlers.get('chat:send')!({}, { message: ASK, botId: world.bot.id, channel: world.channel, history: [], attachments: [] })
-  await vi.waitFor(async () => expect((await listTasks(world.paths)).every(task => !['queued', 'running'].includes(task.state))).toBe(true))
+  await vi.waitFor(async () => expect((await listTasks(world.paths)).every(task => ['done', 'failed', 'stopped'].includes(task.state))).toBe(true), { timeout: 20_000 })
   return { during, menus, built }
 }
 

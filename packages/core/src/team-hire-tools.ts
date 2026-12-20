@@ -7,7 +7,7 @@ import { outside } from './outside.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
 
 export const MEMBER_RULE = 'Hand back what you found, each item with address and date, or a short account and the files you made. The person reads items as your answer: no notes on how you read. A number not read for this exact thing is labeled. When one way fails try another, then say what is missing. Time is short: hand back as soon as the results hold your part.'
-export const MEMBER_BLOCKED = /^(team|assign|steer|stop|schedule|keep_in_mind|keep_how_to|connect|use_connector|friend|ask_peer|room)$/
+export const MEMBER_BLOCKED = /^(team|assign|build|steer|stop|schedule|keep_in_mind|keep_how_to|connect|use_connector|friend|ask_peer|room)$/
 export const SCREEN_TOOL = /^(app_|desktop_|open_app|look_desktop|read_desktop|list_windows|excel_|word_|ppt_|outlook_|compose_live_document|edit_live_document|read_live_document)/
 export const AUTO_REVIEW = 'auto: sourced lookup'
 
@@ -16,7 +16,8 @@ export const TEAM_ANSWER_MS = 28_000
 export const RESULT_STEP_MS = 6_000
 const SPLIT_CAP_MS = 35_000
 const CHAIN_CAP_MS = 45_000
-export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => !!m.then || !!m.askedBy) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
+const MAKE_CAP_MS = 60_000
+export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => m.own) ? MAKE_CAP_MS : members.some(m => !!m.then || !!m.askedBy) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
 export const LATE_CEILING_MS = 90_000
 export const LOOKUP_MAX_CALLS = 4
 export const LOOKUP_CALL_MS = 5_500
@@ -124,7 +125,9 @@ export function settleMember(member: TeamMember, outcome: MemberOutcome, at: str
   }
   if (outcome.asked) { member.state = 'waiting'; member.result = outcome.answer.trim().slice(0, MEMBER_RESULT_CHARS); return }
   member.state = 'done'
-  member.unfinished = true
+  const made = member.own ? outcome.answer.trim().slice(0, MEMBER_RESULT_CHARS) : ''
+  if (made) member.result = made
+  else member.unfinished = true
 }
 
 export const memberLifecycle = {

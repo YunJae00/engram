@@ -65,7 +65,7 @@ it('refuses each job limit for library opening-hour parts with a reason, countin
   expect(hireRefusal(nested, 'm1', 1, 0, [])).toBeUndefined()
   expect(hireRefusal(nested, 'm2', 1, 0, [])).toBe('Depth limit: a depth-2 member cannot hire. Do this part yourself.')
   expect(hireRefusal(nested, 'm1', 1, 1, [])).toMatch(/^Depth limit: a part of your own runs at depth 1/)
-  const elsewhere = job('b', 'lib', [{ botId: 'lib' }, { botId: 'lib', state: 'done' }])
+  const elsewhere = job('b', 'lib', [{ own: true }, { own: true, state: 'done' }, { botId: 'lib' }])
   expect(hireRefusal(fresh, null, 1, 1, [elsewhere])).toBeUndefined()
   expect(hireRefusal(fresh, null, 2, 2, [elsewhere])).toMatch(/^Own part limit: 1 of 2/)
   expect(hireRefusal(fresh, null, 2, 2, [{ ...elsewhere, state: 'stopped' }])).toBeUndefined()
