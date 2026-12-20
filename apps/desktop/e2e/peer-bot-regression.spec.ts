@@ -459,18 +459,18 @@ test('9. a group made from + with three bots opens at once, sits under its secti
   const id = (await readRooms(w.paths))[0]!.id
   const pane = await shownRoom(list, id)
   await expect(list.getByTestId('list-section-group').getByTestId(`list-row-${id}`)).toBeVisible()
-  await send(pane, '첫 질문')
-  await expect(pane.getByText('가람: 첫 답이에요.')).toBeVisible({ timeout: 20_000 })
-  await send(pane, '@나린 두 번째 질문')
-  await expect(pane.getByText('나린: 두 번째 답이에요.')).toBeVisible({ timeout: 20_000 })
-  await send(pane, '@가람 세 번째 질문')
-  await expect(pane.getByText('가람: 세 번째 답이에요.')).toBeVisible({ timeout: 20_000 })
-  await expect.poll(async () => (await groupLines(w.paths, id)).at(-1), { timeout: 20_000 }).toBe('가람>가람: 세 번째 답이에요.')
+  const shown = [/첫 질문/, /가람: 첫 답이에요/, /두 번째 질문/, /나린: 두 번째 답이에요/, /세 번째 질문/, /가람: 세 번째 답이에요/]
+  for (const [question, answer] of [['첫 질문', '가람: 첫 답이에요.'], ['@나린 두 번째 질문', '나린: 두 번째 답이에요.'], ['@가람 세 번째 질문', '가람: 세 번째 답이에요.']] as const) {
+    await send(pane, question)
+    await expect(pane.getByText(answer)).toBeVisible({ timeout: 20_000 })
+    await expect.poll(async () => (await groupLines(w.paths, id)).at(-1), { timeout: 20_000 }).toBe(`${answer.split(':')[0]}>${answer}`)
+  }
+  await expect(pane.locator('.bubble-msg')).toHaveText(shown)
   const before = await groupLines(w.paths, id)
   await stopApp(app)
   app = await w.start({})
   const page = await roomWindow(app, id)
-  await expect(page.locator('.bubble-msg')).toHaveText([/첫 질문/, /가람: 첫 답이에요/, /두 번째 질문/, /나린: 두 번째 답이에요/, /세 번째 질문/, /가람: 세 번째 답이에요/], { timeout: 20_000 })
+  await expect(page.locator('.bubble-msg')).toHaveText(shown, { timeout: 20_000 })
   expect(await groupLines(w.paths, id)).toEqual(before)
 })
 
