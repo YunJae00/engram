@@ -1,5 +1,5 @@
-import { collectResult, DESK_PLAN_SCHEMA, extractJson, MODEL_TIER, type AgentTool, type DeskObservation, type Engine, type EngineCwd } from 'core'
-import { deskLoop } from './desk-loop.js'
+import { collectResult, DESK_LOOK_RULES, DESK_PLAN_SCHEMA, extractJson, MODEL_TIER, type AgentTool, type DeskObservation, type DeskSkills, type Engine, type EngineCwd, type ToolSessionCall } from 'core'
+import { DESK_LOOK_CALLS, deskLoop } from './desk-loop.js'
 
 export const USE_APP = 'use_app'
 
@@ -10,6 +10,7 @@ export interface UseAppInputs {
   observation(snapshot: string): DeskObservation | undefined
   windows(): Promise<string[]>
   said(signal: AbortSignal): Promise<void>
+  skills: DeskSkills
 }
 
 export function useAppTool(inputs: UseAppInputs): AgentTool {
@@ -25,7 +26,12 @@ export function useAppTool(inputs: UseAppInputs): AgentTool {
       const result = await deskLoop({
         goal, ...app ? { app } : {}, tools: inputs.tools, context,
         plan: async (prompt, signal) => extractJson(await collectResult(inputs.engine, { prompt, tier: MODEL_TIER.hands, jsonSchema: DESK_PLAN_SCHEMA, workdir: inputs.workdir, signal })),
-        observation: inputs.observation, windows: inputs.windows, said: inputs.said,
+        ...inputs.engine.vision && inputs.engine.runTools ? { look: async (prompt: string, calls: ToolSessionCall[], signal: AbortSignal) => {
+          const session = await inputs.engine.runTools!({ system: DESK_LOOK_RULES, prompt, tools: calls, maxCalls: DESK_LOOK_CALLS, tier: MODEL_TIER.build, workdir: inputs.workdir, signal })
+          if (session.error) throw new Error(session.error)
+          return extractJson(session.answer)
+        } } : {},
+        observation: inputs.observation, windows: inputs.windows, said: inputs.said, skills: inputs.skills,
       })
       return JSON.stringify(result)
     },

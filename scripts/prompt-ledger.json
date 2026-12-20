@@ -1077,7 +1077,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/desk-plan.ts": {
-      "prose": 1121,
+      "prose": 1336,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/desktop-quiet-tools.ts": {
@@ -1223,7 +1223,7 @@
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/desk-loop-tool.ts#useAppTool": {
-      "calls": 1,
+      "calls": 2,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/friend-answer.ts#friendAnswer": {

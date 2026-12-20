@@ -1,8 +1,9 @@
 import { actionFailure } from './desktop-outcome.js'
-import { compactView, deskPlanPrompt, LEFT_FOR_PERSON, parseDeskPlan, resolveTarget, viewText, type AgentTool, type DeskAction, type DeskObservation, type DeskStep, type DeskView } from 'core'
+import { compactView, deskPlanPrompt, LEFT_FOR_PERSON, parseDeskPlan, resolveTarget, viewText, type AgentTool, type DeskAction, type DeskControl, type DeskObservation, type DeskSkills, type DeskSkillStep, type DeskStep, type DeskView, type ToolSessionCall } from 'core'
 
 export const DESK_MAX_ACTIONS = 25
 export const DESK_MAX_CALLS = 12
+export const DESK_LOOK_CALLS = 4
 
 export type DeskStatus = 'done' | 'needs_person' | 'blocked' | 'stopped' | 'interrupted' | 'out_of_budget'
 export interface DeskResult {
@@ -23,14 +24,22 @@ export interface DeskLoopInputs {
   observation(snapshot: string): DeskObservation | undefined
   windows(): Promise<string[]>
   said(signal: AbortSignal): Promise<void>
+  look?(prompt: string, calls: ToolSessionCall[], signal: AbortSignal): Promise<unknown>
+  skills?: DeskSkills
 }
 
 type Cause = 'stop' | 'steer'
-type Outcome = { ok: true } | { end: DeskStatus; reason: string } | { fact: string }
+type Outcome = { ok: true; control?: DeskControl } | { end: DeskStatus; reason: string } | { fact: string }
 
 const SNAPSHOT = /snapshot ([a-f0-9]{32})/
 const SCROLL = { ArrowUp: 'scroll_up', ArrowDown: 'scroll_down', ArrowLeft: 'scroll_left', ArrowRight: 'scroll_right' } as const
 const short = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 200)
+const LOOK_TOOLS = ['look_desktop', 'desktop_action'] as const
+const KIND_DO = { click: 'press', type: 'set', replace: 'set', scroll: 'scroll', key: 'key' } as const
+const delivered = (result: Record<string, unknown> | undefined): DeskStep['delivery'] =>
+  result?.['delivery'] === 'not_delivered' || result?.['delivery'] === 'delivery_uncertain' ? result['delivery'] : 'delivered'
+const learned = (action: DeskAction, control?: DeskControl): DeskSkillStep =>
+  ({ do: action.do, id: null, name: control?.name ?? action.name, role: control?.role ?? action.role, text: action.text, reader: action.reader, key: action.key, app: action.app, expect: null })
 
 function parsed(text: string): Record<string, unknown> | undefined {
   try { const value: unknown = JSON.parse(text); return value && typeof value === 'object' ? value as Record<string, unknown> : undefined } catch { return undefined }
@@ -50,7 +59,10 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
   const tiers = { t0: 0, t1: 0, t2: 0, ms: 0 }
   const open = await inputs.windows()
   let view: DeskView = { snapshot: '', app: inputs.app ?? '', window: '', open, controls: [], more: 0, bare: false }
-  let acted = 0
+  let acted = 0, cacheable = true
+  const made: DeskSkillStep[] = []
+  const skillApp = inputs.app ?? ''
+  const canLook = !!inputs.look && LOOK_TOOLS.every(name => inputs.tools.some(tool => tool.name === name))
 
   const finish = (status: DeskStatus, extra: { question?: string; reason?: string } = {}): DeskResult => {
     listening.abort()
@@ -106,7 +118,9 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
     if ('miss' in found) return { fact: found.miss === 'ambiguous' ? `target_ambiguous: ${found.count} controls named ${JSON.stringify(action.name)}` : `target_missing: ${JSON.stringify(action.name ?? action.id ?? 'focused')}` }
     const control = found.control
     const base = { app: view.app, snapshot: view.snapshot, control: control.id }
-    const held = inputs.observation(view.snapshot)?.controls.find(one => one.id === control.id)?.value
+    const observed = inputs.observation(view.snapshot)?.controls.find(one => one.id === control.id)
+    if (observed?.secret) cacheable = false
+    const held = observed?.value
     const args = action.do === 'set' ? { ...base, text: action.text, reader: action.reader, ...held ? { expected: held } : {} }
       : action.do === 'key' ? { ...base, key: action.key }
         : action.do === 'scroll' ? { ...base, action: SCROLL[action.key as keyof typeof SCROLL] }
@@ -121,14 +135,68 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
     }
     if (text === undefined) { steps.push({ do: action.do, target: control.name, delivery: 'not_delivered' }); return { end: 'stopped', reason: 'discarded' } }
     const result = parsed(text)
-    const delivery = result?.['delivery'] === 'not_delivered' || result?.['delivery'] === 'delivery_uncertain' ? result['delivery'] : 'delivered'
-    steps.push({ do: action.do, target: control.name, delivery })
+    steps.push({ do: action.do, target: control.name, delivery: delivered(result) })
     if (result?.[LEFT_FOR_PERSON]) return { end: 'needs_person', reason: LEFT_FOR_PERSON }
     if (result?.['error'] === 'policy_denied') return { end: 'blocked', reason: 'policy_denied' }
     const now = typeof result?.['appNow'] === 'string' ? seen(result['appNow'], view.app) : { fact: `result: ${short(text)}` }
     if (result?.['error']) return { fact: `${String(result['error'])}: ${short(String(result['hint'] ?? result['message'] ?? ''))}` }
     const failed = result && actionFailure(name, args, result)
-    return failed ? { fact: `${action.do} ${JSON.stringify(control.name)} not confirmed: ${failed}` } : now
+    if (failed) return { fact: `${action.do} ${JSON.stringify(control.name)} not confirmed: ${failed}` }
+    return 'ok' in now ? { ok: true, control } : now
+  }
+
+  const done = async (): Promise<DeskResult> => {
+    if (inputs.skills && cacheable && !tiers.t2 && made.length) {
+      const target = (next?: DeskSkillStep): DeskSkillStep['expect'] => next?.name && next.role ? { name: next.name, role: next.role } : null
+      await inputs.skills.record(skillApp, inputs.goal, made.map((one, index) => ({ ...one, expect: target(made[index + 1]) }))).catch(() => undefined)
+    }
+    return finish('done')
+  }
+
+  const replay = async (skills: DeskSkills): Promise<DeskResult | undefined> => {
+    const skill = await skills.find(skillApp, inputs.goal)
+    if (!skill) return undefined
+    for (const [index, saved] of skill.steps.entries()) {
+      tiers.t0++
+      const outcome = await step(saved, index, run.epoch)
+      if ('end' in outcome) return finish(outcome.end, { reason: outcome.reason })
+      if ('fact' in outcome) cacheable = false
+      if ('fact' in outcome || (saved.expect && 'miss' in resolveTarget(view, saved.expect))) {
+        await skills.failed(skillApp, inputs.goal)
+        facts.push(`replay_stopped: step ${index + 1} of ${skill.steps.length}${'fact' in outcome ? ` ${outcome.fact}` : ''}`)
+        return undefined
+      }
+      made.push(learned(saved, outcome.control))
+    }
+    return done()
+  }
+
+  let halt: { end: DeskStatus; reason: string } | undefined
+  const lookCalls = (epoch: number): ToolSessionCall[] => {
+    let pictures = 0
+    return LOOK_TOOLS.map(name => {
+      const tool = inputs.tools.find(one => one.name === name)!
+      return {
+        name, description: tool.description, argsSchema: tool.argsSchema,
+        run: async (args: Record<string, unknown>) => {
+          if (run.epoch !== epoch || signal.aborted || halt) return 'refused: the run has ended'
+          if (name === 'look_desktop') {
+            if (pictures++) return 'refused: one picture per escalation, and it was already taken'
+            if (!tool.runRich) return tool.run(args, { ...inputs.context, signal })
+            const seen = await tool.runRich(args, { ...inputs.context, signal })
+            return seen.image ? { text: seen.text, image: seen.image } : seen.text
+          }
+          if (acted >= DESK_MAX_ACTIONS) { halt = { end: 'out_of_budget', reason: 'actions' }; return 'refused: out of actions' }
+          acted++
+          const text = await tool.run(args, { ...inputs.context, signal })
+          const result = parsed(text)
+          steps.push({ do: KIND_DO[args['kind'] as keyof typeof KIND_DO] ?? 'press', delivery: delivered(result) })
+          if (result?.[LEFT_FOR_PERSON]) halt = { end: 'needs_person', reason: LEFT_FOR_PERSON }
+          else if (result?.['error'] === 'policy_denied') halt = { end: 'blocked', reason: 'policy_denied' }
+          return text
+        },
+      }
+    })
   }
 
   try {
@@ -138,24 +206,38 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       if ('end' in first) return finish(first.end, { reason: first.reason })
       if ('fact' in first) facts.push(first.fact)
     }
-    let invalid = 0, last = ''
+    const replayed = inputs.skills && await replay(inputs.skills)
+    if (replayed) return replayed
+    let invalid = 0, last = '', escalate = false
+    const mayLook = (): boolean => canLook && !!view.app
     while (true) {
       if (signal.aborted) return finish('stopped')
-      if (tiers.t1 >= DESK_MAX_CALLS) return finish('out_of_budget', { reason: 'calls' })
+      if (tiers.t1 + tiers.t2 >= DESK_MAX_CALLS) return finish('out_of_budget', { reason: 'calls' })
       const epoch = run.epoch
-      tiers.t1++
-      const raw = await inputs.plan(deskPlanPrompt({ goal: inputs.goal, recent: steps, facts, view }), signal)
+      const looking = mayLook() && (escalate || view.bare)
+      escalate = false
+      const prompt = deskPlanPrompt({ goal: inputs.goal, recent: steps, facts, view })
+      if (looking) tiers.t2++
+      else tiers.t1++
+      const raw = looking ? await inputs.look!(prompt, lookCalls(epoch), signal) : await inputs.plan(prompt, signal)
       if (run.epoch !== epoch || signal.aborted) return finish('stopped')
+      if (halt) return finish(halt.end, { reason: halt.reason })
+      if (looking) {
+        const after = await read(view.app, epoch)
+        if ('end' in after) return finish(after.end, { reason: after.reason })
+      }
       const checked = parseDeskPlan(raw, view)
       if ('invalid' in checked) {
         facts.push(`invalid: ${checked.invalid}`)
-        if (++invalid >= 2) return finish('blocked', { reason: `invalid_${checked.invalid}` })
-        continue
+        if (++invalid < 2) continue
+        if (!looking && !tiers.t2 && mayLook()) { escalate = true; invalid = 0; continue }
+        return finish('blocked', { reason: `invalid_${checked.invalid}` })
       }
       invalid = 0
       const { plan } = checked
       if (!plan.actions.length) {
-        if (plan.done) return finish('done')
+        if (plan.done) return done()
+        if (!looking && plan.vision && mayLook()) { escalate = true; continue }
         if (plan.vision || view.bare) return finish('blocked', { reason: 'needs_vision', ...plan.say ? { question: plan.say } : {} })
         return finish('needs_person', { question: plan.say! })
       }
@@ -163,10 +245,15 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
         const outcome = await step(action, index, epoch)
         if ('end' in outcome) return finish(outcome.end, { reason: outcome.reason })
         if ('fact' in outcome) {
-          if (outcome.fact === last) return finish('blocked', { reason: short(outcome.fact) })
+          cacheable = false
+          if (outcome.fact === last) {
+            if (tiers.t2 || !mayLook()) return finish('blocked', { reason: short(outcome.fact) })
+            escalate = true
+          }
           facts.push(last = outcome.fact)
           break
         }
+        made.push(learned(action, outcome.control))
       }
     }
   } catch (error) {

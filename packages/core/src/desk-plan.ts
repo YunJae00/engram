@@ -88,6 +88,11 @@ export const DESK_PLAN_PREFIX = [
   'recent lists your last steps and whether each reached the app; facts are what the app reported about your last plan.',
 ].join('\n')
 
+export const DESK_LOOK_RULES = [
+  'The controls could not reach the goal, so you get one picture. Call look_desktop once for the app, then act on what it shows with desktop_action, using its snapshot and x, y from 0 to 1. A second picture is refused.',
+  `Then reply with only the JSON plan for what is left, in this schema: ${JSON.stringify(DESK_PLAN_SCHEMA)}`,
+].join('\n')
+
 export interface DeskPlanInput { goal: string; recent: readonly DeskStep[]; facts: readonly string[]; view: DeskView }
 
 export function deskPlanPrompt({ goal, recent, facts, view }: DeskPlanInput): string {

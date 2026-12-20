@@ -1,5 +1,8 @@
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentTool, DeskAction, DeskObservation } from 'core'
+import { deskSkills, type AgentTool, type DeskAction, type DeskObservation, type DeskSkills, type ToolSessionCall, type VaultPaths } from 'core'
 import { DESK_MAX_ACTIONS, DESK_MAX_CALLS, deskLoop, type DeskLoopInputs } from '../src/main/desk-loop.js'
 
 type Control = DeskObservation['controls'][number]
@@ -25,7 +28,8 @@ function scriptedDesk(controls: Control[], answers: Record<string, (args: Record
     controls.find(one => one.id === args['control'])!.value = String(args['text'])
     return JSON.stringify({ landed: true, exact: true, value: args['text'], appNow: scan() })
   }
-  const tools = [tool('app_read', scan), tool('app_set', acted('app_set')), tool('app_press', acted('app_press')), tool('open_app', () => 'Opened Fixture'), tool('app_text', () => '{"text":""}')]
+  const look: AgentTool = { ...tool('look_desktop', () => 'text only'), runRich: async (args, context) => { context.signal?.throwIfAborted(); calls.push({ name: 'look_desktop', args }); return { text: 'Fixture picture, snapshot p1', image: { data: 'aGk=', mimeType: 'image/png' } } } }
+  const tools = [tool('app_read', scan), tool('app_set', acted('app_set')), tool('app_press', acted('app_press')), tool('open_app', () => 'Opened Fixture'), tool('app_text', () => '{"text":""}'), look, tool('desktop_action', args => JSON.stringify(answers['desktop_action']?.(args) ?? { done: true }))]
   return { tools, calls, observation: (snapshot: string) => seen.get(snapshot) }
 }
 
@@ -186,3 +190,167 @@ describe('desk loop', () => {
     expect(desk.calls.map(one => one.name)).toEqual(['app_read'])
   })
 })
+
+type Look = NonNullable<DeskLoopInputs['look']>
+const picture = (after: unknown, act: Record<string, unknown> | null = { kind: 'click', snapshot: 'p1', x: 0.4, y: 0.6 }): Look & { sessions: number } => {
+  const look = Object.assign(async (_prompt: string, calls: ToolSessionCall[]) => {
+    look.sessions++
+    const [shot, action] = calls
+    await shot!.run({ app: 'Fixture' })
+    if (act) await action!.run(act)
+    return after
+  }, { sessions: 0 })
+  return look
+}
+
+describe('desk loop, one picture (Tier 2)', () => {
+  it('a bare app goes straight to one picture; the session acts and the app is read again, with no planner call', async () => {
+    const desk = scriptedDesk([])
+    const planner = vi.fn(async () => plan([], { done: true }))
+    const seen: { refused?: unknown; names?: string[] } = {}
+    const look: Look = async (_prompt, calls) => {
+      seen.names = calls.map(one => one.name)
+      await calls[0]!.run({ app: 'Fixture' })
+      seen.refused = await calls[0]!.run({ app: 'Fixture' })
+      await calls[1]!.run({ kind: 'click', snapshot: 'p1', x: 0.5, y: 0.5 })
+      return plan([], { done: true })
+    }
+    const result = await deskLoop(inputs(desk, [], { plan: planner, look }))
+    expect(result).toMatchObject({ status: 'done', steps: [{ do: 'press', delivery: 'delivered' }], tiers: { t1: 0, t2: 1 } })
+    expect(seen).toEqual({ names: ['look_desktop', 'desktop_action'], refused: 'refused: one picture per escalation, and it was already taken' })
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'look_desktop', 'desktop_action', 'app_read'])
+    expect(planner).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the plan asks for vision', () => [plan([], { vision: true })], [button('c2', 'Post')], 1],
+    ['two invalid plans in a row', () => [plan([]), { say: null }], [button('c2', 'Post')], 2],
+    ['the same failure twice in a row', () => Array.from({ length: 2 }, () => plan([act({ do: 'set', id: 'c1', text: 'Hi', reader: 'people' })])), [field('c1', 'Canvas')], 2],
+  ])('escalates once when %s, then finishes from the picture', async (_, plans, controls, t1) => {
+    const desk = scriptedDesk(controls, { app_set: () => ({ landed: false, exact: false, value: '' }) })
+    const look = picture(plan([], { done: true }))
+    const result = await deskLoop(inputs(desk, plans(), { look }))
+    expect(result).toMatchObject({ status: 'done', tiers: { t1, t2: 1 } })
+    expect(look.sessions).toBe(1)
+  })
+
+  it('a model without vision ends blocked on a bare app and never takes a picture', async () => {
+    const desk = scriptedDesk([])
+    const result = await deskLoop(inputs(desk, [plan([], { vision: true })]))
+    expect(result).toMatchObject({ status: 'blocked', reason: 'needs_vision', tiers: { t1: 1, t2: 0 } })
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read'])
+  })
+
+  it('a picture that still cannot reach the goal ends blocked instead of escalating again', async () => {
+    const desk = scriptedDesk([button('c2', 'Post')])
+    const look = picture(plan([], { vision: true, say: 'The chart has no labels to read.' }), null)
+    const result = await deskLoop(inputs(desk, [plan([], { vision: true })], { look }))
+    expect(result).toMatchObject({ status: 'blocked', reason: 'needs_vision', question: 'The chart has no labels to read.', tiers: { t1: 1, t2: 1 } })
+    expect(look.sessions).toBe(1)
+  })
+
+  it('a click the gate refuses inside the picture session ends blocked, and the session can act no more', async () => {
+    const desk = scriptedDesk([], { desktop_action: () => ({ error: 'policy_denied', delivery: 'not_delivered' }) })
+    const later: unknown[] = []
+    const look: Look = async (_prompt, calls) => {
+      await calls[0]!.run({ app: 'Fixture' })
+      await calls[1]!.run({ kind: 'click', snapshot: 'p1', x: 0.2, y: 0.2 })
+      later.push(await calls[1]!.run({ kind: 'click', snapshot: 'p1', x: 0.3, y: 0.3 }))
+      return plan([], { done: true })
+    }
+    const result = await deskLoop(inputs(desk, [], { look }))
+    expect(result).toMatchObject({ status: 'blocked', reason: 'policy_denied', steps: [{ do: 'press', delivery: 'not_delivered' }] })
+    expect(later).toEqual(['refused: the run has ended'])
+    expect(desk.calls.filter(one => one.name === 'desktop_action')).toHaveLength(1)
+  })
+
+  it('a stop during the picture session ends the run stopped and the session acts no more', async () => {
+    const stop = new AbortController()
+    const desk = scriptedDesk([])
+    const later: unknown[] = []
+    const look: Look = async (_prompt, calls) => {
+      await calls[0]!.run({ app: 'Fixture' })
+      stop.abort()
+      later.push(await calls[1]!.run({ kind: 'click', snapshot: 'p1', x: 0.2, y: 0.2 }))
+      return plan([], { done: true })
+    }
+    const result = await deskLoop(inputs(desk, [], { look, context: { task: 't', signal: stop.signal } }))
+    expect(result.status).toBe('stopped')
+    expect(later).toEqual(['refused: the run has ended'])
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'look_desktop'])
+  })
+})
+
+async function skillStore(): Promise<DeskSkills & { recorded: number }> {
+  const paths = { cache: join(await mkdtemp(join(tmpdir(), 'engram-desk-loop-skills-')), '.engram') } as VaultPaths
+  const real = deskSkills(paths)
+  const store = { ...real, recorded: 0, record: async (...args: Parameters<DeskSkills['record']>) => { store.recorded++; return real.record(...args) } }
+  return store
+}
+
+const posting = () => plan([act({ do: 'set', id: 'c1', text: 'Weekly numbers are in', reader: 'people' }), act({ do: 'press', name: 'Post', role: 'Button' })])
+const board = () => [field('c1', 'Message'), button('c2', 'Post')]
+
+describe('desk loop, skill cache', () => {
+  it('a task done twice the same way runs the third time with zero planner calls and the same tool calls', async () => {
+    const skills = await skillStore()
+    const first = scriptedDesk(board()), second = scriptedDesk(board()), third = scriptedDesk(board())
+    expect((await deskLoop(inputs(first, [posting()], { skills }))).tiers.t1).toBe(2)
+    expect((await deskLoop(inputs(second, [posting()], { skills }))).tiers.t1).toBe(2)
+    const planner = vi.fn(async () => plan([], { done: true }))
+    const result = await deskLoop(inputs(third, [], { skills, plan: planner }))
+    expect(planner).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ status: 'done', tiers: { t0: 3, t1: 0, t2: 0 }, steps: [{ do: 'set', target: 'Message', delivery: 'delivered' }, { do: 'press', target: 'Post', delivery: 'delivered' }] })
+    expect(third.calls).toEqual(second.calls)
+  })
+
+  it('a replay whose next control is gone stops there and hands Tier 1 the replayed steps; a second miss forgets the skill', async () => {
+    const skills = await skillStore()
+    for (let round = 0; round < 2; round++) await deskLoop(inputs(scriptedDesk(board()), [posting()], { skills }))
+    const moved = () => [field('c1', 'Message'), button('c2', 'Share')]
+    const changed = scriptedDesk(moved())
+    const run = inputs(changed, [plan([act({ do: 'press', name: 'Share', role: 'Button' })])], { skills })
+    const result = await deskLoop(run)
+    expect(changed.calls.map(one => one.name)).toEqual(['app_read', 'app_set', 'app_press'])
+    expect(run.prompts[0]).toContain('recent: set Message delivered')
+    expect(run.prompts[0]).toContain('facts: replay_stopped: step 1 of 2')
+    expect(result.status).toBe('done')
+    const relearned = vi.fn(async () => plan([], { done: true }))
+    await deskLoop(inputs(scriptedDesk(moved()), [], { skills, plan: relearned }))
+    expect(relearned).toHaveBeenCalled()
+  })
+
+  it('a cached send raises the card on every replay unless a standing approval already holds, and a decline ends it', async () => {
+    const skills = await skillStore()
+    const gate = { standing: false, asked: 0, answer: true }
+    const gated = (controls: ReturnType<typeof board>) => scriptedDesk(controls, { app_press: () => {
+      if (gate.standing) return undefined
+      gate.asked++
+      return gate.answer ? undefined : { error: 'policy_denied', delivery: 'not_delivered' }
+    } })
+    for (let round = 0; round < 2; round++) await deskLoop(inputs(gated(board()), [posting()], { skills }))
+    expect(gate.asked).toBe(2)
+    const planner = vi.fn(async () => plan([], { done: true }))
+    expect((await deskLoop(inputs(gated(board()), [], { skills, plan: planner }))).status).toBe('done')
+    expect(gate.asked).toBe(3)
+    gate.standing = true
+    expect((await deskLoop(inputs(gated(board()), [], { skills, plan: planner }))).status).toBe('done')
+    expect(gate.asked).toBe(3)
+    gate.standing = false
+    gate.answer = false
+    const declined = gated(board())
+    expect(await deskLoop(inputs(declined, [], { skills, plan: planner }))).toMatchObject({ status: 'blocked', reason: 'policy_denied' })
+    expect(gate.asked).toBe(4)
+    expect(planner).not.toHaveBeenCalled()
+  })
+
+  it('never stores a run that touched a secret control, needed a picture, or did not end done', async () => {
+    const skills = await skillStore()
+    const secret = () => [{ ...field('c1', 'Password'), secret: true }, button('c2', 'Post')]
+    await deskLoop(inputs(scriptedDesk(secret()), [plan([act({ do: 'set', id: 'c1', text: 'x', reader: 'app' }), act({ do: 'press', name: 'Post', role: 'Button' })])], { skills }))
+    await deskLoop(inputs(scriptedDesk([]), [], { skills, look: picture(plan([], { done: true })) }))
+    await deskLoop(inputs(scriptedDesk(board()), [plan([act({ do: 'press', id: 'c2' })]), plan([], { say: 'The post needs a channel first.' })], { skills }))
+    expect(skills.recorded).toBe(0)
+  })
+})
+
