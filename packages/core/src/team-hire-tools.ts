@@ -1,7 +1,7 @@
 import type { AgentTool, FileCard } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
-import { createMember, handedFrom, handedText, hireCap, jobPart, partName, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, handedFrom, handedText, hireCap, jobPart, partName, releaseMember, releaseMembers, startMember, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
@@ -54,7 +54,6 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const language = scriptLanguage(member.brief)
       if (back.items.some(item => !writtenIn(item.text, language))) return JSON.stringify({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief. A name in another language stays as written inside that text.` })
       if (member.period && back.items.some(item => typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || item.date < member.period!.from || item.date > member.period!.to)) return JSON.stringify({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
-      if (back.items.map(item => item.text).join('\n').length > MEMBER_RESULT_CHARS) return JSON.stringify({ accepted: false, reason: 'Hand-back text is too long.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
       if ((back.status === 'nothing' || missing > 0) && left() >= 6000) { receive(structuredClone(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }
       receive(structuredClone(back), true)
@@ -73,7 +72,7 @@ export function askTeammateTool(names: readonly string[], host: { ask(who: strin
     async run(args, context) {
       const who = String(args['who'] ?? '').trim(), question = String(args['question'] ?? '').trim()
       if (!who || !question) return JSON.stringify({ delivered: false, reason: 'who and question are required' })
-      return host.ask(who, question.slice(0, MEMBER_RESULT_CHARS), context.signal)
+      return host.ask(who, question, context.signal)
     },
   }
 }
@@ -123,9 +122,9 @@ export function settleMember(member: TeamMember, outcome: MemberOutcome, at: str
     member.review = { ok: true, note: AUTO_REVIEW }
     return
   }
-  if (outcome.asked) { member.state = 'waiting'; member.result = outcome.answer.trim().slice(0, MEMBER_RESULT_CHARS); return }
+  if (outcome.asked) { member.state = 'waiting'; member.result = outcome.answer.trim(); return }
   member.state = 'done'
-  const made = member.own ? outcome.answer.trim().slice(0, MEMBER_RESULT_CHARS) : ''
+  const made = member.own ? outcome.answer.trim() : ''
   if (made) member.result = made
   else member.unfinished = true
 }

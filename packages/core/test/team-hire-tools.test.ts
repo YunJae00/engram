@@ -86,6 +86,17 @@ describe('team hire tools', () => {
     memberLifecycle.finish(one, { answer: '', handBack: received }, '2026-11-30T00:01:00.000Z')
     expect(one.handBack?.status).toBe('partial')
   })
+  it('takes a long hand-back whole and stores it whole', async () => {
+    const state = { task: { id: 't1', goal: 'List every museum room', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask }
+    state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
+    const one = memberLifecycle.create(state.task, null, { role: 'Gallery', brief: 'Describe every room' }, '2026-11-30T00:00:00.000Z')
+    let received: Parameters<Parameters<typeof handBackTool>[2]>[0] | undefined
+    const text = Array.from({ length: 120 }, (_, i) => `Room ${i + 1} shows prints from the late Joseon period.`).join('\n')
+    expect(text.length).toBeGreaterThan(5000)
+    expect(JSON.parse(await handBackTool(one, () => 0, back => { received = back }).run({ items: [{ text, sources: ['https://museum.example/rooms'] }], status: 'done' }, { task: '' }))).toMatchObject({ accepted: true })
+    memberLifecycle.finish(one, { answer: '', handBack: received }, '2026-11-30T00:01:00.000Z')
+    expect(one.result).toBe(text)
+  })
   it('stores a completed ferry part and releases its session through the shared contract', () => {
     const state = { task: { id: 't1', goal: 'Compare ferry sailings', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask }
     state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }

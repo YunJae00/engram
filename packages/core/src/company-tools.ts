@@ -8,7 +8,7 @@ import { changeLinks } from './staff-link-policy.js'
 import { recordFacts } from './bot-memory.js'
 import { recordSent, type SentWho } from './sent-record.js'
 import { REFUSED_WORDS } from './friend-exchange.js'
-import { createMember, delivered, jobPart, memberOpen, partName, peerItemId, rootOf, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, MEMBER_RESULT_CHARS, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, delivered, jobPart, memberOpen, partName, peerItemId, rootOf, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { settleMember, TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
 import { backToWork, jobParts, markTold, cardParts, transitionJob } from './job-ledger.js'
 import { BUILD_TOOL } from './prompt.js'
@@ -239,7 +239,7 @@ export function peerLanded(task: DelegatedTask, part: string, back: PeerBack, at
   const m = task.team?.members.find(one => one.id === part && !!one.peer && memberOpen(one))
   if (!m) return undefined
   if (m.state === 'waiting') m.late = true
-  const text = back.answer?.trim().slice(0, MEMBER_RESULT_CHARS)
+  const text = back.answer?.trim()
   if (back.state === 'done' && back.handBack) settleMember(m, { answer: '', handBack: back.handBack, ...(back.files?.length ? { files: back.files } : {}) }, at)
   else if (back.state === 'done' && text) Object.assign(m, { state: 'done', result: text, finishedAt: at, ...(back.files?.length ? { cards: structuredClone(back.files) } : {}) })
   else Object.assign(m, { state: 'failed', ended: back.state === 'stopped' ? 'stopped' : back.state === 'done' ? 'no-result' : m.late ? 'timed-out' : 'error', result: PEER_ENDED[back.state === 'stopped' ? 'stopped' : 'failed'], finishedAt: at })

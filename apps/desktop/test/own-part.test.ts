@@ -166,3 +166,27 @@ it('the own part runs the same build step on both engines: big tier, its own bui
   expect(claude).toEqual({ answer: '모임 안내문을 만들었어요.', jobs: [{ tier: 'big', session: ':build', tools: ['file_read', 'word_write'] }] })
   expect(codex).toEqual(claude)
 })
+
+it('a long own-part answer reaches the result step and the thread whole, on both engines', async () => {
+  const long = Array.from({ length: 150 }, (_, i) => `${i + 1}번 회원은 3월 회비 1만 원을 냈고 4월분은 아직 남아 있어요.`).join('\n')
+  expect(long.length).toBeGreaterThan(5000)
+  const run = async (id: 'claude' | 'codex') => {
+    const engine = { id, desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async () => ({ answer: long }) } as unknown as Engine
+    const root = await mkdtemp(join(process.cwd(), 'tmp', 'own-part-'))
+    try {
+      const world = await openWorld(root, engine), reports: string[] = []
+      const desk = await peerDesk(['누리'], async step => {
+        if (step.extra?.report) { reports.push(step.request.message); return said(long) }
+        await step.use('build', { what: '회비 납부 현황 문서' })
+        return said('납부 현황 정리할게요.')
+      }, undefined, job => makePart(world, '회비 납부 현황 문서로 정리해 줘', job, []))
+      await desk.chat('누리', '회비 납부 현황 문서로 정리해 줘')
+      await desk.idle()
+      const [job] = await desk.jobs('누리')
+      return { result: job!.team!.members.find(m => m.own)!.result, reported: reports.length === 1 && reports[0]!.includes(long), shown: (await desk.room('누리')).filter(line => line === long).length }
+    } finally { await rm(root, { recursive: true, force: true }) }
+  }
+  const claude = await run('claude'), codex = await run('codex')
+  expect(claude).toEqual({ result: long, reported: true, shown: 1 })
+  expect(codex).toEqual(claude)
+})
