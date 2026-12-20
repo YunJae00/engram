@@ -5,7 +5,7 @@ import { forwardRef, memo, useEffect, useId, useImperativeHandle, useLayoutEffec
 import { createPortal } from 'react-dom'
 import type { ChatAttachmentDto } from '../../../shared/types.js'
 import { ATTACHMENT_ACCEPT, IMAGE_ACCEPT, splitBatch } from '../../../shared/attachments.js'
-import { refusalText } from '../lib/attachments.js'
+import { carriedThrough, refusalText, withoutHeld } from '../lib/attachments.js'
 import { t, type StringKey } from '../i18n.js'
 import { enterSends, keyIsComposing, useComposingGuard } from '../lib/composing.js'
 import { useAutoGrow } from '../lib/useAutoGrow.js'
@@ -95,12 +95,17 @@ export const ChatComposer = memo(
       }
       return added.length === files.length
     }
-    const draft = useRef(value)
+    const draft = useRef(value), carded = useRef<boolean[] | null>(null)
+    if (carded.current && draft.current !== value) carded.current = carriedThrough(draft.current, value, carded.current)
     draft.current = value
     const attachDraft = async (text: string) => {
-      if (!await attach([new File([text], PASTED, { type: 'text/plain' })])) return
-      const now = draft.current
-      onChange(now.startsWith(text) ? now.slice(text.length) : now)
+      if (attachingRef.current) return
+      draft.current = text
+      carded.current = Array<boolean>(text.length).fill(true)
+      const taken = await attach([new File([text], PASTED, { type: 'text/plain' })])
+      const held = carded.current
+      carded.current = null
+      if (taken) onChange(withoutHeld(draft.current, held))
     }
     const send = () => {
       if (sent.current || (busy && !canQueue) || disabled || attachingRef.current || (!value.trim() && !attachments.length)) return

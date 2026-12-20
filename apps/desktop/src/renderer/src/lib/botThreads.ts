@@ -236,9 +236,13 @@ export function createBotThreads(initialSelected: string | null = null) {
         paging.pageLoading = false
       }
       const drawn = [...(keep >= 0 ? current.messages.slice(0, keep) : []), ...fromDisk]
+      const placed = new Set<BotMessage>()
       for (const { message, after } of speaking) {
-        const at = after ? drawn.map(one => one.id && after.id ? one.id === after.id : one.role === after.role && one.text === after.text).lastIndexOf(true) : -1
-        drawn.splice(at < 0 ? drawn.length : at + 1, 0, message)
+        const found = after ? drawn.map(one => !placed.has(one) && (one.id && after.id ? one.id === after.id : one.role === after.role && one.text === after.text)).lastIndexOf(true) : -1
+        let at = found < 0 ? drawn.length : found + 1
+        while (at < drawn.length && placed.has(drawn[at]!)) at++
+        drawn.splice(at, 0, message)
+        placed.add(message)
       }
       patch(id, { messages: [...drawn, ...tail], loaded: true, window, ...paging })
     },

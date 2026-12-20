@@ -507,6 +507,21 @@ describe('a group member\'s reply that is still streaming', () => {
     expect(drawn()).toEqual(['나: 주말에 등산 갈 사람?', '아라: 일요일 오후 관악산 코스가 좋아요.', '나: 아 근데 비 온대'])
   })
 
+  it('two members still writing under the same message keep the order they started in through a reload from disk', () => {
+    const room = 'group-picnic', store = createBotThreads(room), sol = { id: 'sol', name: '솔' }, bom = { id: 'bom', name: '봄' }
+    const asked = [{ id: 'p1', role: 'user' as const, text: '토요일 소풍 장소 골라줘', at: '2026-12-20T05:00:01.000Z' }]
+    store.load(room, asked)
+    store.handleEvent({ type: 'chat:token', channel: place(room, 'sol').channel, text: '한강공원이 ', by: sol })
+    store.handleEvent({ type: 'chat:token', channel: place(room, 'bom').channel, text: '올림픽공원은 ', by: bom })
+    const drawn = () => store.thread(room).messages.filter(m => m.text).map(m => `${m.by?.name ?? '나'}: ${m.text}`)
+    const live = ['나: 토요일 소풍 장소 골라줘', '솔: 한강공원이 ', '봄: 올림픽공원은 ']
+    expect(drawn()).toEqual(live)
+    store.load(room, asked)
+    expect(drawn()).toEqual(live)
+    store.load(room, asked)
+    expect(drawn()).toEqual(live)
+  })
+
   it('in a one-to-one room, words taken back to the live line leave the card and the next words stream under what the person said meanwhile', () => {
     const store = createBotThreads(BOT)
     store.begin(BOT, '우산 재고 몇 개야?')

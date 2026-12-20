@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { join, resolve } from 'node:path'
 import { vaultPaths } from '../../../packages/core/src/vault.js'
 import { attachmentError, ATTACHMENT_MAX_BYTES } from '../src/shared/attachments.js'
-import { chatMessage, putDraftBack, sendBotMessage } from '../src/renderer/src/lib/attachments.js'
+import { carriedThrough, chatMessage, putDraftBack, sendBotMessage, withoutHeld } from '../src/renderer/src/lib/attachments.js'
 import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import type { EngramApi, EngramEvent } from '../src/shared/types.js'
 import { appendBotTurn, readBotTranscript, engineCwd, runBot, type Engine, type EngineJobInput } from 'core'
@@ -410,4 +410,21 @@ it('copies complete saved text without expanding previews and rejects unsafe inp
   expect(state.clipboard).toHaveBeenCalledTimes(1)
   state.clipboard.mockImplementationOnce(() => { throw new Error('Clipboard unavailable') })
   await expect(copy(event, file.id)).rejects.toThrow('Clipboard unavailable')
+})
+
+it('once the pasted-text card is made, only the words it holds leave the draft, wherever the person typed or erased while it was being made', () => {
+  const card = `${'현장 메모 '.repeat(250)}끝`
+  const follow = (edits: ((text: string) => string)[]) => {
+    let text = card, held = Array<boolean>(card.length).fill(true)
+    for (const edit of edits) { const next = edit(text); held = carriedThrough(text, next, held); text = next }
+    return withoutHeld(text, held)
+  }
+  expect(follow([text => `요약: ${text}`])).toBe('요약: ')
+  expect(follow([text => `${text} 사진도`])).toBe(' 사진도')
+  expect(follow([text => `앞에 ${text}`, text => `${text} 뒤에`])).toBe('앞에  뒤에')
+  expect(follow([text => `${text.slice(0, 600)}[중간]${text.slice(600)}`])).toBe('[중간]')
+  expect(follow([text => text.slice(3), text => `요약: ${text}`])).toBe('요약: ')
+  expect(follow([text => `${text.slice(0, 10)}바꾼 말${text.slice(40)}`, text => `${text}?`])).toBe('바꾼 말?')
+  expect(follow([text => text, text => `${text}`])).toBe('')
+  for (const kept of [follow([text => `요약: ${text}`]), follow([text => `앞에 ${text}`, text => `${text} 뒤에`])]) expect(kept).not.toContain('현장 메모')
 })
