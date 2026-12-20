@@ -190,6 +190,29 @@ test('a dropped batch keeps its good files and names the one it refuses, long ty
   await input.fill('')
 })
 
+test('typing past the limit while the attachments are full keeps the unsent draft as typed', async () => {
+  const input = page.getByTestId('bots-input'), files = page.getByLabel('Attached files')
+  await input.evaluate(node => {
+    const transfer = new DataTransfer()
+    for (let i = 1; i <= 8; i++) transfer.items.add(new File([`note ${i}`], `note-${i}.md`))
+    node.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }))
+  })
+  await expect(files.getByTestId('chat-file-card')).toHaveCount(8)
+  const draft = Array.from({ length: 50 }, (_, i) => `entry ${String(i).padStart(2, '0')} from the site visit.`).join(' ')
+  await input.fill(draft)
+  await input.focus()
+  await page.keyboard.press('End')
+  await page.keyboard.insertText(` and ${'more detail '.repeat(300)}`)
+  await expect(page.getByRole('alert')).toHaveText('Pasted text.txt: Attach up to 8 files per message.')
+  await expect(input).toHaveValue(draft)
+  await expect(files.getByTestId('chat-file-card')).toHaveCount(8)
+  await page.keyboard.type('!')
+  await expect(input).toHaveValue(`${draft}!`)
+  for (let i = 1; i <= 8; i++) await page.getByRole('button', { name: `Remove note-${i}.md`, exact: true }).click()
+  await expect(files).toHaveCount(0)
+  await input.fill('')
+})
+
 test('in a small room window an image and a long draft stay inside a bounded composer, with attach and Send on screen', async () => {
   await page.setViewportSize({ width: 340, height: 420 })
   const pixel = await app.evaluate(({ nativeImage }) => nativeImage.createFromBitmap(Buffer.from([255, 0, 0, 255]), { width: 1, height: 1 }).toPNG().toString('base64'))

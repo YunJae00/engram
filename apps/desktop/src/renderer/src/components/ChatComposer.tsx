@@ -75,11 +75,11 @@ export const ChatComposer = memo(
       if (!putBack || !input || (document.activeElement !== input && document.activeElement !== document.body)) return
       input.focus(); input.select()
     }, [putBack, value])
-    const attach = async (files: File[]) => {
-      if (!onAttachmentsChange || (busy && !canQueue) || disabled || attachingRef.current || !files.length) return
+    const attach = async (files: File[]): Promise<boolean> => {
+      if (!onAttachmentsChange || (busy && !canQueue) || disabled || attachingRef.current || !files.length) return false
       const { kept, refused: out } = splitBatch(files, attachments.length)
       setRefused(out.length ? refusalText(out) : null)
-      if (!kept.length) return
+      if (!kept.length) return false
       attachingRef.current = true
       setAttaching(true)
       onAttachingChange?.(true)
@@ -93,6 +93,13 @@ export const ChatComposer = memo(
         setAttaching(false)
         onAttachingChange?.(false)
       }
+      return added.length === files.length
+    }
+    const draft = useRef(value)
+    draft.current = value
+    const attachDraft = async (text: string) => {
+      const before = value
+      if (await attach([new File([text], PASTED, { type: 'text/plain' })]) && draft.current === before) onChange('')
     }
     const send = () => {
       if (sent.current || (busy && !canQueue) || disabled || attachingRef.current || (!value.trim() && !attachments.length)) return
@@ -205,7 +212,7 @@ export const ChatComposer = memo(
           value={value}
           onChange={(event) => {
             const next = event.target.value
-            if (onAttachmentsChange && next.length > maxLength) { onChange(''); void attach([new File([next], PASTED, { type: 'text/plain' })]); return }
+            if (onAttachmentsChange && next.length > maxLength) { void attachDraft(next); return }
             setCaret(event.target.selectionStart); setShut(-1); setAt(0); onChange(next)
           }}
           onSelect={(event) => {
