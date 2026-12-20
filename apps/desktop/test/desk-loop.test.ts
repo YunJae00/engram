@@ -254,6 +254,20 @@ describe('desk loop, one picture (Tier 2)', () => {
     expect(look.sessions).toBe(1)
   })
 
+  it.each([
+    ['returns an invalid plan', () => ({ say: null }), [plan([], { vision: true })]],
+    ['asks to see again', () => plan([], { vision: true }), []],
+    ['plans a step that keeps failing', () => plan([act({ do: 'press', id: 'gone' })]), [plan([act({ do: 'press', id: 'gone' })]), plan([act({ do: 'press', id: 'gone' })])]],
+  ])('an app that stays bare after its one picture never gets a second one when the picture session %s', async (_, after, plans) => {
+    const desk = scriptedDesk([])
+    const look = picture(after(), null)
+    const result = await deskLoop(inputs(desk, plans, { look }))
+    expect(result.status).toBe('blocked')
+    expect(look.sessions).toBe(1)
+    expect(result.tiers.t2).toBe(1)
+    expect(desk.calls.filter(one => one.name === 'look_desktop')).toHaveLength(1)
+  })
+
   it('a click the gate refuses inside the picture session ends blocked, and the session can act no more', async () => {
     const desk = scriptedDesk([], { desktop_action: () => ({ error: 'policy_denied', delivery: 'not_delivered' }) })
     const later: unknown[] = []
@@ -402,6 +416,22 @@ describe('desk loop, skill cache is bound to one app', () => {
     const twoApps = () => [plan([act({ do: 'open', app: 'Canvas Board' }), act({ do: 'open', app: 'Ledger' })]), posting()]
     await learn(skills, { app: undefined, goal: 'Copy the totals over' }, twoApps)
     expect(skills.recorded).toBe(0)
+  })
+
+  it.each([
+    ['reads as another app', 'com.example.elsewhere'],
+    ['can no longer say which app it is', undefined],
+  ])('a run whose window %s after a step is never stored, even when it ends done', async (_, later) => {
+    const skills = await skillStore()
+    const drifting = () => {
+      let reads = 0
+      return scriptedDesk(board(), {}, () => ++reads > 2 ? later : FIXTURE)
+    }
+    await learn(skills, {}, () => [posting()], drifting)
+    expect(skills.recorded).toBe(0)
+    const planner = vi.fn(async () => plan([], { done: true }))
+    await deskLoop(inputs(scriptedDesk(board()), [], { skills, plan: planner }))
+    expect(planner).toHaveBeenCalledOnce()
   })
 
   it('the same app name read as a different app never replays, and another name read as the learned app does', async () => {

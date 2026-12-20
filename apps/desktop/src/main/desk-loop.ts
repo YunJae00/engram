@@ -145,7 +145,11 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
     return 'ok' in now ? { ok: true, control } : now
   }
 
-  const keep = (action: DeskAction, before: string, control?: DeskControl): void => { made.push(learned(action, control)); places.add(action.do === 'open' ? identity : before) }
+  const keep = (action: DeskAction, before: string, control?: DeskControl): void => {
+    made.push(learned(action, control))
+    if (action.do !== 'open') places.add(before)
+    places.add(identity)
+  }
 
   const done = async (): Promise<DeskResult> => {
     const [app] = places
@@ -178,8 +182,8 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
   }
 
   let halt: { end: DeskStatus; reason: string } | undefined
+  let pictures = 0
   const lookCalls = (epoch: number): ToolSessionCall[] => {
-    let pictures = 0
     return LOOK_TOOLS.map(name => {
       const tool = inputs.tools.find(one => one.name === name)!
       return {
@@ -215,7 +219,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       if (replayed) return replayed
     }
     let invalid = 0, last = '', escalate = false
-    const mayLook = (): boolean => canLook && !!view.app
+    const mayLook = (): boolean => canLook && !!view.app && !tiers.t2
     while (true) {
       if (signal.aborted) return finish('stopped')
       if (tiers.t1 + tiers.t2 >= DESK_MAX_CALLS) return finish('out_of_budget', { reason: 'calls' })
@@ -236,14 +240,14 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       if ('invalid' in checked) {
         facts.push(`invalid: ${checked.invalid}`)
         if (++invalid < 2) continue
-        if (!looking && !tiers.t2 && mayLook()) { escalate = true; invalid = 0; continue }
+        if (mayLook()) { escalate = true; invalid = 0; continue }
         return finish('blocked', { reason: `invalid_${checked.invalid}` })
       }
       invalid = 0
       const { plan } = checked
       if (!plan.actions.length) {
         if (plan.done) return done()
-        if (!looking && plan.vision && mayLook()) { escalate = true; continue }
+        if (plan.vision && mayLook()) { escalate = true; continue }
         if (plan.vision || view.bare) return finish('blocked', { reason: 'needs_vision', ...plan.say ? { question: plan.say } : {} })
         return finish('needs_person', { question: plan.say! })
       }
@@ -254,7 +258,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
         if ('fact' in outcome) {
           cacheable = false
           if (outcome.fact === last) {
-            if (tiers.t2 || !mayLook()) return finish('blocked', { reason: short(outcome.fact) })
+            if (!mayLook()) return finish('blocked', { reason: short(outcome.fact) })
             escalate = true
           }
           facts.push(last = outcome.fact)
