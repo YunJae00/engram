@@ -6,6 +6,7 @@ import { withinBudget, toolBudgetMs, ToolOverBudget } from './tool-budget.js'
 import { sessionMenu } from './session-menu.js'
 import { runAgentLoop, said } from './agent-loop.js'
 import { parseAsk } from './ask.js'
+import { readGate } from './read-gate.js'
 import { classifyEngineError, DESKTOP_TOOL_ISOLATION_MESSAGE, EngineCallError, NATIVE_OUTPUT_BYTES, type ToolSessionCall } from './engine/types.js'
 import { MODEL_TIER, promptFor, sessionFlags } from './prompt.js'
 import { withoutSecrets } from './secrets.js'
@@ -75,6 +76,7 @@ export const RESPONSE_CALLS = 19
 export const STOPPED_CALLS = 10
 export const EXTRA_BYTES = 12_000
 export const RESULT_BYTES = 36_000
+export const READ_BYTES = 8_000
 export const STEP_BYTES = 72_000
 export const PICTURE_COUNT = 6_000
 const PICTURE_CHARS = 1_400_000
@@ -123,7 +125,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   let shown = false, spoke = false, hosts = 0
   const unread: string[] = []
   const line = options.lookup ? LINES.reading : LINES.lead
-  type Response = { calls: number; waiting: boolean; started: boolean; applied: number; own?: number; ownAt: number; late: boolean; from: number; bytes: number; pictures: number; undecided: number; timer?: ReturnType<typeof setTimeout>; wakes: (() => void)[]; turned: Set<() => void> }
+  type Response = { calls: number; waiting: boolean; started: boolean; applied: number; own?: number; ownAt: number; late: boolean; from: number; bytes: number; pictures: number; timer?: ReturnType<typeof setTimeout>; wakes: (() => void)[]; turned: Set<() => void> }
   const responses: Response[] = []
   const reports: { response: Response; tokens: number }[] = []
   const heldMessages: string[] = []
@@ -133,7 +135,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const reopened = new Promise<ToolSessionResult>(go => { reopen = () => go({ answer: '' }) })
   let sequence: Promise<void> = Promise.resolve()
   const estimate = (): number => anchor.value + crossed - anchor.from
-  const openResponse = (started: boolean, applied = 0): Response => { const response: Response = { calls: 0, waiting: false, started, applied, ownAt: 0, late: false, from: crossed, bytes: 0, pictures: 0, undecided: 0, wakes: [], turned: new Set() }; responses.push(response); return response }
+  const openResponse = (started: boolean, applied = 0): Response => { const response: Response = { calls: 0, waiting: false, started, applied, ownAt: 0, late: false, from: crossed, bytes: 0, pictures: 0, wakes: [], turned: new Set() }; responses.push(response); return response }
   const current = (): Response => responses.at(-1) ?? openResponse(true)
   const inSequence = (step: () => Promise<void> | void): Promise<void> => { sequence = sequence.then(step).catch(() => undefined); return sequence }
   const wake = (response: Response): void => { clearTimeout(response.timer); for (const go of response.wakes.splice(0)) go() }
@@ -232,7 +234,9 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   let unfinishedCalls = false
   let deciding = 0
   const waitingForPerson = () => deciding > 0 || options.waitingForPerson?.() === true
-  let toolTail = Promise.resolve()
+  const inTurn = readGate()
+  let reserved = 0
+  const together = new Set(deps.tools.filter(tool => tool.parallel).map(tool => tool.name))
   let asked: { question: string; options: string[] } | null = null
   let exhausted = false
   let extended = false
@@ -369,9 +373,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       running.add(active)
       try { return await call.run(args) } finally { running.delete(active) }
     }
-    const outcome = planned ? toolTail.then(run) : run()
+    const outcome = planned ? inTurn(together.has(call.name), run) : run()
     const settled = outcome.finally(shut)
-    if (planned) toolTail = settled.then(() => undefined, () => undefined)
     const said = await heardWhile(settled)
     if (!said) return await settled
     shut()
@@ -409,10 +412,10 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       return settled
     }
     const turnLater = (): void => { void turnWaiting() }
-    const undecided = responses.reduce((sum, one) => sum + one.undecided, 0)
-    const early = !response.waiting && !gateStopped && responses.every(one => one.started || !one.applied) && estimate() + RESULT_BYTES * (undecided + 1) <= line.stop ? runCall(call, args) : undefined
+    const holds = together.has(call.name) ? READ_BYTES : RESULT_BYTES
+    const early = !response.waiting && !gateStopped && responses.every(one => one.started || !one.applied) && estimate() + reserved + holds <= line.stop ? runCall(call, args) : undefined
     void early?.catch(() => undefined)
-    response.undecided++
+    reserved += holds
     const decided = inSequence(async () => {
       try {
         response.turned.delete(turnLater)
@@ -437,7 +440,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       } catch (err) {
         if (!signal.aborted) reply(`that did not work: ${err instanceof Error ? err.message : String(err)}`)
         else drop(err)
-      } finally { response.undecided-- }
+      } finally { reserved -= holds }
     })
     if (response.waiting) void turnWaiting()
     else response.turned.add(turnLater)

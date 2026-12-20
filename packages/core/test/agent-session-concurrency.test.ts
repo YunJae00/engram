@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
-import { runToolSession, SESSION_MAX_CALLS } from '../src/agent-session.js'
+import { LINES, READ_BYTES, runToolSession, SESSION_MAX_CALLS } from '../src/agent-session.js'
+import { READS_AT_ONCE } from '../src/read-gate.js'
+import { LOOKUP_CALL_MS, LOOKUP_MAX_CALLS, LOOKUP_ROUND_MS, TEAM_ANSWER_MS } from '../src/team-hire-tools.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 
 const workdir = 'C:/tmp' as EngineCwd
@@ -147,4 +149,99 @@ it('does not admit a plan revision at the exhausted phase boundary', async () =>
   expect(revision).toContain('No more calls')
   expect(result.steps).toHaveLength(SESSION_MAX_CALLS)
   expect(result.incomplete).toBeUndefined()
+})
+
+function webTool(name: string, effect: 'read' | 'act', parallel: boolean, run: AgentTool['run']): AgentTool {
+  return { name, effect, description: name, argsSchema: {}, ...(parallel ? { parallel: true as const } : {}), run }
+}
+
+it('runs three web reads at once in a browser session, a fourth after one ends, and gives each call its own page', async () => {
+  const open = new Set<string>(), seen: number[] = []
+  const gates = new Map<string, () => void>()
+  const reading = (key: string): AgentTool['run'] => async (args) => {
+    open.add(key); seen.push(open.size)
+    await new Promise<void>(go => gates.set(key, go))
+    open.delete(key)
+    return `page for ${String(args['url'] ?? args['query'] ?? (args['pages'] as { url: string }[])[0]!.url)}`
+  }
+  let answers: string[] = []
+  await runToolSession({ workdir, engine: engine(async (job) => {
+    const named = (name: string) => job.tools.find(tool => tool.name === name)!
+    const runs = [named('open_page').run({ url: 'https://ferry.example/timetable' }), named('search_web').run({ query: '여객선 결항 공지' }), named('read_pages').run({ pages: [{ url: 'https://port.example/notice', ready: '운항' }] })]
+    const fourth = named('look_more').run({ url: 'https://harbor.example/weather' })
+    while (gates.size < 3) await new Promise(resolve => setTimeout(resolve, 0))
+    expect(gates.has('look_more')).toBe(false)
+    for (const key of ['read_pages', 'search_web', 'open_page']) { gates.get(key)!(); await new Promise(resolve => setTimeout(resolve, 0)) }
+    while (!gates.has('look_more')) await new Promise(resolve => setTimeout(resolve, 0))
+    gates.get('look_more')!()
+    answers = (await Promise.all([...runs, fourth])).map(out => typeof out === 'string' ? out : out.text)
+  }, false), tools: [webTool('open_page', 'read', true, reading('open_page')), webTool('search_web', 'read', true, reading('search_web')), webTool('read_pages', 'read', true, reading('read_pages')), webTool('look_more', 'read', true, reading('look_more'))] }, '여객선 시간표랑 결항 공지 같이 봐줘')
+  expect(Math.max(...seen)).toBe(3)
+  expect(answers[3]).toContain('page for https://harbor.example/weather')
+  expect(answers[0]).toContain('page for https://ferry.example/timetable')
+  expect(answers[1]).toContain('page for 여객선 결항 공지')
+  expect(answers[2]).toContain('page for https://port.example/notice')
+})
+
+it('holds an acting page tool until the reads before it end, and reads after it wait for it', async () => {
+  const log: string[] = []
+  const gates = new Map<string, () => void>()
+  const step = (key: string): AgentTool['run'] => async () => {
+    log.push(`start ${key}`)
+    await new Promise<void>(go => gates.set(key, go))
+    log.push(`end ${key}`)
+    return key
+  }
+  const tick = () => new Promise(resolve => setTimeout(resolve, 0))
+  await runToolSession({ workdir, engine: engine(async (job) => {
+    const named = (name: string) => job.tools.find(tool => tool.name === name)!
+    const runs = [named('open_page').run({ url: 'https://library.example/a' }), named('search_web').run({ query: '도서관 휴관일' }), named('press').run({ target: '대출 연장' }), named('read_pages').run({ pages: [{ url: 'https://library.example/b', ready: '휴관' }] })]
+    for (let i = 0; i < 5; i++) await tick()
+    expect(log).toEqual(['start open_page', 'start search_web'])
+    gates.get('open_page')!(); await tick()
+    expect(log).not.toContain('start press')
+    gates.get('search_web')!(); for (let i = 0; i < 3; i++) await tick()
+    expect(log.slice(-1)).toEqual(['start press'])
+    expect(log).not.toContain('start read_pages')
+    gates.get('press')!(); for (let i = 0; i < 3; i++) await tick()
+    expect(log.slice(-1)).toEqual(['start read_pages'])
+    gates.get('read_pages')!()
+    await Promise.all(runs)
+  }, false), tools: [webTool('open_page', 'read', true, step('open_page')), webTool('search_web', 'read', true, step('search_web')), webTool('press', 'act', false, step('press')), webTool('read_pages', 'read', true, step('read_pages'))] }, '도서관 대출 연장해줘')
+})
+
+const MEASURED = {
+  search_web: { reads: 56, p50Ms: 2_467, p90Ms: 3_578, maxMs: 8_407, maxChars: 4_707 },
+  open_page: { reads: 28, p50Ms: 1_626, p90Ms: 3_104, maxMs: 3_648, p50Chars: 9_320 },
+  teammateFirstCallBytes: 14_462,
+}
+
+it('derives the read caps from measured page costs: a read call covers the slowest p90, three reads fit a teammate line, and two rounds of three plus the hand-back fit its time', () => {
+  expect(LOOKUP_CALL_MS).toBeGreaterThanOrEqual(Math.max(MEASURED.search_web.p90Ms, MEASURED.open_page.p90Ms))
+  expect(READ_BYTES).toBeGreaterThanOrEqual(MEASURED.search_web.maxChars)
+  expect(MEASURED.teammateFirstCallBytes + READS_AT_ONCE * READ_BYTES).toBeLessThanOrEqual(LINES.reading.stop)
+  expect(LOOKUP_MAX_CALLS).toBe(READS_AT_ONCE * 2)
+  expect((LOOKUP_MAX_CALLS / READS_AT_ONCE + 1) * LOOKUP_ROUND_MS).toBeLessThanOrEqual(TEAM_ANSWER_MS)
+})
+
+it('starts three page reads at once on a teammate line, where the fourth waits for room', async () => {
+  const open = new Set<number>(), seen: number[] = []
+  const gates: (() => void)[] = []
+  await runToolSession({ workdir, engine: engine(async (job) => {
+    const search = job.tools.find(tool => tool.name === 'search_web')!
+    const runs = [0, 1, 2, 3].map(index => search.run({ query: `등대 개방 시간 ${index}` }))
+    for (let i = 0; i < 10 && gates.length < 3; i++) await new Promise(resolve => setTimeout(resolve, 0))
+    expect(gates).toHaveLength(3)
+    for (const go of gates.splice(0)) go()
+    while (gates.length < 1) await new Promise(resolve => setTimeout(resolve, 0))
+    gates[0]!()
+    await Promise.all(runs)
+  }, false), tools: [webTool('search_web', 'read', true, async (args) => {
+    const index = Number(String(args['query']).slice(-1))
+    open.add(index); seen.push(open.size)
+    await new Promise<void>(go => gates.push(go))
+    open.delete(index)
+    return `results for ${String(args['query'])}`
+  })] }, '등대 개방 시간 찾아줘', { lookup: true, maxCalls: LOOKUP_MAX_CALLS })
+  expect(Math.max(...seen)).toBe(3)
 })

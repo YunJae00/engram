@@ -33,6 +33,7 @@ interface ToolShape {
   description: string
   argsSchema: object
   acts?: boolean
+  parallel?: true
   buildOnly?: true
   run(args: Record<string, unknown>, context: AgentToolContext): Promise<string>
   runRich?(args: Record<string, unknown>, context: AgentToolContext): Promise<ToolOutcome>

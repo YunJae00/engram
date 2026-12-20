@@ -41,7 +41,7 @@ it('runs a lookup member with reading tools only and a time box, and a making me
   expect(lookup!.options).toMatchObject({ role: 'teammate', maxCalls: LOOKUP_MAX_CALLS })
   expect(lookup!.options.deadlineMs).toBeGreaterThan(10_000)
   expect(lookup!.options.deadlineMs).toBeLessThanOrEqual((35_000 - 2 * 6_000) / 2)
-  expect([TEAM_ANSWER_MS, LATE_CEILING_MS, LOOKUP_MAX_CALLS]).toEqual([28_000, 90_000, 4])
+  expect([TEAM_ANSWER_MS, LATE_CEILING_MS, LOOKUP_MAX_CALLS]).toEqual([28_000, 90_000, 6])
   expect(lookup!.options.lookup).toBe(true)
   expect(lookup!.options.native).toBeUndefined()
   expect(lookup!.options.persona?.rule).toBe(MEMBER_RULE)

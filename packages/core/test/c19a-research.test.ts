@@ -53,7 +53,7 @@ test('4. a link the helper was never shown stays in its sentence as the helper w
 test('5. a counted ask searches again only by the member\'s own rule: one more search and never a third, each call running while a round fits', async () => {
   expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
   expect(MEMBER_RULE).not.toMatch(/\p{Script=Hangul}/u)
-  expect(LOOKUP_MAX_CALLS).toBe(4)
+  expect(LOOKUP_MAX_CALLS).toBe(6)
   const rows = 'results for "새 빵집" at https://search.example/?q=bakery:\n- 밀밭 빵집 개점 — https://bakery.example/a — 3월 4일'
   let calls = 0
   const boxed = timeBoxed({ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => { calls += 1; return rows } }, () => LOOKUP_ROUND_MS + 1)

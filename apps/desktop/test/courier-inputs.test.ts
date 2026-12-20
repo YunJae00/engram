@@ -23,6 +23,7 @@ vi.mock('../src/main/agent-browser.js', () => ({
   NAV_TIMEOUT_MS: 15000,
   agentAbortable: <T>(work: Promise<T>) => work,
   ensureAgentPage: () => Promise.reject(new Error('Not enough free memory to open a browser tab')),
+  readOnLane: <T>(_lane: string, _signal: AbortSignal | undefined, work: (tab: () => Promise<never>, visible: boolean) => Promise<T>) => work(() => Promise.reject(new Error('Not enough free memory to open a browser tab')), true),
   armIdleClose: () => undefined,
 }))
 vi.mock('../src/main/agent-view.js', () => ({ handedBack: () => null }))

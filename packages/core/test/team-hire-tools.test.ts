@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { createBot, createTask, listTasks, parseAsk, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from '../src/index.js'
 import { continuationPrompt, hireRefusal, type HandBack } from '../src/delegated-tasks.js'
 import { promptParts } from '../src/prompt.js'
+import { READS_AT_ONCE } from '../src/read-gate.js'
 import { handBackTool, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, timeBoxed, calendarLine, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { askPart, assignTool, steerTool, teamContext, TEAM_LINES_CHARS, type AssignHost } from '../src/company-tools.js'
@@ -226,11 +227,11 @@ describe('team hire tools', () => {
     expect(TEAM_ANSWER_MS + MERGE_MS + 2_000).toBeLessThanOrEqual(35_000)
     expect((TEAM_ANSWER_MS - 6_000 - PLAN_MS) / 2).toBeGreaterThanOrEqual(5_000)
     expect(REVIEW_MS).toBeLessThan(MERGE_MS)
-    expect(LOOKUP_MAX_CALLS).toBeLessThanOrEqual(4)
+    expect(LOOKUP_MAX_CALLS).toBe(READS_AT_ONCE * 2)
     const echo = timeBoxed({ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => 'read' }, () => LOOKUP_ROUND_MS + LOOKUP_CALL_MS)
     const late = timeBoxed({ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => 'read' }, () => LOOKUP_CALL_MS - 1)
     const back = handBackTool({ id: 'm1', parentId: null, depth: 1, role: 'r', brief: 'b', lookup: true, state: 'working', sessionKey: 'k', hiredAt: '' }, () => 0, () => undefined)
-    expect(LOOKUP_MAX_CALLS * LOOKUP_CALL_MS).toBeLessThanOrEqual(TEAM_ANSWER_MS)
+    expect((LOOKUP_MAX_CALLS / READS_AT_ONCE + 1) * LOOKUP_ROUND_MS).toBeLessThanOrEqual(TEAM_ANSWER_MS)
     expect(judged(MEMBER_RULE, reader)).toEqual(JUDGED)
     expect(await echo.run({}, { task: '' })).toBe('read')
     expect(MEMBER_RULE).not.toMatch(/"[^"]*"/)

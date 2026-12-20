@@ -10,6 +10,7 @@ const browser = vi.hoisted(() => ({
   armIdleClose: vi.fn(),
   lanePage: vi.fn(),
   laneLastUrl: vi.fn(),
+  shown: { visible: true },
 }))
 
 vi.mock('../src/main/agent-browser.js', () => ({
@@ -17,6 +18,7 @@ vi.mock('../src/main/agent-browser.js', () => ({
   DEFAULT_LANE: 'default',
   NAV_TIMEOUT_MS: 15000,
   agentAbortable: <T>(work: Promise<T>) => work,
+  readOnLane: <T>(lane: string, _signal: AbortSignal | undefined, work: (tab: () => Promise<unknown>, visible: boolean) => Promise<T>) => work(() => browser.ensureAgentPage(lane), browser.shown.visible),
 }))
 vi.mock('../src/main/page-actions.js', () => ({
   handOn: vi.fn(async (page: { hand: unknown }) => ({ hand: page.hand })),
@@ -181,6 +183,19 @@ describe('courier new controls', () => {
     vi.mocked(readWhenReady).mockResolvedValueOnce(initial)
     expect((await courier.fetchPage(`${url}#reports`)).text).toBe('Form')
     expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('a page read on a background tab lists no controls to press and leaves the shown tab baseline as it was', async () => {
+    vi.mocked(readWhenReady).mockResolvedValueOnce(initial).mockResolvedValueOnce({ ...opened, url: 'https://example.test/fares' }).mockResolvedValueOnce(opened)
+    const courier = agentCourier({ lane: 'bot-fares' })
+    await courier.fetchPage(url)
+    browser.shown.visible = false
+    try {
+      const behind = await courier.fetchPage('https://example.test/fares')
+      expect(behind.text).toBe('Form')
+      expect(behind.controls).toEqual([])
+    } finally { browser.shown.visible = true }
+    expect((await courier.readOpen!()).controls).toEqual([...initial.controls, '#3 [option] Reports [new]'])
   })
 
   it('keeps each courier baseline separate', async () => {

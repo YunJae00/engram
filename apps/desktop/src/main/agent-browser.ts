@@ -1,5 +1,5 @@
 import { classifyWall } from './page-wall.js'
-import type { WebPage } from 'core'
+import { READS_AT_ONCE, type WebPage } from 'core'
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { promisify } from 'node:util'
@@ -11,6 +11,7 @@ import { markAgentProfile } from './agent-profile.js'
 import { reserveRoom } from './memory-plan.js'
 import { observationOf, readFrames } from './page-reader.js'
 import { createWindowPage } from './browser-window-page.js'
+import { laneReads } from './lane-reads.js'
 import { BrowserLanes } from './browser-lanes.js'
 import { closeNativeBrowser, createNativePage, isNativeContext, isNativePage, nativeBrowserEnabled, nativeBrowserPid, nativeOpener, openNativeBrowser } from './native-browser.js'
 import { resizePreview } from './page-preview.js'
@@ -433,6 +434,17 @@ async function assignAgentPage(lane: string, fresh = false): Promise<Page> {
   assigningPages.set(lane, tail)
   try { return await Promise.race([next, waiting]) } finally { clearTimeout(timer) }
 }
+
+
+async function openReadingPage(): Promise<Page> {
+  const ctx = await ensureContext()
+  if (availableMemory() < LANE_MIN_FREE)
+    throw new Error(`not enough free memory for another browser tab right now (${(availableMemory() / 1e9).toFixed(1)}GB free)`)
+  allocatingPages++
+  try { return isNativeContext(ctx) ? await createNativePage(ctx) : await createWindowPage(ctx, { width: VIEW_WIDTH, height: viewHeight }) } finally { allocatingPages-- }
+}
+
+export const readOnLane = laneReads(READS_AT_ONCE, ensureAgentPage, openReadingPage, withAbort)
 
 export async function readPage(page: Page, signal?: AbortSignal): Promise<WebPage> {
   const url = page.url()

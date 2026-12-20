@@ -1,5 +1,5 @@
 import { heldForPerson, markNewControls, typedFor, type PageMove, type WebCourier, type WebPage } from 'core'
-import { armIdleClose, agentAbortable as withAbort, DEFAULT_LANE, ensureAgentPage, laneLastUrl, lanePage, NAV_TIMEOUT_MS, readPage } from './agent-browser.js'
+import { armIdleClose, agentAbortable as withAbort, DEFAULT_LANE, ensureAgentPage, laneLastUrl, lanePage, NAV_TIMEOUT_MS, readOnLane, readPage } from './agent-browser.js'
 import { routineDriver } from './routine-driver.js'
 import { chooseOption, hoverOn, pressKey, pressOn, pressPoint, scrollPage, typeText, type Ask } from './page-actions.js'
 import { revealText } from './page-reveal.js'
@@ -196,16 +196,17 @@ export function agentCourier(deps: CourierDeps): WebCourier {
     },
     async fetchPage(url, signal) {
       await aside(signal)
-      const got = await withAbort(tabOrPlain(ensurePage, /^https?:\/\//i.test(url) ? () => fetchPlainPage(url, signal, deps.network.fetch) : undefined, signal), signal)
-      if ('read' in got) { flog('browser', `read without a tab: ${new URL(url).host}`); return got.read }
-      const page = got.tab
-      armIdleClose()
-      const started = performance.now()
-      let download = false
-      const response = await withAbort(page.goto(url, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS }), signal).catch((error: unknown) => {
-        if (!/^https?:\/\//i.test(url) || !/ERR_ABORTED|download/i.test(String(error))) throw error
-        download = true
-        return null
+      return readOnLane(lane, signal, async (tab, visible) => {
+        const got = await withAbort(tabOrPlain(tab, /^https?:\/\//i.test(url) ? () => fetchPlainPage(url, signal, deps.network.fetch) : undefined, signal), signal)
+        if ('read' in got) { flog('browser', `read without a tab: ${new URL(url).host}`); return got.read }
+        const page = got.tab
+        armIdleClose()
+        const started = performance.now()
+        let download = false
+        const response = await withAbort(page.goto(url, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS }), signal).catch((error: unknown) => {
+          if (!/^https?:\/\//i.test(url) || !/ERR_ABORTED|download/i.test(String(error))) throw error
+          download = true
+          return null
       })
       if (download || response && !/html|xml|text\/plain/i.test(response.headers()['content-type'] ?? 'html')) return fetchPlainPage(url, signal, deps.network.fetch)
       const status = response?.status() ?? 0
@@ -214,8 +215,9 @@ export function agentCourier(deps: CourierDeps): WebCourier {
       const read = performance.now()
       if (read - started > SLOW_OPEN_MS) flog('browser', `slow open ${new URL(url).host}: loaded ${Math.round(loaded - started)}ms, read ${Math.round(read - loaded)}ms`)
       armIdleClose()
-      const reading = markReading(result)
+      const reading = visible ? markReading(result) : { ...result, controls: [] }
       return { ...reading, requestedUrl: url, ...(status >= 400 ? { status } : {}) }
+      })
     },
   }
 }
