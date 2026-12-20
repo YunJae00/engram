@@ -16,9 +16,9 @@ test('a bot that asks back the bot that handed it the work is refused as a loop,
   const mine = await say(app, sender!, '성수동 자전거 수리점 도경한테 찾아 달라고 해')
   await expect(mine.getByText('도경이 한 곳 찾았어요.')).toBeVisible({ timeout: 45_000 })
   expect((await readLinks(world.paths)).log.map(one => [one.outcome, one.reason])).toEqual([['delivered', undefined], ['blocked', 'loop']])
-  expect(await room(world.paths, sender!)).toEqual(['나>성수동 자전거 수리점 도경한테 찾아 달라고 해', '도경한테 맡길게요.', '→도경', '도경이 한 곳 찾았어요.'])
+  await expect.poll(() => room(world.paths, sender!)).toEqual(['나>성수동 자전거 수리점 도경한테 찾아 달라고 해', '도경한테 맡길게요.', '→도경', '도경이 한 곳 찾았어요.'])
   expect(await room(world.paths, receiver!)).toEqual(['하람>성수동 자전거 수리점 찾기'])
-  expect(await visibleRows(mine)).toEqual(['나:성수동 자전거 수리점 도경한테 찾아 달라고 해', '봇:도경한테 맡길게요.', '항목:도경·완료', '봇:도경이 한 곳 찾았어요.'])
+  await expect.poll(() => visibleRows(mine)).toEqual(['나:성수동 자전거 수리점 도경한테 찾아 달라고 해', '봇:도경한테 맡길게요.', '항목:도경·완료', '봇:도경이 한 곳 찾았어요.'])
   await expect(mine.locator(NO_ERROR)).toHaveCount(0)
 })
 
@@ -37,7 +37,7 @@ test('the third bot of a chain cannot ask a fourth: the ask is refused for the h
   expect(await room(world.paths, fourth!)).toEqual([])
   expect(await room(world.paths, third!)).toEqual(['도경>반포 쪽 공사 구간 알려 줘'])
   expect(await room(world.paths, second!)).toEqual(['하람>한강 자전거길 공사 구간 알아보기', '→은솔'])
-  expect(await visibleRows(mine)).toEqual(['나:한강 자전거길 공사 구간 도경한테 알아봐 달라고 해', '봇:도경한테 맡길게요.', '항목:도경·완료', '봇:도경이 정리해 왔어요.'])
+  await expect.poll(() => visibleRows(mine)).toEqual(['나:한강 자전거길 공사 구간 도경한테 알아봐 달라고 해', '봇:도경한테 맡길게요.', '항목:도경·완료', '봇:도경이 정리해 왔어요.'])
   expect((await jobs(world.paths, third!)).map(task => task.from?.hop)).toEqual([2])
 })
 
