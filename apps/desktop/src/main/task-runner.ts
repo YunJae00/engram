@@ -968,6 +968,7 @@ export function taskRunner(deps: {
       const task = await createTask(paths, goal, botId)
       await edit(task.id, t => { setState(t, 'running'); t.lent = true; t.room = room })
       owners.set(channel, task.id)
+      thisRun.add(task.id)
       const stop = () => void edit(task.id, t => { if (t.state === 'running') closeJob(t, 'stopped', 'Stopped') })
       signal.addEventListener('abort', stop, { once: true })
       try {

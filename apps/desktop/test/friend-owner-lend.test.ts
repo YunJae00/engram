@@ -14,3 +14,14 @@ it('the owner card a friend\'s question raises answers tell, always tell or don\
     expect([held!.botId, held!.state, approvalView(held)], pressed).toEqual(['bot-1', 'stopped', 'hidden'])
   }
 })
+
+it('an owner card raised after launch outlives the launch sweep of earlier jobs and still takes the owner\'s answer', async () => {
+  const { paths, runner, call } = await setup(async () => undefined)
+  const asked = runner.lend('friend-bb', 'bot-1', '대패', { words: '토요일 공방 비어 있다고 알려줘도 될까요?', url: ownerCard('누리', { says: '토요일 공방 일정' }) }, 60_000, new AbortController().signal)
+  await cards(paths, 1)
+  await runner.resume()
+  const [task] = await listTasks(paths)
+  expect(task!.state).toBe('running')
+  await call('tasks:decide', task!.id, task!.approvals[0]!.id, 'approve')
+  expect(await asked).toBe('approve')
+})
