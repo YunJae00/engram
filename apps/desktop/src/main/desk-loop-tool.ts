@@ -1,5 +1,5 @@
 import { collectResult, DESK_LOOK_RULES, DESK_PLAN_SCHEMA, extractJson, MODEL_TIER, type AgentTool, type DeskObservation, type DeskSkills, type Engine, type EngineCwd, type ToolSessionCall } from 'core'
-import { DESK_LOOK_CALLS, deskLoop } from './desk-loop.js'
+import { DESK_LOOK_CALLS, deskLoop, type DeskResult } from './desk-loop.js'
 
 export const USE_APP = 'use_app'
 
@@ -11,6 +11,7 @@ export interface UseAppInputs {
   windows(): Promise<string[]>
   said(signal: AbortSignal): Promise<void>
   skills: DeskSkills
+  ended(result: DeskResult): void
 }
 
 export function useAppTool(inputs: UseAppInputs): AgentTool {
@@ -33,6 +34,7 @@ export function useAppTool(inputs: UseAppInputs): AgentTool {
         } } : {},
         observation: inputs.observation, windows: inputs.windows, said: inputs.said, skills: inputs.skills,
       })
+      inputs.ended(result)
       return JSON.stringify(result)
     },
   }

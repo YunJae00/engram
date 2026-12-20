@@ -5,6 +5,7 @@ import { checkpointsMoved, readResume, turnRecord } from './record-store.js'
 import { laneTabs, registerBrowserTabs, selectTab } from './browser-tabs.js'
 import { registerAsideIpc } from './aside-ipc.js'
 import { liveJobs, stopper } from './turn-stop.js'
+import { watchDeskHud } from './desk-hud.js'
 import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps } from './midstream-followup.js'
 import { answering, takeAsides, turnGoals, turnIds, workSoFar } from './turn-state.js'
 import { pickQuickFiles } from './quick-files.js'
@@ -732,6 +733,7 @@ export function registerIpc(ctx: VaultContext): void {
   tapBroadcast(event => { if (event.type === 'bots:changed') void friends.sync().catch(error => flog('friends', error)) })
   powerMonitor.on('resume', () => friends.wake())
   tapBroadcast(holdWaiting)
+  watchDeskHud(paths)
   hearArrivals(roomNames(paths, () => friends.rooms()))
   let gates = 0
   tapBroadcast(event => { if ((event.type === 'press:ask' || event.type === 'routine:submit') && event.channel) arrived({ room: botOfPlace(event.channel) ?? '', key: `gate:${++gates}`, body: event.type === 'press:ask' ? event.words : event.name, waits: true }) })

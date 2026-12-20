@@ -2,6 +2,7 @@ import { botOfPlace } from '../shared/place.js'
 import { activationRerank, askPeerTool, botTools, connectorTools, deskSkills, engineCwd, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, PROFILE_TYPE, recallFacts, roomTool, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type Engine, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
 import { standingApprovalsTool } from './approval-tools.js'
 import { availableMemory } from './available-memory.js'
+import { deskRunEnded } from './desk-ends.js'
 import { useAppTool } from './desk-loop-tool.js'
 import { desktopAgentTools, type DeskPort } from './desktop-agent.js'
 import { desktopOptIn, type Consent } from './desktop-opt-in.js'
@@ -92,7 +93,7 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
     ...friends && team && bot && !isHelperLane(channel) && !channel.includes('~') ? [askPeerTool({ paths, desk: friends.desk, card: friends.card, named: async () => `${friends.named()}\n${await team.runner.askCard(channel)}`, open: (friend, bot, question, reachable) => team.runner.askFriend(channel, team.kit, friend, bot, question, reachable) })] : [],
     ...kit.learning,
     ...kit.files, ...appTools,
-    ...apps && appTools.some(tool => tool.name === 'app_read') ? [useAppTool({ tools: appTools, engine: apps.engine, workdir: engineCwd(paths), observation: apps.desk.quietSnapshot, windows: async () => (await apps.desk.desktopWindows()).map(one => one.name), said: signal => followUpSaid(channel, signal), skills: deskSkills(paths) })] : []].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name))
+    ...apps && appTools.some(tool => tool.name === 'app_read') ? [useAppTool({ tools: appTools, engine: apps.engine, workdir: engineCwd(paths), observation: apps.desk.quietSnapshot, windows: async () => (await apps.desk.desktopWindows()).map(one => one.name), said: signal => followUpSaid(channel, signal), skills: deskSkills(paths), ended: result => deskRunEnded(channel, result, signal => followUpSaid(channel, signal)) })] : []].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name))
 }
 
 export type MeaningSearch = (query: string, limit: number) => Promise<SemanticHit[]>

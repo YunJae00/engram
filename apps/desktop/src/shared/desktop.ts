@@ -93,6 +93,7 @@ export interface DesktopControlStatusDto {
   application?: { name: string; bounds: { x: number; y: number; width: number; height: number }; visible: boolean; nativeFrame?: boolean }
   resumable?: boolean
 }
+export interface DeskHudDto { lane: string; kind: 'confirm' | 'waiting' | 'blocked'; text: string; card?: { task: string; id: string; lang: 'en' | 'ko' } }
 export interface DesktopApi {
   desktopPreviews(lane: string): Promise<WorkPreviewDto[]>
   desktopPreviewStreamEvent(lane: string, detail: { event: 'start' | 'live' | 'retry' | 'failed' | 'ended'; reason?: string; attempt?: number }): Promise<void>
@@ -107,4 +108,6 @@ export interface DesktopApi {
   desktopControlStop(): Promise<void>
   desktopControlResume(): Promise<void>
   desktopOverlayStatus(): Promise<DesktopControlStatusDto>
+  desktopHud(): Promise<DeskHudDto | null>
+  desktopHudHover(over: boolean): Promise<void>
 }

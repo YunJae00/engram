@@ -93,6 +93,30 @@ describe('desk loop', () => {
     expect(desk.calls.map(one => one.name)).toEqual(['app_read'])
   })
 
+  it('a message from the person ends the run at once, without waiting for a planner that is still thinking', async () => {
+    let heard!: () => void, asked!: () => void
+    const thinking = new Promise<void>(resolve => { asked = resolve })
+    const desk = scriptedDesk([button('c2', 'Post')])
+    const running = deskLoop(inputs(desk, [], { said: () => new Promise(resolve => { heard = resolve }), plan: () => { asked(); return new Promise(() => undefined) } }))
+    await thinking
+    heard()
+    expect(await running).toMatchObject({ status: 'interrupted', steps: [] })
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read'])
+  })
+
+  it('a stop ends the run at once while the planner is still thinking, and a late planner failure goes nowhere', async () => {
+    let fail!: (error: Error) => void, asked!: () => void
+    const thinking = new Promise<void>(resolve => { asked = resolve })
+    const turn = new AbortController()
+    const desk = scriptedDesk([button('c2', 'Post')])
+    const running = deskLoop(inputs(desk, [], { context: { task: 'post', signal: turn.signal }, plan: () => { asked(); return new Promise((_, reject) => { fail = reject }) } }))
+    await thinking
+    turn.abort()
+    expect((await running).status).toBe('stopped')
+    fail(new Error('session closed'))
+    await Promise.resolve()
+  })
+
   it('a consequential press the gate refuses ends blocked and nothing else is tried', async () => {
     const desk = scriptedDesk([button('c2', 'Send'), button('c3', 'Archive')], { app_press: () => ({ error: 'policy_denied', delivery: 'not_delivered' }) })
     const result = await deskLoop(inputs(desk, [plan([act({ do: 'press', id: 'c2' }), act({ do: 'press', name: 'Archive', role: 'Button' })])]))

@@ -309,6 +309,8 @@ export const en = {
   'card.expired': 'Expired',
   'card.closed': 'Closed',
   'card.continue': 'Go ahead',
+  'hud.allow': 'Allow',
+  'hud.cancel': 'Cancel',
   'card.answerNeeded': 'Your answer is needed',
   'card.paused': 'Task paused',
   'outage.body': 'The connection dropped for a moment, so no answer came back. Send the same message again in a minute.',

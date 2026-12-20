@@ -41,6 +41,8 @@ const delivered = (result: Record<string, unknown> | undefined): DeskStep['deliv
 const learned = (action: DeskAction, control?: DeskControl): DeskSkillStep =>
   ({ do: action.do, id: null, name: control?.name ?? action.name, role: control?.role ?? action.role, text: action.text, reader: action.reader, key: action.key, app: action.app, expect: null })
 
+const ended = (signal: AbortSignal): Promise<never> => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }))
+
 function parsed(text: string): Record<string, unknown> | undefined {
   try { const value: unknown = JSON.parse(text); return value && typeof value === 'object' ? value as Record<string, unknown> : undefined } catch { return undefined }
 }
@@ -230,7 +232,9 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       const prompt = deskPlanPrompt({ goal: inputs.goal, recent: steps, facts, view })
       if (looking) tiers.t2++
       else tiers.t1++
-      const raw = looking ? await inputs.look!(prompt, lookCalls(epoch), signal) : await inputs.plan(prompt, signal)
+      const asked = looking ? inputs.look!(prompt, lookCalls(epoch), signal) : inputs.plan(prompt, signal)
+      asked.catch(() => undefined)
+      const raw = await Promise.race([asked, ended(signal)])
       if (run.epoch !== epoch || signal.aborted) return finish('stopped')
       if (halt) return finish(halt.end, { reason: halt.reason })
       if (looking) {
