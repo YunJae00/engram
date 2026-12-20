@@ -1,6 +1,7 @@
 import { expect, test, type ElectronApplication } from '@playwright/test'
 import { appendBotTurn } from 'core'
-import { NO_ERROR, peerWorld, room, say, visibleRows } from './peer-world.js'
+import { NO_ERROR, peerWorld, room, visibleRows } from './peer-world.js'
+import { roomWindow } from './room-window.mjs'
 import { closeTestApp } from './navigation.js'
 
 let app: ElectronApplication | undefined
@@ -22,12 +23,14 @@ test('a file the bot makes runs as its own work: the ack shows at once, a questi
   const bot = world.bots['누리']!
   await appendBotTurn(world.paths, bot.id, { role: 'assistant', text: '안녕하세요, 누리예요.', at: new Date(Date.now() - 60_000).toISOString() })
   app = await world.launch()
+  const page = await roomWindow(app, bot.id)
+  const input = page.getByTestId('bots-input')
+  await input.fill('동아리 회비 장부 파일로 정리해 줘')
   const sent = Date.now()
-  const page = await say(app, bot, '동아리 회비 장부 파일로 정리해 줘')
+  await input.press('Enter')
   await expect(page.locator('.bubble-msg.assistant', { hasText: ACK })).toBeVisible()
   expect(Date.now() - sent).toBeLessThan(2_000)
   await page.waitForTimeout(1_000)
-  const input = page.getByTestId('bots-input')
   await input.fill(ASIDE)
   await input.press('Enter')
   await expect(page.locator('.bubble-msg.assistant', { hasText: ASIDE_ANSWER })).toBeVisible({ timeout: 4_000 })
