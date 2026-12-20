@@ -1,4 +1,4 @@
-import { NATIVE_OUTPUT_BYTES, rateWait, RETRY_STEP, STEP_IDLE_MS, stalledEnd, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { NATIVE_OUTPUT_BYTES, rateWait, RETRY_STEP, STEP_IDLE_MS, stalledEnd, TURN_SETTLE_MS, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { nativeOptions } from './engine-claude-native.js'
 import { allowedToolNames, toolSchema, TOOL_SERVER } from './engine-claude-tools.js'
 import { inputSchemaOf } from './codex-tool-server.js'
@@ -121,6 +121,8 @@ class WarmSession {
   }
   turns = 0
   lastUsed = Date.now()
+  quiet: Promise<void> = Promise.resolve()
+  private hushed: (() => void) | undefined
   private readonly queue: SdkUserMessage[] = []
   private wake: (() => void) | null = null
   private closed = false
@@ -147,7 +149,7 @@ class WarmSession {
       alwaysLoad: true,
       tools: job.tools.map((one) =>
         spec.sdk.tool(one.name, one.description, toolSchema(one.argsSchema), async (args) => {
-          const tool = this.tools.get(one.name)
+          const tool = this.turn ? this.tools.get(one.name) : undefined
           if (this.turn && !this.turn.firstTool) {
             this.turn.firstTool = true
             flog('engine-turn-latency', `first_tool_ms=${Math.round(performance.now() - this.turn.startedAt)}`)
@@ -266,7 +268,8 @@ class WarmSession {
           continue
         }
         if (message.type !== 'result') continue
-        if (this.turn?.steers.length) {
+        if (!this.turn) { this.hushed?.(); continue }
+        if (this.turn.steers.length) {
           const turn = this.turn
           turn.reported?.()
           turn.reported = undefined
@@ -365,7 +368,7 @@ class WarmSession {
 
   private interrupt(turn: Turn): void {
     void this.query?.interrupt().catch(() => undefined)
-    const reported = new Promise<boolean>(done => { turn.reported = () => done(true); setTimeout(() => done(false), 600) })
+    const reported = new Promise<boolean>(done => { turn.reported = () => done(true); setTimeout(() => done(false), TURN_SETTLE_MS) })
     turn.ending = Promise.all([turn.commanded ? this.child?.endCommands() ?? true : true, reported]).then(async ([clean, ok]) => {
       if (this.turn !== turn) return false
       if (clean && ok) return true
@@ -401,9 +404,8 @@ class WarmSession {
     return new Promise<Ended>((resolve) => {
       const onAbort = (): void => {
         if (this.turn !== turn) return
-        void this.query?.interrupt().catch(() => undefined)
         this.finish({ answer: turn.answer, error: 'canceled' })
-        this.close()
+        this.hush()
       }
       const now = performance.now()
       const turn: Turn = { job, maxInput: 0, calls: new Set(), steers: [], unsteer: () => job.onSteerable?.(null), lease: currentLease(), resolve, answer: '', detachAbort: () => job.signal?.removeEventListener('abort', onAbort), startedAt: now, lastToolEnd: now, firstTool: false, ...(job.onToken ? { onToken: job.onToken } : {}), ...(job.onProgress ? { onProgress: job.onProgress } : {}), ...(job.onReset ? { onReset: job.onReset } : {}), ...(job.onContextReset ? { onContextReset: job.onContextReset } : {}) }
@@ -418,6 +420,15 @@ class WarmSession {
       this.wake?.()
       this.wake = null
       this.watch()
+    })
+  }
+
+  private hush(): void {
+    void this.query?.interrupt().catch(() => undefined)
+    const ended = new Promise<boolean>(done => { this.hushed = () => done(true); setTimeout(() => done(false), TURN_SETTLE_MS) })
+    this.quiet = Promise.all([(this.child?.endCommands() ?? Promise.resolve(true)).catch(() => false), ended]).then(([clean, ok]) => {
+      this.hushed = undefined
+      if (!clean || !ok) this.close()
     })
   }
 
@@ -459,9 +470,11 @@ export class SessionPool {
     return !!this.spare && !this.spare.session.stale && !this.spare.session.busy
   }
 
-  run(job: ToolSessionJob, spec: SessionSpec): Promise<ToolSessionResult> {
-    if (job.signal?.aborted) return Promise.resolve({ answer: '', error: 'canceled' })
+  async run(job: ToolSessionJob, spec: SessionSpec): Promise<ToolSessionResult> {
+    if (job.signal?.aborted) return { answer: '', error: 'canceled' }
     const key = job.sessionKey ?? 'default'
+    const prior = this.sessions.get(key)
+    if (prior) await prior.quiet
     let session = this.sessions.get(key)
     if (session?.busy) {
       const once = new WarmSession(spec, job, () => this.loose.delete(once))

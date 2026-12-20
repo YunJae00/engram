@@ -17,7 +17,7 @@ import { agentBrowserRunning, closeAgentBrowser, initAgentBrowser, setAgentBrows
 import { attachNativeLayout, nativePagesVisible } from './native-layout.js'
 import { availableMemory } from './available-memory.js'
 import { nativeBrowserEnabled, nativeBrowserRunning } from './native-browser.js'
-import { closeCodexSessions } from './engine-codex.js'
+import { closeCodexSessions, warmCodexCatalog } from './engine-codex.js'
 import { autoImportSession } from './browser-import.js'
 import { flog, initLog } from './flog.js'
 import { heldWindow, liveWindow } from './held-window.js'
@@ -501,6 +501,7 @@ async function bootVault(root: string): Promise<VaultContext> {
     void revalidateEngines(ctx).then(() => {
       enginesDetected = true
       broadcast({ type: 'engines:detected' })
+      void warmCodexCatalog(ctx.engines, ctx.paths.workspace).catch(error => flog('engine-codex', error))
     })
     setBrainChoiceHook(() => revalidateEngines(ctx, true))
     startEngineWatch(ctx)

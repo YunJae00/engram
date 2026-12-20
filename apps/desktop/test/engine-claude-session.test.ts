@@ -206,24 +206,38 @@ describe('a warm session: one process, many turns', () => {
     pool.closeAll()
   })
 
-  it('a cancelled turn comes back as canceled and the pool opens a fresh session next time', async () => {
+  it('a stopped turn comes back as canceled at once, its tools do not run, and the next turn uses the same session', async () => {
     const { sdk, processes, interruptions, optionsSeen } = fakeSdk([])
     const pool = new SessionPool()
     const spec = { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'sonnet' }
     const abort = new AbortController()
-    const slow: ToolSessionJob = job('slow', {
-      sessionKey: 'k',
-      signal: abort.signal,
-      tools: [{ name: 'search_memory', description: 'search', argsSchema: {}, run: () => new Promise((resolve) => setTimeout(() => resolve('late'), 200)) }],
-    })
-    const pending = pool.run(slow, spec)
+    const ran = vi.fn(async () => 'late')
+    const pending = pool.run(job('slow', { sessionKey: 'k', signal: abort.signal, tools: [{ name: 'search_memory', description: 'search', argsSchema: {}, run: ran }] }), spec)
     abort.abort()
     expect((await pending).error).toBe('canceled')
     expect(interruptions()).toBe(1)
-    expect((optionsSeen[0]!['abortController'] as AbortController).signal.aborted).toBe(true)
-    await new Promise((resolve) => setTimeout(resolve, 250))
-    const next = await pool.run(job('again', { sessionKey: 'k' }), spec)
-    expect(next.answer).toContain('again')
+    const next = await pool.run(job('again', { sessionKey: 'k', tools: [{ name: 'search_memory', description: 'search', argsSchema: {}, run: async () => 'the next answer' }] }), spec)
+    expect(next.answer).toBe('the tool said the next answer')
+    expect(ran).not.toHaveBeenCalled()
+    expect(processes()).toBe(1)
+    expect((optionsSeen[0]!['abortController'] as AbortController).signal.aborted).toBe(false)
+    pool.closeAll()
+  })
+
+  it('a stopped turn that never ends closes its session, and the next turn opens a fresh one', async () => {
+    const { sdk, processes, interruptions } = fakeSdk([])
+    const pool = new SessionPool()
+    const spec = { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'sonnet' }
+    const abort = new AbortController()
+    let started!: () => void
+    const running = new Promise<void>(resolve => { started = resolve })
+    const pending = pool.run(job('stuck', { sessionKey: 'k', signal: abort.signal, tools: [{ name: 'search_memory', description: 'search', argsSchema: {}, run: () => { started(); return new Promise<string>(() => undefined) } }] }), spec)
+    await running
+    abort.abort()
+    expect((await pending).error).toBe('canceled')
+    expect(interruptions()).toBe(1)
+    const next = await pool.run(job('again', { sessionKey: 'k', tools: [{ name: 'search_memory', description: 'search', argsSchema: {}, run: async () => 'the next answer' }] }), spec)
+    expect(next.answer).toBe('the tool said the next answer')
     expect(processes()).toBe(2)
     pool.closeAll()
   })

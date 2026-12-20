@@ -646,9 +646,9 @@ describe('a ChatGPT turn with only Openus tools keeps its runtime open', () => {
     } finally { closeCodexSessions() }
   })
 
-  it('stops a turn: interrupts it, shuts the runtime down, resolves canceled and delivers nothing after', async () => {
+  it('stops a turn: interrupts it, resolves canceled, delivers nothing after and keeps the runtime and thread for the next turn', async () => {
     let late: (() => void) | undefined
-    const server = kept(({ proc, notify }) => { if (proc.id === 1) late = () => answers('too late')({ notify }); else answers('next')({ notify }) })
+    const server = kept(({ words, notify }) => { if (words.includes('Long job')) late = () => answers('too late')({ notify }); else answers('next')({ notify }) })
     const stop = new AbortController()
     const tokens: string[] = []
     try {
@@ -657,10 +657,28 @@ describe('a ChatGPT turn with only Openus tools keeps its runtime open', () => {
       stop.abort()
       expect(await pending).toEqual({ answer: '', error: 'canceled' })
       expect(server.all().filter(one => one.method === 'turn/interrupt')).toHaveLength(1)
-      expect(server.procs[0]!.shutdown).toHaveBeenCalled()
+      const next = runCodexNative(plain('stop', 'Next'), rules(server.rpc))
+      await new Promise(resolve => setTimeout(resolve, 5))
+      expect(server.procs[0]!.sent.filter(one => one.method === 'turn/start')).toHaveLength(1)
       late?.()
+      expect(await next).toEqual({ answer: 'next' })
       expect(tokens).toEqual([])
-      await runCodexNative(plain('stop', 'Next'), rules(server.rpc))
+      expect(server.procs).toHaveLength(1)
+      expect(server.procs[0]!.shutdown).not.toHaveBeenCalled()
+      expect(server.procs[0]!.sent.filter(one => one.method === 'thread/start')).toHaveLength(1)
+    } finally { closeCodexSessions() }
+  })
+
+  it('a stopped turn whose end never comes shuts its runtime down, and the next turn opens a fresh one', async () => {
+    const server = kept(({ words, notify }) => { if (!words.includes('Long job')) answers('next')({ notify }) })
+    const stop = new AbortController()
+    try {
+      const pending = runCodexNative(plain('stuck', 'Long job', { signal: stop.signal }), rules(server.rpc))
+      await new Promise(resolve => setTimeout(resolve, 5))
+      stop.abort()
+      expect(await pending).toEqual({ answer: '', error: 'canceled' })
+      expect(await runCodexNative(plain('stuck', 'Next'), rules(server.rpc))).toEqual({ answer: 'next' })
+      expect(server.procs[0]!.shutdown).toHaveBeenCalled()
       expect(server.procs).toHaveLength(2)
     } finally { closeCodexSessions() }
   })

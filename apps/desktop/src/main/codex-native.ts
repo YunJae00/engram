@@ -1,4 +1,4 @@
-import { COMMANDS_ALLOWED, rateWait, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { COMMANDS_ALLOWED, rateWait, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, TURN_SETTLE_MS, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
 import { logCallInputs } from './session-diagnostics.js'
@@ -81,6 +81,8 @@ class CodexSession {
   private closed = false
   private initialized: Promise<void> | undefined
   private readonly completedTurns = new Set<string>()
+  private hushed: (() => void) | undefined
+  quiet: Promise<void> = Promise.resolve()
   lastUsed = Date.now()
 
   constructor(private spec: CodexNativeSpec, private readonly cwd: string, public signature: string, public onEnd: () => void, private readonly hands: boolean) {
@@ -115,7 +117,7 @@ class CodexSession {
       const turn: Turn = {
         job, answer: '', turnId: '', settled: false, ready: job.native?.ready?.() ?? false, commanded: false, refused: false, acted: false, fresh, maxInput: 0, startedAt: Date.now(),
         recorded: new Set(), running: new Set(), asking: 0, changes: new Map(), controller: new AbortController(), resolve,
-        cancel: () => this.close(),
+        cancel: () => this.stop(turn),
       }
       this.turn = turn
       this.lastUsed = Date.now()
@@ -136,6 +138,20 @@ class CodexSession {
       this.finish(turn, { answer: turn.answer, error: 'canceled' })
     }
     void this.rpc.shutdown().catch(() => undefined)
+  }
+
+  private stop(turn: Turn): void {
+    if (turn.settled) return
+    if (!turn.turnId) { this.close(); return }
+    void this.rpc.send('turn/interrupt', { threadId: this.threadId, turnId: turn.turnId }, 5_000).catch(() => undefined)
+    this.finish(turn, { answer: turn.answer, error: 'canceled' })
+    const ended = new Promise<boolean>(done => { this.hushed = () => done(true); setTimeout(() => done(false), TURN_SETTLE_MS) })
+    this.quiet = Promise.all([(this.rpc.endCommands?.() ?? Promise.resolve(true)).catch(() => false), ended]).then(([clean, ok]) => {
+      this.hushed = undefined
+      if (clean && ok) return
+      this.rpc.kill?.()
+      this.close()
+    })
   }
 
   private end(error: Error): void {
@@ -198,7 +214,7 @@ class CodexSession {
     flog('input-delivery', JSON.stringify({ engine: 'codex', accepted: true }))
     if (!first) return true
     void this.rpc.send('turn/interrupt', { threadId: this.threadId, turnId: turn.turnId }, 5_000).catch(() => undefined)
-    turn.ending = new Promise<boolean>(done => { turn.reported = () => done(true); setTimeout(() => done(false), 600) }).then(async ok => {
+    turn.ending = new Promise<boolean>(done => { turn.reported = () => done(true); setTimeout(() => done(false), TURN_SETTLE_MS) }).then(async ok => {
       const clean = !turn.commanded || await (this.rpc.endCommands?.() ?? true)
       if (turn.settled) return false
       if (clean && ok) return true
@@ -233,9 +249,11 @@ class CodexSession {
   }
 
   private notify(method: string, params: Data): void {
-    const turn = this.turn
-    if (!turn || turn.settled || (params['threadId'] && params['threadId'] !== this.threadId)) return
+    if (params['threadId'] && params['threadId'] !== this.threadId) return
     const eventTurn = text(params['turnId']) || text(object(params['turn'])['id'])
+    if (method === 'turn/completed' && eventTurn && this.completedTurns.has(eventTurn)) this.hushed?.()
+    const turn = this.turn
+    if (!turn || turn.settled) return
     if (eventTurn && (this.completedTurns.has(eventTurn) || turn.turnId && eventTurn !== turn.turnId)) return
     const { job, recorded } = turn
     const item = object(params['item']), id = text(item['id']), type = text(item['type'])
@@ -405,6 +423,8 @@ export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec,
   if (native?.mode === 'each') return { answer: '', error: 'ChatGPT uses Openus tools in Ask every time mode; native commands are disabled.', commandsDenied: true }
   const signature = native ? signatureOf(native, spec) : JSON.stringify([cwd, spec.config, spec.instructions, spec.model, spec.env])
   sweep()
+  const prior = key ? sessions.get(key) : undefined
+  if (prior) await prior.quiet
   let session = key ? sessions.get(key) : undefined
   if (session && (job.fresh || session.stale || session.busy || session.signature !== signature)) { session.close(); session = undefined }
   const fresh = !session
@@ -436,7 +456,7 @@ export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec,
   }
   const current = session
   if (job.signal?.aborted) { current.close(); return { answer: '', error: 'canceled' } }
-  const cancel = () => current.close()
+  const cancel = () => { if (!current.busy) current.close() }
   job.signal?.addEventListener('abort', cancel, { once: true })
   try {
     if (opening) {

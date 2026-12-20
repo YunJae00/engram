@@ -46,6 +46,7 @@ export function withSteer(text: string, said: string[]): string {
 }
 
 export const STEP_IDLE_MS = 25_000
+export const TURN_SETTLE_MS = 600
 export const RETRY_STEP = 'Your last step got no reply in time and was cut. Carry on from where you were; the calls already made have their results above, so do not make them again.'
 export const COMMANDS_ALLOWED = 'The person allowed commands here. Continue the task, running the command you were about to run.'
 export const stalledEnd = (answer: string): ToolSessionResult => answer ? { answer } : { answer, error: 'the step got no reply in time' }

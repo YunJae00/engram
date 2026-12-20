@@ -60,7 +60,6 @@ export function commandText(result: RunText): string {
 export const LOGIN_TIMEOUT_MS = 5 * 60_000
 export const STATUS_TIMEOUT_MS = 15_000
 export const STATUS_TTL_MS = 60_000
-export const STATUS_KEEP_MS = 10 * 60_000
 
 export class StatusCache {
   private probing: Promise<EngineDetection> | null = null
@@ -68,10 +67,10 @@ export class StatusCache {
   private generation = 0
 
   async read(probe: () => Promise<EngineDetection>, now = Date.now()): Promise<EngineDetection> {
-    const held = this.known && this.known.detection.installed && this.known.detection.conclusive !== false ? this.known : null
-    if (held && now - held.at < STATUS_TTL_MS) return held.detection
+    const held = this.known
+    if (held && held.detection.installed && held.detection.conclusive !== false && now - held.at < STATUS_TTL_MS) return held.detection
     const fresh = this.probing ?? this.probe(probe, now)
-    if (!held?.detection.loggedIn || now - held.at >= STATUS_KEEP_MS) return fresh
+    if (!held) return fresh
     void fresh.catch(() => undefined)
     return held.detection
   }

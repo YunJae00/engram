@@ -3,7 +3,7 @@ import { AuthError } from 'core'
 import { readAuthStatus } from '../src/main/engine-claude.js'
 import { textOf } from '../src/main/engine-claude-session.js'
 import { claudeBinary, codexBinary, unpackedPath, withHelpersOnPath } from '../src/main/engine-cloud.js'
-import { StatusCache, STATUS_KEEP_MS, STATUS_TTL_MS } from '../src/main/run-text.js'
+import { StatusCache, STATUS_TTL_MS } from '../src/main/run-text.js'
 import { cloudErrorKind } from '../src/main/usage-limit.js'
 import { disableMcpOverrides, mcpListJson, readLoginStatus, restoreOptionalFields, strictSchema } from '../src/main/engine-codex.js'
 import { openStepSchema } from '../../../packages/core/src/agent-prompt.js'
@@ -150,10 +150,10 @@ describe('a signed-in status is not waited for on the way to an answer', () => {
     await new Promise(resolve => setImmediate(resolve))
     expect((await cache.read(slow, at + 10)).loggedIn).toBe(false)
   })
-  it('waits for the check once the last one is ten minutes old, when it said signed out, and when it could not tell', async () => {
-    const waited = async (first: typeof signedIn, later: number): Promise<boolean> => {
+  it('never waits once any answer is known, however old, signed out or unsure, and waits only when nothing is known yet', async () => {
+    const waited = async (first: typeof signedIn | null, later: number): Promise<boolean> => {
       const cache = new StatusCache()
-      await cache.read(async () => first, 0)
+      if (first) await cache.read(async () => first, 0)
       let finish!: (value: typeof signedIn) => void
       const read = cache.read(() => new Promise(resolve => { finish = resolve }), later)
       const state = await Promise.race([read.then(() => false), new Promise<boolean>(resolve => setImmediate(() => resolve(true)))])
@@ -161,10 +161,31 @@ describe('a signed-in status is not waited for on the way to an answer', () => {
       await read
       return state
     }
-    expect(await waited(signedIn, STATUS_KEEP_MS - 1)).toBe(false)
-    expect(await waited(signedIn, STATUS_KEEP_MS)).toBe(true)
-    expect(await waited({ ...signedIn, loggedIn: false }, 2 * 60_000)).toBe(true)
-    expect(await waited({ ...signedIn, conclusive: false }, 2 * 60_000)).toBe(true)
+    expect(await waited(signedIn, 11 * 60_000)).toBe(false)
+    expect(await waited(signedIn, 24 * 60 * 60_000)).toBe(false)
+    expect(await waited({ ...signedIn, loggedIn: false }, 2 * 60_000)).toBe(false)
+    expect(await waited({ ...signedIn, conclusive: false }, 2 * 60_000)).toBe(false)
+    expect(await waited({ ...signedIn, installed: false, loggedIn: false }, 5)).toBe(false)
+    expect(await waited(null, 0)).toBe(true)
+  })
+  it('an answer read after eleven idle minutes is the last one, and the refreshed one is read next', async () => {
+    const cache = new StatusCache()
+    await cache.read(async () => signedIn, 0)
+    const later = vi.fn(async () => ({ ...signedIn, loggedIn: false }))
+    expect((await cache.read(later, 11 * 60_000)).loggedIn).toBe(true)
+    await new Promise(resolve => setImmediate(resolve))
+    expect((await cache.read(later, 11 * 60_000 + 1)).loggedIn).toBe(false)
+    expect(later).toHaveBeenCalledTimes(1)
+  })
+  it('after an auth failure forgets the account, the next read waits for a fresh check', async () => {
+    const cache = new StatusCache()
+    await cache.read(async () => signedIn, 0)
+    cache.forget()
+    let finish!: (value: typeof signedIn) => void
+    const read = cache.read(() => new Promise(resolve => { finish = resolve }), 1)
+    expect(await Promise.race([read.then(() => 'answered'), new Promise(resolve => setImmediate(() => resolve('waiting')))])).toBe('waiting')
+    finish({ ...signedIn, loggedIn: false })
+    expect((await read).loggedIn).toBe(false)
   })
   it('a failed background check leaves the next read to ask again', async () => {
     const cache = new StatusCache()

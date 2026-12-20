@@ -23,7 +23,7 @@ vi.mock('../src/main/engine-cloud.js', async (original) => ({
 }))
 vi.mock('../src/main/run-text.js', async (original) => ({ ...await original<typeof import('../src/main/run-text.js')>(), runText: fixture.catalog }))
 vi.mock('../src/main/settings.js', () => ({ loadSettings: fixture.settings }))
-import { CODEX_TIER, CodexEngine, RUNTIME_TOOLS_OFF, closeCodexSessions, disableMcpOverrides, forgetCodexCatalog } from '../src/main/engine-codex.js'
+import { CODEX_TIER, CodexEngine, RUNTIME_TOOLS_OFF, closeCodexSessions, disableMcpOverrides, forgetCodexCatalog, warmCodexCatalog } from '../src/main/engine-codex.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
 import { ClaudeEngine } from '../src/main/engine-claude.js'
 import { claudeEngine } from '../src/main/engine-cloud.js'
@@ -136,13 +136,27 @@ describe('text runtime desktop isolation boundary', () => {
     expect(fixture.catalog).not.toHaveBeenCalled()
   })
 
-  it('caches the tool catalogue within one directory, not across project scopes', async () => {
+  it('reads the tool catalogue once for every folder, and an old one is used at once while a fresh one is read beside it', async () => {
     const engine = new CodexEngine()
     await collect(engine.run({ prompt: 'Read', workdir: WORKDIR }))
-    await collect(engine.run({ prompt: 'Read again', workdir: WORKDIR }))
-    expect(fixture.catalog).toHaveBeenCalledOnce()
     await collect(engine.run({ prompt: 'Other project', workdir: 'C:/other' as EngineCwd }))
+    expect(fixture.catalog).toHaveBeenCalledOnce()
+    let finish!: (value: { code: number; out: string }) => void
+    fixture.catalog.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    vi.setSystemTime(Date.now() + 11 * 60_000)
+    expect(await collect(engine.run({ prompt: 'After a long pause', workdir: WORKDIR }))).toEqual([{ type: 'result', text: 'fixture answer' }])
     expect(fixture.catalog).toHaveBeenCalledTimes(2)
+    await collect(engine.run({ prompt: 'Once more', workdir: WORKDIR }))
+    expect(fixture.catalog).toHaveBeenCalledTimes(2)
+    finish({ code: 0, out: '[]' })
+  })
+  it('a catalogue warmed at launch is the one the first turn uses, and none is read when the engine is another', async () => {
+    await warmCodexCatalog([claudeEngine()], WORKDIR)
+    expect(fixture.catalog).not.toHaveBeenCalled()
+    await warmCodexCatalog([claudeEngine(), new CodexEngine()], WORKDIR)
+    expect(fixture.catalog).toHaveBeenCalledOnce()
+    await collect(new CodexEngine().run({ prompt: 'First words', workdir: 'C:/v/workspace/tasks/bot-a' as EngineCwd }))
+    expect(fixture.catalog).toHaveBeenCalledOnce()
   })
   it('shares one catalogue reading among the folders made for bots, even when they start together', async () => {
     const engine = new CodexEngine()
@@ -299,6 +313,22 @@ describe('text runtime desktop isolation boundary', () => {
       expect(used.env).toEqual(spareSpec.env)
       expect(used.config).toEqual(spareSpec.config)
       expect(spareSpec.config[0]).toMatch(/engram_tools=\{[^}]*omit_tools_from=\["deferred"\]\}/)
+    } finally { closeCodexSessions() }
+  })
+
+  it('a stopped tool turn keeps its tool server for the next turn but leaves none of its tools callable there', async () => {
+    const engine = new CodexEngine(), stop = new AbortController(), run = vi.fn(async () => 'still ran')
+    let call!: () => Promise<{ result: { isError?: boolean } }>
+    fixture.native.mockImplementationOnce(async (_job: unknown, spec: { env: Record<string, string>; config: string[] }) => {
+      const url = /url="([^"]+)"/.exec(spec.config.join(' '))![1]!
+      call = async () => (await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${spec.env['ENGRAM_BOT_TOOL_TOKEN']}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'harbor_log', arguments: {} } }) })).json()
+      stop.abort()
+      return { answer: '', error: 'canceled' }
+    })
+    try {
+      expect(await engine.runTools({ workdir: WORKDIR, system: 'Rules', prompt: '항구 기록 읽어줘', tools: [{ name: 'harbor_log', description: 'fixture', argsSchema: {}, run }], maxCalls: 1, sessionKey: 'bot-harbor', signal: stop.signal })).toEqual({ answer: '', error: 'canceled' })
+      expect((await call()).result.isError).toBe(true)
+      expect(run).not.toHaveBeenCalled()
     } finally { closeCodexSessions() }
   })
 

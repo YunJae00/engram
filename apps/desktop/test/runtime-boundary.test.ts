@@ -370,11 +370,13 @@ describe('a native command is ended with the cut, on the real runtimes', () => {
       expect(run.answer).toBe('바꾼 주제로 답했어요.')
     }, 60_000)
 
-    onRuntime(`${engine}: a stop 300 ms after the command started ends its processes and the runtime within three seconds and nothing follows`, async () => {
+    onRuntime(`${engine}: a stop 300 ms after the command started ends its processes within three seconds, keeps the runtime for the next turn, and nothing follows`, async () => {
       const run = await cutWhileCommandRuns(engine, 'stop')
       expect(run.gone).toBe(true)
       expect(run.grew).toBe(false)
-      expect(run.runtimesAfter.filter(pid => !run.runtimesBefore.includes(pid))).toEqual([])
+      const kept = run.runtimesAtCommand.filter(pid => !run.runtimesBefore.includes(pid))
+      expect(kept).toHaveLength(1)
+      expect(run.runtimesAfter.filter(pid => !run.runtimesBefore.includes(pid))).toEqual(kept)
       expect(run.requestAt.filter(at => at > run.messageAt)).toEqual([])
     }, 60_000)
 
