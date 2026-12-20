@@ -61,7 +61,7 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   roomOpen(room: string): Promise<void>
   roomShow(room: string | null): Promise<boolean>
   roomWindows(): Promise<string[]>
-  roomSend(room: string, text: string, attachments: string[]): Promise<void>
+  roomSend(room: string, text: string, attachments: string[]): Promise<boolean>
   routineRun(
     id: string,
     force?: boolean,

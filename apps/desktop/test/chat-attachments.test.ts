@@ -3,8 +3,8 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { join, resolve } from 'node:path'
 import { vaultPaths } from '../../../packages/core/src/vault.js'
 import { attachmentError, ATTACHMENT_MAX_BYTES } from '../src/shared/attachments.js'
-import { carriedThrough, chatMessage, putDraftBack, sendBotMessage, withoutHeld } from '../src/renderer/src/lib/attachments.js'
-import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
+import { carriedThrough, chatMessage, putDraftBack, sendBotMessage, sendFriendMessage, withoutHeld } from '../src/renderer/src/lib/attachments.js'
+import { botChannel, createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import type { EngramApi, EngramEvent } from '../src/shared/types.js'
 import { appendBotTurn, readBotTranscript, engineCwd, runBot, type Engine, type EngineJobInput } from 'core'
 
@@ -427,4 +427,46 @@ it('once the pasted-text card is made, only the words it holds leave the draft, 
   expect(follow([text => `${text.slice(0, 10)}바꾼 말${text.slice(40)}`, text => `${text}?`])).toBe('바꾼 말?')
   expect(follow([text => text, text => `${text}`])).toBe('')
   for (const kept of [follow([text => `요약: ${text}`]), follow([text => `앞에 ${text}`, text => `${text} 뒤에`])]) expect(kept).not.toContain('현장 메모')
+})
+
+it.each(['first', 'group-porch-crew'])('a send that does not go through in room %s gives back its words and files ahead of what was typed since, however it fails, and an accepted one stays sent', async (room) => {
+  const file = { id: 'quote-file', name: 'quote.pdf', size: 10 }
+  const failures: Record<string, (store: ReturnType<typeof createBotThreads>) => Pick<EngramApi, 'chatSend' | 'chatSay' | 'onEvent' | 'chatAbort'>> = {
+    rejected: () => ({ onEvent: () => () => undefined, chatSay: vi.fn(), chatSend: vi.fn(async () => { throw new Error('Offline') }) }),
+    errored: store => {
+      let listener: ((event: EngramEvent) => void) | undefined
+      return { onEvent: next => { listener = next; return () => undefined }, chatSay: vi.fn(), chatSend: vi.fn(async () => { await Promise.resolve(); const event: EngramEvent = { type: 'chat:error', channel: botChannel(room), message: 'Engine gone' }; store.handleEvent(event); listener?.(event) }) }
+    },
+    queuedRefused: store => { store.begin(room, 'Earlier ask', [], false); return { onEvent: () => () => undefined, chatSay: vi.fn(async () => ({ ok: false })), chatSend: vi.fn(async () => { throw new Error('Busy') }) } },
+    stoppedWhileQueued: store => { store.begin(room, 'Earlier ask', [], false); return { onEvent: () => () => undefined, chatSay: vi.fn(async () => { store.stop(room, 'Stopped.'); return { ok: false } }), chatSend: vi.fn() } },
+  }
+  for (const [how, make] of Object.entries(failures)) {
+    const store = createBotThreads('first'), api = make(store)
+    const sending = sendBotMessage(api, store, room, 'Compare the two roofing quotes', [file])
+    store.setDraft(room, 'and the gutter one')
+    await sending
+    expect(store.thread(room), how).toMatchObject({ draft: 'Compare the two roofing quotes\nand the gutter one', attachments: [file] })
+    expect(api.chatSend, how).toHaveBeenCalledTimes(how === 'stoppedWhileQueued' ? 0 : 1)
+  }
+  const store = createBotThreads('first')
+  const api = { onEvent: () => () => undefined, chatSay: vi.fn(), chatSend: vi.fn(async () => undefined) }
+  await sendBotMessage(api, store, room, 'Compare the two roofing quotes', [file])
+  expect(store.thread(room)).toMatchObject({ draft: '', attachments: [] })
+  expect(api.chatSend).toHaveBeenCalledTimes(1)
+})
+
+it('a message to a friend\'s bot that was refused, failed or never reached the app comes back with its files, and a delivered one stays sent', async () => {
+  const room = 'friend-0a1b2c3d4e5f6789-bot', file = { id: 'deck-file', name: 'deck.png', size: 10 }
+  for (const [how, roomSend] of Object.entries({ refused: async () => false, failed: async () => { throw new Error('Window closed') } })) {
+    const store = createBotThreads('first')
+    const sending = sendFriendMessage({ roomSend }, store, room, 'Is the deck stain dry yet?', [file])
+    expect(store.thread(room), how).toMatchObject({ draft: '', attachments: [] })
+    store.setDraft(room, 'no rush')
+    await sending
+    expect(store.thread(room), how).toMatchObject({ draft: 'Is the deck stain dry yet?\nno rush', attachments: [file] })
+  }
+  const store = createBotThreads('first'), roomSend = vi.fn(async () => true)
+  await sendFriendMessage({ roomSend }, store, room, 'Is the deck stain dry yet?', [file])
+  expect(roomSend).toHaveBeenCalledWith(room, 'Is the deck stain dry yet?', [file.id])
+  expect(store.thread(room)).toMatchObject({ draft: '', attachments: [] })
 })

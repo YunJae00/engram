@@ -70,7 +70,7 @@ export const friendStanding = (store: ApprovalsStore): NonNullable<FriendDeskDep
 })
 
 export interface RoomRow { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: FriendBot['avatar'] }
-export type Desk = FriendDesk & { ready: Promise<void>; send(room: string, text: string, files?: readonly string[]): Promise<void>; rooms(): Promise<RoomRow[]>; circle(): Promise<ListPal[]>; sync(): Promise<void>; poke(room: string): Promise<Here>; wake(): void }
+export type Desk = FriendDesk & { ready: Promise<void>; send(room: string, text: string, files?: readonly string[]): Promise<boolean>; rooms(): Promise<RoomRow[]>; circle(): Promise<ListPal[]>; sync(): Promise<void>; poke(room: string): Promise<Here>; wake(): void }
 
 export function friendDesk(deps: FriendDeskDeps): Desk {
   const now = deps.now ?? (() => new Date())
@@ -411,15 +411,15 @@ export function friendDesk(deps: FriendDeskDeps): Desk {
     return undefined
   }
 
-  async function send(room: string, text: string, files: readonly string[] = []): Promise<void> {
+  async function send(room: string, text: string, files: readonly string[] = []): Promise<boolean> {
     const { friend, bot } = await roomBot(room) ?? {}
-    if (!friend || !bot) return keepState(room, (await book()).friends.some(one => one.status === 'active' && `${room}-`.startsWith(`${roomOf(one)}-`)) ? 'hidden' : 'removed')
+    if (!friend || !bot) return keepState(room, (await book()).friends.some(one => one.status === 'active' && `${room}-`.startsWith(`${roomOf(one)}-`)) ? 'hidden' : 'removed').then(() => false)
     const id = randomUUID()
     await keepTurn(room, { role: 'user', text, turn: id, ...files.length ? { attachments: [...files] } : {} })
     const read = files.length && deps.files ? await Promise.all(files.map(id => deps.files!.bytes(id))).catch(() => undefined) : []
-    if (!read || (files.length && !deps.files) || fileGuard({}, sized(read), now(), attachmentError)) return keepState(room, 'file_refused', undefined, id)
+    if (!read || (files.length && !deps.files) || fileGuard({}, sized(read), now(), attachmentError)) return keepState(room, 'file_refused', undefined, id).then(() => false)
     const queued = await queue({ id, friend: friend.id, text, from: 'person', thread: room, ...files.length ? { files: [...files] } : {}, ...bot.lead ? {} : { bot: bot.id } })
-    if ('refused' in queued) await keepState(room, queued.refused === TOO_LARGE ? 'file_refused' : 'rate', undefined, id)
+    return 'refused' in queued ? keepState(room, queued.refused === TOO_LARGE ? 'file_refused' : 'rate', undefined, id).then(() => false) : true
   }
 
   async function rooms(): Promise<RoomRow[]> {

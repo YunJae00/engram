@@ -27,6 +27,12 @@ export function putDraftBack(store: BotThreadsStore, botId: string, draft: strin
 
 type ChatApi = Pick<EngramApi, 'chatSend' | 'chatSay' | 'onEvent'> & Partial<Pick<EngramApi, 'chatAbort'>>
 
+export async function sendFriendMessage(api: Pick<EngramApi, 'roomSend'>, store: BotThreadsStore, room: string, draft: string, attachments: readonly ChatAttachmentDto[]): Promise<void> {
+  store.setDraft(room, '')
+  store.setAttachments(room, [])
+  if (!await api.roomSend(room, draft, attachments.map(one => one.id)).catch(() => false)) putDraftBack(store, room, draft, attachments)
+}
+
 export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[] = []): Promise<void> {
   const said = chatMessage(draft, attachments)
   if (!said) return
@@ -37,7 +43,7 @@ export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId
   if (store.thread(botId).draft.trim() === draft.trim()) store.setDraft(botId, '')
   if (attachments.length) store.setAttachments(botId, [])
   const answer = await api.chatSay(botChannel(botId), said, ids, ...re ? [re] : []).catch((): Awaited<ReturnType<ChatApi['chatSay']>> => ({ ok: false }))
-  if (store.thread(botId).stopCount !== stopCount) return
+  if (store.thread(botId).stopCount !== stopCount) { if (!answer.ok && !answer.action) putDraftBack(store, botId, draft, attachments); return }
   if (answer.action === 'stop') { store.stop(botId, answer.reply ?? '', answer.reply); await api.chatAbort?.(botChannel(botId)).catch(() => undefined); store.stopEnded(botId); return }
   if (answer.inbox) store.seatUser(botId, said, answer.inbox, answer.waits === true)
   if (answer.ok) return

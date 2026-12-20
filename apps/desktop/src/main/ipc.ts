@@ -790,8 +790,8 @@ export function registerIpc(ctx: VaultContext): void {
   })
   ipcMain.handle('rooms:send', async (_e, room: unknown, text: unknown, attachments: unknown) => {
     const files = Array.isArray(attachments) && attachments.every(one => typeof one === 'string') ? attachments as string[] : []
-    if (typeof room !== 'string' || typeof text !== 'string' || (!text.trim() && !files.length) || text.length > MESSAGE_CHARS) return
-    void friends.send(room, text, files).catch(error => flog('friends', error))
+    if (typeof room !== 'string' || typeof text !== 'string' || (!text.trim() && !files.length) || text.length > MESSAGE_CHARS) return false
+    return friends.send(room, text, files).catch(error => { flog('friends', error); return false })
   })
   registerArtifactIpc(ctx.paths)
   registerChatAttachmentIpc(ctx.paths)
