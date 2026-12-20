@@ -8,7 +8,7 @@ import { nameList, seatsOf } from '../lib/roomLines.js'
 import { MemberStrip } from '../components/MemberStrip.js'
 import { api } from '../api.js'
 import { t } from '../i18n.js'
-import { resendFailed, sendBotMessage } from '../lib/attachments.js'
+import { putDraftBack, resendFailed, sendBotMessage } from '../lib/attachments.js'
 import { chatTrouble } from '../lib/connectionStatus.js'
 import { useShellState } from '../state-slices.js'
 import { threadLang, threadT, type ThreadLang } from '../lib/threadLang.js'
@@ -211,7 +211,7 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
     if (!caps.asks) return answer(message, text => void sendBotMessage(api, botThreads, room, text, [...attachments]))
     botThreads.setDraft(room, '')
     botThreads.setAttachments(room, [])
-    void api.roomSend(room, message, attachments.map(one => one.id))
+    void api.roomSend(room, message, attachments.map(one => one.id)).catch(() => putDraftBack(botThreads, room, message, attachments))
   }
   const stop = () => {
     const line = threadT(lang)('bubble.stopped')

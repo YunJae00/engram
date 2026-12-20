@@ -190,7 +190,7 @@ test('a dropped batch keeps its good files and names the one it refuses, long ty
   await input.fill('')
 })
 
-test('typing past the limit while the attachments are full keeps the unsent draft as typed', async () => {
+test('typing past the limit while the attachments are full keeps the unsent draft as typed, and Send refuses it without clearing it', async () => {
   const input = page.getByTestId('bots-input'), files = page.getByLabel('Attached files')
   await input.evaluate(node => {
     const transfer = new DataTransfer()
@@ -209,6 +209,13 @@ test('typing past the limit while the attachments are full keeps the unsent draf
   await expect(files.getByTestId('chat-file-card')).toHaveCount(8)
   await page.keyboard.type('!')
   await expect(input).toHaveValue(`${typed}!`)
+  const asked = await page.locator('.bubble-msg.user').count()
+  await input.press('Enter')
+  await expect(page.getByRole('alert')).toHaveText('This message is over 2,000 characters. Please shorten it and send it again.')
+  await expect(input).toHaveValue(`${typed}!`)
+  await expect(page.locator('.bubble-msg.user')).toHaveCount(asked)
+  await page.keyboard.type('?')
+  await expect(input).toHaveValue(`${typed}!?`)
   for (let i = 1; i <= 8; i++) await page.getByRole('button', { name: `Remove note-${i}.md`, exact: true }).click()
   await expect(files).toHaveCount(0)
   await input.fill('')

@@ -104,6 +104,7 @@ export const ChatComposer = memo(
     }
     const send = () => {
       if (sent.current || (busy && !canQueue) || disabled || attachingRef.current || (!value.trim() && !attachments.length)) return
+      if (value.trim().length > maxLength) { setRefused(t('chat.tooLong')); return }
       sent.current = true
       onSend()
       inputRef.current?.focus()

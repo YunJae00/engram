@@ -10,6 +10,12 @@ export function chatMessage(draft: string, attachments: ChatAttachmentDto[]): st
   return [draft.trim(), attachments.length ? `Attached: ${attachments.map(one => one.name).join(', ')}` : ''].filter(Boolean).join('\n\n')
 }
 
+export function putDraftBack(store: BotThreadsStore, botId: string, draft: string, attachments: readonly ChatAttachmentDto[]): void {
+  const now = store.thread(botId), typed = !!now.draft || now.attachments.length > 0
+  store.setAttachments(botId, [...attachments, ...now.attachments.filter(one => !attachments.some(kept => kept.id === one.id))])
+  store.setDraft(botId, [draft, now.draft].filter(Boolean).join('\n'), !typed)
+}
+
 type ChatApi = Pick<EngramApi, 'chatSend' | 'chatSay' | 'onEvent'> & Partial<Pick<EngramApi, 'chatAbort'>>
 
 export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[] = []): Promise<void> {
@@ -26,9 +32,7 @@ export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId
   if (answer.action === 'stop') { store.stop(botId, answer.reply ?? '', answer.reply); await api.chatAbort?.(botChannel(botId)).catch(() => undefined); store.stopEnded(botId); return }
   if (answer.inbox) store.seatUser(botId, said, answer.inbox, answer.waits === true)
   if (answer.ok) return
-  await api.chatSend({ engineId: '', message: said, history: [], attachments: ids, channel: botChannel(botId), botId, ...(re ? { re } : {}) }).catch(() => {
-    if (!store.thread(botId).draft && !store.thread(botId).attachments.length) { store.setAttachments(botId, attachments); store.setDraft(botId, draft, true) }
-  })
+  await api.chatSend({ engineId: '', message: said, history: [], attachments: ids, channel: botChannel(botId), botId, ...(re ? { re } : {}) }).catch(() => putDraftBack(store, botId, draft, attachments))
 }
 
 export async function resendFailed(api: ChatApi, store: BotThreadsStore, botId: string): Promise<void> {
@@ -47,7 +51,7 @@ async function sendNow(api: ChatApi, store: BotThreadsStore, botId: string, draf
   const history = store.begin(botId, message, ids, false, re), turn = store.thread(botId).turn
   let settled = false
   const putBack = () => {
-    if (!again && !store.thread(botId).draft && !store.thread(botId).attachments.length) { store.setAttachments(botId, attachments); store.setDraft(botId, draft, true) }
+    if (!again) putDraftBack(store, botId, draft, attachments)
   }
   const fail = (reason: string) => {
     if (settled) return

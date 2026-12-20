@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { join, resolve } from 'node:path'
 import { vaultPaths } from '../../../packages/core/src/vault.js'
 import { attachmentError, ATTACHMENT_MAX_BYTES } from '../src/shared/attachments.js'
-import { chatMessage, sendBotMessage } from '../src/renderer/src/lib/attachments.js'
+import { chatMessage, putDraftBack, sendBotMessage } from '../src/renderer/src/lib/attachments.js'
 import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import type { EngramApi, EngramEvent } from '../src/shared/types.js'
 import { appendBotTurn, readBotTranscript, engineCwd, runBot, type Engine, type EngineJobInput } from 'core'
@@ -263,6 +263,57 @@ it('sends the next message at once while a settled turn’s IPC cleanup still ru
   resolveNext()
   await nextSend
   expect(listeners.size).toBe(0)
+})
+
+it.each(['rejection', 'event'] as const)('keeps a long draft whose send was refused after new words and files were added meanwhile, then sends both together (%s)', async (mode) => {
+  const store = createBotThreads('first')
+  const draft = 'Site visit notes. '.repeat(130), oldFile = { id: 'old-file', name: 'old.txt', size: 10 }, newFile = { id: 'new-file', name: 'new.txt', size: 10 }
+  let listener: ((event: EngramEvent) => void) | undefined
+  let refuse!: () => void
+  const api: Pick<EngramApi, 'chatSend' | 'onEvent'> = {
+    onEvent: next => { listener = next; return () => undefined },
+    chatSend: vi.fn(() => new Promise<void>((resolve, reject) => { refuse = () => mode === 'rejection' ? reject(new Error('Too long')) : (listener?.({ type: 'chat:error', channel: 'bot-first', message: 'Too long' }), resolve()) })),
+  }
+  const sending = sendBotMessage(api, store, 'first', draft, [oldFile])
+  expect(store.thread('first')).toMatchObject({ draft: '', attachments: [] })
+  store.setDraft('first', 'and the follow-up')
+  store.setAttachments('first', [newFile])
+  refuse()
+  await sending
+  expect(store.thread('first')).toMatchObject({ busy: false, draft: `${draft}\nand the follow-up`, attachments: [oldFile, newFile], restored: false })
+  store.setDraft('first', `${store.thread('first').draft}!`)
+  expect(store.thread('first').draft).toBe(`${draft}\nand the follow-up!`)
+  vi.mocked(api.chatSend).mockResolvedValueOnce()
+  await sendBotMessage(api, store, 'first', store.thread('first').draft, store.thread('first').attachments)
+  expect(vi.mocked(api.chatSend).mock.calls[1]![0]).toMatchObject({ message: `${draft}\nand the follow-up!\n\nAttached: old.txt, new.txt`, attachments: [oldFile.id, newFile.id] })
+})
+
+it('puts a queued message back with whatever was typed after it when the busy bot cannot take it', async () => {
+  const store = createBotThreads('first')
+  const file = { id: 'queued-file', name: 'plan.txt', size: 10 }
+  let refuse!: (error: Error) => void
+  const api: Pick<EngramApi, 'chatSend' | 'chatSay' | 'onEvent'> = {
+    onEvent: () => () => undefined,
+    chatSay: vi.fn(async () => ({ ok: false })),
+    chatSend: vi.fn().mockReturnValueOnce(new Promise<void>(() => undefined)).mockReturnValueOnce(new Promise<void>((_resolve, reject) => { refuse = reject })),
+  }
+  void sendBotMessage(api, store, 'first', 'Plan the trip')
+  const queued = sendBotMessage(api, store, 'first', 'Add the ferry times', [file])
+  await vi.waitFor(() => expect(api.chatSend).toHaveBeenCalledTimes(2))
+  expect(store.thread('first')).toMatchObject({ draft: '', attachments: [] })
+  store.setDraft('first', 'also hotels')
+  refuse(new Error('Refused'))
+  await queued
+  expect(store.thread('first')).toMatchObject({ draft: 'Add the ferry times\nalso hotels', attachments: [file], restored: false })
+})
+
+it('puts an unsent draft back as the selected put-back only when nothing was typed since, and never drops files twice', () => {
+  const store = createBotThreads('first')
+  const file = { id: 'kept-file', name: 'kept.txt', size: 10 }
+  putDraftBack(store, 'first', 'Ask the venue', [file])
+  expect(store.thread('first')).toMatchObject({ draft: 'Ask the venue', attachments: [file], restored: true })
+  putDraftBack(store, 'first', 'Book the room', [file])
+  expect(store.thread('first')).toMatchObject({ draft: 'Book the room\nAsk the venue', attachments: [file], restored: false })
 })
 
 it('rejects unsupported, empty, oversized, malformed and traversing attachments', async () => {

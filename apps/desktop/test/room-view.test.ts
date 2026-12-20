@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { ROOM_STATES } from '../../../packages/core/src/friend-room.js'
 
-const fake = vi.hoisted(() => ({ props: [] as Record<string, unknown>[], api: { roomSend: vi.fn(async () => undefined), botTranscript: vi.fn(async () => []), botsList: vi.fn(async () => []), chatActive: vi.fn(async () => []), tasksList: vi.fn(async () => []), onEvent: vi.fn(() => () => {}) } }))
+const fake = vi.hoisted(() => ({ props: [] as Record<string, unknown>[], send: undefined as undefined | ((message: string, attachments: unknown[]) => void), api: { roomSend: vi.fn(async () => undefined), botTranscript: vi.fn(async () => []), botsList: vi.fn(async () => []), chatActive: vi.fn(async () => []), tasksList: vi.fn(async () => []), onEvent: vi.fn(() => () => {}) } }))
 vi.mock('../src/renderer/src/api.js', () => ({ api: fake.api }))
 vi.mock('../src/renderer/src/components/BotMessages.js', async () => { const react = await import('react'); return { BotMessages: (props: { messages: unknown[]; after?: (message: unknown) => unknown; foot?: unknown; children?: unknown }) => { fake.props.push(props); const { messages, after, foot, children } = props; return react.createElement('div', { 'data-testid': 'bot-messages' }, ...messages.map(message => after?.(message) as never), foot as never, children as never) } } })
 vi.mock('../src/renderer/src/components/ThreadAsks.js', async () => { const react = await import('react'); return { ThreadAsks: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'room-cards', 'data-room': botId }) } })
@@ -11,7 +11,7 @@ vi.mock('../src/renderer/src/components/PermissionCard.js', () => ({ PermissionC
 vi.mock('../src/renderer/src/state-slices.js', () => ({ useBotState: () => ({ pressAsks: [], routineSubmit: null }) }))
 vi.mock('../src/renderer/src/components/usePreviewFrames.js', () => ({ usePreviewFrames: () => [], usePageShown: () => null }))
 vi.mock('../src/renderer/src/lib/useCompactBrowser.js', () => ({ useCompactBrowser: () => ({ compact: false }) }))
-vi.mock('../src/renderer/src/components/BotComposer.js', async () => { const react = await import('react'); return { BotComposer: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'bots-input', 'data-room': botId }) } })
+vi.mock('../src/renderer/src/components/BotComposer.js', async () => { const react = await import('react'); return { BotComposer: (props: { botId: string; onSend(message: string, attachments: unknown[]): void }) => { fake.send = props.onSend; return react.createElement('div', { 'data-testid': 'bots-input', 'data-room': props.botId }) } } })
 import { RoomView } from '../src/renderer/src/views/RoomView.js'
 import { tIn } from '../src/renderer/src/i18n.js'
 import { closeRoom, openRoom, setRoomShell } from '../src/main/room-window.js'
@@ -28,6 +28,19 @@ it('a friend\'s room view holds one thread view and the input, and no list, top 
   expect(html).toContain('data-testid="bots-input" data-room="friend-0123456789abcdef"')
   expect(html).toContain('data-testid="room-head"')
   for (const absent of ['app-sidebar', 'sidebar-friends', 'topbar', 'web-pane', 'work-panel', 'work-chip', 'bot-info', 'list-window', 'list-row']) expect(html).not.toContain(absent)
+})
+
+it('a message to a friend\'s bot that cannot be sent comes back into the input with what was typed since', async () => {
+  const room = 'friend-0a1b2c3d4e5f6789', file = { id: 'menu-file', name: 'menu.txt', size: 10 }
+  let refuse!: (error: Error) => void
+  fake.api.roomSend.mockReturnValueOnce(new Promise<undefined>((_resolve, reject) => { refuse = reject }))
+  renderToStaticMarkup(createElement(RoomView, { room, rows: null }))
+  fake.send!('Can you share the lunch menu?', [file])
+  expect(botThreads.thread(room)).toMatchObject({ draft: '', attachments: [] })
+  botThreads.setDraft(room, 'and dinner')
+  refuse(new Error('Not delivered'))
+  await vi.waitFor(() => expect(botThreads.thread(room).draft).toBe('Can you share the lunch menu?\nand dinner'))
+  expect(botThreads.thread(room).attachments).toEqual([file])
 })
 
 it('one room view draws every kind of room: what differs by kind is read from one capability record', async () => {
