@@ -238,9 +238,8 @@ export const ChatComposer = memo(
             </div>}
             <input ref={fileRef} type="file" hidden multiple accept={ATTACHMENT_ACCEPT} data-testid={testId ? `${testId}-files` : undefined} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void attach(files) }} />
           </>}{tools}</div>
-          {busy && !(canQueue && typed)
-            ? <button type="button" className="chat-send-btn bubble-stop" data-testid={testId ? `${testId}-stop` : undefined} aria-label={t('bubble.stop')} title={t('bubble.stop')} onClick={stop}><Square size={11} strokeWidth={2.5} fill="currentColor" aria-hidden /></button>
-            : <button type="button" className="chat-send-btn" data-testid={testId ? `${testId}-send` : undefined} aria-label={busy ? t('composer.queue') : t('chat.send')} title={busy ? t('composer.queueHint') : undefined} disabled={disabled || attaching || !typed} onClick={send}><ArrowUp size={17} strokeWidth={2.4} aria-hidden /></button>}
+          {busy && <button type="button" className="chat-send-btn bubble-stop" data-testid={testId ? `${testId}-stop` : undefined} aria-label={t('bubble.stop')} title={t('bubble.stop')} onClick={stop}><Square size={11} strokeWidth={2.5} fill="currentColor" aria-hidden /></button>}
+          {(!busy || (canQueue && typed)) && <button type="button" className="chat-send-btn" data-testid={testId ? `${testId}-send` : undefined} aria-label={busy ? t('composer.queue') : t('chat.send')} title={busy ? t('composer.queueHint') : undefined} disabled={disabled || attaching || !typed} onClick={send}><ArrowUp size={17} strokeWidth={2.4} aria-hidden /></button>}
         </div>
         {attaching && <span className="chat-attachment-status" role="status">{t('composer.attaching')}</span>}
       </div>
