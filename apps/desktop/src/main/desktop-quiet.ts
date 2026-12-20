@@ -1,6 +1,6 @@
 import type { QuietPressOptions } from 'core'
 import { sparseDesktopTree, SCREEN_HINT } from './desktop-sparse.js'
-import { appIdentity, appNameMatch, type DesktopReadOptions } from 'core'
+import { appNameMatch, type DesktopReadOptions } from 'core'
 import type { QuietObservationDto, QuietPressResultDto, QuietReadResultDto, QuietSetResultDto, QuietStateDto } from '../shared/desktop.js'
 import { bindDesktopForLane, desktopBinding, refreshHiddenApp, type DesktopBinding } from './desktop-access.js'
 import { assertDesktopTurnNotStopped } from './desktop-control.js'
@@ -118,7 +118,7 @@ export async function quietScan(lane: string, app: string, find: string | undefi
   if (result.sparseTree) result.hint = SCREEN_HINT
   remember(lane, binding, actionable && !result.sparseTree ? 'covered' : 'bare', result, find, !find && !options.root && options.mode !== 'skeleton')
   result.find = find
-  result.identity = appIdentity(binding.aliases)
+  result.identity = binding.identity ?? ''
   named.set(result.snapshot, { lane, turn: turns.get(lane) ?? 0, observation: result })
   while (named.size > NAMED_SNAPSHOTS) named.delete(named.keys().next().value!)
   return result

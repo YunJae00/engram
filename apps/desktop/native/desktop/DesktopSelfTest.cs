@@ -20,6 +20,20 @@ internal static class DesktopSelfTest
         var identity = value.Key == 0 ? 0x10000U | value.Scan : value.Key;
         return gate.Admit(value.Extra.ToUInt64(), identity, (value.Flags & 2) != 0, true);
     }
+    private static void LabelWindow(IntPtr window, string appId)
+    {
+        var iid = typeof(IPropertyStore).GUID;
+        IPropertyStore store;
+        Check(DesktopNative.SHGetPropertyStoreForWindow(window, ref iid, out store) == 0, "A test window exposes its shell properties");
+        try
+        {
+            var key = DesktopNative.AppIdKey;
+            var value = new DesktopNative.PropertyValue { Type = 31, Pointer = System.Runtime.InteropServices.Marshal.StringToCoTaskMemUni(appId) };
+            try { Check(store.SetValue(ref key, ref value) == 0 && store.Commit() == 0, "A test window takes an app id"); }
+            finally { System.Runtime.InteropServices.Marshal.FreeCoTaskMem(value.Pointer); }
+        }
+        finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(store); }
+    }
     internal static int Run()
     {
         try
@@ -206,6 +220,21 @@ internal static class DesktopSelfTest
             Check(ControlPolicy.IsSensitiveControl(false, "ControlType.Window", "Windows PowerShell", "", "", true), "Terminal windows stay protected");
             Check(ControlPolicy.IsSensitive("Sign in to account") && ControlPolicy.IsSensitive("비밀번호") && ControlPolicy.IsSensitive("Windows PowerShell"), "Sensitive surfaces must be recognized");
             Check(ControlPolicy.IsSensitive("Windows Security") && ControlPolicy.IsSensitive("User Account Control"), "Security application titles must require manual control");
+            using (var ledger = new System.Windows.Forms.Form())
+            using (var canvas = new System.Windows.Forms.Form())
+            using (var plain = new System.Windows.Forms.Form())
+            using (var self = System.Diagnostics.Process.GetCurrentProcess())
+            {
+                LabelWindow(ledger.Handle, "Example.Ledger");
+                LabelWindow(canvas.Handle, "Example.CanvasBoard");
+                var ledgerId = DesktopNative.AppIdentity(ledger.Handle, self.Id);
+                var canvasId = DesktopNative.AppIdentity(canvas.Handle, self.Id);
+                var plainId = DesktopNative.AppIdentity(plain.Handle, self.Id);
+                Check(ledgerId.Length == 64 && canvasId.Length == 64 && plainId.Length == 64, "Windows of a readable process get an app identity");
+                Check(ledgerId != canvasId && ledgerId != plainId && canvasId != plainId, "Windows of one process with different app ids are different apps");
+                Check(DesktopNative.AppIdentity(ledger.Handle, self.Id) == ledgerId, "An app identity is stable across reads");
+                Check(DesktopNative.AppIdentity(IntPtr.Zero, 0) == "", "A window that cannot be identified gets no app identity");
+            }
             Console.WriteLine("Desktop pure safety tests passed: " + Assertions);
             return 0;
         }

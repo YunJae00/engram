@@ -191,6 +191,11 @@ func catalog() -> [(id: String, name: String, url: URL, aliases: [String])] {
     return result
 }
 
+func appIdentity(url: URL?) -> String {
+    guard let url = url, let id = Bundle(url: url)?.bundleIdentifier, !id.isEmpty else { return "" }
+    return id + "\n" + url.standardizedFileURL.path
+}
+
 func appAliases(url: URL?) -> [String] {
     guard let url = url, let bundle = Bundle(url: url) else { return [] }
     var values = [bundle.bundleIdentifier ?? "", url.deletingPathExtension().lastPathComponent]

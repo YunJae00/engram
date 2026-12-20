@@ -165,7 +165,7 @@ export * from './notices.js'
 export * from './learning-tools.js'
 
 export { type DesktopReadOptions } from './desktop-read-options.js'
-export { appIdentity, appNameMatch, similarApps } from './app-names.js'
+export { appNameMatch, similarApps } from './app-names.js'
 export { BUILTIN_TEMPLATES, exportTemplate, importTemplate, type BotTemplate } from './bot-templates.js'
 export { outside } from './outside.js'
 export { heldForPerson, jobEnded, LEFT_FOR_PERSON, sent, typedFor, typedUnsent, type Reader } from './people-text.js'

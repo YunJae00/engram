@@ -93,7 +93,7 @@ final class DesktopHost {
                 guard item[kCGWindowLayer as String] as? Int == 0, let id = item[kCGWindowNumber as String] as? UInt32 else { return nil }
                 do {
                     let window = try resolveWindow(id, pid: 0)
-                    return ["aliases": appAliases(url: NSRunningApplication(processIdentifier: window.pid)?.bundleURL), "window": String(id), "pid": window.pid, "bounds": rectangle(try window.bounds), "title": window.title, "foreground": window.foreground, "hidden": NSRunningApplication(processIdentifier: window.pid)?.isHidden ?? false, "minimized": window.minimized]
+                    return ["aliases": appAliases(url: NSRunningApplication(processIdentifier: window.pid)?.bundleURL), "identity": appIdentity(url: NSRunningApplication(processIdentifier: window.pid)?.bundleURL), "window": String(id), "pid": window.pid, "bounds": rectangle(try window.bounds), "title": window.title, "foreground": window.foreground, "hidden": NSRunningApplication(processIdentifier: window.pid)?.isHidden ?? false, "minimized": window.minimized]
                 } catch {
                     guard String(describing: error).hasPrefix("This application surface requires manual control"),
                           let pid = item[kCGWindowOwnerPID as String] as? Int32,

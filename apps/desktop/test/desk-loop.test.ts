@@ -419,6 +419,26 @@ describe('desk loop, skill cache is bound to one app', () => {
     expect(same.calls.map(one => one.name)).toEqual(['app_read', 'app_set', 'app_press'])
   })
 
+  it('two apps under one process name and one window title keep separate tasks and never replay into each other', async () => {
+    const skills = await skillStore()
+    const ledgerApp = () => 'e'.repeat(64), boardApp = () => 'f'.repeat(64)
+    const note = (text: string) => () => [plan([act({ do: 'set', id: 'c1', text, reader: 'people' }), act({ do: 'press', name: 'Post', role: 'Button' })])]
+    await learn(skills, {}, note('Ledger totals'), () => scriptedDesk(board(), {}, ledgerApp))
+    const stranger = scriptedDesk(board(), {}, boardApp)
+    const planner = vi.fn(async () => plan([], { done: true }))
+    await deskLoop(inputs(stranger, [], { skills, plan: planner }))
+    expect(planner).toHaveBeenCalledOnce()
+    expect(stranger.calls.map(one => one.name)).toEqual(['app_read'])
+    await learn(skills, {}, note('Board sketch'), () => scriptedDesk(board(), {}, boardApp))
+    for (const [identity, text] of [[boardApp, 'Board sketch'], [ledgerApp, 'Ledger totals']] as const) {
+      const desk = scriptedDesk(board(), {}, identity)
+      const idle = vi.fn(async () => plan([], { done: true }))
+      await deskLoop(inputs(desk, [], { skills, plan: idle }))
+      expect(idle).not.toHaveBeenCalled()
+      expect(desk.calls.find(one => one.name === 'app_set')?.args['text']).toBe(text)
+    }
+  })
+
   it('a read that cannot say which app it is never stores a run and never replays one', async () => {
     const skills = await skillStore()
     for (const unknown of [() => undefined, () => '']) await learn(skills, {}, () => [posting()], () => scriptedDesk(board(), {}, unknown))
