@@ -12,6 +12,10 @@ const KEPT = '유약은 두 번 바른다'
 let app: ElectronApplication | undefined
 test.afterAll(async () => { await closeTestApp(app) })
 
+const farFromNow = (minute: number) => {
+  const hour = (new Date().getHours() + 12) % 24
+  return { hour, minute, label: `${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}:${String(minute).padStart(2, '0')}` }
+}
 const items = (sheet: Locator, part: string): Promise<string[]> => sheet.getByTestId(part).locator('li').evaluateAll(rows => rows.map(row => (row as HTMLElement).innerText.replace(/\s+/g, ' ').trim()))
 async function profileOf(list: Page, name: string): Promise<Locator> {
   await list.getByTestId('list-section-mine').locator('.list-row', { hasText: name }).locator('.list-row-face').click()
@@ -29,7 +33,8 @@ test('a bot\'s profile shows what it remembers, its routines and the files it ma
     ],
   })
   const potter = world.bots['도예가']!
-  const kiln = await addBotTask(world.paths, potter.id, { name: '가마 점검', goal: '가마 온도 기록 정리', schedule: { days: [2, 4], hour: 7, minute: 30 } })
+  const at = farFromNow(30)
+  const kiln = await addBotTask(world.paths, potter.id, { name: '가마 점검', goal: '가마 온도 기록 정리', schedule: { days: [2, 4], hour: at.hour, minute: at.minute } })
   await noteRuns(world.paths, [{ task: kiln.id, bot: potter.id, what: '가마 점검', at: new Date(Date.now() - 3_600_000).toISOString(), state: 'done' }])
   const made = await saveArtifact(join(world.paths.cache, 'artifacts'), '가마일지.md', Buffer.from('# 가마일지\n\n화요일 1230도'))
   await appendBotTurn(world.paths, potter.id, { role: 'assistant', text: '가마일지 만들었어요.', at: new Date(Date.now() - 7_200_000).toISOString(), files: [{ name: '가마일지.md', href: made.artifact }] })
@@ -40,7 +45,7 @@ test('a bot\'s profile shows what it remembers, its routines and the files it ma
   const list = await listWindow(app)
   let sheet = await profileOf(list, '도예가')
   await expect.poll(() => items(sheet, 'profile-facts')).toEqual([KEPT])
-  expect(await items(sheet, 'profile-routines')).toEqual([expect.stringMatching(/^가마 온도 기록 정리 매주 화, 목 오전 7:30 · 최근 .+ 끝남$/)])
+  expect(await items(sheet, 'profile-routines')).toEqual([expect.stringMatching(new RegExp(`^가마 온도 기록 정리 매주 화, 목 ${at.label} · 최근 .+ 끝남$`))])
   expect(await items(sheet, 'profile-files')).toEqual(['가마일지.md'])
   await expect(sheet.locator('input, textarea, select, [contenteditable]')).toHaveCount(0)
   await expect(sheet.getByTestId('bot-rename')).toHaveCount(0)
@@ -73,7 +78,8 @@ test('a bot\'s profile shows what it remembers, its routines and the files it ma
 test('a routine paused by chat reads 꺼 둠 on its profile; resumed it is on again; run now gives one line and then the routine\'s own result in the same room', async () => {
   const world = await peerWorld('e2e-routine-chat', ['정원사'], {})
   const gardener = world.bots['정원사']!
-  const soil = await addBotTask(world.paths, gardener.id, { name: '흙 확인', goal: '베란다 화분 흙 마름 확인', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: 6, minute: 15 } })
+  const at = farFromNow(15)
+  const soil = await addBotTask(world.paths, gardener.id, { name: '흙 확인', goal: '베란다 화분 흙 마름 확인', schedule: { days: [0, 1, 2, 3, 4, 5, 6], hour: at.hour, minute: at.minute } })
   const act = (action: string) => ({ tool: 'schedule', args: { action, id: soil.id } })
   app = await world.launch({
     정원사: [
@@ -83,7 +89,7 @@ test('a routine paused by chat reads 꺼 둠 on its profile; resumed it is on ag
       [{ say: '흙이 말랐어요. 오늘 물 주세요.' }],
     ],
   })
-  const routine = /^베란다 화분 흙 마름 확인 매일 오전 6:15/
+  const routine = new RegExp(`^베란다 화분 흙 마름 확인 매일 ${at.label}`)
   const room = await say(app, gardener, '흙 확인 잠깐 멈춰 둬')
   await expect(room.getByText('흙 확인은 꺼 둘게요.')).toBeVisible({ timeout: 45_000 })
   const list = await listWindow(app)
