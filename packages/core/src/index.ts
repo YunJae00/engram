@@ -139,7 +139,7 @@ export { desktopTools, type DesktopAction, type DesktopGuardedAction, type Deskt
 export { quietDesktopTools, type QuietPressOptions } from './desktop-quiet-tools.js'
 export { compactView, resolveTarget, viewText, type DeskControl, type DeskObservation, type DeskView } from './desk-view.js'
 export { DESK_LOOK_RULES, DESK_PLAN_SCHEMA, deskPlanPrompt, parseDeskPlan, type DeskAction, type DeskPlan, type DeskStep } from './desk-plan.js'
-export { deskSkills, type DeskSkills, type DeskSkillStep } from './desk-skills.js'
+export { deskSkillKey, deskSkills, type DeskSkills, type DeskSkillStep } from './desk-skills.js'
 export { officeTools, type OfficeOp } from './office-tools.js'
 export { auditDeck, deckBodyLayout, describeDeckFindings, type DeckSlide } from './deck-audit.js'
 export { withoutMissingParts } from './package-tidy.js'

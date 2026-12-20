@@ -354,3 +354,60 @@ describe('desk loop, skill cache', () => {
   })
 })
 
+describe('desk loop, skill cache is bound to one app', () => {
+  const learn = async (skills: DeskSkills, over: Partial<DeskLoopInputs> = {}, plans = () => [posting()]) => {
+    for (let round = 0; round < 2; round++) await deskLoop(inputs(scriptedDesk(board()), plans(), { skills, ...over }))
+  }
+
+  it('a task learned in one app never replays in a run that names no app or names another app', async () => {
+    const skills = await skillStore()
+    await learn(skills)
+    for (const app of [undefined, 'Ledger']) {
+      const desk = scriptedDesk(board())
+      const planner = vi.fn(async () => plan([], { done: true }))
+      const result = await deskLoop(inputs(desk, [], { skills, plan: planner, app }))
+      expect(planner).toHaveBeenCalledOnce()
+      expect(result.tiers.t1).toBe(1)
+      expect(desk.calls.map(one => one.name)).toEqual(app ? ['app_read'] : [])
+    }
+  })
+
+  it('never replays when the named app could not be read', async () => {
+    const skills = await skillStore()
+    await learn(skills)
+    const desk = scriptedDesk(board())
+    const unread = desk.tools.map(tool => tool.name === 'app_read' ? { ...tool, run: async () => 'No open window matches "Fixture".' } : tool)
+    const planner = vi.fn(async () => plan([], { done: true }))
+    await deskLoop(inputs(desk, [], { skills, plan: planner, tools: unread }))
+    expect(planner).toHaveBeenCalledOnce()
+    expect(desk.calls).toEqual([])
+  })
+
+  it('a run that opened its app is stored under that app and replays only when that app is named, and a run that worked in two apps is never stored', async () => {
+    const skills = await skillStore()
+    const opening = () => [plan([act({ do: 'open', app: 'Canvas Board' })]), posting()]
+    await learn(skills, { app: undefined }, opening)
+    const unnamed = vi.fn(async () => plan([], { done: true }))
+    await deskLoop(inputs(scriptedDesk(board()), [], { skills, plan: unnamed, app: undefined }))
+    expect(unnamed).toHaveBeenCalledOnce()
+    const planner = vi.fn(async () => plan([], { done: true }))
+    expect(await deskLoop(inputs(scriptedDesk(board()), [], { skills, plan: planner, app: 'canvas  board' }))).toMatchObject({ status: 'done', tiers: { t1: 0 } })
+    expect(planner).not.toHaveBeenCalled()
+    skills.recorded = 0
+    const twoApps = () => [plan([act({ do: 'open', app: 'Canvas Board' }), act({ do: 'open', app: 'Ledger' })]), posting()]
+    await learn(skills, { app: undefined, goal: 'Copy the totals over' }, twoApps)
+    expect(skills.recorded).toBe(0)
+  })
+
+  it('a stored step that targets another app is refused before it runs and hands the run to the planner', async () => {
+    const skills = await skillStore()
+    const away = { ...act({ do: 'open', app: 'Ledger' }), expect: null }
+    for (let round = 0; round < 2; round++) await skills.record('Fixture', 'Write the update and post it', [away])
+    const desk = scriptedDesk(board())
+    const run = inputs(desk, [plan([], { done: true })], { skills })
+    await deskLoop(run)
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read'])
+    expect(run.prompts[0]).toContain('replay_stopped: step 1 of 1 wrong_app: "Ledger"')
+  })
+})
+

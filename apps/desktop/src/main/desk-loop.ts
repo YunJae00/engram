@@ -1,5 +1,5 @@
 import { actionFailure } from './desktop-outcome.js'
-import { compactView, deskPlanPrompt, LEFT_FOR_PERSON, parseDeskPlan, resolveTarget, viewText, type AgentTool, type DeskAction, type DeskControl, type DeskObservation, type DeskSkills, type DeskSkillStep, type DeskStep, type DeskView, type ToolSessionCall } from 'core'
+import { compactView, deskPlanPrompt, deskSkillKey, LEFT_FOR_PERSON, parseDeskPlan, resolveTarget, viewText, type AgentTool, type DeskAction, type DeskControl, type DeskObservation, type DeskSkills, type DeskSkillStep, type DeskStep, type DeskView, type ToolSessionCall } from 'core'
 
 export const DESK_MAX_ACTIONS = 25
 export const DESK_MAX_CALLS = 12
@@ -60,8 +60,8 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
   const open = await inputs.windows()
   let view: DeskView = { snapshot: '', app: inputs.app ?? '', window: '', open, controls: [], more: 0, bare: false }
   let acted = 0, cacheable = true
-  const made: DeskSkillStep[] = []
-  const skillApp = inputs.app ?? ''
+  const made: DeskSkillStep[] = [], places = new Set<string>()
+  const place = (action: DeskAction): string => (action.do === 'open' ? action.app : view.app) ?? ''
   const canLook = !!inputs.look && LOOK_TOOLS.every(name => inputs.tools.some(tool => tool.name === name))
 
   const finish = (status: DeskStatus, extra: { question?: string; reason?: string } = {}): DeskResult => {
@@ -145,28 +145,32 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
     return 'ok' in now ? { ok: true, control } : now
   }
 
+  const keep = (action: DeskAction, where: string, control?: DeskControl): void => { made.push(learned(action, control)); places.add(where) }
+
   const done = async (): Promise<DeskResult> => {
-    if (inputs.skills && cacheable && !tiers.t2 && made.length) {
+    const [app] = places
+    if (inputs.skills && cacheable && !tiers.t2 && made.length && places.size === 1 && app) {
       const target = (next?: DeskSkillStep): DeskSkillStep['expect'] => next?.name && next.role ? { name: next.name, role: next.role } : null
-      await inputs.skills.record(skillApp, inputs.goal, made.map((one, index) => ({ ...one, expect: target(made[index + 1]) }))).catch(() => undefined)
+      await inputs.skills.record(app, inputs.goal, made.map((one, index) => ({ ...one, expect: target(made[index + 1]) }))).catch(() => undefined)
     }
     return finish('done')
   }
 
-  const replay = async (skills: DeskSkills): Promise<DeskResult | undefined> => {
-    const skill = await skills.find(skillApp, inputs.goal)
+  const replay = async (skills: DeskSkills, app: string): Promise<DeskResult | undefined> => {
+    const skill = await skills.find(app, inputs.goal)
     if (!skill) return undefined
     for (const [index, saved] of skill.steps.entries()) {
       tiers.t0++
-      const outcome = await step(saved, index, run.epoch)
+      const where = place(saved)
+      const outcome: Outcome = deskSkillKey(where, inputs.goal) === skill.key ? await step(saved, index, run.epoch) : { fact: `wrong_app: ${JSON.stringify(where)}` }
       if ('end' in outcome) return finish(outcome.end, { reason: outcome.reason })
       if ('fact' in outcome) cacheable = false
       if ('fact' in outcome || (saved.expect && 'miss' in resolveTarget(view, saved.expect))) {
-        await skills.failed(skillApp, inputs.goal)
+        await skills.failed(app, inputs.goal)
         facts.push(`replay_stopped: step ${index + 1} of ${skill.steps.length}${'fact' in outcome ? ` ${outcome.fact}` : ''}`)
         return undefined
       }
-      made.push(learned(saved, outcome.control))
+      keep(saved, where, outcome.control)
     }
     return done()
   }
@@ -205,9 +209,9 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       tiers.t0++
       if ('end' in first) return finish(first.end, { reason: first.reason })
       if ('fact' in first) facts.push(first.fact)
+      const replayed = 'ok' in first && inputs.skills && await replay(inputs.skills, inputs.app)
+      if (replayed) return replayed
     }
-    const replayed = inputs.skills && await replay(inputs.skills)
-    if (replayed) return replayed
     let invalid = 0, last = '', escalate = false
     const mayLook = (): boolean => canLook && !!view.app
     while (true) {
@@ -242,6 +246,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
         return finish('needs_person', { question: plan.say! })
       }
       for (const [index, action] of plan.actions.entries()) {
+        const where = place(action)
         const outcome = await step(action, index, epoch)
         if ('end' in outcome) return finish(outcome.end, { reason: outcome.reason })
         if ('fact' in outcome) {
@@ -253,7 +258,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
           facts.push(last = outcome.fact)
           break
         }
-        made.push(learned(action, outcome.control))
+        keep(action, where, outcome.control)
       }
     }
   } catch (error) {

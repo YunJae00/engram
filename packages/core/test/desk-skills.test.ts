@@ -20,6 +20,7 @@ describe('desk skills', () => {
     expect(deskSkillKey('Ledger', 'ＦＩＬＥ the taxi receipt')).toBe(deskSkillKey('Ledger', 'file the taxi receipt'))
     expect(deskSkillKey('Ledger', 'file the taxi receipts')).not.toBe(deskSkillKey('Ledger', 'file the taxi receipt'))
     expect(deskSkillKey('Notes', 'file the taxi receipt')).not.toBe(deskSkillKey('Ledger', 'file the taxi receipt'))
+    expect(deskSkillKey('ＬＥＤＧＥＲ  ', 'file the taxi receipt')).toBe(deskSkillKey('ledger', 'file the taxi receipt'))
     expect(deskSkillKey('Ledger', 'file the taxi receipt')).toMatch(/^[0-9a-f]{64}$/)
   })
 
