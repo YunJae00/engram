@@ -267,7 +267,8 @@ export function taskRunner(deps: {
     const task = (await listTasks(paths)).find(t => t.id === id)
     if (!task) return undefined
     if (kind) {
-      await appendBotTurn(paths, task.room ?? task.botId, { role: 'assistant', text: withoutSecrets(said, task.goal), at: new Date().toISOString(), error: true, errorKind: kind })
+      const by = task.room ? { id: task.botId, name: (await loadBots(paths)).find(bot => bot.id === task.botId)?.name.trim() ?? '' } : undefined
+      await appendBotTurn(paths, task.room ?? task.botId, { role: 'assistant', text: withoutSecrets(said, task.goal), at: new Date().toISOString(), error: true, errorKind: kind, ...(by ? { by } : {}) })
       deps.broadcast({ type: 'chat:error', channel: channelOf(task), message: said, kind })
     }
     return edit(id, t => { if (t.state !== 'running' && t.state !== 'queued') return; for (const event of [{ type: 'close-needed', key: `${id}:failed`, covers: [] }, { type: 'drafting' }, { type: 'draft-ready', draft: '', final: true }, { type: 'delivered' }, { type: 'terminal', state: 'failed' }] satisfies JobEvent[]) Object.assign(t, transitionJob(t, event)); logTask(t, `Failed: ${said}`) })
@@ -847,6 +848,7 @@ export function taskRunner(deps: {
       return await stopRoom(botId) || ended.length > 0
     },
     floor,
+    stopsIn: (channel: string): number => stops.get(channel) ?? 0,
     inRoom: (room: string): string[] => [...current.values()].filter(item => item.room === room).map(item => item.botId),
     async resume(settled?: () => Promise<void>): Promise<void> {
       await start()

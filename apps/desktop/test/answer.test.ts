@@ -163,6 +163,23 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(world.history.filter(turn => turn.role === 'assistant').map(turn => turn.text)).toEqual(['신간 목록부터 볼게요.', '신간은 세 권이에요.'])
   })
 
+  it('after the first line the answer streams as it is written, and text a later tool call follows is taken back to the live line once', async () => {
+    const engine = fake(async job => {
+      job.onToken?.('창고 재고표부터 열어볼게요.'); job.onReset?.('read_file')
+      job.onToken?.('표에 빈 칸이 있어서 '); job.onToken?.('지난달 것도 볼게요.'); job.onReset?.('read_file')
+      for (const piece of ['우산은 ', '42개 남았어요. ', '[재고표](https://stock.example/umbrella)']) job.onToken?.(piece)
+      return '우산은 42개 남았어요. [재고표](https://stock.example/umbrella)'
+    })
+    const streamed: string[] = [], kept: string[] = [], steps: string[] = []
+    let unsaid = 0
+    const { trace } = await answer(await openWorld(await temp(), engine), '우산 재고 몇 개 남았지?', { onFirst: async text => { kept.push(text) }, onToken: text => { streamed.push(text) }, onUnsaid: () => { unsaid++ }, onStep: line => { steps.push(line) } })
+    expect(kept).toEqual(['창고 재고표부터 열어볼게요.'])
+    expect(streamed).toEqual(['창고 재고표부터 열어볼게요.', '표에 빈 칸이 있어서 ', '지난달 것도 볼게요.', '우산은 ', '42개 남았어요. ', '[재고표](https://stock.example/umbrella)'])
+    expect(unsaid).toBe(1)
+    expect(steps).toEqual(['said: 표에 빈 칸이 있어서 지난달 것도 볼게요.'])
+    expect(streamed.slice(3).join('')).toBe(trace.final.text)
+  })
+
   it('hands a failed lead step back as the failure, with the trace kept', async () => {
     const engine = fake(async () => { throw new Error('서가 정리 중') })
     const { trace, result, failure } = await answer(await openWorld(await temp(), engine), '신간 목록 보여줘')

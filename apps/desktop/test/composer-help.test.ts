@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { mentionChips, mentionEdge, mentionMatches, mentionParts, mentionQuery, withMention, withoutMention } from '../src/renderer/src/lib/mentionHelp.js'
 import { UserMessage } from '../src/renderer/src/components/ChatAttachment.js'
 import { answerHtml } from '../src/renderer/src/markdown.js'
-import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_COUNT, batchRefusal, type AttachmentRefusal } from '../src/shared/attachments.js'
+import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_COUNT, splitBatch, type AttachmentRefusal } from '../src/shared/attachments.js'
+import { refusalText } from '../src/renderer/src/lib/attachments.js'
 import { en } from '../src/renderer/src/i18n'
 import { ko } from '../src/renderer/src/i18n-ko'
 
@@ -82,9 +83,17 @@ describe('a file the composer will not take', () => {
       [[file('설치.exe')], 0, 'kind'],
       [[file('빈 메모.txt', 0)], 0, 'empty'],
       [[file('영상.mp4', ATTACHMENT_MAX_BYTES + 1)], 0, 'size'],
-      [[file('장부.xlsx'), file('설치.exe')], 0, 'kind'],
     ]
-    for (const [files, held, refused] of cases) expect(batchRefusal(files, held), files[0]!.name).toBe(refused)
+    for (const [files, held, refused] of cases) expect(splitBatch(files, held).refused[0]?.why ?? null, files[0]!.name).toBe(refused)
+  })
+
+  it('keeps the good files of a batch and names each one it refuses', () => {
+    const batch = [file('분기 보고.docx'), file('가족사진.heic'), file('회의록.hwpx'), file('옛 문서.hwp'), file('메모.md')]
+    const { kept, refused } = splitBatch(batch, ATTACHMENT_MAX_COUNT - 2)
+    expect(kept.map(one => one.name)).toEqual(['분기 보고.docx', '회의록.hwpx'])
+    expect(refused).toEqual([{ name: '가족사진.heic', why: 'kind' }, { name: '옛 문서.hwp', why: 'kind' }, { name: '메모.md', why: 'count' }])
+    const line = refusalText(refused)
+    for (const name of ['가족사진.heic', '옛 문서.hwp', '메모.md']) expect(line).toContain(name)
   })
 
   it('has one sentence for every reason in both languages, and the Korean one carries no English word', () => {

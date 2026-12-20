@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { botChannel, botOfChannel, createBotThreads } from '../src/renderer/src/lib/botThreads.js'
+import { place } from '../src/shared/place.js'
 import { answerText, drawnBubbles } from '../src/renderer/src/markdown.js'
 
 const BOT = 'bot-abc-1'
@@ -485,4 +486,39 @@ it('a turn that ends on its own working release still closes its streaming row w
   store.handleEvent({ type: 'bot:working', channel: 'bot-own-release', working: false })
   expect(store.thread('own-release').busy).toBe(false)
   expect(store.thread('own-release').messages.some(m => m.streaming)).toBe(false)
+})
+
+describe('a group member\'s reply that is still streaming', () => {
+  it('stays where its words began when the person writes under it, through a reload from disk, and ends in the same place', () => {
+    const room = 'group-hike', store = createBotThreads(room), a = place(room, 'ara').channel, ara = { id: 'ara', name: '아라' }
+    store.load(room, [{ id: 'q1', role: 'user', text: '주말에 등산 갈 사람?', at: '2026-12-20T03:00:01.000Z' }])
+    store.handleEvent({ type: 'chat:token', channel: a, text: '일요일 오후 ', by: ara })
+    store.handleEvent({ type: 'chat:token', channel: a, text: '관악산 코스가 ', by: ara })
+    store.begin(room, '아 근데 비 온대')
+    const drawn = () => store.thread(room).messages.filter(m => m.text).map(m => `${m.by?.name ?? '나'}: ${m.text}`)
+    expect(drawn()).toEqual(['나: 주말에 등산 갈 사람?', '아라: 일요일 오후 관악산 코스가 ', '나: 아 근데 비 온대'])
+    store.handleEvent({ type: 'bot:working', channel: botChannel(room), working: false })
+    store.load(room, [{ id: 'q1', role: 'user', text: '주말에 등산 갈 사람?', at: '2026-12-20T03:00:01.000Z' }, { id: 'q2', role: 'user', text: '아 근데 비 온대', at: '2026-12-20T03:00:06.000Z' }])
+    expect(drawn()).toEqual(['나: 주말에 등산 갈 사람?', '아라: 일요일 오후 관악산 코스가 ', '나: 아 근데 비 온대'])
+    store.handleEvent({ type: 'chat:token', channel: a, text: '좋아요.', by: ara })
+    store.handleEvent({ type: 'chat:done', channel: a, text: '일요일 오후 관악산 코스가 좋아요.', by: ara })
+    expect(drawn()).toEqual(['나: 주말에 등산 갈 사람?', '아라: 일요일 오후 관악산 코스가 좋아요.', '나: 아 근데 비 온대'])
+    store.load(room, [{ id: 'q1', role: 'user', text: '주말에 등산 갈 사람?', at: '2026-12-20T03:00:01.000Z' }, { id: 'r1', role: 'assistant', text: '일요일 오후 관악산 코스가 좋아요.', at: '2026-12-20T03:00:04.000Z', by: ara }, { id: 'q2', role: 'user', text: '아 근데 비 온대', at: '2026-12-20T03:00:06.000Z' }])
+    expect(drawn()).toEqual(['나: 주말에 등산 갈 사람?', '아라: 일요일 오후 관악산 코스가 좋아요.', '나: 아 근데 비 온대'])
+  })
+
+  it('in a one-to-one room, words taken back to the live line leave the card and the next words stream under what the person said meanwhile', () => {
+    const store = createBotThreads(BOT)
+    store.begin(BOT, '우산 재고 몇 개야?')
+    store.handleEvent({ type: 'chat:token', channel, text: '재고표부터 볼게요.' })
+    store.handleEvent({ type: 'chat:first', channel, id: 'f1', key: 'first:f1', text: '재고표부터 볼게요.' })
+    store.handleEvent({ type: 'chat:token', channel, text: '지난달 표도 ' })
+    store.noteUser(BOT, '창고 B 것만', [], true)
+    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
+    store.handleEvent({ type: 'chat:token', channel, text: '창고 B 우산은 ' })
+    store.handleEvent({ type: 'chat:token', channel, text: '12개예요.' })
+    expect(store.thread(BOT).messages.map(m => [m.text, !!m.streaming])).toEqual([['우산 재고 몇 개야?', false], ['재고표부터 볼게요.', false], ['창고 B 것만', false], ['창고 B 우산은 12개예요.', true]])
+    store.handleEvent({ type: 'chat:done', channel, text: '창고 B 우산은 12개예요. [재고표](https://stock.example/b)' })
+    expect(store.thread(BOT).messages.map(m => m.text)).toEqual(['우산 재고 몇 개야?', '재고표부터 볼게요.', '창고 B 것만', '창고 B 우산은 12개예요. [재고표](https://stock.example/b)'])
+  })
 })

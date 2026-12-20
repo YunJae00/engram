@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { changeRooms, HOLD_DEFER_MS, keepFriend, newRoom, openItems, readBotTranscript, readRooms, replyNote, speakers } from 'core'
 import { roomTalk } from '../src/main/room-talk.js'
+import { botChannel } from '../src/shared/place.js'
 import { handedBack, peerDesk, said, type Script } from './peer-desk.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 
@@ -19,7 +20,7 @@ async function groupDesk(members: readonly string[], script: Script) {
   const made = await changeRooms(desk.paths, (rooms, bots) => { const one = newRoom(members.map(name => desk.bots[name]!.id), bots); rooms.push(one); return one })
   if (!made.ok) throw new Error(made.reason)
   const group = made.value.id
-  const talk = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), broadcast: event => { desk.events.push(event) } })
+  const talk = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), broadcast: event => { desk.events.push(event) }, stops: room => desk.tasks.stopsIn(botChannel(room)) })
   const lines = async () => (await readBotTranscript(desk.paths, group)).map(turn => turn.sent ? `→${turn.sent.to?.name ?? ''}` : turn.event ? `·${turn.event.kind}` : `${turn.role === 'user' ? '나' : turn.by?.name ?? '?'}>${turn.text}`)
   return { ...desk, group, say: (text: string, re?: string) => talk(group, text, [], undefined, re), lines, overlapped: () => overlap }
 }
@@ -79,6 +80,34 @@ it('when every member passes, the one most recently active in the room answers o
   expect(desk.turns.map(turn => turn.bot).slice(4)).toEqual(['나린'])
   expect(offered).toEqual(['나린', '나린'])
   expect((await desk.lines()).slice(1)).toEqual(['나린>나린: 제가 볼게요.', '나>흠 다음 주는 어떨까', '나린>나린: 제가 볼게요.'])
+})
+
+it('when one member\'s turn fails and the rest pass, the member most recently active still answers once; after the person stops the room, nobody does', async () => {
+  const offered: string[] = []
+  let stopping = false, reached = (): void => undefined
+  const holding = new Promise<void>(open => { reached = open })
+  const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
+    if (step.bot === '다솜' && !stopping) throw new Error('engine went away')
+    if (step.extra?.room?.unaddressed) {
+      if (stopping) { reached(); await new Promise(() => undefined) }
+      return { ...said(''), passed: true }
+    }
+    offered.push(step.bot)
+    return said(`${step.bot}: 제가 정리할게요.`)
+  })
+  await desk.say('@가람 회의록 어디 있지?')
+  await desk.idle()
+  await desk.say('음 다음 회의는 언제였더라')
+  await desk.idle()
+  expect(offered).toEqual(['가람', '가람'])
+  expect((await desk.lines()).slice(1)).toEqual(['가람>가람: 제가 정리할게요.', '나>음 다음 회의는 언제였더라', '다솜>engine went away', '가람>가람: 제가 정리할게요.'])
+  stopping = true
+  await desk.say('그냥 다들 의견 있으면 말해줘')
+  await holding
+  await desk.tasks.stopChannel(botChannel(desk.group))
+  await desk.idle()
+  expect(offered).toEqual(['가람', '가람'])
+  expect((await desk.lines()).slice(-1)).toEqual(['나>그냥 다들 의견 있으면 말해줘'])
 })
 
 it('a message that names only a friend\'s bot is not offered to every member: the member most recently active asks it, with no pass on its menu, and the friend\'s bot never joins', async () => {

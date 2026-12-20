@@ -14,7 +14,7 @@ export function ChoiceCard({ decision, lang, entered, onPick }: { decision: Room
     onPick(option)
   }}>
     <DecisionCard key={decision.choice} entered={entered} icon={<CircleHelp size={14} />} label={tt('card.answerNeeded')} title={undefined} sub={tt('card.pickOrType')}>
-      {decision.options.map((option, index) => <button key={option} type="button" className="secondary decision-option" data-key={String(index + 1)} autoFocus={index === 0} onClick={() => onPick(option)}><kbd aria-hidden>{index + 1}</kbd>{option}</button>)}
+      {decision.options.map((option, index) => <button key={option} type="button" className="secondary decision-option" data-key={String(index + 1)} onClick={() => onPick(option)}><kbd aria-hidden>{index + 1}</kbd>{option}</button>)}
     </DecisionCard>
   </div>
 }

@@ -4,7 +4,8 @@ import { ChatAttachment, MentionText, PASTED } from './ChatAttachment.js'
 import { forwardRef, memo, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChatAttachmentDto } from '../../../shared/types.js'
-import { ATTACHMENT_ACCEPT, ATTACHMENT_MAX_COUNT, batchRefusal, IMAGE_ACCEPT, type AttachmentRefusal } from '../../../shared/attachments.js'
+import { ATTACHMENT_ACCEPT, IMAGE_ACCEPT, splitBatch } from '../../../shared/attachments.js'
+import { refusalText } from '../lib/attachments.js'
 import { t, type StringKey } from '../i18n.js'
 import { enterSends, keyIsComposing, useComposingGuard } from '../lib/composing.js'
 import { useAutoGrow } from '../lib/useAutoGrow.js'
@@ -50,7 +51,7 @@ export const ChatComposer = memo(
     const sent = useRef(false)
     const ime = useComposingGuard()
     const [attaching, setAttaching] = useState(false)
-    const [refused, setRefused] = useState<AttachmentRefusal | 'failed' | null>(null)
+    const [refused, setRefused] = useState<string | null>(null)
     const [menu, setMenu] = useState(false)
     const [over, setOver] = useState(false)
     const [caret, setCaret] = useState(0)
@@ -76,16 +77,16 @@ export const ChatComposer = memo(
     }, [putBack, value])
     const attach = async (files: File[]) => {
       if (!onAttachmentsChange || (busy && !canQueue) || disabled || attachingRef.current || !files.length) return
-      const invalid = batchRefusal(files, attachments.length)
-      if (invalid) { setRefused(invalid); return }
+      const { kept, refused: out } = splitBatch(files, attachments.length)
+      setRefused(out.length ? refusalText(out) : null)
+      if (!kept.length) return
       attachingRef.current = true
       setAttaching(true)
       onAttachingChange?.(true)
-      setRefused(null)
       const added: ChatAttachmentDto[] = []
       try {
-        for (const file of files) added.push(await window.engram.chatAttach(file.name, new Uint8Array(await file.arrayBuffer())))
-      } catch { setRefused('failed') }
+        for (const file of kept) added.push(await window.engram.chatAttach(file.name, new Uint8Array(await file.arrayBuffer())))
+      } catch { setRefused(t('composer.refused.failed')) }
       finally {
         if (added.length) onAttachmentsChange([...attachments, ...added])
         attachingRef.current = false
@@ -97,7 +98,9 @@ export const ChatComposer = memo(
       if (sent.current || (busy && !canQueue) || disabled || attachingRef.current || (!value.trim() && !attachments.length)) return
       sent.current = true
       onSend()
+      inputRef.current?.focus()
     }
+    const stop = () => { onStop(); inputRef.current?.focus() }
     useEffect(() => { sent.current = false }, [value, attachments])
 
     const typed = !!value.trim() || attachments.length > 0
@@ -186,7 +189,7 @@ export const ChatComposer = memo(
         </div>}
         {notice}
         {attachments.length > 0 && <div className="chat-file-list" aria-label={t('composer.attachedFiles')}>{attachments.map(one => <ChatAttachment key={one.id} id={one.id} disabled={attaching || (busy && !canQueue) || disabled} onRemove={() => onAttachmentsChange?.(attachments.filter(file => file.id !== one.id))} />)}</div>}
-        {refused && <p className="chat-attachment-error" role="alert" data-testid="composer-refused">{refused === 'count' ? t('composer.attachLimit', { count: ATTACHMENT_MAX_COUNT }) : t(`composer.refused.${refused}`)}</p>}
+        {refused && <p className="chat-attachment-error" role="alert" data-testid="composer-refused">{refused}</p>}
         <div className="chat-input">
         {chipped && <div ref={mirrorRef} className="chat-input-mirror" aria-hidden data-testid={testId ? `${testId}-chips` : undefined}><MentionText text={`${value} `} roster={roster} /></div>}
         <textarea
@@ -197,10 +200,14 @@ export const ChatComposer = memo(
           autoFocus={autoFocus}
           rows={1}
           spellCheck={false}
-          maxLength={maxLength}
+          maxLength={onAttachmentsChange ? undefined : maxLength}
           placeholder={placeholder}
           value={value}
-          onChange={(event) => { setCaret(event.target.selectionStart); setShut(-1); setAt(0); onChange(event.target.value) }}
+          onChange={(event) => {
+            const next = event.target.value
+            if (onAttachmentsChange && next.length > maxLength) { onChange(''); void attach([new File([next], PASTED, { type: 'text/plain' })]); return }
+            setCaret(event.target.selectionStart); setShut(-1); setAt(0); onChange(next)
+          }}
           onSelect={(event) => {
             const box = event.currentTarget, edge = box.selectionStart === box.selectionEnd ? mentionEdge(value, box.selectionStart, caret, handles) : box.selectionStart
             if (edge !== box.selectionStart) box.setSelectionRange(edge, edge)
@@ -231,18 +238,9 @@ export const ChatComposer = memo(
             </div>}
             <input ref={fileRef} type="file" hidden multiple accept={ATTACHMENT_ACCEPT} data-testid={testId ? `${testId}-files` : undefined} onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ''; void attach(files) }} />
           </>}{tools}</div>
-          {busy && <button type="button" className="chat-send-btn bubble-stop" data-testid={testId ? `${testId}-stop` : undefined} aria-label={t('bubble.stop')} title={t('bubble.stop')} onClick={onStop}><Square size={11} strokeWidth={2.5} fill="currentColor" aria-hidden /></button>}
-          {(!busy || (canQueue && typed)) && <button
-            type="button"
-            className="chat-send-btn"
-            data-testid={testId ? `${testId}-send` : undefined}
-            aria-label={busy ? t('composer.queue') : t('chat.send')}
-            title={busy ? t('composer.queueHint') : undefined}
-            disabled={disabled || attaching || !typed}
-            onClick={send}
-          >
-            <ArrowUp size={17} strokeWidth={2.4} aria-hidden />
-          </button>}
+          {busy && !(canQueue && typed)
+            ? <button type="button" className="chat-send-btn bubble-stop" data-testid={testId ? `${testId}-stop` : undefined} aria-label={t('bubble.stop')} title={t('bubble.stop')} onClick={stop}><Square size={11} strokeWidth={2.5} fill="currentColor" aria-hidden /></button>
+            : <button type="button" className="chat-send-btn" data-testid={testId ? `${testId}-send` : undefined} aria-label={busy ? t('composer.queue') : t('chat.send')} title={busy ? t('composer.queueHint') : undefined} disabled={disabled || attaching || !typed} onClick={send}><ArrowUp size={17} strokeWidth={2.4} aria-hidden /></button>}
         </div>
         {attaching && <span className="chat-attachment-status" role="status">{t('composer.attaching')}</span>}
       </div>

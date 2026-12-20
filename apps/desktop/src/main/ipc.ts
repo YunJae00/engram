@@ -15,6 +15,7 @@ import {
   withoutSecrets,
   noteActivation,
   appendBotTurn,
+  appendDrawnTurn,
   keptTurn,
   newTurnId,
   roomTurns,
@@ -1081,7 +1082,7 @@ export function registerIpc(ctx: VaultContext): void {
       const body = finishProgress(channel, text)
       const botId = placeOf(channel)?.botId ?? '', where = room?.id ?? botId
       const by = room && { id: botId, name: (await loadBots(paths)).find(bot => bot.id === botId)?.name.trim() ?? '' }
-      const added = await appendBotTurn(paths, where, { role: 'assistant', text: body, work: progressWork(channel), at: shownAt(channel), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}), ...(key ? { key } : {}), ...(files?.length ? { files: [...files] } : {}), ...(by ? { by, ...(room.turn ? { turn: room.turn } : {}) } : {}) }, allowed)
+      const added = await (room ? appendDrawnTurn : appendBotTurn)(paths, where, { role: 'assistant', text: body, work: progressWork(channel), at: shownAt(channel), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}), ...(key ? { key } : {}), ...(files?.length ? { files: [...files] } : {}), ...(by ? { by, ...(room.turn ? { turn: room.turn } : {}) } : {}) }, allowed)
       if (added) broadcast({ type: 'chat:done', channel, text: body, ...(files?.length ? { files: [...files] } : {}), ...(resend ? { resend: true } : {}), ...(key ? { key } : {}), ...(by ? { by } : {}) })
       return added || !!(key && await keptTurn(paths, where, key))
     },
@@ -1230,7 +1231,7 @@ export function registerIpc(ctx: VaultContext): void {
     return dtos
   })
 
-  const talk = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), broadcast })
+  const talk = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), broadcast, stops: room => tasks.stopsIn(botChannel(room)) })
   ipcMain.handle('chat:send', async (_e, asked: unknown) => {
     const request = botChatRequest(asked)
     refuseLongMessage(request.attachments?.length ? request.message.replace(/\n\nAttached: [^\n]*$/, '') : request.message, threadKorean(request.message, request.history ?? []))
@@ -1512,12 +1513,17 @@ export function registerIpc(ctx: VaultContext): void {
           waits: !!turn?.waits,
           scheduled: !!request.scheduled,
           pass: !!turn?.room?.unaddressed,
+          onUnsaid: () => {
+            if (waitingWords.length) waitingWords.length = 0
+            else if (!signal.aborted) broadcast({ type: 'chat:token', channel, text: '', reset: true })
+            if (floor) tasks.floor.leave(floor, bot.id)
+          },
           onFirst: async (text: string) => {
             const id = newTurnId(), key = `first:${id}`, said = finishProgress(channel, text)
             firstKept = { key, text: said }
-            if (floor) await tasks.floor.take(floor, bot.id, false)
-            const kept = await recordAsk().then(() => appendBotTurn(paths, view ? view.id : bot.id, { id, key, role: 'assistant', text: said, at: shownAt(channel), ...(speaker ? { by: speaker, ...(turn?.room?.turn ? { turn: turn.room.turn } : {}) } : {}) })).then(() => true, error => { flog('chat-first-save', error); return false })
-            if (kept && !signal.aborted) floorCast({ type: 'chat:first', channel, id, key, text: said })
+            const kept = await recordAsk().then(() => (floor ? appendDrawnTurn : appendBotTurn)(paths, view ? view.id : bot.id, { id, key, role: 'assistant', text: said, at: shownAt(channel), ...(speaker ? { by: speaker, ...(turn?.room?.turn ? { turn: turn.room.turn } : {}) } : {}) })).then(() => true, error => { flog('chat-first-save', error); return false })
+            if (kept && !signal.aborted) { waitingWords.length = 0; broadcast({ type: 'chat:first', channel, id, key, text: said }) }
+            if (floor) tasks.floor.leave(floor, bot.id)
           },
           ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel, view?.id), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, guided, memory, onScreen, native }),
         }),

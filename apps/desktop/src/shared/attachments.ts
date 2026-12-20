@@ -13,8 +13,15 @@ function attachmentRefusal(name: string, size: number): AttachmentRefusal | null
   return size > ATTACHMENT_MAX_BYTES ? 'size' : null
 }
 
-export const batchRefusal = (files: readonly { name: string; size: number }[], held: number): AttachmentRefusal | null =>
-  held + files.length > ATTACHMENT_MAX_COUNT ? 'count' : files.map(file => attachmentRefusal(file.name, file.size)).find(Boolean) ?? null
+export function splitBatch<T extends { name: string; size: number }>(files: readonly T[], held: number): { kept: T[]; refused: { name: string; why: AttachmentRefusal }[] } {
+  const kept: T[] = [], refused: { name: string; why: AttachmentRefusal }[] = []
+  for (const file of files) {
+    const why = attachmentRefusal(file.name, file.size) ?? (held + kept.length >= ATTACHMENT_MAX_COUNT ? 'count' : null)
+    if (why) refused.push({ name: file.name, why })
+    else kept.push(file)
+  }
+  return { kept, refused }
+}
 
 const REFUSED = { name: 'The attachment filename is invalid.', kind: 'Attach text, PDF, Office documents, images, or MP4 and WebM videos.', empty: 'This file is empty.', size: 'Each attachment must be 20 MB or smaller.', count: `Attach up to ${ATTACHMENT_MAX_COUNT} files per message.` } as const
 

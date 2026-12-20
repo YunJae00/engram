@@ -1,5 +1,10 @@
 import type { ChatAttachmentDto, EngramApi } from '../../../shared/types.js'
 import { botChannel, type BotThreadsStore } from './botThreads.js'
+import { ATTACHMENT_MAX_COUNT, type AttachmentRefusal } from '../../../shared/attachments.js'
+import { t } from '../i18n.js'
+
+export const refusalText = (refused: readonly { name: string; why: AttachmentRefusal }[]): string =>
+  refused.map(one => t('composer.refusedFile', { name: one.name, why: one.why === 'count' ? t('composer.attachLimit', { count: ATTACHMENT_MAX_COUNT }) : t(`composer.refused.${one.why}`) })).join(' · ')
 
 export function chatMessage(draft: string, attachments: ChatAttachmentDto[]): string {
   return [draft.trim(), attachments.length ? `Attached: ${attachments.map(one => one.name).join(', ')}` : ''].filter(Boolean).join('\n\n')

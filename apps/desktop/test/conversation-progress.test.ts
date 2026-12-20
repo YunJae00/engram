@@ -6,7 +6,7 @@ import type { EngramEvent } from '../src/shared/types.js'
 const heard = vi.hoisted(() => ({ events: [] as unknown[], tap: undefined as undefined | ((event: never) => void) }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: (event: never) => { heard.events.push(event); heard.tap?.(event) } }))
 import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
-import { conversationProgress, stopTurn } from '../src/main/conversation-progress.js'
+import { conversationProgress, shownAt, stopTurn } from '../src/main/conversation-progress.js'
 import { setup } from './task-runner-fixture.js'
 
 it('keeps the kept first line and steering in chronological order through completion, reload, and the next question', () => {
@@ -158,4 +158,18 @@ it('no process code writes an interim sentence of a model to a stored thread', (
   const writes = files.flatMap(file => readFileSync(file, 'utf8').split('appendBotTurn(').slice(1).map(call => [file, call.slice(0, call.search(/\)\s*\n/) + 1)]))
   expect(writes.length).toBeGreaterThan(3)
   expect(writes.filter(([, call]) => /\bprogress\b(?!Work)/.test(call!))).toEqual([])
+})
+
+it('a reply\'s start is when its own words began: a group member\'s delivered reply, a kept first line and a reset each end the old start', () => {
+  const watch = conversationProgress(), lane = 'bot-group-x@ara', at = (iso: string) => vi.setSystemTime(new Date(iso))
+  at('2026-12-20T03:00:01.000Z'); watch.observe({ type: 'chat:token', channel: lane, text: '토요일이 좋아요.' } as EngramEvent)
+  at('2026-12-20T03:00:02.000Z'); watch.observe({ type: 'chat:done', channel: lane, text: '토요일이 좋아요.', by: { id: 'ara', name: '아라' } } as EngramEvent)
+  at('2026-12-20T03:05:00.000Z'); watch.observe({ type: 'chat:token', channel: lane, text: '달력부터 볼게요.' } as EngramEvent)
+  expect(shownAt(lane)).toBe('2026-12-20T03:05:00.000Z')
+  at('2026-12-20T03:05:03.000Z'); watch.observe({ type: 'chat:first', channel: lane, id: 'f', key: 'first:f', text: '달력부터 볼게요.' } as EngramEvent)
+  at('2026-12-20T03:05:09.000Z'); watch.observe({ type: 'chat:token', channel: lane, text: '금요일은 비어 있어요.' } as EngramEvent)
+  expect(shownAt(lane)).toBe('2026-12-20T03:05:09.000Z')
+  at('2026-12-20T03:05:12.000Z'); watch.observe({ type: 'chat:token', channel: lane, text: '', reset: true } as EngramEvent)
+  at('2026-12-20T03:05:20.000Z'); watch.observe({ type: 'chat:token', channel: lane, text: '금요일 저녁이에요.' } as EngramEvent)
+  expect(shownAt(lane)).toBe('2026-12-20T03:05:20.000Z')
 })

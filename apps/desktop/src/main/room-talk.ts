@@ -9,6 +9,7 @@ export interface RoomTalkDeps {
   paths: VaultPaths
   accept(request: ChatRequestDto, kind: 'user', options: { room: string; after?: { botId: string; id: string }; unaddressed?: true }): Promise<Accepted>
   broadcast(event: EngramEvent): void
+  stops(room: string): number
 }
 
 interface Said { message: string; attachments: readonly string[]; turn: string; re?: string | undefined }
@@ -29,12 +30,13 @@ export function roomTalk(deps: RoomTalkDeps) {
   }
   const hearAll = async (room: string, members: readonly string[], said: Said, first: string | undefined): Promise<void> => {
     deps.broadcast({ type: 'bot:working', channel: botChannel(room), working: false })
+    const stopsBefore = deps.stops(room)
     const accepted = await Promise.all(members.map(botId => deps.accept(request(room, botId, said), 'user', { room, unaddressed: true })))
     if (!first || !accepted.some(one => one.id)) return
     void Promise.all(accepted.map(async (one, at) => { if (!one.id) return; await one.done.catch(() => undefined); await named(room, { botId: members[at]!, id: one.id }, said) })).then(async () => {
-      const passed = (await Promise.all(accepted.map((one, at) => one.id ? inboxItem(paths, members[at]!, one.id) : undefined))).every(item => !item || item.state === 'done')
+      const ended = (await Promise.all(accepted.map((one, at) => one.id ? inboxItem(paths, members[at]!, one.id) : undefined))).every(item => !item || ['done', 'failed', 'dropped'].includes(item.state))
       const answered = (await readBotTranscript(paths, room)).some(one => one.turn === said.turn && one.role === 'assistant' && !!one.by)
-      if (passed && !answered) await ask(room, [first], said)
+      if (ended && !answered && deps.stops(room) === stopsBefore) await ask(room, [first], said)
     }).catch(error => flog('room', error))
   }
   const named = async (room: string, by: { botId: string; id: string }, said: Said): Promise<void> => {

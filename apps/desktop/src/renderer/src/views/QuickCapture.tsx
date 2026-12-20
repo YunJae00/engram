@@ -2,7 +2,8 @@ import { ArrowUp, ExternalLink, LoaderCircle, Paperclip, Plus, X } from 'lucide-
 import { useEffect, useRef, useState } from 'react'
 import { api, apiErrorText } from '../api.js'
 import type { AppSettingsDto, ChatAttachmentDto } from '../../../shared/types.js'
-import { ATTACHMENT_MAX_COUNT, batchRefusal } from '../../../shared/attachments.js'
+import { splitBatch } from '../../../shared/attachments.js'
+import { refusalText } from '../lib/attachments.js'
 import { DEFAULT_THEME } from '../../../shared/theme.js'
 import { keyIsComposing, useComposingGuard } from '../lib/composing.js'
 import { t } from '../i18n.js'
@@ -83,9 +84,9 @@ export function QuickCapture() {
     const added: ChatAttachmentDto[] = []
     try {
       if (dropped) {
-        const refused = batchRefusal(dropped, files.length)
-        if (refused) throw new Error(refused === 'count' ? t('composer.attachLimit', { count: ATTACHMENT_MAX_COUNT }) : t(`composer.refused.${refused}`))
-        for (const file of dropped) added.push(await api.chatAttach(file.name, new Uint8Array(await file.arrayBuffer())))
+        const { kept, refused } = splitBatch(dropped, files.length)
+        if (refused.length) setError(refusalText(refused))
+        for (const file of kept) added.push(await api.chatAttach(file.name, new Uint8Array(await file.arrayBuffer())))
       } else added.push(...await api.quickPickFiles(files.length))
     } catch (cause) { setError(apiErrorText(cause instanceof Error ? cause.message : String(cause))) }
     finally { setFiles(prior => [...prior, ...added]); attachingRef.current = false; setAttaching(false); inputRef.current?.focus() }

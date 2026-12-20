@@ -64,6 +64,7 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
   skills?(): Promise<NonNullable<LoopOptions['skills']>>
   onToken?(text: string): void
   onReset?(tool?: string): void
+  onUnsaid?(): void
   onStep?(line: string): void
   onFirst?(text: string): Promise<void>
   teammate?: Persona
@@ -154,7 +155,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const { paths, botId, room } = world
   const { lane, channel } = placeOfWorld(world)
   const engine = world.team?.leadEngine(channel, world.engine) ?? world.engine
-  const { signal, internal, waits, scheduled, pass, result: resultRow, takeSteer, tools, context, onToken, onReset, onStep, onFirst, skills, native: offered, teammate, ...loop } = options
+  const { signal, internal, waits, scheduled, pass, result: resultRow, takeSteer, tools, context, onToken, onReset, onUnsaid, onStep, onFirst, skills, native: offered, teammate, ...loop } = options
   const by = room ? { id: botId, name: room.speaker } : undefined
   const history = historyFor(world.history.filter(one => !one.progress && !one.error), botId, room)
   const asked = { role: 'user' as const, text: message }
@@ -208,12 +209,12 @@ export async function answer(world: World, message: string, options: AnswerOptio
           trace.first = { text: shown.split('\n')[0]!, ms: trace.first?.ms ?? ms() }
           firstDone = shown.includes('\n')
         }
-        if (first === undefined) onToken?.(text)
+        if (!handedOff()) onToken?.(text)
       },
       onReset: tool => {
         const text = streamed.trim()
         if (text && onFirst && first === undefined) { first = text; firstKept = onFirst(text) }
-        else if (text && first !== undefined) onStep?.(`said: ${lineOf(text)}`)
+        else if (text && first !== undefined) { onUnsaid?.(); onStep?.(`said: ${lineOf(text)}`) }
         said = text || said; streamed = ''; if (trace.first) firstDone = true; onReset?.(tool)
       },
     })

@@ -169,7 +169,7 @@ test('each approval card is its own row and settles where it stood as one line, 
   } finally { await app.close() }
 })
 
-test('a choice card enters on the token, takes focus, and leaves by click or number key as an inert copy with focus back in the composer', async () => {
+test('a choice card enters on the token without taking the keyboard, and leaves by click or a number key pressed inside it as an inert copy with focus back in the composer', async () => {
   const asker = async (made: VaultPaths, name: string, text: string) => { const bot = await createBot(made, { name }); await appendBotTurn(made, bot.id, { role: 'user', text, at: now() }); return bot }
   const { paths, app, seeded } = await world('choice', async made => ({ click: await asker(made, 'Choice click', '수영 강습 시간 잡아줘'), key: await asker(made, 'Choice key', '수영 강습 시간 잡아줘'), calm: await asker(made, 'Choice calm', '회의실 잡아줘') }))
   try {
@@ -181,7 +181,12 @@ test('a choice card enters on the token, takes focus, and leaves by click or num
       const card = page.getByTestId('choices').locator('.decision-card')
       await expect(card).toHaveCount(1)
       expect(await probed(page, probe => probe.entered)).toEqual([{ name: 'fade-in', duration: '0.22s' }])
-      await expect(card.locator('button').first()).toBeFocused()
+      expect(await composerFocused(page)).toBe(true)
+      await page.keyboard.type('1번 말고 3시')
+      await expect(page.getByTestId('bots-input')).toHaveValue('1번 말고 3시')
+      await expect(card).toHaveCount(1)
+      await page.getByTestId('bots-input').fill('')
+      if (way === 'key') await card.locator('button').first().focus()
       const names = { choice: '[data-testid=choices] .decision-card' }
       const exit = await through(page, names, () => way === 'click' ? card.locator('button').nth(1).click() : page.keyboard.press('1'))
       expect(exit.during.every(one => one.live === 0)).toBe(true)
@@ -197,6 +202,7 @@ test('a choice card enters on the token, takes focus, and leaves by click or num
     await asks(paths, app, calm.id, '어느 층으로 할까요?', ['삼 층', '오 층'], 1)
     await expect(still.getByTestId('choices').locator('.decision-card')).toHaveCount(1)
     expect(await longAnimations(still)).toBe(0)
+    await still.getByTestId('choices').locator('button').first().focus()
     await still.keyboard.press('2')
     await expect(still.getByTestId('choices')).toHaveCount(0)
     expect(await left(still)).toEqual([])

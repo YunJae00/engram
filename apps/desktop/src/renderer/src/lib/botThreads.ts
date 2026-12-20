@@ -205,6 +205,7 @@ export function createBotThreads(initialSelected: string | null = null) {
       turns = [...turns.filter(turn => !waits(turn)), ...turns.filter(waits)]
       const stored = new Map(turns.flatMap(turn => turn.key ? [[turn.key, turn] as const] : []))
       const tail = current.busy ? pendingTail(current.messages).map(message => message.key && stored.has(message.key) ? toMessage(stored.get(message.key)!) : message) : []
+      const speaking = current.stopped ? [] : current.messages.flatMap((message, at) => message.streaming && message.by && !tail.includes(message) ? [{ message, after: current.messages.slice(0, at).filter(one => !one.streaming).at(-1) }] : [])
       const last = turns.at(-1)
       const asked: string[] = []
       for (let at = turns.length - 2; at >= 0 && turns[at]!.role === 'user'; at--) asked.push(turns[at]!.text)
@@ -234,7 +235,12 @@ export function createBotThreads(initialSelected: string | null = null) {
         pageTokens.delete(id)
         paging.pageLoading = false
       }
-      patch(id, { messages: [...(keep >= 0 ? current.messages.slice(0, keep) : []), ...fromDisk, ...tail], loaded: true, window, ...paging })
+      const drawn = [...(keep >= 0 ? current.messages.slice(0, keep) : []), ...fromDisk]
+      for (const { message, after } of speaking) {
+        const at = after ? drawn.map(one => one.id && after.id ? one.id === after.id : one.role === after.role && one.text === after.text).lastIndexOf(true) : -1
+        drawn.splice(at < 0 ? drawn.length : at + 1, 0, message)
+      }
+      patch(id, { messages: [...drawn, ...tail], loaded: true, window, ...paging })
     },
     async loadEarlier(id: string, read: PageRead, beforeCommit?: () => void): Promise<number> {
       const start = thread(id)
@@ -444,7 +450,7 @@ export function createBotThreads(initialSelected: string | null = null) {
         const next = [...current.messages]
         if (event.reset) {
           next[at] = { ...next[at]!, text: '' }
-          patch(id, { messages: next }, true)
+          patch(id, { messages: underAsides(next, at) }, true)
           return id
         }
         const showing = !!next[at]!.text.trim()

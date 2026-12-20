@@ -123,7 +123,7 @@ test('keeps pending attachments in their own room window, removes them, and acce
 
 test('rejects unsupported inputs visibly and accepts an image', async () => {
   await page.getByTestId('bots-input-files').setInputFiles({ name: 'unsupported.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('not allowed') })
-  await expect(page.getByRole('alert')).toHaveText('This kind of file can\'t be attached')
+  await expect(page.getByRole('alert')).toHaveText('unsupported.exe: Only text, PDF, Office documents, images and videos can be attached')
   await expect(page.getByLabel('Attached files')).toHaveCount(0)
   const pixel = await app.evaluate(({ nativeImage }) => nativeImage.createFromBitmap(Buffer.from([0, 0, 255, 255]), { width: 1, height: 1 }).toPNG().toString('base64'))
   await page.getByTestId('bots-input-files').setInputFiles({ name: 'pixel.png', mimeType: 'image/png', buffer: Buffer.from(pixel, 'base64') })
@@ -155,6 +155,39 @@ test('going to another room window and coming back preserves and sends the multi
   await expect(page.getByTestId('bots-input')).toHaveValue('')
   await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').last().locator('.chat-user-text')).toHaveText(draft)
   await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').last().getByRole('img', { name: 'pixel.png' })).toBeVisible()
+})
+
+test('a dropped batch keeps its good files and names the one it refuses, long typing becomes a pasted-text card, and the keyboard stays in the composer after a click on send', async () => {
+  const input = page.getByTestId('bots-input'), files = page.getByLabel('Attached files')
+  await input.evaluate(node => {
+    const transfer = new DataTransfer()
+    for (const [name, text] of [['plan.md', 'Quarter plan'], ['photo.heic', 'raw camera bytes'], ['budget.csv', 'item,cost\npaper,3']] as const) transfer.items.add(new File([text], name))
+    node.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }))
+  })
+  await expect(page.getByRole('alert')).toHaveText('photo.heic: Only text, PDF, Office documents, images and videos can be attached')
+  await expect(files.getByTestId('chat-file-card')).toHaveCount(2)
+  await expect(files).toContainText('plan.md')
+  await expect(files).toContainText('budget.csv')
+  await expect(files).not.toContainText('photo.heic')
+  for (const name of ['plan.md', 'budget.csv']) await page.getByRole('button', { name: `Remove ${name}`, exact: true }).click()
+  await expect(files).toHaveCount(0)
+  const long = Array.from({ length: 100 }, (_, i) => `line ${String(i).padStart(3, '0')} of the field notes.`).join(' ')
+  expect(long.length).toBeGreaterThan(2500)
+  await input.focus()
+  await page.keyboard.insertText(long)
+  await expect(input).toHaveValue('')
+  await expect(files.getByTestId('chat-file-card')).toHaveCount(1)
+  await expect(files.locator('pre')).toHaveText(long, { useInnerText: false })
+  await page.getByRole('button', { name: 'Remove Pasted text.txt', exact: true }).click()
+  await expect(files).toHaveCount(0)
+  await input.fill('Count the notes.')
+  await page.getByTestId('bots-input-send').click()
+  await page.keyboard.type('and the photos')
+  await expect(input).toHaveValue('and the photos')
+  await expect(input).toBeFocused()
+  await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').last()).toContainText('Count the notes.')
+  await expect(page.locator('[data-testid="room-view"] .bubble-stop')).toHaveCount(0)
+  await input.fill('')
 })
 
 test('in a small room window an image and a long draft stay inside a bounded composer, with attach and Send on screen', async () => {

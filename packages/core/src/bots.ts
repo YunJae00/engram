@@ -471,6 +471,27 @@ export function appendBotTurn(paths: VaultPaths, botId: string, said: BotTurn, a
   }, file).then(written => { if (written) for (const listener of turnListeners) listener(botId, turn); return written })
 }
 
+export async function appendDrawnTurn(paths: VaultPaths, botId: string, said: BotTurn, allowed: () => boolean = () => true): Promise<boolean> {
+  const turn = said.id ? said : { ...said, id: newTurnId() }
+  if (!await appendBotTurn(paths, botId, turn, allowed)) return false
+  const file = chatPath(paths, botId)
+  const moved = await serialized(paths, async () => {
+    const lines = (await readFile(file, 'utf8').catch(() => '')).split('\n').filter(line => line.trim())
+    const rows = lines.map(line => { try { return JSON.parse(line) as BotTurn } catch { return undefined } })
+    const from = rows.findIndex(row => row?.id === turn.id)
+    let to = from
+    while (to > 0 && (rows[to - 1]?.at ?? '') > turn.at) to--
+    if (from < 0 || to === from) return false
+    const scratch = `${file}.${process.pid}.tmp`
+    await writeFile(scratch, `${[...lines.slice(0, to), lines[from], ...lines.slice(to, from), ...lines.slice(from + 1)].join('\n')}\n`)
+    await renameWithRetry(scratch, file)
+    compactAt.delete(file)
+    return true
+  }, file)
+  if (moved) for (const listener of turnListeners) listener(botId)
+  return true
+}
+
 export function replaceBotTurn(paths: VaultPaths, botId: string, key: string, turn: BotTurn): Promise<boolean> {
   const file = chatPath(paths, botId)
   return serialized(paths, async () => {
