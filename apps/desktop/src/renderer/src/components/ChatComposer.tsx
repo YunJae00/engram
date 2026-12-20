@@ -98,8 +98,9 @@ export const ChatComposer = memo(
     const draft = useRef(value)
     draft.current = value
     const attachDraft = async (text: string) => {
-      const before = value
-      if (await attach([new File([text], PASTED, { type: 'text/plain' })]) && draft.current === before) onChange('')
+      if (!await attach([new File([text], PASTED, { type: 'text/plain' })])) return
+      const now = draft.current
+      onChange(now.startsWith(text) ? now.slice(text.length) : now)
     }
     const send = () => {
       if (sent.current || (busy && !canQueue) || disabled || attachingRef.current || (!value.trim() && !attachments.length)) return
@@ -212,8 +213,8 @@ export const ChatComposer = memo(
           value={value}
           onChange={(event) => {
             const next = event.target.value
-            if (onAttachmentsChange && next.length > maxLength) { void attachDraft(next); return }
             setCaret(event.target.selectionStart); setShut(-1); setAt(0); onChange(next)
+            if (onAttachmentsChange && next.length > maxLength) void attachDraft(next)
           }}
           onSelect={(event) => {
             const box = event.currentTarget, edge = box.selectionStart === box.selectionEnd ? mentionEdge(value, box.selectionStart, caret, handles) : box.selectionStart
