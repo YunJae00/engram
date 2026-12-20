@@ -62,6 +62,7 @@ export interface QuietObservationDto {
   window: string
   pid: number
   title: string
+  identity?: string
   snapshot: string
   sparseTree?: boolean
   hint?: string

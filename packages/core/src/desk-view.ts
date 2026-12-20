@@ -12,6 +12,7 @@ export interface DeskObservedControl {
 
 export interface DeskObservation {
   title: string
+  identity?: string
   snapshot: string
   sparseTree?: boolean
   controls: DeskObservedControl[]

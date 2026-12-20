@@ -11,22 +11,27 @@ const button = (id: string, name: string): Control => ({ id, type: 'Button', nam
 const act = (over: Partial<DeskAction>): DeskAction => ({ do: 'wait', id: null, name: null, role: null, text: null, reader: null, key: null, app: null, ...over })
 const plan = (actions: DeskAction[], over: Record<string, unknown> = {}) => ({ say: null, actions, vision: false, done: false, ...over })
 
-function scriptedDesk(controls: Control[], answers: Record<string, (args: Record<string, unknown>) => Record<string, unknown> | undefined> = {}) {
+const FIXTURE = 'com.example.fixture'
+const known: Record<string, string> = { fixture: FIXTURE, 'canvas board': 'com.example.canvas', ledger: 'com.example.ledger' }
+const byName = (app: string): string | undefined => known[app.toLowerCase().replace(/\s+/g, ' ').trim()]
+
+function scriptedDesk(controls: Control[], answers: Record<string, (args: Record<string, unknown>) => Record<string, unknown> | undefined> = {}, identity: (app: string) => string | undefined = byName) {
   const seen = new Map<string, DeskObservation>()
   let count = 0
   const calls: { name: string; args: Record<string, unknown> }[] = []
-  const scan = (): string => {
+  const scan = (args: Record<string, unknown>): string => {
     const snapshot = (++count).toString(16).padStart(32, '0')
-    seen.set(snapshot, { title: 'Fixture', snapshot, controls: structuredClone(controls) })
+    const app = identity(String(args['app'] ?? ''))
+    seen.set(snapshot, { title: 'Fixture', snapshot, controls: structuredClone(controls), ...app ? { identity: app } : {} })
     return `Fixture [window:7:0] — snapshot ${snapshot} (person elsewhere)\ncontrols (${controls.length}):`
   }
   const tool = (name: string, run: (args: Record<string, unknown>) => string | Promise<string>): AgentTool => ({ name, description: name, argsSchema: {}, effect: 'act', run: async (args, context) => { context.signal?.throwIfAborted(); calls.push({ name, args }); return run(args) } })
   const acted = (name: string) => (args: Record<string, unknown>): string => {
     const answer = answers[name]?.(args)
     if (answer) return JSON.stringify(answer)
-    if (name !== 'app_set') return JSON.stringify({ pressed: 'ax', appNow: scan() })
+    if (name !== 'app_set') return JSON.stringify({ pressed: 'ax', appNow: scan(args) })
     controls.find(one => one.id === args['control'])!.value = String(args['text'])
-    return JSON.stringify({ landed: true, exact: true, value: args['text'], appNow: scan() })
+    return JSON.stringify({ landed: true, exact: true, value: args['text'], appNow: scan(args) })
   }
   const look: AgentTool = { ...tool('look_desktop', () => 'text only'), runRich: async (args, context) => { context.signal?.throwIfAborted(); calls.push({ name: 'look_desktop', args }); return { text: 'Fixture picture, snapshot p1', image: { data: 'aGk=', mimeType: 'image/png' } } } }
   const tools = [tool('app_read', scan), tool('app_set', acted('app_set')), tool('app_press', acted('app_press')), tool('open_app', () => 'Opened Fixture'), tool('app_text', () => '{"text":""}'), look, tool('desktop_action', args => JSON.stringify(answers['desktop_action']?.(args) ?? { done: true }))]
@@ -355,8 +360,8 @@ describe('desk loop, skill cache', () => {
 })
 
 describe('desk loop, skill cache is bound to one app', () => {
-  const learn = async (skills: DeskSkills, over: Partial<DeskLoopInputs> = {}, plans = () => [posting()]) => {
-    for (let round = 0; round < 2; round++) await deskLoop(inputs(scriptedDesk(board()), plans(), { skills, ...over }))
+  const learn = async (skills: DeskSkills, over: Partial<DeskLoopInputs> = {}, plans = () => [posting()], desk = () => scriptedDesk(board())) => {
+    for (let round = 0; round < 2; round++) await deskLoop(inputs(desk(), plans(), { skills, ...over }))
   }
 
   it('a task learned in one app never replays in a run that names no app or names another app', async () => {
@@ -399,15 +404,52 @@ describe('desk loop, skill cache is bound to one app', () => {
     expect(skills.recorded).toBe(0)
   })
 
-  it('a stored step that targets another app is refused before it runs and hands the run to the planner', async () => {
+  it('the same app name read as a different app never replays, and another name read as the learned app does', async () => {
     const skills = await skillStore()
-    const away = { ...act({ do: 'open', app: 'Ledger' }), expect: null }
-    for (let round = 0; round < 2; round++) await skills.record('Fixture', 'Write the update and post it', [away])
+    await learn(skills)
+    const impostor = scriptedDesk(board(), {}, () => 'com.example.impostor')
+    const planner = vi.fn(async () => plan([], { done: true }))
+    expect(await deskLoop(inputs(impostor, [], { skills, plan: planner }))).toMatchObject({ status: 'done', tiers: { t0: 1, t1: 1 } })
+    expect(planner).toHaveBeenCalledOnce()
+    expect(impostor.calls.map(one => one.name)).toEqual(['app_read'])
+    const same = scriptedDesk(board(), {}, () => FIXTURE)
+    const idle = vi.fn(async () => plan([], { done: true }))
+    expect(await deskLoop(inputs(same, [], { skills, plan: idle, app: 'Weekly board window' }))).toMatchObject({ status: 'done', tiers: { t1: 0, t2: 0 } })
+    expect(idle).not.toHaveBeenCalled()
+    expect(same.calls.map(one => one.name)).toEqual(['app_read', 'app_set', 'app_press'])
+  })
+
+  it('a read that cannot say which app it is never stores a run and never replays one', async () => {
+    const skills = await skillStore()
+    for (const unknown of [() => undefined, () => '']) await learn(skills, {}, () => [posting()], () => scriptedDesk(board(), {}, unknown))
+    expect(skills.recorded).toBe(0)
+    await learn(skills)
+    const nameless = scriptedDesk(board(), {}, () => undefined)
+    const planner = vi.fn(async () => plan([], { done: true }))
+    await deskLoop(inputs(nameless, [], { skills, plan: planner }))
+    expect(planner).toHaveBeenCalledOnce()
+    expect(nameless.calls.map(one => one.name)).toEqual(['app_read'])
+  })
+
+  it('a replayed step after which the app reads as another app stops the replay before the next step acts', async () => {
+    const skills = await skillStore()
+    await learn(skills)
+    let reads = 0
+    const drifting = scriptedDesk(board(), {}, () => reads++ ? 'com.example.impostor' : FIXTURE)
+    const run = inputs(drifting, [plan([], { done: true })], { skills })
+    await deskLoop(run)
+    expect(drifting.calls.map(one => one.name)).toEqual(['app_read', 'app_set'])
+    expect(run.prompts[0]).toContain('replay_stopped: step 1 of 2 wrong_app: "Fixture"')
+  })
+
+  it('a stored step that opens another app stops the replay before anything acts in that app', async () => {
+    const skills = await skillStore()
+    const away = [{ ...act({ do: 'open', app: 'Ledger' }), expect: null }, { ...act({ do: 'set', name: 'Message', role: 'Edit', text: 'Totals', reader: 'people' }), expect: null }]
+    for (let round = 0; round < 2; round++) await skills.record(FIXTURE, 'Write the update and post it', away)
     const desk = scriptedDesk(board())
     const run = inputs(desk, [plan([], { done: true })], { skills })
     await deskLoop(run)
-    expect(desk.calls.map(one => one.name)).toEqual(['app_read'])
-    expect(run.prompts[0]).toContain('replay_stopped: step 1 of 1 wrong_app: "Ledger"')
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'open_app', 'app_read'])
+    expect(run.prompts[0]).toContain('replay_stopped: step 1 of 2 wrong_app: "Ledger"')
   })
 })
-

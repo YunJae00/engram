@@ -1,6 +1,7 @@
 interface AppNames { name: string; aliases?: string[] }
 const normalize = (value: string): string => value.trim().normalize('NFKC').toLowerCase()
 const names = (app: AppNames): string[] => [app.name, ...(app.aliases ?? []).filter(value => typeof value === 'string')].map(normalize).filter(Boolean)
+export const appIdentity = (aliases: readonly string[] = []): string => [...new Set(aliases.map(normalize).filter(Boolean))].sort().join('\n')
 export function appNameMatch(app: AppNames, query: string, exact = false): boolean {
   const wanted = normalize(query)
   return !!wanted && names(app).some(name => exact ? name === wanted : name.includes(wanted))
