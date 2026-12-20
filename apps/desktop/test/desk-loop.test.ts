@@ -419,6 +419,21 @@ describe('desk loop, skill cache is bound to one app', () => {
   })
 
   it.each([
+    ['read as one app', byName],
+    ['could not say which app it was', (app: string) => app === 'Fixture' ? undefined : byName(app)],
+  ])('a run whose window first %s and that then opened another app and finished there is never stored under either app', async (_, identity) => {
+    const skills = await skillStore()
+    const switching = () => [plan([act({ do: 'open', app: 'Canvas Board' })]), posting()]
+    await learn(skills, {}, switching, () => scriptedDesk(board(), {}, identity))
+    expect(skills.recorded).toBe(0)
+    for (const app of ['Canvas Board', 'Fixture']) {
+      const planner = vi.fn(async () => plan([], { done: true }))
+      await deskLoop(inputs(scriptedDesk(board()), [], { skills, plan: planner, app }))
+      expect(planner).toHaveBeenCalledOnce()
+    }
+  })
+
+  it.each([
     ['reads as another app', 'com.example.elsewhere'],
     ['can no longer say which app it is', undefined],
   ])('a run whose window %s after a step is never stored, even when it ends done', async (_, later) => {
