@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { ToolSessionCall } from 'core'
 
-export interface ToolServer { url: string; token: string; setTools(tools: ToolSessionCall[]): void; close(): Promise<void> }
+export interface ToolServer { url: string; token: string; setTools(tools: ToolSessionCall[]): void; serve(tools: ToolSessionCall[]): void; close(): Promise<void> }
 
 const MAX_BODY = 4 * 1024 * 1024
 type RpcRequest = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> }
@@ -14,7 +14,7 @@ export function inputSchemaOf(schema: object): Record<string, unknown> {
   return shaped
 }
 
-async function answer(tools: ToolSessionCall[], request: RpcRequest): Promise<unknown> {
+async function answer(tools: ToolSessionCall[], serving: ToolSessionCall[], request: RpcRequest): Promise<unknown> {
   const params = request.params ?? {}
   switch (request.method) {
     case 'initialize':
@@ -24,7 +24,7 @@ async function answer(tools: ToolSessionCall[], request: RpcRequest): Promise<un
     case 'tools/list':
       return { tools: tools.map(tool => ({ name: tool.name, description: tool.description, inputSchema: inputSchemaOf(tool.argsSchema) })) }
     case 'tools/call': {
-      const tool = tools.find(one => one.name === params['name'])
+      const tool = serving.find(one => one.name === params['name'])
       if (!tool) return { content: [{ type: 'text', text: `Unknown tool: ${String(params['name'])}` }], isError: true }
       const args = params['arguments']
       try {
@@ -44,7 +44,7 @@ async function answer(tools: ToolSessionCall[], request: RpcRequest): Promise<un
 export async function startToolServer(tools: ToolSessionCall[], signal?: AbortSignal): Promise<ToolServer> {
   signal?.throwIfAborted()
   const token = randomBytes(32).toString('base64url'), expected = Buffer.from(`Bearer ${token}`)
-  let closed = false, current = tools
+  let closed = false, current = tools, serving: ToolSessionCall[] = []
   const server = createServer((req, res) => {
     req.on('error', () => res.destroy())
     if (closed || signal?.aborted) { res.writeHead(503).end(); return }
@@ -70,7 +70,7 @@ export async function startToolServer(tools: ToolSessionCall[], signal?: AbortSi
         try {
           if (closed) throw new Error('The tool session has ended.')
           signal?.throwIfAborted()
-          return { jsonrpc: '2.0', id: request.id, result: await answer(current, request) }
+          return { jsonrpc: '2.0', id: request.id, result: await answer(current, serving, request) }
         }
         catch (error) { return { jsonrpc: '2.0', id: request.id, error: { code: (error as { code?: number }).code ?? -32603, message: error instanceof Error ? error.message : String(error) } } }
       }))).filter(Boolean)
@@ -91,6 +91,7 @@ export async function startToolServer(tools: ToolSessionCall[], signal?: AbortSi
     url: `http://127.0.0.1:${address.port}/mcp`,
     token,
     setTools: (next) => { current = next },
+    serve: (next) => { serving = next },
     close: () => new Promise(resolve => { closed = true; signal?.removeEventListener('abort', onAbort); server.closeAllConnections(); server.close(() => resolve()) }),
   }
 }

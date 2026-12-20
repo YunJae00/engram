@@ -76,7 +76,7 @@ async function run(engine: 'claude' | 'codex', failures: string[], toolFirst = t
   const sdk = claudeSdk(failures, toolFirst)
   const running = engine === 'claude'
     ? pool.run({ ...one, give: (_row, text) => { seen.sent.push(text); return text } }, { sdk, binary: 'claude', workdir: '/w', model: 'fixture' })
-    : runCodexNative(one, { rpc: codexRpc(failures, toolFirst, seen), env: {}, config: [], instructions: 'rules' })
+    : runCodexNative(one, { rpc: codexRpc(failures, toolFirst, seen), env: {}, config: [], instructions: 'rules', serve: () => {} })
   void running.then(result => { seen.result = result })
   await vi.advanceTimersByTimeAsync(60_000)
   const outcome = { ...seen, sent: seen.sent.map(text => text.replace(/^rules\n\n/, '')) }

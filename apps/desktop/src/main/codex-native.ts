@@ -1,4 +1,4 @@
-import { COMMANDS_ALLOWED, rateWait, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, TURN_SETTLE_MS, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { COMMANDS_ALLOWED, rateWait, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, TURN_SETTLE_MS, type NativeDecision, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
 import { logCallInputs } from './session-diagnostics.js'
@@ -35,6 +35,7 @@ interface CodexNativeSpec {
   config: string[]
   instructions: string
   model?: string
+  serve(tools: ToolSessionCall[]): void
 }
 
 type NativeResult = ToolSessionResult & { commandsDenied?: true }
@@ -122,6 +123,7 @@ class CodexSession {
       this.turn = turn
       this.lastUsed = Date.now()
       if (job.signal?.aborted) { turn.cancel(); return }
+      this.spec.serve(job.tools)
       job.signal?.addEventListener('abort', turn.cancel, { once: true })
       this.startTurn(turn, [fresh && !this.hands ? this.spec.instructions : undefined, fresh ? job.opening : undefined, job.prompt].filter(Boolean).join('\n\n'))
         .catch((error: unknown) => { this.finish(turn, { answer: turn.answer, error: error instanceof Error ? error.message : String(error) }); this.close() })
@@ -169,7 +171,7 @@ class CodexSession {
     turn.controller.abort()
     turn.job.onSteerable?.(null)
     turn.job.signal?.removeEventListener('abort', turn.cancel)
-    if (this.turn === turn) this.turn = null
+    if (this.turn === turn) { this.turn = null; this.spec.serve([]) }
     this.lastUsed = Date.now()
     turn.resolve(result)
   }

@@ -73,7 +73,7 @@ async function timed<T>(run: (mark: () => void) => Promise<T>): Promise<{ first:
 describe('the first words come before the answer ends, and a second turn starts no process', () => {
   it('ChatGPT tool turn on a kept runtime', async () => {
     const runtime = codexRuntime()
-    const spec = { rpc: runtime.rpc, env: {}, config: [], instructions: 'harbor rules' }
+    const spec = { rpc: runtime.rpc, env: {}, config: [], instructions: 'harbor rules', serve: () => {} }
     const one = await timed(mark => runCodexNative(turn('Last ferry?', mark), spec))
     expect(one.result).toEqual({ answer: 'The last ferry leaves at nine.' })
     expect(one.first).toBeGreaterThanOrEqual(FIRST_MS)
@@ -85,7 +85,7 @@ describe('the first words come before the answer ends, and a second turn starts 
 
   it('ChatGPT simple chat: the lead alone streams its first words before its final, on one kept runtime', async () => {
     const runtime = codexRuntime()
-    const spec = { rpc: runtime.rpc, env: {}, config: [], instructions: 'harbor rules' }
+    const spec = { rpc: runtime.rpc, env: {}, config: [], instructions: 'harbor rules', serve: () => {} }
     for (const words of ['Good morning', 'Thanks!']) {
       const lead = await timed(mark => runCodexNative(turn(words, mark), spec))
       expect(lead.first).toBeLessThan(lead.final)

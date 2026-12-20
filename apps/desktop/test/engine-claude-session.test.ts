@@ -224,6 +224,52 @@ describe('a warm session: one process, many turns', () => {
     pool.closeAll()
   })
 
+  it('a tool call the stopped turn makes while the next turn waits for it to end runs nothing, and the next turn then reaches only its own tool', async () => {
+    let late!: () => void
+    const said: string[] = []
+    let processes = 0
+    const sdk: SessionSdk = {
+      createSdkMcpServer: (options) => options,
+      tool: (name, description, shape, handler) => ({ name, description, shape, handler }),
+      query: ({ prompt, options }) => {
+        processes++
+        const server = (options?.['mcpServers'] as Record<string, { tools: { handler(args: unknown): Promise<{ content: { text: string }[] }> }[] }>)['engram']!
+        let turns = 0
+        async function* run(): AsyncGenerator<{ type: string; [key: string]: unknown }> {
+          for await (const message of prompt) {
+            if (++turns === 1) await new Promise<void>(go => { late = go })
+            const text = (await server.tools[0]!.handler({ query: message.message.content })).content[0]!.text
+            said.push(text)
+            yield { type: 'assistant', message: { content: [{ type: 'text', text }] } }
+            yield { type: 'result', subtype: 'success', result: text }
+          }
+        }
+        const stream = run() as AsyncGenerator<{ type: string }> & { interrupt(): Promise<unknown> }
+        stream.interrupt = async () => undefined
+        return stream
+      },
+    }
+    const pool = new SessionPool()
+    const spec = { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'sonnet' }
+    const abort = new AbortController()
+    const stopped = vi.fn(async () => 'twelve crates'), following = vi.fn(async () => 'nine crates')
+    const crates = (run: () => Promise<string>) => [{ name: 'count_crates', description: 'count', argsSchema: {}, run }]
+    try {
+      const pending = pool.run(job('창고 재고 세어줘', { sessionKey: 'depot', signal: abort.signal, tools: crates(stopped) }), spec)
+      await new Promise(resolve => setTimeout(resolve, 5))
+      abort.abort()
+      expect((await pending).error).toBe('canceled')
+      const next = pool.run(job('다시 세어줘', { sessionKey: 'depot', tools: crates(following) }), spec)
+      await new Promise(resolve => setTimeout(resolve, 5))
+      late()
+      expect((await next).answer).toBe('nine crates')
+      expect(stopped).not.toHaveBeenCalled()
+      expect(following).toHaveBeenCalledOnce()
+      expect(said).toEqual(['that tool is not available this turn', 'nine crates'])
+      expect(processes).toBe(1)
+    } finally { pool.closeAll() }
+  })
+
   it('a stopped turn that never ends closes its session, and the next turn opens a fresh one', async () => {
     const { sdk, processes, interruptions } = fakeSdk([])
     const pool = new SessionPool()

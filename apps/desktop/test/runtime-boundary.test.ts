@@ -332,7 +332,7 @@ async function cutWhileCommandRuns(engine: 'claude' | 'codex', kind: 'message' |
     const { appServer, closeCodexSessions, runCodexNative } = await import('../src/main/codex-native.js')
     open.push({ close: async () => { const mine = ownChildren(); closeCodexSessions(); await vi.waitFor(() => expect(mine.filter(living)).toEqual([])).catch(() => undefined) } })
     const config = ['model_provider="probe"', 'model_providers.probe.name="probe"', `model_providers.probe.base_url="${endpoint.url}/v1"`, 'model_providers.probe.env_key="PROBE_KEY"', 'model_providers.probe.wire_api="responses"', 'model="gpt-5"']
-    runTools = job => runCodexNative(job, { rpc: appServer(codexBinary()!), env: { ...process.env, CODEX_HOME: home, PROBE_KEY: 'x' }, config, instructions: 'rules' })
+    runTools = job => runCodexNative(job, { rpc: appServer(codexBinary()!), env: { ...process.env, CODEX_HOME: home, PROBE_KEY: 'x' }, config, instructions: 'rules', serve: () => {} })
   }
   const deps = { engine: { id: engine, desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: () => { throw new Error('not used') }, runTools } as never, workdir: cwd as never, tools: [{ name: 'read_note', description: 'Read a note.', argsSchema: { type: 'object', properties: {} }, run: async () => 'note' }] }
   try {

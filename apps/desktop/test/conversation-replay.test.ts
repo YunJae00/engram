@@ -40,7 +40,7 @@ it.each(['claude', 'codex'])('replays corrections once after images and a %s ses
       tools: image ? [{ name: 'read_image', description: 'Read attached image', argsSchema: { type: 'object' }, run: async () => 'Image' }] : [],
     }
     if (engine === 'claude') await pool.run(job, { sdk, binary: 'fixture', workdir: 'tmp/replay' })
-    else await runCodexNative({ ...job, native: { cwd: 'tmp/replay', mode: 'auto', decide: async () => ({ behavior: 'allow' }) } }, { rpc, env: {}, config: [], instructions: 'Rules' })
+    else await runCodexNative({ ...job, native: { cwd: 'tmp/replay', mode: 'auto', decide: async () => ({ behavior: 'allow' }) } }, { rpc, env: {}, config: [], instructions: 'Rules', serve: () => {} })
     history.push({ role: 'user', text: prompt, at: '2026-11-02T10:29:00Z', ...(image ? { attachments: ['image-1'] } : {}) })
   }
   try {

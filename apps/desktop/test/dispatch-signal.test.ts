@@ -19,7 +19,7 @@ vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: () =>
 vi.mock('../src/main/claude-runtime.js', () => ({ afterFirstClaudeSession: async () => undefined, claudeSessionStarted: () => {}, installedClaudeBinary: () => 'harbor-runtime', loadClaudeSdk: async () => ({}) }))
 vi.mock('../src/main/engine-cloud.js', async original => ({ ...await original<typeof import('../src/main/engine-cloud.js')>(), codexBinary: () => 'harbor-runtime', withHelpersOnPath: () => ({ PATH: 'harbor-path' }) }))
 vi.mock('../src/main/run-text.js', async original => ({ ...await original<typeof import('../src/main/run-text.js')>(), runText: async () => { await fixture.step('catalog'); return { code: 0, out: '[]' } } }))
-vi.mock('../src/main/codex-tool-server.js', async original => ({ ...await original<typeof import('../src/main/codex-tool-server.js')>(), startToolServer: async () => { await fixture.step('tool-server'); return { url: 'http://127.0.0.1:1/mcp', token: 'harbor', setTools: () => {}, close: async () => {} } } }))
+vi.mock('../src/main/codex-tool-server.js', async original => ({ ...await original<typeof import('../src/main/codex-tool-server.js')>(), startToolServer: async () => { await fixture.step('tool-server'); return { url: 'http://127.0.0.1:1/mcp', token: 'harbor', setTools: () => {}, serve: () => {}, close: async () => {} } } }))
 vi.mock('../src/main/codex-native.js', async original => ({ ...await original<typeof import('../src/main/codex-native.js')>(), appServer: () => (_options: unknown, notify: (method: string, params: Data) => void) => ({
   initialize: () => fixture.step('initialize'),
   shutdown: async () => {},

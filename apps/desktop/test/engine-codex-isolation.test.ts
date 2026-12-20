@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { MODEL_TIER, pickEngineTier, type EngineCwd, type EngineEvent } from 'core'
+import { MODEL_TIER, pickEngineTier, type EngineCwd, type EngineEvent, type ToolSessionCall } from 'core'
 
 const fixture = vi.hoisted(() => ({
   ready: vi.fn(), ask: vi.fn(), openSpare: vi.fn(), binary: vi.fn(), settings: vi.fn(), query: vi.fn(), catalog: vi.fn(), native: vi.fn(), warmNative: vi.fn(), spareCount: vi.fn(), voice: vi.fn(), providerConfig: vi.fn(), connectionEnv: vi.fn(), connection: vi.fn(),
@@ -211,7 +211,8 @@ describe('text runtime desktop isolation boundary', () => {
   it('runs a tool session with only the bot tools, reachable through an authenticated loopback server', async () => {
     const seen: Record<string, unknown>[] = []
     let served = ''
-    fixture.native.mockImplementationOnce(async (_job: unknown, spec: { env: Record<string, string>; config: string[] }) => {
+    fixture.native.mockImplementationOnce(async (job: { tools: ToolSessionCall[] }, spec: { env: Record<string, string>; config: string[]; serve(tools: ToolSessionCall[]): void }) => {
+      spec.serve(job.tools)
       const url = /engram_tools=\{url="([^"]+)"/.exec(spec.config[0]!)![1]!
       const call = (auth: string) => fetch(url, { method: 'POST', headers: { Authorization: auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'note_read', arguments: { id: 'n1' } } }) })
       expect((await call('Bearer wrong')).status).toBe(401)

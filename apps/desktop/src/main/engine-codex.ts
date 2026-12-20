@@ -148,7 +148,7 @@ export class CodexEngine implements CloudEngine {
     if (opened !== spareGeneration || (turnSpare && !turnSpare.session.stale)) { void server.close(); return }
     const env = { ...base, [TOKEN_ENV]: server.token }
     const config = [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpointOf(server) }), ...RUNTIME_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)]
-    turnSpare = { shape, server, session: openCodexSpare({ rpc: appServer(binary), env, config }, workdir) }
+    turnSpare = { shape, server, session: openCodexSpare({ rpc: appServer(binary), env, config, serve: server.serve }, workdir) }
   }
   confirmAuth(): void { this.status.set({ installed: true, loggedIn: true, conclusive: true }) }
 
@@ -254,7 +254,7 @@ export class CodexEngine implements CloudEngine {
         job.signal?.throwIfAborted()
         const warmed = await warmCodexSession({ rpc: appServer(binary), env,
           config: [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpoint }), ...NATIVE_TOOLS_OFF, NATIVE_OUTPUT_LIMIT, ...codexProviderOverrides(this.accountProfile)],
-          instructions: job.system.replaceAll(job.native.cwd, cwd), ...(selected.model ? { model: selected.model } : {}),
+          instructions: job.system.replaceAll(job.native.cwd, cwd), ...(selected.model ? { model: selected.model } : {}), serve: server.serve,
         }, { ...job.native, cwd, readRoots: job.native.readRoots?.map(root => root === job.native!.cwd ? cwd : root) })
         if (!warmed) { spareServers.delete(cwd); await server.close(); break }
       } catch (error) { spareServers.delete(cwd); await server.close(); throw error }
@@ -305,14 +305,14 @@ export class CodexEngine implements CloudEngine {
       if (native) {
         const result = await runCodexNative({ ...turn, native }, {
           rpc: appServer(binary), env, config: [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpointOf(server) }), ...NATIVE_TOOLS_OFF, NATIVE_OUTPUT_LIMIT, ...codexProviderOverrides(this.accountProfile)],
-          instructions: job.system, ...(selected.model ? { model: selected.model } : {}),
+          instructions: job.system, ...(selected.model ? { model: selected.model } : {}), serve: server.serve,
         })
         if (job.signal?.aborted) return { answer: '', error: 'canceled' }
         if (!result.commandsDenied) return result
       }
       const result = await runCodexNative(turn, {
         rpc: appServer(binary), env, config: [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpointOf(server) }), ...RUNTIME_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)],
-        instructions: job.system, ...(selected.model ? { model: selected.model } : {}),
+        instructions: job.system, ...(selected.model ? { model: selected.model } : {}), serve: server.serve,
       }, spare?.session)
       if (job.signal?.aborted) return { answer: '', error: 'canceled' }
       return result
@@ -324,7 +324,6 @@ export class CodexEngine implements CloudEngine {
       metric.end()
       job.signal?.removeEventListener('abort', onAbort)
       if (!pooled) await server?.close()
-      else if (job.signal?.aborted) server?.setTools([])
       else if (!native) void this.warmTurns(job.workdir).catch(() => undefined)
     }
   }

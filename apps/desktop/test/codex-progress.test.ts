@@ -28,7 +28,7 @@ it('separates commentary from a final message even without an intervening tool',
   const result = await runCodexNative({ workdir: 'C:/vault' as ToolSessionJob['workdir'], system: '', prompt: 'Read', tools: [], maxCalls: 5,
     native: { cwd: 'C:/work/progress', readRoots: [], decide: async () => ({ behavior: 'allow' }) },
     onToken: text => events.push(text), onReset: () => events.push('reset'),
-  }, { rpc, env: {}, config: [], instructions: '' })
+  }, { rpc, env: {}, config: [], instructions: '', serve: () => {} })
   expect(events).toEqual(['Two records checked.', 'reset', 'The result is partial.'])
   expect(result.answer).toBe('The result is partial.')
 })

@@ -66,7 +66,7 @@ async function stalled(engine: 'claude' | 'codex', stalls: number): Promise<Seen
   const stop = new AbortController(), pool = new SessionPool()
   const running = engine === 'claude'
     ? pool.run(job(stop.signal), { sdk: claudeSdk(stalls, seen), binary: 'claude', workdir: '/w', model: 'fixture' })
-    : runCodexNative(job(stop.signal), { rpc: codexRpc(stalls, seen), env: {}, config: [], instructions: 'rules' })
+    : runCodexNative(job(stop.signal), { rpc: codexRpc(stalls, seen), env: {}, config: [], instructions: 'rules', serve: () => {} })
   void running.then(result => { seen.result = result })
   await vi.advanceTimersByTimeAsync(120_000)
   const outcome = { ...seen, sent: seen.sent.map((text, at) => at === 0 ? text.replace(/^rules\n\n/, '') : text) }

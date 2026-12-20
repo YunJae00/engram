@@ -3,6 +3,7 @@ import { SESSION_BASE, type NativeTools, type ToolSessionJob } from 'core'
 vi.mock('electron', () => ({ app: { getPath: () => 'C:/home' } }))
 import { claimCodexWorkFolder, closeCodexSessions, openCodexSpare, runCodexNative, warmCodexSession, type CodexRpcFactory } from '../src/main/codex-native.js'
 import { NATIVE_TOOLS_OFF, RUNTIME_TOOLS_OFF } from '../src/main/engine-codex.js'
+import { startToolServer } from '../src/main/codex-tool-server.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 fakeClockEach()
 type Data = Record<string, unknown>
@@ -31,7 +32,7 @@ function native(decide: NativeTools['decide']): NativeTools & { calls: string[];
   return { cwd: 'C:/work/bot-1', readRoots: [], decide, calls, results, onCall: (name, input) => calls.push(`${name} ${String(input['command'] ?? input['file_path'])}`), onResult: (name, ok) => results.push(`${name} ${ok}`) }
 }
 const job = (hands: NativeTools): ToolSessionJob & { native: NativeTools } => ({ workdir: 'C:/vault' as ToolSessionJob['workdir'], system: 'system', prompt: 'Sum the column', tools: [], maxCalls: 10, native: hands })
-const spec = (rpc: CodexRpcFactory) => ({ rpc, env: {}, config: [], instructions: 'rules' })
+const spec = (rpc: CodexRpcFactory) => ({ rpc, env: {}, config: [], instructions: 'rules', serve: () => {} })
 const completed = (item: Data) => ['item/completed', { item }] as const
 describe('ChatGPT with its own tools', () => {
   it('asks nothing before a command is wanted and answers a turn that needs none', async () => {
@@ -519,7 +520,7 @@ describe('a ChatGPT turn with only Openus tools keeps its runtime open', () => {
     notify('turn/completed', { turn: { status: 'completed' } })
   }
   const plain = (key: string | undefined, prompt: string, extra: Partial<ToolSessionJob> = {}): ToolSessionJob => ({ workdir: 'C:/vault' as ToolSessionJob['workdir'], system: 'rules', prompt, tools: [], maxCalls: 10, opening: 'Earlier: the ferry leaves at nine', ...(key ? { sessionKey: key } : {}), ...extra })
-  const rules = (rpc: CodexRpcFactory, instructions = 'harbor rules') => ({ rpc, env: {}, config: ['features.apps=false'], instructions, model: 'picked' })
+  const rules = (rpc: CodexRpcFactory, instructions = 'harbor rules') => ({ rpc, env: {}, config: ['features.apps=false'], instructions, model: 'picked', serve: () => {} })
 
   it('runs one process and one thread per key, sends the conversation only with the first turn, and never shares a thread between keys', async () => {
     const server = kept(answers('Pier 3.'))
@@ -669,6 +670,39 @@ describe('a ChatGPT turn with only Openus tools keeps its runtime open', () => {
     } finally { closeCodexSessions() }
   })
 
+  it('a tool call the stopped turn makes while the next turn waits for it to end runs nothing, and the next turn then reaches only its own tools', async () => {
+    const tools = await startToolServer([])
+    const call = async (name: string): Promise<{ isError?: boolean; content: { text: string }[] }> => (await (await fetch(tools.url, { method: 'POST', headers: { Authorization: `Bearer ${tools.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: {} } }) })).json()).result
+    const counted = vi.fn(async () => 'twelve crates'), recount = vi.fn(async () => 'nine crates'), order = vi.fn(async () => 'ordered')
+    let settle: (() => Promise<void>) | undefined
+    const said: string[] = []
+    const server = kept(async ({ words, notify }) => {
+      if (words.includes('창고 재고')) { settle = async () => { said.push(...(await Promise.all([call('count_crates'), call('order_pallets')])).map(one => one.content[0]!.text)); notify('turn/completed', { turn: { status: 'interrupted' } }) }; return }
+      said.push((await call('count_crates')).content[0]!.text)
+      answers('다 셌어요')({ notify })
+    })
+    const stop = new AbortController()
+    try {
+      const pending = runCodexNative(plain('depot', '창고 재고 세어줘', { signal: stop.signal, tools: [{ name: 'count_crates', description: 'fixture', argsSchema: {}, run: counted }] }), { ...rules(server.rpc), serve: tools.serve })
+      await new Promise(resolve => setTimeout(resolve, 5))
+      stop.abort()
+      expect(await pending).toEqual({ answer: '', error: 'canceled' })
+      const nextTools = [{ name: 'count_crates', description: 'fixture', argsSchema: {}, run: recount }, { name: 'order_pallets', description: 'fixture', argsSchema: {}, run: order }]
+      tools.setTools(nextTools)
+      const next = runCodexNative(plain('depot', '팔레트 주문 넣어줘', { tools: nextTools }), { ...rules(server.rpc), serve: tools.serve })
+      await new Promise(resolve => setTimeout(resolve, 5))
+      expect(server.procs[0]!.sent.filter(one => one.method === 'turn/start')).toHaveLength(1)
+      await settle!()
+      expect(recount).not.toHaveBeenCalled()
+      expect(order).not.toHaveBeenCalled()
+      expect(counted).not.toHaveBeenCalled()
+      expect(await next).toEqual({ answer: '다 셌어요' })
+      expect(recount).toHaveBeenCalledOnce()
+      expect(said).toEqual(['Unknown tool: count_crates', 'Unknown tool: order_pallets', 'nine crates'])
+      expect(server.procs).toHaveLength(1)
+    } finally { closeCodexSessions(); await tools.close() }
+  })
+
   it('a stopped turn whose end never comes shuts its runtime down, and the next turn opens a fresh one', async () => {
     const server = kept(({ words, notify }) => { if (!words.includes('Long job')) answers('next')({ notify }) })
     const stop = new AbortController()
@@ -686,7 +720,7 @@ describe('a ChatGPT turn with only Openus tools keeps its runtime open', () => {
   it('takes a ready spare with no rules in it, then gives it its own rules and thread', async () => {
     const server = kept(answers('Shelf B.'))
     try {
-      const spare = openCodexSpare({ rpc: server.rpc, env: {}, config: ['features.apps=false'] }, 'C:/vault')
+      const spare = openCodexSpare({ rpc: server.rpc, env: {}, config: ['features.apps=false'], serve: () => {} }, 'C:/vault')
       await new Promise(resolve => setTimeout(resolve, 0))
       expect(server.procs[0]!.sent).toEqual([])
       expect(await runCodexNative(plain('shelf', 'Which shelf?'), rules(server.rpc), spare)).toEqual({ answer: 'Shelf B.' })
@@ -695,7 +729,7 @@ describe('a ChatGPT turn with only Openus tools keeps its runtime open', () => {
       expect((server.procs[0]!.sent.find(one => one.method === 'turn/start')!.params['input'] as { text: string }[])[0]!.text.startsWith('harbor rules\n\n')).toBe(true)
       await runCodexNative(plain('shelf', 'And the ladder?'), rules(server.rpc))
       expect(server.procs).toHaveLength(1)
-      const stale = openCodexSpare({ rpc: server.rpc, env: {}, config: [] }, 'C:/vault')
+      const stale = openCodexSpare({ rpc: server.rpc, env: {}, config: [], serve: () => {} }, 'C:/vault')
       stale.close()
       await runCodexNative(plain('dock', 'Dock?'), rules(server.rpc), stale)
       expect(server.procs).toHaveLength(3)
