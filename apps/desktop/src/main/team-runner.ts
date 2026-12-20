@@ -1,5 +1,5 @@
 import { botOfPlace, workChannel } from '../shared/place.js'
-import { EngineCallError, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { EngineCallError, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, LATE_CEILING_MS, RESULT_STEP_MS, handBackTool, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -27,7 +27,7 @@ export const memberLane = (channel: string, taskId: string, id: string): string 
 const laneMember = (lane: string): RegExpExecArray | null => /^(bot-[^~]+)~team-([^~]+)-(m\d+)$/.exec(lane)
 export const leadOf = (lane: string): string => laneMember(lane)?.[1] ?? lane
 
-export interface MakeJob { what: string; lane: string; signal: AbortSignal; tokenBudget: number; onStep(line: string): void; onUsage(tokens: number): void; waitingForPerson(): boolean }
+export interface MakeJob { what: string; lane: string; signal: AbortSignal; tokenBudget: number; onStart(): void; onToken(): void; onStep(line: string): void; onUsage(tokens: number): void; waitingForPerson(): boolean }
 export interface Made { answer: string; files?: FileCard[]; asked?: boolean }
 export interface TurnKit {
   engine: Deps['engine']; workdir: Deps['workdir']; guided: boolean; said(): string
@@ -144,6 +144,8 @@ export function teamRunner(deps: {
       control.signal.addEventListener('abort', () => toolRound.abort(), { once: true })
       due -= RESULT_STEP_MS * scale
       const cut = (): void => { timedOut = true; control.abort() }
+      const ceiling = (ms: number): void => { hardStop = setTimeout(() => waitsForPerson(key) ? ceiling(LATE_CEILING_MS * scale) : cut(), ms) }
+      ceiling(Math.max(due, Date.now() + answerMs) + LATE_CEILING_MS * scale - Date.now())
       const sent = (): void => { watch.dispatched() }
       const heard = (): void => { watch.responded() }
       const begun = () => {
@@ -152,6 +154,7 @@ export function teamRunner(deps: {
         if (!redo && !until) due = Math.max(due, startedAt + MIN_PART_MS * scale)
         const window = due - startedAt
         reserveMs = reserveOf(window, scale)
+        clearTimeout(hardStop)
         hardStop = setTimeout(cut, window)
       }
       const left = (): number => (due - Date.now()) / scale
@@ -160,8 +163,10 @@ export function teamRunner(deps: {
       try {
         if (me.own) {
           const made = await settled(kit.make!({ what: me.brief, lane, signal: control.signal, tokenBudget: Math.max(0, budget - used), waitingForPerson: () => waitsForPerson(key),
-            onStep: line => { acted = true; deps.step(leadChannel, line) },
-            onUsage: tokens => { used += tokens; inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
+            onStart: sent,
+            onToken: () => { inTools = 0; heard() },
+            onStep: line => { acted = true; inTools = 1; heard(); deps.step(leadChannel, line) },
+            onUsage: tokens => { inTools = 0; heard(); used += tokens; inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
           }), control.signal)
           answer = made.answer; asked = !!made.asked; cards.push(...made.files ?? [])
         } else {

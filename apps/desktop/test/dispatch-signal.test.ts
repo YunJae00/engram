@@ -203,7 +203,7 @@ describe('where the dispatch signal may be sent and what may arm the start watch
     const runner = files.find(one => one.file === 'apps/desktop/src/main/team-runner.ts')!.text
     expect(count(runner, /\.dispatched\(\)/g)).toBe(1)
     expect(runner).toContain('const sent = (): void => { watch.dispatched() }')
-    expect([...runner.matchAll(/^.*\bsent(?:\(\)|,).*$/gm)].map(line => line[0].trim())).toEqual(['onStart: () => { sent(); begun() },'])
+    expect([...runner.matchAll(/^.*\bsent(?:\(\)|,).*$/gm)].map(line => line[0].trim())).toEqual(['onStart: sent,', 'onStart: () => { sent(); begun() },'])
     expect(runner.slice(runner.indexOf('async function runOne('), runner.indexOf('const chained = '))).toContain('watch.dispatched()')
     expect(runner.slice(runner.indexOf('async function waitPeer('))).not.toMatch(/stallWatch|\.dispatched\(\)/)
     expect(files.filter(one => /stallWatch\(/.test(one.text)).map(one => one.file).sort()).toEqual(['apps/desktop/src/main/stall-watch.ts', 'apps/desktop/src/main/team-runner.ts'])

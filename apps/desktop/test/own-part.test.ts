@@ -79,6 +79,40 @@ it('O4 O2: a second build waits as hired until the first own part ends, and a th
   expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)
 })
 
+it('a build whose model call goes silent is ended as stalled, its next build on the same bot starts, and the one result still comes back', async () => {
+  const jobs: MakeJob[] = []
+  const desk = await peerDesk(['누리'], async step => {
+    if (step.extra?.report) return said('명단은 못 만들었고 시간표는 만들었어요.')
+    for (const what of ['참가자 명단', '행사 시간표']) await step.use('build', { what })
+    return said('하나씩 만들게요.')
+  }, undefined, job => { jobs.push(job); if (job.what === '행사 시간표') return Promise.resolve({ answer: '시간표를 만들었어요.' }); job.onStart(); job.onToken(); return new Promise<Made>(() => undefined) })
+  await desk.chat('누리', '명단이랑 시간표 만들어 줘')
+  await vi.waitFor(async () => expect(await desk.room('누리')).toContain('명단은 못 만들었고 시간표는 만들었어요.'))
+  expect(jobs.map(job => [job.what, job.signal.aborted])).toEqual([['참가자 명단', true], ['참가자 명단', true], ['행사 시간표', false]])
+  const [job] = await desk.jobs('누리')
+  expect(job!.state).toBe('done')
+  expect(job!.team!.members.map(m => [m.ended, m.result])).toEqual([['stalled', undefined], [undefined, '시간표를 만들었어요.']])
+  expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)
+})
+
+it('a build stuck in a step that never returns is cut at its ceiling past the due time, the next build runs, and the one result still comes back', async () => {
+  const jobs: MakeJob[] = []
+  const desk = await peerDesk(['누리'], async step => {
+    if (step.extra?.report) return said('영수증 정리는 시간이 넘었고 예산표는 만들었어요.')
+    for (const what of ['영수증 정리', '예산표']) await step.use('build', { what })
+    return said('하나씩 만들게요.')
+  }, undefined, job => { jobs.push(job); if (job.what === '예산표') return Promise.resolve({ answer: '예산표를 만들었어요.' }); job.onStart(); job.onStep('영수증 읽는 중'); return new Promise<Made>(() => undefined) })
+  const asked = Date.now()
+  await desk.chat('누리', '영수증 정리하고 예산표 만들어 줘')
+  await vi.waitFor(async () => expect(await desk.room('누리')).toContain('영수증 정리는 시간이 넘었고 예산표는 만들었어요.'))
+  expect(jobs.map(job => [job.what, job.signal.aborted])).toEqual([['영수증 정리', true], ['예산표', false]])
+  const [job] = await desk.jobs('누리')
+  expect(job!.state).toBe('done')
+  expect(job!.team!.members.map(m => [m.ended, m.result])).toEqual([['timed-out', undefined], [undefined, '예산표를 만들었어요.']])
+  expect(Date.parse(job!.team!.members[1]!.hiredAt) - asked).toBeLessThan(60_000)
+  expect(desk.turns.filter(turn => turn.report).length).toBeGreaterThan(0)
+})
+
 it('O7: a stop while the own part works aborts it and releases the part, nothing marked failed', async () => {
   const work = maker()
   const desk = await peerDesk(['누리'], async step => { await step.use('build', { what: '여행 경비 정산표' }); return said('정산표 만들게요.') }, undefined, work.make)
