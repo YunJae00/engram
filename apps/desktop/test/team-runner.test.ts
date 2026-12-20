@@ -204,7 +204,7 @@ describe('team runner', () => {
     expect(w.seen.map(turn => turn.session)).toEqual(members.map(m => m.botId))
     expect(w.seen[0]!.prompt).toContain('Your part:\nSeoul weather')
     expect(w.seen[0]!.tools.map(tool => tool.name)).not.toContain('team')
-    expect(w.ended).not.toContain(memberLane('bot-b1', 'm1'))
+    expect(w.ended).not.toContain(memberLane('bot-b1', w.id, 'm1'))
     expect(w.closed).toEqual([])
     expect((await w.task()).team!.hires).toBe(0)
     expect(w.pool.running).toBe(0)
@@ -479,7 +479,7 @@ describe('team runner', () => {
     await w.settled()
     expect(leadSaw).toBe(0)
     expect((await w.task()).tokensUsed).toBe(30_000)
-    expect(w.team.leadEngine('bot-b1~team-m1', engine)).toBe(engine)
+    expect(w.team.leadEngine(memberLane('bot-b1', w.id, 'm1'), engine)).toBe(engine)
   })
 
   it('a failing part does not take its siblings down, and the one result says which is unfinished', async () => {
@@ -558,7 +558,7 @@ describe('team runner', () => {
     const cards: PartCards = { ask: () => () => new Promise(done => { open = true; answer = () => { open = false; done('approve') } }), waiting: () => open, end: async () => { open = false } }
     const w = await world(1, async turn => {
       seenWaiting.push(turn.waiting())
-      const said = w.team.askFor(memberLane('bot-b1', 'm1'), async () => 'approve')!({ words: 'Send mail', url: 'https://mail.example/send' })
+      const said = w.team.askFor(memberLane('bot-b1', w.id, 'm1'), async () => 'approve')!({ words: 'Send mail', url: 'https://mail.example/send' })
       await vi.waitFor(() => expect(open).toBe(true))
       seenWaiting.push(turn.waiting())
       answer()
@@ -726,7 +726,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const w = await staffed(async () => 'ok')
     expect(w.team.tools('bot-b1', w.kit, () => undefined).map(tool => tool.name)).toContain('assign')
     expect(w.team.tools('bot-b7', w.kit, () => undefined).map(tool => tool.name)).toContain('assign')
-    expect(w.team.tools(memberLane('bot-b1', 'm1'), w.kit, () => undefined).map(tool => tool.name)).not.toContain('assign')
+    expect(w.team.tools(memberLane('bot-b1', w.id, 'm1'), w.kit, () => undefined).map(tool => tool.name)).not.toContain('assign')
   })
 
   it('with no rule between teammates, a named teammate gets the menu and the task it gets today on both engines', async () => {
@@ -1418,11 +1418,12 @@ describe('team on a running task', () => {
 
   it("a member's send raises an approval card of its own naming the role, and none once the part has ended", async () => {
     let answer: Promise<string> | undefined
-    let confirmed = ''
+    let confirmed = '', lane = ''
     const s: Awaited<ReturnType<typeof setup>> = await setup(async (_request, turn) => {
       if (turn > 1) return readback('sent')
       await seed(s, teamOf(member('m1', 'working', { role: '조사팀' })))
-      answer = teamFor(s).askFor('bot-bot-1~team-m1', async what => { confirmed = what.words; return 'approve' })!({ words: 'Send mail', url: 'https://mail.example/send' })
+      lane = memberLane('bot-bot-1', (await listTasks(s.paths)).at(-1)!.id, 'm1')
+      answer = teamFor(s).askFor(lane, async what => { confirmed = what.words; return 'approve' })!({ words: 'Send mail', url: 'https://mail.example/send' })
       const result = await answer
       await seed(s, teamOf(member('m1', 'released', { role: '조사팀' })))
       return done(`member said ${result}`)
@@ -1435,7 +1436,28 @@ describe('team on a running task', () => {
     await chatting
     expect(await answer).toBe('approve')
     expect(confirmed).toBe('Send mail')
-    expect(await teamFor(s).askFor('bot-bot-1~team-m1', async () => 'approve')!({ words: 'Send mail', url: 'https://mail.example/send' })).toBe('cancel')
+    expect(await teamFor(s).askFor(lane, async () => 'approve')!({ words: 'Send mail', url: 'https://mail.example/send' })).toBe('cancel')
+  })
+
+  it('an approval from a part goes to that part\'s own job when two jobs of the same bot each have an open part with the same member id', async () => {
+    const s = await setup(async () => done('unused'))
+    const jobs = []
+    for (const [goal, role] of [['화분 흙 주문', '정원 담당'], ['책장 선반 주문', '목공 담당']] as const) {
+      const job = await createTask(s.paths, goal, 'bot-1')
+      await updateTask(s.paths, job.id, t => { t.state = 'running'; t.team = teamOf(member('m1', 'working', { role, background: true })) })
+      jobs.push(job)
+    }
+    const team = teamFor(s), url = 'https://shop.example/checkout'
+    const said = team.askFor(memberLane('bot-bot-1', jobs[1]!.id, 'm1'), async () => 'approve')!({ words: 'Place the order', url })
+    const card = await vi.waitFor(async () => { const lent = (await listTasks(s.paths)).filter(t => t.lent && t.approvals.length); expect(lent).toHaveLength(1); return lent[0]! })
+    expect(card.goal).toBe('책장 선반 주문')
+    expect(card.approvals.map(a => a.words)).toEqual(['목공 담당: Place the order'])
+    await s.call('tasks:decide', card.id, card.approvals[0]!.id, 'approve')
+    expect(await said).toBe('approve')
+    void team.askFor(memberLane('bot-bot-1', jobs[0]!.id, 'm1'), async () => 'approve')!({ words: 'Place the order', url })
+    const other = await vi.waitFor(async () => { const lent = (await listTasks(s.paths)).filter(t => t.lent && t.id !== card.id && t.approvals.length); expect(lent).toHaveLength(1); return lent[0]! })
+    expect(other.goal).toBe('화분 흙 주문')
+    expect(other.approvals.map(a => [a.words, a.answer])).toEqual([['정원 담당: Place the order', undefined]])
   })
 
   const reviewed = () => teamOf(member('m1', 'released', { result: 'ok', review: { ok: true, note: '' } }))

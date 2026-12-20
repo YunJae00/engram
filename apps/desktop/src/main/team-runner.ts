@@ -23,8 +23,8 @@ export const emptyRetryNote = (words: readonly string[], others: readonly string
 ].join('\n')
 
 type Deps = Parameters<typeof runBot>[0]
-export const memberLane = (channel: string, id: string): string => `${channel}~team-${id}`
-const laneMember = (lane: string): RegExpExecArray | null => /^(bot-[^~]+)~team-(m\d+)$/.exec(lane)
+export const memberLane = (channel: string, taskId: string, id: string): string => `${channel}~team-${taskId}-${id}`
+const laneMember = (lane: string): RegExpExecArray | null => /^(bot-[^~]+)~team-([^~]+)-(m\d+)$/.exec(lane)
 export const leadOf = (lane: string): string => laneMember(lane)?.[1] ?? lane
 
 export interface MakeJob { what: string; lane: string; signal: AbortSignal; tokenBudget: number; onStep(line: string): void; onUsage(tokens: number): void; waitingForPerson(): boolean }
@@ -116,7 +116,7 @@ export function teamRunner(deps: {
   }
 
   async function runOne(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, redo?: MemberRedo, until?: number): Promise<{ retry: boolean; used: number; due: number; next?: string }> {
-    const key = `${taskId}/${id}`, lane = memberLane(leadChannel, id)
+    const key = `${taskId}/${id}`, lane = memberLane(leadChannel, taskId, id)
     const control = new AbortController(), stop = () => control.abort()
     if (signal?.aborted) control.abort(); else signal?.addEventListener('abort', stop, { once: true })
     live.set(key, { control, channel: leadChannel })
@@ -487,11 +487,11 @@ export function teamRunner(deps: {
     askFor(channel: string, confirm: Ask, waitMs?: number): Ask | undefined {
       const lane = laneMember(channel)
       if (!lane) return deps.askFor(channel, confirm, waitMs)
-      const [, leadChannel, id] = lane as unknown as [string, string, string]
+      const [, leadChannel, taskId, id] = lane as unknown as [string, string, string, string]
+      const key = `${taskId}/${id}`
       return (async what => {
-        const task = (await listTasks(paths)).find(t => !TERMINAL.includes(t.state) && channelOf(t) === leadChannel && t.team?.members.some(m => m.id === id && memberOpen(m)))
-        const part = task?.team?.members.find(m => m.id === id), key = `${task?.id}/${id}`
-        if (!task || !part || !deps.partCards) return 'cancel'
+        const task = await find(taskId), part = task?.team?.members.find(m => m.id === id && memberOpen(m))
+        if (!task || TERMINAL.includes(task.state) || channelOf(task) !== leadChannel || !part || !deps.partCards) return 'cancel'
         const cards = partCards.get(key) ?? partCards.set(key, deps.partCards({ botId: task.botId, goal: task.goal, scheduled: !!(task.scheduled || task.from) })).get(key)!
         const prefix = `${partName(part, false)}: `
         return cards.ask(own => confirm({ ...own, words: own.words.startsWith(prefix) ? own.words.slice(prefix.length) : own.words }), waitMs)({ ...what, words: `${prefix}${what.words}` })
