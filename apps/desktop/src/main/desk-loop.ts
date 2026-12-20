@@ -86,9 +86,9 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
   const seen = (text: string, app: string): Outcome => {
     const snapshot = SNAPSHOT.exec(text)?.[1]
     const observed = snapshot ? inputs.observation(snapshot) : undefined
+    identity = observed?.identity ?? ''
     if (!observed) return { fact: `read: ${short(text)}` }
     view = compactView(observed, app, open)
-    identity = observed.identity ?? ''
     return { ok: true }
   }
 

@@ -60,6 +60,12 @@ export async function refreshHiddenApp(binding: Binding): Promise<Binding> {
   }
   return binding
 }
+export async function freshIdentity(binding: Binding): Promise<string> {
+  const before = binding.identity ?? ''
+  const now = (await nativeWindows(binding.host)).find(one => one.window === binding.window && one.pid === binding.pid)?.identity ?? ''
+  binding.identity = now
+  return before === now ? now : ''
+}
 export function desktopRestoring(): boolean { return hiddenApps.size > 0 || restoring.size > 0 }
 const bindings = new Map<string, Binding>()
 const choices = new Map<string, number>()

@@ -3,7 +3,7 @@ import type { DesktopBinding } from '../src/main/desktop-access.js'
 import type { DesktopMethod } from '../src/main/desktop-host.js'
 
 const deps = vi.hoisted(() => ({ refresh: vi.fn(), bind: vi.fn(), current: vi.fn(), stopped: vi.fn(), flog: vi.fn(), broadcast: vi.fn() }))
-vi.mock('../src/main/desktop-access.js', () => ({ refreshHiddenApp: deps.refresh, bindDesktopForLane: deps.bind, desktopBinding: deps.current }))
+vi.mock('../src/main/desktop-access.js', () => ({ refreshHiddenApp: deps.refresh, bindDesktopForLane: deps.bind, desktopBinding: deps.current, freshIdentity: async () => '' }))
 vi.mock('../src/main/desktop-control.js', () => ({ assertDesktopTurnNotStopped: deps.stopped }))
 vi.mock('../src/main/work-preview.js', () => ({ showWorkPreview: vi.fn() }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: deps.broadcast }))
