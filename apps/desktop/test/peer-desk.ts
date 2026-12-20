@@ -30,7 +30,7 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
   const events: EngramEvent[] = [], turns: { bot: string; message: string; peer: boolean; report: boolean }[] = [], outcomes = new Map<string, TurnOutcome | undefined>(), aborts = new Map<string, AbortController>(), counts = new Map<string, number>()
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => team.tools(lane, kit, () => undefined), ...(make ? { make } : {}) }
   const team: ReturnType<typeof teamRunner> = teamRunner({
-    paths, askFor: (channel, confirm, waitMs) => tasks.askFor(channel, confirm, waitMs), waitingForPerson: channel => tasks.waitingForPerson(channel), closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined,
+    paths, askFor: (channel, confirm, waitMs) => tasks.askFor(channel, confirm, waitMs), partCards: job => tasks.partCards(job), closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined,
     stop: async channel => { await tasks.stopChannel(channel) },
     sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing && !send.note) tasks.wake(send.to.id); return sent },
   })

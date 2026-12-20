@@ -34,13 +34,14 @@ export interface TurnKit {
   toolsFor(lane: string): Promise<AgentTool[]>
   make?(job: MakeJob): Promise<Made>
 }
+export interface PartCards { ask(confirm: Ask, waitMs?: number): Ask; waiting(): boolean; end(): Promise<void> }
 
 const TERMINAL = ['done', 'failed', 'stopped']
 
 export function teamRunner(deps: {
   paths: VaultPaths
   askFor(channel: string, confirm: Ask, waitMs?: number): Ask | undefined
-  waitingForPerson(channel: string): boolean
+  partCards?(job: { botId: string; goal: string; scheduled: boolean }): PartCards
   closeSession(key: string): void
   endLane(lane: string): void
   step(channel: string, line: string): void
@@ -73,6 +74,8 @@ export function teamRunner(deps: {
   const channelOf = workChannel
   const now = () => new Date().toISOString()
   const looked = new Map<string, { sources: string[]; kept: string[] }>()
+  const partCards = new Map<string, PartCards>()
+  const waitsForPerson = (key: string): boolean => partCards.get(key)?.waiting() ?? false
   const find = async (taskId: string) => (await listTasks(paths)).find(t => t.id === taskId)
   const noteKey = (channel: string, room?: string): string => room ? `${channel}#${room}` : channel
   const remember = (task: DelegatedTask) => { const key = noteKey(channelOf(task), task.room); if (task.team && !TERMINAL.includes(task.state)) notes.set(key, teamNote(task.team)); else notes.delete(key) }
@@ -119,7 +122,7 @@ export function teamRunner(deps: {
     live.set(key, { control, channel: leadChannel })
     let retry = false, next: string | undefined, used = 0, role = id, goal = '', due = Date.now() + answerMs
     let watched: WatchEnd | undefined, refusedKind = false, acted = false, inTools = 0
-    const watch = stallWatch({ start: PART_WATCH_MS.start * scale, silence: PART_WATCH_MS.silence * scale }, () => inTools > 0 || deps.waitingForPerson(leadChannel), reason => { watched = reason; control.abort() })
+    const watch = stallWatch({ start: PART_WATCH_MS.start * scale, silence: PART_WATCH_MS.silence * scale }, () => inTools > 0 || waitsForPerson(key), reason => { watched = reason; control.abort() })
     let charged = leads.has(leadChannel)
     try {
       const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; due = taskDue(task); if (m?.state === 'hired' && !m.botId && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) return memberLifecycle.start(m)!; return undefined })
@@ -156,7 +159,7 @@ export function teamRunner(deps: {
       const cards: FileCard[] = []
       try {
         if (me.own) {
-          const made = await settled(kit.make!({ what: me.brief, lane, signal: control.signal, tokenBudget: Math.max(0, budget - used), waitingForPerson: () => deps.waitingForPerson(leadChannel),
+          const made = await settled(kit.make!({ what: me.brief, lane, signal: control.signal, tokenBudget: Math.max(0, budget - used), waitingForPerson: () => waitsForPerson(key),
             onStep: line => { acted = true; deps.step(leadChannel, line) },
             onUsage: tokens => { used += tokens; inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
           }), control.signal)
@@ -188,7 +191,7 @@ export function teamRunner(deps: {
               signal: toolRound.signal, persona: memberPersona(me), session, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate',
               onStart: () => { sent(); begun() },
               onUsage: tokens => { heard(); begun(); used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
-              waitingForPerson: () => deps.waitingForPerson(leadChannel),
+              waitingForPerson: () => waitsForPerson(key),
               onStep: heard,
               onToken: () => { heard(); begun() },
               ...(me.lookup ? { lookup: true, maxCalls: LOOKUP_MAX_CALLS, deadlineMs: soft() } : {}),
@@ -230,6 +233,9 @@ export function teamRunner(deps: {
       watch.release()
       signal?.removeEventListener('abort', stop)
       live.delete(key)
+      const cards = partCards.get(key)
+      partCards.delete(key)
+      await cards?.end()
       if (!charged) { const left = (inflight.get(taskId) ?? 0) - used; if (left > 0) inflight.set(taskId, left); else inflight.delete(taskId) }
       deps.endLane(lane)
       if (!retry) deps.step(leadChannel, isKorean(goal) ? `${role} 끝` : `${role} finished`)
@@ -483,10 +489,12 @@ export function teamRunner(deps: {
       if (!lane) return deps.askFor(channel, confirm, waitMs)
       const [, leadChannel, id] = lane as unknown as [string, string, string]
       return (async what => {
-        const task = (await listTasks(paths)).find(t => t.state === 'running' && channelOf(t) === leadChannel)
-        const part = task?.team?.members.find(m => m.id === id), prefix = `${part ? partName(part, false) : id}: `
-        const ask = deps.askFor(leadChannel, own => confirm({ ...own, words: own.words.startsWith(prefix) ? own.words.slice(prefix.length) : own.words }), waitMs)
-        return ask ? ask({ ...what, words: `${prefix}${what.words}` }) : 'cancel'
+        const task = (await listTasks(paths)).find(t => !TERMINAL.includes(t.state) && channelOf(t) === leadChannel && t.team?.members.some(m => m.id === id && memberOpen(m)))
+        const part = task?.team?.members.find(m => m.id === id), key = `${task?.id}/${id}`
+        if (!task || !part || !deps.partCards) return 'cancel'
+        const cards = partCards.get(key) ?? partCards.set(key, deps.partCards({ botId: task.botId, goal: task.goal, scheduled: !!(task.scheduled || task.from) })).get(key)!
+        const prefix = `${partName(part, false)}: `
+        return cards.ask(own => confirm({ ...own, words: own.words.startsWith(prefix) ? own.words.slice(prefix.length) : own.words }), waitMs)({ ...what, words: `${prefix}${what.words}` })
       }) as Ask
     },
     reportTo(tell: (channel: string, taskId: string) => void | Promise<void>): void { report = tell },

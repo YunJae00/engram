@@ -1061,7 +1061,7 @@ export function registerIpc(ctx: VaultContext): void {
   awayReady(vaultIo(paths), () => broadcast({ type: 'notices:changed' }))
   let closing = false
   app.once('before-quit', () => { closing = true })
-  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), waitingForPerson: c => tasks.waitingForPerson(c), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => broadcast({ type: 'tasks:changed' }), stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, closing: () => closing })
+  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), partCards: job => tasks.partCards(job), closeSession: closeClaudeSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => broadcast({ type: 'tasks:changed' }), stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, closing: () => closing })
   const tasks = taskRunner({
     paths,
     closing: () => closing,
@@ -1342,7 +1342,8 @@ export function registerIpc(ctx: VaultContext): void {
       attachments: attachments.tools,
       team: { runner: team, kit: { engine, workdir: engineCwd(paths), guided, said: () => turnGoals.get(channel) ?? '', toolsFor: lane => botToolSet({ ...input, channel: lane, native: undefined }), ...(at ? { make: async job => {
         const since = Date.now(), said = input.said ?? turnGoals.get(channel) ?? ''
-        const made = await makePart({ paths, botId: at.botId, engine, friends, history: [], ...(at.room !== at.botId ? { room: { id: at.room, name: '', speaker: '' } } : {}) }, said, job, await botToolSet({ ...input, channel: job.lane }), native)
+        const own = native && await botNativeTools({ paths, channel, home: homeFolders(), cwd: native.cwd, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, named: input.named, ask: team.askFor(job.lane, async () => 'approve'), onStep: job.onStep, audit: (tool, detail) => audit('step', { tool, detail }) })
+        const made = await makePart({ paths, botId: at.botId, engine, friends, history: [], ...(at.room !== at.botId ? { room: { id: at.room, name: '', speaker: '' } } : {}) }, said, job, await botToolSet({ ...input, channel: job.lane, native: own }), own)
         await deliverOutputs(paths, native?.cwd ?? await workFolderFor(paths, channel), made, since, said)
         return made
       } } : {}) }, changed: () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) } },

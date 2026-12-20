@@ -109,7 +109,7 @@ async function desk(tag: string, engine: Engine, chained = false) {
     await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: result.answer, sources: [page] }], status: 'done' }, { task: '' })
     return { answer: '', steps: [], fellBack: false }
   }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: ANSWER_MS })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: ANSWER_MS })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined)] as AgentTool[] }
   const reported: string[] = []
   team.reportTo(channel => { reported.push(channel) })

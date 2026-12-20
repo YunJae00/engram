@@ -32,7 +32,7 @@ async function desk(tag: string, run: Run, more: Partial<Parameters<typeof teamR
   for (const name of ['오픈어스', '다온', '서연']) await updateBot(paths, (await createBot(paths, { name })).id, name === '오픈어스' ? {} : { label: '팀원' })
   const created = await createTask(paths, '완도 여객선 첫 배 시간 알아봐줘', 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, ...more })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, ...more })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => { if (setupMs && lane.includes('~')) await wait(setupMs); return [...team.tools(lane, kit, () => undefined), search, move, ...extra] } }
   const reported: string[] = []
   team.reportTo(channel => { reported.push(channel) })

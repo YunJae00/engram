@@ -90,6 +90,7 @@ import { isRoom } from '../shared/rooms.js'
 import { readsKorean } from '../shared/reads-korean.js'
 import type { ChatRequestDto, EngramEvent } from '../shared/types.js'
 import type { Ask } from './page-actions.js'
+import type { PartCards } from './team-runner.js'
 import { flog } from './flog.js'
 import { stopAsked } from './locale/stop-words.js'
 import { READ_CARD } from './read-card.js'
@@ -395,7 +396,7 @@ export function taskRunner(deps: {
     }
   }
   const expiring = new Set<string>()
-  const background = (t: DelegatedTask): boolean => !!(t.scheduled || t.from || t.lent)
+  const background = (t: DelegatedTask): boolean => !!(t.scheduled || t.from || t.lent && isRoom(t.room ?? t.botId))
   const expire = (t: JobDraft): void => {
     if (!background(t) || !['queued', 'running', 'waiting'].includes(t.state)) return
     const due = t.approvals.filter(a => !a.answer && !a.settled && routineCardExpired(a.at, (deps.now ?? Date.now)()))
@@ -979,6 +980,34 @@ export function taskRunner(deps: {
         await edit(task.id, t => { if (t.state === 'running') closeJob(t, 'stopped', 'Done') })
         owners.delete(channel)
         release(channel)
+      }
+    },
+    partCards(job: { botId: string; goal: string; scheduled: boolean }): PartCards {
+      let opened: Promise<string> | undefined, channel: string | undefined, ended = false
+      const open = () => opened ??= createTask(paths, job.goal, job.botId).then(async task => {
+        await edit(task.id, t => { setState(t, 'running'); t.lent = true; t.room = task.id; if (job.scheduled) t.scheduled = true })
+        channel = place(task.id, job.botId).channel
+        owners.set(channel, task.id)
+        return task.id
+      })
+      return {
+        ask: (confirm, waitMs) => async what => {
+          if (ended) return 'cancel'
+          await open()
+          if (ended) return 'cancel'
+          channels.add(channel!)
+          const asking = this.askFor(channel!, confirm, waitMs)
+          channels.delete(channel!)
+          return asking ? asking(what) : 'cancel'
+        },
+        waiting: () => !!channel && (waiting.get(channel) ?? 0) > 0,
+        end: async () => {
+          ended = true
+          if (!opened) return
+          const id = await opened
+          owners.delete(channel!)
+          await edit(id, t => { if (t.state === 'running') closeJob(t, 'stopped', 'Done') })
+        },
       }
     },
     register(): void {

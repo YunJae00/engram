@@ -6,7 +6,7 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tap
 import { ANSWER_NOW, calendarLine, jobState, partName, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, inboxItem, openItems, peerItemId, rootSpent, TASK_TOKEN_BUDGET, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, peerPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
 import { SPEAK_RULE } from 'core/src/prompt'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
-import { memberLane, type TurnKit } from '../src/main/team-runner.js'
+import { memberLane, type PartCards, type TurnKit } from '../src/main/team-runner.js'
 import { teamRunner } from './peer-room.js'
 import { lively } from './helpers/fake-clock.js'
 import { stopper } from '../src/main/turn-stop.js'
@@ -53,7 +53,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
       return typeof out === 'string' ? reply(out) : { ...reply(out.answer), ...(out.asked ? { asked: true } : {}), ...(out.files ? { files: out.files } : {}) }
     } finally { lease.end() }
   }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: key => closed.push(key), endLane: lane => ended.push(lane), step: () => undefined, changed: () => undefined, run: lively(run, 10), ...more })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: key => closed.push(key), endLane: lane => ended.push(lane), step: () => undefined, changed: () => undefined, run: lively(run, 10), ...more })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), { name: 'app_click', description: '', argsSchema: {}, run: async () => 'clicked' }, { name: 'team', description: '', argsSchema: {}, run: async () => '' }] }
   const lead = async (name: string, args: Record<string, unknown> = {}) => {
     const lease = (await pool.lease())!
@@ -552,21 +552,25 @@ describe('team runner', () => {
     for (const menu of menus) expect(menu.filter(name => SCREEN_TOOL.test(name))).toEqual([])
   })
 
-  it('a part counts as waiting on the person only while its own thread has a question out, never just because it is running', async () => {
-    const asked = new Set<string>(), seenWaiting: boolean[] = []
+  it('a part counts as waiting on the person only while its own card is out, never because it is running or its lead waits', async () => {
+    const seenWaiting: boolean[] = []
+    let open = false, answer!: () => void
+    const cards: PartCards = { ask: () => () => new Promise(done => { open = true; answer = () => { open = false; done('approve') } }), waiting: () => open, end: async () => { open = false } }
     const w = await world(1, async turn => {
       seenWaiting.push(turn.waiting())
-      asked.add('bot-b1')
+      const said = w.team.askFor(memberLane('bot-b1', 'm1'), async () => 'approve')!({ words: 'Send mail', url: 'https://mail.example/send' })
+      await vi.waitFor(() => expect(open).toBe(true))
       seenWaiting.push(turn.waiting())
-      asked.add('bot-other')
-      asked.delete('bot-b1')
+      answer()
+      expect(await said).toBe('approve')
       seenWaiting.push(turn.waiting())
       return 'ok'
-    }, { waitingForPerson: channel => asked.has(channel) })
+    }, { waitingForPerson: () => true, partCards: () => cards })
     await w.job([{ brief: 'Seoul weather', make: true }])
     await w.settled()
     expect(seenWaiting).toEqual([false, true, false])
   })
+
 })
 
 describe('agents on the team handed work from the person\'s thread (assign)', () => {
@@ -768,7 +772,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(m).toMatchObject({ botId: w.kim.id, lookup: true, background: true, state: 'done', sessionKey: '', peer: { inbox: peerItemId(w.id, m.id) } })
     const p = await staffed(async () => 'unused')
     await recordFacts(p.paths, p.kim.id, ['지난주에 줌 요금제를 조사했다'])
-    const team = teamRunner({ paths: p.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: persona })
+    const team = teamRunner({ paths: p.paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: persona })
     await use(team.tools('bot-b1', p.kit, () => undefined), 'assign', { ask: '피그마 새 기능 알려줘', parts: [{ who: '지민', brief: '피그마 새 기능 조사' }] })
     await vi.waitFor(() => expect(personas).toHaveLength(1))
     expect(personas[0]!.startsWith(peerPersona('지민', { role: '리서치 담당' }).who)).toBe(true)
@@ -1401,7 +1405,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
 })
 
 describe('team on a running task', () => {
-  const teamFor = (s: Awaited<ReturnType<typeof setup>>) => teamRunner({ paths: s.paths, askFor: (c, f, w) => s.runner.askFor(c, f, w), waitingForPerson: c => s.runner.waitingForPerson(c), closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined })
+  const teamFor = (s: Awaited<ReturnType<typeof setup>>) => teamRunner({ paths: s.paths, askFor: (c, f, w) => s.runner.askFor(c, f, w), partCards: job => s.runner.partCards(job), closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined })
   const seed = (s: { paths: VaultPaths }, team: TaskTeam) => listTasks(s.paths).then(tasks => updateTask(s.paths, tasks.at(-1)!.id, t => { t.team = team }))
 
   it('a simple ask hires nobody and is done in one turn', async () => {
@@ -1412,7 +1416,7 @@ describe('team on a running task', () => {
     expect(s.sent).toHaveLength(1)
   })
 
-  it("a member's send raises an approval in the lead's thread naming the role", async () => {
+  it("a member's send raises an approval card of its own naming the role, and none once the part has ended", async () => {
     let answer: Promise<string> | undefined
     let confirmed = ''
     const s: Awaited<ReturnType<typeof setup>> = await setup(async (_request, turn) => {

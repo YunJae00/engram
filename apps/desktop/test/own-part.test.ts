@@ -2,10 +2,12 @@ import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { teamFiles, type AgentTool, type Engine, type ToolSessionJob } from 'core'
+import { listTasks, teamFiles, type AgentTool, type Engine, type ToolSessionJob, type VaultPaths } from 'core'
 import { peerDesk, said } from './peer-desk.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 import type { Made, MakeJob } from '../src/main/team-runner.js'
+import { botNativeTools } from '../src/main/native-tools.js'
+import { botChannel } from '../src/shared/place.js'
 
 fakeClockEach()
 
@@ -16,6 +18,12 @@ function maker() {
   const make = (job: MakeJob): Promise<Made> => { jobs.push(job); job.onStep('표 칸 채우는 중'); return new Promise<Made>(done => finish.push(done)) }
   return { jobs, finish, make }
 }
+const openCard = (paths: VaultPaths, not?: string) => vi.waitFor(async () => {
+  const open = (await listTasks(paths)).flatMap(task => task.approvals.filter(card => !card.answer && card.id !== not).map(card => ({ task: task.id, id: card.id, words: card.words })))
+  expect(open).toHaveLength(1)
+  return open[0]!
+})
+const leadEnded = (desk: Awaited<ReturnType<typeof peerDesk>>) => vi.waitFor(async () => expect((await desk.jobs('누리'))[0]!.state).toBe('waiting'))
 const own = async (desk: Awaited<ReturnType<typeof peerDesk>>) => (await desk.jobs('누리'))[0]?.team?.members.filter(m => m.own).map(m => m.state) ?? []
 
 it('O1 O3 O5 O6: build hands the file to a part of the bot\'s own, the slot is free at once, a later question is answered while the part works, and the part\'s file comes back through one result step', async () => {
@@ -78,6 +86,57 @@ it('O7: a stop while the own part works aborts it and releases the part, nothing
   await vi.waitFor(() => expect(work.jobs).toHaveLength(1))
   await desk.stop('누리')
   await vi.waitFor(() => expect(work.jobs[0]!.signal.aborted).toBe(true))
+  const [job] = await desk.jobs('누리')
+  expect(job!.state).toBe('stopped')
+  expect(job!.team!.members.map(m => ({ state: m.state, ended: m.ended }))).toEqual([{ state: 'released', ended: 'stopped' }])
+})
+
+it('O8: an own part still working after its lead step ended raises its cards in the room, from a tool ask and from a command ask alike, and goes on with the answer, approved or declined', async () => {
+  const verdicts: string[] = []
+  const make = async (job: MakeJob): Promise<Made> => {
+    await leadEnded(desk)
+    verdicts.push(await desk.team.askFor(job.lane, async () => 'approve')!({ words: 'Open the club page', url: 'https://club.example/page' }))
+    const native = await botNativeTools({ paths: desk.paths, channel: botChannel(desk.bots['누리']!.id), home: [], mode: 'each', ask: desk.team.askFor(job.lane, async () => 'approve'), onStep: () => undefined, audit: () => undefined })
+    verdicts.push((await native.decide('Bash', { command: 'ls' }, job.signal)).behavior)
+    return { answer: '회비 장부를 만들었어요.' }
+  }
+  const desk = await peerDesk(['누리'], async step => {
+    if (step.extra?.report) return said('동아리 회비 장부를 만들었어요.')
+    await step.use('build', { what: '동아리 회비 장부 엑셀' })
+    return said('회비 장부 파일 만들게요.')
+  }, undefined, make)
+  await desk.chat('누리', '동아리 회비 장부 엑셀로 정리해 줘')
+  const first = await openCard(desk.paths)
+  expect(first.words).toBe('동아리 회비 장부 엑셀: Open the club page')
+  expect(desk.tasks.activeChannels()).toEqual([])
+  expect((await desk.jobs('누리'))[0]!.state).toBe('waiting')
+  expect(await own(desk)).toEqual(['working'])
+  await desk.call('tasks:decide', first.task, first.id, 'approve')
+  const second = await openCard(desk.paths, first.id)
+  expect(second.words).toBe('동아리 회비 장부 엑셀: Run this command? ls')
+  expect(await own(desk)).toEqual(['working'])
+  await desk.call('tasks:decide', second.task, second.id, 'decline')
+  await vi.waitFor(async () => expect((await desk.jobs('누리'))[0]!.state).toBe('done'))
+  expect(verdicts).toEqual(['approve', 'deny'])
+  const [job] = await desk.jobs('누리')
+  expect(job!.team!.members.filter(m => m.own).map(m => ({ result: m.result, ended: m.ended }))).toEqual([{ result: '회비 장부를 만들었어요.', ended: undefined }])
+  expect((await desk.room('누리')).filter(line => line.startsWith('card:'))).toEqual(['card:동아리 회비 장부 엑셀: Open the club page:approved', 'card:동아리 회비 장부 엑셀: Run this command? ls:declined'])
+  expect((await desk.room('누리')).filter(line => line === '동아리 회비 장부를 만들었어요.')).toHaveLength(1)
+})
+
+it('O9: a stop while the own part waits on its card closes the card and the ask gets no approval', async () => {
+  const verdicts: string[] = []
+  const make = async (job: MakeJob): Promise<Made> => {
+    await leadEnded(desk)
+    verdicts.push(await desk.team.askFor(job.lane, async () => 'approve')!({ words: 'Open the club page', url: 'https://club.example/page' }))
+    return { answer: '' }
+  }
+  const desk = await peerDesk(['누리'], async step => { await step.use('build', { what: '여행 경비 정산표' }); return said('정산표 만들게요.') }, undefined, make)
+  await desk.chat('누리', '여행 경비 정산표 만들어 줘')
+  await openCard(desk.paths)
+  await desk.stop('누리')
+  await vi.waitFor(() => expect(verdicts).toEqual(['cancel']))
+  await vi.waitFor(async () => expect((await desk.room('누리')).filter(line => line.startsWith('card:'))).toEqual(['card:여행 경비 정산표: Open the club page:closed']))
   const [job] = await desk.jobs('누리')
   expect(job!.state).toBe('stopped')
   expect(job!.team!.members.map(m => ({ state: m.state, ended: m.ended }))).toEqual([{ state: 'released', ended: 'stopped' }])

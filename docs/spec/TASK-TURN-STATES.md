@@ -47,6 +47,8 @@ Phases: **first** = the person's own turn before any answer; **booked** = answer
 | O5 | working | a message from the person | working | the message runs as its own lead step at once; the part goes on |
 | O6 | working | final text | done | result = its text and file cards; one result step is owed |
 | O7 | hired / working | stop | released | nothing marked failed; one stop line |
+| O8 | working | a tool or a command needs the person's approval | working | the card is the part's own, shown in the bot's 1:1 room even after the lead step ended; approved or declined, the part goes on with the answer |
+| O9 | working with a card open | stop | released | the card closes as ended first; the ask gets no approval; nothing marked failed |
 
 ## Interim lines
 

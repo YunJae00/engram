@@ -441,7 +441,7 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
     const peerTurns = new Map<string, Promise<void>>(), sends = new Map<string, PeerSend>()
     const runPeer = (send: PeerSend, item: InboxItem, cut?: AbortSignal): void => { peerTurns.set(send.to.id, (peerTurns.get(send.to.id) ?? Promise.resolve()).then(() => peerAnswer(world, team!, send, item, stop.signal, cut)).catch(error => { process.stderr.write(`peer turn failed: ${String(error)}\n`) })) }
     const newTeam = () => {
-      const made = makeTeam?.({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => {}, endLane: () => {}, step: () => {}, changed: () => {}, peer: entry => world.machine!.friends.queue(entry),
+      const made = makeTeam?.({ paths: world.paths, askFor: () => undefined, closeSession: () => {}, endLane: () => {}, step: () => {}, changed: () => {}, peer: entry => world.machine!.friends.queue(entry),
         sendPeer: async send => {
           const sent = await sendPeer(world.paths, send)
           if (sent.ok && !sent.existing && !send.note) { sends.set(sent.item.id, send); runPeer(send, sent.item, crash.signal) }

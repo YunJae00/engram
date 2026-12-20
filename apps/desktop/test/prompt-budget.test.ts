@@ -99,7 +99,7 @@ async function measureLive(engine: EngineId): Promise<void> {
     if (seen.length === 1) await deps.tools.find(one => one.name === 'hand_back')!.run({ items: [{ text: 'Figma ships auto layout for slides', sources: ['https://figma.example/releases'] }], status: 'done' }, { task: '' })
     return { answer: '', steps: [], fellBack: false }
   }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: run as never })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: run as never })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), ...web.slice(0, 3)] }
   await team.tools('bot-b1', kit, () => undefined).find(one => one.name === 'assign')!.run({ ask, parts: [{ who: 'Haneul', brief: 'Look into new Figma features' }], then: { who: 'Bora', brief: '광고 문구를 3개 뽑기' } }, { task: '' })
   await vi.waitFor(() => expect(seen.length).toBe(HANDED_BACK + NEVER_HANDED_BACK))

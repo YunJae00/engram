@@ -28,7 +28,7 @@ const crew = async (tag: string, run: Run) => {
   const created = await createTask(paths, ASK, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const quick: string[] = []
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
   const kit: TurnKit = { engine: { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => ASK, toolsFor: async lane => team.tools(lane, kit, () => undefined) }
   const assign = team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!
   let reported!: () => void
@@ -131,7 +131,7 @@ describe('stack-14 merge: R1/T1 call count', () => {
       return back(deps.tools, prompt.includes('Your part:\n강릉') ? '강릉 바다는 잔잔해요 https://sea.example.kr/gangneung' : '속초는 풍랑주의보가 있어요 https://sea.example.kr/sokcho')
     }
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
-    const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
+    const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
     const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => team.tools(lane, kit, () => undefined) }
     await assigned(paths, team, kit, created.id, [{ brief: '강릉 바다 날씨' }, { brief: '속초 바다 날씨' }])
     console.log(`[stack14] R1/T1 unnamed helper parts: ${calls.length} model calls, ${quick.length} quick calls`)

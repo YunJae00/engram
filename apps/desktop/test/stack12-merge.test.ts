@@ -101,7 +101,7 @@ describe('stack-12: a stop ends a teammate at once, even while its stand-in repo
       options.onStep?.('search_web')
       return new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
     }
-    const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => { ended = Date.now() }, step: () => undefined, changed: () => undefined, run, answerMs: 3_000 })
+    const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => { ended = Date.now() }, step: () => undefined, changed: () => undefined, run, answerMs: 3_000 })
     const engine = { id: 'claude', quick: () => new Promise<string>(() => undefined) } as unknown as TurnKit['engine']
     const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
     const out = JSON.parse(await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: brief, parts: [{ who: '하늘', brief }] }, { task: '' })) as { started: { who: string }[] }
