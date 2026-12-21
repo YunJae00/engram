@@ -1,5 +1,4 @@
-import { spawnSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -19,8 +18,9 @@ const { liveCap, workerPool } = await import('../src/main/worker-pool.js')
 type CodexRpcFactory = import('../src/main/codex-native.js').CodexRpcFactory
 type Sample = import('../src/main/worker-pool.js').Sample
 
-const marker = `budget-stub-${randomUUID()}`
-const alive = (): number => spawnSync('pgrep', ['-f', marker], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean).length
+const spawned: number[] = []
+const running = (pid: number): boolean => { try { return process.kill(pid, 0) } catch { return false } }
+const alive = (): number => spawned.filter(running).length
 
 async function processClient(): Promise<typeof import('../src/main/process-client.js')> {
   await mkdir(resolve('tmp'), { recursive: true })
@@ -34,12 +34,12 @@ const client = await processClient()
 afterAll(async () => { closeCodexSessions(); await client.stopRuntimeProcesses() })
 
 const stubs: CodexRpcFactory = (_options, notify) => {
-  const child = new client.ProcessClient(process.execPath, ['-e', 'setInterval(() => {}, 60_000)', marker])
+  const child = new client.ProcessClient(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'])
   child.stdout.resume()
   child.stderr.resume()
   let turns = 0
   return {
-    initialize: async () => {},
+    initialize: async () => { if (!child.pid) await once(child, 'spawn'); spawned.push(child.pid!) },
     shutdown: async () => { child.kill('SIGKILL'); await child.waitForClose() },
     send: async (name, params) => {
       if (name === 'thread/start') return { thread: { id: 'thread' } }
