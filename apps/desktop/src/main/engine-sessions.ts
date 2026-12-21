@@ -1,4 +1,4 @@
-import { idleBeyond, warmCap, workerPool } from './worker-pool.js'
+import { idleBeyond, liveCap, lowMemory, workerPool } from './worker-pool.js'
 
 export interface PooledSession {
   readonly busy: boolean
@@ -10,19 +10,38 @@ export interface PooledSession {
 
 export interface Spare { session: PooledSession; drop(): void }
 
-const tables = new Set<{ sweep(): void; trim(cap: number): void }>()
+export interface LiveProcess { readonly busy: boolean; readonly lastUsed: number }
+interface LiveRow { process: LiveProcess; close(): void }
+
+const tables = new Set<{ sweep(): void }>()
+const counted = new Set<() => LiveRow[]>()
+
+export function countLive(rows: () => LiveRow[]): void { counted.add(rows) }
+
+export function trimSessions(idleMax = Infinity, opened?: LiveProcess): void {
+  const rows = [...counted].flatMap(source => source())
+  const keyed = rows.map((row, at) => ({ key: String(at), busy: row.process.busy || row.process === opened, lastUsed: row.process.lastUsed }))
+  for (const key of idleBeyond(keyed, liveCap(workerPool), idleMax)) rows[Number(key)]!.close()
+}
+
+export const liveRoom = (): number => liveCap(workerPool) - [...counted].reduce((n, rows) => n + rows().length, 0)
 
 export function sweepSessions(): void {
-  for (const table of tables) { table.sweep(); table.trim(warmCap(workerPool)) }
+  for (const table of tables) table.sweep()
+  trimSessions()
 }
 
 setInterval(sweepSessions, 60_000).unref()
+workerPool.watch(sample => { if (lowMemory(sample)) trimSessions(1) })
 
 export class SessionTable<S extends PooledSession> {
   private readonly held = new Map<string, S>()
   private readonly loose = new Set<S>()
 
-  constructor(private readonly spares: () => Spare[] = () => []) { tables.add(this) }
+  constructor(private readonly spares: () => Spare[] = () => []) {
+    tables.add(this)
+    countLive(() => [...[...this.held].map(([key, process]) => ({ process, close: () => this.closeOne(key) })), ...[...this.loose].map(process => ({ process, close: () => process.close() })), ...this.spares().map(spare => ({ process: spare.session, close: spare.drop }))])
+  }
 
   entries(): [string, S][] { return [...this.held] }
 
@@ -38,6 +57,7 @@ export class SessionTable<S extends PooledSession> {
   keep(key: string | undefined, session: S): void {
     if (key === undefined) this.loose.add(session)
     else this.held.set(key, session)
+    trimSessions(Infinity, session)
   }
 
   forget(key: string | undefined, session: S): void {
@@ -63,11 +83,5 @@ export class SessionTable<S extends PooledSession> {
   sweep(): void {
     for (const spare of this.spares()) if (spare.session.stale) spare.drop()
     for (const [key, session] of [...this.held]) if (session.stale && !session.busy) this.closeOne(key)
-  }
-
-  trim(cap: number): void {
-    const spares = new Map(this.spares().map((spare, at) => [`\n${at}`, spare]))
-    const rows = [...this.held, ...[...spares].map(([key, spare]) => [key, spare.session] as const)].map(([key, one]) => ({ key, busy: one.busy, lastUsed: one.lastUsed }))
-    for (const key of idleBeyond(rows, cap)) { const spare = spares.get(key); if (spare) spare.drop(); else this.closeOne(key) }
   }
 }

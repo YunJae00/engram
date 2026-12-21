@@ -22,14 +22,15 @@ vi.mock('core', async original => ({ ...await original<typeof import('core')>(),
   return { id, detect: async () => ({ installed: true, loggedIn: !fixture.signedOut.includes(id) }), async *run() { yield { type: 'result', text: 'OK' } } }
 } }))
 
-import { chosenTier, claudeTiers, tierPurpose, trimWarm } from '../src/main/engine-claude.js'
+import { chosenTier, claudeTiers, tierPurpose } from '../src/main/engine-claude.js'
+import { trimSessions } from '../src/main/engine-sessions.js'
 import { CODEX_TIER } from '../src/main/engine-codex.js'
 import { sessionRules } from '../../../packages/core/test/rules.js'
 import { claudeEngine, claudeInputs, closeClaudeSessions } from '../src/main/engine-cloud.js'
-import { SessionPool, signatureOf } from '../src/main/engine-claude-session.js'
+import { signatureOf } from '../src/main/engine-claude-session.js'
 import { withModelCallContext } from '../src/main/model-call-metrics.js'
 import { botNativeTools, commandSandbox, nativeDecision, type NativePolicy } from '../src/main/native-tools.js'
-import { workerPool } from '../src/main/worker-pool.js'
+import { liveCap, workerPool } from '../src/main/worker-pool.js'
 import { refreshEngines, resolveEngines } from '../src/main/vault.js'
 import { checkAISelection } from '../src/main/check-ai.js'
 
@@ -85,10 +86,13 @@ describe('two tiers', () => {
     expect(source('ipc.ts')).toContain("tierPurpose.run('memory', () => rememberTurn(")
   })
 
-  it('keeps one warm runtime above the pool target, with no voice lanes beside it', () => {
-    const trim = vi.spyOn(SessionPool.prototype, 'trim')
-    trimWarm(claudeInputs)
-    expect(trim).toHaveBeenLastCalledWith(workerPool.target + 1)
+  it('keeps the warm runtimes within the machine\'s live cap, with no voice lanes beside it', () => {
+    const held = (claudeInputs.sessions as unknown as { table: { held: Map<string, unknown> } }).table.held
+    const cap = liveCap(workerPool)
+    for (let at = 0; at <= cap; at++) held.set(`p:room-${at}`, { busy: false, lastUsed: at, close: vi.fn() })
+    trimSessions()
+    expect([...held.keys()]).toEqual(Array.from({ length: cap }, (_, at) => `p:room-${at + 1}`))
+    held.clear()
   })
 })
 

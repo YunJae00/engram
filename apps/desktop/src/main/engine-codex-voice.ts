@@ -28,6 +28,7 @@ export class CodexVoice {
   private readonly asks = new Map<string, Asking>()
   private idle: NodeJS.Timeout | undefined
   closed = false
+  lastUsed = Date.now()
 
   get busy(): boolean { return this.asks.size > 0 }
 
@@ -42,6 +43,7 @@ export class CodexVoice {
 
   ask(words: string, options: VoiceAsk = {}): Promise<VoiceReply> {
     if (this.closed) return Promise.reject(new VoiceLost('The voice closed.'))
+    this.lastUsed = Date.now()
     this.rest()
     const thread = this.ahead
     this.ahead = this.thread()

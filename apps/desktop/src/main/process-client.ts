@@ -7,6 +7,7 @@ interface Options { cwd?: string; env?: NodeJS.ProcessEnv; signal?: AbortSignal;
 const owned = new Set<ProcessClient>()
 let closing = false
 export const runtimeProcessesRunning = () => !closing && owned.size > 0
+export const runtimePids = (): number[] => [...owned].flatMap(child => child.pid ? [child.pid] : [])
 const pgrep = (args: string[]): Promise<number[]> => new Promise(done => execFile('pgrep', args, (_error, out) => done(String(out ?? '').split(/\s+/).filter(Boolean).map(Number))))
 const signal = (pid: number, name: NodeJS.Signals): boolean => { try { return process.kill(pid, name) } catch { return false } }
 const pause = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))

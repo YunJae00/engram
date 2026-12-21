@@ -19,7 +19,6 @@ vi.mock('../src/main/engine-claude.js', () => ({
       return { answer: `found ${String(seen)}` }
     }
   },
-  trimWarm: () => {},
   closeVoices: () => {},
 }))
 

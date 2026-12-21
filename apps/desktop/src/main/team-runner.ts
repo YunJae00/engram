@@ -1,7 +1,7 @@
 import { botOfPlace, workChannel } from '../shared/place.js'
 import { EngineCallError, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, LATE_CEILING_MS, RESULT_STEP_MS, handBackTool, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
-import { asBackground, inCallerSlot } from './worker-pool.js'
+import { asBackground, inCallerSlot, workerPool } from './worker-pool.js'
 import { flog } from './flog.js'
 import { isKorean } from './task-closing.js'
 import { asides, turnGoals } from './turn-state.js'
@@ -340,7 +340,7 @@ export function teamRunner(deps: {
 
   const making = new Map<string, Promise<void>>()
   function nextMake(leadChannel: string, work: () => Promise<void>): Promise<void> {
-    const bot = botOfPlace(leadChannel) ?? leadChannel, next = (making.get(bot) ?? Promise.resolve()).then(work)
+    const bot = botOfPlace(leadChannel) ?? leadChannel, next = (making.get(bot) ?? Promise.resolve()).then(async () => { const free = await workerPool.buildSlot(); try { await work() } finally { free() } })
     making.set(bot, next.catch(() => undefined))
     return next
   }

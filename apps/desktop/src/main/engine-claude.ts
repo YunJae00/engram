@@ -5,7 +5,8 @@ import { claudeEffort, claudeEnv, claudeFirstCallBytes, textOf, type SessionPool
 import type { CloudEngine } from './engine-cloud.js'
 import { LOGIN_TIMEOUT_MS, runText, STATUS_TIMEOUT_MS, StatusCache, type CloudLoginOptions } from './run-text.js'
 import { flog } from './flog.js'
-import { warmCap, withLease, workerPool } from './worker-pool.js'
+import { withLease, workerPool } from './worker-pool.js'
+import { trimSessions } from './engine-sessions.js'
 import { claudeRetryAfterMs, cloudErrorKind, providerErrorKind } from './usage-limit.js'
 import { CLAUDE_RUNTIME_VERSION, HAIKU_55, workModelFor } from './claude-runtime-version.js'
 import { spawnRuntime } from './process-client.js'
@@ -168,7 +169,7 @@ export class ClaudeEngine implements CloudEngine {
       yield { type: 'error', message, kind: cloudErrorKind(message) }
     } finally {
       lease.end()
-      trimWarm(this.inputs)
+      trimSessions()
       metric.end()
       clearTimeout(timer)
       job.signal?.removeEventListener('abort', onAbort)
@@ -184,7 +185,7 @@ export class ClaudeEngine implements CloudEngine {
     const metric = modelCall('claude', job.prompt.length + job.system.length, job.effort ?? effort, job.tools.length)
     const onToken = job.onToken
     job = { ...job, effort: job.effort ?? effort, onToken: text => { metric.token(); onToken?.(text) } }
-    return Promise.all([this.sdk(), this.inputs.loadConnections()]).then(([sdk]) => { this.inputs.logTools(job); return withLease(lease, () => this.inputs.sessions.run({ ...job, sessionKey: `${this.accountProfile}:${job.sessionKey ?? 'default'}` }, { sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started })) }).finally(() => { lease.end(); trimWarm(this.inputs); metric.end() })
+    return Promise.all([this.sdk(), this.inputs.loadConnections()]).then(([sdk]) => { this.inputs.logTools(job); return withLease(lease, () => this.inputs.sessions.run({ ...job, sessionKey: `${this.accountProfile}:${job.sessionKey ?? 'default'}` }, { sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started })) }).finally(() => { lease.end(); trimSessions(); metric.end() })
   }
 
   async warm(job: ToolSessionJob): Promise<void> {
@@ -203,5 +204,3 @@ export class ClaudeEngine implements CloudEngine {
   claimWorkFolder(channel: string, fallback: string): string { return this.inputs.sessions.claimWorkFolder(channel, fallback) }
   private async sdk(): Promise<SessionSdk> { return (await this.inputs.sdk()) as SessionSdk }
 }
-
-export function trimWarm(inputs: ClaudeInputs): void { inputs.sessions.trim(warmCap(workerPool)) }

@@ -19,9 +19,11 @@ export function workerBase(totalBytes: number, cores: number): number {
 export interface Sample { freePct: number; swapGrowthBytes: number; cpuBusyPct: number }
 interface TargetState { target: number; healthy: number }
 
+export const lowMemory = (s: Sample): boolean => s.freePct < 25 || s.swapGrowthBytes > 64 * MB
+
 export function nextTarget(state: TargetState, base: number, s: Sample): TargetState {
   const clamp = (n: number): number => Math.min(base, Math.max(SIDE_BY_SIDE, n))
-  if (s.freePct < 25 || s.swapGrowthBytes > 64 * MB || s.cpuBusyPct > 90) return { target: clamp(state.target - 1), healthy: 0 }
+  if (lowMemory(s) || s.cpuBusyPct > 90) return { target: clamp(state.target - 1), healthy: 0 }
   if (s.freePct >= 40 && s.swapGrowthBytes <= 0 && s.cpuBusyPct < 70) {
     const healthy = state.healthy + 1
     if (healthy >= 2 && state.target < base) return { target: clamp(state.target + 1), healthy: 0 }
@@ -53,9 +55,10 @@ export function parseMacSysctl(out: string): { freePct?: number; swapUsedBytes?:
   return parsed
 }
 
-export function idleBeyond(rows: { key: string; busy: boolean; lastUsed: number }[], cap: number): string[] {
+export function idleBeyond(rows: { key: string; busy: boolean; lastUsed: number }[], cap: number, idleMax = Infinity): string[] {
   const idle = rows.filter(row => !row.busy).sort((a, b) => a.lastUsed - b.lastUsed)
-  return idle.slice(0, Math.max(0, idle.length - cap)).map(row => row.key)
+  const keep = Math.min(idleMax, Math.max(0, cap - (rows.length - idle.length)))
+  return idle.slice(0, Math.max(0, idle.length - keep)).map(row => row.key)
 }
 
 export const waitLine = (korean: boolean): string => (korean ? '앞 일 끝나는 대로 바로 할게요.' : 'I will start as soon as the current job finishes.')
@@ -195,6 +198,9 @@ export class WorkerPool {
   private readonly sample: () => Promise<Sample>
   private readonly intervalMs: number
   private readonly log: (line: string) => void
+  private readonly watchers = new Set<(s: Sample, from: number, to: number) => void>()
+  private building = 0
+  private readonly builders: (() => void)[] = []
 
   constructor(opts: { base: number; sample: () => Promise<Sample>; intervalMs?: number; log?: (line: string) => void }) {
     this.base = opts.base
@@ -205,6 +211,20 @@ export class WorkerPool {
   }
 
   get queued(): number { return this.waiters.length }
+
+  watch(listener: (s: Sample, from: number, to: number) => void): void { this.watchers.add(listener) }
+
+  buildSlot(): Promise<() => void> {
+    return new Promise(resolve => {
+      const grant = (): void => {
+        this.building++
+        let done = false
+        resolve(() => { if (done) return; done = true; this.building--; this.builders.shift()?.() })
+      }
+      if (this.building < buildCap(this)) grant()
+      else this.builders.push(grant)
+    })
+  }
 
   acquire(signal?: AbortSignal): Promise<(() => void) | null> {
     if (signal?.aborted) return Promise.resolve(null)
@@ -244,6 +264,7 @@ export class WorkerPool {
         if (old !== next.target) {
           this.log(`target ${old} -> ${next.target} (free ${Math.round(s.freePct)}%, swap +${Math.round(s.swapGrowthBytes / MB)} MB, cpu ${Math.round(s.cpuBusyPct)}%)`)
         }
+        for (const listener of this.watchers) listener(s, old, next.target)
       } catch (err) {
         this.log(`sample failed, target held at ${this.target}: ${err instanceof Error ? err.message : String(err)}`)
       } finally {
@@ -304,6 +325,7 @@ export class WorkerPool {
   }
 }
 
-export const warmCap = (pool: Pick<WorkerPool, 'base'>): number => pool.base + 1
+export const liveCap = (pool: Pick<WorkerPool, 'base'>): number => pool.base
+export const buildCap = (pool: Pick<WorkerPool, 'base'>): number => Math.max(1, Math.floor(liveCap(pool) / 2))
 
 export const workerPool = new WorkerPool({ base: workerBase(os.totalmem(), os.cpus().length), sample: sampler() })

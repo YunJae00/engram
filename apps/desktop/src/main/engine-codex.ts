@@ -1,6 +1,6 @@
 import { modelCall } from './model-call-metrics.js'
-import { slotted, workerPool } from './worker-pool.js'
-import { availableMemory } from './available-memory.js'
+import { liveCap, slotted, workerPool } from './worker-pool.js'
+import { countLive, liveRoom, trimSessions } from './engine-sessions.js'
 import { mkdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -133,6 +133,7 @@ export class CodexEngine implements CloudEngine {
     if (idle || held.length >= VOICE_LANES) { voices.set(key, held); return idle ?? held[0]! }
     const voice = new CodexVoice({ rpc: appServer(binary), env: base, config, cwd: workdir })
     voices.set(key, [...held, voice])
+    trimSessions(Infinity, voice)
     return voice
   }
   private async warmTurns(workdir: string): Promise<void> {
@@ -149,6 +150,7 @@ export class CodexEngine implements CloudEngine {
     const env = { ...base, [TOKEN_ENV]: server.token }
     const config = [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpointOf(server) }), ...RUNTIME_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)]
     turnSpare = { shape, server, session: openCodexSpare({ rpc: appServer(binary), env, config }, workdir) }
+    trimSessions()
   }
   confirmAuth(): void { this.status.set({ installed: true, loggedIn: true, conclusive: true }) }
 
@@ -240,8 +242,8 @@ export class CodexEngine implements CloudEngine {
     if (!binary) return
     const live = new Set(codexSpareFolders())
     for (const [cwd, server] of spareServers) if (!live.has(cwd)) { spareServers.delete(cwd); await server.close() }
-    const target = Math.min(4, Math.max(1, Math.floor(availableMemory() / 1_500_000_000)))
-    while (codexSpareCount() < target && !job.signal?.aborted) {
+    const target = spareTarget()
+    while (codexSpareCount() < target && liveRoom() > 0 && !job.signal?.aborted) {
       const cwd = codexSpareCount() === 0 ? job.native.cwd : join(dirname(job.native.cwd), `spare-${randomUUID()}`)
       await mkdir(cwd, { recursive: true })
       const server = await startToolServer(job.tools, job.signal)
@@ -260,7 +262,7 @@ export class CodexEngine implements CloudEngine {
       } catch (error) { spareServers.delete(cwd); await server.close(); throw error }
     }
   }
-  spareReady(): boolean { return codexSpareCount() >= Math.min(4, Math.max(1, Math.floor(availableMemory() / 1_500_000_000))) }
+  spareReady(): boolean { return codexSpareCount() >= spareTarget() }
   claimWorkFolder(channel: string, fallback: string): string { return claimCodexWorkFolder(channel, fallback) }
   closeSession(key: string): void { closeCodexSession(key) }
 
@@ -381,6 +383,8 @@ async function toolServerFor(key: string, tools: ToolSessionJob['tools'], cwd?: 
 const VOICE_LANES = 2
 const voices = new Map<string, CodexVoice[]>()
 let turnSpare: { shape: string; server: ToolServer; session: CodexSpare } | undefined
+const spareTarget = (): number => Math.max(1, Math.floor(liveCap(workerPool) / 2))
+countLive(() => [...[...voices.values()].flat().filter(voice => !voice.closed).map(voice => ({ process: voice, close: () => voice.close() })), ...(turnSpare ? [{ process: turnSpare.session, close: closeTurnSpare }] : [])])
 let spareGeneration = 0
 function closeTurnSpare(): void {
   if (!turnSpare) return

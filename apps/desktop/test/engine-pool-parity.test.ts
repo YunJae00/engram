@@ -11,7 +11,7 @@ vi.mock('../src/main/claude-runtime.js', () => ({ afterFirstClaudeSession: async
 const { claudeInputs, closeClaudeSessions, closeEngineSession } = await import('../src/main/engine-cloud.js')
 const { closeCodexSessions, runCodexNative } = await import('../src/main/codex-native.js')
 const { sweepSessions } = await import('../src/main/engine-sessions.js')
-const { warmCap, workerPool } = await import('../src/main/worker-pool.js')
+const { liveCap, workerPool } = await import('../src/main/worker-pool.js')
 const { fakeClockEach } = await import('./helpers/fake-clock.js')
 type CodexRpcFactory = import('../src/main/codex-native.js').CodexRpcFactory
 type SessionSdk = import('../src/main/engine-claude-session.js').SessionSdk
@@ -126,9 +126,9 @@ describe.each([['Claude', claude], ['Codex', codex]] as const)('one session tabl
     await vi.waitFor(() => expect(adapter.alive()).toBe(1))
   })
 
-  it('idle sessions beyond the cap close least recently used first, and a working one is never closed', async () => {
+  it('busy and idle sessions together stay within the live cap, idle ones close least recently used first, and a working one is never closed', async () => {
     adapter = make()
-    const cap = warmCap(workerPool)
+    const cap = liveCap(workerPool)
     const release = gate('Hold the oldest line')
     const working = adapter.run({ key: 'busy', prompt: 'Hold the oldest line' })
     for (let room = 0; room < cap + 2; room++) {
@@ -136,7 +136,7 @@ describe.each([['Claude', claude], ['Codex', codex]] as const)('one session tabl
       await adapter.run({ key: `room-${room}`, prompt: `Weather in room ${room}?` })
     }
     sweepSessions()
-    await vi.waitFor(() => expect(adapter.alive()).toBe(cap + 1))
+    await vi.waitFor(() => expect(adapter.alive()).toBe(cap))
     expect(await adapter.run({ key: `room-${cap + 1}`, prompt: 'Still there?' })).toBe('answered Still there?')
     expect(await adapter.run({ key: 'room-0', prompt: 'Back again?' })).toBe('answered Back again?')
     expect(adapter.opened()).toBe(cap + 4)

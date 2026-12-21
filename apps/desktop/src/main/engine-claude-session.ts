@@ -9,7 +9,7 @@ import { claudeTokenUsage } from './claude-token-usage.js'
 import { logCallInputs } from './session-diagnostics.js'
 import { providerErrorKind } from './usage-limit.js'
 import { currentLease, inTurnSlot, type Lease } from './worker-pool.js'
-import { SessionTable } from './engine-sessions.js'
+import { liveRoom, SessionTable, trimSessions } from './engine-sessions.js'
 
 export interface SdkUserMessage {
   type: 'user'
@@ -449,10 +449,11 @@ export class SessionPool {
 
   warm(spec: SessionSpec, job: ToolSessionJob): void {
     if (this.spare && (this.spare.session.stale || !this.spare.session.matches(spec))) { this.spare.session.close(); this.spare = null }
-    if (this.spare || !job.native) return
+    if (this.spare || !job.native || liveRoom() <= 0) return
     const session = new WarmSession(spec, job, () => { if (this.spare?.session === session) this.spare = null })
     this.spare = { session, cwd: job.native.cwd }
     flog('engine-claude', `warming a spare session in ${job.native.cwd}`)
+    trimSessions()
   }
 
   get spareReady(): boolean {
@@ -499,8 +500,6 @@ export class SessionPool {
     const unused = this.table.entries().filter(([, one]) => !one.turns && !one.busy).sort(([, a], [, b]) => b.lastUsed - a.lastUsed)
     for (const [stale] of unused.slice(WARM_ROOMS)) this.table.closeOne(stale)
   }
-
-  trim(cap: number): void { this.table.trim(cap) }
 
   closeMatching(key: string): void { this.table.close(key) }
 

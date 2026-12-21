@@ -1,8 +1,7 @@
 import { COMMANDS_ALLOWED, rateWait, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
-import { SessionTable } from './engine-sessions.js'
-import { warmCap, workerPool } from './worker-pool.js'
+import { SessionTable, trimSessions } from './engine-sessions.js'
 import { logCallInputs } from './session-diagnostics.js'
 import { providerErrorKind } from './usage-limit.js'
 import { dirname } from 'node:path'
@@ -41,7 +40,7 @@ interface CodexNativeSpec {
 
 type NativeResult = ToolSessionResult & { commandsDenied?: true }
 type TurnResult = ToolSessionResult & { resend?: true; reopen?: string }
-export interface CodexSpare { readonly stale: boolean; close(): void }
+export interface CodexSpare { readonly stale: boolean; readonly busy: boolean; readonly lastUsed: number; close(): void }
 
 interface Turn {
   job: ToolSessionJob
@@ -374,6 +373,7 @@ export async function warmCodexSession(spec: CodexNativeSpec, native: NativeTool
   const opening = session.open(false).then(() => true, (error: unknown) => { failure = error; session.close(); return false })
   spares.set(native.cwd, { session, cwd: native.cwd, opening })
   flog('engine-codex', `warming a spare session in ${native.cwd}`)
+  trimSessions()
   if (!(await opening)) throw failure
   return true
 }
@@ -454,6 +454,6 @@ export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec,
     return { answer: '', error: job.signal?.aborted ? 'canceled' : error instanceof Error ? error.message : String(error) }
   } finally {
     job.signal?.removeEventListener('abort', cancel)
-    sessions.trim(warmCap(workerPool))
+    trimSessions()
   }
 }
