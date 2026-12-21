@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, sendEngramEvent, windowSize } from './navigation.js'
+import { closeTestApp, sendEngramEvent, settleAnimations, windowSize } from './navigation.js'
 import { roomWindow } from './room-window.mjs'
 
 test('Office activity events show a localized card without an image', async () => {
@@ -144,15 +144,11 @@ for (const length of ['long', 'short'] as const) test(`Office activity card arri
     const lane = `bot-${bot.id}`
     const thread = page.getByTestId('bots-thread')
     await expect(thread.locator('.bubble-msg')).toHaveCount(length === 'long' ? 28 : 2)
-    const settle = () => page.evaluate(async () => {
-      await Promise.all(document.getAnimations().filter(animation => animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => undefined)))
-      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
-    })
-    await settle()
+    await settleAnimations(page)
     const near = (now: number[], then: number[]) => now.every((value, index) => Math.abs(value - then[index]!) <= 1)
     const steady = async (read: () => Promise<number[]>) => {
       for (let last = await read(); ; ) {
-        await settle()
+        await settleAnimations(page)
         const now = await read()
         if (near(now, last)) return now
         last = now
@@ -179,7 +175,7 @@ for (const length of ['long', 'short'] as const) test(`Office activity card arri
     await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
     await sendEngramEvent(app, { type: 'desktop:preview', frames: [{ id: `office:${lane}`, lane, title: 'Outlook', activity: 'Checking your mail', captureState: 'activity', current: true, at: Date.now() }] })
     await expect(card.locator('.preview-card-state')).toHaveText('창 없이 Office에서 읽는 중')
-    await settle()
+    await settleAnimations(page)
     expect(near(await geometry(), before), `mounted ${await geometry()} vs ${before}`).toBe(true)
     const covers = await page.evaluate(() => {
       const card = document.querySelector('[data-testid="preview-card"]')!.getBoundingClientRect()
@@ -193,7 +189,7 @@ for (const length of ['long', 'short'] as const) test(`Office activity card arri
     await sendEngramEvent(app, { type: 'desktop:preview', frames: [] })
     await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: false })
     await expect(card).toHaveCount(0)
-    await settle()
+    await settleAnimations(page)
     expect(near(await geometry(), before), `removed ${await geometry()} vs ${before}`).toBe(true)
     await expect(probe).toBeInViewport()
   } finally { await closeTestApp(app) }

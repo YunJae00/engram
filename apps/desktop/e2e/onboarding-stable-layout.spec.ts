@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { closeTestApp, windowPng, windowSize } from './navigation.js'
+import { closeTestApp, settleAnimations, windowPng, windowSize } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 import { copyFile, mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -76,7 +76,7 @@ test.beforeEach(async () => {
   await size(1100, 800)
   await expect(page.getByTestId('onboard-step-1')).toBeVisible()
   await claudeReady()
-  await page.locator('.onboard-card').evaluate(card => Promise.all(card.getAnimations().map(one => one.finished.catch(() => undefined))))
+  await settleAnimations(page.locator('.onboard-card'))
 })
 
 test.afterEach(async () => {

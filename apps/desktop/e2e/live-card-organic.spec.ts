@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, windowSize } from './navigation.js'
+import { closeTestApp, settleAnimations, windowSize } from './navigation.js'
 import { roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -49,8 +49,6 @@ const stopSampler = async (page: Page): Promise<Sample[]> => {
 }
 
 const stageRatio = (page: Page) => page.evaluate(() => { const one = document.querySelector('.preview-card-stage')?.getBoundingClientRect(); return one ? one.width / one.height : 0 })
-const settle = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().filter(one => one.effect?.getComputedTiming().iterations !== Infinity).map(one => one.finished.catch(() => undefined))))
-
 function expectClear(samples: Sample[], step: string) {
   expect(samples.length, `${step}: frames were sampled`).toBeGreaterThan(10)
   expect(samples.filter(one => one.covers), `${step}: the panel never covers the composer`).toEqual([])
@@ -85,7 +83,7 @@ test('the work panel takes a new frame size, a second window and a tab change wi
     await push(app, [portrait])
     await expect(page.getByTestId('work-panel')).toBeVisible({ timeout: 20_000 })
     await expect.poll(() => stageRatio(page)).toBeCloseTo(0.75, 1)
-    await settle(page)
+    await settleAnimations(page)
     expect(bare - await chatWidth(), 'the chat column gives the panel its 360px').toBe(360)
 
     await startSampler(page)

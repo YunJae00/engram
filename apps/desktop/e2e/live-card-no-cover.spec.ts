@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault } from 'core'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, sendEngramEvent, windowPng, windowSize } from './navigation.js'
+import { closeTestApp, sendEngramEvent, settleAnimations, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -50,10 +50,6 @@ test('the work panel covers no chat bubble', async () => {
     await expect(card).toBeVisible()
     await expect(card.locator('canvas')).toHaveAttribute('data-painted', '', { timeout: 15_000 })
 
-    const settle = () => page.evaluate(async () => {
-      await Promise.all(document.getAnimations().filter(one => one.effect?.getComputedTiming().iterations !== Infinity).map(one => one.finished.catch(() => undefined)))
-      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
-    })
     const inspect = () => page.evaluate(() => {
       const rect = (node: Element): Box => { const one = node.getBoundingClientRect(); return { left: one.left, top: one.top, right: one.right, bottom: one.bottom } }
       const view = rect(document.querySelector('.bots-thread')!)
@@ -80,7 +76,7 @@ test('the work panel covers no chat bubble', async () => {
       await page.evaluate(theme => document.documentElement.setAttribute('data-theme', theme), theme)
       for (const at of ['top', 'bottom']) {
         await thread.evaluate((node, at) => { node.scrollTop = at === 'top' ? 0 : node.scrollHeight }, at)
-        await settle()
+        await settleAnimations(page)
         const { cards, bubbles } = await inspect()
         await shot(`${theme}-${at}.png`)
         expect(cards.length, `${theme} ${at}: the live card is showing`).toBeGreaterThan(0)
