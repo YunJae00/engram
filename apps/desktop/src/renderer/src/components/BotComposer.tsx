@@ -54,10 +54,10 @@ export function BotComposer({ botId, initialDraft, busy, placeholder, notice, ro
   }
 
   const send = () => {
-    if (listening) return
     const message = value.trim()
-    if (!message && !attachments.length) return
+    if (listening || (!message && !attachments.length)) return false
     onSend(message, attachments)
+    return true
   }
 
   return (

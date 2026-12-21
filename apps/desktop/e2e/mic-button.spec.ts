@@ -104,3 +104,28 @@ test('a stop word said into the mic while the lead works takes the exact stop pa
   await expect(room.locator(NO_ERROR)).toHaveCount(0)
   await expect(room.locator('[role=alert]')).toHaveCount(0)
 })
+
+test('a draft Enter could not send while listening still sends by Enter and by the send button once listening stops with nothing heard', async () => {
+  const DRAFT = '오늘 저녁 메뉴 하나만 골라줘'
+  const LATER = '내일 점심도 하나 골라줘'
+  const { paths, lead, room, input, mic } = await launch('ready', name => ({ [name]: [[{ say: '김치찌개 어때요?' }], [{ say: '내일은 비빔밥이요.' }]] }))
+  await input.fill(DRAFT)
+  await mic.click()
+  await expect(mic).toHaveAttribute('aria-pressed', 'true')
+  await input.press('Enter')
+  await mic.click()
+  await expect(mic).toHaveAttribute('aria-pressed', 'false')
+  await expect(input).toHaveValue(DRAFT)
+  expect((await readBotTranscript(paths, lead.id)).filter(turn => turn.role === 'user')).toEqual([])
+  await input.press('Enter')
+  await expect.poll(() => visibleRows(room), { timeout: 30_000 }).toEqual([`나:${DRAFT}`, '봇:김치찌개 어때요?'])
+  await input.fill(LATER)
+  await mic.click()
+  await expect(mic).toHaveAttribute('aria-pressed', 'true')
+  await input.press('Enter')
+  await mic.click()
+  await expect(mic).toHaveAttribute('aria-pressed', 'false')
+  await room.getByTestId('bots-input-send').click()
+  await expect.poll(() => visibleRows(room), { timeout: 30_000 }).toEqual([`나:${DRAFT}`, '봇:김치찌개 어때요?', `나:${LATER}`, '봇:내일은 비빔밥이요.'])
+  await expect(room.locator(NO_ERROR)).toHaveCount(0)
+})

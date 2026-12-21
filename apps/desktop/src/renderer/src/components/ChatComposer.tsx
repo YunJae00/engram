@@ -36,7 +36,7 @@ interface Props {
   onAttachmentsChange?(next: ChatAttachmentDto[]): void
   onAttachingChange?(attaching: boolean): void
   onChange(value: string): void
-  onSend(): void
+  onSend(): boolean
   onStop(): void
 }
 
@@ -94,8 +94,7 @@ export const ChatComposer = memo(
     }
     const send = () => {
       if (sent.current || (busy && !canQueue) || disabled || attachingRef.current || (!value.trim() && !attachments.length)) return
-      sent.current = true
-      onSend()
+      sent.current = onSend()
     }
     useEffect(() => { sent.current = false }, [value, attachments])
 
