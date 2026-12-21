@@ -55,6 +55,22 @@ test('the search shortcut focuses the field and the typed words go there', async
   await expect(search()).not.toBeFocused()
 })
 
+test('a profile closed in the same moment the search shortcut is pressed leaves the focus in the search field', async () => {
+  await page.getByTestId(`list-row-${garden.id}`).locator('button').click({ button: 'right' })
+  await expect(page.getByTestId('profile-sheet')).toBeVisible()
+  await page.getByTestId('profile-sheet').evaluate(node => {
+    node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
+  })
+  await expect(page.getByTestId('profile-sheet')).toHaveCount(0)
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+  await expect(search()).toBeFocused()
+  await page.keyboard.type('layout')
+  await expect(search()).toHaveValue('layout')
+  await page.keyboard.press('Escape')
+  await expect(search()).toHaveValue('')
+})
+
 test('a room opens with its composer focused, so typing goes into the chat and not into the list', async () => {
   await page.getByTestId(`list-row-${garden.id}`).locator('button').click()
   const room = await shownRoom(page, garden.id)
