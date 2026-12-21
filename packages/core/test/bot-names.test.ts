@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { BOT_NAME_CHARS, cardFor, createBot, initVault, listRows, loadBots, mentionRoster, mentions, recordFacts, renameBot, shownFacts, teamTool, type BotFact } from '../src/index.js'
+import { BOT_NAME_CHARS, cardFor, createBot, initVault, isUntitledBotName, listRows, loadBots, mentionRoster, mentions, recordFacts, renameBot, shownFacts, teamTool, type BotFact } from '../src/index.js'
 import { botNameKey, cleanName } from '../src/bot-fields.js'
 import { updateBot } from '../src/bots.js'
 import { writeJsonFile } from '../src/json-file.js'
@@ -57,11 +57,11 @@ it('once renamed, the list row, the @ list and the card a friend sees all read t
   const lead = await createBot(paths, { name: '새 봇' })
   const mate = await createBot(paths, { name: '구름' })
   const rows = async () => listRows({ bots: (await loadBots(paths)).map(bot => ({ id: bot.id, name: bot.name, createdAt: bot.createdAt, turns: [] })), friends: [], circle: [], working: [], seen: {}, since: '' }).people[0]!.rows
-  expect((await rows()).find(row => row.room === lead.id)?.untitled).toBe(true)
+  expect(isUntitledBotName((await rows()).find(row => row.room === lead.id)?.name)).toBe(true)
   expect(mentionRoster(await loadBots(paths), mate.id).map(bot => bot.name)).toEqual([])
   await updateBot(paths, lead.id, { name: '  햇살 ' })
   const bots = await loadBots(paths)
-  expect((await rows()).map(row => [row.name, row.untitled])).toEqual([['햇살', undefined], ['구름', undefined]])
+  expect((await rows()).map(row => [row.name, isUntitledBotName(row.name)])).toEqual([['햇살', false], ['구름', false]])
   expect(mentionRoster(bots, mate.id).map(bot => bot.name)).toEqual(['햇살'])
   expect(cardFor({ scopes: [] }, bots).bots.map(bot => bot.name)).toEqual(['햇살', '구름'])
   expect(bots.find(bot => bot.id === lead.id)?.formerNames).toEqual(['새 봇'])

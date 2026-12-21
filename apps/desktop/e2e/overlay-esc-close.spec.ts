@@ -125,6 +125,26 @@ test('IME composition Esc is ignored by an open sheet', async () => {
   await expect(sheet()).toHaveCount(0)
 })
 
+test('a field the person moves to while a new bot\'s room opens keeps the focus when the list catches up', async () => {
+  const before = await page.evaluate(async () => (await window.engram.botsList()).map(bot => bot.id))
+  await page.getByTestId('list-plus').click()
+  await page.getByTestId('list-new-bot').click()
+  const made = await page.evaluate(async known => {
+    const frame = () => new Promise(done => requestAnimationFrame(done))
+    let id: string | undefined
+    while (!id) { id = (await window.engram.botsList()).map(bot => bot.id).find(one => !known.includes(one)); await frame() }
+    while (!document.querySelector(`[data-testid=main-room] [data-room="${id}"] [data-testid=bot-empty]`)) await frame()
+    const field = document.querySelector<HTMLInputElement>('[data-testid=list-search]')!
+    const early = !document.querySelector(`[data-testid="list-row-${id}"]`)
+    field.focus()
+    while (!document.querySelector(`[data-testid="list-row-${id}"]`)) await frame()
+    for (let one = 0; one < 3; one++) await frame()
+    return { kept: document.activeElement === field, early }
+  }, before)
+  expect(made).toEqual({ kept: true, early: true })
+  await page.getByTestId('list-search').blur()
+})
+
 test('the search field keeps its own Esc: it clears and leaves the search only', async () => {
   const search = page.getByTestId('list-search')
   await page.keyboard.press('ControlOrMeta+f')
