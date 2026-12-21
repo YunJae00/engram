@@ -1,4 +1,4 @@
-import { AlertTriangle, LogIn } from 'lucide-react'
+import { LogIn, MessageCircleQuestion, ShieldQuestion } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { CardMark } from 'core'
 import type { DelegatedTaskDto } from '../../../shared/types.js'
@@ -8,6 +8,7 @@ import { webPane } from '../lib/webPane.js'
 import { appGateTitle, commandGate, threadWords, type ThreadTranslate } from '../lib/threadLang.js'
 import { api } from '../api.js'
 import { DecisionCard } from './DecisionCard.js'
+import { errorLine } from './ErrorAnswer.js'
 
 const OWNER_CARD = 'engram://friends/owner'
 
@@ -16,7 +17,7 @@ function OwnerCard({ t, id, url, words, busy, entered, decide }: { t: ThreadTran
   return <DecisionCard
     entered={entered}
     testId={`task-approval-${id}`}
-    icon={<AlertTriangle size={14} />}
+    icon={<MessageCircleQuestion size={14} />}
     label={t('shared.asked', { who: asked.get('from') ?? '' })}
     title={words}
     sub={item === null ? asked.get('says') ?? undefined : t('shared.tellItem', { title: item })}
@@ -79,7 +80,7 @@ export function ApprovalRow({ mark, t, arrived }: { mark: CardMark; t: ThreadTra
   const decide = async (answer: 'approve' | 'approve-task' | 'decline') => {
     setBusy(true); setError('')
     try { await api.taskDecide(task.id, mark.id, answer) }
-    catch (cause) { setError(String(cause)) }
+    catch (cause) { setError(errorLine(String(cause), undefined, t.lang).line) }
     finally { setBusy(false) }
   }
   const lane = signInChannel(mark.url)
@@ -91,7 +92,7 @@ export function ApprovalRow({ mark, t, arrived }: { mark: CardMark; t: ThreadTra
           entered={arrived}
           testId={`task-approval-${mark.id}`}
           hint={mark.url.startsWith('engram://computer-control/') ? threadWords(t.lang).controlHint : mark.url.startsWith('engram://preferences/') || mark.url.startsWith('engram://friends/') ? undefined : t('card.pressHint')}
-          icon={<AlertTriangle size={14} />}
+          icon={<ShieldQuestion size={14} />}
           label={`${t('card.needsOk')}${open > 1 ? ` · ${open}` : ''}`}
           title={cardTitle(t, mark)}
           sub={mark.url.startsWith('engram:') ? undefined : mark.host}

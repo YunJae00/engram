@@ -52,11 +52,12 @@ function Found({ text, query, clipped }: { text: string; query: string; clipped?
 interface RowActions { query: string; selected: string | null; avatars: Map<string, ListRow>; onPick(room: string): void; onDetach(room: string): void; onProfile(row: ListRow): void; onSettled(room: string): void }
 interface Shown { room: string; row: ListRow; section?: ListSection }
 
-const STACKED = 3
+const SLOTS = 3
 
 export function GroupFace({ row, rows, size }: { row: ListRow; rows: ReadonlyMap<string, ListRow>; size: 20 | 40 }) {
-  const members = row.members ?? [], more = members.length - STACKED
-  return <span className="list-stack" data-size={size} data-testid="list-stack">{members.slice(0, STACKED).map(id => { const one = rows.get(id); return <Avatar key={id} name={one?.name ?? ''} seed={id} {...avatarFace(one?.avatar)} size={size === 40 ? 20 : 12} state={one && botState(one)} /> })}{more > 0 && <span className="list-stack-more">+{more}</span>}</span>
+  const members = row.members ?? [], slots = Math.min(members.length, SLOTS)
+  const more = size === 40 && members.length > SLOTS ? members.length - SLOTS + 1 : 0
+  return <span className="list-stack" data-size={size} data-slots={slots} data-testid="list-stack">{members.slice(0, more ? SLOTS - 1 : SLOTS).map(id => { const one = rows.get(id); return <Avatar key={id} name={one?.name ?? ''} seed={id} {...avatarFace(one?.avatar)} size={size === 20 ? 12 : 20} state={one && botState(one)} /> })}{more > 0 && <span className="list-stack-more">+{more}</span>}</span>
 }
 
 function Faces({ row, avatars }: { row: ListRow; avatars: Map<string, ListRow> }) {

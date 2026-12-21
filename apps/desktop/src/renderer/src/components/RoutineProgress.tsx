@@ -15,7 +15,7 @@ export function RoutineProgress({ channel }: { channel?: string }) {
   const step = routine.step ? `${routine.step.label} · ${routine.step.index + 1}/${routine.step.total}` : undefined
   if (!wall) return (
     <div data-testid="routine-live" aria-live="polite">
-      <DecisionCard entered={entered} role="status" tone="info" icon={<Workflow size={14} />} label={t('card.routine')} title={routine.name ?? t('routines.running')} sub={step} />
+      <DecisionCard entered={entered} role="status" icon={<Workflow size={14} />} label={t('card.routine')} title={routine.name ?? t('routines.running')} sub={step} />
     </div>
   )
   return (

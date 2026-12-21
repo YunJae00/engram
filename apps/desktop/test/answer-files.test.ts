@@ -35,7 +35,7 @@ it('an older file card says the file changed further down, and the newest card d
   await Promise.all([fileInfo(V1), fileInfo(V2)])
   const chat = linkedFiles([{ role: 'assistant', text: link(V1) }, { role: 'user', text: '합계 줄 하나 더 넣어 줘' }, { role: 'assistant', text: link(V2) }])
   const draw = (id: string) => renderToStaticMarkup(createElement(ChatFiles.Provider, { value: chat }, createElement(AnswerFiles, { files: [{ id, name: '지출.xlsx' }] })))
-  expect(draw(V1)).toMatch(/data-testid="answer-file-newer" aria-label="아래에서 바뀌었어요: 지출.xlsx" style="[^"]*">아래에서 바뀌었어요<\/button>/)
+  expect(draw(V1)).toMatch(/class="answer-file-newer" data-testid="answer-file-newer" aria-label="아래에서 바뀌었어요: 지출.xlsx">아래에서 바뀌었어요<\/button>/)
   expect(draw(V2)).not.toContain('answer-file-newer')
 })
 

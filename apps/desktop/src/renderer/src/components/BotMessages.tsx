@@ -100,7 +100,7 @@ const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, kind
     {failed(m)
       ? <div className={`bubble-failed${past ? ' past' : ''}`} data-testid="bubble-failed"><ErrorAnswer text={m.text} kind={m.errorKind} lang={lang} />{onResend && <button type="button" className="text-button" data-testid="bubble-resend" onClick={onResend}>{threadWords(lang).resend}</button>}</div>
       : kind === 'pending'
-        ? <ActivityLine label={activity ?? ''} face={speaker ? undefined : who && <Avatar name={who.name} seed={who.id} {...avatarFace(who.avatar)} size={20} state={stepping ? 'working' : 'thinking'} />} />
+        ? <ActivityLine label={activity ?? ''} face={speaker ? undefined : who && <Avatar name={who.name} seed={who.id} {...avatarFace(who.avatar)} size={28} state={stepping ? 'working' : 'thinking'} />} />
         : drawnBubbles(m, lang).map(text => <div key="answer" className="bubble-msg assistant" style={{ '--copy-anchor': anchor } as CSSProperties} {...when}>
             <StreamingAnswer text={text} done={!m.streaming} skipFiles={skipFiles} staleLinks={staleLinks(m)} roster={roster} />
             {replyButton}

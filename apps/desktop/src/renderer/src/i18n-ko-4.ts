@@ -605,4 +605,7 @@ export const ko4 = {
   'composer.mentionFriends': '친구 봇',
   'composer.mentionWorking': '일하는 중',
   'composer.mentionQueued': '차례 {n}번째',
+  'file.reveal': 'Finder에서 보기',
+  'file.revealWin': '탐색기에서 보기',
+  'file.changed': '아래에서 바뀌었어요',
 } satisfies Partial<Record<StringKey, string>>

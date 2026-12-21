@@ -1,7 +1,6 @@
 import { File, FileArchive, FileCode, FileImage, FileSpreadsheet, FileText, FolderOpen, Presentation, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { uiLanguage } from '../i18n.js'
-import { FILE_CARD_KO } from '../lib/threadLangKo.js'
+import { t } from '../i18n.js'
 import { fileInfo, useNewer } from '../lib/docTabs.js'
 import { motionMs } from '../lib/motion.js'
 import type { AnswerFile } from '../markdown.js'
@@ -30,24 +29,20 @@ function AnswerFileCard({ file }: { file: AnswerFile }) {
   }, [file.id])
   const Icon = KINDS.find(([pattern]) => pattern.test(file.name))?.[1] ?? File
   const kind = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toUpperCase()
-  const windows = navigator.platform.startsWith('Win')
-  const ko = uiLanguage() === 'ko'
-  const reveal = ko ? (windows ? FILE_CARD_KO.revealWin : FILE_CARD_KO.reveal) : windows ? 'Show in Explorer' : 'Show in Finder'
+  const reveal = t(navigator.platform.startsWith('Win') ? 'file.revealWin' : 'file.reveal')
   const newer = useNewer(file.id)
-  const changed = ko ? FILE_CARD_KO.changed : 'Changed below'
-  return <div style={{ maxWidth: '100%' }}>
-    <div style={{ position: 'relative' }}>
-    <button type="button" className={`chat-file-card answer-file${url ? ' media' : ''}`} title={file.name} data-testid="answer-file" data-file={file.id}
-      onClick={() => window.dispatchEvent(new CustomEvent('engram:open-artifact', { detail: file.id }))}>
-      {url && <img src={url} alt={file.name} data-testid="answer-file-thumb" style={{ maxHeight: 160 }} />}
-      <span className="chat-file-label"><Icon size={19} strokeWidth={1.8} aria-hidden /><span><strong>{file.name}</strong>{(kind || size !== undefined) && <small data-testid="answer-file-size">{[kind, size === undefined ? undefined : sizeLabel(size)].filter(Boolean).join(' · ')}</small>}</span></span>
-    </button>
-    <button type="button" className="chat-file-action" data-testid="answer-file-reveal" aria-label={`${reveal}: ${file.name}`} title={reveal}
-      style={{ position: 'absolute', right: 6, bottom: 8, display: 'grid', placeItems: 'center', width: 24, height: 24, padding: 0, borderRadius: '50%' }}
-      onClick={() => void window.engram.artifactReveal(file.id)}><FolderOpen size={13} aria-hidden /></button>
+  const changed = t('file.changed')
+  return <div className="answer-file-item">
+    <div className="answer-file-box">
+      <button type="button" className={`chat-file-card answer-file${url ? ' media' : ''}`} title={file.name} data-testid="answer-file" data-file={file.id}
+        onClick={() => window.dispatchEvent(new CustomEvent('engram:open-artifact', { detail: file.id }))}>
+        {url && <img src={url} alt={file.name} data-testid="answer-file-thumb" />}
+        <span className="chat-file-label"><Icon size={19} strokeWidth={1.8} aria-hidden /><span><strong>{file.name}</strong>{(kind || size !== undefined) && <small data-testid="answer-file-size">{[kind, size === undefined ? undefined : sizeLabel(size)].filter(Boolean).join(' · ')}</small>}</span></span>
+      </button>
+      <button type="button" className="chat-file-action answer-file-reveal" data-testid="answer-file-reveal" aria-label={`${reveal}: ${file.name}`} title={reveal}
+        onClick={() => void window.engram.artifactReveal(file.id)}><FolderOpen size={13} aria-hidden /></button>
     </div>
-    {newer && <button type="button" data-testid="answer-file-newer" aria-label={`${changed}: ${file.name}`}
-      style={{ display: 'block', margin: '2px 0 0 4px', padding: 0, border: 0, background: 'none', color: 'var(--text-secondary, inherit)', font: 'inherit', fontSize: 12, opacity: 0.7, cursor: 'pointer' }}
+    {newer && <button type="button" className="answer-file-newer" data-testid="answer-file-newer" aria-label={`${changed}: ${file.name}`}
       onClick={() => {
         const card = [...document.querySelectorAll<HTMLElement>('[data-testid="answer-file"]')].filter(one => one.dataset.file === newer).at(-1)
         card?.scrollIntoView({ block: 'center', behavior: motionMs('--motion') ? 'smooth' : 'auto' })

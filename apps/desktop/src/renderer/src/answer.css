@@ -53,6 +53,13 @@
 .answer-files { margin-top: 10px; padding: 0; }
 .answer-file { background: var(--bg-window); font: inherit; cursor: pointer; transition: transform var(--motion) var(--ease); }
 .answer-file:hover { transform: translateY(-1px); }
+.answer-file-item { max-width: 100%; }
+.answer-file-box { position: relative; }
+.answer-file img { max-height: 160px; }
+.answer-file .chat-file-label > span { padding-right: calc(var(--hit) + var(--space-1)); }
+.answer-file-reveal { position: absolute; right: 6px; bottom: 6px; }
+.answer-file-newer { display: block; margin: 2px 0 0 var(--space-1); padding: 0; color: var(--text-2); font: var(--t-caption); }
+.answer-file-newer:hover { color: var(--text); text-decoration: underline; }
 .answer-error p { margin: 0; }
 
 .avatar { flex: none; display: inline-grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--avatar-bg); color: var(--avatar-ink); font-family: var(--font); font-weight: 600; line-height: 1; letter-spacing: 0; user-select: none; --avatar-air: 1; --avatar-bob: 2.5cqh; --avatar-lid: 1; --avatar-wander: 1; --avatar-busy: 0; --avatar-life: calc(var(--motion-avatar-life) * var(--avatar-pace)); --avatar-delay: calc(var(--motion-avatar-life) * var(--avatar-phase) * -1); }

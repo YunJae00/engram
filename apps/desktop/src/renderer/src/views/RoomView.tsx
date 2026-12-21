@@ -230,7 +230,7 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
       <h2 className="bot-empty-name">{row.name}</h2>
       <p className="bot-empty-label">{t(row.tells ? 'room.friendScope' : 'room.friendScopeNone', { owner: row.owner ?? '' })}</p>
     </div>
-    : group ? <p className="bot-empty group-empty" data-testid="group-empty">{t('group.empty', { names: nameList(seats, named) })}</p> : bot && <BotEmpty bot={bot} />
+    : group ? <p className="bot-empty group-empty" data-testid="group-empty">{t('group.empty', { names: nameList(seats, named) })}</p> : bot && <BotEmpty bot={bot} state={row && botState(row)} />
   const foot = askState ? <AskCaption state={askState} lang={lang} /> : line.next.length || line.away.length || work.jobs.waiting?.length ? <RoomFoot line={line} waiting={work.jobs.waiting ?? []} names={named} lang={lang} onOpen={onOpen} /> : undefined
   const notice = caps.asks
     ? row?.connected === false && <p className="chat-notice" role="status" data-testid="friend-away"><span>{t('room.friendAway')}</span></p>

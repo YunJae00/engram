@@ -5,14 +5,13 @@
 .decision-motion [data-motion='exit'][data-slot='overlay'] { position: absolute; inset: 0; margin: 0; }
 .decision-motion :has(> [data-slot='overlay']) { position: relative; }
 .decision-card-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.decision-card-icon { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 9px; background: var(--fill-hover); color: var(--danger-text); }
-.decision-card.info .decision-card-icon { color: var(--text-2); }
-.decision-card-text { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.35; }
-.decision-card-label { color: var(--danger-text); font-weight: 600; font-size: var(--fs-micro, 11px); }
-.decision-card.info .decision-card-label { color: var(--text-3); }
-.decision-card-title { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--text); font-size: var(--fs-small); font-weight: 600; overflow-wrap: anywhere; }
+.decision-card-icon { display: grid; place-items: center; flex: 0 0 30px; height: 30px; border-radius: 9px; background: var(--fill-hover); color: var(--text-2); }
+.decision-card-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.decision-card-label { color: var(--text-3); font: var(--t-caption); }
+.decision-card-title { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: var(--text); font: var(--t-name); overflow-wrap: anywhere; }
 .decision-card-title:empty { display: none; }
-.decision-card-sub { overflow: hidden; color: var(--text-3); font-size: var(--fs-micro, 11px); text-overflow: ellipsis; white-space: nowrap; }
+.decision-card-sub { overflow: hidden; color: var(--text-3); font: var(--t-caption); text-overflow: ellipsis; white-space: nowrap; }
+.decision-card-hint { margin-top: 2px; color: var(--text-2); font: var(--t-secondary); }
 .decision-card-actions { display: flex; flex: none; align-items: center; gap: 6px; }
 .decision-card-actions button { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 999px; font-size: var(--fs-small); }
 .decision-card-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-left: 42px; font-size: var(--fs-small); }

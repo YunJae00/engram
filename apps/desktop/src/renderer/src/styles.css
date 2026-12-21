@@ -35,7 +35,7 @@ body {
 
 a { color: var(--accent-text); }
 button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; border-radius: var(--radius-row); }
-:is(button, input, textarea, select, a, [tabindex]):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 button.primary,
 button.secondary {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -43,7 +43,7 @@ button.secondary {
   font: var(--t-body); white-space: nowrap;
   transition: background var(--motion) var(--ease), color var(--motion) var(--ease), border-color var(--motion) var(--ease);
 }
-button.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.primary { background: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line); color: var(--on-accent); font-weight: 600; }
 button.primary:hover:not(:disabled) { background: var(--accent-strong); }
 button.secondary { background: var(--fill-control); color: var(--text); font-weight: 500; }
 button.secondary:hover:not(:disabled) { background: var(--fill-selected); }
@@ -57,7 +57,6 @@ input, textarea, select {
   padding: 6px 12px;
   transition: border-color var(--motion) var(--ease), box-shadow var(--motion) var(--ease);
 }
-input:focus-visible, textarea:focus-visible, select:focus-visible { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 30%, transparent); outline: none; }
 input::placeholder, textarea::placeholder { color: var(--text-3); }
 
 .shell { position: relative; display: flex; flex-direction: column; height: 100%; background: var(--bg-window); overflow: hidden; }
@@ -139,7 +138,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   border: 1px solid var(--danger-text); border-radius: var(--radius-box); padding: 10px 12px;
 }
 .chat-approval { flex: none; max-height: 35vh; overflow: auto; }
-.chat-approval p { margin: 4px 0; line-height: 1.6; overflow-wrap: anywhere; }
+.chat-approval > p { margin: var(--space-1) 0; color: var(--danger-text); font: var(--t-secondary); overflow-wrap: anywhere; }
 .routine-submit-fields { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .routine-submit-fields li { display: flex; gap: 8px; font-size: var(--fs-small); }
 .routine-submit-label { flex: none; min-width: 90px; color: var(--text-3); }
@@ -154,7 +153,7 @@ input::placeholder, textarea::placeholder { color: var(--text-3); }
   flex-shrink: 0; height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line);
   background: transparent; color: var(--text-2); font-size: var(--fs-small); font-weight: 600; cursor: pointer;
 }
-.errand-wall-done { background: var(--accent); border-color: transparent; color: var(--on-accent); }
+.errand-wall-done { background: var(--accent); border-color: var(--accent-line); color: var(--on-accent); }
 .errand-wall-done:hover { background: var(--accent-strong); }
 .errand-wall-skip:hover { background: var(--fill-hover); color: var(--text); }
 

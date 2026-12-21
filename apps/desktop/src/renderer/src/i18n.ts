@@ -1041,6 +1041,9 @@ export const en = {
   'composer.mentionFriends': 'Friends\' bots',
   'composer.mentionWorking': 'Working',
   'composer.mentionQueued': 'In line, #{n}',
+  'file.reveal': 'Show in Finder',
+  'file.revealWin': 'Show in Explorer',
+  'file.changed': 'Changed below',
 } as const
 
 export type StringKey = keyof typeof en

@@ -5,7 +5,7 @@ import type { ListRow, ListRows } from 'core'
 import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, roomsList: async () => ({ people: [], chats: [] }) } }))
-const { ListBody, PlusMenu } = await import('../src/renderer/src/list/ListWindow.js')
+const { GroupFace, ListBody, PlusMenu } = await import('../src/renderer/src/list/ListWindow.js')
 const { groupPick } = await import('../src/renderer/src/list/groupPick.js')
 const { eventLine, lateReply, nameList } = await import('../src/renderer/src/lib/roomLines.js')
 const { threadT } = await import('../src/renderer/src/lib/threadLang.js')
@@ -29,15 +29,26 @@ it('the list body holds no add-friend button, with or without friends, and only 
   expect(friendly).not.toContain('list-add-friend')
 })
 
-it('a group room sits in its own derived section between my bots and friends, with up to three stacked faces and the count of the rest', () => {
+it('a group room sits in its own derived section between my bots and friends, with a fixed 2-up or 3-up face whose last slot counts the rest', () => {
   const group = row({ room: 'group-1', kind: 'group', name: '봄, 여울, 겨울, 가을', members: ['bom', 'yeo', 'gyeo', 'ga'], line: '내일 보자', from: '여울', at: new Date().toISOString() })
   const html = render({ people: [{ rows: mine }, { group: true, rows: [group] }, { friend: 'f', owner: '누리', connected: true, rows: [row({ room: 'friend-f', kind: 'friend', name: '도토리' })] }], chats: [] })
   expect(html.indexOf('list-section-mine')).toBeLessThan(html.indexOf('list-section-group'))
   expect(html.indexOf('list-section-group')).toBeLessThan(html.indexOf('list-section-friend'))
   expect(html).toContain('Groups')
-  const stack = html.slice(html.indexOf('data-testid="list-stack"'), html.indexOf('list-stack-more', html.indexOf('data-testid="list-stack"')))
-  expect(stack.match(/class="avatar"/g)?.length).toBe(3)
-  expect(html).toContain('+1')
+  const stack = html.slice(html.indexOf('class="list-stack"'), html.indexOf('</span></span>', html.indexOf('list-stack-more')))
+  expect(stack).toContain('data-slots="3"')
+  expect(stack.match(/class="avatar"/g)?.length).toBe(2)
+  expect(html).toContain('<span class="list-stack-more">+2</span>')
+  const face = (members: string[], size: 20 | 40) => renderToStaticMarkup(createElement(GroupFace, { row: { ...group, members }, rows: new Map(mine.map(one => [one.room, one])), size }))
+  const sized = (html: string) => [...html.matchAll(/data-size="(\d+)"/g)].map(m => m[1])
+  expect(face(['bom', 'yeo'], 40)).toContain('data-slots="2"')
+  expect(sized(face(['bom', 'yeo'], 40))).toEqual(['40', '20', '20'])
+  expect(sized(face(['bom', 'yeo', 'gyeo'], 40))).toEqual(['40', '20', '20', '20'])
+  const six = ['bom', 'yeo', 'gyeo', 'ga', 'na', 'da']
+  expect(sized(face(six, 40))).toEqual(['40', '20', '20'])
+  expect(face(six, 40)).toContain('<span class="list-stack-more">+4</span>')
+  expect(sized(face(six, 20))).toEqual(['20', '12', '12', '12'])
+  expect(face(six, 20)).not.toContain('list-stack-more')
   expect(html).toContain('여울: 내일 보자')
   expect(render({ people: [{ rows: mine }, { group: true, rows: [{ ...group, working: true, speaker: '겨울' }] }], chats: [] })).toContain('겨울 is writing')
 })

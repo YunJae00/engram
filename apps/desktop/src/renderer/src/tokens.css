@@ -49,6 +49,8 @@
   --chat-column: 760px;
   --bubble-max: 520px;
   --card-max: 640px;
+  --row-max: min(calc(100% - var(--avatar-gutter)), var(--card-max));
+  --hit: 28px;
   --avatar-gutter: 36px;
   --panel-width: 360px;
   --hairline: 1px;
@@ -130,6 +132,7 @@
   --accent: #FFE7A7;
   --accent-strong: #F0C95C;
   --accent-text: #855600;
+  --accent-line: #A87400;
   --on-accent: #202124;
   --avatar-bg: #EEEEF0;
   --avatar-ink: #45423C;
@@ -138,7 +141,7 @@
   --ok-fill: #E6F1E7;
   --warn: #8A5300;
   --danger-text: #AF3428;
-  --ring: rgba(196, 148, 20, 0.85);
+  --ring: #A87400;
   --scrim: rgba(32, 33, 36, 0.28);
   --shadow-float: 0 8px 28px rgba(32, 33, 36, 0.14);
   --shadow-raised: 0 1px 2px rgba(32, 33, 36, 0.12);
@@ -171,6 +174,7 @@
   --accent: #FFE7A7;
   --accent-strong: #F0C95C;
   --accent-text: #FFD772;
+  --accent-line: #FFE7A7;
   --on-accent: #202124;
   --avatar-bg: #D9D9DD;
   --avatar-ink: #45423C;
@@ -179,7 +183,7 @@
   --ok-fill: #29382E;
   --warn: #EDB266;
   --danger-text: #FF9388;
-  --ring: rgba(255, 231, 167, 0.7);
+  --ring: #FFE7A7;
   --scrim: rgba(0, 0, 0, 0.5);
   --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.5);
   --shadow-raised: 0 1px 2px rgba(0, 0, 0, 0.4);

@@ -152,3 +152,61 @@ describe('token scan', () => {
     expect(oneSided.sort()).toEqual(['--c', '--d'])
   })
 })
+
+describe('thread layout', () => {
+  const sheets = ['styles.css', 'room.css', 'answer.css', 'list.css', 'decision-card.css', 'native-browser.css', 'settings.css', 'notices.css', 'desktop.css', 'onboarding.css', 'motion.css']
+  const rules = sheets.flatMap(sheet => [...readFileSync(join(SRC, sheet), 'utf8').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sheet, selector: m[1]!.trim(), body: m[2]! })))
+  const owns = (selector: string, name: string) => selector.split(',').some(part => new RegExp(`\\.${name}(?![\\w-])[^\\s>+~]*$`).test(part.trim()))
+  const px = (theme: Theme | 'root', name: string) => Number(/^(\d+)px$/.exec(raw(theme, name))?.[1])
+  const ROWS = ['sent-marker', 'request-line', 'card-line', 'chat-approval', 'decision-card']
+
+  it('starts every bot-side row at the avatar gutter and holds it to one width token', () => {
+    const shared = rules.filter(rule => ROWS.every(name => rule.selector.includes(`.${name}`)))
+    expect(shared).toHaveLength(1)
+    expect(shared[0]!.body).toMatch(/margin-left: var\(--avatar-gutter\);/)
+    expect(shared[0]!.body).toMatch(/max-width: var\(--row-max\);/)
+    for (const name of ROWS) for (const rule of rules.filter(one => one !== shared[0] && owns(one.selector, name))) expect(rule.body, `${rule.sheet} ${rule.selector}`).not.toMatch(/(?:^|[;\s])(?:max-width|margin-left|padding-left|margin-inline(?:-start)?):/)
+    const room = rules.filter(rule => rule.sheet === 'room.css')
+    expect(room.find(rule => rule.selector === '.bubble-turn.theirs')!.body).toContain('padding-left: var(--avatar-gutter);')
+    for (const selector of ['.bubble-msg.assistant', '.bubble-caption', '.activity-line']) expect(room.find(rule => rule.selector === selector)!.body, selector).toContain('max-width: var(--row-max);')
+    expect(raw('root', '--row-max')).toBe('min(calc(100% - var(--avatar-gutter)), var(--card-max))')
+  })
+
+  it('draws one focus ring everywhere, at 3:1 or better on every surface, in both themes', () => {
+    for (const theme of ['light', 'dark'] as const) for (const surface of [...NEUTRAL, ...TINTS]) for (const stack of stacks(theme, surface)) expect(contrastRatio(colour(theme, '--ring'), stack), `${theme} ring on ${surface}`).toBeGreaterThanOrEqual(3)
+    const focus = rules.filter(rule => rule.selector.includes(':focus-visible') && /(?:^|[;\s])(?:outline|box-shadow):/.test(rule.body))
+    expect(focus.filter(rule => rule.selector === ':focus-visible')).toEqual([expect.objectContaining({ sheet: 'styles.css', body: ' outline: 2px solid var(--ring); outline-offset: 1px; ' })])
+    for (const rule of focus) for (const [, value] of rule.body.matchAll(/(?:^|[;\s])outline: ([^;]+);/g)) expect(['none', '2px solid var(--ring)'], `${rule.sheet} ${rule.selector}`).toContain(value)
+    for (const rule of focus) for (const [, value] of rule.body.matchAll(/(?:^|[;\s])box-shadow: ([^;]+);/g)) expect(value, `${rule.sheet} ${rule.selector}`).toMatch(/^none$|var\(--ring\)\s*$/)
+  })
+
+  it('gives every accent-filled control an edge that reads at 3:1 on the surfaces it sits on, while the brand yellow stays', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      expect(raw(theme, '--accent'), `${theme} brand yellow`).toBe('#FFE7A7')
+      for (const surface of NEUTRAL) {
+        const edge = Math.max(contrastRatio(colour(theme, '--accent'), [colour(theme, surface)])!, contrastRatio(colour(theme, '--accent-line'), [colour(theme, surface)])!)
+        expect(edge, `${theme} primary edge on ${surface}`).toBeGreaterThanOrEqual(3)
+      }
+    }
+    expect(contrastRatio(colour('light', '--accent'), [colour('light', '--bg-window')])!, 'the yellow alone does not carry the edge in light').toBeLessThan(3)
+    for (const selector of ['button.primary', '.chat-send-btn:not(:disabled):not(.bubble-stop)', '.list-pill.tint']) expect(rules.find(rule => rule.selector === selector)?.body, selector).toContain('box-shadow: inset 0 0 0 1px var(--accent-line);')
+    expect(rules.find(rule => rule.selector === '.errand-wall-done')!.body).toContain('border-color: var(--accent-line);')
+  })
+
+  it('keeps small controls at a hit target of at least 28 px', () => {
+    expect(px('root', '--hit')).toBeGreaterThanOrEqual(28)
+    expect(px('root', '--control')).toBeGreaterThanOrEqual(28)
+    for (const selector of ['.bubble-reply', '.chat-file-action']) expect(rules.find(rule => rule.selector === selector)!.body, selector).toMatch(/width: var\(--hit\); height: var\(--hit\);/)
+    expect(rules.find(rule => rule.selector === '.web-hold')!.body).toContain('height: var(--hit);')
+    expect(rules.find(rule => rule.selector === '.list-icon.small::before')!.body).toContain('inset: calc((18px - var(--hit)) / 2);')
+  })
+
+  it('draws a waiting bot line in text colour and the approval card in neutral tones', () => {
+    expect(rules.find(rule => rule.selector === '.room-waiting')!.body).toContain('color: var(--text);')
+    const card = rules.filter(rule => rule.sheet === 'decision-card.css')
+    for (const rule of card) expect(rule.body, rule.selector).not.toContain('--danger-text')
+    expect(card.find(rule => rule.selector === '.decision-card-title')!.body).toContain('font: var(--t-name);')
+    expect(raw('root', '--t-name')).toMatch(/ 14px\//)
+    expect(raw('root', '--t-body')).toMatch(/ 14px\//)
+  })
+})
