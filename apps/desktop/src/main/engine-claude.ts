@@ -199,6 +199,7 @@ export class ClaudeEngine implements CloudEngine {
     else this.inputs.sessions.warm(spec, { ...job, effort: job.effort ?? effort })
   }
   spareReady(): boolean { return this.inputs.sessions.spareReady }
+  closeSession(key: string): void { this.inputs.sessions.closeMatching(key) }
   claimWorkFolder(channel: string, fallback: string): string { return this.inputs.sessions.claimWorkFolder(channel, fallback) }
   private async sdk(): Promise<SessionSdk> { return (await this.inputs.sdk()) as SessionSdk }
 }

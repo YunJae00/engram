@@ -580,15 +580,15 @@ describe('idle warm-session cap', () => {
     const busy = fake(true, 0)
     const recent = fake(false, 5)
     const spare = fake(false, 3)
-    const inner = sessions as unknown as { sessions: Map<string, unknown>; spare: unknown }
-    inner.sessions.set('p:old', old).set('p:busy', busy).set('p:recent', recent)
+    const inner = sessions as unknown as { table: { held: Map<string, unknown> }; spare: unknown }
+    inner.table.held.set('p:old', old).set('p:busy', busy).set('p:recent', recent)
     inner.spare = { session: spare, cwd: '/tmp/x' }
     sessions.trim(1)
     expect(old.close).toHaveBeenCalled()
     expect(spare.close).toHaveBeenCalled()
     expect(busy.close).not.toHaveBeenCalled()
     expect(recent.close).not.toHaveBeenCalled()
-    expect([...inner.sessions.keys()]).toEqual(['p:busy', 'p:recent'])
+    expect([...inner.table.held.keys()]).toEqual(['p:busy', 'p:recent'])
     expect(inner.spare).toBeNull()
   })
 })

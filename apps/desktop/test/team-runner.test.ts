@@ -13,6 +13,8 @@ import { stopper } from '../src/main/turn-stop.js'
 import { withLease, WorkerPool } from '../src/main/worker-pool.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { fakeClock } from './helpers/fake-clock.js'
+import { runCodexNative, type CodexRpcFactory } from '../src/main/codex-native.js'
+import { CodexEngine } from '../src/main/engine-codex.js'
 type Back = { who: string; part?: string; state: string; result?: string; sources?: string[] }
 const handed = (task: DelegatedTask): Back[] => readCard(continuationPrompt(task, 'report')).parts
 const NAMED = new Set(['who', 'part', 'from', 'to', 'thenTo', 'addedToTeam', 'takenOff'])
@@ -501,6 +503,29 @@ describe('team runner', () => {
     await w.team.settled(await w.task())
     expect(w.closed).toContain(`team-${w.id}-m1`)
     expect((await w.task()).team!.hires).toBe(1)
+  })
+
+  it('a finished part\'s session is closed on the Codex engine that ran it, by the part\'s own key', async () => {
+    const shut: string[] = []
+    const rpc = (cwd: string): CodexRpcFactory => (_options, notify) => ({
+      initialize: async () => {},
+      shutdown: async () => { shut.push(cwd) },
+      send: async name => {
+        if (name === 'thread/start') return { thread: { id: 'thread' } }
+        if (name === 'turn/start') { setTimeout(() => { notify('item/completed', { threadId: 'thread', turnId: 'turn', item: { id: 'm', type: 'agentMessage', text: 'Gate 4' } }); notify('turn/completed', { threadId: 'thread', turnId: 'turn', turn: { status: 'completed' } }) }, 0); return { turn: { id: 'turn' } } }
+        return {}
+      },
+    })
+    const engine = new CodexEngine('lighthouse')
+    const w = await world(1, async () => 'the ferry leaves from gate 4 https://ferry.example/gates', { closeSession: key => engine.closeSession(key) })
+    await w.job([{ brief: 'Ferry gate' }])
+    const [part] = await w.settled()
+    for (const key of [part!.sessionKey, 'neighbour']) await runCodexNative({ workdir: '/harbor' as ToolSessionJob['workdir'], system: 'rules', prompt: 'Which gate?', tools: [], maxCalls: 2, sessionKey: `lighthouse:${key}` }, { rpc: rpc(key), env: {}, config: [], instructions: 'rules' })
+    await updateTask(w.paths, w.id, t => { t.close = { key: `${w.id}:lead`, covers: [], phase: 'delivered', draft: '끝났어요.', calls: 1 }; t.state = 'done' })
+    await w.team.settled(await w.task())
+    expect(shut).toEqual([part!.sessionKey])
+    engine.closeSession('neighbour')
+    expect(shut).toEqual([part!.sessionKey, 'neighbour'])
   })
 
   it('stop aborts and releases every part, and a late result does not overwrite released', async () => {

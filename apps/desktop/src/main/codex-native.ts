@@ -1,6 +1,8 @@
 import { COMMANDS_ALLOWED, rateWait, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
+import { SessionTable } from './engine-sessions.js'
+import { warmCap, workerPool } from './worker-pool.js'
 import { logCallInputs } from './session-diagnostics.js'
 import { providerErrorKind } from './usage-limit.js'
 import { dirname } from 'node:path'
@@ -346,13 +348,9 @@ class CodexSession {
   }
 }
 
-const sessions = new Map<string, CodexSession>()
 const spares = new Map<string, { session: CodexSession; cwd: string; opening: Promise<boolean>; owner?: string }>()
+const sessions = new SessionTable<CodexSession>(() => [...spares].map(([cwd, spare]) => ({ session: spare.session, drop: () => { spare.session.close(); spares.delete(cwd) } })))
 const claimed = new Map<string, string>()
-const sweep = (): void => {
-  for (const [cwd, spare] of spares) if (spare.session.stale) { spare.session.close(); spares.delete(cwd) }
-  for (const [key, session] of sessions) if (session.stale && !session.busy) { session.close(); sessions.delete(key) }
-}
 const signatureOf = (native: NativeTools, spec: CodexNativeSpec): string => JSON.stringify([native.cwd, native.mode, native.readRoots, spec.config, spec.instructions, spec.model, spec.env])
 
 export function claimCodexWorkFolder(channel: string, fallback: string): string {
@@ -365,11 +363,11 @@ export function claimCodexWorkFolder(channel: string, fallback: string): string 
   claimed.set(key, spare.cwd)
   return spare.cwd
 }
-export function codexSpareFolders(): string[] { sweep(); return [...spares.keys()] }
+export function codexSpareFolders(): string[] { sessions.sweep(); return [...spares.keys()] }
 export const codexSpareCount = (): number => [...spares.values()].filter(one => !one.owner && !one.session.stale && !one.session.busy).length
 
 export async function warmCodexSession(spec: CodexNativeSpec, native: NativeTools): Promise<boolean> {
-  sweep()
+  sessions.sweep()
   if (spares.has(native.cwd) || spares.size >= 4) return false
   const session = new CodexSession(spec, native.cwd, signatureOf(native, spec), () => { if (spares.get(native.cwd)?.session === session) spares.delete(native.cwd) }, true)
   let failure: unknown
@@ -388,12 +386,11 @@ export function openCodexSpare(spec: Omit<CodexNativeSpec, 'instructions'>, cwd:
 }
 
 export function closeCodexSession(key: string): void {
-  for (const [stored, session] of sessions) if (stored === key || stored.endsWith(`:${key}`)) { session.close(); sessions.delete(stored) }
+  sessions.close(key)
 }
 
 export function closeCodexSessions(): void {
-  for (const session of sessions.values()) session.close()
-  sessions.clear()
+  sessions.closeAll()
   for (const spare of spares.values()) spare.session.close()
   spares.clear()
   claimed.clear()
@@ -404,20 +401,20 @@ export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec,
   const native = job.native, key = job.sessionKey, cwd = native?.cwd ?? job.workdir
   if (native?.mode === 'each') return { answer: '', error: 'ChatGPT uses Openus tools in Ask every time mode; native commands are disabled.', commandsDenied: true }
   const signature = native ? signatureOf(native, spec) : JSON.stringify([cwd, spec.config, spec.instructions, spec.model, spec.env])
-  sweep()
-  let session = key ? sessions.get(key) : undefined
-  if (session && (job.fresh || session.stale || session.busy || session.signature !== signature)) { session.close(); session = undefined }
+  sessions.sweep()
+  const pooled = key && !sessions.busy(key) ? key : undefined
+  let session = pooled ? sessions.reuse(pooled, signature, job.fresh) : undefined
   const fresh = !session
   let opened = !!session
   let opening: Promise<boolean> | undefined
-  const forget = (one: CodexSession) => () => { if (key && sessions.get(key) === one) sessions.delete(key) }
+  const forget = (one: CodexSession) => () => sessions.forget(pooled, one)
   let ahead = native ? spares.get(native.cwd) : undefined
   if (native && ahead && ahead.session.signature !== signature) { ahead.session.close(); spares.delete(native.cwd); ahead = undefined }
-  if (!session && key && native && ahead && ahead.cwd === native.cwd && !ahead.session.busy && !ahead.session.stale) {
+  if (!session && pooled && native && ahead && ahead.cwd === native.cwd && !ahead.session.busy && !ahead.session.stale) {
     const taken = ahead
     spares.delete(native.cwd)
     session = taken.session
-    sessions.set(key, session)
+    sessions.keep(pooled, session)
     opening = taken.opening
     opened = true
   }
@@ -425,14 +422,14 @@ export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec,
     const taken = spare as CodexSession
     taken.adopt(spec, signature, forget(taken))
     session = taken
-    if (key) sessions.set(key, taken)
-    flog('engine-codex', `${key ?? 'one turn'} takes the spare tool session`)
+    sessions.keep(pooled, taken)
+    flog('engine-codex', `${pooled ?? 'one turn'} takes the spare tool session`)
   } else spare?.close()
   if (!session) {
     const created: CodexSession = new CodexSession(spec, cwd, signature, () => forget(created)(), !!native)
     session = created
-    if (key) sessions.set(key, created)
-    flog('engine-codex', `opening a session for ${key ?? 'one turn'}`)
+    sessions.keep(pooled, created)
+    flog('engine-codex', `opening a session for ${pooled ?? 'one turn'}`)
   }
   const current = session
   if (job.signal?.aborted) { current.close(); return { answer: '', error: 'canceled' } }
@@ -445,7 +442,7 @@ export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec,
     }
     if (!opened) await current.open(native?.ready?.() ?? false)
     const { resend, reopen, ...result } = await current.run(job, fresh)
-    if (!key) current.close()
+    if (!pooled) current.close()
     if (reopen !== undefined && !job.signal?.aborted) return runCodexNative({ ...job, fresh: true, prompt: `${job.prompt}\n\n${reopen}` }, spec)
     if (resend && !resent && !job.signal?.aborted) {
       flog('engine-codex', `the runtime ended before a tool ran; ${key ?? 'one turn'} is sent again on a fresh session`)
@@ -455,5 +452,8 @@ export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec,
   } catch (error) {
     current.close()
     return { answer: '', error: job.signal?.aborted ? 'canceled' : error instanceof Error ? error.message : String(error) }
-  } finally { job.signal?.removeEventListener('abort', cancel) }
+  } finally {
+    job.signal?.removeEventListener('abort', cancel)
+    sessions.trim(warmCap(workerPool))
+  }
 }

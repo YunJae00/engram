@@ -262,6 +262,7 @@ export class CodexEngine implements CloudEngine {
   }
   spareReady(): boolean { return codexSpareCount() >= Math.min(4, Math.max(1, Math.floor(availableMemory() / 1_500_000_000))) }
   claimWorkFolder(channel: string, fallback: string): string { return claimCodexWorkFolder(channel, fallback) }
+  closeSession(key: string): void { closeCodexSession(key) }
 
   firstCallBytes(job: ToolSessionJob): number {
     const tools = job.tools.map(tool => `${tool.name}${tool.description}${JSON.stringify(inputSchemaOf(tool.argsSchema))}`)
