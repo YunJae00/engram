@@ -33,7 +33,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => { await closeTestApp(app) })
 
-test('a new chat made with + shows its room in the main window and takes the keyboard, another room window keeps its draft, and a click in the composer returns focus; no pane grid exists', async () => {
+test('a new chat made with + shows its room in the main window and takes the keyboard in its name field, then the composer once named, another room window keeps its draft, and a click in the composer returns focus; no pane grid exists', async () => {
   const other = await roomWindow(app, ids[0]!)
   for (const one of [list, other]) {
     for (const count of [1, 2, 4]) await expect(one.getByTestId(`mission-layout-${count}`)).toHaveCount(0)
@@ -50,13 +50,18 @@ test('a new chat made with + shows its room in the main window and takes the key
   await expect(fresh.getByTestId('room-view')).toBeVisible()
   expect(app.windows()).toHaveLength(count)
   await list.setViewportSize({ width: 1600, height: 900 })
-  const input = fresh.getByTestId('bots-input')
+  const input = fresh.getByTestId('bots-input'), name = fresh.getByTestId('room-head').getByTestId('bot-name-field')
   await expect(input).toHaveValue('')
+  await expect(name).toBeFocused()
+  await list.keyboard.type('Scout')
+  await expect(name).toHaveValue('Scout')
+  await list.keyboard.press('Enter')
+  await expect(fresh.getByTestId('room-head').locator('.room-chip')).toHaveText('Scout')
   await expect(input).toBeFocused()
   await list.keyboard.type('hello')
   await expect(input).toHaveValue('hello')
 
-  await fresh.getByTestId('room-head').click()
+  await fresh.getByTestId('bot-empty').click()
   await expect(input).not.toBeFocused()
   await input.click()
   await expect(input).toBeFocused()

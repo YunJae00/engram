@@ -127,20 +127,29 @@ test('IME composition Esc is ignored by an open sheet', async () => {
 
 test('a field the person moves to while a new bot\'s room opens keeps the focus when the list catches up', async () => {
   const before = await page.evaluate(async () => (await window.engram.botsList()).map(bot => bot.id))
+  const moved = await page.evaluateHandle(known => ({
+    made: new Promise<{ kept: boolean; early: boolean }>(done => {
+      const frame = () => new Promise(next => requestAnimationFrame(next))
+      const field = document.querySelector<HTMLInputElement>('[data-testid=list-search]')!
+      const grabbed = (event: FocusEvent) => {
+        const name = event.target instanceof Element && event.target.closest('[data-testid=main-room] [data-testid=bot-name-field]')
+        const id = name && document.querySelector('[data-testid=main-room] [data-room]')?.getAttribute('data-room')
+        if (!id || known.includes(id)) return
+        document.removeEventListener('focusin', grabbed)
+        const early = !document.querySelector(`[data-testid="list-row-${id}"]`)
+        field.focus()
+        void (async () => {
+          while (!document.querySelector(`[data-testid="list-row-${id}"]`)) await frame()
+          for (let one = 0; one < 3; one++) await frame()
+          done({ kept: document.activeElement === field, early })
+        })()
+      }
+      document.addEventListener('focusin', grabbed)
+    }),
+  }), before)
   await page.getByTestId('list-plus').click()
   await page.getByTestId('list-new-bot').click()
-  const made = await page.evaluate(async known => {
-    const frame = () => new Promise(done => requestAnimationFrame(done))
-    let id: string | undefined
-    while (!id) { id = (await window.engram.botsList()).map(bot => bot.id).find(one => !known.includes(one)); await frame() }
-    while (!document.querySelector(`[data-testid=main-room] [data-room="${id}"] [data-testid=bot-empty]`)) await frame()
-    const field = document.querySelector<HTMLInputElement>('[data-testid=list-search]')!
-    const early = !document.querySelector(`[data-testid="list-row-${id}"]`)
-    field.focus()
-    while (!document.querySelector(`[data-testid="list-row-${id}"]`)) await frame()
-    for (let one = 0; one < 3; one++) await frame()
-    return { kept: document.activeElement === field, early }
-  }, before)
+  const made = await moved.evaluate(one => one.made)
   expect(made).toEqual({ kept: true, early: true })
   await page.getByTestId('list-search').blur()
 })
