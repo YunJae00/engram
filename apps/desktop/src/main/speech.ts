@@ -1,4 +1,4 @@
-import { app, ipcMain, systemPreferences } from 'electron'
+import { app, ipcMain, systemPreferences, type WebContents } from 'electron'
 import { tIn } from '../renderer/src/i18n.js'
 import { botChannel } from '../shared/place.js'
 import type { EngramEvent, SpeechState } from '../shared/types.js'
@@ -100,13 +100,30 @@ export function registerSpeechIpc(to: PersonSays, broadcast: (event: EngramEvent
   const listen = testing ? async () => undefined : real
   let known: Promise<SpeechState> | undefined
   ipcMain.handle('speech:state', () => known ??= testing ? Promise.resolve(testing) : probe())
-  ipcMain.handle('speech:listen', async (_e, room: unknown, korean: unknown) => {
+  let owner: WebContents | undefined
+  let asked = 0
+  const own = (next: WebContents | undefined): void => {
+    if (owner === next) return
+    owner?.off('destroyed', gone).off('did-navigate', gone).off('render-process-gone', gone)
+    owner = next
+    owner?.on('destroyed', gone).on('did-navigate', gone).on('render-process-gone', gone)
+  }
+  function gone(): void {
+    own(undefined)
+    listen(null, false).catch(error => flog('speech', error)).finally(() => broadcast({ type: 'speech:listening', room: null }))
+  }
+  ipcMain.handle('speech:listen', async (event, room: unknown, korean: unknown) => {
     if ((room !== null && typeof room !== 'string') || typeof korean !== 'boolean') throw new Error('Invalid listen request.')
+    const ask = ++asked
+    own(room === null ? undefined : event.sender)
     let bound: string | null = null
     try {
       await listen(room, korean)
       bound = room
       if (room) known = Promise.resolve('ready')
-    } finally { broadcast({ type: 'speech:listening', room: bound }) }
+    } finally {
+      if (ask === asked && bound === null) own(undefined)
+      broadcast({ type: 'speech:listening', room: bound })
+    }
   })
 }

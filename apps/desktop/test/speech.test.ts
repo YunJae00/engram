@@ -7,10 +7,11 @@ const fake = vi.hoisted(() => ({
   onStart: undefined as undefined | ((signal?: AbortSignal) => Promise<void>),
   micStatus: 'granted',
   permission: undefined as undefined | ((signal?: AbortSignal) => Promise<'on' | 'off'>),
+  handlers: {} as Record<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>,
 }))
 vi.mock('electron', () => ({
   app: { isPackaged: true },
-  ipcMain: { handle: () => undefined },
+  ipcMain: { handle: (name: string, handler: (typeof fake.handlers)[string]) => { fake.handlers[name] = handler } },
   systemPreferences: { getMediaAccessStatus: () => fake.micStatus, askForMediaAccess: async () => true },
 }))
 vi.mock('../src/main/desktop-permission.js', () => ({ permissionFailure: async () => ({}) }))
@@ -30,7 +31,8 @@ vi.mock('../src/main/desktop-host.js', () => ({
     }
   },
 }))
-import { speechInput } from '../src/main/speech.js'
+import { EventEmitter } from 'node:events'
+import { registerSpeechIpc, speechInput } from '../src/main/speech.js'
 import { personSpoke } from '../src/main/voice-onset.js'
 import { stopAsked } from '../src/main/locale/stop-words.js'
 
@@ -237,4 +239,80 @@ it('heard words are shown in the room listening is bound to, partials included, 
   await settle()
   expect(shown).toEqual([{ type: 'speech:heard', room: 'a', text: '내일 회', final: false }, { type: 'speech:heard', room: 'a', text: '내일 회의 잡아 줘', final: true }])
   expect(said).toEqual(['a:내일 회의 잡아 줘'])
+})
+
+const windowSpeech = () => {
+  fake.sent.length = 0
+  const said: string[] = [], shown: unknown[] = []
+  registerSpeechIpc({
+    friendRoom: () => false,
+    friend: async () => undefined,
+    busy: () => false,
+    say: async () => ({ ok: true }),
+    start: async (room, text) => { said.push(`${room}:${text}`) },
+  }, event => { if (event.type === 'speech:listening') shown.push(event.room) })
+  const listen = (sender: EventEmitter, room: string | null) => fake.handlers['speech:listen']!({ sender }, room, true)
+  const watching = (sender: EventEmitter) => ['destroyed', 'did-navigate', 'render-process-gone'].map(name => sender.listenerCount(name))
+  return { said, shown, listen, watching }
+}
+
+it('closing, reloading or losing the window that listens stops the microphone and lets go of that window', async () => {
+  const { said, shown, listen, watching } = windowSpeech()
+  for (const leaving of ['destroyed', 'did-navigate', 'render-process-gone']) {
+    const room = new EventEmitter()
+    await listen(room, 'a')
+    expect(watching(room)).toEqual([1, 1, 1])
+    room.emit(leaving)
+    await settle()
+    expect(watching(room)).toEqual([0, 0, 0])
+    fake.heard!({ final: true, text: '창 닫힌 뒤 들린 말' })
+    await settle()
+  }
+  expect(fake.sent.map(sent => sent['do'])).toEqual(['start', 'stop', 'stop', 'start', 'stop', 'stop', 'start', 'stop'])
+  expect(shown).toEqual(['a', null, 'a', null, 'a', null])
+  expect(said).toEqual([])
+})
+
+it('a window closed while the microphone is still starting cancels that start and stops the helper', async () => {
+  const { said, shown, listen, watching } = windowSpeech()
+  const room = new EventEmitter()
+  fake.onStart = signal => aborted(signal)
+  const starting = listen(room, 'a').catch((error: unknown) => error)
+  await settle()
+  room.emit('destroyed')
+  expect(await starting).toBeInstanceOf(DOMException)
+  fake.onStart = undefined
+  await settle()
+  fake.heard!({ final: true, text: '닫힌 뒤 들린 말' })
+  await settle()
+  expect(watching(room)).toEqual([0, 0, 0])
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }])
+  expect(shown).toEqual([null, null])
+  expect(said).toEqual([])
+})
+
+it('closing a window that no longer listens leaves the other window listening, and a stop lets go of the listening window', async () => {
+  const { said, shown, listen, watching } = windowSpeech()
+  const first = new EventEmitter(), second = new EventEmitter(), idle = new EventEmitter()
+  await listen(first, 'a')
+  await listen(second, 'b')
+  expect(watching(first)).toEqual([0, 0, 0])
+  first.emit('destroyed')
+  idle.emit('destroyed')
+  fake.heard!({ final: true, text: '둘째 창 말' })
+  await settle()
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start' }])
+  await listen(first, null)
+  expect(watching(second)).toEqual([0, 0, 0])
+  expect(shown).toEqual(['a', 'b', null])
+  expect(said).toEqual(['b:둘째 창 말'])
+})
+
+it('a start that fails lets go of its window', async () => {
+  const { listen, watching } = windowSpeech()
+  const room = new EventEmitter()
+  fake.onStart = async () => { throw new Error('helper failed') }
+  await expect(listen(room, 'a')).rejects.toThrow('helper failed')
+  fake.onStart = undefined
+  expect(watching(room)).toEqual([0, 0, 0])
 })
