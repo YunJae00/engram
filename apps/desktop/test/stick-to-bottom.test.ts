@@ -16,7 +16,7 @@ it('returns to a new user turn even if its reply already ended, while preserving
   vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn() })
   vi.stubGlobal('MutationObserver', class { observe = vi.fn(); disconnect = vi.fn() })
   const list = {
-    scrollTop: 0, scrollHeight: 1000, clientHeight: 100, children: [],
+    scrollTop: 0, scrollHeight: 1000, clientHeight: 100, children: [], querySelectorAll: () => [],
     addEventListener: (event: string, callback: () => void) => events.set(event, callback), removeEventListener: vi.fn(),
   }
   const ref = { current: list as unknown as HTMLElement }
@@ -50,7 +50,7 @@ it('keeps a reader where they moved the thread, up or down, even when the move l
   vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn() })
   vi.stubGlobal('MutationObserver', class { observe = vi.fn(); disconnect = vi.fn() })
   const list = {
-    scrollTop: 0, scrollHeight: 2000, clientHeight: 200, children: [],
+    scrollTop: 0, scrollHeight: 2000, clientHeight: 200, children: [], querySelectorAll: () => [],
     addEventListener: (event: string, callback: () => void) => events.set(event, callback), removeEventListener: vi.fn(),
   }
   const ref = { current: list as unknown as HTMLElement }
@@ -90,7 +90,7 @@ it('a short move up stays put while words arrive, a wheel that does not leave th
   vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn() })
   vi.stubGlobal('MutationObserver', class { observe = (_node: unknown, options: { characterData?: boolean; childList?: boolean; subtree?: boolean }) => { observed = options }; disconnect = vi.fn() })
   const list = {
-    scrollTop: 0, scrollHeight: 2000, clientHeight: 200, children: [],
+    scrollTop: 0, scrollHeight: 2000, clientHeight: 200, children: [], querySelectorAll: () => [],
     addEventListener: (event: string, callback: (event?: { deltaY?: number }) => void) => events.set(event, callback), removeEventListener: vi.fn(),
   }
   const ref = { current: list as unknown as HTMLElement }
@@ -118,4 +118,60 @@ it('a short move up stays put while words arrive, a wheel that does not leave th
   list.scrollHeight = 3000
   useStickToBottom(ref, turns, 'three')
   expect(paint).toBeTypeOf('function')
+})
+
+it('follows a new answer card only until its top reaches the top of the thread, then lets it grow below, and goes to the foot on request', () => {
+  const events = new Map<string, () => void>()
+  let paint: ((now: number) => void) | undefined
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  tokens()
+  vi.stubGlobal('requestAnimationFrame', (callback: (now: number) => void) => { paint = callback; return 1 })
+  vi.stubGlobal('cancelAnimationFrame', () => { paint = undefined })
+  vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn() })
+  vi.stubGlobal('MutationObserver', class { observe = vi.fn(); disconnect = vi.fn() })
+  const row = (kind: string, offset: number) => ({ offset, matches: (selector: string) => selector === kind, getBoundingClientRect: () => ({ top: offset - list.scrollTop }) })
+  const rows: ReturnType<typeof row>[] = [row('.bubble-turn.mine', 100), row('.bubble-msg.assistant', 160)]
+  const list = {
+    scrollTop: 0, scrollHeight: 400, clientHeight: 300, children: [], querySelectorAll: () => rows,
+    getBoundingClientRect: () => ({ top: 0 }),
+    addEventListener: (event: string, callback: () => void) => events.set(event, callback), removeEventListener: vi.fn(),
+  }
+  const ref = { current: list as unknown as HTMLElement }
+  const turns = [{ role: 'user' }, { role: 'assistant', streaming: false }]
+  useStickToBottom(ref, turns, 'four')
+  expect(list.scrollTop).toBe(100)
+  list.scrollHeight = 2000
+  useStickToBottom(ref, turns, 'four')
+  paint!(performance.now() + 300)
+  expect(list.scrollTop).toBe(1700)
+
+  const asked = [...turns, { role: 'user' }]
+  rows.push(row('.bubble-turn.mine', 1950))
+  list.scrollHeight = 2050
+  useStickToBottom(ref, asked, 'four')
+  paint!(performance.now() + 300)
+  expect(list.scrollTop).toBe(1750)
+  expect(seen.away).toBe(false)
+
+  const answered = [...asked, { role: 'assistant', streaming: true }]
+  rows.push(row('.bubble-msg.assistant', 2020))
+  list.scrollHeight = 2400
+  useStickToBottom(ref, answered, 'four')
+  paint!(performance.now() + 300)
+  expect(list.scrollTop).toBe(2020)
+  expect(seen.away).toBe(true)
+  paint = undefined
+  list.scrollHeight = 3200
+  useStickToBottom(ref, answered, 'four')
+  expect(paint).toBeUndefined()
+  expect(list.scrollTop).toBe(2020)
+
+  useStickToBottom(ref, answered, 'four').toFoot()
+  paint!(performance.now() + 300)
+  expect(list.scrollTop).toBe(2900)
+  expect(seen.away).toBe(false)
+  list.scrollHeight = 3400
+  useStickToBottom(ref, answered, 'four')
+  paint!(performance.now() + 300)
+  expect(list.scrollTop).toBe(3100)
 })

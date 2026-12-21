@@ -19,7 +19,7 @@ button.room-chip:hover { background: linear-gradient(var(--fill-hover), var(--fi
 .turn-after { display: contents; }
 .turn-after.arrived:not(:empty) { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); min-width: 0; width: 100%; }
 
-.bubble-turn { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.bubble-turn { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 80px; }
 .bubble-reply { position: fixed; position-anchor: var(--copy-anchor); display: grid; place-items: center; width: var(--hit); height: var(--hit); padding: 0; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text-2); opacity: 0; transition: opacity var(--motion) var(--ease); }
 .bubble-msg.user { anchor-name: var(--copy-anchor); }
 .bubble-msg.user > .bubble-reply { top: calc(anchor(center) - var(--hit) / 2); right: calc(anchor(left) + var(--space-1)); }
@@ -31,7 +31,6 @@ button.room-chip:hover { background: linear-gradient(var(--fill-hover), var(--fi
 .chat-notice > .reply-compose-to { flex: none; font-weight: 600; }
 .bubble-turn:empty { display: none; }
 .bubble-turn > * { flex-shrink: 0; }
-.bubble-turn:not(.live) { content-visibility: auto; contain-intrinsic-size: auto 80px; }
 .bubble-turn.mine { align-items: flex-end; margin-top: var(--space-3); }
 .bubble-turn.mine + .bubble-turn.mine { margin-top: 0; }
 .bubble-turn.theirs { align-items: flex-start; padding-left: var(--avatar-gutter); }

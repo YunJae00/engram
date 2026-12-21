@@ -402,6 +402,11 @@ test('the last answer stays above the composer and its soft scroll edge as the d
     text: Array.from({ length: 28 }, (_, i) => `Review item ${i + 1}: spacing, typography and page alignment.`).join('\n\n') + '\n\nFinal visible line.',
   })
   await expect(page.locator('.bots-thread')).toContainText('Final visible line.')
+  await expect.poll(() => page.locator('.bots-thread').evaluate((node) => {
+    const answers = node.querySelectorAll('.bubble-msg.assistant')
+    return Math.round(answers[answers.length - 1]!.getBoundingClientRect().top - node.getBoundingClientRect().top)
+  }), 'a long answer stops when its top reaches the top of the thread').toBe(0)
+  await page.getByTestId('room-jump').click()
   for (const draft of ['', 'One\nTwo\nThree\nFour\nFive\nSix']) {
     await input.fill(draft)
     await screenshot(draft ? 'conversation-growing.png' : 'conversation-answer.png')

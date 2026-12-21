@@ -27,21 +27,36 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
       let ease = (progress: number) => progress
       const bottom = () => Math.max(0, list.scrollHeight - list.clientHeight)
       const gap = () => bottom() - list.scrollTop
+      let passed: Element | null = null
+      const reply = (): Element | null => {
+        const rows = list.querySelectorAll('.bubble-turn.mine, .bubble-msg.assistant')
+        const last = rows[rows.length - 1]
+        return last && last !== passed && last.matches('.bubble-msg.assistant') ? last : null
+      }
+      passed = reply()
+      const cardTop = (): number => {
+        const card = reply()
+        return card ? Math.max(0, list.scrollTop + card.getBoundingClientRect().top - list.getBoundingClientRect().top) : Infinity
+      }
+      const target = () => Math.min(bottom(), cardTop())
       const mark = (next: boolean) => { if (next === shownAway) return; shownAway = next; setAway(next) }
       const release = () => {
         pinned = false
         if (frame) { cancelAnimationFrame(frame); frame = 0 }
         mark(gap() > AT_FOOT)
       }
-      const pin = () => { pinned = true; mark(false) }
+      const pin = () => { pinned = true; passed = reply() ?? passed; mark(false) }
       const tick = (now: number) => {
         frame = 0
         if (!pinned) return
         const progress = span ? Math.max(0, Math.min(1, (now - started) / span)) : 1
-        list.scrollTop = from + (bottom() - from) * ease(progress)
+        const end = target()
+        list.scrollTop = from + (end - from) * ease(progress)
         applied = list.scrollTop
         if (progress < 1) frame = requestAnimationFrame(tick)
+        else settle()
       }
+      const settle = () => { if (bottom() - target() >= 1) { passed = reply(); pinned = false; mark(gap() > AT_FOOT) } }
       const scroll = () => {
         const next = list.scrollTop
         if (Math.abs(next - applied) < 1) return
@@ -59,7 +74,7 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
         if (frame) return
         from = list.scrollTop
         applied = from
-        if (Math.abs(bottom() - from) < 1) return
+        if (Math.abs(target() - from) < 1) { settle(); return }
         span = motionMs('--motion-slow')
         ease = motionEase('--ease')
         started = performance.now()

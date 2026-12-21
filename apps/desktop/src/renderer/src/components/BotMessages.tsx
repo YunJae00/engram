@@ -4,7 +4,7 @@ import { failedTurnAsks, type BotMessage, type SpeakerWork } from '../lib/botThr
 import type { BotDto } from '../../../shared/types.js'
 import { isStep } from '../../../shared/bot-state.js'
 import { Avatar, avatarFace } from './Avatar.js'
-import { drawnBubbles, laterFiles, linkedFiles, restatedAnswers, staleLinks } from '../markdown.js'
+import { drawnBubbles, laterFiles, linkedFiles, staleLinks } from '../markdown.js'
 import { ChatFiles } from '../lib/docTabs.js'
 import { StreamingAnswer } from './StreamingAnswer.js'
 import { ErrorAnswer, isProviderError } from './ErrorAnswer.js'
@@ -142,8 +142,8 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
   const lastAssistant = shown.reduce((found, message, index) => message.role === 'assistant' && !message.sent && !message.card ? index : found, -1)
   const lang = threadLang(messages)
   const anchorBase = `--copy-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
-  const dividers = dividerBefore(shown), now = new Date(), skips = laterFiles(shown), restated = restatedAnswers(shown)
-  const turnAt = shown.map((m, i) => !m.sent && !m.event && !m.card && !(m.role === 'user' && m.by) && !(m.role === 'assistant' && kinds[i] !== 'pending' && (m.progress || restated[i] || (!m.text.trim() && !m.attachments?.length && !failed(m)))))
+  const dividers = dividerBefore(shown), now = new Date(), skips = laterFiles(shown)
+  const turnAt = shown.map((m, i) => !m.sent && !m.event && !m.card && !(m.role === 'user' && m.by) && !(m.role === 'assistant' && kinds[i] !== 'pending' && (m.progress || (!m.text.trim() && !m.attachments?.length && !failed(m)))))
   const runEnd = runEnds(shown, shown.map((m, i) => (turnAt[i]! && kinds[i] !== 'pending' && !m.streaming) || (!m.sent && !m.event && m.role === 'user' && !!m.by)), dividers, sender)
   let before: BotMessage | undefined
   return <ChatFiles.Provider value={linkedFiles(messages)}>

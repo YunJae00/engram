@@ -8,9 +8,9 @@ import { botChannel, createBotThreads } from '../src/renderer/src/lib/botThreads
 import type { EngramApi, EngramEvent } from '../src/shared/types.js'
 import { appendBotTurn, readBotTranscript, engineCwd, runBot, type Engine, type EngineJobInput } from 'core'
 
-const state = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>(), clipboard: vi.fn(), owner: { webContents: { mainFrame: {} } } }))
+const state = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>(), clipboard: vi.fn(), rich: vi.fn(), owner: { webContents: { mainFrame: {} } } }))
 vi.mock('electron', () => ({
-  clipboard: { writeText: state.clipboard },
+  clipboard: { writeText: state.clipboard, write: state.rich },
   nativeImage: { createFromBuffer: (data: Buffer) => ({ isEmpty: () => data.toString() !== 'valid image', getSize: () => ({ width: 8, height: 8 }), toBitmap: () => Buffer.alloc(8 * 8 * 4, 255) }) },
   ipcMain: { removeHandler: vi.fn(), handle: (name: string, handler: (...args: unknown[]) => unknown) => state.handlers.set(name, handler) },
 }))
@@ -24,6 +24,7 @@ beforeEach(async () => {
   const paths = vaultPaths(root)
   for (const path of [paths.inbox, paths.notes, paths.sources]) await mkdir(path, { recursive: true })
   state.clipboard.mockClear()
+  state.rich.mockClear()
 })
 afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
@@ -380,6 +381,12 @@ it('copies through native clipboard and restricts attachment/copy IPC to the mai
   expect(state.clipboard).toHaveBeenCalledExactlyOnceWith('if ready:\n    run()\n')
   expect(() => copy(event, null)).toThrow('too large')
   expect(() => copy(event, 'x'.repeat(2_000_001))).toThrow('too large')
+  copy(event, '표\n가\t1', '<table><tr><td>가</td><td>1</td></tr></table>')
+  expect(state.rich).toHaveBeenCalledExactlyOnceWith({ text: '표\n가\t1', html: '<table><tr><td>가</td><td>1</td></tr></table>' })
+  expect(() => copy(event, 'x', 7)).toThrow('too large')
+  expect(() => copy(event, 'x', 'x'.repeat(2_000_001))).toThrow('too large')
+  expect(state.clipboard).toHaveBeenCalledOnce()
+  expect(state.rich).toHaveBeenCalledOnce()
   for (const name of ['clipboard:writeText', 'chat:attach', 'chat:attachmentCopy']) {
     expect(() => state.handlers.get(name)!({ ...event, senderFrame: {} }, 'input.txt', Buffer.from('safe'))).toThrow('main window')
     expect(() => state.handlers.get(name)!({ ...event, sender: { mainFrame: event.senderFrame } }, 'input.txt', Buffer.from('safe'))).toThrow('main window')

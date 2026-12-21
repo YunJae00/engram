@@ -24,6 +24,8 @@
 .answer-code { position: relative; margin: 10px 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-box); background: var(--bg-window); }
 .answer-code-head { position: absolute; top: 6px; right: 6px; }
 .answer-code-head button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: var(--radius-row); background: var(--bg-window); color: var(--text-3); transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
+.answer-code-head button .copied-icon, .answer-code-head button[data-copied] .copy-icon { display: none; }
+.answer-code-head button[data-copied] .copied-icon { display: block; }
 .answer-code-head button:hover { background: var(--fill-control); color: var(--text); }
 .answer-code pre { margin: 0; padding: var(--space-3) 44px var(--space-3) 14px; overflow-x: auto; white-space: pre; }
 .answer-code pre code { padding: 0; border-radius: 0; background: transparent; font-size: 13px; line-height: 20px; overflow-wrap: normal; }

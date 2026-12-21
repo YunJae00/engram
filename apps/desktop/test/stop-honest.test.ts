@@ -35,8 +35,8 @@ describe('stopping an answer', () => {
     expect(store.stop(BOT, 'x', threadT('ko')('bubble.stopped'))).toBe('멈췄어요.')
     const messages = store.thread(BOT).messages
     expect(messages.map(m => m.text)).toEqual(['정리해줘', '회의 안건을 정리했어요', '멈췄어요.'])
-    expect(messages[1]).toEqual({ role: 'assistant', text: '회의 안건을 정리했어요', streaming: false })
-    expect(messages[2]).toEqual({ role: 'assistant', text: '멈췄어요.' })
+    expect(messages[1]).toEqual({ role: 'assistant', text: '회의 안건을 정리했어요', streaming: false, at: expect.any(String) })
+    expect(messages[2]).toEqual({ role: 'assistant', text: '멈췄어요.', at: expect.any(String) })
     expect(messages.some(m => m.streaming)).toBe(false)
   })
 

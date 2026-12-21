@@ -102,7 +102,10 @@ test('a reload keeps every chat, a new bot shows its room in the same window wit
   await long.getByRole('button', { name: 'Copy code', exact: true }).click()
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe('if ready:\n    run()\n')
   await long.getByRole('button', { name: 'Copy answer', exact: true }).last().click()
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toContain('```python\nif ready:\n    run()\n```')
+  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toContain('if ready:\n    run()')
+  const copied = await app.evaluate(({ clipboard }) => ({ text: clipboard.readText(), html: clipboard.readHTML() }))
+  expect(copied.text).not.toContain('```')
+  expect(copied.html).toContain('<code class="language-python">if ready:')
   const geometry = await long.locator('.bots-chat').evaluate((node) => {
     const composer = node.querySelector('.bots-write')!.getBoundingClientRect()
     const thread = node.querySelector('.bots-thread')!

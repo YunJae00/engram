@@ -86,11 +86,14 @@ function streamingAt(list: BotMessage[]): number {
   return -1
 }
 
+const stamp = (): string => new Date().toISOString()
+const opening = (by?: BotMessage['by']): BotMessage => ({ role: 'assistant', text: '', streaming: true, at: stamp(), ...(by ? { by } : {}) })
+
 function seated(list: BotMessage[]): BotMessage[] {
   let at = list.length
   while (at > 0 && list[at - 1]!.role === 'user') at--
   if (at < list.length) at++
-  return [...list.slice(0, at), { role: 'assistant', text: '', streaming: true }, ...list.slice(at)]
+  return [...list.slice(0, at), opening(), ...list.slice(at)]
 }
 
 const asidesEnd = (list: BotMessage[], at: number): number => { let to = at + 1; while (list[to]?.aside) to++; return to }
@@ -114,20 +117,20 @@ function spoken(list: BotMessage[], event: Spoken): BotMessage[] {
   while (at >= 0 && !(list[at]!.streaming && list[at]!.by?.id === event.by.id)) at--
   const row = list[at]
   const next = [...list]
-  if (event.type === 'chat:error') return [...(row ? [...next.slice(0, at), ...next.slice(at + 1)] : next), { role: 'assistant', text: event.message, error: true, by: event.by, ...(event.provider ? { provider: event.provider } : {}) }]
+  if (event.type === 'chat:error') return [...(row ? [...next.slice(0, at), ...next.slice(at + 1)] : next), { role: 'assistant', text: event.message, at: stamp(), error: true, by: event.by, ...(event.provider ? { provider: event.provider } : {}) }]
   if (event.type === 'chat:done') {
     if (!event.text.trim() || storedKey(next, event.key)) return next.filter((_, i) => i !== at)
     const kept = event.key ? { key: event.key } : {}
     if (row) return next.map((m, i) => i === at ? { ...m, ...kept, text: event.text, streaming: false } : m)
-    return next.some(m => m.by?.id === event.by.id && m.text === event.text) ? next : [...next, { role: 'assistant', text: event.text, by: event.by, ...kept }]
+    return next.some(m => m.by?.id === event.by.id && m.text === event.text) ? next : [...next, { role: 'assistant', text: event.text, at: stamp(), by: event.by, ...kept }]
   }
   if (event.type === 'chat:first') {
-    if (storedKey(next, event.key)) return row ? next.map((m, i) => i === at ? { ...m, text: '' } : m) : [...next, { role: 'assistant', text: '', streaming: true, by: event.by }]
-    const kept: BotMessage = { role: 'assistant', text: event.text, id: event.id, key: event.key, by: event.by }
-    return [...(row ? [...next.slice(0, at), kept, ...next.slice(at + 1)] : [...next, kept]), { role: 'assistant', text: '', streaming: true, by: event.by }]
+    if (storedKey(next, event.key)) return row ? next.map((m, i) => i === at ? { ...m, text: '' } : m) : [...next, opening(event.by)]
+    const kept: BotMessage = { role: 'assistant', text: event.text, at: stamp(), id: event.id, key: event.key, by: event.by }
+    return [...(row ? [...next.slice(0, at), kept, ...next.slice(at + 1)] : [...next, kept]), opening(event.by)]
   }
   if (event.reset) return row ? next.map((m, i) => i === at ? { ...m, text: '' } : m) : next
-  if (!row) return [...next, { role: 'assistant', text: event.text, streaming: true, by: event.by }]
+  if (!row) return [...next, { role: 'assistant', text: event.text, at: stamp(), streaming: true, by: event.by }]
   next[at] = { ...row, text: row.text + event.text }
   return next
 }
@@ -169,7 +172,7 @@ export function createBotThreads(initialSelected: string | null = null) {
     const kept = thread(id).messages.filter((m) => !(m.role === 'assistant' && m.streaming))
     const earlier = kept.at(-1)?.error ? kept.at(-1)! : undefined
     const turn = thread(id).turn
-    const said: BotMessage = { role: 'assistant', text: text || earlier?.text || '', error: true, ...(turn ? { turn } : {}), ...(kind ?? earlier?.errorKind ? { errorKind: kind ?? earlier?.errorKind } : {}), ...(provider ?? earlier?.provider ? { provider: provider ?? earlier?.provider } : {}) }
+    const said: BotMessage = { role: 'assistant', text: text || earlier?.text || '', at: stamp(), error: true, ...(turn ? { turn } : {}), ...(kind ?? earlier?.errorKind ? { errorKind: kind ?? earlier?.errorKind } : {}), ...(provider ?? earlier?.provider ? { provider: provider ?? earlier?.provider } : {}) }
     settle(id, [...(earlier ? kept.slice(0, -1) : kept), said])
   }
 
@@ -325,14 +328,14 @@ export function createBotThreads(initialSelected: string | null = null) {
         workLines: [],
         turn,
         ...(scheduled ? {} : { draft: '', attachments: [], restored: false, reply: undefined }),
-        messages: [...current.messages, { role: 'user' as const, text: message, turn, ...(attachments.length ? { attachments } : {}), ...(scheduled ? { scheduled: true } : {}), ...(re ? { re } : {}) }, { role: 'assistant', text: '', streaming: true }],
+        messages: [...current.messages, { role: 'user' as const, text: message, at: stamp(), turn, ...(attachments.length ? { attachments } : {}), ...(scheduled ? { scheduled: true } : {}), ...(re ? { re } : {}) }, opening()],
       })
       return history
     },
     carryOn(id: string): void {
       const current = thread(id)
       if (streamingAt(current.messages) >= 0) return
-      patch(id, { busy: true, awaitingModel: false, adopted: false, stopped: false, startedAt: Date.now(), workLines: [], messages: [...current.messages, { role: 'assistant', text: '', streaming: true }] })
+      patch(id, { busy: true, awaitingModel: false, adopted: false, stopped: false, startedAt: Date.now(), workLines: [], messages: [...current.messages, opening()] })
     },
     adopt(id: string): void {
       const current = thread(id)
@@ -363,9 +366,9 @@ export function createBotThreads(initialSelected: string | null = null) {
     noteUser(id: string, text: string, attachments: string[] = [], absorbed = false, re?: string): void {
       const current = thread(id), open = current.busy && absorbed ? streamingAt(current.messages) : -1
       const at = open >= 0 && current.messages[open]!.text.trim() ? asidesEnd(current.messages, open) : open
-      const said: BotMessage = { role: 'user', text, ...(attachments.length ? { attachments } : {}), ...(at >= 0 ? { aside: true } : {}), ...(current.busy && current.turn ? { turn: current.turn } : {}), ...(re ? { re } : {}) }
+      const said: BotMessage = { role: 'user', text, at: stamp(), ...(attachments.length ? { attachments } : {}), ...(at >= 0 ? { aside: true } : {}), ...(current.busy && current.turn ? { turn: current.turn } : {}), ...(re ? { re } : {}) }
       const messages: BotMessage[] = at >= 0 ? [...current.messages.slice(0, at), said, ...current.messages.slice(at)] : [...current.messages, said]
-      if (current.busy && streamingAt(messages) < 0) messages.push({ role: 'assistant', text: '', streaming: true })
+      if (current.busy && streamingAt(messages) < 0) messages.push(opening())
       patch(id, { messages, reply: undefined })
     },
     seatUser(id: string, text: string, inbox: string, waits: boolean): void {
@@ -390,10 +393,10 @@ export function createBotThreads(initialSelected: string | null = null) {
       settle(
         id,
         cut
-          ? [...current.messages.slice(0, at), { ...current.messages[at]!, streaming: false }, ...current.messages.slice(at + 1), { role: 'assistant' as const, text: marker! }]
+          ? [...current.messages.slice(0, at), { ...current.messages[at]!, streaming: false }, ...current.messages.slice(at + 1), { role: 'assistant' as const, text: marker!, at: stamp() }]
           : at >= 0 && !current.messages[at]!.text ? [...current.messages.slice(0, at), ...current.messages.slice(at + 1), { ...current.messages[at]!, streaming: false, text: fallback }]
           : current.messages.some(m => m.role === 'assistant' && m.streaming && !m.by) ? current.messages.map((m) => (m.role === 'assistant' && m.streaming && !m.by ? { ...m, streaming: false, text: m.text || fallback } : m))
-          : [...current.messages.filter(m => !m.streaming || m.text).map(m => m.streaming ? { ...m, streaming: false } : m), { role: 'assistant' as const, text: fallback }],
+          : [...current.messages.filter(m => !m.streaming || m.text).map(m => m.streaming ? { ...m, streaming: false } : m), { role: 'assistant' as const, text: fallback, at: stamp() }],
         { busy: false, taskWorking: false, awaitingModel: false, speakers: {}, startedAt: null, stopped: true, stopping: true, stopCount: (current.stopCount ?? 0) + 1, waiting: [] },
       )
       return cut ? marker! : fallback
@@ -445,13 +448,13 @@ export function createBotThreads(initialSelected: string | null = null) {
       }
       if (event.type === 'chat:first') {
         const at = streamingAt(current.messages), next = [...current.messages]
-        const kept: BotMessage = { role: 'assistant', text: event.text, id: event.id, key: event.key }
+        const kept: BotMessage = { role: 'assistant', text: event.text, at: stamp(), id: event.id, key: event.key }
         if (storedKey(next, event.key)) {
-          if (at < 0) next.push({ role: 'assistant', text: '', streaming: true })
+          if (at < 0) next.push(opening())
           else next[at] = { ...next[at]!, text: '' }
         }
-        else if (at < 0) next.push(kept, { role: 'assistant', text: '', streaming: true })
-        else { next[at] = kept; next.splice(asidesEnd(next, at), 0, { role: 'assistant', text: '', streaming: true }) }
+        else if (at < 0) next.push(kept, opening())
+        else { next[at] = kept; next.splice(asidesEnd(next, at), 0, opening()) }
         patch(id, { messages: next })
         return id
       }

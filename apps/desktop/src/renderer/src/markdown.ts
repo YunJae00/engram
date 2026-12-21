@@ -71,7 +71,8 @@ export function answerText(text: string): string {
 const SHORT_CELL = 16
 const SHORT_LINK = 20
 const NUMERIC_CELL = /^[^\p{L}]*\d[^\p{L}]*\p{L}{0,3}$/u
-const COPY_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
+const COPIED_ICON = '<svg class="copied-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'
+const COPY_ICON = '<svg class="copy-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>'
 const plainText = (html: string): string => html.replace(/<[^>]+>/g, '').replace(/&(?:amp|lt|gt|quot|#39);/g, 'x').trim()
 const shortCell = (plain: string): boolean => plain.length <= SHORT_CELL || !/\s/.test(plain)
 
@@ -120,26 +121,7 @@ export function laterFiles(messages: readonly (Filed & { role: string })[]): str
   return out
 }
 
-const saidLines = (text: string): string[] => answerText(text).split('\n')
-  .filter(line => !/^[\s|:-]*-[\s|:-]*$/.test(line))
-  .map(line => line.replace(FILE_LINK, '$1').replace(/^\s*(?:>\s*)*(?:#{1,6}\s+)?(?:[-*+]\s+)?/, '')
-    .replace(/(?<![\p{L}\p{N}])[*_`]+|[*_`]+(?![\p{L}\p{N}])/gu, '').replace(/\s*\|\s*/g, '|').replace(/\s+/g, ' ').trim().toLowerCase())
-  .filter(Boolean)
-
-export function restatedAnswers(messages: readonly (Filed & { role: string; evidence?: unknown })[]): boolean[] {
-  const out: boolean[] = []
-  let later: { said: Set<string>; files: Set<string>; evidence: boolean }[] = []
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const { role, text, evidence } = messages[i]!
-    if (role !== 'assistant') { later = []; out[i] = false; continue }
-    const lines = saidLines(text), files = filesOf(messages[i]!)
-    out[i] = lines.length > 0 && later.some(answer => (!evidence || answer.evidence)
-      && files.every(id => answer.files.has(id)) && lines.every(line => answer.said.has(line)))
-    if (lines.length) later.push({ said: new Set(lines), files: new Set(files), evidence: !!evidence })
-  }
-  return out
-}
-
+const LINE_BREAK = /^<br\s*\/?>$/i
 const SAFE_HREF = /^(?:https?:\/\/|mailto:|engram-artifact:)/i
 const HTML_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
 const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, char => HTML_ESCAPES[char]!)
@@ -167,7 +149,61 @@ export function streamParts(text: string): { settled: string; tail: string } {
     if (!open && hasBreak && (line.trim() === '' || closed || HEADING.test(line) || RULE.test(line))) cut = next
     offset = next
   }
-  return cut > 0 && cut < text.length ? { settled: text.slice(0, cut), tail: text.slice(cut) } : { settled: '', tail: text }
+  return cut > 0 && cut < text.length ? { settled: text.slice(0, cut), tail: finishedTail(text.slice(cut)) } : { settled: '', tail: finishedTail(text) }
+}
+
+const TABLE_ROW = /^\s*\|/
+const DELIMITER_ROW = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
+
+function heldTable(lines: string[]): number {
+  const end = lines.at(-1) === '' ? lines.length - 1 : lines.length
+  let start = end
+  while (start > 0 && TABLE_ROW.test(lines[start - 1]!)) start--
+  const rows = end - start
+  if (rows === 1) return start
+  return rows === 2 && DELIMITER_ROW.test(lines[start + 1]!) && end === lines.length ? start : lines.length
+}
+
+const CLOSERS: Record<string, string> = { '`': '`', '**': '**', '~~': '~~', '*': '*', '[': ']()' }
+
+function closedLine(line: string): string {
+  const open: { mark: string; at: number }[] = []
+  const top = (): string | undefined => open.at(-1)?.mark
+  const toggle = (mark: string, at: number): void => {
+    const found = open.map(one => one.mark).lastIndexOf(mark)
+    if (found >= 0) open.length = found
+    else open.push({ mark, at })
+  }
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i]!
+    if (char === '\\') { i++; continue }
+    if (top() === '`') { if (char === '`') open.pop(); continue }
+    if (top() === '(') { if (char === ')') open.pop(); continue }
+    if (char === '`') open.push({ mark: '`', at: i })
+    else if (line.startsWith('**', i) || line.startsWith('~~', i)) { toggle(line.slice(i, i + 2), i); i++ }
+    else if (char === '*') { if (top() === '*' || /\S/.test(line[i + 1] ?? '')) toggle('*', i) }
+    else if (char === '[') open.push({ mark: '[', at: i })
+    else if (char === ']' && top() === '[') { open.pop(); if (line[i + 1] === '(') { open.push({ mark: '(', at: i + 1 }); i++ } }
+  }
+  let body = line, closing = ''
+  for (const one of open.reverse()) {
+    if (one.mark === '(') { body = body.slice(0, one.at + 1); closing += ')' }
+    else if (!closing && !body.slice(one.at + one.mark.length).trim()) body = body.slice(0, one.at)
+    else closing += CLOSERS[one.mark]
+  }
+  return body.trimEnd() + closing
+}
+
+function finishedTail(tail: string): string {
+  const lines = tail.split('\n')
+  let fenced = false
+  for (const line of lines) if (FENCE.test(line)) fenced = !fenced
+  if (fenced) return tail
+  const kept = lines.slice(0, heldTable(lines))
+  let last = kept.length - 1
+  while (last >= 0 && !kept[last]!.trim()) last--
+  if (last >= 0 && !TABLE_ROW.test(kept[last]!)) kept[last] = closedLine(kept[last]!)
+  return kept.join('\n')
 }
 
 type AnswerSlot = { label: string; key: string; text: string; html: string }
@@ -201,8 +237,8 @@ function renderAnswerHtml(text: string, sourceUrls: string[], roster: readonly C
   }
   const plain = renderer.text.bind(renderer)
   renderer.text = token => 'tokens' in token && token.tokens || ('escaped' in token && token.escaped) || !roster.length ? plain(token) : mentionChips(token.text, roster).map(part => part.one ? renderToStaticMarkup(createElement(MentionChip, { one: part.one, text: part.text })) : escapeHtml(part.text)).join('')
-  renderer.html = token => escapeHtml(token.text)
-  renderer.image = token => escapeHtml(token.text)
+  renderer.html = token => LINE_BREAK.test(token.text) ? '<br>' : escapeHtml(token.text)
+  renderer.image = token => SAFE_HREF.test(token.href) ? `<a href="${escapeHtml(token.href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(token.text || token.href)}</a>` : escapeHtml(token.text)
   const paragraph = renderer.paragraph.bind(renderer)
   renderer.paragraph = token => {
     const links = token.tokens.filter(item => item.type !== 'br' && (item.type !== 'text' || item.raw.trim()))
@@ -215,6 +251,6 @@ function renderAnswerHtml(text: string, sourceUrls: string[], roster: readonly C
   renderer.table = token => tableHtml(token, tokens => renderer.parser.parseInline(tokens))
   renderer.checkbox = token => `<span class="answer-check"${token.checked ? ' data-checked="true"' : ''}></span>`
   const code = renderer.code.bind(renderer)
-  renderer.code = token => `<div class="answer-code"><div class="answer-code-head"><button type="button" data-copy-code="true" aria-label="${t('answer.copyCode')}" title="${t('answer.copyCode')}">${COPY_ICON}</button></div>${code(token)}</div>`
-  return marked.parse(dedent(visible) || '…', { async: false, breaks: true, renderer, tokenizer: markdownTokenizer() }) as string
+  renderer.code = token => `<div class="answer-code"><div class="answer-code-head"><button type="button" data-copy-code="true" aria-label="${t('answer.copyCode')}" title="${t('answer.copyCode')}">${COPY_ICON}${COPIED_ICON}</button></div>${code(token)}</div>`
+  return marked.parse(dedent(visible), { async: false, breaks: true, renderer, tokenizer: markdownTokenizer() }) as string
 }

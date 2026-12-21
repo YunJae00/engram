@@ -82,7 +82,7 @@ describe('botThreads', () => {
     store.handleEvent({ type: 'chat:token', channel, text: 'Partial' })
     store.handleEvent({ type: 'chat:done', channel, text: 'Finished' })
     store.handleEvent({ type: 'bot:working', channel, working: false })
-    expect(store.thread(BOT).messages).toEqual([{ role: 'assistant', text: 'Finished', streaming: false }])
+    expect(store.thread(BOT).messages).toEqual([{ role: 'assistant', text: 'Finished', streaming: false, at: expect.any(String) }])
   })
   it('keeps Stop available after an answer until the task releases its channel', () => {
     const store = createBotThreads(BOT)
@@ -204,7 +204,7 @@ describe('botThreads', () => {
     const thread = store.thread(BOT)
     expect(thread.busy).toBe(false)
     expect(thread.workLines).toEqual([])
-    expect(thread.messages.at(-1)).toEqual({ role: 'assistant', text: 'ab?', streaming: false, options: ['a', 'b'] })
+    expect(thread.messages.at(-1)).toEqual({ role: 'assistant', text: 'ab?', streaming: false, options: ['a', 'b'], at: expect.any(String) })
   })
 
   it('does not duplicate a routine request persisted before its replay finishes', () => {
@@ -242,12 +242,12 @@ describe('botThreads', () => {
     store.begin(BOT, 'q')
     store.stop(BOT, 'Stopped.')
     expect(store.thread(BOT).busy).toBe(false)
-    expect(store.thread(BOT).messages.at(-1)).toEqual({ role: 'assistant', text: 'Stopped.', streaming: false })
+    expect(store.thread(BOT).messages.at(-1)).toEqual({ role: 'assistant', text: 'Stopped.', streaming: false, at: expect.any(String) })
     store.begin(BOT, 'again')
     const turn = store.thread(BOT).turn
     store.handleEvent({ type: 'chat:error', channel, message: 'no engine' })
     expect(store.thread(BOT).busy).toBe(false)
-    expect(store.thread(BOT).messages.at(-1)).toEqual({ role: 'assistant', text: 'no engine', error: true, turn })
+    expect(store.thread(BOT).messages.at(-1)).toEqual({ role: 'assistant', text: 'no engine', error: true, at: expect.any(String), turn })
     expect(store.thread(BOT).turn).toBeUndefined()
   })
 
@@ -536,4 +536,14 @@ describe('a group member\'s reply that is still streaming', () => {
     store.handleEvent({ type: 'chat:done', channel, text: '창고 B 우산은 12개예요. [재고표](https://stock.example/b)' })
     expect(store.thread(BOT).messages.map(m => m.text)).toEqual(['우산 재고 몇 개야?', '재고표부터 볼게요.', '창고 B 것만', '창고 B 우산은 12개예요. [재고표](https://stock.example/b)'])
   })
+})
+
+it('every row the live thread creates carries its time from creation', () => {
+  const store = createBotThreads()
+  const channel = botChannel('live-at')
+  store.begin('live-at', '안녕')
+  store.handleEvent({ type: 'chat:first', channel, id: 't1', key: 'first:t1', text: '찾아볼게요.' })
+  store.handleEvent({ type: 'chat:token', channel, text: '찾았어요.' })
+  store.noteUser('live-at', '하나 더')
+  for (const message of store.thread('live-at').messages) expect(Date.parse(message.at ?? '')).not.toBeNaN()
 })

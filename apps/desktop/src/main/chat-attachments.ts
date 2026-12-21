@@ -170,8 +170,10 @@ export function registerChatAttachmentIpc(paths: VaultPaths): void {
     if (text.length > 2_000_000 || text.includes('\0')) throw new Error('This attachment cannot be copied as plain text.')
     clipboard.writeText(text)
   })
-  handle('clipboard:writeText', (text) => {
+  handle('clipboard:writeText', (text, html) => {
     if (typeof text !== 'string' || text.length > 2_000_000) throw new Error('Text is too large to copy.')
-    clipboard.writeText(text)
+    if (html === undefined) { clipboard.writeText(text); return }
+    if (typeof html !== 'string' || html.length > 2_000_000) throw new Error('Text is too large to copy.')
+    clipboard.write({ text, html })
   })
 }
