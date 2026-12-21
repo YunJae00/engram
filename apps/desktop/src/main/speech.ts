@@ -9,12 +9,12 @@ import { voiceOnset } from './voice-onset.js'
 
 const MICROPHONE_OFF = 'Allow Openus in System Settings → Privacy & Security → Microphone'
 
-async function microphone(room: string, korean: boolean): Promise<void> {
+async function microphone(room: string, korean: boolean, signal: AbortSignal): Promise<void> {
   if (process.platform !== 'darwin') return
   const status = systemPreferences.getMediaAccessStatus('microphone')
   if (status === 'granted' || (status === 'not-determined' && await systemPreferences.askForMediaAccess('microphone'))) return
   const lane = botChannel(room), task = tIn(korean ? 'ko' : 'en', 'speech.listen')
-  if (await waitForPermission(lane, await permissionFailure(MICROPHONE_OFF, lane, { ask: task }), { task }) !== 'on') throw new Error(MICROPHONE_OFF)
+  if (await waitForPermission(lane, await permissionFailure(MICROPHONE_OFF, lane, { ask: task }), { task, signal }) !== 'on') throw new Error(MICROPHONE_OFF)
 }
 
 export function speechInput(say: (room: string, text: string) => Promise<void>) {
@@ -29,20 +29,29 @@ export function speechInput(say: (room: string, text: string) => Promise<void>) 
   }
   const heard = (event: SpeechEvent): void => { if (room) route(room, event) }
   if (!app.isPackaged && process.env['ENGRAM_TEST_SPEECH'] === '1') Object.assign(globalThis, { __engramSpeech: route })
-  const change = async (next: string | null, korean: boolean): Promise<void> => {
+  let wanted = new AbortController()
+  const stop = async (): Promise<void> => { if (host && !host.closed) await host.request('listen', { do: 'stop' }) }
+  const change = async (next: string | null, korean: boolean, signal: AbortSignal): Promise<void> => {
     if (room !== next) {
-      try { if (host && !host.closed) await host.request('listen', { do: 'stop' }) }
+      try { await stop() }
       finally { room = undefined }
     }
     if (next === null) return
-    await microphone(next, korean)
+    await microphone(next, korean, signal)
+    signal.throwIfAborted()
     if (!host || host.closed) host = new DesktopHost(undefined, heard)
     room = next
-    try { await host.request('listen', { do: 'start' }) }
-    catch (error) { room = undefined; throw error }
+    try { await host.request('listen', { do: 'start' }, signal) }
+    catch (error) {
+      room = undefined
+      await stop()
+      throw error
+    }
   }
   return (next: string | null, korean: boolean): Promise<void> => {
-    const changed = changing.then(() => change(next, korean))
+    if (next === null) { wanted.abort(); wanted = new AbortController() }
+    const signal = wanted.signal
+    const changed = changing.then(() => change(next, korean, signal))
     changing = changed.catch(() => undefined)
     return changed
   }

@@ -3,19 +3,27 @@ const fake = vi.hoisted(() => ({
   heard: undefined as undefined | ((event: { onset: true } | { final: boolean; text: string }) => void),
   sent: [] as Record<string, unknown>[],
   onStop: undefined as undefined | (() => void),
+  onStart: undefined as undefined | ((signal?: AbortSignal) => Promise<void>),
+  micStatus: 'granted',
+  permission: undefined as undefined | ((signal?: AbortSignal) => Promise<'on' | 'off'>),
 }))
 vi.mock('electron', () => ({
   app: { isPackaged: true },
   ipcMain: { handle: () => undefined },
-  systemPreferences: { getMediaAccessStatus: () => 'granted', askForMediaAccess: async () => true },
+  systemPreferences: { getMediaAccessStatus: () => fake.micStatus, askForMediaAccess: async () => true },
+}))
+vi.mock('../src/main/desktop-permission.js', () => ({ permissionFailure: async () => ({}) }))
+vi.mock('../src/main/desktop-permission-state.js', () => ({
+  waitForPermission: (_lane: string, _failure: unknown, context: { signal?: AbortSignal }) => fake.permission!(context.signal),
 }))
 vi.mock('../src/main/desktop-host.js', () => ({
   DesktopHost: class {
     closed = false
     constructor(_revoked: unknown, heard: typeof fake.heard) { fake.heard = heard }
-    async request(method: string, args: Record<string, unknown>) {
+    async request(method: string, args: Record<string, unknown>, signal?: AbortSignal) {
       fake.sent.push({ method, ...args })
       if (args['do'] === 'stop') fake.onStop?.()
+      if (args['do'] === 'start') await fake.onStart?.(signal)
       return { listening: args['do'] === 'start' }
     }
   },
@@ -113,5 +121,57 @@ it('partials and empty finals are never said, and a spoken stop word is said as 
   await settle()
   expect(said).toEqual(['a:멈춰.'])
   expect(stopAsked('멈춰.')).toBe(true)
+  await listen(null, true)
+})
+
+const aborted = (signal?: AbortSignal) => new Promise<never>((_resolve, reject) => signal!.addEventListener('abort', () => reject(signal!.reason), { once: true }))
+
+it('a start that times out or fails tells the helper to stop, and words it catches later go nowhere', async () => {
+  fake.sent.length = 0
+  const { said, say } = saidTo()
+  const listen = speechInput(say)
+  fake.onStart = async () => { throw new DOMException('no answer in time', 'TimeoutError') }
+  await expect(listen('a', true)).rejects.toThrow('no answer in time')
+  fake.onStart = undefined
+  fake.heard!({ final: true, text: '늦게 켜진 마이크' })
+  await listen('b', true)
+  fake.heard!({ final: true, text: '새 방 말' })
+  await settle()
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start' }])
+  expect(said).toEqual(['b:새 방 말'])
+  await listen(null, true)
+})
+
+it('a stop while the helper is still getting ready cancels that start at once and stops the helper', async () => {
+  fake.sent.length = 0
+  const { said, say } = saidTo()
+  const listen = speechInput(say)
+  fake.onStart = signal => aborted(signal)
+  const starting = listen('a', true).catch((error: unknown) => error)
+  await settle()
+  await listen(null, true)
+  fake.onStart = undefined
+  expect(await starting).toBeInstanceOf(DOMException)
+  fake.heard!({ final: true, text: '멈춘 뒤 들린 말' })
+  await settle()
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }])
+  expect(said).toEqual([])
+})
+
+it('a stop while the microphone permission is still being asked never turns the microphone on', async () => {
+  fake.sent.length = 0
+  fake.micStatus = 'denied'
+  fake.permission = async signal => { await aborted(signal); return 'on' }
+  const { said, say } = saidTo()
+  const listen = speechInput(say)
+  const starting = listen('a', true).catch((error: unknown) => error)
+  await settle()
+  await listen(null, true)
+  expect(await starting).toBeInstanceOf(DOMException)
+  fake.micStatus = 'granted'
+  fake.permission = undefined
+  await listen('b', true)
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }])
+  expect(said).toEqual([])
   await listen(null, true)
 })

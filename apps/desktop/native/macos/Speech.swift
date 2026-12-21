@@ -2,6 +2,7 @@ import AVFoundation
 import Speech
 
 let speechUnavailable = "speech_unavailable: On-device speech recognition is not available on this computer"
+private let speechStopped = "Listening was stopped before it started"
 private let speechLocale = Locale(identifier: "ko_KR")
 
 final class Waited<T>: @unchecked Sendable {
@@ -47,25 +48,35 @@ final class SpeechListener: @unchecked Sendable {
         try await analyzer.prepareToAnalyze(in: format)
         let (stream, feed) = AsyncStream<AnalyzerInput>.makeStream()
         try await analyzer.start(inputSequence: stream)
-        lock.withLock { self.analyzer = analyzer; self.format = format; self.feed = feed }
-        reading = Task { [weak self, send] in
-            do {
-                for try await result in transcriber.results {
-                    if result.isFinal { self?.quiet() }
-                    send(["type": "speech", "final": result.isFinal, "text": String(result.text.characters)])
-                }
-            } catch {}
+        let kept = lock.withLock { () -> Bool in
+            guard !ended else { return false }
+            self.analyzer = analyzer; self.format = format; self.feed = feed
+            reading = Task { [weak self, send] in
+                do {
+                    for try await result in transcriber.results {
+                        if result.isFinal { self?.quiet() }
+                        send(["type": "speech", "final": result.isFinal, "text": String(result.text.characters)])
+                    }
+                } catch {}
+            }
+            return true
+        }
+        guard kept else {
+            await analyzer.cancelAndFinishNow()
+            throw DesktopFailure(speechStopped)
         }
     }
 
     func listen() throws {
-        guard !lock.withLock({ ended }) else { throw DesktopFailure("Listening was stopped before it started") }
-        let input = engine.inputNode
-        let source = input.outputFormat(forBus: 0)
-        input.installTap(onBus: 0, bufferSize: 4096, format: source) { [weak self] buffer, _ in self?.take(buffer) }
-        tapped = true
-        engine.prepare()
-        try engine.start()
+        try lock.withLock {
+            guard !ended else { throw DesktopFailure(speechStopped) }
+            let input = engine.inputNode
+            let source = input.outputFormat(forBus: 0)
+            input.installTap(onBus: 0, bufferSize: 4096, format: source) { [weak self] buffer, _ in self?.take(buffer) }
+            tapped = true
+            engine.prepare()
+            try engine.start()
+        }
     }
 
     func take(_ buffer: AVAudioPCMBuffer) {
@@ -83,11 +94,11 @@ final class SpeechListener: @unchecked Sendable {
     }
 
     func finish() async {
-        if tapped { engine.inputNode.removeTap(onBus: 0); engine.stop(); tapped = false }
-        let (feed, analyzer) = lock.withLock { () -> (AsyncStream<AnalyzerInput>.Continuation?, SpeechAnalyzer?) in
-            defer { self.feed = nil; ended = true }
-            return (self.feed, self.analyzer)
+        let (wasTapped, feed, analyzer, reading) = lock.withLock { () -> (Bool, AsyncStream<AnalyzerInput>.Continuation?, SpeechAnalyzer?, Task<Void, Never>?) in
+            defer { tapped = false; self.feed = nil; ended = true }
+            return (tapped, self.feed, self.analyzer, self.reading)
         }
+        if wasTapped { engine.inputNode.removeTap(onBus: 0); engine.stop() }
         feed?.finish()
         try? await analyzer?.finalizeAndFinishThroughEndOfInput()
         await reading?.value
