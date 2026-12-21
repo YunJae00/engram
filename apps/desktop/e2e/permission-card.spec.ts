@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault } from 'core'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, windowPng, windowSize } from './navigation.js'
+import { closeTestApp, settleAnimations, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -77,10 +77,7 @@ test('a missing permission shows one card with a settings button', async () => {
     expect(await thread.evaluate(node => node.scrollTop), `${MARK}: the card pulled the thread`).toBe(before)
 
     await thread.evaluate(node => { node.scrollTop = node.scrollHeight })
-    await page.evaluate(async () => {
-      await Promise.all(document.getAnimations().filter(one => one.effect?.getComputedTiming().iterations !== Infinity).map(one => one.finished.catch(() => undefined)))
-      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
-    })
+    await settleAnimations(page)
     const overlaps = await page.evaluate(() => {
       const rect = (node: Element): Box => { const one = node.getBoundingClientRect(); return { left: one.left, top: one.top, right: one.right, bottom: one.bottom } }
       const card = rect(document.querySelector('[data-testid="permission-card"]')!)

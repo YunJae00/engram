@@ -56,7 +56,7 @@ test('two named members answer one after another under their own names, and with
   const page = await roomWindow(app, id)
   await send(page, '@나린 @다솜 내일 몇 시 차 타?')
   await expect(page.getByText('다솜이에요, 저는 여덟 시요.')).toBeVisible({ timeout: 30_000 })
-  expect((await lines(world.paths, id)).slice(1)).toEqual(['나린>나린이에요, 저는 일곱 시 차 탈게요.', '다솜>다솜이에요, 저는 여덟 시요.'])
+  await expect.poll(async () => (await lines(world.paths, id)).slice(1)).toEqual(['나린>나린이에요, 저는 일곱 시 차 탈게요.', '다솜>다솜이에요, 저는 여덟 시요.'])
   await expect(page.getByTestId('bubble-speaker')).toHaveText(['나린', '다솜'])
   expect(await visibleRows(page)).toEqual(['나:@나린 @다솜 내일 몇 시 차 타?', '봇:나린이에요, 저는 일곱 시 차 탈게요.', '봇:다솜이에요, 저는 여덟 시요.'])
   await send(page, '비 온대?')

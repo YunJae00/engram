@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { closeTestApp, sendEngramEvent } from './navigation.js'
+import { closeTestApp, sendEngramEvent, settleAnimations } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { appendBotTurn, initVault, type Bot } from 'core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -56,13 +56,6 @@ test.afterAll(async () => {
 
 async function emit(events: Record<string, unknown>[]): Promise<void> {
   for (const event of events) await sendEngramEvent(app, event)
-}
-
-async function settle(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    await Promise.all(document.getAnimations().filter((animation) => Number.isFinite(animation.effect?.getComputedTiming().endTime)).map((animation) => animation.finished.catch(() => undefined)))
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-  })
 }
 
 type Capture = { png: Buffer; bitmap: Buffer; width: number; height: number }
@@ -163,7 +156,7 @@ test('each chat in its own room window shows its messages, not black voids, and 
           ])
           await expect(page.getByTestId('preview-card').locator('canvas[data-painted], img').first()).toBeVisible({ timeout: 20_000 })
         } else await expect(page.getByTestId('preview-card')).toHaveCount(0)
-        await settle(page)
+        await settleAnimations(page)
         const spot = await probe(page)
         const shot = await capture(page)
         await test.info().attach(`single-${index}-${theme}-${card ? 'card' : 'nocard'}`, { body: shot.png, contentType: 'image/png' })
