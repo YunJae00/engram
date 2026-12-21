@@ -25,8 +25,22 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
       let from = 0
       let span = 0
       let ease = (progress: number) => progress
+      let anchor: Element | undefined
+      let anchorAt = 0
       const bottom = () => Math.max(0, list.scrollHeight - list.clientHeight)
       const gap = () => bottom() - list.scrollTop
+      const offset = (element: Element) => element.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop
+      const capture = () => {
+        const edge = list.getBoundingClientRect().top
+        anchor = [...list.children].find(child => child.getBoundingClientRect().bottom > edge)
+        anchorAt = anchor ? offset(anchor) : 0
+      }
+      const keep = () => {
+        if (pinned) return
+        const moved = anchor?.isConnected ? offset(anchor) - anchorAt : 0
+        if (Math.abs(moved) >= 1) { list.scrollTop += moved; applied = list.scrollTop }
+        capture()
+      }
       const mark = (next: boolean) => { if (next === shownAway) return; shownAway = next; setAway(next) }
       const release = () => {
         pinned = false
@@ -51,11 +65,12 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
         else if (upward || distance > AT_FOOT) release()
         else pin()
         applied = next
+        capture()
       }
       const follow = (fresh = false) => {
         scroll()
         if (fresh) pin()
-        if (!pinned) { mark(gap() > AT_FOOT); return }
+        if (!pinned) { keep(); mark(gap() > AT_FOOT); return }
         if (frame) return
         from = list.scrollTop
         applied = from
@@ -66,6 +81,7 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
         frame = requestAnimationFrame(tick)
       }
       const poke = () => {
+        keep()
         if (poked) return
         poked = requestAnimationFrame(() => { poked = 0; follow() })
       }
