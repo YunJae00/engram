@@ -7,7 +7,7 @@ import { updateBot } from 'core/src/bots'
 import type { ChatRequestDto, EngramEvent } from '../src/shared/types.js'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
-vi.mock('electron', () => ({ ipcMain: { handle: (name: string, fn: (...args: unknown[]) => unknown) => handlers.set(name, fn) } }))
+vi.mock('electron', () => ({ ipcMain: { removeHandler: () => undefined, handle: (name: string, fn: (...args: unknown[]) => unknown) => handlers.set(name, fn) } }))
 vi.mock('../src/main/flog.js', () => ({ flog: () => {} }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tapBroadcast: () => undefined }))
 import { taskRunner, type TaskTurn, type TurnOutcome } from '../src/main/task-runner.js'

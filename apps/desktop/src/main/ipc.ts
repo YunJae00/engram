@@ -1240,12 +1240,15 @@ export function registerIpc(ctx: VaultContext): void {
     if (await talk(request.botId, request.message, request.attachments, request.turn, request.re)) return
     return tasks.chat(request)
   })
-  registerSpeechIpc(async (room, text) => {
-    if (isRoom(room)) return friends.send(room, text)
-    const channel = botChannel(room)
-    if (busy(channel)) { await say(channel, text); broadcast({ type: 'room:changed', room }); return }
-    broadcast({ type: 'bot:quick', botId: room, message: text })
-    if (!await talk(room, text, [])) await tasks.accept({ engineId: '', botId: room, channel, message: text, history: await botHistory(paths, room) }, 'user')
+  registerSpeechIpc({
+    friendRoom: isRoom,
+    friend: (room, text) => friends.send(room, text),
+    busy,
+    say: async (channel, text) => { const said = await say(channel, text); broadcast({ type: 'room:changed', room: roomOfChannel(channel) ?? '' }); return said },
+    start: async (room, text) => {
+      broadcast({ type: 'bot:quick', botId: room, message: text })
+      if (!await talk(room, text, [])) await tasks.accept({ engineId: '', botId: room, channel: botChannel(room), message: text, history: await botHistory(paths, room) }, 'user')
+    },
   })
 
   async function sendChat(request: ChatRequestDto, recovery?: string, savedRoutine?: Routine, turn?: TaskTurn): Promise<void> {

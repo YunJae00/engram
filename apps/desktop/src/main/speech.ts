@@ -64,8 +64,23 @@ export function speechInput(say: (room: string, text: string) => Promise<void>) 
   }
 }
 
-export function registerSpeechIpc(say: (room: string, text: string) => Promise<void>): void {
-  const listen = speechInput(say)
+interface PersonSays {
+  friendRoom(room: string): boolean
+  friend(room: string, text: string): Promise<unknown>
+  busy(channel: string): boolean
+  say(channel: string, text: string): Promise<{ ok: boolean }>
+  start(room: string, text: string): Promise<unknown>
+}
+
+export const personSays = (to: PersonSays) => async (room: string, text: string): Promise<void> => {
+  if (to.friendRoom(room)) { await to.friend(room, text); return }
+  const channel = botChannel(room)
+  if (to.busy(channel) && (await to.say(channel, text)).ok) return
+  await to.start(room, text)
+}
+
+export function registerSpeechIpc(to: PersonSays): void {
+  const listen = speechInput(personSays(to))
   ipcMain.handle('speech:listen', (_e, room: unknown, korean: unknown) => {
     if ((room !== null && typeof room !== 'string') || typeof korean !== 'boolean') throw new Error('Invalid listen request.')
     return listen(room, korean)
