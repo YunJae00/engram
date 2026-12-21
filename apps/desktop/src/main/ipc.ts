@@ -1,6 +1,6 @@
 import { finishProgress, progressWork, saidSoFar, shownAt } from './conversation-progress.js'
 import { availableMemory } from './available-memory.js'
-import { quickPrimary } from './quick-bot.js'
+import { botHistory, quickPrimary } from './quick-bot.js'
 import { checkpointsMoved, readResume, turnRecord } from './record-store.js'
 import { laneTabs, registerBrowserTabs, selectTab } from './browser-tabs.js'
 import { registerAsideIpc } from './aside-ipc.js'
@@ -639,7 +639,6 @@ export function registerIpc(ctx: VaultContext): void {
   onFilingProbe = states => synchronizeFilingProbe(ctx, states)
   scheduleAutoTidy(ctx, 120_000)
   registerPermissionCardIpc()
-  registerSpeechIpc(broadcast)
   const { paths } = ctx
   const requestReceived = new WeakMap<ChatRequestDto, string>()
   const recordedRequests = new WeakSet<ChatRequestDto>()
@@ -662,7 +661,7 @@ export function registerIpc(ctx: VaultContext): void {
   })
   ipcMain.handle('chat:active', (): string[] => [...new Set([...answering, ...tasks.activeChannels()])])
   setDesktopLaneWorking(lane => answering.has(lane) || tasks.activeChannels().includes(lane))
-  registerAsideIpc({
+  const say = registerAsideIpc({
     paths,
     busy,
     reading: readingFollowUps,
@@ -1240,6 +1239,13 @@ export function registerIpc(ctx: VaultContext): void {
     if (request.message.trim().startsWith('/')) return sendChat(request)
     if (await talk(request.botId, request.message, request.attachments, request.turn, request.re)) return
     return tasks.chat(request)
+  })
+  registerSpeechIpc(async (room, text) => {
+    if (isRoom(room)) return friends.send(room, text)
+    const channel = botChannel(room)
+    if (busy(channel)) { await say(channel, text); broadcast({ type: 'room:changed', room }); return }
+    broadcast({ type: 'bot:quick', botId: room, message: text })
+    if (!await talk(room, text, [])) await tasks.accept({ engineId: '', botId: room, channel, message: text, history: await botHistory(paths, room) }, 'user')
   })
 
   async function sendChat(request: ChatRequestDto, recovery?: string, savedRoutine?: Routine, turn?: TaskTurn): Promise<void> {

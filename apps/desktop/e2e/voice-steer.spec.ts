@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication } from '@playwright/test'
-import { auditDir, initVault, loadBots, readBotTranscript, resetBotsToV2, type VaultPaths } from 'core'
+import { auditDir, createBot, initVault, loadBots, readBotTranscript, resetBotsToV2, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -105,4 +105,30 @@ test('a spoken stop word takes the exact stop path while the lead works', async 
   await expect.poll(() => visibleRows(room), { timeout: 10_000 }).toEqual([`나:${ASK}`, `봇:${FIRST}`, '나:멈춰.', '봇:멈췄어요.'])
   await expect(room.locator(NO_ERROR)).toHaveCount(0)
   await expect(room.locator('[role=alert]')).toHaveCount(0)
+})
+
+test('a final for a room that is not on screen is still stored and answered in that room, and the open room gets nothing', async () => {
+  await mkdir(TMP, { recursive: true })
+  const vault = await mkdtemp(join(TMP, 'e2e-voice-away-')), profile = await mkdtemp(join(TMP, 'e2e-voice-away-profile-')), mock = await mkdtemp(join(TMP, 'e2e-voice-away-mock-'))
+  dirs.push(vault, profile, mock)
+  const paths = await initVault(vault, { git: false })
+  await resetBotsToV2(paths)
+  const lead = (await loadBots(paths)).find(bot => bot.primary)
+  if (!lead) throw new Error('a primary bot is seeded')
+  const other = await createBot(paths, { name: '서연' })
+  const SAID = '내일 오전 회의 시간 정리해 줘'
+  const REPLY = '내일 오전 회의는 10시예요.'
+  await writeFile(join(profile, 'settings.json'), JSON.stringify({ theme: 'light', uiLanguage: 'ko' }))
+  await writeFile(join(mock, 'script.json'), JSON.stringify({ turns: { [other.name]: [[{ say: REPLY }]] } }))
+  app = await electron.launch({ args: [MAIN, '--no-sandbox'], env: {
+    ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile, ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock,
+    ENGRAM_TEST_SPEECH: '1', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
+  } })
+  const list = await listWindow(app)
+  const room = list.locator('[data-testid=main-room]')
+  await expect(room.getByTestId('bots-input')).toBeVisible()
+  await app.evaluate((_, { room, text }) => (globalThis as unknown as { __engramSpeech(room: string, event: unknown): void }).__engramSpeech(room, { final: true, text }), { room: other.id, text: SAID })
+  await expect.poll(async () => (await readBotTranscript(paths, other.id)).filter(turn => !turn.progress).map(turn => `${turn.role}:${turn.text}`), { timeout: 30_000 }).toEqual([`user:${SAID}`, `assistant:${REPLY}`])
+  expect((await readBotTranscript(paths, lead.id)).filter(turn => turn.role === 'user')).toEqual([])
+  expect(await visibleRows(room)).not.toContain(`나:${SAID}`)
 })

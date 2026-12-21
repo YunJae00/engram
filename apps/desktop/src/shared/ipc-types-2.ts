@@ -30,7 +30,6 @@ export type EngramEvent =
   | { type: 'desktop:control'; control: DesktopControlStatusDto }
   | { type: 'desktop:pointer'; x: number; y: number; press?: boolean }
   | { type: 'desktop:hud'; hud: import('./desktop.js').DeskHudDto | null }
-  | { type: 'speech'; room: string; final: boolean; text: string }
   | { type: 'vault:changed' }
   | { type: 'notes:delta'; upserts: NoteDto[]; removed: string[] }
   | { type: 'filing:start' }
