@@ -87,6 +87,7 @@ internal static class Program
             mutation = method == "activateWindow" || method == "documentEdit" || method == "documentCompose" || method == "openApp" || method == "prepare" || method == "bind" || method == "work" || method == "idle" || method == "click" || method == "type" || method == "replace" || method == "scroll" || method == "key";
             if (Volatile.Read(ref Closed) != 0 || (mutation && queued.StopEpoch != Interlocked.Read(ref StopEpoch)))
                 throw new InvalidOperationException("The desktop request was cancelled");
+            if (method == "listen") throw new InvalidOperationException("speech_unavailable: On-device speech recognition is not available on this computer");
             if (method == "listWindows") { Send(new { id = id, result = new { windows = DesktopNative.List(guard) } }); return; }
             if (method == "listApps") { Send(new { id = id, result = DesktopApps.List() }); return; }
             if (method == "openApp")
@@ -306,7 +307,7 @@ internal static class Program
                     }) { IsBackground = true, Name = "Desktop accessibility worker" };
                     worker.SetApartmentState(ApartmentState.MTA);
                     worker.Start();
-                    Send(new { type = "ready", protocol = 2, control = true });
+                    Send(new { type = "ready", protocol = 2, control = true, speech = "unavailable" });
                     string input;
                     while ((input = Console.ReadLine()) != null)
                     {

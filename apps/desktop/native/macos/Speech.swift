@@ -1,0 +1,173 @@
+import AVFoundation
+import Speech
+
+let speechUnavailable = "speech_unavailable: On-device speech recognition is not available on this computer"
+private let speechLocale = Locale(identifier: "ko_KR")
+
+final class Waited<T>: @unchecked Sendable {
+    var value: T
+    init(_ value: T) { self.value = value }
+}
+
+func waitFor<T>(_ fallback: T, _ body: @escaping @Sendable () async -> T) -> T {
+    let box = Waited(fallback), done = DispatchSemaphore(value: 0)
+    Task.detached { box.value = await body(); done.signal() }
+    done.wait()
+    return box.value
+}
+
+func speechState() async -> String {
+    guard #available(macOS 26, *), SpeechTranscriber.isAvailable,
+          let locale = await SpeechTranscriber.supportedLocale(equivalentTo: speechLocale) else { return "unavailable" }
+    let installed = await SpeechTranscriber.installedLocales
+    return installed.contains { $0.identifier(.bcp47) == locale.identifier(.bcp47) } ? "ready" : "download"
+}
+
+@available(macOS 26, *)
+final class SpeechListener: @unchecked Sendable {
+    private let engine = AVAudioEngine()
+    private let lock = NSLock()
+    private let send: ([String: Any]) -> Void
+    private var feed: AsyncStream<AnalyzerInput>.Continuation?
+    private var analyzer: SpeechAnalyzer?
+    private var format: AVAudioFormat?
+    private var converter: AVAudioConverter?
+    private var reading: Task<Void, Never>?
+    private var voiced = false
+    private var tapped = false
+    private var ended = false
+
+    init(send: @escaping ([String: Any]) -> Void) { self.send = send }
+
+    func prepare() async throws {
+        let transcriber = SpeechTranscriber(locale: speechLocale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) { try await request.downloadAndInstall() }
+        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { throw DesktopFailure(speechUnavailable) }
+        let analyzer = SpeechAnalyzer(modules: [transcriber])
+        try await analyzer.prepareToAnalyze(in: format)
+        let (stream, feed) = AsyncStream<AnalyzerInput>.makeStream()
+        try await analyzer.start(inputSequence: stream)
+        lock.withLock { self.analyzer = analyzer; self.format = format; self.feed = feed }
+        reading = Task { [weak self, send] in
+            do {
+                for try await result in transcriber.results {
+                    if result.isFinal { self?.quiet() }
+                    send(["type": "speech", "final": result.isFinal, "text": String(result.text.characters)])
+                }
+            } catch {}
+        }
+    }
+
+    func listen() throws {
+        guard !lock.withLock({ ended }) else { throw DesktopFailure("Listening was stopped before it started") }
+        let input = engine.inputNode
+        let source = input.outputFormat(forBus: 0)
+        input.installTap(onBus: 0, bufferSize: 4096, format: source) { [weak self] buffer, _ in self?.take(buffer) }
+        tapped = true
+        engine.prepare()
+        try engine.start()
+    }
+
+    func take(_ buffer: AVAudioPCMBuffer) {
+        lock.lock(); defer { lock.unlock() }
+        guard let format, let feed else { return }
+        if !voiced && loudness(buffer) > 0.02 { voiced = true; send(["type": "speech", "onset": true]) }
+        if converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: format) }
+        guard let converter, let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate) + 32) else { return }
+        var fed = false
+        converter.convert(to: out, error: nil) { _, status in
+            if fed { status.pointee = .noDataNow; return nil }
+            fed = true; status.pointee = .haveData; return buffer
+        }
+        if out.frameLength > 0 { feed.yield(AnalyzerInput(buffer: out)) }
+    }
+
+    func finish() async {
+        if tapped { engine.inputNode.removeTap(onBus: 0); engine.stop(); tapped = false }
+        let (feed, analyzer) = lock.withLock { () -> (AsyncStream<AnalyzerInput>.Continuation?, SpeechAnalyzer?) in
+            defer { self.feed = nil; ended = true }
+            return (self.feed, self.analyzer)
+        }
+        feed?.finish()
+        try? await analyzer?.finalizeAndFinishThroughEndOfInput()
+        await reading?.value
+    }
+
+    private func quiet() { lock.withLock { voiced = false } }
+
+    private func loudness(_ buffer: AVAudioPCMBuffer) -> Float {
+        guard let samples = buffer.floatChannelData?[0], buffer.frameLength > 0 else { return 0 }
+        var sum: Float = 0
+        for index in 0..<Int(buffer.frameLength) { sum += samples[index] * samples[index] }
+        return (sum / Float(buffer.frameLength)).squareRoot()
+    }
+}
+
+extension DesktopHost {
+    func listen(_ request: [String: Any], completion: @escaping (Result<Any, Error>) -> Void) throws {
+        let action = try text(request, "do", limit: 8)
+        if action == "stop" { endListening { completion(.success(["listening": false])) }; return }
+        guard action == "start" else { throw DesktopFailure("Invalid do") }
+        guard #available(macOS 26, *) else { throw DesktopFailure(speechUnavailable) }
+        if listening != nil { completion(.success(["listening": true])); return }
+        guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { throw DesktopFailure("Allow Openus in System Settings → Privacy & Security → Microphone") }
+        let listener = SpeechListener(send: speaker)
+        listening = listener
+        let host = Waited(self), reply = Waited(completion)
+        Task.detached {
+            do {
+                guard await speechState() != "unavailable" else { throw DesktopFailure(speechUnavailable) }
+                try await listener.prepare()
+                try listener.listen()
+                DispatchQueue.main.async { reply.value(.success(["listening": true])) }
+            } catch {
+                await listener.finish()
+                DispatchQueue.main.async {
+                    if host.value.listening === listener { host.value.listening = nil }
+                    reply.value(.failure(error))
+                }
+            }
+        }
+    }
+
+    func endListening(_ done: @escaping () -> Void = {}) {
+        guard #available(macOS 26, *), let listener = listening as? SpeechListener else { done(); return }
+        listening = nil
+        let finished = Waited(done)
+        Task.detached { await listener.finish(); DispatchQueue.main.async { finished.value() } }
+    }
+}
+
+func speechSelfTest(_ clip: String?) {
+    let state = waitFor("unavailable") { await speechState() }
+    precondition(["ready", "download", "unavailable"].contains(state))
+    guard #available(macOS 26, *), state == "ready", let clip else { return }
+    let heard = Waited<[[String: Any]]>([])
+    let lock = NSLock()
+    let failure = waitFor(String?.none) {
+        do {
+            let listener = SpeechListener { event in lock.lock(); heard.value.append(event); lock.unlock() }
+            try await listener.prepare()
+            let file = try AVAudioFile(forReading: URL(fileURLWithPath: clip))
+            let chunk = AVAudioFrameCount(file.processingFormat.sampleRate / 10)
+            let silence = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: chunk * 10)!
+            silence.frameLength = chunk * 10
+            listener.take(silence)
+            while file.framePosition < file.length {
+                let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: chunk)!
+                try file.read(into: buffer, frameCount: chunk)
+                listener.take(buffer)
+            }
+            listener.take(silence)
+            await listener.finish()
+            return nil
+        } catch { return String(describing: error) }
+    }
+    precondition(failure == nil, failure ?? "")
+    lock.lock(); let events = heard.value; lock.unlock()
+    let onset = events.firstIndex { $0["onset"] as? Bool == true }
+    let final = events.lastIndex { $0["final"] as? Bool == true }
+    precondition(onset != nil && final != nil && onset! < final!, "Speech events were out of order")
+    let text = events.compactMap { $0["final"] as? Bool == true ? $0["text"] as? String : nil }.joined()
+    precondition(text.contains("멈춰"), "Speech self-test heard \(text)")
+}

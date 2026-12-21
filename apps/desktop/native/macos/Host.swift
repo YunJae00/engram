@@ -8,6 +8,8 @@ final class DesktopHost {
         hiddenApps.removeAll()
     }
     let monitor = HostMonitor()
+    var speaker: ([String: Any]) -> Void = { _ in }
+    var listening: AnyObject?
     let frame = ApplicationFrame()
     var snapshots: [String: Snapshot] = [:]
     var documents: [String: LiveRead] = [:]
@@ -70,7 +72,7 @@ final class DesktopHost {
     }
     func receive(_ request: [String: Any]) throws -> Any {
         let method = try text(request, "method", limit: 32)
-        if method == "stop" { monitor.stop("Computer control stopped"); frame.hide(); snapshots.removeAll(); documents.removeAll(); prepared = nil; return ["stopped": true] }
+        if method == "stop" { endListening(); monitor.stop("Computer control stopped"); frame.hide(); snapshots.removeAll(); documents.removeAll(); prepared = nil; return ["stopped": true] }
         if method == "permissionState" { return permissionState() }
         if method == "inputState" {
             try monitor.ensureRunning()

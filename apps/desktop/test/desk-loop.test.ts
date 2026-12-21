@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { deskSkills, type AgentTool, type DeskAction, type DeskObservation, type DeskSkills, type ToolSessionCall, type VaultPaths } from 'core'
 import { DESK_MAX_ACTIONS, DESK_MAX_CALLS, deskLoop, type DeskLoopInputs } from '../src/main/desk-loop.js'
+import { personSpoke, voiceOnset } from '../src/main/voice-onset.js'
 
 type Control = DeskObservation['controls'][number]
 const field = (id: string, name: string, value = ''): Control => ({ id, type: 'Edit', name, value, can: { set: true, press: false }, enabled: true, offscreen: false, focused: false, secret: false })
@@ -81,6 +82,13 @@ describe('desk loop', () => {
     let heard!: () => void
     const desk = scriptedDesk([field('c1', 'Title'), button('c2', 'Post')], { app_set: () => { heard(); return undefined } })
     const result = await deskLoop(inputs(desk, [plan([act({ do: 'set', id: 'c1', text: 'Hi', reader: 'app' }), act({ do: 'press', name: 'Post', role: 'Button' })])], { said: () => new Promise(resolve => { heard = resolve }) }))
+    expect(result.status).toBe('interrupted')
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'app_set'])
+  })
+
+  it('the first voiced sound in the room interrupts the run and drops the queued actions', async () => {
+    const desk = scriptedDesk([field('c1', 'Title'), button('c2', 'Post')], { app_set: () => { voiceOnset('room-v'); return undefined } })
+    const result = await deskLoop(inputs(desk, [plan([act({ do: 'set', id: 'c1', text: 'Hi', reader: 'app' }), act({ do: 'press', name: 'Post', role: 'Button' })])], { said: signal => personSpoke('bot-room-v@bot-v', signal) }))
     expect(result.status).toBe('interrupted')
     expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'app_set'])
   })

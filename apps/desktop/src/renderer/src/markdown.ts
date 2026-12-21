@@ -190,7 +190,7 @@ function renderAnswerHtml(text: string, sourceUrls: string[]): string {
   const renderer = new marked.Renderer()
   const link = renderer.link.bind(renderer)
   renderer.link = token => {
-    if (/^x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_(?:Accessibility|ScreenCapture|ListenEvent)$/.test(token.href))
+    if (/^x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_(?:Accessibility|ScreenCapture|ListenEvent|Microphone)$/.test(token.href))
       return link(token).replace('<a ', '<a target="_blank" rel="noopener noreferrer" ')
     if (!SAFE_HREF.test(token.href)) return renderer.parser.parseInline(token.tokens)
     return token.text.length <= SHORT_LINK ? link(token).replace('<a ', '<a data-short="true" ') : link(token)

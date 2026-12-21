@@ -11,6 +11,7 @@ import { isHelperLane } from './helper-lanes.js'
 import { deskActivityTool, notificationsTool } from './host-tools.js'
 import { learningTools } from './learning-wiring.js'
 import { followUpSaid } from './midstream-followup.js'
+import { personSpoke } from './voice-onset.js'
 import { ROOM_FOR_EMBEDDER } from './memory-plan.js'
 import { officeBuildTools, type OfficeOutputs } from './office-agent.js'
 import { officeAgentTools, type OfficePort } from './office-live.js'
@@ -93,7 +94,7 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
     ...friends && team && bot && !isHelperLane(channel) && !channel.includes('~') ? [askPeerTool({ paths, desk: friends.desk, card: friends.card, named: async () => `${friends.named()}\n${await team.runner.askCard(channel)}`, open: (friend, bot, question, reachable) => team.runner.askFriend(channel, team.kit, friend, bot, question, reachable) })] : [],
     ...kit.learning,
     ...kit.files, ...appTools,
-    ...apps && appTools.some(tool => tool.name === 'app_read') ? [useAppTool({ tools: appTools, engine: apps.engine, workdir: engineCwd(paths), observation: apps.desk.quietSnapshot, windows: async () => (await apps.desk.desktopWindows()).map(one => one.name), said: signal => followUpSaid(channel, signal), skills: deskSkills(paths), ended: result => deskRunEnded(channel, result, signal => followUpSaid(channel, signal)) })] : []].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name))
+    ...apps && appTools.some(tool => tool.name === 'app_read') ? [useAppTool({ tools: appTools, engine: apps.engine, workdir: engineCwd(paths), observation: apps.desk.quietSnapshot, windows: async () => (await apps.desk.desktopWindows()).map(one => one.name), said: signal => personSpoke(channel, signal), skills: deskSkills(paths), ended: result => deskRunEnded(channel, result, signal => followUpSaid(channel, signal)) })] : []].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name))
 }
 
 export type MeaningSearch = (query: string, limit: number) => Promise<SemanticHit[]>

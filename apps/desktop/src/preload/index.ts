@@ -73,6 +73,7 @@ const api: EngramApi = {
   sweep: () => ipcRenderer.invoke('sweep:run'),
   brainFabric: () => ipcRenderer.invoke('brain:fabric'),
   chatAbort: (channel?: string) => ipcRenderer.invoke('chat:abort', channel),
+  speechListen: (room, korean) => ipcRenderer.invoke('speech:listen', room, korean),
   chatActive: () => ipcRenderer.invoke('chat:active'),
   eventsWaiting: () => ipcRenderer.invoke('events:waiting'),
   chatSay: (channel: string, text: string, attachments?: string[], re?: string) => ipcRenderer.invoke('chat:say', channel, text, attachments, re),

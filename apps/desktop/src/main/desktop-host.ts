@@ -11,10 +11,12 @@ import { flog } from './flog.js'
 import { recoverableDesktopFailure } from './desktop-recovery.js'
 
 export type DesktopMethod = 'unhideApp' | 'listApps' | 'openApp' | 'inputState' | 'listWindows' | 'inspectWindow' | 'activateWindow' | 'applicationFrame' | 'observe' | 'capture' | 'prepare' | 'bind' | 'work' | 'idle' | 'click' | 'type' | 'replace' | 'scroll' | 'key' | 'stop' | 'documentRead' | 'documentEdit' | 'documentCompose'
-  | 'quietState' | 'quietScan' | 'quietRead' | 'quietSet' | 'quietPress' | 'applicationFrameHide' | 'permissionState'
+  | 'quietState' | 'quietScan' | 'quietRead' | 'quietSet' | 'quietPress' | 'applicationFrameHide' | 'permissionState' | 'listen'
 const METHODS = new Set<DesktopMethod>(['unhideApp', 'listApps', 'openApp', 'inputState', 'listWindows', 'inspectWindow', 'activateWindow', 'applicationFrame', 'observe', 'capture', 'prepare', 'bind', 'work', 'idle', 'click', 'type', 'replace', 'scroll', 'key', 'stop', 'documentRead', 'documentEdit', 'documentCompose',
-  'quietState', 'quietScan', 'quietRead', 'quietSet', 'quietPress', 'applicationFrameHide', 'permissionState'])
-const UNSCOPED = new Set<DesktopMethod>(['unhideApp', 'listApps', 'openApp', 'inputState', 'listWindows', 'stop', 'permissionState'])
+  'quietState', 'quietScan', 'quietRead', 'quietSet', 'quietPress', 'applicationFrameHide', 'permissionState', 'listen'])
+const UNSCOPED = new Set<DesktopMethod>(['unhideApp', 'listApps', 'openApp', 'inputState', 'listWindows', 'stop', 'permissionState', 'listen'])
+
+export type SpeechEvent = { onset: true } | { final: boolean; text: string }
 
 interface PendingRequest {
   method: DesktopMethod
@@ -46,7 +48,7 @@ export class DesktopHost {
   private previewWaits = new Map<number, number>()
   private withdrawnReads = new Map<number, ReturnType<typeof setTimeout>>()
 
-  constructor(private onRevoked: (reason: string) => void = () => undefined) {}
+  constructor(private onRevoked: (reason: string) => void = () => undefined, private onSpeech: (event: SpeechEvent) => void = () => undefined) {}
   get busy(): boolean { return [...this.pending.values()].some(request => !request.preview) }
   get closed(): boolean { return this.ended }
   static available(): boolean { return (process.platform === 'win32' || process.platform === 'darwin') && existsSync(DesktopHost.path()) }
@@ -80,7 +82,7 @@ export class DesktopHost {
       createInterface({ input: child.stdout }).on('error', fail).on('line', (line) => {
         if (this.ended) return
         if (line.length > 524288) { fail(); return }
-        let message: { id?: number; type?: string; protocol?: number; control?: boolean; result?: unknown; error?: string; reason?: string; lease?: unknown }
+        let message: { id?: number; type?: string; protocol?: number; control?: boolean; result?: unknown; error?: string; reason?: string; lease?: unknown; onset?: unknown; final?: unknown; text?: unknown }
         try { message = JSON.parse(line) as typeof message } catch { return }
         if (!message || typeof message !== 'object' || Array.isArray(message)) return
         if (message.type === 'ready') {
@@ -88,6 +90,11 @@ export class DesktopHost {
           clearTimeout(this.readyTimer)
           this.rejectReady = undefined
           resolve()
+          return
+        }
+        if (message.type === 'speech') {
+          if (message.onset === true) this.onSpeech({ onset: true })
+          else if (typeof message.final === 'boolean' && typeof message.text === 'string') this.onSpeech({ final: message.final, text: message.text.slice(0, 2000) })
           return
         }
         if (message.type === 'fatal') { fail(new Error(typeof message.error === 'string' ? message.error : 'Native startup failed.')); return }

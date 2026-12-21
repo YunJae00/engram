@@ -32,6 +32,7 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   sweep(): Promise<SweepReportDto>
   brainFabric(): Promise<BrainFabricDto>
   chatAbort(channel?: string): Promise<void>
+  speechListen(room: string | null, korean: boolean): Promise<void>
   chatActive(): Promise<string[]>
   eventsWaiting(): Promise<void>
   chatSay(channel: string, text: string, attachments?: string[], re?: string): Promise<{ ok: boolean; reply?: string; action?: 'stop'; inbox?: string; waits?: boolean }>

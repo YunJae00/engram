@@ -38,6 +38,7 @@ import { Avatar, avatarFace } from '../components/Avatar.js'
 import { GroupFace } from '../list/ListWindow.js'
 import { ScreenMark } from '../components/ScreenMark.js'
 import { useScreenLanes } from '../lib/screenLanes.js'
+import { spoken } from '../lib/spoken.js'
 import { webPane } from '../lib/webPane.js'
 import type { Mentionable } from '../components/ChatComposer.js'
 import { friendBotsOf, handleOf, mentionNotices, withHandles } from '../lib/mentionHelp.js'
@@ -214,6 +215,9 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
     botThreads.setAttachments(room, [])
     void api.roomSend(room, message, attachments.map(one => one.id))
   }
+  const sendRef = useRef(send)
+  useEffect(() => { sendRef.current = send })
+  useEffect(() => api.onEvent(event => { const text = spoken(event, room); if (text) sendRef.current(text) }), [room])
   const stop = () => {
     const line = threadT(lang)('bubble.stopped')
     botThreads.stop(room, line, line)

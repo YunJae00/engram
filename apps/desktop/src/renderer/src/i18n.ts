@@ -555,6 +555,7 @@ export const en = {
 
   'chat.send': 'Send',
   'chat.tooLong': 'This message is over 2,000 characters. Please shorten it and send it again.',
+  'speech.listen': 'Speak a message',
   'views.digest': 'Weekly digest',
   'views.accumulated': 'What accumulated',
   'views.cooling': 'Cooling off',

@@ -8,27 +8,30 @@ import { PERMISSION_STATE_DESCRIPTION } from './desktop-opt-in.js'
 import { arrived } from './arrivals.js'
 import { botOfPlace } from '../shared/place.js'
 
-export type PermissionName = 'accessibility' | 'screenRecording' | 'inputMonitoring'
-type PermissionState = Record<PermissionName, boolean>
-type KnownState = Record<PermissionName, boolean | undefined>
-const ORDER: PermissionName[] = ['accessibility', 'screenRecording', 'inputMonitoring']
+type HelperPermission = 'accessibility' | 'screenRecording' | 'inputMonitoring'
+export type PermissionName = HelperPermission | 'microphone'
+type PermissionState = Record<HelperPermission, boolean>
+type KnownState = Record<HelperPermission, boolean | undefined>
+const ORDER: HelperPermission[] = ['accessibility', 'screenRecording', 'inputMonitoring']
 const LABEL = {
-  en: { accessibility: 'Accessibility', screenRecording: 'Screen Recording', inputMonitoring: 'Input Monitoring' },
-  ko: { accessibility: '손쉬운 사용', screenRecording: '화면 기록', inputMonitoring: '입력 모니터링' },
+  en: { accessibility: 'Accessibility', screenRecording: 'Screen Recording', inputMonitoring: 'Input Monitoring', microphone: 'Microphone' },
+  ko: { accessibility: '손쉬운 사용', screenRecording: '화면 기록', inputMonitoring: '입력 모니터링', microphone: '마이크' },
 }
 const NEED = {
   en: {
     accessibility: 'needed to read app windows and press, set or type in their controls',
     screenRecording: 'needed to take screenshots of app windows for look_desktop and the preview card',
     inputMonitoring: 'needed to take the keyboard and mouse; Openus watches your input so it stops when you move or press Esc',
+    microphone: 'needed to hear a message you speak instead of typing',
   },
   ko: {
     accessibility: '앱 창을 읽고 버튼을 누르거나 글자를 넣을 때 필요합니다',
     screenRecording: '앱 창 스크린샷과 미리보기 카드에 필요합니다',
     inputMonitoring: '키보드·마우스로 직접 조작할 때 필요합니다. 사람이 움직이거나 Esc를 누르면 바로 멈추려고 입력을 지켜봅니다',
+    microphone: '타자 대신 말로 메시지를 보낼 때 필요합니다',
   },
 }
-export const CODE_PERMISSION = { accessibility_denied: 'accessibility', screen_recording_denied: 'screenRecording', input_monitoring_denied: 'inputMonitoring' } as const
+export const CODE_PERMISSION = { accessibility_denied: 'accessibility', screen_recording_denied: 'screenRecording', input_monitoring_denied: 'inputMonitoring', microphone_denied: 'microphone' } as const
 export type PermissionCode = keyof typeof CODE_PERMISSION
 export const korean = (text: string | undefined): boolean => /[가-힣]/.test(text ?? '')
 
@@ -88,11 +91,13 @@ const WHY = {
     accessibility: 'Needed to read app windows and press or type in them.',
     screenRecording: 'Needed to see what an app window shows, like a chat.',
     inputMonitoring: 'Needed to stop at once when you move the mouse or press Esc.',
+    microphone: 'Needed to hear a message you speak.',
   },
   ko: {
     accessibility: '앱 창을 읽고 누르거나 입력하려면 필요해요.',
     screenRecording: '채팅처럼 앱 창에 보이는 내용을 보려면 필요해요.',
     inputMonitoring: '마우스를 움직이거나 Esc를 누르면 바로 멈추려면 필요해요.',
+    microphone: '말로 메시지를 보내려면 필요해요.',
   },
 }
 export function permissionCard(name: PermissionName, ko: boolean): PermissionCardDto {
@@ -152,7 +157,8 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 async function isOn(name: PermissionName, signal?: AbortSignal): Promise<boolean> {
-  if (testing()) return (globalThis as { __engramPermissionState?: Partial<PermissionState> }).__engramPermissionState?.[name] === true
+  if (testing()) return (globalThis as { __engramPermissionState?: Partial<Record<PermissionName, boolean>> }).__engramPermissionState?.[name] === true
+  if (name === 'microphone') return systemPreferences.getMediaAccessStatus('microphone') === 'granted'
   const timeout = AbortSignal.timeout(PERMISSION_READ_MS)
   const host = (await import('./desktop-access.js')).catalogHost()
   const state: KnownState = await readPermissionState(host, signal ? AbortSignal.any([signal, timeout]) : timeout)

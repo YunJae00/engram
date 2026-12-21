@@ -217,7 +217,7 @@ jobs:
         with:
           node-version-file: '.node-version'
       - run: node apps/desktop/scripts/build-desktop.mjs
-      - run: apps/desktop/native-bin/desktop/EngramDesktop --self-test
+      - run: apps/desktop/native-bin/desktop/EngramDesktop --self-test apps/desktop/native/macos-test/speech-check.wav
       - name: Import signing certificate
         if: ${{ runner.os == 'macOS' }}
         uses: ./.github/actions/import-macos-signing

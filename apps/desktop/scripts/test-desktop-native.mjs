@@ -122,6 +122,8 @@ try {
   helper = new Channel(path.join(output, 'EngramDesktop.exe'), ['--owner-pid', String(process.pid)])
   const capability = await Promise.race([helper.ready, wait(30000).then(() => { throw new Error('Desktop helper did not start') })])
   assert.equal(capability.protocol, 2)
+  assert.equal(capability.speech, 'unavailable')
+  await assert.rejects(helper.request('listen', { do: 'start' }), /^Error: speech_unavailable:/)
   result.stage = 'app-launch'
   const launchers = await helper.request('listApps')
   const notepadApp = launchers.find(app => /notepad/i.test(app.name))

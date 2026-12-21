@@ -149,6 +149,7 @@ import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWork
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl, openLanes, watchOpenLanes } from './agent-browser.js'
 import { forgetPermissionGiveUp, permissionCardShown, permissionWaiting, registerPermissionCardIpc } from './desktop-permission-state.js'
+import { registerSpeechIpc } from './speech.js'
 import { appDesk } from './desk-port.js'
 import { connectorAddressRule, connectorClient } from './connectors.js'
 import { connectorSecrets } from './connector-secrets.js'
@@ -638,6 +639,7 @@ export function registerIpc(ctx: VaultContext): void {
   onFilingProbe = states => synchronizeFilingProbe(ctx, states)
   scheduleAutoTidy(ctx, 120_000)
   registerPermissionCardIpc()
+  registerSpeechIpc(broadcast)
   const { paths } = ctx
   const requestReceived = new WeakMap<ChatRequestDto, string>()
   const recordedRequests = new WeakSet<ChatRequestDto>()
