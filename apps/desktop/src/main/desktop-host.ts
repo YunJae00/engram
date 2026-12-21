@@ -50,7 +50,7 @@ export class DesktopHost {
   private previewWaits = new Map<number, number>()
   private withdrawnReads = new Map<number, ReturnType<typeof setTimeout>>()
 
-  constructor(private onRevoked: (reason: string) => void = () => undefined, private onSpeech: (event: SpeechEvent) => void = () => undefined) {}
+  constructor(private onRevoked: (reason: string) => void = () => undefined, private onSpeech: (event: SpeechEvent) => void = () => undefined, private speechModel?: string) {}
   get busy(): boolean { return [...this.pending.values()].some(request => !request.preview) }
   get closed(): boolean { return this.ended }
   async speech(): Promise<SpeechState> { await this.start(); return this.speechReady }
@@ -65,7 +65,7 @@ export class DesktopHost {
     if (this.ended) throw new Error('Computer access ended. Reconnect the window to continue.')
     if (this.ready) return this.ready
     if (!DesktopHost.available()) throw new Error('The native computer-control helper is missing from this build.')
-    const child = new ProcessClient(DesktopHost.path(), ['--owner-pid', String(process.pid)])
+    const child = new ProcessClient(DesktopHost.path(), ['--owner-pid', String(process.pid), ...this.speechModel ? ['--speech-model', this.speechModel] : []])
     this.child = child
     child.stderr.resume()
     this.ready = new Promise<void>((resolve, reject) => {

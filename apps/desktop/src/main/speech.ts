@@ -4,16 +4,23 @@ import { botChannel } from '../shared/place.js'
 import type { EngramEvent, SpeechState } from '../shared/types.js'
 import { DesktopHost, type SpeechEvent } from './desktop-host.js'
 import { permissionFailure } from './desktop-permission.js'
-import { waitForPermission } from './desktop-permission-state.js'
+import { waitForPermission, windowsMicrophone } from './desktop-permission-state.js'
 import { flog } from './flog.js'
+import { speechModel, speechModelDir } from './speech-model.js'
 import { voiceOnset } from './voice-onset.js'
 
 const MICROPHONE_OFF = 'Allow Openus in System Settings → Privacy & Security → Microphone'
+const modelDir = (): string | undefined => process.platform === 'win32' ? speechModelDir() : undefined
 
-async function microphone(room: string, korean: boolean, signal: AbortSignal): Promise<void> {
-  if (process.platform !== 'darwin') return
+async function microphoneOn(host: () => DesktopHost, signal: AbortSignal): Promise<boolean> {
+  if (process.platform === 'win32') return windowsMicrophone(host(), signal)
+  if (process.platform !== 'darwin') return true
   const status = systemPreferences.getMediaAccessStatus('microphone')
-  if (status === 'granted' || (status === 'not-determined' && await systemPreferences.askForMediaAccess('microphone'))) return
+  return status === 'granted' || (status === 'not-determined' && await systemPreferences.askForMediaAccess('microphone'))
+}
+
+async function microphone(host: () => DesktopHost, room: string, korean: boolean, signal: AbortSignal): Promise<void> {
+  if (await microphoneOn(host, signal)) return
   const lane = botChannel(room), task = tIn(korean ? 'ko' : 'en', 'speech.listen')
   if (await waitForPermission(lane, await permissionFailure(MICROPHONE_OFF, lane, { ask: task }), { task, signal }) !== 'on') throw new Error(MICROPHONE_OFF)
 }
@@ -46,11 +53,13 @@ export function speechInput(say: (room: string, text: string) => Promise<void>, 
       finally { room = undefined }
     }
     if (next === null) return
-    await microphone(next, korean, signal)
+    const listener = (): DesktopHost => host && !host.closed ? host : host = new DesktopHost(undefined, heard, modelDir())
+    await microphone(listener, next, korean, signal)
+    if (process.platform === 'win32') await speechModel(signal)
     signal.throwIfAborted()
-    if (!host || host.closed) host = new DesktopHost(undefined, heard)
+    const helper = listener()
     room = next
-    try { await host.request('listen', { do: 'start' }, signal) }
+    try { await helper.request('listen', { do: 'start' }, signal) }
     catch (error) {
       try { await stop() }
       finally { room = undefined }
@@ -88,7 +97,7 @@ const testSpeech = (): SpeechState | undefined => {
 
 async function probe(): Promise<SpeechState> {
   if (!DesktopHost.available()) return 'unavailable'
-  const host = new DesktopHost()
+  const host = new DesktopHost(undefined, undefined, modelDir())
   try { return await host.speech() }
   catch { return 'unavailable' }
   finally { host.close() }

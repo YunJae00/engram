@@ -20,9 +20,26 @@ The editor includes the unmodified TypeScript compiler and language service (5.9
 
 Source: https://github.com/microsoft/TypeScript
 
+## Speech input on Windows
+
+The Windows installer includes the unmodified sherpa-onnx C API library (2.0.4, `sherpa-onnx-c-api.dll`). Copyright (c) 2022-2026 Xiaomi Corporation and the sherpa-onnx contributors. Licensed under the Apache License, Version 2.0 below.
+
+Source: https://github.com/k2-fsa/sherpa-onnx
+
+It also includes the unmodified ONNX Runtime library shipped with that release (`onnxruntime.dll`, `onnxruntime_providers_shared.dll`). Copyright (c) Microsoft Corporation. Licensed under the MIT License, whose text follows the code highlighting notice below.
+
+Source: https://github.com/microsoft/onnxruntime
+
+It also includes the Microsoft Visual C++ runtime libraries (`msvcp140.dll`, `msvcp140_1.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`), redistributed under the Microsoft Visual Studio license terms for redistributable code.
+
+The speech models are not included in the installer. When the person first uses the microphone on Windows, Openus downloads them once onto the computer; no audio leaves the computer:
+
+- SenseVoice Small, int8 export for sherpa-onnx (`sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17`), from Alibaba's FunASR project, under the FunASR Model Open Source License: https://github.com/modelscope/FunASR?tab=readme-ov-file#license
+- Silero VAD (`silero_vad.onnx`). Copyright (c) 2020-present Silero Team. Licensed under the MIT License: https://github.com/snakers4/silero-vad
+
 ## Apache License, Version 2.0
 
-The Apache license below applies to OpenAI Codex and TypeScript. Additional editor notices follow it.
+The Apache license below applies to OpenAI Codex, TypeScript and sherpa-onnx. Additional editor notices follow it.
 
 Apache License
                            Version 2.0, January 2004
@@ -232,7 +249,7 @@ limitations under the License.
 
 `@lezer/highlight` (1.2.3): Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others.
 
-Both packages are distributed under the following MIT License:
+Both packages, and ONNX Runtime above, are distributed under the following MIT License:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

@@ -87,7 +87,8 @@ internal static class Program
             mutation = method == "activateWindow" || method == "documentEdit" || method == "documentCompose" || method == "openApp" || method == "prepare" || method == "bind" || method == "work" || method == "idle" || method == "click" || method == "type" || method == "replace" || method == "scroll" || method == "key";
             if (Volatile.Read(ref Closed) != 0 || (mutation && queued.StopEpoch != Interlocked.Read(ref StopEpoch)))
                 throw new InvalidOperationException("The desktop request was cancelled");
-            if (method == "listen") throw new InvalidOperationException("speech_unavailable: On-device speech recognition is not available on this computer");
+            if (method == "listen") { Send(new { id = id, result = SpeechInput.Listen(Text(request, "do", 8), Send) }); return; }
+            if (method == "permissionState") { Send(new { id = id, result = new { microphone = SpeechInput.MicrophoneAllowed() } }); return; }
             if (method == "listWindows") { Send(new { id = id, result = new { windows = DesktopNative.List(guard) } }); return; }
             if (method == "listApps") { Send(new { id = id, result = DesktopApps.List() }); return; }
             if (method == "openApp")
@@ -259,10 +260,12 @@ internal static class Program
     private static int RunDesktop(string[] args)
     {
         if (args.Length == 1 && args[0] == "--self-test") return DesktopSelfTest.Run();
+        if (args.Length == 3 && args[0] == "--self-test") return SpeechInput.SelfTest(args[1], args[2]);
         int owner;
         if ((args.Length != 2 && args.Length != 4) || args[0] != "--owner-pid" || !int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out owner) || owner <= 0)
         { Send(new { type = "fatal", error = "A valid --owner-pid is required" }); return 2; }
-        if (args.Length == 4)
+        if (args.Length == 4 && args[2] == "--speech-model") SpeechInput.ModelDirectory = args[3];
+        else if (args.Length == 4)
         {
             int helper;
             if (args[2] != "--grant-foreground" || !int.TryParse(args[3], out helper) || helper <= 0) return 2;
@@ -307,7 +310,7 @@ internal static class Program
                     }) { IsBackground = true, Name = "Desktop accessibility worker" };
                     worker.SetApartmentState(ApartmentState.MTA);
                     worker.Start();
-                    Send(new { type = "ready", protocol = 2, control = true, speech = "unavailable" });
+                    Send(new { type = "ready", protocol = 2, control = true, speech = SpeechInput.State() });
                     string input;
                     while ((input = Console.ReadLine()) != null)
                     {
@@ -329,6 +332,7 @@ internal static class Program
                             {
                                 Interlocked.Increment(ref StopEpoch);
                                 lease.Revoke("Stopped by the user");
+                                SpeechInput.Listen("stop", Send);
                                 Send(new { id = id, result = new { stopped = true } });
                                 continue;
                             }

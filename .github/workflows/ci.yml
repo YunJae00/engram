@@ -185,6 +185,10 @@ jobs:
         timeout-minutes: 5
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - uses: actions/cache@v4
+        with:
+          path: tmp/speech-model
+          key: speech-model-${{ hashFiles('apps/desktop/src/main/speech-model.json') }}
       - name: Native desktop control fixture
         run: node apps/desktop/scripts/test-desktop-native.mjs
         env:

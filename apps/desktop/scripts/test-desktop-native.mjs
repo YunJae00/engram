@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import readline from 'node:readline'
@@ -25,6 +25,17 @@ const repository = path.resolve(desktop, '../..')
 const output = path.join(repository, 'tmp', `desktop-native-ci-${randomUUID()}`)
 mkdirSync(output, { recursive: true })
 const framework = path.join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319')
+const speechModel = path.join(repository, 'tmp', 'speech-model')
+mkdirSync(speechModel, { recursive: true })
+for (const file of JSON.parse(readFileSync(path.join(desktop, 'src/main/speech-model.json'), 'utf8')).files) {
+  const target = path.join(speechModel, file.name)
+  if (existsSync(target) && statSync(target).size === file.size) continue
+  const response = await fetch(file.url)
+  assert.ok(response.ok, `${file.name} download failed (${response.status})`)
+  const bytes = Buffer.from(await response.arrayBuffer())
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), file.sha256)
+  writeFileSync(target, bytes)
+}
 if (process.env.ENGRAM_DESKTOP_MEDIUM_CHILD !== 'true') {
   const launcher = path.join(output, 'MediumHarness.exe')
   execFileSync(path.join(framework, 'csc.exe'), ['/nologo', '/target:exe', '/platform:x64', '/reference:System.dll', '/reference:System.Core.dll', '/reference:System.Xml.dll',
@@ -41,6 +52,7 @@ console.log(JSON.stringify({ remoteBytecode: testDesktopRemoteBytecode(desktop, 
 testApplicationFrame()
 execFileSync('powershell.exe', ['-NoProfile', '-File', path.join(desktop, 'scripts/build-desktop.ps1'), '-OutputPath', output], { stdio: 'inherit', windowsHide: true })
 execFileSync(path.join(output, 'EngramDesktop.exe'), ['--self-test'], { stdio: 'inherit', windowsHide: true })
+execFileSync(path.join(output, 'EngramDesktop.exe'), ['--self-test', path.join(desktop, 'native/macos-test/speech-check.wav'), speechModel], { stdio: 'inherit', windowsHide: true, timeout: 120000 })
 execFileSync(path.join(framework, 'csc.exe'), ['/nologo', '/target:exe', '/platform:x64', '/reference:System.dll',
   '/reference:System.Drawing.dll', '/reference:System.Windows.Forms.dll', '/reference:System.Web.Extensions.dll',
   `/out:${path.join(output, 'ControlFixture.exe')}`, path.join(desktop, 'e2e/fixtures/desktop/ControlFixture.cs')], { stdio: 'inherit', windowsHide: true })
@@ -124,6 +136,20 @@ try {
   assert.equal(capability.protocol, 2)
   assert.equal(capability.speech, 'unavailable')
   await assert.rejects(helper.request('listen', { do: 'start' }), /^Error: speech_unavailable:/)
+  result.stage = 'speech'
+  for (const [model, state] of [[path.join(output, 'no-speech-model'), 'download'], [speechModel, 'ready']]) {
+    const listener = new Channel(path.join(output, 'EngramDesktop.exe'), ['--owner-pid', String(process.pid), '--speech-model', model])
+    try {
+      assert.equal((await Promise.race([listener.ready, wait(30000).then(() => { throw new Error('Speech helper did not start') })])).speech, state)
+      assert.equal(typeof (await listener.request('permissionState')).microphone, 'boolean')
+      if (state === 'download') await assert.rejects(listener.request('listen', { do: 'start' }), /^Error: speech_unavailable:/)
+      else {
+        result.speechListened = await listener.request('listen', { do: 'start' }).then(value => { assert.deepEqual(value, { listening: true }); return true },
+          error => { assert.match(error.message, /^speech_no_microphone:|^Allow Openus in Windows Settings/); return false })
+        assert.deepEqual(await listener.request('listen', { do: 'stop' }), { listening: false })
+      }
+    } finally { await listener.close() }
+  }
   result.stage = 'app-launch'
   const launchers = await helper.request('listApps')
   const notepadApp = launchers.find(app => /notepad/i.test(app.name))

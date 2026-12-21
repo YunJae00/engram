@@ -2,7 +2,7 @@ export const PRIVACY_PANE = {
   accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
   screenRecording: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
   inputMonitoring: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent',
-  microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+  microphone: process.platform === 'win32' ? 'ms-settings:privacy-microphone' : 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
 } as const
 
 export interface DesktopFailureObservation {
@@ -18,7 +18,7 @@ const PRECONDITIONS: { pattern: RegExp; code: DesktopFailureObservation['error']
   { pattern: /last quiet scan was truncated/i, code: 'policy_denied', hint: 'Use app_read with find first. If searchComplete is false, read with root and snapshot before requesting hands control.' },
   { pattern: /^No open window matches/, code: 'element_not_found', hint: 'No matching accessible window was found. Open the app or use a name from the window list; this does not prove the app is uninstalled.' },
   { pattern: /Allow input monitoring|Allow Openus in System Settings.*Input Monitoring/i, code: 'input_monitoring_denied', hint: 'Ask the person to allow Openus in System Settings → Privacy & Security → Input Monitoring and restart Openus.' },
-  { pattern: /Allow Openus in System Settings.*Microphone/i, code: 'microphone_denied', hint: 'Ask the person to allow Openus in System Settings → Privacy & Security → Microphone.' },
+  { pattern: /Allow Openus in (?:System|Windows) Settings.*Microphone/i, code: 'microphone_denied', hint: 'Ask the person to allow Openus to use the microphone in the computer\'s privacy settings.' },
   { pattern: /Allow Openus in System Settings.*Screen Recording/i, code: 'screen_recording_denied', hint: 'Ask the person to allow Openus in System Settings → Privacy & Security → Screen Recording; if Openus is listed, remove it with − and add it again with +.' },
   { pattern: /Allow Openus in System Settings.*Accessibility/, code: 'accessibility_denied', hint: 'Ask the person to allow Openus in System Settings → Privacy & Security → Accessibility; if Openus is already listed and enabled, remove Openus with − and add /Applications/Openus.app again with + because macOS ties permission to the build, then read the app again.' },
   { pattern: /^Computer control stopped:/, code: 'policy_denied', hint: 'The person took the computer back. Ask before requesting foreground control again.' },

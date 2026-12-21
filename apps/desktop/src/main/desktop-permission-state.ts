@@ -35,6 +35,9 @@ export const CODE_PERMISSION = { accessibility_denied: 'accessibility', screen_r
 export type PermissionCode = keyof typeof CODE_PERMISSION
 export const korean = (text: string | undefined): boolean => /[가-힣]/.test(text ?? '')
 
+export const windowsMicrophone = (host: Pick<DesktopHost, 'request'>, signal?: AbortSignal): Promise<boolean> =>
+  host.request<{ microphone?: unknown }>('permissionState', {}, signal).then(state => state.microphone === true)
+
 let lastRead: PermissionState | undefined
 const PERMISSION_READ_MS = 4000
 export async function readPermissionState(host: Pick<DesktopHost, 'request'>, signal?: AbortSignal): Promise<PermissionState> {
@@ -158,7 +161,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 async function isOn(name: PermissionName, signal?: AbortSignal): Promise<boolean> {
   if (testing()) return (globalThis as { __engramPermissionState?: Partial<Record<PermissionName, boolean>> }).__engramPermissionState?.[name] === true
-  if (name === 'microphone') return systemPreferences.getMediaAccessStatus('microphone') === 'granted'
+  if (name === 'microphone') return process.platform === 'win32' ? windowsMicrophone((await import('./desktop-access.js')).catalogHost(), signal) : systemPreferences.getMediaAccessStatus('microphone') === 'granted'
   const timeout = AbortSignal.timeout(PERMISSION_READ_MS)
   const host = (await import('./desktop-access.js')).catalogHost()
   const state: KnownState = await readPermissionState(host, signal ? AbortSignal.any([signal, timeout]) : timeout)
@@ -175,7 +178,7 @@ async function poll(name: PermissionName, signal?: AbortSignal): Promise<boolean
 }
 export async function waitForPermission(lane: string, failure: DesktopFailureObservation & { permission?: PermissionName }, context: { task?: string; signal?: AbortSignal }): Promise<'none' | 'on' | 'off'> {
   const name = failure.permission
-  if (!name || failure.delivery !== 'not_delivered' || process.platform !== 'darwin') return 'none'
+  if (!name || failure.delivery !== 'not_delivered' || (process.platform !== 'darwin' && !(process.platform === 'win32' && name === 'microphone'))) return 'none'
   const { signal } = context
   const turn = `${name}\n${context.task ?? ''}`
   if (gaveUp.get(lane) === turn) return 'off'

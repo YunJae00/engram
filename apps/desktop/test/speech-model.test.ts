@@ -1,0 +1,71 @@
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, readdir, truncate, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+
+const fake = vi.hoisted(() => ({ fetch: vi.fn(), userData: '' }))
+vi.mock('electron', () => ({ net: { fetch: fake.fetch }, app: { getPath: () => fake.userData } }))
+import { fetchModel, speechModel } from '../src/main/speech-model.js'
+import pins from '../src/main/speech-model.json'
+
+afterEach(() => fake.fetch.mockReset())
+async function root() { const parent = join(process.cwd(), 'tmp'); await mkdir(parent, { recursive: true }); return mkdtemp(join(parent, 'speech-model-')) }
+const file = (name: string, text: string) => ({ name, url: `https://models.example/${name}`, size: Buffer.byteLength(text), sha256: createHash('sha256').update(text).digest('hex') })
+
+it('keeps a downloaded file only when its size and checksum match, and a later try starts clean', async () => {
+  const dir = await root()
+  const voice = file('voice.onnx', 'voice weights')
+  fake.fetch.mockImplementation(async () => new Response('voice weighs!'))
+  await expect(fetchModel(dir, [voice])).rejects.toThrow('damaged')
+  expect(await readdir(dir)).toEqual([])
+  fake.fetch.mockImplementation(async () => new Response('voice weights and more'))
+  await expect(fetchModel(dir, [voice])).rejects.toThrow('larger')
+  expect(await readdir(dir)).toEqual([])
+  fake.fetch.mockImplementation(async () => new Response('voice weights'))
+  await fetchModel(dir, [voice])
+  expect(fake.fetch).toHaveBeenLastCalledWith('https://models.example/voice.onnx', { credentials: 'omit' })
+  expect(await readFile(join(dir, 'voice.onnx'), 'utf8')).toBe('voice weights')
+  expect(await readdir(dir)).toEqual(['voice.onnx'])
+})
+
+it('an interrupted download leaves nothing behind, and complete files are not fetched again', async () => {
+  const dir = await root()
+  const words = file('words.txt', 'ㄱ 1\nㄴ 2\n'), gate = file('gate.onnx', 'gate')
+  await writeFile(join(dir, 'gate.onnx'), 'gate')
+  fake.fetch.mockImplementation(async () => new Response(new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array([1])); controller.error(new Error('cut off')) } })))
+  await expect(fetchModel(dir, [gate, words])).rejects.toThrow('cut off')
+  expect(await readdir(dir)).toEqual(['gate.onnx'])
+  fake.fetch.mockImplementation(async () => new Response('ㄱ 1\nㄴ 2\n'))
+  await fetchModel(dir, [gate, words])
+  expect(fake.fetch).toHaveBeenCalledTimes(2)
+  expect((await readdir(dir)).sort()).toEqual(['gate.onnx', 'words.txt'])
+})
+
+it('the pinned model in the profile folder is used as it is once every file is complete', async () => {
+  fake.userData = await root()
+  const dir = join(fake.userData, 'speech-model')
+  await mkdir(dir)
+  for (const pinned of pins.files) {
+    expect(pinned.url).toMatch(/^https:\/\//)
+    await writeFile(join(dir, pinned.name), '')
+    await truncate(join(dir, pinned.name), pinned.size)
+  }
+  await speechModel(new AbortController().signal)
+  expect(fake.fetch).not.toHaveBeenCalled()
+})
+
+it('giving up on the wait does not cancel the download, and a press meanwhile joins that same download', async () => {
+  fake.userData = await root()
+  const [voice] = pins.files
+  let release = (): void => undefined
+  const asked = new Promise<void>(called => fake.fetch.mockImplementation(() => new Promise(resolve => { release = () => resolve(new Response('short')); called() })))
+  const waiting = new AbortController()
+  const first = speechModel(waiting.signal)
+  waiting.abort(new Error('person stopped'))
+  await expect(first).rejects.toThrow('person stopped')
+  await asked
+  release()
+  await expect(speechModel(new AbortController().signal)).rejects.toThrow('damaged')
+  expect(fake.fetch).toHaveBeenCalledTimes(1)
+  expect(fake.fetch.mock.calls[0]![0]).toBe(voice!.url)
+})
