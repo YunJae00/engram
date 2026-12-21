@@ -114,3 +114,25 @@ it('in a group room a reply that finishes late is stored above every row stored 
   expect((await readFile(join(dir, 'room-g.jsonl'), 'utf8')).trim().split('\n').map(line => (JSON.parse(line) as BotTurn).text)).toEqual(order)
   expect(new Set((await readBotTranscript(paths, 'room-g')).map(one => one.id)).size).toBe(order.length)
 })
+
+it('a late reply moves only above the person messages and other members replies stored after its words showed, never above a log line, its own rows or the bot rows of a one-bot room', async () => {
+  const { paths, dir } = await vault('shown-order-kinds')
+  const at = (s: string) => `2026-12-21T12:00:${s}.000Z`
+  await appendBotTurn(paths, 'solo', { role: 'user', text: 'Book the dentist', at: at('00') })
+  await appendBotTurn(paths, 'solo', { role: 'assistant', text: 'Which day suits you?', options: ['Mon', 'Tue'], at: at('01') })
+  await appendBotTurn(paths, 'solo', { role: 'user', text: 'Mon', at: at('02') })
+  await appendBotTurn(paths, 'solo', { role: 'assistant', text: 'Booked for Monday.', at: at('03') })
+  await appendBotTurn(paths, 'solo', { role: 'assistant', text: 'Which day suits you?', options: ['Mon', 'Tue'], at: at('01') })
+  await appendBotTurn(paths, 'solo', { role: 'user', text: 'Find the clinic hours', by: { id: 'other', name: 'Other' }, at: at('05') })
+  await appendBotTurn(paths, 'solo', { role: 'assistant', text: 'The notes are in the shared drive.', at: at('04') })
+  const solo = ['Book the dentist', 'Which day suits you?', 'Mon', 'Booked for Monday.', 'Which day suits you?', 'Find the clinic hours', 'The notes are in the shared drive.']
+  expect(texts(await readBotTranscript(paths, 'solo'))).toEqual(solo)
+  expect((await readFile(join(dir, 'solo.jsonl'), 'utf8')).trim().split('\n').map(line => (JSON.parse(line) as BotTurn).text)).toEqual(solo)
+  const member = (id: string) => ({ id, name: id })
+  await appendBotTurn(paths, 'room-k', { role: 'user', text: 'Who brings the cake?', at: at('10') })
+  await appendBotTurn(paths, 'room-k', { role: 'assistant', text: 'Let me check the list.', by: member('a'), at: at('11') })
+  await appendBotTurn(paths, 'room-k', { role: 'assistant', text: 'I can bring it.', by: member('b'), at: at('13') })
+  await appendBotTurn(paths, 'room-k', { role: 'assistant', text: 'Min is on cake duty.', by: member('a'), at: at('12') })
+  await appendBotTurn(paths, 'room-k', { role: 'assistant', text: 'Then I will bring cups.', by: member('b'), at: at('12') })
+  expect(texts(await readBotTranscript(paths, 'room-k'))).toEqual(['Who brings the cake?', 'Let me check the list.', 'Min is on cake duty.', 'I can bring it.', 'Then I will bring cups.'])
+})

@@ -449,8 +449,12 @@ export const onBotTurn = (listener: (botId: string, turn?: BotTurn) => void): vo
 
 export const newTurnId = (): string => randomUUID()
 
-const storedLater = (line: string, shown: string): boolean => {
-  try { return Date.parse((JSON.parse(line) as BotTurn).at) > Date.parse(shown) } catch { return false }
+const storedLaterAbove = (line: string, turn: BotTurn): boolean => {
+  try {
+    const row = JSON.parse(line) as BotTurn
+    const said = row.role === 'user' ? !row.by : !!row.by && row.by.id !== turn.by?.id
+    return said && Date.parse(row.at) > Date.parse(turn.at)
+  } catch { return false }
 }
 
 export function appendBotTurn(paths: VaultPaths, botId: string, said: BotTurn, allowed: () => boolean = () => true): Promise<boolean> {
@@ -461,7 +465,7 @@ export function appendBotTurn(paths: VaultPaths, botId: string, said: BotTurn, a
     if (!allowed()) return false
     const lines = turn.role === 'assistant' ? (await readFile(file, 'utf8').catch(() => '')).replace(/\n$/, '').split('\n') : []
     let at = lines.length
-    while (at > 0 && storedLater(lines[at - 1]!, turn.at)) at--
+    while (at > 0 && storedLaterAbove(lines[at - 1]!, turn)) at--
     if (at < lines.length) {
       const scratch = `${file}.${process.pid}.tmp`
       await writeFile(scratch, `${[...lines.slice(0, at), JSON.stringify(turn), ...lines.slice(at)].join('\n')}\n`)
