@@ -234,3 +234,50 @@ it('a working lookup helper steered to a new topic ranks pages, checks the count
   })
   expect(codex).toEqual(claude)
 })
+
+const KITES = 'find 2 kite festivals this month'
+const LANTERNS = 'find 2 lantern festivals this month'
+
+async function steeredAfterKeepLooking(shape: 'claude' | 'codex') {
+  const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+  await mkdir(temporary, { recursive: true })
+  const root = await mkdtemp(join(temporary, 'steer-candidate-'))
+  const told: string[] = []
+  let waiting = (): void => {}, calls = 0
+  const reached = new Promise<void>(go => { waiting = go })
+  const runTools = async (job: ToolSessionJob): Promise<{ answer: string }> => {
+    calls++
+    if (calls === 1) {
+      told.push(String(await job.tools.find(tool => tool.name === 'hand_back')!.run({ items: [{ text: 'The harbour kite festival is on Saturday.', sources: ['https://kites.example/harbour'] }], status: 'partial' }, { task: '' })))
+      return { answer: '' }
+    }
+    if (calls === 2) {
+      await new Promise<string>(take => { job.onSteerable?.(async text => { take(text); return true }); waiting() })
+      job.onSteerable?.(null)
+    }
+    return { answer: 'The river lantern walk opens on Friday.' }
+  }
+  const engine = { id: shape, desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools } as unknown as Engine
+  try {
+    const world = await openWorld(root, engine), channel = botChannel(world.botId)
+    const task = await createTask(world.paths, 'festivals this month', world.botId)
+    await updateTask(world.paths, task.id, t => { t.state = 'running'; t.turns = 1 })
+    const team = teamRunner({ paths: world.paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined })
+    const reported: string[] = []
+    team.reportTo((_channel, id) => { reported.push(id) })
+    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async () => [] }
+    const use = async (name: string, args: Record<string, unknown>) => JSON.parse(await team.tools(channel, kit, () => undefined).find(tool => tool.name === name)!.run(args, { task: '' })) as Record<string, unknown>
+    await use('assign', { ask: KITES, parts: [{ brief: KITES, want: 2 }] })
+    await reached
+    await use('steer', { ask: LANTERNS, job: 'm1', replace: [{ brief: LANTERNS, want: 2 }] })
+    await vi.waitFor(() => expect(reported).toEqual([task.id]))
+    const [m] = (await listTasks(world.paths)).find(one => one.id === task.id)!.team!.members
+    return { keptLooking: told.map(one => JSON.parse(one).keepLooking), part: { id: m!.id, brief: m!.brief, state: m!.state, handBack: m!.handBack } }
+  } finally { await rm(root, { recursive: true, force: true }) }
+}
+
+it('a helper told to keep looking and then steered never hands its old brief\'s items back as the new brief\'s result, on both engine shapes', async () => {
+  const claude = await steeredAfterKeepLooking('claude'), codex = await steeredAfterKeepLooking('codex')
+  expect(claude).toEqual({ keptLooking: [true], part: { id: 'm1', brief: LANTERNS, state: 'done', handBack: undefined } })
+  expect(codex).toEqual(claude)
+})

@@ -124,7 +124,9 @@ export function teamRunner(deps: {
     const entry: { control: AbortController; channel: string; me?: TeamMember } = { control, channel: leadChannel }
     live.set(key, entry)
     openFollowUps(lane)
-    const steering = { takeSteer: () => takeFollowUps(lane), steered: (heard: AbortSignal) => followUpSaid(lane, heard) }
+    let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = ''
+    const takeSteer = (): string[] => { const said = takeFollowUps(lane); if (said.length) { handed = candidate = undefined; handBackAttempted = false } return said }
+    const steering = { takeSteer, steered: (heard: AbortSignal) => followUpSaid(lane, heard) }
     const stepped = (line: string): void => { partSteps.set(key, line) }
     let retry = false, next: string | undefined, used = 0, role = id, goal = '', due = Date.now() + answerMs
     let watched: WatchEnd | undefined, refusedKind = false, acted = false, inTools = 0
@@ -140,7 +142,6 @@ export function teamRunner(deps: {
       if (me.background) charged = false
       const session = `${me.sessionKey}${me.attempts?.length ? `-${me.attempts.length}` : ''}`
       let answer = '', asked = false, errored = false
-      let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = ''
       let timedOut = false, hardStop: ReturnType<typeof setTimeout> | undefined
       const sources = new Set<string>(), kept: string[] = []
       const before = redo && looked.get(key)
@@ -176,7 +177,7 @@ export function teamRunner(deps: {
             onUsage: tokens => { inTools = 0; heard(); used += tokens; inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
           }), control.signal)
           answer = made.answer; asked = !!made.asked; cards.push(...made.files ?? [])
-        } while (!control.signal.aborted && !asked && takeFollowUps(lane).length)
+        } while (!control.signal.aborted && !asked && takeSteer().length)
         else {
           const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup)
           const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) handed = back })
@@ -213,8 +214,8 @@ export function teamRunner(deps: {
             }).catch((error: unknown): AgentLoopResult => { if (handed && !control.signal.aborted) return { answer: '', steps: [], fellBack: false }; throw error }), control.signal)
             if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} answered=${!!result.answer.trim()}`)
             answer = result.answer; asked = !!result.asked; cards.push(...result.files ?? [])
-            const late = control.signal.aborted || asked ? [] : takeFollowUps(lane)
-            if (late.length) { candidate = undefined; handBackAttempted = false; prompt = late.join('\n\n'); continue }
+            const late = control.signal.aborted || asked ? [] : takeSteer()
+            if (late.length) { prompt = late.join('\n\n'); continue }
             if (handed) break
             if (round < Math.floor(left() / REPORT_ROUND_MS) && !control.signal.aborted && !result.asked && !result.budgetExhausted) {
               if (handBackAttempted) { prompt = handBackRefusal; continue }
