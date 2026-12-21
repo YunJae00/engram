@@ -10,7 +10,7 @@ vi.mock('../src/main/claude-runtime.js', () => ({ afterFirstClaudeSession: async
 
 const { claudeInputs, closeClaudeSessions, closeEngineSession } = await import('../src/main/engine-cloud.js')
 const { closeCodexSessions, runCodexNative } = await import('../src/main/codex-native.js')
-const { sweepSessions } = await import('../src/main/engine-sessions.js')
+const { sweepSessions, trimSessions } = await import('../src/main/engine-sessions.js')
 const { liveCap, workerPool } = await import('../src/main/worker-pool.js')
 const { fakeClockEach } = await import('./helpers/fake-clock.js')
 type CodexRpcFactory = import('../src/main/codex-native.js').CodexRpcFactory
@@ -48,6 +48,7 @@ function claude(): Adapter {
       opened++
       async function* run(): AsyncGenerator<{ type: string; [key: string]: unknown }> {
         try {
+          await held('opening')
           for await (const message of prompt) {
             await held(message.message.content)
             yield { type: 'result', subtype: 'success', result: `answered ${message.message.content}` }
@@ -72,7 +73,7 @@ function codex(): Adapter {
     opened++
     let turns = 0, shut = false
     return {
-      initialize: async () => {},
+      initialize: () => held('opening'),
       shutdown: async () => { if (!shut) { shut = true; ended++ } },
       send: async (name, params) => {
         if (name === 'thread/start') return { thread: { id: 'thread' } }
@@ -142,6 +143,21 @@ describe.each([['Claude', claude], ['Codex', codex]] as const)('one session tabl
     expect(adapter.opened()).toBe(cap + 4)
     release()
     expect(await working).toBe('answered Hold the oldest line')
+  })
+
+  it('a low-memory trim while two sessions are still opening leaves both open for their turns, and closes the idle one once the turns are done', async () => {
+    adapter = make()
+    const open = gate('opening')
+    const north = adapter.run({ key: 'north', prompt: 'Wind at the north pier?' })
+    const south = adapter.run({ key: 'south', prompt: 'Wind at the south pier?' })
+    await vi.waitFor(() => expect(adapter.opened()).toBe(2))
+    trimSessions(1)
+    open()
+    expect(await north).toBe('answered Wind at the north pier?')
+    expect(await south).toBe('answered Wind at the south pier?')
+    expect(adapter.alive()).toBe(2)
+    trimSessions(1)
+    await vi.waitFor(() => expect(adapter.alive()).toBe(1))
   })
 
   it('an idle session past its lifetime is closed by the sweep timer with no new call', async () => {

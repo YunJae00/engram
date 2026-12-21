@@ -1,7 +1,7 @@
 import { COMMANDS_ALLOWED, rateWait, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
-import { SessionTable, trimSessions } from './engine-sessions.js'
+import { claim, SessionTable, trimSessions } from './engine-sessions.js'
 import { logCallInputs } from './session-diagnostics.js'
 import { providerErrorKind } from './usage-limit.js'
 import { dirname } from 'node:path'
@@ -435,13 +435,16 @@ export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec,
   if (job.signal?.aborted) { current.close(); return { answer: '', error: 'canceled' } }
   const cancel = () => current.close()
   job.signal?.addEventListener('abort', cancel, { once: true })
+  const release = claim(current)
   try {
     if (opening) {
       if (!(await opening)) { current.close(); return runCodexNative(job, spec) }
       flog('engine-codex', `${key} takes the spare session`)
     }
     if (!opened) await current.open(native?.ready?.() ?? false)
-    const { resend, reopen, ...result } = await current.run(job, fresh)
+    const turn = current.run(job, fresh)
+    release()
+    const { resend, reopen, ...result } = await turn
     if (!pooled) current.close()
     if (reopen !== undefined && !job.signal?.aborted) return runCodexNative({ ...job, fresh: true, prompt: `${job.prompt}\n\n${reopen}` }, spec)
     if (resend && !resent && !job.signal?.aborted) {
@@ -453,6 +456,7 @@ export async function runCodexNative(job: ToolSessionJob, spec: CodexNativeSpec,
     current.close()
     return { answer: '', error: job.signal?.aborted ? 'canceled' : error instanceof Error ? error.message : String(error) }
   } finally {
+    release()
     job.signal?.removeEventListener('abort', cancel)
     trimSessions()
   }

@@ -15,12 +15,19 @@ interface LiveRow { process: LiveProcess; close(): void }
 
 const tables = new Set<{ sweep(): void }>()
 const counted = new Set<() => LiveRow[]>()
+const claims = new Set<LiveProcess>()
+const holding = (process: LiveProcess): boolean => process.busy || claims.has(process)
+
+export function claim(process: LiveProcess): () => void {
+  claims.add(process)
+  return () => { claims.delete(process) }
+}
 
 export function countLive(rows: () => LiveRow[]): void { counted.add(rows) }
 
 export function trimSessions(idleMax = Infinity, opened?: LiveProcess): void {
   const rows = [...counted].flatMap(source => source())
-  const keyed = rows.map((row, at) => ({ key: String(at), busy: row.process.busy || row.process === opened, lastUsed: row.process.lastUsed }))
+  const keyed = rows.map((row, at) => ({ key: String(at), busy: holding(row.process) || row.process === opened, lastUsed: row.process.lastUsed }))
   for (const key of idleBeyond(keyed, liveCap(workerPool), idleMax)) rows[Number(key)]!.close()
 }
 
@@ -45,7 +52,7 @@ export class SessionTable<S extends PooledSession> {
 
   entries(): [string, S][] { return [...this.held] }
 
-  busy(key: string): boolean { return !!this.held.get(key)?.busy }
+  busy(key: string): boolean { const session = this.held.get(key); return !!session && holding(session) }
 
   reuse(key: string, signature: string, fresh: boolean | undefined, fits: (session: S) => boolean = () => true): S | undefined {
     const session = this.held.get(key)
@@ -82,6 +89,6 @@ export class SessionTable<S extends PooledSession> {
 
   sweep(): void {
     for (const spare of this.spares()) if (spare.session.stale) spare.drop()
-    for (const [key, session] of [...this.held]) if (session.stale && !session.busy) this.closeOne(key)
+    for (const [key, session] of [...this.held]) if (session.stale && !holding(session)) this.closeOne(key)
   }
 }
