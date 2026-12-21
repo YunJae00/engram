@@ -32,7 +32,7 @@ describe('stack-12 merge: one item judge', () => {
     for (const file of ['../../../packages/core/src/company-tools.ts', '../../../packages/core/src/team-hire-tools.ts', '../src/main/team-runner.ts', '../src/main/ipc.ts']) expect(src(file), file).not.toMatch(/Judge each item by what it is|Keep every item that is the kind of thing/)
     for (const file of ['../../../packages/core/src/company-tools.ts', '../../../packages/core/src/team-hire-tools.ts', '../src/main/ipc.ts']) expect(src(file), file).not.toContain('checkedSearch')
     expect(src('../src/main/part-tools.ts')).toContain("tool.name === 'search_web' ? checkedSearch(tool, {")
-    expect(src('../src/main/team-runner.ts')).toContain('me.lookup ? partTools(menu, me.brief,')
+    expect(src('../src/main/team-runner.ts')).toContain('me.lookup ? partTools(menu, () => me.brief,')
     expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
     const lines = ['진주 남강 유등 전시가 12월 6일에 열려요. https://a.example/lantern', '진주 국악 한마당이 12월 13일에 열려요. https://c.example/gugak'].join('\n')
     const m = settled(member('m1', '라온', '다음 달 진주 공연 일정', '진주 공연'), lines, ['https://a.example/lantern', 'https://c.example/gugak'])

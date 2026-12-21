@@ -172,3 +172,65 @@ it('a helper steered while it hands back reads the new brief once with the hand-
   expect(claude).toEqual({ steer: { started: [], changedInPlace: [expect.any(String)], runs: expect.any(String) }, told: [], heard: 1, processes: 1, parts: [{ id: 'm1', state: 'done', brief: AFTER, said: NEW_ANSWER }] })
   expect(codex).toEqual(claude)
 })
+
+const POTTERY = 'find 2 news items about pottery from this week\npottery fair notices'
+const SAILING = 'find 3 news items about sailing from this week\nharbour regatta notices'
+
+async function steeredLookup(shape: 'claude' | 'codex') {
+  const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+  await mkdir(temporary, { recursive: true })
+  const root = await mkdtemp(join(temporary, 'steer-lookup-'))
+  const queries: string[] = [], opened: { url: string; task: string }[] = [], rounds: { queries: string[]; opened: { url: string; task: string }[] }[] = []
+  let waiting = (): void => {}
+  const reached = new Promise<void>(go => { waiting = go })
+  const rows = ['- Pottery fair opens — https://clay.example/fair — stalls this weekend', '- Pottery kiln notices — https://clay.example/kiln — firing times', '- Sailing regatta entries — https://sea.example/regatta — open now', '- Harbour sailing club news — https://sea.example/club — new moorings']
+  const search: AgentTool = { name: 'search_web', description: 'search', argsSchema: { type: 'object', properties: {} }, acts: false, effect: 'read', run: async args => {
+    const query = String(args['query'])
+    queries.push(query)
+    return query.endsWith(' news') ? [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:`, 'The first 1 are from the last 7 days.', ...rows].join('\n') : 'that did not work: no results'
+  } }
+  const open: AgentTool = { name: 'open_page', description: 'open', argsSchema: { type: 'object', properties: {} }, acts: false, effect: 'read', run: async (args, context) => { opened.push({ url: String(args['url']), task: String(context.task) }); return `page "${String(args['url'])}"\n\nnotes` } }
+  const round = async (job: ToolSessionJob, query: string): Promise<void> => {
+    queries.length = 0; opened.length = 0
+    await job.tools.find(tool => tool.name === 'search_web')!.run({ query }, { task: '' })
+    rounds.push({ queries: [...queries], opened: [...opened].sort((a, b) => a.url.localeCompare(b.url)) })
+  }
+  const runTools = async (job: ToolSessionJob): Promise<{ answer: string }> => {
+    await round(job, 'pottery news')
+    await new Promise<string>(take => { job.onSteerable?.(async text => { take(text); return true }); waiting() })
+    job.onSteerable?.(null)
+    await round(job, 'sailing news')
+    const items = ['Regatta entries are open this week.', 'The harbour club added moorings.', 'Sailing lessons start Saturday.'].map(text => ({ text, sources: ['https://sea.example/regatta'] }))
+    await job.tools.find(tool => tool.name === 'hand_back')!.run({ items, status: 'done' })
+    return { answer: items.map(item => item.text).join('\n') }
+  }
+  const engine = { id: shape, desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools } as unknown as Engine
+  try {
+    const world = await openWorld(root, engine), channel = botChannel(world.botId)
+    const task = await createTask(world.paths, 'sailing and pottery news', world.botId)
+    await updateTask(world.paths, task.id, t => { t.state = 'running'; t.turns = 1 })
+    const team = teamRunner({ paths: world.paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined })
+    const reported: string[] = []
+    team.reportTo((_channel, id) => { reported.push(id) })
+    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async () => [search, open] }
+    const use = async (name: string, args: Record<string, unknown>) => JSON.parse(await team.tools(channel, kit, () => undefined).find(tool => tool.name === name)!.run(args, { task: '' })) as Record<string, unknown>
+    await use('assign', { ask: POTTERY, parts: [{ brief: POTTERY }] })
+    await reached
+    await use('steer', { ask: SAILING, job: 'm1', replace: [{ brief: SAILING }] })
+    await vi.waitFor(() => expect(reported).toEqual([task.id]))
+    const [m] = (await listTasks(world.paths)).find(one => one.id === task.id)!.team!.members
+    return { rounds, part: { id: m!.id, brief: m!.brief, items: m!.handBack?.items.length } }
+  } finally { await rm(root, { recursive: true, force: true }) }
+}
+
+it('a working lookup helper steered to a new topic ranks pages, checks the count and searches again by the new brief, on both engine shapes', async () => {
+  const claude = await steeredLookup('claude'), codex = await steeredLookup('codex')
+  expect(claude).toEqual({
+    rounds: [
+      { queries: ['pottery news', 'pottery fair notices'], opened: [{ url: 'https://clay.example/fair', task: POTTERY }, { url: 'https://clay.example/kiln', task: POTTERY }] },
+      { queries: ['sailing news', 'harbour regatta notices'], opened: [{ url: 'https://sea.example/club', task: SAILING }, { url: 'https://sea.example/regatta', task: SAILING }] },
+    ],
+    part: { id: 'm1', brief: SAILING, items: 3 },
+  })
+  expect(codex).toEqual(claude)
+})
