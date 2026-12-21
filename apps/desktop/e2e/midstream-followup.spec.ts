@@ -34,7 +34,7 @@ test('a message sent mid-answer gets its own reply', async () => {
   await expect(view.locator('.bubble-msg.user'), 'MIDSTREAM-FOLLOWUP user bubbles').toHaveText([first, second])
   const secondAnswer = `Answer for ${second}`
   await expect(view.locator('.bubble-msg.assistant', { hasText: secondAnswer }), 'MIDSTREAM-FOLLOWUP one separate reply').toHaveCount(1)
-  const order = await view.locator('.bubble-msg').evaluateAll(nodes => nodes.map(node => ({ user: node.classList.contains('user'), text: (node as HTMLElement).innerText })))
+  const order = await view.locator('.bubble-msg').evaluateAll(nodes => nodes.map(node => ({ user: node.classList.contains('user'), text: node.textContent ?? '' })))
   const askedAt = order.findIndex(bubble => bubble.user && bubble.text.includes(second))
   const answeredAt = order.findIndex(bubble => !bubble.user && bubble.text.includes(secondAnswer))
   expect(answeredAt, `MIDSTREAM-FOLLOWUP reply after message: ${JSON.stringify(order)}`).toBeGreaterThan(askedAt)
