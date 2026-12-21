@@ -8,7 +8,7 @@ protocols:
 publish:
   provider: github
   owner: YunJae00
-  repo: engram
+  repo: openus
   releaseType: release
 directories:
   output: dist

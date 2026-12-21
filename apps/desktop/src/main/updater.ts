@@ -4,7 +4,7 @@ import { flog } from './flog.js'
 
 const { autoUpdater } = updaterPkg
 
-const RELEASES_URL = 'https://github.com/YunJae00/engram/releases/latest'
+const RELEASES_URL = 'https://github.com/YunJae00/openus/releases/latest'
 
 const SELF_INSTALLS = process.platform !== 'darwin'
 
