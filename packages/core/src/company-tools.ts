@@ -311,7 +311,7 @@ function attachTo(task: DelegatedTask, id: string, then: NonNullable<TeamMember[
   return m.state === 'done' ? chainPart(task, { ...m, then }, at) : true
 }
 
-async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => void, card: string, parts: Part[], then?: Then, job?: Running, off?: (m: TeamMember) => boolean): Promise<AssignPlan | string> {
+async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => void, card: string, parts: Part[], then?: Then, job?: Running, off?: (m: TeamMember) => boolean, swap: readonly Part[] = []): Promise<AssignPlan | string> {
   if (job && off && !job.parts.some(m => jobPart(m) && m.state !== 'released' && off(m))) throw new Error(`Nothing in this job matches. Running now: ${runningNow(job.parts)}.`)
   const on = job ?? host
   if (parts.some(part => !part.brief) || (then && (!then.who || !then.brief))) throw new Error('Each part needs a brief; then needs who and brief.')
@@ -360,7 +360,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     if (from && !held && !last) return { who: source!, why: NOTHING_TO_HAND }
     const matched = off ? (task.team?.members ?? []).filter(m => jobPart(m) && m.state !== 'released' && off(m)) : []
     const inPlace = matched.filter(m => !m.botId && !m.friend && (m.state === 'working' || m.state === 'hired'))
-    const pairs = parts.filter(part => !part.who).slice(0, inPlace.length).map((part, i) => ({ m: inPlace[i]!, part }))
+    const pairs = parts.filter(part => !part.who && swap.includes(part)).slice(0, inPlace.length).map((part, i) => ({ m: inPlace[i]!, part }))
     const rows = parts.filter(part => !pairs.some(pair => pair.part === part))
     const taken = matched.filter(m => !pairs.some(pair => pair.m === m))
     for (const m of task.team?.members ?? []) if (m.state !== 'released' && m.givenBy?.task === task.id && !taken.includes(m) && taken.some(one => one.id === m.givenBy!.part)) taken.push(m)
@@ -480,7 +480,7 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
       if (add.length + replace.length > ASSIGN_MAX) throw new Error(`add and replace hold at most ${ASSIGN_MAX} parts together.`)
       const jobs = await host.running(), matching = name ? jobs.filter(one => one.parts.some(m => named(m, name))) : jobs
       if (matching.length !== 1) throw new Error(!jobs.length ? 'No work handed off earlier is still running in this thread; hand it over as new work.' : `${matching.length ? `More than one running job ${name ? `has a part named ${name}` : 'is open'}; name the topic of a part in the one to change.` : `No work still running has a part named ${name}.`} Running now: ${runningNow(jobs.flatMap(one => one.parts))}.`)
-      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), [...replace, ...add], undefined, matching[0], replacing ? m => !name || named(m, name) : undefined)
+      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), [...replace, ...add], undefined, matching[0], replacing ? m => !name || named(m, name) : undefined, replace)
       return typeof plan === 'string' ? plan : assignApply(paths, host, plan)
     },
   }

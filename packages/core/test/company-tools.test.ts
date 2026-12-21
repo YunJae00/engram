@@ -325,6 +325,27 @@ test('steer replaces a part by its state: a working helper keeps its id and sess
   expect(o.rebriefed).toEqual([['m1:광주 한식 맛집 세 곳 찾아줘']])
 })
 
+test('steer keeps add and replace apart: an added row always starts a new part and never stands in for a working part that replace names or takes off', async () => {
+  const o = await office()
+  await o.assign({ ask: '동해안 카페', parts: [{ brief: '강릉 카페 찾아줘' }, { brief: '속초 카페 찾아줘' }, { brief: '삼척 카페 찾아줘' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  expect(facts(await o.steer({ ask: '동해안 카페, 강릉 대신 양양', job: 'm1', replace: [], add: [{ brief: '양양 카페 찾아줘' }] }))).toMatchObject({ started: [{ part: expect.any(String) }], takenOff: [expect.any(String)] })
+  expect(facts(await o.steer({ ask: '동해안 카페, 속초는 바다뷰, 고성도', job: 'm2', replace: [{ brief: '속초 바다뷰 카페 찾아줘' }], add: [{ brief: '고성 카페 찾아줘' }] }))).toMatchObject({ started: [{ part: expect.any(String) }], changedInPlace: [expect.any(String)] })
+  expect(facts(await o.steer({ ask: '동해안 카페, 서연도 묵호 맡아', add: [{ who: '서연', brief: '묵호 카페 찾아줘' }] })).started).toEqual([{ who: '서연', part: expect.any(String) }])
+  expect(facts(await o.steer({ ask: '동해안 카페, 울진도', add: [{ brief: '울진 카페 찾아줘' }] })).started).toHaveLength(1)
+  expect(o.task.team!.members.map(m => [m.id, m.state, m.brief])).toEqual([
+    ['m1', 'released', '강릉 카페 찾아줘'],
+    ['m2', 'working', '속초 바다뷰 카페 찾아줘'],
+    ['m3', 'working', '삼척 카페 찾아줘'],
+    ['m4', 'hired', '양양 카페 찾아줘'],
+    ['m5', 'hired', '고성 카페 찾아줘'],
+    ['m6', 'hired', '묵호 카페 찾아줘'],
+    ['m7', 'hired', '울진 카페 찾아줘'],
+  ])
+  expect(o.rebriefed).toEqual([['m2:속초 바다뷰 카페 찾아줘']])
+})
+
 test('steer changes handed-off work that is still running even after its turn ended: a new name joins it, a taken-off part keeps no result', async () => {
   const o = await office()
   await o.assign({ ask: '광주, 전주 맛집', parts: [{ who: '지민', brief: '광주 맛집 찾아줘' }, { who: '서연', brief: '전주 맛집 찾아줘' }] })
