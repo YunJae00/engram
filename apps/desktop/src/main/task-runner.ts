@@ -142,6 +142,7 @@ export function taskRunner(deps: {
   const running = new Set<string>()
   const channels = new Set<string>()
   const thisRun = new Set<string>()
+  const newTask = (goal: string, botId: string) => createTask(paths, goal, botId).then(task => { thisRun.add(task.id); return task })
   const closeRetries = new Map<string, ReturnType<typeof setTimeout>>()
   const said = new Map<string, string>()
   const acquire = (channel: string): boolean => {
@@ -628,7 +629,7 @@ export function taskRunner(deps: {
         }
         if (t.inbox && t.inbox !== item.id) await finish(paths, botId, t.inbox, 'done', t.id)
       }
-      task ??= resumed ?? await createTask(paths, request.message, botId)
+      task ??= resumed ?? await newTask(request.message, botId)
       const thread = item.kind === 'bot' ? item.thread : undefined
       task = await edit(task.id, t => { t.inbox = item.id; if (item.room) t.room = item.room; if (thread && !t.from) t.from = { botId: thread.path.at(-1)!, job: thread.job, part: thread.part, hop: thread.hop, root: thread.root, path: thread.path }; if (t !== resumed && request.scheduled === true) { t.scheduled = true; if (request.context) t.context = request.context } }) ?? task
       if (thread) await deps.peer?.state(thread.job, thread.part, 'working')
@@ -966,7 +967,7 @@ export function taskRunner(deps: {
       const { channel } = place(room, botId)
       if (!isRoom(room) || !acquire(channel)) return 'cancel'
       deps.broadcast({ type: 'bot:working', channel, working: true })
-      const task = await createTask(paths, goal, botId)
+      const task = await newTask(goal, botId)
       await edit(task.id, t => { setState(t, 'running'); t.lent = true; t.room = room })
       owners.set(channel, task.id)
       const stop = () => void edit(task.id, t => { if (t.state === 'running') closeJob(t, 'stopped', 'Stopped') })
@@ -984,7 +985,7 @@ export function taskRunner(deps: {
     },
     partCards(job: { botId: string; goal: string; scheduled: boolean }): PartCards {
       let opened: Promise<string> | undefined, channel: string | undefined, ended = false
-      const open = () => opened ??= createTask(paths, job.goal, job.botId).then(async task => {
+      const open = () => opened ??= newTask(job.goal, job.botId).then(async task => {
         await edit(task.id, t => { setState(t, 'running'); t.lent = true; t.room = task.id; if (job.scheduled) t.scheduled = true })
         channel = place(task.id, job.botId).channel
         owners.set(channel, task.id)
