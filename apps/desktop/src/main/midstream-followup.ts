@@ -5,6 +5,8 @@ const listeners = new Map<string, Set<() => void>>()
 
 export const readingFollowUps = (channel: string): boolean => reading.has(channel)
 
+export const followUpsWaiting = (channel: string): boolean => !!waiting.get(channel)?.length
+
 export function openFollowUps(channel: string): void { reading.add(channel) }
 
 export function closeFollowUps(channel: string): void {

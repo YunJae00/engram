@@ -5,7 +5,7 @@ import { asBackground, inCallerSlot, workerPool } from './worker-pool.js'
 import { flog } from './flog.js'
 import { isKorean } from './task-closing.js'
 import { asides, partSteps, turnGoals } from './turn-state.js'
-import { closeFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps } from './midstream-followup.js'
+import { closeFollowUps, followUp, followUpSaid, followUpsWaiting, openFollowUps, readingFollowUps, takeFollowUps } from './midstream-followup.js'
 import { PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
 import { assignTool, buildTool, steerTool, stopTool, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { roleMenu } from './tool-kit.js'
@@ -147,7 +147,7 @@ export function teamRunner(deps: {
       if (before) { looked.delete(key); for (const url of before.sources) sources.add(url); kept.push(...before.kept) }
       reading.set(key, sources)
       let startedAt: number | undefined, reserveMs = 0
-      let toolRound = new AbortController()
+      const toolRound = new AbortController()
       control.signal.addEventListener('abort', () => toolRound.abort(), { once: true })
       due -= RESULT_STEP_MS * scale
       const cut = (): void => { timedOut = true; control.abort() }
@@ -179,7 +179,7 @@ export function teamRunner(deps: {
         } while (!control.signal.aborted && !asked && takeFollowUps(lane).length)
         else {
           const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup)
-          const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } })
+          const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) handed = back })
           const timed = async <T>(tool: AgentTool, work: () => Promise<T>): Promise<T> => {
             if (tool.effect !== 'read') acted = true
             inTools++
@@ -193,6 +193,8 @@ export function teamRunner(deps: {
             handBackAttempted = true
             const out = await handBack.run(args, context)
             handBackRefusal = out
+            if (handed && followUpsWaiting(lane)) { handed = candidate = undefined; handBackAttempted = false }
+            else if (handed) { closeFollowUps(lane); toolRound.abort() }
             return out
           } }].map(noted)
           let prompt = memberTask(me, goal, redo)
@@ -212,7 +214,7 @@ export function teamRunner(deps: {
             if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} answered=${!!result.answer.trim()}`)
             answer = result.answer; asked = !!result.asked; cards.push(...result.files ?? [])
             const late = control.signal.aborted || asked ? [] : takeFollowUps(lane)
-            if (late.length) { handed = candidate = undefined; handBackAttempted = false; toolRound = new AbortController(); prompt = late.join('\n\n'); continue }
+            if (late.length) { candidate = undefined; handBackAttempted = false; prompt = late.join('\n\n'); continue }
             if (handed) break
             if (round < Math.floor(left() / REPORT_ROUND_MS) && !control.signal.aborted && !result.asked && !result.budgetExhausted) {
               if (handBackAttempted) { prompt = handBackRefusal; continue }
