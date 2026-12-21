@@ -141,11 +141,14 @@ extension DesktopHost {
         }
     }
 
-    func endListening(_ done: @escaping () -> Void = {}) {
-        guard #available(macOS 26, *), let listener = listening as? SpeechListener else { done(); return }
-        listening = nil
-        let finished = Waited(done)
-        Task.detached { await listener.finish(); DispatchQueue.main.async { finished.value() } }
+    func endListening(_ done: @escaping () -> Void) {
+        if #available(macOS 26, *), let listener = listening as? SpeechListener {
+            listening = nil
+            let group = Waited(ending)
+            group.value.enter()
+            Task.detached { await listener.finish(); group.value.leave() }
+        }
+        ending.notify(queue: .main, execute: done)
     }
 }
 

@@ -10,6 +10,7 @@ final class DesktopHost {
     let monitor = HostMonitor()
     var speaker: ([String: Any]) -> Void = { _ in }
     var listening: AnyObject?
+    let ending = DispatchGroup()
     let frame = ApplicationFrame()
     var snapshots: [String: Snapshot] = [:]
     var documents: [String: LiveRead] = [:]
@@ -70,9 +71,12 @@ final class DesktopHost {
                         "offscreen": !bounds.intersects(result.bounds), "actions": ["click": node.pressable, "type": node.settable, "replace": node.settable]]
             }]
     }
+    func stop(_ done: @escaping () -> Void) {
+        monitor.stop("Computer control stopped"); frame.hide(); snapshots.removeAll(); documents.removeAll(); prepared = nil
+        endListening(done)
+    }
     func receive(_ request: [String: Any]) throws -> Any {
         let method = try text(request, "method", limit: 32)
-        if method == "stop" { endListening(); monitor.stop("Computer control stopped"); frame.hide(); snapshots.removeAll(); documents.removeAll(); prepared = nil; return ["stopped": true] }
         if method == "permissionState" { return permissionState() }
         if method == "inputState" {
             try monitor.ensureRunning()

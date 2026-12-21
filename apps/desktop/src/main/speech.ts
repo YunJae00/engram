@@ -30,7 +30,14 @@ export function speechInput(say: (room: string, text: string) => Promise<void>) 
   const heard = (event: SpeechEvent): void => { if (room) route(room, event) }
   if (!app.isPackaged && process.env['ENGRAM_TEST_SPEECH'] === '1') Object.assign(globalThis, { __engramSpeech: route })
   let wanted = new AbortController()
-  const stop = async (): Promise<void> => { if (host && !host.closed) await host.request('listen', { do: 'stop' }) }
+  const stop = async (): Promise<void> => {
+    if (!host || host.closed) return
+    try { await host.request('listen', { do: 'stop' }) }
+    catch (error) {
+      host.close(error instanceof Error ? error : undefined)
+      throw error
+    }
+  }
   const change = async (next: string | null, korean: boolean, signal: AbortSignal): Promise<void> => {
     if (room !== next) {
       try { await stop() }

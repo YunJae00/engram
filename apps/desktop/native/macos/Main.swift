@@ -152,6 +152,7 @@ final class Connection: @unchecked Sendable {
                         guard connection.generation() == epoch else { throw DesktopFailure("Computer action was cancelled") }
                         if request["method"] as? String == "openApp" { try host.openApp(request, completion: finish) }
                         else if request["method"] as? String == "listen" { try host.listen(request, completion: finish) }
+                        else if request["method"] as? String == "stop" { host.stop { finish(.success(["stopped": true])) } }
                         else { finish(.success(try host.receive(request))) }
                     } catch { finish(.failure(error)) }
                 }

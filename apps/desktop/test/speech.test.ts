@@ -20,7 +20,8 @@ vi.mock('../src/main/desktop-permission-state.js', () => ({
 vi.mock('../src/main/desktop-host.js', () => ({
   DesktopHost: class {
     closed = false
-    constructor(_revoked: unknown, heard: typeof fake.heard) { fake.heard = heard }
+    constructor(_revoked: unknown, heard: NonNullable<typeof fake.heard>) { fake.heard = event => { if (!this.closed) heard(event) } }
+    close() { this.closed = true }
     async request(method: string, args: Record<string, unknown>, signal?: AbortSignal) {
       fake.sent.push({ method, ...args })
       if (args['do'] === 'stop') fake.onStop?.()
@@ -174,5 +175,29 @@ it('a stop while the microphone permission is still being asked never turns the 
   await listen('b', true)
   expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }])
   expect(said).toEqual([])
+  await listen(null, true)
+})
+
+it('a stop that fails or times out retires that helper, so its late words never land in the next room', async () => {
+  fake.sent.length = 0
+  const { said, say } = saidTo()
+  const listen = speechInput(say)
+  await listen('a', true)
+  const first = fake.heard!
+  fake.onStop = () => { throw new DOMException('no answer in time', 'TimeoutError') }
+  await expect(listen('b', true)).rejects.toThrow('no answer in time')
+  fake.onStop = undefined
+  await listen('b', true)
+  first({ final: true, text: '아직 끝나던 말' })
+  fake.heard!({ final: true, text: '새 방 말' })
+  fake.onStop = () => { throw new Error('helper failed') }
+  await expect(listen(null, true)).rejects.toThrow('helper failed')
+  fake.onStop = undefined
+  fake.heard!({ final: true, text: '멈춘 뒤 들린 말' })
+  await listen('c', true)
+  first({ final: true, text: '더 늦은 말' })
+  await settle()
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start' }])
+  expect(said).toEqual(['b:새 방 말'])
   await listen(null, true)
 })
