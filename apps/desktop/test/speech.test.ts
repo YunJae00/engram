@@ -160,6 +160,27 @@ it('a stop while the helper is still getting ready cancels that start at once an
   expect(said).toEqual([])
 })
 
+it('a start cancelled or timed out after the helper began listening keeps its room until the helper stops, so the flushed final lands there', async () => {
+  fake.sent.length = 0
+  const { said, say } = saidTo()
+  const listen = speechInput(say)
+  fake.onStart = signal => aborted(signal)
+  fake.onStop = () => fake.heard!({ final: true, text: '취소 전에 한 말' })
+  const starting = listen('a', true).catch((error: unknown) => error)
+  await settle()
+  await listen(null, true)
+  expect(await starting).toBeInstanceOf(DOMException)
+  fake.onStart = async () => { throw new DOMException('no answer in time', 'TimeoutError') }
+  fake.onStop = () => fake.heard!({ final: true, text: '늦은 답 전에 한 말' })
+  await expect(listen('b', true)).rejects.toThrow('no answer in time')
+  fake.onStart = undefined
+  fake.onStop = undefined
+  fake.heard!({ final: true, text: '멈춘 뒤 들린 말' })
+  await settle()
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }])
+  expect(said).toEqual(['a:취소 전에 한 말', 'b:늦은 답 전에 한 말'])
+})
+
 it('a stop while the microphone permission is still being asked never turns the microphone on', async () => {
   fake.sent.length = 0
   fake.micStatus = 'denied'

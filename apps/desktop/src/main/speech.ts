@@ -50,8 +50,8 @@ export function speechInput(say: (room: string, text: string) => Promise<void>) 
     room = next
     try { await host.request('listen', { do: 'start' }, signal) }
     catch (error) {
-      room = undefined
-      await stop()
+      try { await stop() }
+      finally { room = undefined }
       throw error
     }
   }
