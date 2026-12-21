@@ -1,5 +1,6 @@
 import type { Locator, Page } from 'playwright-core'
 import { pressCommits, pressKeeps, type PageMove, type PressTarget, type Reader } from 'core'
+import { NAV_TIMEOUT_MS } from './agent-browser.js'
 import { readFrames } from './page-reader.js'
 import { scrollDirection } from './page-scroll.js'
 import { handOn, inspectControl, unmark } from './page-target.js'
@@ -128,7 +129,7 @@ export async function pressOn(page: Page, target: string, signal?: AbortSignal, 
     await showHand(page, hand, 'press')
     signal?.throwIfAborted()
     committed = commits
-    await hand.click({ timeout: FIND_TIMEOUT_MS })
+    await hand.click({ timeout: NAV_TIMEOUT_MS })
     await settle(page)
     return { ok: true, changed: (await signature(page)) !== before, ...(commits ? { committed: true } : {}) }
   } catch (err) {
@@ -184,7 +185,7 @@ export async function chooseOption(page: Page, target: string, option: string, s
       return { ok: true }
     }
     if (commitsFor(control, ask)) return held?.() ? left(control.words) : { ok: false, refused: control.words.slice(0, 80) }
-    await hand.click({ timeout: FIND_TIMEOUT_MS })
+    await hand.click({ timeout: NAV_TIMEOUT_MS })
     await page.waitForTimeout(SETTLE_MS)
   } catch (err) {
     return { ok: false, error: actionError(err) }

@@ -78,7 +78,7 @@ export function routineDriver(lane: string = DEFAULT_LANE): RoutineDriver {
     },
     async click(target, signal): Promise<RoutineStepResult> {
       const page = await agentPage(signal, lane)
-      return act(page, target, 'click', (locator) => locator.click({ timeout: FIND_TIMEOUT_MS }), signal)
+      return act(page, target, 'click', (locator) => locator.click({ timeout: NAV_TIMEOUT_MS }), signal)
     },
     async type(target, text, signal): Promise<RoutineStepResult> {
       const page = await agentPage(signal, lane)
