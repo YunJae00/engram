@@ -7,5 +7,6 @@ export function takeAsides(channel: string): { role: 'user' | 'assistant'; text:
   return said
 }
 export const turnGoals = new Map<string, string>()
+export const partSteps = new Map<string, string>()
 export const turnIds = new Map<string, string>()
 export const workSoFar = new Map<string, string[]>()

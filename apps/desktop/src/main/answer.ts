@@ -13,6 +13,7 @@ import { chatMenu, fullMenu } from './tool-kit.js'
 import { threadKorean } from './usage-limit.js'
 import { keepTask, peekFiles, WATCHABLE, type Peek } from './watch-files.js'
 import type { MakeJob, teamRunner } from './team-runner.js'
+import { partSteps } from './turn-state.js'
 
 type LoopOptions = NonNullable<Parameters<typeof runBot>[2]>
 
@@ -111,7 +112,7 @@ export async function commandsFor(world: World, channel: string, message: string
 export async function makePart(world: World, message: string, job: MakeJob, tools: AgentTool[], native?: NativeTools): Promise<AgentLoopResult> {
   const own: World = { ...world, history: [] }
   delete own.team
-  const ran = await answer(own, message, { internal: true, role: 'build', tools, ...(native ? { native } : {}), signal: job.signal, tokenBudget: job.tokenBudget, onStart: job.onStart, onToken: job.onToken, onStep: job.onStep, onUsage: job.onUsage, waitingForPerson: job.waitingForPerson, context: () => ({ build: { what: job.what } }) })
+  const ran = await answer(own, message, { internal: true, role: 'build', tools, ...(native ? { native } : {}), signal: job.signal, tokenBudget: job.tokenBudget, onStart: job.onStart, onToken: job.onToken, onStep: job.onStep, onUsage: job.onUsage, waitingForPerson: job.waitingForPerson, takeSteer: job.takeSteer, steered: job.steered, context: () => ({ build: { what: job.what } }) })
   if (!ran.result) throw ran.failure
   return ran.result
 }
@@ -234,7 +235,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const named = room || internal ? [] : mentions(message, mentionRoster(bots, botId)).map(id => bots.find(bot => bot.id === id)!.name.trim())
     const peers = internal || !everyTool.some(tool => tool.name === 'ask_peer') ? [] : mentions(message, peerRoster((await readFriends(paths)).friends, bots))
     const roster = [await teamContext(paths, botId, jobs), named.length ? `Named with @ in this message: ${named.join(', ')}.` : '', peers.length ? `Friends' bots named with @ in this message, to ask with ask_peer: ${peers.join(', ')}.` : ''].filter(Boolean).join('\n')
-    const handedOut = internal ? '' : jobFacts(jobs, botId)
+    const handedOut = internal ? '' : jobFacts(jobs, botId, new Date(), (task, part) => partSteps.get(`${task}/${part}`))
     const me = bots.find(bot => bot.id === botId)
     const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
     const desk = world.friends ?? world.machine?.friends

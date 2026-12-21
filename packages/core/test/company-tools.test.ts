@@ -280,7 +280,7 @@ async function office(work: (member: TeamMember) => Work = member => ({ answer: 
   const c = await company()
   await c.run({ add: [{ name: '지민', role: '리서치 담당', how: '자료를 찾아 출처와 함께 정리한다' }, { name: '서연', role: '카피 담당' }] })
   const task = { id: 't1', goal: '경쟁사 조사', botId: c.chief.id, state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask
-  const later: string[][] = []
+  const later: string[][] = [], rebriefed: string[][] = []
   const away = { id: 't0', goal: '앞선 일', botId: c.chief.id, state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '앞선 조사', botId: (await c.named('지민'))!.id, background: true, state: 'working', sessionKey: 's0', hiredAt: '2026-11-16T00:00:00.000Z' }], hires: 1, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } } as DelegatedTask
   let steerable = false, holding = false, whileAttaching = (): unknown => undefined
   const finish = (ids: string[]) => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, backed(m, work(m)), '2026-11-16T01:00:00.000Z') }
@@ -288,12 +288,12 @@ async function office(work: (member: TeamMember) => Work = member => ({ answer: 
     change: async change => change(task, [...await listTasks(c.paths), task, ...(holding ? [away] : [])]),
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
         later: async ids => { later.push(ids) },
-    running: async () => steerable ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release }] : [],
+    running: async () => steerable ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release, rebrief: parts => { rebriefed.push(parts.map(m => `${m.id}:${m.brief}`)) } }] : [],
     ...peerEnds(c.paths, task),
     job: () => ({ change: async work => { await whileAttaching(); return work(away, [away, task]) }, later: async ids => { later.push(ids) } }),
   }
   const tool = assignTool(c.paths, host, c.changed), steer = steerTool(c.paths, host, c.changed)
-  return { ...c, task, away, later, finish, tool, assign: (args: Record<string, unknown>) => tool.run(args, { task: '' }), steer: (args: Record<string, unknown>) => steer.run(args, { task: '' }), holding: (on: boolean) => { holding = on }, duringAttach: (work: () => unknown) => { whileAttaching = work }, steerable: (on: boolean) => { steerable = on } }
+  return { ...c, task, away, later, rebriefed, finish, tool, assign: (args: Record<string, unknown>) => tool.run(args, { task: '' }), steer: (args: Record<string, unknown>) => steer.run(args, { task: '' }), holding: (on: boolean) => { holding = on }, duringAttach: (work: () => unknown) => { whileAttaching = work }, steerable: (on: boolean) => { steerable = on } }
 }
 interface Started { started: { who: string; part: string; thenTo?: string; from?: string }[]; addedToTeam?: string[]; handsOverWhenDone?: { from: string; to: string }[]; takenOff?: string[]; refused?: { who: string; reason: string }[]; runs?: string }
 const facts = (reply: string): Started => {
@@ -303,6 +303,27 @@ const facts = (reply: string): Started => {
 }
 const card = (t: DelegatedTask) => { const { ask, parts, sources } = readCard(continuationPrompt(t, 'report')); return { ask, backs: parts, sources } }
 const RUNS = { runs: expect.any(String) as string }
+
+test('steer replaces a part by its state: a working helper keeps its id and session and is told the new brief, a hired one only gets the brief, an empty replace takes a part off, and a named teammate\'s part is still swapped for a new one', async () => {
+  const o = await office()
+  await o.assign({ ask: '남해안 맛집', parts: [{ brief: '광주 맛집 찾아줘' }, { brief: '전주 맛집 찾아줘' }, { brief: '여수 맛집 찾아줘' }, { who: '지민', brief: '목포 맛집 찾아줘' }] })
+  const [gwangju, , yeosu] = o.task.team!.members
+  gwangju!.state = 'working'; yeosu!.state = 'working'
+  const keys = o.task.team!.members.map(m => m.sessionKey)
+  o.steerable(true)
+  expect(facts(await o.steer({ ask: '남해안 맛집, 광주는 한식만 세 곳', job: 'm1', replace: [{ brief: '광주 한식 맛집 세 곳 찾아줘', want: 3 }] }))).toEqual({ started: [], changedInPlace: [expect.any(String)], ...RUNS })
+  expect(facts(await o.steer({ ask: '남해안 맛집, 전주는 비빔밥집', job: 'm2', replace: [{ brief: '전주 비빔밥집 찾아줘' }] }))).toEqual({ started: [], changedInPlace: [expect.any(String)], ...RUNS })
+  expect(facts(await o.steer({ ask: '남해안 맛집, 여수는 빼고', job: 'm3', replace: [] })).takenOff).toHaveLength(1)
+  expect(facts(await o.steer({ ask: '남해안 맛집, 목포 말고 순천', job: '지민', replace: [{ who: '지민', brief: '순천 맛집 찾아줘' }] })).started).toEqual([{ who: '지민', part: expect.any(String) }])
+  expect(o.task.team!.members.map(m => [m.id, m.state, m.brief, m.want, m.sessionKey === keys[o.task.team!.members.indexOf(m)]])).toEqual([
+    ['m1', 'working', '광주 한식 맛집 세 곳 찾아줘', 3, true],
+    ['m2', 'hired', '전주 비빔밥집 찾아줘', undefined, true],
+    ['m3', 'released', '여수 맛집 찾아줘', undefined, true],
+    ['m4', 'released', '목포 맛집 찾아줘', undefined, true],
+    ['m5', 'hired', '순천 맛집 찾아줘', undefined, false],
+  ])
+  expect(o.rebriefed).toEqual([['m1:광주 한식 맛집 세 곳 찾아줘']])
+})
 
 test('steer changes handed-off work that is still running even after its turn ended: a new name joins it, a taken-off part keeps no result', async () => {
   const o = await office()
@@ -367,7 +388,7 @@ test('with two jobs running, a change that names neither is refused and changes 
   const o = await office()
   await o.assign({ ask: '제주 렌터카', parts: [{ who: '지민', brief: '제주 렌터카 요금' }] })
   for (const m of o.task.team!.members) m.state = 'working'
-  const job = (parts: TeamMember[]) => ({ parts, change: async <T>(work: (task: DelegatedTask) => T) => work(o.task), later: async () => undefined, release: async () => undefined })
+  const job = (parts: TeamMember[]) => ({ parts, change: async <T>(work: (task: DelegatedTask) => T) => work(o.task), later: async () => undefined, release: async () => undefined, rebrief: () => undefined })
   const tool = steerTool(o.paths, { change: async work => work(o.task, []), release: async () => undefined, later: async () => undefined, running: async () => [job(o.task.team!.members), job([{ ...o.task.team!.members[0]!, id: 'm9', topic: '부산 렌터카 요금' }])], ...peerEnds(o.paths, o.task), job: () => ({ change: async work => work(o.task, []), later: async () => undefined }) }, o.changed)
   await expect(tool.run({ ask: '렌터카 말고 택시', replace: [] }, { task: '' })).rejects.toThrow(/^More than one running job is open; name the topic of a part in the one to change\. Running now: 지민 \(제주 렌터카 요금\), 지민 \(부산 렌터카 요금\)\.$/)
   expect(o.task.team!.members.map(m => m.state)).toEqual(['working'])

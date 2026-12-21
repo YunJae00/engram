@@ -245,6 +245,12 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
     ].join('\n'))
   })
 
+  it('a part at work shows the step it is on from live state, and a part that ended shows none', () => {
+    const live = job([part('a', 'working'), part('b', 'done', { unfinished: true, ended: 'timed-out' })])
+    const doing = (task: string, id: string): string | undefined => `${task}/${id}` === `${live.id}/a` || id === 'b' ? 'read_page: harbor.example/ferry' : undefined
+    expect(jobFacts([live], 'lead', NOW, doing).split('\n')[1]).toBe('- "Ferry times to the three islands, one per mate" [still running]: mate a [still working, now on "read_page: harbor.example/ferry"]; mate b [ended without a result: it ran out of time; nobody is working on it]')
+  })
+
   it('another chat\'s jobs, jobs without parts and jobs that ended over a day ago are left out, and at most three ended ones are listed', () => {
     const none = ['Work handed out in this chat, from live state:', 'Nothing handed out is running now.'].join('\n')
     expect(jobFacts([], 'lead', NOW)).toBe(none)

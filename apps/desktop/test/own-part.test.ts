@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { listTasks, teamFiles, type AgentTool, type Engine, type ToolSessionJob, type VaultPaths } from 'core'
-import { peerDesk, said } from './peer-desk.js'
+import { jobFacts, listTasks, teamFiles, type AgentTool, type Engine, type ToolSessionJob, type VaultPaths } from 'core'
+import { handedBack, peerDesk, said } from './peer-desk.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
-import type { Made, MakeJob } from '../src/main/team-runner.js'
+import { rebriefLine, type Made, type MakeJob } from '../src/main/team-runner.js'
 import { botNativeTools } from '../src/main/native-tools.js'
 import { botChannel } from '../src/shared/place.js'
+import { partSteps } from '../src/main/turn-state.js'
 
 fakeClockEach()
 
@@ -57,6 +58,41 @@ it('O1 O3 O5 O6: build hands the file to a part of the bot\'s own, the slot is f
   expect(job!.team!.members.filter(m => m.own).map(m => ({ result: m.result, ended: m.ended }))).toEqual([{ result: '회비 장부를 만들었어요.', ended: undefined }])
   expect(job!.team!.members.find(m => m.own)!.cards).toEqual([{ name: '회비 장부.xlsx', href: 'dues.xlsx' }])
   expect((await desk.room('누리')).filter(line => line === '동아리 회비 장부를 만들었어요.')).toHaveLength(1)
+})
+
+it('an add and then a replace said while the own part works land in one result from the last brief: the added teammate part runs beside it, the own part keeps its id and its one build and is told the new brief, and no second result is written', async () => {
+  const work = maker(), told: string[] = []
+  let part = ''
+  const desk = await peerDesk(['누리', '서연'], async step => {
+    if (step.bot === '서연') return handedBack('지난 분기 동호회 회비 수입은 84만 원이에요.', 'https://club.example/dues')
+    if (step.extra?.report) return said(step.request.message.includes('한 장짜리') ? '한 장짜리 정산 요약으로 만들었어요. 서연이 찾은 회비 수입도 넣었어요.' : '발표 자료로 만들었어요.')
+    if (step.nth === 1) { await step.use('build', { what: '분기 동호회 정산 발표 자료' }); return said('정산 발표 자료 만들게요.') }
+    if (step.nth === 2) { await step.use('steer', { ask: '분기 동호회 정산 발표 자료, 회비 수입도', add: [{ who: '서연', brief: '지난 분기 동호회 회비 수입 찾아줘' }] }); return said('회비 수입은 서연한테 맡겼어요.') }
+    await step.use('steer', { ask: '분기 동호회 정산, 발표 자료 말고 한 장짜리 요약', job: part, replace: [{ brief: '분기 동호회 정산 한 장짜리 요약 문서', make: true }] })
+    return said('한 장짜리 요약으로 바꿀게요.')
+  }, undefined, work.make)
+  await desk.chat('누리', '분기 동호회 정산 발표 자료로 만들어 줘')
+  await vi.waitFor(() => expect(work.jobs).toHaveLength(1))
+  part = (await desk.jobs('누리'))[0]!.team!.members.find(m => m.own)!.id
+  await desk.chat('누리', '회비 수입도 같이 넣어 줘')
+  await vi.waitFor(async () => expect(await desk.room('누리')).toContain('회비 수입은 서연한테 맡겼어요.'))
+  await desk.chat('누리', '아 발표 자료 말고 한 장짜리 요약으로 해 줘')
+  await vi.waitFor(async () => expect(await desk.room('누리')).toContain('한 장짜리 요약으로 바꿀게요.'))
+  await vi.waitFor(() => { told.push(...work.jobs[0]!.takeSteer()); expect(told).toHaveLength(1) })
+  expect(told[0]).toBe(rebriefLine('분기 동호회 정산 한 장짜리 요약 문서'))
+  const doing = (task: string, id: string) => partSteps.get(`${task}/${id}`)
+  expect(jobFacts(await desk.jobs('누리'), desk.bots['누리']!.id, new Date(), doing)).toContain('now on "표 칸 채우는 중"')
+  expect(work.jobs).toHaveLength(1)
+  expect(work.jobs[0]!.signal.aborted).toBe(false)
+  desk.team.reportTo((channel, id) => desk.tasks.report(id, channel))
+  work.finish[0]!({ answer: '한 장짜리 정산 요약을 만들었어요.', files: [{ name: '정산 요약.docx', href: 'summary.docx' }] })
+  await desk.idle()
+  const [job] = await desk.jobs('누리')
+  expect(job!.state).toBe('done')
+  expect(job!.team!.members.map(m => [m.own ? 'own' : m.role, m.id === part || !m.own, m.brief, m.result ?? m.handBack?.items[0]?.text, m.ended])).toEqual([['own', true, '분기 동호회 정산 한 장짜리 요약 문서', '한 장짜리 정산 요약을 만들었어요.', undefined], ['서연', true, '지난 분기 동호회 회비 수입 찾아줘', '지난 분기 동호회 회비 수입은 84만 원이에요.', undefined]])
+  expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)
+  expect(jobFacts(await desk.jobs('누리'), desk.bots['누리']!.id, new Date(), doing)).not.toContain('now on')
+  expect((await desk.room('누리')).filter(line => line.startsWith('한 장짜리 정산 요약으로 만들었어요.') || line === '발표 자료로 만들었어요.')).toEqual(['한 장짜리 정산 요약으로 만들었어요. 서연이 찾은 회비 수입도 넣었어요.'])
 })
 
 it('O4 O2: a second build waits as hired until the first own part ends, and a third one over the limit is refused with its reason', async () => {

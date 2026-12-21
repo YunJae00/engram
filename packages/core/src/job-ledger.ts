@@ -161,10 +161,10 @@ export function setAside(task: DelegatedTask, line: string, now = new Date()): b
   return true
 }
 
-export function jobFacts(tasks: readonly DelegatedTask[], botId: string, now = new Date()): string {
+export function jobFacts(tasks: readonly DelegatedTask[], botId: string, now = new Date(), doing: (taskId: string, part: string) => string | undefined = () => undefined): string {
   const jobs = tasks.filter(task => task.botId === botId && jobParts(task).length)
   const live = jobs.filter(task => !ENDED[task.state])
   const ended = jobs.filter(task => ENDED[task.state] && now.getTime() - Date.parse(task.updatedAt) < RECENT_MS).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_JOBS)
-  const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${JOB_WORDS[jobState(task)]}]: ${jobParts(task).map(m => `${partName(m)} [${fateTag(m)}]`).join('; ')}`
+  const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${JOB_WORDS[jobState(task)]}]: ${jobParts(task).map(m => { const step = atWork(m) ? doing(task.id, m.id) : undefined; return `${partName(m)} [${fateTag(m)}${step ? `, now on ${JSON.stringify(step.slice(0, 100))}` : ''}]` }).join('; ')}`
   return ['Work handed out in this chat, from live state:', ...live.map(line), ...(live.length ? [] : ['Nothing handed out is running now.']), ...ended.map(line)].join('\n')
 }

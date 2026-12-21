@@ -36,7 +36,7 @@ Built by one function. Nothing is added elsewhere.
 - Today's date, weekday and time zone, and a 14-day calendar (date + weekday). The model resolves "이번 주말", "다음 주 목요일" from it. It never explains how it worked out a date.
 - The person's remembered facts (latest value only).
 - The team: each teammate's name, role, and what they are doing right now, from live state. Friends: name, the bots they let me see, reachable or not.
-- Live jobs in this thread: their parts, who has each, state, due time, hand-backs so far.
+- Live jobs in this thread: their parts, who has each, state, the step a working part is on now (the same step its live line shows), due time, hand-backs so far.
 - The job's ask card when writing a result (section 6).
 - Source table: every page and search row a tool returned in this job, with title, address, date and a short excerpt. The model copies an address from it when it links a source.
 - Files the person named or the job created, by display name.
@@ -55,7 +55,7 @@ Two menus. Every lead step gets the chat menu: every tool below except the build
 - ask_teammate({who, question}): one of my bots asks another. It is a peer request; the answer comes back to the asking bot's room by itself.
 - pass(): group turns of a message that named nobody only; ends the turn with nothing shown or stored.
 - room({create?, add?, remove?, rename?, removeRoom?, restore?}): makes a group room from named bots of mine, adds or takes out a member, renames the room, archives it or brings it back (section 14).
-- steer({job, add?, replace?}): changes a running job's scope.
+- steer({job, add?, replace?}): changes a running job's scope. `add` starts new parts. `replace` acts on each part it names by that part's state: a helper or own part that is working keeps its place, its session and its work so far, its new brief goes on the record and is given to it where it is, at once during a model call and with the next tool result during a tool; one not started yet only gets the new brief; an empty replace takes the part off. A teammate's request or a friend's question that is replaced is taken off and asked anew.
 - stop(): stops every job in the thread and every teammate part of them.
 - team({add?, rename?, remove?, restore?, avatar?}): changes the team. `avatar` sets one bot's picture from a PNG or JPEG attached in the chat, one of 8 preset colours, or clears it back to the mascot.
 - schedule({add?|list?|remove?|pause?|resume?|run?}): recurring work. `list` says whose each one is, whether it is paused and how it last ran. A paused one does not run and owes nothing for the time it was off. `run` puts one occurrence into its bot's inbox now and leaves the next regular time where it was.
@@ -98,7 +98,7 @@ Room event lines (a member came in or left, the room was renamed) and queue capt
 ## 7. Stop and steering
 - "멈춰", "그만", "stop" and the other exact stop words stop every job in the thread within 3 s, teammates included. The host posts the stop line. Nothing is marked failed. No banner.
 - Any other wording that means stop reaches the lead, which calls stop().
-- A mid-work message that adds or replaces scope is applied to the running job (steer) and lands in the same one result. The lead says one short line back ("대구도 넣을게요.").
+- A mid-work message that adds or replaces scope is applied to the running job (steer) and lands in the same one result. The lead says one short line back ("대구도 넣을게요."). A working part that is replaced is not restarted: it is told its new brief and carries on in the same session, so the one result reflects the last brief.
 - A mid-work aside is answered at once in the same thread. The job keeps running.
 - A mid-work complaint or thanks gets at most two warm sentences. The job keeps running.
 - Stop across a chain. Stop in the thread that started a chain also stops the chain: every request of its jobs still waiting in any bot's inbox is dropped, and a teammate working on one is stopped, all within 3 s. The stop line shows once, in that thread. Each receiver's room shows only the stopped caption under its log line, and the items read stopped. Nothing is marked failed. No banner.
