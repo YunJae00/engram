@@ -95,6 +95,11 @@ internal static class DesktopSelfTest
             Reject(delegate { QuietPostedInput.ClientPoint(System.Windows.Rect.Empty, 0, 0); }, "Posted clicks reject missing geometry");
             Reject(delegate { QuietPostedInput.ClientPoint(new System.Windows.Rect(40000, 0, 10, 10), 0, 0); }, "Posted clicks reject overflowing coordinates");
             Check(json.Serialize(new { pressed = "posted", requiresVerification = true }).Contains("\"pressed\":\"posted\""), "Posted press receipts serialize the delivery method");
+            Check(!ControlPolicy.MonitorStalled(1000, 900, 950), "A beating monitor is not stalled");
+            Check(ControlPolicy.MonitorStalled(1600, 1500, 1000), "A monitor silent while the watchdog runs is stalled");
+            Check(!ControlPolicy.MonitorStalled(1700, 1050, 1000), "A pause of the whole process is not a monitor stall");
+            Check(ControlPolicy.MonitorStalled(1800, 1700, 1000), "A monitor still silent after a process pause is stalled");
+            Check(ControlPolicy.MonitorStalled(101, 1, uint.MaxValue - 499), "Stall detection survives tick wraparound");
             Check(ControlPolicy.PassivePointer(0x200, false), "Physical pointer motion is not cancellation");
             Check(!ControlPolicy.PassivePointer(0x201, false), "A button press is not passive motion");
             Check(!ControlPolicy.PassivePointer(0x200, true), "Other automation still interrupts control");
