@@ -495,6 +495,7 @@ export class SessionPool {
     if (this.table.busy(key)) return
     const held = this.table.reuse(key, signatureOf(job), false, one => one.matches(spec))
     if (held) { if (!held.turns) held.lastUsed = Date.now(); return }
+    if (liveRoom() <= 0) return
     flog('engine-claude', `warming a session for ${key}`)
     this.keyed(key, spec, job)
     const unused = this.table.entries().filter(([, one]) => !one.turns && !one.busy).sort(([, a], [, b]) => b.lastUsed - a.lastUsed)

@@ -145,8 +145,9 @@ export class CodexEngine implements CloudEngine {
     const shape = JSON.stringify([workdir, base, catalog, codexProviderOverrides(this.accountProfile)])
     if (opened !== spareGeneration || (turnSpare && !turnSpare.session.stale && turnSpare.shape === shape)) return
     closeTurnSpare()
+    if (liveRoom() <= 0) return
     const server = await startToolServer([])
-    if (opened !== spareGeneration || (turnSpare && !turnSpare.session.stale)) { void server.close(); return }
+    if (opened !== spareGeneration || (turnSpare && !turnSpare.session.stale) || liveRoom() <= 0) { void server.close(); return }
     const env = { ...base, [TOKEN_ENV]: server.token }
     const config = [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpointOf(server) }), ...RUNTIME_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)]
     turnSpare = { shape, server, session: openCodexSpare({ rpc: appServer(binary), env, config }, workdir) }

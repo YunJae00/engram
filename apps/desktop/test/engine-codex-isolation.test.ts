@@ -25,6 +25,8 @@ vi.mock('../src/main/run-text.js', async (original) => ({ ...await original<type
 vi.mock('../src/main/settings.js', () => ({ loadSettings: fixture.settings }))
 import { CODEX_TIER, CodexEngine, RUNTIME_TOOLS_OFF, closeCodexSessions, disableMcpOverrides, forgetCodexCatalog } from '../src/main/engine-codex.js'
 import { lookAsHelper } from '../src/main/helper-lanes.js'
+import { countLive, sweepSessions } from '../src/main/engine-sessions.js'
+import { liveCap, workerPool } from '../src/main/worker-pool.js'
 import { ClaudeEngine } from '../src/main/engine-claude.js'
 import { claudeEngine } from '../src/main/engine-cloud.js'
 
@@ -312,6 +314,33 @@ describe('text runtime desktop isolation boundary', () => {
       await engine.runTools({ workdir: WORKDIR, system: 'Rules', prompt: '등대 몇 시까지 열어?', tools: [], maxCalls: 1, sessionKey: 'bot-lighthouse' })
       expect(fixture.native.mock.lastCall![2]).toBe(spare)
     } finally { closeCodexSessions() }
+  })
+
+  it('opens no spare while busy work holds every live slot, however often the warmer comes back, and warms one as soon as a slot frees', async () => {
+    const engine = new CodexEngine(), close = vi.fn()
+    const load = Array.from({ length: liveCap(workerPool) }, () => ({ process: { busy: true, lastUsed: 0 }, close }))
+    countLive(() => load)
+    const native = { cwd: 'C:/work/spare-lantern', decide: async () => ({ behavior: 'allow' as const }) }
+    fixture.spareCount.mockReturnValue(0)
+    fixture.warmNative.mockResolvedValue(false)
+    try {
+      for (let round = 0; round < 3; round++) {
+        await engine.warm({ workdir: WORKDIR, system: '', prompt: '', tools: [], maxCalls: 1 })
+        await engine.warm({ workdir: WORKDIR, system: '', prompt: '', tools: [], maxCalls: 1, native })
+        await engine.runTools({ workdir: WORKDIR, system: 'Rules', prompt: `등대 불 몇 번째야 ${round}`, tools: [], maxCalls: 1, sessionKey: 'bot-lantern' })
+        sweepSessions()
+      }
+      expect(fixture.openSpare).not.toHaveBeenCalled()
+      expect(fixture.warmNative).not.toHaveBeenCalled()
+      expect(close).not.toHaveBeenCalled()
+      load.pop()
+      await engine.warm({ workdir: WORKDIR, system: '', prompt: '', tools: [], maxCalls: 1 })
+      expect(fixture.openSpare).toHaveBeenCalledOnce()
+      load.pop()
+      await engine.warm({ workdir: WORKDIR, system: '', prompt: '', tools: [], maxCalls: 1, native })
+      expect(fixture.warmNative).toHaveBeenCalledOnce()
+      expect(close).not.toHaveBeenCalled()
+    } finally { load.length = 0; closeCodexSessions() }
   })
 
   it('runs plain asks made at once on at most two text voices per folder', async () => {

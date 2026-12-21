@@ -1,7 +1,7 @@
 import { COMMANDS_ALLOWED, rateWait, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, type NativeDecision, type NativeTools, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
-import { claim, SessionTable, trimSessions } from './engine-sessions.js'
+import { claim, liveRoom, SessionTable, trimSessions } from './engine-sessions.js'
 import { logCallInputs } from './session-diagnostics.js'
 import { providerErrorKind } from './usage-limit.js'
 import { dirname } from 'node:path'
@@ -367,7 +367,7 @@ export const codexSpareCount = (): number => [...spares.values()].filter(one => 
 
 export async function warmCodexSession(spec: CodexNativeSpec, native: NativeTools): Promise<boolean> {
   sessions.sweep()
-  if (spares.has(native.cwd) || spares.size >= 4) return false
+  if (spares.has(native.cwd) || spares.size >= 4 || liveRoom() <= 0) return false
   const session = new CodexSession(spec, native.cwd, signatureOf(native, spec), () => { if (spares.get(native.cwd)?.session === session) spares.delete(native.cwd) }, true)
   let failure: unknown
   const opening = session.open(false).then(() => true, (error: unknown) => { failure = error; session.close(); return false })

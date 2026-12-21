@@ -19,6 +19,8 @@ vi.mock('../src/main/process-client.js', () => ({
 }))
 import { claudeEnv, SessionPool, WARM_ROOMS, type SdkUserMessage, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { claudeTiers } from '../src/main/engine-claude.js'
+import { countLive, sweepSessions } from '../src/main/engine-sessions.js'
+import { liveCap, workerPool } from '../src/main/worker-pool.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 fakeClockEach()
 
@@ -430,6 +432,31 @@ describe('a spare opened before any bot', () => {
       expect(processes()).toBe(1)
       expect(pool.spareReady).toBe(false)
     } finally { pool.closeAll() }
+  })
+
+  it('opens neither a spare nor a room session while busy work holds every live slot, however often it is warmed, and warms as soon as a slot frees', () => {
+    const { sdk, processes } = fakeSdk([]), pool = new SessionPool(), close = vi.fn()
+    const spec = { sdk, binary: 'claude', workdir: 'C:/tmp', model: 'fixture' }
+    const hands = { cwd: 'C:/work/spare-lantern', readRoots: [], decide: async () => ({ behavior: 'allow' as const }) }
+    const load = Array.from({ length: liveCap(workerPool) }, () => ({ process: { busy: true, lastUsed: 0 }, close }))
+    countLive(() => load)
+    try {
+      for (let round = 0; round < 3; round++) {
+        pool.warm(spec, job('', { native: hands }))
+        pool.open(job('', { sessionKey: 'system:lantern-room' }), spec)
+        sweepSessions()
+      }
+      expect(processes()).toBe(0)
+      expect(pool.spareReady).toBe(false)
+      load.pop()
+      pool.warm(spec, job('', { native: hands }))
+      expect(processes()).toBe(1)
+      expect(pool.spareReady).toBe(true)
+      load.pop()
+      pool.open(job('', { sessionKey: 'system:lantern-room' }), spec)
+      expect(processes()).toBe(2)
+      expect(close).not.toHaveBeenCalled()
+    } finally { load.length = 0; pool.closeAll() }
   })
 
   it('replaces an expired spare instead of leaving preparation permanently blocked', () => {
