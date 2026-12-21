@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, sendEngramEvent, settleAnimations, windowSize } from './navigation.js'
+import { closeTestApp, near, sendEngramEvent, settleAnimations, steadily, windowSize } from './navigation.js'
 import { roomWindow } from './room-window.mjs'
 
 test('Office activity events show a localized card without an image', async () => {
@@ -145,17 +145,8 @@ for (const length of ['long', 'short'] as const) test(`Office activity card arri
     const thread = page.getByTestId('bots-thread')
     await expect(thread.locator('.bubble-msg')).toHaveCount(length === 'long' ? 28 : 2)
     await settleAnimations(page)
-    const near = (now: number[], then: number[]) => now.every((value, index) => Math.abs(value - then[index]!) <= 1)
-    const steady = async (read: () => Promise<number[]>) => {
-      for (let last = await read(); ; ) {
-        await settleAnimations(page)
-        const now = await read()
-        if (near(now, last)) return now
-        last = now
-      }
-    }
     if (length === 'long') await thread.evaluate(node => { node.scrollTop = Math.round((node.scrollHeight - node.clientHeight) / 2) })
-    await steady(() => thread.evaluate(node => [node.scrollTop, node.scrollHeight]))
+    await steadily(page, () => thread.evaluate(node => [node.scrollTop, node.scrollHeight]))
     const scroll = await thread.evaluate((node) => {
       const view = node.getBoundingClientRect()
       const bubble = [...node.querySelectorAll<HTMLElement>('.bubble-msg')].find(one => { const box = one.getBoundingClientRect(); return box.top >= view.top && box.bottom <= view.bottom })!
@@ -170,7 +161,7 @@ for (const length of ['long', 'short'] as const) test(`Office activity card arri
       const box = thread.getBoundingClientRect()
       return [document.querySelector('[data-probe]')!.getBoundingClientRect().top, box.top, box.height, thread.scrollTop, document.querySelector('.bots-chat > .bots-write')!.getBoundingClientRect().top]
     })
-    const before = await steady(geometry)
+    const before = await steadily(page, geometry)
     const card = page.getByTestId('preview-card')
     await sendEngramEvent(app, { type: 'bot:working', channel: lane, working: true })
     await sendEngramEvent(app, { type: 'desktop:preview', frames: [{ id: `office:${lane}`, lane, title: 'Outlook', activity: 'Checking your mail', captureState: 'activity', current: true, at: Date.now() }] })

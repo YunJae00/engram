@@ -57,3 +57,16 @@ test('a tiling check measures in the frame the last finite animation ends, payin
   } finally { vi.unstubAllGlobals() }
   expect([sliding.playState, painted]).toEqual(['finished', 2])
 })
+
+test('a steady read is two equal reads with a drawn frame between them, so a turn drawn at its real size in the next frame is not missed when nothing animates', async () => {
+  const { steadily } = await import('../e2e/navigation.js')
+  let painted = 0
+  vi.stubGlobal('document', { getAnimations: () => [] })
+  vi.stubGlobal('requestAnimationFrame', (done: () => void) => { painted += 1; done() })
+  try {
+    const page = { evaluate: (fn: () => unknown) => fn() }
+    const read = async () => [123, painted > 0 ? 1585 : 1491]
+    expect(await steadily(page as never, read)).toEqual([123, 1585])
+  } finally { vi.unstubAllGlobals() }
+  expect(painted).toBe(4)
+})
