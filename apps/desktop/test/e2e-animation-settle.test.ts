@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { settleAnimations } from '../e2e/navigation.js'
 
 const RAW = /\.finished\b(?!\.catch\()/
@@ -12,14 +12,48 @@ test('no spec awaits an animation that can be cancelled without catching it: a c
   expect(['one.finished.catch(() => undefined)', 'member.finishedAt'].map(line => RAW.test(line))).toEqual([false, false])
 })
 
-test('settling waits out an animation that was cancelled and one that started in its place', async () => {
-  const fake = (state: string, finished: Promise<unknown>) => ({ playState: state, finished, effect: { getComputedTiming: () => ({ endTime: 200 }) } })
-  let next: ReturnType<typeof fake> | undefined
-  const cancelled = fake('running', Promise.reject(new DOMException('The user aborted a request.', 'AbortError')).finally(() => { cancelled.playState = 'idle'; next = restarted }))
-  const restarted = { ...fake('running', Promise.resolve()), get finished() { restarted.playState = 'finished'; return Promise.resolve() } }
-  const looping = { playState: 'running', finished: new Promise(() => undefined), effect: { getComputedTiming: () => ({ endTime: Infinity }) } }
-  let calls = 0
-  const node = { getAnimations: () => { calls += 1; return [looping, ...(next ? [next] : [cancelled])] } }
-  await settleAnimations({ page: () => undefined, evaluate: (fn: (el: unknown) => Promise<void>) => fn(node) } as never)
-  expect([cancelled.playState, restarted.playState, calls]).toEqual(['idle', 'finished', 3])
+test('settling counts frames until no finite animation runs, so one whose finished promise never settles cannot hold it', async () => {
+  const fake = (frames: number, endTime: number) => ({ frames, playState: 'running', finished: new Promise(() => undefined), effect: { getComputedTiming: () => ({ endTime }) } })
+  const fading = fake(3, 72), swapped = fake(1, 200), looping = fake(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY)
+  let painted = 0
+  vi.stubGlobal('requestAnimationFrame', (done: () => void) => {
+    painted += 1
+    for (const one of [fading, swapped]) if (--one.frames <= 0) one.playState = one === swapped ? 'idle' : 'finished'
+    done()
+  })
+  try {
+    const node = { getAnimations: () => [looping, fading, swapped] }
+    await settleAnimations({ page: () => undefined, evaluate: (fn: (el: unknown) => Promise<void>) => fn(node) } as never)
+  } finally { vi.unstubAllGlobals() }
+  expect([fading.playState, swapped.playState, looping.playState, painted]).toEqual(['finished', 'idle', 'running', 5])
+})
+
+test('settling a page with nothing finite running waits for no frame at all', async () => {
+  let painted = 0
+  vi.stubGlobal('requestAnimationFrame', (done: () => void) => { painted += 1; done() })
+  try {
+    const looping = { playState: 'running', effect: { getComputedTiming: () => ({ endTime: Number.POSITIVE_INFINITY }) } }, done = { playState: 'finished', effect: { getComputedTiming: () => ({ endTime: 200 }) } }
+    await settleAnimations({ page: () => undefined, evaluate: (fn: (el: unknown) => Promise<void>) => fn({ getAnimations: () => [looping, done] }) } as never)
+  } finally { vi.unstubAllGlobals() }
+  expect(painted).toBe(0)
+})
+
+test('a tiling check measures in the frame the last finite animation ends, paying no paint frames after it on every poll', async () => {
+  const { expectTiled } = await import('../e2e/navigation.js')
+  const box = (left: number, right: number) => ({ left, right, top: 0, bottom: 600, width: right - left, height: 600 })
+  const sliding = { frames: 2, playState: 'running', effect: { getComputedTiming: () => ({ endTime: 220 }) } }
+  const looping = { playState: 'running', effect: { getComputedTiming: () => ({ endTime: Number.POSITIVE_INFINITY }) } }
+  const chat = { getAttribute: () => 'chat', getBoundingClientRect: () => box(0, 800) }
+  const main = { children: [chat], getBoundingClientRect: () => box(0, 800), getAnimations: () => [looping, sliding] }
+  let painted = 0
+  vi.stubGlobal('getComputedStyle', () => ({ display: 'block', visibility: 'visible', position: 'static', minWidth: '0', minHeight: '0' }))
+  vi.stubGlobal('requestAnimationFrame', (done: () => void) => {
+    painted += 1
+    if (--sliding.frames <= 0) sliding.playState = 'finished'
+    done()
+  })
+  try {
+    await expectTiled({ locator: () => ({ evaluate: (fn: (el: unknown) => unknown) => fn(main) }) } as never)
+  } finally { vi.unstubAllGlobals() }
+  expect([sliding.playState, painted]).toEqual(['finished', 2])
 })

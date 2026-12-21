@@ -69,7 +69,9 @@ export async function windowSize(app: ElectronApplication, page: Page, width: nu
 export async function settleAnimations(target: Page | Locator): Promise<void> {
   const settle = async (node: Element | void) => {
     const moving = () => (node ? node.getAnimations({ subtree: true }) : document.getAnimations()).filter(one => one.playState === 'running' && Number.isFinite(Number(one.effect?.getComputedTiming().endTime)))
-    for (let left = moving(); left.length; left = moving()) await Promise.all(left.map(one => one.finished.catch(() => undefined)))
+    if (!moving().length) return
+    while (moving().length) await new Promise(done => requestAnimationFrame(done))
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
   }
   await ('page' in target ? target.evaluate(settle) : target.evaluate(settle))
 }
@@ -125,7 +127,7 @@ export function roomGaps(room: Box, boxes: Box[]): string[] {
 export async function expectTiled(page: Page): Promise<void> {
   await expect.poll(async () => {
     const [room, boxes, problems] = await page.locator('.bots-main').evaluate(async (main) => {
-      await Promise.all(main.getAnimations({ subtree: true }).filter(one => Number.isFinite(Number(one.effect?.getComputedTiming().endTime))).map(one => one.finished.catch(() => undefined)))
+      while (main.getAnimations({ subtree: true }).some(one => one.playState === 'running' && Number.isFinite(Number(one.effect?.getComputedTiming().endTime)))) await new Promise(done => requestAnimationFrame(done))
       const room = main.getBoundingClientRect(), problems: string[] = []
       const name = (node: Element) => node.getAttribute('data-testid') ?? node.className
       const shown = [...main.children].filter((node) => {

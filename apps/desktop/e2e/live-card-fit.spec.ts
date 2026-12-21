@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2, type Bot } from 'co
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, windowSize } from './navigation.js'
+import { closeTestApp, settleAnimations, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -64,11 +64,6 @@ async function show(app: ElectronApplication, bot: Bot, width: number): Promise<
   return page
 }
 
-const settle = (page: Page) => page.evaluate(async () => {
-  await Promise.all(document.getAnimations().filter(one => one.effect?.getComputedTiming().iterations !== Infinity).map(one => one.finished.catch(() => undefined)))
-  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
-})
-
 const scene = (page: Page) => page.evaluate(() => {
   const rect = (node: Element): Box => { const one = node.getBoundingClientRect(); return { left: one.left, top: one.top, right: one.right, bottom: one.bottom } }
   const visible = (node: Element) => { const box = node.getBoundingClientRect(); return getComputedStyle(node).visibility !== 'hidden' && box.width > 0 && box.height > 0 }
@@ -98,7 +93,7 @@ test('the work panel docks beside the chat and never covers a bubble or the comp
       await expect(page.getByTestId(docked ? 'work-panel' : 'work-chip')).toBeVisible({ timeout: 20_000 })
       for (const at of ['top', 'middle', 'bottom'] as const) {
         await page.locator('.bots-thread').evaluate((node, at) => { node.scrollTop = at === 'top' ? 0 : at === 'middle' ? (node.scrollHeight - node.clientHeight) / 2 : node.scrollHeight }, at)
-        await settle(page)
+        await settleAnimations(page)
         const problems = async () => {
           const view = await scene(page), issues: string[] = [], marker = `WORK-PANEL ${width} ${at}`
           if (view.overflow > 0) issues.push(`${marker}: the window scrolls sideways by ${view.overflow}px`)
@@ -158,7 +153,7 @@ test('each frame in the panel keeps its window aspect with no letterbox, docked 
       for (const [w, h] of sizes) {
         await page.locator(`[data-testid=work-panel] [role=tab][data-frame="${lane}:window:w${w}x${h}"]`).click()
         await expect.poll(async () => (await measure(page))?.natural, { timeout: 10_000 }).toEqual([w, h])
-        await settle(page)
+        await settleAnimations(page)
         const marker = `WORK-PANEL-ASPECT ${width} w${w}x${h}`
         const problems = async () => {
           const box = await measure(page)
