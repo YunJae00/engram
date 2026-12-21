@@ -1,3 +1,4 @@
+import './helpers/as-mac.js'
 import { expect, it, vi } from 'vitest'
 const fake = vi.hoisted(() => ({
   heard: undefined as undefined | ((event: { onset: true } | { final: boolean; text: string }) => void),
