@@ -93,6 +93,8 @@ export type EngramEvent =
   | { type: 'bot:quick'; botId: string; message: string; attachments?: string[] }
   | { type: 'bot:scheduled'; botId: string; message: string }
   | { type: 'bot:quiet'; botId: string }
+  | { type: 'speech:heard'; room: string; text: string; final: boolean }
+  | { type: 'speech:listening'; room: string | null }
   | { type: 'brain:setup' }
   | { type: 'settings:changed'; settings: AppSettingsDto }
   | { type: 'notices:changed' }

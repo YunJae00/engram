@@ -1249,7 +1249,7 @@ export function registerIpc(ctx: VaultContext): void {
       broadcast({ type: 'bot:quick', botId: room, message: text })
       if (!await talk(room, text, [])) await tasks.accept({ engineId: '', botId: room, channel: botChannel(room), message: text, history: await botHistory(paths, room) }, 'user')
     },
-  })
+  }, broadcast)
 
   async function sendChat(request: ChatRequestDto, recovery?: string, savedRoutine?: Routine, turn?: TaskTurn): Promise<void> {
     if ([...chatAborts].some(entry => entry.channel === (request.channel ?? 'panel'))) throw new Error('The previous turn is still stopping. Please try again shortly.')

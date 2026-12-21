@@ -25,6 +25,7 @@ interface Props {
   disabled?: boolean
   testId?: string
   autoFocus?: boolean
+  readOnly?: boolean
   putBack?: boolean
   tools?: ReactNode
   notice?: ReactNode
@@ -41,7 +42,7 @@ interface Props {
 
 export const ChatComposer = memo(
   forwardRef<HTMLTextAreaElement, Props>(function ChatComposer(
-    { value, placeholder, maxLength, busy, canQueue = false, disabled = false, testId, autoFocus = false, putBack = false, tools, notice, roster = [], onMentionOpen, dropZone, attachments = [], onAttachmentsChange, onAttachingChange, onChange, onSend, onStop },
+    { value, placeholder, maxLength, busy, canQueue = false, disabled = false, testId, autoFocus = false, readOnly = false, putBack = false, tools, notice, roster = [], onMentionOpen, dropZone, attachments = [], onAttachmentsChange, onAttachingChange, onChange, onSend, onStop },
     ref,
   ) {
     const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -186,6 +187,7 @@ export const ChatComposer = memo(
           ref={inputRef}
           data-testid={testId}
           autoFocus={autoFocus}
+          readOnly={readOnly}
           rows={1}
           spellCheck={false}
           maxLength={maxLength}

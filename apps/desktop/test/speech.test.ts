@@ -222,3 +222,19 @@ it('a stop that fails or times out retires that helper, so its late words never 
   expect(said).toEqual(['b:새 방 말'])
   await listen(null, true)
 })
+
+it('heard words are shown in the room listening is bound to, partials included, and the onset shows nothing', async () => {
+  fake.sent.length = 0
+  const shown: unknown[] = []
+  const { said, say } = saidTo()
+  const listen = speechInput(say, event => shown.push(event))
+  await listen('a', true)
+  fake.heard!({ onset: true })
+  fake.heard!({ final: false, text: '내일 회' })
+  fake.heard!({ final: true, text: '내일 회의 잡아 줘' })
+  await listen(null, true)
+  fake.heard!({ final: false, text: '멈춘 뒤' })
+  await settle()
+  expect(shown).toEqual([{ type: 'speech:heard', room: 'a', text: '내일 회', final: false }, { type: 'speech:heard', room: 'a', text: '내일 회의 잡아 줘', final: true }])
+  expect(said).toEqual(['a:내일 회의 잡아 줘'])
+})

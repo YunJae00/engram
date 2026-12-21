@@ -104,6 +104,8 @@ button.sent-chip:hover { color: var(--text); }
 .chat-add-button { background: var(--fill-control); color: var(--text-2); }
 .chat-add-button:hover:not(:disabled) { background: var(--fill-selected); color: var(--text); }
 .chat-add-button:disabled { opacity: 0.45; cursor: default; }
+.chat-mic[data-phase=on] { background: var(--text); color: var(--bg-window); }
+.chat-mic[data-phase=starting] { opacity: 0.6; cursor: progress; }
 .chat-send-btn { background: var(--accent); color: var(--on-accent); }
 .chat-send-btn:active:not(:disabled) { transform: scale(0.94); }
 .chat-send-btn:disabled { background: var(--fill-control); color: var(--text-3); cursor: default; }

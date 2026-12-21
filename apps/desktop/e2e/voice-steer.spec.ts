@@ -51,7 +51,7 @@ test('speaking while an app task runs ends the run at the first sound, a partial
   await writeFile(desk, JSON.stringify(APPS))
   app = await electron.launch({ args: [MAIN, '--no-sandbox'], env: {
     ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile, ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock, ENGRAM_TEST_DESK: desk, ENGRAM_TEST_MOCK_GAP_MS: '1500',
-    ENGRAM_TEST_SPEECH: '1', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
+    ENGRAM_TEST_SPEECH: 'ready', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
   } })
   const speak = (event: Record<string, unknown>) => app!.evaluate((_, { room, event }) => (globalThis as unknown as { __engramSpeech(room: string, event: unknown): void }).__engramSpeech(room, event), { room: lead.id, event })
   const list = await listWindow(app)
@@ -92,7 +92,7 @@ test('a spoken stop word takes the exact stop path while the lead works', async 
   await writeFile(desk, JSON.stringify(APPS))
   app = await electron.launch({ args: [MAIN, '--no-sandbox'], env: {
     ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile, ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock, ENGRAM_TEST_DESK: desk, ENGRAM_TEST_MOCK_GAP_MS: '1500',
-    ENGRAM_TEST_SPEECH: '1', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
+    ENGRAM_TEST_SPEECH: 'ready', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
   } })
   const list = await listWindow(app)
   const room = list.locator('[data-testid=main-room]')
@@ -122,7 +122,7 @@ test('a final for a room that is not on screen is still stored and answered in t
   await writeFile(join(mock, 'script.json'), JSON.stringify({ turns: { [other.name]: [[{ say: REPLY }]] } }))
   app = await electron.launch({ args: [MAIN, '--no-sandbox'], env: {
     ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: profile, ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock,
-    ENGRAM_TEST_SPEECH: '1', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
+    ENGRAM_TEST_SPEECH: 'ready', ENGRAM_HIDDEN: '1', ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1',
   } })
   const list = await listWindow(app)
   const room = list.locator('[data-testid=main-room]')

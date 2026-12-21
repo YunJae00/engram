@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { flog } from './flog.js'
 import { recoverableDesktopFailure } from './desktop-recovery.js'
+import type { SpeechState } from '../shared/types.js'
 
 export type DesktopMethod = 'unhideApp' | 'listApps' | 'openApp' | 'inputState' | 'listWindows' | 'inspectWindow' | 'activateWindow' | 'applicationFrame' | 'observe' | 'capture' | 'prepare' | 'bind' | 'work' | 'idle' | 'click' | 'type' | 'replace' | 'scroll' | 'key' | 'stop' | 'documentRead' | 'documentEdit' | 'documentCompose'
   | 'quietState' | 'quietScan' | 'quietRead' | 'quietSet' | 'quietPress' | 'applicationFrameHide' | 'permissionState' | 'listen'
@@ -42,6 +43,7 @@ export class DesktopHost {
   private serial = 0
   private generation = 0
   private currentNative?: string
+  private speechReady: SpeechState = 'unavailable'
   private revoked = new Map<string, string>()
   private pending = new Map<number, PendingRequest>()
   private previewInFlight = new Set<number>()
@@ -51,6 +53,7 @@ export class DesktopHost {
   constructor(private onRevoked: (reason: string) => void = () => undefined, private onSpeech: (event: SpeechEvent) => void = () => undefined) {}
   get busy(): boolean { return [...this.pending.values()].some(request => !request.preview) }
   get closed(): boolean { return this.ended }
+  async speech(): Promise<SpeechState> { await this.start(); return this.speechReady }
   static available(): boolean { return (process.platform === 'win32' || process.platform === 'darwin') && existsSync(DesktopHost.path()) }
   private static path(): string {
     const name = process.platform === 'darwin' ? 'EngramDesktop' : 'EngramDesktop.exe'
@@ -82,13 +85,14 @@ export class DesktopHost {
       createInterface({ input: child.stdout }).on('error', fail).on('line', (line) => {
         if (this.ended) return
         if (line.length > 524288) { fail(); return }
-        let message: { id?: number; type?: string; protocol?: number; control?: boolean; result?: unknown; error?: string; reason?: string; lease?: unknown; onset?: unknown; final?: unknown; text?: unknown }
+        let message: { id?: number; type?: string; protocol?: number; control?: boolean; result?: unknown; error?: string; reason?: string; lease?: unknown; speech?: unknown; onset?: unknown; final?: unknown; text?: unknown }
         try { message = JSON.parse(line) as typeof message } catch { return }
         if (!message || typeof message !== 'object' || Array.isArray(message)) return
         if (message.type === 'ready') {
           if (message.protocol !== 2 || message.control !== true) { fail(); return }
           clearTimeout(this.readyTimer)
           this.rejectReady = undefined
+          if (message.speech === 'ready' || message.speech === 'download') this.speechReady = message.speech
           resolve()
           return
         }

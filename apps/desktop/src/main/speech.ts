@@ -1,6 +1,7 @@
 import { app, ipcMain, systemPreferences } from 'electron'
 import { tIn } from '../renderer/src/i18n.js'
 import { botChannel } from '../shared/place.js'
+import type { EngramEvent, SpeechState } from '../shared/types.js'
 import { DesktopHost, type SpeechEvent } from './desktop-host.js'
 import { permissionFailure } from './desktop-permission.js'
 import { waitForPermission } from './desktop-permission-state.js'
@@ -17,18 +18,19 @@ async function microphone(room: string, korean: boolean, signal: AbortSignal): P
   if (await waitForPermission(lane, await permissionFailure(MICROPHONE_OFF, lane, { ask: task }), { task, signal }) !== 'on') throw new Error(MICROPHONE_OFF)
 }
 
-export function speechInput(say: (room: string, text: string) => Promise<void>) {
+export function speechInput(say: (room: string, text: string) => Promise<void>, shown: (event: EngramEvent) => void = () => undefined) {
   let host: DesktopHost | undefined
   let room: string | undefined
   let saying = Promise.resolve()
   let changing = Promise.resolve()
   const route = (to: string, event: SpeechEvent): void => {
     if ('onset' in event) { voiceOnset(to); return }
+    shown({ type: 'speech:heard', room: to, text: event.text, final: event.final })
     const text = event.final ? event.text.trim() : ''
     if (text) saying = saying.then(() => say(to, text)).catch(error => flog('speech', error))
   }
   const heard = (event: SpeechEvent): void => { if (room) route(room, event) }
-  if (!app.isPackaged && process.env['ENGRAM_TEST_SPEECH'] === '1') Object.assign(globalThis, { __engramSpeech: route })
+  if (testSpeech()) Object.assign(globalThis, { __engramSpeech: route })
   let wanted = new AbortController()
   const stop = async (): Promise<void> => {
     if (!host || host.closed) return
@@ -79,10 +81,32 @@ export const personSays = (to: PersonSays) => async (room: string, text: string)
   await to.start(room, text)
 }
 
-export function registerSpeechIpc(to: PersonSays): void {
-  const listen = speechInput(personSays(to))
-  ipcMain.handle('speech:listen', (_e, room: unknown, korean: unknown) => {
+const testSpeech = (): SpeechState | undefined => {
+  const state = app.isPackaged ? undefined : process.env['ENGRAM_TEST_SPEECH']
+  return state === 'ready' || state === 'download' || state === 'unavailable' ? state : undefined
+}
+
+async function probe(): Promise<SpeechState> {
+  if (!DesktopHost.available()) return 'unavailable'
+  const host = new DesktopHost()
+  try { return await host.speech() }
+  catch { return 'unavailable' }
+  finally { host.close() }
+}
+
+export function registerSpeechIpc(to: PersonSays, broadcast: (event: EngramEvent) => void): void {
+  const real = speechInput(personSays(to), broadcast)
+  const testing = testSpeech()
+  const listen = testing ? async () => undefined : real
+  let known: Promise<SpeechState> | undefined
+  ipcMain.handle('speech:state', () => known ??= testing ? Promise.resolve(testing) : probe())
+  ipcMain.handle('speech:listen', async (_e, room: unknown, korean: unknown) => {
     if ((room !== null && typeof room !== 'string') || typeof korean !== 'boolean') throw new Error('Invalid listen request.')
-    return listen(room, korean)
+    let bound: string | null = null
+    try {
+      await listen(room, korean)
+      bound = room
+      if (room) known = Promise.resolve('ready')
+    } finally { broadcast({ type: 'speech:listening', room: bound }) }
   })
 }
