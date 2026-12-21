@@ -97,7 +97,9 @@ test('deferred decisions stay in the conversation and remain readable in narrow 
   page = await roomWindow(app, bot.id)
   const card = page.getByTestId('task-approvals')
   await expect(card).toContainText('Submit invoice review')
-  await expect(card.getByTestId('task-approval-fixture-approval')).toHaveAttribute('title', /confirm on the current page/)
+  const hint = card.getByTestId('task-approval-fixture-approval').locator('.decision-card-hint')
+  await expect(hint).toBeVisible()
+  await expect(hint).toHaveText(/confirm on the current page/)
   for (const [width, scheme] of [[1280, 'light'], [600, 'dark']] as const) {
     await page.setViewportSize({ width, height: 900 })
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })

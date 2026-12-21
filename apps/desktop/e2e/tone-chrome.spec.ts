@@ -49,14 +49,25 @@ async function expectTokenRing(page: Page, field: Locator): Promise<void> {
   await page.keyboard.press('Tab')
   await expect(field).toBeFocused()
   const shown = await field.evaluate(node => {
+    const style = getComputedStyle(node)
     const probe = document.body.appendChild(document.createElement('i'))
-    probe.style.color = 'color-mix(in srgb, var(--ring) 30%, transparent)'
-    const halo = getComputedStyle(probe).color
+    probe.style.color = 'var(--ring)'
+    const ring = getComputedStyle(probe).color
     probe.remove()
-    return { visible: node.matches(':focus-visible'), halo }
+    let around = node.parentElement
+    while (around && /rgba\(.*,\s*0\)|transparent/.test(getComputedStyle(around).backgroundColor)) around = around.parentElement
+    const rgb = (color: string) => (color.match(/\d+(\.\d+)?/g) ?? []).slice(0, 3).map(Number)
+    const lum = (color: string) => {
+      const [r = 0, g = 0, b = 0] = rgb(color).map(value => value / 255).map(value => value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const [hi, lo] = [lum(ring), lum(getComputedStyle(around ?? document.body).backgroundColor)].sort((a, b) => b - a)
+    return { visible: node.matches(':focus-visible'), ring, outline: { style: style.outlineStyle, width: style.outlineWidth, color: style.outlineColor }, shadow: style.boxShadow, contrast: (hi! + 0.05) / (lo! + 0.05) }
   })
   expect(shown.visible).toBe(true)
-  await expect.poll(() => field.evaluate(node => getComputedStyle(node).boxShadow)).toContain(shown.halo)
+  expect(shown.outline).toEqual({ style: 'solid', width: '2px', color: shown.ring })
+  expect(shown.shadow, 'one focus ring, no halo').toBe('none')
+  expect(shown.contrast, `ring ${shown.ring} contrast`).toBeGreaterThanOrEqual(3)
 }
 
 async function pixel(app: ElectronApplication, page: Page, x: number, y: number): Promise<string> {
