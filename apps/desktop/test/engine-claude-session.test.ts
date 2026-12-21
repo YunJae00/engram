@@ -2,6 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { EngineCwd, NativeTools, ToolSessionJob } from 'core'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+vi.mock('node:os', async original => {
+  const real = await original<typeof import('node:os')>()
+  const machine = { ...real, totalmem: () => 8 * 2 ** 30, cpus: () => Array.from({ length: 8 }, () => real.cpus()[0]!) }
+  return { ...machine, default: machine }
+})
 const timingLog = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/flog.js', () => ({ flog: timingLog }))
 const runtime = vi.hoisted(() => ({ order: [] as string[] }))
