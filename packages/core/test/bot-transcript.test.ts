@@ -84,3 +84,18 @@ it('a turn stored without an id is named by its line, and keeps that name when i
   expect(after.slice(0, 3).map(row => row.id)).toEqual(ids)
   expect(ids).not.toContain(after[3]!.id)
 })
+
+it('a reply is stored above the person messages sent after its words first showed, and below everything before', async () => {
+  const { paths, dir } = await vault('shown-order')
+  const row = (role: 'user' | 'assistant', text: string, at: string): BotTurn => ({ role, text, at: `2026-12-21T10:00:0${at}.000Z` })
+  await appendBotTurn(paths, 'g1', row('user', 'Plan the picnic', '0'))
+  await appendBotTurn(paths, 'g1', row('assistant', 'Saturday at the lake.', '1'))
+  await appendBotTurn(paths, 'g1', row('user', 'And the snacks?', '3'))
+  await appendBotTurn(paths, 'g1', row('user', 'Fruit is fine', '4'))
+  await appendBotTurn(paths, 'g1', row('assistant', 'Bring a blanket too.', '2'))
+  await appendBotTurn(paths, 'g1', row('user', 'Earlier stamp, sent last', '1'))
+  await appendBotTurn(paths, 'g1', row('assistant', 'Grapes and crackers.', '5'))
+  const order = ['Plan the picnic', 'Saturday at the lake.', 'Bring a blanket too.', 'And the snacks?', 'Fruit is fine', 'Earlier stamp, sent last', 'Grapes and crackers.']
+  expect(texts(await readBotTranscript(paths, 'g1'))).toEqual(order)
+  expect((await readFile(join(dir, 'g1.jsonl'), 'utf8')).trim().split('\n').map(line => (JSON.parse(line) as BotTurn).text)).toEqual(order)
+})

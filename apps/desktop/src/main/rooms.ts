@@ -26,7 +26,7 @@ export function storedSeen(file: string, now = new Date()): RoomSeen {
 }
 
 export async function lookAt(paths: VaultPaths, seen: RoomSeen, room: string): Promise<boolean> {
-  const last = (await readBotTranscript(paths, room, 1).catch(() => []))[0]
+  const last = (await readBotTranscript(paths, room).catch(() => [])).filter(turn => turn.role !== 'user' || !!turn.by).at(-1)
   if (!last || seen.seen.get(room) === turnKey(last)) return false
   seen.seen.set(room, turnKey(last))
   await keep(seen)

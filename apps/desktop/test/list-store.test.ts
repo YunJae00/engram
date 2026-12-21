@@ -55,6 +55,22 @@ it('a reply finished while its room is focused is seen even when its first token
   expect((await readList(paths, [], [], [], seen, () => 0)).people[0]!.rows[0]!.unread).toBe(0)
 })
 
+it('a reply stored above a message the person sent after it showed still counts as unread once the room was left', async () => {
+  const paths = await initVault(await mkdtemp(resolve('tmp/list-store-')), { git: false })
+  const bot = await createBot(paths, { name: '하린' })
+  const seen = roomSeen(new Date(at(0)))
+  await appendBotTurn(paths, bot.id, { role: 'user', text: '주말에 볼 영화 골라줘', at: at(1) })
+  await appendBotTurn(paths, bot.id, { role: 'assistant', text: '몇 편 볼게요.', at: at(2) })
+  await lookAt(paths, seen, bot.id)
+  await appendBotTurn(paths, bot.id, { role: 'user', text: '가족 영화로', at: at(4) })
+  await lookAt(paths, seen, bot.id)
+  await appendBotTurn(paths, bot.id, { role: 'assistant', text: '코코 어때요?', at: at(3) })
+  const row = (await readList(paths, [], [], [], seen, () => 0)).people[0]!.rows[0]!
+  expect(row).toMatchObject({ unread: 1, mine: true, line: '가족 영화로' })
+  await lookAt(paths, seen, bot.id)
+  expect((await readList(paths, [], [], [], seen, () => 0)).people[0]!.rows[0]!.unread).toBe(0)
+})
+
 it('puts a friend\'s bots in that friend\'s own section with their room turns and reachability', async () => {
   const paths = await initVault(await mkdtemp(resolve('tmp/list-store-')), { git: false })
   await createBot(paths, { name: '지우' })
