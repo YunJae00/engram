@@ -33,7 +33,7 @@ async function job(goal: string) {
     change: async work => work(task, [task, ...others]),
     release: async ids => { for (const m of task.team?.members ?? []) if (ids.includes(m.id)) m.state = 'released' },
     later: async ids => { later.push(ids) },
-    running: async () => open ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release, rebrief: () => undefined }] : [],
+    running: async () => open ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release, steerable: () => true, rebrief: () => undefined }] : [],
     ...peerEnds(paths, task),
     job: () => ({ change: host.change, later: host.later }),
   }

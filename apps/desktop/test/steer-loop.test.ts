@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import { done, setup } from './task-runner-fixture.js'
 import { readResume, turnRecord } from '../src/main/record-store.js'
-import { addUnread, changeTasks, createTask, listTasks, updateTask, type AgentTool, type Engine, type ToolSessionJob } from 'core'
+import { addUnread, changeTasks, createTask, listTasks, runBot, updateTask, type AgentTool, type Engine, type ToolSessionJob } from 'core'
 import { makePart, openWorld } from '../src/main/answer.js'
 import { rebriefLine, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { botChannel } from '../src/shared/place.js'
@@ -99,4 +99,49 @@ for (const kind of ['helper', 'own'] as const) {
       expect(codex).toEqual(claude)
     })
   }
+}
+
+async function lateSteer(shape: 'claude' | 'codex', kind: 'helper' | 'own') {
+  const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
+  await mkdir(temporary, { recursive: true })
+  const root = await mkdtemp(join(temporary, 'late-steer-'))
+  const prompts: string[] = [], sessions = new Set<string>()
+  let returned = (): void => {}, steered = (): void => {}
+  const back = new Promise<void>(go => { returned = go }), applied = new Promise<void>(go => { steered = go })
+  const runTools = async (job: ToolSessionJob): Promise<{ answer: string }> => {
+    sessions.add(job.sessionKey ?? '')
+    prompts.push(job.prompt)
+    const text = prompts.join('\n').includes(AFTER) ? '5층 회의실은 이번 주 화요일 오후만 비어 있어요.' : '3층 회의실은 이번 주 내내 차 있어요.'
+    if (kind === 'helper') await job.tools.find(tool => tool.name === 'hand_back')!.run({ items: [{ text, sources: ['https://rooms.example/week'] }], status: 'done' })
+    return { answer: text }
+  }
+  const engine = { id: shape, desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools } as unknown as Engine
+  let first = true
+  const held = async <T>(work: Promise<T>): Promise<T> => { try { return await work } finally { if (first) { first = false; returned(); await applied } } }
+  try {
+    const world = await openWorld(root, engine), channel = botChannel(world.botId)
+    const task = await createTask(world.paths, '회의실 예약 현황 알려줘', world.botId)
+    await updateTask(world.paths, task.id, t => { t.state = 'running'; t.turns = 1 })
+    const team = teamRunner({ paths: world.paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: (deps, prompt, options) => held(runBot(deps, prompt, options)) })
+    const reported: string[] = []
+    team.reportTo((_channel, id) => { reported.push(id) })
+    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async () => [], make: job => held(makePart(world, job.what, job, [])) }
+    const use = async (name: string, args: Record<string, unknown>) => JSON.parse(await team.tools(channel, kit, () => undefined).find(tool => tool.name === name)!.run(args, { task: '' })) as Record<string, unknown>
+    const started = use(kind === 'own' ? 'build' : 'assign', kind === 'own' ? { what: BEFORE } : { ask: BEFORE, parts: [{ brief: BEFORE, make: true }] })
+    await back
+    const steer = await use('steer', { ask: AFTER, job: 'm1', replace: [{ brief: AFTER, make: true }] })
+    steered()
+    await started
+    await vi.waitFor(() => expect(reported).toEqual([task.id]))
+    const [m, ...rest] = (await listTasks(world.paths)).find(one => one.id === task.id)!.team!.members
+    return { steer, told: prompts.slice(1), sessions: sessions.size, others: rest.length, part: { id: m!.id, state: m!.state, brief: m!.brief, said: m!.handBack?.items[0]?.text ?? m!.result } }
+  } finally { await rm(root, { recursive: true, force: true }) }
+}
+
+for (const kind of ['helper', 'own'] as const) {
+  it(`a ${kind} part steered after its model call returned and before it is marked done works the new brief in place and lands one result from it, on both engine shapes`, async () => {
+    const claude = await lateSteer('claude', kind), codex = await lateSteer('codex', kind)
+    expect(claude).toEqual({ steer: { started: [], changedInPlace: [expect.any(String)], runs: expect.any(String) }, told: [expect.stringContaining(AFTER)], sessions: 1, others: 0, part: { id: 'm1', state: 'done', brief: AFTER, said: '5층 회의실은 이번 주 화요일 오후만 비어 있어요.' } })
+    expect(codex).toEqual(claude)
+  })
 }

@@ -282,18 +282,19 @@ async function office(work: (member: TeamMember) => Work = member => ({ answer: 
   const task = { id: 't1', goal: '경쟁사 조사', botId: c.chief.id, state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask
   const later: string[][] = [], rebriefed: string[][] = []
   const away = { id: 't0', goal: '앞선 일', botId: c.chief.id, state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [{ id: 'm1', parentId: null, depth: 1, role: '지민', brief: '앞선 조사', botId: (await c.named('지민'))!.id, background: true, state: 'working', sessionKey: 's0', hiredAt: '2026-11-16T00:00:00.000Z' }], hires: 1, maxHires: TEAM_MAX_HIRES, maxDepth: 2, big: false } } as DelegatedTask
+  const finishing = new Set<string>()
   let steerable = false, holding = false, whileAttaching = (): unknown => undefined
   const finish = (ids: string[]) => { for (const m of task.team!.members.filter(one => ids.includes(one.id))) settleMember(m, backed(m, work(m)), '2026-11-16T01:00:00.000Z') }
   const host: AssignHost = {
     change: async change => change(task, [...await listTasks(c.paths), task, ...(holding ? [away] : [])]),
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
         later: async ids => { later.push(ids) },
-    running: async () => steerable ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release, rebrief: parts => { rebriefed.push(parts.map(m => `${m.id}:${m.brief}`)) } }] : [],
+    running: async () => steerable ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release, steerable: id => !finishing.has(id), rebrief: parts => { rebriefed.push(parts.map(m => `${m.id}:${m.brief}`)) } }] : [],
     ...peerEnds(c.paths, task),
     job: () => ({ change: async work => { await whileAttaching(); return work(away, [away, task]) }, later: async ids => { later.push(ids) } }),
   }
   const tool = assignTool(c.paths, host, c.changed), steer = steerTool(c.paths, host, c.changed)
-  return { ...c, task, away, later, rebriefed, finish, tool, assign: (args: Record<string, unknown>) => tool.run(args, { task: '' }), steer: (args: Record<string, unknown>) => steer.run(args, { task: '' }), holding: (on: boolean) => { holding = on }, duringAttach: (work: () => unknown) => { whileAttaching = work }, steerable: (on: boolean) => { steerable = on } }
+  return { ...c, task, away, later, rebriefed, finish, tool, assign: (args: Record<string, unknown>) => tool.run(args, { task: '' }), steer: (args: Record<string, unknown>) => steer.run(args, { task: '' }), holding: (on: boolean) => { holding = on }, duringAttach: (work: () => unknown) => { whileAttaching = work }, steerable: (on: boolean) => { steerable = on }, finishing: (id: string) => finishing.add(id) }
 }
 interface Started { started: { who: string; part: string; thenTo?: string; from?: string }[]; addedToTeam?: string[]; handsOverWhenDone?: { from: string; to: string }[]; takenOff?: string[]; refused?: { who: string; reason: string }[]; runs?: string }
 const facts = (reply: string): Started => {
@@ -323,6 +324,21 @@ test('steer replaces a part by its state: a working helper keeps its id and sess
     ['m5', 'hired', '순천 맛집 찾아줘', undefined, false],
   ])
   expect(o.rebriefed).toEqual([['m1:광주 한식 맛집 세 곳 찾아줘']])
+})
+
+test('a working part that has stopped taking steers because it is finishing is not changed in place: replace takes it off and starts the new brief as a new part', async () => {
+  const o = await office()
+  await o.assign({ ask: '제주 숙소', parts: [{ brief: '제주시 숙소 찾아줘' }, { brief: '서귀포 숙소 찾아줘' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  o.finishing('m1')
+  expect(facts(await o.steer({ ask: '제주 숙소, 제주시는 애월 쪽으로', job: 'm1', replace: [{ brief: '애월 숙소 찾아줘' }] }))).toMatchObject({ started: [{ part: expect.any(String) }], takenOff: [expect.any(String)] })
+  expect(o.task.team!.members.map(m => [m.id, m.state, m.brief])).toEqual([
+    ['m1', 'released', '제주시 숙소 찾아줘'],
+    ['m2', 'working', '서귀포 숙소 찾아줘'],
+    ['m3', 'hired', '애월 숙소 찾아줘'],
+  ])
+  expect(o.rebriefed).toEqual([])
 })
 
 test('steer keeps add and replace apart: an added row always starts a new part and never stands in for a working part that replace names or takes off', async () => {
@@ -409,7 +425,7 @@ test('with two jobs running, a change that names neither is refused and changes 
   const o = await office()
   await o.assign({ ask: '제주 렌터카', parts: [{ who: '지민', brief: '제주 렌터카 요금' }] })
   for (const m of o.task.team!.members) m.state = 'working'
-  const job = (parts: TeamMember[]) => ({ parts, change: async <T>(work: (task: DelegatedTask) => T) => work(o.task), later: async () => undefined, release: async () => undefined, rebrief: () => undefined })
+  const job = (parts: TeamMember[]) => ({ parts, change: async <T>(work: (task: DelegatedTask) => T) => work(o.task), later: async () => undefined, release: async () => undefined, steerable: () => true, rebrief: () => undefined })
   const tool = steerTool(o.paths, { change: async work => work(o.task, []), release: async () => undefined, later: async () => undefined, running: async () => [job(o.task.team!.members), job([{ ...o.task.team!.members[0]!, id: 'm9', topic: '부산 렌터카 요금' }])], ...peerEnds(o.paths, o.task), job: () => ({ change: async work => work(o.task, []), later: async () => undefined }) }, o.changed)
   await expect(tool.run({ ask: '렌터카 말고 택시', replace: [] }, { task: '' })).rejects.toThrow(/^More than one running job is open; name the topic of a part in the one to change\. Running now: 지민 \(제주 렌터카 요금\), 지민 \(부산 렌터카 요금\)\.$/)
   expect(o.task.team!.members.map(m => m.state)).toEqual(['working'])

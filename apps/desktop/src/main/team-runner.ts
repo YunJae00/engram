@@ -1,11 +1,11 @@
 import { botOfPlace, workChannel } from '../shared/place.js'
-import { EngineCallError, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, LATE_CEILING_MS, RESULT_STEP_MS, handBackTool, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { EngineCallError, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, LATE_CEILING_MS, RESULT_STEP_MS, handBackTool, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot, workerPool } from './worker-pool.js'
 import { flog } from './flog.js'
 import { isKorean } from './task-closing.js'
 import { asides, partSteps, turnGoals } from './turn-state.js'
-import { closeFollowUps, followUp, followUpSaid, openFollowUps, takeFollowUps } from './midstream-followup.js'
+import { closeFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps } from './midstream-followup.js'
 import { PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
 import { assignTool, buildTool, steerTool, stopTool, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { roleMenu } from './tool-kit.js'
@@ -147,7 +147,7 @@ export function teamRunner(deps: {
       if (before) { looked.delete(key); for (const url of before.sources) sources.add(url); kept.push(...before.kept) }
       reading.set(key, sources)
       let startedAt: number | undefined, reserveMs = 0
-      const toolRound = new AbortController()
+      let toolRound = new AbortController()
       control.signal.addEventListener('abort', () => toolRound.abort(), { once: true })
       due -= RESULT_STEP_MS * scale
       const cut = (): void => { timedOut = true; control.abort() }
@@ -168,7 +168,7 @@ export function teamRunner(deps: {
       const soft = (): number => { const from = startedAt ?? Date.now(); return Math.max(0, (Math.max(due, from + MIN_PART_MS * scale) - from) * SOFT_SHARE) }
       const cards: FileCard[] = []
       try {
-        if (me.own) {
+        if (me.own) do {
           const made = await settled(kit.make!({ what: me.brief, lane, signal: control.signal, tokenBudget: Math.max(0, budget - used), waitingForPerson: () => waitsForPerson(key), ...steering,
             onStart: sent,
             onToken: () => { inTools = 0; heard() },
@@ -176,7 +176,8 @@ export function teamRunner(deps: {
             onUsage: tokens => { inTools = 0; heard(); used += tokens; inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
           }), control.signal)
           answer = made.answer; asked = !!made.asked; cards.push(...made.files ?? [])
-        } else {
+        } while (!control.signal.aborted && !asked && takeFollowUps(lane).length)
+        else {
           const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup)
           const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } })
           const timed = async <T>(tool: AgentTool, work: () => Promise<T>): Promise<T> => {
@@ -207,9 +208,11 @@ export function teamRunner(deps: {
               onStep: line => { heard(); stepped(line) },
               onToken: () => { heard(); begun() },
               ...(me.lookup ? { lookup: true, maxCalls: LOOKUP_MAX_CALLS, deadlineMs: soft() } : {}),
-            }), control.signal)
+            }).catch((error: unknown): AgentLoopResult => { if (handed && !control.signal.aborted) return { answer: '', steps: [], fellBack: false }; throw error }), control.signal)
             if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} answered=${!!result.answer.trim()}`)
             answer = result.answer; asked = !!result.asked; cards.push(...result.files ?? [])
+            const late = control.signal.aborted || asked ? [] : takeFollowUps(lane)
+            if (late.length) { handed = candidate = undefined; handBackAttempted = false; toolRound = new AbortController(); prompt = late.join('\n\n'); continue }
             if (handed) break
             if (round < Math.floor(left() / REPORT_ROUND_MS) && !control.signal.aborted && !result.asked && !result.budgetExhausted) {
               if (handBackAttempted) { prompt = handBackRefusal; continue }
@@ -218,6 +221,7 @@ export function teamRunner(deps: {
           }
         }
       } catch (error) { errored = true; refusedKind = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota' || error.kind === 'rate'); flog('team', error) }
+      closeFollowUps(lane)
       watch.release()
       const back = (handed || candidate && handBackAttempted) && !halting.has(leadChannel) && !signal?.aborted ? handed ?? candidate : undefined
       const outcome: MemberOutcome = { ...(back ? { answer: '', handBack: back } : asked && !control.signal.aborted ? { answer, asked: true } : { answer }), files: cards }
@@ -450,7 +454,7 @@ export function teamRunner(deps: {
         later: async ids => { const task = await load(); if (task) await later(task.id, leadChannel, ids, kit) },
         running: async () => (await listTasks(paths)).filter(t => channelOf(t) === leadChannel && !TERMINAL.includes(t.state)).flatMap(job => {
           const jobKit = laterKits.get(job.id)
-          return jobKit ? [{ parts: job.team?.members ?? [], rebrief: (parts: readonly TeamMember[]) => rebrief(job.id, leadChannel, parts), change: <T>(work: (task: DelegatedTask) => T) => change(job.id, work), later: (ids: string[]) => later(job.id, leadChannel, ids, jobKit), release: (ids: string[]) => release(job.id, ids) }] : []
+          return jobKit ? [{ parts: job.team?.members ?? [], steerable: (id: string) => readingFollowUps(memberLane(leadChannel, job.id, id)), rebrief: (parts: readonly TeamMember[]) => rebrief(job.id, leadChannel, parts), change: <T>(work: (task: DelegatedTask) => T) => change(job.id, work), later: (ids: string[]) => later(job.id, leadChannel, ids, jobKit), release: (ids: string[]) => release(job.id, ids) }] : []
         }),
         self,
         peer: async (to, part, options = {}) => {

@@ -104,7 +104,7 @@ export interface AssignHost {
   change<T>(work: (task: DelegatedTask, tasks?: readonly DelegatedTask[]) => T): Promise<T | undefined>
   release(ids: string[]): Promise<void>
   later(ids: string[]): Promise<void>
-  running(): Promise<Array<Pick<AssignHost, 'change' | 'later' | 'release'> & { parts: TeamMember[]; rebrief(parts: readonly TeamMember[]): void }>>
+  running(): Promise<Array<Pick<AssignHost, 'change' | 'later' | 'release'> & { parts: TeamMember[]; steerable(id: string): boolean; rebrief(parts: readonly TeamMember[]): void }>>
   self: string
   peer(to: SentWho, part: { id: string; brief: string }, options?: { from?: SentWho; note?: true; job?: string }): Promise<EnqueueResult>
   job(taskId: string): Pick<AssignHost, 'change' | 'later'>
@@ -292,7 +292,7 @@ interface AssignPlan {
   off: ((m: TeamMember) => boolean) | undefined; on: Pick<AssignHost, 'change' | 'later' | 'release'>
   then: Then | undefined; from: Bot | undefined; held: { taskId: string; id: string } | undefined; taken: TeamMember[]
   staff: Map<string, Bot>; added: { addedToTeam?: string[] }; wanted: Wanted[]; ids: string[] | undefined; notes: Part[]; full: string[]
-  taskId?: string; lead?: { id: string; name: string }; job: Running | undefined; rebriefed: TeamMember[]
+  taskId?: string; lead?: { id: string; name: string }; rebriefed: TeamMember[]
 }
 type Wanted = { bot?: Bot; brief: string; make: boolean; want?: number; period?: { from: string; to: string }; then?: NonNullable<TeamMember['then']>; givenBy?: TeamMember['givenBy'] }
 const NOTHING_TO_HAND = 'Has no finished work yet, so there is nothing to hand over.'
@@ -359,7 +359,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     const held = from && openWork(tasks.map(one => one.id === task.id ? task : one), task.botId, from.id), last = from && !held ? lastWork(tasks, task.botId, from.id) : undefined
     if (from && !held && !last) return { who: source!, why: NOTHING_TO_HAND }
     const matched = off ? (task.team?.members ?? []).filter(m => jobPart(m) && m.state !== 'released' && off(m)) : []
-    const inPlace = matched.filter(m => !m.botId && !m.friend && (m.state === 'working' || m.state === 'hired'))
+    const inPlace = matched.filter(m => !m.botId && !m.friend && (m.state === 'hired' || m.state === 'working' && !!job?.steerable(m.id)))
     const pairs = parts.filter(part => !part.who && swap.includes(part)).slice(0, inPlace.length).map((part, i) => ({ m: inPlace[i]!, part }))
     const rows = parts.filter(part => !pairs.some(pair => pair.part === part))
     const taken = matched.filter(m => !pairs.some(pair => pair.m === m))
@@ -375,6 +375,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     for (const m of taken) { releaseMember(m, at); m.review = { ok: false, note: TAKEN_OFF }; delete m.result; delete m.data; delete m.handBack }
     for (const { m, part } of ended ? [] : pairs) rebrief(m, part)
     const moved = ended ? [] : pairs.map(pair => pair.m)
+    if (moved.some(m => m.state === 'working')) job?.rebrief(moved.filter(m => m.state === 'working'))
     const ids = ended ? undefined : wanted.length || off ? create(task, wanted, taken, moved, at) : []
     const named = active.find(bot => bot.id === task.botId)
     return { held: held ? { taskId: held.task.id, id: held.member.id } : undefined, taken: structuredClone(taken), wanted, ids, taskId: task.id, lead: { id: task.botId, name: named?.name.trim() || task.botId }, rebriefed: structuredClone(moved) }
@@ -396,7 +397,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const added = hiring.size ? { addedToTeam: [...hiring.keys()] } : {}
   const kept = await on.change(decide(true)) ?? { who, why: NO_JOB }
   if ('why' in kept) return JSON.stringify({ started: [], refused: [{ who: kept.who, reason: kept.why }], ...added })
-  return { off, on, then, from, staff, added, notes: noted, full, job, ...kept }
+  return { off, on, then, from, staff, added, notes: noted, full, ...kept }
 }
 
 function rebrief(m: TeamMember, part: Part): void {
@@ -406,9 +407,8 @@ function rebrief(m: TeamMember, part: Part): void {
 }
 
 async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan): Promise<string> {
-  const { off, on, then, from, held, staff, added, taken, wanted, ids, notes, lead, taskId, full, job, rebriefed } = plan
+  const { off, on, then, from, held, staff, added, taken, wanted, ids, notes, lead, taskId, full, rebriefed } = plan
   if (taken.length) await on.release(taken.map(m => m.id))
-  if (rebriefed.some(m => m.state === 'working')) job?.rebrief(rebriefed.filter(m => m.state === 'working'))
   const handed: string[] = [], missed: { from: string; to: string }[] = [], refused: { who: string; reason: string }[] = full.map(name => ({ who: name, reason: 'open-limit' })), noted: string[] = []
   const send = async (bot: Bot, part: { id: string; brief: string }, options: { from?: SentWho; note?: true; job?: string } = {}): Promise<boolean> => {
     const sent = await host.peer({ id: bot.id, name: bot.name.trim() }, part, { ...options, ...(options.job ?? taskId ? { job: options.job ?? taskId! } : {}) })
