@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { runToolSession } from '../src/agent-session.js'
+import { endsClean, runToolSession, TURN_SETTLE_MS } from '../src/agent-session.js'
 import type { Engine, ToolSessionJob } from '../src/engine/types.js'
 import { pageTools } from '../src/bot-page-tools.js'
 import { pageReport } from '../src/page-report.js'
@@ -306,4 +306,25 @@ it('hands back a refusal the host gives for a native write it never decided, and
   expect(job.native!.onCall!('Write', { file_path: 'a/b.md' })).toBe('route a/b.md')
   await job.native!.decide('Write', { file_path: 'a/c.md' }, new AbortController().signal)
   expect(job.native!.onCall!('Write', { file_path: 'a/c.md' })).toBeUndefined()
+})
+
+it('counts the wait for a stopped turn\'s end from when its commands are gone, since the runtime is held while they end', async () => {
+  vi.useFakeTimers()
+  const ending = (ms: number, clean = true): Promise<boolean> => new Promise(go => setTimeout(() => go(clean), ms))
+  let report!: () => void
+  const late = endsClean(ending(TURN_SETTLE_MS * 3), done => { report = done })
+  await vi.advanceTimersByTimeAsync(TURN_SETTLE_MS * 3 + TURN_SETTLE_MS / 2)
+  report()
+  expect(await late).toBe(true)
+  const silent = endsClean(ending(TURN_SETTLE_MS * 3), () => undefined)
+  let settled: boolean | undefined
+  void silent.then(one => { settled = one })
+  await vi.advanceTimersByTimeAsync(TURN_SETTLE_MS * 3 + TURN_SETTLE_MS - 1)
+  expect(settled).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(settled).toBe(false)
+  const leftover = endsClean(ending(10, false), done => done())
+  await vi.advanceTimersByTimeAsync(10)
+  expect(await leftover).toBe(false)
+  expect(await endsClean(Promise.reject(new Error('gone')), done => done())).toBe(false)
 })

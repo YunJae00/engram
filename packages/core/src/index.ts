@@ -77,7 +77,7 @@ export { addBotTask, appendBotTurn, appendDrawnTurn, newTurnId, keptTurn, moveBo
 export { addRoutine, fillSlots, listRoutines, markRoutineRun, removeRoutine, renameRoutine, routineBlock, runRoutine, type Routine, type RoutineBlock, type RoutineDriver, type RoutineReading, type RoutineRunResult, type RoutineStep, type RoutineStepResult, type RoutineTarget } from './routine.js'
 export { parsePendingCall, type AgentLoopResult, type AgentLoopStep, type AgentTool, type FileCard } from './agent-loop.js'
 export { READS_AT_ONCE } from './read-gate.js'
-export { runBot, runToolSession, ANSWER_NOW, COMMANDS_ALLOWED, RETRY_STEP, STEP_IDLE_MS, stalledEnd, TURN_SETTLE_MS } from './agent-session.js'
+export { runBot, runToolSession, ANSWER_NOW, COMMANDS_ALLOWED, RETRY_STEP, STEP_IDLE_MS, stalledEnd, TURN_SETTLE_MS, endsClean } from './agent-session.js'
 export { sessionShape } from './agent-session-shape.js'
 export { promptFor, GREETING, HANDED_BACK, HELPER_PERSONA, friendPersona, type Persona, MODEL_TIER, SESSION_BASE, UTILITY_BASE, BUILD_TOOL, PLAN_RULE, type PromptContext, type ModelRole, type Tier } from './prompt.js'
 export { addUnread, dropUnread, noteAction, noteDone, notePlan, latestRecord, noteTurn, readableRecord, resumeText, TURN_INTERRUPTED, TURN_STARTED, type JobPlan, type JobRecord } from './job-record.js'

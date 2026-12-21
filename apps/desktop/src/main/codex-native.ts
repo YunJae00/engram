@@ -1,4 +1,4 @@
-import { COMMANDS_ALLOWED, rateWait, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, TURN_SETTLE_MS, type NativeDecision, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { COMMANDS_ALLOWED, endsClean, rateWait, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, TURN_SETTLE_MS, type NativeDecision, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
 import { logCallInputs } from './session-diagnostics.js'
@@ -147,10 +147,9 @@ class CodexSession {
     if (!turn.turnId) { this.close(); return }
     void this.rpc.send('turn/interrupt', { threadId: this.threadId, turnId: turn.turnId }, 5_000).catch(() => undefined)
     this.finish(turn, { answer: turn.answer, error: 'canceled' })
-    const ended = new Promise<boolean>(done => { this.hushed = () => done(true); setTimeout(() => done(false), TURN_SETTLE_MS) })
-    this.quiet = Promise.all([(this.rpc.endCommands?.() ?? Promise.resolve(true)).catch(() => false), ended]).then(([clean, ok]) => {
+    this.quiet = endsClean(this.rpc.endCommands?.() ?? true, done => { this.hushed = done }).then(clean => {
       this.hushed = undefined
-      if (clean && ok) return
+      if (clean) return
       this.rpc.kill?.()
       this.close()
     })

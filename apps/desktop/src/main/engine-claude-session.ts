@@ -1,4 +1,4 @@
-import { NATIVE_OUTPUT_BYTES, rateWait, RETRY_STEP, STEP_IDLE_MS, stalledEnd, TURN_SETTLE_MS, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { NATIVE_OUTPUT_BYTES, rateWait, RETRY_STEP, STEP_IDLE_MS, endsClean, stalledEnd, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { nativeOptions } from './engine-claude-native.js'
 import { allowedToolNames, toolSchema, TOOL_SERVER } from './engine-claude-tools.js'
 import { inputSchemaOf } from './codex-tool-server.js'
@@ -368,10 +368,9 @@ class WarmSession {
 
   private interrupt(turn: Turn): void {
     void this.query?.interrupt().catch(() => undefined)
-    const reported = new Promise<boolean>(done => { turn.reported = () => done(true); setTimeout(() => done(false), TURN_SETTLE_MS) })
-    turn.ending = Promise.all([turn.commanded ? this.child?.endCommands() ?? true : true, reported]).then(async ([clean, ok]) => {
+    turn.ending = endsClean(turn.commanded ? this.child?.endCommands() ?? true : true, done => { turn.reported = done }).then(async clean => {
       if (this.turn !== turn) return false
-      if (clean && ok) return true
+      if (clean) return true
       await this.child?.endCommands()
       this.child?.kill('SIGKILL')
       this.finish({ answer: turn.answer, error: 'the session ended', reopen: turn.reopen ?? '' })
@@ -425,10 +424,9 @@ class WarmSession {
 
   private hush(): void {
     void this.query?.interrupt().catch(() => undefined)
-    const ended = new Promise<boolean>(done => { this.hushed = () => done(true); setTimeout(() => done(false), TURN_SETTLE_MS) })
-    this.quiet = Promise.all([(this.child?.endCommands() ?? Promise.resolve(true)).catch(() => false), ended]).then(([clean, ok]) => {
+    this.quiet = endsClean(this.child?.endCommands() ?? true, done => { this.hushed = done }).then(clean => {
       this.hushed = undefined
-      if (!clean || !ok) this.close()
+      if (!clean) this.close()
     })
   }
 

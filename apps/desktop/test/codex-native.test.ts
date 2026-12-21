@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { SESSION_BASE, type NativeTools, type ToolSessionJob } from 'core'
+import { SESSION_BASE, TURN_SETTLE_MS, type NativeTools, type ToolSessionJob } from 'core'
 vi.mock('electron', () => ({ app: { getPath: () => 'C:/home' } }))
 import { claimCodexWorkFolder, closeCodexSessions, openCodexSpare, runCodexNative, warmCodexSession, type CodexRpcFactory } from '../src/main/codex-native.js'
 import { NATIVE_TOOLS_OFF, RUNTIME_TOOLS_OFF } from '../src/main/engine-codex.js'
@@ -667,6 +667,24 @@ describe('a ChatGPT turn with only Openus tools keeps its runtime open', () => {
       expect(server.procs).toHaveLength(1)
       expect(server.procs[0]!.shutdown).not.toHaveBeenCalled()
       expect(server.procs[0]!.sent.filter(one => one.method === 'thread/start')).toHaveLength(1)
+    } finally { closeCodexSessions() }
+  })
+
+  it('a stopped turn whose runtime is held while its commands end keeps the runtime when it reports the end right after, however long the ending took', async () => {
+    let report: (() => void) | undefined
+    const server = kept(({ words, notify }) => { if (words.includes('Long job')) report = () => notify('turn/completed', { turn: { status: 'interrupted' } }); else answers('next')({ notify }) })
+    const killed = vi.fn()
+    const rpc: CodexRpcFactory = (...args) => ({ ...server.rpc(...args), endCommands: async () => { await new Promise(go => setTimeout(go, TURN_SETTLE_MS * 3)); setTimeout(() => report?.(), 10); return true }, kill: killed })
+    const stop = new AbortController()
+    try {
+      const pending = runCodexNative(plain('held', 'Long job', { signal: stop.signal }), rules(rpc))
+      await new Promise(resolve => setTimeout(resolve, 5))
+      stop.abort()
+      expect(await pending).toEqual({ answer: '', error: 'canceled' })
+      expect(await runCodexNative(plain('held', 'Next'), rules(rpc))).toEqual({ answer: 'next' })
+      expect(killed).not.toHaveBeenCalled()
+      expect(server.procs).toHaveLength(1)
+      expect(server.procs[0]!.shutdown).not.toHaveBeenCalled()
     } finally { closeCodexSessions() }
   })
 
