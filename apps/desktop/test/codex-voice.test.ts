@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { UTILITY_BASE } from 'core'
 import { CodexVoice, VoiceLost } from '../src/main/engine-codex-voice.js'
+import { countLive, trimSessions } from '../src/main/engine-sessions.js'
 import type { CodexRpcFactory } from '../src/main/codex-native.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 fakeClockEach()
@@ -9,7 +10,7 @@ type Data = Record<string, unknown>
 type Sent = { method: string; params: Data }
 type Reply = (turn: { threadId: string; turnId: string; words: string; notify(method: string, params: Data): void }) => void
 
-function runtime(reply: Reply, options: { initialize?: () => Promise<void> } = {}) {
+function runtime(reply: Reply, options: { initialize?: () => Promise<void>; threadStart?: () => Promise<void> } = {}) {
   const sent: Sent[] = []
   let threads = 0, turns = 0, ended: ((error: Error) => void) | undefined, request: ((method: string, params: Data) => Promise<unknown>) | undefined
   const shutdown = vi.fn(async () => {})
@@ -21,7 +22,7 @@ function runtime(reply: Reply, options: { initialize?: () => Promise<void> } = {
       shutdown,
       send: async (method, params) => {
         sent.push({ method, params })
-        if (method === 'thread/start') return { thread: { id: `thread-${++threads}` } }
+        if (method === 'thread/start') { await options.threadStart?.(); return { thread: { id: `thread-${++threads}` } } }
         if (method === 'turn/start') {
           const turnId = `turn-${++turns}`, threadId = String(params['threadId'])
           const words = String((params['input'] as Data[])[0]!['text'])
@@ -154,4 +155,40 @@ it('closes after an hour without asks', async () => {
   await vi.advanceTimersByTimeAsync(60 * 60_000 + 1)
   expect(voice.closed).toBe(true)
   expect(server.shutdown).toHaveBeenCalledOnce()
+})
+
+it('counts an ask as busy from the moment it is made, so a low-memory trim cannot close the voice while its thread is still opening', async () => {
+  let open!: () => void
+  const opening = new Promise<void>(resolve => { open = resolve })
+  const server = runtime(says('the archive closes at six'), { threadStart: () => opening })
+  const live = voice = new CodexVoice(spec(server.rpc))
+  countLive(() => live.closed ? [] : [{ process: live, close: () => live.close() }])
+  expect(live.busy).toBe(false)
+  const answer = live.ask('when does the archive close')
+  expect(live.busy).toBe(true)
+  trimSessions(0)
+  await tick()
+  expect(live.closed).toBe(false)
+  open()
+  expect(await answer).toEqual({ text: 'the archive closes at six' })
+  expect(live.busy).toBe(false)
+  trimSessions(0)
+  expect(live.closed).toBe(true)
+})
+
+it('counts an ask as idle again once its thread fails to open or it is stopped before it starts', async () => {
+  let fail!: (error: Error) => void
+  const opening = new Promise<void>((_resolve, reject) => { fail = reject })
+  const server = runtime(echo, { threadStart: () => opening })
+  voice = new CodexVoice(spec(server.rpc))
+  const failed = voice.ask('list the parcel lockers').catch((error: Error) => error)
+  const stopper = new AbortController()
+  const stopped = voice.ask('count the parcel lockers', { signal: stopper.signal }).catch((error: Error) => error)
+  stopper.abort()
+  expect((await stopped).message).toBe('canceled')
+  expect(voice.busy).toBe(true)
+  fail(new Error('no thread'))
+  expect((await failed).message).toBe('no thread')
+  expect(voice.busy).toBe(false)
+  expect(voice.closed).toBe(false)
 })
