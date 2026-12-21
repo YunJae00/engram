@@ -99,3 +99,18 @@ it('a reply is stored above the person messages sent after its words first showe
   expect(texts(await readBotTranscript(paths, 'g1'))).toEqual(order)
   expect((await readFile(join(dir, 'g1.jsonl'), 'utf8')).trim().split('\n').map(line => (JSON.parse(line) as BotTurn).text)).toEqual(order)
 })
+
+it('in a group room a reply that finishes late is stored above every row stored after its words showed, a member reply that landed first included', async () => {
+  const { paths, dir } = await vault('shown-order-group')
+  const row = (text: string, at: string, by?: string): BotTurn => ({ role: by ? 'assistant' : 'user', text, at: `2026-12-21T11:00:${at}.000Z`, ...(by ? { by: { id: by, name: by } } : {}) })
+  await appendBotTurn(paths, 'room-g', row('Where should we eat on Friday?', '00'))
+  await appendBotTurn(paths, 'room-g', row('Make it near the station', '03'))
+  await appendBotTurn(paths, 'room-g', row('The noodle bar by exit 2.', '04', 'b'))
+  await appendBotTurn(paths, 'room-g', row('Same time as last week works.', '04', 'c'))
+  await appendBotTurn(paths, 'room-g', row('A booth for four is free at 7.', '01', 'a'))
+  await appendBotTurn(paths, 'room-g', row('They also take walk-ins.', '02', 'd'))
+  const order = ['Where should we eat on Friday?', 'A booth for four is free at 7.', 'They also take walk-ins.', 'Make it near the station', 'The noodle bar by exit 2.', 'Same time as last week works.']
+  expect(texts(await readBotTranscript(paths, 'room-g'))).toEqual(order)
+  expect((await readFile(join(dir, 'room-g.jsonl'), 'utf8')).trim().split('\n').map(line => (JSON.parse(line) as BotTurn).text)).toEqual(order)
+  expect(new Set((await readBotTranscript(paths, 'room-g')).map(one => one.id)).size).toBe(order.length)
+})
