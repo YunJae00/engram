@@ -18,7 +18,7 @@ vi.mock('../src/main/process-client.js', async () => {
   await mkdir(resolve('tmp'), { recursive: true })
   const outdir = await mkdtemp(resolve('tmp/rb-process-'))
   await writeFile(join(outdir, 'package.json'), '{"type":"module"}')
-  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm', bundle: true })
+  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm', bundle: true, alias: { core: resolve('packages/core/src/engine/spawn.ts') } })
   return import(pathToFileURL(join(outdir, 'process-client.js')).href)
 })
 

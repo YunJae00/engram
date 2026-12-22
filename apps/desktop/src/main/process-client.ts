@@ -2,7 +2,7 @@ import { execFile, spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { Readable, Writable } from 'node:stream'
 import { Worker } from 'node:worker_threads'
-import { killAllEngineChildrenSync, noteExit, noteSpawn, spawnLabel } from 'core/src/engine/spawn'
+import { killAllEngineChildrenSync, noteExit, noteSpawn, spawnLabel } from 'core'
 
 interface Options { cwd?: string; env?: NodeJS.ProcessEnv; signal?: AbortSignal; killTree?: boolean }
 const owned = new Set<ProcessClient>()

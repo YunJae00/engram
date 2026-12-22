@@ -47,7 +47,7 @@ it('a stop while the lead step, an own part and two helpers each run a runtime e
   await mkdir(resolve('tmp'), { recursive: true })
   const outdir = await mkdtemp(resolve('tmp/stop-process-'))
   await writeFile(join(outdir, 'package.json'), '{"type":"module"}')
-  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm', bundle: true })
+  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm', bundle: true, alias: { core: resolve('packages/core/src/engine/spawn.ts') } })
   const { spawnRuntime, stopRuntimeProcesses } = await import(pathToFileURL(join(outdir, 'process-client.js')).href) as typeof import('../src/main/process-client.js')
   const shape = async (id: 'claude' | 'codex') => {
     const pids: number[] = [], signals: AbortSignal[] = []

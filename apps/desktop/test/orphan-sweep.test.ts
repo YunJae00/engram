@@ -16,8 +16,8 @@ setInterval(() => appendFileSync(role + '.beat', 'x'), 50)
 setTimeout(() => process.exit(0), 60000)
 `
 const OWNER = `import { ProcessClient } from './process-client.ts'
-import { createPidLedger } from 'core/src/engine/reaper'
-import { setSpawnObserver } from 'core/src/engine/spawn'
+import { createPidLedger } from '../../../../packages/core/src/engine/reaper.ts'
+import { setSpawnObserver } from '../../../../packages/core/src/engine/spawn.ts'
 setSpawnObserver(createPidLedger('engine-pids.json'))
 const runtime = new ProcessClient(process.execPath, ['stub.cjs', 'app-server'], { cwd: process.cwd(), killTree: true })
 runtime.stderr.resume()
@@ -31,7 +31,7 @@ async function owned(): Promise<{ dir: string; ledger: string; entry: Entry; end
   const dir = await mkdtemp(resolve('tmp/orphan-sweep-')), ledger = join(dir, 'engine-pids.json')
   await writeFile(join(dir, 'package.json'), '{"type":"module"}')
   await writeFile(join(dir, 'stub.cjs'), STUB)
-  await build({ stdin: { contents: OWNER, resolveDir: resolve('apps/desktop/src/main'), loader: 'ts' }, outfile: join(dir, 'owner.mjs'), platform: 'node', format: 'esm', bundle: true })
+  await build({ stdin: { contents: OWNER, resolveDir: resolve('apps/desktop/src/main'), loader: 'ts' }, outfile: join(dir, 'owner.mjs'), platform: 'node', format: 'esm', bundle: true, alias: { core: resolve('packages/core/src/engine/spawn.ts') } })
   await build({ entryPoints: ['apps/desktop/src/main/process-worker.ts'], outdir: dir, platform: 'node', format: 'esm', bundle: true })
   const owner = spawn(process.execPath, ['owner.mjs'], { cwd: dir, stdio: ['pipe', 'ignore', 'inherit'] })
   const entries = await vi.waitFor(() => {
