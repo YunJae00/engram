@@ -6,7 +6,8 @@ vi.mock('electron', () => ({ app: { getPath: () => '/user-data' }, screen: {
   getPrimaryDisplay: () => ({ workArea: area }),
   getAllDisplays: () => [{ workArea: area }],
 } }))
-vi.mock('core', () => ({
+vi.mock('core', async importOriginal => ({
+  ...await importOriginal<typeof import('core')>(),
   readJsonFile: (path: string, read: (value: unknown) => unknown) => { reads.push(path); return read({ bounds: { x: 1, y: 2, width: 400, height: 700 } }) },
   writeJsonFile: async () => undefined,
 }))

@@ -159,9 +159,14 @@ const CONDITIONAL_SKIP_TODAY = [
 ]
 const TEST_FILES = ['**/*.{test,spec}.{ts,tsx,mts,cts,js,mjs,cjs}']
 
+const WHOLE_CORE_MOCK = {
+  selector: "CallExpression[callee.property.name=/^(mock|doMock)$/][arguments.0.value='core'] > :function[params.length=0]",
+  message: 'Spread the real module from importOriginal into a core mock, so product code can use a new core export without breaking the test.',
+}
+
 const noSkippedTests = {
   files: TEST_FILES,
-  rules: { 'no-restricted-syntax': ['error', ...SKIP_FORMS, ...PLAIN_SKIP_CALLS] },
+  rules: { 'no-restricted-syntax': ['error', ...SKIP_FORMS, ...PLAIN_SKIP_CALLS, WHOLE_CORE_MOCK] },
 }
 
 const noConditionalSkips = {
@@ -172,6 +177,7 @@ const noConditionalSkips = {
       ...SKIP_FORMS,
       { selector: `MemberExpression[object.name=${TEST_API}][property.name='skipIf']`, message: SKIPPED },
       { selector: `CallExpression[callee.object.name=${TEST_API}][callee.property.name='skip']`, message: SKIPPED },
+      WHOLE_CORE_MOCK,
     ],
   },
 }
