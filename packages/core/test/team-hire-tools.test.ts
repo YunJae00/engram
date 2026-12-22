@@ -133,7 +133,7 @@ describe('team hire tools', () => {
     const handed = (text: string, sources: string[]): Parameters<typeof settleMember>[1] => ({ answer: '', handBack: { status: 'done', items: [{ text, sources }] } })
     expect(settled(handed('서울 12도 맑음', ['https://weather.example/seoul'])).review).toEqual({ ok: true, note: AUTO_REVIEW })
     expect(settled(handed('서울 12도 맑음', ['https://weather.example/seoul']), { botId: 'b1', background: true }).review).toEqual({ ok: true, note: AUTO_REVIEW })
-    expect(settled(handed('표를 만들었어요', ['weather.xlsx']), { lookup: undefined })).toMatchObject({ review: { ok: true, note: AUTO_REVIEW }, files: ['weather.xlsx'] })
+    expect(settled(handed('표를 만들었어요', ['weather.xlsx']), { lookup: undefined })).toMatchObject({ review: { ok: true, note: AUTO_REVIEW }, sources: ['weather.xlsx'] })
     expect(settled(handed('서울 12.4도 흐림, 16시부터 비.', ['https://search.naver.com/search.naver?query=서울+날씨'])).sources).toEqual(['https://search.naver.com/search.naver?query=서울+날씨'])
     for (const answer of ['서울 12도 맑음 (https://weather.example/seoul)', '엔비디아(NVDA) 종가 162.85달러 (-2.01%). 출처: https://finance.example/quote/NVDA', '지금 검색하겠습니다.', '로봇 확인 화면이 떠서 읽지 못했습니다. https://shop.example/item/1', '']) {
       const one = settled({ answer })
@@ -461,9 +461,9 @@ describe('team hire tools', () => {
     expect(Object.keys(hireTools).filter(name => /cite|link|live|dead|answer/i.test(name)).sort()).toEqual(['ANSWER_FROM_THIS', 'TEAM_ANSWER_MS'])
   })
 
-  it('a hand-back source that is neither a web address nor a file this part made is refused, so only pages and made files reach the result', async () => {
+  it('a hand-back source that is neither a web address nor something this part read is refused', async () => {
     const tool = handBackTool(part('m1', '빵집', { lookup: true }), () => 0, () => undefined)
-    expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['예전 기억'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: false, reason: 'Not an address and not a file you made in this part: "예전 기억". Give the address, or the file name your file tool returned.' })
+    expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['예전 기억'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: false, reason: 'Not an address and not a note, chat or file you read in this part: "예전 기억". Give the address, or the name as your tool returned it.' })
     expect(JSON.parse(await tool.run({ items: [{ text: '3월 4일', sources: ['https://refused.example/404'] }], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
   })
 
@@ -521,12 +521,11 @@ it('c4: keepRead keeps what a search, an opened page and a batch read gave, and 
   expect(kept.slice(1)).toEqual(['page "릴리스" 본문\nhttps://a.example/r', '읽은 글\nhttps://b.example'])
 })
 
-it('c5: files reach a part only as non-address sources of its hand-back; file names in prose are not read', () => {
+it('c5: names reach a part only as sources of its hand-back; file names in prose are not read', () => {
   const settled = (outcome: Parameters<typeof settleMember>[1]): TeamMember => { const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: 'r', brief: 'b', state: 'working', sessionKey: 's', hiredAt: '' }; settleMember(m, outcome, 'now'); return m }
-  expect(settled({ answer: '보고서는 reports/q3.docx, 표는 ./out/sales.xlsx 에 있어요.' }).files).toBeUndefined()
+  expect(settled({ answer: '보고서는 reports/q3.docx, 표는 ./out/sales.xlsx 에 있어요.' }).sources).toBeUndefined()
   const made = settled({ answer: '', handBack: { status: 'done', items: [{ text: '보고서와 표를 만들었어요', sources: ['reports/q3.docx', './out/sales.xlsx', 'https://itsight.zdnet.co.kr/acc2026/main.html'] }] } })
-  expect(made.files).toEqual(['reports/q3.docx', './out/sales.xlsx'])
-  expect(made.sources).toEqual(['https://itsight.zdnet.co.kr/acc2026/main.html'])
+  expect(made.sources).toEqual(['reports/q3.docx', './out/sales.xlsx', 'https://itsight.zdnet.co.kr/acc2026/main.html'])
 })
 
 it('c5: a part that hands back nothing keeps that status with no words added; one that only says it found nothing is unfinished', () => {

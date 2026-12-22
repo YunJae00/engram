@@ -13,7 +13,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock('electron', () => ({ app: { getPath: (name: string) => join('C:/home', name), isPackaged: false } }))
 vi.mock('../src/main/flog.js', () => ({ flog: fixture.flog }))
 vi.mock('../src/main/settings.js', () => ({ loadSettings: async () => structuredClone(fixture.settings) }))
-vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), connectionEnvironment: () => ({}) }))
+vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), hasBrainConnection: () => false, brainConnection: () => null, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), connectionEnvironment: () => ({}) }))
 vi.mock('../src/main/claude-runtime.js', () => ({ afterFirstClaudeSession: async () => undefined, claudeSessionStarted: () => {}, installedClaudeBinary: fixture.binary, loadClaudeSdk: async () => ({ query: fixture.query }) }))
 vi.mock('../src/main/engine-cloud.js', async original => ({ ...await original<typeof import('../src/main/engine-cloud.js')>(), claudeBinary: fixture.binary }))
 vi.mock('../src/main/setup-connection.js', () => ({ verifySetupConnection: async () => undefined }))
@@ -59,24 +59,24 @@ describe('two tiers', () => {
     for (const file of ['engine-claude.ts', 'engine-codex.ts']) expect(source(file), file).not.toMatch(/MODEL_TIER|'(lead|teammate|helper|answer|chore|build)'/)
   })
 
-  it('picks the small model when no tier is named, and only the dev variable overrides the Claude model', () => {
+  it('picks the small model when no tier is named, and the dev variable comes before every other Claude model', () => {
     expect(chosenTier()).toEqual(chosenTier('small'))
     expect(chosenTier('big', '0.3.299')).toEqual({ model: 'claude-opus-5-5', effort: 'high' })
     vi.stubEnv('ENGRAM_CLAUDE_MODEL', 'forced')
     expect([chosenTier('small').model, chosenTier('big').model]).toEqual(['forced', 'forced'])
   })
 
-  it('ignores a stored model and logs each call purpose with its tier and resolved model', async () => {
+  it('runs a chosen model at the tier\'s effort and logs each call purpose with its tier and resolved model', async () => {
     const engine = claudeEngine('system')
     await drain(engine.run({ prompt: 'file this', workdir: WORKDIR, model: 'stored', tier: 'big' }))
-    expect(fixture.query.mock.calls[0]![0].options).toMatchObject({ model: chosenTier('big').model, effort: 'high' })
+    expect(fixture.query.mock.calls[0]![0].options).toMatchObject({ model: 'stored', effort: 'high' })
     await drain(engine.run({ prompt: 'file this', workdir: WORKDIR }))
     expect(fixture.query.mock.calls[1]![0].options).toMatchObject({ model: 'claude-haiku-5-5', thinking: { type: 'disabled' } })
     await tierPurpose.run('memory', () => drain(engine.run({ prompt: 'remember', workdir: WORKDIR })))
     await withModelCallContext({ channel: 'background', purpose: 'bot-title' }, () => drain(engine.run({ prompt: 'title', workdir: WORKDIR, effort: 'low' })))
     await withModelCallContext({ channel: 'background', purpose: 'memory-maintenance' }, () => drain(engine.run({ prompt: 'absorb', workdir: WORKDIR })))
     expect(tiers()).toEqual([
-      { purpose: 'librarian', tier: 'big', model: chosenTier('big').model },
+      { purpose: 'librarian', tier: 'big', model: 'stored' },
       { purpose: 'librarian', tier: 'small', model: 'claude-haiku-5-5' },
       { purpose: 'memory', tier: 'small', model: 'claude-haiku-5-5' },
       { purpose: 'title', tier: 'small', model: 'claude-haiku-5-5' },

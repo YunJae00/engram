@@ -5,6 +5,8 @@ import { createMember, handedFrom, handedText, hireCap, jobPart, partName, MEMBE
 import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
+import { REMEMBERED } from './bot-tools.js'
+import { displayName } from './file-work.js'
 import { READS_AT_ONCE } from './read-gate.js'
 
 export const MEMBER_RULE = 'Hand back what you found, each item with address and date, or a short account and the files you made. The person reads items as your answer: no notes on how you read. A number not read for this exact thing is labeled. When one way fails try another, then say what is missing. Time is short: hand back as soon as the results hold your part.'
@@ -38,19 +40,19 @@ export function skipWalls(tool: AgentTool): AgentTool {
 }
 
 export interface MemberOutcome { answer: string; asked?: boolean; handBack?: HandBack; files?: FileCard[] }
-export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, left: () => number, receive: (back: HandBack, ready: boolean) => void, made: () => ReadonlySet<string> = () => new Set()): AgentTool {
+export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, left: () => number, receive: (back: HandBack, ready: boolean) => void, names: ReadonlySet<string> = new Set()): AgentTool {
   return {
     name: 'hand_back', effect: 'read',
     facts: true,
     finishes: true,
-    description: 'Hands your part back as items, each with its text, its sources (addresses read, or names of files you made) and its date, plus a status: done, partial or nothing. A short part may go back while time is left.',
+    description: 'Hands your part back as items, each with text, its sources (addresses, or names of notes, chats, or files read) and date, plus a status: done, partial or nothing. A short part may go back while time is left.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['items', 'status'], properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'sources'], properties: { text: { type: 'string' }, sources: { type: 'array', minItems: 1, items: { type: 'string' } }, date: { type: 'string' } } } }, status: { type: 'string', enum: ['done', 'partial', 'nothing'] } } },
     async run(args) {
       const back = args as unknown as HandBack
       if (!Array.isArray(back.items) || !['done', 'partial', 'nothing'].includes(back.status)) return JSON.stringify({ accepted: false, reason: 'Invalid hand-back.' })
       if (back.items.some(item => !item || typeof item.text !== 'string' || !item.text.trim() || !Array.isArray(item.sources) || !item.sources.length || item.sources.some(source => typeof source !== 'string'))) return JSON.stringify({ accepted: false, reason: 'Every item needs text and sources.' })
-      const unmade = back.items.flatMap(item => item.sources).find(source => !/^https?:\/\/\S+$/.test(source) && !made().has(source))
-      if (unmade !== undefined) return JSON.stringify({ accepted: false, reason: `Not an address and not a file you made in this part: ${JSON.stringify(unmade)}. Give the address, or the file name your file tool returned.` })
+      const unread = back.items.flatMap(item => item.sources).find(source => !/^https?:\/\/\S+$/.test(source) && !names.has(sourceName(source)))
+      if (unread !== undefined) return JSON.stringify({ accepted: false, reason: `Not an address and not a note, chat or file you read in this part: ${JSON.stringify(unread)}. Give the address, or the name as your tool returned it.` })
       const language = scriptLanguage(member.brief)
       if (back.items.some(item => !writtenIn(item.text, language))) return JSON.stringify({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief. A name in another language stays as written inside that text.` })
       if (member.period && back.items.some(item => typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || item.date < member.period!.from || item.date > member.period!.to)) return JSON.stringify({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
@@ -84,31 +86,50 @@ export function releaseAll(team: TaskTeam, at: string): string[] {
 
 const SEARCH_PAGE = /^https?:\/\/(?:[^/\s]*\bsearch\.|[^\s?#]*\/(?:search|results)\b|\S*[?&](?:q|query|search_query|search|wd|keyword)=)/i
 export const isSearchPage = (url: string): boolean => SEARCH_PAGE.test(url)
-export function keepSources(tool: AgentTool, seen: Set<string>): AgentTool {
-  const note = (args: Record<string, unknown>, out: string): void => {
-    try {
-      if (tool.name === 'search_web') { const at = /^results for "[^\n]*" at (https?:\/\/\S+):(?:\n|$)/.exec(out)?.[1]; if (at) seen.add(at) }
-      else if (tool.name === 'open_page') { if (out.startsWith('page "') && typeof args['url'] === 'string' && /^https?:\/\//i.test(args['url'])) seen.add(args['url']) }
-      else if (tool.name === 'read_pages') for (const page of (JSON.parse(out.replace(/^that did not work: /, '')) as { pages?: { url?: unknown; ready?: unknown }[] }).pages ?? []) if (page.ready === true && typeof page.url === 'string') seen.add(page.url)
-    } catch {}
-  }
-  if (!['search_web', 'open_page', 'read_pages'].includes(tool.name)) return tool
+type Note = (args: Record<string, unknown>, out: string) => void
+const noting = (tool: AgentTool, take: Note): AgentTool => {
+  const note: Note = (args, out) => { try { take(args, out) } catch {} }
   return { ...tool, run: async (args, context) => { const out = await tool.run(args, context); note(args, out); return out }, ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, context); note(args, out.text); return out } } : {}) }
+}
+const PAGE_TOOLS = ['search_web', 'open_page', 'read_pages']
+export function keepSources(tool: AgentTool, seen: Set<string>): AgentTool {
+  if (!PAGE_TOOLS.includes(tool.name)) return tool
+  return noting(tool, (args, out) => {
+    if (tool.name === 'search_web') { const at = /^results for "[^\n]*" at (https?:\/\/\S+):(?:\n|$)/.exec(out)?.[1]; if (at) seen.add(at) }
+    else if (tool.name === 'open_page') { if (out.startsWith('page "') && typeof args['url'] === 'string' && /^https?:\/\//i.test(args['url'])) seen.add(args['url']) }
+    else for (const page of (JSON.parse(out.replace(/^that did not work: /, '')) as { pages?: { url?: unknown; ready?: unknown }[] }).pages ?? []) if (page.ready === true && typeof page.url === 'string') seen.add(page.url)
+  })
+}
+
+const sourceName = (name: string): string => name.trim().normalize('NFC')
+const fileName = (path: unknown): string[] => typeof path === 'string' && !/^https?:/i.test(path) ? [path, displayName(path.split(/[\\/]/).at(-1)!)] : []
+const fileRead = (out: string): string[] => fileName((JSON.parse(out) as { path?: unknown }).path)
+const NAMES: Record<string, (out: string, args: Record<string, unknown>) => string[]> = {
+  search_memory: out => out.startsWith(REMEMBERED) ? [...out.matchAll(/^- (.+)$/gm)].map(line => line[1]!) : [...out.matchAll(/^\[(.+?)\] \(id: \S+\) /gm)].map(line => line[1]!),
+  read_note: out => [...out.matchAll(/^# (.+)\nNote created: /g)].map(line => line[1]!),
+  search_chats: out => [...out.matchAll(/^- \[(.+?)(, \d{4}-\d{2}-\d{2})?\] (?:They said|You answered): /gm)].flatMap(line => [line[1]!, `${line[1]}${line[2] ?? ''}`]),
+  open_page: (out, args) => out.startsWith('page "') ? fileName(args['url']) : [],
+  read_attachment: out => [...out.matchAll(/^Attached image (".+")\.$/g)].map(line => JSON.parse(line[1]!) as string),
+  find_files: out => (JSON.parse(out) as { matches: { name: string }[] }).matches.map(file => file.name),
+  file_read: fileRead,
+  file_read_workbook: fileRead,
+  file_read_package: fileRead,
+}
+export function keepNames(tool: AgentTool, names: Set<string>): AgentTool {
+  const read = NAMES[tool.name]
+  return read ? noting(tool, (args, out) => { for (const name of read(out, args)) names.add(sourceName(name)) }) : tool
 }
 
 export function keepRead(tool: AgentTool, into: string[]): AgentTool {
-  const note = (args: Record<string, unknown>, out: string): void => {
-    try {
-      if (tool.name === 'search_web') {
-        if (!/^results for "[^\n]*" at https?:\/\/\S+:(?:\n|$)/.test(out)) return
-        const lines = out.split('\n').slice(1).filter(line => !/^(?:Results, each as |The first \d+ are from the last |None is from the last |The last \d+ only mention )/.test(line))
-        into.push(lines.map(line => { const [title, url, ...rest] = line.startsWith('- ') ? line.slice(2).split(' — ') : []; return title && url && /^https?:\/\//.test(url) ? `${title}${rest.length ? `: ${rest.join(', ')}` : ''} ${url}` : line }).join('\n').trim())
-      } else if (tool.name === 'open_page') { if (out.startsWith('page "') && typeof args['url'] === 'string') into.push(`${out}\n${args['url']}`) }
-      else if (tool.name === 'read_pages') for (const page of (JSON.parse(out.replace(/^that did not work: /, '')) as { pages?: { url?: unknown; ready?: unknown; observation?: unknown }[] }).pages ?? []) if (page.ready === true && typeof page.url === 'string' && typeof page.observation === 'string') into.push(`${page.observation}\n${page.url}`)
-    } catch {}
-  }
-  if (!['search_web', 'open_page', 'read_pages'].includes(tool.name)) return tool
-  return { ...tool, run: async (args, context) => { const out = await tool.run(args, context); note(args, out); return out }, ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, context); note(args, out.text); return out } } : {}) }
+  if (!PAGE_TOOLS.includes(tool.name)) return tool
+  return noting(tool, (args, out) => {
+    if (tool.name === 'search_web') {
+      if (!/^results for "[^\n]*" at https?:\/\/\S+:(?:\n|$)/.test(out)) return
+      const lines = out.split('\n').slice(1).filter(line => !/^(?:Results, each as |The first \d+ are from the last |None is from the last |The last \d+ only mention )/.test(line))
+      into.push(lines.map(line => { const [title, url, ...rest] = line.startsWith('- ') ? line.slice(2).split(' — ') : []; return title && url && /^https?:\/\//.test(url) ? `${title}${rest.length ? `: ${rest.join(', ')}` : ''} ${url}` : line }).join('\n').trim())
+    } else if (tool.name === 'open_page') { if (out.startsWith('page "') && typeof args['url'] === 'string') into.push(`${out}\n${args['url']}`) }
+    else for (const page of (JSON.parse(out.replace(/^that did not work: /, '')) as { pages?: { url?: unknown; ready?: unknown; observation?: unknown }[] }).pages ?? []) if (page.ready === true && typeof page.url === 'string' && typeof page.observation === 'string') into.push(`${page.observation}\n${page.url}`)
+  })
 }
 export function settleMember(member: TeamMember, outcome: MemberOutcome, at: string): void {
   member.finishedAt = at
@@ -116,9 +137,7 @@ export function settleMember(member: TeamMember, outcome: MemberOutcome, at: str
   if (outcome.handBack) {
     member.handBack = { ...structuredClone(outcome.handBack), status: new Set(outcome.handBack.items.map(item => item.text.trim())).size < (member.want ?? 0) ? 'partial' : outcome.handBack.status }
     member.result = outcome.handBack.items.map(handedText).join('\n')
-    const sources = outcome.handBack.items.flatMap(item => item.sources), files = sources.filter(source => !/^https?:\/\//.test(source))
-    member.sources = sources.filter(source => !files.includes(source))
-    if (files.length) member.files = [...new Set(files)]
+    member.sources = outcome.handBack.items.flatMap(item => item.sources)
     member.state = 'done'
     member.review = { ok: true, note: AUTO_REVIEW }
     return

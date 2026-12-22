@@ -300,7 +300,7 @@ describe('a part put back to work', () => {
     'told it found something': { state: 'done', result: 'Ferry leaves at 9', sources: ['https://ferry.example/times'], handBack: { items: [{ text: 'Ferry leaves at 9', sources: ['https://ferry.example/times'] }], status: 'done' }, finishedAt: AT, told: true },
     'told it had no answer': { state: 'failed', ended: 'no-result', result: 'Failed: no answer', finishedAt: AT, told: true },
     'told it ran out of time': { state: 'done', unfinished: true, ended: 'timed-out', finishedAt: AT, told: true },
-    'told it was turned down': { state: 'done', result: 'Ferry leaves at 9', review: { ok: false, note: 'wrong pier' }, files: ['times.md'], cards: [{ name: 'times.md', href: 'file://times.md' }], finishedAt: AT, told: true },
+    'told it was turned down': { state: 'done', result: 'Ferry leaves at 9', review: { ok: false, note: 'wrong pier' }, cards: [{ name: 'times.md', href: 'file://times.md' }], finishedAt: AT, told: true },
   }
   for (const [name, ending] of Object.entries(ENDED_PARTS)) it(`${name}: it reads as running with no mark of its old ending, and what it brings next is owed a card`, () => {
     const m = part('a', 'working', ending)

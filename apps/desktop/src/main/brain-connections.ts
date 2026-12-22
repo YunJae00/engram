@@ -5,12 +5,14 @@ import { writeJsonFile } from 'core'
 import type { BrainConnectionDto, BrainConnectionInput, BrainConnectionProvider } from '../shared/types.js'
 import { flog } from './flog.js'
 import { activeAccountProfile } from './account-profiles.js'
+import { updateSettings } from './settings.js'
 
 interface StoredConnection { baseUrl: string; model: string; key: string; encrypted: boolean; profile?: string }
 type Store = Partial<Record<BrainConnectionProvider, StoredConnection>>
 
 const CODEX_KEY_ENV = 'ENGRAM_CODEX_KEY'
 const FILE = 'connections.json'
+const CHOSEN = { claude: 'claudeModel', codex: 'codexModel' } as const
 let cache: Store | null = null
 let loading: Promise<Store> | null = null
 let saving: Promise<unknown> = Promise.resolve()
@@ -113,9 +115,11 @@ export function setBrainConnection(provider: BrainConnectionProvider, input: Bra
 export async function clearBrainConnection(provider: BrainConnectionProvider, profile = profileOf(provider)): Promise<void> {
   const work = saving.then(async () => {
     const store = { ...(await loadBrainConnections()) }
-    if (store[provider] && (store[provider]!.profile ?? 'system') !== profile) return
+    const gone = store[provider]
+    if (gone && (gone.profile ?? 'system') !== profile) return
     delete store[provider]
     await save(store)
+    if (gone) await updateSettings(held => ({ ...held, ...(held[CHOSEN[provider]] === gone.model ? { [CHOSEN[provider]]: '' } : {}), aiSelections: Object.fromEntries(Object.entries(held.aiSelections).map(([scope, one]) => [scope, one.engine === provider && one.model === gone.model ? { ...one, model: '' } : one])) }))
     flog('connections', `${provider}: key connection removed`)
   })
   saving = work.catch(() => undefined)

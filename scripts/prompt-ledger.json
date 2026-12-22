@@ -186,15 +186,6 @@
       ],
       "owner": "none"
     },
-    "apps/desktop/src/main/office-agent.ts#mistypedWords": {
-      "hits": 3,
-      "class": "parse",
-      "against": [
-        "one",
-        "word"
-      ],
-      "owner": "none"
-    },
     "apps/desktop/src/main/office-mac.ts#ASKED": {
       "hits": 3,
       "class": "debt",

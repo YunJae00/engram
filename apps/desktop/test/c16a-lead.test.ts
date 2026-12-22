@@ -116,8 +116,8 @@ describe('c16a: one writer for the helpers\' answer (cause M)', () => {
     const at = Date.now(), base = { parentId: null, depth: 1, background: true as const, sessionKey: 's', hiredAt: new Date(at).toISOString() }
     const looked: TeamMember = { ...base, id: 'm1', role: '보람', botId: 'b-1', brief: '교토 환율', lookup: true, state: 'done', result: '교토는 조금 내렸어요. [환율 소식](https://fx.example.jp/kyoto)' }
     const task = (members: TeamMember[]) => ({ id: 't', botId: 'b1', goal: '교토 엔화 시세를 살펴서 칸으로 나눠줘', createdAt: new Date(at).toISOString(), team: { members, hires: members.length, maxHires: 8, maxDepth: 2, big: false } }) as unknown as DelegatedTask
-    const made = continuationPrompt(task([looked, { ...base, id: 'm2', role: '누리', botId: 'b-2', brief: '표 만들기', state: 'done', result: '만들었어요', files: ['환율표.xlsx'], handBack: { items: [{ text: '만들었어요', sources: ['환율표.xlsx'] }], status: 'done' } }]), 'report')
-    expect(made).toContain('Files made: 환율표.xlsx')
+    const made = continuationPrompt(task([looked, { ...base, id: 'm2', role: '누리', botId: 'b-2', brief: '표 만들기', state: 'done', result: '만들었어요', handBack: { items: [{ text: '만들었어요', sources: ['환율표.xlsx'] }], status: 'done' } }]), 'report')
+    expect(made).toContain('만들었어요[1:환율표.xlsx]')
     expect(readCard(made).parts.map(one => [one.who, one.state])).toEqual([['보람', 'done'], ['누리', 'done']])
     const asking = card(task([looked, { ...base, id: 'm2', role: '누리', botId: 'b-2', brief: '표 만들기', state: 'waiting', result: '어느 달 기준으로 할까요?' }]))
     expect(asking.parts.map(one => [one.who, one.state, one.result])).toEqual([['보람', 'done', looked.result], ['누리', 'asking', '어느 달 기준으로 할까요?']])

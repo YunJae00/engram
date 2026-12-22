@@ -12,8 +12,8 @@ import { spawnRuntime } from './process-client.js'
 
 export const claudeTiers = (runtimeVersion = CLAUDE_RUNTIME_VERSION): EngineTierMap => ({ small: { model: HAIKU_55, effort: 'none' }, big: { model: workModelFor(runtimeVersion), effort: 'high' } })
 
-export function chosenTier(tier?: Tier, runtimeVersion = CLAUDE_RUNTIME_VERSION): { model: string; effort: import('core').ReasoningEffort } {
-  return pickEngineTier(claudeTiers(runtimeVersion), tier, { model: process.env['ENGRAM_CLAUDE_MODEL'] })
+export function chosenTier(tier?: Tier, runtimeVersion = CLAUDE_RUNTIME_VERSION, model?: string): { model: string; effort: import('core').ReasoningEffort } {
+  return pickEngineTier(claudeTiers(runtimeVersion), tier, { model: process.env['ENGRAM_CLAUDE_MODEL'] || model })
 }
 
 export const tierPurpose = new AsyncLocalStorage<string>()
@@ -21,7 +21,7 @@ function runPurpose(): string {
   const purpose = tierPurpose.getStore() ?? currentModelCallContext()?.purpose
   return !purpose || purpose === 'memory-maintenance' ? 'librarian' : purpose === 'bot-title' ? 'title' : purpose
 }
-const tier = (purpose: string, chosen: Tier = 'small'): { model: string; effort: import('core').ReasoningEffort } => { const picked = chosenTier(chosen); flog('model-tier', JSON.stringify({ purpose, tier: chosen, model: picked.model })); return picked }
+const logged = (purpose: string, chosen: Tier = 'small', picked: ReturnType<typeof chosenTier>): typeof picked => { flog('model-tier', JSON.stringify({ purpose, tier: chosen, model: picked.model })); return picked }
 
 
 interface AgentSdk {
@@ -39,6 +39,7 @@ export interface ClaudeInputs {
   env(profile: string): NodeJS.ProcessEnv
   loadConnections(): Promise<unknown>
   hasConnection(profile: string): boolean
+  connectionModel(profile: string): string | undefined
   clearConnection(profile: string): Promise<void>
   probeConnection(profile: string): Promise<{ ok: boolean; status: number }>
   logTools(job: ToolSessionJob): void
@@ -65,6 +66,8 @@ export class ClaudeEngine implements CloudEngine {
   readonly desktopToolIsolation = true
   private readonly status = new StatusCache()
   forgetStatus(): void { this.status.forget() }
+
+  private selected(job: { tier?: Tier; model?: string }): ReturnType<typeof chosenTier> { return chosenTier(job.tier, undefined, job.model || this.inputs.connectionModel(this.accountProfile)) }
 
   confirmAuth(): void { this.status.set({ installed: true, loggedIn: true, conclusive: true }) }
 
@@ -119,7 +122,7 @@ export class ClaudeEngine implements CloudEngine {
     const timer = setTimeout(() => abort.abort(), budget)
     const onAbort = (): void => abort.abort()
     job.signal?.addEventListener('abort', onAbort, { once: true })
-    const picked = tier(runPurpose(), job.tier)
+    const picked = logged(runPurpose(), job.tier, this.selected(job))
     const metric = modelCall('claude', job.prompt.length, job.effort ?? picked.effort)
     try {
       const stream = sdk.query({
@@ -178,13 +181,14 @@ export class ClaudeEngine implements CloudEngine {
   async runTools(job: ToolSessionJob): Promise<ToolSessionResult> {
     const binary = this.inputs.binary()
     if (!binary) return Promise.resolve({ answer: '', error: 'Install the Claude runtime in Settings → AI before connecting.' })
+    await this.inputs.loadConnections()
     const lease = await workerPool.lease(job.signal)
     if (!lease) return { answer: '', error: 'canceled' }
-    const { model, effort } = tier('tools', job.tier)
+    const { model, effort } = logged('tools', job.tier, this.selected(job))
     const metric = modelCall('claude', job.prompt.length + job.system.length, job.effort ?? effort, job.tools.length)
     const onToken = job.onToken
     job = { ...job, effort: job.effort ?? effort, onToken: text => { metric.token(); onToken?.(text) } }
-    return Promise.all([this.sdk(), this.inputs.loadConnections()]).then(([sdk]) => { this.inputs.logTools(job); return withLease(lease, () => this.inputs.sessions.run({ ...job, sessionKey: `${this.accountProfile}:${job.sessionKey ?? 'default'}` }, { sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started })) }).finally(() => { lease.end(); trimWarm(this.inputs); metric.end() })
+    return this.sdk().then(sdk => { this.inputs.logTools(job); return withLease(lease, () => this.inputs.sessions.run({ ...job, sessionKey: `${this.accountProfile}:${job.sessionKey ?? 'default'}` }, { sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started })) }).finally(() => { lease.end(); trimWarm(this.inputs); metric.end() })
   }
 
   async warm(job: ToolSessionJob): Promise<void> {
@@ -193,7 +197,7 @@ export class ClaudeEngine implements CloudEngine {
     if (!binary || !(job.native || job.sessionKey)) return
     const [sdk] = await Promise.all([this.sdk(), this.inputs.loadConnections()])
     if (job.signal?.aborted) return
-    const { model, effort } = chosenTier(job.tier)
+    const { model, effort } = this.selected(job)
     const spec = { sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started }
     if (job.sessionKey) this.inputs.sessions.open({ ...job, effort: job.effort ?? effort, sessionKey: `${this.accountProfile}:${job.sessionKey}` }, spec)
     else this.inputs.sessions.warm(spec, { ...job, effort: job.effort ?? effort })

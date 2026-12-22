@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { keptTurn, loadBots, replaceBotTurn, type BotTurn } from './bots.js'
 import { listTasks, memberOpen, partOpen, rootLeft, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type PeerFate } from './delegated-tasks.js'
-import { LINK_PER_DAY, LINK_PER_HOUR, readLinks, type LinkExchange } from './staff-link-policy.js'
+import { countsToCap, LINK_PER_DAY, LINK_PER_HOUR, readLinks, type LinkExchange } from './staff-link-policy.js'
 import { readFileInTurn, writeJsonFile } from './json-file.js'
 import type { VaultPaths } from './vault.js'
 
@@ -52,7 +52,7 @@ export interface InboxItem {
 }
 
 export type EnqueueResult = { ok: true; item: InboxItem; position: number; existing?: true } | { ok: false; reason: PeerRefusal }
-export interface PeerFacts { items: readonly InboxItem[]; log: readonly LinkExchange[]; tasks: readonly DelegatedTask[]; bots: readonly string[]; perHour?: number; note?: boolean }
+export interface PeerFacts { items: readonly InboxItem[]; log: readonly LinkExchange[]; tasks: readonly DelegatedTask[]; bots: readonly string[]; perHour?: number; note?: boolean; split?: boolean }
 export interface InboxRecords { turns: readonly BotTurn[]; tasks: readonly DelegatedTask[]; lostFiles: ReadonlySet<string>; owed(task: DelegatedTask): boolean }
 export interface UnresolvedMessage { id: string; botId: string; at: string; reason: 'text' | 'file' }
 
@@ -72,7 +72,7 @@ export function peerRefusal(thread: PeerThread, to: string, facts: PeerFacts, no
   if (thread.hop > TEAM_MAX_DEPTH) return 'hop'
   const others = (facts.tasks.find(task => task.id === thread.root)?.team?.members ?? []).filter(m => !m.peer && memberOpen(m)).length
   if (!facts.note && openForRoot(facts.items, thread.root).filter(item => item.kind === 'bot').length + others >= TEAM_MAX_HIRES) return 'open-limit'
-  const delivered = facts.log.filter(one => one.outcome === 'delivered' && Date.parse(one.at) <= at)
+  const delivered = facts.split ? [] : facts.log.filter(one => countsToCap(one) && Date.parse(one.at) <= at)
   if (delivered.filter(one => one.from === from && one.to === to && Date.parse(one.at) > at - HOUR_MS).length >= (facts.perHour ?? LINK_PER_HOUR)) return 'pair-limit'
   if (delivered.filter(one => Date.parse(one.at) >= new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()).length >= LINK_PER_DAY) return 'daily-limit'
   if (rootLeft(facts.tasks, thread.root) <= 0) return 'budget'
@@ -147,7 +147,7 @@ async function holders(paths: VaultPaths, ref: { botId: string; id: string }): P
   return held
 }
 
-export function enqueue(paths: VaultPaths, item: Omit<InboxItem, 'id' | 'state' | 'createdAt' | 'attempts'> & { id?: string }, now = new Date(), perHour?: number): Promise<EnqueueResult> {
+export function enqueue(paths: VaultPaths, item: Omit<InboxItem, 'id' | 'state' | 'createdAt' | 'attempts'> & { id?: string }, now = new Date(), caps: Pick<PeerFacts, 'perHour' | 'split'> = {}): Promise<EnqueueResult> {
   return changeInbox(paths, item.botId, async (items): Promise<EnqueueResult> => {
     const waiting = (): number => items.filter(one => one.state === 'queued' || one.state === 'claimed').length
     const kept = item.id === undefined ? -1 : items.findIndex(one => one.id === item.id)
@@ -156,7 +156,7 @@ export function enqueue(paths: VaultPaths, item: Omit<InboxItem, 'id' | 'state' 
     if (item.kind === 'bot') {
       if (!item.thread) throw new Error('A request between bots needs its thread.')
       const rest = (await Promise.all((await inboxBots(paths)).filter(one => one !== item.botId).map(one => readInbox(paths, one).then(file => file.items, () => [])))).flat()
-      const refused = peerRefusal(item.thread, item.botId, { items: [...items, ...rest], log: (await readLinks(paths)).log, tasks: await listTasks(paths), bots: (await loadBots(paths)).filter(bot => !bot.hidden).map(bot => bot.id), note, ...(perHour === undefined ? {} : { perHour }) }, now)
+      const refused = peerRefusal(item.thread, item.botId, { items: [...items, ...rest], log: (await readLinks(paths)).log, tasks: await listTasks(paths), bots: (await loadBots(paths)).filter(bot => !bot.hidden).map(bot => bot.id), note, ...caps }, now)
       if (refused) return { ok: false, reason: refused }
     } else if (item.kind === 'scheduled' && items.filter(isOpen).length >= INBOX_OPEN_MAX) return { ok: false, reason: 'inbox-full' }
     const at = now.toISOString()

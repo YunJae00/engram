@@ -8,7 +8,7 @@ import type { EngineCwd } from 'core'
 
 const fixture = vi.hoisted(() => ({ root: '', query: vi.fn(), binary: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => fixture.root } }))
-vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), connectionEnvironment: () => ({}) }))
+vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), hasBrainConnection: () => false, brainConnection: () => null, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), connectionEnvironment: () => ({}) }))
 vi.mock('../src/main/claude-runtime.js', () => ({ afterFirstClaudeSession: async () => undefined, claudeSessionStarted: () => {}, installedClaudeBinary: fixture.binary, loadClaudeSdk: async () => ({ query: fixture.query }) }))
 vi.mock('../src/main/engine-cloud.js', async original => ({
   ...await original<typeof import('../src/main/engine-cloud.js')>(),
@@ -55,7 +55,7 @@ describe('one engine, no knobs', () => {
     expect(chosenTier('big', '0.3.280').model).toBe('claude-opus-5-5')
   })
 
-  it('lets only ENGRAM_CLAUDE_MODEL override the model', () => {
+  it('puts ENGRAM_CLAUDE_MODEL before a chosen model, and never reads the model from the variables of the vendor', () => {
     vi.stubEnv('ANTHROPIC_BASE_URL', 'https://gateway.example')
     vi.stubEnv('ANTHROPIC_MODEL', 'gateway-model')
     vi.stubEnv('ENGRAM_CLAUDE_MODEL', '')
@@ -63,18 +63,21 @@ describe('one engine, no knobs', () => {
     vi.stubEnv('ENGRAM_CLAUDE_MODEL', 'fixture-model')
     expect(chosenTier('big').model).toBe('fixture-model')
     expect(chosenTier('small').model).toBe('fixture-model')
+    expect(chosenTier('big', undefined, 'sonnet').model).toBe('fixture-model')
   })
 
-  it('ignores a stored or per-conversation model on a real run', async () => {
+  it('runs the model given for a call on either tier, and never one it finds in the settings file itself', async () => {
     vi.stubEnv('ENGRAM_CLAUDE_MODEL', '')
     await mkdir(resolve('tmp'), { recursive: true })
     fixture.root = await mkdtemp(resolve('tmp/one-engine-run-'))
     await writeFile(resolve(fixture.root, 'settings.json'), JSON.stringify({ claudeModel: 'sonnet' }))
     const engine = claudeEngine()
-    for await (const event of engine.run({ prompt: 'Hi', workdir: WORKDIR, model: 'sonnet' })) void event
+    for await (const event of engine.run({ prompt: 'Hi', workdir: WORKDIR })) void event
     expect(fixture.query.mock.lastCall![0].options.model).toBe('claude-haiku-5-5')
+    for await (const event of engine.run({ prompt: 'Hi', workdir: WORKDIR, model: 'sonnet' })) void event
+    expect(fixture.query.mock.lastCall![0].options.model).toBe('sonnet')
     for await (const event of engine.run({ prompt: 'Hi', workdir: WORKDIR, tier: 'big', model: 'sonnet' })) void event
-    expect(fixture.query.mock.lastCall![0].options.model).toBe('opus')
+    expect(fixture.query.mock.lastCall![0].options.model).toBe('sonnet')
   })
 
   it('keeps a stored ChatGPT choice for every scope, falls back to Claude for an unknown one, and drops stored effort', async () => {

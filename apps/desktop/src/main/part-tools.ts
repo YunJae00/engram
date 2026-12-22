@@ -1,4 +1,4 @@
-import { ANSWER_NOW, LATE_CEILING_MS, TEAM_ANSWER_MS, LOOKUP_MAX_CALLS, checkedSearch, handBackTool, handedText, isSearchPage, keepRead, keepSources, loadBots, LOOKUP_TOOLS, memberTask, peerPersona, skipWalls, teammateOf, timeBoxed, type AgentTool, type HandBack, type Persona, type VaultPaths } from 'core'
+import { ANSWER_NOW, LATE_CEILING_MS, TEAM_ANSWER_MS, LOOKUP_MAX_CALLS, checkedSearch, handBackTool, handedText, isSearchPage, keepNames, keepRead, keepSources, loadBots, LOOKUP_TOOLS, memberTask, peerPersona, skipWalls, teammateOf, timeBoxed, type AgentTool, type HandBack, type Persona, type VaultPaths } from 'core'
 import type { PeerTurn } from './task-runner.js'
 import { roleMenu } from './tool-kit.js'
 
@@ -26,7 +26,7 @@ export async function peerJob(paths: VaultPaths, botId: string, peer: PeerTurn):
 
 export interface PeerWork { tools: AgentTool[]; limits: { lookup?: true; maxCalls?: number }; handed: AbortSignal; begin(): void; end(): void; done(): void; timedOut(): boolean; back(): HandBack | undefined; said(): string; last(): { prompt: string; tools: AgentTool[]; signal: AbortSignal } | undefined }
 export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[], scale = 1): PeerWork {
-  const round = new AbortController(), over = new AbortController(), sources = new Set<string>(), kept: string[] = []
+  const round = new AbortController(), over = new AbortController(), sources = new Set<string>(), names = new Set<string>(), kept: string[] = []
   let ready: HandBack | undefined, given: HandBack | undefined, reserve: ReturnType<typeof setTimeout> | undefined, ceiling: ReturnType<typeof setTimeout> | undefined, answering = false, late = false, due: number | undefined
   const overdue = (): void => { late = true; round.abort(); over.abort() }
   const fromNow = (): number => Math.max(peer.due, Date.now() + TEAM_ANSWER_MS * scale)
@@ -41,10 +41,10 @@ export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[],
   const remain = (): number => dueAt() - Date.now(), left = (): number => remain() / scale
   const own = roleMenu(menu, 'teammate', peer.part.lookup)
   const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), peer.part.brief, { left, searchDue: () => dueAt() - reserveOf(remain(), scale) }, sources, kept)
-  const handBack = handBackTool(peer.part, left, (back, done) => { given = back; if (done) { ready = back; round.abort() } })
+  const handBack = handBackTool(peer.part, left, (back, done) => { given = back; if (done) { ready = back; round.abort() } }, names)
   const answerNow = (): void => { if (ready || round.signal.aborted || !(kept.length || [...sources].some(url => !isSearchPage(url)))) return; answering = true; round.abort() }
   return {
-    tools: [...own.map(tool => reads.find(one => one.name === tool.name) ?? tool), ...asking, handBack],
+    tools: [...own.map(tool => keepNames(reads.find(one => one.name === tool.name) ?? tool, names)), ...asking, handBack],
     limits: peer.part.lookup ? { lookup: true, maxCalls: LOOKUP_MAX_CALLS } : {},
     handed: round.signal,
     begin: () => { dueAt(); if (peer.part.lookup && !reserve) reserve = setTimeout(answerNow, Math.max(0, remain() - reserveOf(remain(), scale))) },

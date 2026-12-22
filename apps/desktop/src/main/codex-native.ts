@@ -1,4 +1,4 @@
-import { COMMANDS_ALLOWED, endsClean, rateWait, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, TURN_SETTLE_MS, type NativeDecision, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
+import { chargedTokens, COMMANDS_ALLOWED, endsClean, rateWait, RETRY_STEP, SESSION_BASE, STEP_IDLE_MS, stalledEnd, TURN_SETTLE_MS, type NativeDecision, type NativeTools, type ToolSessionCall, type ToolSessionJob, type ToolSessionResult } from 'core'
 import { DevRpc } from './dev-rpc.js'
 import { flog } from './flog.js'
 import { logCallInputs } from './session-diagnostics.js'
@@ -272,8 +272,8 @@ class CodexSession {
       const reasoned = object(object(params['tokenUsage'])['last'])['reasoningOutputTokens']
       if (typeof reasoned === 'number' && reasoned > 0) job.onThinking?.(reasoned)
       const total = usage['totalTokens'], cached = usage['cachedInputTokens']
-      if (typeof total === 'number' && Number.isSafeInteger(total) && total >= 0) {
-        const fresh = total - (typeof cached === 'number' && Number.isSafeInteger(cached) && cached >= 0 && cached <= total ? cached : 0)
+      const fresh = chargedTokens(total, cached)
+      if (fresh !== undefined) {
         const delta = Math.max(0, fresh - this.totalTokens)
         this.totalTokens = Math.max(this.totalTokens, fresh)
         if (delta) { flog('token-usage', JSON.stringify({ engine: 'codex', freshDelta: delta, freshTotal: fresh, contextTotal: total, cachedTotal: cached, last: object(params['tokenUsage'])['last'] })); job.onUsage?.(delta) }

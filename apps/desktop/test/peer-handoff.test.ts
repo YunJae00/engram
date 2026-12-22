@@ -197,6 +197,25 @@ it('the seventh ask of one pair within the hour is refused, six briefs are in th
   expect((await desk.team.tools(`bot-${desk.bots['미르']!.id}`, {} as never, () => undefined)).map(tool => tool.name)).toEqual(['assign', 'steer', 'stop'])
 })
 
+it('parts the person split are not messages the bots started: eight to one bot within the hour all arrive, and its own first ask to that bot still goes through', async () => {
+  const refused: unknown[] = [], asks: Record<string, unknown>[] = []
+  const desk = await peerDesk(['미르', '하람', '도경'], async step => {
+    if (step.extra?.report) return said('정리했어요.')
+    if (step.bot === '도경') return handedBack(`${step.extra!.peer!.part.brief} 답`)
+    if (step.bot === '하람') { asks.push(await step.use('ask_teammate', { who: '도경', question: '천막 크기' })); return said('물어봤어요.') }
+    refused.push((await step.use('assign', { ask: '장터 준비', parts: [part(step.request.message.includes('하람') ? '하람' : '도경', step.request.message)] }))['refused'])
+    return said('맡겼어요.')
+  })
+  for (let n = 1; n <= 8; n++) { await desk.chat('미르', `도경이 ${n}번 천막 자리 재 줘`); await desk.idle() }
+  await desk.chat('미르', '하람이 천막 크기 확인해 줘')
+  await desk.idle()
+  expect(refused).toEqual(Array(9).fill(undefined))
+  expect(asks).toEqual([{ delivered: true, answers: 'comes back to this room by itself' }])
+  expect((await desk.room('도경')).filter(line => line.startsWith('미르>'))).toHaveLength(8)
+  const log = (await readLinks(desk.paths)).log.filter(one => one.outcome === 'delivered')
+  expect(log.map(one => one.split ?? false)).toEqual([...Array(9).fill(true), false])
+})
+
 it('a then for a busy bot waits in its inbox and runs after, and the primary bot and a bot without a role both receive work', async () => {
   let free = (): void => undefined
   const given: [string, string][] = []

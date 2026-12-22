@@ -135,7 +135,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
       courier: { ...appCourier({ askBeforePress: async () => 'approve', lane: channel, onLook: () => undefined, onAside: () => undefined }), fetchPage: offline },
       web: { batchReads: true, skillNotes: () => [], runProcedure: async () => '', guided: false },
       retrieve: async () => [],
-      office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => undefined },
+      office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), assertActive: () => undefined },
       ...(channel.startsWith('bot-') ? { bot: { schedule: { list: async () => [], add: async () => { throw new Error('not here') }, remove: async () => false, watchable: WATCHABLE, ...(input.primary ? { duty: true as const } : {}) }, changed: () => undefined, said: () => '', kept: () => undefined } } : {}),
       files: { readable: [...attachments.paths], workFolder: native?.cwd ?? await workFolderFor(paths, channel), consent: { ask: async () => 'cancel', korean: () => true, made: composed, turn: turnId }, host: appFileHost },
       host: { activity: async () => null, notifications: async () => [], approvals, preferences: preferencesChat(ctx, approvals), confirm: async () => false, changed: () => undefined },

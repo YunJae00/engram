@@ -23,7 +23,7 @@ export interface ToolKitInputs {
   web?: Omit<BotToolDeps, 'paths' | 'courier' | 'retrieve' | 'facts' | 'onMetric'>
   bot?: { schedule: ScheduleDeps; changed(created?: string[]): void; said(): string; kept?(added: number): void; picture?: Picture; here(): string; rooms(room: string): void }
   files?: { readable: string[]; workFolder: string; consent: ReadConsent; host: FileHost }
-  office?: { outputs: OfficeOutputs; personal: string; assertActive(): void }
+  office?: { outputs: OfficeOutputs; assertActive(): void }
 }
 
 export interface ToolKit {
@@ -41,7 +41,7 @@ export function toolKit(inputs: ToolKitInputs): ToolKit {
     team: bot ? [scheduleTool(bot.schedule), teamTool(paths, bot.changed, bot.picture), roomTool(paths, bot.here, bot.rooms)] : [],
     learning: bot ? learningTools(paths, channel, bot.said, bot.kept) : [],
     files: files ? botFileTools(paths, channel, files.readable, [files.workFolder], files.consent, files.host) : [],
-    office: office ? officeBuildTools(office.outputs, office.personal, office.assertActive) : [],
+    office: office ? officeBuildTools(office.outputs, office.assertActive) : [],
   }
 }
 

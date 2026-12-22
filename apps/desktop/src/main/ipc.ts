@@ -1327,7 +1327,7 @@ export function registerIpc(ctx: VaultContext): void {
         guided,
       },
       retrieve: noteSearch(ctx.store, meaning, flog),
-      ...(desk ? { office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), personal: input.named ?? '', assertActive: () => assertDesktopTurnNotStopped(channel) } } : {}),
+      ...(desk ? { office: { outputs: taskOutputs(paths, async () => native?.cwd ?? await workFolderFor(paths, channel), composed, turnId), assertActive: () => assertDesktopTurnNotStopped(channel) } } : {}),
       ...(at ? { bot: { schedule: botSchedule(at.botId), changed, said: () => turnGoals.get(channel) ?? '', kept: (added: number) => broadcast({ type: 'bot:remembered', channel, botId: at.botId, added, touched: 0 }), picture: attachments.picture, here: () => at.room, rooms: room => broadcast({ type: 'room:changed', room }) } } : {}),
       ...(!webOnly && (!guided || engine.id === 'mock') && engine.desktopToolIsolation === true ? { files: { readable: [...attachments.paths, ...earlierOutputs.map((output) => output.path)], workFolder: native?.cwd ?? await workFolderFor(paths, channel), consent: { ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), korean: () => isKorean(turnGoals.get(channel) ?? turnGoals.get(leadOf(channel))), made: composed, turn: turnId }, host: appFileHost } } : {}),
       host: {

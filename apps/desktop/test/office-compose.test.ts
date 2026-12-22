@@ -13,7 +13,7 @@ vi.mock('../src/main/application-work.js', () => ({ applicationWork: () => ({ si
 import { officeBuildTools, type OfficeOutputs } from '../src/main/office-agent.js'
 import { officeAgentTools } from '../src/main/office-live.js'
 import { appOffice } from '../src/main/office-port.js'
-const officeFor = (lane: string, outputs?: OfficeOutputs) => officeAgentTools(lane, officeBuildTools(outputs, '', () => {}), appOffice)
+const officeFor = (lane: string, outputs?: OfficeOutputs) => officeAgentTools(lane, officeBuildTools(outputs, () => {}), appOffice)
 import { createRequire } from 'node:module'
 const JSZip = createRequire(resolve('packages/core/package.json'))('jszip') as typeof import('../../../packages/core/node_modules/jszip')
 import { taskOutputs } from '../src/main/file-work.js'
@@ -99,22 +99,22 @@ it('keeps the file an earlier turn made when a later turn builds under its name'
   expect((await readFile(first.taskPath)).equals(before)).toBe(true)
 })
 
-it('says a built deck is done and lists its slides; refuses the garbled stored stack-9 deck before saving it', async () => {
+it('says a built deck is done and lists its slides; refuses the same deck with broken characters before saving it', async () => {
   const stored = [
     { title: '3분기 실적 보고', subtitle: '팀 회의 자리' },
-    { title: '3분기 요약', bullets: ['매출: 수시 입력 (전분기 대믱 수시 입력)', '영업이익: 수시 입력', '목표 대매출: 수시 입력', '전사적인 추이: 수시 입력'] },
+    { title: '3분기 요약', bullets: ['매출: 수시 입력 (전분기 대\uFFFD 수시 입력)', '영업이익: 수시 입력', '목표 대매출: 수시 입력', '전사적인 추이: 수시 입력'] },
     { title: '주요 지표', table: { rows: [['지표', '목표', '실적', '달성률'], ['매출', '수시 입력', '수시 입력', '수시 입력']] } },
-    { title: '변류\u0308은 달성 요인과 고전 요인', bullets: ['달성 요인: 내역 입력', '고전 요인: 내역 입력', '거실론: 내역 입력'] },
+    { title: '분\uFFFD류 달성 요인과 고전 요인', bullets: ['달성 요인: 내역 입력', '고전 요인: 내역 입력', '거실론: 내역 입력'] },
     { title: '4분기 개선 계획', bullets: ['다음 분기 목표: 수시 입력'] },
   ]
   const build = tools().find(t => t.name === 'ppt_build')!
   const refusal = await build.run({ slides: stored, saveAs: '3분기 실적 보고.pptx', theme: THEME }, { task: 'PPT 5장' }).then(() => '', (error: Error) => error.message)
-  expect(refusal).toContain('대믱 (slide 2)')
-  expect(refusal).toContain('변류\u0308은 (slide 4)')
+  expect(refusal).toContain('대\uFFFD (slide 2)')
+  expect(refusal).toContain('분\uFFFD류 (slide 4)')
   expect(refusal).toContain('ppt_build again')
   expect(await readdir(task)).toEqual([])
   expect(refusal).toMatch(/^Nothing was built/)
-  const fixed = stored.map(slide => JSON.parse(JSON.stringify(slide).replaceAll('대믱', '대비').replaceAll('변류\u0308은', '분류')) as typeof slide)
+  const fixed = stored.map(slide => JSON.parse(JSON.stringify(slide).replaceAll('대\uFFFD', '대비').replaceAll('분\uFFFD류', '분류')) as typeof slide)
   const receipt = JSON.parse(await build.run({ slides: fixed, saveAs: '3분기 실적 보고.pptx', theme: THEME }, { task: 'PPT 5장' }))
   expect(receipt.verification).toContain('do not read it back or build it again')
   expect(receipt.verification).toContain('1. 3분기 실적 보고 / 2. 3분기 요약 / 3. 주요 지표')
@@ -128,10 +128,10 @@ it('says a built deck is done and lists its slides; refuses the garbled stored s
 
 it('refuses a deck with a word garbled while typing, names it, writes no file, and builds the same deck once the lead writes the word again', async () => {
   const tool = officeFor('bot-one', taskOutputs(vaultPaths(root), async () => task)).find(t => t.name === 'ppt_build')!
-  const deck = [{ title: '봄 소풍 안내' }, { title: '모이는 곳', bullets: ['정문 앞 9시, 도시랅은 각자 챙겨 와요'] }]
+  const deck = [{ title: '봄 소풍 안내' }, { title: '모이는 곳', bullets: ['정문 앞 9시, 도시\uFFFD은 각자 챙겨 와요'] }]
   const refusal = await tool.run({ slides: deck, saveAs: '봄 소풍.pptx', theme: THEME }, { task: '소풍 안내 PPT' }).then(() => '', (error: Error) => error.message)
   expect(refusal).toMatch(/^Nothing was built/)
-  expect(refusal).toContain('도시랅은 (slide 2)')
+  expect(refusal).toContain('도시\uFFFD은 (slide 2)')
   expect(await readdir(task)).toEqual([])
   const rewritten = [deck[0]!, { title: '모이는 곳', bullets: ['정문 앞 9시, 도시락은 각자 챙겨 와요'] }]
   const receipt = JSON.parse(await tool.run({ slides: rewritten, saveAs: '봄 소풍.pptx', theme: THEME }, { task: '소풍 안내 PPT' }))
@@ -145,7 +145,7 @@ it('refuses a deck with a word garbled while typing, names it, writes no file, a
 it('refuses a Word file with a garbled word the same way, and writes it once the word is written again', async () => {
   const tool = officeFor('bot-one', taskOutputs(vaultPaths(root), async () => task)).find(t => t.name === 'word_write')!
   const blocks = (word: string) => [{ kind: 'title', text: '동아리 회비 안내' }, { kind: 'paragraph', text: `이번 학기 회비는 ${word} 2만 원이에요.` }]
-  const refusal = await tool.run({ blocks: blocks('1인당\u0308'), saveAs: '회비 안내.docx' }, { task: '회비 안내문' }).then(() => '', (error: Error) => error.message)
+  const refusal = await tool.run({ blocks: blocks('1인\uFFFD당'), saveAs: '회비 안내.docx' }, { task: '회비 안내문' }).then(() => '', (error: Error) => error.message)
   expect(refusal).toMatch(/^Nothing was built/)
   expect(refusal).toContain('word_write again')
   expect(await readdir(task)).toEqual([])

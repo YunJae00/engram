@@ -48,7 +48,7 @@ function kitFor(how: 'app' | 'plain', ask: Ask = async () => 'approve', korean =
     courier: how === 'app' ? appCourier({ lane: 'bot-orchard' }) : agentCourier({ network: offline, handedBack: () => null, lane: 'bot-orchard' }),
     bot: { schedule, changed: () => undefined, said: () => '' },
     files: { readable: [], workFolder: work, consent: { ask, korean: () => korean, made, turn: 't-1' }, host: how === 'app' ? appFileHost : plainHost(state.home) },
-    office: { outputs: taskOutputs(paths, async () => work, made, 't-1'), personal: '', assertActive: () => undefined },
+    office: { outputs: taskOutputs(paths, async () => work, made, 't-1'), assertActive: () => undefined },
   })
 }
 

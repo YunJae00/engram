@@ -3,15 +3,10 @@ import { freeName } from './file-work.js'
 
 export interface OfficeOutputs { save(name: string, data: Buffer): Promise<Record<string, unknown>>; held?(): Promise<Set<string>> }
 
-const COMMON_HANGUL = ((): Set<string> => {
-  const found = new Set<string>()
-  try { const decode = new TextDecoder('euc-kr'); for (let lead = 0xb0; lead <= 0xc8; lead++) for (let trail = 0xa1; trail <= 0xfe; trail++) found.add(decode.decode(Uint8Array.of(lead, trail))) } catch {}
-  return found
-})()
-export function mistypedWords(texts: readonly { where: string; text: string }[], personal = ''): string[] {
-  const odd = (one: string) => /[\uFFFD\u1100-\u11FF]/.test(one) || (one < ' ' && !'\t\n\r'.includes(one)) || (COMMON_HANGUL.size > 0 && /[가-힣]/.test(one) && !COMMON_HANGUL.has(one) && !personal.includes(one))
+const BROKEN = /[\uFFFD-\uFFFF\p{Cs}\p{Cc}]/u
+export function brokenWords(texts: readonly { where: string; text: string }[]): string[] {
   return texts.flatMap(({ where, text }) => (text.match(/[^\s,.:;()[\]"'“”‘’·/|-]+/g) ?? [])
-    .filter(word => /[가-힣\u1100-\u11FF][\u0300-\u036f]/.test(word) || [...word].some(odd))
+    .filter(word => BROKEN.test(word))
     .map(word => `${word} (${where})`)).slice(0, 8)
 }
 const written = (op: 'ppt.build' | 'word.write', args: Record<string, unknown>): { titles: string[]; texts: { where: string; text: string }[] } => {
@@ -31,13 +26,13 @@ const written = (op: 'ppt.build' | 'word.write', args: Record<string, unknown>):
   }
 }
 
-async function composeOffice(op: 'ppt.build' | 'word.write', asked: Record<string, unknown>, outputs: OfficeOutputs | undefined, own: Set<string>, personal: string, signal?: AbortSignal, assertActive?: () => void): Promise<unknown> {
+async function composeOffice(op: 'ppt.build' | 'word.write', asked: Record<string, unknown>, outputs: OfficeOutputs | undefined, own: Set<string>, signal?: AbortSignal, assertActive?: () => void): Promise<unknown> {
   signal?.throwIfAborted()
   assertActive?.()
   if (!outputs) throw new Error('A document can be composed only in a chat that keeps its outputs.')
-  const odd = mistypedWords(written(op, asked).texts, personal)
+  const odd = brokenWords(written(op, asked).texts)
   if (odd.length) {
-    throw new Error(`Nothing was built: these words are garbled (a character nobody types): ${odd.join(', ')}. Write each as the word meant and call ${op === 'ppt.build' ? 'ppt_build' : 'word_write'} again with everything else the same.`)
+    throw new Error(`Nothing was built: these words are garbled (they hold a broken character): ${odd.join(', ')}. Write each as the word meant and call ${op === 'ppt.build' ? 'ppt_build' : 'word_write'} again with everything else the same.`)
   }
   signal?.throwIfAborted()
   assertActive?.()
@@ -62,13 +57,13 @@ async function composeOffice(op: 'ppt.build' | 'word.write', asked: Record<strin
 
 type BuildOp = 'ppt.build' | 'word.write'
 
-function officeComposer(outputs: OfficeOutputs | undefined, personal: string, assertActive: () => void): (op: BuildOp, args: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown> {
+function officeComposer(outputs: OfficeOutputs | undefined, assertActive: () => void): (op: BuildOp, args: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown> {
   const composed = new Map<string, unknown>()
   const own = new Set<string>()
   return async (op, args, signal) => {
     const key = `${op}\0${JSON.stringify(args)}`
     if (composed.has(key)) { signal?.throwIfAborted(); assertActive(); return composed.get(key) }
-    const receipt = await composeOffice(op, args, outputs, own, personal, signal, assertActive)
+    const receipt = await composeOffice(op, args, outputs, own, signal, assertActive)
     const named = (one: unknown): string | undefined => /^\[([^\]]+)\]/.exec(String((one as { markdownLink?: unknown }).markdownLink ?? ''))?.[1]?.toLowerCase()
     for (const [held, earlier] of composed) if (named(earlier) === named(receipt)) composed.delete(held)
     composed.set(key, receipt)
@@ -76,8 +71,8 @@ function officeComposer(outputs: OfficeOutputs | undefined, personal: string, as
   }
 }
 
-export function officeBuildTools(outputs: OfficeOutputs | undefined, personal: string, assertActive: () => void): AgentTool[] {
-  const compose = officeComposer(outputs, personal, assertActive)
+export function officeBuildTools(outputs: OfficeOutputs | undefined, assertActive: () => void): AgentTool[] {
+  const compose = officeComposer(outputs, assertActive)
   return officeTools({ run: async (op, args, signal) => {
     if (op !== 'ppt.build' && op !== 'word.write') throw new Error(`${op} needs the Office app, which is not part of this tool set.`)
     return compose(op, args, signal)

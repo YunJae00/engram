@@ -69,7 +69,7 @@ function claude(): Engine {
   pool = new SessionPool()
   const inputs: ClaudeInputs = {
     binary: () => 'harbor-runtime', sdk: async () => { await fixture.step('sdk'); return loop }, env: () => ({}), loadConnections: () => fixture.step('connections'),
-    hasConnection: () => false, clearConnection: async () => undefined, probeConnection: async () => ({ ok: true, status: 200 }), logTools: () => {}, started: () => {}, afterFirstSession: async () => undefined, sessions: pool,
+    hasConnection: () => false, connectionModel: () => undefined, clearConnection: async () => undefined, probeConnection: async () => ({ ok: true, status: 200 }), logTools: () => {}, started: () => {}, afterFirstSession: async () => undefined, sessions: pool,
   }
   return new ClaudeEngine(inputs, 'harbor')
 }

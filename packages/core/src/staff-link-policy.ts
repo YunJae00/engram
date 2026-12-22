@@ -7,7 +7,7 @@ import { TEAM_MAX_DEPTH } from './delegated-tasks.js'
 import type { VaultPaths } from './vault.js'
 
 export interface LinkRule { from: string; to: string; days?: number[]; hours?: { from: number; to: number }; perHour?: number; approve?: true }
-export interface LinkExchange { at: string; from: string; to: string; outcome: 'delivered' | 'blocked'; reason?: string }
+export interface LinkExchange { at: string; from: string; to: string; outcome: 'delivered' | 'blocked'; reason?: string; split?: true }
 export interface StaffLinks { rules: LinkRule[]; log: LinkExchange[] }
 export interface Mate { id: string; name: string; role: string }
 export interface Asker { id: string; hop: number; path: readonly string[] }
@@ -29,8 +29,9 @@ export const validRule = (r: unknown): r is LinkRule => {
 }
 const validExchange = (e: unknown): e is LinkExchange => {
   const one = e as Partial<LinkExchange> | null
-  return !!one && typeof one.from === 'string' && typeof one.to === 'string' && Number.isFinite(Date.parse(one.at ?? '')) && (one.outcome === 'delivered' || one.outcome === 'blocked') && (one.reason === undefined || typeof one.reason === 'string')
+  return !!one && typeof one.from === 'string' && typeof one.to === 'string' && Number.isFinite(Date.parse(one.at ?? '')) && (one.outcome === 'delivered' || one.outcome === 'blocked') && (one.reason === undefined || typeof one.reason === 'string') && (one.split === undefined || one.split === true)
 }
+export const countsToCap = (one: LinkExchange): boolean => one.outcome === 'delivered' && !one.split
 
 const covers = (end: string, mate: Mate): boolean => end === mate.id || end === mate.role
 const within = (span: { from: number; to: number }, at: number): boolean => span.from < span.to ? at >= span.from && at < span.to : at >= span.from || at < span.to
@@ -49,7 +50,7 @@ export function linkDecision(rules: readonly LinkRule[], roster: readonly Mate[]
   const clock = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600
   const inHours = onDay.filter(r => !r.hours || within(r.hours, clock))
   if (!inHours.length) return { ok: false, reason: 'outside hours' }
-  const delivered = log.filter(e => e.outcome === 'delivered'), at = now.getTime()
+  const delivered = log.filter(countsToCap), at = now.getTime()
   const pair = delivered.filter(e => e.from === from.id && e.to === to && Date.parse(e.at) > at - HOUR_MS && Date.parse(e.at) <= at).length
   const open = inHours.filter(r => pair < (r.perHour ?? LINK_PER_HOUR))
   if (!open.length) return { ok: false, reason: 'pair-limit' }

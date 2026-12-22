@@ -1,5 +1,5 @@
 import { botOfPlace, workChannel } from '../shared/place.js'
-import { EngineCallError, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { EngineCallError, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, RESULT_STEP_MS, handBackTool, keepNames, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -69,7 +69,7 @@ export function teamRunner(deps: {
   const charge = (leadChannel: string, tokens: number) => { const lead = leads.get(leadChannel); if (!lead) return false; lead.spent += tokens; lead.job.onUsage?.(tokens); return true }
   const channelOf = workChannel
   const now = () => new Date().toISOString()
-  const looked = new Map<string, { sources: string[]; kept: string[] }>()
+  const looked = new Map<string, { sources: string[]; names: Set<string>; kept: string[] }>()
   const find = async (taskId: string) => (await listTasks(paths)).find(t => t.id === taskId)
   const noteKey = (channel: string, room?: string): string => room ? `${channel}#${room}` : channel
   const remember = (task: DelegatedTask) => { const key = noteKey(channelOf(task), task.room); if (task.team && !TERMINAL.includes(task.state)) notes.set(key, teamNote(task.team)); else notes.delete(key) }
@@ -129,9 +129,9 @@ export function teamRunner(deps: {
       let answer = '', asked = false, errored = false
       let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = ''
       let timedOut = false, hardStop: ReturnType<typeof setTimeout> | undefined
-      const sources = new Set<string>(), kept: string[] = []
+      const sources = new Set<string>(), names = new Set<string>(), kept: string[] = []
       const before = redo && looked.get(key)
-      if (before) { looked.delete(key); for (const url of before.sources) sources.add(url); kept.push(...before.kept) }
+      if (before) { looked.delete(key); for (const url of before.sources) sources.add(url); for (const name of before.names) names.add(name); kept.push(...before.kept) }
       reading.set(key, sources)
       let startedAt: number | undefined, reserveMs = 0
       const toolRound = new AbortController()
@@ -153,7 +153,7 @@ export function teamRunner(deps: {
       const cards: FileCard[] = []
       try {
         const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup)
-        const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } })
+        const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) { handed = back; toolRound.abort() } }, names)
         const timed = async <T>(tool: AgentTool, work: () => Promise<T>): Promise<T> => {
           if (tool.effect !== 'read') acted = true
           inTools++
@@ -163,7 +163,7 @@ export function teamRunner(deps: {
           ...tool, run: (args, context) => timed(tool, () => tool.run(args, context)),
           ...(tool.runRich ? { runRich: (args, context) => timed(tool, () => tool.runRich!(args, context)) } : {}),
         })
-        const tools = [...(me.lookup ? partTools(menu, me.brief, { left, searchDue: () => due - reserveMs }, sources, kept) : menu), { ...handBack, run: async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]) => {
+        const tools = [...(me.lookup ? partTools(menu, me.brief, { left, searchDue: () => due - reserveMs }, sources, kept) : menu).map(tool => keepNames(tool, names)), { ...handBack, run: async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]) => {
           handBackAttempted = true
           const out = await handBack.run(args, context)
           handBackRefusal = out
@@ -208,7 +208,7 @@ export function teamRunner(deps: {
           if (open && !acted && tried < PART_RETRIES && due - Date.now() >= RETRY_MS * scale && budget - used > 0) {
             m.attempts = [...(m.attempts ?? []), { by: fact.by, ended: fact.reason ?? 'no-result' }]
             backToWork(task, m, 'hired'); retry = true
-            looked.set(key, { sources: [...sources], kept: [...kept] })
+            looked.set(key, { sources: [...sources], names, kept: [...kept] })
           }
         }
         if (m && !retry && m.state !== 'hired') noteDone(task, 'part', `${partName(m, false)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
@@ -233,7 +233,8 @@ export function teamRunner(deps: {
     const task = await find(taskId), m = task?.team?.members.find(one => one.id === id)
     if (!task || !m?.botId || !deps.sendPeer) return { ok: false, reason: 'target-gone' }
     const from = options.from ?? await named(m.givenBy?.botId ?? task.botId)
-    return deps.sendPeer({ task, part: { id, brief: m.brief }, from, to: { id: m.botId, name: m.role }, ...(options.perHour === undefined ? {} : { perHour: options.perHour }) })
+    const split = !m.askedBy && !task.from && !task.scheduled
+    return deps.sendPeer({ task, part: { id, brief: m.brief }, from, to: { id: m.botId, name: m.role }, ...(split ? { split } : {}), ...(options.perHour === undefined ? {} : { perHour: options.perHour }) })
   }
   async function waitPeer(taskId: string, leadChannel: string, id: string): Promise<void> {
     const key = `${taskId}/${id}`

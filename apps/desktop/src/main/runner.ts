@@ -145,6 +145,7 @@ export function runtimeInputs(home: string, env: NodeJS.ProcessEnv = process.env
     env: () => env,
     loadConnections: async () => {},
     hasConnection: () => false,
+    connectionModel: () => undefined,
     clearConnection: async () => {},
     probeConnection: async () => ({ ok: false, status: 0 }),
     logTools: () => {},

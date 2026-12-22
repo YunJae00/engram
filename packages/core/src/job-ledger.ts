@@ -61,7 +61,7 @@ const RECENT_JOBS = 3
 const RECENT_MS = 24 * 60 * 60 * 1000
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
 const over = (m: TeamMember): boolean => !atWork(m) && m.state !== 'waiting'
-const ENDING_MARKS = ['result', 'sources', 'files', 'cards', 'handBack', 'unfinished', 'ended', 'review', 'finishedAt', 'told'] as const
+const ENDING_MARKS = ['result', 'sources', 'cards', 'handBack', 'unfinished', 'ended', 'review', 'finishedAt', 'told'] as const
 export function backToWork(task: DelegatedTask, m: TeamMember, state: 'hired' | 'working'): void {
   if (task.state === 'stopped') return
   for (const mark of ENDING_MARKS) delete m[mark]

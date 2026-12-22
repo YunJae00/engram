@@ -1,11 +1,15 @@
+import { chargedTokens, isTokenCount as valid } from 'core'
 import { flog } from './flog.js'
 
 type Data = Record<string, unknown>
 const object = (value: unknown): Data => value && typeof value === 'object' && !Array.isArray(value) ? value as Data : {}
-const fields = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens'] as const
 const inputFields = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const
-const modelFields = ['inputTokens', 'outputTokens', 'cacheCreationInputTokens'] as const
-const valid = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+const fields = [...inputFields, 'output_tokens'] as const
+const modelFields = ['inputTokens', 'cacheCreationInputTokens', 'cacheReadInputTokens', 'outputTokens'] as const
+const charged = (usage: Data, [fresh, written, read, output]: typeof fields | typeof modelFields): number | undefined => {
+  const counts = [fresh, written, read, output].map(field => usage[field] ?? 0)
+  return counts.every(valid) ? chargedTokens(counts.reduce((sum, count) => sum + count, 0), usage[read]) : undefined
+}
 
 export function claudeTokenUsage(onReported?: (message: unknown, freshDelta: number) => void): (message: unknown) => number {
   const messages = new Map<string, Record<string, number>>()
@@ -17,18 +21,8 @@ export function claudeTokenUsage(onReported?: (message: unknown, freshDelta: num
     let delta = 0
     if (message['type'] === 'result') {
       const models = Object.values(object(message['modelUsage']))
-      const counts = models.flatMap(model => modelFields.map(field => object(model)[field]))
-      if (counts.length && counts.every(valid)) {
-        const total = counts.reduce((sum, count) => sum + count, 0)
-        if (Number.isSafeInteger(total)) delta = Math.max(0, total - reported)
-      } else if (!models.length) {
-        const usage = object(message['usage'])
-        const counts = fields.map(field => usage[field] ?? 0)
-        if (counts.every(valid)) {
-          const total = counts.reduce((sum, count) => sum + count, 0)
-          if (Number.isSafeInteger(total)) delta = Math.max(0, total - turnReported)
-        }
-      }
+      const total = models.length ? models.reduce<number>((sum, model) => sum + (charged(object(model), modelFields) ?? NaN), 0) : charged(object(message['usage']), fields)
+      if (valid(total)) delta = Math.max(0, total - (models.length ? reported : turnReported))
       messages.clear()
       streams.clear()
       turnReported = 0
@@ -43,15 +37,14 @@ export function claudeTokenUsage(onReported?: (message: unknown, freshDelta: num
         firstLogged = true
         flog('session-tools', JSON.stringify({ engine: 'claude', firstCallInput: inputFields.reduce((sum, field) => sum + (valid(usage[field]) ? usage[field] : 0), 0) }))
       }
-      const previous = { ...messages.get(id) }
+      const before = messages.get(id) ?? {}, now = { ...before }
       for (const field of fields) {
         const value = usage[field]
-        if (!valid(value) || value <= (previous[field] ?? 0)) continue
-        delta += value - (previous[field] ?? 0)
-        previous[field] = value
+        if (valid(value) && value > (now[field] ?? 0)) now[field] = value
       }
+      delta = (charged(now, fields) ?? NaN) - (charged(before, fields) ?? NaN)
       if (!Number.isSafeInteger(delta) || !Number.isSafeInteger(reported + delta)) return 0
-      messages.set(id, previous)
+      messages.set(id, now)
       turnReported += delta
     }
     if (!Number.isSafeInteger(reported + delta)) return 0

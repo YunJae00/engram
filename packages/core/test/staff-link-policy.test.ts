@@ -59,6 +59,7 @@ describe('staff link decisions', () => {
     expect(reason(rule, baker, courier, now, [...six.slice(1), { ...six[0]!, outcome: 'blocked', reason: 'no rule' }])).toBe('ok')
     expect(reason(rule, baker, courier, new Date(now.getTime() + 3_600_000), six)).toBe('ok')
     expect(reason([{ from: baker.id, to: courier.id, perHour: 2 }], baker, courier, now, six.slice(0, 2))).toBe('pair-limit')
+    expect(reason(rule, baker, courier, now, six.map(one => ({ ...one, split: true as const })))).toBe('ok')
     const day = Array.from({ length: LINK_PER_DAY }, (_, i) => sent(i % 2 ? courier : florist, baker, new Date(at(1, 0, 1).getTime() + i * 60_000)))
     expect(reason(rule, baker, courier, now, day.slice(1))).toBe('ok')
     expect(reason(rule, baker, courier, now, day)).toBe('daily-limit')

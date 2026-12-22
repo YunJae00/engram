@@ -1024,14 +1024,14 @@ test('nothing is asked of a second model for a part that read English pages: the
 import { lateParts, lateShown, markLate } from '../src/company-tools.js'
 const teamTask = (members: TeamMember[], over: Partial<DelegatedTask> = {}): DelegatedTask => ({ ...task({ id: 'job', botId: 'lead', state: 'running', goal: '맡긴 일', ...over }), team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
 
-test('an address ending in .html is not a file, so the part is handed back to the lead step; a part that made a file is left for the lead to deliver', () => {
+test('an address and the name of a file a part read both reach the lead step as the source of what was handed back', () => {
   const page = part('m1', '하늘', '도서관 이용 안내', { state: 'working', background: true }), file = part('m2', '보람', '시간표 파일 만들기', { state: 'working', background: true, lookup: undefined })
   settleMember(page, { answer: '', handBack: { items: [{ text: '이용 안내는 여기 있어요.', sources: ['https://library.example/guide.html'] }], status: 'done' } }, 'now')
   settleMember(file, { answer: '', handBack: { items: [{ text: '시간표 만들었어요.', sources: ['시간표.xlsx'] }], status: 'done' } }, 'now')
-  expect(page.files).toBeUndefined()
-  expect(file.files).toEqual(['시간표.xlsx'])
+  expect(page.sources).toEqual(['https://library.example/guide.html'])
+  expect(file.sources).toEqual(['시간표.xlsx'])
   expect(continuationPrompt(teamTask([page]), 'report')).toContain('guide.html')
-  expect(continuationPrompt(teamTask([file]), 'report')).toContain('Files made: 시간표.xlsx')
+  expect(continuationPrompt(teamTask([file]), 'report')).toContain('시간표 만들었어요.[1:시간표.xlsx]')
 })
 
 test('a team result the lead wrote with a bare host and a raw address stays its own: nothing gives way to a host list', async () => {
@@ -1130,15 +1130,15 @@ test('a part that searched and kept no words still hands back where it looked', 
 test('an address handed back without its scheme is not taken for a file a teammate made', () => {
   const m = part('m1', '하늘', '여객선 시간표', { state: 'working', background: true })
   settleMember(m, { answer: '', handBack: { items: [{ text: '시간표는 www.ferry.example/timetable.pdf 에 있어요.', sources: ['https://www.ferry.example/timetable.pdf'] }], status: 'done' } }, 'now')
-  expect(m.files).toBeUndefined()
+  expect(m.sources).toEqual(['https://www.ferry.example/timetable.pdf'])
   expect(continuationPrompt(teamTask([m]), 'report')).toContain('www.ferry.example/timetable.pdf')
 })
 
-test('a handed-back source on any ending that is an address is an address, and a made file\'s name is a file', () => {
-  const files = (source: string) => { const m = part('m1', '하늘', '자료 찾기', { state: 'working' }); settleMember(m, { answer: '', handBack: { items: [{ text: '자료', sources: [source] }], status: 'done' } }, 'now'); return m.files }
-  expect(files('https://library.example/guide.pdf')).toBeUndefined()
-  expect(files('http://library.example/hours.html')).toBeUndefined()
-  expect(files('산행계획.docx')).toEqual(['산행계획.docx'])
+test('a handed-back source is kept as it was given, whether it is an address or the name of a file', () => {
+  const kept = (source: string) => { const m = part('m1', '하늘', '자료 찾기', { state: 'working' }); settleMember(m, { answer: '', handBack: { items: [{ text: '자료', sources: [source] }], status: 'done' } }, 'now'); return m.sources }
+  expect(kept('https://library.example/guide.pdf')).toEqual(['https://library.example/guide.pdf'])
+  expect(kept('http://library.example/hours.html')).toEqual(['http://library.example/hours.html'])
+  expect(kept('산행계획.docx')).toEqual(['산행계획.docx'])
 })
 
 import { keepRead } from '../src/team-hire-tools.js'

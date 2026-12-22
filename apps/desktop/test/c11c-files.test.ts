@@ -12,7 +12,7 @@ vi.mock('../src/main/work-preview.js', () => ({ showWorkPreview: vi.fn(), office
 vi.mock('../src/main/application-work.js', () => ({ applicationWork: () => ({ signal: undefined, show: vi.fn() }), clearApplicationWork: vi.fn() }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { mistypedWords, officeBuildTools } from '../src/main/office-agent.js'
+import { brokenWords, officeBuildTools } from '../src/main/office-agent.js'
 import { officeAgentTools } from '../src/main/office-live.js'
 import { appOffice } from '../src/main/office-port.js'
 import { artifactDirectory, botFileTools, placeInTask, saveOutput, taskOutputs, twinsFile } from '../src/main/file-work.js'
@@ -37,9 +37,9 @@ beforeEach(async () => {
 })
 afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
-const turnTools = (turn: string, attached: string[] = [], personal = '') => {
+const turnTools = (turn: string, attached: string[] = []) => {
   const made = new Set<string>()
-  return [...officeAgentTools('bot-sales', officeBuildTools(taskOutputs(paths(), async () => task, made, turn), personal, () => {}), appOffice), ...botFileTools(paths(), 'bot-sales', attached, [task], { turn, made }, appFileHost)]
+  return [...officeAgentTools('bot-sales', officeBuildTools(taskOutputs(paths(), async () => task, made, turn), () => {}), appOffice), ...botFileTools(paths(), 'bot-sales', attached, [task], { turn, made }, appFileHost)]
 }
 const use = async (tools: ReturnType<typeof turnTools>, name: string, args: Record<string, unknown>) => JSON.parse(await tools.find(tool => tool.name === name)!.run(args, { task: 'x' })) as Record<string, unknown> & { path: string; taskPath: string; artifact: string; sha256: string }
 const files = async (ext: string) => (await readdir(task)).filter(file => file.endsWith(ext)).sort()
@@ -193,49 +193,47 @@ describe('an edit is saved to the file it read', () => {
 })
 
 describe('a garbled build is refused before any file exists', () => {
-  it('names broken syllables and replacement characters; clean Korean, English and numbers pass', () => {
-    expect(mistypedWords([{ where: 'slide 2', text: '매출 전놙0대름 확인' }])).toEqual(['전놙0대름 (slide 2)'])
-    expect(mistypedWords([{ where: 'block 1', text: '고객 만족�도 조사' }])).toEqual(['만족�도 (block 1)'])
-    expect(mistypedWords([{ where: 'slide 1', text: '분기 매ᅡ출' }])).toEqual(['매ᅡ출 (slide 1)'])
-    expect(mistypedWords([{ where: 'slide 4', text: '결과 보고\u0001서' }])).toEqual(['보고\u0001서 (slide 4)'])
-    expect(mistypedWords([{ where: 'slide 1', text: '2025년 Q3 매출 1,240만 원, YoY +12% (Revenue up)' }, { where: 'slide 2', text: '담당: 한서연 · 기한 11월 20일' }])).toEqual([])
+  it('names words holding a replacement character, a control character or half a surrogate pair; clean text in any language passes', () => {
+    expect(brokenWords([{ where: 'slide 2', text: '매출 \uD83D확인' }])).toEqual(['\uD83D확인 (slide 2)'])
+    expect(brokenWords([{ where: 'block 1', text: '고객 만족�도 조사' }])).toEqual(['만족�도 (block 1)'])
+    expect(brokenWords([{ where: 'slide 4', text: '결과 보고\u0001서' }])).toEqual(['보고\u0001서 (slide 4)'])
+    expect(brokenWords([{ where: 'slide 1', text: '2025년 Q3 매출 1,240만 원, YoY +12% (Revenue up)' }, { where: 'slide 2', text: '담당: 한서연 · 기한 11월 20일' }, { where: 'slide 3', text: '똠양꿍 놙집 뷁\t첫 줄\n둘째 줄 👩‍🌾 日本語 Ünïcödé' }])).toEqual([])
   })
 
   it('refuses the build with the exact words and writes nothing; the fixed text builds once', async () => {
     const tools = turnTools('t1')
     const build = tools.find(tool => tool.name === 'ppt_build')!
-    const garbled = [{ title: '신제품 출시' }, { title: '일정', bullets: ['4월 베타 �공개', '6월 정식 촐놙시'] }]
+    const garbled = [{ title: '신제품 출시' }, { title: '일정', bullets: ['4월 베타 �공개', '6월 정\u0007식 출시'] }]
     const refusal = await build.run({ slides: garbled, saveAs: '신제품 출시.pptx', theme: THEME }, { task: 'x' }).then(() => '', (error: Error) => error.message)
     expect(refusal).toContain('�공개 (slide 2)')
-    expect(refusal).toContain('촐놙시 (slide 2)')
+    expect(refusal).toContain('정\u0007식 (slide 2)')
     expect(await readdir(task)).toEqual([])
     expect(await saved('.pptx')).toEqual([])
     const ok = await use(tools, 'ppt_build', { slides: [{ title: '신제품 출시' }, { title: '일정', bullets: ['4월 베타 공개', '6월 정식 출시'] }], saveAs: '신제품 출시.pptx', theme: THEME })
     expect(await files('.pptx')).toEqual(['신제품 출시.pptx'])
     expect(ok.mistyped).toBeUndefined()
     const word = tools.find(tool => tool.name === 'word_write')!
-    await expect(word.run({ blocks: [{ kind: 'title', text: '회의 놙록' }], saveAs: '회의.docx', theme: THEME }, { task: 'x' })).rejects.toThrow('놙록 (block 1)')
+    await expect(word.run({ blocks: [{ kind: 'title', text: '회의 \uFFFD록' }], saveAs: '회의.docx', theme: THEME }, { task: 'x' })).rejects.toThrow('\uFFFD록 (block 1)')
     expect(await files('.docx')).toEqual([])
   })
 
   it('refuses the same garbled text however often it is resent; nothing is ever written', async () => {
     const tools = turnTools('t1')
     const build = tools.find(tool => tool.name === 'ppt_build')!, word = tools.find(tool => tool.name === 'word_write')!
-    const slides = [{ title: '하반기 채용 계횓' }, { title: '일정', bullets: ['서류 마감 �월 3일'] }]
+    const slides = [{ title: '하반기 채용 계\uFFFD' }, { title: '일정', bullets: ['서류 마감 �월 3일'] }]
     for (let round = 0; round < 3; round++) {
-      await expect(build.run({ slides, saveAs: '채용.pptx', theme: THEME }, { task: 'x' })).rejects.toThrow('계횓 (slide 1)')
-      await expect(word.run({ blocks: [{ kind: 'title', text: '주간 회의 결괉' }], saveAs: '회의.docx', theme: THEME }, { task: 'x' })).rejects.toThrow('결괉 (block 1)')
+      await expect(build.run({ slides, saveAs: '채용.pptx', theme: THEME }, { task: 'x' })).rejects.toThrow('계\uFFFD (slide 1)')
+      await expect(word.run({ blocks: [{ kind: 'title', text: '주간 회의 결\uFFFD' }], saveAs: '회의.docx', theme: THEME }, { task: 'x' })).rejects.toThrow('결\uFFFD (block 1)')
     }
     expect(await readdir(task)).toEqual([])
     expect(await saved('.pptx')).toEqual([])
   })
 
-  it('builds a rare syllable the person typed themselves (a name) first time; their typing never lets broken marks through', async () => {
-    const tools = turnTools('t1', [], '똠양꿍 맛집 소개 자료 만들어줘. 사장님 이름은 김뷁이야')
+  it('builds a rare syllable (a name, a dish) first time, whoever wrote it; a broken mark beside it is still refused', async () => {
+    const tools = turnTools('t1')
     const deck = await use(tools, 'ppt_build', { slides: [{ title: '똠양꿍 맛집 소개' }, { title: '사장님', bullets: ['김뷁 대표'] }], saveAs: '맛집.pptx', theme: THEME })
     expect(deck.markdownLink).toContain('맛집.pptx')
     const build = tools.find(tool => tool.name === 'ppt_build')!
     await expect(build.run({ slides: [{ title: '김뷁 대\uFFFD표' }], saveAs: '맛집2.pptx', theme: THEME }, { task: 'x' })).rejects.toThrow('Nothing was built')
-    expect(mistypedWords([{ where: 'slide 1', text: '똠양꿍 놙집' }], '똠양꿍 맛집')).toEqual(['놙집 (slide 1)'])
   })
 })

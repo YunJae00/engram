@@ -123,6 +123,16 @@ describe('a brain reached by key', () => {
     await clearBrainConnection('codex')
     expect(connectionEnvironment('codex')).toEqual({})
   })
+  it.each(['claude', 'codex'] as const)('a removed %s connection takes its own model out of the stored choices and leaves the others', async provider => {
+    const { loadSettings, updateSettings } = await import('../src/main/settings.js')
+    const other = provider === 'claude' ? 'codex' : 'claude', own = `${provider}Model` as const, kept = `${other}Model` as const
+    await setBrainConnection(provider, { baseUrl: 'https://gateway.example/v1', key: 'company-key', model: 'company-model' })
+    await updateSettings(held => ({ ...held, [own]: 'company-model', [kept]: 'company-model', defaultEngine: provider, aiSelections: { filing: { engine: provider, model: 'company-model' }, panel: { engine: provider, model: 'picked-by-hand' } } }))
+    await clearBrainConnection(provider)
+    const left = await loadSettings()
+    expect([left[own], left[kept]]).toEqual(['', 'company-model'])
+    expect(left.aiSelections).toEqual({ filing: { engine: provider, model: '' }, panel: { engine: provider, model: 'picked-by-hand' } })
+  })
   it.each(['not JSON', '[]', '{"codex":{"key":"ciphertext"}}'])('does not treat an unreadable store as no connection (%s)', async content => {
     await writeFile(join(fake.dir, 'connections.json'), content)
     vi.resetModules()

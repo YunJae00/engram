@@ -74,6 +74,7 @@ function record(args: Record<string, unknown>, key: string): Record<string, stri
   return out
 }
 
+export const REMEMBERED = 'The notebook has nothing on this, but you remember:'
 export function botTools(deps: BotToolDeps): AgentTool[] {
   const tools: AgentTool[] = [
     {
@@ -90,7 +91,7 @@ export function botTools(deps: BotToolDeps): AgentTool[] {
         if (hits.length === 0) {
           const known = await deps.facts?.(`${query}\n${context.task ?? ''}`) ?? []
           if (known.length)
-            return ['The notebook has nothing on this, but you remember:', ...known.map((f) => `- ${f}`), 'Answer from that.'].join('\n')
+            return [REMEMBERED, ...known.map((f) => `- ${f}`), 'Answer from that.'].join('\n')
           return `nothing in the vault about "${query}" — try again with the words the person used in their request`
         }
         let found = hits.map((h) => `${h.title} ${h.body}`).join(' ')
@@ -110,7 +111,7 @@ export function botTools(deps: BotToolDeps): AgentTool[] {
         if (missed) {
           const known = await deps.facts?.(`${query}\n${asked}`) ?? []
           if (known.length)
-            return ['The notebook has nothing on this, but you remember:', ...known.map((f) => `- ${f}`), 'Answer from that.'].join('\n')
+            return [REMEMBERED, ...known.map((f) => `- ${f}`), 'Answer from that.'].join('\n')
           return `the notebook has nothing about "${asked.slice(0, 60)}" - call search_web with {"query": "${asked.slice(0, 60)}"}`
         }
         return [

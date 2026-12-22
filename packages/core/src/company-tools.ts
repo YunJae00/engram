@@ -215,16 +215,16 @@ export function dropPart(task: DelegatedTask, ids: readonly string[]): void {
   if (task.team) task.team.members = task.team.members.filter(m => !ids.includes(m.id))
 }
 
-export interface PeerSend { task: Pick<DelegatedTask, 'id' | 'botId' | 'from' | 'dueAt'>; part: { id: string; brief: string }; from: SentWho; to: SentWho; note?: true; perHour?: number }
+export interface PeerSend { task: Pick<DelegatedTask, 'id' | 'botId' | 'from' | 'dueAt'>; part: { id: string; brief: string }; from: SentWho; to: SentWho; note?: true; perHour?: number; split?: true }
 export const peerThread = (task: PeerSend['task'], part: string): PeerThread => ({ root: rootOf(task), job: task.id, part, hop: (task.from?.hop ?? 0) + 1, path: [...(task.from?.path ?? []), task.botId], ...(task.dueAt ? { due: task.dueAt } : {}) })
 let sending: Promise<unknown> = Promise.resolve()
 export function sendPeer(paths: VaultPaths, send: PeerSend, now = new Date()): Promise<EnqueueResult> {
   const next = sending.then(async (): Promise<EnqueueResult> => {
     const { task, part, from, to } = send, at = now.toISOString(), thread = peerThread(task, part.id)
-    const sent = await enqueue(paths, { id: peerItemId(task.id, part.id), botId: to.id, kind: 'bot', text: part.brief, from, thread, replyExpected: !send.note }, now, send.perHour)
+    const sent = await enqueue(paths, { id: peerItemId(task.id, part.id), botId: to.id, kind: 'bot', text: part.brief, from, thread, replyExpected: !send.note }, now, { ...(send.perHour === undefined ? {} : { perHour: send.perHour }), ...(send.split ? { split: true } : {}) })
     if (!sent.ok || sent.existing) return sent
     await recordSent(paths, { from, job: task.id, to, parts: [part], at, state: send.note ? 'done' : sent.position > 1 ? 'queued' : 'running' })
-    await changeLinks(paths, links => { links.log.push({ at, from: task.botId, to: to.id, outcome: 'delivered' }) })
+    await changeLinks(paths, links => { links.log.push({ at, from: task.botId, to: to.id, outcome: 'delivered', ...(send.split ? { split: true } : {}) }) })
     return sent
   })
   sending = next.catch(() => undefined)

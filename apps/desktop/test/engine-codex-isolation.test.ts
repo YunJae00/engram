@@ -175,6 +175,8 @@ describe('text runtime desktop isolation boundary', () => {
     await collect(new CodexEngine().run({ prompt: 'Read', workdir: WORKDIR, model: '' }))
     expect(fixture.ask.mock.lastCall![1]).toEqual(expect.objectContaining({ model: 'gpt-6-luna' }))
     await collect(claudeEngine().run({ prompt: 'Read', workdir: WORKDIR, model: 'filing-model' }))
+    expect(fixture.query).toHaveBeenLastCalledWith(expect.objectContaining({ options: expect.objectContaining({ model: 'filing-model' }) }))
+    await collect(claudeEngine().run({ prompt: 'Read', workdir: WORKDIR, model: '' }))
     expect(fixture.query).toHaveBeenLastCalledWith(expect.objectContaining({ options: expect.objectContaining({ model: 'claude-haiku-5-5' }) }))
     expect(fixture.settings).not.toHaveBeenCalled()
   })
