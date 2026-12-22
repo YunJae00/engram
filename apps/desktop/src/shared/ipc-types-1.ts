@@ -162,6 +162,8 @@ export interface RoomPartDto {
   result?: string
   owner?: string
   asked?: import('core').FriendPartState
+  own?: true
+  step?: string
 }
 
 export interface RoomLineDto { next: string[]; away: string[] }

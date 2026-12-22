@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest'
 import { createBot, readBotTranscript, updateBot } from '../../../packages/core/src/bots.js'
-import { createTask, listTasks, updateTask } from '../../../packages/core/src/delegated-tasks.js'
+import { createTask, listTasks, UNNAMED, updateTask } from '../../../packages/core/src/delegated-tasks.js'
 import { initVault } from '../../../packages/core/src/vault.js'
 import type { OutboxEntry } from '../../../packages/core/src/friend-exchange.js'
 import { livePartRooms, roomJobs } from '../src/main/room-jobs.js'
+import { partSteps } from '../src/main/turn-state.js'
+import { botState } from '../src/shared/bot-state.js'
 import { readList, roomSeen } from '../src/main/rooms.js'
 import { roomOf } from '../src/main/friends.js'
 import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
@@ -108,4 +110,31 @@ test('a part my bot asked of a friend\'s bot carries that friend\'s name as owne
   const seen = async (first: Partial<OutboxEntry>) => roomJobs(await listTasks(paths), lead.id, asks(first)).jobs[0]!.parts.map(part => [part.id, part.owner, part.asked ?? part.state])
   expect(await seen({})).toEqual([['m1', '해든', 'sending'], ['m2', '해든', 'answering'], ['m3', '해든', 'owner'], ['m4', '해든', 'undelivered'], ['m5', '해든', 'answered'], ['m6', '해든', 'stopped']])
   expect((await seen({ away: true }))[0]).toEqual(['m1', '해든', 'away'])
+})
+
+test('a bot\'s own part marks only the room it was asked in as working, with the step it is on, until its result is told', async () => {
+  const paths = await initVault(await tmpVaultRoot('room-jobs-own'), { git: false })
+  const maker = await createBot(paths, { name: '새순' })
+  const task = await createTask(paths, '물주기 표', maker.id)
+  await updateTask(paths, task.id, one => {
+    one.state = 'waiting'; one.awaitingEmployees = true
+    one.team = { members: [{ id: 'm1', parentId: null, depth: 1, role: UNNAMED, brief: '물주기 표', own: true, make: true, background: true, state: 'working', sessionKey: 's1', hiredAt: task.createdAt }], hires: 1, maxHires: 6, maxDepth: 2, big: false }
+  })
+  partSteps.set(`${task.id}/m1`, 'file_create_copy: 물주기.csv')
+  const part = { id: 'm1', brief: '물주기 표', state: 'running' }
+  const live = await listTasks(paths), seen = roomSeen()
+  expect(roomJobs(live, maker.id).jobs[0]!.parts).toEqual([{ ...part, own: true, receiver: { id: maker.id, name: '' }, step: 'file_create_copy: 물주기.csv' }])
+  expect(livePartRooms(live)).toEqual([maker.id])
+  const row = (await readList(paths, [], [], livePartRooms(live), seen, () => 0)).people[0]!.rows.find(one => one.room === maker.id)!
+  expect(botState(row)).toBe('working')
+  await updateTask(paths, task.id, one => { one.room = 'grp-garden' })
+  const grouped = await listTasks(paths)
+  expect(roomJobs(grouped, 'grp-garden').jobs[0]!.parts[0]).toMatchObject({ own: true, receiver: { id: maker.id } })
+  expect(roomJobs(grouped, maker.id).jobs[0]!.parts).toEqual([part])
+  expect(livePartRooms(grouped)).toEqual(['grp-garden'])
+  partSteps.clear()
+  await updateTask(paths, task.id, one => { delete one.room; Object.assign(one.team!.members[0]!, { state: 'done', result: '만들었어요' }) })
+  expect(roomJobs(await listTasks(paths), maker.id).jobs[0]!.parts[0]).toMatchObject({ state: 'running', own: true })
+  await updateTask(paths, task.id, one => { one.team!.members[0]!.told = true })
+  expect(roomJobs(await listTasks(paths), maker.id).jobs[0]!.parts[0]).toMatchObject({ state: 'done' })
 })

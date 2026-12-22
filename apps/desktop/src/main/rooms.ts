@@ -5,6 +5,7 @@ import { roomFocused } from './room-window.js'
 import { waitingRooms } from '../shared/task-waits.js'
 import { isStep } from '../shared/bot-state.js'
 import { workSoFar } from './turn-state.js'
+import { ownSteps } from './room-jobs.js'
 
 const TURNS = 40
 
@@ -42,6 +43,7 @@ export async function readList(paths: VaultPaths, circle: readonly ListPal[], fr
   const groups = await Promise.all((await readRooms(paths).catch(() => [])).filter(one => !one.archived).map(async one => { const who = speaking(one.id); return { room: one.id, name: one.name, members: one.members, createdAt: one.createdAt, ...who.length ? { speaking: bots.find(bot => bot.id === who[0])?.name ?? '', live: who } : {}, turns: await turns(one.id) } }))
   const queued: Record<string, number> = {}
   for (const item of await openItems(paths).catch(() => [])) if (item.state === 'queued') queued[item.botId] = (queued[item.botId] ?? 0) + 1
+  const tasks = await listTasks(paths).catch(() => [])
   return listRows({
     bots,
     circle,
@@ -49,8 +51,8 @@ export async function readList(paths: VaultPaths, circle: readonly ListPal[], fr
     groups,
     working: [...working, ...groups.filter(one => one.speaking !== undefined).map(one => one.room)],
     queued,
-    steps: Object.fromEntries([...workSoFar].flatMap(([lane, lines]) => { const step = lines.filter(isStep).at(-1); const room = lane.includes('~') ? undefined : roomOfChannel(lane); return room && step ? [[room, step]] : [] })),
-    waiting: [...new Set([...held.flatMap(lane => { const at = placeOf(lane); return at ? [at.botId] : [] }), ...waitingRooms([...bots.map(bot => ({ id: bot.id, busy: working.includes(bot.id), turns: bot.turns })), ...rooms.map(one => ({ id: one.room, busy: working.includes(one.room), friend: true, turns: one.turns }))], await listTasks(paths).catch(() => []), gates)])],
+    steps: { ...ownSteps(tasks), ...Object.fromEntries([...workSoFar].flatMap(([lane, lines]) => { const step = lines.filter(isStep).at(-1); const room = lane.includes('~') ? undefined : roomOfChannel(lane); return room && step ? [[room, step]] : [] })) },
+    waiting: [...new Set([...held.flatMap(lane => { const at = placeOf(lane); return at ? [at.botId] : [] }), ...waitingRooms([...bots.map(bot => ({ id: bot.id, busy: working.includes(bot.id), turns: bot.turns })), ...rooms.map(one => ({ id: one.room, busy: working.includes(one.room), friend: true, turns: one.turns }))], tasks, gates)])],
     seen: Object.fromEntries(seen.seen),
     since: seen.since,
   })

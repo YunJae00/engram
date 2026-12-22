@@ -11,7 +11,6 @@ export interface BotMessage extends ChatTurnDto {
 
 
 export interface BotThread {
-  unapplied: string[]
   turn?: string | undefined
   waiting: string[]
   messages: BotMessage[]
@@ -46,7 +45,7 @@ interface BotThreadsSnapshot {
 
 export type BotThreadsStore = ReturnType<typeof createBotThreads>
 
-const EMPTY: BotThread = { unapplied: [], waiting: [], messages: [], loaded: false, busy: false, workLines: [], draft: '', attachments: [], adopted: false, stopped: false, startedAt: null, doneSeen: 0, older: 0, cursor: 0, pageDone: false, pageLoading: false, window: [], coverage: [], unseenAppend: 0 }
+const EMPTY: BotThread = { waiting: [], messages: [], loaded: false, busy: false, workLines: [], draft: '', attachments: [], adopted: false, stopped: false, startedAt: null, doneSeen: 0, older: 0, cursor: 0, pageDone: false, pageLoading: false, window: [], coverage: [], unseenAppend: 0 }
 const WORK_LINES_KEPT = 64
 const TRANSCRIPT_CAP = 400
 const PAGE_SIZE = 100

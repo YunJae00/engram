@@ -97,7 +97,6 @@ it('shows words that have to wait at once at the foot of the thread, marked as w
   expect(store.thread('two').messages.map(m => [m.text, m.inbox, m.aside])).toEqual([['Find the postings', undefined, undefined], ['Looking', undefined, undefined], ['Nothing running to take this', 'i-wait', undefined]])
   expect(store.thread('two').waiting).toEqual(['i-wait'])
   store.setDraft('two', 'still typing')
-  store.handleEvent({ type: 'chat:steer-returned', channel: 'bot-two', texts: ['Too late for that turn'] })
   expect(store.thread('two').waiting).toEqual(['i-wait'])
   expect(store.thread('two').draft).toBe('still typing')
   expect(client.chatSend).toHaveBeenCalledTimes(1)

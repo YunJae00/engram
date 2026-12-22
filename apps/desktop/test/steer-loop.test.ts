@@ -22,23 +22,22 @@ it('preserves an input arriving after the turn snapshot for the next model call'
   expect((await readResume(t.paths, 'one', [])).unread).toEqual(['Late instruction'])
 })
 
-it('does not queue or judge instructions from retired resend events', () => {
+it('lists an instruction that waits once, however often its queue is read, and shows it once', () => {
   const store = createBotThreads('one')
-  store.handleEvent({ type: 'chat:steer-returned', channel: 'bot-one', texts: ['Do not submit'] })
-  store.handleEvent({ type: 'chat:steer-unapplied', channel: 'bot-one', texts: ['Do not submit'] })
-  expect(store.thread('one').waiting).toEqual([])
-  expect(store.thread('one').unapplied).toEqual([])
+  store.begin('one', 'Fill in the form')
+  store.noteUser('one', 'Do not submit')
+  store.seatUser('one', 'Do not submit', 'i-late', true)
+  for (let i = 0; i < 2; i++) store.setWaiting('one', ['i-late'])
+  expect(store.thread('one').waiting).toEqual(['i-late'])
+  expect(store.thread('one').messages.filter(m => m.text === 'Do not submit')).toEqual([expect.objectContaining({ role: 'user', inbox: 'i-late' })])
 })
 
-it('never creates another task or consumes a question from repeated returned steering', async () => {
+it('never creates another task or consumes a question when its answer event comes twice', async () => {
   const t = await setup(async () => ({ ...done('Which account?'), asked: true }))
   const store = createBotThreads('one')
   await t.chat('Find the report')
   const waiting = await t.settle('waiting')
-  for (let i = 0; i < 2; i++) {
-    store.handleEvent({ type: 'chat:steer-returned', channel: 'bot-one', texts: ['Find the report'] })
-    store.handleEvent({ type: 'chat:done', channel: 'bot-one', text: 'Which account?' })
-  }
+  for (let i = 0; i < 2; i++) store.handleEvent({ type: 'chat:done', channel: 'bot-one', text: 'Which account?' })
   expect(store.thread('one').waiting).toEqual([])
   expect(t.sent).toHaveLength(1)
   expect(waiting.turns).toBe(1)

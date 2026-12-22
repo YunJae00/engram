@@ -64,8 +64,6 @@ export type EngramEvent =
   | { type: 'agent:lanes'; lanes: string[] }
   | { type: 'agent:taken'; lanes: string[] }
   | { type: 'agent:pointer'; x: number; y: number; kind: 'move' | 'press' }
-  | { type: 'chat:steer-returned'; channel: string; texts: string[] }
-  | { type: 'chat:steer-unapplied'; channel: string; texts: string[] }
   | { type: 'agent:frame'; data: string; width: number; height: number; url: string; lane: string; page: string }
   | { type: 'mission:frame'; frame: MissionFrameDto }
   | { type: 'bot:step'; channel: string; line: string }

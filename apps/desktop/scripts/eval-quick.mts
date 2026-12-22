@@ -56,7 +56,6 @@ async function runCase(win: Page, brain: string, one: EvalCase, round: number): 
   const { url, server } = await servePages(one, log)
   const started = Date.now()
   let error = ''
-  let laterSent = false
   const botId = (await win.evaluate(name => (window as any).engram.botCreate({ name }), `${one.id} ${round}`) as any).id
   const channel = `bot-${botId}`
   const send = (message: string) => win.evaluate(({ botId, channel, message, brain }) => { void (window as any).engram.chatSend({ engineId: brain, message, history: [], attachments: [], botId, channel }) }, { botId, channel, message, brain })
@@ -65,12 +64,10 @@ async function runCase(win: Page, brain: string, one: EvalCase, round: number): 
     if (one.aside) {
       await wait(one.aside.afterMs)
       const said = await win.evaluate(({ channel, text }) => (window as any).engram.chatSay(channel, text), { channel, text: one.aside.text }) as any
-      if (said?.ok && said.action === 'later' && said.instruction) { await turnEnds(win, channel, 0, started + 480_000); await send(said.instruction); laterSent = true }
+      if (said?.ok && said.action === 'later' && said.instruction) { await turnEnds(win, channel, 0, started + 480_000); await send(said.instruction) }
     }
     await turnEnds(win, channel, 0, started + 480_000)
     if (one.judged) await wait(35_000)
-    const returned = (await win.evaluate(c => (window as any).__eval[c]?.returned ?? [], channel) as string[]).length
-    if (returned) await turnEnds(win, channel, returned + (laterSent ? 1 : 0), Date.now() + 360_000)
   } catch (cause) { error = cause instanceof Error ? cause.message : String(cause) }
   const answers = await win.evaluate(c => (window as any).__eval[c]?.done ?? [], channel) as string[]
   const tasks = ((await win.evaluate(() => (window as any).engram.botsList())) as any[]).find(bot => bot.id === botId)?.tasks ?? []
@@ -112,10 +109,9 @@ async function runBrain(brain: string): Promise<any[]> {
       w.__eval = {}
       w.engram.onEvent((e: any) => {
         if (!e.channel) return
-        const seen = w.__eval[e.channel] ??= { done: [], returned: [], steps: 0 }
+        const seen = w.__eval[e.channel] ??= { done: [], steps: 0 }
         if (e.type === 'chat:done') seen.done.push(e.text)
         if (e.type === 'bot:step') seen.steps += 1
-        if (e.type === 'chat:steer-returned') seen.returned.push(...e.texts)
       })
     })
     const queue = Array.from({ length: repeat }, (_, round) => cases.map(one => ({ one, round }))).flat()
