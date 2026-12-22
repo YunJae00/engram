@@ -1,6 +1,6 @@
 import './helpers/as-mac.js'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -27,7 +27,7 @@ import { pageTools } from '../../../packages/core/src/bot-page-tools.js'
 import { ANSWER_NOW, withSteer } from '../../../packages/core/src/agent-session.js'
 import { rememberPrompt, sortPrompt } from '../../../packages/core/src/bot-memory.js'
 import { titleFor } from '../src/main/bot-title.js'
-import { appLeadJob, appWorld, scratchRoot, teamJobs } from './app-jobs.js'
+import { appLeadJob, appWorld, removeScratch, scratchRoot, teamJobs } from './app-jobs.js'
 import { screenLine } from '../src/main/ipc.js'
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
@@ -206,7 +206,7 @@ beforeAll(async () => {
   for (const engine of ENGINES) { await measure(engine); await measureLive(engine); await measureApp(engine) }
   for (const one of [...ENGINES.map(engine => texts[engine]), held]) for (const [name, text] of Object.entries(one)) one[name] = text.replace(/(?<=, key )[0-9a-f]{8}(?=\])/g, '00000000')
 }, 600_000)
-afterAll(async () => { vi.useRealTimers(); await Promise.all(scratch.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
+afterAll(async () => { vi.useRealTimers(); await removeScratch(...scratch.splice(0)) })
 
 const sizes = (engine: EngineId) => Object.fromEntries(Object.entries(texts[engine]).map(([name, text]) => [name, text.length]))
 const over = (measured: Record<string, number>) => Object.keys(budget).filter(name => !(measured[name]! <= budget[name]!.ceiling))

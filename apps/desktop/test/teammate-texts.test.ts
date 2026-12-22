@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { rm } from 'node:fs/promises'
 import { OUTSIDE_RULE, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { outside } from '../../../packages/core/src/outside.js'
 import { MEMBER_BLOCKED } from '../../../packages/core/src/team-hire-tools.js'
-import { appWorld, freezeDate, helperJob, scratchRoot, teamJobs, type EngineId } from './app-jobs.js'
+import { appWorld, freezeDate, helperJob, removeScratch, scratchRoot, teamJobs, type EngineId } from './app-jobs.js'
 import type { ToolSessionJob } from 'core'
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
@@ -23,7 +22,7 @@ beforeAll(async () => {
     seen[engine] = { reading: team.reading, handed: team.handed, helper: await helperJob(engine, `${root}-helper`, '세탁소 영업시간') }
   }
 }, 120_000)
-afterAll(async () => { vi.useRealTimers(); await Promise.all(scratch.splice(0).flatMap(dir => [rm(dir, { recursive: true, force: true }), rm(`${dir}-helper`, { recursive: true, force: true })])) })
+afterAll(async () => { vi.useRealTimers(); await removeScratch(...scratch.splice(0).flatMap(dir => [dir, `${dir}-helper`])) })
 
 const SPEAKS = /Speak in their language|Answer first|friendly colleague on a messenger|small talk|Thanks,/
 

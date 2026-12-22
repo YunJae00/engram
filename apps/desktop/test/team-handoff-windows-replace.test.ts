@@ -1,5 +1,4 @@
 import './helpers/as-mac.js'
-import { rm } from 'node:fs/promises'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 
 vi.mock('node:fs', async original => (await import('./helpers/windows-replace.js')).noMacBrowsers(await original()))
@@ -10,11 +9,11 @@ vi.mock('../src/main/office-host.js', async original => (await import('./app-job
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
 vi.mock('../src/main/run-text.js', async original => ({ ...(await original() as object), runText: async () => ({ code: 0, out: '[]', err: '' }) }))
 vi.mock('../src/main/ai-selection.js', async original => (await import('./app-jobs.js')).mocks.selection(await original()))
-import { appWorld, freezeDate, scratchRoot, teamJobs } from './app-jobs.js'
+import { appWorld, freezeDate, removeScratch, scratchRoot, teamJobs } from './app-jobs.js'
 import { refused } from './helpers/windows-replace.js'
 
 const roots: string[] = []
-afterAll(async () => { vi.useRealTimers(); await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))) })
+afterAll(async () => { vi.useRealTimers(); await removeScratch(...roots.splice(0)) })
 
 let team: Awaited<ReturnType<typeof teamJobs>>
 beforeAll(async () => {

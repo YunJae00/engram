@@ -1,6 +1,6 @@
 import './helpers/as-mac.js'
 import { readFileSync } from 'node:fs'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -42,7 +42,7 @@ const chosen = vi.hoisted(() => ({ engine: undefined as unknown }))
 vi.mock('../src/main/ai-selection.js', async original => ({ ...(await original() as object), chatEngine: async () => chosen.engine ?? (await import('./app-jobs.js')).host.engine }))
 vi.mock('../src/main/codex-native.js', async original => ({ ...(await original() as object), appServer: () => codexLog.rpc }))
 import { collectResult, COMMANDS_ALLOWED, UTILITY_BASE, type EngineCwd, type ToolSessionJob } from 'core'
-import { ATTACHMENT_BOUND, appLeadJob, appWorld, attachmentsAtBound, freezeDate, friendJob, GREETING, helperJob, historyAtCap, host, longMessage, MESSAGE_BOUND, runnerLeadJob, scratchRoot, teamJobs, type EngineId, type HistoryTurn } from './app-jobs.js'
+import { ATTACHMENT_BOUND, appLeadJob, appWorld, attachmentsAtBound, freezeDate, friendJob, GREETING, helperJob, historyAtCap, host, longMessage, MESSAGE_BOUND, removeScratch, runnerLeadJob, scratchRoot, teamJobs, type EngineId, type HistoryTurn } from './app-jobs.js'
 import { claudeFirstCallBytes, SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { CodexEngine, closeCodexSessions } from '../src/main/engine-codex.js'
 import { ClaudeEngine } from '../src/main/engine-claude.js'
@@ -240,7 +240,7 @@ beforeAll(async () => {
   base = await scratchRoot('wire-payload')
   for (const engineId of ENGINES) await measureEngine(engineId)
 }, 600_000)
-afterAll(async () => { vi.useRealTimers(); await rm(base, { recursive: true, force: true }) })
+afterAll(async () => { vi.useRealTimers(); await removeScratch(base) })
 
 const COLUMNS: (keyof Sizes)[] = ['system', 'tools', 'toolChars', 'turn', 'conversation', 'fixedTypical', 'fixedCap', 'withMessage', 'withAttachments']
 const overToday = (): Over[] => ROWS.flatMap(row => ENGINES.flatMap(engine => {

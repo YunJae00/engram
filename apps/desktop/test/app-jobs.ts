@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { vi } from 'vitest'
 import type { AgentTool, DelegatedTask, Engine, ToolSessionJob, VaultPaths } from 'core'
@@ -73,6 +73,10 @@ export async function scratchRoot(name: string): Promise<string> {
   const base = join(process.cwd(), 'tmp')
   await mkdir(base, { recursive: true })
   return await mkdtemp(join(base, `${name}-`))
+}
+
+export async function removeScratch(...roots: string[]): Promise<void> {
+  await Promise.all(roots.map(root => rm(root, { recursive: true, force: true, maxRetries: 5 })))
 }
 
 export interface AppWorld {

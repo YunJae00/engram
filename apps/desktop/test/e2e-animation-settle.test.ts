@@ -12,7 +12,7 @@ test('no spec awaits an animation\'s finished promise: a cancelled animation rej
   expect(['member.finishedAt'].map(line => RAW.test(line))).toEqual([false])
 })
 
-test('settling counts frames until no finite animation runs, so one whose finished promise never settles cannot hold it', async () => {
+test('settling counts frames until no finite animation runs and stops on the frame it ends, so one whose finished promise never settles cannot hold it and a hidden window drawing a few frames a second pays no frames after it', async () => {
   const fake = (frames: number, endTime: number) => ({ frames, playState: 'running', finished: new Promise(() => undefined), effect: { getComputedTiming: () => ({ endTime }) } })
   const fading = fake(3, 72), swapped = fake(1, 200), looping = fake(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY)
   let painted = 0
@@ -25,7 +25,7 @@ test('settling counts frames until no finite animation runs, so one whose finish
     const node = { getAnimations: () => [looping, fading, swapped] }
     await settleAnimations({ page: () => undefined, evaluate: (fn: (el: unknown) => Promise<void>) => fn(node) } as never)
   } finally { vi.unstubAllGlobals() }
-  expect([fading.playState, swapped.playState, looping.playState, painted]).toEqual(['finished', 'idle', 'running', 5])
+  expect([fading.playState, swapped.playState, looping.playState, painted]).toEqual(['finished', 'idle', 'running', 3])
 })
 
 test('settling a node with nothing moving returns without waiting a frame, so a hidden window drawing a few frames a second pays nothing for each layout check', async () => {
