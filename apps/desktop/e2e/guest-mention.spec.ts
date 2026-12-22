@@ -47,7 +47,7 @@ test('a busy bot named in another 1:1 room gets the work in its inbox after what
   await expect.poll(async () => (await openItems(world.paths, named!.id)).map(item => `${item.kind}:${item.state}`), { timeout: 10_000 }).toEqual(['user:claimed', 'bot:queued'])
   await expect.poll(() => visibleRows(page), { timeout: 45_000 }).toEqual(['나:@도경 수선집 쉬는 날 알아?', '봇:도경한테 맡길게요.', '항목:도경·완료', '봇:도경이 알려줬어요. 수선집은 월요일에 쉬어요.'])
   await expect.poll(() => room(world.paths, named!), { timeout: 20_000 }).toEqual(['나>어제 회의록 어디 있지?', '하람>수선집 쉬는 날 찾기', '회의록 찾아볼게요.회의록은 공유 폴더에 있어요.'])
-  expect(await room(world.paths, host!)).toEqual(['나>@도경 수선집 쉬는 날 알아?', '도경한테 맡길게요.', '→도경', '도경이 알려줬어요. 수선집은 월요일에 쉬어요.'])
+  await expect.poll(() => room(world.paths, host!), { timeout: 20_000 }).toEqual(['나>@도경 수선집 쉬는 날 알아?', '도경한테 맡길게요.', '→도경', '도경이 알려줬어요. 수선집은 월요일에 쉬어요.'])
   for (const one of [page, theirs]) await expect(one.locator(NO_ERROR)).toHaveCount(0)
 })
 

@@ -312,7 +312,7 @@ test('8a3. a friend\'s bot named with @ in a group room, with no member named, i
   await expect(group.getByText('도담 말로는 토요일에도 공방을 연대요.')).toHaveCount(1, { timeout: 60_000 })
   const asked = '나:@도담 이번 주 토요일에 공방 여는지 알아봐 줘'
   await expect.poll(async () => { const rows = await visibleRows(group); return rows.slice(rows.indexOf(asked)) }, { timeout: 20_000 }).toEqual([asked, '봇:도담한테 물어볼게요.', `항목:${owner}의 도담·답 왔어요`, '봇:도담 말로는 토요일에도 공방을 연대요.'])
-  expect((await groupLines(shop.paths, id)).filter(line => line.startsWith('하람>도담') || line.startsWith('소라>'))).toEqual(['하람>도담한테 물어볼게요.', '하람>도담 말로는 토요일에도 공방을 연대요.'])
+  await expect.poll(async () => (await groupLines(shop.paths, id)).filter(line => line.startsWith('하람>도담') || line.startsWith('소라>')), { timeout: 20_000 }).toEqual(['하람>도담한테 물어볼게요.', '하람>도담 말로는 토요일에도 공방을 연대요.'])
   await expect(group.getByText('소라는 나오면 안 돼요.')).toHaveCount(0)
   expect((await readRooms(shop.paths))[0]!.members).toEqual([shop.bots['소라']!.id, shop.bots['하람']!.id])
   await windowPng(shopApp, group, `${SHOTS}A2-3-group-asker.png`)
@@ -487,11 +487,11 @@ test('10. two mentioned members answer one after another as themselves, and with
   const page = await shownRoom(list, id)
   await send(page, '@가람 @나린 회의 언제 돼?')
   await expect(page.getByText('나린이에요, 저는 세 시에 돼요.')).toBeVisible({ timeout: 30_000 })
-  expect((await groupLines(w.paths, id)).slice(1)).toEqual(['가람>가람이에요, 회의는 두 시예요.', '나린>나린이에요, 저는 세 시에 돼요.'])
+  await expect.poll(async () => (await groupLines(w.paths, id)).slice(1), { timeout: 20_000 }).toEqual(['가람>가람이에요, 회의는 두 시예요.', '나린>나린이에요, 저는 세 시에 돼요.'])
   await send(page, '회의실은?')
   await expect(page.getByText('나린이 또 답해요: 회의실은 2층이에요.')).toBeVisible({ timeout: 30_000 })
   await list.waitForTimeout(1_500)
-  expect((await groupLines(w.paths, id)).slice(-2)).toEqual(['나>회의실은?', '나린>나린이 또 답해요: 회의실은 2층이에요.'])
+  await expect.poll(async () => (await groupLines(w.paths, id)).slice(-2), { timeout: 20_000 }).toEqual(['나>회의실은?', '나린>나린이 또 답해요: 회의실은 2층이에요.'])
   await expect(page.getByText('다솜은 나오면 안 돼요.')).toHaveCount(0)
 })
 

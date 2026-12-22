@@ -24,7 +24,7 @@ async function busyGroup() {
   const made = await changeRooms(desk.paths, (rooms, bots) => { const one = newRoom([desk.bots['보람']!.id, desk.bots['시온']!.id], bots); rooms.push(one); return one })
   if (!made.ok) throw new Error(made.reason)
   const group = made.value.id
-  const talk = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), broadcast: () => undefined })
+  const talk = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), speaking: room => desk.tasks.floor.speaking(room), broadcast: () => undefined })
   const busy = (channel: string): boolean => desk.tasks.activeChannels().includes(channel) || desk.tasks.inRoom(roomOfChannel(channel) ?? '').length > 0
   const stop = stopper(desk.paths, { ends: () => [], channels: () => [], goal: () => undefined, abort: () => undefined, halt: channel => desk.tasks.stopChannel(channel) })
   const say = registerAsideIpc({

@@ -8,6 +8,7 @@ import { botChannel, place } from '../shared/place.js'
 export interface RoomTalkDeps {
   paths: VaultPaths
   accept(request: ChatRequestDto, kind: 'user', options: { room: string; after?: { botId: string; id: string }; unaddressed?: true }): Promise<Accepted>
+  speaking(room: string): string | undefined
   broadcast(event: EngramEvent): void
 }
 
@@ -47,6 +48,7 @@ export function roomTalk(deps: RoomTalkDeps) {
     if (who.length) await ask(room, who, said, by)
   }
   const group = async (room: string, said: Said): Promise<void> => {
+    const speaking = deps.speaking(room)
     const kept = (await readRooms(paths)).find(one => one.id === room && !one.archived)
     if (!kept) return
     const bots = await loadBots(paths)
@@ -61,8 +63,8 @@ export function roomTalk(deps: RoomTalkDeps) {
     await heard(room, said, asked)
     const who = speakers({ ...kept, members }, asked, named.includes(EVERYONE), replied)
     if (asked.length || named.includes(EVERYONE) || (replied && members.includes(replied))) await ask(room, who, said)
-    else if (mentions(said.message, peerRoster((await readFriends(paths)).friends, bots)).length) await ask(room, [latest({ ...kept, members })!], said)
-    else await hearAll(room, who, said, latest({ ...kept, members }))
+    else if (mentions(said.message, peerRoster((await readFriends(paths)).friends, bots)).length) await ask(room, [latest({ ...kept, members }, speaking)!], said)
+    else await hearAll(room, who, said, latest({ ...kept, members }, speaking))
   }
   return async function talk(room: string, message: string, attachments: readonly string[] = [], turn = newTurnId(), re?: string): Promise<boolean> {
     if (!isGroupRoom(room)) return false

@@ -302,9 +302,8 @@ export function taskRunner(deps: {
     if (!task?.close || task.close.phase !== 'ready' || task.state === 'stopped') return false
     const ready = task.close, room = await roomOf(task)
     if (room) await floor.take(room.id, task.botId, true)
-    const delivered = task.from && !ready.fixedKind ? true : await deps.deliver(channelOf(task), ready.draft ?? '', ready.asked, ready.key, ready.files, () => !stopped.has(channelOf(task)), ready.fixedKind === 'sign-in', room).catch((error: unknown) => { retryReady(id); throw error }).finally(() => { if (room) floor.leave(room.id, task.botId) })
+    const delivered = task.from && !ready.fixedKind ? true : await deps.deliver(channelOf(task), ready.draft ?? '', ready.asked, ready.key, ready.files, () => !stopped.has(channelOf(task)), ready.fixedKind === 'sign-in', room).then(async kept => { if (kept && room) await spoke(paths, room.id, task.botId); return kept }).catch((error: unknown) => { retryReady(id); throw error }).finally(() => { if (room) floor.leave(room.id, task.botId) })
     if (!delivered) { if (!stopped.has(channelOf(task))) retryReady(id); return false }
-    if (room) await spoke(paths, room.id, task.botId)
     await updateTask(paths, id, current => {
       if (current.close?.key !== ready.key || current.close.phase !== 'ready' || current.state === 'stopped') return
       Object.assign(current, transitionJob(current, { type: 'delivered' }))

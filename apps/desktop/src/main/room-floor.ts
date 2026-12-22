@@ -12,6 +12,7 @@ export function roomFloor() {
     for (const go of next.granted) go()
   }
   return {
+    speaking: (room: string): string | undefined => rooms.get(room)?.holder,
     holds: (room: string, botId: string): boolean => rooms.get(room)?.holder === botId,
     take(room: string, botId: string, finished: boolean): Promise<void> {
       const floor = rooms.get(room) ?? { waiting: [] }

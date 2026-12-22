@@ -76,7 +76,7 @@ export function speakers(room: Pick<GroupRoom, 'members' | 'lastActive'>, mentio
   return asked.length ? asked : [...room.members]
 }
 
-export const latest = (room: Pick<GroupRoom, 'members' | 'lastActive'>): string | undefined => room.lastActive?.find(id => room.members.includes(id)) ?? room.members[0]
+export const latest = (room: Pick<GroupRoom, 'members' | 'lastActive'>, speaking?: string): string | undefined => [speaking, ...room.lastActive ?? []].find(id => id && room.members.includes(id)) ?? room.members[0]
 
 export async function spoke(paths: VaultPaths, room: string, botId: string): Promise<void> {
   if (isGroupRoom(room)) await changeRooms(paths, rooms => { const one = rooms.find(kept => kept.id === room); if (one) one.lastActive = [botId, ...(one.lastActive ?? []).filter(id => id !== botId)] })

@@ -77,8 +77,7 @@ test('while listening the words heard so far show in the input, the final is sen
   await expect(mic).toHaveAttribute('aria-pressed', 'true')
   await input.press('Escape')
   await expect(mic).toHaveAttribute('aria-pressed', 'false')
-  const turns = (await readBotTranscript(paths, lead.id)).filter(turn => !turn.progress)
-  expect(turns.map(turn => `${turn.role}:${turn.text}`)).toEqual([`user:${SAID}`, `assistant:${REPLY}`])
+  await expect.poll(async () => (await readBotTranscript(paths, lead.id)).filter(turn => !turn.progress).map(turn => `${turn.role}:${turn.text}`), { timeout: 20_000 }).toEqual([`user:${SAID}`, `assistant:${REPLY}`])
   await expect(room.locator(NO_ERROR)).toHaveCount(0)
 })
 
