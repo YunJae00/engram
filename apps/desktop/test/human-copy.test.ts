@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { promptFor, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { JUDGED, judged, openRuleLines } from '../../../packages/core/test/rules.js'
+import { ko } from '../src/renderer/src/i18n-ko.js'
 import { errorLine } from '../src/renderer/src/components/ErrorAnswer.js'
 import { activityLabel, stepLabel } from '../src/renderer/src/lib/pendingStatus.js'
 import { displayTaskAnswer, threadT } from '../src/renderer/src/lib/threadLang.js'
@@ -33,6 +34,13 @@ describe('fixed copy a person reads in a conversation', () => {
   it('has no jargon, English run or ending outside the -요 form in any Korean conversation string', () => {
     const tables = { KO, KO_WORDS, WORK_KO, GROUP_KO }
     for (const [table, value] of Object.entries(tables)) for (const text of strings(value)) expect([...jargon(text), ...register(text)], `${table}: ${text}`).toEqual([])
+  })
+
+  it('says every state of work handed over or asked in the same 해요 form, and never calls a person the owner', () => {
+    const states = Object.entries(ko).filter(([key]) => /^(sent|heard)\./.test(key) && !['sent.helpers', 'sent.count', 'sent.friendBot', 'heard.from'].includes(key))
+    expect(states.length).toBeGreaterThan(20)
+    for (const [key, value] of states) expect(value, key).toMatch(/요$/)
+    for (const [key, value] of [...Object.entries(ko), ...Object.entries(WORK_KO)]) expect(value, key).not.toEqual(expect.stringContaining('주인'))
   })
 
   it('says every step in plain Korean, also one nobody wrote a line for', () => {

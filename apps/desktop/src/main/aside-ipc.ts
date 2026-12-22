@@ -41,7 +41,7 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
     const attachments = Array.isArray(files) ? files.filter((one): one is string => typeof one === 'string') : []
     const re = turnId(replied) ? replied : undefined
     const busy = deps.busy(channel)
-    if (busy && deps.stop && stopAsked(text)) {
+    if (busy && deps.stop && !attachments.length && stopAsked(text)) {
       stops.set(channel, (stops.get(channel) ?? 0) + 1)
       const reply = stopLineIn([text, turnGoals.get(channel) ?? '', ...(await readBotTranscript(deps.paths, roomOfChannel(channel) ?? '', 6).catch(() => [])).map(turn => turn.text)])
       await appendBotTurn(deps.paths, roomOfChannel(channel) ?? '', { role: 'user', text: text.trim(), at: new Date().toISOString(), aside: true })

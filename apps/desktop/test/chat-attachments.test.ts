@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { join, resolve } from 'node:path'
 import { vaultPaths } from '../../../packages/core/src/vault.js'
 import { attachmentError, ATTACHMENT_MAX_BYTES } from '../src/shared/attachments.js'
+import { typedText, withAttached } from '../src/shared/attachments.js'
+import { threadLang } from '../src/renderer/src/lib/threadLang.js'
 import { carriedThrough, chatMessage, putDraftBack, sendBotMessage, sendFriendMessage, withoutHeld } from '../src/renderer/src/lib/attachments.js'
 import { botChannel, createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import type { EngramApi, EngramEvent } from '../src/shared/types.js'
@@ -33,8 +35,8 @@ it('keeps attached bytes in chat cache, includes their content in context, and l
   const first = await saveChatAttachment(paths, 'input.txt', Buffer.from('42'))
   const second = await saveChatAttachment(paths, 'input.txt', Buffer.from('second file'))
   expect(first.id).not.toBe(second.id)
-  expect(chatMessage('', [first])).toBe('Attached: input.txt')
-  expect(chatMessage('What is the result?', [first])).toBe('What is the result?\n\nAttached: input.txt')
+  expect(chatMessage('', [first])).toBe('input.txt')
+  expect(chatMessage('What is the result?', [first])).toBe('What is the result?')
   const read = await readChatAttachments(paths, [first.id, second.id])
   expect(read.context).toContain('42')
   expect(read.context).toContain('second file')
@@ -178,7 +180,7 @@ it.each(['rejection', 'event'] as const)('restores an exact draft and attachment
   expect(store.thread('first').messages.filter(message => message.error)).toHaveLength(1)
   vi.mocked(api.chatSend).mockResolvedValueOnce()
   await sendBotMessage(api, store, 'first', store.thread('first').draft, store.thread('first').attachments)
-  expect(vi.mocked(api.chatSend).mock.calls[1]![0]).toMatchObject({ message: 'Read this file.\n\nAttached: brief.txt', attachments: [file.id] })
+  expect(vi.mocked(api.chatSend).mock.calls[1]![0]).toMatchObject({ message: 'Read this file.', attachments: [file.id] })
   expect(unsubscribe).toHaveBeenCalledTimes(2)
 })
 
@@ -286,7 +288,7 @@ it.each(['rejection', 'event'] as const)('keeps a long draft whose send was refu
   expect(store.thread('first').draft).toBe(`${draft}\nand the follow-up!`)
   vi.mocked(api.chatSend).mockResolvedValueOnce()
   await sendBotMessage(api, store, 'first', store.thread('first').draft, store.thread('first').attachments)
-  expect(vi.mocked(api.chatSend).mock.calls[1]![0]).toMatchObject({ message: `${draft}\nand the follow-up!\n\nAttached: old.txt, new.txt`, attachments: [oldFile.id, newFile.id] })
+  expect(vi.mocked(api.chatSend).mock.calls[1]![0]).toMatchObject({ message: `${draft}\nand the follow-up!`, attachments: [oldFile.id, newFile.id] })
 })
 
 it('puts a queued message back with whatever was typed after it when the busy bot cannot take it', async () => {
@@ -476,4 +478,24 @@ it('a message to a friend\'s bot that was refused, failed or never reached the a
   await sendFriendMessage({ roomSend }, store, room, 'Is the deck stain dry yet?', [file])
   expect(roomSend).toHaveBeenCalledWith(room, 'Is the deck stain dry yet?', [file.id])
   expect(store.thread(room)).toMatchObject({ draft: '', attachments: [] })
+})
+
+const PHOTO = '0f8fad5b-d9cb-469f-a165-70867728950e-간판.png', LIST = '1c9e6679-7425-40de-944b-e07fc1f90ae7-목록.csv'
+
+it.each([
+  ['words and files', '두 개 비교해 줘', '두 개 비교해 줘', '두 개 비교해 줘\n\nAttached: 간판.png, 목록.csv'],
+  ['files alone', '간판.png, 목록.csv', '', 'Attached: 간판.png, 목록.csv'],
+  ['words stored by an older version', '두 개 비교해 줘\n\nAttached: 간판.png, 목록.csv', '두 개 비교해 줘', '두 개 비교해 줘\n\nAttached: 간판.png, 목록.csv'],
+  ['files alone stored by an older version', 'Attached: 간판.png, 목록.csv', '', 'Attached: 간판.png, 목록.csv'],
+])('%s: the person sees what they typed and the model is told once which files came with it', (_kind, stored, typed, told) => {
+  expect(typedText(stored, [PHOTO, LIST])).toBe(typed)
+  expect(withAttached(stored, [PHOTO, LIST])).toBe(told)
+  expect(typedText(stored)).toBe(stored)
+  expect(withAttached(stored)).toBe(stored)
+})
+
+it('a message of files alone keeps the language the thread already has', () => {
+  const file = { role: 'user', text: 'invoice.pdf', attachments: ['0f8fad5b-d9cb-469f-a165-70867728950e-invoice.pdf'] }
+  expect(threadLang([{ role: 'user', text: '지난번 견적이랑 맞는지 봐 줘' }, file])).toBe('ko')
+  expect(threadLang([{ role: 'user', text: 'Does this match the quote?' }, file])).toBe('en')
 })

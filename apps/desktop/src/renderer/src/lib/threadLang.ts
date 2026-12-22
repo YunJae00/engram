@@ -1,11 +1,12 @@
+import { typedText } from '../../../shared/attachments.js'
 import { tIn, uiLanguage, type Translate } from '../i18n.js'
 import { KO, KO_WORDS } from './threadLangKo.js'
 import { withParticles } from './koParticle.js'
 
 export type ThreadLang = 'en' | 'ko'
 
-export function threadLang(messages: { role: string; text: string }[]): ThreadLang {
-  const asked = [...messages].reverse().find(message => message.role === 'user')?.text ?? ''
+export function threadLang(messages: { role: string; text: string; attachments?: string[] }[]): ThreadLang {
+  const asked = messages.map(message => message.role === 'user' ? typedText(message.text, message.attachments) : '').filter(Boolean).at(-1) ?? ''
   return /[\uac00-\ud7a3]/.test(asked) ? 'ko' : /[a-z]/i.test(asked) ? 'en' : uiLanguage()
 }
 

@@ -145,7 +145,7 @@ describe('sidebar i18n', () => {
       const value = ko[key]
       expect(value, key).toMatch(/[가-힣]/)
       expect(placeholders(value), key).toEqual(placeholders(en[key]))
-      expect(isOffending(value.replace(/\{\w+\}/g, ' '), ALLOW_PHRASES), key).toBe(false)
+      expect(isOffending(value.replace(/\{\w+(:[^}]+)?\}/g, ' '), ALLOW_PHRASES), key).toBe(false)
     }
     for (const [key, value] of Object.entries(PINNED_KO)) expect(ko[key as keyof typeof en], key).toBe(value)
   })

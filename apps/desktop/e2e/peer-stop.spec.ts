@@ -26,8 +26,8 @@ test('a stop word in the room that handed work to two bots stops both within thr
   await expect(mine.getByText('멈췄어요.', { exact: true })).toHaveCount(1, { timeout: 3_000 })
   await expect.poll(async () => (await listTasks(world.paths)).every(task => task.state === 'stopped'), { timeout: 3_000 }).toBe(true)
   expect(Date.now() - stopped).toBeLessThan(3_000)
-  for (const marker of await mine.getByTestId('sent-marker').all()) { await expect(marker).toHaveAttribute('data-state', 'stopped'); await expect(marker.getByTestId('sent-status')).toHaveText('멈춤') }
-  expect(await visibleRows(mine)).toEqual(['나:망원시장 과일이랑 생선 값을 도경, 은솔한테 나눠 알아봐 줘', '봇:도경, 은솔한테 나눠 맡길게요.', '항목:도경·멈춤', '항목:은솔·멈춤', '나:멈춰', '봇:멈췄어요.'])
+  for (const marker of await mine.getByTestId('sent-marker').all()) { await expect(marker).toHaveAttribute('data-state', 'stopped'); await expect(marker.getByTestId('sent-status')).toHaveText('멈췄어요') }
+  expect(await visibleRows(mine)).toEqual(['나:망원시장 과일이랑 생선 값을 도경, 은솔한테 나눠 알아봐 줘', '봇:도경, 은솔한테 나눠 맡길게요.', '항목:도경·멈췄어요', '항목:은솔·멈췄어요', '나:멈춰', '봇:멈췄어요.'])
   for (const page of [theirs, others]) {
     await expect.poll(() => visibleRows(page)).toEqual(['기록:하람이 맡긴 일'])
     await expect(page.getByTestId('sent-quiet')).toHaveText('멈췄어요')
@@ -56,10 +56,10 @@ test('Esc in the room of a bot that works another bot\'s request stops only that
   await theirs.getByTestId('bots-input').press('Escape')
   await expect(theirs.getByText('멈췄어요.', { exact: true })).toHaveCount(1, { timeout: 5_000 })
   await expect(marker).toHaveAttribute('data-state', 'stopped', { timeout: 15_000 })
-  await expect(marker.getByTestId('sent-status')).toHaveText('멈춤')
+  await expect(marker.getByTestId('sent-status')).toHaveText('멈췄어요')
   await expect(mine.getByText('도경 쪽은 멈췄어요.')).toBeVisible({ timeout: 30_000 })
   await expect.poll(async () => (await room(world.paths, sender!)).filter(line => line === '도경 쪽은 멈췄어요.').length, { timeout: 15_000 }).toBe(1)
-  await expect.poll(() => visibleRows(mine)).toEqual(['나:합정동 수선집 쉬는 날 도경한테 알아봐 달라고 해', '봇:도경한테 맡길게요.', '항목:도경·멈춤', '봇:도경 쪽은 멈췄어요.'])
+  await expect.poll(() => visibleRows(mine)).toEqual(['나:합정동 수선집 쉬는 날 도경한테 알아봐 달라고 해', '봇:도경한테 맡길게요.', '항목:도경·멈췄어요', '봇:도경 쪽은 멈췄어요.'])
   expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '봇:멈췄어요.'])
   expect((await jobs(world.paths, sender!))[0]).toMatchObject({ state: 'done' })
   for (const page of [mine, theirs]) await expect(page.locator(NO_ERROR)).toHaveCount(0)

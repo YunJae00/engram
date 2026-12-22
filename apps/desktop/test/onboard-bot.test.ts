@@ -14,7 +14,7 @@ describe('onboarding', () => {
     expect(source).toContain('data-testid="onboard-dots" data-step={step}')
     expect(source.match(/<i data-on=\{step === [12] \|\| undefined\} \/>/g)).toHaveLength(2)
     expect(en['onboard.stepOf']).toBe('Step {step} of 2')
-    expect(ko4['onboard.stepOf']).toBe('2단계 중 {step}단계')
+    expect(ko4['onboard.stepOf']).toBe('두 단계 중 {step}번째')
     expect(existsSync(join(SRC, 'lib/onboardBot.ts'))).toBe(false)
     expect(source).not.toMatch(/botCreate|localStorage|onboardBot/)
   })

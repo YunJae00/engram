@@ -78,8 +78,8 @@ it('a reply is marked as late only when the person wrote again after the message
 
 it('event lines and the next line read from stored data in the thread\'s language', () => {
   const ko = threadT('ko'), en = threadT('en')
-  expect(eventLine({ kind: 'joined', who: { id: 'g', name: '겨울' } }, ko)).toBe('겨울 님이 들어왔어요.')
-  expect(eventLine({ kind: 'left', who: { id: 'b', name: '봄' } }, ko)).toBe('봄 님이 나갔어요.')
+  expect(eventLine({ kind: 'joined', who: { id: 'g', name: '겨울' } }, ko)).toBe('겨울이 들어왔어요.')
+  expect(eventLine({ kind: 'left', who: { id: 'b', name: '봄' } }, ko)).toBe('봄이 나갔어요.')
   expect(eventLine({ kind: 'renamed', name: '주말 산책' }, ko)).toBe('방 이름이 주말 산책으로 바뀌었어요.')
   expect(eventLine({ kind: 'renamed', name: '등산' }, ko)).toBe('방 이름이 등산으로 바뀌었어요.')
   expect(eventLine({ kind: 'joined', who: { id: 'g', name: 'Mossy' } }, en)).toBe('Mossy joined.')

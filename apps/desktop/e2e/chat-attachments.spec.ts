@@ -81,7 +81,7 @@ test('native picker attaches a file to a new bot room without importing it into 
   await expect(page.locator('[data-testid="room-view"] .bubble-msg.assistant').last()).toContainText('Record this if you want it kept')
   await expect(page.locator('[data-testid="room-view"] .bubble-stop')).toHaveCount(0)
   const turns = await page.evaluate(id => window.engram.botTranscript(id), firstId)
-  expect(turns.filter(turn => turn.role === 'user').map(turn => turn.text)).toEqual(['Attached: request.txt'])
+  expect(turns.filter(turn => turn.role === 'user').map(turn => turn.text)).toEqual(['request.txt'])
   expect(await readdir(paths.inbox)).toEqual([])
   expect(await readdir(paths.sources)).toEqual([])
   await expect.poll(async () => (await readdir(paths.notes)).filter((name) => name !== 'n-person-profile.md')).toEqual([])
@@ -148,7 +148,7 @@ test('going to another room window and coming back preserves and sends the multi
   await expect(page.getByLabel('Attached files')).toHaveCount(0)
   await expect(page.locator('[data-testid="room-view"] .bubble-msg.user').last()).toContainText('Keep this second line separate.')
   await expect(page.locator('[data-testid="room-view"] .bubble-msg.assistant').last()).toContainText('Record this if you want it kept')
-  await expect.poll(async () => (await page.evaluate(id => window.engram.botTranscript(id), id)).filter(turn => turn.role === 'user').at(-1)?.text, { timeout: 30_000 }).toBe(`${draft}\n\nAttached: pixel.png`)
+  await expect.poll(async () => (await page.evaluate(id => window.engram.botTranscript(id), id)).filter(turn => turn.role === 'user').at(-1)?.text, { timeout: 30_000 }).toBe(draft)
   const turns = await page.evaluate(id => window.engram.botTranscript(id), id)
   const sent = turns.filter(turn => turn.role === 'user').at(-1)!
   expect(sent.attachments).toHaveLength(1)

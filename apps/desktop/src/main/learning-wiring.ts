@@ -1,5 +1,6 @@
 import { forgetFactText, installSkill, keepHowToTool, keepInMindTool, loadBotMemory, loadBots, PERSON_MEMORY, readBotTranscript, readRooms, readSkillsLedger, recordFacts, searchChatsTool, skillContentHash, skillSlug, syncPersonNote, withoutSecrets, type AgentTool, type VaultPaths } from 'core'
 import { replacedLines, unkeptLine } from 'core/src/bot-memory'
+import { withAttached } from '../shared/attachments.js'
 import { placeOf } from '../shared/place.js'
 
 export function learningTools(paths: VaultPaths, channel: string, said: () => string, kept?: (added: number) => void): AgentTool[] {
@@ -34,7 +35,7 @@ export function learningTools(paths: VaultPaths, channel: string, said: () => st
     searchChatsTool({
       chats: async () => Promise.all((room ? (await readRooms(paths)).filter(one => one.id === room) : await loadBots(paths)).map(async chat => ({
         name: chat.name,
-        turns: (await readBotTranscript(paths, chat.id).catch(() => [])).filter(turn => !turn.error).map(turn => ({ role: turn.role, text: turn.text, at: turn.at })),
+        turns: (await readBotTranscript(paths, chat.id).catch(() => [])).filter(turn => !turn.error).map(turn => ({ role: turn.role, text: withAttached(turn.text, turn.attachments), at: turn.at })),
       }))),
     }),
   ]

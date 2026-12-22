@@ -64,10 +64,10 @@ it('hands a message with files said mid-reply to the inbox with its files, and n
   const file = { id: 'file-one', name: 'notes.txt', size: 5 }
   store.setAttachments('one', [file])
   await sendBotMessage(client, store, 'one', 'Look at this too', [file])
-  expect(client.chatSay).toHaveBeenLastCalledWith('bot-one', 'Look at this too\n\nAttached: notes.txt', ['file-one'])
+  expect(client.chatSay).toHaveBeenLastCalledWith('bot-one', 'Look at this too', ['file-one'])
   expect(store.thread('one').attachments).toEqual([])
   expect(store.thread('one').waiting).toEqual(['i-file'])
-  expect(store.thread('one').messages.at(-1)).toMatchObject({ role: 'user', text: 'Look at this too\n\nAttached: notes.txt', attachments: ['file-one'], inbox: 'i-file' })
+  expect(store.thread('one').messages.at(-1)).toMatchObject({ role: 'user', text: 'Look at this too', attachments: ['file-one'], inbox: 'i-file' })
   store.handleEvent({ type: 'chat:done', channel: 'bot-one', text: 'Postings found' })
   await Promise.resolve()
   expect(client.chatSend).toHaveBeenCalledTimes(1)

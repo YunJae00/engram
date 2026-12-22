@@ -93,7 +93,7 @@ test('a bot from outside the group picked and sent joins with an event line, sho
   await input.pressSequentially('내일 일정 같이 봐줘')
   await expect(page.getByTestId('mention-invite')).toHaveText('도윤을 이 방에 부를게요.')
   await input.press('Enter')
-  await expect(page.getByTestId('room-event')).toHaveText('도윤 님이 들어왔어요.', { timeout: 20_000 })
+  await expect(page.getByTestId('room-event')).toHaveText('도윤이 들어왔어요.', { timeout: 20_000 })
   await expect(page.getByText('도윤이에요, 저도 볼게요.')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByTestId(`member-${world.bots['도윤']!.id}`)).toBeVisible({ timeout: 10_000 })
   expect((await readRooms(world.paths))[0]!.members).toContain(world.bots['도윤']!.id)

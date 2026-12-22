@@ -793,7 +793,7 @@ export function taskRunner(deps: {
     const botId = request.botId, channel = botChannel(botId), guest = options.room && options.room !== botId ? options.room : undefined, at = place(guest ?? botId, botId).channel
     if (request.channel && request.channel !== at) throw new Error('The conversation channel does not match.')
     const refused: Accepted = { queued: false, started: Promise.resolve(), done: Promise.resolve() }
-    if (!guest && stopAsked(request.message) && await deps.stop(channel, request.message.trim())) return refused
+    if (!guest && !request.attachments?.length && stopAsked(request.message) && await deps.stop(channel, request.message.trim())) return refused
     const stopsBefore = stops.get(at) ?? 0
     const added = await enqueue(paths, { ...(options.id ? { id: options.id } : {}), botId, kind, text: request.message, ...(request.turn ? { turn: request.turn } : {}), ...(guest ? { room: guest } : {}), ...(options.after ? { after: options.after } : {}), ...(guest && options.unaddressed ? { unaddressed: true as const } : {}), request: { ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.scheduled ? { scheduled: true } : {}), ...(request.context ? { context: request.context } : {}), ...(request.re ? { re: request.re } : {}) } })
     if (!added.ok) return refused

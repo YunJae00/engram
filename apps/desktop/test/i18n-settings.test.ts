@@ -319,7 +319,7 @@ describe('settings strings and interface language', () => {
       const value = ko[key]!
       expect(value, key).toMatch(/[\uAC00-\uD7A3]/)
       expect(placeholders(value), key).toEqual(placeholders(en[key]))
-      expect(isOffending(value.replace(/\{\w+\}/g, '1')), key).toBe(false)
+      expect(isOffending(value.replace(/\{\w+(:[^}]+)?\}/g, '1')), key).toBe(false)
       expect(value, key).not.toMatch(PLACEHOLDER_PARTICLE)
       expect(value, key).not.toMatch(COUNTER_PARTICLE)
     }

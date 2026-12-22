@@ -41,11 +41,11 @@ describe('the handoff marker', () => {
     const base = { mark: mark(['p0']), lang: 'ko' as const, arrived: false, briefs: [], work: [] }
     const done = renderToStaticMarkup(createElement(SentMarker, { ...base, turn: 'sent:j4:b-moss', state: 'done' }))
     expect(done.match(/aria-live/g)).toHaveLength(1)
-    expect(done).toContain('<span aria-live="polite">완료</span>')
-    expect(done).toContain('<span class="sent-name">이끼</span>에게 맡김')
+    expect(done).toContain('<span aria-live="polite">끝냈어요</span>')
+    expect(done).toContain('<span class="sent-name">이끼</span>에게 맡겼어요')
     expect(done).toContain('data-turn="sent:j4:b-moss"')
     const failed = renderToStaticMarkup(createElement(SentMarker, { ...base, state: 'failed' }))
-    expect(failed).toContain('못 끝냄')
+    expect(failed).toContain('못 끝냈어요')
     expect(failed).not.toContain('실패')
     const english = renderToStaticMarkup(createElement(SentMarker, { ...base, state: 'failed', lang: 'en' }))
     expect(english).toContain('Not finished')
@@ -54,13 +54,13 @@ describe('the handoff marker', () => {
 
   it('a question asked of a friend\'s bot reads as asked, names the bot with its owner, and shows the ask state from the link, never a step line', () => {
     const base = { mark: { job: 'j5', parts: ['p0'], to: { id: 'friend-f1-b7', name: '모래' }, state: 'running' as const }, lang: 'ko' as const, arrived: false, briefs: ['토요일 공방 예약 돼요?'], work: [], state: 'running' as const }
-    const states = { sending: '보내는 중', away: '자리에 없어요', answering: '답하는 중', owner: '주인에게 확인 중', answered: '답 왔어요', refused: '답을 못 받았어요', undelivered: '전달 못 했어요' } as const
+    const states = { sending: '보내고 있어요', away: '자리에 없어요', answering: '답하고 있어요', owner: '확인받고 있어요', answered: '답이 왔어요', refused: '답을 못 받았어요', undelivered: '전하지 못했어요' } as const
     for (const [asked, words] of Object.entries(states)) {
       const html = renderToStaticMarkup(createElement(SentMarker, { ...base, friend: { owner: '해든', asked: asked as keyof typeof states } }))
       expect(html).toContain(`<span aria-live="polite">${words}</span>`)
-      expect(html).toContain('<span class="sent-name">해든의 모래</span>에게 물어봄')
+      expect(html).toContain('<span class="sent-name">해든의 모래</span>에게 물어봤어요')
       expect(html).toContain(`data-asked="${asked}"`)
-      expect(html).not.toContain('맡김')
+      expect(html).not.toContain('맡겼')
     }
     const english = renderToStaticMarkup(createElement(SentMarker, { ...base, lang: 'en', friend: { owner: '해든', asked: 'owner' } }))
     expect(english).toContain('Asked <span class="sent-name">해든&#x27;s 모래</span>')

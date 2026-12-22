@@ -3,6 +3,19 @@ export const ATTACHMENT_MAX_COUNT = 8
 export const ATTACHMENT_ACCEPT = '.txt,.md,.csv,.tsv,.json,.log,.docx,.xlsx,.xlsm,.pptx,.pdf,.hwpx,.png,.jpg,.jpeg,.webp,.gif,.mp4,.webm'
 
 export const IMAGE_ACCEPT = '.png,.jpg,.jpeg,.webp,.gif'
+const attachedNames = (ids: readonly string[]): string => ids.map(id => id.slice(37)).filter(Boolean).join(', ')
+
+export function typedText(text: string, ids: readonly string[] = []): string {
+  const names = attachedNames(ids), note = `Attached: ${names}`
+  if (!names) return text
+  return text === names ? '' : text.endsWith(note) ? text.slice(0, -note.length).trimEnd() : text
+}
+
+export function withAttached(text: string, ids: readonly string[] = []): string {
+  const names = attachedNames(ids)
+  return names ? [typedText(text, ids), `Attached: ${names}`].filter(Boolean).join('\n\n') : text
+}
+
 export type AttachmentRefusal = 'name' | 'kind' | 'empty' | 'size' | 'count'
 
 function attachmentRefusal(name: string, size: number): AttachmentRefusal | null {

@@ -159,6 +159,9 @@ it('stops the conversation at once when the whole message is a stop word, and le
     expect(held).toEqual([])
     expect((await readBotTranscript(paths, 'team')).map(turn => [turn.role, turn.text, turn.aside])).toEqual([['user', '멈춰', true], ['user', 'stop', true]])
     expect(await unread(paths, 'team')).toEqual([])
+    expect(await handlers.get('chat:say')!({}, 'bot-sheet', '취소', ['0f8fad5b-d9cb-469f-a165-70867728950e-표.csv'])).toMatchObject({ ok: true, waits: true })
+    expect((await readBotTranscript(paths, 'sheet')).map(turn => [turn.text, turn.attachments])).toEqual([['취소', ['0f8fad5b-d9cb-469f-a165-70867728950e-표.csv']]])
+    expect(stopped).toHaveLength(4)
     busy = false
     expect(await handlers.get('chat:say')!({}, 'bot-team', '멈춰')).toMatchObject({ ok: true, waits: true })
     expect(stopped).toHaveLength(4)

@@ -38,18 +38,18 @@ test('asked through one member, it answers for itself and names the others, and 
 
 test('the item for work handed over stays working while the asking bot writes the result, and shows how it ended only with the result', async () => {
   const world = await peerWorld('e2e-people-owed', ['test', 'Openus'], {
-    test: [[{ say: 'Openus한테 날씨 찾아오라고 할게요.' }, assign({ who: 'Openus', brief: '오늘 서울 날씨' })], [{ wait: 6000 }, { say: '서울은 오늘 맑고 낮 최고 4도예요. [기상청](https://www.weather.go.kr)' }]],
-    Openus: [[{ tool: 'hand_back', args: { items: [{ text: '서울 오늘 맑음, 최고 4도', sources: ['https://www.weather.go.kr'] }], status: 'partial' } }]],
+    test: [[{ say: 'Openus한테 배편 찾아오라고 할게요.' }, assign({ who: 'Openus', brief: '내일 묵호 배편' })], [{ wait: 6000 }, { say: '묵호 첫 배는 여덟 시 반에 떠요. [운항표](https://ferry.example/mukho)' }]],
+    Openus: [[{ tool: 'hand_back', args: { items: [{ text: '묵호 첫 배 08:30', sources: ['https://ferry.example/mukho'] }], status: 'partial' } }]],
   })
   app = await world.launch()
   const asker = world.bots['test']!
-  const page = await say(app, asker, '@Openus 오늘 서울 날씨 찾아오라고 해줘')
+  const page = await say(app, asker, '@Openus 내일 묵호 배편 찾아오라고 해줘')
   const rows = watchRows(page)
-  await expect.poll(() => visibleRows(page), { timeout: 20_000 }).toEqual(['나:@Openus 오늘 서울 날씨 찾아오라고 해줘', '봇:Openus한테 날씨 찾아오라고 할게요.', '항목:Openus·진행 중'])
+  await expect.poll(() => visibleRows(page), { timeout: 20_000 }).toEqual(['나:@Openus 내일 묵호 배편 찾아오라고 해줘', '봇:Openus한테 배편 찾아오라고 할게요.', '항목:Openus·하고 있어요'])
   await page.waitForTimeout(3000)
-  expect(await visibleRows(page)).toEqual(['나:@Openus 오늘 서울 날씨 찾아오라고 해줘', '봇:Openus한테 날씨 찾아오라고 할게요.', '항목:Openus·진행 중'])
+  expect(await visibleRows(page)).toEqual(['나:@Openus 내일 묵호 배편 찾아오라고 해줘', '봇:Openus한테 배편 찾아오라고 할게요.', '항목:Openus·하고 있어요'])
   await shot(page, 'delegation-still-working')
-  await expect.poll(() => visibleRows(page), { timeout: 30_000 }).toEqual(['나:@Openus 오늘 서울 날씨 찾아오라고 해줘', '봇:Openus한테 날씨 찾아오라고 할게요.', '항목:Openus·일부만 했어요', '봇:서울은 오늘 맑고 낮 최고 4도예요. 기상청'])
+  await expect.poll(() => visibleRows(page), { timeout: 30_000 }).toEqual(['나:@Openus 내일 묵호 배편 찾아오라고 해줘', '봇:Openus한테 배편 찾아오라고 할게요.', '항목:Openus·일부만 했어요', '봇:묵호 첫 배는 여덟 시 반에 떠요. 운항표'])
   await shot(page, 'delegation-result')
   expect(flicker(await rows())).toEqual([])
   await expect(page.locator(NO_ERROR)).toHaveCount(0)

@@ -1076,13 +1076,13 @@ if (typeof window !== 'undefined' && 'engram' in window) await followSettings(wi
 
 const isMac = typeof window !== 'undefined' && window.engram?.platform === 'darwin'
 
-export const MOD_LABEL = isMac ? 'Cmd' : 'Ctrl'
+export const SHORTCUT_MODS = isMac ? ['⇧', '⌘'] : ['Ctrl', 'Shift']
 
 export type Translate = (key: StringKey, vars?: Record<string, string | number>) => string
 
 export function tIn(lang: 'ko' | 'en', key: StringKey, vars?: Record<string, string | number>): string {
   let template: string = (lang === 'en' ? en : ko)[key]
-  if (isMac) template = template.replace(/\bCtrl\+/g, 'Cmd+')
+  if (isMac) template = template.replace(/\bCtrl\+(Shift\+)?/g, (_, shift) => shift ? '⇧⌘' : '⌘')
   if (!vars) return template
   if (lang === 'ko') return withParticles(template, vars)
   return template.replace(/\{(\w+)\}/g, (match, name: string) => (name in vars ? String(vars[name]) : match))

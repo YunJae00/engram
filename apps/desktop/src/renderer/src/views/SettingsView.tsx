@@ -10,7 +10,7 @@ import { DialogHeader } from '../components/DialogHeader.js'
 import { SettingsLoading } from '../components/SettingsLoading.js'
 import { AppearanceSettings } from '../components/AppearanceSettings.js'
 import { Keys, SettingsGroup, SettingsItem } from '../components/SettingsLayout.js'
-import { MOD_LABEL } from '../i18n.js'
+import { SHORTCUT_MODS } from '../i18n.js'
 import { ResetSettings } from '../components/ResetSettings.js'
 
 const READY_WAIT_MS = 8_000
@@ -74,7 +74,7 @@ export function SettingsView({ onClose }: { onClose(): void }) {
         <div className="settings-panel">
           <SettingsGroup title={t('settingsUi.appearance')} testId="settings-theme"><AppearanceSettings value={settings.theme} onChange={setTheme} /></SettingsGroup>
           <SettingsGroup title={t('settingsUi.groupShortcut')} testId="settings-shortcut">
-            <SettingsItem title={t('settingsUi.newBot')} description={t('settingsUi.newBotHint')}><Keys keys={[MOD_LABEL, 'Shift', t('settingsUi.keySpace')]} /></SettingsItem>
+            <SettingsItem title={t('settingsUi.newBot')} description={t('settingsUi.newBotHint')}><Keys keys={[...SHORTCUT_MODS, t('settingsUi.keySpace')]} /></SettingsItem>
           </SettingsGroup>
           <EngineSettings />
           <SettingsGroup title={t('settingsUi.groupReset')} testId="settings-start-fresh"><ResetSettings /></SettingsGroup>

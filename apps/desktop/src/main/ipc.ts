@@ -169,6 +169,7 @@ import { appFileHost, registerArtifactIpc } from './file-host.js'
 import { fullMenu, noteSearch } from './tool-kit.js'
 import { workEvidenceTools } from './work-evidence.js'
 import { appImage, chatAttachmentIds, chatAttachmentText, readAttachment, readChatAttachments, registerChatAttachmentIpc, saveChatAttachment } from './chat-attachments.js'
+import { typedText, withAttached } from '../shared/attachments.js'
 import { repainted } from './avatar-image.js'
 import { assertDesktopChatEngine, assertDesktopTurnNotStopped, setDesktopEngineResolver, stopDesktopControl, stopDesktopForLane, endDesktopTurn } from './desktop-control.js'
 import { endQuietTurn } from './desktop-quiet.js'
@@ -1234,7 +1235,8 @@ export function registerIpc(ctx: VaultContext): void {
   const talk = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), broadcast, stops: room => tasks.stopsIn(botChannel(room)) })
   ipcMain.handle('chat:send', async (_e, asked: unknown) => {
     const request = botChatRequest(asked)
-    refuseLongMessage(request.attachments?.length ? request.message.replace(/\n\nAttached: [^\n]*$/, '') : request.message, threadKorean(request.message, request.history ?? []))
+    const typed = typedText(request.message, request.attachments)
+    refuseLongMessage(typed, threadKorean(typed, request.history ?? []))
     if (request.message.trim().startsWith('/')) return sendChat(request)
     if (await talk(request.botId, request.message, request.attachments, request.turn, request.re)) return
     return tasks.chat(request)
@@ -1260,7 +1262,7 @@ export function registerIpc(ctx: VaultContext): void {
     let slotWaitMs = 0
     try {
       if (savedRoutine?.task) await markRoutineRun(paths, savedRoutine.id, 'failed')
-      return await withTurnPriority({ interactive: !request.scheduled && !savedRoutine && !turn?.quiet && !turn?.background, korean: threadKorean(request.message, request.history ?? []), say: line => broadcast({ type: 'bot:step', channel: entry.channel, line }), waited: ms => { slotWaitMs += ms } }, () => withModelCallContext({ channel: entry.channel, purpose: 'task' }, () => handleChatSend(request, controller.signal, recovery, savedRoutine, turn)))
+      return await withTurnPriority({ interactive: !request.scheduled && !savedRoutine && !turn?.quiet && !turn?.background, korean: threadKorean(typedText(request.message, request.attachments), request.history ?? []), say: line => broadcast({ type: 'bot:step', channel: entry.channel, line }), waited: ms => { slotWaitMs += ms } }, () => withModelCallContext({ channel: entry.channel, purpose: 'task' }, () => handleChatSend(request, controller.signal, recovery, savedRoutine, turn)))
     } finally {
       memoryWait?.()
       chatAborts.delete(entry)
@@ -1396,7 +1398,7 @@ export function registerIpc(ctx: VaultContext): void {
     const inRoom = view ? roomTurns(transcript, turn?.room?.turn) : undefined
     if (turn && view) turn = withContext(turn, roomNote(view, bot.id, inRoom?.said ?? []))
     const quoted = request.re ? transcript.find(one => one.id === request.re) : undefined
-    if (turn && quoted) turn = withContext(turn, replyNote(quoted, bot.id))
+    if (turn && quoted) turn = withContext(turn, replyNote({ ...quoted, text: withAttached(quoted.text, quoted.attachments) }, bot.id))
     const savedHistory = (inRoom ? inRoom.history : turn?.peer ? peerHistory(transcript) : transcript.filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.card && !turn.inbox)).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
     if (!request.scheduled || turn) await recordAsk()
     const sayHeld = async (said: string, resend: boolean): Promise<void> => {
@@ -1407,7 +1409,7 @@ export function registerIpc(ctx: VaultContext): void {
     }
     if (!engine || isLimited(engine.id, channel)) {
       if (turn) throw engine ? new QuotaError() : new AuthError()
-      const korean = threadKorean(request.message, savedHistory)
+      const korean = threadKorean(typedText(request.message, request.attachments), savedHistory)
       await sayHeld(engine ? usageLimitMessage(korean, limitedAt(engine.id, channel)) : signInMessage(korean), !engine)
       return
     }
@@ -1476,7 +1478,7 @@ export function registerIpc(ctx: VaultContext): void {
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-starting', model: aiSelection(settings, channel).model, preparationMs: Date.now() - Date.parse(requestReceived.get(request) ?? new Date().toISOString()) }))
       let firstToken = true
       let tokensUsed = 0
-      const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: [request.message, ...attachments.codes].join('\n') }))
+      const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\n') }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel))
       const steered: string[] = []
@@ -1506,7 +1508,7 @@ export function registerIpc(ctx: VaultContext): void {
           return written
         },
       } satisfies AnswerOptions
-      const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, ...(view && speaker ? { room: { id: view.id, name: view.name, speaker: speaker.name } } : {}), history: savedHistory.map((turn) => ({ role: turn.role, text: turn.text, at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, request.message, {
+      const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, ...(view && speaker ? { room: { id: view.id, name: view.name, speaker: speaker.name } } : {}), history: savedHistory.map((turn) => ({ role: turn.role, text: withAttached(turn.text, turn.attachments), at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, withAttached(request.message, request.attachments), {
         ...(peer && turn?.teammate ? { signal: AbortSignal.any([signal, peer.handed]), internal: true, role: 'teammate' as const, teammate: turn.teammate, tools: peer.tools, tokenBudget: turn?.tokenBudget, ...peer.limits } : {
           signal,
           internal: !!turn?.quiet,
@@ -1599,7 +1601,7 @@ export function registerIpc(ctx: VaultContext): void {
       const kind = err instanceof EngineCallError ? err.kind : classifyEngineError(said)
       if (kind === 'quota') noteLimited(engine.id, channel, (err instanceof QuotaError ? err.retryAfterMs : undefined) ?? claudeRetryAfterMs(said))
       if (turn) { void noteEngineFailure(engine, kind, ctx).then(() => revalidateEngines(ctx)); throw err }
-      const korean = threadKorean(request.message, savedHistory)
+      const korean = threadKorean(typedText(request.message, request.attachments), savedHistory)
       if (kind === 'quota') {
         const question = `${usageLimitMessage(korean, limitedAt(engine.id, channel))}${!toolStarted ? '' : korean ? ' 이미 일부 작업이 진행됐을 수 있어서, 다시 시작하면 남은 것만 이어서 할게요.' : ' Some steps may already have run, so when I resume I will continue only the unfinished part.'}`
         turnOutcomes.set(channel, { answer: question, asked: true, unfinished: true, steps: 0 })
