@@ -19,7 +19,7 @@ export function useApp(): AppState {
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [activity, setActivity] = useState<Activity>('bots')
-  const [theme, setTheme] = useState<'light' | 'dark'>(DEFAULT_THEME)
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => document.documentElement.dataset['theme'] === 'dark' ? 'dark' : 'light')
   const [vaultReady, setVaultReady] = useState(false)
   const [vaultError, setVaultError] = useState<{ message: string; root: string } | null>(null)
 

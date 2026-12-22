@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest'
 import { WorkChip, WorkPanel, watchedLane, frontFrame, panelShown, previewAppVisible, previewNeighbor, previewSlot, shownFrames, useWorkPanel } from '../src/renderer/src/components/WorkPanel.js'
 import type { PreviewFrame } from '../src/renderer/src/components/usePreviewFrames.js'
 import type { Seat } from '../src/renderer/src/components/WorkPanel.js'
+vi.stubGlobal('localStorage', { getItem: () => null })
 vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
 vi.mock('../src/renderer/src/lib/webPane.js', () => ({ webPane: {} }))
 vi.mock('../src/renderer/src/lib/appPreviewStream.js', () => ({ setAppPreviewVisible: () => undefined }))

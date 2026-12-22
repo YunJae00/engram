@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 import { ROOM_STATES } from '../../../packages/core/src/friend-room.js'
 
 const fake = vi.hoisted(() => ({ props: [] as Record<string, unknown>[], send: undefined as undefined | ((message: string, attachments: unknown[]) => void), api: { roomSend: vi.fn(async () => true), botTranscript: vi.fn(async () => []), botsList: vi.fn(async () => []), chatActive: vi.fn(async () => []), tasksList: vi.fn(async () => []), onEvent: vi.fn(() => () => {}) } }))
+vi.stubGlobal('localStorage', { getItem: () => null })
 vi.mock('../src/renderer/src/api.js', () => ({ api: fake.api }))
 vi.mock('../src/renderer/src/components/BotMessages.js', async () => { const react = await import('react'); return { BotMessages: (props: { messages: unknown[]; after?: (message: unknown) => unknown; foot?: unknown; children?: unknown }) => { fake.props.push(props); const { messages, after, foot, children } = props; return react.createElement('div', { 'data-testid': 'bot-messages' }, ...messages.map(message => after?.(message) as never), foot as never, children as never) } } })
 vi.mock('../src/renderer/src/components/ThreadAsks.js', async () => { const react = await import('react'); return { ThreadAsks: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'room-cards', 'data-room': botId }) } })

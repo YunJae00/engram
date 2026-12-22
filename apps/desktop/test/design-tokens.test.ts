@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { contrastRatio, type Rgba } from '../e2e/visual/spec.js'
@@ -75,6 +75,10 @@ describe('design tokens', () => {
     expect(room).toMatch(/\.bubble-msg\.assistant \{[^}]*padding: var\(--space-3\) var\(--space-4\); background: var\(--fill-card\);/)
     expect(room).not.toMatch(/\.bubble-(msg|turn|caption)[^{]*\{[^}]*(box-shadow|border:)/)
   })
+})
+
+it('every scroll area keeps the scrollbar of the app: a scrollbar-width anywhere would bring back the one the system draws', () => {
+  for (const file of readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.css'))) expect(readFileSync(join(SRC, file), 'utf8'), file).not.toMatch(/scrollbar-(width|color)/)
 })
 
 describe('token scan', () => {

@@ -50,10 +50,10 @@ export function QuickCapture() {
   }, [])
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
-    let theme: AppSettingsDto['theme'] = DEFAULT_THEME, alive = true, updated = false
-    const apply = () => { document.documentElement.dataset['theme'] = theme === 'system' ? media.matches ? 'dark' : 'light' : theme ?? DEFAULT_THEME }
-    const off = api.onEvent(event => { if (event.type === 'settings:changed') { updated = true; theme = event.settings.theme; apply() } })
-    void api.settingsGet().then(settings => { if (alive && !updated) { theme = settings.theme; apply() } }).catch(() => undefined)
+    let theme: NonNullable<AppSettingsDto['theme']> = DEFAULT_THEME, alive = true, updated = false
+    const apply = () => { document.documentElement.dataset['theme'] = theme === 'system' ? media.matches ? 'dark' : 'light' : theme }
+    const off = api.onEvent(event => { if (event.type === 'settings:changed') { updated = true; theme = event.settings.theme ?? DEFAULT_THEME; apply() } })
+    void api.settingsGet().then(settings => { if (alive && !updated) { theme = settings.theme ?? DEFAULT_THEME; apply() } }).catch(() => undefined)
     media.addEventListener('change', apply)
     return () => { alive = false; off(); media.removeEventListener('change', apply) }
   }, [])

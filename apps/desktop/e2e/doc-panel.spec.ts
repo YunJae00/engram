@@ -42,6 +42,18 @@ test('a document a bot made opens beside the chat, the chat stays usable, and a 
   await mkdir(SHOTS, { recursive: true })
   await writeFile(join(SHOTS, 'B12-1-doc-beside-chat.png'), await windowPng(app, page))
 
+  const grip = panel.getByTestId('pane-grip'), wide = () => panel.evaluate(node => node.getBoundingClientRect().width)
+  const before = await wide(), edge = (await grip.boundingBox())!
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + 200)
+  await page.mouse.down()
+  await page.mouse.move(edge.x + edge.width / 2 - 80, edge.y + 200, { steps: 4 })
+  await page.mouse.up()
+  await expect.poll(wide).toBe(before + 80)
+  await grip.press('ArrowRight')
+  await expect.poll(wide).toBe(before + 64)
+  await expect(grip).toHaveAttribute('aria-valuenow', String(before + 64))
+  await expect(panel).toHaveAttribute('data-mode', 'docked')
+
   const input = page.getByTestId('bots-input')
   await expect(input).toBeEnabled()
   await input.fill('대파는 집에 있어, 빼 줘')

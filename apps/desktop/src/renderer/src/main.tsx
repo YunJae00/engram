@@ -4,7 +4,7 @@ import { api } from './api.js'
 import { App } from './App.js'
 import { uiLanguage } from './i18n.js'
 import { motionMs } from './lib/motion.js'
-import { DEFAULT_THEME } from '../../shared/theme.js'
+import { firstTheme } from '../../shared/theme.js'
 import './styles.css'
 
 for (const key of Object.keys(localStorage)) {
@@ -14,7 +14,7 @@ for (const key of Object.keys(localStorage)) {
   localStorage.removeItem(key)
 }
 
-document.documentElement.dataset['theme'] = DEFAULT_THEME
+document.documentElement.dataset['theme'] = firstTheme(location.search)
 
 document.documentElement.dataset['platform'] = api.platform
 try {

@@ -78,6 +78,7 @@ export const en = {
   'presence.waiting': 'Waiting for you',
   'presence.screen': 'Using a screen',
   'main.pick': 'Pick a chat from the list.',
+  'pane.resize': 'Resize',
   'list.unread': '{n} unread',
   'list.online': 'On',
   'list.offline': 'Off',

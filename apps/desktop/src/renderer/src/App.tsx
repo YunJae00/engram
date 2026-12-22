@@ -1,15 +1,17 @@
 import { botChannel } from '../../shared/place.js'
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { api } from './api.js'
 import { AppNotices, Toast, useToastDismiss } from './components/AppNotices.js'
 import { ComputerStatus } from './components/ComputerStatus.js'
 import { FirstSetup } from './components/FirstSetup.js'
+import { PaneGrip } from './components/PaneGrip.js'
 import { AppProvider } from './state.js'
 import { useShellState } from './state-slices.js'
 import { t } from './i18n.js'
 import { threadLang, threadWords } from './lib/threadLang.js'
 import { botThreads } from './lib/botThreadsLive.js'
 import { ListBody, useListRows } from './list/ListWindow.js'
+import { usePaneWidth } from './lib/paneWidth.js'
 import { shownAfter } from './lib/shownRoom.js'
 import type { ListRows } from 'core'
 import type { FirstSetupDto, UpdateCheckDto } from '../../shared/types.js'
@@ -95,25 +97,15 @@ function MainPanes({ personName, notices, onSettings }: { personName: string; no
   const { selected, pick, detach } = useShownRoom(rows, narrow)
   const shown = useRef(selected)
   shown.current = selected
-  const [width, setWidth] = useState(() => Math.min(SIDEBAR.most, Math.max(SIDEBAR.least, Number(localStorage.getItem(SIDEBAR_KEY)) || SIDEBAR.start)))
-  const drag = (down: ReactMouseEvent) => {
-    down.preventDefault()
-    const move = (e: MouseEvent) => setWidth(Math.min(SIDEBAR.most, Math.max(SIDEBAR.least, e.clientX)))
-    const up = (e: MouseEvent) => {
-      window.removeEventListener('mousemove', move)
-      window.removeEventListener('mouseup', up)
-      localStorage.setItem(SIDEBAR_KEY, String(Math.min(SIDEBAR.most, Math.max(SIDEBAR.least, e.clientX))))
-    }
-    window.addEventListener('mousemove', move)
-    window.addEventListener('mouseup', up)
-  }
+  const [width, setWidth] = usePaneWidth(SIDEBAR_KEY, SIDEBAR)
+  useEffect(() => { api.titleBarOnList(narrow); return () => api.titleBarOnList(false) }, [narrow])
   useEffect(() => api.onEvent((e) => {
     if (e.type === 'task:notice' && shown.current && e.foreground?.lane === botChannel(shown.current)) showToast(takenNotice(shown.current, e.foreground.app))
   }), [showToast])
   return <div className="main-shell" data-testid="main-shell" data-narrow={narrow || undefined} style={{ '--sidebar-width': `${width}px` } as CSSProperties}>
     <ListBody rows={rows} personName={personName} selected={narrow ? null : selected} notices={notices} onPick={pick} onDetach={detach} onSettings={onSettings} />
     {!narrow && <>
-      <div className="main-divider" role="separator" aria-orientation="vertical" onMouseDown={drag} />
+      <PaneGrip side="left" width={width} span={SIDEBAR} onWidth={setWidth} />
       <main className="main-room" data-testid="main-room">
         {selected
           ? <Suspense fallback={null}><RoomView key={selected} room={selected} rows={rows} onOpen={pick} /></Suspense>

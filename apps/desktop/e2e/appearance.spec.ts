@@ -123,6 +123,21 @@ test('a theme save that fails shows a toast, preserves the saved choice and allo
   await expect.poll(() => page.evaluate(() => window.engram.settingsGet().then(value => value.theme))).toBe('dark')
 })
 
+test('a window paints the saved theme first and never another one on the way', async () => {
+  await page.evaluate(() => window.engram.settingsSet({ theme: 'dark' }))
+  await app.close()
+  await start()
+  await page.addInitScript(() => {
+    const seen: string[] = []
+    Object.assign(window, { seenThemes: seen })
+    new MutationObserver(records => { for (const record of records) if (record.attributeName === 'data-theme') seen.push(document.documentElement.dataset['theme']!) }).observe(document, { attributes: true, subtree: true, attributeFilter: ['data-theme'] })
+  })
+  await page.reload()
+  await expect(page.getByTestId('list-window')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.engram.settingsGet().then(value => value.theme))).toBe('dark')
+  expect([...new Set(await page.evaluate(() => (window as unknown as { seenThemes: string[] }).seenThemes))]).toEqual(['dark'])
+})
+
 test('native window activation marks the list window focused without recoloring controls', async () => {
   const accents: string[] = []
   for (const active of [true, false, true]) {

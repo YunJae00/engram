@@ -371,6 +371,7 @@ export const ko4 = {
   'presence.waiting': '답을 기다려요',
   'presence.screen': '화면을 쓰고 있어요',
   'main.pick': '목록에서 대화를 골라 주세요.',
+  'pane.resize': '너비 조절',
   'list.unread': '안 읽은 메시지 {n}개',
   'list.online': '켜져 있음',
   'list.offline': '꺼져 있음',

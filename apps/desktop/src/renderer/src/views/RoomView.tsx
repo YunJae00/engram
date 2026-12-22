@@ -1,5 +1,5 @@
 import { ArrowDown, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import type { ListRow, ListRows } from 'core'
 import { isRoom, stateTurn, type RoomState } from '../../../shared/rooms.js'
 import type { BotDto, ChatAttachmentDto, RoomJobsDto, RoomLineDto } from '../../../shared/types.js'
@@ -237,7 +237,7 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
     : <><ReplyNotice room={room} messages={messages} bots={bots} self={self} lang={lang} /><MentionAway room={room} roster={roster} group={group} /><ChatNotice /></>
   return <>
     <RoomHead row={row} mine={new Map((rows?.people[0]?.rows ?? []).map(one => [one.room, one]))} naming={bot && isUntitledBotName(bot.name.trim()) ? { id: bot.id, name: bot.name, taken: bots.filter(one => one.id !== room).map(one => one.name.trim()), onNamed: () => zone.current?.querySelector('textarea')?.focus() } : undefined}>{group && <MemberStrip room={room} seats={seats} bots={bots} rows={rows} onOpen={onOpen} screens={here} onWatch={one => { seat(one); webPane.open(one) }} />}{caps.panel && <WorkChip panel={panel} lang={lang} />}</RoomHead>
-    <section className="room-body bots-main" ref={host}>
+    <section className="room-body bots-main" ref={host} style={{ '--panel-width': `${panel.width}px` } as CSSProperties}>
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && empty}

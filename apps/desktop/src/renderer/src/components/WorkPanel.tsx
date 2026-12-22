@@ -5,6 +5,8 @@ import { threadWords, type ThreadLang } from '../lib/threadLang.js'
 import { webPane } from '../lib/webPane.js'
 import { keepTabInView } from '../lib/tabRow.js'
 import { setAppPreviewVisible } from '../lib/appPreviewStream.js'
+import { usePaneWidth } from '../lib/paneWidth.js'
+import { PaneGrip } from './PaneGrip.js'
 import { PreviewCard, previewIcon } from './PreviewCard.js'
 import type { PreviewFrame } from './usePreviewFrames.js'
 import { useNewer, type DocTab } from '../lib/docTabs.js'
@@ -13,6 +15,8 @@ import type { ArtifactViewDto } from '../../../shared/types.js'
 import { t } from '../i18n.js'
 import { Avatar, avatarFace } from './Avatar.js'
 import type { BotDto } from '../../../shared/types.js'
+
+export const PANEL = { least: 300, start: 360, most: 640 }
 
 type Choice = 'auto' | 'open' | 'closed'
 const choices = new Map<string, Choice>()
@@ -57,6 +61,7 @@ export function useWorkPanel(lane: string, all: PreviewFrame[], docs: readonly D
   const frames = [...shownFrames(all, busy), ...docs.map(docFrame)]
   const [choice, setChoice] = useState<Choice>(() => choices.get(lane) ?? 'auto')
   const [selected, setSelected] = useState<string>()
+  const [width, setWidth] = usePaneWidth('engram.workpanel.width', PANEL)
   const choose = (next: Choice) => { choices.set(lane, next); setChoice(next) }
   useEffect(() => { setChoice(choices.get(lane) ?? 'auto'); setSelected(undefined) }, [lane])
   const working = busy && frames.length > 0
@@ -77,7 +82,7 @@ export function useWorkPanel(lane: string, all: PreviewFrame[], docs: readonly D
     update(); document.addEventListener('visibilitychange', update)
     return () => { document.removeEventListener('visibilitychange', update); setAppPreviewVisible(lane, false, presence) }
   }, [lane, live, presence])
-  return { lane, frames, front, shown, paged, compact, select: setSelected, open: () => choose('open'), close: () => choose('closed') }
+  return { lane, frames, front, shown, paged, compact, width, resize: setWidth, select: setSelected, open: () => choose('open'), close: () => choose('closed') }
 }
 type Panel = ReturnType<typeof useWorkPanel>
 
@@ -92,6 +97,7 @@ export function WorkPanel({ panel, busy, lang, seats, onSeat }: { panel: Panel; 
   if (!front || !panel.shown) return null
   const words = threadWords(lang).workPreview
   return <aside className="work-panel" data-testid="work-panel" data-mode={panel.compact ? 'sheet' : 'docked'} data-lane={lane} aria-label={words.title}>
+    <PaneGrip side="right" width={panel.width} span={PANEL} onWidth={panel.resize} />
     <SeatTabs seats={seats} lane={lane} lang={lang} onSeat={onSeat} />
     <header className="work-panel-head">
       {frames.length < 2 ? <strong className="work-panel-title">{front.source === 'doc' ? front.title : words.title}</strong> : <div className="work-tabs" role="tablist" aria-label={words.choose} onKeyDown={event => {

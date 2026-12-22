@@ -13,6 +13,7 @@ import { useNativeBrowser } from '../lib/nativeSurfaces.js'
 import { t } from '../i18n.js'
 import { useShellState } from '../state-slices.js'
 import { BrowserActions } from './BrowserActions.js'
+import { PaneGrip } from './PaneGrip.js'
 import { useBrowserViewport } from '../lib/useBrowserViewport.js'
 import { browserAddress } from '../lib/browser-start.js'
 import { useComposingGuard } from '../lib/composing.js'
@@ -157,25 +158,7 @@ export function WebPane({ channel, busy, docked, onStop, children, toolbar }: { 
     if (!showing || native) return
     void api.agentRefresh().catch(() => {})
   }, [showing, url, native])
-  const drag = (down: React.MouseEvent) => {
-    down.preventDefault()
-    const fromX = down.clientX
-    const started = width || Math.round(window.innerWidth * DEFAULT_SHARE)
-    const move = (e: MouseEvent) => {
-      const next = Math.max(MIN_W, Math.min(window.innerWidth * MAX_SHARE, started + (fromX - e.clientX)))
-      setWidth(next)
-    }
-    const up = () => {
-      window.removeEventListener('mousemove', move)
-      window.removeEventListener('mouseup', up)
-      setWidth((held) => {
-        localStorage.setItem(WIDTH_KEY, String(held))
-        return held
-      })
-    }
-    window.addEventListener('mousemove', move)
-    window.addEventListener('mouseup', up)
-  }
+  const span = { least: MIN_W, start: window.innerWidth * DEFAULT_SHARE, most: window.innerWidth * MAX_SHARE }
   const stage = useRef<HTMLDivElement>(null)
   useBrowserViewport(stage, channel, Boolean(liveHere || frozen) && target !== null && !native && active)
   if (!held.mode) return null
@@ -190,7 +173,7 @@ export function WebPane({ channel, busy, docked, onStop, children, toolbar }: { 
       ref={(element) => { box.current = element; if (element) element.inert = closing }}
       style={width ? ({ '--web-pane-width': `${width}px` } as CSSProperties) : undefined}
     >
-      <div className="web-pane-grip" onMouseDown={drag} aria-hidden />
+      <PaneGrip side="right" width={width || span.start} span={span} onWidth={next => { setWidth(next); localStorage.setItem(WIDTH_KEY, String(next)) }} />
       <div className="web-pane-inner">
         {toolbar}
         <BrowserTabs channel={channel} tabs={mine ? tabs : []} />

@@ -111,7 +111,7 @@
 }
 @media (min-resolution: 2dppx) { :root { --hairline: 0.5px; } }
 [data-platform='darwin'] { --title-start: 80px; }
-:root:not([data-platform='darwin']) { --title-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px))); --title-below: env(titlebar-area-height, 40px); }
+:root:not([data-platform='darwin']) { --title-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px))); --title-below: env(titlebar-area-height, var(--title-height)); }
 
 [data-theme='light'] {
   color-scheme: light;

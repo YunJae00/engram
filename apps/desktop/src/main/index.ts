@@ -58,7 +58,8 @@ import { recordStalls } from './stall-recorder.js'
 import { markFirstSetup } from './first-setup.js'
 import { friendLoopback } from './friend-window.js'
 import { userDataPath } from './user-data.js'
-import { GROUND, titleBarColors } from './title-bar.js'
+import { themeQuery } from '../shared/theme.js'
+import { GROUND, TITLE_HEIGHT, titleBarColors } from './title-bar.js'
 
 app.setPath('userData', userDataPath(app.getPath('appData'), process.env['ENGRAM_USERDATA']))
 initLog(join(app.getPath('userData'), 'logs'))
@@ -139,8 +140,9 @@ const watchers: NotesWatchHandle[] = []
 const QUICK_CAPTURE_SHORTCUT = 'CommandOrControl+Shift+Space'
 
 async function loadRenderer(win: BrowserWindow, hash?: string): Promise<void> {
-  if (isDev) await win.loadURL(process.env['ELECTRON_RENDERER_URL']! + (hash ? `#${hash}` : ''))
-  else await win.loadFile(join(import.meta.dirname, '../renderer/index.html'), hash ? { hash } : undefined)
+  const query = themeQuery(nativeTheme.shouldUseDarkColors)
+  if (isDev) await win.loadURL(process.env['ELECTRON_RENDERER_URL']! + `?${new URLSearchParams(query)}${hash ? `#${hash}` : ''}`)
+  else await win.loadFile(join(import.meta.dirname, '../renderer/index.html'), { query, ...(hash ? { hash } : {}) })
 }
 
 const webPreferences = {
@@ -175,15 +177,16 @@ function appGround(): string {
 }
 
 const dimmedBy = new Map<number, number>()
+const onList = new Set<number>()
 function paintTitleBar(win: BrowserWindow): void {
   if (process.platform === 'darwin' || win.isDestroyed()) return
-  try { win.setTitleBarOverlay({ ...titleBarColors(nativeTheme.shouldUseDarkColors, (dimmedBy.get(win.webContents.id) ?? 0) > 0), height: 40 }) } catch { }
+  try { win.setTitleBarOverlay({ ...titleBarColors(nativeTheme.shouldUseDarkColors, (dimmedBy.get(win.webContents.id) ?? 0) > 0, onList.has(win.webContents.id)), height: TITLE_HEIGHT }) } catch { }
 }
 
 function windowFrame(): Partial<Electron.BrowserWindowConstructorOptions> {
   return process.platform === 'darwin'
     ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 16 } }
-    : { titleBarStyle: 'hidden', titleBarOverlay: { ...titleBarColors(nativeTheme.shouldUseDarkColors, false), height: 40 } }
+    : { titleBarStyle: 'hidden', titleBarOverlay: { ...titleBarColors(nativeTheme.shouldUseDarkColors, false, false), height: TITLE_HEIGHT } }
 }
 
 const FRAME_ATTEMPT = () => join(app.getPath('userData'), 'window-frame-attempt')
@@ -406,6 +409,13 @@ function registerBaseIpc(): void {
     const win = BrowserWindow.fromWebContents(event.sender), id = event.sender.id
     if (!win || typeof on !== 'boolean') return
     dimmedBy.set(id, Math.max(0, (dimmedBy.get(id) ?? 0) + (on ? 1 : -1)))
+    paintTitleBar(win)
+  })
+  ipcMain.on('window:onList', (event, on: unknown) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || typeof on !== 'boolean') return
+    if (on) onList.add(event.sender.id)
+    else onList.delete(event.sender.id)
     paintTitleBar(win)
   })
   ipcMain.on('ui:longtask', (_e, ms: unknown) => { if (typeof ms === 'number' && ms >= 200) { flog('renderer-longtask', `${Math.round(ms)}ms`); noteStall(ms) } })

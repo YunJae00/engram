@@ -92,6 +92,11 @@ test('no control in the head rows sits under the window buttons, wide, at the na
     expect(shown.map(one => one.id)).toContain('list-plus')
     if (width >= 560) expect(shown.length).toBeGreaterThan(2)
     expect(shown.filter(one => overlaps(one, area)).map(one => one.id), `${width}px`).toEqual([])
+    if (process.platform !== 'darwin') expect(area.height, `${width}px`).toBe(await page.locator('.list-tools').evaluate(node => node.getBoundingClientRect().height))
+    if (width === 1040) expect(await page.getByTestId('room-head').evaluate(head => {
+      const box = head.getBoundingClientRect(), title = head.querySelector('.room-chip')!.getBoundingClientRect()
+      return Math.abs(title.x + title.width / 2 - box.x - box.width / 2)
+    })).toBeLessThanOrEqual(1)
     if (shot) await writeFile(`${SHOTS}${shot}.png`, await windowPng(app, page))
   }
 })
