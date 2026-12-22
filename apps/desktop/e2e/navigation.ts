@@ -86,6 +86,11 @@ export async function steadily(page: Page, read: () => Promise<number[]>): Promi
   }
 }
 
+export async function threadAtFoot(thread: Locator): Promise<void> {
+  await steadily(thread.page(), () => thread.evaluate(node => [node.scrollHeight, node.clientHeight]))
+  await expect.poll(() => thread.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(1)
+}
+
 export async function windowPng(app: ElectronApplication, target: Page | Locator, path?: string): Promise<Buffer> {
   const page = 'page' in target ? target.page() : target
   const rect = 'page' in target ? await target.evaluate(node => {

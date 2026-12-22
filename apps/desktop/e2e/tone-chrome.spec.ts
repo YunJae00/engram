@@ -3,7 +3,7 @@ import { appendBotTurn, initVault, type Bot } from 'core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, openSettings, windowSize, windowPng } from './navigation.js'
+import { closeTestApp, openSettings, threadAtFoot, windowSize, windowPng } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -169,7 +169,7 @@ test('messenger tokens and chrome on key screens', async () => {
       const one = await roomWindow(app, bot.id)
       await windowSize(app, one, 1280, 800)
       await expect(one.getByTestId('bots-input')).toBeVisible()
-      await one.waitForTimeout(400)
+      await threadAtFoot(one.getByTestId('bots-thread'))
       const empty = await one.evaluate(() => {
         const thread = document.querySelector('.bots-thread')!.getBoundingClientRect()
         for (let y = thread.bottom - 6; y > thread.top + 4; y -= 8) {

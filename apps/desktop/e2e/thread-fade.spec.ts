@@ -3,7 +3,7 @@ import { appendBotTurn, initVault } from 'core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, settleAnimations, windowSize } from './navigation.js'
+import { closeTestApp, threadAtFoot, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -36,7 +36,7 @@ test('an in-view message with empty space above it is fully opaque', async () =>
   const answers = thread.locator('.bubble-msg.assistant')
   await expect(answers).toHaveCount(6)
   await expect(thread.locator('.bubble-msg.checking')).toHaveCount(0)
-  await settleAnimations(page)
+  await threadAtFoot(thread)
   const spot = await thread.evaluate(node => {
     const bubbles = [...node.querySelectorAll<HTMLElement>('.bubble-msg.assistant')]
     const first = bubbles[1]!

@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { closeTestApp, sendEngramEvent, settleAnimations } from './navigation.js'
+import { closeTestApp, sendEngramEvent, threadAtFoot } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { appendBotTurn, initVault, type Bot } from 'core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -156,7 +156,7 @@ test('each chat in its own room window shows its messages, not black voids, and 
           ])
           await expect(page.getByTestId('preview-card').locator('canvas[data-painted], img').first()).toBeVisible({ timeout: 20_000 })
         } else await expect(page.getByTestId('preview-card')).toHaveCount(0)
-        await settleAnimations(page)
+        await threadAtFoot(page.getByTestId('bots-thread'))
         const spot = await probe(page)
         const shot = await capture(page)
         await test.info().attach(`single-${index}-${theme}-${card ? 'card' : 'nocard'}`, { body: shot.png, contentType: 'image/png' })
