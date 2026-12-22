@@ -1,5 +1,5 @@
 .main-shell { flex: 1; min-width: 0; min-height: 0; display: flex; }
-.main-shell > .list-window { flex: none; width: var(--sidebar-width); }
+.main-shell > .list-window { flex: none; width: min(var(--sidebar-width), 100vw - var(--title-end) - 160px); }
 .main-shell[data-narrow] > .list-window { flex: 1; width: auto; }
 .main-shell > .pane-grip { position: relative; z-index: 2; flex: none; width: 6px; margin: 0 -3px; }
 .main-room { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg-window); }

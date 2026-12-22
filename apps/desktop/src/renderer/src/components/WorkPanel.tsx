@@ -89,7 +89,7 @@ type Panel = ReturnType<typeof useWorkPanel>
 export function WorkChip({ panel, lang }: { panel: Panel; lang: ThreadLang }) {
   if (!panel.front || panel.shown || panel.paged) return null
   const Icon = previewIcon(panel.front)
-  return <button type="button" className="work-chip" data-testid="work-chip" onClick={panel.open}><Icon size={14} aria-hidden />{threadWords(lang).workPreview.show}</button>
+  return <button type="button" className="work-chip" data-testid="work-chip" onClick={panel.open}><Icon size={14} aria-hidden /><span>{threadWords(lang).workPreview.show}</span></button>
 }
 
 export function WorkPanel({ panel, busy, lang, seats, onSeat }: { panel: Panel; busy: boolean; lang: ThreadLang; seats: readonly Seat[]; onSeat(lane: string): void }) {

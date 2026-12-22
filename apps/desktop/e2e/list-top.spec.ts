@@ -1,9 +1,10 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { changeRooms, newRoom } from 'core'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { peerWorld } from './peer-world.js'
-import { listWindow, shownRoom } from './room-window.mjs'
-import { windowPng, windowSize } from './navigation.js'
+import { listWindow, roomWindow, shownRoom } from './room-window.mjs'
+import { sendEngramEvent, windowPng, windowSize } from './navigation.js'
 
 const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/parity/shots/impl/', import.meta.url))
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
@@ -99,4 +100,75 @@ test('no control in the head rows sits under the window buttons, wide, at the na
     })).toBeLessThanOrEqual(1)
     if (shot) await writeFile(`${SHOTS}${shot}.png`, await windowPng(app, page))
   }
+})
+
+const LONG = '아주 긴 이름을 가진 분기 보고서 담당 봇'
+
+async function captionLayout(page: Page): Promise<void> {
+  if (process.platform === 'darwin') await page.evaluate(() => { delete document.documentElement.dataset['platform'] })
+}
+
+async function headFaults(page: Page): Promise<string[]> {
+  return page.getByTestId('room-head').evaluate(head => {
+    const overlay = (navigator as Navigator & { windowControlsOverlay?: { visible: boolean; getTitlebarAreaRect(): DOMRect } }).windowControlsOverlay
+    const caption = overlay?.visible ? overlay.getTitlebarAreaRect().right : innerWidth - 140
+    const room = head.getBoundingClientRect(), chip = head.querySelector('.work-chip')?.getBoundingClientRect(), faults: string[] = []
+    const title = head.querySelector('.room-chip, .bot-name, .bot-name-edit')!.getBoundingClientRect()
+    if (title.width < 60) faults.push(`title only ${title.width} wide`)
+    if (chip && chip.width < 38) faults.push(`screen button only ${chip.width} wide`)
+    for (const node of head.querySelectorAll('.room-chip, .bot-name, .bot-name-edit, .bot-name-field, .member-face, .work-chip')) {
+      const box = node.getBoundingClientRect()
+      if (box.left < room.left) faults.push(`${node.className} leaves the room by ${room.left - box.left}`)
+      if (box.right > caption) faults.push(`${node.className} is ${box.right - caption} under the window buttons`)
+      if (chip && !node.matches('.work-chip') && box.right > chip.left) faults.push(`${node.className} is ${box.right - chip.left} under the screen button`)
+    }
+    const off = title.x + title.width / 2 - room.x - room.width / 2
+    if (!chip && (room.width - title.width) / 2 >= room.right - caption + 16 && Math.abs(off) > 1) faults.push(`title off centre by ${off}`)
+    return faults
+  })
+}
+
+test('the room title, the member faces and the screen button stay clear of the window buttons and of each other at every width, list width and window', async () => {
+  test.setTimeout(240_000)
+  const world = await peerWorld('e2e-head-clear', [LONG, '새 봇', '가람', '나린', '다솜', '라온'], {})
+  const ids = Object.values(world.bots).map(bot => bot.id)
+  const made = await changeRooms(world.paths, (rooms, bots) => { const room = newRoom(ids, bots); rooms.push(room); return room.id })
+  if (!made.ok) throw new Error(made.reason)
+  const cases = [[LONG, 'long name'], ['새 봇', 'name field'], ['가람', 'short name']].map(([name, label]) => ({ id: world.bots[name!]!.id, label })).concat({ id: made.value, label: 'group' })
+  app = await world.launch(undefined, { ENGRAM_ENGINE: 'none' })
+  const page = await listWindow(app)
+  await captionLayout(page)
+  const faults: string[] = []
+  const data = await app.evaluate(({ nativeImage }) => nativeImage.createFromBuffer(Buffer.alloc(64 * 40 * 4, 0x80), { width: 64, height: 40 }).toDataURL())
+  const show = (id: string) => sendEngramEvent(app!, { type: 'desktop:preview', frames: [{ id: `bot-${id}:window:Sheets`, lane: `bot-${id}`, title: 'Sheets', at: Date.now(), captureState: 'ready', current: false, data }] })
+  const check = async (at: Page, label: string) => { faults.push(...(await headFaults(at)).map(fault => `${label}: ${fault}`)) }
+  for (const { id, label } of cases) {
+    await windowSize(app, page, 1040, 640)
+    await page.getByTestId(`list-row-${id}`).locator('.list-row-main').click()
+    const pane = await shownRoom(page, id)
+    for (const chip of [false, true]) {
+      if (chip) await show(id)
+      await expect(pane.getByTestId('work-chip'), label).toHaveCount(chip ? 1 : 0)
+      for (const key of ['Home', 'End']) {
+        await windowSize(app, page, 1040, 640)
+        await page.locator('.main-shell > .pane-grip').press(key)
+        for (const width of [1040, 860, 700, 600, 560]) {
+          await windowSize(app, page, width, 640)
+          await check(page, `${label}, list ${key}, ${width}${chip ? ' screen' : ''}`)
+        }
+      }
+    }
+    const own = await roomWindow(app, id)
+    await captionLayout(own)
+    for (const chip of [false, true]) {
+      if (chip) await show(id)
+      await expect(own.getByTestId('work-chip'), label).toHaveCount(chip ? 1 : 0)
+      for (const width of [720, 420, 340]) {
+        await windowSize(app, own, width, 640)
+        await check(own, `${label}, own window, ${width}${chip ? ' screen' : ''}`)
+      }
+    }
+    await own.close()
+  }
+  expect(faults).toEqual([])
 })

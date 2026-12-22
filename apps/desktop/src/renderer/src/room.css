@@ -1,8 +1,9 @@
 .room-window { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--bg-window); color: var(--text); font: var(--t-body); container: conversation / inline-size; }
 
-.room-head { --head-end: calc(var(--space-4) + var(--title-end)); position: relative; flex: none; display: grid; grid-template-columns: minmax(var(--space-4), 1fr) minmax(0, min(320px, max(100cqi - 2 * var(--head-end), 160px))) minmax(var(--head-end), 1fr); align-content: center; justify-items: center; gap: 2px 0; min-height: var(--title-height); padding: 6px 0; -webkit-app-region: drag; }
-.room-head:has(> .work-chip) { --head-end: calc(var(--title-end) + 132px); }
-.room-head > :not(.work-chip) { grid-column: 2; max-width: 100%; }
+.room-head { --head-end: calc(var(--space-4) + var(--title-end)); --title-most: min(320px, max(100cqi - 2 * var(--head-end), 160px)); --title-track: fit-content(var(--title-most)); position: relative; flex: none; display: grid; grid-template-columns: minmax(var(--space-4), 1fr) var(--title-track) minmax(var(--head-end), 1fr); align-content: center; justify-items: center; gap: 2px 0; min-height: var(--title-height); padding: 6px 0; -webkit-app-region: drag; }
+.room-head:has(> .work-chip) { --work-chip: clamp(38px, 100cqi - var(--title-end) - 160px, 114px); --head-end: calc(var(--title-end) + var(--work-chip) + 20px); }
+.room-head:has(> .bot-name-edit) { --title-track: minmax(0, min(240px, var(--title-most))); }
+.room-head > :not(.work-chip) { grid-column: 2; min-width: 0; max-width: 100%; }
 .room-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 5px; border-radius: var(--radius-full); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), var(--shadow-raised); }
 button.room-chip { -webkit-app-region: no-drag; transition: background var(--motion) var(--ease); }
 button.room-chip:hover { background: linear-gradient(var(--fill-hover), var(--fill-hover)), var(--bg-raised); }
@@ -11,7 +12,9 @@ button.room-chip:hover { background: linear-gradient(var(--fill-hover), var(--fi
 .room-head :is(.bot-name, .bot-name-edit) { width: min(100%, 240px); margin: 0; -webkit-app-region: no-drag; }
 .room-head .bot-name { width: auto; font: var(--t-name); }
 .room-head .bot-name-field { height: 30px; border-radius: var(--radius-full); font: var(--t-name); }
-.work-chip { position: absolute; top: 8px; right: calc(12px + var(--title-end)); display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text-2); font: var(--t-caption); -webkit-app-region: no-drag; transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
+.work-chip { position: absolute; top: 8px; right: calc(12px + var(--title-end)); max-width: var(--work-chip); display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text-2); font: var(--t-caption); -webkit-app-region: no-drag; transition: background var(--motion) var(--ease), color var(--motion) var(--ease); }
+.work-chip > svg { flex: none; }
+.work-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work-chip:hover { background: var(--fill-selected); color: var(--text); }
 
 .bots-main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; overflow-x: clip; }
@@ -223,7 +226,7 @@ button.sent-chip:hover { color: var(--text); }
 .web-pane-inner { container: web-pane / inline-size; flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg-window); }
 .web-pane .routine-submit { margin: 0 var(--space-3) 10px; }
 
-.member-strip { display: inline-flex; align-items: center; gap: 2px; margin-left: var(--space-2); }
+.member-strip { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px; }
 .member-face { position: relative; display: inline-flex; padding: 2px; border-radius: 50%; }
 .member-face > .screen-mark { right: -2px; bottom: -2px; }
 .room-face { position: relative; display: inline-flex; }
