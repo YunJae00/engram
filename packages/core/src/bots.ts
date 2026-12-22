@@ -10,6 +10,7 @@ import { isSchedule, keptAt, type Schedule } from './schedule.js'
 import { renameWithRetry } from './rename-with-retry.js'
 import { parseAsk } from './ask.js'
 import { withoutReplies } from './agent-history.js'
+import { withAttached } from './attached-names.js'
 import { BOT_NAME_CHARS, botNameKey, botPatchError, cleanName } from './bot-fields.js'
 import { isUntitledBotName, UNTITLED_BOT_NAME } from './untitled-bot.js'
 import { assignCharacter, isCharacterId, newBotId, type CharacterId } from './bot-character.js'
@@ -102,6 +103,7 @@ export interface BotTurn {
   work?: string[]
   at: string
   attachments?: string[]
+  typed?: true
   evidence?: TurnEvidence
   scheduled?: boolean
   aside?: boolean
@@ -450,7 +452,7 @@ export const onBotTurn = (listener: (botId: string, turn?: BotTurn) => void): vo
 export const newTurnId = (): string => randomUUID()
 
 export function appendBotTurn(paths: VaultPaths, botId: string, said: BotTurn, allowed: () => boolean = () => true): Promise<boolean> {
-  const file = chatPath(paths, botId), turn = said.id ? said : { ...said, id: newTurnId() }
+  const file = chatPath(paths, botId), turn: BotTurn = { ...said, id: said.id ?? newTurnId(), ...(said.role === 'user' && said.attachments?.length ? { typed: true } : {}) }
   return serialized(paths, async () => {
     if (turn.key && (await storedRows(paths, botId, Infinity)).some(one => one.key === turn.key)) return false
     await mkdir(join(paths.cache, CHAT_DIR), { recursive: true })
@@ -568,8 +570,11 @@ function cardMark(value: unknown): CardMark | undefined {
   return { task: one.task, id: one.id, words: one.words, url: one.url, host: one.host, ...(one.fate ? { fate: one.fate } : {}) }
 }
 
-function said({ role, text }: Pick<BotTurn, 'role' | 'text'>): { text: string; options?: string[] } {
-  if (role !== 'assistant') return { text }
+function said({ role, text, attachments, typed }: Pick<BotTurn, 'role' | 'text' | 'attachments' | 'typed'>): { text: string; options?: string[] } {
+  if (role !== 'assistant') {
+    const note = !typed && attachments?.length ? withAttached('', attachments) : ''
+    return { text: note && (text === note || text.endsWith(`\n\n${note}`)) ? text.slice(0, -note.length).trimEnd() : text }
+  }
   const ask = parseAsk(text)
   if (ask) return { text: ask.question, ...(ask.options.length ? { options: ask.options } : {}) }
   return { text: withoutReplies(text) }

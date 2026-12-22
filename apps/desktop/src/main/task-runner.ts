@@ -86,6 +86,7 @@ import {
   type TurnStep,
   type VaultPaths,
 } from 'core'
+import { messageWords } from 'core/src/attached-names'
 import { isRoom } from '../shared/rooms.js'
 import { readsKorean } from '../shared/reads-korean.js'
 import type { ChatRequestDto, EngramEvent } from '../shared/types.js'
@@ -178,7 +179,7 @@ export function taskRunner(deps: {
         for (const lost of found.unresolved) {
           const turn = await keptTurn(paths, bot.id, inboxTurnKey(lost.id))
           if (!turn) continue
-          const marked: typeof turn = { ...turn, unresolved: true }
+          const marked: typeof turn = { ...turn, text: messageWords(turn.text, turn.attachments), unresolved: true }
           delete marked.inbox
           const left = turn.attachments?.filter(file => !lostFiles.has(file)) ?? []
           if (left.length) marked.attachments = left; else delete marked.attachments
@@ -192,7 +193,7 @@ export function taskRunner(deps: {
   const start = (): Promise<void> => started ??= recover().catch(error => flog('inbox', error)).then(() => requeueClaimed(paths)).then(async moved => { for (const item of moved) if (item.state === 'queued') unsettled.add(item.botId); else await lostRequest(item) }, error => flog('inbox', error))
   const unread = new Map<string, { key: string; text: string }[]>()
   const resolveUnread = async (botId: string, text: string): Promise<void> => {
-    const marked = unread.get(botId) ?? (await readBotTranscript(paths, botId, Infinity)).flatMap(turn => turn.unresolved && turn.key ? [{ key: turn.key, text: turn.text.trim() }] : [])
+    const marked = unread.get(botId) ?? (await readBotTranscript(paths, botId, Infinity)).flatMap(turn => turn.unresolved && turn.key ? [{ key: turn.key, text: messageWords(turn.text, turn.attachments).trim() }] : [])
     unread.set(botId, marked.filter(one => one.text !== text))
     for (const one of marked) {
       const turn = one.text === text && await keptTurn(paths, botId, one.key)
@@ -627,7 +628,7 @@ export function taskRunner(deps: {
         }
         if (t.inbox && t.inbox !== item.id) await finish(paths, botId, t.inbox, 'done', t.id)
       }
-      task ??= resumed ?? await createTask(paths, request.message, botId)
+      task ??= resumed ?? await createTask(paths, messageWords(request.message, request.attachments), botId)
       const thread = item.kind === 'bot' ? item.thread : undefined
       task = await edit(task.id, t => { t.inbox = item.id; if (item.room) t.room = item.room; if (thread && !t.from) t.from = { botId: thread.path.at(-1)!, job: thread.job, part: thread.part, hop: thread.hop, root: thread.root, path: thread.path }; if (t !== resumed && request.scheduled === true) { t.scheduled = true; if (request.context) t.context = request.context } }) ?? task
       if (thread) await deps.peer?.state(thread.job, thread.part, 'working')
@@ -802,7 +803,7 @@ export function taskRunner(deps: {
     born.set(id, stopsBefore)
     let settle = (): void => undefined
     accepting.set(id, new Promise<void>(resolve => { settle = resolve }))
-    if (kind === 'user' && !guest) void resolveUnread(botId, withoutSecrets(request.message, request.message).trim()).catch(error => flog('inbox', error))
+    if (kind === 'user' && !guest) void resolveUnread(botId, messageWords(withoutSecrets(request.message, request.message), request.attachments).trim()).catch(error => flog('inbox', error))
     const settled = (): void => { accepting.delete(id); settle() }
     const accepted = await queuedAfter(botId, id, watch(id)).catch((error: unknown) => { settled(); throw error })
     if (!accepted.queued) { settled(); return accepted }

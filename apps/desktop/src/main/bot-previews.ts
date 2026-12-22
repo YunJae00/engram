@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type Bot, type VaultPaths } from 'core'
+import { messageWords } from 'core/src/attached-names'
 import { readLastBotTurn } from 'core/src/bot-transcript'
 import { updateBot, type BotPatch } from 'core/src/bots'
 import { repainted } from './avatar-image.js'
@@ -20,7 +21,7 @@ export async function botPreviews(paths: VaultPaths, bots: Bot[]): Promise<BotDt
         let held = cached.get(path)
         if (!held || held.stamp !== stamp) {
           const value = readLastBotTurn(paths, bot.id).then(turn =>
-            turn ? { role: turn.role, text: turn.text.replace(/\s+/g, ' ').trim().slice(0, 200), at: turn.at } : undefined)
+            turn ? { role: turn.role, text: messageWords(turn.text, turn.attachments).replace(/\s+/g, ' ').trim().slice(0, 200), at: turn.at } : undefined)
           held = { stamp, value }
           if (cached.size >= 256) cached.delete(cached.keys().next().value!)
           cached.set(path, held)

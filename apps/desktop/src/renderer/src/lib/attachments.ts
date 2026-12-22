@@ -1,6 +1,6 @@
 import type { ChatAttachmentDto, EngramApi } from '../../../shared/types.js'
 import { botChannel, type BotThreadsStore } from './botThreads.js'
-import { ATTACHMENT_MAX_COUNT, typedText, type AttachmentRefusal } from '../../../shared/attachments.js'
+import { ATTACHMENT_MAX_COUNT, type AttachmentRefusal } from '../../../shared/attachments.js'
 import { t } from '../i18n.js'
 
 export const refusalText = (refused: readonly { name: string; why: AttachmentRefusal }[]): string =>
@@ -14,10 +14,6 @@ export function carriedThrough(before: string, after: string, held: readonly boo
 }
 
 export const withoutHeld = (text: string, held: readonly boolean[]): string => text.split('').filter((_, at) => !held[at]).join('')
-
-export function chatMessage(draft: string, attachments: ChatAttachmentDto[]): string {
-  return draft.trim() || attachments.map(one => one.name).join(', ')
-}
 
 export function putDraftBack(store: BotThreadsStore, botId: string, draft: string, attachments: readonly ChatAttachmentDto[]): void {
   const now = store.thread(botId), typed = !!now.draft || now.attachments.length > 0
@@ -34,8 +30,8 @@ export async function sendFriendMessage(api: Pick<EngramApi, 'roomSend'>, store:
 }
 
 export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[] = []): Promise<void> {
-  const said = chatMessage(draft, attachments)
-  if (!said) return
+  const said = draft.trim()
+  if (!said && !attachments.length) return
   const re = store.thread(botId).reply
   if (!store.thread(botId).busy) return sendNow(api, store, botId, draft, attachments, re)
   const stopCount = store.thread(botId).stopCount, ids = attachments.map(file => file.id)
@@ -45,18 +41,18 @@ export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId
   const answer = await api.chatSay(botChannel(botId), said, ids, ...re ? [re] : []).catch((): Awaited<ReturnType<ChatApi['chatSay']>> => ({ ok: false }))
   if (store.thread(botId).stopCount !== stopCount) { if (!answer.ok && !answer.action) putDraftBack(store, botId, draft, attachments); return }
   if (answer.action === 'stop') { store.stop(botId, answer.reply ?? '', answer.reply); await api.chatAbort?.(botChannel(botId)).catch(() => undefined); store.stopEnded(botId); return }
-  if (answer.inbox) store.seatUser(botId, said, answer.inbox, answer.waits === true)
+  if (answer.inbox) store.seatUser(botId, said, answer.inbox, answer.waits === true, ids)
   if (answer.ok) return
   await api.chatSend({ engineId: '', message: said, history: [], attachments: ids, channel: botChannel(botId), botId, ...(re ? { re } : {}) }).catch(() => putDraftBack(store, botId, draft, attachments))
 }
 
 export async function resendFailed(api: ChatApi, store: BotThreadsStore, botId: string): Promise<void> {
-  const asks = store.failedAsks(botId).map(ask => ({ files: ask.attachments.map(id => ({ id, name: id.slice(37), size: 0 })), draft: typedText(ask.text, ask.attachments) }))
+  const asks = store.failedAsks(botId).map(ask => ({ files: ask.attachments.map(id => ({ id, name: id.slice(37), size: 0 })), draft: ask.text }))
   if (asks.length) await sendBotMessage(api, store, botId, asks.map(ask => ask.draft).filter(Boolean).join('\n\n'), asks.flatMap(ask => ask.files))
 }
 
 async function sendNow(api: ChatApi, store: BotThreadsStore, botId: string, draft: string, attachments: ChatAttachmentDto[], re: string | undefined): Promise<void> {
-  const message = chatMessage(draft, attachments)
+  const message = draft.trim()
   const ids = attachments.map(one => one.id)
   const again = !!store.thread(botId).restored
   const history = store.begin(botId, message, ids, false, re), turn = store.thread(botId).turn

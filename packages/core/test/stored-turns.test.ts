@@ -1,13 +1,14 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { createBot, readBotTranscript } from '../src/bots.js'
+import { appendBotTurn, createBot, readBotTranscript, replaceBotTurn } from '../src/bots.js'
 import { readBotTranscriptPage, readLastBotTurn } from '../src/bot-transcript.js'
 import { listRows } from '../src/list-rows.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 
 const at = (minute: number) => `2026-03-02T04:${String(minute).padStart(2, '0')}:00.000Z`
+const PLAN = '3f2a9c1e-0000-4000-8000-00000000abcd-도면.pdf'
 const KINDS: { kind: string; stored: Record<string, unknown>; read: Record<string, unknown> | null }[] = [
   { kind: 'a plain question from the person', stored: { role: 'user', text: '화분 물 언제 줘?', at: at(0) }, read: { role: 'user', text: '화분 물 언제 줘?', at: at(0) } },
   { kind: 'a plain answer', stored: { role: 'assistant', text: '흙이 마르면 주세요.', at: at(1) }, read: { role: 'assistant', text: '흙이 마르면 주세요.', at: at(1) } },
@@ -25,6 +26,9 @@ const KINDS: { kind: string; stored: Record<string, unknown>; read: Record<strin
   { kind: 'an error line', stored: { role: 'assistant', text: '연결이 끊겼어요.', error: true, errorKind: 'network', provider: 'Claude', at: at(13) }, read: { role: 'assistant', text: '연결이 끊겼어요.', error: true, errorKind: 'network', provider: 'Claude', at: at(13) } },
   { kind: 'a person\'s message that starts like a question row', stored: { role: 'user', text: 'ASK: {"question":"x"}', at: at(14) }, read: { role: 'user', text: 'ASK: {"question":"x"}', at: at(14) } },
   { kind: 'a row of another role', stored: { role: 'system', text: 'x', at: at(15) }, read: null },
+  { kind: 'words an older version stored with a file note', stored: { role: 'user', text: '이 도면 치수 맞아?\n\nAttached: 도면.pdf', attachments: [PLAN], at: at(16) }, read: { role: 'user', text: '이 도면 치수 맞아?', attachments: [PLAN], at: at(16) } },
+  { kind: 'a file an older version stored as its note alone', stored: { role: 'user', text: 'Attached: 도면.pdf', attachments: [PLAN], at: at(17) }, read: { role: 'user', text: '', attachments: [PLAN], at: at(17) } },
+  { kind: 'words that name a file and are marked as typed', stored: { role: 'user', text: 'Attached: 도면.pdf', attachments: [PLAN], typed: true, at: at(18) }, read: { role: 'user', text: 'Attached: 도면.pdf', attachments: [PLAN], typed: true, at: at(18) } },
 ]
 
 async function storedBot(lines: string) {
@@ -66,4 +70,18 @@ it('only a question the bot asked shows choices; a suggestion block on an answer
 it('the list line skips an error line the way it skips progress', () => {
   const turns = [KINDS[1]!.read, KINDS[13]!.read, KINDS[2]!.read] as never
   expect(listRows({ bots: [{ id: 'b', name: 'b', createdAt: at(0), turns }], friends: [], circle: [], working: [], seen: {}, since: at(0) }).people[0]!.rows[0]!.line).toBe('흙이 마르면 주세요.')
+})
+
+it.each(['도면.pdf', 'Attached: 도면.pdf', '이대로 적어 줘\n\nAttached: 도면.pdf', ''])('what the person typed beside a file comes back as typed, also after its row is rewritten: %j', async text => {
+  const { paths, bot } = await storedBot('')
+  await appendBotTurn(paths, bot.id, { role: 'user', text, attachments: [PLAN], at: at(0), key: 'k', inbox: 'i-1' })
+  const first = (await readBotTranscript(paths, bot.id)).at(-1)!
+  expect(first).toMatchObject({ text, attachments: [PLAN] })
+  const rest = { ...first }
+  delete rest.inbox
+  await replaceBotTurn(paths, bot.id, 'k', rest)
+  const turns = await readBotTranscript(paths, bot.id)
+  expect(turns.map(turn => turn.text)).toEqual([text])
+  const row = listRows({ bots: [{ id: bot.id, name: bot.name, createdAt: bot.createdAt, turns }], friends: [], circle: [], working: [], seen: {}, since: at(0) }).people[0]!.rows[0]!
+  expect(row.line).toBe(text.split('\n')[0] || '도면.pdf')
 })

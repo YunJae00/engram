@@ -3,9 +3,11 @@ import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:
 import { join, resolve } from 'node:path'
 import { vaultPaths } from '../../../packages/core/src/vault.js'
 import { attachmentError, ATTACHMENT_MAX_BYTES } from '../src/shared/attachments.js'
-import { typedText, withAttached } from '../src/shared/attachments.js'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { withAttached } from '../../../packages/core/src/attached-names.js'
 import { threadLang } from '../src/renderer/src/lib/threadLang.js'
-import { carriedThrough, chatMessage, putDraftBack, sendBotMessage, sendFriendMessage, withoutHeld } from '../src/renderer/src/lib/attachments.js'
+import { carriedThrough, putDraftBack, sendBotMessage, sendFriendMessage, withoutHeld } from '../src/renderer/src/lib/attachments.js'
 import { botChannel, createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import type { EngramApi, EngramEvent } from '../src/shared/types.js'
 import { appendBotTurn, readBotTranscript, engineCwd, runBot, type Engine, type EngineJobInput } from 'core'
@@ -16,7 +18,10 @@ vi.mock('electron', () => ({
   nativeImage: { createFromBuffer: (data: Buffer) => ({ isEmpty: () => data.toString() !== 'valid image', getSize: () => ({ width: 8, height: 8 }), toBitmap: () => Buffer.alloc(8 * 8 * 4, 255) }) },
   ipcMain: { removeHandler: vi.fn(), handle: (name: string, handler: (...args: unknown[]) => unknown) => state.handlers.set(name, handler) },
 }))
+vi.hoisted(() => { vi.stubGlobal('window', { engram: {} }) })
 vi.mock('../src/main/desktop-access.js', () => ({ desktopOwner: () => state.owner }))
+import { replyQuote } from '../src/renderer/src/components/BotMessages.js'
+import { UserMessage } from '../src/renderer/src/components/ChatAttachment.js'
 import { chatAttachmentIds, previewChatAttachment, readChatAttachments, registerChatAttachmentIpc, saveChatAttachment } from '../src/main/chat-attachments.js'
 
 let root: string
@@ -35,8 +40,6 @@ it('keeps attached bytes in chat cache, includes their content in context, and l
   const first = await saveChatAttachment(paths, 'input.txt', Buffer.from('42'))
   const second = await saveChatAttachment(paths, 'input.txt', Buffer.from('second file'))
   expect(first.id).not.toBe(second.id)
-  expect(chatMessage('', [first])).toBe('input.txt')
-  expect(chatMessage('What is the result?', [first])).toBe('What is the result?')
   const read = await readChatAttachments(paths, [first.id, second.id])
   expect(read.context).toContain('42')
   expect(read.context).toContain('second file')
@@ -481,21 +484,49 @@ it('a message to a friend\'s bot that was refused, failed or never reached the a
 })
 
 const PHOTO = '0f8fad5b-d9cb-469f-a165-70867728950e-간판.png', LIST = '1c9e6679-7425-40de-944b-e07fc1f90ae7-목록.csv'
+const BOTH = [{ id: PHOTO, name: '간판.png', size: 3 }, { id: LIST, name: '목록.csv', size: 3 }]
 
 it.each([
-  ['words and files', '두 개 비교해 줘', '두 개 비교해 줘', '두 개 비교해 줘\n\nAttached: 간판.png, 목록.csv'],
-  ['files alone', '간판.png, 목록.csv', '', 'Attached: 간판.png, 목록.csv'],
-  ['words stored by an older version', '두 개 비교해 줘\n\nAttached: 간판.png, 목록.csv', '두 개 비교해 줘', '두 개 비교해 줘\n\nAttached: 간판.png, 목록.csv'],
-  ['files alone stored by an older version', 'Attached: 간판.png, 목록.csv', '', 'Attached: 간판.png, 목록.csv'],
-])('%s: the person sees what they typed and the model is told once which files came with it', (_kind, stored, typed, told) => {
-  expect(typedText(stored, [PHOTO, LIST])).toBe(typed)
-  expect(withAttached(stored, [PHOTO, LIST])).toBe(told)
-  expect(typedText(stored)).toBe(stored)
-  expect(withAttached(stored)).toBe(stored)
+  ['words', '두 개 비교해 줘', '두 개 비교해 줘\n\nAttached: 간판.png, 목록.csv'],
+  ['nothing', '', 'Attached: 간판.png, 목록.csv'],
+  ['the names of the files', '간판.png, 목록.csv', '간판.png, 목록.csv\n\nAttached: 간판.png, 목록.csv'],
+  ['a line that reads like the file note', 'Attached: 간판.png, 목록.csv', 'Attached: 간판.png, 목록.csv\n\nAttached: 간판.png, 목록.csv'],
+  ['words that end like the file note', '메일에 이렇게 써 줘\n\nAttached: 간판.png, 목록.csv', '메일에 이렇게 써 줘\n\nAttached: 간판.png, 목록.csv\n\nAttached: 간판.png, 목록.csv'],
+])('typing %s beside two files sends, stores and shows exactly that, and the model is told which files came', async (_kind, typed, told) => {
+  const paths = vaultPaths(root), store = createBotThreads('first'), chatSend = vi.fn<EngramApi['chatSend']>(async () => undefined)
+  await sendBotMessage({ chatSend, onEvent: () => () => undefined } as unknown as EngramApi, store, 'first', typed, BOTH)
+  const sent = chatSend.mock.calls[0]![0]
+  expect(sent).toMatchObject({ message: typed, attachments: [PHOTO, LIST] })
+  await appendBotTurn(paths, 'first', { role: 'user', text: sent.message, at: '2026-12-01T01:00:00.000Z', attachments: sent.attachments! })
+  const kept = (await readBotTranscript(paths, 'first')).at(-1)!
+  expect(kept.text).toBe(typed)
+  expect(withAttached(kept.text, kept.attachments)).toBe(told)
+  const reopened = createBotThreads('first')
+  reopened.load('first', [kept])
+  for (const thread of [store, reopened]) {
+    const said = thread.thread('first').messages.find(one => one.role === 'user')!
+    const drawn = renderToStaticMarkup(createElement(UserMessage, { text: said.text, attachments: said.attachments! }))
+    expect(/<span class="chat-user-text">([^<]*)<\/span>/.exec(drawn)?.[1] ?? '').toBe(typed)
+    expect(drawn.match(/data-testid="chat-file-card"/g)).toHaveLength(2)
+  }
 })
 
 it('a message of files alone keeps the language the thread already has', () => {
-  const file = { role: 'user', text: 'invoice.pdf', attachments: ['0f8fad5b-d9cb-469f-a165-70867728950e-invoice.pdf'] }
+  const file = { role: 'user', text: '', attachments: ['0f8fad5b-d9cb-469f-a165-70867728950e-invoice.pdf'] }
   expect(threadLang([{ role: 'user', text: '지난번 견적이랑 맞는지 봐 줘' }, file])).toBe('ko')
   expect(threadLang([{ role: 'user', text: 'Does this match the quote?' }, file])).toBe('en')
+})
+
+it('two messages of files alone sent while the bot works each keep their own place in line', () => {
+  const store = createBotThreads('first')
+  store.begin('first', '간판 문구 다듬어 줘')
+  store.noteUser('first', '', [PHOTO])
+  store.noteUser('first', '', [LIST])
+  store.seatUser('first', '', 'i-photo', true, [PHOTO])
+  store.seatUser('first', '', 'i-list', true, [LIST])
+  expect(store.thread('first').messages.flatMap(one => one.inbox ? [[one.inbox, one.attachments]] : [])).toEqual([['i-photo', [PHOTO]], ['i-list', [LIST]]])
+})
+
+it('a reply to a message of files alone quotes the names of the files', () => {
+  expect(replyQuote([{ role: 'user', id: 'm-1', text: '', attachments: [PHOTO, LIST] }], 'm-1', [], undefined, 'ko')?.text).toBe('간판.png, 목록.csv')
 })

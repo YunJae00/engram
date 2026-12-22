@@ -54,9 +54,9 @@ const T = 't-failed', EARLIER = 't-earlier'
 const mine = (text: string, turn?: string, more: Partial<Row> = {}): Row => ({ role: 'user', text, ...(turn ? { turn } : {}), ...more })
 const said = (text: string, more: Partial<Row> = {}): Row => ({ role: 'assistant', text, ...more })
 const broken = (turn?: string): Row => ({ role: 'assistant', text: 'socket hang up', error: true, ...(turn ? { turn } : {}) })
-const opened = mine('지난달 택배비 영수증 합쳐서 얼마였는지 봐 줘\n\nAttached: 택배.pdf', T, { attachments: [FILE] })
+const opened = mine('지난달 택배비 영수증 합쳐서 얼마였는지 봐 줘', T, { attachments: [FILE] })
 const added = mine('반품비는 빼고요', T, { aside: true })
-const withFile = mine('이 반품 영수증도 같이 봐 줘\n\nAttached: 반품.pdf', T, { attachments: [LATER] })
+const withFile = mine('이 반품 영수증도 같이 봐 줘', T, { attachments: [LATER] })
 const hello = [mine('안녕하세요', EARLIER), said('안녕하세요, 나래예요.')]
 const teammate = { id: 'bot-2', name: '하람' }
 const shapes: Record<string, { rows: Messages; asks: Messages; live?: boolean }> = {
@@ -91,8 +91,7 @@ it.each(cases)('a turn that failed %s (%s): sending again removes no row and sen
   expect(after.length).toBeGreaterThan(before.length)
   expect(api.chatSend).toHaveBeenCalledTimes(1)
   const sent = (api.chatSend.mock.calls[0] as unknown as [{ message: string; attachments: string[] }])[0]
-  const words = asks.map(ask => ask.text.split('\n\nAttached: ')[0]!)
-  expect(sent.message.split('\n\n').filter(part => !part.startsWith('Attached: '))).toEqual(words)
+  expect(sent.message.split('\n\n')).toEqual(asks.map(ask => ask.text))
   expect(sent.attachments).toEqual(asks.flatMap(ask => ask.attachments ?? []))
   const html = draw(after)
   expect(html).not.toContain('bubble-resend')

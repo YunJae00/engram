@@ -81,7 +81,7 @@ test('native picker attaches a file to a new bot room without importing it into 
   await expect(page.locator('[data-testid="room-view"] .bubble-msg.assistant').last()).toContainText('Record this if you want it kept')
   await expect(page.locator('[data-testid="room-view"] .bubble-stop')).toHaveCount(0)
   const turns = await page.evaluate(id => window.engram.botTranscript(id), firstId)
-  expect(turns.filter(turn => turn.role === 'user').map(turn => turn.text)).toEqual(['request.txt'])
+  expect(turns.filter(turn => turn.role === 'user').map(turn => turn.text)).toEqual([''])
   expect(await readdir(paths.inbox)).toEqual([])
   expect(await readdir(paths.sources)).toEqual([])
   await expect.poll(async () => (await readdir(paths.notes)).filter((name) => name !== 'n-person-profile.md')).toEqual([])

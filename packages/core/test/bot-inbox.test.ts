@@ -385,3 +385,13 @@ test.each(WINDOWS)('a waiting message and an unread one %i turns back are still 
   const out = await recoverInbox(paths, 'b1', async () => ({ turns: await readBotTranscript(paths, 'b1', Infinity), tasks: [], lostFiles: new Set(), owed: () => false }))
   expect(out.recovered.map(one => [one.id, one.kind, one.state])).toEqual([['i-deep', 'user', 'queued']])
 })
+
+test('a waiting message of files alone comes back from the thread when the inbox cannot be read', async () => {
+  const paths = await desk(), file = '3f2a9c1e-0000-4000-8000-00000000abcd-plan.pdf'
+  await appendBotTurn(paths, 'b1', { role: 'user', text: '', at: day(0).toISOString(), attachments: [file], inbox: 'i-file', key: inboxTurnKey('i-file') })
+  await mkdir(dirname(inboxFile(paths, 'b1')), { recursive: true })
+  await writeFile(inboxFile(paths, 'b1'), garbage)
+  const out = await recoverInbox(paths, 'b1', async () => ({ turns: await readBotTranscript(paths, 'b1'), tasks: [], lostFiles: new Set<string>(), owed: () => false }))
+  expect(out.unresolved).toEqual([])
+  expect(out.recovered).toMatchObject([{ id: 'i-file', text: '', request: { attachments: [file] } }])
+})

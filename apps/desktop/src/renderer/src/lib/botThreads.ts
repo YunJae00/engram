@@ -55,6 +55,8 @@ type PageRead = (id: string, before: number, limit: number) => Promise<ChatTurnD
 
 const identity = (turn: { role: string; at?: string; text: string }): string => `${turn.role}\n${turn.at ?? ''}\n${turn.text}`
 
+const sameWords = (one: { text: string; attachments?: string[] }, other: { text: string; attachments?: string[] }): boolean => one.text === other.text && (one.attachments ?? []).join('\n') === (other.attachments ?? []).join('\n')
+
 export const toMessage = (turn: ChatTurnDto): BotMessage => ({ role: turn.role, text: turn.text, ...(turn.id ? { id: turn.id } : {}), ...(turn.at ? { at: turn.at } : {}), ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.scheduled ? { scheduled: true } : {}), ...(turn.aside ? { aside: true } : {}), ...(turn.inbox ? { inbox: turn.inbox } : {}), ...(turn.unresolved ? { unresolved: true } : {}), ...(turn.progress ? { progress: true } : {}), ...(turn.work ? { work: turn.work } : {}), ...(turn.evidence ? { evidence: turn.evidence } : {}), ...(turn.files?.length ? { files: turn.files } : {}), ...(turn.error ? { error: true, ...(turn.errorKind ? { errorKind: turn.errorKind } : {}), ...(turn.provider ? { provider: turn.provider } : {}) } : {}), ...(turn.by ? { by: turn.by } : {}), ...(turn.re ? { re: turn.re } : {}), ...(turn.options?.length ? { options: turn.options } : {}), ...(turn.turn ? { turn: turn.turn } : {}), ...(turn.key ? { key: turn.key } : {}), ...(turn.job ? { job: turn.job } : {}), ...(turn.part ? { part: turn.part } : {}), ...(turn.sent ? { sent: turn.sent } : {}), ...(turn.event ? { event: turn.event } : {}), ...(turn.card ? { card: turn.card } : {}), ...(turn.heard ? { heard: turn.heard } : {}) })
 
 function alignAt(coverage: string[], next: string[]): number {
@@ -213,17 +215,17 @@ export function createBotThreads(initialSelected: string | null = null) {
       const tail = current.busy ? pendingTail(current.messages).map(message => message.key && stored.has(message.key) ? toMessage(stored.get(message.key)!) : message) : []
       const speaking = current.stopped ? [] : current.messages.flatMap((message, at) => message.streaming && message.by && !tail.includes(message) ? [{ message, after: current.messages.slice(0, at).filter(one => !one.streaming).at(-1) }] : [])
       const last = turns.at(-1)
-      const asked: string[] = []
-      for (let at = turns.length - 2; at >= 0 && turns[at]!.role === 'user'; at--) asked.push(turns[at]!.text)
+      const asked: ChatTurnDto[] = []
+      for (let at = turns.length - 2; at >= 0 && turns[at]!.role === 'user'; at--) asked.push(turns[at]!)
       let shown = askOrder(turns)
-      if (tail[0]?.role === 'user' && last?.role === 'assistant' && asked.includes(tail[0].text) && turns.length >= current.messages.length) tail.length = 0
+      if (tail[0]?.role === 'user' && last?.role === 'assistant' && asked.some(turn => sameWords(turn, tail[0]!)) && turns.length >= current.messages.length) tail.length = 0
       else {
         const live = new Set(tail.flatMap(message => message.key ? [message.key] : []))
         shown = shown.filter(turn => !turn.key || !live.has(turn.key))
         let cut = shown.length
         for (let at = tail.length - 1; at >= 0 && cut > 0; at--) {
           if (tail[at]!.role !== 'user') continue
-          if (shown[cut - 1]!.role !== 'user' || shown[cut - 1]!.text !== tail[at]!.text) break
+          if (shown[cut - 1]!.role !== 'user' || !sameWords(shown[cut - 1]!, tail[at]!)) break
           tail[at] = toMessage(shown[--cut]!)
         }
         shown = shown.slice(0, cut)
@@ -244,7 +246,7 @@ export function createBotThreads(initialSelected: string | null = null) {
       const drawn = [...(keep >= 0 ? current.messages.slice(0, keep) : []), ...fromDisk]
       const placed = new Set<BotMessage>()
       for (const { message, after } of speaking) {
-        const found = after ? drawn.map(one => !placed.has(one) && (one.id && after.id ? one.id === after.id : one.role === after.role && one.text === after.text)).lastIndexOf(true) : -1
+        const found = after ? drawn.map(one => !placed.has(one) && (one.id && after.id ? one.id === after.id : one.role === after.role && sameWords(one, after))).lastIndexOf(true) : -1
         let at = found < 0 ? drawn.length : found + 1
         while (at < drawn.length && placed.has(drawn[at]!)) at++
         drawn.splice(at, 0, message)
@@ -301,7 +303,7 @@ export function createBotThreads(initialSelected: string | null = null) {
     },
     put(id: string, message: BotMessage): void {
       const messages = thread(id).messages, keyed = message.key ? messages.findIndex(one => one.key === message.key) : -1
-      const at = keyed < 0 && message.role === 'user' && message.inbox ? messages.map(one => one.role === 'user' && !one.key && one.text === message.text && (!one.inbox || one.inbox === message.inbox)).lastIndexOf(true) : keyed
+      const at = keyed < 0 && message.role === 'user' && message.inbox ? messages.map(one => one.role === 'user' && !one.key && sameWords(one, message) && (!one.inbox || one.inbox === message.inbox)).lastIndexOf(true) : keyed
       const live = streamingAt(messages)
       patch(id, { messages: at >= 0 ? messages.map((one, index) => index === at ? message : one) : live < 0 ? [...messages, message] : [...messages.slice(0, live), message, ...messages.slice(live)] })
     },
@@ -371,10 +373,10 @@ export function createBotThreads(initialSelected: string | null = null) {
       if (current.busy && streamingAt(messages) < 0) messages.push(opening())
       patch(id, { messages, reply: undefined })
     },
-    seatUser(id: string, text: string, inbox: string, waits: boolean): void {
+    seatUser(id: string, text: string, inbox: string, waits: boolean, attachments: string[] = []): void {
       const messages = [...thread(id).messages]
       let from = -1
-      for (let i = messages.length - 1; i >= 0 && from < 0; i--) if (messages[i]!.role === 'user' && (messages[i]!.inbox === inbox || messages[i]!.text === text && !messages[i]!.inbox)) from = i
+      for (let i = messages.length - 1; i >= 0 && from < 0; i--) if (messages[i]!.role === 'user' && (messages[i]!.inbox === inbox || sameWords(messages[i]!, { text, attachments }) && !messages[i]!.inbox)) from = i
       if (from < 0) return
       const said = { ...messages[from]!, inbox }
       if (waits) delete said.aside

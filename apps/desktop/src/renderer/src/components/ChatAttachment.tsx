@@ -1,6 +1,5 @@
 import { Check, Copy, FileText, LoaderCircle, Paperclip, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { typedText } from '../../../shared/attachments.js'
 import type { ChatAttachmentPreviewDto } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { uiLanguage } from '../i18n.js'
@@ -59,6 +58,6 @@ export function ChatAttachment({ id, onRemove, disabled = false, lang = uiLangua
 export const MentionText = ({ text, roster }: { text: string; roster: readonly Callable[] }) => <>{mentionChips(text, roster).map((part, index) => part.one ? <MentionChip key={index} one={part.one} text={part.text} /> : part.text)}</>
 
 export function UserMessage({ text, attachments = [], lang = uiLanguage(), roster = [] }: { text: string; attachments?: string[]; lang?: 'ko' | 'en'; roster?: readonly Callable[] | undefined }) {
-  const { text: visible, links } = inviteLinks(typedText(text, attachments))
+  const { text: visible, links } = inviteLinks(text)
   return <>{visible && <span className="chat-user-text"><MentionText text={visible} roster={roster} /></span>}{links.length > 0 && <div className="chat-file-list">{links.map(link => <InviteCard key={link} link={link} />)}</div>}{attachments.length > 0 && <div className="chat-file-list" aria-label={threadWords(lang).attachment.list}>{attachments.map(id => <ChatAttachment key={id} id={id} lang={lang} />)}</div>}</>
 }

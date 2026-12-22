@@ -2,6 +2,7 @@ import { Clock, Reply } from 'lucide-react'
 import { Fragment, cloneElement, isValidElement, memo, useId, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react'
 import { failedTurnAsks, type BotMessage, type SpeakerWork } from '../lib/botThreads.js'
 import type { BotDto } from '../../../shared/types.js'
+import { messageWords } from 'core/src/attached-names'
 import { isStep } from '../../../shared/bot-state.js'
 import { Avatar, avatarFace } from './Avatar.js'
 import { drawnBubbles, laterFiles, linkedFiles, staleLinks } from '../markdown.js'
@@ -42,7 +43,7 @@ export function replyQuote(messages: readonly BotMessage[], id: string, bots: re
   const target = messages.find(one => one.id === id)
   if (!target) return undefined
   const name = target.role === 'user' ? threadT(lang)('reply.me') : target.by ? bots.find(bot => bot.id === target.by!.id)?.name.trim() || target.by.name : self?.name.trim() ?? ''
-  return { id, name, text: quoteLine(target.text) }
+  return { id, name, text: quoteLine(messageWords(target.text, target.attachments)) }
 }
 
 function QuoteLine({ quote }: { quote: Quote }) {

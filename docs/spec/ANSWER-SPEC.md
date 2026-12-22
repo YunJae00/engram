@@ -18,7 +18,7 @@
 ## 2. The one path
 Every message the person sends, in any thread of their own bots, a group room included, idle or mid-work, takes this path. There is no other path. Section 14 says which bot a message in a room with several bots goes to. A message the person types in a friend's room is sent to that friend's bot as typed (section 13).
 
-1. Store the message in the thread. Its words are stored as typed and its files beside them as data; a message of files alone reads as their names.
+1. Store the message in the thread. Its words are stored as typed and its files beside them as data; a message of files alone has no words, and where a line needs some (a list row, a quote, a task's title) it reads as their names.
 2. First text. There is no separate ack call. The lead's own first sentence is the first visible text: when the message will start work, one Korean sentence of at most 60 characters that names the first concrete step; for a greeting, a thanks or a question the lead answers in one step, the answer itself. No code reads the wording to decide this. When the step calls a tool after writing text, that text is kept as written: it is stored at once as the turn's first bubble and never changes, hides or moves.
 3. Lead step. The lead model gets the context in section 3 and the tools in section 4. It streams text and calls tools. Text it streams is the draft, and it is shown as it streams.
 4. Tool calls that finish fast run inline. Work that takes longer runs as a job in the background. The lead's step ends. The input stays usable.

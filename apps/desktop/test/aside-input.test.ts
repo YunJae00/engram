@@ -162,6 +162,9 @@ it('stops the conversation at once when the whole message is a stop word, and le
     expect(await handlers.get('chat:say')!({}, 'bot-sheet', '취소', ['0f8fad5b-d9cb-469f-a165-70867728950e-표.csv'])).toMatchObject({ ok: true, waits: true })
     expect((await readBotTranscript(paths, 'sheet')).map(turn => [turn.text, turn.attachments])).toEqual([['취소', ['0f8fad5b-d9cb-469f-a165-70867728950e-표.csv']]])
     expect(stopped).toHaveLength(4)
+    expect(await handlers.get('chat:say')!({}, 'bot-plan', '', ['3f2a9c1e-0000-4000-8000-00000000abcd-도면.pdf'])).toMatchObject({ ok: true, waits: true })
+    expect((await readBotTranscript(paths, 'plan')).map(turn => [turn.text, turn.attachments])).toEqual([['', ['3f2a9c1e-0000-4000-8000-00000000abcd-도면.pdf']]])
+    expect(await handlers.get('chat:say')!({}, 'bot-plan', '  ')).toEqual({ ok: false })
     busy = false
     expect(await handlers.get('chat:say')!({}, 'bot-team', '멈춰')).toMatchObject({ ok: true, waits: true })
     expect(stopped).toHaveLength(4)

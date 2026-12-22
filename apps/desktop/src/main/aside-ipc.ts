@@ -37,8 +37,8 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
   const stops = new Map<string, number>()
   const sayChain = new Map<string, Promise<unknown>>()
   ipcMain.handle('chat:say', async (_e, channel: unknown, text: unknown, files: unknown, replied: unknown): Promise<Said> => {
-    if (typeof channel !== 'string' || !channel.startsWith('bot-') || typeof text !== 'string' || !text.trim() || text.length > STEER_CAP) return { ok: false }
     const attachments = Array.isArray(files) ? files.filter((one): one is string => typeof one === 'string') : []
+    if (typeof channel !== 'string' || !channel.startsWith('bot-') || typeof text !== 'string' || (!text.trim() && !attachments.length) || text.length > STEER_CAP) return { ok: false }
     const re = turnId(replied) ? replied : undefined
     const busy = deps.busy(channel)
     if (busy && deps.stop && !attachments.length && stopAsked(text)) {

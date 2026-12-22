@@ -312,3 +312,21 @@ it('the approval slot that is lent to a friend\'s room is never lent in one of m
   expect(world.runner.activeChannels()).toEqual([])
   expect(world.events.filter(event => event.type === 'bot:working')).toEqual([])
 })
+
+it('a message of files alone runs as one task named after its files and stays named when it cannot be rebuilt', async () => {
+  const file = '3f2a9c1e-0000-4000-8000-00000000abcd-receipt.png'
+  const first: World = await setup(async () => done('ok'))
+  await first.runner.accept(said('', { attachments: [file] }), 'user').then(accepted => accepted.done)
+  expect(first.sent.map(one => [one.request.message, one.request.attachments])).toEqual([['', [file]]])
+  expect((await listTasks(first.paths)).map(task => [task.goal, task.state])).toEqual([['receipt.png', 'done']])
+  await appendBotTurn(first.paths, BOT, { role: 'user', text: '', at: new Date().toISOString(), attachments: [file], inbox: 'i-lost', key: inboxTurnKey('i-lost') })
+  await writeFile(inboxFile(first.paths, BOT), garbage)
+  const world: World = await setup(async () => done('ok'), undefined, first.paths)
+  await world.runner.resume()
+  const lost = async () => (await readBotTranscript(world.paths, BOT)).find(turn => turn.key === inboxTurnKey('i-lost'))
+  await vi.waitFor(async () => expect(await lost()).toMatchObject({ unresolved: true, text: 'receipt.png' }))
+  await world.runner.accept(said('', { attachments: ['1c9e6679-7425-40de-944b-e07fc1f90ae7-map.png'] }), 'user').then(accepted => accepted.done)
+  expect(await lost()).toMatchObject({ unresolved: true })
+  await world.runner.accept(said('', { attachments: [file] }), 'user').then(accepted => accepted.done)
+  await vi.waitFor(async () => expect((await lost())?.unresolved).toBeUndefined())
+})

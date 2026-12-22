@@ -1,8 +1,9 @@
 import type { BotAvatar } from './bots.js'
 import { scriptLanguage } from './task-proposal.js'
 import { friendAsk } from './friend-room.js'
+import { messageWords } from './attached-names.js'
 
-export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; unresolved?: boolean; by?: { id: string; name: string }; turn?: string; work?: string[] }
+export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; unresolved?: boolean; by?: { id: string; name: string }; turn?: string; work?: string[]; attachments?: string[] }
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListPal { friend: string; owner: string; connected: boolean }
@@ -51,17 +52,18 @@ export function lineOf(text: string): string {
 }
 
 function row(room: string, kind: ListRow['kind'], name: string, turns: readonly ListTurn[], input: ListInput): ListRow {
-  const said = turns.filter(turn => !turn.progress && !turn.error && turn.text.trim())
+  const words = (turn: ListTurn): string => messageWords(turn.text, turn.attachments)
+  const said = turns.filter(turn => !turn.progress && !turn.error && words(turn).trim())
   const last = said.at(-1)
   const ask = kind === 'friend' ? friendAsk(turns) : undefined
   const working = ask === 'asking' || input.working.includes(room)
-  const latest = turns.filter(turn => turn.text.trim() && !turn.error).at(-1)
+  const latest = turns.filter(turn => words(turn).trim() && !turn.error).at(-1)
   const mark = input.seen[room]
   const fresh = mark === undefined ? turns.filter(turn => turn.at > input.since) : turns.slice(turns.map(turnKey).lastIndexOf(mark) + 1)
-  const asked = [...said].reverse().find(turn => turn.role === 'user')?.text ?? said[0]?.text ?? ''
+  const asked = [...said].reverse().find(turn => turn.role === 'user' && turn.text.trim())?.text ?? said[0]?.text ?? ''
   return {
     room, kind, name,
-    line: last ? lineOf(last.text) : '',
+    line: last ? lineOf(words(last)) : '',
     lang: scriptLanguage(asked) === 'Korean' ? 'ko' : 'en',
     mine: last?.role === 'user' && !last.by,
     ...(last?.by ? { from: last.by.name } : {}),

@@ -240,8 +240,6 @@
       "against": [
         "apps/desktop/src/main/answer.ts#answer(internal ? '' : message)",
         "apps/desktop/src/main/ipc.ts#registerIpc(request.message)",
-        "apps/desktop/src/main/ipc.ts#registerIpc(typed)",
-        "apps/desktop/src/main/ipc.ts#registerIpc(typedText(request.message, request.attachments))",
         "message",
         "turn.text"
       ],

@@ -314,7 +314,7 @@ export function recoverInbox(paths: VaultPaths, botId: string, read: () => Promi
       if (turn.role !== 'user' || !turn.inbox || had.has(turn.inbox)) continue
       const task = records.tasks.find(one => one.inbox === turn.inbox)
       const ended = !!task && task.state in ENDED
-      const lost = !turn.text.trim() ? 'text' as const : turn.attachments?.some(one => records.lostFiles.has(one)) ? 'file' as const : undefined
+      const lost = !turn.text.trim() && !turn.attachments?.length ? 'text' as const : turn.attachments?.some(one => records.lostFiles.has(one)) ? 'file' as const : undefined
       if (lost && !ended) { unresolved.push({ id: turn.inbox, botId, at: turn.at, reason: lost }); continue }
       rebuilt({ id: turn.inbox, botId, kind: 'user', state: ended ? 'done' : 'queued', text: turn.text, createdAt: turn.at, attempts: 0, ...(ended ? { closedAt: now.toISOString() } : {}), ...(turn.attachments?.length || turn.re ? { request: { ...(turn.attachments?.length ? { attachments: turn.attachments } : {}), ...(turn.re ? { re: turn.re } : {}) } } : {}), ...(turn.turn ? { turn: turn.turn } : {}), ...(task ? { taskId: task.id } : {}) })
     }

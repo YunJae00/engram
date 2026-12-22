@@ -1,6 +1,6 @@
 import { forgetFactText, installSkill, keepHowToTool, keepInMindTool, loadBotMemory, loadBots, PERSON_MEMORY, readBotTranscript, readRooms, readSkillsLedger, recordFacts, searchChatsTool, skillContentHash, skillSlug, syncPersonNote, withoutSecrets, type AgentTool, type VaultPaths } from 'core'
+import { withAttached } from 'core/src/attached-names'
 import { replacedLines, unkeptLine } from 'core/src/bot-memory'
-import { withAttached } from '../shared/attachments.js'
 import { placeOf } from '../shared/place.js'
 
 export function learningTools(paths: VaultPaths, channel: string, said: () => string, kept?: (added: number) => void): AgentTool[] {

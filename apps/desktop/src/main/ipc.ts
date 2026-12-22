@@ -169,7 +169,7 @@ import { appFileHost, registerArtifactIpc } from './file-host.js'
 import { fullMenu, noteSearch } from './tool-kit.js'
 import { workEvidenceTools } from './work-evidence.js'
 import { appImage, chatAttachmentIds, chatAttachmentText, readAttachment, readChatAttachments, registerChatAttachmentIpc, saveChatAttachment } from './chat-attachments.js'
-import { typedText, withAttached } from '../shared/attachments.js'
+import { messageWords, withAttached } from 'core/src/attached-names'
 import { repainted } from './avatar-image.js'
 import { assertDesktopChatEngine, assertDesktopTurnNotStopped, setDesktopEngineResolver, stopDesktopControl, stopDesktopForLane, endDesktopTurn } from './desktop-control.js'
 import { endQuietTurn } from './desktop-quiet.js'
@@ -1235,8 +1235,7 @@ export function registerIpc(ctx: VaultContext): void {
   const talk = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), broadcast, stops: room => tasks.stopsIn(botChannel(room)) })
   ipcMain.handle('chat:send', async (_e, asked: unknown) => {
     const request = botChatRequest(asked)
-    const typed = typedText(request.message, request.attachments)
-    refuseLongMessage(typed, threadKorean(typed, request.history ?? []))
+    refuseLongMessage(request.message, threadKorean(request.message, request.history ?? []))
     if (request.message.trim().startsWith('/')) return sendChat(request)
     if (await talk(request.botId, request.message, request.attachments, request.turn, request.re)) return
     return tasks.chat(request)
@@ -1262,7 +1261,7 @@ export function registerIpc(ctx: VaultContext): void {
     let slotWaitMs = 0
     try {
       if (savedRoutine?.task) await markRoutineRun(paths, savedRoutine.id, 'failed')
-      return await withTurnPriority({ interactive: !request.scheduled && !savedRoutine && !turn?.quiet && !turn?.background, korean: threadKorean(typedText(request.message, request.attachments), request.history ?? []), say: line => broadcast({ type: 'bot:step', channel: entry.channel, line }), waited: ms => { slotWaitMs += ms } }, () => withModelCallContext({ channel: entry.channel, purpose: 'task' }, () => handleChatSend(request, controller.signal, recovery, savedRoutine, turn)))
+      return await withTurnPriority({ interactive: !request.scheduled && !savedRoutine && !turn?.quiet && !turn?.background, korean: threadKorean(request.message, request.history ?? []), say: line => broadcast({ type: 'bot:step', channel: entry.channel, line }), waited: ms => { slotWaitMs += ms } }, () => withModelCallContext({ channel: entry.channel, purpose: 'task' }, () => handleChatSend(request, controller.signal, recovery, savedRoutine, turn)))
     } finally {
       memoryWait?.()
       chatAborts.delete(entry)
@@ -1369,7 +1368,7 @@ export function registerIpc(ctx: VaultContext): void {
     const channel = request.channel ?? 'panel'
     const bot = (await loadBots(paths)).find((b) => b.id === request.botId)
     if (!bot) throw new Error('This chat has no bot.')
-    const firstTitle = isUntitledBotName(bot.name) && secretsIn(request.message).length === 0 ? await renameBot(paths, bot.id, titleFromMessage(request.message)) : undefined
+    const firstTitle = isUntitledBotName(bot.name) && secretsIn(request.message).length === 0 ? await renameBot(paths, bot.id, titleFromMessage(messageWords(request.message, request.attachments))) : undefined
     if (firstTitle) broadcast({ type: 'bots:changed' })
     await rememberSelections([channel])
     let askShown = false
@@ -1409,7 +1408,7 @@ export function registerIpc(ctx: VaultContext): void {
     }
     if (!engine || isLimited(engine.id, channel)) {
       if (turn) throw engine ? new QuotaError() : new AuthError()
-      const korean = threadKorean(typedText(request.message, request.attachments), savedHistory)
+      const korean = threadKorean(request.message, savedHistory)
       await sayHeld(engine ? usageLimitMessage(korean, limitedAt(engine.id, channel)) : signInMessage(korean), !engine)
       return
     }
@@ -1432,7 +1431,7 @@ export function registerIpc(ctx: VaultContext): void {
       const outcome = turnOutcomes.get(channel)
       if (!kept && outcome) turnOutcomes.set(channel, { ...outcome, unkept: true })
       if (firstTitle) {
-        void asBackground(() => titleFor(engine, engineCwd(paths), request.message, cleaned))
+        void asBackground(() => titleFor(engine, engineCwd(paths), messageWords(request.message, request.attachments), cleaned))
           .then(async (name) => {
             if (!name || name === firstTitle) return
             const now = (await loadBots(paths)).find((one) => one.id === bot.id)
@@ -1463,7 +1462,7 @@ export function registerIpc(ctx: VaultContext): void {
       assertDesktopChatEngine(channel, engine)
       const stored = await readResume(paths, bot.id, savedHistory, view?.id)
       const resume = stored.text
-      const record = turnRecord(paths, bot.id, request.message, view?.id)
+      const record = turnRecord(paths, bot.id, messageWords(request.message, request.attachments), view?.id)
       const skillLedger = await readSkillsLedger(paths)
       const permission = 'auto' as PermissionMode
       const workFolder = settings.nativeTools !== false ? engine.claimWorkFolder?.(channel, await workFolderFor(paths, channel)) ?? await workFolderFor(paths, channel) : await workFolderFor(paths, channel)
@@ -1601,7 +1600,7 @@ export function registerIpc(ctx: VaultContext): void {
       const kind = err instanceof EngineCallError ? err.kind : classifyEngineError(said)
       if (kind === 'quota') noteLimited(engine.id, channel, (err instanceof QuotaError ? err.retryAfterMs : undefined) ?? claudeRetryAfterMs(said))
       if (turn) { void noteEngineFailure(engine, kind, ctx).then(() => revalidateEngines(ctx)); throw err }
-      const korean = threadKorean(typedText(request.message, request.attachments), savedHistory)
+      const korean = threadKorean(request.message, savedHistory)
       if (kind === 'quota') {
         const question = `${usageLimitMessage(korean, limitedAt(engine.id, channel))}${!toolStarted ? '' : korean ? ' 이미 일부 작업이 진행됐을 수 있어서, 다시 시작하면 남은 것만 이어서 할게요.' : ' Some steps may already have run, so when I resume I will continue only the unfinished part.'}`
         turnOutcomes.set(channel, { answer: question, asked: true, unfinished: true, steps: 0 })
