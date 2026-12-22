@@ -82,6 +82,7 @@ test.afterAll(async () => {
 
 const capture = (name: string) => captureRoutine(app, page, name)
 const runRoutine = async (id: string, force?: boolean) => {
+  await expect.poll(() => list.evaluate(() => window.engram.chatActive())).toEqual([])
   const reply = await list.evaluate(([routineId, again]) => window.engram.routineRun(routineId, again), [id, force] as const)
   if (reply.botId) page = await roomWindow(app, reply.botId)
   return reply
