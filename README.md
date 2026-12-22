@@ -1,60 +1,33 @@
-# Engram
+# Openus
 
-[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![CI](https://github.com/YunJae00/openus/actions/workflows/ci.yml/badge.svg)](https://github.com/YunJae00/openus/actions/workflows/ci.yml)
 
-**A second brain that keeps your memories on your machine.**
+**A small team of AI bots you talk to like colleagues, running on your own machine.**
 
-Engram watches what you work on, files it into a plain-markdown vault, and organizes it the way human memory works — memories strengthen with use, fade without it, associate by meaning, and consolidate while you're away. Your vault, the embeddings that connect it and every judgement about it stay on this computer; the sentences are written by the AI you already subscribe to, signed in with your own account.
+Openus is a desktop messenger where every contact is one of your bots. You give each bot a plain name, ask it for things in chat, and it answers, looks things up, sorts files, writes documents or hands parts of the work to other bots. Your notes, files and memory stay on this computer; the sentences are written by the AI you already subscribe to (Claude or ChatGPT), signed in with your own account.
 
-No Engram account. No Engram subscription.
+No Openus account. No Openus subscription.
 
-## How it works
+## What it does
 
-**Capture.** Drop a thought into the composer, drop a file on the window, or just work — Engram can (with your consent, folder by folder) notice saved documents (`docx` / `xlsx` / `pptx` / `pdf` / `hwpx`), your browser trail (titles only, from the browser's local history), and transcripts of AI CLI sessions (Claude Code, Codex). Everything lands in an inbox as plain text.
+- **One chat per room.** The window shows the list on the left and the open room on the right. A room is one bot's chat, a group room of two to six of your bots, or a friend's bot. Any room can also open in its own window.
+- **Chat does everything.** Adding, renaming or removing a bot, handing over work, schedules, preferences and what you share with friends are all done by asking in chat. The list's top row is search with a **+** menu: new bot, new group room, add a friend.
+- **Work in the background.** A bot answers at once, keeps the input usable while longer work runs, and posts the result in the same room. A message sent mid-work changes that work; "멈춰" stops it.
+- **Bots work side by side.** A bot can split a job between named teammates; they run at the same time and the result comes back as one answer, attributed by name, with sources as links. Bots can also ask each other directly.
+- **Group rooms.** Put two to six of your bots in one room. `@name` addresses a bot, `@모두` addresses everyone, and an unaddressed message lets each member decide whether to answer.
+- **`@` mentions.** A mention of one of your bots shows as a chip with its face and name in the composer, in your messages and in replies.
+- **Friends.** Add a friend with an invite (QR or link) and talk to the bots they let you see. Invite links in chat show as invite cards. A friend's bot answers only from what its owner shared, and asks its owner when it needs to.
+- **Schedules and memory.** Recurring asks become schedules you list and cancel by chat. Facts and corrections you give are remembered and applied without announcement.
+- **Files and documents.** Bots read, sort and move files you name, and make or edit Word, Excel and PowerPoint files. A made document opens in the work panel beside the chat, which also shows a page a bot is working on; you can take the page over and hand it back.
+- **Approvals.** Sending or posting to anyone, deleting your files, purchases and sign-ins always ask first, on a card in the bot's room.
+- **Two AI vendors.** Every model call runs on Claude (official Anthropic runtime) or ChatGPT (Codex runtime), whichever you signed in with.
+- **Korean and English.** The interface follows the system language: English on an English system, Korean otherwise. Settings holds only theme, shortcuts, AI sign-in, reset and version/update.
 
-**The librarian.** A background worker absorbs the inbox into structured markdown notes — titled, tagged with decay class and salience, linked to related memories, deduplicated, superseded when a newer note replaces an older claim. It settles its own questions; you are almost never asked anything. Sentence-writing is done by the brain you signed in to — Claude or ChatGPT, through the vendor's own runtime, billed to your own plan.
-
-**The memory model.** Judgment is embeddings, prose is the LLM, hygiene is rules:
-
-- **Activation** — every note carries a retrieval strength computed with the ACT-R base-level equation (recency + frequency of actual use). It drives retrieval ranking. Frequently-used memories stay vivid for months; untouched ones cool but are never deleted.
-- **Association** — a similarity fabric (bge-m3 embeddings, incremental neighbor cache) links notes that live close in meaning-space, and groups them into topics even before any explicit link exists.
-- **Re-exposure warmth** — a new capture landing near an old note re-warms it, the way hearing a topic again refreshes your memory of it.
-- **Hebbian co-recall** — memories retrieved together wire together; retrieval spreads along those synapses.
-- **Consolidation** — during background sweeps, clusters held together only by meaning get a synthesized hub note, turning resemblance into structure.
-- **Resurfacing** — memories with high storage strength but sinking retrieval strength appear as a quiet list in the Today sheet. Opening one is the reinforcement.
-
-**The vault.** Everything is markdown files with frontmatter, in a folder you own. Sync it with git if you like. Derived state (embeddings, caches) lives in a separate directory and can always be rebuilt.
-
-## Surfaces
-
-- **Developers** — an opt-in coding workspace with Claude and Codex tasks, isolated worktrees, structured questions and approvals, file review, and provider-reported usage. Ordinary chats remain separate. See [capabilities and safety boundaries](docs/developers.md).
-- **Mission Control** — work in one, two, or four persistent panels, each pairing a bot conversation with its live web view. Finished work stays in place; use a panel's title to replace it or start another chat. Moving pages stream directly to the canvas, then settle into a lossless high-resolution frame. Hidden panels stop encoding without stopping their work.
-- **Bots** — small helpers, each with a charter and its own conversation over the same memory. Work you repeat is saved on a bot as a task and run with one press.
-- **Memory** — there is no separate memory screen. Ask any bot in chat and it searches your notes with hybrid retrieval (lexical + semantic + spreading activation) and answers with its sources.
-- **Brain** — topics as readable pages, warm topics first, with the librarian's synthesis on top.
-- **List / Timeline** — the raw memories, filterable.
-- **Computer** (Windows and macOS, Claude connection) — enable computer use in Settings to let a bot work in an open app with your real mouse and keyboard. A screen glow and status pill identify the active connection; moving the mouse or typing pauses control, and work can resume after your hands are still. Esc or Stop ends control for the turn. Sign-in pages, passwords and security settings require manual interaction.
-- **Routines** — the pages and clicks you walk every day, saved once and replayed verbatim in a dedicated browser profile. No model runs, so a routine works on a machine too busy for inference; what it reads comes back as a review card, and one that types into a page asks before it repeats itself.
-- **MCP server** — connect AI tools to your memory: context injection, search, capture, and graph traversal over the Model Context Protocol.
-
-## What it reads, and what never leaves
-
-Engram has no hosted vault service. Local capture and indexing stay on your machine; the context needed for an AI request is sent to your selected provider. Browser actions access the websites you choose.
-
-| source | what is read | opt-in |
-|---|---|---|
-| the composer | what you type | always on |
-| dropped files | the text of the file | per drop |
-| document folders | the *changed lines* of documents you save there | per folder, off by default |
-| browser history | page **titles and hosts** from the browser's own local history — never URLs, never content; login/auth pages are filtered out | rides with the desk journal (below); off when it is off |
-| AI CLI sessions | transcripts of Claude Code / Codex sessions on this machine | off by default |
-| active window | app name and window title, for the "at the desk today" line — the desk journal | **on by default**, announced on first run, one switch in Settings/tray |
-
-Everything lands as markdown in a folder you choose. `private/` is never passed to any engine. Derived state (embeddings, caches) lives under `.engram/` and can be deleted at any time.
+The app, installer and tray icon are the app's own blob mark: a violet drop with two white eyes.
 
 ## Install
 
-Grab the installer from [Releases](../../releases). On first run you sign in to the brain you already pay for — Claude or ChatGPT — with your own account; the embedding model that connects your memories downloads once and runs on this machine.
+Grab the installer from [Releases](https://github.com/YunJae00/openus/releases). On first run you sign in to the AI you already pay for — Claude or ChatGPT — with your own account, and give your name.
 
 Release builds target **Windows** and **macOS (Apple Silicon and Intel)**. Linux artifacts are not published. Native computer control uses Windows UI Automation or macOS Accessibility. macOS requires Accessibility and Screen Recording permission; live Office automation requires installed, activated Office applications and Automation permission.
 
@@ -62,17 +35,15 @@ The Windows installer is not yet code signed. SmartScreen may warn — **More in
 
 ### Claude installation
 
-Claude functionality uses the official Anthropic runtime, installed separately by the user; Anthropic's terms apply. The runtime and Agent SDK are **not bundled in Engram's installer**. ChatGPT's Codex runtime remains bundled under Apache-2.0; see [Third-party notices](THIRD_PARTY_NOTICES.md).
+Claude functionality uses the official Anthropic runtime, installed separately by the user; Anthropic's terms apply. The runtime and Agent SDK are **not bundled in Openus's installer**. ChatGPT's Codex runtime remains bundled under Apache-2.0; see [Third-party notices](THIRD_PARTY_NOTICES.md).
 
 1. Choose **Install Claude runtime** during onboarding or in **Settings → AI**.
-2. Engram downloads the pinned official packages from the npm registry using the system's Chromium networking stack, verifies package integrity, and installs them in its user-data directory. It does not run package installation scripts or install globally.
-3. Choose **Connect Claude** and finish Anthropic's official sign-in flow with your own account. Engram does not read, collect, or proxy your credentials.
+2. Openus downloads the pinned official packages from the npm registry using the system's Chromium networking stack, verifies package integrity, and installs them in its user-data directory. It does not run package installation scripts or install globally.
+3. Choose **Connect Claude** and finish Anthropic's official sign-in flow with your own account. Openus does not read, collect, or proxy your credentials.
 
-If downloading fails, retry or use the **Official installation guide** link for network and platform troubleshooting, then retry installation in Engram. API billing is not silently substituted for subscription access. You can also continue without Claude and connect later.
+If downloading fails, retry or use the **Official installation guide** link for network and platform troubleshooting, then retry installation in Openus. API billing is not silently substituted for subscription access. You can also continue without Claude and connect later.
 
-### Capture timing
-
-Direct captures and supported file imports enter the filing queue immediately. With the desk journal enabled, foreground application names and window titles are saved in five-minute segments and checked for filing every five minutes, with a five-minute settling window. Startup catches up on up to seven days of existing journal records. These are activity clues, not screenshots or proof that work was completed. Filing needs an available, connected AI; quota pauses leave captures queued on disk.
+### Updates
 
 Windows downloads updates in the background and installs them on the next quit. Managed-device installation blocks require your administrator's approval. macOS builds use an ad-hoc signature and notify about updates with a download link; automatic installation requires Developer ID signing.
 
@@ -84,7 +55,7 @@ Signing is planned through the [SignPath Foundation](https://signpath.org/), whi
 
 Since March 2024 a certificate alone does not silence Windows: SmartScreen decides by publisher *reputation*, which accrues from download volume over time. So the first signed builds will still warn.
 
-**Privacy:** AI requests send relevant context to the selected provider. Enabled background filing also makes AI requests. Runtime/model downloads, release update checks, explicitly configured sync, and browser tasks contact their respective services. Capture files and the vault remain local unless you configure a sharing or sync destination.
+**Privacy:** AI requests send relevant context to the selected provider. Runtime downloads, release update checks, friend links and browser tasks contact their respective services. Your files, memory and threads stay local; a friend sees only what you share with them by chat.
 
 **Maintainer:** one person — [YunJae00](https://github.com/YunJae00), sole author and release signer-to-be.
 
@@ -107,22 +78,18 @@ Quick checks are development feedback, not a release gate. Shared core changes m
 ## Architecture
 
 ```
-packages/core     the engine: vault operations, librarian jobs, memory model,
-                  retrieval, capture parsing — pure Node, no Electron imports,
+packages/core     the engine: bots, inboxes, jobs, group rooms, friends, tools,
+                  memory and vault operations — pure Node, no Electron imports,
                   fully unit-tested
-apps/desktop      the Electron shell: windows, IPC, the brains' runtimes,
-                  semantic indexer, capture watchers, the UI (React)
+apps/desktop      the Electron shell: windows, IPC, the Claude and Codex
+                  runtimes, the work panel, the tray, the UI (React)
 ```
 
-The core is the product; the desktop app is a shell around it. Anything the app can do, the core can do headless. [ARCHITECTURE.md](ARCHITECTURE.md) has the memory model in detail — the equations, the thresholds, and why each one is where it is.
+[docs/spec/ANSWER-SPEC.md](docs/spec/ANSWER-SPEC.md) describes how one answer is made: the single message path, the tools, jobs and teammates, stop and steering, friends and group rooms. [ARCHITECTURE.md](ARCHITECTURE.md) covers the vault and memory model underneath.
 
-## Language
+## Status
 
-The interface is English. The librarian is not: it writes each memory in the language you captured it in, so a Korean thought stays Korean and an English one stays English, in the same vault. The embedding model is multilingual, so search crosses languages too.
-
-## Honest status
-
-One author, one primary machine, roughly a year of daily use on a real vault. The memory-model constants (association floors, decay classes, the resurfacing band) were calibrated against that one vault; they are reasonable defaults, not tuned universals. Expect rough edges outside the Windows + Korean/English path, and please open an issue when you find one.
+One author, one primary machine. Expect rough edges outside the Windows/macOS + Korean/English path, and please [open an issue](https://github.com/YunJae00/openus/issues) when you find one.
 
 ## License
 

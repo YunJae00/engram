@@ -54,7 +54,7 @@ test.describe('avatars without a picker', () => {
     await expect(list.getByTestId('list-window').locator('input[type="file"]')).toHaveCount(0)
     await list.getByTestId('list-plus').click()
     const menu = list.getByTestId('list-plus-menu')
-    await expect(menu.getByRole('menuitem')).toHaveCount(2)
+    await expect(menu.getByRole('menuitem')).toHaveText(['New bot', 'New group', 'Add friend'])
     await noPicker(list)
     await expect(list.getByTestId('list-new-bot')).toBeFocused()
     await list.keyboard.press('ArrowDown')
@@ -79,6 +79,12 @@ test.describe('avatars without a picker', () => {
     await expect(made.getByText('PNG', { exact: false })).toHaveCount(0)
     const id = await list.evaluate(async known => (await window.engram.botsList()).find(bot => !known.includes(bot.id))!.id, [...known])
     expect(await characterArt(made.locator('[data-testid="bot-empty"] > .avatar'))).toBe(await characterArt(list.locator(`[data-testid="list-row-${id}"] .avatar`)))
+    await list.getByTestId('list-plus').click()
+    await list.getByTestId('list-add-friend').click()
+    await expect(list.getByTestId('add-friend-sheet')).toBeVisible()
+    await noPicker(list)
+    await list.keyboard.press('Escape')
+    await expect(list.getByTestId('add-friend-sheet')).toHaveCount(0)
   })
 
   test('a saved character shows on the list row, the room head and the empty room', async () => {

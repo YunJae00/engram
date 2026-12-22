@@ -14,20 +14,19 @@ const row = (over: Partial<ListRow>): ListRow => ({ room: 'r', kind: 'bot', name
 const mine = [row({ room: 'lead', name: 'Openus', primary: true }), row({ room: 'bom', name: '봄' }), row({ room: 'yeo', name: '여울' }), row({ room: 'gyeo', name: '겨울' }), row({ room: 'ga', name: '가을' })]
 const render = (value: ListRows) => renderToStaticMarkup(createElement(ListBody, { rows: value, personName: '윤재', selected: null, onPick: () => undefined, onDetach: () => undefined, onSettings: () => undefined }))
 
-it('the plus menu holds exactly a new bot, then a new group, and nothing else', () => {
-  const html = renderToStaticMarkup(createElement(PlusMenu, { onGroup: () => undefined, onBot: () => undefined, onClose: () => undefined }))
-  expect([...html.matchAll(/role="menuitem" data-testid="([^"]+)"/g)].map(match => match[1])).toEqual(['list-new-bot', 'list-new-group'])
-  expect(html).not.toContain('list-add-friend')
+it('the plus menu holds exactly a new bot, a new group and adding a friend, and nothing else', () => {
+  const html = renderToStaticMarkup(createElement(PlusMenu, { onGroup: () => undefined, onBot: () => undefined, onFriend: () => undefined, onClose: () => undefined }))
+  expect([...html.matchAll(/role="menuitem" data-testid="([^"]+)"/g)].map(match => match[1])).toEqual(['list-new-bot', 'list-new-group', 'list-add-friend'])
+  expect(html).toContain('>Add friend</button>')
 })
 
-it('adding a friend is a fixed row at the foot of the people tab, with or without friends, under the empty line only when there are none', () => {
+it('the list body holds no add-friend button, with or without friends, and only says how friends show up when there are none', () => {
   const alone = render({ people: [{ rows: mine }], chats: [] })
   expect(alone).toContain('data-testid="list-no-friends"')
-  expect(alone.match(/data-testid="list-add-friend"/g)).toHaveLength(1)
+  expect(alone).not.toContain('list-add-friend')
   const friendly = render({ people: [{ rows: mine }, { friend: 'f', owner: '누리', connected: true, rows: [row({ room: 'friend-f', kind: 'friend', name: '도토리', owner: '누리' })] }], chats: [] })
   expect(friendly).not.toContain('data-testid="list-no-friends"')
-  expect(friendly.match(/data-testid="list-add-friend"/g)).toHaveLength(1)
-  expect(friendly.indexOf('data-testid="list-add-friend"')).toBeGreaterThan(friendly.indexOf('data-testid="list-row-friend-f"'))
+  expect(friendly).not.toContain('list-add-friend')
 })
 
 it('a group room sits in its own derived section between my bots and friends, with up to three stacked faces and the count of the rest', () => {

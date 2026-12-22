@@ -179,7 +179,7 @@ test('messenger screen finish and empty state', async () => {
     await list.getByTestId('list-plus').click()
     const menu = list.getByTestId('list-plus-menu')
     await expect(menu).toBeVisible()
-    await expect(menu.getByRole('menuitem')).toHaveCount(2)
+    await expect(menu.getByRole('menuitem')).toHaveCount(3)
     await expect(list.getByTestId('create-bot-dialog')).toHaveCount(0)
     await expect(list.getByTestId('avatar-picker')).toHaveCount(0)
     await shot(list, 'plus-menu.png')

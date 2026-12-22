@@ -108,12 +108,12 @@ test('no engine puts no banner over the list or the room and Settings opens from
   await expect(page.getByTestId('settings-view')).toHaveCount(0)
 })
 
-test('the list holds my face and plus in its head, search and the tabs above the rows, and settings in its foot', async () => {
+test('the list holds search with plus beside it in its head, the tabs above the rows, and my face with settings in its foot', async () => {
   await expect(page.getByTestId('engram-menu-button')).toHaveCount(0)
   const ids = (box: string) => page.locator(box).evaluateAll(rows => rows.map(row => row.getAttribute('data-testid')))
-  expect(await ids('.list-head button')).toEqual(['list-me', 'list-plus'])
-  expect(await ids('.list-body > button, .list-find button, .list-find input')).toEqual(['list-search', 'list-tab-people', 'list-tab-chats'])
-  expect(await ids('.list-foot button')).toEqual(['list-settings'])
+  expect(await ids('.list-head button, .list-head input')).toEqual(['list-search', 'list-plus'])
+  expect(await ids('.list-body > button, .list-find button, .list-find input')).toEqual(['list-tab-people', 'list-tab-chats'])
+  expect(await ids('.list-foot button')).toEqual(['list-me', 'list-settings'])
   await expect(page.getByTestId('list-settings')).toBeVisible()
   await expect(page.getByTestId('list-window')).not.toContainText(/workspace/i)
   await expect(page.locator('summary')).toHaveCount(0)
@@ -143,7 +143,7 @@ test('there is no notes screen; the list has no message box and typing happens i
 test('the list shows chats only, shows a rename made through the app, has no routines library, and a right-click opens the profile', async () => {
   await expect(page.getByTestId('list-window')).toBeVisible({ timeout: 60_000 })
   for (const id of ['engine-status', 'sweep-status', 'filing-retry', 'sidebar-chats', 'sidebar-routines']) await expect(page.getByTestId(id)).toHaveCount(0)
-  await expect(page.locator('.list-head input, .list-head textarea')).toHaveCount(0)
+  await expect(page.locator('.list-head textarea')).toHaveCount(0)
   const bot = await page.evaluate(() => window.engram.botCreate({ name: 'Scout', purpose: 'finds things out' }))
   const row = page.getByTestId(`list-row-${bot.id}`)
   await expect(page.getByTestId('list-section-mine').getByTestId(`list-row-${bot.id}`)).toContainText('Scout')

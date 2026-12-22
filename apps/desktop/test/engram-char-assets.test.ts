@@ -12,16 +12,11 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const BUILD = new URL('../build/', import.meta.url)
 const RENDERER = new URL('../src/renderer/src/', import.meta.url)
 const SIZES = [1024, 512, 256, 128, 64, 48, 40, 32, 24, 20, 16]
-const SMALL_MAX = 48
 
-const lum = (img: Img, i: number) => (img.data[i] * 299 + img.data[i + 1] * 587 + img.data[i + 2] * 114) / 1000
-const warm = (img: Img, i: number) => img.data[i] - img.data[i + 2]
-const butter = (img: Img, i: number) => lum(img, i) > 200 && warm(img, i) >= 60
-const white = (img: Img, i: number) => img.data[i + 3] === 255 && lum(img, i) >= 235 && warm(img, i) < 30
-const ink = (img: Img, i: number) => img.data[i + 3] === 255 && lum(img, i) < 120
-const master = (file: string) => rasterize(readFileSync(new URL(file, BUILD), 'utf8')) as Img
-const regular = master('icon.svg')
-const small = master('icon-small.svg')
+const lavender = (img: Img, i: number) => Math.abs(img.data[i]! - 0xE6) <= 2 && Math.abs(img.data[i + 1]! - 0xE4) <= 2 && Math.abs(img.data[i + 2]! - 0xEF) <= 2
+const white = (img: Img, i: number) => img.data[i + 3] === 255 && img.data[i]! >= 235 && img.data[i + 1]! >= 235 && img.data[i + 2]! >= 235
+const violet = (img: Img, i: number) => img.data[i + 3] === 255 && img.data[i + 2]! - img.data[i + 1]! >= 120
+const master = rasterize(readFileSync(new URL('icon.svg', BUILD), 'utf8')) as Img
 
 function icoEntry(size: number): Img {
   const ico = readFileSync(new URL('icon.ico', BUILD))
@@ -59,36 +54,28 @@ describe('orb and icon masters', () => {
     expect(execFileSync('git', ['ls-files', '--', 'apps/desktop/src/renderer/src/assets/engram-chars'], { cwd: ROOT, encoding: 'utf8' }).trim()).toBe('')
   })
 
-  it('rasterizes transparent 1024 RGBA icon masters with a single body and an edge of the body colour alone', () => {
-    for (const [name, img] of [['icon.svg', regular], ['icon-small.svg', small]] as const) {
-      expect([img.width, img.height, img.data.length], name).toEqual([1024, 1024, 1024 * 1024 * 4])
-      const a = (x: number, y: number) => img.data[(y * 1024 + x) * 4 + 3]
-      for (const [x, y] of [[0, 0], [1023, 0], [0, 1023], [1023, 1023]]) expect(a(x, y), `${name} corner`).toBe(0)
-      for (const [x, y] of [[512, 512], [512, 0], [0, 512], [1023, 512], [512, 1023]]) expect(a(x, y), `${name} body`).toBe(255)
-      expect(figures(img), `${name} figures`).toBe(1)
-      let fringe = 0
-      for (let i = 0; i < img.data.length; i += 4) {
-        const al = img.data[i + 3]
-        if (al > 0 && al < 255 && !butter(img, i)) fringe++
-      }
-      expect(fringe, `${name} fringe on the rounded edge`).toBe(0)
+  it('rasterizes one transparent 1024 RGBA icon master with a single body and an edge of the body colour alone', () => {
+    expect([master.width, master.height, master.data.length]).toEqual([1024, 1024, 1024 * 1024 * 4])
+    const a = (x: number, y: number) => master.data[(y * 1024 + x) * 4 + 3]
+    for (const [x, y] of [[0, 0], [1023, 0], [0, 1023], [1023, 1023]]) expect(a(x, y), 'corner').toBe(0)
+    for (const [x, y] of [[512, 512], [512, 0], [0, 512], [1023, 512], [512, 1023]]) expect(a(x, y), 'body').toBe(255)
+    expect(figures(master), 'figures').toBe(1)
+    let fringe = 0
+    for (let i = 0; i < master.data.length; i += 4) {
+      const al = master.data[i + 3]
+      if (al > 0 && al < 255 && !lavender(master, i)) fringe++
     }
+    expect(fringe, 'fringe on the rounded edge').toBe(0)
   })
 
-  it('keeps one silhouette for both masters: the small one only enlarges the head and thickens its line', () => {
-    let alphaDiff = 0, face = 0, line = 0, faceSmall = 0, lineSmall = 0
-    for (let i = 0; i < regular.data.length; i += 4) {
-      if (regular.data[i + 3] !== small.data[i + 3]) alphaDiff++
-      if (white(regular, i)) face++
-      if (ink(regular, i)) line++
-      if (white(small, i)) faceSmall++
-      if (ink(small, i)) lineSmall++
+  it('draws the blob over most of the square with its two eyes in its upper half', () => {
+    let coat = 0, eyes = 0
+    for (let i = 0; i < master.data.length; i += 4) {
+      if (violet(master, i)) coat++
+      if (white(master, i) && i / 4 / 1024 < 600) eyes++
     }
-    expect(alphaDiff).toBe(0)
-    expect(face).toBeGreaterThan(250_000)
-    expect(line).toBeGreaterThan(60_000)
-    expect(faceSmall).toBeGreaterThan(face)
-    expect(lineSmall).toBeGreaterThan(line * 1.5)
+    expect(coat).toBeGreaterThan(1024 * 1024 * 0.3)
+    expect(eyes).toBeGreaterThan(40_000)
   })
 
   it('keeps the stored ids as data only: the renderer ships no stylesheet or component for them', () => {
@@ -101,7 +88,7 @@ describe('orb and icon masters', () => {
 describe('icon sizes', () => {
   it('encodes and decodes every size losslessly with transparent corners', () => {
     for (const size of SIZES) {
-      const img = resample(size <= SMALL_MAX ? small : regular, size) as Img
+      const img = resample(master, size) as Img
       const back = decodePng(encodePng(size, img.data), `${size}`) as Img
       expect([back.width, back.height], `${size}`).toEqual([size, size])
       expect(back.data.equals(img.data), `${size} round trip`).toBe(true)
@@ -110,28 +97,21 @@ describe('icon sizes', () => {
     }
   })
 
-  it('uses the small master at 48px and below and the regular one from 64px', () => {
-    for (const size of [16, 24, 32, 48]) {
-      expect(icoEntry(size).data.equals((resample(small, size) as Img).data), `${size} small`).toBe(true)
-      expect(icoEntry(size).data.equals((resample(regular, size) as Img).data), `${size} not regular`).toBe(false)
-    }
-    for (const size of [64, 128, 256]) expect(icoEntry(size).data.equals((resample(regular, size) as Img).data), `${size} regular`).toBe(true)
+  it('draws every Windows size from the one master', () => {
+    for (const size of [16, 24, 32, 48, 64, 128, 256]) expect(icoEntry(size).data.equals((resample(master, size) as Img).data), `${size}`).toBe(true)
   })
 
-  it('keeps a centred white head, its outline and the tuft up on the right on the 24px icon', () => {
+  it('keeps a centred blob and its two eyes on the 24px icon', () => {
     const img = icoEntry(24)
-    const found = { face: 0, x: 0, y: 0, line: 0, tuft: 0 }
+    const found = { coat: 0, x: 0, eyes: 0 }
     for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) {
       const i = (y * 24 + x) * 4
-      if (white(img, i)) { found.face++; found.x += x; found.y += y }
-      if (ink(img, i)) found.line++
-      if (lum(img, i) < 190 && x > 13 && y < 6) found.tuft++
+      if (violet(img, i)) { found.coat++; found.x += x }
+      if (white(img, i) && y < 14) found.eyes++
     }
-    expect(found.face).toBeGreaterThanOrEqual(120)
-    expect(found.line).toBeGreaterThanOrEqual(60)
-    expect(found.tuft).toBeGreaterThanOrEqual(6)
-    expect(Math.abs(found.x / found.face - 11.5)).toBeLessThan(1.5)
-    expect(Math.abs(found.y / found.face - 11.5)).toBeLessThan(1.5)
+    expect(found.coat).toBeGreaterThanOrEqual(150)
+    expect(found.eyes).toBeGreaterThanOrEqual(4)
+    expect(Math.abs(found.x / found.coat - 11.5)).toBeLessThan(1.5)
   })
 
   it('fails loudly on a bad SVG or PNG instead of drawing something else', () => {
@@ -139,7 +119,7 @@ describe('icon sizes', () => {
     expect(() => rasterize('<svg viewBox="0 0 8 8"><circle cx="4" cy="4" r="2" fill="#ffffff"/></svg>')).toThrow(/body/)
     expect(() => rasterize('not an svg')).toThrow(/unsupported content/)
     expect(() => decodePng(Buffer.from('not a png'), 'bad')).toThrow('bad: not a PNG')
-    const png = encodePng(16, (resample(small, 16) as Img).data)
+    const png = encodePng(16, (resample(master, 16) as Img).data)
     expect(() => decodePng(png.subarray(0, png.length - 20), 'cut')).toThrow(/cut: (truncated|corrupt|missing)/)
   })
 })

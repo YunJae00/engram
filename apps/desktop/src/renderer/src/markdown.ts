@@ -1,4 +1,8 @@
 import { marked, type Tokens } from 'marked'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MentionChip } from './components/Avatar.js'
+import { handleOf, mentionChips, type Callable } from './lib/mentionHelp.js'
 import { t } from './i18n.js'
 import { displayTaskAnswer, type ThreadLang } from './lib/threadLang.js'
 import type { FileCard } from 'core'
@@ -167,26 +171,26 @@ export function streamParts(text: string): { settled: string; tail: string } {
   return cut > 0 && cut < text.length ? { settled: text.slice(0, cut), tail: text.slice(cut) } : { settled: '', tail: text }
 }
 
-type AnswerSlot = { label: string; urls: string; text: string; html: string }
+type AnswerSlot = { label: string; key: string; text: string; html: string }
 let lastAnswer: AnswerSlot | null = null
 let priorAnswer: AnswerSlot | null = null
 
-function cachedAnswer(label: string, sourceUrls: string[], text: string, build: () => string): string {
-  const urls = sourceUrls.join('\0')
-  const same = (slot: AnswerSlot | null): slot is AnswerSlot => slot !== null && slot.label === label && slot.urls === urls && slot.text === text
+function cachedAnswer(label: string, key: string, text: string, build: () => string): string {
+  const same = (slot: AnswerSlot | null): slot is AnswerSlot => slot !== null && slot.label === label && slot.key === key && slot.text === text
   if (same(lastAnswer)) return lastAnswer.html
   if (same(priorAnswer)) { const found = priorAnswer; priorAnswer = lastAnswer; lastAnswer = found; return found.html }
   const html = build()
   priorAnswer = lastAnswer
-  lastAnswer = { label, urls, text, html }
+  lastAnswer = { label, key, text, html }
   return html
 }
 
-export function answerHtml(text: string, sourceUrls: string[] = []): string {
-  return cachedAnswer(t('answer.copyCode'), sourceUrls, text, () => renderAnswerHtml(text, sourceUrls))
+export function answerHtml(text: string, sourceUrls: string[] = [], roster: readonly Callable[] = []): string {
+  const key = JSON.stringify([sourceUrls, roster.map(one => [one.id, handleOf(one), one.avatar ?? null])])
+  return cachedAnswer(t('answer.copyCode'), key, text, () => renderAnswerHtml(text, sourceUrls, roster))
 }
 
-function renderAnswerHtml(text: string, sourceUrls: string[]): string {
+function renderAnswerHtml(text: string, sourceUrls: string[], roster: readonly Callable[]): string {
   const visible = answerText(text)
   const renderer = new marked.Renderer()
   const link = renderer.link.bind(renderer)
@@ -196,6 +200,8 @@ function renderAnswerHtml(text: string, sourceUrls: string[]): string {
     if (!SAFE_HREF.test(token.href)) return renderer.parser.parseInline(token.tokens)
     return token.text.length <= SHORT_LINK ? link(token).replace('<a ', '<a data-short="true" ') : link(token)
   }
+  const plain = renderer.text.bind(renderer)
+  renderer.text = token => 'tokens' in token && token.tokens || ('escaped' in token && token.escaped) || !roster.length ? plain(token) : mentionChips(token.text, roster).map(part => part.one ? renderToStaticMarkup(createElement(MentionChip, { one: part.one, text: part.text })) : escapeHtml(part.text)).join('')
   renderer.html = token => escapeHtml(token.text)
   renderer.image = token => escapeHtml(token.text)
   const paragraph = renderer.paragraph.bind(renderer)

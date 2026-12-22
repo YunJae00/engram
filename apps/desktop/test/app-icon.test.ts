@@ -134,6 +134,7 @@ it('every icon the package config and the main process name is a file that exist
   expect(config).toMatch(/\nmac:\n(?: {2}.*\n)*? {2}icon: build\/icon\.icns\n/)
   expect(config).toMatch(/\n {2}buildResources: build\n/)
   for (const file of [...named, 'build/icon.ico', 'build/icon.png']) expect(existsSync(join(desktop, file)), file).toBe(true)
+  expect(readFileSync(join(desktop, 'build/installer.nsh'), 'utf8')).toMatch(/\n!macro customInstall\n {2}System::Call 'shell32::SHChangeNotify\(i 0x08000000, i 0, p 0, p 0\)'\n!macroend\n/)
   expect(iconFiles("new BrowserWindow({ icon: join(__dirname, '../../build/window.png') })\ntray.setImage(x)\napp.dock.setIcon(`${dir}/dock.icns`)\nnativeImage.createFromPath(\"note.ico\")\nsave('friend-link.png')")).toEqual(['window.png', 'dock.icns', 'note.ico'])
   const main = join(desktop, 'src/main')
   const sources = (readdirSync(main, { recursive: true }) as string[]).filter(file => file.endsWith('.ts'))
@@ -154,6 +155,11 @@ it('draws visible transparent tray glyphs for standard and high-density displays
     expect(alpha.filter(value => value >= 128).length).toBeGreaterThan(width * height / 6)
     expect(alpha.some(value => value > 0 && value < 255)).toBe(true)
   }
+  const big = bitmaps[1]!, alphaAt = (x: number, y: number) => big.buffer[(y * 32 + x) * 4 + 3]!
+  expect(alphaAt(13, 14), 'left eye is cut out of the blob').toBeLessThan(64)
+  expect(alphaAt(20, 14), 'right eye is cut out of the blob').toBeLessThan(64)
+  expect(alphaAt(16, 22), 'blob below the eyes').toBeGreaterThan(200)
+  expect(alphaAt(16, 3), 'blob tip').toBeGreaterThan(100)
 })
 
 type Img = { width: number; height: number; data: Buffer }
@@ -169,51 +175,44 @@ function icoEntry(size: number): Img {
   throw new Error(`icon.ico has no ${size}px entry`)
 }
 
-const lum = (img: Img, i: number) => (img.data[i] * 299 + img.data[i + 1] * 587 + img.data[i + 2] * 114) / 1000
-const warm = (img: Img, i: number) => img.data[i] - img.data[i + 2]
-const butter = (img: Img, i: number) => img.data[i + 3] === 255 && lum(img, i) > 200 && warm(img, i) >= 60
-const white = (img: Img, i: number) => img.data[i + 3] === 255 && lum(img, i) >= 235 && warm(img, i) < 30
-const ink = (img: Img, i: number) => img.data[i + 3] === 255 && lum(img, i) < 120
 const at = (img: Img, x: number, y: number) => (y * img.width + x) * 4
+const near = (img: Img, i: number, hex: string) => [1, 3, 5].every((from, c) => Math.abs(img.data[i + c]! - Number.parseInt(hex.slice(from, from + 2), 16)) <= 24) && img.data[i + 3] === 255
+const LAVENDER = '#E6E4EF', VIOLET = '#8452F2', WHITE = '#FFFFFF'
 
-function head(img: Img) {
-  const found = { white: 0, x: 0, y: 0, ink: 0, tuft: 0 }, W = img.width
+function blob(img: Img) {
+  const found = { coat: 0, eyes: 0, x: 0, y: 0 }, W = img.width
   for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
     const i = at(img, x, y)
-    if (white(img, i)) { found.white++; found.x += x / W; found.y += y / W }
-    if (ink(img, i)) found.ink++
-    if (img.data[i + 3] === 255 && lum(img, i) < 190 && x > W * 0.55 && y < W * 0.25) found.tuft++
+    if (near(img, i, VIOLET)) { found.coat++; found.x += x / W; found.y += y / W }
+    if (near(img, i, WHITE) && y < W * 0.6) found.eyes++
   }
-  found.x /= found.white || 1; found.y /= found.white || 1
+  found.x /= found.coat || 1; found.y /= found.coat || 1
   return found
 }
 
-it('draws the white head with its charcoal outline and hair tuft on a butter-yellow rounded square', () => {
+it('draws the blob mark the app draws itself, violet with two white eyes, on a lavender rounded square at every Windows and package size', () => {
   const icons: Img[] = [decodePng(readFileSync(new URL('../build/icon.png', import.meta.url)), 'icon.png'), ...[256, 128, 64, 48, 32, 24, 16].map(icoEntry)]
   for (const img of icons) {
     const W = img.width
-    for (const [x, y] of [[0, W >> 1], [W >> 1, 0], [W - 1, W >> 1], [W >> 1, W - 1]]) expect(butter(img, at(img, x, y)), `${W}px butter body at ${x},${y}`).toBe(true)
+    for (const [x, y] of [[0, W >> 1], [W >> 1, 0], [W - 1, W >> 1], [W >> 1, W - 1]]) expect(near(img, at(img, x, y), LAVENDER), `${W}px lavender body at ${x},${y}`).toBe(true)
     expect(img.data[3], `${W}px rounded corner`).toBe(0)
-    const found = head(img)
-    expect(found.white, `${W}px head`).toBeGreaterThanOrEqual(W * W * 0.2)
-    expect(found.ink, `${W}px outline`).toBeGreaterThanOrEqual(W * W * 0.05)
-    expect(found.tuft, `${W}px tuft upper right`).toBeGreaterThanOrEqual(W / 4)
-    expect(Math.abs(found.x - 0.5), `${W}px head centred`).toBeLessThan(0.05)
-    expect(Math.abs(found.y - 0.5), `${W}px head centred`).toBeLessThan(0.05)
-    expect(white(img, at(img, W >> 1, Math.round(W * 0.7))), `${W}px face is white below the smile`).toBe(true)
+    const found = blob(img)
+    expect(found.coat, `${W}px blob`).toBeGreaterThanOrEqual(W * W * 0.25)
+    expect(found.eyes, `${W}px eyes`).toBeGreaterThanOrEqual(W === 16 ? 2 : W * W * 0.02)
+    expect(Math.abs(found.x - 0.5), `${W}px blob centred`).toBeLessThan(0.05)
+    expect(near(img, at(img, W >> 1, Math.round(W * 0.75)), VIOLET), `${W}px blob below the eyes`).toBe(true)
   }
   const mac = decodePng(icnsEntries()['ic10']!, 'ic10')
-  expect(butter(mac, at(mac, 110, 512))).toBe(true)
+  expect(near(mac, at(mac, 110, 512), LAVENDER)).toBe(true)
   expect(mac.data[at(mac, 50, 512) + 3]).toBe(0)
 })
 
-it('keeps the head, its outline and the tuft visible at 16px and 16@2x', () => {
+it('keeps the blob and its eyes visible at 16px and 16@2x', () => {
   const set = new URL('../build/Engram.xcassets/AppIcon.appiconset/', import.meta.url)
-  for (const img of [decodePng(readFileSync(new URL('icon_16x16.png', set)), '16'), decodePng(readFileSync(new URL('icon_16x16@2x.png', set)), '16@2x'), icoEntry(16), icoEntry(32)]) {
-    const found = head(img)
-    expect(found.white, `${img.width}px head`).toBeGreaterThanOrEqual(img.width === 16 ? 32 : 160)
-    expect(found.ink, `${img.width}px outline`).toBeGreaterThanOrEqual(img.width === 16 ? 12 : 80)
-    expect(found.tuft, `${img.width}px tuft`).toBeGreaterThanOrEqual(img.width === 16 ? 2 : 12)
+  for (const img of [decodePng(readFileSync(new URL('icon_16x16@2x.png', set)), '16@2x'), icoEntry(16), icoEntry(32)]) {
+    const found = blob(img)
+    expect(found.coat, `${img.width}px blob`).toBeGreaterThanOrEqual(img.width === 16 ? 60 : 180)
+    expect(found.eyes, `${img.width}px eyes`).toBeGreaterThanOrEqual(img.width === 16 ? 2 : 12)
   }
 })
 
@@ -243,7 +242,13 @@ it('rasterizes the supported SVG subset and refuses the rest', () => {
   const tri = rasterize(svg(`${body}<polygon points="0,0 8,0 0,8" fill="#ffffff"/>`), 8, 1) as Img
   expect([tri.data[at(tri, 1, 1)], tri.data[at(tri, 6, 6)]]).toEqual([255, 0])
   expect(() => rasterize(svg(`${body}<polygon points="0,0 8,0" fill="#ffffff"/>`))).toThrow('bad points on polygon')
-  expect(() => rasterize(svg(`${body}<path d="M0 0"/>`))).toThrow('unsupported <path>')
+  const drop = rasterize(svg(`${body}<path d="M4 0C6 2 8 4 8 6S6 8 4 8 0 8 0 6C0 4 2 2 4 0Z" fill="#ffffff"/>`), 8, 1) as Img
+  expect([drop.data[at(drop, 4, 5)], drop.data[at(drop, 0, 0)]]).toEqual([255, 0])
+  const tilted = rasterize(svg(`${body}<rect x="3" y="0" width="2" height="8" transform="rotate(90 4 4)" fill="#ffffff"/>`), 8, 1) as Img
+  expect([tilted.data[at(tilted, 0, 4)], tilted.data[at(tilted, 4, 0)]]).toEqual([255, 0])
+  expect(() => rasterize(svg(`${body}<path d="M0 0" fill="#ffffff"/>`))).toThrow('bad d on path')
+  expect(() => rasterize(svg(`${body}<path d="M0 0A1 1 0 0 0 2 2Z" fill="#ffffff"/>`))).toThrow('unsupported path command A')
+  expect(() => rasterize(svg(`${body}<rect width="2" height="2" transform="scale(2)" fill="#ffffff"/>`))).toThrow('unsupported transform on rect')
   expect(() => rasterize(svg(`${body}<circle cx="4" cy="4" r="2" fill="#ffffff" filter="url(#f)"/>`))).toThrow('unsupported attribute filter on circle')
   expect(() => rasterize(svg('<circle cx="4" cy="4" r="2" fill="#ffffff"/>'))).toThrow('<rect id="body">')
   expect(() => rasterize(svg(`${body}<circle cx="4" cy="4" r="2" fill="url(#missing)"/>`))).toThrow('unknown gradient missing')

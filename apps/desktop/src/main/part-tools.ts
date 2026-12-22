@@ -27,13 +27,15 @@ export async function peerJob(paths: VaultPaths, botId: string, peer: PeerTurn):
 export interface PeerWork { tools: AgentTool[]; limits: { lookup?: true; maxCalls?: number }; handed: AbortSignal; begin(): void; end(): void; done(): void; timedOut(): boolean; back(): HandBack | undefined; said(): string; last(): { prompt: string; tools: AgentTool[]; signal: AbortSignal } | undefined }
 export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[], scale = 1): PeerWork {
   const round = new AbortController(), over = new AbortController(), sources = new Set<string>(), kept: string[] = []
-  let ready: HandBack | undefined, given: HandBack | undefined, reserve: ReturnType<typeof setTimeout> | undefined, answering = false, late = false, due: number | undefined
+  let ready: HandBack | undefined, given: HandBack | undefined, reserve: ReturnType<typeof setTimeout> | undefined, ceiling: ReturnType<typeof setTimeout> | undefined, answering = false, late = false, due: number | undefined
   const overdue = (): void => { late = true; round.abort(); over.abort() }
-  let ceiling = setTimeout(overdue, Math.max(0, peer.due + TEAM_ANSWER_MS * scale + LATE_CEILING_MS * scale - Date.now()))
+  const fromNow = (): number => Math.max(peer.due, Date.now() + TEAM_ANSWER_MS * scale)
+  const arm = (at: number): void => { clearTimeout(ceiling); ceiling = setTimeout(overdue, at + LATE_CEILING_MS * scale - Date.now()) }
+  arm(fromNow())
   const dueAt = (): number => {
     if (due !== undefined) return due
-    due = Math.max(peer.due, Date.now() + TEAM_ANSWER_MS * scale)
-    clearTimeout(ceiling); ceiling = setTimeout(overdue, Math.max(0, due + LATE_CEILING_MS * scale - Date.now()))
+    due = fromNow()
+    arm(due)
     return due
   }
   const remain = (): number => dueAt() - Date.now(), left = (): number => remain() / scale

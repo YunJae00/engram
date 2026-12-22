@@ -1,4 +1,7 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { mkdir } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { settleAnimations, windowPng } from './navigation.js'
 import { changeRooms, loadBots, newRoom, readBotTranscript, readRooms } from 'core'
 import { peerWorld, say } from './peer-world.js'
 import { listWindow, roomWindow } from './room-window.mjs'
@@ -13,6 +16,7 @@ async function groupOf(prefix: string, turns: Parameters<typeof peerWorld>[2]) {
   return { world, id: made.ok ? made.value.id : '' }
 }
 const options = (page: Page) => page.getByTestId('mention-option')
+const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/dogfood-157/shots/', import.meta.url))
 const ENGLISH_RUN = /\b[A-Za-z]+(?:\s+[A-Za-z]+){3,}\b/
 
 test('in a group the picker lists the room first, moves with wrap, Tab puts the name in with the caret after the space, and Esc closes it without stopping the turn that runs', async () => {
@@ -126,4 +130,51 @@ test('under reduced motion the picker opens without moving, and no string in the
   await main.getByTestId('list-new-group').click()
   await expect(main.getByTestId('group-sheet')).toBeVisible()
   expect((await main.getByTestId('group-sheet').innerText()).split('\n').filter(line => ENGLISH_RUN.test(line))).toEqual([])
+})
+
+test('a picked bot whose name has spaces sits in the composer as one chip with its face, Backspace takes it whole, and the sent message and the answer naming a bot show the same chip in 1:1 and group rooms', async () => {
+  const flight = '도쿄 항공권 봇'
+  const world = await peerWorld('e2e-mention-chip', [flight, '서연'], { [flight]: [[{ say: '항공권 가격을 찾아 드릴 수 있어요. 숙소는 @서연 한테 물어봐요.' }], [{ say: '네, 볼게요.' }]] })
+  const made = await changeRooms(world.paths, (rooms, bots) => { const one = newRoom([flight, '서연'].map(name => world.bots[name]!.id), bots); rooms.push(one); return one })
+  app = await world.launch()
+  const page = await roomWindow(app, made.ok ? made.value.id : '')
+  const input = page.getByTestId('bots-input'), chips = page.getByTestId('bots-input-chips')
+  await input.pressSequentially('@도쿄')
+  await expect(options(page)).toHaveText([new RegExp(flight)])
+  await expect(options(page).first().locator('.avatar[data-face]')).toBeVisible()
+  await mkdir(SHOTS, { recursive: true })
+  await settleAnimations(page)
+  await windowPng(app, page, `${SHOTS}1-mention-picker.png`)
+  await page.keyboard.press('Enter')
+  await expect(input).toHaveValue(`@${flight} `)
+  await expect(chips.getByTestId('mention-chip')).toHaveText(`@${flight}`)
+  await expect(chips.getByTestId('mention-chip').locator('.avatar[data-face]')).toBeVisible()
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Backspace')
+  await expect(input).toHaveValue('')
+  await expect(chips).toHaveCount(0)
+  await input.pressSequentially('@도쿄')
+  await page.keyboard.press('Enter')
+  await input.pressSequentially('너 할수있는게 머야')
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowRight')
+  expect(await input.evaluate(node => (node as HTMLTextAreaElement).selectionStart)).toBe(flight.length + 1)
+  await expect(chips.getByTestId('mention-chip')).toHaveText(`@${flight}`)
+  await windowPng(app, page, `${SHOTS}2-mention-composer-chip.png`)
+  await input.press('Enter')
+  const sent = page.locator('.bubble-msg.user').getByTestId('mention-chip')
+  await expect(sent).toHaveText(`@${flight}`)
+  await expect(sent.locator('.avatar[data-face]')).toBeVisible()
+  await expect(page.locator('.bubble-msg.user').last()).toHaveText(`@${flight} 너 할수있는게 머야`)
+  const answer = page.locator('.bubble-msg.assistant').filter({ hasText: '항공권 가격을 찾아 드릴 수 있어요.' })
+  await expect(answer.getByTestId('mention-chip')).toHaveText('@서연', { timeout: 20_000 })
+  await expect(answer.getByTestId('mention-chip').locator('.avatar[data-face]')).toBeVisible()
+  await settleAnimations(page)
+  await windowPng(app, page, `${SHOTS}3-mention-sent-bubble.png`)
+  const own = await roomWindow(app, world.bots['서연']!.id)
+  const ownInput = own.getByTestId('bots-input')
+  await ownInput.fill(`@${flight} 이것도 봐줘`)
+  await expect(own.getByTestId('bots-input-chips').getByTestId('mention-chip')).toHaveText(`@${flight}`)
+  await ownInput.press('Enter')
+  await expect(own.locator('.bubble-msg.user').getByTestId('mention-chip')).toHaveText(`@${flight}`)
 })

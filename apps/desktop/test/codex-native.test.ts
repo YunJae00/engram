@@ -570,6 +570,29 @@ describe('a ChatGPT turn with only Openus tools keeps its runtime open', () => {
     } finally { closeCodexSessions() }
   })
 
+  it('keeps commentary messages out of the answer: they end a draft like a tool call does, and a turn that ends on commentary hands it back as a note with no answer', async () => {
+    const order: string[] = []
+    const say = (notify: (method: string, params: Data) => void, id: string, words: string, phase: string) => {
+      notify('item/started', { item: { id, type: 'agentMessage', phase } })
+      notify('item/agentMessage/delta', { delta: words })
+      notify(...completed({ id, type: 'agentMessage', text: words, phase }))
+    }
+    const server = kept(async ({ notify, words }) => {
+      say(notify, 'c1', 'Checking the bakery list first.', 'commentary')
+      notify('item/started', { item: { id: 't', type: 'mcpToolCall', tool: 'open_page' } })
+      notify(...completed({ id: 't', type: 'mcpToolCall' }))
+      say(notify, 'c2', 'Two of three shops found, writing it up.', 'commentary')
+      if (words.includes('rye')) say(notify, 'f', '| shop | rye |\n| --- | --- |\n| Mill | yes |', 'final_answer')
+      notify('turn/completed', { turn: { status: 'completed' } })
+    })
+    try {
+      const done = await runCodexNative(plain('bakery', 'Who sells rye?', { onToken: text => order.push(`token ${text}`), onReset: tool => order.push(`reset ${tool ?? ''}`) }), rules(server.rpc))
+      expect(done).toEqual({ answer: '| shop | rye |\n| --- | --- |\n| Mill | yes |' })
+      expect(order).toEqual(['token Checking the bakery list first.', 'reset ', 'reset open_page', 'token Two of three shops found, writing it up.', 'reset ', 'token | shop | rye |\n| --- | --- |\n| Mill | yes |'])
+      expect(await runCodexNative(plain('bakery', 'And spelt?'), rules(server.rpc))).toEqual({ answer: '', note: 'Two of three shops found, writing it up.' })
+    } finally { closeCodexSessions() }
+  })
+
   it('declines every approval the runtime asks for', async () => {
     const replies: unknown[] = []
     const server = kept(async ({ notify }) => {

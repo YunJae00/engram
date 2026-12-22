@@ -41,3 +41,31 @@ it('the time a part has is counted from when its bot starts, with the job due ke
   expect(part.timedOut()).toBe(false)
   part.end(); part.done()
 })
+
+it('four parts sent at once, the last taken from the queue of its busy bot long after the job was due, each hands back what it read instead of running out of time empty', async () => {
+  const briefs = ['리스본 3월 초 왕복 항공권 최저가 알아봐 줘', '하노이 3월 초 왕복 항공권 최저가 알아봐 줘', '시드니 3월 초 왕복 항공권 최저가 알아봐 줘', '밴쿠버 3월 초 왕복 항공권 최저가 알아봐 줘']
+  const due = Date.now() + TEAM_ANSWER_MS
+  const parts = briefs.slice(0, 3).map(brief => ({ brief, part: work(brief, due, []) }))
+  const lookUp = async ({ brief, part }: (typeof parts)[number]) => { part.begin(); await part.tools.find(tool => tool.name === 'search_web')!.run({ query: brief }, { task: brief }) }
+  const close = async ({ brief, part }: (typeof parts)[number]) => {
+    expect(part.handed.aborted, brief).toBe(true)
+    part.end()
+    const closing = part.last()
+    expect(closing?.prompt, brief).toContain('https://a.example/1')
+    const back = closing!.tools.find(tool => tool.name === 'hand_back')!
+    expect(JSON.parse(await back.run({ items: [{ text: `${brief.split(' ')[0]} 왕복 최저가 정보`, sources: ['https://a.example/1'] }], status: 'partial' }, { task: brief }))).toMatchObject({ accepted: true })
+    part.done()
+    expect(part.timedOut(), brief).toBe(false)
+    expect(part.back()?.items, brief).toHaveLength(1)
+  }
+  for (const one of parts.slice(0, 3)) await lookUp(one)
+  await vi.advanceTimersByTimeAsync(TEAM_ANSWER_MS)
+  for (const one of parts.slice(0, 3)) await close(one)
+  await vi.advanceTimersByTimeAsync(5 * TEAM_ANSWER_MS)
+  parts.push({ brief: briefs[3]!, part: work(briefs[3]!, due, []) })
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(parts[3]!.part.timedOut()).toBe(false)
+  await lookUp(parts[3]!)
+  await vi.advanceTimersByTimeAsync(TEAM_ANSWER_MS)
+  await close(parts[3]!)
+})

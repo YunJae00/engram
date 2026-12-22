@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication } from '@playwright/test'
-import { auditDir, initVault, loadBots, readBotTranscript, resetBotsToV2, type VaultPaths } from 'core'
+import { auditDir, createBot, initVault, loadBots, readBotTranscript, resetBotsToV2, type VaultPaths } from 'core'
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -127,4 +127,27 @@ test('a draft Enter could not send while listening still sends by Enter and by t
   await room.getByTestId('bots-input-send').click()
   await expect.poll(() => visibleRows(room), { timeout: 30_000 }).toEqual([`나:${DRAFT}`, '봇:김치찌개 어때요?', `나:${LATER}`, '봇:내일은 비빔밥이요.'])
   await expect(room.locator(NO_ERROR)).toHaveCount(0)
+})
+
+test('Backspace and Delete beside a called name change nothing while listening, neither the draft nor the words heard', async () => {
+  const DRAFT = '@다온'
+  const { room, input, mic, speak } = await launch('ready', () => ({}), {}, async paths => { await createBot(paths, { name: '다온' }); return {} })
+  await input.fill(DRAFT)
+  await expect(room.getByTestId('bots-input-chips').getByTestId('mention-chip')).toHaveText(DRAFT)
+  await mic.click()
+  await expect(mic).toHaveAttribute('aria-pressed', 'true')
+  await input.press('End')
+  await input.press('Backspace')
+  await expect(input).toHaveValue(DRAFT)
+  await speak({ final: false, text: '@다온 화분에 물 줬어?' })
+  await expect(input).toHaveValue('@다온 화분에 물 줬어?')
+  await input.press('Home')
+  await input.press('Delete')
+  await expect(input).toHaveValue('@다온 화분에 물 줬어?')
+  await mic.click()
+  await expect(mic).toHaveAttribute('aria-pressed', 'false')
+  await expect(input).toHaveValue(DRAFT)
+  await input.press('End')
+  await input.press('Backspace')
+  await expect(input).toHaveValue('')
 })

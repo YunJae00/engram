@@ -57,4 +57,6 @@ export function Avatar({ name, seed, image, hue, size, state = 'idle', away }: {
   </span>
 }
 
+export const MentionChip = ({ one, text }: { one: { id: string; name: string; avatar?: unknown }; text: string }) => <span className="chat-mention" data-testid="mention-chip"><span className="chat-mention-at">@<Avatar name={one.name} seed={one.id} {...avatarFace(one.avatar)} size={20} /></span>{text.slice(1)}</span>
+
 export const BotMark = ({ size }: { size: number }) => face('bot-mark', size, '')

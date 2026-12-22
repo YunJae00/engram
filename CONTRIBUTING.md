@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for looking. Engram is a small project with a strong opinion about how memory should work, so the fastest way to land a change is to know where the lines are.
+Thanks for looking. Openus is a small project with strong opinions, so the fastest way to land a change is to know where the lines are.
 
 ## Getting set up
 

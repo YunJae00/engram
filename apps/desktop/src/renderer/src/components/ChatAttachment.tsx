@@ -4,7 +4,9 @@ import type { ChatAttachmentPreviewDto } from '../../../shared/types.js'
 import { api } from '../api.js'
 import { uiLanguage } from '../i18n.js'
 import { threadWords } from '../lib/threadLang.js'
-import { mentionParts } from '../lib/mentionHelp.js'
+import { mentionChips, type Callable } from '../lib/mentionHelp.js'
+import { MentionChip } from './Avatar.js'
+import { InviteCard, inviteLinks } from './InviteCard.js'
 
 export const PASTED = 'Pasted text.txt'
 const kilobytes = (bytes: number): string => `${Math.max(1, Math.round(bytes / 1024))} KB`
@@ -53,8 +55,10 @@ export function ChatAttachment({ id, onRemove, disabled = false, lang = uiLangua
   </div>
 }
 
-export function UserMessage({ text, attachments = [], lang = uiLanguage(), names = [] }: { text: string; attachments?: string[]; lang?: 'ko' | 'en'; names?: readonly string[] | undefined }) {
+export const MentionText = ({ text, roster }: { text: string; roster: readonly Callable[] }) => <>{mentionChips(text, roster).map((part, index) => part.one ? <MentionChip key={index} one={part.one} text={part.text} /> : part.text)}</>
+
+export function UserMessage({ text, attachments = [], lang = uiLanguage(), roster = [] }: { text: string; attachments?: string[]; lang?: 'ko' | 'en'; roster?: readonly Callable[] | undefined }) {
   const suffix = `Attached: ${attachments.map(id => id.slice(37)).join(', ')}`
-  const visible = attachments.length && text.endsWith(suffix) ? text.slice(0, -suffix.length).trimEnd() : text
-  return <>{visible && <span className="chat-user-text">{mentionParts(visible, names).map((part, index) => part.mention ? <b key={index} className="chat-mention">{part.text}</b> : part.text)}</span>}{attachments.length > 0 && <div className="chat-file-list" aria-label={threadWords(lang).attachment.list}>{attachments.map(id => <ChatAttachment key={id} id={id} lang={lang} />)}</div>}</>
+  const { text: visible, links } = inviteLinks(attachments.length && text.endsWith(suffix) ? text.slice(0, -suffix.length).trimEnd() : text)
+  return <>{visible && <span className="chat-user-text"><MentionText text={visible} roster={roster} /></span>}{links.length > 0 && <div className="chat-file-list">{links.map(link => <InviteCard key={link} link={link} />)}</div>}{attachments.length > 0 && <div className="chat-file-list" aria-label={threadWords(lang).attachment.list}>{attachments.map(id => <ChatAttachment key={id} id={id} lang={lang} />)}</div>}</>
 }

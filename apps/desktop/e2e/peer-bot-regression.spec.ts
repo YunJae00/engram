@@ -200,6 +200,7 @@ test('8a. asking a friend\'s bot shows the approval card once, and the answer co
   await expect.poll(async () => (await links(pal.paths, pal.bots['도담']!)).length, { timeout: 30_000 }).toBeGreaterThan(0)
   const reply = (await links(pal.paths, pal.bots['도담']!)).at(-1)!
   const list = await listWindow(shopApp)
+  await list.getByTestId('list-plus').click()
   await list.getByTestId('list-add-friend').click()
   const sheet = list.getByTestId('add-friend-sheet')
   await sheet.getByTestId('friend-take').click()
@@ -228,6 +229,7 @@ test('8a2. a friend\'s bot named with @ in my bot\'s own room is asked by that b
   await expect.poll(async () => (await links(pal.paths, pal.bots['도담']!)).length, { timeout: 30_000 }).toBeGreaterThan(0)
   const reply = (await links(pal.paths, pal.bots['도담']!)).at(-1)!
   const list = await listWindow(shopApp)
+  await list.getByTestId('list-plus').click()
   await list.getByTestId('list-add-friend').click()
   const sheet = list.getByTestId('add-friend-sheet')
   await sheet.getByTestId('friend-take').click()
@@ -285,6 +287,7 @@ test('8a3. a friend\'s bot named with @ in a group room, with no member named, i
   await expect.poll(async () => (await links(pal.paths, pal.bots['도담']!)).length, { timeout: 30_000 }).toBeGreaterThan(0)
   const reply = (await links(pal.paths, pal.bots['도담']!)).at(-1)!
   const list = await listWindow(shopApp)
+  await list.getByTestId('list-plus').click()
   await list.getByTestId('list-add-friend').click()
   const sheet = list.getByTestId('add-friend-sheet')
   await sheet.getByTestId('friend-take').click()
@@ -335,6 +338,7 @@ test('8a4. another person\'s ask to my bot is one log line in that bot\'s own ro
   await expect.poll(async () => (await links(pal.paths, bot)).length, { timeout: 30_000 }).toBeGreaterThan(0)
   const reply = (await links(pal.paths, bot)).at(-1)!
   const list = await listWindow(shopApp)
+  await list.getByTestId('list-plus').click()
   await list.getByTestId('list-add-friend').click()
   const sheet = list.getByTestId('add-friend-sheet')
   await sheet.getByTestId('friend-take').click()

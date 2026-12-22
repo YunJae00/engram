@@ -171,7 +171,6 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
   const bots = useBots()
   const roster = useRoster(room, bots, rows, isGroupRoom(room) ? seatsOf(row) : undefined)
   const poke = useCallback(() => { for (const one of roster) if (one.owner !== undefined) void api.friendPoke(one.id).catch(() => undefined) }, [roster])
-  const names = useMemo(() => roster.map(handleOf), [roster])
   const zone = useRef<HTMLDivElement | null>(null)
   const resend = useCallback(() => void resendFailed(api, botThreads, room), [room])
   const reply = useCallback((id: string) => { botThreads.replyTo(room, id); zone.current?.querySelector('textarea')?.focus() }, [room])
@@ -243,7 +242,7 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && empty}
-          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} names={names} {...caps.lead ? { onResend: resend, onReply: reply } : {}} after={message => <>{message.role === 'user' && message.turn && <AskCaption state={asked.get(message.turn)} lang={lang} />}<PastChoices options={pastOptions(messages, message, decision)} /></>} foot={foot}>
+          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} roster={roster} {...caps.lead ? { onResend: resend, onReply: reply } : {}} after={message => <>{message.role === 'user' && message.turn && <AskCaption state={asked.get(message.turn)} lang={lang} />}<PastChoices options={pastOptions(messages, message, decision)} /></>} foot={foot}>
             <DecisionMotion>
               <Choices decision={decision} scope={opened === room ? room : undefined} lang={lang} onPick={text => send(text)} />
               <ThreadAsks botId={room} shown={shown} />

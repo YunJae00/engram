@@ -122,8 +122,14 @@ button.sent-chip:hover { color: var(--text); }
 .mention-owner { margin-left: auto; padding-left: var(--space-2); color: var(--text-2); font: var(--t-secondary); }
 .chat-add-menu button:hover, .chat-add-menu button:focus-visible, .mention-list button[aria-selected='true'], .mention-list button:hover { background: var(--fill-control); outline: none; }
 .room-drop { position: absolute; inset: var(--space-2); z-index: 6; display: grid; place-items: center; border: 2px dashed var(--line-strong); border-radius: var(--radius-sheet); background: color-mix(in srgb, var(--bg-window) 88%, transparent); color: var(--text-2); font: var(--t-title); pointer-events: none; animation: fade-in var(--motion) var(--ease); }
-.chat-mention { color: var(--accent-text); font-weight: 600; }
-.bubble-msg.user .chat-mention { color: inherit; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.chat-mention { border-radius: var(--radius-full); background: var(--fill-selected); outline: 3px solid var(--fill-selected); box-decoration-break: clone; }
+.bubble-msg.user .chat-mention { background: var(--fill-settle); outline-color: var(--fill-settle); }
+.chat-mention-at { position: relative; color: transparent; }
+.chat-mention-at > .avatar { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.8); }
+.chat-input { display: grid; min-width: 0; }
+.chat-input > * { grid-area: 1 / 1; }
+.chat-input-mirror { min-width: 0; max-height: min(196px, 28vh); padding: 2px 6px; overflow: hidden; color: var(--text); font: var(--t-chat); letter-spacing: -0.01em; white-space: pre-wrap; overflow-wrap: break-word; pointer-events: none; }
+.chat-write textarea[data-chips] { color: transparent; caret-color: var(--text); }
 .chat-notice { display: flex; align-items: center; gap: var(--space-2); padding: 2px 6px var(--space-1); color: var(--text-2); font: var(--t-secondary); }
 .chat-notice > span { flex: 1; min-width: 0; }
 .text-button { flex: none; padding: 2px 0; color: var(--accent-text); font: var(--t-secondary); font-weight: 600; }
@@ -222,3 +228,8 @@ button.sent-chip:hover { color: var(--text); }
 .mention-item { display: contents; }
 .mention-head { flex: none; padding: var(--space-2) var(--space-2) 2px; color: var(--text-3); font: var(--t-caption); }
 .mention-none { flex: none; display: flex; align-items: center; height: var(--control); padding: 0 var(--space-2); color: var(--text-2); font: var(--t-secondary); }
+.invite-card { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 320px; }
+.invite-card > .chat-file-label { flex: 1; }
+.invite-copy { flex: none; display: inline-flex; white-space: nowrap; align-items: center; gap: var(--space-1); height: 28px; padding: 0 10px; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text); font: var(--t-caption); font-weight: 600; transition: background var(--motion) var(--ease); }
+.invite-copy:hover { background: var(--fill-selected); }
+.bubble-msg.assistant .invite-copy { background: var(--bg-raised); }

@@ -43,8 +43,9 @@ function rowsOf(root: Element): string[] {
     if (child.nodeType === Node.TEXT_NODE) return child.parentElement!.checkVisibility({ visibilityProperty: true }) ? (child as Text).data : ''
     if (!(child instanceof Element) || !child.checkVisibility()) return ''
     if (child.tagName === 'BR') return ' '
-    const display = getComputedStyle(child).display
-    return display.startsWith('inline') || display === 'contents' ? shown(child) : ` ${shown(child)} `
+    const { display, position } = getComputedStyle(child), inner = shown(child)
+    if (position === 'absolute' || position === 'fixed') return inner.trim() && ` ${inner} `
+    return display.startsWith('inline') || display === 'contents' ? inner : ` ${inner} `
   }).join('')
   const text = (node: Element | null): string => node ? shown(node).replace(/\s+/g, ' ').trim() : ''
   return [...root.querySelectorAll<HTMLElement>('.bubble-msg, [data-testid=sent-marker], [data-testid=request-line], [data-testid=room-event], [data-testid=task-approvals], .card-line')].filter(node => node.getClientRects().length).map(node => {

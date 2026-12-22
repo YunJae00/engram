@@ -276,7 +276,8 @@ class CodexSession {
       return
     }
     if (method === 'item/completed') {
-      if (type === 'agentMessage') turn.answer = text(item['text']) || turn.answer
+      if (type === 'agentMessage' && item['phase'] === 'commentary') { turn.note = text(item['text']) || turn.note; turn.answer = ''; job.onReset?.() }
+      else if (type === 'agentMessage') turn.answer = text(item['text']) || turn.answer
       if (type === 'commandExecution' || type === 'fileChange') {
         const name = type === 'commandExecution' ? 'Bash' : 'Write'
         if (!recorded.has(id)) job.native?.onCall?.(name, type === 'commandExecution' ? { command: commandOf(item) } : { file_path: paths() })
