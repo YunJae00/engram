@@ -76,7 +76,9 @@ Every bot has one inbox, a durable queue in front of its one run slot (ANSWER-SP
 | — | accepted into the inbox | queued | the room record for a `bot` or `user` item; the list and the room are told the inbox changed |
 | — | accepted with no reply expected | done | the room record only; the receiver never starts |
 | queued | claimed as the bot's next item | claimed | one more attempt counted; the claim time stored |
+| — | sent from a job that has already ended | — | refused where the item is written: no item, no room record; the receiver never starts |
 | queued | stop of its root job or its room | dropped | the marker reads stopped |
+| queued | the next launch finds its job stopped | dropped | the same as a stop |
 | queued | read by the running step (kind `user`) | done | — |
 | claimed | the task ended with a result | done | a reply to the sender when one is expected |
 | claimed | the task failed or was stopped | failed / dropped | a reply with that state |

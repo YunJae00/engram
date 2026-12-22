@@ -66,7 +66,8 @@ export const peerRestart = (item: Pick<InboxItem, 'state'> | undefined): PeerFat
 const HOUR_MS = 3_600_000
 
 export function peerRefusal(thread: PeerThread, to: string, facts: PeerFacts, now = new Date()): PeerRefusal | undefined {
-  const from = thread.path.at(-1), at = now.getTime()
+  const from = thread.path.at(-1), at = now.getTime(), job = facts.tasks.find(task => task.id === thread.job)
+  if (job && job.state in ENDED) return 'target-gone'
   if (to === from) return 'self'
   if (thread.path.includes(to)) return 'loop'
   if (thread.hop > TEAM_MAX_DEPTH) return 'hop'
@@ -249,7 +250,7 @@ export async function openItems(paths: VaultPaths, botId?: string): Promise<Inbo
 
 export async function dropRequests(paths: VaultPaths, jobs: readonly string[], now = new Date()): Promise<{ dropped: InboxItem[]; running: InboxItem[] }> {
   const dropped: InboxItem[] = [], running: InboxItem[] = []
-  for (const botId of await inboxBots(paths)) {
+  for (const botId of new Set([...await inboxBots(paths), ...(await loadBots(paths)).map(bot => bot.id)])) {
     await changeInbox(paths, botId, async items => {
       for (const item of items) if (item.kind === 'bot' && isOpen(item) && item.thread && jobs.includes(item.thread.job)) {
         if (item.state === 'claimed') { running.push({ ...item }); continue }

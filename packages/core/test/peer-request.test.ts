@@ -41,6 +41,8 @@ test('a request between bots is refused for each limit, in the fixed order, and 
     ['budget', thread(), 'b-dokyung', { tasks: [job('j-1', 'b-haram', { tokensUsed: 200_000 }), job('t-2', 'b-eunsol', { tokensUsed: TASK_TOKEN_BUDGET - 200_000, from: { botId: 'b-haram', job: 'j-1', part: 'm9', hop: 1, root: 'j-1', path: ['b-haram'] } })] }],
     ['target-gone', thread(), 'b-archived', {}],
     ['inbox-full', thread(), 'b-dokyung', { items: Array.from({ length: INBOX_OPEN_MAX }, (_, i) => ({ ...request(`s${i}`, 'b-dokyung', thread()), kind: 'scheduled' as const, thread: undefined })) as InboxItem[] }],
+    ...(['done', 'failed', 'stopped'] as const).map((state): [PeerRefusal, PeerThread, string, Partial<PeerFacts>] => ['target-gone', thread(), 'b-dokyung', { tasks: [job('j-1', 'b-haram', { state })], note: true }]),
+    ['target-gone', thread({ root: 'j-0', job: 'j-1', hop: 2 }), 'b-dokyung', { tasks: [job('j-0', 'b-chaeyun'), job('j-1', 'b-haram', { state: 'stopped' })] }],
     ['self', thread({ hop: 3 }), 'b-haram', { items: six, bots: [] }],
     ['loop', thread({ hop: 3, path: ['b-haram', 'b-dokyung'] }), 'b-haram', { items: six, bots: [] }],
     ['hop', thread({ hop: 3 }), 'b-gone', { items: six, bots: [] }],

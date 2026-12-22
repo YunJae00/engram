@@ -191,7 +191,7 @@ export function taskRunner(deps: {
       } catch (error) { flog('inbox', `${inboxFile(paths, bot.id)} was left as it is: ${error instanceof Error ? error.message : String(error)}`) }
     }
   }
-  const start = (): Promise<void> => started ??= recover().catch(error => flog('inbox', error)).then(() => requeueClaimed(paths)).then(async moved => { for (const item of moved) if (item.state === 'queued') unsettled.add(item.botId); else await lostRequest(item) }, error => flog('inbox', error))
+  const start = (): Promise<void> => started ??= recover().catch(error => flog('inbox', error)).then(() => requeueClaimed(paths)).then(async moved => { for (const item of moved) if (item.state === 'queued') unsettled.add(item.botId); else await lostRequest(item) }, error => flog('inbox', error)).then(async () => unchain((await listTasks(paths)).filter(task => task.state === 'stopped').map(task => task.id))).catch(error => flog('inbox', error))
   const unread = new Map<string, { key: string; text: string }[]>()
   const resolveUnread = async (botId: string, text: string): Promise<void> => {
     const marked = unread.get(botId) ?? (await readBotTranscript(paths, botId, Infinity)).flatMap(turn => turn.unresolved && turn.key ? [{ key: turn.key, text: turn.text.trim() }] : [])

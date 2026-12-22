@@ -278,9 +278,11 @@ export function teamRunner(deps: {
   const named = async (botId: string): Promise<SentWho> => ({ id: botId, name: (await loadBots(paths)).find(one => one.id === botId)?.name.trim() ?? botId })
   async function sendPart(taskId: string, id: string, options: { from?: SentWho; perHour?: number } = {}): Promise<EnqueueResult> {
     const task = await find(taskId), m = task?.team?.members.find(one => one.id === id)
-    if (!task || TERMINAL.includes(task.state) || !m?.botId || !deps.sendPeer) return { ok: false, reason: 'target-gone' }
+    if (!task || !m?.botId || !deps.sendPeer) return { ok: false, reason: 'target-gone' }
     const from = options.from ?? await named(m.givenBy?.botId ?? task.botId)
-    return deps.sendPeer({ task, part: { id, brief: m.brief }, from, to: { id: m.botId, name: m.role }, ...(options.perHour === undefined ? {} : { perHour: options.perHour }) })
+    const sent = await deps.sendPeer({ task, part: { id, brief: m.brief }, from, to: { id: m.botId, name: m.role }, ...(options.perHour === undefined ? {} : { perHour: options.perHour }) })
+    if (TERMINAL.includes((await find(taskId))?.state ?? '')) await noteEnded(taskId, [id])
+    return sent
   }
   async function waitPeer(taskId: string, leadChannel: string, id: string): Promise<void> {
     const key = `${taskId}/${id}`
