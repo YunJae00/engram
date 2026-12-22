@@ -74,6 +74,18 @@ export async function settleAnimations(target: Page | Locator): Promise<void> {
   await ('page' in target ? target.evaluate(settle) : target.evaluate(settle))
 }
 
+export const near = (now: number[], then: number[]): boolean => now.length === then.length && now.every((value, index) => Math.abs(value - then[index]!) <= 1)
+
+export async function steadily(page: Page, read: () => Promise<number[]>): Promise<number[]> {
+  for (let last = await read(); ; ) {
+    await settleAnimations(page)
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    const now = await read()
+    if (near(now, last)) return now
+    last = now
+  }
+}
+
 export async function windowPng(app: ElectronApplication, target: Page | Locator, path?: string): Promise<Buffer> {
   const page = 'page' in target ? target.page() : target
   const rect = 'page' in target ? await target.evaluate(node => {

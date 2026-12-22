@@ -27,6 +27,25 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
       let ease = (progress: number) => progress
       const bottom = () => Math.max(0, list.scrollHeight - list.clientHeight)
       const gap = () => bottom() - list.scrollTop
+      let anchor: Element | undefined
+      let anchorAt = 0
+      let moving = false
+      const offset = (element: Element) => element.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop
+      const capture = () => {
+        const edge = list.getBoundingClientRect().top
+        anchor = [...list.children].find(child => child.getBoundingClientRect().bottom > edge)
+        anchorAt = anchor ? offset(anchor) : 0
+      }
+      const keep = () => {
+        if (pinned || moving) return
+        const moved = anchor?.isConnected ? offset(anchor) - anchorAt : 0
+        if (Math.abs(moved) >= 1) {
+          const before = list.scrollTop
+          list.scrollTop = before + moved
+          applied += list.scrollTop - before
+        }
+        capture()
+      }
       let passed: Element | null = null
       const reply = (): Element | null => {
         const rows = list.querySelectorAll('.bubble-turn.mine, .bubble-msg.assistant')
@@ -36,13 +55,14 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
       passed = reply()
       const cardTop = (): number => {
         const card = reply()
-        return card ? Math.max(0, list.scrollTop + card.getBoundingClientRect().top - list.getBoundingClientRect().top) : Infinity
+        return card ? Math.max(0, offset(card)) : Infinity
       }
       const target = () => Math.min(bottom(), cardTop())
       const mark = (next: boolean) => { if (next === shownAway) return; shownAway = next; setAway(next) }
       const release = () => {
         pinned = false
         if (frame) { cancelAnimationFrame(frame); frame = 0 }
+        capture()
         mark(gap() > AT_FOOT)
       }
       const pin = () => { pinned = true; passed = reply() ?? passed; mark(false) }
@@ -56,10 +76,11 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
         if (progress < 1) frame = requestAnimationFrame(tick)
         else settle()
       }
-      const settle = () => { if (bottom() - target() >= 1) { passed = reply(); pinned = false; mark(gap() > AT_FOOT) } }
+      const settle = () => { if (bottom() - target() >= 1) { passed = reply(); release() } }
       const scroll = () => {
         const next = list.scrollTop
         if (Math.abs(next - applied) < 1) return
+        moving = true
         const upward = next < applied
         const distance = bottom() - next
         if (distance <= LEAVE) pin()
@@ -68,6 +89,7 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
         applied = next
       }
       const follow = (fresh = false) => {
+        keep()
         scroll()
         if (fresh) pin()
         if (!pinned) { mark(gap() > AT_FOOT); return }
@@ -81,14 +103,17 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
         frame = requestAnimationFrame(tick)
       }
       const poke = () => {
+        keep()
         if (poked) return
         poked = requestAnimationFrame(() => { poked = 0; follow() })
       }
+      const rested = () => { moving = false; keep() }
       const nudge = () => { if (gap() > LEAVE || frame) release() }
       const wheel = (event: WheelEvent) => { if (event.deltaY < 0) nudge() }
       const key = (event: KeyboardEvent) => { if (event.key === 'ArrowUp' || event.key === 'PageUp' || event.key === 'Home') nudge() }
       const touch = () => nudge()
       list.addEventListener('scroll', scroll, { passive: true })
+      list.addEventListener('scrollend', rested)
       list.addEventListener('wheel', wheel, { passive: true })
       list.addEventListener('touchstart', touch, { passive: true })
       list.addEventListener('keydown', key)
@@ -111,6 +136,7 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
         cancelAnimationFrame(poked)
         resized.disconnect(); changed.disconnect()
         list.removeEventListener('scroll', scroll)
+        list.removeEventListener('scrollend', rested)
         list.removeEventListener('wheel', wheel)
         list.removeEventListener('touchstart', touch)
         list.removeEventListener('keydown', key)

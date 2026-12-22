@@ -16,7 +16,7 @@ it('returns to a new user turn even if its reply already ended, while preserving
   vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn() })
   vi.stubGlobal('MutationObserver', class { observe = vi.fn(); disconnect = vi.fn() })
   const list = {
-    scrollTop: 0, scrollHeight: 1000, clientHeight: 100, children: [], querySelectorAll: () => [],
+    scrollTop: 0, scrollHeight: 1000, clientHeight: 100, children: [], querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0 }),
     addEventListener: (event: string, callback: () => void) => events.set(event, callback), removeEventListener: vi.fn(),
   }
   const ref = { current: list as unknown as HTMLElement }
@@ -50,7 +50,7 @@ it('keeps a reader where they moved the thread, up or down, even when the move l
   vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn() })
   vi.stubGlobal('MutationObserver', class { observe = vi.fn(); disconnect = vi.fn() })
   const list = {
-    scrollTop: 0, scrollHeight: 2000, clientHeight: 200, children: [], querySelectorAll: () => [],
+    scrollTop: 0, scrollHeight: 2000, clientHeight: 200, children: [], querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0 }),
     addEventListener: (event: string, callback: () => void) => events.set(event, callback), removeEventListener: vi.fn(),
   }
   const ref = { current: list as unknown as HTMLElement }
@@ -90,7 +90,7 @@ it('a short move up stays put while words arrive, a wheel that does not leave th
   vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn() })
   vi.stubGlobal('MutationObserver', class { observe = (_node: unknown, options: { characterData?: boolean; childList?: boolean; subtree?: boolean }) => { observed = options }; disconnect = vi.fn() })
   const list = {
-    scrollTop: 0, scrollHeight: 2000, clientHeight: 200, children: [], querySelectorAll: () => [],
+    scrollTop: 0, scrollHeight: 2000, clientHeight: 200, children: [], querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0 }),
     addEventListener: (event: string, callback: (event?: { deltaY?: number }) => void) => events.set(event, callback), removeEventListener: vi.fn(),
   }
   const ref = { current: list as unknown as HTMLElement }
@@ -174,4 +174,69 @@ it('follows a new answer card only until its top reaches the top of the thread, 
   useStickToBottom(ref, answered, 'four')
   paint!(performance.now() + 300)
   expect(list.scrollTop).toBe(3100)
+})
+
+it('a reader scrolled up keeps the row they read in place when rows above it change height or a row is added above, a scroll still under way is never cut short by it, a new turn of the person takes them to the foot, and an answer card that stopped at the top of the thread is kept there the same way', () => {
+  const events = new Map<string, () => void>()
+  const sized: (() => void)[] = []
+  const changed: ((records: { type: string; target: unknown }[]) => void)[] = []
+  let paint: ((now: number) => void) | undefined
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  tokens()
+  vi.stubGlobal('requestAnimationFrame', (callback: (now: number) => void) => { paint = callback; return 1 })
+  vi.stubGlobal('cancelAnimationFrame', () => { paint = undefined })
+  vi.stubGlobal('ResizeObserver', class { constructor(callback: () => void) { sized.push(callback) } observe = vi.fn(); disconnect = vi.fn() })
+  vi.stubGlobal('MutationObserver', class { constructor(callback: (records: { type: string; target: unknown }[]) => void) { changed.push(callback) } observe = vi.fn(); disconnect = vi.fn() })
+  type Row = { height: number; isConnected: boolean; matches(selector: string): boolean; getBoundingClientRect(): { top: number; bottom: number } }
+  const list = {
+    scrollTop: 0, clientHeight: 400, children: [] as Row[], cards: [] as Row[],
+    querySelectorAll() { return this.cards },
+    get scrollHeight() { return this.children.reduce((sum, row) => sum + row.height, 0) },
+    getBoundingClientRect: () => ({ top: 50 }),
+    addEventListener: (event: string, callback: () => void) => events.set(event, callback), removeEventListener: vi.fn(),
+  }
+  const row = (height: number): Row => ({ height, isConnected: true, matches: selector => selector === '.bubble-msg.assistant', getBoundingClientRect() {
+    const top = 50 - list.scrollTop + list.children.slice(0, list.children.indexOf(this)).reduce((sum, one) => sum + one.height, 0)
+    return { top, bottom: top + this.height }
+  } })
+  list.children = [row(80), row(80), row(300), row(300), row(300)]
+  const ref = { current: list as unknown as HTMLElement }
+  const turns = [{ role: 'user' }, { role: 'assistant', streaming: false }]
+  useStickToBottom(ref, turns, 'five')
+  expect(list.scrollTop).toBe(660)
+  list.scrollTop = 300; events.get('scroll')!()
+  expect(seen.away).toBe(true)
+  const read = list.children[2]!
+  const at = read.getBoundingClientRect().top
+  list.children[0]!.height = 240
+  sized[0]!()
+  expect(list.scrollTop).toBe(300)
+  events.get('scrollend')!()
+  expect(read.getBoundingClientRect().top).toBe(at)
+  list.children[1]!.height = 216
+  sized[0]!()
+  expect(read.getBoundingClientRect().top).toBe(at)
+  list.children.unshift(row(120))
+  changed[0]!([{ type: 'childList', target: list }])
+  expect(read.getBoundingClientRect().top).toBe(at)
+  list.children[0]!.height = 60
+  useStickToBottom(ref, turns, 'five')
+  expect(read.getBoundingClientRect().top).toBe(at)
+  paint!(performance.now())
+  expect(read.getBoundingClientRect().top).toBe(at)
+  expect(seen.away).toBe(true)
+  useStickToBottom(ref, [...turns, { role: 'user' }], 'five')
+  paint!(performance.now() + 300)
+  expect(list.scrollTop).toBe(list.scrollHeight - list.clientHeight)
+
+  const card = row(900)
+  list.children.push(card)
+  list.cards = [card]
+  useStickToBottom(ref, [...turns, { role: 'user' }, { role: 'assistant' }], 'five')
+  paint!(performance.now() + 600)
+  expect(card.getBoundingClientRect().top).toBe(50)
+  list.children[1]!.height += 70
+  sized[0]!()
+  expect(card.getBoundingClientRect().top).toBe(50)
+  expect(seen.away).toBe(true)
 })
