@@ -1,8 +1,9 @@
 import { expect, test, _electron as electron, type ElectronApplication } from '@playwright/test'
-import { createBot, initVault, readBotTranscript, resetBotsToV2 } from 'core'
+import { createBot, initVault, openItems, readBotTranscript, resetBotsToV2 } from 'core'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { NO_ERROR, peerWorld } from './peer-world.js'
 import { roomWindow } from './room-window.mjs'
 
 const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -44,4 +45,39 @@ test('a message sent mid-answer gets its own reply', async () => {
   expect(order.map(bubble => bubble.user), `MIDSTREAM-FOLLOWUP each message above its own answer once it had a turn of its own, no host line: ${JSON.stringify(order)}`).toEqual([true, false, true, false])
   expect(order[1]!.text, 'MIDSTREAM-FOLLOWUP first answer first').toContain(`Answer for ${first}`)
   expect(answeredAt, 'MIDSTREAM-FOLLOWUP its answer last').toBe(3)
+})
+
+test('five messages typed in a burst while the bot makes a file, one with a double Enter, stay five bubbles in order, are all answered or taken into an answer, and the file comes once', async () => {
+  const words = ['짐은 몇 상자쯤 나올까?', '냉장고도 넣어 줘', '사다리차 불러야 해?', '관리실에 말해야 하나?', '비 오면 어떡하지?']
+  const ask = '이사 준비 목록 파일로 만들어 줘'
+  const world = await peerWorld('e2e-burst', ['누리'], { 누리: [
+    [{ say: '이사 준비 목록 만들게요.' }, { tool: 'build', args: { what: '이사 준비 목록' } }],
+    [{ tool: 'file_create_copy', args: { name: '이사 목록.csv', content: '할 일\n상자 모으기\n' } }, { wait: 20_000 }, { say: '목록 만들었어요.' }],
+    ...Array.from({ length: words.length + 1 }, (_, at) => [{ wait: 600 }, { say: `네, ${at + 1}번째로 답해요.` }]),
+  ] })
+  const bot = world.bots['누리']!
+  app = await world.launch()
+  const page = await roomWindow(app, bot.id)
+  const input = page.getByTestId('bots-input'), mine = page.locator('.bubble-msg.user'), files = page.getByTestId('answer-file')
+  await input.fill(ask); await input.press('Enter')
+  await expect(page.getByTestId('bots-typing')).toHaveText('이사 목록.csv 저장하는 중', { timeout: 20_000 })
+  for (const [at, text] of words.entries()) {
+    await input.fill(text)
+    await input.press('Enter')
+    if (at === 2) await input.press('Enter')
+  }
+  await expect(mine).toHaveText([ask, ...words])
+  const kept = async () => (await readBotTranscript(world.paths, bot.id)).filter(turn => !turn.progress)
+  await expect.poll(async () => (await kept()).filter(turn => turn.role === 'user').map(turn => turn.text)).toEqual([ask, ...words])
+  await expect.poll(async () => (await openItems(world.paths, bot.id)).length, { timeout: 15_000 }).toBe(0)
+  await expect(page.getByTestId('inbox-note')).toHaveCount(0)
+  await expect(files).toHaveCount(0)
+  const replies = async () => (await kept()).filter(turn => turn.role === 'assistant').length
+  await expect.poll(replies).toBeGreaterThan(1)
+  await expect(files.filter({ hasText: '이사 목록.csv' })).toHaveCount(1, { timeout: 30_000 })
+  await expect(page.getByTestId('bots-typing')).toHaveCount(0)
+  await expect(mine).toHaveText([ask, ...words])
+  expect((await kept()).filter(turn => turn.role === 'user').map(turn => turn.text)).toEqual([ask, ...words])
+  expect(await replies()).toBeLessThanOrEqual(words.length + 2)
+  await expect(page.locator(NO_ERROR)).toHaveCount(0)
 })

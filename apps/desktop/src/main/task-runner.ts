@@ -989,10 +989,10 @@ export function taskRunner(deps: {
         release(channel)
       }
     },
-    partCards(job: { botId: string; goal: string; scheduled: boolean }): PartCards {
+    partCards(job: { botId: string; goal: string; scheduled: boolean; room?: string | undefined }): PartCards {
       let opened: Promise<string> | undefined, channel: string | undefined, ended = false
       const open = () => opened ??= newTask(job.goal, job.botId).then(async task => {
-        await edit(task.id, t => { setState(t, 'running'); t.lent = true; t.room = task.id; if (job.scheduled) t.scheduled = true })
+        await edit(task.id, t => { setState(t, 'running'); t.lent = true; t.room = task.id; if (job.room) t.raisedIn = job.room; if (job.scheduled) t.scheduled = true })
         channel = place(task.id, job.botId).channel
         owners.set(channel, task.id)
         return task.id

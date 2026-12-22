@@ -1,9 +1,18 @@
 import { expect, it, vi } from 'vitest'
+import { openItems, readBotTranscript } from 'core'
+import { peerDesk, said, type Script } from './peer-desk.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+import { registerAsideIpc } from '../src/main/aside-ipc.js'
+import { closeFollowUps, followUp, openFollowUps, readingFollowUps, takeFollowUps } from '../src/main/midstream-followup.js'
+import type { Made } from '../src/main/team-runner.js'
+import { botChannel } from '../src/shared/place.js'
 import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import { sendBotMessage } from '../src/renderer/src/lib/attachments.js'
 import { threadLang, threadT, threadWords } from '../src/renderer/src/lib/threadLang.js'
 import { followSettings } from '../src/renderer/src/i18n.js'
 import type { EngramApi, EngramEvent } from '../src/shared/types.js'
+
+fakeClockEach()
 
 type Said = Awaited<ReturnType<EngramApi['chatSay']>>
 const api = (say: (channel: string, text: string, files?: string[]) => Promise<Said> = async () => ({ ok: true, inbox: 'i-steer' })) => {
@@ -235,4 +244,84 @@ it('a stop the app confirms shows its line even when the bot that spoke in the r
   await sendBotMessage(client, store, 'group-a', '멈춰')
   expect(store.thread('group-a').messages.filter(m => m.text === '멈췄어요.')).toHaveLength(1)
   expect(store.thread('group-a').busy).toBe(false)
+})
+
+const wait = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms) })
+async function makingDesk(answerTo: Script) {
+  let finish: (made: Made) => void = () => undefined
+  let making = 0
+  const desk = await peerDesk(['누리'], async step => {
+    if (step.extra?.report) return said('이사 준비 목록 파일로 만들었어요.')
+    if (step.nth > 1) return answerTo(step)
+    await step.use('build', { what: '이사 준비 목록' })
+    return said('이사 준비 목록 만들게요.')
+  }, undefined, () => { making++; return new Promise<Made>(done => { finish = done }) })
+  const id = desk.bots['누리']!.id, channel = botChannel(id), store = createBotThreads()
+  registerAsideIpc({ paths: desk.paths, busy: at => desk.tasks.activeChannels().includes(at), reading: readingFollowUps, running: at => desk.tasks.running(at), accept: (request, aside) => desk.tasks.accept(request, 'user', { aside }), read: (bot, item) => desk.tasks.read(bot, item), followUp })
+  const client = {
+    onEvent: () => () => undefined,
+    chatSend: vi.fn((request: Parameters<EngramApi['chatSend']>[0]) => desk.tasks.chat(request)),
+    chatSay: vi.fn((at: string, text: string, files?: string[]) => desk.call('chat:say', at, text, files) as Promise<Said>),
+  }
+  await desk.chat('누리', '이사 준비 목록 파일로 만들어 줘')
+  await vi.waitFor(() => expect(making).toBe(1))
+  await vi.waitFor(() => expect(desk.tasks.activeChannels()).toEqual([]))
+  const enter = (): Promise<void> => sendBotMessage(client, store, id, store.thread(id).draft, store.thread(id).attachments)
+  return { desk, id, channel, store, client, enter, finish: () => finish({ answer: '목록을 만들었어요.' }) }
+}
+
+it('five messages in two seconds while the bot\'s own work runs, one of them sent with a double Enter, keep five rows in order, and each is read exactly once: by the step at work or by a turn of its own', async () => {
+  const WORDS = ['짐은 몇 상자쯤 나올까?', '냉장고도 넣어 줘', '사다리차 불러야 해?', '관리실에 말해야 하나?', '비 오면 어떡하지?']
+  const read: string[] = []
+  const { desk, id, channel, store, client, enter, finish } = await makingDesk(async step => {
+    openFollowUps(channel)
+    read.push(step.request.message)
+    await wait(700)
+    const merged = takeFollowUps(channel)
+    read.push(...merged)
+    await wait(200)
+    closeFollowUps(channel)
+    return said(`${[step.request.message, ...merged].join(' ')} 답이에요.`)
+  })
+  const sending: Promise<void>[] = []
+  for (const [at, text] of WORDS.entries()) {
+    store.setDraft(id, text)
+    sending.push(enter())
+    if (at === 2) sending.push(enter())
+    await wait(400)
+  }
+  await Promise.all(sending)
+  await vi.waitFor(async () => { expect(desk.tasks.activeChannels()).toEqual([]); expect((await openItems(desk.paths)).filter(item => item.kind === 'user')).toEqual([]) })
+  const users = async () => (await readBotTranscript(desk.paths, id)).filter(turn => turn.role === 'user').map(turn => turn.text)
+  expect((await users()).slice(1)).toEqual(WORDS)
+  expect(read).toEqual(WORDS)
+  expect(client.chatSend.mock.calls.length + client.chatSay.mock.calls.length).toBe(WORDS.length)
+  expect(store.thread(id).messages.filter(message => message.role === 'user').map(message => message.text)).toEqual(WORDS)
+  expect((await desk.jobs('누리'))[0]!.team!.members.map(member => member.state)).toEqual(['working'])
+  finish()
+  await desk.idle()
+  expect((await users()).slice(1)).toEqual(WORDS)
+  expect((await desk.room('누리')).filter(line => line === '이사 준비 목록 파일로 만들었어요.')).toHaveLength(1)
+})
+
+it('a message with a file sent while the bot\'s own work runs is taken at once with its file, since that work does not hold the bot, and the work goes on', async () => {
+  const taken: { message: string; files: readonly string[] | undefined; making: string[] }[] = []
+  const { desk, id, store, client, enter, finish } = await makingDesk(async step => {
+    taken.push({ message: step.request.message, files: step.request.attachments, making: (await desk.jobs('누리'))[0]!.team!.members.map(member => member.state) })
+    return said('도면 봤어요, 거실이 제일 넓어요.')
+  })
+  store.setDraft(id, '이 도면에서 어느 방이 제일 넓어?')
+  store.setAttachments(id, [{ id: 'file-plan', name: 'plan.txt', size: 5 }])
+  await enter()
+  expect(taken).toEqual([{ message: '이 도면에서 어느 방이 제일 넓어?\n\nAttached: plan.txt', files: ['file-plan'], making: ['working'] }])
+  expect(client.chatSay).not.toHaveBeenCalled()
+  expect(store.thread(id).waiting).toEqual([])
+  expect((await desk.room('누리')).at(-1)).toBe('도면 봤어요, 거실이 제일 넓어요.')
+  const reply = await desk.call('chat:say', botChannel(id), '이 사진도 봐 줘', ['file-photo']) as Said
+  expect(reply).toMatchObject({ ok: true })
+  expect(reply.waits).toBeUndefined()
+  await vi.waitFor(() => expect(taken.at(-1)).toEqual({ message: '이 사진도 봐 줘', files: ['file-photo'], making: ['working'] }))
+  finish()
+  await desk.idle()
+  expect((await desk.room('누리')).filter(line => line === '이사 준비 목록 파일로 만들었어요.')).toHaveLength(1)
 })

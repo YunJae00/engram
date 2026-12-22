@@ -110,6 +110,7 @@ export interface DelegatedTask {
   dueAt?: string
   inbox?: string
   room?: string
+  raisedIn?: string
   from?: { botId: string; job: string; part: string; hop: number; root: string; path: string[] }
   handBack?: HandBack
   saved?: FileCard[]

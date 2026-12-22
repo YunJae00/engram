@@ -32,7 +32,7 @@ function asked(task: DelegatedTask, m: TeamMember, asks: FriendAsks): Pick<RoomP
 
 export function roomJobs(tasks: readonly DelegatedTask[], room: string, asks: FriendAsks = { outbox: [], friends: [] }): RoomJobsDto {
   const jobs = tasks.filter(task => jobRoom(task) === room || (task.team?.members ?? []).some(m => senderId(task, m) === room || partRoom(m)?.id === room))
-  const waiting = [...new Set(tasks.filter(task => task.room === room && ['running', 'waiting'].includes(task.state) && (!!task.question || task.approvals.some(card => !card.answer))).map(task => task.botId))]
+  const waiting = [...new Set(tasks.filter(task => (task.raisedIn ?? task.room) === room && ['running', 'waiting'].includes(task.state) && (!!task.question || task.approvals.some(card => !card.answer))).map(task => task.botId))]
   return { ...(waiting.length ? { waiting } : {}), jobs: jobs.flatMap(task => {
     const parts = jobParts(task).map((m): RoomPartDto => {
       const to = partRoom(m)

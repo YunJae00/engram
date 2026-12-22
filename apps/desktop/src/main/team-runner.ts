@@ -46,7 +46,7 @@ const resumedPart = (task: DelegatedTask, m: TeamMember): Resumed | undefined =>
 export function teamRunner(deps: {
   paths: VaultPaths
   askFor(channel: string, confirm: Ask, waitMs?: number): Ask | undefined
-  partCards?(job: { botId: string; goal: string; scheduled: boolean }): PartCards
+  partCards?(job: { botId: string; goal: string; scheduled: boolean; room?: string | undefined }): PartCards
   closeSession(key: string): void
   endLane(lane: string): void
   step(channel: string, line: string): void
@@ -535,7 +535,7 @@ export function teamRunner(deps: {
       return (async what => {
         const task = await find(taskId), part = task?.team?.members.find(m => m.id === id && memberOpen(m))
         if (!task || TERMINAL.includes(task.state) || channelOf(task) !== leadChannel || !part || !deps.partCards) return 'cancel'
-        const cards = partCards.get(key) ?? partCards.set(key, deps.partCards({ botId: task.botId, goal: task.goal, scheduled: !!(task.scheduled || task.from) })).get(key)!
+        const cards = partCards.get(key) ?? partCards.set(key, deps.partCards({ botId: task.botId, goal: task.goal, scheduled: !!(task.scheduled || task.from), room: task.room })).get(key)!
         const prefix = `${partName(part, false)}: `
         return cards.ask(own => confirm({ ...own, words: own.words.startsWith(prefix) ? own.words.slice(prefix.length) : own.words }), waitMs)({ ...what, words: `${prefix}${what.words}` })
       }) as Ask
