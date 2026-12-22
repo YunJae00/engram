@@ -49,9 +49,20 @@ internal sealed class SpeechSession
     {
         this.recognizer = recognizer;
         this.send = send;
-        vad = SpeechNative.Vad(vadModel);
-        worker = new Thread(Work) { IsBackground = true, Name = "Speech recognition" };
-        worker.Start();
+        try
+        {
+            vad = SpeechNative.Vad(vadModel);
+            worker = new Thread(Work) { IsBackground = true, Name = "Speech recognition" };
+            worker.Start();
+        }
+        catch { Free(); throw; }
+    }
+
+    private void Free()
+    {
+        if (vad != IntPtr.Zero) SpeechNative.SherpaOnnxDestroyVoiceActivityDetector(vad);
+        filled.Dispose();
+        chunks.Dispose();
     }
 
     internal void Feed(float[] chunk) { chunks.Add(chunk); }
@@ -61,19 +72,25 @@ internal sealed class SpeechSession
         var format = new WaveFormat { Tag = 1, Channels = 1, Rate = SpeechNative.Rate, Bytes = SpeechNative.Rate * 2, Align = 2, Bits = 16, Extra = 0 };
         var opened = waveInOpen(out device, WaveMapper, ref format, filled.SafeWaitHandle.DangerousGetHandle(), IntPtr.Zero, CallbackEvent);
         if (opened != 0) { device = IntPtr.Zero; throw new InvalidOperationException("speech_no_microphone: The microphone could not be opened (" + opened + ")"); }
-        for (var index = 0; index < Buffers; index++)
+        try
         {
-            var header = Marshal.AllocHGlobal(HeaderSize);
-            Marshal.Copy(new byte[HeaderSize], 0, header, HeaderSize);
-            headers.Add(header);
-            Marshal.WriteIntPtr(header, 0, Marshal.AllocHGlobal(ChunkSamples * 2));
-            Marshal.WriteInt32(header, 8, ChunkSamples * 2);
-            if (waveInPrepareHeader(device, header, HeaderSize) != 0 || waveInAddBuffer(device, header, HeaderSize) != 0) break;
+            var ready = true;
+            for (var index = 0; ready && index < Buffers; index++)
+            {
+                var header = Marshal.AllocHGlobal(HeaderSize);
+                Marshal.Copy(new byte[HeaderSize], 0, header, HeaderSize);
+                headers.Add(header);
+                Marshal.WriteIntPtr(header, 0, Marshal.AllocHGlobal(ChunkSamples * 2));
+                Marshal.WriteInt32(header, 8, ChunkSamples * 2);
+                ready = waveInPrepareHeader(device, header, HeaderSize) == 0 && waveInAddBuffer(device, header, HeaderSize) == 0;
+            }
+            if (!ready || waveInStart(device) != 0) throw new InvalidOperationException("speech_no_microphone: The microphone could not be started");
+            capturing = true;
+            var recording = new Thread(Record) { IsBackground = true, Name = "Microphone" };
+            recording.Start();
+            capture = recording;
         }
-        if (headers.Count < Buffers || waveInStart(device) != 0) { CloseDevice(); throw new InvalidOperationException("speech_no_microphone: The microphone could not be started"); }
-        capturing = true;
-        capture = new Thread(Record) { IsBackground = true, Name = "Microphone" };
-        capture.Start();
+        catch { CloseDevice(); throw; }
     }
 
     private void Record()
@@ -125,9 +142,7 @@ internal sealed class SpeechSession
         }
         chunks.CompleteAdding();
         worker.Join();
-        SpeechNative.SherpaOnnxDestroyVoiceActivityDetector(vad);
-        filled.Dispose();
-        chunks.Dispose();
+        Free();
     }
 
     private void Work()

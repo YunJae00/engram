@@ -9,6 +9,7 @@ internal static class SpeechInput
 {
     internal const string Unavailable = "speech_unavailable: On-device speech recognition is not available on this computer";
     internal const string MicrophoneOff = "Allow Openus in Windows Settings → Privacy & security → Microphone";
+    private const string Cancelled = "Listening was stopped before it started";
     private const string Consent = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
     private const int IdleMs = 60000;
     private const string Model = "model.int8.onnx";
@@ -43,17 +44,22 @@ internal static class SpeechInput
         return true;
     }
 
-    internal static object Listen(string action, Action<object> send)
+    internal static object Listen(string action, Action<object> send, Func<bool> permitted)
     {
         lock (Gate)
         {
-            if (action == "stop") { End(); return new { listening = false }; }
+            if (action == "stop") { Stop(); return new { listening = false }; }
             if (action != "start") throw new ArgumentException("Invalid do");
+            if (!permitted()) throw new InvalidOperationException(Cancelled);
             if (live != null) return new { listening = true };
             if (State() != "ready") throw new InvalidOperationException(Unavailable);
             if (!MicrophoneAllowed()) throw new InvalidOperationException(MicrophoneOff);
-            var session = new SpeechSession(Acquire(), ModelFile(Vad), send);
-            try { session.Capture(); }
+            var session = Open(ModelFile(Vad), send);
+            try
+            {
+                if (!permitted()) throw new InvalidOperationException(Cancelled);
+                session.Capture();
+            }
             catch
             {
                 session.Finish();
@@ -65,12 +71,21 @@ internal static class SpeechInput
         }
     }
 
-    private static void End()
+    internal static void Stop()
     {
-        if (live == null) return;
-        live.Finish();
-        live = null;
-        Release(IdleMs);
+        lock (Gate)
+        {
+            if (live == null) return;
+            live.Finish();
+            live = null;
+            Release(IdleMs);
+        }
+    }
+
+    private static SpeechSession Open(string vad, Action<object> send)
+    {
+        try { return new SpeechSession(Acquire(), vad, send); }
+        catch { Release(IdleMs); throw; }
     }
 
     private static IntPtr Acquire()
@@ -115,6 +130,17 @@ internal static class SpeechInput
         throw new InvalidDataException("The clip has no audio");
     }
 
+    private static void Refused(Action start, string reason, string label)
+    {
+        try { start(); }
+        catch (InvalidOperationException error)
+        {
+            if (error.Message != reason || live != null) throw new InvalidOperationException(label + ": " + error.Message);
+            return;
+        }
+        throw new InvalidOperationException(label);
+    }
+
     internal static int SelfTest(string clip, string directory)
     {
         try
@@ -122,7 +148,14 @@ internal static class SpeechInput
             ModelDirectory = directory;
             if (State() != "ready") throw new InvalidOperationException("Speech is " + State() + " with the model in " + directory);
             var heard = new List<Dictionary<string, object>>();
-            var session = new SpeechSession(Acquire(), ModelFile(Vad), delegate(object message) { lock (heard) heard.Add((Dictionary<string, object>)message); });
+            Action<object> hear = delegate(object message) { lock (heard) heard.Add((Dictionary<string, object>)message); };
+            Refused(delegate { Listen("start", hear, delegate { return false; }); }, Cancelled, "A start queued before a stop listened");
+            if (recognizer != IntPtr.Zero) throw new InvalidOperationException("A stopped start loaded the recognizer");
+            Refused(delegate { Open(ModelFile("missing.onnx"), hear); }, Unavailable, "Speech opened without voice detection");
+            if (recognizer == IntPtr.Zero || idle == null) throw new InvalidOperationException("A failed start left the recognizer loaded for good");
+            var checks = 0;
+            Refused(delegate { Listen("start", hear, delegate { return ++checks == 1; }); }, MicrophoneAllowed() ? Cancelled : MicrophoneOff, "A stop while the recognizer loaded did not keep the microphone off");
+            var session = Open(ModelFile(Vad), hear);
             var silence = new float[SpeechNative.Rate];
             var audio = new List<float>(silence);
             audio.AddRange(Wave(clip));

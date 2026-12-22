@@ -87,14 +87,14 @@ internal static class Program
             mutation = method == "activateWindow" || method == "documentEdit" || method == "documentCompose" || method == "openApp" || method == "prepare" || method == "bind" || method == "work" || method == "idle" || method == "click" || method == "type" || method == "replace" || method == "scroll" || method == "key";
             if (Volatile.Read(ref Closed) != 0 || (mutation && queued.StopEpoch != Interlocked.Read(ref StopEpoch)))
                 throw new InvalidOperationException("The desktop request was cancelled");
-            if (method == "listen") { Send(new { id = id, result = SpeechInput.Listen(Text(request, "do", 8), Send) }); return; }
+            Func<bool> permitted = delegate { return queued.Valid && Volatile.Read(ref Closed) == 0 && queued.StopEpoch == Interlocked.Read(ref StopEpoch); };
+            if (method == "listen") { Send(new { id = id, result = SpeechInput.Listen(Text(request, "do", 8), Send, permitted) }); return; }
             if (method == "permissionState") { Send(new { id = id, result = new { microphone = SpeechInput.MicrophoneAllowed() } }); return; }
             if (method == "listWindows") { Send(new { id = id, result = new { windows = DesktopNative.List(guard) } }); return; }
             if (method == "listApps") { Send(new { id = id, result = DesktopApps.List() }); return; }
             if (method == "openApp")
             {
-                Send(new { id = id, result = DesktopApps.Open(Text(request, "app", 64), delegate
-                { return queued.Valid && Volatile.Read(ref Closed) == 0 && queued.StopEpoch == Interlocked.Read(ref StopEpoch); }) });
+                Send(new { id = id, result = DesktopApps.Open(Text(request, "app", 64), permitted) });
                 return;
             }
             if (method == "inputState") { Send(new { id = id, result = new { idleMs = monitor.IdleMilliseconds, escaped = monitor.Escaped, working = monitor.Working, intervention = monitor.Intervention.ToString(CultureInfo.InvariantCulture) } }); return; }
@@ -140,7 +140,6 @@ internal static class Program
                     throw new InvalidOperationException(monitor.Escaped ? "Escape pressed" : "User input changed during foreground delegation");
                 if (queued.Intervention != monitor.Intervention) throw new InvalidOperationException("User input changed after approval. Request new approval");
                 if (ControlPolicy.IsSensitive(target.Title)) throw new InvalidOperationException("This application surface requires manual control");
-                Func<bool> permitted = delegate { return queued.Valid && Volatile.Read(ref Closed) == 0 && queued.StopEpoch == Interlocked.Read(ref StopEpoch); };
                 if (method == "prepare")
                 {
                     monitor.Prepare(target, Text(request, "grant", 64), queued.Intervention, permitted, Overlay(request));
@@ -332,7 +331,7 @@ internal static class Program
                             {
                                 Interlocked.Increment(ref StopEpoch);
                                 lease.Revoke("Stopped by the user");
-                                SpeechInput.Listen("stop", Send);
+                                SpeechInput.Stop();
                                 Send(new { id = id, result = new { stopped = true } });
                                 continue;
                             }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import readline from 'node:readline'
@@ -30,7 +30,7 @@ const speechModel = path.join(repository, 'tmp', 'speech-model')
 mkdirSync(speechModel, { recursive: true })
 for (const file of JSON.parse(readFileSync(path.join(desktop, 'src/main/speech-model.json'), 'utf8')).files) {
   const target = path.join(speechModel, file.name)
-  if (existsSync(target) && statSync(target).size === file.size) continue
+  if (existsSync(target) && createHash('sha256').update(readFileSync(target)).digest('hex') === file.sha256) continue
   const response = await fetch(file.url)
   assert.ok(response.ok, `${file.name} download failed (${response.status})`)
   const bytes = Buffer.from(await response.arrayBuffer())
@@ -145,6 +145,9 @@ try {
       assert.equal(typeof (await listener.request('permissionState')).microphone, 'boolean')
       if (state === 'download') await assert.rejects(listener.request('listen', { do: 'start' }), /^Error: speech_unavailable:/)
       else {
+        const [started] = await Promise.allSettled([listener.request('listen', { do: 'start' }), listener.request('stop')])
+        assert.equal(started.status, 'rejected')
+        assert.match(started.reason.message, /^Listening was stopped before it started$|^The desktop request was cancelled$|^Allow Openus in Windows Settings/)
         result.speechListened = await listener.request('listen', { do: 'start' }).then(value => { assert.deepEqual(value, { listening: true }); return true },
           error => { assert.match(error.message, /^speech_no_microphone:|^Allow Openus in Windows Settings/); return false })
         assert.deepEqual(await listener.request('listen', { do: 'stop' }), { listening: false })

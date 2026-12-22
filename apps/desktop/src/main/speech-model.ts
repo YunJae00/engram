@@ -1,6 +1,7 @@
 import { app, net } from 'electron'
 import { createHash } from 'node:crypto'
-import { mkdir, open, stat, unlink } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { mkdir, open, rm, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { renameWithRetry } from 'core'
 import pins from './speech-model.json'
@@ -9,9 +10,19 @@ export interface ModelFile { name: string; url: string; size: number; sha256: st
 
 export const speechModelDir = (): string => join(app.getPath('userData'), 'speech-model')
 
+async function intact(path: string, file: ModelFile): Promise<boolean> {
+  try {
+    if ((await stat(path)).size !== file.size) return false
+    const hash = createHash('sha256')
+    for await (const chunk of createReadStream(path, { highWaterMark: 1 << 20 })) hash.update(chunk as Buffer)
+    return hash.digest('hex') === file.sha256
+  } catch { return false }
+}
+
 async function fetchFile(dir: string, file: ModelFile): Promise<void> {
   const target = join(dir, file.name)
-  if (await stat(target).then(info => info.isFile() && info.size === file.size, () => false)) return
+  if (await intact(target, file)) return
+  await rm(target, { force: true })
   const response = await net.fetch(file.url, { credentials: 'omit' })
   if (!response.ok || !response.body) { await response.body?.cancel(); throw new Error(`Speech model download failed (${response.status})`) }
   const partial = `${target}.part`

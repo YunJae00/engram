@@ -41,7 +41,22 @@ it('an interrupted download leaves nothing behind, and complete files are not fe
   expect((await readdir(dir)).sort()).toEqual(['gate.onnx', 'words.txt'])
 })
 
-it('the pinned model in the profile folder is used as it is once every file is complete', async () => {
+it('a file damaged or replaced at the same size is fetched again, and never stays when the new download fails', async () => {
+  const dir = await root()
+  const voice = file('voice.onnx', 'voice weights'), gate = file('gate.onnx', 'gate')
+  fake.fetch.mockImplementation(async (url: string) => new Response(url === voice.url ? 'voice weights' : 'gate'))
+  await fetchModel(dir, [voice, gate])
+  await writeFile(join(dir, 'voice.onnx'), 'voice weighed')
+  await fetchModel(dir, [voice, gate])
+  expect(fake.fetch.mock.calls.map(([url]) => url)).toEqual([voice.url, gate.url, voice.url])
+  expect(await readFile(join(dir, 'voice.onnx'), 'utf8')).toBe('voice weights')
+  await writeFile(join(dir, 'voice.onnx'), 'other weights')
+  fake.fetch.mockImplementation(async () => new Response('', { status: 503 }))
+  await expect(fetchModel(dir, [voice, gate])).rejects.toThrow('503')
+  expect(await readdir(dir)).toEqual(['gate.onnx'])
+})
+
+it('files in the profile folder with only the pinned sizes are not taken for the pinned model', async () => {
   fake.userData = await root()
   const dir = join(fake.userData, 'speech-model')
   await mkdir(dir)
@@ -50,8 +65,10 @@ it('the pinned model in the profile folder is used as it is once every file is c
     await writeFile(join(dir, pinned.name), '')
     await truncate(join(dir, pinned.name), pinned.size)
   }
-  await speechModel(new AbortController().signal)
-  expect(fake.fetch).not.toHaveBeenCalled()
+  fake.fetch.mockImplementation(async () => new Response('short'))
+  await expect(speechModel(new AbortController().signal)).rejects.toThrow('damaged')
+  expect(fake.fetch.mock.calls.map(([url]) => url)).toEqual([pins.files[0]!.url])
+  expect(await readdir(dir)).not.toContain(pins.files[0]!.name)
 })
 
 it('giving up on the wait does not cancel the download, and a press meanwhile joins that same download', async () => {
