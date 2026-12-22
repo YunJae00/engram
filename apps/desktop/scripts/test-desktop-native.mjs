@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { runWindowsPowerShell } from './windows-powershell.mjs'
 import { testDesktopBrowser } from './test-desktop-browser.mjs'
 import { testDesktopInterruption } from './test-desktop-interruption.mjs'
 import { testDesktopPartial } from './test-desktop-partial.mjs'
@@ -50,7 +51,7 @@ if (process.env.ENGRAM_DESKTOP_MEDIUM_CHILD !== 'true') {
 }
 console.log(JSON.stringify({ remoteBytecode: testDesktopRemoteBytecode(desktop, output) }))
 testApplicationFrame()
-execFileSync('powershell.exe', ['-NoProfile', '-File', path.join(desktop, 'scripts/build-desktop.ps1'), '-OutputPath', output], { stdio: 'inherit', windowsHide: true })
+runWindowsPowerShell(path.join(desktop, 'scripts/build-desktop.ps1'), ['-OutputPath', output])
 execFileSync(path.join(output, 'EngramDesktop.exe'), ['--self-test'], { stdio: 'inherit', windowsHide: true })
 execFileSync(path.join(output, 'EngramDesktop.exe'), ['--self-test', path.join(desktop, 'native/macos-test/speech-check.wav'), speechModel], { stdio: 'inherit', windowsHide: true, timeout: 120000 })
 execFileSync(path.join(framework, 'csc.exe'), ['/nologo', '/target:exe', '/platform:x64', '/reference:System.dll',

@@ -35,6 +35,7 @@ vi.mock('../src/main/desktop-host.js', () => ({
 import { speechInput } from '../src/main/speech.js'
 import { desktopFailure } from '../src/main/desktop-failure.js'
 import { isAllowedExternalUrl } from '../src/main/security.js'
+import { answerHtml } from '../src/renderer/src/markdown.js'
 
 it('on Windows a press checks the microphone setting, gets the model ready, and only then listens, all in the helper that has the model', async () => {
   fake.steps.length = 0
@@ -64,4 +65,5 @@ it('the helper refusing for the Windows microphone setting reads as that setting
   expect(failure).toMatchObject({ error: 'microphone_denied', retry: 'blocked', delivery: 'not_delivered', settingsUrl: 'ms-settings:privacy-microphone' })
   expect(isAllowedExternalUrl('ms-settings:privacy-microphone')).toBe(true)
   expect(isAllowedExternalUrl('ms-settings:privacy-webcam')).toBe(false)
+  expect(answerHtml(`[마이크 설정](<${failure.settingsUrl}>)`)).toContain('target="_blank"')
 })

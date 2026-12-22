@@ -111,3 +111,10 @@ export interface DesktopApi {
   desktopHud(): Promise<DeskHudDto | null>
   desktopHudHover(over: boolean): Promise<void>
 }
+export const SETTINGS_PANES: readonly string[] = [
+  'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+  'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+  'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent',
+  'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+  'ms-settings:privacy-microphone',
+]

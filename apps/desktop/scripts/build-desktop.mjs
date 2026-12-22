@@ -2,10 +2,10 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, rmSync, copyFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runWindowsPowerShell } from './windows-powershell.mjs'
 
 if (process.platform === 'win32') {
-  const script = fileURLToPath(new URL('./build-desktop.ps1', import.meta.url))
-  execFileSync('powershell.exe', ['-NoProfile', '-File', script, ...process.argv.slice(2)], { stdio: 'inherit', windowsHide: true })
+  runWindowsPowerShell(fileURLToPath(new URL('./build-desktop.ps1', import.meta.url)), process.argv.slice(2))
 }
 
 if (process.platform === 'darwin') {

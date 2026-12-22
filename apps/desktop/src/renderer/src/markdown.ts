@@ -3,6 +3,7 @@ import { t } from './i18n.js'
 import { displayTaskAnswer, type ThreadLang } from './lib/threadLang.js'
 import type { FileCard } from 'core'
 import { replacedLinks, withCards } from '../../shared/file-cards.js'
+import { SETTINGS_PANES } from '../../shared/desktop.js'
 import { normalizeProse } from '../../../../../packages/core/src/prose.js'
 
 function dedent(text: string): string {
@@ -190,7 +191,7 @@ function renderAnswerHtml(text: string, sourceUrls: string[]): string {
   const renderer = new marked.Renderer()
   const link = renderer.link.bind(renderer)
   renderer.link = token => {
-    if (/^x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_(?:Accessibility|ScreenCapture|ListenEvent|Microphone)$/.test(token.href))
+    if (SETTINGS_PANES.includes(token.href))
       return link(token).replace('<a ', '<a target="_blank" rel="noopener noreferrer" ')
     if (!SAFE_HREF.test(token.href)) return renderer.parser.parseInline(token.tokens)
     return token.text.length <= SHORT_LINK ? link(token).replace('<a ', '<a data-short="true" ') : link(token)
