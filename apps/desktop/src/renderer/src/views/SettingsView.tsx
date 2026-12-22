@@ -28,7 +28,7 @@ export function SettingsView({ onClose }: { onClose(): void }) {
     let alive = true
     setCheckingUpdate(true)
     const loads = [
-      api.settingsGet().then((value) => { if (alive) { setSettings(value); setReady(true) } }).catch(() => { if (alive) setReady(true) }),
+      api.settingsGet().then((value) => { if (alive) { setSettings(held => held ?? value); setReady(true) } }).catch(() => { if (alive) setReady(true) }),
       api.appVersion().then(setVersion),
       api.updateCheck().then(value => { if (alive) setUpdate(value) })
         .catch(() => { if (alive) setUpdate({ state: 'error', message: t('settingsUi.updateCheckFailed'), selfInstalls: false }) })

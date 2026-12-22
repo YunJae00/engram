@@ -143,9 +143,9 @@ function MainShell() {
   }, [showToast])
   useEffect(() => {
     if (!vaultReady) return
-    let alive = true
-    void api.firstSetupStatus().then(status => { if (alive) setSetup(status) }).catch(() => { if (alive) setSetup(null) })
-    const off = api.onEvent(event => { if (event.type === 'firstSetup:changed') setSetup(event.status) })
+    let alive = true, heard = false
+    void api.firstSetupStatus().then(status => { if (alive && !heard) setSetup(status) }).catch(() => { if (alive && !heard) setSetup(null) })
+    const off = api.onEvent(event => { if (event.type === 'firstSetup:changed') { heard = true; setSetup(event.status) } })
     return () => { alive = false; off() }
   }, [vaultReady])
 

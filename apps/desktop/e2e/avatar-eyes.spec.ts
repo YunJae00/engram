@@ -2,10 +2,10 @@ import { expect, test, _electron as electron, type ElectronApplication, type Pag
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createBot, initVault } from 'core'
+import { initVault } from 'core'
 import { AVATAR_EYES, AVATAR_SHAPES } from '../src/renderer/src/components/Avatar.js'
 import { BOT_STATES } from '../src/shared/bot-state.js'
-import { closeTestApp, windowPng, windowSize } from './navigation.js'
+import { closeTestApp, seedBot, windowPng, windowSize } from './navigation.js'
 import { listWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -31,7 +31,7 @@ async function sheet(): Promise<Page> {
   })
   const page = await listWindow(app)
   await expect(page.getByTestId('list-window')).toBeVisible()
-  const bot = await createBot(paths, { name: 'Desk' })
+  const bot = await seedBot(app, 'Desk')
   await expect(page.getByTestId(`list-row-${bot.id}`).locator('.avatar[data-face="character"]')).toHaveCount(1)
   await windowSize(app, page, 1560, 1000)
   await page.evaluate(({ id, cells, states }) => {

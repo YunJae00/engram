@@ -47,12 +47,13 @@ export function Onboarding() {
     void api.onboardDefaults().then(value => setRoot(held => held || value.defaultRoot)).catch(() => setError(t('onboard.suggestFailed')))
     void loadBrains()
     void refreshAccountUsage(true).catch(() => undefined)
-    void api.engineLogins().then(setLogins).catch(() => undefined)
+    let heard = false
+    void api.engineLogins().then(value => { if (!heard) setLogins(value) }).catch(() => undefined)
     const refocus = () => { if (!signing.current && !completing.current) void loadBrains(true) }
     window.addEventListener('focus', refocus)
     const off = api.onEvent(event => {
       if ((event.type === 'engines:changed' || event.type === 'engines:detected') && !signing.current) void loadBrains()
-      if (event.type === 'engines:login') setLogins(held => [...held.filter(login => login.id !== event.login.id || login.profile !== event.login.profile), event.login])
+      if (event.type === 'engines:login') { heard = true; setLogins(held => [...held.filter(login => login.id !== event.login.id || login.profile !== event.login.profile), event.login]) }
     })
     return () => { window.removeEventListener('focus', refocus); off() }
   }, [])

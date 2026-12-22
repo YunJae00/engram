@@ -70,13 +70,13 @@ jobs:
 
   e2e-shards:
     if: ${{ !inputs.native_only && !inputs.skip_e2e }}
-    name: Electron (${{ matrix.os }}) shard ${{ matrix.shard }}/6
+    name: Electron (${{ matrix.os }}) shard ${{ matrix.shard }}/8
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-26-intel]
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -89,7 +89,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
         timeout-minutes: 10
-      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/6
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}/8
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -106,13 +106,13 @@ jobs:
 
   e2e-affected-shards:
     if: ${{ !inputs.native_only && inputs.skip_e2e }}
-    name: Electron affected (${{ matrix.os }}) shard ${{ matrix.shard }}/6
+    name: Electron affected (${{ matrix.os }}) shard ${{ matrix.shard }}/8
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-26-intel]
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -127,7 +127,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
         timeout-minutes: 10
       - run: pnpm --filter desktop build
-      - run: node scripts/e2e-affected.mjs --shard=${{ matrix.shard }}/6
+      - run: node scripts/e2e-affected.mjs --shard=${{ matrix.shard }}/8
         env:
           ENGRAM_CHECK_BASE: origin/next
       - uses: actions/upload-artifact@v4
