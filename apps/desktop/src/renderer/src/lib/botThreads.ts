@@ -98,6 +98,22 @@ function underAsides(list: BotMessage[], at: number): BotMessage[] {
   return to === at + 1 ? list : [...list.slice(0, at), ...list.slice(at + 1, to), list[at]!, ...list.slice(to)]
 }
 
+const lined = (message: BotMessage): string | undefined => message.inbox ?? (message.key?.startsWith('inbox:') ? message.key.slice('inbox:'.length) : undefined)
+function lineUp(list: BotMessage[], from: number, said: BotMessage): BotMessage[] {
+  const rest = list.filter((_, at) => at !== from), live = streamingAt(rest), inbox = lined(said) ?? ''
+  if (said.aside && live < 0) return list.map((one, at) => at === from ? said : one)
+  let start = from, end = rest.length
+  if (said.aside) {
+    const under = !!rest[live]!.text.trim()
+    start = under ? live + 1 : live
+    end = under ? asidesEnd(rest, live) : live
+    if (!under) while (rest[start - 1]?.aside) start--
+  }
+  const later = rest.findIndex((one, at) => at >= start && at < end && one.role === 'user' && !one.aside === !said.aside && (lined(one) ?? '~') > inbox)
+  const at = later < 0 ? end : later
+  return [...rest.slice(0, at), said, ...rest.slice(at)]
+}
+
 function pendingTail(list: BotMessage[]): BotMessage[] {
   const at = streamingAt(list)
   if (at < 0) return []
@@ -298,8 +314,8 @@ export function createBotThreads(initialSelected: string | null = null) {
     put(id: string, message: BotMessage): void {
       const messages = thread(id).messages, keyed = message.key ? messages.findIndex(one => one.key === message.key) : -1
       const at = keyed < 0 && message.role === 'user' && message.inbox ? messages.map(one => one.role === 'user' && !one.key && one.text === message.text && (!one.inbox || one.inbox === message.inbox)).lastIndexOf(true) : keyed
-      const live = streamingAt(messages)
-      patch(id, { messages: at >= 0 ? messages.map((one, index) => index === at ? message : one) : live < 0 ? [...messages, message] : [...messages.slice(0, live), message, ...messages.slice(live)] })
+      const live = streamingAt(messages), joins = at >= 0 && message.role === 'user' && !!message.aside && !messages[at]!.aside
+      patch(id, { messages: joins ? lineUp(messages, at, message) : at >= 0 ? messages.map((one, index) => index === at ? message : one) : live < 0 ? [...messages, message] : [...messages.slice(0, live), message, ...messages.slice(live)] })
     },
     forget(id: string): void {
       pageTokens.delete(id)
@@ -375,8 +391,7 @@ export function createBotThreads(initialSelected: string | null = null) {
       const said = { ...messages[from]!, inbox }
       if (waits) delete said.aside
       messages[from] = said
-      if (waits) messages.push(messages.splice(from, 1)[0]!)
-      patch(id, { messages, ...(waits ? { waiting: [...thread(id).waiting, inbox] } : {}) })
+      patch(id, { messages: waits ? lineUp(messages, from, said) : messages, ...(waits ? { waiting: [...thread(id).waiting, inbox] } : {}) })
     },
     noteWork(id: string, line: string): void {
       const current = thread(id)

@@ -72,7 +72,7 @@ test('work handed to a name not on the team makes that bot, whose room opens wit
   const row = list.getByTestId(`list-row-${made.id}`)
   await expect(row).toBeVisible()
   await expect(row.getByTestId('list-unread')).toHaveText('1')
-  expect((await room(world.paths, made))[0]).toBe('하람>성수동 수선집 찾기')
+  await expect.poll(async () => (await room(world.paths, made))[0]).toBe('하람>성수동 수선집 찾기')
   const theirs = await open(list, made)
   await expect.poll(() => visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일'])
   await theirs.getByTestId('request-line').getByRole('button').click()

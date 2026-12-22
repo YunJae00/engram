@@ -2,7 +2,7 @@ import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { expect, test } from 'vitest'
 import { appendBotTurn, moveBotTurnLast, readBotTranscript, readBotTurnsWithUnanswered } from '../src/bots.js'
-import { claimNext, enqueue, finish, INBOX_PRIORITY, INBOX_KEEP_CLOSED_DAYS, INBOX_MAX_ATTEMPTS, INBOX_OPEN_MAX, inboxFile, inboxTurnKey, openForRoot, openItems, park, pass, recoverInbox, owedItemId, requeueClaimed, resumeItem, type InboxItem, type InboxKind, type InboxRecords } from '../src/bot-inbox.js'
+import { claimNext, enqueue, finish, INBOX_PRIORITY, INBOX_KEEP_CLOSED_DAYS, INBOX_MAX_ATTEMPTS, INBOX_OPEN_MAX, inboxFile, inboxTurnKey, openForRoot, openItems, park, pass, recoverInbox, owedItemId, requeueClaimed, resumeItem, wordsToRead, type InboxItem, type InboxKind, type InboxRecords } from '../src/bot-inbox.js'
 import type { DelegatedTask } from '../src/delegated-tasks.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -384,4 +384,24 @@ test.each(WINDOWS)('a waiting message and an unread one %i turns back are still 
   await writeFile(inboxFile(paths, 'b1'), garbage)
   const out = await recoverInbox(paths, 'b1', async () => ({ turns: await readBotTranscript(paths, 'b1', Infinity), tasks: [], lostFiles: new Set(), owed: () => false }))
   expect(out.recovered.map(one => [one.id, one.kind, one.state])).toEqual([['i-deep', 'user', 'queued']])
+})
+
+test('the words a turn can take up are every plain message still waiting in the bot\'s own room, oldest first, and an aside is marked where it was stored', async () => {
+  const paths = await desk()
+  const say = async (n: number, text: string, extra: Partial<Parameters<typeof enqueue>[1]> = {}) => {
+    const item = await added(paths, { botId: 'b1', kind: 'user', text, ...extra }, day(n))
+    if (!item.room) await appendBotTurn(paths, 'b1', { role: 'user', text, at: item.createdAt, inbox: item.id, key: inboxTurnKey(item.id) })
+    return item
+  }
+  await say(1, '짐 싸는 순서 알려 줘')
+  expect((await claimNext(paths, 'b1'))?.text).toBe('짐 싸는 순서 알려 줘')
+  await say(2, '책은 나중에')
+  await say(3, '이 사진 봐 줘', { request: { attachments: ['file-1'] } })
+  await say(4, '저녁 메뉴는?', { room: 'room-supper' })
+  await added(paths, { botId: 'b1', kind: 'scheduled', text: '아침 날씨' }, day(4))
+  await say(5, '그릇은 먼저')
+  expect((await wordsToRead(paths, 'b1', undefined)).map(item => item.text)).toEqual(['책은 나중에', '그릇은 먼저'])
+  expect((await readBotTranscript(paths, 'b1')).some(turn => turn.aside)).toBe(false)
+  expect((await wordsToRead(paths, 'b1', { turn: 't-pack' })).map(item => item.text)).toEqual(['책은 나중에', '그릇은 먼저'])
+  expect((await readBotTranscript(paths, 'b1')).map(turn => [turn.text, turn.aside, turn.turn])).toEqual([['짐 싸는 순서 알려 줘', undefined, undefined], ['책은 나중에', true, 't-pack'], ['이 사진 봐 줘', undefined, undefined], ['그릇은 먼저', true, 't-pack']])
 })

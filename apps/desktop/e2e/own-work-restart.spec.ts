@@ -39,7 +39,7 @@ test('a file the bot was making when the app closed is finished after it opens a
   await expect(page.locator(LIVE)).toHaveCount(0)
   await expect(page.locator(NO_ERROR)).toHaveCount(0)
   await expect.poll(async () => (await jobs(world.paths, bot)).map(job => job.state)).toEqual(['done'])
-  expect(await room(world.paths, bot)).toEqual([HELLO, `나>${ASK}`, ACK, expect.stringContaining(RESULT)])
+  await expect.poll(() => room(world.paths, bot)).toEqual([HELLO, `나>${ASK}`, ACK, expect.stringContaining(RESULT)])
 })
 
 test('a file cut off by a second close is told as not finished in one sentence with the file it had saved, no error and nothing left working', async () => {
@@ -55,5 +55,5 @@ test('a file cut off by a second close is told as not finished in one sentence w
   await expect(page.locator('.bubble-stop')).toHaveCount(0)
   await expect(page.locator(NO_ERROR)).toHaveCount(0)
   await expect.poll(async () => (await jobs(world.paths, bot)).map(job => job.state)).toEqual(['done'])
-  expect(await room(world.paths, bot)).toEqual([HELLO, `나>${ASK}`, ACK, expect.stringContaining(LOST)])
+  await expect.poll(() => room(world.paths, bot)).toEqual([HELLO, `나>${ASK}`, ACK, expect.stringContaining(LOST)])
 })

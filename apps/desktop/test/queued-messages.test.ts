@@ -1,12 +1,12 @@
 import { expect, it, vi } from 'vitest'
-import { openItems, readBotTranscript } from 'core'
+import { onBotTurn, openItems, readBotTranscript } from 'core'
 import { peerDesk, said, type Script } from './peer-desk.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 import { registerAsideIpc } from '../src/main/aside-ipc.js'
 import { closeFollowUps, followUp, openFollowUps, readingFollowUps, takeFollowUps } from '../src/main/midstream-followup.js'
 import type { Made } from '../src/main/team-runner.js'
 import { botChannel } from '../src/shared/place.js'
-import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
+import { createBotThreads, toMessage } from '../src/renderer/src/lib/botThreads.js'
 import { sendBotMessage } from '../src/renderer/src/lib/attachments.js'
 import { threadLang, threadT, threadWords } from '../src/renderer/src/lib/threadLang.js'
 import { followSettings } from '../src/renderer/src/i18n.js'
@@ -302,6 +302,61 @@ it('five messages in two seconds while the bot\'s own work runs, one of them sen
   await desk.idle()
   expect((await users()).slice(1)).toEqual(WORDS)
   expect((await desk.room('누리')).filter(line => line === '이사 준비 목록 파일로 만들었어요.')).toHaveLength(1)
+})
+
+it.each([1, 2, 3])('words typed before the turn at work can read, %i of them, are never passed by a later message: the turn reads them first, and they stay in the order they were typed in the store and on the screen, live and reloaded', async early => {
+  const WORDS = ['우산 몇 개 챙길까?', '돗자리도 적어 줘', '얼음은 어디서 사?', '의자는 빌릴까?', '몇 시에 모여?']
+  const read: string[] = []
+  const { desk, id, channel, store, enter, finish } = await makingDesk(async step => {
+    read.push(step.request.message)
+    if (step.request.message === WORDS[0]) await wait(1000)
+    openFollowUps(channel)
+    await wait(1000)
+    const merged = takeFollowUps(channel)
+    read.push(...merged)
+    closeFollowUps(channel)
+    return said(`${[step.request.message, ...merged].join(' ')} 답이에요.`)
+  })
+  const rows = async () => (await readBotTranscript(desk.paths, id)).filter(turn => turn.role === 'user').map(turn => turn.text).slice(1)
+  const seen = () => store.thread(id).messages.filter(message => message.role === 'user').map(message => message.text)
+  onBotTurn(room => { if (room === id) void readBotTranscript(desk.paths, id).then(turns => { for (const turn of turns) if (turn.key) store.put(id, toMessage(turn)) }) })
+  const sending: Promise<void>[] = []
+  for (const [at, text] of WORDS.entries()) {
+    if (at === early + 1) await wait(1300)
+    store.setDraft(id, text)
+    sending.push(enter())
+    await wait(20)
+  }
+  await Promise.all(sending)
+  await vi.waitFor(async () => { expect(desk.tasks.activeChannels()).toEqual([]); expect((await openItems(desk.paths)).filter(item => item.kind === 'user')).toEqual([]) })
+  expect(read).toEqual(WORDS)
+  expect(await rows()).toEqual(WORDS)
+  await vi.waitFor(() => expect(seen()).toEqual(WORDS))
+  store.load(id, await readBotTranscript(desk.paths, id))
+  expect(seen().slice(1)).toEqual(WORDS)
+  finish()
+  await desk.idle()
+})
+
+it('words that turn out to wait stay above what was typed after them, and words the turn at work takes up later go back to where they were typed', () => {
+  const texts = (store: ReturnType<typeof createBotThreads>) => store.thread('one').messages.map(message => message.text)
+  const late = createBotThreads()
+  late.begin('one', 'pack the tent')
+  for (const text of ['and the stove', 'and the lamp']) late.noteUser('one', text, [], true)
+  late.noteUser('one', 'see the photo', ['photo'])
+  late.seatUser('one', 'and the stove', 'i-a-1', true)
+  late.seatUser('one', 'and the lamp', 'i-a-2', true)
+  expect(texts(late)).toEqual(['pack the tent', '', 'and the stove', 'and the lamp', 'see the photo'])
+  for (const shown of ['', 'Packing now.']) {
+    const store = createBotThreads()
+    store.begin('one', 'pack the tent')
+    if (shown) store.handleEvent({ type: 'chat:token', channel: 'bot-one', text: shown })
+    for (const text of ['and the stove', 'and the lamp', 'how many pegs?']) store.noteUser('one', text, [], true)
+    store.seatUser('one', 'and the stove', 'i-a-1', true)
+    store.seatUser('one', 'and the lamp', 'i-a-2', true)
+    for (const [text, inbox] of [['and the lamp', 'i-a-2'], ['and the stove', 'i-a-1']] as const) store.put('one', { role: 'user', text, inbox, key: `inbox:${inbox}`, aside: true })
+    expect(texts(store)).toEqual(['pack the tent', ...shown ? [shown] : [], 'and the stove', 'and the lamp', 'how many pegs?', ...shown ? [] : ['']])
+  }
 })
 
 it('a message with a file sent while the bot\'s own work runs is taken at once with its file, since that work does not hold the bot, and the work goes on', async () => {

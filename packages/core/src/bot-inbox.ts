@@ -189,6 +189,17 @@ export async function claimNext(paths: VaultPaths, botId: string, now = new Date
   }, now)
 }
 
+export function wordsToRead(paths: VaultPaths, botId: string, aside: { turn: string | undefined } | undefined): Promise<InboxItem[]> {
+  return changeInbox(paths, botId, async items => {
+    const words = items.filter(item => item.kind === 'user' && item.state === 'queued' && !item.room && !item.taskId && !item.attempts && !item.request?.attachments?.length)
+    if (aside) for (const { id } of words) {
+      const kept = await keptTurn(paths, botId, inboxTurnKey(id))
+      if (kept && !kept.aside) await replaceBotTurn(paths, botId, inboxTurnKey(id), { ...kept, aside: true, ...(aside.turn ? { turn: aside.turn } : {}) })
+    }
+    return words.map(item => ({ ...item }))
+  })
+}
+
 export function park(paths: VaultPaths, botId: string, id: string, taskId: string): Promise<void> {
   return changeInbox(paths, botId, items => {
     const item = items.find(one => one.id === id)
