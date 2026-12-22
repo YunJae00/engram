@@ -1,6 +1,7 @@
 import { backgroundOpen, delivered, jobPart, logTask, partName, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF } from './team-hire-tools.js'
 import { withoutSecrets } from './secrets.js'
+import type { FileCard } from './agent-loop.js'
 
 export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped'] as const
 export type PartReason = typeof PART_REASONS[number]
@@ -75,6 +76,8 @@ export function backToWork(task: DelegatedTask, m: TeamMember, state: 'hired' | 
 
 const dropped = (m: TeamMember): boolean => m.state === 'released' && (m.review?.note === TAKEN_OFF || (!m.result && !m.unfinished && !m.ended && !m.handBack))
 export const jobParts = (task: DelegatedTask): TeamMember[] => (task.team?.members ?? []).filter(m => m.background && jobPart(m) && !dropped(m))
+export const oneOfEach = (cards: readonly FileCard[]): FileCard[] => [...new Map(cards.map(card => [card.href, card])).values()]
+export const requestFiles = (tasks: readonly DelegatedTask[], job: string, part: string): FileCard[] => oneOfEach(tasks.filter(t => t.from?.job === job && t.from.part === part).flatMap(t => [...(t.team?.members ?? []).flatMap(m => m.review?.note === TAKEN_OFF ? [] : m.cards ?? []), ...t.saved ?? []]))
 export const jobDeadline = (task: DelegatedTask): number => Date.parse(task.createdAt) + (jobParts(task).some(member => member.own) ? 60_000 : jobParts(task).some(member => member.then) ? 45_000 : jobParts(task).length ? 35_000 : 60_000)
 export const jobDue = (task: DelegatedTask): number => task.dueAt ? Date.parse(task.dueAt) : Infinity
 

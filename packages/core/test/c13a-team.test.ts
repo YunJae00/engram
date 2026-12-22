@@ -148,6 +148,7 @@ test('each file a part made is attached to the result that carries that part, on
   const job = { id: 't10', goal: '봄 축제 포스터랑 예산표 만들어줘', botId: 'lead', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team } as DelegatedTask
   markLate(job)
   expect(teamFiles(job)).toEqual([poster])
+  expect(teamFiles(job, true).map(card => card.name)).toEqual(['봄축제-포스터.pptx', '축제-예산표.xlsx'])
   markTold(job, toldBy(job))
   lateShown(job)
   Object.assign(job.team!.members[1]!, { state: 'done', result: '예산표를 만들었어요', cards: [budget] })

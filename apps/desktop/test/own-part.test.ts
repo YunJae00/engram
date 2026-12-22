@@ -342,6 +342,41 @@ it('the files a teammate saved for a request reach the one who asked also when t
   expect(shown.at(-1)).toEqual([{ name: 'guide.txt', href: `${REVISIONS[0]}-guide.txt` }])
 })
 
+for (const end of ['a failed result step', 'a stop in its own room', 'a later reply without files', 'a question to the person first'] as const) it(`every file a teammate saved for a request reaches the one who asked, those of an earlier reply and those of its own part, when it ends with ${end}`, async () => {
+  const map = { name: 'map.png', href: `${REVISIONS[0]}-map.png` }, asks = end === 'a question to the person first'
+  let saves = (): void => undefined
+  const desk = await peerDesk(['누리', '서연'], async step => {
+    if (step.bot === '누리') {
+      if (step.extra?.report) return said('서연이 약도랑 준비물을 보냈어요.')
+      await step.use('assign', { ask: '캠핑장 약도와 준비물', parts: [{ who: '서연', brief: '캠핑장 약도와 준비물 정리' }] })
+      return said('서연한테 맡겼어요.')
+    }
+    if (step.extra?.report && end === 'a failed result step') throw new Error('process terminated')
+    if (step.nth > 1 && !step.extra?.report) { await step.use('build', { what: '준비물 목록' }); return said('목록도 만들게요.') }
+    if (step.nth > 1) return handedBack('준비물은 텐트와 침낭이에요.')
+    if (asks) return { ...said('어느 캠핑장이에요?'), asked: true, delivered: false, files: [map] }
+    await step.use('build', { what: '준비물 목록' })
+    return { ...said('약도 먼저 보내요.'), files: [map] }
+  }, undefined, async job => {
+    await job.onObservation('file_create_copy', saved('list.txt', REVISIONS[1]!))
+    saves()
+    if (end === 'a stop in its own room') return new Promise<Made>((_, stop) => job.signal.addEventListener('abort', () => stop(new Error('aborted'))))
+    return { answer: '목록을 만들었어요.' }
+  })
+  const kept = new Promise<void>(go => { saves = go }), shown = resultFiles(desk)
+  await desk.chat('누리', '서연한테 캠핑장 약도랑 준비물 맡겨 줘')
+  if (asks) {
+    await vi.waitFor(async () => expect((await desk.jobs('서연'))[0]?.question).toBe('어느 캠핑장이에요?'))
+    await desk.chat('서연', '가평 캠핑장')
+  }
+  await kept
+  if (end === 'a stop in its own room') { await vi.waitFor(async () => expect((await desk.jobs('서연'))[0]!.state).toBe('waiting')); await desk.stop('서연') }
+  await desk.idle()
+  const names = (cards: ReturnType<typeof teamFiles> = []): string[] => cards.map(card => card.name).sort()
+  expect(names(shown.at(-1))).toEqual(['list.txt', 'map.png'])
+  expect(names((await desk.jobs('누리'))[0]!.team!.members[0]!.cards)).toEqual(['list.txt', 'map.png'])
+})
+
 it('O12: an own part still waiting for its turn when the app quit keeps both of its starts and begins from the words of the person', async () => {
   const jobs: MakeJob[] = [], open = restarts(jobs, { answer: '장부를 만들었어요.' })
   const first = await open()

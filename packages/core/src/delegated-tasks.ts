@@ -9,7 +9,7 @@ import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 import { isRoom } from './friend-room.js'
-import { closeJob, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, PART_REASONS, cardParts, resultOwed, runningFact, transitionJob, type JobDraft, type PartReason } from './job-ledger.js'
+import { closeJob, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, PART_REASONS, cardParts, requestFiles, resultOwed, runningFact, transitionJob, type JobDraft, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -112,6 +112,7 @@ export interface DelegatedTask {
   room?: string
   from?: { botId: string; job: string; part: string; hop: number; root: string; path: string[] }
   handBack?: HandBack
+  saved?: FileCard[]
   close?: { key: string; covers: string[]; phase: 'needed' | 'drafting' | 'ready' | 'delivered' | 'stopped'; draft?: string; fixedKind?: 'limit' | 'usage' | 'sign-in'; calls: number; files?: FileCard[]; asked?: string; final?: boolean }
 }
 
@@ -271,7 +272,7 @@ export function restartJob(task: DelegatedTask, now: Date, tasks: readonly Deleg
   for (const m of task.team?.members ?? []) {
     if (!OPEN_PART.includes(m.state) || m.friend || !m.botId) continue
     if (!m.peer) Object.assign(m, { peer: { inbox: peerItemId(task.id, m.id) }, sessionKey: '' })
-    if (peer(m) === 'end') Object.assign(m, { ended: 'error', state: 'failed', result: 'Failed: the request was lost when the app restarted.', finishedAt: at })
+    if (peer(m) === 'end') Object.assign(m, { ended: 'error', state: 'failed', result: 'Failed: the request was lost when the app restarted.', finishedAt: at, cards: requestFiles(tasks, task.id, m.id) })
     else if (now.getTime() >= jobDue(task)) m.late = true
   }
   for (const m of task.team?.members ?? []) {

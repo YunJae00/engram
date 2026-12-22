@@ -53,6 +53,8 @@ import {
   recordPlaybook,
   restartJob,
   teamFiles,
+  oneOfEach,
+  requestFiles,
   ROUTINE_CARD_TTL_MS,
   routineCardExpired,
   jobSpent,
@@ -311,7 +313,7 @@ export function taskRunner(deps: {
       Object.assign(task, transitionJob(task, { type: 'close-needed', key, covers: [...covers] }))
       if (task.close?.phase === 'needed') Object.assign(task, transitionJob(task, { type: 'drafting' }))
       if (task.close?.phase !== 'drafting') return
-      Object.assign(task, transitionJob(task, { type: 'draft-ready', draft, said: said.get(id), fixedKind, files: fixedKind ? teamFiles(task) : [...files], asked, final }))
+      Object.assign(task, transitionJob(task, { type: 'draft-ready', draft, said: said.get(id), fixedKind, files: fixedKind ? teamFiles(task, true) : [...files], asked, final }))
     })
   }
   const deliverClose = async (id: string): Promise<boolean> => {
@@ -450,6 +452,7 @@ export function taskRunner(deps: {
     if (visible) failedOnce.delete(id)
     const spoke = visible && (!outcome.unfinished || outcome.delivered === true) && !outcome.budgetExhausted
     await edit(id, t => {
+      if (t.from && outcome?.files?.length) t.saved = oneOfEach([...t.saved ?? [], ...outcome.files])
       if (t.state !== 'running') return
       t.tokensUsed = (t.tokensUsed ?? 0) + Math.max(0, outcome?.tokensUsed ?? 0)
       t.work = (t.work ?? 0) + (outcome?.steps ?? 0)
@@ -697,8 +700,8 @@ export function taskRunner(deps: {
     const job = item.replyTo!.job, tasks = await listTasks(paths)
     const replies = [item, ...(await openItems(paths, item.botId)).filter(one => one.id !== item.id && one.state === 'queued' && one.replyTo?.job === job)]
     for (const one of replies) {
-      const part = one.replyTo!.part, worked = tasks.filter(t => t.from?.job === job && t.from.part === part), done = one.reply?.state === 'done' ? worked.filter(t => t.state === 'done').at(-1) : undefined
-      const from = done ?? worked.at(-1), files = from?.close?.files?.length ? from.close.files : teamFiles(from)
+      const part = one.replyTo!.part, done = one.reply?.state === 'done' ? tasks.filter(t => t.from?.job === job && t.from.part === part && t.state === 'done').at(-1) : undefined
+      const files = requestFiles(tasks, job, part)
       const made = files.length ? { files } : {}
       await deps.peer?.back(job, part, done ? { state: 'done', ...(done.handBack ? { handBack: done.handBack } : { answer: done.result ?? '' }), ...made } : { state: one.reply?.state === 'nothing' ? 'done' : one.reply?.state === 'stopped' ? 'stopped' : 'failed', ...made })
       if (one !== item) await finish(paths, item.botId, one.id, 'done')
