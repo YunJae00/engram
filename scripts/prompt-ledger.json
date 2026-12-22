@@ -1033,7 +1033,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/agent-session.ts": {
-      "prose": 186,
+      "prose": 379,
       "owner": "step3-pgen-b"
     },
     "packages/core/src/agents-template.ts": {

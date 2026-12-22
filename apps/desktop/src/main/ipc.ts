@@ -111,6 +111,7 @@ import {
   type AgentTool,
   type FileCard,
   type AgentLoopResult,
+  LEAD_FOREGROUND_MS,
 } from 'core'
 import { randomUUID } from 'node:crypto'
 import { activitySummary } from './activity-watch.js'
@@ -289,8 +290,8 @@ function refuseLongMessage(typed: string, korean: boolean): void {
   if (typed.trim().length > MESSAGE_CHARS) throw new Error(tIn(korean ? 'ko' : 'en', 'chat.tooLong'))
 }
 
-type LeadJob = Pick<AnswerOptions, 'tools' | 'context' | 'tokenBudget' | 'skills' | 'resume' | 'guided' | 'memory' | 'onScreen' | 'result' | 'native'>
-type LeadJobInput = Required<Pick<LeadJob, 'tools' | 'context' | 'skills' | 'guided'>> & Pick<LeadJob, 'tokenBudget' | 'resume' | 'native'> & { reportTurn: boolean; memory: string; onScreen: string }
+type LeadJob = Pick<AnswerOptions, 'tools' | 'context' | 'tokenBudget' | 'skills' | 'resume' | 'guided' | 'memory' | 'onScreen' | 'result' | 'native' | 'deadlineMs'>
+type LeadJobInput = Required<Pick<LeadJob, 'tools' | 'context' | 'skills' | 'guided'>> & Pick<LeadJob, 'tokenBudget' | 'resume' | 'native'> & { reportTurn: boolean; foreground: boolean; memory: string; onScreen: string }
 
 export function screenLine(open: { on: boolean; url?: string }, previousUrl: string | undefined): string {
   if (open.on && open.url && open.url !== 'about:blank') return `On screen right now: the browser is open at ${open.url}, the same window as last turn.`
@@ -298,7 +299,7 @@ export function screenLine(open: { on: boolean; url?: string }, previousUrl: str
 }
 
 export function leadJobOptions(input: LeadJobInput): LeadJob {
-  const { tools, context, tokenBudget, skills, reportTurn, resume, guided, memory, onScreen, native } = input
+  const { tools, context, tokenBudget, skills, reportTurn, foreground, resume, guided, memory, onScreen, native } = input
   return {
     tools,
     context,
@@ -309,6 +310,7 @@ export function leadJobOptions(input: LeadJobInput): LeadJob {
     ...(memory ? { memory } : {}),
     ...(onScreen ? { onScreen } : {}),
     ...(reportTurn ? { result: true } : {}),
+    ...(foreground ? { deadlineMs: LEAD_FOREGROUND_MS } : {}),
     ...(native && !reportTurn ? { native } : {}),
   }
 }
@@ -1364,7 +1366,7 @@ export function registerIpc(ctx: VaultContext): void {
       if (!bot || !engine?.warm || engine.id === 'mock' || isLimited(engine.id, channel)) return
       const settings = await loadSettings()
       const tools = await botToolSet({ channel, engine, settings, permission: 'auto', native: undefined, attachments: await readChatAttachments(paths, undefined, new AbortController().signal), earlierOutputs: [], recovery: undefined, guided: false, webOnly: false, audit: () => undefined, primary: bot.primary === true })
-      await answer({ paths, botId: bot.id, engine, friends, history: [] }, '', { internal: true, warm: true, ...leadJobOptions({ tools, context: () => ({}), tokenBudget: undefined, skills: async () => [], reportTurn: false, guided: false, memory: '', onScreen: '' }) })
+      await answer({ paths, botId: bot.id, engine, friends, history: [] }, '', { internal: true, warm: true, ...leadJobOptions({ tools, context: () => ({}), tokenBudget: undefined, skills: async () => [], reportTurn: false, foreground: false, guided: false, memory: '', onScreen: '' }) })
     } catch (error) { flog('warm', error) } finally { warmingLeads.delete(room) }
   }
 
@@ -1531,7 +1533,7 @@ export function registerIpc(ctx: VaultContext): void {
             if (kept && !signal.aborted) { waitingWords.length = 0; broadcast({ type: 'chat:first', channel, id, key, text: said }) }
             if (floor) tasks.floor.leave(floor, bot.id)
           },
-          ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel, view?.id), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, resume, guided, memory, onScreen, native }),
+          ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel, view?.id), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, foreground: !reportTurn && !request.scheduled && !savedRoutine && !turn?.background, resume, guided, memory, onScreen, native }),
         }),
         ...loop,
       })

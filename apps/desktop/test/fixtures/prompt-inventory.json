@@ -59,6 +59,9 @@
   "session.cut": {
     "unreachable": "packages/core/src/agent-session.ts:cutText"
   },
+  "session.hand-over": {
+    "unreachable": "packages/core/src/agent-session.ts:HAND_OVER_NOW"
+  },
   "session.landed": {
     "unreachable": "packages/core/src/agent-session.ts:landedResult"
   },

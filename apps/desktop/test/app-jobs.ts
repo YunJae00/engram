@@ -176,7 +176,7 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   const from = world.jobs.length
   await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), history: history.map(turn => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}) })) }, message, {
     internal: !!report,
-    ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery: undefined, turn: undefined, team: team.note(channel), outputs: core.priorOutputLines(earlierOutputs), plan: false }), tokenBudget: undefined, skills: async () => await skillShortlist(core.annotateStaleCards(await core.listSkills(paths), await core.readSkillsLedger(paths), []), await core.readSkillsLedger(paths), message), reportTurn: !!report, resume, guided: false, memory, onScreen, native }),
+    ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery: undefined, turn: undefined, team: team.note(channel), outputs: core.priorOutputLines(earlierOutputs), plan: false }), tokenBudget: undefined, skills: async () => await skillShortlist(core.annotateStaleCards(await core.listSkills(paths), await core.readSkillsLedger(paths), []), await core.readSkillsLedger(paths), message), reportTurn: !!report, foreground: !report, resume, guided: false, memory, onScreen, native }),
     onStep: () => undefined,
   })
   return { job: world.jobs[from]! }
