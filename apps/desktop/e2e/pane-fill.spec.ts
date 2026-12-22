@@ -80,9 +80,9 @@ async function putAway(shown: Page) {
   await expectChatClear(shown)
 }
 
-async function everySize(shown: Page) {
+async function everyWidth(shown: Page, height: number) {
   const pane = shown.getByTestId('web-pane')
-  for (const height of HEIGHTS) for (const width of WIDTHS) {
+  for (const width of WIDTHS) {
     await shown.setViewportSize({ width, height })
     await expectTiled(shown)
     await pageWork(shown)
@@ -131,9 +131,9 @@ const watch = (shown: Page) => shown.evaluate(() => {
 const moved = (shown: Page) => shown.evaluate(() => (window as unknown as { paneLog: Moved[] }).paneLog)
 const tabs = (active: 'one' | 'two', loading = false) => sendEngramEvent(app, { type: 'agent:tabs', lane, tabs: [{ id: 'one', url: SITE, title: 'Tide tables', active: active === 'one', loading }, { id: 'two', url: 'https://ferries.example.com/', title: 'Ferry times', active: active === 'two', loading }] })
 
-test('in the main window beside the list, the room body is tiled by its visible parts at every size, with the page closed, as a card, beside the chat and in place of it, and across the width where the two layouts meet', async () => {
+for (const height of HEIGHTS) test(`in the main window beside the list, ${height}px high, the room body is tiled by its visible parts at every width, with the page closed, as a card, beside the chat and in place of it, and across the width where the two layouts meet`, async () => {
   test.setTimeout(300_000)
-  await everySize(list)
+  await everyWidth(list, height)
 })
 
 test('at the default main window size the opened page takes the whole room body, the page is asked to lay out for that stage, and one control leads back to the chat', async () => {
@@ -230,7 +230,7 @@ test('opening, changing tab and closing each play one token-length animation, th
   await thread.evaluate(node => node.firstElementChild!.remove())
 })
 
-test('in a room\'s own window the room body is tiled the same way at every size', async () => {
+for (const height of HEIGHTS) test(`in a room's own window, ${height}px high, the room body is tiled the same way at every width`, async () => {
   test.setTimeout(300_000)
-  await everySize(await roomWindow(app, bot))
+  await everyWidth(await roomWindow(app, bot), height)
 })

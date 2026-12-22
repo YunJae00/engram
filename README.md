@@ -102,7 +102,7 @@ pnpm run test:e2e   # Playwright end-to-end suite
 pnpm run dist       # build the installer
 ```
 
-Quick checks are development feedback, not a release gate. Shared core changes may still affect many tests. Releases require the full check and end-to-end suite. CI runs the full Electron suite across two isolated shards on each of Windows and macOS; every shard must pass. Local Electron tests remain sequential to avoid competing windows and memory guards.
+Quick checks are development feedback, not a release gate. Shared core changes may still affect many tests. Releases require the full check and end-to-end suite. CI runs the full Electron suite across eight isolated shards on each of Windows and macOS; every shard must pass. Local Electron tests remain sequential to avoid competing windows and memory guards.
 
 ## Architecture
 

@@ -128,13 +128,12 @@ async function headFaults(page: Page): Promise<string[]> {
   })
 }
 
-test('the room title, the member faces and the screen button stay clear of the window buttons and of each other at every width, list width and window', async () => {
-  test.setTimeout(240_000)
+for (const [name, label] of [[LONG, 'long name'], ['새 봇', 'name field'], ['가람', 'short name'], ['', 'group']] as const) test(`the room title, the member faces and the screen button stay clear of the window buttons and of each other at every width, list width and window: ${label}`, async () => {
   const world = await peerWorld('e2e-head-clear', [LONG, '새 봇', '가람', '나린', '다솜', '라온'], {})
   const ids = Object.values(world.bots).map(bot => bot.id)
   const made = await changeRooms(world.paths, (rooms, bots) => { const room = newRoom(ids, bots); rooms.push(room); return room.id })
   if (!made.ok) throw new Error(made.reason)
-  const cases = [[LONG, 'long name'], ['새 봇', 'name field'], ['가람', 'short name']].map(([name, label]) => ({ id: world.bots[name!]!.id, label })).concat({ id: made.value, label: 'group' })
+  const id = name ? world.bots[name]!.id : made.value
   app = await world.launch(undefined, { ENGRAM_ENGINE: 'none' })
   const page = await listWindow(app)
   await captionLayout(page)
@@ -142,33 +141,31 @@ test('the room title, the member faces and the screen button stay clear of the w
   const data = await app.evaluate(({ nativeImage }) => nativeImage.createFromBuffer(Buffer.alloc(64 * 40 * 4, 0x80), { width: 64, height: 40 }).toDataURL())
   const show = (id: string) => sendEngramEvent(app!, { type: 'desktop:preview', frames: [{ id: `bot-${id}:window:Sheets`, lane: `bot-${id}`, title: 'Sheets', at: Date.now(), captureState: 'ready', current: false, data }] })
   const check = async (at: Page, label: string) => { faults.push(...(await headFaults(at)).map(fault => `${label}: ${fault}`)) }
-  for (const { id, label } of cases) {
-    await windowSize(app, page, 1040, 640)
-    await page.getByTestId(`list-row-${id}`).locator('.list-row-main').click()
-    const pane = await shownRoom(page, id)
-    for (const chip of [false, true]) {
-      if (chip) await show(id)
-      await expect(pane.getByTestId('work-chip'), label).toHaveCount(chip ? 1 : 0)
-      for (const key of ['Home', 'End']) {
-        await windowSize(app, page, 1040, 640)
-        await page.locator('.main-shell > .pane-grip').press(key)
-        for (const width of [1040, 860, 700, 600, 560]) {
-          await windowSize(app, page, width, 640)
-          await check(page, `${label}, list ${key}, ${width}${chip ? ' screen' : ''}`)
-        }
+  await windowSize(app, page, 1040, 640)
+  await page.getByTestId(`list-row-${id}`).locator('.list-row-main').click()
+  const pane = await shownRoom(page, id)
+  for (const chip of [false, true]) {
+    if (chip) await show(id)
+    await expect(pane.getByTestId('work-chip'), label).toHaveCount(chip ? 1 : 0)
+    for (const key of ['Home', 'End']) {
+      await windowSize(app, page, 1040, 640)
+      await page.locator('.main-shell > .pane-grip').press(key)
+      for (const width of [1040, 860, 700, 600, 560]) {
+        await windowSize(app, page, width, 640)
+        await check(page, `${label}, list ${key}, ${width}${chip ? ' screen' : ''}`)
       }
     }
-    const own = await roomWindow(app, id)
-    await captionLayout(own)
-    for (const chip of [false, true]) {
-      if (chip) await show(id)
-      await expect(own.getByTestId('work-chip'), label).toHaveCount(chip ? 1 : 0)
-      for (const width of [720, 420, 340]) {
-        await windowSize(app, own, width, 640)
-        await check(own, `${label}, own window, ${width}${chip ? ' screen' : ''}`)
-      }
-    }
-    await own.close()
   }
+  const own = await roomWindow(app, id)
+  await captionLayout(own)
+  for (const chip of [false, true]) {
+    if (chip) await show(id)
+    await expect(own.getByTestId('work-chip'), label).toHaveCount(chip ? 1 : 0)
+    for (const width of [720, 420, 340]) {
+      await windowSize(app, own, width, 640)
+      await check(own, `${label}, own window, ${width}${chip ? ' screen' : ''}`)
+    }
+  }
+  await own.close()
   expect(faults).toEqual([])
 })
