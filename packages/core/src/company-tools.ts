@@ -159,7 +159,7 @@ function partsOf(task: DelegatedTask | undefined): TeamMember[] {
   const shown = task ? cardParts(task) : []
   return all.some(m => m.told) || task?.team?.lateTold ? all.filter(m => shown.includes(m)) : all
 }
-export const teamFiles = (task: DelegatedTask | undefined): FileCard[] => [...new Map(partsOf(task).flatMap(m => m.cards ?? []).map(card => [card.href, card])).values()]
+export const teamFiles = (task: DelegatedTask | undefined): FileCard[] => [...new Map(partsOf(task).flatMap(m => atWork(m) ? [] : m.cards ?? []).map(card => [card.href, card])).values()]
 export function lateParts(task: DelegatedTask): string[] {
   const parts = (task.team?.members ?? []).filter(m => m.background && (!!m.botId || !!m.own) && jobPart(m))
   const open = parts.filter(atWork)
@@ -242,7 +242,7 @@ export function peerLanded(task: DelegatedTask, part: string, back: PeerBack, at
   const text = back.answer?.trim()
   if (back.state === 'done' && back.handBack) settleMember(m, { answer: '', handBack: back.handBack, ...(back.files?.length ? { files: back.files } : {}) }, at)
   else if (back.state === 'done' && text) Object.assign(m, { state: 'done', result: text, finishedAt: at, ...(back.files?.length ? { cards: structuredClone(back.files) } : {}) })
-  else Object.assign(m, { state: 'failed', ended: back.state === 'stopped' ? 'stopped' : back.state === 'done' ? 'no-result' : m.late ? 'timed-out' : 'error', result: PEER_ENDED[back.state === 'stopped' ? 'stopped' : 'failed'], finishedAt: at })
+  else Object.assign(m, { state: 'failed', ended: back.state === 'stopped' ? 'stopped' : back.state === 'done' ? 'no-result' : m.late ? 'timed-out' : 'error', result: PEER_ENDED[back.state === 'stopped' ? 'stopped' : 'failed'], finishedAt: at, ...(back.files?.length ? { cards: structuredClone(back.files) } : {}) })
   return joined(task, m)
 }
 

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { jobFacts, listTasks, teamFiles, updateTask, type AgentTool, type Engine, type ToolSessionJob, type VaultPaths } from 'core'
+import { jobFacts, listTasks, TASK_TOKEN_BUDGET, teamFiles, updateTask, type AgentTool, type Engine, type ToolSessionJob, type VaultPaths } from 'core'
 import { handedBack, peerDesk, said } from './peer-desk.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 import { rebriefLine, type Made, type MakeJob } from '../src/main/team-runner.js'
@@ -212,9 +212,10 @@ it('O9: a stop while the own part waits on its card closes the card and the ask 
   expect(job!.team!.members.map(m => ({ state: m.state, ended: m.ended }))).toEqual([{ state: 'released', ended: 'stopped' }])
 })
 
-const restarts = (jobs: MakeJob[], finish?: Made) => async (paths?: VaultPaths) => {
+const restarts = (jobs: MakeJob[], finish?: Made, shown: ReturnType<typeof teamFiles>[] = []) => async (paths?: VaultPaths) => {
   const killed = new AbortController()
   const desk = await peerDesk(paths ? [] : ['누리'], async step => {
+    if (step.extra?.report) shown.push(teamFiles((await desk.jobs('누리'))[0]))
     if (step.extra?.report) return said(step.request.message.includes('[ended without a result') ? '관리비 장부는 다 못 만들었어요.' : '관리비 장부 만들었어요.')
     if (step.extra?.quiet) return said('')
     if (step.nth > 1 || paths) return said('네, 알겠어요.')
@@ -229,6 +230,11 @@ const restarts = (jobs: MakeJob[], finish?: Made) => async (paths?: VaultPaths) 
   return { ...desk, quit }
 }
 const saved = (name: string, id: string): string => JSON.stringify({ markdownLink: `[${name}](engram-artifact:${id}-${name})` })
+const resultFiles = (desk: Awaited<ReturnType<typeof peerDesk>>): ReturnType<typeof teamFiles>[] => {
+  const shown: ReturnType<typeof teamFiles>[] = []
+  desk.team.reportTo(async (channel, id) => { shown.push(teamFiles((await desk.jobs('누리')).find(one => one.id === id))); await desk.tasks.report(id, channel) })
+  return shown
+}
 const REVISIONS = ['11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333']
 
 it('O10: an own part working when the app quit starts once more with what it was asked and the files it had saved, long after its due time too, and gives one result with those files', async () => {
@@ -254,12 +260,15 @@ it('O10: an own part working when the app quit starts once more with what it was
   expect(await second.room('누리')).toEqual(['나>우리 빌라 관리비 장부 하나 만들어 줘', '관리비 장부 만들게요.', '관리비 장부 만들었어요.'])
 })
 
-it('O11: an own part working at a second quit is not started again; one sentence says it was not finished, with no error, and nothing is left running', async () => {
-  const jobs: MakeJob[] = [], open = restarts(jobs)
+it('O11: an own part working at a second quit is not started again; one sentence says it was not finished, with the files saved before either quit, no error, and nothing is left running', async () => {
+  const jobs: MakeJob[] = [], shown: ReturnType<typeof teamFiles>[] = [], open = restarts(jobs, undefined, shown)
   const first = await open()
+  await jobs[0]!.onObservation('file_create_copy', saved('dues.csv', REVISIONS[0]!))
+  await jobs[0]!.onObservation('file_create_copy', saved('notice.txt', REVISIONS[1]!))
   first.quit()
   const second = await open(first.paths)
   await vi.waitFor(() => expect(jobs).toHaveLength(2))
+  await jobs[1]!.onObservation('file_create_copy', saved('dues.csv', REVISIONS[2]!))
   second.quit()
   const third = await open(first.paths)
   await third.idle()
@@ -267,9 +276,70 @@ it('O11: an own part working at a second quit is not started again; one sentence
   const [job] = await third.jobs('누리')
   expect(job!.state).toBe('done')
   expect(job!.team!.members.map(m => [m.ended, m.attempts?.length])).toEqual([['stopped', 2]])
+  expect(shown).toEqual([[{ name: 'notice.txt', href: `${REVISIONS[1]}-notice.txt` }, { name: 'dues.csv', href: `${REVISIONS[2]}-dues.csv` }]])
   expect(third.turns.map(turn => turn.report)).toEqual([true])
   expect(third.events.filter(event => event.type === 'chat:error')).toEqual([])
   expect(await third.room('누리')).toEqual(['나>우리 빌라 관리비 장부 하나 만들어 줘', '관리비 장부 만들게요.', '관리비 장부는 다 못 만들었어요.'])
+})
+
+for (const end of ['an error', 'an error after a new brief', 'its time running out'] as const) it(`an own part ended by ${end} keeps every file it had saved on the one result, the newest of each name`, async () => {
+  const jobs: MakeJob[] = [], ends: { done(made: Made): void; fail(error: Error): void }[] = []
+  let part = ''
+  const desk = await peerDesk(['누리'], async step => {
+    if (step.extra?.report) return said('반상회 안내문은 다 못 만들었어요.')
+    if (step.nth === 1) { await step.use('build', { what: '반상회 안내문' }); return said('반상회 안내문 만들게요.') }
+    await step.use('steer', { ask: '반상회 안내문 짧게', job: part, replace: [{ brief: '짧은 반상회 안내문', make: true }] })
+    return said('짧게 바꿀게요.')
+  }, undefined, job => { jobs.push(job); job.onStep('안내문 쓰는 중'); return new Promise<Made>((done, fail) => ends.push({ done, fail })) })
+  const shown = resultFiles(desk)
+  await desk.chat('누리', '반상회 안내문 하나 써 줘')
+  await vi.waitFor(() => expect(jobs).toHaveLength(1))
+  await leadEnded(desk)
+  part = (await desk.jobs('누리'))[0]!.team!.members[0]!.id
+  await jobs[0]!.onObservation('file_create_copy', saved('draft.txt', REVISIONS[0]!))
+  if (end === 'an error after a new brief') {
+    await desk.chat('누리', '더 짧게 해 줘')
+    ends[0]!.done({ answer: '안내문을 썼어요.', files: [{ name: 'photo.png', href: 'photo.png' }, { name: 'draft.txt', href: 'first-draft.txt' }] })
+    await vi.waitFor(() => expect(jobs).toHaveLength(2))
+    await jobs[1]!.onObservation('file_create_copy', saved('draft.txt', REVISIONS[1]!))
+    ends[1]!.fail(new Error('the model stopped'))
+  } else if (end === 'an error') ends[0]!.fail(new Error('the model stopped'))
+  else await vi.advanceTimersByTimeAsync(60 * 60_000)
+  await desk.idle()
+  expect(shown.at(-1)).toEqual(end === 'an error after a new brief' ? [{ name: 'photo.png', href: 'photo.png' }, { name: 'draft.txt', href: `${REVISIONS[1]}-draft.txt` }] : [{ name: 'draft.txt', href: `${REVISIONS[0]}-draft.txt` }])
+  expect((await desk.room('누리')).filter(line => line === '반상회 안내문은 다 못 만들었어요.')).toHaveLength(1)
+})
+
+it('O11: when the job has no tokens left for a result step, the files its own part saved are on the line that ends it', async () => {
+  const jobs: MakeJob[] = [], open = restarts(jobs)
+  const first = await open()
+  await jobs[0]!.onObservation('file_create_copy', saved('dues.csv', REVISIONS[0]!))
+  first.quit()
+  await updateTask(first.paths, (await first.jobs('누리'))[0]!.id, task => { task.tokensUsed = TASK_TOKEN_BUDGET })
+  const second = await open(first.paths)
+  await second.idle()
+  expect(jobs).toHaveLength(1)
+  expect((await second.jobs('누리'))[0]!.close).toMatchObject({ fixedKind: 'limit', phase: 'delivered', files: [{ name: 'dues.csv', href: `${REVISIONS[0]}-dues.csv` }] })
+})
+
+it('the files a teammate saved for a request reach the one who asked also when the request ended without a result', async () => {
+  let asked = false
+  const desk = await peerDesk(['누리', '서연'], async step => {
+    if (step.bot === '서연') {
+      if (!asked) { asked = true; await step.use('build', { what: '분리수거 안내표' }); return said('안내표 만들게요.') }
+      throw new Error('process terminated')
+    }
+    if (step.extra?.report) return said('서연이 안내표를 다 못 만들었어요.')
+    await step.use('assign', { ask: '분리수거 안내표', parts: [{ who: '서연', brief: '분리수거 안내표 만들기' }] })
+    return said('서연한테 맡겼어요.')
+  }, undefined, async job => { await job.onObservation('file_create_copy', saved('guide.txt', REVISIONS[0]!)); throw new Error('the model stopped') })
+  const shown = resultFiles(desk)
+  await desk.chat('누리', '서연한테 분리수거 안내표 맡겨 줘')
+  await desk.idle()
+  const [job] = await desk.jobs('누리')
+  expect(job!.team!.members.map(m => m.state)).not.toContain('done')
+  expect(job!.team!.members[0]!.cards).toEqual([{ name: 'guide.txt', href: `${REVISIONS[0]}-guide.txt` }])
+  expect(shown.at(-1)).toEqual([{ name: 'guide.txt', href: `${REVISIONS[0]}-guide.txt` }])
 })
 
 it('O12: an own part still waiting for its turn when the app quit keeps both of its starts and begins from the words of the person', async () => {

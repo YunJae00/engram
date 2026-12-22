@@ -41,7 +41,7 @@ export interface PartCards { ask(confirm: Ask, waitMs?: number): Ask; waiting():
 
 const TERMINAL = ['done', 'failed', 'stopped']
 const newest = (before: readonly FileCard[], after: readonly FileCard[]): FileCard[] => [...before.filter(one => !after.some(card => card.name === one.name)), ...after]
-const resumedPart = (task: DelegatedTask, m: TeamMember): Resumed | undefined => m.own && task.record?.resumedAt && m.hiredAt <= task.record.resumedAt ? { prompt: m.attempts?.length ? continuationPrompt(task, 'limit') : task.goal, since: Date.parse(m.hiredAt), made: m.made ?? [] } : undefined
+const resumedPart = (task: DelegatedTask, m: TeamMember): Resumed | undefined => m.own && task.record?.resumedAt && m.hiredAt <= task.record.resumedAt ? { prompt: m.attempts?.length ? continuationPrompt(task, 'limit') : task.goal, since: Date.parse(m.hiredAt), made: m.cards ?? [] } : undefined
 
 export function teamRunner(deps: {
   paths: VaultPaths
@@ -120,8 +120,8 @@ export function teamRunner(deps: {
     await noteEnded(taskId, ids)
   }
 
-  async function noteMade(taskId: string, id: string, files: readonly FileCard[]): Promise<void> {
-    if (files.length) await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); if (m) m.made = newest(m.made ?? [], files) }).catch(error => flog('team', error))
+  async function noteSaved(taskId: string, id: string, files: readonly FileCard[], before?: readonly FileCard[]): Promise<void> {
+    if (files.length) await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); if (m) m.cards = newest(before ?? m.cards ?? [], files) }).catch(error => flog('team', error))
   }
 
   async function runOne(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, redo?: MemberRedo, until?: number): Promise<{ retry: boolean; used: number; due: number; next?: string }> {
@@ -179,16 +179,17 @@ export function teamRunner(deps: {
       const cards: FileCard[] = []
       try {
         control.signal.throwIfAborted()
-        cards.push(...resumed?.made ?? [])
+        let saved = resumed?.made ?? []
         if (me.own) do {
           const made = await settled(kit.make!({ what: me.brief, lane, signal: control.signal, tokenBudget: Math.max(0, budget - used), waitingForPerson: () => waitsForPerson(key), ...steering, ...(resumed ? { resumed } : {}),
-            onObservation: (tool, observation) => noteMade(taskId, id, outputCards([{ tool, args: {}, observation }], '')),
+            onObservation: (tool, observation) => noteSaved(taskId, id, outputCards([{ tool, args: {}, observation }], '')),
             onStart: sent,
             onToken: () => { inTools = 0; heard() },
             onStep: line => { acted = true; inTools = 1; heard(); stepped(line); deps.step(leadChannel, line) },
             onUsage: tokens => { inTools = 0; heard(); used += tokens; inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
           }), control.signal)
-          answer = made.answer; asked = !!made.asked; cards.splice(0, cards.length, ...newest(cards, made.files ?? []))
+          answer = made.answer; asked = !!made.asked
+          if (made.files?.length) { await noteSaved(taskId, id, made.files, saved); saved = newest(saved, made.files) }
         } while (!control.signal.aborted && takeSteer().length)
         else {
           const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup)

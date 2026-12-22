@@ -25,7 +25,7 @@ async function cutOff(prefix: string) {
   await page.getByTestId('bots-input').fill(ASK)
   await page.getByTestId('bots-input').press('Enter')
   await expect(page.locator(LIVE)).toHaveText('텃밭 당번.csv 저장하는 중')
-  await expect.poll(async () => (await jobs(world.paths, bot))[0]?.team?.members[0]?.made?.map(card => card.name)).toEqual(['텃밭 당번.csv'])
+  await expect.poll(async () => (await jobs(world.paths, bot))[0]?.team?.members[0]?.cards?.map(card => card.name)).toEqual(['텃밭 당번.csv'])
   await closeTestApp(app)
   return { world, bot, build }
 }
@@ -42,7 +42,7 @@ test('a file the bot was making when the app closed is finished after it opens a
   expect(await room(world.paths, bot)).toEqual([HELLO, `나>${ASK}`, ACK, expect.stringContaining(RESULT)])
 })
 
-test('a file cut off by a second close is told as not finished in one sentence, with no error and nothing left working', async () => {
+test('a file cut off by a second close is told as not finished in one sentence with the file it had saved, no error and nothing left working', async () => {
   const { world, bot, build } = await cutOff('e2e-own-restart-twice')
   app = await world.launch({ [build]: [[{ wait: 120_000 }]], 누리: [[]] })
   await expect.poll(async () => (await jobs(world.paths, bot))[0]?.team?.members.map(m => [m.state, m.attempts?.length]), { timeout: 60_000 }).toEqual([['working', 1]])
@@ -50,9 +50,10 @@ test('a file cut off by a second close is told as not finished in one sentence, 
   app = await world.launch({ 누리: [[{ say: LOST }]] })
   const page = await roomWindow(app, bot.id)
   await expect(page.locator('.bubble-msg.assistant', { hasText: LOST })).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId('answer-file').filter({ hasText: '텃밭 당번.csv' })).toHaveCount(1)
   await expect(page.locator(LIVE)).toHaveCount(0)
   await expect(page.locator('.bubble-stop')).toHaveCount(0)
   await expect(page.locator(NO_ERROR)).toHaveCount(0)
   await expect.poll(async () => (await jobs(world.paths, bot)).map(job => job.state)).toEqual(['done'])
-  expect(await room(world.paths, bot)).toEqual([HELLO, `나>${ASK}`, ACK, LOST])
+  expect(await room(world.paths, bot)).toEqual([HELLO, `나>${ASK}`, ACK, expect.stringContaining(LOST)])
 })

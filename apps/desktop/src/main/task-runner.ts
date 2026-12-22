@@ -52,6 +52,7 @@ import {
   readBotTranscript,
   recordPlaybook,
   restartJob,
+  teamFiles,
   ROUTINE_CARD_TTL_MS,
   routineCardExpired,
   jobSpent,
@@ -310,7 +311,7 @@ export function taskRunner(deps: {
       Object.assign(task, transitionJob(task, { type: 'close-needed', key, covers: [...covers] }))
       if (task.close?.phase === 'needed') Object.assign(task, transitionJob(task, { type: 'drafting' }))
       if (task.close?.phase !== 'drafting') return
-      Object.assign(task, transitionJob(task, { type: 'draft-ready', draft, said: said.get(id), fixedKind, files: [...files], asked, final }))
+      Object.assign(task, transitionJob(task, { type: 'draft-ready', draft, said: said.get(id), fixedKind, files: fixedKind ? teamFiles(task) : [...files], asked, final }))
     })
   }
   const deliverClose = async (id: string): Promise<boolean> => {
@@ -696,9 +697,10 @@ export function taskRunner(deps: {
     const job = item.replyTo!.job, tasks = await listTasks(paths)
     const replies = [item, ...(await openItems(paths, item.botId)).filter(one => one.id !== item.id && one.state === 'queued' && one.replyTo?.job === job)]
     for (const one of replies) {
-      const part = one.replyTo!.part, done = one.reply?.state === 'done' ? tasks.filter(t => t.from?.job === job && t.from.part === part && t.state === 'done').at(-1) : undefined
-      const files = done?.close?.files
-      await deps.peer?.back(job, part, done ? { state: 'done', ...(done.handBack ? { handBack: done.handBack } : { answer: done.result ?? '' }), ...(files?.length ? { files } : {}) } : one.reply?.state === 'nothing' ? { state: 'done' } : { state: one.reply?.state === 'stopped' ? 'stopped' : 'failed' })
+      const part = one.replyTo!.part, worked = tasks.filter(t => t.from?.job === job && t.from.part === part), done = one.reply?.state === 'done' ? worked.filter(t => t.state === 'done').at(-1) : undefined
+      const from = done ?? worked.at(-1), files = from?.close?.files?.length ? from.close.files : teamFiles(from)
+      const made = files.length ? { files } : {}
+      await deps.peer?.back(job, part, done ? { state: 'done', ...(done.handBack ? { handBack: done.handBack } : { answer: done.result ?? '' }), ...made } : { state: one.reply?.state === 'nothing' ? 'done' : one.reply?.state === 'stopped' ? 'stopped' : 'failed', ...made })
       if (one !== item) await finish(paths, item.botId, one.id, 'done')
     }
   }
