@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, expectTiled, sendEngramEvent, windowPng, windowSize } from './navigation.js'
+import { closeTestApp, expectTiled, sendEngramEvent, settleAnimations, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 test.describe.configure({ mode: 'serial' })
@@ -236,9 +236,13 @@ test('status notices leave the conversation composer unobscured', async () => {
       return notice.y + notice.height <= input.y || notice.x + notice.width <= input.x || notice.x >= input.x + input.width
     }).toBe(true)
     for (const banner of await page.locator('.connect-banner').all()) await expect(banner).toBeVisible()
+    await settleAnimations(page)
     const toast = (await page.locator('.toast').boundingBox())!
-    expect(toast.y).toBeGreaterThanOrEqual(16)
-    expect(toast.y).toBeLessThanOrEqual(60)
+    const captionBottom = await page.evaluate(() => {
+      const overlay = (navigator as Navigator & { windowControlsOverlay?: { visible: boolean; getTitlebarAreaRect(): DOMRect } }).windowControlsOverlay
+      return overlay?.visible ? overlay.getTitlebarAreaRect().bottom : 0
+    })
+    expect(toast.y, 'the notice sits 16 px under the window buttons').toBeCloseTo(captionBottom + 16, 0)
     expect(toast.x).toBeGreaterThanOrEqual(0)
     expect(toast.x + toast.width).toBeLessThanOrEqual(await page.evaluate(() => innerWidth) + 1)
     await expect(page.locator('.toast')).toHaveCSS('pointer-events', 'none')
