@@ -1,6 +1,6 @@
 import { place, type Place } from '../shared/place.js'
 import { join } from 'node:path'
-import { mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, handOverFirst, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, lineOf, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { priorOutputLines, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, handOverFirst, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, lineOf, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -112,7 +112,7 @@ export async function commandsFor(world: World, channel: string, message: string
 export async function makePart(world: World, message: string, job: MakeJob, tools: AgentTool[], native?: NativeTools): Promise<AgentLoopResult> {
   const own: World = { ...world, history: [] }
   delete own.team
-  const ran = await answer(own, message, { internal: true, role: 'build', tools, ...(native ? { native } : {}), signal: job.signal, tokenBudget: job.tokenBudget, onStart: job.onStart, onToken: job.onToken, onStep: job.onStep, onUsage: job.onUsage, waitingForPerson: job.waitingForPerson, takeSteer: job.takeSteer, steered: job.steered, context: () => ({ build: { what: job.what } }) })
+  const ran = await answer(own, message, { internal: true, role: 'build', tools, ...(native ? { native } : {}), signal: job.signal, tokenBudget: job.tokenBudget, onStart: job.onStart, onToken: job.onToken, onStep: job.onStep, onUsage: job.onUsage, onObservation: job.onObservation, waitingForPerson: job.waitingForPerson, takeSteer: job.takeSteer, steered: job.steered, context: () => ({ build: { what: job.what }, outputs: priorOutputLines(job.resumed?.made ?? []) }) })
   if (!ran.result) throw ran.failure
   return ran.result
 }
@@ -145,7 +145,7 @@ function menuFor(world: World, channel: string, message: string, signal: AbortSi
     files: { readable: [], workFolder, consent: machine ? { ask: machine.ask } : {}, host: { app: { getPath: () => paths.workspace }, assertDesktopTurnNotStopped: () => signal?.throwIfAborted() } },
     ...(machine ? { office: { outputs: taskOutputs(paths, async () => workFolder, new Set(), lead), personal: message, assertActive: () => signal?.throwIfAborted() } } : {}),
     host: { activity: async () => null, notifications: async () => [], approvals: approvalsStore(paths.cache), preferences: preferences(quietPreferences), confirm: async () => false, changed: () => {} },
-    ...(world.team ? { team: { runner: world.team, kit: { engine: world.engine, workdir: engineCwd(paths), guided: false, said: () => message, toolsFor: async lane => menuFor(world, lane, message, signal), make: job => makePart(world, message, job, menuFor(world, job.lane, message, job.signal, own), own) }, changed: () => {} } } : {}),
+    ...(world.team ? { team: { runner: world.team, kit: { engine: world.engine, workdir: engineCwd(paths), guided: false, said: () => message, toolsFor: async lane => menuFor(world, lane, message, signal), make: job => makePart(world, job.resumed?.prompt ?? message, job, menuFor(world, job.lane, message, job.signal, own), own) }, changed: () => {} } } : {}),
     ...(machine ? { apps: { desk: machine.desk, office: machine.office, ask: machine.ask }, connectors: { ...machine.connectors, named: () => message }, friends: { desk: machine.friends, named: () => message, card: what => machine.ask(what) } } : {}),
   })
 }

@@ -1343,11 +1343,12 @@ export function registerIpc(ctx: VaultContext): void {
       evidence: workEvidenceTools(paths, channel),
       attachments: attachments.tools,
       team: { runner: team, kit: { engine, workdir: engineCwd(paths), guided, said: () => turnGoals.get(channel) ?? '', toolsFor: lane => botToolSet({ ...input, channel: lane, native: undefined }), ...(at ? { make: async job => {
-        const since = Date.now(), said = input.said ?? turnGoals.get(channel) ?? ''
+        const since = job.resumed?.since ?? Date.now(), said = job.resumed?.prompt ?? input.said ?? turnGoals.get(channel) ?? ''
+        const made = await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: withFiles('', job.resumed?.made) }])
         const own = native && await botNativeTools({ paths, channel, home: homeFolders(), cwd: native.cwd, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, named: input.named, ask: team.askFor(job.lane, async () => 'approve'), onStep: job.onStep, audit: (tool, detail) => audit('step', { tool, detail }) })
-        const made = await makePart({ paths, botId: at.botId, engine, friends, history: [], ...(at.room !== at.botId ? { room: { id: at.room, name: '', speaker: '' } } : {}) }, said, job, await botToolSet({ ...input, channel: job.lane, native: own }), own)
-        await deliverOutputs(paths, native?.cwd ?? await workFolderFor(paths, channel), made, since, said)
-        return made
+        const result = await makePart({ paths, botId: at.botId, engine, friends, history: [], ...(at.room !== at.botId ? { room: { id: at.room, name: '', speaker: '' } } : {}) }, said, job, await botToolSet({ ...input, channel: job.lane, native: own, earlierOutputs: [...earlierOutputs, ...made] }), own)
+        await deliverOutputs(paths, native?.cwd ?? await workFolderFor(paths, channel), result, since, said)
+        return result
       } } : {}) }, changed: () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) } },
       ...(desk ? { apps: { desk: appDesk, office: appOffice, ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel') } } : {}),
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.said ?? '' },

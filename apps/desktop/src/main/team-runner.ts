@@ -1,5 +1,5 @@
 import { botOfPlace, workChannel } from '../shared/place.js'
-import { EngineCallError, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, LATE_CEILING_MS, RESULT_STEP_MS, handBackTool, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { EngineCallError, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, LATE_CEILING_MS, RESULT_STEP_MS, handBackTool, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot, workerPool } from './worker-pool.js'
 import { flog } from './flog.js'
@@ -29,7 +29,8 @@ const laneMember = (lane: string): RegExpExecArray | null => /^(bot-[^~]+)~team-
 export const leadOf = (lane: string): string => laneMember(lane)?.[1] ?? lane
 export const rebriefLine = (brief: string): string => `Your part changed. Work to this brief now, in place of the one before:\n${brief}`
 
-export interface MakeJob { what: string; lane: string; signal: AbortSignal; tokenBudget: number; onStart(): void; onToken(): void; onStep(line: string): void; onUsage(tokens: number): void; waitingForPerson(): boolean; takeSteer(): string[]; steered(signal: AbortSignal): Promise<void> }
+export interface MakeJob { what: string; lane: string; signal: AbortSignal; tokenBudget: number; onStart(): void; onToken(): void; onStep(line: string): void; onUsage(tokens: number): void; waitingForPerson(): boolean; takeSteer(): string[]; steered(signal: AbortSignal): Promise<void>; onObservation(tool: string, observation: string): Promise<void>; resumed?: Resumed }
+export interface Resumed { prompt: string; since: number; made: readonly FileCard[] }
 export interface Made { answer: string; files?: FileCard[]; asked?: boolean }
 export interface TurnKit {
   engine: Deps['engine']; workdir: Deps['workdir']; guided: boolean; said(): string
@@ -39,6 +40,8 @@ export interface TurnKit {
 export interface PartCards { ask(confirm: Ask, waitMs?: number): Ask; waiting(): boolean; end(): Promise<void> }
 
 const TERMINAL = ['done', 'failed', 'stopped']
+const newest = (before: readonly FileCard[], after: readonly FileCard[]): FileCard[] => [...before.filter(one => !after.some(card => card.name === one.name)), ...after]
+const resumedPart = (task: DelegatedTask, m: TeamMember): Resumed | undefined => m.own && task.record?.resumedAt && m.hiredAt <= task.record.resumedAt ? { prompt: m.attempts?.length ? continuationPrompt(task, 'limit') : task.goal, since: Date.parse(m.hiredAt), made: m.made ?? [] } : undefined
 
 export function teamRunner(deps: {
   paths: VaultPaths
@@ -117,6 +120,10 @@ export function teamRunner(deps: {
     await noteEnded(taskId, ids)
   }
 
+  async function noteMade(taskId: string, id: string, files: readonly FileCard[]): Promise<void> {
+    if (files.length) await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); if (m) m.made = newest(m.made ?? [], files) }).catch(error => flog('team', error))
+  }
+
   async function runOne(taskId: string, leadChannel: string, id: string, signal: AbortSignal | undefined, kit: TurnKit, budget: number, redo?: MemberRedo, until?: number): Promise<{ retry: boolean; used: number; due: number; next?: string }> {
     const key = `${taskId}/${id}`, lane = memberLane(leadChannel, taskId, id)
     const control = new AbortController(), stop = () => control.abort()
@@ -130,11 +137,12 @@ export function teamRunner(deps: {
     const steering = { takeSteer, steered: (heard: AbortSignal) => followUpSaid(lane, heard) }
     const stepped = (line: string): void => { partSteps.set(key, line) }
     let retry = false, next: string | undefined, used = 0, role = id, goal = '', due = Date.now() + answerMs
+    let resumed: Resumed | undefined
     let watched: WatchEnd | undefined, refusedKind = false, acted = false, inTools = 0
     const watch = stallWatch({ start: PART_WATCH_MS.start * scale, silence: PART_WATCH_MS.silence * scale }, () => inTools > 0 || waitsForPerson(key), reason => { watched = reason; control.abort() })
     let charged = leads.has(leadChannel)
     try {
-      const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; due = taskDue(task); if (m?.state === 'hired' && !m.botId && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) return memberLifecycle.start(m)!; return undefined })
+      const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; due = taskDue(task); if (m?.state === 'hired' && !m.botId && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { resumed = resumedPart(task, m); return memberLifecycle.start(m)! } return undefined })
       if (!me) return { retry, used, due }
       entry.me = me
       if (until) due = until
@@ -171,14 +179,16 @@ export function teamRunner(deps: {
       const cards: FileCard[] = []
       try {
         control.signal.throwIfAborted()
+        cards.push(...resumed?.made ?? [])
         if (me.own) do {
-          const made = await settled(kit.make!({ what: me.brief, lane, signal: control.signal, tokenBudget: Math.max(0, budget - used), waitingForPerson: () => waitsForPerson(key), ...steering,
+          const made = await settled(kit.make!({ what: me.brief, lane, signal: control.signal, tokenBudget: Math.max(0, budget - used), waitingForPerson: () => waitsForPerson(key), ...steering, ...(resumed ? { resumed } : {}),
+            onObservation: (tool, observation) => noteMade(taskId, id, outputCards([{ tool, args: {}, observation }], '')),
             onStart: sent,
             onToken: () => { inTools = 0; heard() },
             onStep: line => { acted = true; inTools = 1; heard(); stepped(line); deps.step(leadChannel, line) },
             onUsage: tokens => { inTools = 0; heard(); used += tokens; inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
           }), control.signal)
-          answer = made.answer; asked = !!made.asked; cards.push(...made.files ?? [])
+          answer = made.answer; asked = !!made.asked; cards.splice(0, cards.length, ...newest(cards, made.files ?? []))
         } while (!control.signal.aborted && takeSteer().length)
         else {
           const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup)

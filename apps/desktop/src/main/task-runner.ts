@@ -872,7 +872,7 @@ export function taskRunner(deps: {
       const fates = new Map<string, ReturnType<typeof peerRestart>>()
       for (const task of tasks) for (const m of task.team?.members ?? []) if (m.peer && m.botId) fates.set(m.peer.inbox, peerRestart(await inboxItem(paths, m.botId, m.peer.inbox)))
       for (const task of tasks.filter(t => ['queued', 'running', 'waiting'].includes(t.state) && t.close?.phase !== 'ready')) {
-        const mine = (): boolean => thisRun.has(task.id) || channels.has(botChannel(task.botId))
+        const mine = (): boolean => thisRun.has(task.id) || !task.team && channels.has(botChannel(task.botId))
         if (mine()) continue
         await edit(task.id, (t, all) => { if (!mine() && ['queued', 'running', 'waiting'].includes(t.state)) decided.push([task, restartJob(t, new Date((deps.now ?? Date.now)()), all, m => fates.get(m.peer?.inbox ?? '') ?? 'end')]) })
       }

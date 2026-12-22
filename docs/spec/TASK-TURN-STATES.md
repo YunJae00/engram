@@ -53,6 +53,9 @@ Phases: **first** = the person's own turn before any answer; **booked** = answer
 | O7 | hired / working | stop | released | nothing marked failed; one stop line |
 | O8 | working | a tool or a command needs the person's approval | working | the card is the part's own, shown in the bot's 1:1 room even after the lead step ended; approved or declined, the part goes on with the answer |
 | O9 | working with a card open | stop | released | the card closes as ended first; the ask gets no approval; nothing marked failed |
+| O10 | working | restart, first quit during its work | hired | one more attempt counted; it starts again however late the app comes back, with the person's words, a line to continue and the files it had saved; one result |
+| O11 | working | restart, a second attempt already used | failed | not started again; one result step says in one sentence that it was not finished; no error row, the task ends |
+| O12 | hired | restart | hired | no attempt counted; it starts from the person's words |
 
 ## Interim lines
 

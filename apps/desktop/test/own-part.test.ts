@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { jobFacts, listTasks, teamFiles, type AgentTool, type Engine, type ToolSessionJob, type VaultPaths } from 'core'
+import { jobFacts, listTasks, teamFiles, updateTask, type AgentTool, type Engine, type ToolSessionJob, type VaultPaths } from 'core'
 import { handedBack, peerDesk, said } from './peer-desk.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 import { rebriefLine, type Made, type MakeJob } from '../src/main/team-runner.js'
@@ -210,6 +210,110 @@ it('O9: a stop while the own part waits on its card closes the card and the ask 
   const [job] = await desk.jobs('누리')
   expect(job!.state).toBe('stopped')
   expect(job!.team!.members.map(m => ({ state: m.state, ended: m.ended }))).toEqual([{ state: 'released', ended: 'stopped' }])
+})
+
+const restarts = (jobs: MakeJob[], finish?: Made) => async (paths?: VaultPaths) => {
+  const killed = new AbortController()
+  const desk = await peerDesk(paths ? [] : ['누리'], async step => {
+    if (step.extra?.report) return said(step.request.message.includes('[ended without a result') ? '관리비 장부는 다 못 만들었어요.' : '관리비 장부 만들었어요.')
+    if (step.extra?.quiet) return said('')
+    if (step.nth > 1 || paths) return said('네, 알겠어요.')
+    await step.use('build', { what: '빌라 관리비 장부' })
+    return said('관리비 장부 만들게요.')
+  }, paths, job => { jobs.push(job); return paths && finish ? Promise.resolve(finish) : new Promise<Made>((_, stop) => killed.signal.addEventListener('abort', () => stop(new Error('process terminated')))) })
+  const quit = (): void => { desk.quit(); killed.abort() }
+  if (paths) { await desk.tasks.resume(() => desk.team.resume()); return { ...desk, quit } }
+  await desk.chat('누리', '우리 빌라 관리비 장부 하나 만들어 줘')
+  await vi.waitFor(() => expect(jobs).toHaveLength(1))
+  await leadEnded(desk)
+  return { ...desk, quit }
+}
+const saved = (name: string, id: string): string => JSON.stringify({ markdownLink: `[${name}](engram-artifact:${id}-${name})` })
+const REVISIONS = ['11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222', '33333333-3333-3333-3333-333333333333']
+
+it('O10: an own part working when the app quit starts once more with what it was asked and the files it had saved, long after its due time too, and gives one result with those files', async () => {
+  const jobs: MakeJob[] = [], open = restarts(jobs, { answer: '장부를 마저 채웠어요.', files: [{ name: 'dues.csv', href: `${REVISIONS[2]}-dues.csv` }] })
+  const first = await open()
+  await jobs[0]!.onObservation('file_create_copy', saved('dues.csv', REVISIONS[0]!))
+  await jobs[0]!.onObservation('file_create_copy', saved('notice.txt', REVISIONS[1]!))
+  await jobs[0]!.onObservation('file_read', saved('other.txt', REVISIONS[2]!))
+  first.quit()
+  const started = (await first.jobs('누리'))[0]!.team!.members[0]!.hiredAt
+  await vi.advanceTimersByTimeAsync(3 * 24 * 60 * 60_000)
+  const second = await open(first.paths)
+  await second.idle()
+  expect(jobs).toHaveLength(2)
+  expect(jobs[0]!.resumed).toBeUndefined()
+  expect(jobs[1]!.what).toBe('빌라 관리비 장부')
+  expect(jobs[1]!.resumed).toEqual({ prompt: expect.stringMatching(/^Continue the delegated task[^]*우리 빌라 관리비 장부 하나 만들어 줘$/), since: Date.parse(started), made: [{ name: 'dues.csv', href: `${REVISIONS[0]}-dues.csv` }, { name: 'notice.txt', href: `${REVISIONS[1]}-notice.txt` }] })
+  const [job] = await second.jobs('누리')
+  expect(job!.state).toBe('done')
+  expect(job!.team!.members.map(m => [m.state, m.ended, m.result])).toEqual([['released', undefined, '장부를 마저 채웠어요.']])
+  expect(job!.team!.members[0]!.cards).toEqual([{ name: 'notice.txt', href: `${REVISIONS[1]}-notice.txt` }, { name: 'dues.csv', href: `${REVISIONS[2]}-dues.csv` }])
+  expect(second.turns.filter(turn => turn.report)).toHaveLength(1)
+  expect(await second.room('누리')).toEqual(['나>우리 빌라 관리비 장부 하나 만들어 줘', '관리비 장부 만들게요.', '관리비 장부 만들었어요.'])
+})
+
+it('O11: an own part working at a second quit is not started again; one sentence says it was not finished, with no error, and nothing is left running', async () => {
+  const jobs: MakeJob[] = [], open = restarts(jobs)
+  const first = await open()
+  first.quit()
+  const second = await open(first.paths)
+  await vi.waitFor(() => expect(jobs).toHaveLength(2))
+  second.quit()
+  const third = await open(first.paths)
+  await third.idle()
+  expect(jobs).toHaveLength(2)
+  const [job] = await third.jobs('누리')
+  expect(job!.state).toBe('done')
+  expect(job!.team!.members.map(m => [m.ended, m.attempts?.length])).toEqual([['stopped', 2]])
+  expect(third.turns.map(turn => turn.report)).toEqual([true])
+  expect(third.events.filter(event => event.type === 'chat:error')).toEqual([])
+  expect(await third.room('누리')).toEqual(['나>우리 빌라 관리비 장부 하나 만들어 줘', '관리비 장부 만들게요.', '관리비 장부는 다 못 만들었어요.'])
+})
+
+it('O12: an own part still waiting for its turn when the app quit keeps both of its starts and begins from the words of the person', async () => {
+  const jobs: MakeJob[] = [], open = restarts(jobs, { answer: '장부를 만들었어요.' })
+  const first = await open()
+  first.quit()
+  await updateTask(first.paths, (await first.jobs('누리'))[0]!.id, task => { task.team!.members[0]!.state = 'hired' })
+  const second = await open(first.paths)
+  await second.idle()
+  expect(jobs[1]!.resumed).toMatchObject({ prompt: '우리 빌라 관리비 장부 하나 만들어 줘', made: [] })
+  expect((await second.jobs('누리'))[0]!.team!.members[0]!.attempts).toBeUndefined()
+  expect((await second.room('누리')).filter(line => line === '관리비 장부 만들었어요.')).toHaveLength(1)
+})
+
+it('O10: a message that is being answered when the restart is worked through does not leave the own part behind', async () => {
+  const jobs: MakeJob[] = [], first = await restarts(jobs)()
+  first.quit()
+  let free = (): void => undefined
+  const second = await peerDesk([], async step => {
+    if (step.extra?.report) return said('관리비 장부 만들었어요.')
+    if (step.extra?.quiet) return said('')
+    await new Promise<void>(go => { free = go })
+    return said('내일은 화요일이에요.')
+  }, first.paths, job => { jobs.push(job); return Promise.resolve({ answer: '장부를 만들었어요.' }) })
+  void second.chat('누리', '내일 무슨 요일이야?')
+  await vi.waitFor(() => expect(second.turns).toHaveLength(1))
+  await second.tasks.resume(() => second.team.resume())
+  free()
+  await second.idle()
+  expect(jobs).toHaveLength(2)
+  expect((await second.jobs('누리')).map(job => job.state)).toEqual(['done', 'done'])
+  expect((await second.room('누리')).slice(2)).toEqual(['나>내일 무슨 요일이야?', '내일은 화요일이에요.', '관리비 장부 만들었어요.'])
+})
+
+it('the build step of a resumed own part is told the files it saved before', async () => {
+  const seen: ToolSessionJob[] = []
+  const engine = { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { seen.push(job); return { answer: '이어서 끝냈어요.' } } } as unknown as Engine
+  const root = await mkdtemp(join(process.cwd(), 'tmp', 'own-part-'))
+  try {
+    const world = await openWorld(root, engine)
+    await makePart(world, '화단 물주기 표 이어서', { what: '화단 물주기 표', lane: 'x', signal: new AbortController().signal, tokenBudget: 50_000, onStart: () => undefined, onToken: () => undefined, onStep: () => undefined, onUsage: () => undefined, waitingForPerson: () => false, takeSteer: () => [], steered: () => new Promise(() => undefined), onObservation: async () => undefined, resumed: { prompt: '', since: 0, made: [{ name: 'water.csv', href: `${REVISIONS[0]}-water.csv` }] } }, [])
+  } finally { await rm(root, { recursive: true, force: true }) }
+  expect(seen[0]!.prompt).toContain('화단 물주기 표 이어서')
+  expect(seen[0]!.prompt).toContain('- water.csv')
 })
 
 it('every own-part row of the state table is walked by this file', () => {

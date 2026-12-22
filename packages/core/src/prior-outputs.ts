@@ -26,7 +26,7 @@ export async function priorOutputs(directory: string, history: { role: string; t
   return found
 }
 
-export function priorOutputLines(outputs: PriorOutput[]): string {
+export function priorOutputLines(outputs: readonly Pick<PriorOutput, 'name'>[]): string {
   if (!outputs.length) return ''
   const lines = ['Files you saved earlier in this conversation (your own outputs; reopen one when the work continues):']
   for (const o of outputs.slice(-OUTPUT_LINES).reverse()) if ([...lines, `- ${o.name}`].join('\n').length <= OUTPUT_LINE_CHARS) lines.splice(1, 0, `- ${o.name}`)

@@ -30,7 +30,7 @@ export interface MemberData { facts: MemberFact[]; nothing?: { latest?: MemberFa
 interface HandBackItem { text: string; sources: string[]; date?: string }
 export interface HandBack { items: HandBackItem[]; status: 'done' | 'partial' | 'nothing' }
 export const handedText = (item: HandBackItem): string => item.date ? `${item.text} (${item.date})` : item.text
-export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; friendBot?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string; botId?: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; own?: true; topic?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; peer?: { inbox: string; taskId?: string; note?: true }; state: MemberState; result?: string; files?: string[]; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; ended?: PartReason; attempts?: { by: string; ended: PartReason }[]; helper?: true; told?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; finishedAt?: string }
+export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; friendBot?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string; botId?: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; own?: true; topic?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; peer?: { inbox: string; taskId?: string; note?: true }; state: MemberState; result?: string; files?: string[]; cards?: FileCard[]; made?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; ended?: PartReason; attempts?: { by: string; ended: PartReason }[]; helper?: true; told?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; finishedAt?: string }
 export interface TaskTeam { members: TeamMember[]; ask?: string; hires: number; maxHires: number; maxDepth: number; big: boolean; lateTold?: true; lateDone?: true }
 export const TEAM_MAX_HIRES = 6
 export const peerItemId = (job: string, part: string): string => `peer:${job}:${part}`
@@ -67,13 +67,14 @@ export function releaseMembers(team: TaskTeam, at: string): string[] {
   return team.members.flatMap(m => { const key = releaseMember(m, at); return key ? [key] : [] })
 }
 const MEMBER_STATES = ['hired', 'working', 'waiting', 'reviewing', 'done', 'failed', 'released']
+const fileCards = (list: unknown): boolean => list === undefined || Array.isArray(list) && list.every(card => typeof card?.name === 'string' && typeof card.href === 'string')
 const count = (n: unknown): boolean => Number.isInteger(n) && (n as number) >= 0
 function validTeam(team: Partial<TaskTeam> | null): boolean {
   return !!team && Array.isArray(team.members) && (team.ask === undefined || typeof team.ask === 'string') && count(team.hires) && count(team.maxHires) && count(team.maxDepth) && typeof team.big === 'boolean' && team.members.every(m =>
     typeof m?.id === 'string' && typeof m.role === 'string' && typeof m.brief === 'string' && typeof m.sessionKey === 'string' && (m.peer === undefined ? !!m.sessionKey : typeof m.peer.inbox === 'string' && !m.sessionKey) && (m.parentId === null || typeof m.parentId === 'string')
     && Number.isInteger(m.depth) && m.depth >= 1 && m.depth <= Math.max(team.maxDepth!, TEAM_MAX_DEPTH) && MEMBER_STATES.includes(m.state) && (m.result === undefined || typeof m.result === 'string')
     && (m.files === undefined || Array.isArray(m.files) && m.files.every(f => typeof f === 'string'))
-    && (m.cards === undefined || Array.isArray(m.cards) && m.cards.every(card => typeof card?.name === 'string' && typeof card.href === 'string'))
+    && fileCards(m.cards) && fileCards(m.made)
     && (m.askedBy === undefined || typeof m.askedBy === 'string')
     && (m.want === undefined || Number.isInteger(m.want) && m.want > 0)
     && (m.ended === undefined || PART_REASONS.includes(m.ended)) && (m.told === undefined || m.told === true)
@@ -247,6 +248,8 @@ export function logTask(task: DelegatedTask, line: string, now = new Date()): vo
 }
 
 const RESUME_MAX = 2
+const OWN_STARTS = 2
+const APP_RESTARTED = 'Failed: the app restarted while this member was working.'
 const RESUME_STALE_MS = 24 * 60 * 60 * 1000
 const RECORD_CARD_CHARS = 2000
 const OPEN_PART: readonly MemberState[] = ['hired', 'working', 'reviewing']
@@ -255,7 +258,7 @@ function resumeDecision(task: DelegatedTask, now: Date, tasks: readonly Delegate
   const parts = task.team?.members ?? []
   const open = parts.some(m => OPEN_PART.includes(m.state) && !m.friend && !m.peer)
   if (!open && (task.question || task.approvals.some(a => !a.answer) || parts.some(m => m.state === 'waiting') || task.state === 'waiting' && !task.awaitingEmployees && !resultOwed(task))) return 'leave'
-  if (now.getTime() >= jobDue(task) || jobSpent(task, tasks)) return 'report'
+  if (now.getTime() >= jobDue(task) && !parts.some(m => m.own && OPEN_PART.includes(m.state)) || jobSpent(task, tasks)) return 'report'
   if (!open && parts.some(m => OPEN_PART.includes(m.state) && m.peer)) return 'leave'
   if (!task.dueAt && ((task.record?.resumes ?? 0) >= RESUME_MAX || now.getTime() - Date.parse(task.updatedAt) > RESUME_STALE_MS)) return jobParts(task).length ? 'report' : 'park'
   return parts.some(m => m.background) && !open ? 'report' : 'resume'
@@ -271,6 +274,11 @@ export function restartJob(task: DelegatedTask, now: Date, tasks: readonly Deleg
     if (peer(m) === 'end') Object.assign(m, { ended: 'error', state: 'failed', result: 'Failed: the request was lost when the app restarted.', finishedAt: at })
     else if (now.getTime() >= jobDue(task)) m.late = true
   }
+  for (const m of task.team?.members ?? []) {
+    if (!m.own || m.state !== 'working') continue
+    m.attempts = [...(m.attempts ?? []), { by: partName(m, false), ended: 'stopped' }]
+    if (m.attempts.length >= OWN_STARTS) Object.assign(m, { ended: 'stopped', state: 'failed', result: APP_RESTARTED, finishedAt: at })
+  }
   const decision = resumeDecision(task, now, tasks)
   const record = task.record ??= { done: [] }
   record.resumedAt = at
@@ -278,8 +286,9 @@ export function restartJob(task: DelegatedTask, now: Date, tasks: readonly Deleg
   for (const m of task.team?.members ?? []) {
     if (!OPEN_PART.includes(m.state) || m.peer) continue
     if (m.friend) { m.late = true; continue }
-    if (decision === 'resume') Object.assign(m, { state: 'hired', hiredAt: at, background: true })
-    else Object.assign(m, { ended: now.getTime() >= jobDue(task) ? 'timed-out' : m.state === 'hired' ? 'never-started' : 'stopped', state: 'failed', result: 'Failed: the app restarted while this member was working.', finishedAt: at })
+    if (decision === 'resume' && m.own) m.state = 'hired'
+    else if (decision === 'resume' && now.getTime() < jobDue(task)) Object.assign(m, { state: 'hired', hiredAt: at, background: true })
+    else Object.assign(m, { ended: now.getTime() >= jobDue(task) ? 'timed-out' : m.state === 'hired' ? 'never-started' : 'stopped', state: 'failed', result: APP_RESTARTED, finishedAt: at })
   }
   if (decision === 'resume') { record.resumes = (record.resumes ?? 0) + 1; Object.assign(task, transitionJob(task, { type: 'state', state: 'queued' })); delete task.awaitingEmployees }
   else {
