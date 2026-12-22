@@ -3,7 +3,7 @@ import { fitImage } from './image-fit.js'
 import { randomUUID } from 'node:crypto'
 import { mkdir, open, realpath } from 'node:fs/promises'
 import { extname, join, relative } from 'node:path'
-import { extractDocumentText, validateTextTable, type AgentTool, type Picture, type VaultPaths } from 'core'
+import { extractDocumentText, validateTextTable, type AgentTool, type AgentToolContext, type Picture, type VaultPaths } from 'core'
 import { attachmentError, ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_COUNT } from '../shared/attachments.js'
 import type { ChatAttachmentDto, ChatAttachmentPreviewDto, ChatTurnDto } from '../shared/types.js'
 import { desktopOwner } from './desktop-access.js'
@@ -136,12 +136,13 @@ export async function readChatAttachments(paths: VaultPaths, ids: unknown, signa
     parts.push(text ? `Attachment ${JSON.stringify(name)}:\n${content ?? ''}${tableNote}${limits.length ? `\n[Partial: ${limits.join(' ')}]` : ''}` : `Attachment ${JSON.stringify(name)}: ${NO_TEXT}`)
   }
   signal?.throwIfAborted()
-  const read = async (args: Record<string, unknown>) => {
+  const read = async (args: Record<string, unknown>, context: AgentToolContext) => {
     if (Object.keys(args).some(key => key !== 'id') || typeof args['id'] !== 'string' || !pictures.has(args['id'])) throw new Error('Choose an image attached to this message.')
     const { name, data, mimeType } = pictures.get(args['id'])!
+    context.onSources?.([name])
     return { text: `Attached image ${JSON.stringify(name)}.`, image: fitImage({ data, mimeType }) }
   }
-  const tools: AgentTool[] = pictures.size ? [{ name: 'read_attachment', effect: 'read', acts: false, description: 'View an image explicitly attached to this message. Use the attachment id from the message.', argsSchema: { type: 'object', additionalProperties: false, properties: { id: { type: 'string' } }, required: ['id'] }, run: async (args) => (await read(args)).text, runRich: read }] : []
+  const tools: AgentTool[] = pictures.size ? [{ name: 'read_attachment', effect: 'read', acts: false, description: 'View an image explicitly attached to this message. Use the attachment id from the message.', argsSchema: { type: 'object', additionalProperties: false, properties: { id: { type: 'string' } }, required: ['id'] }, run: async (args, context) => (await read(args, context)).text, runRich: read }] : []
   return { context: parts.join('\n\n'), paths: files, evidencePaths, tools, codes, picture: attachedPicture(paths, ids) }
 }
 

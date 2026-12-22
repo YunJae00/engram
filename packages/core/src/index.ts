@@ -131,7 +131,7 @@ export { appendAudit, auditDir, readAudit, type AuditKind } from './audit-log.js
 export { recordedSteps, successfulTurnSteps, type TurnStep } from './routine-record.js'
 export { routineTask, routineTaskPrompt } from './routine-task.js'
 export { DesktopControlLease } from './desktop-control-lease.js'
-export type { ToolOutcome } from './agent-loop.js'
+export type { AgentToolContext, ToolOutcome } from './agent-loop.js'
 export { artifactHref, fileWorkTools, TEXT_FILE_EXTENSIONS, resolveArtifact, saveArtifact, readArtifact, validateTextTable } from './file-work.js'
 export { priorOutputs, priorOutputLines } from './prior-outputs.js'
 export { evidenceTools, evidenceFault } from './work-evidence.js'

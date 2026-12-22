@@ -74,7 +74,7 @@ function record(args: Record<string, unknown>, key: string): Record<string, stri
   return out
 }
 
-export const REMEMBERED = 'The notebook has nothing on this, but you remember:'
+const REMEMBERED = 'The notebook has nothing on this, but you remember:'
 export function botTools(deps: BotToolDeps): AgentTool[] {
   const tools: AgentTool[] = [
     {
@@ -90,8 +90,10 @@ export function botTools(deps: BotToolDeps): AgentTool[] {
           hits = await deps.retrieve(context.task, RESULTS_CAP)
         if (hits.length === 0) {
           const known = await deps.facts?.(`${query}\n${context.task ?? ''}`) ?? []
-          if (known.length)
+          if (known.length) {
+            context.onSources?.(known)
             return [REMEMBERED, ...known.map((f) => `- ${f}`), 'Answer from that.'].join('\n')
+          }
           return `nothing in the vault about "${query}" — try again with the words the person used in their request`
         }
         let found = hits.map((h) => `${h.title} ${h.body}`).join(' ')
@@ -110,10 +112,13 @@ export function botTools(deps: BotToolDeps): AgentTool[] {
         }
         if (missed) {
           const known = await deps.facts?.(`${query}\n${asked}`) ?? []
-          if (known.length)
+          if (known.length) {
+            context.onSources?.(known)
             return [REMEMBERED, ...known.map((f) => `- ${f}`), 'Answer from that.'].join('\n')
+          }
           return `the notebook has nothing about "${asked.slice(0, 60)}" - call search_web with {"query": "${asked.slice(0, 60)}"}`
         }
+        context.onSources?.(hits.map((h) => h.title))
         return [
           ...hits.map((h) => `[${h.title}] (id: ${h.id}) ${withoutHeading(h.body).slice(0, BODY_EXCERPT)}`),
           ...(hits.length > 1
@@ -130,7 +135,7 @@ export function botTools(deps: BotToolDeps): AgentTool[] {
       name: 'read_note', effect: 'read', acts: false,
       description: 'Read one note in full by its id.',
       argsSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
-      async run(args) {
+      async run(args, context) {
         const id = str(args, 'id')
         if (!id) return 'read_note needs an id'
         const candidates = [id, ...(/^n-(rt|n)-/.test(id) ? [id.slice(2)] : [])]
@@ -139,6 +144,7 @@ export function botTools(deps: BotToolDeps): AgentTool[] {
           if (!note) continue
           if (note.front.type === 'routine')
             return `"${noteTitle(note)}" is a saved procedure, not a note that holds an answer — run it: call run_procedure with {"id": "${note.front.id}", "slots": {}}`
+          context.onSources?.([noteTitle(note)])
           return `# ${noteTitle(note)}
 Note created: ${note.front.created}; updated: ${note.front.updated}. These are note dates, not necessarily the activity date.
 Activity date: ${note.front.happened_at ?? 'not recorded'}.

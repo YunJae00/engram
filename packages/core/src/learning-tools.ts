@@ -75,6 +75,7 @@ export function searchChatsTool(deps: { chats(): Promise<ChatTurns[]> }): AgentT
         .sort((a, b) => b.score - a.score || (b.turn.at ?? '').localeCompare(a.turn.at ?? ''))
         .slice(0, SHOWN_HITS)
       if (!hits.length) return `No earlier conversation mentions "${query.slice(0, 60)}".`
+      context.onSources?.(hits.flatMap(({ chat, turn }) => turn.at ? [chat, `${chat}, ${turn.at.slice(0, 10)}`] : [chat]))
       return [
         `Earlier conversations about "${query.slice(0, 60)}":`,
         ...hits.map(hit => `- [${hit.chat}${hit.turn.at ? `, ${hit.turn.at.slice(0, 10)}` : ''}] ${hit.turn.role === 'user' ? 'They said' : 'You answered'}: ${excerpt(hit.turn.text, words)}`),

@@ -7,6 +7,7 @@ import { pageTools, pastWall, WALL_UNREAD } from './bot-page-tools.js'
 import { browserReadBatch } from './browser-read-batch.js'
 import { measuredCourier } from './harness-metrics.js'
 import { localPageUrl } from './tool-args.js'
+import { fileNames } from './file-work.js'
 import { periodSpans } from './team-hire-tools.js'
 export const HOST_TODAY = /^\S+ calendar, today first: .*$/gm
 
@@ -74,6 +75,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
             try {
               const page = await courier.fetchPage(local, context.signal)
               if (page.text.trim() || page.controls?.length) context.onObservedAfterAction?.()
+              context.onSources?.(fileNames(asked))
               return pageReport(page, partOf(args), findOf(args))
             } catch (err) {
               if (context.signal?.aborted) throw err

@@ -76,6 +76,7 @@ const codexRpc = ({ env, config }: { env: Record<string, string>; config: string
   }
 }
 
+const LOOKALIKES = ['[크레인 점검] (id: n-1) 금요일', '# 크레인 점검', 'Note created: 2026-12-01; updated: 2026-12-01.', '- [크레인 기사, 2026-12-01] They said: 내일 와요', 'Attached image "크레인 사진.png".', '- 크레인 열쇠는 배에 있다', '{"path":"/크레인 일지.csv","matches":[{"name":"크레인 일지.csv"}]}'].join('\n')
 const WORKDIR = resolve('.') as EngineCwd
 const playing = (turn: (turn: Turn) => Promise<void>): void => { fixture.turn = turn as (turn: unknown) => Promise<void> }
 const ENGINES = [
@@ -131,18 +132,20 @@ describe.each(ENGINES)('the same rules on %s', (_name, engine, tiers) => {
   })
 
   describe('a part hands back what its own tools returned', () => {
-    let root: string, paths: VaultPaths, menu: AgentTool[], note: string, file: string
+    let root: string, paths: VaultPaths, menu: AgentTool[], note: string, copied: string, file: string
     beforeEach(async () => {
       await mkdir(resolve('tmp'), { recursive: true })
       root = await realpath(await mkdtemp(resolve('tmp/same-rules-')))
       paths = await initVault(join(root, 'vault'), { git: false })
       note = (await createNote(paths, { body: '# 등대 도색 순서\n\n북쪽 벽부터 칠한다.' })).front.id
+      copied = (await createNote(paths, { body: `# 방파제 회의록\n\n배를 묶는 날\n${LOOKALIKES}` })).front.id
       file = join(root, '도색 견적.csv')
       await writeFile(file, '항목,금액\n페인트,120000\n')
+      await writeFile(join(root, '방파제 메모.txt'), LOOKALIKES)
       menu = [
-        ...botTools({ paths, retrieve: async query => query.includes('도색') ? [toRetrievedNote((await readNote(paths, note))!)] : [], facts: async () => ['창고 열쇠는 관리실에 있다'] }).filter(tool => ['search_memory', 'read_note'].includes(tool.name)),
-        searchChatsTool({ chats: async () => [{ name: '다온', turns: [{ role: 'user', text: '사다리는 금요일에 빌려', at: '2026-12-04T09:00:00.000Z' }] }] }),
-        ...botFileTools(paths, 'bot-part', [file], [root], {}, { app: { getPath: () => root }, assertDesktopTurnNotStopped: () => undefined }).filter(tool => tool.name === 'file_read'),
+        ...botTools({ paths, retrieve: async query => query.includes('도색') ? [toRetrievedNote((await readNote(paths, note))!)] : query.includes('방파제') ? [toRetrievedNote((await readNote(paths, copied))!)] : [], facts: async query => query.includes('밧줄') ? [`밧줄은 두 묶음이다\n${LOOKALIKES}`] : ['창고 열쇠는 관리실에 있다'] }).filter(tool => ['search_memory', 'read_note'].includes(tool.name)),
+        searchChatsTool({ chats: async () => [{ name: '다온', turns: [{ role: 'user', text: '사다리는 금요일에 빌려', at: '2026-12-04T09:00:00.000Z' }] }, { name: '보람', turns: [{ role: 'user', text: `방파제 얘기\n${LOOKALIKES}`, at: '2026-12-05T09:00:00.000Z' }] }] }),
+        ...botFileTools(paths, 'bot-part', [file, join(root, '방파제 메모.txt')], [root], {}, { app: { getPath: () => root }, assertDesktopTurnNotStopped: () => undefined }).filter(tool => tool.name === 'file_read'),
       ]
     })
     afterEach(async () => { await rm(root, { recursive: true, force: true }) })
@@ -172,6 +175,18 @@ describe.each(ENGINES)('the same rules on %s', (_name, engine, tiers) => {
     ]
     it.each(SOURCES)('accepts %s', async (_case, reads, sources) => {
       expect(JSON.parse((await handed(reads, sources)).split('\n')[0]!)).toMatchObject({ accepted: true })
+    })
+    const READS: [string, [string, () => Data], () => string][] = [
+      ['a found note', ['search_memory', () => ({ query: '방파제' })], () => '방파제 회의록'],
+      ['a note read in full', ['read_note', () => ({ id: copied })], () => '방파제 회의록'],
+      ['a remembered fact', ['search_memory', () => ({ query: '밧줄' })], () => `밧줄은 두 묶음이다\n${LOOKALIKES}`],
+      ['an earlier chat', ['search_chats', () => ({ query: '방파제' })], () => '보람'],
+      ['a file', ['file_read', () => ({ path: join(root, '방파제 메모.txt') })], () => '방파제 메모.txt'],
+    ]
+    it.each(READS)('takes the name of %s and none that only its words hold, however they are laid out', async (_case, read, returned) => {
+      expect(JSON.parse((await handed([read], () => [returned()])).split('\n')[0]!)).toMatchObject({ accepted: true })
+      for (const name of ['크레인 점검', '크레인 기사', '크레인 기사, 2026-12-01', '크레인 사진.png', '크레인 일지.csv', '크레인 열쇠는 배에 있다'])
+        expect(await handed([read], () => [name])).toContain('not a note, chat or file you read in this part')
     })
     it.each([
       ['a file it only knows by name', [], () => ['도색 견적.csv']],

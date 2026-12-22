@@ -57,7 +57,7 @@ it('the tools added outside the app menu declare theirs: a part\'s hand-back and
 it('a wrapper keeps the effect the tool declared', () => {
   for (const effect of ['read', 'act'] as const) {
     const tool: AgentTool = { name: 'search_web', effect, description: '', argsSchema: {}, run: async () => '' }
-    const wrapped = [timeBoxed(tool, () => 10_000), skipWalls(tool), keepSources(tool, new Set()), keepNames({ ...tool, name: 'read_note' }, new Set()), keepRead(tool, []), checkedSearch(tool, { ask: () => '', due: () => 0 })]
+    const wrapped = [timeBoxed(tool, () => 10_000), skipWalls(tool), keepSources(tool, new Set()), keepNames(tool, new Set()), keepRead(tool, []), checkedSearch(tool, { ask: () => '', due: () => 0 })]
     expect(wrapped.map(one => one.effect)).toEqual(wrapped.map(() => effect))
   }
 })

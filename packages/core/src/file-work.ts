@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdir, open, realpath, stat } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, relative } from 'node:path'
-import type { AgentTool } from './agent-loop.js'
+import type { AgentTool, AgentToolContext } from './agent-loop.js'
 import { documentTools, DOCUMENT_BYTES, DOCUMENT_EXTENSIONS } from './document-tools.js'
 import { calculationTool } from './work-calculation.js'
 import { extractDocumentText } from './capture/doc-extract.js'
@@ -203,7 +203,7 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
     const sha256 = digest(data)
     if (revision !== undefined && sha256 !== revision) throw new Error('The source revision changed. No output was written.')
     inputs.set(path, { path, sha256 })
-    return { path, data, sha256 }
+    return { path, names: fileNames(path), data, sha256 }
   }
   const save = async (name: string, data: Buffer, signal?: AbortSignal) => {
     signal?.throwIfAborted()
@@ -259,14 +259,15 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
     if (hits.length === 1) return hits[0]!.path
     throw new Error(hits.length ? `${hits.length} saved files have that name. Read the one meant by its path: ${hits.map((file) => file.path).join(' | ')}` : `No saved file is named ${given}${found.limited ? ' in the folders searched so far' : ''}. find_files searches by words in a name.`)
   }
-  const readFile = async (args: Record<string, unknown>, context: { signal?: AbortSignal }): Promise<{ text: string; image?: { data: string; mimeType: string } }> => {
+  const readFile = async (args: Record<string, unknown>, context: AgentToolContext): Promise<{ text: string; image?: { data: string; mimeType: string } }> => {
     if (Object.keys(args).some((key) => !['path', 'offset'].includes(key))) throw new Error('Unsupported file-read argument.')
     const given = args['path']
     const ext = typeof given === 'string' ? extname(given).toLowerCase() : ''
     if (typeof given !== 'string' || !(TEXT.has(ext) || SCRIPTS.has(ext) || DOCUMENTS.has(ext) || IMAGES.has(ext))) throw new Error(UNREADABLE)
     const offset = args['offset'] ?? 0
     if (!Number.isSafeInteger(offset) || (offset as number) < 0) throw new Error('Invalid file offset.')
-    const { path, data, sha256 } = await readSource(await locate(given, context.signal), context.signal)
+    const { path, names, data, sha256 } = await readSource(await locate(given, context.signal), context.signal)
+    context.onSources?.(names)
     if (IMAGES.has(ext)) {
       const mimeType = IMAGES.get(ext)!
       return { text: JSON.stringify({ path, sha256, bytes: data.length, mimeType, note: 'A picture: a brain that can see receives it with this reading; the text alone has no pixels.' }), image: { data: data.toString('base64'), mimeType } }
@@ -324,7 +325,7 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
       name: 'find_files', effect: 'read' as const, acts: false,
       description: 'Find the person\'s saved files by words in their names, in folders they made available. Returns paths and names only, no content.',
       argsSchema: schema({ query: { type: 'string', minLength: 1, maxLength: 120 } }, ['query']),
-      async run(args: Record<string, unknown>, context: { signal?: AbortSignal }): Promise<string> {
+      async run(args: Record<string, unknown>, context: AgentToolContext): Promise<string> {
         if (Object.keys(args).some((k) => k !== 'query')) throw new Error('Unsupported find-files argument.')
         const query = args['query']
         if (typeof query !== 'string' || !query.trim() || query.length > 120 || query.includes('\0')) throw new Error('Supply words from the file name, up to 120 characters.')
@@ -333,9 +334,11 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
         const found = await options.findFiles!(query.trim(), context.signal)
         context.signal?.throwIfAborted()
         options.assertActive?.()
+        const matches = found.matches.slice(0, 20)
+        context.onSources?.(matches.map((f) => f.name))
         return JSON.stringify({
           query: query.trim(),
-          matches: found.matches.slice(0, 20).map((f) => ({ path: f.path, name: f.name, folder: f.folder, ...(f.modified ? { modified: f.modified } : {}) })),
+          matches: matches.map((f) => ({ path: f.path, name: f.name, folder: f.folder, ...(f.modified ? { modified: f.modified } : {}) })),
           limited: found.limited || found.matches.length > 20,
           note: 'This is a bounded filename search, not proof that a file does not exist. Private and hidden folders are excluded. Request an exact path if needed.',
         })
@@ -354,6 +357,7 @@ export function artifactId(value: unknown): string {
 const UNREADABLE = 'Supply an absolute path to a supported saved file.'
 const ARTIFACT_PREFIX = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}-/i
 export const displayName = (id: string): string => id.replace(ARTIFACT_PREFIX, '')
+export const fileNames = (path: string): string[] => [path, displayName(path.split(/[\\/]/).at(-1)!)]
 
 export async function resolveArtifact(directory: string, value: unknown): Promise<string> {
   const id = artifactId(value)

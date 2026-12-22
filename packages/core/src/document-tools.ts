@@ -3,7 +3,7 @@ import type { AgentTool } from './agent-loop.js'
 import type { XmlEdit } from './document-package.js'
 import type { saveArtifact } from './file-work.js'
 
-type Source = { path: string; data: Buffer; sha256: string }
+type Source = { path: string; names: string[]; data: Buffer; sha256: string }
 export const DOCUMENT_EXTENSIONS = ['.docx', '.pptx', '.xlsx']
 export const DOCUMENT_BYTES = 20_000_000
 const STATE = 'Saved-file copy only; original and unsaved application state are unchanged. Formulas are stored as written, not recalculated.'
@@ -73,6 +73,7 @@ export function documentTools(
         const path = await named(args['path'], context.signal)
         if (extname(path).toLowerCase() !== '.xlsx' || typeof args['sheet'] !== 'string' || !args['sheet']) throw new Error('Supply an XLSX path and sheet name.')
         const source = await read(path, context.signal)
+        context.onSources?.(source.names)
         const { readPackage, validatePackage } = await import('./document-package.js')
         validatePackage(await readPackage(source.data, context.signal), '.xlsx')
         const XLSX = await import('xlsx')
@@ -118,6 +119,7 @@ export function documentTools(
         const offset = args['offset'] ?? 0
         if (!Number.isSafeInteger(offset) || (offset as number) < 0 || (offset as number) > 2_000_000) throw new Error('Invalid package offset.')
         const source = await read(path, context.signal)
+        context.onSources?.(source.names)
         const { hashBytes, partName, readPackage, validatePackage, xmlText } = await import('./document-package.js')
         const part = args['part'] === undefined ? undefined : partName(args['part'])
         const parts = await readPackage(source.data, context.signal)

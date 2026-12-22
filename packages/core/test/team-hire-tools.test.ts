@@ -6,7 +6,8 @@ import { createBot, createTask, listTasks, parseAsk, TASK_TOKEN_BUDGET, updateTa
 import { continuationPrompt, hireRefusal, type HandBack } from '../src/delegated-tasks.js'
 import { promptParts } from '../src/prompt.js'
 import { READS_AT_ONCE } from '../src/read-gate.js'
-import { handBackTool, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepRead, keepSources, timeBoxed, calendarLine, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
+import type { AgentTool } from '../src/agent-loop.js'
+import { handBackTool, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepNames, keepRead, keepSources, timeBoxed, calendarLine, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { askPart, assignTool, steerTool, teamContext, TEAM_LINES_CHARS, type AssignHost } from '../src/company-tools.js'
 import { peerRefusal } from '../src/bot-inbox.js'
@@ -261,6 +262,17 @@ describe('team hire tools', () => {
     const memory = { name: 'search_memory', effect: 'read' as const, description: '', argsSchema: {}, run: async () => 'https://not-a-source.example' }
     expect(keepSources(memory, seen)).toBe(memory)
     expect([...seen]).toEqual(['https://search.naver.com/search.naver?query=%EB%B6%80%EC%82%B0+%EB%82%A0%EC%94%A8', 'https://weather.naver.com/today/08', 'https://kma.go.kr/busan'])
+  })
+  it('keeps only the names a tool gives as its sources, by either way of running it, and none from a read that failed', async () => {
+    const names = new Set<string>(), context = { task: '' }
+    const reading = (source: string, fails = false): AgentTool => {
+      const run: AgentTool['run'] = async (_args, own) => { own.onSources?.([source]); if (fails) throw new Error('unreadable'); return '[돛 수선] (id: n-2) 바늘과 실' }
+      return keepNames({ name: 'read_anything', effect: 'read', description: '', argsSchema: {}, run, runRich: async (args, own) => ({ text: await run(args, own) }) }, names)
+    }
+    await reading(' 닻 목록 ').run({}, context)
+    await reading('노 목록').runRich!({}, context)
+    await expect(reading('키 목록', true).run({}, context)).rejects.toThrow('unreadable')
+    expect([...names]).toEqual(['닻 목록', '노 목록'])
   })
   it('hands every part\'s pages to the lead with its result exactly as handed back, and a part with no hand-back carries none', () => {
     const pages = { m1: ['https://weather.naver.com/today/09', 'https://search.naver.com/search.naver?query=seoul'], m2: ['https://search.naver.com/search.naver?query=busan'] } as Record<string, string[]>

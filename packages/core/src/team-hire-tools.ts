@@ -1,12 +1,10 @@
-import type { AgentTool, FileCard } from './agent-loop.js'
+import type { AgentTool, AgentToolContext, FileCard } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
 import { createMember, handedFrom, handedText, hireCap, jobPart, partName, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
-import { REMEMBERED } from './bot-tools.js'
-import { displayName } from './file-work.js'
 import { READS_AT_ONCE } from './read-gate.js'
 
 export const MEMBER_RULE = 'Hand back what you found, each item with address and date, or a short account and the files you made. The person reads items as your answer: no notes on how you read. A number not read for this exact thing is labeled. When one way fails try another, then say what is missing. Time is short: hand back as soon as the results hold your part.'
@@ -102,22 +100,14 @@ export function keepSources(tool: AgentTool, seen: Set<string>): AgentTool {
 }
 
 const sourceName = (name: string): string => name.trim().normalize('NFC')
-const fileName = (path: unknown): string[] => typeof path === 'string' && !/^https?:/i.test(path) ? [path, displayName(path.split(/[\\/]/).at(-1)!)] : []
-const fileRead = (out: string): string[] => fileName((JSON.parse(out) as { path?: unknown }).path)
-const NAMES: Record<string, (out: string, args: Record<string, unknown>) => string[]> = {
-  search_memory: out => out.startsWith(REMEMBERED) ? [...out.matchAll(/^- (.+)$/gm)].map(line => line[1]!) : [...out.matchAll(/^\[(.+?)\] \(id: \S+\) /gm)].map(line => line[1]!),
-  read_note: out => [...out.matchAll(/^# (.+)\nNote created: /g)].map(line => line[1]!),
-  search_chats: out => [...out.matchAll(/^- \[(.+?)(, \d{4}-\d{2}-\d{2})?\] (?:They said|You answered): /gm)].flatMap(line => [line[1]!, `${line[1]}${line[2] ?? ''}`]),
-  open_page: (out, args) => out.startsWith('page "') ? fileName(args['url']) : [],
-  read_attachment: out => [...out.matchAll(/^Attached image (".+")\.$/g)].map(line => JSON.parse(line[1]!) as string),
-  find_files: out => (JSON.parse(out) as { matches: { name: string }[] }).matches.map(file => file.name),
-  file_read: fileRead,
-  file_read_workbook: fileRead,
-  file_read_package: fileRead,
-}
 export function keepNames(tool: AgentTool, names: Set<string>): AgentTool {
-  const read = NAMES[tool.name]
-  return read ? noting(tool, (args, out) => { for (const name of read(out, args)) names.add(sourceName(name)) }) : tool
+  const naming = async <T>(context: AgentToolContext, work: (own: AgentToolContext) => Promise<T>): Promise<T> => {
+    const found: string[] = []
+    const out = await work({ ...context, onSources: more => { found.push(...more) } })
+    for (const name of found) names.add(sourceName(name))
+    return out
+  }
+  return { ...tool, run: (args, context) => naming(context, own => tool.run(args, own)), ...(tool.runRich ? { runRich: (args, context) => naming(context, own => tool.runRich!(args, own)) } : {}) }
 }
 
 export function keepRead(tool: AgentTool, into: string[]): AgentTool {

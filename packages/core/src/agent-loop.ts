@@ -17,6 +17,7 @@ export interface AgentToolContext {
   steps?: readonly AgentLoopStep[]
   onObservedAfterAction?(): void
   onCommitted?(): void
+  onSources?(names: string[]): void
   read?: string
 }
 
