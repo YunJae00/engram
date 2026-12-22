@@ -123,7 +123,8 @@ export function teamRunner(deps: {
     if (signal?.aborted) control.abort(); else signal?.addEventListener('abort', stop, { once: true })
     const entry: { control: AbortController; channel: string; me?: TeamMember } = { control, channel: leadChannel }
     live.set(key, entry)
-    openFollowUps(lane)
+    if (!control.signal.aborted) openFollowUps(lane)
+    control.signal.addEventListener('abort', () => closeFollowUps(lane), { once: true })
     let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = ''
     const takeSteer = (): string[] => { const said = takeFollowUps(lane); if (said.length) { handed = candidate = undefined; handBackAttempted = false } return said }
     const steering = { takeSteer, steered: (heard: AbortSignal) => followUpSaid(lane, heard) }
@@ -177,7 +178,7 @@ export function teamRunner(deps: {
             onUsage: tokens => { inTools = 0; heard(); used += tokens; inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
           }), control.signal)
           answer = made.answer; asked = !!made.asked; cards.push(...made.files ?? [])
-        } while (!control.signal.aborted && !asked && takeSteer().length)
+        } while (!control.signal.aborted && takeSteer().length)
         else {
           const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup)
           const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) handed = back })
@@ -214,7 +215,7 @@ export function teamRunner(deps: {
             }).catch((error: unknown): AgentLoopResult => { if (handed && !control.signal.aborted) return { answer: '', steps: [], fellBack: false }; throw error }), control.signal)
             if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} answered=${!!result.answer.trim()}`)
             answer = result.answer; asked = !!result.asked; cards.push(...result.files ?? [])
-            const late = control.signal.aborted || asked ? [] : takeSteer()
+            const late = control.signal.aborted ? [] : takeSteer()
             if (late.length) { prompt = late.join('\n\n'); continue }
             if (handed) break
             if (round < Math.floor(left() / REPORT_ROUND_MS) && !control.signal.aborted && !result.asked && !result.budgetExhausted) {

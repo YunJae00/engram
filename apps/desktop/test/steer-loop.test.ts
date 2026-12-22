@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
 import { done, setup } from './task-runner-fixture.js'
 import { readResume, turnRecord } from '../src/main/record-store.js'
-import { addUnread, changeTasks, createTask, listTasks, runBot, updateTask, type AgentTool, type Engine, type ToolSessionJob } from 'core'
+import { addUnread, changeTasks, createTask, formatAsk, listTasks, runBot, updateTask, type AgentTool, type Engine, type ToolSessionJob } from 'core'
 import { makePart, openWorld } from '../src/main/answer.js'
 import { rebriefLine, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { botChannel } from '../src/shared/place.js'
@@ -101,7 +101,7 @@ for (const kind of ['helper', 'own'] as const) {
   }
 }
 
-async function lateSteer(shape: 'claude' | 'codex', kind: 'helper' | 'own', when: 'returned' | 'handing') {
+async function lateSteer(shape: 'claude' | 'codex', kind: 'helper' | 'own', when: 'returned' | 'handing' | 'asking') {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const root = await mkdtemp(join(temporary, 'late-steer-'))
@@ -120,6 +120,7 @@ async function lateSteer(shape: 'claude' | 'codex', kind: 'helper' | 'own', when
   const call = async (job: ToolSessionJob): Promise<{ answer: string }> => {
     prompts.push(job.prompt)
     let text = answerOf(prompts.join('\n'))
+    if (when === 'asking' && prompts.length === 1) { await job.tools.find(tool => tool.name === 'ask_person')!.run({ question: '몇 층 회의실을 볼까요?' }, { task: '' }); return { answer: '몇 층 회의실을 볼까요?' } }
     if (kind === 'helper') {
       const handBack = job.tools.find(tool => tool.name === 'hand_back')!
       if (when === 'handing' && prompts.length === 1) { returned(); await applied }
@@ -130,7 +131,7 @@ async function lateSteer(shape: 'claude' | 'codex', kind: 'helper' | 'own', when
     return { answer: text }
   }
   const engine = { id: shape, desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools } as unknown as Engine
-  let first = when === 'returned'
+  let first = when !== 'handing'
   const held = async <T>(work: Promise<T>): Promise<T> => { try { return await work } finally { if (first) { first = false; returned(); await applied } } }
   try {
     const world = await openWorld(root, engine), channel = botChannel(world.botId)
@@ -139,7 +140,8 @@ async function lateSteer(shape: 'claude' | 'codex', kind: 'helper' | 'own', when
     const team = teamRunner({ paths: world.paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: (deps, prompt, options) => held(runBot(deps, prompt, options)) })
     const reported: string[] = []
     team.reportTo((_channel, id) => { reported.push(id) })
-    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async () => [], make: job => held(makePart(world, job.what, job, [])) }
+    const ask: AgentTool = { name: 'ask_person', effect: 'act', acts: false, facts: true, description: 'Ask the person.', argsSchema: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] }, run: async args => formatAsk(String(args['question']), []) }
+    const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async () => [ask], make: job => held(makePart(world, job.what, job, [ask])) }
     const use = async (name: string, args: Record<string, unknown>) => JSON.parse(await team.tools(channel, kit, () => undefined).find(tool => tool.name === name)!.run(args, { task: '' })) as Record<string, unknown>
     steerNow = () => use('steer', { ask: AFTER, job: 'm1', replace: [{ brief: AFTER, make: true }] })
     const started = use(kind === 'own' ? 'build' : 'assign', kind === 'own' ? { what: BEFORE } : { ask: BEFORE, parts: [{ brief: BEFORE, make: true }] })
@@ -165,6 +167,14 @@ it('a helper whose hand-back ended its work is taken off by a later steer and th
   const claude = await lateSteer('claude', 'helper', 'returned'), codex = await lateSteer('codex', 'helper', 'returned')
   expect(claude).toEqual({ steer: { started: [{ part: expect.any(String) }], takenOff: [expect.any(String)], runs: expect.any(String) }, told: [expect.stringContaining(AFTER)], heard: 0, processes: 2, parts: [expect.objectContaining({ id: 'm1', state: 'released', brief: BEFORE }), { id: expect.not.stringMatching(/^m1$/), state: 'done', brief: AFTER, said: NEW_ANSWER }] })
   expect(codex).toEqual(claude)
+})
+
+it('a part steered while its question to the person is finishing reads the new brief in the same process and lands one result from it, helpers and own parts, on both engine shapes', async () => {
+  for (const kind of ['helper', 'own'] as const) {
+    const claude = await lateSteer('claude', kind, 'asking'), codex = await lateSteer('codex', kind, 'asking')
+    expect(claude).toEqual({ steer: { started: [], changedInPlace: [expect.any(String)], runs: expect.any(String) }, told: [expect.stringContaining(AFTER)], heard: 0, processes: 1, parts: [{ id: 'm1', state: 'done', brief: AFTER, said: NEW_ANSWER }] })
+    expect(codex).toEqual(claude)
+  }
 })
 
 it('a helper steered while it hands back reads the new brief once with the hand-back result in the same process and hands back the new answer, on both engine shapes', async () => {
