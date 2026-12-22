@@ -26,7 +26,7 @@ async function processClient(): Promise<typeof import('../src/main/process-clien
   await mkdir(resolve('tmp'), { recursive: true })
   const outdir = await mkdtemp(resolve('tmp/process-budget-'))
   await writeFile(join(outdir, 'package.json'), '{"type":"module"}')
-  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm' })
+  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm', bundle: true })
   return import(pathToFileURL(join(outdir, 'process-client.js')).href)
 }
 

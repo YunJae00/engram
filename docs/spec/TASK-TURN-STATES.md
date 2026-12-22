@@ -23,6 +23,10 @@ Phases: **first** = the person's own turn before any answer; **booked** = answer
 | S6 | any | stop twice at once (message + button) | one stop line | one stop line | stopped |
 | S7 | nothing live | stop | nothing | nothing added | unchanged |
 | S8 | first, English thread | stop button, no words | `Stopped.` | ask, `Stopped.` | stopped |
+| S9 | own part hired, not started | stop, also one that meets `build()` halfway | one stop line | ask, first line if written, stop line | stopped; the part released, ended stopped, never started |
+| S10 | own part working | stop | one stop line | ask, first line, stop line | stopped; the part released, ended stopped |
+| S11 | own part waiting on its card | stop | the card closed, one stop line | ask, first line, closed card, stop line | stopped; the part released, ended stopped |
+| S12 | result step of an own part | stop | one stop line | ask, first line, stop line | stopped; the part released, no result written |
 | F1 | hidden-after | usage limit | answer only | ask, answer | done, result = answer |
 | F2 | hidden-after | signed out / engine unavailable | answer only | ask, answer | done, result = answer |
 | F3 | hidden-after | thrown error (also desktop unavailable) | answer only | ask, answer | done, result = answer |

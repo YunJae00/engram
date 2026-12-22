@@ -64,3 +64,27 @@ test('Esc in the room of a bot that works another bot\'s request stops only that
   expect((await jobs(world.paths, sender!))[0]).toMatchObject({ state: 'done' })
   for (const page of [mine, theirs]) await expect(page.locator(NO_ERROR)).toHaveCount(0)
 })
+
+test('a stop word while a bot makes a file as its own work and is on a later question shows the one stop line and takes the live line away, and nothing follows', async () => {
+  const world = await peerWorld('e2e-own-stop', ['누리'], { 누리: [
+    [{ say: '배치도 파일 만들게요.' }, { tool: 'build', args: { what: '마을 텃밭 배치도' } }],
+    [{ wait: 120_000 }],
+    [{ wait: 120_000 }],
+  ] })
+  app = await world.launch()
+  const bot = world.bots['누리']!
+  const page = await say(app, bot, '마을 텃밭 배치도 파일로 만들어 줘')
+  const parts = async () => (await jobs(world.paths, bot)).flatMap(job => (job.team?.members ?? []).map(m => `${job.state} ${m.state} ${m.ended}`))
+  await expect.poll(parts, { timeout: 30_000 }).toEqual(['waiting working undefined'])
+  await say(app, bot, '상추는 언제 심어?')
+  const live = page.getByTestId('bots-typing')
+  await expect(live).toBeVisible({ timeout: 10_000 })
+  expect(await parts()).toEqual(['waiting working undefined'])
+  await say(app, bot, '멈춰')
+  await expect(page.getByText('멈췄어요.', { exact: true })).toHaveCount(1, { timeout: 3_000 })
+  await expect(live).toHaveCount(0, { timeout: 3_000 })
+  await expect.poll(parts).toEqual(['stopped released stopped'])
+  expect((await listTasks(world.paths)).map(task => task.state).filter(state => state !== 'stopped')).toEqual([])
+  await expect.poll(() => visibleRows(page)).toEqual(['나:마을 텃밭 배치도 파일로 만들어 줘', '봇:배치도 파일 만들게요.', '나:상추는 언제 심어?', '나:멈춰', '봇:멈췄어요.'])
+  await expect(page.locator(NO_ERROR)).toHaveCount(0)
+})

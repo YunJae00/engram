@@ -170,6 +170,7 @@ export function teamRunner(deps: {
       const soft = (): number => { const from = startedAt ?? Date.now(); return Math.max(0, (Math.max(due, from + MIN_PART_MS * scale) - from) * SOFT_SHARE) }
       const cards: FileCard[] = []
       try {
+        control.signal.throwIfAborted()
         if (me.own) do {
           const made = await settled(kit.make!({ what: me.brief, lane, signal: control.signal, tokenBudget: Math.max(0, budget - used), waitingForPerson: () => waitsForPerson(key), ...steering,
             onStart: sent,
@@ -200,7 +201,6 @@ export function teamRunner(deps: {
             return out
           } }].map(noted)
           let prompt = memberTask(me, goal, redo)
-          control.signal.throwIfAborted()
           for (let round = 0; ; round++) {
             const stepAt = Date.now()
             const helper = { engine: kit.engine, workdir: kit.workdir, tools }
@@ -278,7 +278,7 @@ export function teamRunner(deps: {
   const named = async (botId: string): Promise<SentWho> => ({ id: botId, name: (await loadBots(paths)).find(one => one.id === botId)?.name.trim() ?? botId })
   async function sendPart(taskId: string, id: string, options: { from?: SentWho; perHour?: number } = {}): Promise<EnqueueResult> {
     const task = await find(taskId), m = task?.team?.members.find(one => one.id === id)
-    if (!task || !m?.botId || !deps.sendPeer) return { ok: false, reason: 'target-gone' }
+    if (!task || TERMINAL.includes(task.state) || !m?.botId || !deps.sendPeer) return { ok: false, reason: 'target-gone' }
     const from = options.from ?? await named(m.givenBy?.botId ?? task.botId)
     return deps.sendPeer({ task, part: { id, brief: m.brief }, from, to: { id: m.botId, name: m.role }, ...(options.perHour === undefined ? {} : { perHour: options.perHour }) })
   }

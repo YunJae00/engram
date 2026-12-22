@@ -5,6 +5,7 @@ export interface SpawnedEngineProcess {
   pid: number
   cmd: string
   startedAt: number
+  group?: number
 }
 
 export interface SpawnObserver {
@@ -13,37 +14,39 @@ export interface SpawnObserver {
 }
 
 let observer: SpawnObserver | null = null
-const live = new Map<number, ChildProcess>()
+const live = new Map<number, SpawnedEngineProcess>()
 
 export function setSpawnObserver(next: SpawnObserver | null): void {
   observer = next
 }
 
-function track(child: ChildProcess, cmd: string, args: string[], lowPriority = true): void {
+export const spawnLabel = (cmd: string, args: readonly string[]): string => [cmd, ...args.filter((a) => a.startsWith('-'))].join(' ').slice(0, 120)
+
+export function noteSpawn(spawned: SpawnedEngineProcess): void {
+  live.set(spawned.pid, spawned)
+  try {
+    observer?.onSpawn(spawned)
+  } catch {
+  }
+}
+
+export function noteExit(pid: number): void {
+  if (!live.delete(pid)) return
+  try {
+    observer?.onExit(pid)
+  } catch {
+  }
+}
+
+function track(child: ChildProcess, cmd: string, args: string[]): void {
   const pid = child.pid
   if (pid === undefined) return
-  live.set(pid, child)
-  if (!lowPriority) return trackRest(child, pid, cmd, args)
   try {
     os.setPriority(pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
   } catch {
   }
-  return trackRest(child, pid, cmd, args)
-}
-
-function trackRest(child: ChildProcess, pid: number, cmd: string, args: string[]): void {
-  const label = [cmd, ...args.filter((a) => a.startsWith('-'))].join(' ').slice(0, 120)
-  try {
-    observer?.onSpawn({ pid, cmd: label, startedAt: Date.now() })
-  } catch {
-  }
-  const untrack = () => {
-    if (!live.delete(pid)) return
-    try {
-      observer?.onExit(pid)
-    } catch {
-    }
-  }
+  noteSpawn({ pid, cmd: spawnLabel(cmd, args), startedAt: Date.now() })
+  const untrack = () => noteExit(pid)
   child.on('exit', untrack)
   child.on('close', untrack)
   child.on('error', untrack)
@@ -51,8 +54,7 @@ function trackRest(child: ChildProcess, pid: number, cmd: string, args: string[]
 
 export function killAllEngineChildrenSync(): number {
   let count = 0
-  for (const [pid, child] of live) {
-    if (child.exitCode !== null || child.signalCode !== null) continue
+  for (const { pid, group } of live.values()) {
     if (process.platform === 'win32') {
       try {
         spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', timeout: 500, windowsHide: true })
@@ -60,7 +62,7 @@ export function killAllEngineChildrenSync(): number {
       }
     }
     try {
-      child.kill('SIGKILL')
+      process.kill(group ? -group : pid, 'SIGKILL')
     } catch {
     }
     count += 1

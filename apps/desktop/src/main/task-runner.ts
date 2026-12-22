@@ -222,8 +222,8 @@ export function taskRunner(deps: {
     for (const task of (await listTasks(paths)).filter(t => t.from && jobs.includes(t.from.job) && !ENDED.includes(t.state))) {
       const channel = channelOf(task), live = works(channel, task)
       if (live) stopped.add(channel)
-      await deps.peer?.stop(channel, live, task.id)
       await edit(task.id, t => { closeJob(t, 'stopped', 'Stopped: the job it was part of was stopped.') })
+      await deps.peer?.stop(channel, live, task.id)
       next.push(task.id)
     }
     for (const item of running) { const channel = placeFor(item); if (works(channel) && stopped.has(channel) === false) { stopped.add(channel); await deps.peer?.stop(channel, true) } }
@@ -711,8 +711,8 @@ export function taskRunner(deps: {
     const jobs = (await listTasks(paths)).filter(t => t.room === room && ['queued', 'running', 'waiting'].includes(t.state))
     for (const channel of new Set([...speaking, ...jobs.map(channelOf)])) { stopped.add(channel); stops.set(channel, (stops.get(channel) ?? 0) + 1) }
     for (const task of jobs) {
-      await deps.peer?.stop(channelOf(task), speaking.includes(channelOf(task)), task.id)
       await edit(task.id, t => { if (['queued', 'running', 'waiting'].includes(t.state)) closeJob(t, 'stopped', 'Stopped by you') })
+      await deps.peer?.stop(channelOf(task), speaking.includes(channelOf(task)), task.id)
     }
     for (const channel of speaking) if (!jobs.some(task => channelOf(task) === channel)) deps.abort(channel)
     await unchain(jobs.map(task => task.id))
@@ -842,6 +842,7 @@ export function taskRunner(deps: {
         closeRetries.delete(task.id); retryDelays.delete(task.id)
         approvalScopes.delete(task.id); approved.delete(task.id); alwaysFor.delete(task.id); held.delete(task.id); declined.delete(task.id); trails.delete(task.id)
         await edit(task.id, t => { if (['queued', 'running', 'waiting'].includes(t.state)) closeJob(t, 'stopped', 'Stopped by you') })
+        await deps.peer?.stop(channel, false, task.id)
       }
       await unchain(ended)
       const botId = placeOf(channel)?.botId ?? ''

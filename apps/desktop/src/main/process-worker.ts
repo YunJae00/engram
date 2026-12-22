@@ -26,7 +26,7 @@ port.on('message', message => {
   else if (message.type === 'write') child.stdin.write(message.data, error => port.postMessage({ type: 'written', error: error?.message }))
   else if (message.type === 'end') child.stdin.end()
 })
-child.on('spawn', () => port.postMessage({ type: 'spawn', pid: child.pid }))
+child.on('spawn', () => port.postMessage({ type: 'spawn', pid: child.pid, startedAt: Date.now() }))
 child.on('error', (error: NodeJS.ErrnoException) => port.postMessage({ type: 'error', error: error.message, code: error.code, syscall: error.syscall }))
 child.stdin.on('error', error => port.postMessage({ type: 'inputError', error: error.message }))
 for (const stream of ['stdout', 'stderr'] as const) {
@@ -38,6 +38,7 @@ for (const stream of ['stdout', 'stderr'] as const) {
 }
 child.on('exit', (code, signal) => {
   exited = true
+  if (child.pid && workerData.killTree && process.platform !== 'win32') try { process.kill(-child.pid, 'SIGKILL') } catch {}
   port.postMessage({ type: 'exit', code, signal })
   if (stopping && workerData.killTree) { child.stdin.destroy(); child.stdout.destroy(); child.stderr.destroy() }
   else { child.stdout.resume(); child.stderr.resume() }
@@ -46,4 +47,4 @@ child.on('close', (code, signal) => {
   port.postMessage({ type: 'close', code, signal })
   port.close()
 })
-process.on('exit', () => { if (child.exitCode === null && child.signalCode === null) child.kill() })
+process.on('exit', () => stop('SIGKILL'))

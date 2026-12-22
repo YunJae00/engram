@@ -33,17 +33,18 @@ const until = async (check: () => Promise<boolean>, ms = 30_000): Promise<void> 
 
 function probeOf(
   answers: Record<number, { createdAt: number; commandLine: string | null } | null | 'throw'>,
-): ProcessProbe & { killedPids: number[] } {
-  const killedPids: number[] = []
+): ProcessProbe & { killedPids: number[]; groups: (number | undefined)[] } {
+  const killedPids: number[] = [], groups: (number | undefined)[] = []
   return {
-    killedPids,
+    killedPids, groups,
     async inspect(pid) {
       const answer = answers[pid]
       if (answer === 'throw') throw new Error('probe blind')
       return answer ?? null
     },
-    kill(pid) {
+    kill(pid, group) {
       killedPids.push(pid)
+      groups.push(group)
     },
   }
 }
@@ -73,6 +74,13 @@ describe('sweepStaleEnginePids', () => {
     expect(killed).toEqual([100])
     expect(released).toEqual([])
     expect(probe.killedPids).toEqual([100])
+  })
+
+  it('ends the group of a runtime that led one, the Codex app server included, and only the pid of one that did not', async () => {
+    await ledger({ pid: 100, startedAt: T, cmd: '/runtimes/codex -c', group: 100 }, { pid: 101, startedAt: T, cmd: 'claude' })
+    const probe = probeOf({ 100: { createdAt: T, commandLine: '/runtimes/codex app-server -c features.hooks=false' }, 101: { createdAt: T, commandLine: 'claude' } })
+    expect(await sweepStaleEnginePids(file, probe)).toEqual({ killed: [100, 101], released: [] })
+    expect(probe.groups).toEqual([100, undefined])
   })
 
   it('A REUSED PID IS RELEASED, NEVER KILLED — birth time is the guard', async () => {
@@ -129,6 +137,21 @@ describe('createPidLedger', () => {
     observer.onExit(500)
     await until(async () => (await ledgerPids()).length === 0)
     expect(JSON.parse(await readFile(file, 'utf8'))).toEqual([])
+  })
+
+  it('a runtime started while the last run is being swept is on disk after the sweep, and what the sweep ended is not', async () => {
+    await ledger({ pid: 900, startedAt: T, cmd: 'claude' })
+    let finish = (): void => {}, sweeping = (): void => {}
+    const began = new Promise<void>(go => { sweeping = go })
+    const probe = probeOf({ 900: { createdAt: T, commandLine: 'claude' } })
+    probe.kill = () => new Promise<void>(go => { finish = go; sweeping() })
+    const swept = sweepStaleEnginePids(file, probe), observer = createPidLedger(file, swept)
+    await began
+    observer.onSpawn({ pid: 901, cmd: 'codex', startedAt: Date.now(), group: 901 })
+    finish()
+    await swept
+    await until(async () => (await ledgerPids()).includes(901))
+    expect((JSON.parse(await readFile(file, 'utf8')) as LedgerEntry[]).map((e) => [e.pid, e.group])).toEqual([[901, 901]])
   })
 
   it('entries a crashed run left behind survive beside the new ones', async () => {

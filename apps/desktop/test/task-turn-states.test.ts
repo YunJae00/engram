@@ -3,11 +3,15 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { appendBotTurn, AuthError, createTask, EMPTY_REPLY, listTasks, QuotaError, readBotTranscript, transitionJob, updateTask } from 'core'
 const heard = vi.hoisted(() => ({ events: [] as { type: string; text?: string }[] }))
-vi.mock('../src/main/engine-health.js', () => ({ broadcast: (event: { type: string }) => { heard.events.push(event) } }))
+vi.mock('../src/main/engine-health.js', () => ({ broadcast: (event: { type: string }) => { heard.events.push(event) }, tapBroadcast: () => undefined }))
 import { done, setup } from './task-runner-fixture.js'
 import { stopper } from '../src/main/turn-stop.js'
+import { botChannel } from '../src/shared/place.js'
+import type { Made, MakeJob } from '../src/main/team-runner.js'
 import { signInMessage, usageLimitMessage } from '../src/main/usage-limit.js'
 import type { TurnOutcome } from '../src/main/task-runner.js'
+
+const { peerDesk, said } = await import('./peer-desk.js')
 
 const BOT = 'bot-1', ROOM = `bot-${BOT}`
 type Room = Awaited<ReturnType<typeof setup>>
@@ -183,10 +187,66 @@ it('F9: an untrusted failure string does not become a sign-in line', async () =>
   expect(await r.stored()).toEqual([ask])
 })
 
+const minutes = '마을 도서관 운영회의 회의록 문서로 정리해 줘', notice = '도서관 휴관일 안내문', started = '회의록 문서 만들게요.'
+type Desk = Awaited<ReturnType<typeof peerDesk>>
+const ownPart = async (desk: Desk) => (await desk.jobs('누리'))[0]?.team?.members.find(m => m.own)
+const working = (desk: Desk) => vi.waitFor(async () => { expect((await ownPart(desk))?.state).toBe('working'); expect((await desk.jobs('누리'))[0]!.state).toBe('waiting') })
+
+const STOPPED = { state: 'released', ended: 'stopped' }
+const ownStops: { id: string; builds?: string[]; make: (job: MakeJob, desk: Desk) => Promise<Made>; ready: (desk: Desk) => Promise<unknown>; before: string[]; parts: { state: string; ended?: string }[] }[] = [
+  { id: 'S9', builds: [notice, minutes], make: () => new Promise(() => undefined), ready: working, before: [started], parts: [STOPPED, STOPPED] },
+  { id: 'S10', make: () => new Promise(() => undefined), ready: working, before: [started], parts: [STOPPED] },
+  { id: 'S11', make: async (job, desk) => { await working(desk); await desk.team.askFor(job.lane, async () => 'approve')!({ words: 'Open the library page', url: 'https://library.example/notes' }); return { answer: '' } }, ready: desk => vi.waitFor(async () => expect((await desk.jobs('누리')).flatMap(job => job.approvals.filter(card => !card.answer))).toHaveLength(1)), before: [started, expect.stringContaining('card:') as string], parts: [STOPPED] },
+  { id: 'S12', make: async (_job, desk) => { await working(desk); return { answer: '회의록 문서를 만들었어요.' } }, ready: desk => vi.waitFor(() => expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)), before: [started], parts: [{ state: 'released' }] },
+]
+
+for (const row of ownStops) {
+  it(`${row.id}: a stop in this phase of the bot's own part ends the job as stopped with one stop line, and nothing of the part runs on`, async () => {
+    const jobs: MakeJob[] = []
+    const desk: Desk = await peerDesk(['누리'], async step => {
+      if (step.extra?.report) return new Promise(() => undefined)
+      for (const what of row.builds ?? [minutes]) await step.use('build', { what })
+      return said(started)
+    }, undefined, job => { jobs.push(job); return row.make(job, desk) })
+    const channel = botChannel(desk.bots['누리']!.id)
+    const stop = stopper(desk.paths, { ends: () => [], channels: () => [], goal: () => minutes, abort: () => undefined, halt: at => desk.tasks.stopChannel(at) })
+    const asked = desk.chat('누리', minutes).catch(() => undefined)
+    await row.ready(desk)
+    await stop(channel)
+    await asked
+    await desk.idle()
+    const [job] = await desk.jobs('누리')
+    expect(job!.state).toBe('stopped')
+    expect(job!.team!.members).toMatchObject(row.parts)
+    expect(jobs.filter(one => !one.signal.aborted)).toEqual(row.id === 'S12' ? jobs : [])
+    expect((await desk.room('누리')).filter(line => !line.startsWith('나>'))).toEqual([...row.before, '멈췄어요.'])
+    expect(desk.events.filter(event => event.type === 'chat:error')).toEqual([])
+  })
+}
+
+it('S9: a build that lands at any moment of a stop never leaves a part at work or waiting to start', async () => {
+  for (let turns = 0; turns < 24; turns++) {
+    const jobs: MakeJob[] = []
+    let build = (): void => {}, begun = (): void => {}, built: Promise<unknown> = Promise.resolve()
+    const asked = new Promise<void>(go => { build = go }), ready = new Promise<void>(go => { begun = go })
+    const desk: Desk = await peerDesk(['누리'], async step => { begun(); await asked; built = step.use('build', { what: minutes }).catch(() => undefined); await built; return said(started) }, undefined, job => { jobs.push(job); return new Promise(() => undefined) })
+    const chat = desk.chat('누리', minutes).catch(() => undefined)
+    await ready
+    build()
+    for (let turn = 0; turn < turns; turn++) await new Promise(go => setImmediate(go))
+    await Promise.all([desk.stop('누리'), chat])
+    await built
+    await desk.idle()
+    expect((await desk.jobs('누리')).map(job => job.state)).toEqual(['stopped'])
+    expect((await ownPart(desk)) ?? STOPPED).toMatchObject(STOPPED)
+    expect(jobs.filter(job => !job.signal.aborted)).toEqual([])
+  }
+})
+
 it('every row of the state table is walked by this file', () => {
   const table = readFileSync(new URL('../../../docs/spec/TASK-TURN-STATES.md', import.meta.url), 'utf8')
   const ids = [...table.matchAll(/^\| ([SF]\d+) \|/gm)].map(match => match[1])
-  const walked = [...stops.map(row => row.id), 'S6', 'S7', 'S8', ...failures.map(row => row.id), 'F9']
+  const walked = [...stops.map(row => row.id), 'S6', 'S7', 'S8', ...ownStops.map(row => row.id), ...failures.map(row => row.id), 'F9']
   expect(ids.sort()).toEqual(walked.sort())
 })
 

@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { Readable, Writable } from 'node:stream'
 import { Worker } from 'node:worker_threads'
+import { killAllEngineChildrenSync, noteExit, noteSpawn, spawnLabel } from 'core/src/engine/spawn'
 
 interface Options { cwd?: string; env?: NodeJS.ProcessEnv; signal?: AbortSignal; killTree?: boolean }
 const owned = new Set<ProcessClient>()
@@ -16,6 +17,7 @@ const guard = (group: number): number | undefined => {
   watchdog.on('error', () => undefined).unref()
   return watchdog.pid
 }
+process.on('exit', killAllEngineChildrenSync)
 export async function stopRuntimeProcesses(): Promise<void> {
   closing = true
   await Promise.allSettled([...owned].map(child => { child.kill(); return child.waitForClose() }))
@@ -58,7 +60,11 @@ export class ProcessClient extends EventEmitter {
     options.signal?.addEventListener('abort', abort, { once: true })
     this.once('close', () => options.signal?.removeEventListener('abort', abort))
     this.worker.on('message', message => {
-      if (message.type === 'spawn') { this.pid = message.pid; this.emit('spawn') }
+      if (message.type === 'spawn') {
+        this.pid = message.pid
+        if (options.killTree) noteSpawn({ pid: message.pid, cmd: spawnLabel(command, args), startedAt: message.startedAt, ...(process.platform === 'win32' ? {} : { group: message.pid }) })
+        this.emit('spawn')
+      }
       else if (message.type === 'data') {
         const stream = message.stream as 'stdout' | 'stderr'
         if (this[stream].push(Buffer.from(message.data))) this.worker.postMessage({ type: 'resume', stream })
@@ -88,6 +94,7 @@ export class ProcessClient extends EventEmitter {
     this.exited = true
     this.exitCode = code
     this.signalCode = signal
+    if (this.pid) noteExit(this.pid)
     this.emit('exit', code, signal)
   }
 

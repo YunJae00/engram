@@ -129,7 +129,7 @@ export class ClaudeEngine implements CloudEngine {
           cwd: job.workdir,
           env: claudeEnv(this.env, job.effort ?? picked.effort),
           pathToClaudeCodeExecutable: binary,
-          spawnClaudeCodeProcess: spawnRuntime,
+          spawnClaudeCodeProcess: (options: Parameters<typeof spawnRuntime>[0]) => spawnRuntime({ ...options, killTree: true }),
           abortController: abort,
           systemPrompt: UTILITY_BASE,
           tools: [],

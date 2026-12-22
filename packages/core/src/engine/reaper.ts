@@ -8,6 +8,7 @@ export interface LedgerEntry {
   pid: number
   startedAt: number
   cmd: string
+  group?: number
 }
 
 const CREATED_AT_TOLERANCE_MS = 10_000
@@ -26,9 +27,9 @@ async function readLedger(file: string): Promise<LedgerEntry[]> {
 function ledgerWriter(file: string) {
   let last = ''
   let chain: Promise<void> = Promise.resolve()
-  return (entries: LedgerEntry[]): void => {
+  return (entries: LedgerEntry[]): Promise<void> => {
     const body = JSON.stringify(entries)
-    if (body === last) return
+    if (body === last) return chain
     last = body
     chain = chain.then(async () => {
       try {
@@ -37,24 +38,25 @@ function ledgerWriter(file: string) {
       } catch {
       }
     })
+    return chain
   }
 }
 
-export function createPidLedger(file: string): SpawnObserver {
+export function createPidLedger(file: string, swept: Promise<unknown> = Promise.resolve()): SpawnObserver {
   const mine = new Map<number, LedgerEntry>()
   let stale: LedgerEntry[] | null = null
   const write = ledgerWriter(file)
   const persist = (): void => {
     if (stale === null) return
-    write([...stale, ...mine.values()])
+    void write([...stale, ...mine.values()])
   }
-  void readLedger(file).then((prior) => {
+  void swept.then(() => readLedger(file)).then((prior) => {
     stale = prior.filter((e) => !mine.has(e.pid))
     persist()
   })
   return {
     onSpawn(p: SpawnedEngineProcess): void {
-      mine.set(p.pid, { pid: p.pid, startedAt: p.startedAt, cmd: p.cmd })
+      mine.set(p.pid, { pid: p.pid, startedAt: p.startedAt, cmd: p.cmd, ...(p.group ? { group: p.group } : {}) })
       persist()
     },
     onExit(pid: number): void {
@@ -65,11 +67,11 @@ export function createPidLedger(file: string): SpawnObserver {
 
 export interface ProcessProbe {
   inspect(pid: number): Promise<{ createdAt: number; commandLine: string | null } | null>
-  kill(pid: number): void | Promise<void>
+  kill(pid: number, group?: number): void | Promise<void>
 }
 
 function looksLikeEngine(commandLine: string): boolean {
-  return /claude|--output-format|--version|auth\s+status/i.test(commandLine)
+  return /claude|app-server|--output-format|--version|auth\s+status/i.test(commandLine)
 }
 
 function defaultProbe(): ProcessProbe {
@@ -109,20 +111,20 @@ function defaultProbe(): ProcessProbe {
       } catch {
         return null
       }
-      const out = await execFileAsync('ps', ['-o', 'lstart=,command=', '-p', String(pid)], { encoding: 'utf8', timeout: PROBE_TIMEOUT_MS })
+      const out = await execFileAsync('ps', ['-o', 'lstart=,command=', '-p', String(pid)], { encoding: 'utf8', timeout: PROBE_TIMEOUT_MS, env: { ...process.env, LC_ALL: 'C' } })
       const text = out.stdout.trim()
       if (!text) return null
       const createdAt = Date.parse(text.slice(0, 24))
       if (!Number.isFinite(createdAt)) throw new Error('unparseable lstart')
       return { createdAt, commandLine: text.slice(24).trim() || null }
     },
-    async kill(pid) {
+    async kill(pid, group) {
       if (process.platform === 'win32') {
         await execFileAsync('taskkill', ['/pid', String(pid), '/T', '/F'], { timeout: 2_000, windowsHide: true })
         return
       }
       try {
-        process.kill(pid, 'SIGKILL')
+        process.kill(group === pid ? -pid : pid, 'SIGKILL')
       } catch {
       }
     },
@@ -153,13 +155,12 @@ export async function sweepStaleEnginePids(
     const sameBirth = Math.abs(alive.createdAt - entry.startedAt) <= CREATED_AT_TOLERANCE_MS
     const engineish = alive.commandLine === null || looksLikeEngine(alive.commandLine)
     if (sameBirth && engineish) {
-      try { await probe.kill(entry.pid); killed.push(entry.pid) }
+      try { await probe.kill(entry.pid, entry.group); killed.push(entry.pid) }
       catch { keep.push(entry) }
     } else {
       released.push(entry.pid)
     }
   }
-  const write = ledgerWriter(file)
-  write(keep)
+  await ledgerWriter(file)(keep)
   return { killed, released }
 }
