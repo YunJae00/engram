@@ -31,26 +31,26 @@ export interface RoutineReading {
   text: string
 }
 
-export interface RoutineStepResult {
-  ok: boolean
-  recoverable?: boolean
-  wall?: 'login' | 'captcha'
-  error?: string
-}
+export type RoutineWall = 'login' | 'captcha'
+
+export type RoutineStepResult =
+  | { ok: true }
+  | { ok: false; recoverable?: boolean; error?: string }
+  | { wall: RoutineWall; acted: boolean }
 
 export interface RoutineDriver {
   open(url: string, signal?: AbortSignal): Promise<RoutineStepResult>
   click(target: RoutineTarget, signal?: AbortSignal): Promise<RoutineStepResult>
   type(target: RoutineTarget, text: string, signal?: AbortSignal): Promise<RoutineStepResult>
   key(key: string, signal?: AbortSignal): Promise<RoutineStepResult>
-  read(signal?: AbortSignal): Promise<RoutineReading & { wall?: 'login' | 'captcha' }>
+  read(signal?: AbortSignal): Promise<RoutineReading & { wall?: RoutineWall }>
   location?(): string | null
 }
 
 export interface RoutineRunOptions {
   signal?: AbortSignal
   onStep?(index: number, total: number, label: string): void
-  onWall?(wall: { url?: string; wall: 'login' | 'captcha' }): Promise<'resolved' | 'skip'>
+  onWall?(wall: { url?: string; wall: RoutineWall }): Promise<'resolved' | 'skip'>
   now?: () => Date
   force?: boolean
   onSubmit?(preview: {

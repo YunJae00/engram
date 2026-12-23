@@ -72,6 +72,24 @@ describe('a page only the person can get past', () => {
     expect(out).toContain('412,000')
   })
 
+  it.each([
+    ['press', { target: 'Send' }],
+    ['type_text', { target: 'Entry', text: 'hello', reader: 'app' }],
+    ['press_key', { key: 'Enter' }],
+  ] as const)('%s that acted before the page asked for the person is performed once across the hand-back', async (name, args) => {
+    const { courier, pass } = site()
+    const acts: string[] = []
+    const act = (what: string) => async () => { acts.push(what); return { ok: true, changed: true } }
+    const fetchPage = vi.fn(courier.fetchPage)
+    const stale: WebCourier = { ...courier, fetchPage, readOpen: async () => walled('https://bank.example/login'), press: act('press'), typeText: act('type_text'), pressKey: act('press_key') }
+    const signIn = vi.fn<SignIn>(async () => false).mockImplementationOnce(async () => { pass(); return true })
+    const out = textOf(await pageTools({ signIn }, stale).find(tool => tool.name === name)!.run(args, context('Read my statement')))
+    expect(signIn).toHaveBeenCalledTimes(1)
+    expect(acts).toEqual([name])
+    expect(fetchPage).toHaveBeenCalledExactlyOnceWith('https://bank.example/login', expect.anything())
+    expect(out).toContain('412,000')
+  })
+
   it('with no host to ask, the wall is the same fact in any language of the task', async () => {
     const { courier } = site()
     const press = pageTools({}, courier).find(tool => tool.name === 'press')!

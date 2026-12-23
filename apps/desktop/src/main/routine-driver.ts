@@ -45,14 +45,14 @@ async function act(
       await agentAbortable(run(aim.hand), signal)
       await settle(page)
       const wall = await wallOf(page, signal)
-      return wall ? { ok: true, wall } : { ok: true }
+      return wall ? { wall, acted: true } : { ok: true }
     } catch (err) {
       if (err instanceof Error && err.message === 'canceled') throw err
       return { ok: false, error: `could not ${purpose} "${describeTarget(target)}": ${err instanceof Error ? err.message : String(err)}` }
     }
   } while (Date.now() < deadline)
   const wall = await wallOf(page, signal)
-  if (wall) return { ok: false, wall }
+  if (wall) return { wall, acted: false }
   return { ok: false, recoverable: true, error: `could not find "${describeTarget(target)}" on the page` }
 }
 
@@ -74,7 +74,7 @@ export function routineDriver(lane: string = DEFAULT_LANE): RoutineDriver {
       }
       await settle(page)
       const wall = await wallOf(page, signal)
-      return wall ? { ok: true, wall } : { ok: true }
+      return wall ? { wall, acted: false } : { ok: true }
     },
     async click(target, signal): Promise<RoutineStepResult> {
       const page = await agentPage(signal, lane)
@@ -90,7 +90,7 @@ export function routineDriver(lane: string = DEFAULT_LANE): RoutineDriver {
         const result = await agentAbortable(pressKey(page, key, signal), signal)
         if (!result.ok) return { ok: false, error: result.refused ?? result.error ?? `could not press ${key}` }
         const wall = await wallOf(page, signal)
-        return wall ? { ok: true, wall } : { ok: true }
+        return wall ? { wall, acted: true } : { ok: true }
       } catch (err) {
         if (err instanceof Error && err.message === 'canceled') throw err
         return { ok: false, error: `could not press ${key}` }

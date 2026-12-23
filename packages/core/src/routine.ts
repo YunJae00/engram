@@ -42,7 +42,7 @@ async function runStep(
       return driver.key(step.key, signal)
     case 'read': {
       const reading = await driver.read(signal)
-      if (reading.wall) return { ok: false, wall: reading.wall }
+      if (reading.wall) return { wall: reading.wall, acted: false }
       readings.push({ url: reading.url, title: reading.title, text: reading.text })
       return { ok: true }
     }
@@ -119,18 +119,23 @@ export async function runRoutine(
         approved = true
       }
       let result = await runStep(driver, step, readings, options.signal)
-      if (result.wall) {
+      if ('wall' in result) {
         const verdict = (await options.onWall?.({ wall: result.wall })) ?? 'skip'
         checkAbort(options.signal)
         if (verdict !== 'resolved')
           return finish({ ok: false, readings, error: 'stopped at a page that needs a person' })
+        if (result.acted) {
+          if (!writeSteps.has(i)) continue
+          if (step.kind === 'click') posted = true
+          return finish({ ok: false, readings, error: `"${label}" was done once and the page then asked for the person — it was not done again, and whether it went through is not known; check the website` })
+        }
         result = await runStep(driver, step, readings, options.signal)
         const address = driver.location?.()
-        if (result.wall && !result.ok && address && !awaitsTypedText(routine.steps, i)) {
+        if ('wall' in result && !result.acted && address && !awaitsTypedText(routine.steps, i)) {
           const reopened = await driver.open(address, options.signal)
-          result = reopened.ok && !reopened.wall ? await runStep(driver, step, readings, options.signal) : reopened
+          result = 'wall' in reopened || !reopened.ok ? reopened : await runStep(driver, step, readings, options.signal)
         }
-        if (result.wall)
+        if ('wall' in result)
           return finish({ ok: false, readings, error: 'the page still wants a login — the routine stopped there' })
       }
       if (!result.ok) return finish({ ok: false, readings, error: result.error ?? 'a step failed',

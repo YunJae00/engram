@@ -120,7 +120,7 @@ export function agentCourier(deps: CourierDeps): WebCourier {
       armIdleClose()
       const done = await routineDriver(lane).type({ text: field }, text, signal)
       void page
-      return { ok: done.ok }
+      return { ok: 'wall' in done ? done.acted : done.ok }
     },
     async clickOn(target, signal) {
       await aside(signal)
@@ -128,7 +128,7 @@ export function agentCourier(deps: CourierDeps): WebCourier {
       armIdleClose()
       const done = await routineDriver(lane).click({ text: target }, signal)
       void page
-      return { ok: done.ok }
+      return { ok: 'wall' in done ? done.acted : done.ok }
     },
     async press(target, signal) {
       await aside(signal)

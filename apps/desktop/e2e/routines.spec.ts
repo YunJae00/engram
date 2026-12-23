@@ -262,6 +262,32 @@ test('a procedure that posts asks first — refusing posts nothing, approving po
   expect(posted).toEqual(['shipped the replayer'])
 })
 
+test('a send that lands on a sign-in is pressed once, also when signing in brings the form back', async () => {
+  posted = []
+  gateUnlocked = false
+  const renewal = await addRoutine(paths, {
+    name: 'Renewal form',
+    steps: [
+      { kind: 'open', url: `${siteUrl}renewal` },
+      { kind: 'type', target: { text: 'Entry' }, text: 'renew once' },
+      { kind: 'click', target: { text: 'Submit' } },
+    ],
+  })
+  await runRoutine(renewal.id)
+  await expect(page.getByTestId('routine-submit')).toBeVisible({ timeout: 90_000 })
+  await page.getByTestId('routine-submit-approve').click()
+  await expect(page.getByTestId('routine-wall-done-live')).toBeVisible({ timeout: 90_000 })
+  expect(posted).toEqual(['form shown', 'renew once'])
+  gateUnlocked = true
+  await expect.poll(() => posted, { timeout: 20_000 }).toEqual(['form shown', 'renew once', 'form shown'])
+  await page.getByTestId('routine-wall-done-live').click()
+  await expect(page.getByTestId('bots-thread')).toContainText('was not done again', { timeout: 90_000 })
+  await expect(page.getByTestId('routine-live')).toHaveCount(0)
+  expect(posted).toEqual(['form shown', 'renew once', 'form shown'])
+  expect(await savedRoutine(renewal.id)).toMatchObject({ lastOutcome: 'failed', pendingWrite: { step: 2 } })
+  gateUnlocked = false
+})
+
 test('scheduled gates never appear in an unrelated chat, and no routine workspace opens for them', async () => {
   const before = (await list.evaluate(() => window.engram.botsList())).length
   const windows = app.windows().length

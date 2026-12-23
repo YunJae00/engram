@@ -24,6 +24,14 @@ export function routinePortal(state: { gateUnlocked(): boolean; searchResult(): 
           ? '<html><head><title>Reports</title></head><body><main><h1>Reports</h1><a href="/gate">Quarterly report</a></main></body></html>'
           : '<html><head><title>Reports</title></head><body><main><h1>Reports</h1></main><script>setTimeout(() => { document.title = "Sign in"; document.querySelector("main").innerHTML = \'<h1>Sign in</h1><form><input name="u"/><input type="password" name="p"/></form>\' }, 1500)</script></body></html>',
       )
+    else if (req.url === '/renewal') {
+      state.record('form shown')
+      res.end(
+        '<html><head><title>Renewal</title></head><body><main><h1>Renewal</h1>' +
+          '<form action="/post?expired" method="post"><input name="entry" aria-label="Entry"/><button type="submit">Submit</button></form>' +
+          '</main></body></html>',
+      )
+    } else if (req.url === '/signed-in') res.end(state.gateUnlocked() ? 'yes' : 'no')
     else if (req.url?.startsWith('/search?'))
       res.end(`<html><head><title>Search results</title></head><body><main><h1>Search results</h1><p>${state.searchResult()}</p></main></body></html>`)
     else if (req.url === '/search')
@@ -35,7 +43,12 @@ export function routinePortal(state: { gateUnlocked(): boolean; searchResult(): 
       })
       req.on('end', () => {
         state.record(new URLSearchParams(body).get('entry') ?? '')
-        res.end('<html><head><title>Posted</title></head><body><main><h1>Posted</h1></main></body></html>')
+        res.end(
+          req.url === '/post?expired'
+            ? '<html><head><title>Sign in</title></head><body><main><h1>Sign in</h1><form><input name="u"/><input type="password" name="p"/></form></main>' +
+              '<script>setInterval(async () => { if ((await (await fetch("/signed-in")).text()) === "yes") location.replace("/renewal") }, 200)</script></body></html>'
+            : '<html><head><title>Posted</title></head><body><main><h1>Posted</h1></main></body></html>',
+        )
       })
     } else if (req.url === '/log')
       res.end(

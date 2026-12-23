@@ -16,6 +16,7 @@ import {
   validateRoutineSteps,
   type RoutineDriver,
   type RoutineStep,
+  type RoutineStepResult,
   type RoutineTarget,
 } from '../src/routine.js'
 import { initVault } from '../src/vault.js'
@@ -30,8 +31,8 @@ const KEY: RoutineStep = { kind: 'key', key: 'Enter' }
 const SEARCH: RoutineStep = { kind: 'type', target: { text: 'From' }, text: 'Seoul' }
 
 function fakeDriver(script: {
-  open?: Array<{ ok: boolean; wall?: 'login' | 'captcha'; error?: string }>
-  click?: Array<{ ok: boolean; wall?: 'login' | 'captcha'; error?: string }>
+  open?: RoutineStepResult[]
+  click?: RoutineStepResult[]
   read?: Array<{ url: string; title: string; text: string; wall?: 'login' | 'captcha' }>
 }): RoutineDriver & { calls: string[] } {
   const open = [...(script.open ?? [])]
@@ -212,7 +213,7 @@ describe('runRoutine — replay', () => {
     const paths = await initVault(await tmpVaultRoot('routine-wall'), { git: false })
     const routine = await addRoutine(paths, { name: 'Behind login', steps: [OPEN, READ] })
     const driver = fakeDriver({
-      open: [{ ok: true, wall: 'login' }, { ok: true }],
+      open: [{ wall: 'login', acted: false }, { ok: true }],
       read: [{ url: 'https://example.com/in', title: 'Inside', text: 'secret notices' }],
     })
     const walls: string[] = []
@@ -234,8 +235,8 @@ describe('runRoutine — replay', () => {
     const load = (url: string) => { calls.push(`open ${url}`); shown = passed ? 'content' : 'sign-in' }
     const driver: RoutineDriver = {
       location: () => 'https://example.com/members',
-      open: async (url) => { load(url); return { ok: true, ...(calls.length > 1 && shown === 'sign-in' ? { wall: 'login' as const } : {}) } },
-      click: async (target) => { calls.push(`click ${target.text}`); return shown === 'content' ? { ok: true } : { ok: false, wall: 'login' } },
+      open: async (url) => { load(url); return calls.length > 1 && shown === 'sign-in' ? { wall: 'login', acted: false } : { ok: true } },
+      click: async (target) => { calls.push(`click ${target.text}`); return shown === 'content' ? { ok: true } : { wall: 'login', acted: false } },
       type: async () => { calls.push('type'); return { ok: true } },
       key: async () => ({ ok: true }),
       read: async () => { calls.push('read'); return { url: 'https://example.com/members', title: 'Members', text: shown, ...(shown === 'content' ? {} : { wall: 'login' as const }) } },
@@ -277,10 +278,78 @@ describe('runRoutine — replay', () => {
     expect(calls).toEqual(['open https://example.com/notices', 'type', 'click Submit', 'click Submit'])
   })
 
+  const siteThatAsksAfter = (kind: 'click' | 'type' | 'key') => {
+    const calls: string[] = []
+    const done = (what: 'click' | 'type' | 'key'): RoutineStepResult => {
+      calls.push(what)
+      return what === kind && calls.filter((call) => call === what).length === 1 ? { wall: 'login', acted: true } : { ok: true }
+    }
+    const driver: RoutineDriver = {
+      location: () => 'https://example.com/members',
+      open: async () => ({ ok: true }),
+      click: async () => done('click'),
+      type: async () => done('type'),
+      key: async () => done('key'),
+      read: async () => { calls.push('read'); return { url: 'https://example.com/members', title: 'Members', text: 'content' } },
+    }
+    return { driver, calls }
+  }
+
+  it.each([
+    ['a press', 'click', [OPEN, CLICK, READ], ['click', 'read']],
+    ['a key', 'key', [OPEN, KEY, READ], ['key', 'read']],
+  ] as const)('%s that acted before the page asked for the person is done once, and the run goes on from the next step', async (_what, kind, steps, after) => {
+    const paths = await initVault(await tmpVaultRoot('routine-wall-acted'), { git: false })
+    const routine = await addRoutine(paths, { name: 'Members page', steps: [...steps] })
+    const { driver, calls } = siteThatAsksAfter(kind)
+    let asked = 0
+    const result = await runRoutine(paths, driver, routine, { onWall: async () => { asked++; return 'resolved' } })
+    expect(result).toMatchObject({ ok: true, readings: [{ text: 'content' }] })
+    expect(asked).toBe(1)
+    expect(calls).toEqual(after)
+  })
+
+  it.each([
+    ['a fill', 'type', ['type'], undefined],
+    ['a send', 'click', ['type', 'click'], true],
+  ] as const)('%s that acted before the page asked for the person is never done again, and the run says its outcome is not known', async (_what, kind, after, posts) => {
+    const paths = await initVault(await tmpVaultRoot('routine-wall-sent'), { git: false })
+    const routine = await addRoutine(paths, { name: 'Members form', steps: [OPEN, TYPE, CLICK, READ] })
+    const { driver, calls } = siteThatAsksAfter(kind)
+    let approvals = 0
+    const result = await runRoutine(paths, driver, routine, { onSubmit: async () => { approvals++; return 'approve' }, onWall: async () => 'resolved' })
+    expect(result).toMatchObject({ ok: false, readings: [] })
+    expect(result.error).toMatch(/done once .* not done again.* not known/)
+    expect(result.resumeFrom).toBeUndefined()
+    expect(calls).toEqual(after)
+    expect(approvals).toBe(kind === 'click' ? 1 : 0)
+    const saved = (await listRoutines(paths))[0]!
+    expect(saved).toMatchObject({ lastOutcome: 'failed', pendingWrite: { step: kind === 'click' ? 2 : 1 } })
+    expect(saved.posts).toBe(posts)
+    expect(routineBlock(saved)).toBe('unfinished-write')
+  })
+
+  it('a press that acts on its second go and meets the wall again is not pressed a third time', async () => {
+    const paths = await initVault(await tmpVaultRoot('routine-wall-second'), { git: false })
+    const routine = await addRoutine(paths, { name: 'Members page', steps: [OPEN, CLICK, READ] })
+    const calls: string[] = []
+    const driver: RoutineDriver = {
+      location: () => 'https://example.com/members',
+      open: async (url) => { calls.push(`open ${url}`); return { ok: true } },
+      click: async () => { calls.push('click'); return { wall: 'login', acted: calls.filter((call) => call === 'click').length > 1 } },
+      type: async () => ({ ok: true }),
+      key: async () => ({ ok: true }),
+      read: async () => { calls.push('read'); return { url: 'https://example.com/members', title: 'Members', text: 'content' } },
+    }
+    const result = await runRoutine(paths, driver, routine, { onWall: async () => 'resolved' })
+    expect(result.error).toMatch(/still wants a login/)
+    expect(calls).toEqual(['open https://example.com/notices', 'click', 'click'])
+  })
+
   it('a wall the user does not resolve stops the run — a sequence has no skipping', async () => {
     const paths = await initVault(await tmpVaultRoot('routine-wall-stop'), { git: false })
     const routine = await addRoutine(paths, { name: 'Behind login', steps: [OPEN, READ] })
-    const driver = fakeDriver({ open: [{ ok: true, wall: 'login' }] })
+    const driver = fakeDriver({ open: [{ wall: 'login', acted: false }] })
     const result = await runRoutine(paths, driver, routine, { onWall: async () => 'skip' })
     expect(result.ok).toBe(false)
     expect(result.error).toMatch(/needs a person/)
@@ -290,7 +359,7 @@ describe('runRoutine — replay', () => {
   it('a wall still standing after the human answered fails with a clear message', async () => {
     const paths = await initVault(await tmpVaultRoot('routine-wall-twice'), { git: false })
     const routine = await addRoutine(paths, { name: 'Stubborn login', steps: [OPEN] })
-    const driver = fakeDriver({ open: [{ ok: true, wall: 'login' }, { ok: true, wall: 'login' }] })
+    const driver = fakeDriver({ open: [{ wall: 'login', acted: false }, { wall: 'login', acted: false }] })
     const result = await runRoutine(paths, driver, routine, { onWall: async () => 'resolved' })
     expect(result.ok).toBe(false)
     expect(result.error).toMatch(/still wants a login/)
