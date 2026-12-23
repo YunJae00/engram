@@ -185,6 +185,21 @@ test('a login wall pauses the replay, and the run resumes from that step once th
   await page.setViewportSize({ width: 1280, height: 840 })
 })
 
+test('a login wall that comes up on an already open page is loaded again once the person clears it', async () => {
+  gateUnlocked = false
+  const lapsing = await addRoutine(paths, {
+    name: 'Lapsed session',
+    steps: [{ kind: 'open', url: `${siteUrl}lapsing` }, { kind: 'click', target: { text: 'Quarterly report' } }, { kind: 'read' }],
+  })
+  await runRoutine(lapsing.id)
+  await expect(page.getByTestId('routine-wall-done-live')).toBeVisible({ timeout: 90_000 })
+  gateUnlocked = true
+  await page.getByTestId('routine-wall-done-live').click()
+  await expect(page.getByTestId('bots-thread')).toContainText('The quarterly numbers landed safely', { timeout: 90_000 })
+  await expect(page.getByTestId('routine-live')).toHaveCount(0)
+  expect((await savedRoutine(lapsing.id))?.lastOutcome).toBe('done')
+})
+
 test('stopping a routine from its chat releases a waiting login gate', async () => {
   gateUnlocked = false
   const gated = await addRoutine(paths, { name: 'Cancel reports', steps: [{ kind: 'open', url: `${siteUrl}gate` }, { kind: 'read' }] })

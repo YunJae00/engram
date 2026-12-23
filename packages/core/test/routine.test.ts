@@ -227,6 +227,56 @@ describe('runRoutine — replay', () => {
     expect(driver.calls.filter((c) => c.startsWith('open'))).toHaveLength(2)
   })
 
+  const siteWithStalePage = () => {
+    let passed = false
+    let shown = 'sign-in'
+    const calls: string[] = []
+    const load = (url: string) => { calls.push(`open ${url}`); shown = passed ? 'content' : 'sign-in' }
+    const driver: RoutineDriver = {
+      location: () => 'https://example.com/members',
+      open: async (url) => { load(url); return { ok: true, ...(calls.length > 1 && shown === 'sign-in' ? { wall: 'login' as const } : {}) } },
+      click: async (target) => { calls.push(`click ${target.text}`); return shown === 'content' ? { ok: true } : { ok: false, wall: 'login' } },
+      type: async () => { calls.push('type'); return { ok: true } },
+      key: async () => ({ ok: true }),
+      read: async () => { calls.push('read'); return { url: 'https://example.com/members', title: 'Members', text: shown, ...(shown === 'content' ? {} : { wall: 'login' as const }) } },
+    }
+    return { driver, calls, pass: () => { passed = true } }
+  }
+
+  it.each([
+    ['a reading', [OPEN, READ], ['read', 'read', 'open https://example.com/members', 'read']],
+    ['a press', [OPEN, CLICK, READ], ['click Submit', 'click Submit', 'open https://example.com/members', 'click Submit', 'read']],
+  ] as const)('%s that met the wall on an already open page loads that page again once the person is past it', async (_what, steps, after) => {
+    const paths = await initVault(await tmpVaultRoot('routine-wall-stale'), { git: false })
+    const routine = await addRoutine(paths, { name: 'Members page', steps: [...steps] })
+    const { driver, calls, pass } = siteWithStalePage()
+    const result = await runRoutine(paths, driver, routine, { onWall: async () => { pass(); return 'resolved' } })
+    expect(result).toMatchObject({ ok: true, readings: [{ text: 'content' }] })
+    expect(calls.slice(1)).toEqual(after)
+    expect((await listCards(paths))[0]!.proposed).toContain('content')
+    expect((await listRoutines(paths))[0]!.lastOutcome).toBe('done')
+  })
+
+  it('a page still behind its wall after loading again ends the run and is not asked about twice', async () => {
+    const paths = await initVault(await tmpVaultRoot('routine-wall-stands'), { git: false })
+    const routine = await addRoutine(paths, { name: 'Members page', steps: [OPEN, READ] })
+    const { driver } = siteWithStalePage()
+    let asked = 0
+    const result = await runRoutine(paths, driver, routine, { onWall: async () => { asked++; return 'resolved' } })
+    expect(result).toMatchObject({ ok: false, readings: [] })
+    expect(result.error).toMatch(/still wants a login/)
+    expect(asked).toBe(1)
+  })
+
+  it('typed words still waiting to be sent are never dropped by loading the page again', async () => {
+    const paths = await initVault(await tmpVaultRoot('routine-wall-typed'), { git: false })
+    const routine = await addRoutine(paths, { name: 'Members form', steps: [OPEN, TYPE, CLICK] })
+    const { driver, calls, pass } = siteWithStalePage()
+    const result = await runRoutine(paths, driver, routine, { onSubmit: APPROVE, onWall: async () => { pass(); return 'resolved' } })
+    expect(result.ok).toBe(false)
+    expect(calls).toEqual(['open https://example.com/notices', 'type', 'click Submit', 'click Submit'])
+  })
+
   it('a wall the user does not resolve stops the run — a sequence has no skipping', async () => {
     const paths = await initVault(await tmpVaultRoot('routine-wall-stop'), { git: false })
     const routine = await addRoutine(paths, { name: 'Behind login', steps: [OPEN, READ] })

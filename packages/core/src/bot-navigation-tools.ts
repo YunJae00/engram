@@ -3,7 +3,7 @@ import type { BotToolDeps } from './bot-tools.js'
 import { answersTheQuestion, askedCount, calendarDates, datedWithYear, defaultSearchTemplate, inPeriod, newsTemplate, periodSince, resultDay, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
 import { namedTarget, resolveResultLinks } from './search-links.js'
 import { findOf, linkReport, pageReport, partOf, str } from './page-report.js'
-import { pageTools, pastWall, WALL_UNREAD } from './bot-page-tools.js'
+import { pageTools, pastWall, readPastWall, WALL_UNREAD } from './bot-page-tools.js'
 import { browserReadBatch } from './browser-read-batch.js'
 import { measuredCourier } from './harness-metrics.js'
 import { localPageUrl } from './tool-args.js'
@@ -203,8 +203,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
         argsSchema: { type: 'object', properties: { part: { type: 'integer' }, find: { type: 'string' } } },
         async run(args, context) {
           if (!courier.readOpen) return 'nothing is open — use open_page first'
-          const readOpen = courier.readOpen
-          const page = await pastWall(await readOpen(context.signal), deps.signIn, () => readOpen(context.signal), context.signal)
+          const page = await readPastWall(courier, courier.readOpen, deps.signIn, context.signal)
           if (!page) return WALL_UNREAD
           if (!page.text.trim())
             return 'the open page shows nothing readable - it may draw itself with scripts, or hold nothing; read_open_page again in a moment, look at it with look, and say which is unknown rather than reporting an empty result'

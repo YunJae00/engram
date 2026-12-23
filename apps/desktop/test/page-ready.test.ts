@@ -12,6 +12,19 @@ it('marks unreadable frames as incomplete instead of silently claiming a full pa
   expect((await readFrames(page)).faults).toEqual([expect.stringContaining('extract is incomplete')])
 })
 
+it('reads a page again when its document was replaced during the reading, so a sign-in form on it is seen', async () => {
+  const signIn: FrameReading = { text: 'Sign in', hidden: '', dialog: '', hasPasswordField: true, controls: [], links: [], faults: [] }
+  const replaced = new Error('frame.evaluate: Execution context was destroyed, most likely because of a navigation')
+  const frame = { evaluate: vi.fn().mockRejectedValueOnce(replaced).mockResolvedValue(signIn) }
+  const page = { on: vi.fn(), mainFrame: () => frame, frames: () => [frame] } as unknown as Page
+  expect(await readFrames(page)).toMatchObject({ text: 'Sign in', hasPasswordField: true, faults: [] })
+
+  const restless = { evaluate: vi.fn().mockRejectedValue(replaced) }
+  const never = { on: vi.fn(), mainFrame: () => restless, frames: () => [restless] } as unknown as Page
+  expect((await readFrames(never)).faults).toEqual([expect.stringContaining('extract is incomplete')])
+  expect(restless.evaluate).toHaveBeenCalledTimes(2)
+})
+
 it.each([undefined, null, {}])('keeps other frames and an incomplete fault when a frame returns %j', async value => {
   const missing = { evaluate: vi.fn().mockResolvedValue(value) }
   const reading: FrameReading = { text: 'Available frame', hidden: '', dialog: '', hasPasswordField: false,

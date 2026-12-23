@@ -61,6 +61,17 @@ describe('a page only the person can get past', () => {
     expect(out).toContain('412,000')
   })
 
+  it.each([['press', { target: 'Statements' }], ['read_open_page', {}]] as const)('%s loads the open page again when it still shows the wall the person already passed', async (name, args) => {
+    const { courier, pass } = site()
+    const signIn = vi.fn<SignIn>(async () => false).mockImplementationOnce(async () => { pass(); return true })
+    const fetchPage = vi.fn(courier.fetchPage)
+    const stale: WebCourier = { ...courier, fetchPage, readOpen: async () => walled('https://bank.example/login') }
+    const out = textOf(await tools(stale, signIn).find(tool => tool.name === name)!.run(args, context('Read my statement')))
+    expect(signIn).toHaveBeenCalledTimes(1)
+    expect(fetchPage).toHaveBeenCalledExactlyOnceWith('https://bank.example/login', expect.anything())
+    expect(out).toContain('412,000')
+  })
+
   it('with no host to ask, the wall is the same fact in any language of the task', async () => {
     const { courier } = site()
     const press = pageTools({}, courier).find(tool => tool.name === 'press')!

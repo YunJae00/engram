@@ -17,6 +17,12 @@ export async function pastWall(page: WebPage, signIn: SignIn | undefined, again:
   }
 }
 
+export const readPastWall = async (courier: WebCourier, readOpen: NonNullable<WebCourier['readOpen']>, signIn: SignIn | undefined, signal?: AbortSignal): Promise<WebPage | undefined> =>
+  pastWall(await readOpen(signal), signIn, async () => {
+    const page = await readOpen(signal)
+    return page.wall ? courier.fetchPage(page.url, signal) : page
+  }, signal)
+
 interface PageToolDeps {
   signIn?: SignIn
 }
@@ -36,7 +42,7 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
     if (move.refused !== undefined)
       return `"${move.refused || what}" was not pressed: it would submit or commit something and the person did not allow it. Say what is left undone, in one line`
     if (!move.ok) return `that did not work: ${move.error ?? `could not ${what}`} - read_open_page lists the page's controls with their numbers; a control is named by its words or its number (#12)`
-    const page = await pastWall(await readOpen(signal), deps.signIn, () => readOpen(signal), signal)
+    const page = await readPastWall(courier, readOpen, deps.signIn, signal)
     if (!page) return WALL_UNREAD
     if (!page.text.trim() && !page.dialog && !page.controls?.length && !page.faults?.length && !page.downloads?.length)
       return `${what}: done, but the page shows nothing readable yet - call read_open_page in a moment, or look at it with look`

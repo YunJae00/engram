@@ -18,6 +18,12 @@ export function routinePortal(state: { gateUnlocked(): boolean; searchResult(): 
           ? '<html><head><title>Reports</title></head><body><main><h1>Reports</h1><p>The quarterly numbers landed safely.</p></main></body></html>'
           : '<html><head><title>Sign in</title></head><body><main><h1>Sign in</h1><form><input name="u"/><input type="password" name="p"/></form></main></body></html>',
       )
+    else if (req.url === '/lapsing')
+      res.end(
+        state.gateUnlocked()
+          ? '<html><head><title>Reports</title></head><body><main><h1>Reports</h1><a href="/gate">Quarterly report</a></main></body></html>'
+          : '<html><head><title>Reports</title></head><body><main><h1>Reports</h1></main><script>setTimeout(() => { document.title = "Sign in"; document.querySelector("main").innerHTML = \'<h1>Sign in</h1><form><input name="u"/><input type="password" name="p"/></form>\' }, 1500)</script></body></html>',
+      )
     else if (req.url?.startsWith('/search?'))
       res.end(`<html><head><title>Search results</title></head><body><main><h1>Search results</h1><p>${state.searchResult()}</p></main></body></html>`)
     else if (req.url === '/search')

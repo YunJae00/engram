@@ -309,7 +309,9 @@ export function readDocument(mark?: number): FrameReading {
   }
 }
 
-async function readFrame(frame: Frame, patience: number): Promise<FrameReading | null> {
+const CONTEXT_REPLACED = /execution context was destroyed/i
+
+async function readFrame(frame: Frame, patience: number, again = true): Promise<FrameReading | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const reading = await Promise.race([
@@ -320,8 +322,8 @@ async function readFrame(frame: Frame, patience: number): Promise<FrameReading |
       || !Array.isArray(reading.controls) || !Array.isArray(reading.links) || !Array.isArray(reading.faults))
       return null
     return reading
-  } catch {
-    return null
+  } catch (error) {
+    return again && CONTEXT_REPLACED.test(String(error)) ? readFrame(frame, patience, false) : null
   } finally {
     clearTimeout(timer)
   }

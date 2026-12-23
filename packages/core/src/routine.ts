@@ -49,6 +49,11 @@ async function runStep(
   }
 }
 
+function awaitsTypedText(steps: RoutineStep[], at: number): boolean {
+  const opened = steps.slice(0, at).map((step) => step.kind).lastIndexOf('open')
+  return steps.slice(opened + 1, at).some((step) => step.kind === 'type') && [...writeStepIndexes(steps)].some((index) => index >= at)
+}
+
 function quote(text: string): string {
   return text
     .trim()
@@ -120,6 +125,11 @@ export async function runRoutine(
         if (verdict !== 'resolved')
           return finish({ ok: false, readings, error: 'stopped at a page that needs a person' })
         result = await runStep(driver, step, readings, options.signal)
+        const address = driver.location?.()
+        if (result.wall && !result.ok && address && !awaitsTypedText(routine.steps, i)) {
+          const reopened = await driver.open(address, options.signal)
+          result = reopened.ok && !reopened.wall ? await runStep(driver, step, readings, options.signal) : reopened
+        }
         if (result.wall)
           return finish({ ok: false, readings, error: 'the page still wants a login — the routine stopped there' })
       }
