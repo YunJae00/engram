@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { AppWindow, Maximize2, X } from 'lucide-react'
+import { AppWindow, LoaderCircle, Maximize2, X } from 'lucide-react'
 import { api } from '../api.js'
 import { threadWords, type ThreadLang } from '../lib/threadLang.js'
 import { webPane } from '../lib/webPane.js'
@@ -119,20 +119,26 @@ export function WorkPanel({ panel, busy, lang, seats, onSeat }: { panel: Panel; 
   </aside>
 }
 
+type DocRead = { id: string; view: ArtifactViewDto | null }
+
 function DocView({ id }: { id: string }) {
   const shown = useNewer(id) ?? id
-  const [view, setView] = useState<ArtifactViewDto | null>(null)
-  const [error, setError] = useState('')
+  const [read, setRead] = useState<DocRead>()
   useEffect(() => {
     let alive = true
-    setError('')
-    window.engram.artifactRead(shown).then(next => { if (alive) setView(next) }).catch(() => { if (alive) { setView(null); setError(t('artifact.unavailable')) } })
+    window.engram.artifactRead(shown).catch(() => null).then(view => { if (alive) setRead({ id: shown, view }) })
     return () => { alive = false }
   }, [shown])
-  return <div className="work-doc" data-testid="work-doc" data-file={shown} aria-busy={!view && !error}>
-    {!view && !error && <LoadingRows label={t('artifact.loading')} />}
-    {error && <p className="computer-error" role="alert">{error}</p>}
+  return <DocPage shown={shown} read={read} />
+}
+
+export function DocPage({ shown, read }: { shown: string; read: DocRead | undefined }) {
+  const view = read?.view, loading = read?.id !== shown
+  return <div className="work-doc" data-testid="work-doc" data-file={shown} aria-busy={loading}>
+    {loading && !view && <LoadingRows label={t('artifact.loading')} />}
+    {!loading && !view && <p className="computer-error" role="alert">{t('artifact.unavailable')}</p>}
     {view && view.text === null && <p className="setting-hint">{t('artifact.noPreview')}</p>}
     {view?.text && (/\.md$/i.test(view.name) ? <div className="bubble-msg-body">{renderMarkdown(view.text)}</div> : <pre>{view.text}</pre>)}
+    {loading && view && <p className="setting-hint work-doc-newer" role="status"><LoaderCircle size={14} className="spin" aria-hidden />{t('artifact.loadingNewer')}</p>}
   </div>
 }

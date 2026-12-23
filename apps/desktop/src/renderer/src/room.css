@@ -199,6 +199,7 @@ button.sent-chip:hover { color: var(--text); }
 .preview-card { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 0; margin: 0; }
 .work-doc { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
 .work-doc > .settings-skeleton { padding: 0; }
+.work-doc-newer { position: sticky; bottom: 0; display: flex; align-items: center; gap: 6px; margin: 0; padding: var(--space-2) 0; background: var(--bg-window); }
 .work-doc pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: var(--fs-small); }
 .preview-card-stage { position: relative; width: min(100%, calc(min(70vh, 640px) * var(--pc-ratio, 1.6))); margin: 0 auto; overflow: hidden; border-radius: var(--radius-box); background: var(--fill-card); box-shadow: 0 0 0 1px var(--line); aspect-ratio: var(--pc-ratio, 1.6); }
 .preview-card-stage :is(img, canvas) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }

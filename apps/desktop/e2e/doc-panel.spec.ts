@@ -87,16 +87,7 @@ test('a document that is still being read shows placeholder rows in the panel, t
   const page = await roomWindow(app, keeper.id)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await windowSize(app, page, 1280, 820)
-  await app.evaluate(({ ipcMain }) => {
-    const reads = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers, read = reads.get('artifact:read')!
-    const held = globalThis as typeof globalThis & { endRead?: (fails: boolean) => void }
-    ipcMain.removeHandler('artifact:read')
-    ipcMain.handle('artifact:read', async (...args) => {
-      if (await new Promise<boolean>(resolve => { held.endRead = resolve })) throw new Error('unreadable')
-      return read(...args)
-    })
-  })
-  const endRead = (fails: boolean) => app!.evaluate((_electron, fails) => (globalThis as typeof globalThis & { endRead?: (fails: boolean) => void }).endRead!(fails), fails)
+  const endRead = await holdReads(app)
 
   const panel = page.getByTestId('work-panel'), doc = panel.getByTestId('work-doc'), rows = doc.locator('.settings-skeleton-row')
   const card = page.getByTestId('bots-thread').getByTestId('answer-file').filter({ hasText: '이사 견적.md' })
@@ -123,3 +114,82 @@ test('a document that is still being read shows placeholder rows in the panel, t
   await expect(doc.getByRole('alert')).toBeVisible()
   await expect(rows).toHaveCount(0)
 })
+
+test('a newer version that is still being read keeps the old text readable where it was and says so, then takes its place, and shows only the reason when it cannot be read', async () => {
+  const world = await peerWorld('e2e-doc-panel-newer', ['텃밭'], {})
+  const keeper = world.bots['텃밭']!
+  const artifacts = join(world.paths.cache, 'artifacts')
+  const plan = (last: string) => Buffer.from(['# 텃밭 일지', '', ...Array.from({ length: 60 }, (_, day) => `- ${day + 1}일째 물 주기`), `- ${last}`].join('\n'))
+  const first = await saveArtifact(artifacts, '텃밭 일지.md', plan('상추 심기'))
+  const second = await saveArtifact(artifacts, '텃밭 일지.md', plan('고추 심기'))
+  const third = await saveArtifact(artifacts, '텃밭 일지.md', plan('오이 심기'))
+  await mkdir(join(world.paths.cache, 'hand-ins'), { recursive: true })
+  await writeFile(join(world.paths.cache, 'hand-ins', 'previous'), `${second.artifact}\0${first.artifact}\n${third.artifact}\0${second.artifact}\n`)
+  await appendBotTurn(world.paths, keeper.id, { role: 'user', text: '텃밭 일지 써 줘', at: new Date(Date.now() - 120_000).toISOString() })
+  await appendBotTurn(world.paths, keeper.id, { role: 'assistant', text: '일지 써 뒀어요.', at: new Date(Date.now() - 110_000).toISOString(), files: [{ name: '텃밭 일지.md', href: artifactHref(first.artifact) }] })
+  app = await world.launch({ [keeper.name]: [
+    [{ say: `고추로 바꿨어요.\n\n[텃밭 일지.md](engram-artifact:${artifactHref(second.artifact)})` }],
+    [{ say: `오이로 바꿨어요.\n\n[텃밭 일지.md](engram-artifact:${artifactHref(third.artifact)})` }],
+  ] })
+  await expect((await listWindow(app)).getByTestId('list-window')).toBeVisible()
+  const page = await roomWindow(app, keeper.id)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await windowSize(app, page, 1280, 820)
+
+  const thread = page.getByTestId('bots-thread'), doc = page.getByTestId('work-panel').getByTestId('work-doc')
+  const rows = doc.locator('.settings-skeleton-row'), newer = doc.getByRole('status').filter({ hasText: '새 버전 여는 중' })
+  const ask = async (words: string) => {
+    await page.getByTestId('bots-input').fill(words)
+    await page.getByTestId('bots-input').press('Enter')
+  }
+  await thread.getByTestId('answer-file').filter({ hasText: '텃밭 일지.md' }).click()
+  await expect(doc.locator('li').last()).toHaveText('상추 심기')
+  await expect(doc).toHaveAttribute('aria-busy', 'false')
+  await expect(newer).toHaveCount(0)
+  const place = () => doc.evaluate(node => node.scrollTop)
+  await doc.evaluate(node => { node.scrollTop = 300 })
+  expect(await place()).toBe(300)
+
+  const endRead = await holdReads(app)
+  await ask('상추 말고 고추로 해 줘')
+  await expect(doc).toHaveAttribute('data-file', second.artifact, { timeout: 45_000 })
+  await expect(doc).toHaveAttribute('aria-busy', 'true')
+  await expect(newer).toBeVisible()
+  expect(await newer.evaluate(node => {
+    const box = node.parentElement!.getBoundingClientRect(), sign = node.getBoundingClientRect()
+    return sign.top >= box.top && sign.bottom <= box.bottom + 1
+  })).toBe(true)
+  await expect(rows).toHaveCount(0)
+  await expect(doc.locator('li').last()).toHaveText('상추 심기')
+  expect(await place()).toBe(300)
+  await mkdir(SHOTS, { recursive: true })
+  await writeFile(join(SHOTS, 'doc-newer-loading.png'), await windowPng(app, page))
+  await endRead(false)
+  await expect(doc.locator('li').last()).toHaveText('고추 심기')
+  await expect(newer).toHaveCount(0)
+  await expect(doc).toHaveAttribute('aria-busy', 'false')
+  expect(await place()).toBe(300)
+
+  await ask('고추 말고 오이로 해 줘')
+  await expect(doc).toHaveAttribute('data-file', third.artifact, { timeout: 45_000 })
+  await expect(newer).toBeVisible()
+  await expect(doc.locator('li').last()).toHaveText('고추 심기')
+  await endRead(true)
+  await expect(doc.getByRole('alert')).toBeVisible()
+  await expect(newer).toHaveCount(0)
+  await expect(doc.locator('li')).toHaveCount(0)
+  await expect(doc).toHaveAttribute('aria-busy', 'false')
+})
+
+async function holdReads(app: ElectronApplication): Promise<(fails: boolean) => Promise<void>> {
+  await app.evaluate(({ ipcMain }) => {
+    const reads = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers, read = reads.get('artifact:read')!
+    const held = globalThis as typeof globalThis & { endRead?: (fails: boolean) => void }
+    ipcMain.removeHandler('artifact:read')
+    ipcMain.handle('artifact:read', async (...args) => {
+      if (await new Promise<boolean>(resolve => { held.endRead = resolve })) throw new Error('unreadable')
+      return read(...args)
+    })
+  })
+  return fails => app.evaluate((_electron, fails) => (globalThis as typeof globalThis & { endRead?: (fails: boolean) => void }).endRead!(fails), fails)
+}

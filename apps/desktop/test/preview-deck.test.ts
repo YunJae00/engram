@@ -2,7 +2,8 @@ import { createElement } from 'react'
 import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
-import { WorkChip, WorkPanel, watchedLane, frontFrame, panelShown, previewAppVisible, previewNeighbor, previewSlot, shownFrames, useWorkPanel } from '../src/renderer/src/components/WorkPanel.js'
+import { DocPage, WorkChip, WorkPanel, watchedLane, frontFrame, panelShown, previewAppVisible, previewNeighbor, previewSlot, shownFrames, useWorkPanel } from '../src/renderer/src/components/WorkPanel.js'
+import { t } from '../src/renderer/src/i18n.js'
 import type { PreviewFrame } from '../src/renderer/src/components/usePreviewFrames.js'
 import type { Seat } from '../src/renderer/src/components/WorkPanel.js'
 vi.stubGlobal('localStorage', { getItem: () => null })
@@ -119,4 +120,17 @@ it('the panel watches the member the person picked while it is on a screen, else
   expect(watchedLane(['bot-kiln@clay'], 'bot-kiln@clay', 'bot-kiln@glaze')).toBe('bot-kiln@clay')
   expect(watchedLane(['bot-kiln@glaze'], 'bot-kiln@clay')).toBe('bot-kiln@glaze')
   expect(watchedLane([], 'bot-kiln')).toBe('bot-kiln')
+})
+it('a document says it is loading whenever the text on screen belongs to another version, and keeps that text readable', () => {
+  const page = (shown: string, read?: Parameters<typeof DocPage>[0]['read']) => {
+    const html = renderToStaticMarkup(createElement(DocPage, { shown, read }))
+    return { busy: html.includes('aria-busy="true"'), rows: html.includes('settings-skeleton-row'), newer: html.includes(t('artifact.loadingNewer')), text: html.includes('모종 심는 날'), reason: html.includes('role="alert"') }
+  }
+  const view = { name: '텃밭.txt', text: '모종 심는 날' }
+  const none = { busy: false, rows: false, newer: false, text: false, reason: false }
+  expect(page('one')).toEqual({ ...none, busy: true, rows: true })
+  expect(page('one', { id: 'one', view })).toEqual({ ...none, text: true })
+  expect(page('two', { id: 'one', view })).toEqual({ ...none, busy: true, newer: true, text: true })
+  expect(page('two', { id: 'two', view: null })).toEqual({ ...none, reason: true })
+  expect(page('three', { id: 'two', view: null })).toEqual({ ...none, busy: true, rows: true })
 })
