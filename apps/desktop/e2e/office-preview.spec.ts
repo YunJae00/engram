@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2 } from 'core'
 import { mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, near, sendEngramEvent, settleAnimations, steadily, windowSize } from './navigation.js'
+import { closeTestApp, near, scrollThread, sendEngramEvent, settleAnimations, steadily, windowSize } from './navigation.js'
 import { roomWindow } from './room-window.mjs'
 
 test('Office activity events show a localized card without an image', async () => {
@@ -74,9 +74,9 @@ test('Office activity card can be closed without hover so it stops covering the 
         .filter(rect => rect.bottom > view.top && rect.top < view.bottom)
         .some(rect => rect.left < box.right && rect.right > box.left && Math.max(rect.top, view.top) < box.bottom && rect.bottom > box.top)
     })
-    await thread.evaluate(node => { node.scrollTop = 0 })
+    await scrollThread(thread, 'top')
     expect(await overlaps()).toBe(false)
-    await thread.evaluate(node => { node.scrollTop = node.scrollHeight })
+    await scrollThread(thread, 'bottom')
     expect(await overlaps()).toBe(false)
     await pill.click()
     await expect(card).toBeVisible()

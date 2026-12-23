@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault } from 'core'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, sendEngramEvent, settleAnimations, windowPng, windowSize } from './navigation.js'
+import { closeTestApp, scrollThread, sendEngramEvent, settleAnimations, windowPng, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -74,8 +74,8 @@ test('the work panel covers no chat bubble', async () => {
 
     for (const theme of ['light', 'dark']) {
       await page.evaluate(theme => document.documentElement.setAttribute('data-theme', theme), theme)
-      for (const at of ['top', 'bottom']) {
-        await thread.evaluate((node, at) => { node.scrollTop = at === 'top' ? 0 : node.scrollHeight }, at)
+      for (const at of ['top', 'bottom'] as const) {
+        await scrollThread(thread, at)
         await settleAnimations(page)
         const { cards, bubbles } = await inspect()
         await shot(`${theme}-${at}.png`)

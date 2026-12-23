@@ -86,6 +86,22 @@ export async function steadily(page: Page, read: () => Promise<number[]>): Promi
   }
 }
 
+export async function turnsDrawn(thread: Locator): Promise<void> {
+  await expect.poll(() => thread.evaluate(node => {
+    const view = node.getBoundingClientRect()
+    return [...node.querySelectorAll('.bubble-turn > *')].filter(one => {
+      const box = one.getBoundingClientRect()
+      return box.height > 0 && box.bottom > view.top && box.top < view.bottom && !one.checkVisibility({ contentVisibilityAuto: true })
+    }).map(one => (one.textContent ?? '').trim().slice(0, 40))
+  }), { message: 'every turn in view is drawn' }).toEqual([])
+}
+
+export async function scrollThread(thread: Locator, at: 'top' | 'middle' | 'bottom'): Promise<void> {
+  await thread.evaluate((node, share) => { node.scrollTop = (node.scrollHeight - node.clientHeight) * share }, { top: 0, middle: 0.5, bottom: 1 }[at])
+  await steadily(thread.page(), () => thread.evaluate(node => [node.scrollTop, node.scrollHeight]))
+  await turnsDrawn(thread)
+}
+
 export async function threadAtFoot(thread: Locator): Promise<void> {
   await steadily(thread.page(), () => thread.evaluate(node => [node.scrollHeight, node.clientHeight]))
   await expect.poll(() => thread.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(1)

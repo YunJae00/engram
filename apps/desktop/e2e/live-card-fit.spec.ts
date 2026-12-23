@@ -3,7 +3,7 @@ import { appendBotTurn, createBot, initVault, resetBotsToV2, type Bot } from 'co
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, settleAnimations, windowSize } from './navigation.js'
+import { closeTestApp, scrollThread, settleAnimations, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const TMP = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -92,7 +92,7 @@ test('the work panel docks beside the chat and never covers a bubble or the comp
       const docked = width >= 980
       await expect(page.getByTestId(docked ? 'work-panel' : 'work-chip')).toBeVisible({ timeout: 20_000 })
       for (const at of ['top', 'middle', 'bottom'] as const) {
-        await page.locator('.bots-thread').evaluate((node, at) => { node.scrollTop = at === 'top' ? 0 : at === 'middle' ? (node.scrollHeight - node.clientHeight) / 2 : node.scrollHeight }, at)
+        await scrollThread(page.locator('.bots-thread'), at)
         await settleAnimations(page)
         const problems = async () => {
           const view = await scene(page), issues: string[] = [], marker = `WORK-PANEL ${width} ${at}`

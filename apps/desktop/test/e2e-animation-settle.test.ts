@@ -12,6 +12,13 @@ test('no spec awaits an animation\'s finished promise: a cancelled animation rej
   expect(['member.finishedAt', 'team.members[0]!.finishedAt!'].map(line => RAW.test(line))).toEqual([false, false])
 })
 
+test('no spec takes settled animations for a drawn thread: after a jump a turn stays undrawn for a frame with nothing animating, so jumps go through scrollThread', () => {
+  const JUMP = /scrollTop = .*\n\s*await settleAnimations\(/
+  const dir = new URL('../e2e/', import.meta.url)
+  expect(readdirSync(dir).filter(name => name.endsWith('.ts') && JUMP.test(readFileSync(new URL(name, dir), 'utf8')))).toEqual([])
+  expect(JUMP.test('await thread.evaluate(node => { node.scrollTop = 0 })\n  await settleAnimations(page)')).toBe(true)
+})
+
 test('settling counts frames until no finite animation runs and stops on the frame it ends, so one whose finished promise never settles cannot hold it and a hidden window drawing a few frames a second pays no frames after it', async () => {
   const fake = (frames: number, endTime: number) => ({ frames, playState: 'running', finished: new Promise(() => undefined), effect: { getComputedTiming: () => ({ endTime }) } })
   const fading = fake(3, 72), swapped = fake(1, 200), looping = fake(Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY)

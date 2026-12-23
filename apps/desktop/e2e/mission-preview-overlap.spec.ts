@@ -1,5 +1,5 @@
 import { expect, test, _electron as electron, type ElectronApplication, type Locator, type Page } from '@playwright/test'
-import { closeTestApp, sendEngramEvent, settleAnimations, windowSize } from './navigation.js'
+import { closeTestApp, scrollThread, sendEngramEvent, settleAnimations, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { appendBotTurn, createBot, initVault, resetBotsToV2, type Bot } from 'core'
 import { createServer, type Server } from 'node:http'
@@ -62,10 +62,7 @@ test.afterAll(async () => {
 })
 
 async function expectAnswerClear(page: Page, pane: Locator): Promise<void> {
-  await pane.getByTestId('bots-thread').evaluate(async (thread) => {
-    thread.scrollTop = thread.scrollHeight
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-  })
+  await scrollThread(pane.getByTestId('bots-thread'), 'bottom')
   const boxes = await page.getByTestId('room-view').evaluate((node) => {
     const rect = (el: Element) => { const { top, bottom, left, right } = el.getBoundingClientRect(); return { top, bottom, left, right } }
     const paragraphs = [...node.querySelectorAll('.bubble-msg.assistant')].at(-1)!.querySelectorAll('p')

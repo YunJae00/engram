@@ -3,7 +3,7 @@ import { appendBotTurn, initVault } from 'core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, threadAtFoot, windowSize } from './navigation.js'
+import { closeTestApp, threadAtFoot, turnsDrawn, windowSize } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
@@ -49,6 +49,7 @@ test('an in-view message with empty space above it is fully opaque', async () =>
   expect(spot.inView).toBe(true)
   expect(spot.above).toBeGreaterThan(0)
   expect(spot.opaque).toBe(true)
+  await turnsDrawn(thread)
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
   const [first, last] = await app.evaluate(async ({ BrowserWindow }, { points, width, url }) => {
     const image = await BrowserWindow.getAllWindows().find(one => one.webContents.getURL() === url)!.webContents.capturePage(), size = image.getSize(), bitmap = image.toBitmap(), scale = size.width / width
