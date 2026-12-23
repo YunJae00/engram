@@ -17,6 +17,7 @@ export function useLeaving<T extends HTMLElement>(length: Parameters<typeof moti
   const attach = useCallback((node: T | null) => {
     const gone = node ? null : live.current
     live.current = node
+    for (const old of node?.parentElement?.querySelectorAll(':scope > [data-motion="exit"][aria-hidden]') ?? []) if (old.className === node!.className) old.remove()
     if (gone) leave(gone as unknown as LeavingNode, copy => { const placed = copy as unknown as T; gone.after(placed); sameView(gone, placed) }, motionMs(length))
   }, [length])
   return [live, attach]

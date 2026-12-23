@@ -45,7 +45,7 @@ const watchList = (page: Page) => page.evaluate(() => {
     for (const row of document.querySelectorAll<HTMLElement>('.list-row[data-motion]')) {
       const id = row.dataset.testid!, motion = row.dataset.motion!
       if (log.rows.some(one => one.id === id && one.motion === motion)) continue
-      const own = row.getAnimations(), all = document.querySelector('.list-panel')!.getAnimations({ subtree: true }).filter(one => !(one.effect as KeyframeEffect).target!.closest('.avatar') && !['settle', 'settle-current'].includes((one as CSSAnimation).animationName)), running = all.some(one => one.playState === 'running'), at = all.map(one => one.currentTime)
+      const own = row.getAnimations(), all = document.querySelector('.list-panel')!.getAnimations({ subtree: true }).filter(one => !(one.effect as KeyframeEffect).target!.closest('.avatar') && !['settle', 'settle-current'].includes((one as CSSAnimation).animationName) && (one as CSSTransition).transitionProperty !== 'background-color'), running = all.some(one => one.playState === 'running'), at = all.map(one => one.currentTime)
       const path = all.length ? Array.from({ length: 9 }, (_, step) => { for (const one of all) { one.pause(); one.currentTime = Number(one.effect!.getTiming().duration) * step / 8 } return below() }) : []
       all.forEach((one, index) => { one.currentTime = at[index]!; one.play() })
       log.rows.push({ id, motion, names: own.map(one => (one as CSSAnimation).animationName), durations: [...new Set(all.map(one => Number(one.effect!.getTiming().duration)))], running, changes: [...new Set(all.flatMap(one => (one.effect as KeyframeEffect).getKeyframes().flatMap(frame => Object.keys(frame))))].filter(key => !['offset', 'computedOffset', 'easing', 'composite'].includes(key)).sort(), inner: row.firstElementChild!.getAnimations().map(one => (one as CSSAnimation).animationName), path })
@@ -72,6 +72,7 @@ test('a new bot row slides in over the enter token while what is below moves dow
   const page = await launch('none', seedVisualVault)
   await expect(page.locator('.list-row[data-motion]')).toHaveCount(0)
   expect(await page.evaluate(() => document.getAnimations().filter(one => one instanceof CSSAnimation && (one.effect as KeyframeEffect).target?.closest('.list-row') && !(one.effect as KeyframeEffect).target!.closest('.avatar')).map(one => `${(one as CSSAnimation).animationName} ${(one.effect as KeyframeEffect).target!.className}`))).toEqual([])
+  await page.addStyleTag({ content: '.list-row-main { transition-duration: 3s }' })
   await watchList(page)
   const start = (await listLog(page)).frames.at(-1) ?? await restBelow(page)
   const id = await newBot(page), row = page.getByTestId(`list-row-${id}`)
@@ -220,6 +221,27 @@ test('a menu, a sheet and the settings each leave with one short exit of their o
     const sheet = { cls: 'sheet-scrim', names: ['fade-out'], durations: [base], sheet: ['sheet-out'], changes: ['opacity', 'transform'], quiet: true, hidden: true }
     expect(await left(page)).toEqual(reduced ? [] : [{ cls: 'list-menu', ...menu }, { ...sheet, scrolled: 0 }, { ...sheet, scrolled: 90 }, { cls: 'chat-add-menu', ...menu }, { cls: 'mention-list', ...menu }])
     await expect(page.locator('[data-motion="exit"]')).toHaveCount(0)
+  }
+})
+
+test('a menu, a sheet or the settings opened again while the last one is still leaving is drawn once', async () => {
+  const page = await launch('none', seedVisualVault)
+  for (const [opener, view, close] of [['list-plus', '.list-menu', ''], ['list-me', '.sheet-scrim', '.sheet-close'], ['list-settings', '.sheet-scrim', '[data-testid=sheet-close]'], ['bots-input-add', '.chat-add-menu', '']] as const) {
+    await page.getByTestId(opener).click()
+    await expect(page.locator(view)).toHaveCount(1)
+    if (opener === 'list-settings') await expect(page.getByTestId('settings-view')).toBeVisible()
+    const drawn = await page.evaluate(async ([opener, view, close]) => {
+      const press = async (selector: string) => {
+        document.querySelector<HTMLElement>(selector)!.click()
+        await new Promise(done => setTimeout(done))
+        return [...document.querySelectorAll<HTMLElement>(view)].map(one => one.inert)
+      }
+      const again = `[data-testid="${opener}"]`
+      return [await press(close || again), await press(again)]
+    }, [opener, view, close] as const)
+    expect(drawn, opener).toEqual([[true], [false]])
+    await page.keyboard.press('Escape')
+    await expect(page.locator(view)).toHaveCount(0)
   }
 })
 

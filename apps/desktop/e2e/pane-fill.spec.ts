@@ -256,6 +256,14 @@ test('the work panel put away slides out over a chat that already has its room, 
     expect(await list.evaluate(() => (window as unknown as { panelLog: unknown[] }).panelLog)).toEqual(reduced ? [] : [{ names: ['exit-side'], durations: [slow], painted: true, filled: true, hidden: true }])
     await list.getByTestId('work-chip').click()
     await expect(panel).toBeVisible()
+    expect(await list.evaluate(async () => {
+      const press = async (id: string) => {
+        document.querySelector<HTMLElement>(`[data-testid="${id}"]`)!.click()
+        await new Promise(done => setTimeout(done))
+        return [...document.querySelectorAll<HTMLElement>('.work-panel')].map(one => one.inert)
+      }
+      return [await press('work-panel-close'), await press('work-chip')]
+    }), 'opened again while it is still leaving, the panel is drawn once').toEqual([reduced ? [] : [true], [false]])
   }
   await list.emulateMedia({ reducedMotion: 'no-preference' })
 })
