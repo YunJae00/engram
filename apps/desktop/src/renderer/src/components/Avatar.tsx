@@ -53,7 +53,7 @@ export function Avatar({ name, seed, image, hue, size, state = 'idle', away }: {
   const initial = [...name.trim()][0]?.toUpperCase()
   const drawn = shown === MASCOT || !(shown || initial)
   return <span className="avatar" data-face={drawn ? 'character' : shown ? 'picture' : 'initial'} data-size={size} data-hue={hue ?? avatarHue(seed)} data-state={state} data-away={away || undefined} data-motion={was.moved ? 'react' : undefined} data-beat={mix(seed, 3) % 12} aria-hidden>
-    {drawn ? face(undefined, undefined, seed) : shown ? <img data-art src={shown} alt="" draggable={false} onError={() => setFailed(shown)} /> : initial}
+    {drawn ? face(undefined, undefined, seed) : shown ? <img data-art src={shown} alt="" draggable={false} onError={() => setFailed(shown)} /> : <span className="avatar-initial">{initial}</span>}
   </span>
 }
 

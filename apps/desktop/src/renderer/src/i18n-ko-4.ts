@@ -509,6 +509,7 @@ export const ko4 = {
   'setup.pauseSignIn': '설정에서 AI에 다시 로그인해 주세요.',
   'setup.pauseSome': '일부는 아직 정리하지 못했어요. 곧 다시 해 볼게요.',
   'setup.pauseSilent': 'AI가 답하지 않았어요. 곧 다시 해 볼게요.',
+  'artifact.loading': '파일 여는 중',
   'artifact.unavailable': '이 파일을 열 수 없어요. 봇에게 확인해 달라고 해 보세요.',
   'artifact.noPreview': '이 파일은 여기서 볼 수 없어요. 폴더에서 열어 주세요.',
   'pill.atWork': '{app}에서 일하는 중',

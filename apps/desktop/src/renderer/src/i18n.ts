@@ -945,6 +945,7 @@ export const en = {
   'setup.pauseSignIn': 'The AI needs you to sign in again in Settings.',
   'setup.pauseSome': 'Some of it couldn\'t be sorted yet. Trying again shortly.',
   'setup.pauseSilent': 'The AI didn\'t answer. Trying again shortly.',
+  'artifact.loading': 'Opening the file',
   'artifact.unavailable': 'This file can\'t be opened. Ask the bot to check it.',
   'artifact.noPreview': 'This file can\'t be shown here. Open it from its folder.',
   'pill.atWork': 'Bots at work · {app}',

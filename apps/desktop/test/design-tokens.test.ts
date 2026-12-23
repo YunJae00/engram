@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { contrastRatio, type Rgba } from '../e2e/visual/spec.js'
-import { ACCENT_HOSTS, NEUTRAL, scan, scanAccentFills, scanCode, scanNative, scanPairs, scanSheet, scanSurfaceTones, TEXT_ON, themeTokens, TINTS } from '../../../scripts/token-scan.mjs'
+import { ACCENT_HOSTS, NEUTRAL, scan, scanAccentFills, scanCode, scanCodeType, scanNative, scanPairs, scanSheet, scanSurfaceTones, scanType, scanUnused, TEXT_ON, themeTokens, TINTS } from '../../../scripts/token-scan.mjs'
 
 const ROOT = join(__dirname, '../../..')
 const SRC = join(__dirname, '../src/renderer/src')
@@ -55,7 +55,7 @@ describe('design tokens', () => {
   it('sets every screen in the bundled Korean font, with one type scale, and code in the bundled mono', () => {
     expect(raw('root', '--font')).toMatch(/^'Pretendard Variable', Pretendard, -apple-system, /)
     expect(raw('root', '--mono')).toMatch(/^'Spline Sans Mono', ui-monospace, .*'Pretendard Variable', monospace$/)
-    const scale = { '--t-display': '700 22px/30px', '--t-title': '600 16px/22px', '--t-name': '600 14px/20px', '--t-chat': '400 15px/24px', '--t-body': '400 14px/20px', '--t-secondary': '400 13px/18px', '--t-caption': '500 12px/16px', '--t-micro': '600 11px/14px' }
+    const scale = { '--t-display': '700 22px/30px', '--t-title': '600 16px/22px', '--t-name': '600 14px/20px', '--t-chat': '400 15px/24px', '--t-body': '400 14px/21px', '--t-secondary': '400 13px/20px', '--t-caption': '500 12px/18px', '--t-micro': '600 11px/14px' }
     for (const [name, value] of Object.entries(scale)) expect(raw('root', name), name).toBe(`${value} var(--font)`)
     const fonts = readFileSync(join(SRC, 'assets/fonts/fonts.css'), 'utf8')
     expect(fonts.match(/font-display: block;/g)).toHaveLength(2)
@@ -147,6 +147,39 @@ describe('token scan', () => {
     expect(scanSurfaceTones(sheet(neutral('#FFFFFF'), neutral('#1B1B1D')))).toEqual([])
     expect(scanSurfaceTones(sheet(neutral('#FFFFFF').replace('--bg-sidebar: #FFFFFF', '--bg-sidebar: #F6F2E9'), neutral('#1B1B1D')))).toEqual(["[data-theme='light'] --bg-sidebar #F6F2E9 is tinted (chroma 13); surfaces stay neutral and colour comes only from the accent"])
     expect(scanSurfaceTones(sheet(neutral('#FFFFFF'), neutral('#1B1B1D').replace('--line: rgba(30, 30, 32, 0.1)', '--line: rgba(245, 241, 220, 0.1)')))).toHaveLength(1)
+  })
+
+  it('flags a font size that is not a step of the scale, in a sheet or in a component, and passes one that follows its box', () => {
+    const steps = ':root {\n  --t-note: 400 13px/20px var(--font);\n  --fs-note: 13px;\n}\n'
+    const type = (text: string) => scanType([{ file: 'x.css', text }], steps).map(hit => hit.replace(/^x\.css /, ''))
+    expect(type('.a { font-size: 13px; }')).toEqual(['.a: font-size 13px is not a step of the type scale'])
+    expect(type('.a { color: red;\n  font-size:.8em }')).toEqual(['.a: font-size .8em is not a step of the type scale'])
+    expect(type('.a { font-size: var(--fs-note, 13px); }')).toEqual(['.a: font-size var(--fs-note, 13px) is not a step of the type scale'])
+    expect(type('.a { font: 600 12px/18px var(--font); }')).toEqual(['.a: font 600 12px/18px var(--font) is not a step of the type scale'])
+    expect(type('@media (max-width: 9px) { .a { font-size: 12px; } }')).toHaveLength(1)
+    expect(type('.a { font: var(--t-note); } .b { font-size: var(--fs-note); font-family: var(--mono); } .c { font: inherit; } .d { font-size: 40cqh; font-weight: 600; } /* .e { font-size: 9px; } */')).toEqual([])
+    const code = (line: string) => scanCodeType('x.tsx', line).length
+    for (const line of ['<i style={{ fontSize: 12 }} />', '<text fontSize="9">', "node.style.lineHeight = '1.2'", 'const css = `.a { font-size: 12px }`', "ctx.font = '12px serif'"]) expect(code(line), line).toBe(1)
+    for (const line of ['<i style={{ width: 12 }} />', "import './assets/fonts/fonts.css'", 'const fontReady = document.fonts.ready']) expect(code(line), line).toBe(0)
+  })
+
+  it('flags small text set tighter than 1.5, and leaves headings and glyph boxes alone', () => {
+    const steps = ':root {\n  --t-note: 400 13px/20px var(--font);\n  --fs-note: 13px;\n  --fs-loud: 18px;\n}\n'
+    const tight = (text: string) => scanType([{ file: 'x.css', text }], steps).map(hit => hit.replace(/^x\.css /, ''))
+    expect(tight('.a { line-height: 1.35; }')).toEqual(['.a: line-height 1.35 is under 1.5'])
+    expect(tight('.a { font-size: var(--fs-note); line-height: 18px; }')).toEqual(['.a: line-height 18px is under 1.5'])
+    expect(tight('.a { font: var(--t-note); line-height: 19px; }')).toEqual(['.a: line-height 19px is under 1.5'])
+    expect(tight('.a { font-size: var(--fs-note); line-height: 20px; } .b { font-size: var(--fs-loud); line-height: 24px; } .c { line-height: 1; } .d { line-height: 0; }')).toEqual([])
+    for (const name of ['--t-body', '--t-secondary', '--t-caption']) {
+      const [, size, leading] = /(\d+)px\/(\d+)px/.exec(raw('root', name))!
+      expect(Number(leading) / Number(size), name).toBeGreaterThanOrEqual(1.5)
+    }
+  })
+
+  it('flags a token nothing reads, wherever it is set, and counts a read from a sheet, a script or another token', () => {
+    const sheet = ':root {\n  --fs-note: 13px;\n  --fs-huge: 40px;\n  --gap: 4px;\n  --gap-wide: calc(2 * var(--gap));\n  --pace: 90ms;\n}\n'
+    expect(scanUnused(sheet, ['.a { font-size: var(--fs-note); --fs-huge: 30px; margin: var(--gap-wide); }', "useLeaving('--pace')"])).toEqual(['--fs-huge is defined but never used'])
+    expect(scanUnused(sheet, ['.a { font-size: var(--fs-note-2); }']).sort()).toEqual(['--fs-huge is defined but never used', '--fs-note is defined but never used', '--gap-wide is defined but never used', '--pace is defined but never used'])
   })
 
   it('counts a token only when both themes define it, or the shared block does', () => {

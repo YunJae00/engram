@@ -57,7 +57,7 @@ describe('avatar', () => {
   it('is an image or an initial at every size, and never a canvas, a drawn wave or a gradient', () => {
     for (const size of SIZES) {
       const initial = render({ size })
-      expect(initial).toMatch(exact(`${opening('initial', size)}도</span>`))
+      expect(initial).toMatch(exact(`${opening('initial', size)}<span class="avatar-initial">도</span></span>`))
       const image = render({ size, image: PIXEL })
       expect(image).toMatch(exact(`${opening('picture', size)}<img data-art="true" src="${PIXEL}" alt="" draggable="false"/></span>`))
       for (const html of [initial, image]) expect(html).not.toMatch(/<canvas|<svg|<path|gradient|data-motion|data-character/)
@@ -351,8 +351,10 @@ describe('avatar', () => {
 
   it('sizes the initial to sit inside its circle at every size', () => {
     const css = readFileSync(join(SRC, 'answer.css'), 'utf8')
+    const share = Number(/\n\.avatar-initial \{ font-size: (\d+)cqh; \}/.exec(css)?.[1]), small = Number(/\n\.avatar:is\(\[data-size='12'\], \[data-size='20'\]\) > \.avatar-initial \{ font-size: (\d+)cqh; \}/.exec(css)?.[1])
+    expect(css).toContain("\n.avatar[data-face='initial'] { container-type: size; }")
     for (const size of SIZES) {
-      const font = Number(new RegExp(`\\.avatar\\[data-size='${size}'\\] \\{[^}]*font-size: (\\d+)px;`).exec(css)?.[1])
+      const font = size * (size <= 20 ? small : share) / 100
       expect(font, `${size}px`).toBeGreaterThanOrEqual(10)
       expect(font / size, `${size}px`).toBeLessThanOrEqual(0.5)
       expect(font / size, `${size}px`).toBeGreaterThanOrEqual(0.4)

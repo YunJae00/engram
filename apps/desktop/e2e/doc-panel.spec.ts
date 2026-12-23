@@ -75,3 +75,51 @@ test('a document a bot made opens beside the chat, the chat stays usable, and a 
   await newer.click()
   await expect(cards.nth(1)).toBeFocused()
 })
+
+test('a document that is still being read shows placeholder rows in the panel, then its text, and a file that cannot be read shows only the reason', async () => {
+  const world = await peerWorld('e2e-doc-panel-loading', ['살림'], {})
+  const keeper = world.bots['살림']!
+  const kept = await saveArtifact(join(world.paths.cache, 'artifacts'), '이사 견적.md', Buffer.from('# 이사 견적\n\n- 포장 이사 두 곳'))
+  await appendBotTurn(world.paths, keeper.id, { role: 'user', text: '이사 견적 적어 둬', at: new Date(Date.now() - 120_000).toISOString() })
+  await appendBotTurn(world.paths, keeper.id, { role: 'assistant', text: '적어 뒀어요.', at: new Date(Date.now() - 110_000).toISOString(), files: [{ name: '이사 견적.md', href: artifactHref(kept.artifact) }] })
+  app = await world.launch({})
+  await expect((await listWindow(app)).getByTestId('list-window')).toBeVisible()
+  const page = await roomWindow(app, keeper.id)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await windowSize(app, page, 1280, 820)
+  await app.evaluate(({ ipcMain }) => {
+    const reads = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers, read = reads.get('artifact:read')!
+    const held = globalThis as typeof globalThis & { endRead?: (fails: boolean) => void }
+    ipcMain.removeHandler('artifact:read')
+    ipcMain.handle('artifact:read', async (...args) => {
+      if (await new Promise<boolean>(resolve => { held.endRead = resolve })) throw new Error('unreadable')
+      return read(...args)
+    })
+  })
+  const endRead = (fails: boolean) => app!.evaluate((_electron, fails) => (globalThis as typeof globalThis & { endRead?: (fails: boolean) => void }).endRead!(fails), fails)
+
+  const panel = page.getByTestId('work-panel'), doc = panel.getByTestId('work-doc'), rows = doc.locator('.settings-skeleton-row')
+  const card = page.getByTestId('bots-thread').getByTestId('answer-file').filter({ hasText: '이사 견적.md' })
+  await card.click()
+  await expect(doc.getByRole('status', { name: '파일 여는 중', exact: true })).toBeVisible()
+  await expect(rows).toHaveCount(7)
+  await expect(doc).toHaveAttribute('aria-busy', 'true')
+  expect(await doc.evaluate(node => {
+    const box = node.getBoundingClientRect(), row = node.querySelector('.settings-skeleton-row')!.getBoundingClientRect()
+    return { left: Math.abs(row.left - box.left) <= 1, right: Math.abs(row.right - box.right) <= 1, scrolls: node.scrollWidth > node.clientWidth }
+  })).toEqual({ left: true, right: true, scrolls: false })
+  await mkdir(SHOTS, { recursive: true })
+  await writeFile(join(SHOTS, 'doc-loading.png'), await windowPng(app, page))
+  await endRead(false)
+  await expect(doc.getByRole('heading', { name: '이사 견적', exact: true })).toBeVisible()
+  await expect(rows).toHaveCount(0)
+  await expect(doc).toHaveAttribute('aria-busy', 'false')
+
+  await panel.getByTestId('work-panel-close').click()
+  await expect(panel).toHaveCount(0)
+  await card.click()
+  await expect(rows).toHaveCount(7)
+  await endRead(true)
+  await expect(doc.getByRole('alert')).toBeVisible()
+  await expect(rows).toHaveCount(0)
+})

@@ -237,7 +237,7 @@ test('a working turn shows one live step line that follows each step and is gone
   expect(await page.locator('.answer-sites img.site-icon').evaluate(async (node: HTMLImageElement) => { await node.decode(); return node.naturalWidth })).toBe(1)
   await expect(page.locator('.bubble-msg.assistant').locator('.bubble-msg-body a')).toHaveCount(0)
   await expect(page.locator('.bubble-msg.assistant').locator('.answer-sites a')).toHaveAttribute('href', 'https://example.com/research')
-  expect(await page.locator('.bubble-msg-body h2').evaluate(node => [getComputedStyle(node).fontSize, getComputedStyle(node.parentElement!).fontSize])).toEqual(['17px', '15px'])
+  expect(await page.locator('.bubble-msg-body h2').evaluate(node => [getComputedStyle(node).fontSize, getComputedStyle(node.parentElement!).fontSize])).toEqual(['18px', '15px'])
   await expect(page.getByTestId('preview-card')).toHaveCount(0)
   await expect(page.getByTestId('work-chip')).toHaveCount(0)
   await expect(page.locator('.web-pane')).toBeHidden()

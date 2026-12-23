@@ -107,6 +107,38 @@ export function scanSurfaceTones(tokens) {
   }))
 }
 
+const rulesOf = (text) => [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, head, body]) => ({ head: head.trim().replace(/\s+/g, ' '), value: name => [...body.matchAll(new RegExp(`(?:^|[;\\s])${name}\\s*:\\s*([^;]+)`, 'g'))].at(-1)?.[1].trim() }))
+const SCALE_SIZE = /^(?:inherit|var\(--fs-[\w-]+\)|[\d.]+cq[hw])$/
+const SCALE_FONT = /^(?:inherit|var\(--t-[\w-]+\))$/
+const LEAST_LEADING = 1.5
+const SMALL_TEXT = 14
+
+export function scanType(sheets, tokens) {
+  const sizes = Object.fromEntries([...tokens.matchAll(/(--fs-[\w-]+):\s*([\d.]+)px;/g)].map(match => [match[1], Number(match[2])]))
+  const steps = Object.fromEntries([...tokens.matchAll(/(--t-[\w-]+):\s*\d+ ([\d.]+)px\//g)].map(match => [match[1], Number(match[2])]))
+  const named = (value, table) => table[/^var\((--[\w-]+)\)$/.exec(value ?? '')?.[1]]
+  return sheets.flatMap(({ file, text }) => rulesOf(text).flatMap(({ head, value }) => {
+    const size = value('font-size'), font = value('font'), leading = value('line-height')
+    const px = named(size, sizes) ?? named(font, steps)
+    const [, amount, unit] = /^([\d.]+)(px)?$/.exec(leading ?? '') ?? []
+    const ratio = unit ? Number(amount) / px : Number(amount)
+    return [
+      ...(size && !SCALE_SIZE.test(size) ? [`${file} ${head}: font-size ${size} is not a step of the type scale`] : []),
+      ...(font && !SCALE_FONT.test(font) ? [`${file} ${head}: font ${font} is not a step of the type scale`] : []),
+      ...(ratio > 1 && ratio < LEAST_LEADING && !(px > SMALL_TEXT) ? [`${file} ${head}: line-height ${leading} is under ${LEAST_LEADING}`] : []),
+    ]
+  }))
+}
+
+export function scanUnused(tokens, texts) {
+  const used = new Set([tokens, ...texts].flatMap(text => [...text.matchAll(/(?:var\(\s*|['"`])(--[\w-]+)/g)].map(match => match[1])))
+  return [...names(tokens)].filter(name => !used.has(name)).map(name => `${name} is defined but never used`)
+}
+
+export function scanCodeType(file, text) {
+  return text.split('\n').flatMap((line, index) => /\b(?:fontSize|lineHeight)\b\s*[=:]|\bfont-size\s*[=:]|\bfont\s*[=:]\s*\{?\s*['"`]/.test(line) ? [`${file}:${index + 1} type set in code instead of a stylesheet: ${line.trim().slice(0, 90)}`] : [])
+}
+
 export function scanCode(file, text) {
   return text.split('\n').flatMap((line, index) => COLOUR.test(line.replace(/&#x?[0-9a-f]+;/gi, '')) || PAINT.test(line) ? [`${file}:${index + 1} colour literal: ${line.trim().slice(0, 90)}`] : [])
 }
@@ -126,11 +158,16 @@ export function scan(root = process.cwd()) {
   for (const file of sheets) for (const name of names(readFileSync(file, 'utf8'))) local.add(name)
   for (const file of files.filter(file => /\.tsx?$/.test(file))) for (const match of readFileSync(file, 'utf8').matchAll(/['"`](--[\w-]+)['"`]/g)) local.add(match[1])
   const code = [...files.filter(file => /\.tsx?$/.test(file)), ...walk(join(root, RENDERER, '..')).filter(file => file.endsWith('.html'))]
+  const styles = sheets.map(file => ({ file: repoPath(root, file), text: readFileSync(file, 'utf8') }))
+  const scripts = files.filter(file => /\.tsx?$/.test(file)).map(file => ({ file: repoPath(root, file), text: readFileSync(file, 'utf8') }))
   return [
+    ...scanType(styles, tokens),
+    ...scanUnused(tokens, [...styles, ...scripts].map(({ text }) => text)),
+    ...scripts.flatMap(({ file, text }) => scanCodeType(file, text)),
     ...oneSided.map(name => `${skipped[0]} ${name} is defined for one theme only`),
     ...sheets.flatMap(file => scanSheet(repoPath(root, file), readFileSync(file, 'utf8'), defined, local)),
-    ...scanPairs(sheets.map(file => ({ file: repoPath(root, file), text: readFileSync(file, 'utf8') }))),
-    ...scanAccentFills(sheets.map(file => ({ file: repoPath(root, file), text: readFileSync(file, 'utf8') }))),
+    ...scanPairs(styles),
+    ...scanAccentFills(styles),
     ...scanSurfaceTones(tokens),
     ...code.flatMap(file => scanCode(repoPath(root, file), readFileSync(file, 'utf8'))),
     ...walk(join(root, MAIN)).filter(file => file.endsWith('.ts') && !PAGE_CONTENT.some(name => file.endsWith(name))).flatMap(file => scanNative(repoPath(root, file), readFileSync(file, 'utf8'), tokens)),

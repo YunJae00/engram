@@ -170,7 +170,7 @@
 .group-pick-row > input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .group-pick-name { font: var(--t-body); font-weight: 600; }
 .group-pick-role { min-width: 0; overflow: hidden; color: var(--text-2); font: var(--t-secondary); text-overflow: ellipsis; white-space: nowrap; }
-.group-hint { min-height: 1.4em; margin: var(--space-2) 0; color: var(--text-2); font: var(--t-secondary); text-align: center; }
+.group-hint { min-height: 1lh; margin: var(--space-2) 0; color: var(--text-2); font: var(--t-secondary); text-align: center; }
 .group-foot { display: flex; justify-content: center; gap: var(--space-2); }
 .group-foot > .list-pill { min-width: 96px; }
 .group-foot > .list-pill[aria-disabled] { opacity: 0.45; cursor: default; }

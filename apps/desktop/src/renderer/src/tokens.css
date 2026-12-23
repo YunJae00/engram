@@ -6,20 +6,17 @@
   --t-title: 600 16px/22px var(--font);
   --t-name: 600 14px/20px var(--font);
   --t-chat: 400 15px/24px var(--font);
-  --t-body: 400 14px/20px var(--font);
-  --t-secondary: 400 13px/18px var(--font);
-  --t-caption: 500 12px/16px var(--font);
+  --t-body: 400 14px/21px var(--font);
+  --t-secondary: 400 13px/20px var(--font);
+  --t-caption: 500 12px/18px var(--font);
   --t-micro: 600 11px/14px var(--font);
 
-  --fs-badge: 10px;
   --fs-micro: 11px;
   --fs-small: 12px;
   --fs-meta: 13px;
   --fs-body: 14px;
   --fs-lead: 15px;
   --fs-title: 18px;
-  --fs-head: 20px;
-  --fs-display: 26px;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -43,7 +40,6 @@
   --title-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
   --title-below: env(titlebar-area-height, 0px);
   --toolbar-height: 44px;
-  --section-height: 56px;
   --control: 32px;
   --row-height: 60px;
   --chat-column: 760px;
@@ -53,10 +49,7 @@
   --hit: 28px;
   --avatar-gutter: 36px;
   --panel-width: 360px;
-  --hairline: 1px;
   --page-gutter: 16px;
-  --panel-gutter: 12px;
-  --dialog-gutter: 24px;
 
   --motion-fast: 120ms;
   --motion: 160ms;
@@ -109,7 +102,6 @@
   --swatch-mid: #9D9DA3;
   --vendor-warm: #C57655;
 }
-@media (min-resolution: 2dppx) { :root { --hairline: 0.5px; } }
 [data-platform='darwin'] { --title-start: 80px; }
 :root:not([data-platform='darwin']) { --title-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px))); --title-below: env(titlebar-area-height, var(--title-height)); }
 

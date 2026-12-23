@@ -8,6 +8,7 @@ import { setAppPreviewVisible } from '../lib/appPreviewStream.js'
 import { useLeaving } from '../lib/useLeaving.js'
 import { usePaneWidth } from '../lib/paneWidth.js'
 import { PaneGrip } from './PaneGrip.js'
+import { LoadingRows } from './SettingsLoading.js'
 import { PreviewCard, previewIcon } from './PreviewCard.js'
 import type { PreviewFrame } from './usePreviewFrames.js'
 import { useNewer, type DocTab } from '../lib/docTabs.js'
@@ -129,6 +130,7 @@ function DocView({ id }: { id: string }) {
     return () => { alive = false }
   }, [shown])
   return <div className="work-doc" data-testid="work-doc" data-file={shown} aria-busy={!view && !error}>
+    {!view && !error && <LoadingRows label={t('artifact.loading')} />}
     {error && <p className="computer-error" role="alert">{error}</p>}
     {view && view.text === null && <p className="setting-hint">{t('artifact.noPreview')}</p>}
     {view?.text && (/\.md$/i.test(view.name) ? <div className="bubble-msg-body">{renderMarkdown(view.text)}</div> : <pre>{view.text}</pre>)}

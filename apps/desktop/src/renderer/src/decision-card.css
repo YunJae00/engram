@@ -16,7 +16,7 @@
 .decision-card-actions button { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 999px; font-size: var(--fs-small); }
 .decision-card-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-left: 42px; font-size: var(--fs-small); }
 .approval-command { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-height: 240px; overflow: auto; font-size: var(--fs-small); }
-.decision-card-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--text-2); font-size: var(--fs-micro, 11px); text-decoration: underline; cursor: pointer; }
+.decision-card-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--text-2); font-size: var(--fs-micro); text-decoration: underline; cursor: pointer; }
 .decision-card-more summary { cursor: pointer; list-style: none; }
 .decision-card-more summary::-webkit-details-marker { display: none; }
 .decision-card-more[open] summary { margin-bottom: 4px; }
