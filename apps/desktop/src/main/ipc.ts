@@ -1232,7 +1232,7 @@ export function registerIpc(ctx: VaultContext): void {
     return dtos
   })
 
-  const talk = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), broadcast, stops: room => tasks.stopsIn(botChannel(room)) })
+  const talk = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), speaking: room => tasks.floor.speaking(room), broadcast, stops: room => tasks.stopsIn(botChannel(room)) })
   ipcMain.handle('chat:send', async (_e, asked: unknown) => {
     const request = botChatRequest(asked)
     refuseLongMessage(request.message, threadKorean(request.message, request.history ?? []))

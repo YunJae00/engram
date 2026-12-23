@@ -47,7 +47,7 @@ test('a busy bot named in another 1:1 room gets the work in its inbox after what
   await expect.poll(async () => (await openItems(world.paths, named!.id)).map(item => `${item.kind}:${item.state}`), { timeout: 10_000 }).toEqual(['user:claimed', 'bot:queued'])
   await expect.poll(() => visibleRows(page), { timeout: 45_000 }).toEqual(['나:@도경 수선집 쉬는 날 알아?', '봇:도경한테 맡길게요.', '항목:도경·끝냈어요', '봇:도경이 알려줬어요. 수선집은 월요일에 쉬어요.'])
   await expect.poll(() => room(world.paths, named!), { timeout: 20_000 }).toEqual(['나>어제 회의록 어디 있지?', '하람>수선집 쉬는 날 찾기', '회의록 찾아볼게요.회의록은 공유 폴더에 있어요.'])
-  expect(await room(world.paths, host!)).toEqual(['나>@도경 수선집 쉬는 날 알아?', '도경한테 맡길게요.', '→도경', '도경이 알려줬어요. 수선집은 월요일에 쉬어요.'])
+  await expect.poll(() => room(world.paths, host!), { timeout: 20_000 }).toEqual(['나>@도경 수선집 쉬는 날 알아?', '도경한테 맡길게요.', '→도경', '도경이 알려줬어요. 수선집은 월요일에 쉬어요.'])
   for (const one of [page, theirs]) await expect(one.locator(NO_ERROR)).toHaveCount(0)
 })
 
@@ -71,6 +71,6 @@ test('a stop word while two bots named in a 1:1 room work ends both with one sto
   await page.waitForTimeout(1_500)
   expect(await visibleRows(page)).toEqual(['나:@도경 @은솔 망원시장 사과랑 배 값 알아봐', '봇:도경, 은솔한테 나눠 맡길게요.', '항목:도경·멈췄어요', '항목:은솔·멈췄어요', '나:멈춰', '봇:멈췄어요.'])
   for (const gone of ['이 말은 나오면 안 돼요.', '은솔도 나오면 안 돼요.', '이 결과는 나오면 안 돼요.']) await expect(page.getByText(gone)).toHaveCount(0)
-  expect((await room(world.paths, host!)).filter(line => line === '멈췄어요.')).toHaveLength(1)
+  await expect.poll(async () => (await room(world.paths, host!)).filter(line => line === '멈췄어요.'), { timeout: 20_000 }).toHaveLength(1)
   await expect(page.locator(NO_ERROR)).toHaveCount(0)
 })

@@ -181,7 +181,7 @@ test('a login wall pauses the replay, and the run resumes from that step once th
   await expect
     .poll(async () => (await listCards(paths)).map((c) => c.proposed).join('\n'), { timeout: 20_000 })
     .toContain('The quarterly numbers landed safely')
-  expect((await listRoutines(paths)).find((r) => r.id === gated.id)!.lastOutcome).toBe('done')
+  await expect.poll(async () => (await listRoutines(paths)).find((r) => r.id === gated.id)!.lastOutcome, { timeout: 20_000 }).toBe('done')
   await page.setViewportSize({ width: 1280, height: 840 })
 })
 
@@ -316,7 +316,7 @@ test('a routine finds delayed controls inside frames and shadow roots and has no
   await expectNoRoutineLibrary(list)
   await runRoutine(saved.id)
   await expect(page.getByTestId('bots-thread')).toContainText('Holiday notice: the office closes early on Friday.', { timeout: 90_000 })
-  expect((await listRoutines(paths)).find(routine => routine.id === saved.id)?.lastOutcome).toBe('done')
+  await expect.poll(async () => (await listRoutines(paths)).find(routine => routine.id === saved.id)?.lastOutcome, { timeout: 20_000 }).toBe('done')
 })
 
 test('keeping a task saves its source as a routine, survives reload and runs only in a fresh chat', async () => {

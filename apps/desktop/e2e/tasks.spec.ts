@@ -187,7 +187,7 @@ test('a scheduled turn runs in the room that keeps it, notifies, and leaves a qu
   await expect(page.getByTestId('bots-input')).toHaveValue('Keep my draft')
   await expect.poll(async () => (await readNotices(paths)).filter(item => item.kind === 'scheduled' && !item.running && item.botId === waiting.id).length, { timeout: 15_000 }).toBe(1)
   expect((await listTasks(paths)).find(task => task.id === pending.id)).toMatchObject({ state: 'waiting', question: 'May I send this?' })
-  expect((await listTasks(paths)).filter(task => task.botId === waiting.id && task.scheduled).map(task => task.state)).toEqual(['done'])
+  await expect.poll(async () => (await listTasks(paths)).filter(task => task.botId === waiting.id && task.scheduled).map(task => task.state), { timeout: 20_000 }).toEqual(['done'])
   expect((await loadBots(paths)).find(bot => bot.id === waiting.id)?.tasks).toHaveLength(0)
   expect((await loadBots(paths)).find(bot => bot.id === ready.id)?.tasks).toHaveLength(0)
   expect(await loadBots(paths)).toHaveLength(bots)
