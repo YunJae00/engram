@@ -22,7 +22,7 @@ async function groupDesk(members: readonly string[], script: Script, make?: (job
   const made = await changeRooms(desk.paths, (rooms, bots) => { const one = newRoom(members.map(name => desk.bots[name]!.id), bots); rooms.push(one); return one })
   if (!made.ok) throw new Error(made.reason)
   const group = made.value.id
-  const talk = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), broadcast: event => { desk.events.push(event) }, stops: room => desk.tasks.stopsIn(botChannel(room)) })
+  const talk = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), speaking: room => desk.tasks.floor.speaking(room), broadcast: event => { desk.events.push(event) }, stops: room => desk.tasks.stopsIn(botChannel(room)) })
   const lines = async () => (await readBotTranscript(desk.paths, group)).map(turn => turn.sent ? `→${turn.sent.to?.name ?? ''}` : turn.event ? `·${turn.event.kind}` : `${turn.role === 'user' ? '나' : turn.by?.name ?? '?'}>${turn.text}`)
   return { ...desk, group, say: (text: string, re?: string) => talk(group, text, [], undefined, re), lines, overlapped: () => overlap }
 }
@@ -127,6 +127,24 @@ it('a message that names only a friend\'s bot is not offered to every member: th
   expect(offered).toEqual({ 나린: false })
   expect((await readRooms(desk.paths)).find(room => room.id === desk.group)!.members).toHaveLength(3)
   expect((await desk.lines()).slice(-2)).toEqual(['나>@소리 이번 달 전시 일정 알아?', '나린>나린: 물어볼게요.'])
+})
+
+it('a friend\'s bot named while a member\'s words are on screen and not stored yet is asked by that member, not by one who spoke earlier or never', async () => {
+  let store = (): void => undefined
+  const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
+    if (step.bot === '나린' && step.nth === 1) { await desk.tasks.floor.take(desk.group, desk.bots['나린']!.id, false); await new Promise<void>(open => { store = open }) }
+    return said(`${step.bot}: 알아볼게요.`)
+  })
+  await keepFriend(desk.paths, { key: 'friend-key-윤슬', bot: '소리', owner: '윤슬' }, 'active')
+  await desk.say('@다솜 창문 닫았어?')
+  await desk.idle()
+  await desk.say('@나린 택배 왔어?')
+  await vi.waitFor(() => expect(desk.tasks.floor.speaking(desk.group)).toBe(desk.bots['나린']!.id))
+  await desk.say('@소리 주말에 문 여는지 궁금해')
+  store()
+  await desk.idle()
+  expect(desk.turns.map(turn => turn.bot)).toEqual(['다솜', '나린', '나린'])
+  expect((await readRooms(desk.paths)).find(room => room.id === desk.group)!.lastActive).toEqual([desk.bots['나린']!.id, desk.bots['다솜']!.id])
 })
 
 it('a member busy in its own room joins the round when free: the other two answer now and its reply lands after theirs', async () => {

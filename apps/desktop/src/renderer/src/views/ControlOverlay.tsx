@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
-import type { DesktopControlStatusDto } from '../../../shared/desktop.js'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { DeskHudDto, DesktopControlStatusDto } from '../../../shared/desktop.js'
 import { api } from '../api.js'
 import { BotMark } from '../components/Avatar.js'
+import { uiLanguage } from '../i18n.js'
+import { appGateTitle, threadT } from '../lib/threadLang.js'
 
 const COMPANION_DX = 14
 const COMPANION_DY = 12
 const COMPANION_REST_MS = 1800
 
 interface Point { x: number; y: number }
+interface Size { width: number; height: number }
 type Mode = 'running' | 'paused' | 'off'
 
 if (typeof document !== 'undefined') {
@@ -73,6 +76,69 @@ export function ControlOverlay() {
           </span>
         </div>
       )}
+    </div>
+  )
+}
+
+export function hudSpot(point: Point, box: Size, view: Size): Point {
+  const x = point.x + COMPANION_DX + box.width > view.width ? point.x - COMPANION_DX - box.width : point.x + COMPANION_DX
+  const y = point.y + COMPANION_DY + box.height > view.height ? point.y - COMPANION_DY - box.height : point.y + COMPANION_DY
+  return { x: Math.max(0, x), y: Math.max(0, y) }
+}
+
+export function HudBubble({ hud, point, box, view, busy = false, decide, hover }: { hud: DeskHudDto | null; point: Point | null | undefined; box: Size; view: Size; busy?: boolean; decide?(answer: 'approve' | 'decline'): void; hover?(over: boolean): void }) {
+  if (!hud || !point) return null
+  const t = threadT(hud.card?.lang ?? uiLanguage())
+  const text = hud.card ? appGateTitle(hud.text, t.lang) ?? t('card.press', { words: hud.text }) : hud.text
+  const spot = hudSpot(point, box, view)
+  return (
+    <div className="desk-hud" data-testid="desk-hud" data-kind={hud.kind} style={{ transform: `translate(${spot.x}px, ${spot.y}px)` }} onMouseEnter={() => hover?.(true)} onMouseLeave={() => hover?.(false)}>
+      <span className="desk-hud-mark"><BotMark size={16} /></span>
+      <span className="desk-hud-text">{text}</span>
+      {hud.card && (
+        <span className="desk-hud-actions">
+          <button type="button" className="secondary" data-testid="hud-cancel" disabled={busy} onClick={() => decide?.('decline')}>{t('hud.cancel')}</button>
+          <button type="button" className="primary" data-testid="hud-allow" disabled={busy} onClick={() => decide?.('approve')}>{t('hud.allow')}</button>
+        </span>
+      )}
+    </div>
+  )
+}
+
+export function DeskHud() {
+  const [hud, setHud] = useState<DeskHudDto | null>(null)
+  const [pointer, setPointer] = useState<Point | null>(null)
+  const [box, setBox] = useState<Size>({ width: 280, height: 48 })
+  const [busy, setBusy] = useState(false)
+  const pin = useRef<{ id: string; point: Point } | undefined>(undefined)
+  const host = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    let stale = false
+    void api.desktopHud().then((current) => { if (!stale) setHud(current) }).catch((error: unknown) => console.error('desk hud', error))
+    const off = api.onEvent((event) => {
+      if (event.type === 'desktop:hud') { stale = true; setHud(event.hud); setBusy(false) }
+      else if (event.type === 'desktop:pointer') setPointer({ x: event.x, y: event.y })
+    })
+    return () => { stale = true; off() }
+  }, [])
+
+  useLayoutEffect(() => {
+    const shown = host.current?.firstElementChild as HTMLElement | null | undefined
+    if (shown && (shown.offsetWidth !== box.width || shown.offsetHeight !== box.height)) setBox({ width: shown.offsetWidth, height: shown.offsetHeight })
+  })
+
+  if (hud?.card && pointer && pin.current?.id !== hud.card.id) pin.current = { id: hud.card.id, point: pointer }
+  const card = hud?.card
+  const decide = (answer: 'approve' | 'decline'): void => {
+    if (!card) return
+    setBusy(true)
+    void api.taskDecide(card.task, card.id, answer).catch((error: unknown) => { console.error('desk hud answer', error); setBusy(false) })
+  }
+  const hover = (over: boolean): void => { if (card) void api.desktopHudHover(over).catch((error: unknown) => console.error('desk hud hover', error)) }
+  return (
+    <div className="control-overlay" ref={host}>
+      <HudBubble hud={hud} point={card ? pin.current?.point : pointer} box={box} view={{ width: window.innerWidth, height: window.innerHeight }} busy={busy} decide={decide} hover={hover} />
     </div>
   )
 }

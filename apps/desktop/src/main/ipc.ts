@@ -1,10 +1,11 @@
 import { finishProgress, progressWork, saidSoFar, shownAt } from './conversation-progress.js'
 import { availableMemory } from './available-memory.js'
-import { quickPrimary } from './quick-bot.js'
+import { botHistory, quickPrimary } from './quick-bot.js'
 import { checkpointsMoved, readResume, turnRecord } from './record-store.js'
 import { laneTabs, registerBrowserTabs, selectTab } from './browser-tabs.js'
 import { registerAsideIpc } from './aside-ipc.js'
 import { liveJobs, stopper } from './turn-stop.js'
+import { watchDeskHud } from './desk-hud.js'
 import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps } from './midstream-followup.js'
 import { answering, takeAsides, turnGoals, turnIds, workSoFar } from './turn-state.js'
 import { pickQuickFiles } from './quick-files.js'
@@ -15,7 +16,6 @@ import {
   withoutSecrets,
   noteActivation,
   appendBotTurn,
-  appendDrawnTurn,
   keptTurn,
   newTurnId,
   roomTurns,
@@ -151,6 +151,7 @@ import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWork
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl, openLanes, watchOpenLanes } from './agent-browser.js'
 import { forgetPermissionGiveUp, permissionCardShown, permissionWaiting, registerPermissionCardIpc } from './desktop-permission-state.js'
+import { registerSpeechIpc } from './speech.js'
 import { appDesk } from './desk-port.js'
 import { connectorAddressRule, connectorClient } from './connectors.js'
 import { connectorSecrets } from './connector-secrets.js'
@@ -663,7 +664,7 @@ export function registerIpc(ctx: VaultContext): void {
   })
   ipcMain.handle('chat:active', (): string[] => [...new Set([...answering, ...tasks.activeChannels()])])
   setDesktopLaneWorking(lane => answering.has(lane) || tasks.activeChannels().includes(lane))
-  registerAsideIpc({
+  const say = registerAsideIpc({
     paths,
     busy,
     reading: readingFollowUps,
@@ -736,6 +737,7 @@ export function registerIpc(ctx: VaultContext): void {
   tapBroadcast(event => { if (event.type === 'bots:changed') void friends.sync().catch(error => flog('friends', error)) })
   powerMonitor.on('resume', () => friends.wake())
   tapBroadcast(holdWaiting)
+  watchDeskHud(paths)
   hearArrivals(roomNames(paths, () => friends.rooms()))
   let gates = 0
   tapBroadcast(event => { if ((event.type === 'press:ask' || event.type === 'routine:submit') && event.channel) arrived({ room: botOfPlace(event.channel) ?? '', key: `gate:${++gates}`, body: event.type === 'press:ask' ? event.words : event.name, waits: true }) })
@@ -1084,7 +1086,7 @@ export function registerIpc(ctx: VaultContext): void {
       const body = finishProgress(channel, text)
       const botId = placeOf(channel)?.botId ?? '', where = room?.id ?? botId
       const by = room && { id: botId, name: (await loadBots(paths)).find(bot => bot.id === botId)?.name.trim() ?? '' }
-      const added = await (room ? appendDrawnTurn : appendBotTurn)(paths, where, { role: 'assistant', text: body, work: progressWork(channel), at: shownAt(channel), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}), ...(key ? { key } : {}), ...(files?.length ? { files: [...files] } : {}), ...(by ? { by, ...(room.turn ? { turn: room.turn } : {}) } : {}) }, allowed)
+      const added = await appendBotTurn(paths, where, { role: 'assistant', text: body, work: progressWork(channel), at: shownAt(channel), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}), ...(key ? { key } : {}), ...(files?.length ? { files: [...files] } : {}), ...(by ? { by, ...(room.turn ? { turn: room.turn } : {}) } : {}) }, allowed)
       if (added) broadcast({ type: 'chat:done', channel, text: body, ...(files?.length ? { files: [...files] } : {}), ...(resend ? { resend: true } : {}), ...(key ? { key } : {}), ...(by ? { by } : {}) })
       return added || !!(key && await keptTurn(paths, where, key))
     },
@@ -1233,7 +1235,7 @@ export function registerIpc(ctx: VaultContext): void {
     return dtos
   })
 
-  const talk = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), broadcast, stops: room => tasks.stopsIn(botChannel(room)) })
+  const talk = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), speaking: room => tasks.floor.speaking(room), broadcast, stops: room => tasks.stopsIn(botChannel(room)) })
   ipcMain.handle('chat:send', async (_e, asked: unknown) => {
     const request = botChatRequest(asked)
     refuseLongMessage(request.attachments?.length ? request.message.replace(/\n\nAttached: [^\n]*$/, '') : request.message, threadKorean(request.message, request.history ?? []))
@@ -1241,6 +1243,16 @@ export function registerIpc(ctx: VaultContext): void {
     if (await talk(request.botId, request.message, request.attachments, request.turn, request.re)) return
     return tasks.chat(request)
   })
+  registerSpeechIpc({
+    friendRoom: isRoom,
+    friend: (room, text) => friends.send(room, text),
+    busy,
+    say: async (channel, text) => { const said = await say(channel, text); broadcast({ type: 'room:changed', room: roomOfChannel(channel) ?? '' }); return said },
+    start: async (room, text) => {
+      broadcast({ type: 'bot:quick', botId: room, message: text })
+      if (!await talk(room, text, [])) await tasks.accept({ engineId: '', botId: room, channel: botChannel(room), message: text, history: await botHistory(paths, room) }, 'user')
+    },
+  }, broadcast)
 
   async function sendChat(request: ChatRequestDto, recovery?: string, savedRoutine?: Routine, turn?: TaskTurn): Promise<void> {
     if ([...chatAborts].some(entry => entry.channel === (request.channel ?? 'panel'))) throw new Error('The previous turn is still stopping. Please try again shortly.')
@@ -1350,7 +1362,7 @@ export function registerIpc(ctx: VaultContext): void {
         await deliverOutputs(paths, native?.cwd ?? await workFolderFor(paths, channel), result, since, said)
         return result
       } } : {}) }, changed: () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) } },
-      ...(desk ? { apps: { desk: appDesk, office: appOffice, ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel') } } : {}),
+      ...(desk ? { apps: { desk: appDesk(), office: appOffice, ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), engine } } : {}),
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.said ?? '' },
       friends: { desk: friends, named: () => input.said ?? '', card: async what => await team.askFor(channel, async () => 'approve')?.(what) ?? 'cancel', file: async name => { const path = [...attachments.paths, ...earlierOutputs.map(output => output.path)].find(one => basename(one) === name), text = path ? await fileText(path) : undefined; return path && text !== undefined ? { text, attached: attachments.paths.includes(path) } : undefined } },
       plan: permission === 'plan',
@@ -1530,7 +1542,7 @@ export function registerIpc(ctx: VaultContext): void {
           onFirst: async (text: string) => {
             const id = newTurnId(), key = `first:${id}`, said = finishProgress(channel, text)
             firstKept = { key, text: said }
-            const kept = await recordAsk().then(() => (floor ? appendDrawnTurn : appendBotTurn)(paths, view ? view.id : bot.id, { id, key, role: 'assistant', text: said, at: shownAt(channel), ...(speaker ? { by: speaker, ...(turn?.room?.turn ? { turn: turn.room.turn } : {}) } : {}) })).then(() => true, error => { flog('chat-first-save', error); return false })
+            const kept = await recordAsk().then(() => appendBotTurn(paths, view ? view.id : bot.id, { id, key, role: 'assistant', text: said, at: shownAt(channel), ...(speaker ? { by: speaker, ...(turn?.room?.turn ? { turn: turn.room.turn } : {}) } : {}) })).then(() => true, error => { flog('chat-first-save', error); return false })
             if (kept && !signal.aborted) { waitingWords.length = 0; broadcast({ type: 'chat:first', channel, id, key, text: said }) }
             if (floor) tasks.floor.leave(floor, bot.id)
           },

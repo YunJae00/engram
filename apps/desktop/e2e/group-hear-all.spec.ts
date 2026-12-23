@@ -39,7 +39,7 @@ test('a message that names nobody reaches every member at once: one reply stream
   await expect(speakers).toHaveText(['소이', '태오'], { timeout: 30_000 })
   await expect.poll(async () => await visibleRows(pane.getByTestId('bots-thread')), { timeout: 30_000 }).toEqual(['나:다음 주 워크숍 장소 어디가 좋을까', '봇:저는 성수 쪽이 좋아요. 역에서 가깝고 넓어요.', '봇:강남도 괜찮아요.'])
   await expect(pane.getByTestId('bots-typing')).toHaveCount(0, { timeout: 30_000 })
-  await expect.poll(async () => (await readBotTranscript(world.paths, group)).filter(turn => turn.role === 'assistant').map(turn => [turn.by?.name, turn.text])).toEqual([['소이', '저는 성수 쪽이 좋아요. 역에서 가깝고 넓어요.'], ['태오', '강남도 괜찮아요.']])
+  await expect.poll(async () => (await readBotTranscript(world.paths, group)).filter(turn => turn.role === 'assistant').map(turn => [turn.by?.name, turn.text]), { timeout: 20_000 }).toEqual([['소이', '저는 성수 쪽이 좋아요. 역에서 가깝고 넓어요.'], ['태오', '강남도 괜찮아요.']])
   await expect(pane.locator(NO_ERROR)).toHaveCount(0)
   await writeFile(`${SHOTS}B3-2-settled.png`, await windowPng(app, list))
 

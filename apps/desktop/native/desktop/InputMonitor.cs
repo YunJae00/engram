@@ -19,6 +19,7 @@ internal sealed class InputMonitor : IDisposable
     private bool OwnMutex;
     private Exception StartupError;
     private long Beat;
+    private long Watched = Environment.TickCount;
     private int Disposed;
     private long InterventionCount;
     private long LastInput = Environment.TickCount;
@@ -45,9 +46,11 @@ internal sealed class InputMonitor : IDisposable
             throw new InvalidOperationException("Desktop stop monitoring is unavailable: " + (StartupError == null ? "initialization timed out" : StartupError.Message), StartupError);
         Watchdog = new System.Threading.Timer(delegate
         {
+            var now = (uint)Environment.TickCount;
+            var watched = (uint)Interlocked.Exchange(ref Watched, now);
             var state = Lease.State;
             if (state == null) return;
-            if (unchecked((uint)Environment.TickCount - (uint)Interlocked.Read(ref Beat)) > 500) Lease.Revoke(state, "Desktop stop monitoring stalled");
+            if (ControlPolicy.MonitorStalled(now, watched, (uint)Interlocked.Read(ref Beat))) Lease.Revoke(state, "Desktop stop monitoring stalled");
             if (!Guard.OwnerAlive()) Lease.Revoke(state, "The desktop owner exited");
             if (!Lease.Valid(state)) Lease.Revoke(state, "Desktop control expired");
             if (Preparing) {

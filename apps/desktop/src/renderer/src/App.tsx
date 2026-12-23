@@ -15,6 +15,7 @@ import type { ListRows } from 'core'
 import type { FirstSetupDto, UpdateCheckDto } from '../../shared/types.js'
 
 const ControlOverlay = lazy(() => import('./views/ControlOverlay.js').then((m) => ({ default: m.ControlOverlay })))
+const DeskHud = lazy(() => import('./views/ControlOverlay.js').then((m) => ({ default: m.DeskHud })))
 const ControlPill = lazy(() => import('./views/ControlPill.js').then((m) => ({ default: m.ControlPill })))
 const Onboarding = lazy(() => import('./views/Onboarding.js').then((m) => ({ default: m.Onboarding })))
 const RoomView = lazy(() => import('./views/RoomView.js').then((m) => ({ default: m.RoomView })))
@@ -178,7 +179,7 @@ export function App() {
         <RoomShell room={decodeURIComponent(hash.slice('#room/'.length))} />
       </AppProvider>
     )
-  const lone = hash === '#quick' ? <QuickCapture /> : hash === '#onboarding' ? <Onboarding /> : hash === '#overlay' ? <ControlOverlay /> : hash === '#overlay-pill' ? <ControlPill /> : null
+  const lone = hash === '#quick' ? <QuickCapture /> : hash === '#onboarding' ? <Onboarding /> : hash === '#overlay' ? <ControlOverlay /> : hash === '#overlay-pill' ? <ControlPill /> : hash === '#overlay-hud' ? <DeskHud /> : null
   if (lone) return <Suspense fallback={null}>{lone}</Suspense>
   return (
     <AppProvider>

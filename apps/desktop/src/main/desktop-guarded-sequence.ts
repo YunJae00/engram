@@ -62,10 +62,12 @@ export async function guardedSequence(
   const anchors = new Map<string, string>()
   const check = () => {
     signal?.throwIfAborted()
-    if (performance.now() - started > 20000) throw new Error('Sequence time limit reached. Inspect the current state before continuing.')
     if (observation.protectedBounds?.length || (!(focusedOnly && observation.scope === 'focus')
       && (observation.captureSafe === false || (observation.truncated !== false && observation.captureSafe !== true)))) throw new Error('The observation could not be cleared for input.')
     if (geometry(observation) !== geometry(original)) throw new Error('The app geometry changed. Inspect the current state before continuing.')
+  }
+  const inTime = () => {
+    if (performance.now() - started > 20000) throw new Error('Sequence time limit reached. Inspect the current state before continuing.')
   }
   const targetOf = (step: DesktopGuardedAction): DesktopNodeDto | undefined => {
     check()
@@ -113,6 +115,7 @@ export async function guardedSequence(
     await refresh()
     for (const [index, step] of actions.entries()) {
       failedStep = completed + 1
+      if (step.kind !== 'verify') inTime()
       let node = targetOf(step)
       if (step.kind === 'verify' || step.kind === 'wait') {
         const until = performance.now() + (step.kind === 'wait' ? 5000 : 2000)
@@ -138,6 +141,7 @@ export async function guardedSequence(
             click: (view, element) => {
               observation = view
               check()
+              inTime()
               const target = view.nodes.find((one) => one.id === element)
               if (!target || target.password || target.isPassword || target.offscreen === true || target.enabled === false) throw new Error('The click target is no longer available. Inspect the current state before continuing.')
               return act({ kind: 'click', snapshot: view.snapshot, element })

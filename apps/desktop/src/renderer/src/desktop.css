@@ -23,6 +23,14 @@
   filter: drop-shadow(0 1px 3px color-mix(in srgb, var(--control-tint) 45%, transparent));
 }
 .control-overlay-mark > [data-pressed] { display: block; animation: control-press var(--motion-slow) var(--ease); }
+.desk-hud {
+  position: absolute; left: 0; top: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; max-width: 280px; padding: 8px 10px;
+  border-radius: 12px; background: var(--control-pill); color: var(--control-pill-text); font-family: var(--font); font-size: 13px; line-height: 1.4;
+  box-shadow: var(--shadow-float); pointer-events: auto;
+}
+.desk-hud-mark { flex: none; line-height: 0; }
+.desk-hud-text { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.desk-hud-actions { display: flex; justify-content: flex-end; gap: 6px; width: 100%; }
 .control-pill-stage { position: fixed; inset: 0; padding: 4px 8px 12px; display: flex; justify-content: center; align-items: flex-start; pointer-events: none; opacity: 0; transform: translateY(-5px); transition: opacity var(--motion-slow) var(--ease), transform var(--motion-slow) var(--ease); }
 .control-pill-stage[data-visible='true'] { opacity: 1; transform: none; }
 .control-pill-stage[data-visible='false'] .control-pill { pointer-events: none; }

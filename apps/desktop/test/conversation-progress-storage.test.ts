@@ -89,6 +89,30 @@ it('stamps a reply with the moment its words first showed, so a message sent whi
   }
 })
 
+it('a group reply whose words showed before the person wrote again is stored above that message, and its delivery or a first line kept resets the shown time', async () => {
+  vi.useFakeTimers({ now: new Date('2026-05-04T09:00:00.000Z'), toFake: ['Date'] })
+  try {
+    const paths = await vault()
+    const progress = conversationProgress()
+    await appendBotTurn(paths, 'room-1', { role: 'user', text: 'What should we cook tonight?', at: new Date().toISOString() })
+    vi.setSystemTime(new Date('2026-05-04T09:00:01.000Z'))
+    progress.observe({ type: 'chat:token', channel: 'bot-room-1-a', text: 'Pasta with tomatoes.' })
+    vi.setSystemTime(new Date('2026-05-04T09:00:02.000Z'))
+    await appendBotTurn(paths, 'room-1', { role: 'user', text: '@b any dessert?', at: new Date().toISOString() })
+    vi.setSystemTime(new Date('2026-05-04T09:00:03.000Z'))
+    await appendBotTurn(paths, 'room-1', { role: 'assistant', text: 'Pasta with tomatoes.', at: shownAt('bot-room-1-a') })
+    expect((await readBotTranscript(paths, 'room-1')).map(row => row.text)).toEqual(['What should we cook tonight?', 'Pasta with tomatoes.', '@b any dessert?'])
+    progress.observe({ type: 'chat:done', channel: 'bot-room-1-a', text: 'Pasta with tomatoes.', by: { id: 'a', name: 'A' } })
+    expect(shownAt('bot-room-1-a')).toBe('2026-05-04T09:00:03.000Z')
+    progress.observe({ type: 'chat:token', channel: 'bot-room-1-b', text: 'Checking the fridge.' })
+    progress.observe({ type: 'chat:first', channel: 'bot-room-1-b', id: 'f1', key: 'first:f1', text: 'Checking the fridge.' })
+    vi.setSystemTime(new Date('2026-05-04T09:00:04.000Z'))
+    expect(shownAt('bot-room-1-b')).toBe('2026-05-04T09:00:04.000Z')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('keeps recorded steps masked after the turn that named the secret has ended', () => {
   const progress = conversationProgress()
   const channel = 'bot-vault'

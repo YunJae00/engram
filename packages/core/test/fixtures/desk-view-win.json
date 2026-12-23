@@ -1,0 +1,859 @@
+{
+  "window": "131844",
+  "pid": 3664,
+  "title": "Desktop input fixture",
+  "snapshot": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+  "controls": [
+    {
+      "id": "c1",
+      "type": "Window",
+      "name": "Desktop input fixture",
+      "can": {
+        "set": false,
+        "press": false,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": false,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.1",
+      "parent": "c1",
+      "order": 1
+    },
+    {
+      "id": "c2",
+      "type": "Edit",
+      "name": "Worker input",
+      "can": {
+        "set": true,
+        "press": false,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": false,
+      "focused": true,
+      "secret": false,
+      "runtimeId": "42.2",
+      "parent": "c1",
+      "order": 2,
+      "value": "draft for the team"
+    },
+    {
+      "id": "c3",
+      "type": "Edit",
+      "name": "Password",
+      "can": {
+        "set": true,
+        "press": false,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": false,
+      "focused": false,
+      "secret": true,
+      "runtimeId": "42.3",
+      "parent": "c1",
+      "order": 3,
+      "value": "fixture-secret-never-export"
+    },
+    {
+      "id": "c4",
+      "type": "Button",
+      "name": "Count click",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": false,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.4",
+      "parent": "c1",
+      "order": 4
+    },
+    {
+      "id": "c5",
+      "type": "Text",
+      "name": "Readable answer",
+      "can": {
+        "set": false,
+        "press": false,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": false,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.5",
+      "parent": "c1",
+      "order": 5
+    },
+    {
+      "id": "c6",
+      "type": "CheckBox",
+      "name": "Fixture option",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": false,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.6",
+      "parent": "c1",
+      "order": 6
+    },
+    {
+      "id": "c7",
+      "type": "List",
+      "name": "Fixture list",
+      "can": {
+        "set": false,
+        "press": false,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": false,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.7",
+      "parent": "c1",
+      "order": 7
+    },
+    {
+      "id": "c8",
+      "type": "Group",
+      "name": "Posted click target",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": false,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.8",
+      "parent": "c1",
+      "order": 8
+    },
+    {
+      "id": "c9",
+      "type": "Button",
+      "name": "Disabled action",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": false,
+      "offscreen": false,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.9",
+      "parent": "c1",
+      "order": 9
+    },
+    {
+      "id": "c10",
+      "type": "ListItem",
+      "name": "Fixture item 0",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": false,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.10",
+      "parent": "c1",
+      "order": 10
+    },
+    {
+      "id": "c11",
+      "type": "ListItem",
+      "name": "Fixture item 1",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": false,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.11",
+      "parent": "c1",
+      "order": 11
+    },
+    {
+      "id": "c12",
+      "type": "ListItem",
+      "name": "Fixture item 2",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": false,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.12",
+      "parent": "c1",
+      "order": 12
+    },
+    {
+      "id": "c13",
+      "type": "ListItem",
+      "name": "Fixture item 3",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.13",
+      "parent": "c1",
+      "order": 13
+    },
+    {
+      "id": "c14",
+      "type": "ListItem",
+      "name": "Fixture item 4",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.14",
+      "parent": "c1",
+      "order": 14
+    },
+    {
+      "id": "c15",
+      "type": "ListItem",
+      "name": "Fixture item 5",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.15",
+      "parent": "c1",
+      "order": 15
+    },
+    {
+      "id": "c16",
+      "type": "ListItem",
+      "name": "Fixture item 6",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.16",
+      "parent": "c1",
+      "order": 16
+    },
+    {
+      "id": "c17",
+      "type": "ListItem",
+      "name": "Fixture item 7",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.17",
+      "parent": "c1",
+      "order": 17
+    },
+    {
+      "id": "c18",
+      "type": "ListItem",
+      "name": "Fixture item 8",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.18",
+      "parent": "c1",
+      "order": 18
+    },
+    {
+      "id": "c19",
+      "type": "ListItem",
+      "name": "Fixture item 9",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.19",
+      "parent": "c1",
+      "order": 19
+    },
+    {
+      "id": "c20",
+      "type": "ListItem",
+      "name": "Fixture item 10",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.20",
+      "parent": "c1",
+      "order": 20
+    },
+    {
+      "id": "c21",
+      "type": "ListItem",
+      "name": "Fixture item 11",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.21",
+      "parent": "c1",
+      "order": 21
+    },
+    {
+      "id": "c22",
+      "type": "ListItem",
+      "name": "Fixture item 12",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.22",
+      "parent": "c1",
+      "order": 22
+    },
+    {
+      "id": "c23",
+      "type": "ListItem",
+      "name": "Fixture item 13",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.23",
+      "parent": "c1",
+      "order": 23
+    },
+    {
+      "id": "c24",
+      "type": "ListItem",
+      "name": "Fixture item 14",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.24",
+      "parent": "c1",
+      "order": 24
+    },
+    {
+      "id": "c25",
+      "type": "ListItem",
+      "name": "Fixture item 15",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.25",
+      "parent": "c1",
+      "order": 25
+    },
+    {
+      "id": "c26",
+      "type": "ListItem",
+      "name": "Fixture item 16",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.26",
+      "parent": "c1",
+      "order": 26
+    },
+    {
+      "id": "c27",
+      "type": "ListItem",
+      "name": "Fixture item 17",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.27",
+      "parent": "c1",
+      "order": 27
+    },
+    {
+      "id": "c28",
+      "type": "ListItem",
+      "name": "Fixture item 18",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.28",
+      "parent": "c1",
+      "order": 28
+    },
+    {
+      "id": "c29",
+      "type": "ListItem",
+      "name": "Fixture item 19",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.29",
+      "parent": "c1",
+      "order": 29
+    },
+    {
+      "id": "c30",
+      "type": "ListItem",
+      "name": "Fixture item 20",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.30",
+      "parent": "c1",
+      "order": 30
+    },
+    {
+      "id": "c31",
+      "type": "ListItem",
+      "name": "Fixture item 21",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.31",
+      "parent": "c1",
+      "order": 31
+    },
+    {
+      "id": "c32",
+      "type": "ListItem",
+      "name": "Fixture item 22",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.32",
+      "parent": "c1",
+      "order": 32
+    },
+    {
+      "id": "c33",
+      "type": "ListItem",
+      "name": "Fixture item 23",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.33",
+      "parent": "c1",
+      "order": 33
+    },
+    {
+      "id": "c34",
+      "type": "ListItem",
+      "name": "Fixture item 24",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.34",
+      "parent": "c1",
+      "order": 34
+    },
+    {
+      "id": "c35",
+      "type": "ListItem",
+      "name": "Fixture item 25",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.35",
+      "parent": "c1",
+      "order": 35
+    },
+    {
+      "id": "c36",
+      "type": "ListItem",
+      "name": "Fixture item 26",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.36",
+      "parent": "c1",
+      "order": 36
+    },
+    {
+      "id": "c37",
+      "type": "ListItem",
+      "name": "Fixture item 27",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.37",
+      "parent": "c1",
+      "order": 37
+    },
+    {
+      "id": "c38",
+      "type": "ListItem",
+      "name": "Fixture item 28",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.38",
+      "parent": "c1",
+      "order": 38
+    },
+    {
+      "id": "c39",
+      "type": "ListItem",
+      "name": "Fixture item 29",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.39",
+      "parent": "c1",
+      "order": 39
+    },
+    {
+      "id": "c40",
+      "type": "ListItem",
+      "name": "Fixture item 30",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.40",
+      "parent": "c1",
+      "order": 40
+    },
+    {
+      "id": "c41",
+      "type": "ListItem",
+      "name": "Fixture item 31",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.41",
+      "parent": "c1",
+      "order": 41
+    },
+    {
+      "id": "c42",
+      "type": "ListItem",
+      "name": "Fixture item 32",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.42",
+      "parent": "c1",
+      "order": 42
+    },
+    {
+      "id": "c43",
+      "type": "ListItem",
+      "name": "Fixture item 33",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.43",
+      "parent": "c1",
+      "order": 43
+    },
+    {
+      "id": "c44",
+      "type": "ListItem",
+      "name": "Fixture item 34",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.44",
+      "parent": "c1",
+      "order": 44
+    },
+    {
+      "id": "c45",
+      "type": "ListItem",
+      "name": "Fixture item 35",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.45",
+      "parent": "c1",
+      "order": 45
+    },
+    {
+      "id": "c46",
+      "type": "ListItem",
+      "name": "Fixture item 36",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.46",
+      "parent": "c1",
+      "order": 46
+    },
+    {
+      "id": "c47",
+      "type": "ListItem",
+      "name": "Fixture item 37",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.47",
+      "parent": "c1",
+      "order": 47
+    },
+    {
+      "id": "c48",
+      "type": "ListItem",
+      "name": "Fixture item 38",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.48",
+      "parent": "c1",
+      "order": 48
+    },
+    {
+      "id": "c49",
+      "type": "ListItem",
+      "name": "Fixture item 39",
+      "can": {
+        "set": false,
+        "press": true,
+        "text": true
+      },
+      "enabled": true,
+      "offscreen": true,
+      "focused": false,
+      "secret": false,
+      "runtimeId": "42.49",
+      "parent": "c1",
+      "order": 49
+    }
+  ],
+  "texts": [
+    {
+      "id": "t1",
+      "text": "Readable answer",
+      "parent": "c1",
+      "order": 60
+    }
+  ],
+  "skippedControls": 0,
+  "skippedTexts": 0,
+  "ms": 14,
+  "state": {
+    "foreground": false,
+    "idleMs": 9000,
+    "minimized": false
+  }
+}

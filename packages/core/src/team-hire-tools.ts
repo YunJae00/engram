@@ -7,7 +7,7 @@ import { outside } from './outside.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
 
 export const MEMBER_RULE = 'Hand back what you found, each item with address and date, or a short account and the files you made. The person reads items as your answer: no notes on how you read. A number not read for this exact thing is labeled. When one way fails try another, then say what is missing. Time is short: hand back as soon as the results hold your part.'
-export const MEMBER_BLOCKED = /^(team|assign|build|steer|stop|schedule|keep_in_mind|keep_how_to|connect|use_connector|friend|ask_peer|room)$/
+export const MEMBER_BLOCKED = /^(team|assign|build|steer|stop|schedule|keep_in_mind|keep_how_to|connect|use_connector|friend|ask_peer|room|use_app)$/
 export const SCREEN_TOOL = /^(app_|desktop_|open_app|look_desktop|read_desktop|list_windows|excel_|word_|ppt_|outlook_|compose_live_document|edit_live_document|read_live_document)/
 export const AUTO_REVIEW = 'auto: sourced lookup'
 

@@ -110,7 +110,7 @@ it('notifies on macOS without downloading an update that cannot be installed', a
   expect(mock.download).not.toHaveBeenCalled()
   const quitting = vi.fn()
   expect(await updater.installUpdateNow(quitting)).toEqual({ started: true })
-  expect(mock.open).toHaveBeenCalledWith('https://github.com/YunJae00/engram/releases/latest')
+  expect(mock.open).toHaveBeenCalledWith('https://github.com/YunJae00/openus/releases/latest')
   expect(mock.install).not.toHaveBeenCalled()
   expect(quitting).not.toHaveBeenCalled()
 })

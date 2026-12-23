@@ -5,12 +5,12 @@ import { randomUUID } from 'node:crypto'
 import { DesktopHost } from './desktop-host.js'
 import { showDesktopApp, captureSource, desktopBindings, desktopOwner, desktopVisible } from './desktop-access.js'
 import { desktopControlStatus, resumeDesktopControl, stopDesktopFromUi } from './desktop-control.js'
-import { overlayStatus, overlayWindowIds } from './desktop-overlay.js'
+import { deskHudNow, hoverDeskHud, overlayStatus, overlayWindowIds } from './desktop-overlay.js'
 import { stopApplicationWork } from './application-work.js'
 
 const requests = new Map<number, { lane: string; source: string; token: string; expires: number; capturing?: boolean }>()
 function allowed(sender: WebContents): boolean { return desktopOwner()?.webContents === sender }
-const FROM_OVERLAY = new Set(['desktop:controlStop', 'desktop:controlResume', 'desktop:controlStatus', 'desktop:overlayStatus'])
+const FROM_OVERLAY = new Set(['desktop:controlStop', 'desktop:controlResume', 'desktop:controlStatus', 'desktop:overlayStatus', 'desktop:hud', 'desktop:hudHover'])
 function allowedFrom(sender: WebContents, channel: string): boolean {
   return allowed(sender) || (FROM_OVERLAY.has(channel) && overlayWindowIds().includes(sender.id))
 }
@@ -42,6 +42,8 @@ export function registerDesktopIpc(): void {
   handle('desktop:controlStop', () => { if (!stopApplicationWork()) stopDesktopFromUi() })
   handle('desktop:controlResume', resumeDesktopControl)
   handle('desktop:overlayStatus', overlayStatus)
+  handle('desktop:hud', deskHudNow)
+  handle('desktop:hudHover', (over: unknown) => hoverDeskHud(over === true))
   handle('desktop:prepare', (lane: string) => {
     const reject = (reason: string): never => { flog('desktop-stream', JSON.stringify({ lane, event: 'failed', reason })); throw new Error(reason) }
     if (!desktopVisible()) reject('Show Openus before starting a window view.')

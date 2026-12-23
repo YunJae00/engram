@@ -26,7 +26,7 @@ type Said = { ok: boolean; reply?: string; action?: 'stop'; inbox?: string; wait
 
 let stopListening: (() => void) | undefined
 
-export function registerAsideIpc(deps: AsideIpcDeps): void {
+export function registerAsideIpc(deps: AsideIpcDeps): (channel: unknown, text: unknown, files?: unknown, replied?: unknown) => Promise<Said> {
   ipcMain.removeHandler('chat:say')
   stopListening?.()
   const progress = conversationProgress()
@@ -37,7 +37,7 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
   const stops = new Map<string, number>()
   const sayChain = new Map<string, Promise<unknown>>()
   const handed = new Set<string>()
-  ipcMain.handle('chat:say', async (_e, channel: unknown, text: unknown, files: unknown, replied: unknown): Promise<Said> => {
+  const say = async (channel: unknown, text: unknown, files?: unknown, replied?: unknown): Promise<Said> => {
     if (typeof channel !== 'string' || !channel.startsWith('bot-') || typeof text !== 'string' || !text.trim() || text.length > STEER_CAP) return { ok: false }
     const attachments = Array.isArray(files) ? files.filter((one): one is string => typeof one === 'string') : []
     const re = turnId(replied) ? replied : undefined
@@ -53,7 +53,8 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
     const queued = (sayChain.get(channel) ?? Promise.resolve()).then(() => store(channel, text.trim(), attachments, re))
     sayChain.set(channel, queued.catch(() => undefined))
     return (await queued).said
-  })
+  }
+  ipcMain.handle('chat:say', (_e, channel: unknown, text: unknown, files: unknown, replied: unknown) => say(channel, text, files, replied))
   const store = async (channel: string, said: string, attachments: string[], re: string | undefined): Promise<{ said: Said | Promise<Said> }> => {
     const botId = botOfPlace(channel) ?? ''
     const now = deps.running(channel), injects = !attachments.length && !now?.room && deps.reading(channel), steers = injects && now?.kind === 'user'
@@ -76,4 +77,5 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
     read.catch(error => flog('aside', error))
     return { said: unread }
   }
+  return say
 }

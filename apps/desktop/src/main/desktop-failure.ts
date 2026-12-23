@@ -2,10 +2,11 @@ export const PRIVACY_PANE = {
   accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
   screenRecording: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
   inputMonitoring: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent',
+  microphone: process.platform === 'win32' ? 'ms-settings:privacy-microphone' : 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
 } as const
 
 export interface DesktopFailureObservation {
-  error: 'stale_snapshot' | 'element_not_found' | 'ambiguous' | 'occluded' | 'timeout' | 'action_failed' | 'policy_denied' | 'accessibility_denied' | 'screen_recording_denied' | 'input_monitoring_denied'
+  error: 'stale_snapshot' | 'element_not_found' | 'ambiguous' | 'occluded' | 'timeout' | 'action_failed' | 'policy_denied' | 'accessibility_denied' | 'screen_recording_denied' | 'input_monitoring_denied' | 'microphone_denied'
   delivery: 'not_delivered' | 'delivery_uncertain' | 'delivered_unverified'
   retry: 'safe' | 'unsafe' | 'blocked'
   reason: string
@@ -17,6 +18,7 @@ const PRECONDITIONS: { pattern: RegExp; code: DesktopFailureObservation['error']
   { pattern: /last quiet scan was truncated/i, code: 'policy_denied', hint: 'Use app_read with find first. If searchComplete is false, read with root and snapshot before requesting hands control.' },
   { pattern: /^No open window matches/, code: 'element_not_found', hint: 'No matching accessible window was found. Open the app or use a name from the window list; this does not prove the app is uninstalled.' },
   { pattern: /Allow input monitoring|Allow Openus in System Settings.*Input Monitoring/i, code: 'input_monitoring_denied', hint: 'Ask the person to allow Openus in System Settings → Privacy & Security → Input Monitoring and restart Openus.' },
+  { pattern: /Allow Openus in (?:System|Windows) Settings.*Microphone/i, code: 'microphone_denied', hint: 'Ask the person to allow Openus to use the microphone in the computer\'s privacy settings.' },
   { pattern: /Allow Openus in System Settings.*Screen Recording/i, code: 'screen_recording_denied', hint: 'Ask the person to allow Openus in System Settings → Privacy & Security → Screen Recording; if Openus is listed, remove it with − and add it again with +.' },
   { pattern: /Allow Openus in System Settings.*Accessibility/, code: 'accessibility_denied', hint: 'Ask the person to allow Openus in System Settings → Privacy & Security → Accessibility; if Openus is already listed and enabled, remove Openus with − and add /Applications/Openus.app again with + because macOS ties permission to the build, then read the app again.' },
   { pattern: /^Computer control stopped:/, code: 'policy_denied', hint: 'The person took the computer back. Ask before requesting foreground control again.' },
@@ -30,7 +32,7 @@ const PRECONDITIONS: { pattern: RegExp; code: DesktopFailureObservation['error']
   { pattern: /another surface covers the input position|cannot verify the input position|input position is covered or outside/i, code: 'occluded' },
   { pattern: /window is unavailable or requires manual control|surfaces require manual control|surface requires manual control|password fields are the person's|control is unavailable or protected|input position is protected or unverified/i, code: 'policy_denied' },
 ]
-const PANE: Record<string, string> = { accessibility_denied: PRIVACY_PANE.accessibility, screen_recording_denied: PRIVACY_PANE.screenRecording, input_monitoring_denied: PRIVACY_PANE.inputMonitoring }
+const PANE: Record<string, string> = { accessibility_denied: PRIVACY_PANE.accessibility, screen_recording_denied: PRIVACY_PANE.screenRecording, input_monitoring_denied: PRIVACY_PANE.inputMonitoring, microphone_denied: PRIVACY_PANE.microphone }
 const TRANSIENT_PREPARATION = /returned control to the user|pointer target changed|window or desktop changed|control expired|user input changed|release your keyboard|release the keyboard modifiers|the selected window is no longer in front|selected application is no longer in the foreground|bring the chosen application to the foreground and grant control again|app did not acknowledge foreground activation|app changed while it was being read|observe this application again before sending input/i
 const STOP = /\besc\b|\bstop(?:ped)?\b|cancelled|canceled|permission|connection closed|disconnected/i
 

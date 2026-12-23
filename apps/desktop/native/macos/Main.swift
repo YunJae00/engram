@@ -22,7 +22,7 @@ final class Connection: @unchecked Sendable {
     static func main() {
         let connection = Connection()
         let args = CommandLine.arguments
-        if args.count == 2 && args[1] == "--self-test" {
+        if (args.count == 2 || args.count == 3) && args[1] == "--self-test" {
             do {
                 try literal("한글🙂")
                 for invalid in ["", "line\nfeed", String(repeating: "x", count: 2001)] {
@@ -88,6 +88,7 @@ final class Connection: @unchecked Sendable {
                 precondition(input.state().escaped)
                 do { _ = try input.bind(target, grant: UUID().uuidString, intervention: input.state().intervention); fatalError("Escape accepted") }
                 catch { precondition(String(describing: error).contains("Escape")) }
+                speechSelfTest(args.count == 3 ? args[2] : nil)
                 connection.send(["selfTest": "passed"])
             } catch { connection.send(["selfTest": "failed", "error": String(describing: error)]); exit(1) }
             return
@@ -96,6 +97,8 @@ final class Connection: @unchecked Sendable {
             connection.send(["type": "fatal", "error": "A valid parent --owner-pid is required"]); return
         }
         signal(SIGPIPE, SIG_IGN)
+        let speech = Waited("unavailable"), checked = DispatchSemaphore(value: 0)
+        Task.detached { speech.value = await speechState(); checked.signal() }
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         let host = DesktopHost()
@@ -114,7 +117,9 @@ final class Connection: @unchecked Sendable {
             if getppid() != owner || kill(owner, 0) != 0 { DispatchQueue.main.async { host.restoreHiddenApps(); host.monitor.stop("Owner exited"); exit(0) } }
         }
         watchdog.resume()
-        connection.send(["type": "ready", "protocol": 2, "control": true])
+        host.speaker = { connection.send($0) }
+        checked.wait()
+        connection.send(["type": "ready", "protocol": 2, "control": true, "speech": speech.value])
         Thread.detachNewThread {
             while let line = readLine() {
                 guard line.utf8.count <= 65536, let data = line.data(using: .utf8),
@@ -146,6 +151,8 @@ final class Connection: @unchecked Sendable {
                         guard connection.valid(id) else { throw DesktopFailure("The request expired or was cancelled before execution; it was not run") }
                         guard connection.generation() == epoch else { throw DesktopFailure("Computer action was cancelled") }
                         if request["method"] as? String == "openApp" { try host.openApp(request, completion: finish) }
+                        else if request["method"] as? String == "listen" { try host.listen(request, completion: finish) }
+                        else if request["method"] as? String == "stop" { host.stop { finish(.success(["stopped": true])) } }
                         else { finish(.success(try host.receive(request))) }
                     } catch { finish(.failure(error)) }
                 }

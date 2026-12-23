@@ -10,6 +10,7 @@ import { trimSessions } from './engine-sessions.js'
 import { claudeRetryAfterMs, cloudErrorKind, providerErrorKind } from './usage-limit.js'
 import { CLAUDE_RUNTIME_VERSION, HAIKU_55, workModelFor } from './claude-runtime-version.js'
 import { spawnRuntime } from './process-client.js'
+import { directRun } from './engine-direct.js'
 
 export const claudeTiers = (runtimeVersion = CLAUDE_RUNTIME_VERSION): EngineTierMap => ({ small: { model: HAIKU_55, effort: 'none' }, big: { model: workModelFor(runtimeVersion), effort: 'high' } })
 
@@ -40,6 +41,8 @@ export interface ClaudeInputs {
   env(profile: string): NodeJS.ProcessEnv
   loadConnections(): Promise<unknown>
   hasConnection(profile: string): boolean
+  connection(profile: string): { baseUrl: string; model: string; key: string } | null
+  fetch: typeof fetch
   clearConnection(profile: string): Promise<void>
   probeConnection(profile: string): Promise<{ ok: boolean; status: number }>
   logTools(job: ToolSessionJob): void
@@ -122,7 +125,12 @@ export class ClaudeEngine implements CloudEngine {
     job.signal?.addEventListener('abort', onAbort, { once: true })
     const picked = tier(runPurpose(), job.tier)
     const metric = modelCall('claude', job.prompt.length, job.effort ?? picked.effort)
+    const connection = job.jsonSchema ? this.inputs.connection(this.accountProfile) : null
     try {
+      if (connection && job.jsonSchema) {
+        yield* directRun({ provider: 'claude', connection, model: job.model || connection.model || picked.model, effort: job.effort ?? picked.effort, prompt: job.prompt, schema: job.jsonSchema, signal: abort.signal }, this.inputs.fetch)
+        return
+      }
       const stream = sdk.query({
         prompt: job.prompt,
         options: {

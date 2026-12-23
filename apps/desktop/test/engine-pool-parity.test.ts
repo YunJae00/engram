@@ -5,7 +5,7 @@ import type { EngineCwd, ToolSessionJob } from 'core'
 vi.mock('electron', () => ({ app: { getPath: () => `${process.cwd()}/tmp/engine-pool-parity-missing`, isPackaged: false }, net: {}, safeStorage: {} }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('../src/main/account-profiles.js', () => ({ activeAccountProfile: () => 'p', accountEnvironment: () => ({}) }))
-vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), connectionEnvironment: () => ({}) }))
+vi.mock('../src/main/brain-connections.js', () => ({ connectionFetch: vi.fn(), brainConnection: () => null, loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), connectionEnvironment: () => ({}) }))
 vi.mock('../src/main/claude-runtime.js', () => ({ afterFirstClaudeSession: async () => undefined, claudeSessionStarted: () => {}, installedClaudeBinary: () => 'claude', loadClaudeSdk: async () => ({}) }))
 
 const { claudeInputs, closeClaudeSessions, closeEngineSession } = await import('../src/main/engine-cloud.js')

@@ -277,6 +277,11 @@ it('opens the exact Accessibility settings link through the external window hand
   expect(html).toContain('rel="noopener noreferrer"')
 })
 
+it('opens the Windows microphone settings link on any platform the answer is read on, and no other settings page', () => {
+  expect(answerHtml('[마이크 설정](<ms-settings:privacy-microphone>)')).toContain('target="_blank"')
+  expect(answerHtml('[카메라 설정](<ms-settings:privacy-webcam>)')).not.toContain('target="_blank"')
+})
+
 describe('qa143 one answer, one bubble, one card', () => {
   it('S14/S26 shows a lead line and its details as the blocks the model set apart, with code whole and no heading made of the lead', () => {
     const bubbles = answerBubbles('It is Gyeongbokgung.\n\nBuilt in 1395.\n\n```\na\n\nb\n```\n```replies\nMore\n```')

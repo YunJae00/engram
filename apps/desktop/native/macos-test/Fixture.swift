@@ -1,5 +1,9 @@
 import AppKit
 
+final class Presses: NSObject {
+    @objc func send(_ sender: Any?) { FileHandle.standardOutput.write(Data("pressed\n".utf8)) }
+}
+
 @main struct Fixture {
     static func main() {
         let app = NSApplication.shared
@@ -19,6 +23,10 @@ import AppKit
         region.setAccessibilityRole(.group)
         region.setAccessibilityLabel("Fixture region")
         window.contentView?.addSubview(region)
+        let presses = Presses()
+        let send = NSButton(title: "Fixture send", target: presses, action: #selector(Presses.send(_:)))
+        send.frame = NSRect(x: 30, y: 110, width: 160, height: 30)
+        window.contentView?.addSubview(send)
         var parent = region
         for _ in 0..<6 {
             let wrapper = NSView(frame: parent.bounds)
@@ -36,6 +44,6 @@ import AppKit
         window.makeFirstResponder(text)
         text.stringValue = "owned fixture initial"
         FileHandle.standardOutput.write(Data("\(window.windowNumber)\n".utf8))
-        app.run()
+        withExtendedLifetime(presses) { app.run() }
     }
 }

@@ -139,7 +139,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
       evidence: workEvidenceTools(paths, channel),
       attachments: attachments.tools,
       team: { runner: team, kit: { engine, workdir: core.engineCwd(paths), guided: false, said: () => '', toolsFor: lane => toolSet({ ...input, channel: lane, native: undefined }), make: async job => makePart({ paths, botId: bot.id, engine, history: [] }, input.named ?? '', job, await toolSet({ ...input, channel: job.lane }), native) }, changed: () => undefined },
-      apps: { desk: appDesk, office: appOffice, ask: async () => 'cancel' },
+      apps: { desk: appDesk(), office: appOffice, ask: async () => 'cancel', engine },
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.named ?? '' },
       friends: { desk: friends, named: () => input.named ?? '' },
     })

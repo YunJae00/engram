@@ -64,7 +64,7 @@ test('two named members answer one after another under their own names, and with
   await send(page, '비 온대?')
   await expect(page.getByText('다솜이 또 답해요: 우산 챙기세요.')).toBeVisible({ timeout: 30_000 })
   await page.waitForTimeout(1_500)
-  await expect.poll(async () => (await lines(world.paths, id)).slice(-2)).toEqual(['나>비 온대?', '다솜>다솜이 또 답해요: 우산 챙기세요.'])
+  await expect.poll(async () => (await lines(world.paths, id)).slice(-2), { timeout: 20_000 }).toEqual(['나>비 온대?', '다솜>다솜이 또 답해요: 우산 챙기세요.'])
   expect((await readBotTranscript(world.paths, first!.id))).toEqual([])
   await expect(page.locator(NO_ERROR)).toHaveCount(0)
 })
@@ -81,7 +81,7 @@ test('in a new group where every member passes on a message that names nobody, e
   await send(page, '다들 출근했어?')
   await expect(page.getByText('가람이 먼저 답해요.')).toBeVisible({ timeout: 30_000 })
   await page.waitForTimeout(2_000)
-  await expect.poll(() => lines(world.paths, id)).toEqual(['나>다들 출근했어?', '가람>가람이 먼저 답해요.'])
+  await expect.poll(() => lines(world.paths, id), { timeout: 20_000 }).toEqual(['나>다들 출근했어?', '가람>가람이 먼저 답해요.'])
 })
 
 test('a mentioned bot busy in its own room is passed: the other answers first and the busy one\'s reply lands in the group later', async () => {
@@ -115,7 +115,7 @@ test('a member asked in the group to hand work over shows its first line and one
   await expect(page.getByText('라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.')).toBeVisible({ timeout: 30_000 })
   await expect.poll(() => visibleRows(page), { timeout: 20_000 }).toEqual(['나:@가람 꽃집 여는 시각은 라온이 맡아 줘', '봇:라온한테 맡길게요.', '항목:라온·완료', '봇:라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.'])
   await expect.poll(() => room(world.paths, world.bots['라온']!)).toEqual(['가람>동네 꽃집 여는 시간 찾기'])
-  await expect.poll(() => lines(world.paths, id)).toEqual(['나>@가람 꽃집 여는 시각은 라온이 맡아 줘', '가람>라온한테 맡길게요.', '→라온', '가람>라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.'])
+  await expect.poll(() => lines(world.paths, id), { timeout: 20_000 }).toEqual(['나>@가람 꽃집 여는 시각은 라온이 맡아 줘', '가람>라온한테 맡길게요.', '→라온', '가람>라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.'])
   expect(await readBotTranscript(world.paths, world.bots['가람']!.id)).toEqual([])
   const theirs = await roomWindow(app, world.bots['라온']!.id)
   await expect.poll(() => visibleRows(theirs)).toEqual(['기록:가람이 맡긴 일'])

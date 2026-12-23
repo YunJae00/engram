@@ -28,7 +28,7 @@ vi.mock('../src/main/desktop-control.js', () => ({
   desktopControlStatus: () => ({ state: 'idle' }), readControlledDesktop: vi.fn(),
   startDesktopControl: vi.fn(), stopDesktopFromUi: deps.stop, resumeDesktopControl: vi.fn(),
 }))
-vi.mock('../src/main/desktop-overlay.js', () => ({ overlayWindowIds: () => [], overlayStatus: () => ({ state: 'idle' }) }))
+vi.mock('../src/main/desktop-overlay.js', () => ({ overlayWindowIds: () => [], overlayStatus: () => ({ state: 'idle' }), deskHudNow: () => null, hoverDeskHud: () => undefined }))
 
 const lane = 'bot-first'
 const source = { id: 'window:100:0', name: 'Editor' }

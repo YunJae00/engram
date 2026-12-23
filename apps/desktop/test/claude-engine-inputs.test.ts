@@ -39,6 +39,8 @@ function world(binary: string | null = 'orchard-runtime', grower = 'picked') {
     env: vi.fn((profile: string) => { order.push('env'); return { ORCHARD_PROFILE: profile } }),
     loadConnections: vi.fn(async () => { order.push('connections') }),
     hasConnection: vi.fn(() => false),
+    connection: vi.fn(() => null),
+    fetch,
     clearConnection: vi.fn(async () => undefined),
     probeConnection: vi.fn(async () => ({ ok: true, status: 200 })),
     logTools: vi.fn(),

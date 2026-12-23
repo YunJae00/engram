@@ -8,7 +8,7 @@ import type { EngineCwd } from 'core'
 
 const fixture = vi.hoisted(() => ({ root: '', query: vi.fn(), binary: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => fixture.root } }))
-vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), connectionEnvironment: () => ({}) }))
+vi.mock('../src/main/brain-connections.js', () => ({ connectionFetch: vi.fn(), loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), connectionEnvironment: () => ({}) }))
 vi.mock('../src/main/claude-runtime.js', () => ({ afterFirstClaudeSession: async () => undefined, claudeSessionStarted: () => {}, installedClaudeBinary: fixture.binary, loadClaudeSdk: async () => ({ query: fixture.query }) }))
 vi.mock('../src/main/engine-cloud.js', async original => ({
   ...await original<typeof import('../src/main/engine-cloud.js')>(),

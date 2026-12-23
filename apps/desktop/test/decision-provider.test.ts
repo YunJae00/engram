@@ -5,10 +5,10 @@ import { REPO, repoSources } from './helpers/repo.js'
 
 const product = (): [string, string][] => repoSources(['apps/desktop/src', 'packages/core/src'])
 
-it('no product file posts to a model endpoint except the connection check of the two AI connections', () => {
+it('no product file posts to a model endpoint except the key-connection transport of the two AI connections', () => {
   const posting = product().filter(([, text]) => /\/v1\/messages|\/responses\b|questions: \{|type: 'choice'/.test(text)).map(([path]) => path).sort()
-  expect(posting).toEqual(['apps/desktop/src/main/brain-connections.ts'])
-  const check = readFileSync(join(REPO, 'apps/desktop/src/main/brain-connections.ts'), 'utf8')
+  expect(posting).toEqual(['apps/desktop/src/main/engine-direct.ts'])
+  const check = readFileSync(join(REPO, 'apps/desktop/src/main/engine-direct.ts'), 'utf8')
   expect(check).not.toMatch(/decision|questions|choice/)
 })
 

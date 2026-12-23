@@ -15,7 +15,7 @@ type Data = Record<string, unknown>
 vi.mock('electron', () => ({ app: { getPath: () => 'C:/home' } }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('../src/main/settings.js', () => ({ loadSettings: async () => ({}) }))
-vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: () => fixture.step('connections'), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), brainConnection: () => null, codexProviderOverrides: () => [], connectionEnvironment: () => ({}) }))
+vi.mock('../src/main/brain-connections.js', () => ({ connectionFetch: vi.fn(), loadBrainConnections: () => fixture.step('connections'), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), brainConnection: () => null, codexProviderOverrides: () => [], connectionEnvironment: () => ({}) }))
 vi.mock('../src/main/claude-runtime.js', () => ({ afterFirstClaudeSession: async () => undefined, claudeSessionStarted: () => {}, installedClaudeBinary: () => 'harbor-runtime', loadClaudeSdk: async () => ({}) }))
 vi.mock('../src/main/engine-cloud.js', async original => ({ ...await original<typeof import('../src/main/engine-cloud.js')>(), codexBinary: () => 'harbor-runtime', withHelpersOnPath: () => ({ PATH: 'harbor-path' }) }))
 vi.mock('../src/main/run-text.js', async original => ({ ...await original<typeof import('../src/main/run-text.js')>(), runText: async () => { await fixture.step('catalog'); return { code: 0, out: '[]' } } }))
@@ -69,7 +69,7 @@ function claude(): Engine {
   pool = new SessionPool()
   const inputs: ClaudeInputs = {
     binary: () => 'harbor-runtime', sdk: async () => { await fixture.step('sdk'); return loop }, env: () => ({}), loadConnections: () => fixture.step('connections'),
-    hasConnection: () => false, clearConnection: async () => undefined, probeConnection: async () => ({ ok: true, status: 200 }), logTools: () => {}, started: () => {}, afterFirstSession: async () => undefined, sessions: pool,
+    hasConnection: () => false, connection: () => null, fetch, clearConnection: async () => undefined, probeConnection: async () => ({ ok: true, status: 200 }), logTools: () => {}, started: () => {}, afterFirstSession: async () => undefined, sessions: pool,
   }
   return new ClaudeEngine(inputs, 'harbor')
 }

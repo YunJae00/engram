@@ -29,6 +29,7 @@ export type EngramEvent =
   | { type: 'desktop:visibility'; visible: boolean }
   | { type: 'desktop:control'; control: DesktopControlStatusDto }
   | { type: 'desktop:pointer'; x: number; y: number; press?: boolean }
+  | { type: 'desktop:hud'; hud: import('./desktop.js').DeskHudDto | null }
   | { type: 'vault:changed' }
   | { type: 'notes:delta'; upserts: NoteDto[]; removed: string[] }
   | { type: 'filing:start' }
@@ -90,6 +91,8 @@ export type EngramEvent =
   | { type: 'bot:quick'; botId: string; message: string; attachments?: string[] }
   | { type: 'bot:scheduled'; botId: string; message: string }
   | { type: 'bot:quiet'; botId: string }
+  | { type: 'speech:heard'; room: string; text: string; final: boolean }
+  | { type: 'speech:listening'; room: string | null }
   | { type: 'brain:setup' }
   | { type: 'settings:changed'; settings: AppSettingsDto }
   | { type: 'notices:changed' }

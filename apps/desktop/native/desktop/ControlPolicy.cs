@@ -41,6 +41,7 @@ internal static class ControlPolicy
         return SecurityIdentity.IsMatch(name ?? "") || SecurityIdentity.IsMatch(identity ?? "");
     }
     internal static bool PassivePointer(int message, bool injected) { return message == 0x200 && !injected; }
+    internal static bool MonitorStalled(uint now, uint watched, uint beat) { return unchecked(now - beat) > 500 && unchecked((int)(watched - beat)) > 400; }
     internal static bool HoldKeyboard(bool controlling, uint key, bool injected) { return controlling && key != 27 && !injected; }
     internal static bool HoldMouse(bool controlling, bool pointing, int message, bool injected)
     { return controlling && !injected && (message != 0x200 || pointing); }

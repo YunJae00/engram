@@ -21,6 +21,8 @@ test('who speaks: the named bots in the order named, every member for everyone, 
   expect(latest(room(['a', 'b', 'c'], ['c', 'b']))).toBe('c')
   expect(latest(room(['a', 'b'], ['gone', 'b']))).toBe('b')
   expect(latest(room(['a', 'b'], ['gone']))).toBe('a')
+  expect(latest(room(['a', 'b', 'c'], ['c']), 'b')).toBe('b')
+  expect(latest(room(['a', 'b', 'c'], ['c']), 'gone')).toBe('c')
 })
 
 test('a group room holds two to six of the person\'s own bots, none twice', () => {

@@ -65,6 +65,7 @@ import { teammateSettingsTool } from '../src/main/teammate-tools.js'
 import { friendsLine, openWorld, worldTools } from '../src/main/answer.js'
 import { taskRecall } from '../src/main/bot-memory.js'
 import { titleFor } from '../src/main/bot-title.js'
+import { DESK_PLAN_PREFIX } from '../../../packages/core/src/desk-plan.js'
 import { PERMISSION_STATE_DESCRIPTION } from '../src/main/desktop-opt-in.js'
 import { verifySetupConnection } from '../src/main/setup-connection.js'
 import { emptyRetryNote } from '../src/main/team-runner.js'
@@ -192,6 +193,7 @@ async function inventory(): Promise<Record<string, string>> {
   const title = scripted()
   await titleFor(title.engine, WORKDIR, '{message}', '{answer}')
   add('title', title.prompts[0]!)
+  add('desk.plan', DESK_PLAN_PREFIX)
   add('memory.remember', rememberPrompt({ user: '{user}', answer: '{answer}', previous: '{previous}', places: ['{place}'] }, ['{known}']))
   add('memory.sort', sortPrompt(['{line}']))
   add('memory.task-recall', taskRecall({ search: () => [{ id: 'n-1' }], get: () => note('n-1') } as never, '{task}'))
@@ -286,6 +288,7 @@ const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/ai-selection.ts': [],
   'apps/desktop/src/main/bot-memory.ts': ['memory.remember', 'memory.sort'],
   'apps/desktop/src/main/bot-title.ts': ['title'],
+  'apps/desktop/src/main/desk-loop-tool.ts': ['desk.plan'],
   'apps/desktop/src/main/codex-native.ts': ['session.retry-step', 'session.commands-allowed'],
   'apps/desktop/src/main/dev-claude.ts': [],
   'apps/desktop/src/main/engine-claude-session.ts': ['session.retry-step'],

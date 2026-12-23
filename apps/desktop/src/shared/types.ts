@@ -4,7 +4,7 @@ export * from './ipc-types-3.js'
 export * from './ipc-types-4.js'
 
 export interface PermissionCardDto {
-  permission: 'accessibility' | 'screenRecording' | 'inputMonitoring'
+  permission: 'accessibility' | 'screenRecording' | 'inputMonitoring' | 'microphone'
   lang: 'ko' | 'en'
   label: string
   title: string
