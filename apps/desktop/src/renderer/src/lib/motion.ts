@@ -3,6 +3,8 @@ type Easing = '--ease' | '--ease-in-out' | '--ease-exit'
 
 const token = (name: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 
+export const motionCurve = (name: Easing): string => token(name)
+
 export function motionMs(name: Duration): number {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return 0
   const value = token(name)

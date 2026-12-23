@@ -31,6 +31,6 @@ it('with the list alone in the window the buttons take the colour of the list, d
 
 it('every sheet with a dim layer asks the window to dim its buttons', () => {
   for (const file of ['list/Sheets.tsx', 'views/SettingsView.tsx']) expect(readFileSync(new URL(`../src/renderer/src/${file}`, import.meta.url), 'utf8')).toContain('useDimmedTitleBar()')
-  const scrims = ['list/Sheets.tsx', 'views/SettingsView.tsx', 'components/SettingsLoading.tsx'].filter(file => readFileSync(new URL(`../src/renderer/src/${file}`, import.meta.url), 'utf8').includes('sheet-scrim'))
-  expect(scrims).toEqual(['list/Sheets.tsx', 'views/SettingsView.tsx', 'components/SettingsLoading.tsx'])
+  const scrims = ['list/Sheets.tsx', 'views/SettingsView.tsx'].filter(file => readFileSync(new URL(`../src/renderer/src/${file}`, import.meta.url), 'utf8').includes('sheet-scrim'))
+  expect(scrims).toEqual(['list/Sheets.tsx', 'views/SettingsView.tsx'])
 })

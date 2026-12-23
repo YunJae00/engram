@@ -15,6 +15,8 @@ const REDUCED = /@media[^{]*prefers-reduced-motion\s*:\s*reduce[^{]*\{/g
 const HELPER = 'lib/motion.ts'
 const SIZED = /(?<![\w-])(?:(?:min-|max-)?(?:height|width)|block-size|inline-size)(?![\w-])/
 const LAYERED = /(?<![\w-])(?:opacity|transform|translate|scale|rotate)(?![\w-])/
+const LAID = /(?<![\w-])(?:(?:min-|max-)?(?:height|width|block-size|inline-size)|(?:margin|padding|inset|flex|grid)(?:-[a-z-]+)?|top|right|bottom|left|(?:row-|column-)?gap|font-size|line-height|border(?:-[a-z]+)*-width)\s*:/
+const RELAID = 'changes a size or a place in the layout, so the page is laid out again on every frame: set the final layout at once and move with transform and opacity'
 const SPLIT = 'changes its size and fades or moves on one element, so its content is redrawn every frame and can show blank: keep the size on the box and put the fade or move on a fixed-size child'
 
 const THREAD = 'components/BotMessages.tsx'
@@ -75,13 +77,13 @@ function selectorOf(text, index) {
 }
 
 export function scanMotion(sheets, sources = []) {
-  const hits = [], defined = new Map(), used = new Map(), frames = new Map(), thread = threadWords(sources), entering = new Set()
+  const hits = [], defined = new Map(), used = new Map(), thread = threadWords(sources), entering = new Set()
   for (const sheet of sheets) {
     const text = bare(sheet.text)
     for (const match of text.matchAll(/@keyframes\s+([\w-]+)\s*\{/g)) {
       defined.set(match[1], [...defined.get(match[1]) ?? [], sheet.file])
       const body = block(text, match.index + match[0].length)
-      frames.set(match[1], text.slice(body.from, body.to))
+      if (LAID.test(text.slice(body.from, body.to))) hits.push(`${sheet.file}:${lineAt(text, match.index)} @keyframes ${match[1]} ${RELAID}`)
     }
   }
   for (const sheet of sheets) {
@@ -95,7 +97,7 @@ export function scanMotion(sheets, sources = []) {
       const selector = selectorOf(text, match.index)
       if (match[1] === 'animation' && names.length) for (const cls of selector.split('.arrived').slice(1).join(' ').match(/\.[a-z][\w-]*/gi) ?? []) entering.add(cls.slice(1))
       if (match[1] === 'animation' && names.length && !/(?<![\w-])infinite(?![\w-])/.test(value) && !MARKED.test(selector) && (subject(selector).match(/\.[a-z][\w-]*/gi) ?? []).some(cls => thread.has(cls.slice(1)))) hits.push(`${where} animation on ${selector} ${ONCE}`)
-      if (both(names.map(word => frames.get(word) ?? '')) || (match[1].startsWith('transition') && both(value.split(',')))) hits.push(`${where} ${match[1]} ${SPLIT}`)
+      if (match[1].startsWith('transition') && both(value.split(','))) hits.push(`${where} ${match[1]} ${SPLIT}`)
     }
   }
   for (const [name, files] of defined) {

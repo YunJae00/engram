@@ -123,6 +123,7 @@ button.sent-chip:hover { color: var(--text); }
 .chat-attachment-error { padding: 0 6px; color: var(--danger-text); font: var(--t-secondary); }
 .chat-write-tools { position: relative; }
 .chat-add-menu, .mention-list { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; display: flex; flex-direction: column; min-width: 152px; max-width: min(280px, 100%); padding: var(--space-1); border-radius: var(--radius-menu); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); transform-origin: bottom left; animation: pop-in var(--motion) var(--ease); }
+:is(.chat-add-menu, .mention-list)[data-motion='exit'] { animation: pop-out var(--motion-fast) var(--ease-exit) forwards; }
 .mention-list { left: var(--space-2); max-height: 208px; overflow-y: auto; }
 :is(.chat-add-menu, .mention-list) button { flex: none; display: flex; align-items: center; gap: var(--space-2); height: var(--control); padding: 0 var(--space-3) 0 var(--space-2); border-radius: 8px; color: var(--text); font: var(--t-body); text-align: left; white-space: nowrap; }
 :is(.chat-add-menu, .mention-list) button > svg { flex: none; color: var(--text-2); }
@@ -178,6 +179,7 @@ button.sent-chip:hover { color: var(--text); }
 .work-panel { position: relative; z-index: 4; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: var(--space-3) var(--space-4) var(--space-4); border-left: 1px solid var(--line); background: var(--bg-window); animation: enter-side var(--motion-slow) var(--ease); }
 .work-panel[data-mode='docked'] { flex: none; width: var(--panel-width); }
 .work-panel[data-mode='sheet'] { position: absolute; inset: 0 0 0 auto; width: min(var(--panel-width), 100%); box-shadow: var(--shadow-float); }
+.work-panel[data-motion='exit'] { position: absolute; inset: 0 0 0 auto; animation: exit-side var(--motion-slow) var(--ease-exit) forwards; }
 .work-panel-head { display: flex; align-items: center; gap: var(--space-1); min-height: var(--control); }
 .work-panel-title { flex: 1; min-width: 0; padding-left: 2px; overflow: hidden; font: var(--t-name); text-overflow: ellipsis; white-space: nowrap; }
 .work-seats { display: flex; gap: var(--space-1); padding: var(--space-1) var(--space-2) 0; overflow-x: auto; }
@@ -208,17 +210,11 @@ button.sent-chip:hover { color: var(--text); }
 .preview-card-caption { padding: 0 2px; overflow: hidden; color: var(--text-3); font: var(--t-caption); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 
 .web-pane { --pane-width: clamp(380px, var(--web-pane-width, 52%), calc(100% - 328px)); position: relative; z-index: 4; flex: none; display: flex; width: var(--pane-width); border-left: 1px solid var(--line); }
-.web-pane[data-swap] { --pane-edge: var(--panel-width); }
-.web-pane[data-mode='side'][data-motion='enter'] { animation: pane-in var(--motion-slow) var(--ease); }
-.web-pane[data-mode='side'][data-motion='exit'] { animation: pane-out var(--motion-slow) var(--ease-exit) forwards; }
 .web-pane[data-mode='full'] { flex: 1; width: auto; border-left: 0; }
-.web-pane[data-mode='full'][data-motion='enter'] { animation: enter-side var(--motion-slow) var(--ease); }
-.web-pane[data-mode='full'][data-motion='exit'] { position: absolute; inset: 0; animation: exit-side var(--motion-slow) var(--ease-exit) forwards; }
+.web-pane[data-motion='enter'] { animation: enter-side var(--motion-slow) var(--ease); }
+.web-pane[data-motion='exit'] { position: absolute; inset: 0 0 0 auto; pointer-events: none; animation: exit-side var(--motion-slow) var(--ease-exit) forwards; }
+.web-pane[data-mode='full'][data-motion='exit'] { left: 0; }
 .bots-main:has(> .web-pane[data-mode='full']:not([data-motion='exit'])) > .bots-chat { display: none; }
-.bots-main:has(> .web-pane[data-mode='side'][data-motion='exit']) > .work-panel { display: none; }
-.web-pane[data-motion='exit'] { pointer-events: none; }
-@keyframes pane-in { from { margin-right: calc(var(--pane-edge, 0px) - var(--pane-width)); } }
-@keyframes pane-out { to { margin-right: calc(var(--pane-edge, 0px) - var(--pane-width)); } }
 .pane-grip { position: absolute; inset: 0 auto 0 -4px; z-index: 1; width: 8px; cursor: col-resize; touch-action: none; -webkit-app-region: no-drag; }
 .pane-grip::after { content: ''; position: absolute; inset: 0 calc(50% - 1px); background: var(--line-strong); opacity: 0; transition: opacity var(--motion) var(--ease); }
 .pane-grip:is(:hover, :active, :focus-visible)::after { opacity: 1; }

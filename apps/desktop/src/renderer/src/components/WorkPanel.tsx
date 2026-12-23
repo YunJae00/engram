@@ -5,6 +5,7 @@ import { threadWords, type ThreadLang } from '../lib/threadLang.js'
 import { webPane } from '../lib/webPane.js'
 import { keepTabInView } from '../lib/tabRow.js'
 import { setAppPreviewVisible } from '../lib/appPreviewStream.js'
+import { useLeaving } from '../lib/useLeaving.js'
 import { usePaneWidth } from '../lib/paneWidth.js'
 import { PaneGrip } from './PaneGrip.js'
 import { PreviewCard, previewIcon } from './PreviewCard.js'
@@ -94,9 +95,10 @@ export function WorkChip({ panel, lang }: { panel: Panel; lang: ThreadLang }) {
 
 export function WorkPanel({ panel, busy, lang, seats, onSeat }: { panel: Panel; busy: boolean; lang: ThreadLang; seats: readonly Seat[]; onSeat(lane: string): void }) {
   const { front, frames, lane } = panel
+  const [, box] = useLeaving<HTMLElement>('--motion-slow')
   if (!front || !panel.shown) return null
   const words = threadWords(lang).workPreview
-  return <aside className="work-panel" data-testid="work-panel" data-mode={panel.compact ? 'sheet' : 'docked'} data-lane={lane} aria-label={words.title}>
+  return <aside ref={box} className="work-panel" data-testid="work-panel" data-mode={panel.compact ? 'sheet' : 'docked'} data-lane={lane} aria-label={words.title}>
     <PaneGrip side="right" width={panel.width} span={PANEL} onWidth={panel.resize} />
     <SeatTabs seats={seats} lane={lane} lang={lang} onSeat={onSeat} />
     <header className="work-panel-head">

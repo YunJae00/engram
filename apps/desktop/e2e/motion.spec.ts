@@ -14,7 +14,7 @@ const MOCK_DIR = fileURLToPath(new URL('../../../fixtures/mock-responses', impor
 let app: ElectronApplication | undefined
 const dirs: string[] = []
 
-type Seen = { id: string; motion: string; names: string[]; durations: number[]; running: boolean; layered: boolean; inner: string[]; path: number[] }
+type Seen = { id: string; motion: string; names: string[]; durations: number[]; running: boolean; changes: string[]; inner: string[]; path: number[] }
 type ListLog = { frames: number[]; rows: Seen[] }
 type RoomLog = { cls: string; turn: string; names: string[]; durations: number[] }[]
 
@@ -38,21 +38,21 @@ const token = (page: Page, name: string) => page.evaluate(one => parseFloat(getC
 const watchList = (page: Page) => page.evaluate(() => {
   const log: ListLog = { frames: [], rows: [] }
   ;(window as unknown as { motionLog: ListLog }).motionLog = log
-  const below = () => document.querySelector('[data-testid=list-section-mine]')!.nextElementSibling!.getBoundingClientRect().top
+  const below = () => { const next = document.querySelector('[data-testid=list-section-mine]')!.nextElementSibling!; return (next.querySelector('.list-section-head') ?? next).getBoundingClientRect().top }
   const frame = () => { log.frames.push(below()); requestAnimationFrame(frame) }
   requestAnimationFrame(frame)
   new MutationObserver(() => {
     for (const row of document.querySelectorAll<HTMLElement>('.list-row[data-motion]')) {
       const id = row.dataset.testid!, motion = row.dataset.motion!
       if (log.rows.some(one => one.id === id && one.motion === motion)) continue
-      const all = row.getAnimations(), running = all.some(one => one.playState === 'running'), at = all.map(one => one.currentTime)
+      const own = row.getAnimations(), all = document.querySelector('.list-panel')!.getAnimations({ subtree: true }).filter(one => !(one.effect as KeyframeEffect).target!.closest('.avatar') && !['settle', 'settle-current'].includes((one as CSSAnimation).animationName)), running = all.some(one => one.playState === 'running'), at = all.map(one => one.currentTime)
       const path = all.length ? Array.from({ length: 9 }, (_, step) => { for (const one of all) { one.pause(); one.currentTime = Number(one.effect!.getTiming().duration) * step / 8 } return below() }) : []
       all.forEach((one, index) => { one.currentTime = at[index]!; one.play() })
-      log.rows.push({ id, motion, names: all.map(one => (one as CSSAnimation).animationName), durations: all.map(one => Number(one.effect!.getTiming().duration)), running, layered: all.some(one => (one.effect as KeyframeEffect).getKeyframes().some(frame => 'opacity' in frame || 'transform' in frame)), inner: row.firstElementChild!.getAnimations().map(one => (one as CSSAnimation).animationName), path })
+      log.rows.push({ id, motion, names: own.map(one => (one as CSSAnimation).animationName), durations: [...new Set(all.map(one => Number(one.effect!.getTiming().duration)))], running, changes: [...new Set(all.flatMap(one => (one.effect as KeyframeEffect).getKeyframes().flatMap(frame => Object.keys(frame))))].filter(key => !['offset', 'computedOffset', 'easing', 'composite'].includes(key)).sort(), inner: row.firstElementChild!.getAnimations().map(one => (one as CSSAnimation).animationName), path })
     }
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-motion'] })
 })
-const restBelow = (page: Page) => page.evaluate(() => document.querySelector('[data-testid=list-section-mine]')!.nextElementSibling!.getBoundingClientRect().top)
+const restBelow = (page: Page) => page.evaluate(() => { const next = document.querySelector('[data-testid=list-section-mine]')!.nextElementSibling!; return (next.querySelector('.list-section-head') ?? next).getBoundingClientRect().top })
 const listLog = (page: Page) => page.evaluate(() => (window as unknown as { motionLog: ListLog }).motionLog)
 
 async function newBot(page: Page): Promise<string> {
@@ -68,7 +68,7 @@ test.afterEach(async () => {
   for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true })
 })
 
-test('a new bot row opens its space and slides in over the enter token while what is below moves down smoothly, then the mark clears', async () => {
+test('a new bot row slides in over the enter token while what is below moves down smoothly, then the mark clears', async () => {
   const page = await launch('none', seedVisualVault)
   await expect(page.locator('.list-row[data-motion]')).toHaveCount(0)
   expect(await page.evaluate(() => document.getAnimations().filter(one => one instanceof CSSAnimation && (one.effect as KeyframeEffect).target?.closest('.list-row') && !(one.effect as KeyframeEffect).target!.closest('.avatar')).map(one => `${(one as CSSAnimation).animationName} ${(one.effect as KeyframeEffect).target!.className}`))).toEqual([])
@@ -79,7 +79,7 @@ test('a new bot row opens its space and slides in over the enter token while wha
   await expect(row).not.toHaveAttribute('data-motion', /.*/, { timeout: 10_000 })
   const log = await listLog(page), enter = await token(page, '--motion-enter'), height = await token(page, '--row-height')
   expect(log.rows).toHaveLength(1)
-  expect(log.rows[0]).toMatchObject({ id: `list-row-${id}`, motion: 'enter', names: ['enter-row'], durations: [enter], running: true, layered: false, inner: ['enter-down', 'settle-current'] })
+  expect(log.rows[0]).toMatchObject({ id: `list-row-${id}`, motion: 'enter', names: ['enter-down'], durations: [enter], running: true, changes: ['opacity', 'transform'], inner: ['settle-current'] })
   const wash = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--fill-settle-current'))
   const settleFill = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--fill-settle'))
   const alpha = (value: string) => Number(value.match(/[\d.]+(?=\s*\))/)?.[0])
@@ -125,9 +125,102 @@ test('removing a friend plays the row exit under a head that leaves with it', as
   await sendEngramEvent(app!, { type: 'room:changed', room: '' })
   await expect.poll(() => page.evaluate(() => (window as unknown as { leaveLog: unknown[] }).leaveLog.length)).toBe(1)
   const motion = await page.evaluate(() => (window as unknown as { leaveLog: { row: string[]; inner: string[]; head: string[]; headMark: string; durations: number[] }[] }).leaveLog[0]!)
-  expect(motion).toMatchObject({ row: ['enter-row'], inner: ['exit-up'], head: ['exit-up'], headMark: 'leave', durations: [await token(page, '--motion-slow')] })
+  expect(motion).toMatchObject({ row: ['exit-up'], inner: [], head: ['exit-up'], headMark: 'leave', durations: [await token(page, '--motion-slow')] })
   await expect(row).toHaveCount(0)
   await expect(page.getByText("Iris's bots")).toHaveCount(0)
+})
+
+test('while a new row comes in, stepping its motion frame by frame lays the page out on none of them', async () => {
+  const page = await launch('none', seedVisualVault)
+  await page.evaluate(() => {
+    const held: Animation[] = []
+    ;(window as unknown as { heldMotion: Animation[] }).heldMotion = held
+    const seen = new MutationObserver(() => {
+      if (!document.querySelector('.list-row[data-motion="enter"]')) return
+      seen.disconnect()
+      for (const one of document.getAnimations()) { one.pause(); if (!(one.effect as KeyframeEffect).target!.closest('.avatar')) held.push(one) }
+    })
+    seen.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-motion'] })
+  })
+  const id = await newBot(page)
+  await expect(page.getByTestId(`list-row-${id}`)).toHaveAttribute('data-motion', 'enter')
+  await expect(page.locator('.list-menu')).toHaveCount(0)
+  await expect(page.getByTestId('bots-input')).toBeVisible()
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Performance.enable')
+  const layouts = async () => (await cdp.send('Performance.getMetrics')).metrics.find(one => one.name === 'LayoutCount')!.value
+  const step = (steps: number) => page.evaluate(async (steps) => {
+    const { heldMotion } = window as unknown as { heldMotion: Animation[] }
+    for (let at = 1; at <= steps; at++) {
+      for (const one of heldMotion) one.currentTime = Number(one.effect!.getTiming().duration) * at / (steps + 1)
+      await new Promise(done => requestAnimationFrame(done))
+    }
+    return heldMotion.length
+  }, steps)
+  await step(1)
+  const before = await layouts()
+  expect(await step(24)).toBeGreaterThanOrEqual(2)
+  expect(await layouts() - before).toBeLessThan(12)
+  await page.evaluate(() => { for (const one of document.getAnimations()) one.play() })
+  await expect(page.getByTestId(`list-row-${id}`)).not.toHaveAttribute('data-motion', /.*/)
+})
+
+type Left = { cls: string; names: string[]; durations: number[]; sheet: string[]; changes: string[]; scrolled: number; quiet: boolean; hidden: boolean }
+const watchLeft = (page: Page) => page.evaluate(() => {
+  const log: Left[] = []
+  ;(window as unknown as { leftLog: Left[] }).leftLog = log
+  new MutationObserver(records => {
+    for (const node of records.flatMap(record => [...record.addedNodes])) {
+      if (!(node instanceof HTMLElement) || node.dataset['motion'] !== 'exit') continue
+      const names = (all: Animation[]) => all.map(one => (one as CSSAnimation).animationName), all = node.getAnimations({ subtree: true }), sheet = node.querySelector(':scope > .sheet')
+      log.push({
+        cls: node.className, names: names(node.getAnimations()), durations: [...new Set(all.map(one => Number(one.effect!.getTiming().duration)))], sheet: names(sheet?.getAnimations() ?? []),
+        changes: [...new Set(all.flatMap(one => (one.effect as KeyframeEffect).getKeyframes().flatMap(frame => Object.keys(frame))))].filter(key => !['offset', 'computedOffset', 'easing', 'composite'].includes(key)).sort(),
+        scrolled: node.querySelector('.settings-panel')?.scrollTop ?? 0, quiet: all.every(one => [node, sheet].includes((one.effect as KeyframeEffect).target as HTMLElement)), hidden: node.inert && node.getAttribute('aria-hidden') === 'true' && !node.querySelector('[data-testid], [id]') && !node.dataset['testid'],
+      })
+    }
+  }).observe(document.body, { childList: true, subtree: true })
+})
+const left = (page: Page) => page.evaluate(() => (window as unknown as { leftLog: Left[] }).leftLog)
+
+test('a menu, a sheet and the settings each leave with one short exit of their own that nothing can press, and under reduced motion they are gone at once', async () => {
+  const page = await launch('none', seedVisualVault)
+  await page.setViewportSize({ width: 1040, height: 560 })
+  const fast = await token(page, '--motion-fast'), base = await token(page, '--motion')
+  for (const reduced of [false, true]) {
+    await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
+    await watchLeft(page)
+    await page.getByTestId('list-plus').click()
+    await expect(page.getByTestId('list-plus-menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('list-plus-menu')).toHaveCount(0)
+    await expect(page.getByTestId('list-plus')).toBeFocused()
+    await page.getByTestId('list-me').click()
+    await expect(page.getByTestId('my-sheet')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('my-sheet')).toHaveCount(0)
+    await expect(page.getByTestId('list-me')).toBeFocused()
+    await page.getByTestId('list-settings').click()
+    await expect(page.getByTestId('settings-view')).toBeVisible()
+    const panel = page.locator('.settings-panel')
+    await panel.evaluate(node => { node.scrollTop = 90 })
+    expect(await panel.evaluate(node => node.scrollTop)).toBe(90)
+    await page.getByTestId('sheet-close').click()
+    await expect(page.getByTestId('settings-view')).toHaveCount(0)
+    await page.getByTestId('bots-input-add').click()
+    await expect(page.getByTestId('composer-menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('composer-menu')).toHaveCount(0)
+    await expect(page.getByTestId('bots-input')).toBeFocused()
+    await page.getByTestId('bots-input').pressSequentially('@')
+    await expect(page.getByTestId('mention-list')).toBeVisible()
+    await page.getByTestId('bots-input').press('Backspace')
+    await expect(page.getByTestId('mention-list')).toHaveCount(0)
+    const menu = { names: ['pop-out'], durations: [fast], sheet: [], changes: ['opacity', 'transform'], scrolled: 0, quiet: true, hidden: true }
+    const sheet = { cls: 'sheet-scrim', names: ['fade-out'], durations: [base], sheet: ['sheet-out'], changes: ['opacity', 'transform'], quiet: true, hidden: true }
+    expect(await left(page)).toEqual(reduced ? [] : [{ cls: 'list-menu', ...menu }, { ...sheet, scrolled: 0 }, { ...sheet, scrolled: 90 }, { cls: 'chat-add-menu', ...menu }, { cls: 'mention-list', ...menu }])
+    await expect(page.locator('[data-motion="exit"]')).toHaveCount(0)
+  }
 })
 
 test('opening the list, switching tabs and searching mark no row', async () => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AppSettingsDto, UpdateCheckDto } from '../../../shared/types.js'
 import { api } from '../api.js'
+import { useLeaving } from '../lib/useLeaving.js'
 import { useEscape } from '../lib/useEscape.js'
 import { useDimmedTitleBar } from '../lib/useDimmedTitleBar.js'
 import { useApp } from '../state.js'
@@ -55,11 +56,11 @@ export function SettingsView({ onClose }: { onClose(): void }) {
 
   useEscape(onClose)
   useDimmedTitleBar()
+  const [, scrim] = useLeaving<HTMLDivElement>('--motion')
 
-  if (!settings || !ready)
-    return <SettingsLoading failed={ready && !settings} onClose={onClose} onRetry={() => { setReady(false); setAttempt((value) => value + 1) }} />
+  const shown = ready ? settings : null, failed = ready && !settings
   const setTheme = (theme: NonNullable<AppSettingsDto['theme']>) => {
-    const previous = settings.theme
+    const previous = settings?.theme
     setSettings(value => value && { ...value, theme })
     void api.settingsSet({ theme }).catch((err: unknown) => {
       setSettings(value => value && { ...value, theme: previous })
@@ -68,20 +69,22 @@ export function SettingsView({ onClose }: { onClose(): void }) {
   }
 
   return (
-    <div className="sheet-scrim" onClick={onClose}>
-      <div className="sheet settings-sheet" onClick={(e) => e.stopPropagation()} data-testid="settings-view" role="dialog" aria-label={t('settings.title')} aria-modal="true">
-        <DialogHeader closeLabel={t('settingsUi.close')} onClose={onClose}>{t('settings.title')}</DialogHeader>
-        <div className="settings-panel">
-          <SettingsGroup title={t('settingsUi.appearance')} testId="settings-theme"><AppearanceSettings value={settings.theme} onChange={setTheme} /></SettingsGroup>
-          <SettingsGroup title={t('settingsUi.groupShortcut')} testId="settings-shortcut">
-            <SettingsItem title={t('settingsUi.newBot')} description={t('settingsUi.newBotHint')}><Keys keys={[...SHORTCUT_MODS, t('settingsUi.keySpace')]} /></SettingsItem>
-          </SettingsGroup>
-          <EngineSettings />
-          <SettingsGroup title={t('settingsUi.groupReset')} testId="settings-start-fresh"><ResetSettings /></SettingsGroup>
-          <SettingsGroup title={t('settingsUi.groupAbout')} testId="settings-about">
-            <SettingsStatus checkingUpdate={checkingUpdate} update={update} version={version} onCheckingUpdate={setCheckingUpdate} onUpdate={setUpdate} />
-          </SettingsGroup>
-        </div>
+    <div ref={scrim} className="sheet-scrim" onClick={onClose}>
+      <div className="sheet settings-sheet" onClick={(e) => e.stopPropagation()} data-testid={shown ? 'settings-view' : 'settings-loading'} role="dialog" aria-label={t('settings.title')} aria-modal="true" aria-busy={!shown && !failed}>
+        {!shown ? <SettingsLoading failed={failed} onClose={onClose} onRetry={() => { setReady(false); setAttempt((value) => value + 1) }} /> : <>
+          <DialogHeader closeLabel={t('settingsUi.close')} onClose={onClose}>{t('settings.title')}</DialogHeader>
+          <div className="settings-panel">
+            <SettingsGroup title={t('settingsUi.appearance')} testId="settings-theme"><AppearanceSettings value={shown.theme} onChange={setTheme} /></SettingsGroup>
+            <SettingsGroup title={t('settingsUi.groupShortcut')} testId="settings-shortcut">
+              <SettingsItem title={t('settingsUi.newBot')} description={t('settingsUi.newBotHint')}><Keys keys={[...SHORTCUT_MODS, t('settingsUi.keySpace')]} /></SettingsItem>
+            </SettingsGroup>
+            <EngineSettings />
+            <SettingsGroup title={t('settingsUi.groupReset')} testId="settings-start-fresh"><ResetSettings /></SettingsGroup>
+            <SettingsGroup title={t('settingsUi.groupAbout')} testId="settings-about">
+              <SettingsStatus checkingUpdate={checkingUpdate} update={update} version={version} onCheckingUpdate={setCheckingUpdate} onUpdate={setUpdate} />
+            </SettingsGroup>
+          </div>
+        </>}
       </div>
     </div>
   )

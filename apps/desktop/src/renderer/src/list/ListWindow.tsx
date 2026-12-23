@@ -12,6 +12,8 @@ import { AddFriendSheet, GroupSheet, MySheet, ProfileSheet } from './Sheets.js'
 import { rowLabel, rowPreview, rowWaiting } from './rowLine.js'
 import { botState, isStep, onScreen } from '../../../shared/bot-state.js'
 import { listKey } from '../lib/listKey.js'
+import { useLeaving } from '../lib/useLeaving.js'
+import { useGlide } from './useGlide.js'
 import { drawnOrder, sectionLeaving, useRowMotion, type Motion, type Moving } from './rowMotion.js'
 
 const RELOAD_ON = new Set<EngramEvent['type']>(['room:changed', 'bots:changed', 'chat:done', 'chat:error', 'bot:working', 'bot:quick', 'bot:scheduled', 'bot:quiet', 'tasks:changed', 'inbox:changed', 'press:ask', 'routine:submit', 'agent:taken'])
@@ -107,7 +109,7 @@ function Section({ section, rows, ...actions }: { section: ListSection; rows: Mo
 }
 
 export function PlusMenu({ onGroup, onBot, onFriend, onClose }: { onGroup(): void; onBot(): void; onFriend(): void; onClose(): void }) {
-  const box = useRef<HTMLDivElement>(null)
+  const [box, attach] = useLeaving<HTMLDivElement>('--motion-fast')
   useEffect(() => { box.current?.querySelector<HTMLButtonElement>('button')?.focus() }, [])
   useEffect(() => {
     const away = (event: globalThis.MouseEvent) => { if (!box.current?.contains(event.target as Node)) onClose() }
@@ -119,7 +121,7 @@ export function PlusMenu({ onGroup, onBot, onFriend, onClose }: { onGroup(): voi
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose() }
     else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); event.stopPropagation(); items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus() }
   }
-  return <div ref={box} className="list-menu" role="menu" data-testid="list-plus-menu" onKeyDown={keys}>
+  return <div ref={attach} className="list-menu" role="menu" data-testid="list-plus-menu" onKeyDown={keys}>
     <button role="menuitem" data-testid="list-new-bot" onClick={onBot}>{t('list.newBot')}</button>
     <button role="menuitem" data-testid="list-new-group" onClick={onGroup}>{t('list.newGroup')}</button>
     <button role="menuitem" data-testid="list-add-friend" onClick={onFriend}>{t('list.addFriend')}</button>
@@ -133,7 +135,7 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState(false)
   const [sheet, setShown] = useState<'friend' | 'me' | 'group' | ListRow | null>(null)
-  const root = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null), plus = useRef<HTMLButtonElement>(null), opener = useRef<HTMLElement | null>(null)
+  const root = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null), plus = useRef<HTMLButtonElement>(null), opener = useRef<HTMLElement | null>(null)
   const setSheet = (next: typeof sheet, from?: HTMLElement | null) => {
     if (next) opener.current = from ?? document.activeElement as HTMLElement | null
     else { const back = opener.current; window.requestAnimationFrame(() => back?.focus()) }
@@ -171,12 +173,14 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
-  const { rows: shownRows, settle } = useRowMotion(rows ? `${tab}\n${query}` : '', live)
+  const scope = rows ? `${tab}\n${query}` : ''
+  const { rows: shownRows, settle } = useRowMotion(scope, live)
+  useGlide(panel, scope, shownRows)
   const sections = drawnOrder(people.map(one => one.section), shownRows.flatMap(one => one.item.section ?? []), sectionKey)
   const mine = rows?.people[0]?.rows ?? []
   const actions: RowActions = { query, selected, avatars: new Map(mine.map(one => [one.room, one])), onPick, onDetach, onProfile: row => setSheet(row), onSettled: settle }
   const friends = rows?.people.filter(one => one.owner !== undefined).length ?? 0
-  const friendless = rows !== null && friends === 0
+  const friendless = rows !== null && friends === 0 && sections.every(one => one.owner === undefined)
   const shown = sheet && typeof sheet === 'object' ? rows?.people.flatMap(one => one.rows).find(one => one.room === sheet.room) ?? sheet : null
   return <div ref={root} className="list-window" data-testid="list-window" onKeyDown={travel}>
     <header className="list-head">
@@ -199,7 +203,7 @@ export function ListBody({ rows, personName, selected, notices, onPick, onDetach
         </div>
       </div>
       {notices}
-      <div className="list-panel" role="tabpanel">
+      <div ref={panel} className="list-panel" role="tabpanel">
       {tab === 'people'
         ? <>
           {sections.map(section => <Section key={sectionKey(section)} section={section} rows={shownRows.filter(one => one.item.section && sectionKey(one.item.section) === sectionKey(section))} {...actions} />)}

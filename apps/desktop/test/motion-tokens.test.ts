@@ -139,7 +139,7 @@ it('a friend room state line rises on the slow token only when it arrives, and a
   expect(messages).toMatch(/withRise\(trailing\[i\], noted\)/)
   const list = readFileSync(new URL('../src/renderer/src/list.css', import.meta.url), 'utf8')
   expect(list).toMatch(/\.list-row\[data-motion='enter'\] > \.list-row-main\[aria-current\]\s*\{[^}]*settle-current var\(--motion-settle\)/)
-  expect(list).toMatch(/\.list-section-head\[data-motion='leave'\]\s*\{[^}]*exit-up var\(--motion-slow\) var\(--ease-exit\)/)
+  expect(list).toMatch(/:is\(\.list-row, \.list-section-head\)\[data-motion='leave'\]\s*\{ position: absolute;[^}]*exit-up var\(--motion-slow\) var\(--ease-exit\)/)
   const light = sheet.match(/\[data-theme='light'\]\s*\{([^}]+)\}/)![1]!
   const settle = Number(light.match(/--fill-settle:\s*rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/)![1])
   const current = Number(light.match(/--fill-settle-current:\s*rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)/)![1])

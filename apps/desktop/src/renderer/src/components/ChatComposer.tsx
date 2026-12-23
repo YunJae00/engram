@@ -9,6 +9,7 @@ import { carriedThrough, refusalText, withoutHeld } from '../lib/attachments.js'
 import { t, type StringKey } from '../i18n.js'
 import { enterSends, keyIsComposing, useComposingGuard } from '../lib/composing.js'
 import { useAutoGrow } from '../lib/useAutoGrow.js'
+import { useLeaving } from '../lib/useLeaving.js'
 import { handleOf, mentionChips, mentionEdge, mentionMatches, mentionQuery, withMention, withoutMention, type Callable, type MentionSection } from '../lib/mentionHelp.js'
 import { Avatar, avatarFace } from './Avatar.js'
 
@@ -57,7 +58,7 @@ export const ChatComposer = memo(
     const [caret, setCaret] = useState(0)
     const [shut, setShut] = useState(-1)
     const [at, setAt] = useState(0)
-    const menuRef = useRef<HTMLDivElement>(null)
+    const [menuRef, menuBox] = useLeaving<HTMLDivElement>('--motion-fast'), [, mentionBox] = useLeaving<HTMLDivElement>('--motion-fast')
     const mirrorRef = useRef<HTMLDivElement>(null)
     const landing = useRef<number | null>(null)
     const asked = roster.length ? mentionQuery(value, caret) : null
@@ -192,7 +193,7 @@ export const ChatComposer = memo(
     return (
       <div className="chat-write">
         {over && dropZone?.current && createPortal(<div className="room-drop" data-testid="room-drop"><span>{t('composer.dropHere')}</span></div>, dropZone.current)}
-        {(matches.length > 0 || none) && <div id={listId} className="mention-list" role="listbox" aria-label={t('composer.mention')} data-testid="mention-list">
+        {(matches.length > 0 || none) && <div ref={mentionBox} id={listId} className="mention-list" role="listbox" aria-label={t('composer.mention')} data-testid="mention-list">
           {none && <div role="option" aria-disabled="true" aria-selected="false" className="mention-none" data-testid="mention-none">{t('composer.mentionNone')}</div>}
           {matches.map((one, index) => <div key={one.id} role="presentation" className="mention-item">
             {one.section && one.section !== matches[index - 1]?.section && <div role="presentation" className="mention-head" data-testid="mention-head">{t(SECTION[one.section])}</div>}
@@ -246,7 +247,7 @@ export const ChatComposer = memo(
         <div className="chat-write-footer">
           <div className="chat-write-tools">{onAttachmentsChange && <>
             <button type="button" className="chat-add-button" aria-label={t('composer.add')} title={t('composer.attachHint')} aria-haspopup="menu" aria-expanded={menu} data-testid={testId ? `${testId}-add` : undefined} disabled={attaching || (busy && !canQueue) || disabled} onClick={() => setMenu(open => !open)}><Plus size={18} aria-hidden /></button>
-            {menu && <div ref={menuRef} className="chat-add-menu" role="menu" data-testid="composer-menu" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setMenu(false); inputRef.current?.focus() } }}>
+            {menu && <div ref={menuBox} className="chat-add-menu" role="menu" data-testid="composer-menu" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setMenu(false); inputRef.current?.focus() } }}>
               <button type="button" role="menuitem" data-testid="composer-add-file" onClick={() => pickFiles(ATTACHMENT_ACCEPT)}><Paperclip size={16} aria-hidden />{t('composer.attach')}</button>
               <button type="button" role="menuitem" data-testid="composer-add-photo" onClick={() => pickFiles(IMAGE_ACCEPT)}><Image size={16} aria-hidden />{t('composer.attachPhoto')}</button>
             </div>}

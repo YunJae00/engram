@@ -317,7 +317,7 @@ test('settings rows share an inset without nested modal padding or a footer', as
     await expect(list.getByRole('region', { name: 'Filing model', exact: true })).toHaveCount(0)
     await expect(list.getByRole('region', { name: 'New conversation model', exact: true })).toHaveCount(0)
     await expect(list.locator('.settings-sheet .dialog-actions')).toHaveCount(0)
-    const box = list.locator('.sheet.settings-sheet')
+    const box = list.getByTestId('settings-view')
     for (const side of ['padding-left', 'padding-right', 'padding-bottom']) await expect(box).toHaveCSS(side, '0px')
     await expect.poll(() => box.evaluate((node) => {
       const scroll = node.querySelector('.settings-panel')!

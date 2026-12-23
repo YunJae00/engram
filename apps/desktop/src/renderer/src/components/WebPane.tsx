@@ -98,9 +98,9 @@ function BrowserStart() {
   return <div className="web-pane-empty browser-start" data-testid="browser-start"><span className="browser-start-mark"><Globe size={22} aria-hidden /></span><p>{t('web.startHint')}</p></div>
 }
 
-type Held = { mode: 'side' | 'full' | null; motion?: 'enter' | 'exit'; swap?: boolean }
+type Held = { mode: 'side' | 'full' | null; motion?: 'enter' | 'exit' }
 
-export function WebPane({ channel, busy, docked, onStop, children, toolbar }: { channel: string; busy: boolean; docked: boolean; onStop(): void; children?: ReactNode; toolbar?: ReactNode }) {
+export function WebPane({ channel, busy, onStop, children, toolbar }: { channel: string; busy: boolean; onStop(): void; children?: ReactNode; toolbar?: ReactNode }) {
   const native = useNativeBrowser()
   const { activity } = useShellState()
   const active = activity === 'bots'
@@ -130,15 +130,13 @@ export function WebPane({ channel, busy, docked, onStop, children, toolbar }: { 
   const frameHere = frame && mine
   const frozen = !on && frameHere
   const target = paged === 'card' ? null : paged
-  const wasDocked = useRef(docked)
   const [held, setHeld] = useState<Held>({ mode: target })
   const closing = held.motion === 'exit'
   if (target ? held.mode !== target || closing : held.mode && !closing) {
     setHeld(target
-      ? { mode: target, ...(held.mode && !closing ? {} : { motion: 'enter', swap: wasDocked.current && !docked }) }
-      : { mode: held.mode, motion: 'exit', swap: docked && !wasDocked.current })
+      ? { mode: target, ...(held.mode && !closing ? {} : { motion: 'enter' }) }
+      : { mode: held.mode, motion: 'exit' })
   }
-  useEffect(() => { wasDocked.current = docked })
   const box = useRef<HTMLElement | null>(null)
   useEffect(() => {
     if (!held.motion) return
@@ -168,7 +166,6 @@ export function WebPane({ channel, busy, docked, onStop, children, toolbar }: { 
       data-testid="web-pane"
       data-mode={held.mode}
       data-motion={held.motion}
-      data-swap={held.swap || undefined}
       data-work={busy ? phase : 'idle'}
       ref={(element) => { box.current = element; if (element) element.inert = closing }}
       style={width ? ({ '--web-pane-width': `${width}px` } as CSSProperties) : undefined}

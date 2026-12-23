@@ -15,7 +15,7 @@ let list: Page
 let bot: string
 let lane: string
 
-type Moved = { what: string; names: string[]; durations: number[]; chat: number }
+type Moved = { what: string; names: string[]; durations: number[]; chat: number[] }
 
 test.beforeAll(async () => {
   await mkdir(TMP, { recursive: true })
@@ -121,8 +121,7 @@ const watch = (shown: Page) => shown.evaluate(() => {
       seen.add(what)
       const all = node.getAnimations()
       const at = all.map(one => one.currentTime)
-      for (const one of all) { one.pause(); one.currentTime = 0 }
-      const chat = Math.round(document.querySelector('.bots-chat')!.getBoundingClientRect().width)
+      const chat = [...new Set(Array.from({ length: 9 }, (_, step) => { for (const one of all) { one.pause(); one.currentTime = Number(one.effect!.getTiming().duration) * step / 8 } return Math.round(document.querySelector('.bots-chat')!.getBoundingClientRect().width) }))]
       all.forEach((one, index) => { one.currentTime = at[index]!; one.play() })
       log.push({ what, names: all.map(one => (one as CSSAnimation).animationName), durations: all.map(one => Number(one.effect!.getTiming().duration)), chat })
     }
@@ -206,7 +205,7 @@ test('opening, changing tab and closing each play one token-length animation, th
     const log = await moved(list)
     expect(log.map(one => one.what)).toEqual(['enter', 'tab', 'exit'])
     if (reduced) expect(log.flatMap(one => one.names)).toEqual([])
-    else expect(log).toMatchObject([{ what: 'enter', names: ['enter-side'], durations: [slow] }, { what: 'tab', names: ['fade-out'], durations: [slow] }, { what: 'exit', names: ['exit-side'], durations: [slow], chat: 740 }])
+    else expect(log).toMatchObject([{ what: 'enter', names: ['enter-side'], durations: [slow] }, { what: 'tab', names: ['fade-out'], durations: [slow] }, { what: 'exit', names: ['exit-side'], durations: [slow], chat: [740] }])
     await expect(list.getByTestId('work-panel')).toHaveCount(0)
     await expectChatClear(list)
     await sendEngramEvent(app, { type: 'agent:tabs', lane, tabs: [] })
@@ -226,8 +225,39 @@ test('opening, changing tab and closing each play one token-length animation, th
   await expect(list.getByTestId('web-pane')).toHaveCount(0)
   await expectTiled(list)
   expect((await list.locator('.bots-chat').boundingBox())!.width).toBe(card)
-  expect(await moved(list)).toEqual([{ what: 'enter', names: ['pane-in'], durations: [slow], chat: Math.round(card) }, { what: 'exit', names: ['pane-out'], durations: [slow], chat: Math.round(beside) }])
+  expect(await moved(list)).toEqual([{ what: 'enter', names: ['enter-side'], durations: [slow], chat: [Math.round(beside)] }, { what: 'exit', names: ['exit-side'], durations: [slow], chat: [Math.round(card)] }])
   await thread.evaluate(node => node.firstElementChild!.remove())
+})
+
+test('the work panel put away slides out over a chat that already has its room, still showing the page it held, and under reduced motion it is gone at once', async () => {
+  await list.setViewportSize({ width: 1700, height: 900 })
+  const slow = await list.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--motion-slow'))), panel = list.getByTestId('work-panel')
+  for (const reduced of [false, true]) {
+    await list.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
+    await pageWork(list)
+    await expect(panel).toHaveAttribute('data-mode', 'docked')
+    await list.locator(`.work-tab[data-frame^="${lane}:web:"]`).click()
+    await expect(panel.locator('canvas[data-painted]')).toBeVisible()
+    await list.evaluate(() => {
+      const log: unknown[] = []
+      ;(window as unknown as { panelLog: unknown[] }).panelLog = log
+      const main = document.querySelector('.bots-main')!
+      new MutationObserver(() => {
+        const copy = main.querySelector<HTMLElement>(':scope > .work-panel[data-motion="exit"]'), page = copy?.querySelector('canvas')
+        if (!copy || log.length) return
+        const width = (node: Element) => Math.round(node.getBoundingClientRect().width)
+        log.push({ names: copy.getAnimations().map(one => (one as CSSAnimation).animationName), durations: copy.getAnimations().map(one => Number(one.effect!.getTiming().duration)), painted: page!.getContext('2d')!.getImageData(page!.width / 2, page!.height / 2, 1, 1).data[3]! > 0, filled: width(main.querySelector('.bots-chat')!) === width(main), hidden: copy.inert })
+      }).observe(main, { childList: true })
+    })
+    await list.getByTestId('work-panel-close').click()
+    await expect(panel).toHaveCount(0)
+    await expect(list.getByTestId('work-chip')).toBeVisible()
+    await expect(list.locator('.work-panel')).toHaveCount(0)
+    expect(await list.evaluate(() => (window as unknown as { panelLog: unknown[] }).panelLog)).toEqual(reduced ? [] : [{ names: ['exit-side'], durations: [slow], painted: true, filled: true, hidden: true }])
+    await list.getByTestId('work-chip').click()
+    await expect(panel).toBeVisible()
+  }
+  await list.emulateMedia({ reducedMotion: 'no-preference' })
 })
 
 for (const height of HEIGHTS) test(`in a room's own window, ${height}px high, the room body is tiled the same way at every width`, async () => {

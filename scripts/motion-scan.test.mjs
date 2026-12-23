@@ -61,15 +61,18 @@ test('a script that waits on motion takes the wait from the shared helper and ne
   assert.deepEqual(scan([], [{ file: 'src/lib/motion.ts', text: asks }, { file: 'src/components/Drawer.tsx', text: "setTimeout(close, motionMs('--motion-slow'))" }]), [])
 })
 
-test('an element that changes its size never fades or moves in the same animation or transition', () => {
-  const grow = '@keyframes grow { from { height: 0; } }\n@keyframes widen { from { max-width: 0; transform: scale(0.9); } }\n'
-  const hit = /changes its size and fades or moves on one element/
-  assert.match(scan([{ file: 'src/a.css', text: `${grow}.a { animation: widen var(--motion) var(--ease); }\n.b { animation: grow var(--motion) var(--ease); }` }]).join('\n'), /a\.css:3 animation changes its size/)
-  const pair = scan([{ file: 'src/a.css', text: `@keyframes grow { from { height: 0; } }\n.a { animation: grow var(--motion) var(--ease), rise var(--motion) var(--ease); }` }])
-  assert.equal(pair.length, 1)
-  assert.match(pair[0], hit)
-  assert.match(scan([{ file: 'src/a.css', text: '.a { transition: block-size var(--motion) var(--ease), opacity var(--motion) var(--ease); }' }])[0], hit)
-  assert.deepEqual(scan([{ file: 'src/a.css', text: '@keyframes grow { from { height: 0; } }\n.a { animation: grow var(--motion) var(--ease); transition: width var(--motion) var(--ease); }\n.a > .inner { animation: rise var(--motion) var(--ease); transition: opacity var(--motion) var(--ease), transform var(--motion) var(--ease); }' }]), [])
+test('keyframes never change a size or a place in the layout, in any sheet and at any step', () => {
+  for (const line of ['height: 0', 'max-width: 0; transform: scale(0.9)', 'opacity: 0; margin-right: calc(var(--edge, 0px) - 40px)', 'padding-block: 0', 'left: -20px', 'inset: 0 0 0 100%', 'grid-template-rows: 0fr', 'gap: 0', 'border-left-width: 0', 'font-size: 0']) for (const step of ['from', '40%', 'to']) {
+    const hits = scan([{ file: 'src/a.css', text: `.a { animation: grow var(--motion) var(--ease); }\n@keyframes grow { ${step} { ${line}; } }` }])
+    assert.equal(hits.length, 1, line)
+    assert.match(hits[0], /a\.css:2 @keyframes grow changes a size or a place in the layout/)
+  }
+  assert.deepEqual(scan([{ file: 'src/a.css', text: '.a { width: 40px; margin: 0; animation: slide var(--motion) var(--ease); }\n@keyframes slide { from { opacity: 0; transform: translateX(var(--left)); background: var(--fill); } }' }]), [])
+})
+
+test('an element that changes its size never fades or moves in the same transition', () => {
+  assert.match(scan([{ file: 'src/a.css', text: '.a { transition: block-size var(--motion) var(--ease), opacity var(--motion) var(--ease); }' }])[0], /changes its size and fades or moves on one element/)
+  assert.deepEqual(scan([{ file: 'src/a.css', text: '.a { transition: width var(--motion) var(--ease); }\n.a > .inner { animation: rise var(--motion) var(--ease); transition: opacity var(--motion) var(--ease), transform var(--motion) var(--ease); }' }]), [])
 })
 
 test('a scripted wait or a scroll that repeats a motion token fails, and one that reads the token passes', () => {

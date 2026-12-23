@@ -6,14 +6,16 @@
 @keyframes exit-side { to { opacity: 0; transform: translateX(12px); } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
-@keyframes enter-row { from { height: 0; } }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } }
+@keyframes pop-out { to { opacity: 0; transform: scale(0.96) translateY(-4px); } }
 @keyframes sheet-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@keyframes sheet-out { to { opacity: 0; transform: translateY(8px) scale(0.98); } }
 @keyframes settle { from { background: var(--fill-settle); } }
 @keyframes settle-current { from { background: var(--fill-settle-current); } to { background: var(--fill-selected); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes breathe { 50% { opacity: 0.45; } }
 
+[data-motion='exit'][aria-hidden] :not(.sheet) { animation: none; }
 .spin { animation: spin var(--motion-loop) var(--ease-linear) infinite; }
 .boot { animation: breathe var(--motion-settle) var(--ease-in-out) infinite; transition: opacity var(--motion-slow) var(--ease); }
 
