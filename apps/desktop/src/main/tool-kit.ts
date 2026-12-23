@@ -1,6 +1,7 @@
 import { botOfPlace } from '../shared/place.js'
 import { activationRerank, askPeerTool, botTools, connectorTools, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, PROFILE_TYPE, recallFacts, roomTool, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
 import { standingApprovalsTool } from './approval-tools.js'
+import { workOnLane } from './agent-browser.js'
 import { availableMemory } from './available-memory.js'
 import { desktopAgentTools, type DeskPort } from './desktop-agent.js'
 import { desktopOptIn, type Consent } from './desktop-opt-in.js'
@@ -73,6 +74,11 @@ export function roleMenu(tools: AgentTool[], role: 'lead' | 'teammate', lookup =
 
 export const chatMenu = (tools: AgentTool[]): AgentTool[] => roleMenu(tools, 'lead')
 
+const onLane = (lane: string, tool: AgentTool): AgentTool => ({
+  ...tool, run: (args, context) => workOnLane(lane, () => tool.run(args, context)),
+  ...(tool.runRich ? { runRich: (args, context) => workOnLane(lane, () => tool.runRich!(args, context)) } : {}),
+})
+
 export function fullMenu(inputs: MenuInputs): AgentTool[] {
   const { channel, paths, host, apps, team, connectors, friends } = inputs
   const kit = toolKit(inputs)
@@ -89,7 +95,7 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
     ...friends && bot && !isHelperLane(channel) ? [friendTool({ paths, ...friends })] : [],
     ...friends && team && bot && !isHelperLane(channel) && !channel.includes('~') ? [askPeerTool({ paths, desk: friends.desk, card: friends.card, named: async () => `${friends.named()}\n${await team.runner.askCard(channel)}`, open: (friend, bot, question, reachable) => team.runner.askFriend(channel, team.kit, friend, bot, question, reachable) })] : [],
     ...kit.learning,
-    ...kit.files, ...appTools].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name))
+    ...kit.files, ...appTools].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name)).map(tool => onLane(channel, tool))
 }
 
 export type MeaningSearch = (query: string, limit: number) => Promise<SemanticHit[]>

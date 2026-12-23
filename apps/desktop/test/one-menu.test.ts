@@ -13,6 +13,8 @@ import { teamRunner } from './peer-room.js'
 import { appWorld, recorder, scratchRoot } from './app-jobs.js'
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
+const onLane = vi.hoisted(() => ({ now: [] as string[] }))
+vi.mock('../src/main/agent-browser.js', async original => ({ ...(await original() as object), workOnLane: async (lane: string, work: () => Promise<unknown>) => { onLane.now.push(lane); try { return await work() } finally { onLane.now.splice(onLane.now.indexOf(lane), 1) } } }))
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))
 
 const shape = (tools: { name: string; description: string; argsSchema: object }[]) => tools.map(one => ({ name: one.name, description: one.description, schema: JSON.stringify(one.argsSchema) }))
@@ -52,4 +54,14 @@ it('a desktop tool is on the runner menu only when a desk is given, and a mail t
   expect(names.filter(name => /^(outlook|word|ppt)_/.test(name))).toEqual([])
   const noOffice = await machineWith(join(root, 'none'), scriptedDesk().desk, scriptedOffice())
   expect(worldTools(await runnerWorld(join(root, 'none'), noOffice), '장부 열어줘').filter(one => /^(excel|outlook|word|ppt)_/.test(one.name))).toEqual([])
+}, 60_000)
+
+it('every tool of a room counts as work on that room\'s page from its start to its end, also when it fails', async () => {
+  const world = await runnerWorld(await scratchRoot('one-menu-lane'))
+  const seen: string[][] = []
+  world.courier = { ...appCourier({ lane: 'x' }), readOpen: async () => { seen.push([...onLane.now]); throw new Error('the page is gone') } }
+  const tool = worldTools(world, '가마 온도표 읽어줘').find(one => one.name === 'read_open_page')!
+  await tool.run({}, { task: '' }).catch(() => undefined)
+  expect(seen).toEqual([[expect.stringMatching(/^bot-/)]])
+  expect(onLane.now).toEqual([])
 }, 60_000)

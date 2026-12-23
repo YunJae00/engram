@@ -11,12 +11,13 @@ vi.mock('../src/main/native-browser.js', () => ({
 vi.mock('../src/main/memory-plan.js', () => ({ reserveRoom: () => () => {} }))
 vi.mock('../src/main/stalled-scripts.js', () => ({ watchStalledScripts: () => {} }))
 vi.mock('../src/main/page-downloads.js', () => ({ watchDownloads: () => () => {}, takeDownloads: () => [] }))
-import { agentBrowserPids, agentBrowserRunning, closeAgentBrowser, ensureAgentPage, initAgentBrowser, laneOf } from '../src/main/agent-browser.js'
+import { agentBrowserPids, agentBrowserRunning, closeAgentBrowser, ensureAgentPage, initAgentBrowser, laneLastUrl, laneOf, openLanes, workOnLane } from '../src/main/agent-browser.js'
 
-initAgentBrowser({ profileDir: 'unused-profile', downloads: 'unused-downloads', freeMemory: () => 8e9 })
+const memory = { free: 8e9 }
+initAgentBrowser({ profileDir: 'unused-profile', downloads: 'unused-downloads', freeMemory: () => memory.free })
 
 const page = () => Object.assign(new EventEmitter(), { isClosed: () => false, url: () => 'about:blank' }) as unknown as Page
-afterEach(async () => { await closeAgentBrowser({ force: true }); vi.useRealTimers(); vi.clearAllMocks() })
+afterEach(async () => { memory.free = 8e9; await closeAgentBrowser({ force: true }); vi.useRealTimers(); vi.clearAllMocks() })
 
 it('joins a pending browser shutdown instead of repeatedly completing new quit requests', async () => {
   const context = Object.assign(new EventEmitter(), { pages: () => [page()] })
@@ -66,4 +67,34 @@ it('gives a second chat its own tab while the first chat\'s tab is still being m
   expect(laneOf(slow)).toBe('lane-slow')
   expect(laneOf(quick)).toBe('lane-quick')
   expect(native.create).toHaveBeenCalledTimes(2)
+})
+
+it('low memory closes the pages left longest first and keeps every page a tool is working on, and the browser itself goes only when nothing is left on it', async () => {
+  vi.useFakeTimers()
+  const context = Object.assign(new EventEmitter(), { pages: () => [] })
+  native.open.mockResolvedValue(context)
+  native.create.mockImplementation(async () => {
+    let closed = false
+    const made = Object.assign(new EventEmitter(), { url: () => 'https://loom.example/warp', isClosed: () => closed, close: async () => { closed = true; made.emit('close') } })
+    return made
+  })
+  for (const lane of ['bot-left', 'bot-midway', 'bot-weaving']) await ensureAgentPage(lane)
+  let finish!: () => void
+  const tool = workOnLane('bot-weaving', () => new Promise<void>(resolve => { finish = resolve }))
+  await vi.advanceTimersByTimeAsync(50_000)
+  await expect(workOnLane('bot-midway', async () => { throw new Error('the page refused') })).rejects.toThrow('the page refused')
+  memory.free = 0.5e9
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(openLanes()).toEqual(['bot-midway', 'bot-weaving'])
+  expect(laneLastUrl('bot-left')).toBe('https://loom.example/warp')
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(openLanes()).toEqual(['bot-weaving'])
+  await vi.advanceTimersByTimeAsync(120_000)
+  expect(openLanes()).toEqual(['bot-weaving'])
+  expect(native.close).not.toHaveBeenCalled()
+  finish(); await tool
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(openLanes()).toEqual([])
+  expect(native.close).toHaveBeenCalledOnce()
+  expect(agentBrowserRunning()).toBe(false)
 })

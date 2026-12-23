@@ -5,22 +5,25 @@ import { allowedAddress, PING_MISSES, changeFriends, createBot, DEFAULT_RANGES, 
 import { memorySecrets } from '../src/main/connectors.js'
 import { friendDesk, roomOf, type Desk } from '../src/main/friends.js'
 import { ANSWER_MS, type AnswerPorts, type OwnerSaid } from '../src/main/friend-answer.js'
+import { gateModelCalls, holdModelTaskEngine } from '../src/main/model-call-gate.js'
+import { withModelCallContext } from '../src/main/model-call-metrics.js'
 import { ripe, fakeClockEach } from './helpers/fake-clock.js'
 import { stateTurn } from '../src/shared/rooms.js'
 fakeClockEach()
 
-const writes = vi.hoisted(() => ({ slowMs: 0 }))
+const writes = vi.hoisted(() => ({ slowMs: 0, gated: false }))
 vi.mock('core', async real => {
   const core = await real<typeof import('core')>()
   return { ...core, appendExchange: async (...args: Parameters<typeof core.appendExchange>) => { await new Promise(done => setTimeout(done, writes.slowMs)); return core.appendExchange(...args) } }
 })
 
 const open: Desk[] = []
-afterEach(async () => { vi.useRealTimers(); writes.slowMs = 0; await Promise.all(open.splice(0).map(desk => desk.close())) })
+afterEach(async () => { vi.useRealTimers(); writes.slowMs = 0; writes.gated = false; await Promise.all(open.splice(0).map(desk => desk.close())) })
 
 type Script = (job: ToolSessionJob) => Promise<string>
 function engineOf(script: Script, jobs: ToolSessionJob[]): Engine {
-  return { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: await script(job) } } } as unknown as Engine
+  const engine = { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); return { answer: await script(job) } } } as unknown as Engine
+  return writes.gated ? gateModelCalls(engine) : engine
 }
 
 async function side(hub: PairedHub, address: string, bot: string, person: string, script: Script, owner: OwnerSaid | ((words: string, signal: AbortSignal) => Promise<OwnerSaid>) = 'cancel', secrets: FriendSecrets = memorySecrets(), tasks?: AnswerPorts['tasks'], home = 'vault') {
@@ -216,6 +219,35 @@ it('the answer clock covers only the model step: however long the answering side
   vi.useRealTimers()
   expect((await said(sodam.paths, room)).filter(line => line !== 'queued' && line !== 'sent')).toEqual(['me: 의자 다 됐어?', '대패: 의자는 다 됐어요.'])
   expect(nuri.jobs).toHaveLength(1)
+})
+
+it('a friend is answered while my own bot is in the middle of long work on the same vendor, at the effort of its tier', async () => {
+  writes.gated = true
+  const { sodam, nuri, room } = await workshop(async () => '사포질만 남았어요.')
+  let finish!: () => void
+  const mine = withModelCallContext({ channel: 'bot-mine', purpose: 'task' }, async () => { holdModelTaskEngine('claude'); await new Promise<void>(done => { finish = done }) })
+  try {
+    expect(await ask(sodam, room, '서랍은 어디까지 했어?')).toBe('answered')
+    expect((await said(sodam.paths, room)).at(-1)).toBe('대패: 사포질만 남았어요.')
+    expect(nuri.jobs.map(job => job.effort)).toEqual([undefined])
+  } finally { finish(); await mine }
+})
+
+it('time an answer spends queued before its model call starts is not counted, and a call that starts and never replies ends one answer limit later', async () => {
+  const took: number[] = []
+  const { sodam, room } = await workshop(async job => {
+    await new Promise(done => setTimeout(done, ANSWER_MS * 3))
+    job.onStart?.()
+    if (job.prompt.includes('서랍')) return '서랍 다 됐어요.'
+    const began = Date.now()
+    await new Promise<void>(done => job.signal!.addEventListener('abort', () => done(), { once: true }))
+    took.push(Date.now() - began)
+    return '늦은 답이에요.'
+  })
+  expect(await ask(sodam, room, '서랍 다 됐어?')).toBe('answered')
+  expect(await ask(sodam, room, '문짝은 다 됐어?')).toBe('no_answer')
+  expect(took).toEqual([ANSWER_MS])
+  expect((await said(sodam.paths, room)).join('\n')).not.toContain('늦은 답')
 })
 
 it('the eleventh question in a minute is refused before any model runs, writes one log line and no room turn on the answering side', async () => {

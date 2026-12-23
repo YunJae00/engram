@@ -148,7 +148,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { answer, greet, type AnswerOptions } from './answer.js'
 import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
-import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl, openLanes, watchOpenLanes } from './agent-browser.js'
+import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl, openLanes, watchOpenLanes, workOnLane } from './agent-browser.js'
 import { forgetPermissionGiveUp, permissionCardShown, permissionWaiting, registerPermissionCardIpc } from './desktop-permission-state.js'
 import { appDesk } from './desk-port.js'
 import { connectorAddressRule, connectorClient } from './connectors.js'
@@ -843,7 +843,7 @@ export function registerIpc(ctx: VaultContext): void {
     const signal = claim.signal
     const channel = lane === DEFAULT_LANE ? {} : { channel: lane }
     let finished: Extract<EngramEvent, { type: 'routine:logged' }> | null = null
-    const done = runRoutine(paths, routineDriver(lane), routine, {
+    const done = workOnLane(lane, () => runRoutine(paths, routineDriver(lane), routine, {
       signal,
       force: opts.force === true,
       onStep: (index, total, label) => {
@@ -901,7 +901,7 @@ export function registerIpc(ctx: VaultContext): void {
           })
         })
       },
-    })
+    }))
       .catch((err) => {
         flog('routine', err)
         return { ok: false, readings: [], error: err instanceof Error ? err.message : String(err) } as RoutineRunResult

@@ -45,7 +45,8 @@ export async function standingTick(deps: StandingDeps): Promise<string[]> {
   const bots = await readBots(deps)
   if (!bots) return []
   const rooms = new Set(bots.map(bot => bot.id))
-  for (const bot of bots) {
+  const begun = await Promise.all(bots.map(async bot => {
+    const ids: string[] = []
     for (const task of Array.isArray(bot.tasks) ? bot.tasks as unknown[] : []) {
       if (!shaped(task)) {
         const key = `${bot.id}/${String((task as { id?: unknown } | null)?.id)}`
@@ -54,11 +55,12 @@ export async function standingTick(deps: StandingDeps): Promise<string[]> {
         continue
       }
       try {
-        if (await started(deps, bot, task, rooms, now)) return [task.id]
+        if (await started(deps, bot, task, rooms, now)) ids.push(task.id)
       } catch (error) { deps.log?.(error) }
     }
-  }
-  return []
+    return ids
+  }))
+  return begun.flat()
 }
 
 const going = new Set<string>()

@@ -49,7 +49,13 @@ export class BrowserLanes {
   }
 
   delete(lane: string): void {
+    this.drop(lane)
     this.lastUrls.delete(lane)
+  }
+
+  drop(lane: string): void {
+    const page = this.current.get(lane)
+    if (page) this.lastUrls.set(lane, page.url())
     for (const page of this.members.get(lane) ?? []) this.owners.delete(page)
     this.members.delete(lane)
     if (this.current.delete(lane)) this.changed()

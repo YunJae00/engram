@@ -1,5 +1,6 @@
 import { addressedBot, ANSWER_CHARS, RATE_MINUTE, appendExchange, endInbox, keptTurn, envelopeId, keepInbox, outcomeOf, readInbox, OUTBOX_MS, type InboxEntry, askOwnerTool, changeFriends, engineCwd, fileGuard, friendPersona, gatedItem, guard, listTasks, loadBots, localDay, outside, runBot, sharedFor, type Bot, type BotTurn, type DelegatedTask, type Engine, type Exchange, type Friend, type FriendFile, type Guarded, type HeardMark, type HeardState, type Outcome, type Refusal, type Serve, type VaultPaths } from 'core'
 import { attachmentError } from '../shared/attachments.js'
+import { withModelCallContext } from './model-call-metrics.js'
 
 export const ANSWER_MS = 30_000, ANSWER_CALLS = 4, OWNER_MS = 600_000
 export type OwnerSaid = 'approve' | 'always' | 'cancel' | 'later'
@@ -109,7 +110,7 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
       end(said === 'later' || owner.signal.aborted ? 'no_answer' : 'declined')
       return { agreed: false }
     }
-    const run = (async (): Promise<Outcome> => {
+    const run = withModelCallContext({ channel: said, task: said, purpose: 'task' }, async (): Promise<Outcome> => {
       const ready = await deps.answer.engine()
       if (!ready) return { refused: 'no_answer' }
       const fresh = await access(id, addressed)
@@ -121,10 +122,11 @@ export function friendAnswer(deps: AnswerDeps): { serve: Serve; take(asked: Aske
       const context = [shared.open, shared.gated.length ? `Ask first: ${shared.gated.map(one => JSON.stringify(one.title)).join(', ')}` : ''].filter(Boolean).join('\n\n')
       tick()
       const read = await Promise.all(files.map(file => deps.files!.text(file, abort.signal)))
-      const result = await runBot({ engine: ready.engine, workdir: engineCwd(deps.paths), tools: [askOwnerTool({ ask })] }, outside([question, ...read].join('\n\n'), friend.name), { role: 'answer', persona: friendPersona({ name: bot.name, role: bot.purpose }, !!context), guided: ready.guided, maxCalls: ANSWER_CALLS, signal: abort.signal, ...context ? { context: { team: context } } : {} })
+      clearTimeout(clock)
+      const result = await runBot({ engine: ready.engine, workdir: engineCwd(deps.paths), tools: [askOwnerTool({ ask })] }, outside([question, ...read].join('\n\n'), friend.name), { role: 'answer', persona: friendPersona({ name: bot.name, role: bot.purpose }, !!context), guided: ready.guided, maxCalls: ANSWER_CALLS, signal: abort.signal, onStart: tick, ...context ? { context: { team: context } } : {} })
       const answer = result.answer.trim()
       return ended || !answer ? { refused: ended ?? 'no_answer' } : { answer }
-    })().catch((): Outcome => ({ refused: ended ?? 'no_answer' })).finally(() => clearTimeout(clock))
+    }).catch((): Outcome => ({ refused: ended ?? 'no_answer' })).finally(() => clearTimeout(clock))
     const outcome = await run
     steps.get(id)?.delete(step)
     if (deps.closed()) return outcome

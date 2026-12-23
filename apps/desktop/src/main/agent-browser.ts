@@ -21,6 +21,8 @@ export const NAV_TIMEOUT_MS = 15_000
 const PAGE_TEXT_CAP = 64_000
 const IDLE_CLOSE_MS = 15 * 60_000
 const PRESSURE_CLOSE_FLOOR = 0.8e9
+const PRESSURE_CHECK_MS = 15_000
+const LANE_QUIET_MS = 60_000
 const LAUNCH_MIN_FREE = 1.2e9
 
 const BLOCKED_RESOURCES = new Set(['media'])
@@ -245,10 +247,40 @@ export function activeLaneName(): string {
   return activeLane
 }
 
+const closePages = async (pages: Page[]): Promise<void> => { await Promise.all(pages.filter((page) => !page.isClosed()).map((page) => page.close().catch(() => undefined))) }
+
 export async function resetLane(lane: string): Promise<void> {
   const pages = lanes.pages(lane)
   lanes.delete(lane)
-  await Promise.all(pages.filter((page) => !page.isClosed()).map((page) => page.close().catch(() => undefined)))
+  await closePages(pages)
+}
+
+const working = new Map<string, number>()
+const usedAt = new WeakMap<Page, number>()
+const lastUsed = (lane: string): number => Math.max(0, ...lanes.pages(lane).map((page) => usedAt.get(page) ?? 0))
+
+export async function workOnLane<T>(lane: string, work: () => Promise<T>): Promise<T> {
+  working.set(lane, (working.get(lane) ?? 0) + 1)
+  try { return await work() } finally {
+    const left = working.get(lane)! - 1
+    if (left) working.set(lane, left)
+    else working.delete(lane)
+    const page = lanePage(lane)
+    if (page) usedAt.set(page, Date.now())
+  }
+}
+
+async function relievePressure(): Promise<void> {
+  const free = availableMemory()
+  if (!context || free >= PRESSURE_CLOSE_FLOOR) return
+  const idle = lanes.open().filter((lane) => !working.has(lane)).sort((a, b) => lastUsed(a) - lastUsed(b))
+  const quiet = idle.filter((lane) => Date.now() - lastUsed(lane) >= LANE_QUIET_MS)
+  const closed = quiet.length ? quiet : idle.slice(0, 1)
+  const pages = closed.flatMap((lane) => lanes.pages(lane))
+  for (const lane of closed) lanes.drop(lane)
+  if (closed.length) flog('agent-browser', `memory pressure (${(free / 1e9).toFixed(1)}GB free) — closing ${closed.length} idle, ${lanes.size} left`)
+  await closePages(pages)
+  if (!lanes.size && !working.size && !assigningPages.size) await closeAgentBrowser({ force: true })
 }
 
 const pageWatchers = new Set<(page: Page, lane: string | null) => void>([watchDownloads(laneOf, () => hostOf().downloads)])
@@ -265,14 +297,7 @@ let pressureTimer: NodeJS.Timeout | null = null
 
 function armPressureWatch(): void {
   if (pressureTimer) return
-  pressureTimer = setInterval(() => {
-    if (!context) return
-    const free = availableMemory()
-    if (free < PRESSURE_CLOSE_FLOOR) {
-      flog('agent-browser', `memory pressure (${(free / 1e9).toFixed(1)}GB free) — closing`)
-      void closeAgentBrowser({ force: true })
-    }
-  }, 15_000).unref()
+  pressureTimer = setInterval(() => void relievePressure(), PRESSURE_CHECK_MS).unref()
 }
 
 let idleHolds = 0
@@ -427,6 +452,7 @@ async function assignAgentPage(lane: string, fresh = false): Promise<Page> {
       try { page = isNativeContext(ctx) ? await createNativePage(ctx) : await createWindowPage(ctx, { width: VIEW_WIDTH, height: viewHeight }) } finally { allocatingPages-- }
     }
     lanes.set(lane, page)
+    usedAt.set(page, Date.now())
     for (const watcher of pageWatchers) watcher(page, lane)
     return page
   })

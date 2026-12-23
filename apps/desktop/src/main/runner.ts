@@ -16,6 +16,7 @@ import { peerJob, peerWork } from './part-tools.js'
 import { stopAsked, stopLineIn } from './locale/stop-words.js'
 import { closingLang } from './task-closing.js'
 import { backLine } from './locale/back-line.js'
+import { serialWork } from './serial-work.js'
 import { standingTick, type RunEnd, type ScheduledRun } from './standing.js'
 import { keepTask } from './watch-files.js'
 import { scriptedDesk, scriptedOffice, type DeskRecord, type ScriptedApp, type ScriptedOffice } from './scripted-desk.js'
@@ -470,13 +471,14 @@ async function runCase(one: EvalCase, bare: Engine, out: string, deadlineMs: num
       turns.push(done.trace)
       return { state: done.trace.error ? 'failed' : done.trace.end === 'stop' ? 'stopped' : 'done' }
     }
+    const oneByOne = serialWork()
     const runTicks = async (steps: Ticks[] = []): Promise<void> => {
       for (const step of steps) {
         if (step.files) await seedFiles(world.paths, step.files)
         for (let n = 0; n < step.ticks && !stop.signal.aborted; n++) {
           clock = new Date(clock.getTime() + 60_000)
           const finishing: Promise<void>[] = []
-          await standingTick({ paths: world.paths, runRoutine: async () => ({ ok: false }), peek: peekIn(world.paths), now: () => clock, runPrompt: async run => ({ ok: true, ended: scheduled(run) }), track: finish => finishing.push(finish) })
+          await standingTick({ paths: world.paths, runRoutine: async () => ({ ok: false }), peek: peekIn(world.paths), now: () => clock, runPrompt: async run => ({ ok: true, ended: oneByOne.run(() => scheduled(run)) }), track: finish => finishing.push(finish) })
           await Promise.all(finishing)
         }
       }

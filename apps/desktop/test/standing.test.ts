@@ -152,11 +152,30 @@ describe('standingTick', () => {
     await edit(paths, stored => { stored.bots[1]!.tasks![1]!['chat'] = 'bot-gone' })
     const { said, runPrompt } = runs()
     const deps = { paths, runRoutine: async () => ({ ok: true }), runPrompt, now: () => new Date(2026, 7, 27, 11, 1) }
-    expect(await standingTick(deps)).toEqual([count.id])
-    expect(await standingTick(deps)).toEqual([old.id])
+    expect(await standingTick(deps)).toEqual([count.id, old.id])
+    expect(await standingTick(deps)).toEqual([])
     expect(said.map(run => run.room)).toEqual([raon.id, raon.id])
     expect((await loadBots(paths)).map(bot => bot.name)).toEqual(['엔그램', '라온'])
     expect((await loadBots(paths))[1]!.tasks!.every(task => !('chat' in task) || task.chat === 'bot-gone')).toBe(true)
+  })
+
+  it('everything due at the same minute starts in one tick, in kept order inside a bot, and a bot whose listing is slow to read or whose start fails holds back no other bot', async () => {
+    const paths = await tempPaths()
+    const due = { days: [4], hour: 8, minute: 30 }
+    const [slow, broken, calm] = [await createBot(paths, { name: '새벽' }), await createBot(paths, { name: '한낮' }), await createBot(paths, { name: '노을' })]
+    const watched = await addBotTask(paths, slow!.id, { name: '우편함', goal: '우편함 새 편지 확인', schedule: due, watch: { tool: 'files', args: {} } }, kept)
+    const failing = await addBotTask(paths, broken!.id, { name: '난로', goal: '난로 재 비우기', schedule: due }, kept)
+    const quiet = [await addBotTask(paths, calm!.id, { name: '창문', goal: '창문 닫혔나 보기', schedule: due }, kept), await addBotTask(paths, calm!.id, { name: '현관', goal: '현관 등 끄기', schedule: due }, kept)]
+    let listed!: (items: { key: string }[]) => void
+    const listing = new Promise<{ key: string }[]>(resolve => { listed = resolve })
+    const said: string[] = [], logged: unknown[] = []
+    const runPrompt = async (run: ScheduledRun) => { if (run.id === failing.id) throw new Error('the room could not be read'); said.push(run.id); return { ok: true as const, ended: Promise.resolve<RunEnd>({ state: 'done' }) } }
+    const ticked = standingTick({ paths, runRoutine: async () => ({ ok: true }), runPrompt, peek: () => listing, now: () => new Date(2026, 7, 27, 8, 30), log: error => logged.push(error) })
+    await vi.waitFor(() => expect(said).toEqual(quiet.map(task => task.id)))
+    listed([{ key: 'letter' }])
+    expect(await ticked).toEqual([watched.id, ...quiet.map(task => task.id)])
+    expect(logged.map(String)).toEqual(['Error: the room could not be read'])
+    expect((await loadBots(paths)).flatMap(bot => bot.tasks!.map(task => !!task.lastRunAt))).toEqual([true, false, true, true])
   })
 
   it('a room that is busy is not started and the run stays owed; ten ticks later, idle, it starts once and is told it is late', async () => {
@@ -185,8 +204,7 @@ describe('standingTick', () => {
     const bad = JSON.stringify((JSON.parse(await readFile(botsFile(paths), 'utf8')) as Stored).bots[0]!.tasks![1])
     const logged: unknown[] = []
     const deps = { paths, runRoutine: async () => ({ ok: true }), ...runs(), now: () => new Date(2026, 7, 27, 9, 5), log: (error: unknown) => logged.push(error) }
-    expect(await standingTick(deps)).toEqual([first.id])
-    expect(await standingTick(deps)).toEqual([third.id])
+    expect(await standingTick(deps)).toEqual([first.id, third.id])
     expect(await standingTick(deps)).toEqual([])
     expect(logged).toHaveLength(1)
     expect(JSON.stringify((JSON.parse(await readFile(botsFile(paths), 'utf8')) as Stored).bots[0]!.tasks![1])).toBe(bad)

@@ -22,6 +22,14 @@ describe('browser lane ownership', () => {
     lanes.delete('one')
     expect(lanes.lastUrl('one')).toBeUndefined()
   })
+  it('drops one lane without touching another and still knows the address it was on', async () => {
+    const lanes = new BrowserLanes(vi.fn()), first = page(), second = page()
+    lanes.set('one', first); lanes.set('two', second)
+    lanes.drop('one')
+    await first.close()
+    expect(lanes.open()).toEqual(['two'])
+    expect(lanes.lastUrl('one')).toBe('https://example.test/report')
+  })
   it('refuses to attach a page already owned by another chat', () => {
     const lanes = new BrowserLanes(vi.fn()), first = page(), second = page()
     lanes.set('one', first); lanes.set('two', second)
