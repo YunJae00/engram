@@ -359,7 +359,7 @@ describe('avatar', () => {
       expect(font / size, `${size}px`).toBeLessThanOrEqual(0.5)
       expect(font / size, `${size}px`).toBeGreaterThanOrEqual(0.4)
     }
-    expect(css).toMatch(/\.avatar \{[^}]*overflow: hidden;[^}]*line-height: 1;/)
+    expect(css).toMatch(/\.avatar \{[^}]*overflow: hidden;[^}]*line-height: 1\.5;/)
   })
 
   it('keeps each initial readable on its fill in both themes', () => {

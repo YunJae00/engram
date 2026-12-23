@@ -158,18 +158,29 @@ describe('token scan', () => {
     expect(type('.a { font: 600 12px/18px var(--font); }')).toEqual(['.a: font 600 12px/18px var(--font) is not a step of the type scale'])
     expect(type('@media (max-width: 9px) { .a { font-size: 12px; } }')).toHaveLength(1)
     expect(type('.a { font: var(--t-note); } .b { font-size: var(--fs-note); font-family: var(--mono); } .c { font: inherit; } .d { font-size: 40cqh; font-weight: 600; } /* .e { font-size: 9px; } */')).toEqual([])
+    expect(type('.a { --fs-note: 9px; }')).toEqual(['.a: --fs-note is a step of the type scale set outside the token file'])
+    expect(type('.a { FONT-SIZE: 13px; }')).toEqual(['.a: font-size 13px is not a step of the type scale'])
     const code = (line: string) => scanCodeType('x.tsx', line).length
+    for (const line of ["node.style.setProperty('font-size', '12px')", "node.style.setProperty(\"line-height\", '1')", "node.style['font'] = shorthand", "node.setAttribute('style', 'font-size:12px')", "node.style.cssText = 'font: 12px serif'", 'Object.assign(node.style, { fontSize })', 'const look = { font }', "node.attributeStyleMap.set('font-size', CSS.px(12))", "node.style.setProperty('--fs-note', '12px')", 'node.style.font = shorthand', "<i style={{ 'fontSize': 12 }} />", "<i style={{ fontFamily: 'serif' }} />"]) expect(code(line), line).toBe(1)
     for (const line of ['<i style={{ fontSize: 12 }} />', '<text fontSize="9">', "node.style.lineHeight = '1.2'", 'const css = `.a { font-size: 12px }`', "ctx.font = '12px serif'"]) expect(code(line), line).toBe(1)
     for (const line of ['<i style={{ width: 12 }} />', "import './assets/fonts/fonts.css'", 'const fontReady = document.fonts.ready']) expect(code(line), line).toBe(0)
   })
 
   it('flags small text set tighter than 1.5, and leaves headings and glyph boxes alone', () => {
-    const steps = ':root {\n  --t-note: 400 13px/20px var(--font);\n  --fs-note: 13px;\n  --fs-loud: 18px;\n}\n'
+    const steps = ':root {\n  --t-note: 400 13px/20px var(--font);\n  --fs-note: 13px;\n  --fs-small-loud: 14px;\n  --fs-loud: 18px;\n}\n'
     const tight = (text: string) => scanType([{ file: 'x.css', text }], steps).map(hit => hit.replace(/^x\.css /, ''))
     expect(tight('.a { line-height: 1.35; }')).toEqual(['.a: line-height 1.35 is under 1.5'])
     expect(tight('.a { font-size: var(--fs-note); line-height: 18px; }')).toEqual(['.a: line-height 18px is under 1.5'])
     expect(tight('.a { font: var(--t-note); line-height: 19px; }')).toEqual(['.a: line-height 19px is under 1.5'])
-    expect(tight('.a { font-size: var(--fs-note); line-height: 20px; } .b { font-size: var(--fs-loud); line-height: 24px; } .c { line-height: 1; } .d { line-height: 0; }')).toEqual([])
+    expect(tight('.a { font-size: var(--fs-note); line-height: 20px; } .b { font-size: var(--fs-loud); line-height: 24px; } .d { line-height: 0; }')).toEqual([])
+    for (const leading of ['1', '.9', '1.2em', '1.2EM', '120%', '1.2rem', '14pt', 'normal', '0', '1.2 !important']) expect(tight(`.a { font-size: var(--fs-note); line-height: ${leading}; }`), leading).toEqual([`.a: line-height ${leading.replace(' !important', '').toLowerCase()} is under 1.5`])
+    for (const leading of ['1.5', '1.5em', '150%', '1.25rem', '15pt', '1.5 !important', 'inherit']) expect(tight(`.a { font-size: var(--fs-note); line-height: ${leading}; }`), leading).toEqual([])
+    expect(tight('.a { line-height: 1; } .b { line-height: 1.2em; }')).toEqual(['.a: line-height 1 is under 1.5', '.b: line-height 1.2em is under 1.5'])
+    for (const css of ['.a { line-height: 20px; }', '.a { font-size: var(--fs-note); line-height: calc(1em + 2px); }', '.a { font-size: var(--fs-note); line-height: var(--row); }']) expect(tight(css), css).toEqual([expect.stringContaining('cannot be judged')])
+    expect(tight('.a { font: var(--t-note); font-size: var(--fs-small-loud); }')).toEqual(['.a: line-height 20px is under 1.5'])
+    expect(tight('.a { line-height: 1; font: var(--t-note); }')).toEqual([])
+    expect(tight('.a { font-size: var(--fs-note); line-height: 1.2;\n  .b { color: red; } }')).toEqual(['.a: line-height 1.2 is under 1.5'])
+    expect(tight('.a { background: url(data:image/png;base64,x); content: "}/*"; line-height: 1.1; } /* .b { line-height: 1; } */')).toEqual(['.a: line-height 1.1 is under 1.5'])
     for (const name of ['--t-body', '--t-secondary', '--t-caption']) {
       const [, size, leading] = /(\d+)px\/(\d+)px/.exec(raw('root', name))!
       expect(Number(leading) / Number(size), name).toBeGreaterThanOrEqual(1.5)
@@ -178,8 +189,27 @@ describe('token scan', () => {
 
   it('flags a token nothing reads, wherever it is set, and counts a read from a sheet, a script or another token', () => {
     const sheet = ':root {\n  --fs-note: 13px;\n  --fs-huge: 40px;\n  --gap: 4px;\n  --gap-wide: calc(2 * var(--gap));\n  --pace: 90ms;\n}\n'
-    expect(scanUnused(sheet, ['.a { font-size: var(--fs-note); --fs-huge: 30px; margin: var(--gap-wide); }', "useLeaving('--pace')"])).toEqual(['--fs-huge is defined but never used'])
-    expect(scanUnused(sheet, ['.a { font-size: var(--fs-note-2); }']).sort()).toEqual(['--fs-huge is defined but never used', '--fs-note is defined but never used', '--gap-wide is defined but never used', '--pace is defined but never used'])
+    expect(scanUnused(sheet, ['.a { font-size: var(--fs-note); --fs-huge: 30px; margin: var(--gap-wide); }'], ["useLeaving('--pace')"])).toEqual(['--fs-huge is defined but never used'])
+    expect(scanUnused(sheet, ['.a { font-size: var(--fs-note-2); }'], []).sort()).toEqual(['--fs-huge is defined but never used', '--fs-note is defined but never used', '--gap-wide is defined but never used', '--pace is defined but never used'])
+    const orphan = ':root {\n  --fs-orphan: 13px;\n  /* var(--fs-orphan) */\n}\n'
+    for (const css of ['/* var(--fs-orphan) */', '.a { color: red; /* font-size: var(--fs-orphan);\n */ }', ".a { content: '/*'; } /* var(--fs-orphan) */"]) expect(scanUnused(orphan, [css], []), css).toHaveLength(1)
+    for (const script of ["node.style.setProperty('--fs-orphan', size)", "<i style={{ '--fs-orphan': size }} />", "<i style={{ ['--fs-orphan']: size }} />"]) expect(scanUnused(orphan, [], [script]), script).toHaveLength(1)
+    expect(scanUnused(orphan, ['.a { font-size: var( --fs-orphan ); }'], [])).toEqual([])
+  })
+
+  it('reads every sheet with its comments removed and its rules whole, whatever the layout of the text', () => {
+    expect(hits('.a { color: /* #fff */ inherit; } /* .b { color: #fff; } */')).toEqual([])
+    expect(scanSheet('x.css', '/* one\ntwo */\n.a {\n  color: #fff;\n}', new Set(), new Set())).toEqual(['x.css:4 colour literal: color: #fff'])
+    for (const css of ['.a { color: tomato; }', '.a { border: 1px solid oklch(60% 0.2 20); }', '.a { background: color(display-p3 1 0 0); }', '.a { COLOR: hwb(20 10% 10%); }']) expect(hits(css), css).toEqual(['colour literal'])
+    expect(hits('.a {\n  filter:\n    brightness(1.1);\n}')).toEqual(['colour changed by a filter instead of a token'])
+    expect(hits('.a {\n  font-family:\n    serif;\n}')).toEqual(['font-family outside the token file'])
+    expect(hits('.a { color: var( --ink ); }')).toEqual(['--ink is not a token of both themes'])
+    expect(scanPairs([{ file: 'x.css', text: '.a { color: var(--text-3); background: var(--accent); .b { margin: 0; } }' }])).toEqual(['x.css .a: --text-3 on --accent is not a checked pair'])
+    expect(scanAccentFills([{ file: 'x.css', text: '.a { background: var( --accent ); .b { margin: 0; } }' }])).toHaveLength(1)
+    expect([...themeTokens(':root {\n  /* --gone: 1px; */\n  --a: 1px;\n}\n:root { --b: 1px; }').defined]).toEqual(['--a', '--b'])
+    for (const line of ["node.style.setProperty('background-color', 'tomato')", "<i style={{ outlineColor: 'gold' }} />", "<i style={{ color: on ? 'crimson' : 'var(--text)' }} />", 'const css = `.a { color: tomato }`', "node.style.color = 'oklch(60% 0.2 20)'"]) expect(scanCode('x.tsx', line), line).toHaveLength(1)
+    expect(scanNative('x.ts', "new BrowserWindow({ backgroundColor: 'white' })", ':root { /* #ffffff */ }')).toHaveLength(1)
+    expect(scanNative('x.ts', "win.setBackgroundColor('#ffffff')", ':root {\n  /* #ffffff */\n}')).toHaveLength(1)
   })
 
   it('counts a token only when both themes define it, or the shared block does', () => {
