@@ -262,6 +262,24 @@ test('a procedure that posts asks first — refusing posts nothing, approving po
   expect(posted).toEqual(['shipped the replayer'])
 })
 
+test('drawing the work panel again never loads the page again: what was typed is what is sent', async () => {
+  posted = []
+  const typed = await addRoutine(paths, {
+    name: 'Typed form',
+    steps: [
+      { kind: 'open', url: `${siteUrl}log` },
+      { kind: 'type', target: { text: 'Entry' }, text: 'kept while the panel is drawn' },
+      { kind: 'click', target: { text: 'Submit' } },
+    ],
+  })
+  await runRoutine(typed.id)
+  await expect(page.getByTestId('routine-submit')).toBeVisible({ timeout: 90_000 })
+  await page.evaluate(() => window.engram.agentRefresh())
+  await page.getByTestId('routine-submit-approve').click()
+  await expect(page.getByTestId('routine-live')).toHaveCount(0, { timeout: 90_000 })
+  expect(posted).toEqual(['kept while the panel is drawn'])
+})
+
 test('a send that lands on a sign-in is pressed once, also when signing in brings the form back', async () => {
   posted = []
   gateUnlocked = false

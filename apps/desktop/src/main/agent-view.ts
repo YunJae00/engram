@@ -228,7 +228,6 @@ export async function watchAgentView(on: boolean): Promise<{ on: boolean; url?: 
 export async function refreshAgentView(): Promise<void> {
   const m = mirror
   if (!m) return
-  if (isNativePage(m.page)) { await m.page.reload({ waitUntil: 'commit' }); return }
   await shoot(m, true)
 }
 
