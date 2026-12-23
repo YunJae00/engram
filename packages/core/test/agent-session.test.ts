@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
-import { ANSWER_NOW, runBot, runToolSession, SESSION_MAX_CALLS, withSteer } from '../src/agent-session.js'
+import { ANSWER_NOW, HAND_OVER_NOW, runBot, runToolSession, SESSION_MAX_CALLS, withSteer } from '../src/agent-session.js'
 import { SPEAK_RULE, whoLine } from '../src/prompt.js'
 import { formatAsk } from '../src/ask.js'
 import { pageTools } from '../src/bot-page-tools.js'
 import { MockEngine } from '../src/engine/mock.js'
-import { handBackTool } from '../src/team-hire-tools.js'
+import { handBackTool, LEAD_FOREGROUND_MS } from '../src/team-hire-tools.js'
 import type { TeamMember } from '../src/delegated-tasks.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
 import { unwrapped } from './outside-text.js'
@@ -183,6 +183,89 @@ it('a reading part that used every read and its time still gets to hand back wha
     expect(JSON.parse(seen.at(-1)!)).toMatchObject({ accepted: true })
     expect(handed).toHaveLength(1)
   }
+})
+
+describe('the time a reply may spend on its own tools', () => {
+  const pause = (ms: number) => new Promise(done => setTimeout(done, ms))
+  const act = (name: string): AgentTool => ({ name, effect: name === 'open_page' ? 'read' : 'act', acts: false, description: name, argsSchema: {}, run: async args => `${name} ${String(args['about'] ?? '')} ran` })
+  const caller = (job: ToolSessionJob) => async (name: string, about = '') => unwrapped(await job.tools.find(tool => tool.name === name)!.run({ about }) as string)
+
+  it('a lead that keeps reading past it is told to hand the rest over, and every way to do so still runs', async () => {
+    const free = ['build', 'assign', 'steer', 'stop', 'ask_teammate', 'ask_peer', 'schedule', 'keep_in_mind']
+    const seen: string[] = [], handed: string[] = []
+    const engine = sessionBrain(async job => {
+      const call = caller(job)
+      seen.push(await call('open_page', 'tram map'))
+      await pause(LEAD_FOREGROUND_MS)
+      seen.push(await call('open_page', 'tram fares'))
+      await pause(1)
+      seen.push(await call('open_page', 'tram history'), await call('press', 'next'))
+      for (const name of free) handed.push(await call(name))
+      seen.push(await call('open_page', 'tram depots'))
+      return { answer: 'The rest is being looked up.' }
+    })
+    const result = await runToolSession({ engine, workdir: WORKDIR, tools: ['open_page', 'press', ...free].map(act) }, 'Compare every tram line in the city', { deadlineMs: LEAD_FOREGROUND_MS })
+    expect(seen[0]).toContain('open_page tram map ran')
+    expect(seen[1]).toContain('open_page tram fares ran')
+    expect(seen.slice(2)).toEqual([HAND_OVER_NOW, HAND_OVER_NOW, HAND_OVER_NOW])
+    expect(handed.map((text, at) => text.startsWith(`${free[at]}  ran`))).toEqual(free.map(() => true))
+    expect(result.answer).toBe('The rest is being looked up.')
+    expect(result.stopped).toBeUndefined()
+    expect(result.incomplete).toBeUndefined()
+  })
+
+  it('words of the person start it again, also when they come with the refused call', async () => {
+    const waiting: string[] = [], seen: string[] = []
+    const engine = sessionBrain(async job => {
+      const call = caller(job)
+      await call('search_notes', 'ferry')
+      await pause(LEAD_FOREGROUND_MS + 1)
+      waiting.push('Only the morning ferry')
+      seen.push(await call('search_notes', 'ferry prices'), await call('search_notes', 'morning ferry'))
+      await pause(LEAD_FOREGROUND_MS + 1)
+      seen.push(await call('search_notes', 'evening ferry'))
+      return { answer: 'It leaves at 7:10.' }
+    })
+    await runToolSession({ engine, workdir: WORKDIR, tools: [act('search_notes')] }, 'When does the ferry leave?', { deadlineMs: LEAD_FOREGROUND_MS, takeSteer: () => waiting.splice(0) })
+    expect(seen[0]).toMatch(/^That call was not run\.\n/)
+    expect(seen[0]).toContain('"Only the morning ferry"')
+    expect(seen[1]).toContain('search_notes morning ferry ran')
+    expect(seen[2]).toBe(HAND_OVER_NOW)
+  })
+
+  it('the time a call waits for the person is not counted', async () => {
+    vi.useFakeTimers()
+    let asking = false
+    const seen: string[] = []
+    const approve: AgentTool = { ...act('press'), run: async () => { asking = true; await pause(120_000); asking = false; return 'allowed' } }
+    const engine = sessionBrain(async job => {
+      const call = caller(job)
+      await call('press')
+      seen.push(await call('search_notes', 'receipt'))
+      await pause(LEAD_FOREGROUND_MS + 5_000)
+      seen.push(await call('search_notes', 'refund'))
+      return { answer: 'Booked.' }
+    })
+    const run = runToolSession({ engine, workdir: WORKDIR, tools: [approve, act('search_notes')] }, 'Book the hall', { deadlineMs: LEAD_FOREGROUND_MS, waitingForPerson: () => asking })
+    await vi.advanceTimersByTimeAsync(120_000 + LEAD_FOREGROUND_MS + 5_000)
+    await run
+    expect(seen[0]).toContain('search_notes receipt ran')
+    expect(seen[1]).toBe(HAND_OVER_NOW)
+  })
+
+  it('a lookup part past its own time is still told to finish, whatever it calls', async () => {
+    const seen: string[] = []
+    const engine = sessionBrain(async job => {
+      const call = caller(job)
+      await call('open_page')
+      await pause(11)
+      seen.push(await call('open_page'), await call('ask_teammate'))
+      return { answer: 'Partly found.' }
+    })
+    const result = await runToolSession({ engine, workdir: WORKDIR, tools: [act('open_page'), act('ask_teammate')] }, 'Find the opening hours', { lookup: true, maxCalls: 4, deadlineMs: 10 })
+    expect(seen).toEqual([ANSWER_NOW, ANSWER_NOW])
+    expect(result.stopped).toBe('calls')
+  })
 })
 
 it('reads words waiting when a lookup is at its limit, before the old ask is answered', async () => {

@@ -97,11 +97,11 @@ export const GREETING = 'You just joined their team; this opens your chat with t
 export const HANDED_BACK = 'Write the one result from the ask card and what was handed back, crediting each named teammate or friend by name, not how it was made. Send it as one message with no blank line: the answer first in a line or two, then, for two or more parts, one table, a row per part: its name, what they found, its source link; nothing after it. Call no tools.'
 
 export type Tier = 'small' | 'big'
-export type ModelRole = 'lead' | 'teammate' | 'helper' | 'answer' | 'chore' | 'build'
-export const MODEL_TIER: Record<ModelRole, Tier> = { lead: 'small', teammate: 'small', helper: 'small', answer: 'small', chore: 'small', build: 'big' }
+export type ModelRole = 'lead' | 'teammate' | 'helper' | 'answer' | 'chore' | 'hands' | 'build'
+export const MODEL_TIER: Record<ModelRole, Tier> = { lead: 'small', teammate: 'small', helper: 'small', answer: 'small', chore: 'small', hands: 'small', build: 'big' }
 export const SESSION_BASE = 'You speak for an app in a messenger chat. The first message holds your rules, context and tools; follow it. Before your first tool call in a turn, send the person one short sentence that names your first step.'
 export const UTILITY_BASE = `You do one small background job for an app. Do only what the message asks and answer in the form it asks for. ${OUTSIDE_RULE}`
-export interface PromptContext { self?: Self; roster?: string; services?: readonly string[]; friends?: string; attachments?: string; recovery?: string; turn?: string; team?: string; outputs?: string; plan?: boolean; calendar?: string; build?: { what: string; said: string; heard: readonly string[] } }
+export interface PromptContext { self?: Self; roster?: string; services?: readonly string[]; friends?: string; attachments?: string; recovery?: string; turn?: string; team?: string; outputs?: string; plan?: boolean; calendar?: string; build?: { what: string } }
 export interface PromptInput {
   task: string
   flags: SessionFlags
@@ -117,7 +117,7 @@ export interface PromptInput {
 export interface SessionPrompt { system: string; prompt: string; opening?: string }
 
 function buildLine(build?: PromptContext['build']): string {
-  return build ? `The lead handed this job to you to make: ${JSON.stringify(build.what)}.${build.said ? ` Your first line, already sent to the person: ${JSON.stringify(build.said)}.` : ''}${build.heard.length ? ` While it ran they also wrote ${build.heard.map(line => JSON.stringify(line)).join(', then ')}; the job is what these make of it.` : ''} Do it with your tools; a teammate's part is theirs.` : ''
+  return build ? `The lead handed this job to you to make: ${JSON.stringify(build.what)}. Do it with your tools; a teammate's part is theirs.` : ''
 }
 
 export function contextText(context: PromptContext = {}): string {

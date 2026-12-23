@@ -26,10 +26,12 @@ export class CodexVoice {
   private readonly opened: Promise<void>
   private ahead: Promise<string>
   private readonly asks = new Map<string, Asking>()
+  private readonly pending = new Set<Asking>()
   private idle: NodeJS.Timeout | undefined
   closed = false
+  lastUsed = Date.now()
 
-  get busy(): boolean { return this.asks.size > 0 }
+  get busy(): boolean { return this.pending.size > 0 }
 
   constructor(private readonly spec: CodexVoiceSpec) {
     this.rpc = spec.rpc({ cwd: spec.cwd, env: spec.env, config: spec.config }, (method, params) => this.notify(method, params),
@@ -42,6 +44,7 @@ export class CodexVoice {
 
   ask(words: string, options: VoiceAsk = {}): Promise<VoiceReply> {
     if (this.closed) return Promise.reject(new VoiceLost('The voice closed.'))
+    this.lastUsed = Date.now()
     this.rest()
     const thread = this.ahead
     this.ahead = this.thread()
@@ -54,12 +57,14 @@ export class CodexVoice {
           settled = true
           clearTimeout(timer)
           options.signal?.removeEventListener('abort', stop)
+          this.pending.delete(asking)
           if (this.asks.get(threadId) === asking) this.asks.delete(threadId)
           if (!(reply instanceof Error)) { resolve(reply); return }
           reject(reply)
           this.interrupt(threadId, asking.turnId)
         },
       }
+      this.pending.add(asking)
       const stop = (): void => asking.done(new Error('canceled'))
       const timer = options.timeoutMs === undefined ? undefined : setTimeout(() => asking.done(new Error('The voice took too long.')), options.timeoutMs)
       if (options.signal?.aborted) { stop(); return }

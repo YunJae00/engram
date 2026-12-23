@@ -8,6 +8,9 @@ final class DesktopHost {
         hiddenApps.removeAll()
     }
     let monitor = HostMonitor()
+    var speaker: ([String: Any]) -> Void = { _ in }
+    var listening: AnyObject?
+    let ending = DispatchGroup()
     let frame = ApplicationFrame()
     var snapshots: [String: Snapshot] = [:]
     var documents: [String: LiveRead] = [:]
@@ -68,9 +71,12 @@ final class DesktopHost {
                         "offscreen": !bounds.intersects(result.bounds), "actions": ["click": node.pressable, "type": node.settable, "replace": node.settable]]
             }]
     }
+    func stop(_ done: @escaping () -> Void) {
+        monitor.stop("Computer control stopped"); frame.hide(); snapshots.removeAll(); documents.removeAll(); prepared = nil
+        endListening(done)
+    }
     func receive(_ request: [String: Any]) throws -> Any {
         let method = try text(request, "method", limit: 32)
-        if method == "stop" { monitor.stop("Computer control stopped"); frame.hide(); snapshots.removeAll(); documents.removeAll(); prepared = nil; return ["stopped": true] }
         if method == "permissionState" { return permissionState() }
         if method == "inputState" {
             try monitor.ensureRunning()
@@ -93,7 +99,7 @@ final class DesktopHost {
                 guard item[kCGWindowLayer as String] as? Int == 0, let id = item[kCGWindowNumber as String] as? UInt32 else { return nil }
                 do {
                     let window = try resolveWindow(id, pid: 0)
-                    return ["aliases": appAliases(url: NSRunningApplication(processIdentifier: window.pid)?.bundleURL), "window": String(id), "pid": window.pid, "bounds": rectangle(try window.bounds), "title": window.title, "foreground": window.foreground, "hidden": NSRunningApplication(processIdentifier: window.pid)?.isHidden ?? false, "minimized": window.minimized]
+                    return ["aliases": appAliases(url: NSRunningApplication(processIdentifier: window.pid)?.bundleURL), "identity": appIdentity(url: NSRunningApplication(processIdentifier: window.pid)?.bundleURL), "window": String(id), "pid": window.pid, "bounds": rectangle(try window.bounds), "title": window.title, "foreground": window.foreground, "hidden": NSRunningApplication(processIdentifier: window.pid)?.isHidden ?? false, "minimized": window.minimized]
                 } catch {
                     guard String(describing: error).hasPrefix("This application surface requires manual control"),
                           let pid = item[kCGWindowOwnerPID as String] as? Int32,

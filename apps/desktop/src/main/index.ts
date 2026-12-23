@@ -540,8 +540,9 @@ app.whenReady().then(async () => {
   nativeTheme.themeSource = (await loadSettings()).theme
   watchResponsiveness()
   const enginePidLedger = join(app.getPath('userData'), 'engine-pids.json')
-  setSpawnObserver(createPidLedger(enginePidLedger))
-  void sweepStaleEnginePids(enginePidLedger).then(({ killed }) => {
+  const swept = sweepStaleEnginePids(enginePidLedger)
+  setSpawnObserver(createPidLedger(enginePidLedger, swept))
+  void swept.then(({ killed }) => {
     if (killed.length > 0) console.log(`[engram] reaped ${killed.length} engine orphan(s) from a previous run`)
   })
   if (process.platform === 'darwin') app.setAboutPanelOptions({ applicationName: 'Openus' })

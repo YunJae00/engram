@@ -36,7 +36,7 @@ const crew = async (tag: string, names: string[], ask: string, run: Run) => {
   const created = await createTask(paths, ask, 'b1')
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const quick: string[] = []
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
   const reported: number[] = []
   team.reportTo(() => { reported.push(Date.now()) })
   const kit: TurnKit = { engine: { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, toolsFor: async lane => team.tools(lane, kit, () => undefined) }
@@ -158,7 +158,7 @@ describe('stack-15 merge: call counts', () => {
       return back(deps.tools, prompt.includes('Your part:\n여수') ? `여수 바다는 잔잔해요 ${YEOSU}` : `통영은 풍랑주의보가 있어요 ${TONGYEONG}`)
     }
     const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
-    const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
+    const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
     const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => team.tools(lane, kit, () => undefined) }
     await assigned(paths, team, kit, created.id, [{ brief: '여수 바다 날씨' }, { brief: '통영 바다 날씨' }])
     console.log(`[stack15] unnamed helper parts: ${calls.length} model calls, ${quick.length} quick calls`)

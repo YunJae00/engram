@@ -1,14 +1,18 @@
 import { botOfPlace } from '../shared/place.js'
-import { activationRerank, askPeerTool, botTools, connectorTools, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, PROFILE_TYPE, recallFacts, roomTool, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
+import { activationRerank, askPeerTool, botTools, connectorTools, deskSkills, engineCwd, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, PROFILE_TYPE, recallFacts, roomTool, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type Engine, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
 import { standingApprovalsTool } from './approval-tools.js'
 import { workOnLane } from './agent-browser.js'
 import { availableMemory } from './available-memory.js'
+import { deskRunEnded } from './desk-ends.js'
+import { useAppTool } from './desk-loop-tool.js'
 import { desktopAgentTools, type DeskPort } from './desktop-agent.js'
 import { desktopOptIn, type Consent } from './desktop-opt-in.js'
 import { botFileTools, type FileHost, type ReadConsent } from './file-work.js'
 import { isHelperLane } from './helper-lanes.js'
 import { deskActivityTool, notificationsTool } from './host-tools.js'
 import { learningTools } from './learning-wiring.js'
+import { followUpSaid } from './midstream-followup.js'
+import { personSpoke } from './voice-onset.js'
 import { ROOM_FOR_EMBEDDER } from './memory-plan.js'
 import { officeBuildTools, type OfficeOutputs } from './office-agent.js'
 import { officeAgentTools, type OfficePort } from './office-live.js'
@@ -58,13 +62,13 @@ export interface MenuInputs extends ToolKitInputs {
   evidence?: AgentTool[]
   attachments?: AgentTool[]
   team?: { runner: Pick<ReturnType<typeof teamRunner>, 'tools' | 'askFriend' | 'askCard'>; kit: TurnKit; changed(): void }
-  apps?: { desk: DeskPort; office: OfficePort; ask: NonNullable<Consent['ask']> }
+  apps?: { desk: DeskPort; office: OfficePort; ask: NonNullable<Consent['ask']>; engine: Engine }
   connectors?: { client: ConnectorClient; allowed(address: string): string | undefined; named(): string }
   friends?: { desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid>; file?(name: string): Promise<{ text: string; attached: boolean } | undefined> }
   plan?: boolean
 }
 
-const PLAN_BLOCKED = /^(team$|file_create|file_edit|render_file|excel_write|word_write|desktop_action|desktop_sequence|keep_)/
+const PLAN_BLOCKED = /^(team$|use_app$|file_create|file_edit|render_file|excel_write|word_write|desktop_action|desktop_sequence|keep_)/
 
 export function roleMenu(tools: AgentTool[], role: 'lead' | 'teammate', lookup = false): AgentTool[] {
   const chat = tools.filter(tool => tool.acts === false && !tool.buildOnly)
@@ -95,7 +99,8 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
     ...friends && bot && !isHelperLane(channel) ? [friendTool({ paths, ...friends })] : [],
     ...friends && team && bot && !isHelperLane(channel) && !channel.includes('~') ? [askPeerTool({ paths, desk: friends.desk, card: friends.card, named: async () => `${friends.named()}\n${await team.runner.askCard(channel)}`, open: (friend, bot, question, reachable) => team.runner.askFriend(channel, team.kit, friend, bot, question, reachable) })] : [],
     ...kit.learning,
-    ...kit.files, ...appTools].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name)).map(tool => onLane(channel, tool))
+    ...kit.files, ...appTools,
+    ...apps && appTools.some(tool => tool.name === 'app_read') ? [useAppTool({ tools: appTools, engine: apps.engine, workdir: engineCwd(paths), observation: apps.desk.quietSnapshot, windows: async () => (await apps.desk.desktopWindows()).map(one => one.name), said: signal => personSpoke(channel, signal), skills: deskSkills(paths), ended: result => deskRunEnded(channel, result, signal => followUpSaid(channel, signal)) })] : []].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name)).map(tool => onLane(channel, tool))
 }
 
 export type MeaningSearch = (query: string, limit: number) => Promise<SemanticHit[]>

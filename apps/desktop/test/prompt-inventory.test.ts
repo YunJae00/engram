@@ -65,6 +65,7 @@ import { teammateSettingsTool } from '../src/main/teammate-tools.js'
 import { friendsLine, openWorld, worldTools } from '../src/main/answer.js'
 import { taskRecall } from '../src/main/bot-memory.js'
 import { titleFor } from '../src/main/bot-title.js'
+import { DESK_PLAN_PREFIX } from '../../../packages/core/src/desk-plan.js'
 import { PERMISSION_STATE_DESCRIPTION } from '../src/main/desktop-opt-in.js'
 import { verifySetupConnection } from '../src/main/setup-connection.js'
 import { emptyRetryNote } from '../src/main/team-runner.js'
@@ -80,6 +81,7 @@ const UNREACHABLE: Record<string, string> = {
   'session.cut': 'packages/core/src/agent-session.ts:cutText',
   'session.out-of-calls': 'packages/core/src/agent-session.ts:runToolSession',
   'session.not-run': 'packages/core/src/agent-session.ts:runToolSession',
+  'session.hand-over': 'packages/core/src/agent-session.ts:HAND_OVER_NOW',
   'task.readback': 'apps/desktop/src/main/task-runner.ts:readbackPrompt',
   'task.context.answer': 'apps/desktop/src/main/task-runner.ts:extra',
   'task.context.resumed': 'apps/desktop/src/main/task-runner.ts:extra',
@@ -159,10 +161,10 @@ async function inventory(): Promise<Record<string, string>> {
     task: '{task}', flags: flags(['open_app']), persona: '{persona}', memory: '{memory}', onScreen: '{on screen}', resume: '{resume}',
     skills: [{ name: '{skill}', description: '{skill description}' }],
     history: [{ role: 'user', text: '{earlier ask}' }, { role: 'assistant', text: '{earlier answer}' }],
-    context: { self: { brief: '{charter}' }, roster: '{roster}', attachments: '{attachments}', recovery: '{recovery}', turn: '{turn}', team: '{team}', outputs: '{outputs}', plan: true, calendar: '{calendar}', build: { what: '{what}', said: '{first line}', heard: ['{heard}'] } },
+    context: { self: { brief: '{charter}' }, roster: '{roster}', attachments: '{attachments}', recovery: '{recovery}', turn: '{turn}', team: '{team}', outputs: '{outputs}', plan: true, calendar: '{calendar}', build: { what: '{what}' } },
   }).prompt)
   add('lead.turn.opening', promptFor({ task: '', flags: flags([]), history: [{ role: 'user', text: '{earlier ask}' }, { role: 'assistant', text: '{earlier answer}' }] }).opening!)
-  add('lead.turn.bare', promptFor({ task: '{task}', flags: flags([]), context: { build: { what: '{what}', said: '', heard: [] } } }).prompt)
+  add('lead.turn.bare', promptFor({ task: '{task}', flags: flags([]), context: { build: { what: '{what}' } } }).prompt)
   add('lead.steer', withSteer('{text}', ['{said}']))
 
   add('utility.base', UTILITY_BASE)
@@ -191,6 +193,7 @@ async function inventory(): Promise<Record<string, string>> {
   const title = scripted()
   await titleFor(title.engine, WORKDIR, '{message}', '{answer}')
   add('title', title.prompts[0]!)
+  add('desk.plan', DESK_PLAN_PREFIX)
   add('memory.remember', rememberPrompt({ user: '{user}', answer: '{answer}', previous: '{previous}', places: ['{place}'] }, ['{known}']))
   add('memory.sort', sortPrompt(['{line}']))
   add('memory.task-recall', taskRecall({ search: () => [{ id: 'n-1' }], get: () => note('n-1') } as never, '{task}'))
@@ -285,6 +288,7 @@ const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/ai-selection.ts': [],
   'apps/desktop/src/main/bot-memory.ts': ['memory.remember', 'memory.sort'],
   'apps/desktop/src/main/bot-title.ts': ['title'],
+  'apps/desktop/src/main/desk-loop-tool.ts': ['desk.plan'],
   'apps/desktop/src/main/codex-native.ts': ['session.retry-step', 'session.commands-allowed'],
   'apps/desktop/src/main/dev-claude.ts': [],
   'apps/desktop/src/main/engine-claude-session.ts': ['session.retry-step'],
@@ -294,7 +298,7 @@ const CALL_SITES: Record<string, string[]> = {
   'apps/desktop/src/main/setup-connection.ts': ['connection.engine-check'],
   'apps/desktop/src/main/work-guide-learn.ts': ['work-guide', 'work-guide.retry'],
   'packages/core/src/agent-loop.ts': ['guided.step', 'guided.answer', 'guided.screen'],
-  'packages/core/src/agent-session.ts': ['lead.turn.full', 'session.unsaid', 'session.cut', 'session.landed', 'session.still-running', 'session.out-of-calls', 'session.not-run', 'lead.steer'],
+  'packages/core/src/agent-session.ts': ['lead.turn.full', 'session.unsaid', 'session.cut', 'session.landed', 'session.still-running', 'session.out-of-calls', 'session.not-run', 'session.hand-over', 'lead.steer'],
   'packages/core/src/conflict.ts': ['sync.merge'],
   'packages/core/src/engine/types.ts': [],
   'packages/core/src/engine/pace.ts': [],

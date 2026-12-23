@@ -5,10 +5,12 @@ import { claudeEffort, claudeEnv, claudeFirstCallBytes, textOf, type SessionPool
 import type { CloudEngine } from './engine-cloud.js'
 import { LOGIN_TIMEOUT_MS, runText, STATUS_TIMEOUT_MS, StatusCache, type CloudLoginOptions } from './run-text.js'
 import { flog } from './flog.js'
-import { warmCap, withLease, workerPool } from './worker-pool.js'
+import { withLease, workerPool } from './worker-pool.js'
+import { trimSessions } from './engine-sessions.js'
 import { claudeRetryAfterMs, cloudErrorKind, providerErrorKind } from './usage-limit.js'
 import { CLAUDE_RUNTIME_VERSION, HAIKU_55, workModelFor } from './claude-runtime-version.js'
 import { spawnRuntime } from './process-client.js'
+import { directRun } from './engine-direct.js'
 
 export const claudeTiers = (runtimeVersion = CLAUDE_RUNTIME_VERSION): EngineTierMap => ({ small: { model: HAIKU_55, effort: 'none' }, big: { model: workModelFor(runtimeVersion), effort: 'high' } })
 
@@ -39,7 +41,8 @@ export interface ClaudeInputs {
   env(profile: string): NodeJS.ProcessEnv
   loadConnections(): Promise<unknown>
   hasConnection(profile: string): boolean
-  connectionModel(profile: string): string | undefined
+  connection(profile: string): { baseUrl: string; model: string; key: string } | null
+  fetch: typeof fetch
   clearConnection(profile: string): Promise<void>
   probeConnection(profile: string): Promise<{ ok: boolean; status: number }>
   logTools(job: ToolSessionJob): void
@@ -67,7 +70,7 @@ export class ClaudeEngine implements CloudEngine {
   private readonly status = new StatusCache()
   forgetStatus(): void { this.status.forget() }
 
-  private selected(job: { tier?: Tier; model?: string }): ReturnType<typeof chosenTier> { return chosenTier(job.tier, undefined, job.model || this.inputs.connectionModel(this.accountProfile)) }
+  private selected(job: { tier?: Tier; model?: string }): ReturnType<typeof chosenTier> { return chosenTier(job.tier, undefined, job.model || this.inputs.connection(this.accountProfile)?.model) }
 
   confirmAuth(): void { this.status.set({ installed: true, loggedIn: true, conclusive: true }) }
 
@@ -124,14 +127,19 @@ export class ClaudeEngine implements CloudEngine {
     job.signal?.addEventListener('abort', onAbort, { once: true })
     const picked = logged(runPurpose(), job.tier, this.selected(job))
     const metric = modelCall('claude', job.prompt.length, job.effort ?? picked.effort)
+    const connection = job.jsonSchema ? this.inputs.connection(this.accountProfile) : null
     try {
+      if (connection && job.jsonSchema) {
+        yield* directRun({ provider: 'claude', connection, model: picked.model, effort: job.effort ?? picked.effort, prompt: job.prompt, schema: job.jsonSchema, signal: abort.signal }, this.inputs.fetch)
+        return
+      }
       const stream = sdk.query({
         prompt: job.prompt,
         options: {
           cwd: job.workdir,
           env: claudeEnv(this.env, job.effort ?? picked.effort),
           pathToClaudeCodeExecutable: binary,
-          spawnClaudeCodeProcess: spawnRuntime,
+          spawnClaudeCodeProcess: (options: Parameters<typeof spawnRuntime>[0]) => spawnRuntime({ ...options, killTree: true }),
           abortController: abort,
           systemPrompt: UTILITY_BASE,
           tools: [],
@@ -171,7 +179,7 @@ export class ClaudeEngine implements CloudEngine {
       yield { type: 'error', message, kind: cloudErrorKind(message) }
     } finally {
       lease.end()
-      trimWarm(this.inputs)
+      trimSessions()
       metric.end()
       clearTimeout(timer)
       job.signal?.removeEventListener('abort', onAbort)
@@ -188,7 +196,7 @@ export class ClaudeEngine implements CloudEngine {
     const metric = modelCall('claude', job.prompt.length + job.system.length, job.effort ?? effort, job.tools.length)
     const onToken = job.onToken
     job = { ...job, effort: job.effort ?? effort, onToken: text => { metric.token(); onToken?.(text) } }
-    return this.sdk().then(sdk => { this.inputs.logTools(job); return withLease(lease, () => this.inputs.sessions.run({ ...job, sessionKey: `${this.accountProfile}:${job.sessionKey ?? 'default'}` }, { sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started })) }).finally(() => { lease.end(); trimWarm(this.inputs); metric.end() })
+    return this.sdk().then(sdk => { this.inputs.logTools(job); return withLease(lease, () => this.inputs.sessions.run({ ...job, sessionKey: `${this.accountProfile}:${job.sessionKey ?? 'default'}` }, { sdk, binary, workdir: job.workdir, model, env: this.env, started: this.inputs.started })) }).finally(() => { lease.end(); trimSessions(); metric.end() })
   }
 
   async warm(job: ToolSessionJob): Promise<void> {
@@ -203,8 +211,7 @@ export class ClaudeEngine implements CloudEngine {
     else this.inputs.sessions.warm(spec, { ...job, effort: job.effort ?? effort })
   }
   spareReady(): boolean { return this.inputs.sessions.spareReady }
+  closeSession(key: string): void { this.inputs.sessions.closeMatching(key) }
   claimWorkFolder(channel: string, fallback: string): string { return this.inputs.sessions.claimWorkFolder(channel, fallback) }
   private async sdk(): Promise<SessionSdk> { return (await this.inputs.sdk()) as SessionSdk }
 }
-
-export function trimWarm(inputs: ClaudeInputs): void { inputs.sessions.trim(warmCap(workerPool)) }

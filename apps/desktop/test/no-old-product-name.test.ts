@@ -11,7 +11,7 @@ const SHIPPED = ['apps/desktop/src', 'apps/desktop/native', 'apps/desktop/build'
 const CODE = new Set(['.ts', '.tsx', '.mts', '.mjs', '.js', '.cjs'])
 const QUOTED = new Set(['.cs', '.swift'])
 const TEXT = new Set(['.yml', '.yaml', '.json', '.html', '.nsh', '.svg', '.plist', '.desktop', '.strings', '.xml'])
-const SKIPPED = new Set(['.css', '.png', '.ico', '.icns', '.woff2'])
+const SKIPPED = new Set(['.css', '.png', '.ico', '.icns', '.woff2', '.wav'])
 const TOKEN = /[\w.:/@%-]/
 
 function codeRanges(path: string, source: string): [number, number][] {

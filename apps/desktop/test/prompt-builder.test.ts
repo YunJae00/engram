@@ -65,8 +65,8 @@ describe('one prompt builder: every role builds its system text from the four pa
   expect(out['lead-desk']!.system).toContain('The person approves command use once.')
   expect(out['lead-codex']!.system).toBe(sessionShape({ engine: { id: 'claude' } as Engine, tools: desk.slice(0, 5) }, { native: native({ mode: 'each' }) }).system)
 
-  const buildNote = contextText({ build: { what: '날씨 표', said: '날씨 확인할게요.', heard: [] } })
-  expect(buildNote).toContain(JSON.stringify('날씨 확인할게요.'))
+  const buildNote = contextText({ build: { what: '날씨 표' } })
+  expect(buildNote).toContain(JSON.stringify('날씨 표'))
   expect(buildNote).not.toMatch(/greet|restate|Do not|Write nothing/i)
   expect(contextText({})).toBe('')
 

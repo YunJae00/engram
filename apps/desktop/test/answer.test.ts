@@ -10,6 +10,7 @@ import { PERSON_MEMORY, recordFacts } from '../../../packages/core/src/bot-memor
 import { calendarLine } from '../../../packages/core/src/team-hire-tools.js'
 import { appTurn, continuationPrompt, type DelegatedTask } from '../../../packages/core/src/delegated-tasks.js'
 import { fakeClock } from './helpers/fake-clock.js'
+import { ownWork } from './helpers/own-work.js'
 
 beforeEach(() => { fakeClock() })
 
@@ -195,8 +196,10 @@ describe('answer is the one entry the app and the runner share', () => {
     const search: AgentTool = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, acts: false, run: async () => { searches++; return 'results for "x"\n1. x' } }
     const open: AgentTool = { name: 'open_page', description: 'opens a page', argsSchema: { type: 'object' }, acts: false, run: async () => 'page' }
     const shelf: AgentTool = { name: 'ppt_build', description: 'builds a deck', argsSchema: { type: 'object' }, acts: true, run: async () => 'unused' }
-    for (const ask of ['오사카 이번 주말 비 소식 좀 찾아봐 줄래', '어제 나스닥 마감 시세랑 엔화 환율 알아봐 줘', '봇 두 개 써서 성수동 팝업이랑 연남동 전시 따로 조사해줘', '탕비실 커피머신 세척 순서 정리해 볼래'])
-      await answer(await openWorld(await temp(), engine), ask, { tools: [search, open, shelf], maxCalls: 12 })
+    for (const ask of ['오사카 이번 주말 비 소식 좀 찾아봐 줄래', '어제 나스닥 마감 시세랑 엔화 환율 알아봐 줘', '봇 두 개 써서 성수동 팝업이랑 연남동 전시 따로 조사해줘', '탕비실 커피머신 세척 순서 정리해 볼래']) {
+      const world = await openWorld(await temp(), engine), { build } = await ownWork(world, ask, [search, open, shelf])
+      await answer(world, ask, { tools: [search, open, shelf, build], maxCalls: 12 })
+    }
     expect(searches).toBe(0)
     expect(jobs).toHaveLength(4)
     for (const job of jobs) expect(job).toEqual(jobs[3])
@@ -213,8 +216,9 @@ describe('answer is the one entry the app and the runner share', () => {
     const dir = await temp()
     const world = await openWorld(dir, engine)
     await writeFile(join(world.paths.workspace, 'kitchen-duty.md'), '- 월: 설거지 담당 민서')
+    const { build: making } = await ownWork(world, '신입 교육 일정', [reader, build])
     for (const ask of ['신입 교육 일정 슬라이드 다섯 장 만들어줘', 'kitchen-duty.md 요약해줘', 'budget-q4.csv에서 총합 얼마야?', '아니 그거 말고 엑셀로', '오늘 드디어 이사 끝냈어'])
-      await answer({ ...world, history: [] }, ask, { tools: [reader, build], maxCalls: 12 })
+      await answer({ ...world, history: [] }, ask, { tools: [reader, build, making], maxCalls: 12 })
     expect(jobs).toHaveLength(5)
     for (const job of jobs) expect(job).toEqual({ tools: ['file_read', 'build'], maxCalls: 12, tier: 'small', system: jobs[0]!.system })
     expect(prompts.join('\n')).not.toContain('설거지 담당 민서')
@@ -296,7 +300,7 @@ describe('a room is its own conversation', () => {
 
 describe('two tiers: the small lead hands a file to make to the big tier with build', () => {
   const build = (job: ToolSessionJob) => job.tools.find(one => one.name === 'build')!
-  it('a file to make streams one sentence, calls build, and the big tier carries on in its own session with the build menu', async () => {
+  it('a file to make streams one sentence, calls build, and ends the turn; the big tier makes it as the bot\'s own part in its own session with the build menu', async () => {
     const jobs: ToolSessionJob[] = []
     const engine = fake(async job => {
       jobs.push(job)
@@ -306,7 +310,11 @@ describe('two tiers: the small lead hands a file to make to the big tier with bu
       await build(job).run({ what: '동호회 예산 비교 엑셀' }).catch(() => undefined)
       return ''
     })
-    const { trace, result } = await answer(await openWorld(await temp(), engine), '사내 동호회 다섯 곳 올해 예산 비교표를 엑셀 파일로 만들어줘')
+    const world = await openWorld(await temp(), engine), ask = '사내 동호회 다섯 곳 올해 예산 비교표를 엑셀 파일로 만들어줘', work = await ownWork(world, ask)
+    const ran = await answer(world, ask)
+    expect(ran.trace.first?.text).toBe('예산 비교표 만들게요.')
+    expect(ran.trace.final.text).toBe('')
+    expect((await work.part()).result).toBe('동호회 예산 비교표를 엑셀로 만들었어요.')
     expect(jobs).toHaveLength(2)
     expect(jobs[0]!.tier).toBe('small')
     expect(jobs[1]!.tier).toBe('big')
@@ -315,15 +323,9 @@ describe('two tiers: the small lead hands a file to make to the big tier with bu
     expect(jobs[1]!.tools.map(one => one.name)).toContain('file_create_workbook')
     expect(jobs[1]!.tools.map(one => one.name)).not.toContain('build')
     expect(jobs[1]!.prompt).toContain('The lead handed this job to you to make: "동호회 예산 비교 엑셀"')
-    expect(jobs[1]!.prompt).toContain('Your first line, already sent to the person: "예산 비교표 만들게요."')
-    expect(jobs[1]!.prompt.split('예산 비교표 만들게요.')).toHaveLength(2)
-    expect(trace.built).toMatchObject({ what: '동호회 예산 비교 엑셀', said: '예산 비교표 만들게요.' })
-    expect(trace.first?.text).toBe('예산 비교표 만들게요.')
-    expect(trace.final.text).toBe('동호회 예산 비교표를 엑셀로 만들었어요.')
-    expect(result?.answer).toBe(trace.final.text)
   })
 
-  it('words the person sent while the lead ran reach the build step that carries the job on, so it makes the changed scope', async () => {
+  it('words the person sent while the lead ran reach the lead, which hands the changed scope to its own part', async () => {
     const jobs: ToolSessionJob[] = []
     const typed = ['아 동쪽 화단도 같이 넣어줘']
     const plots: AgentTool = { name: 'read_note', description: 'reads plots', argsSchema: { type: 'object', properties: {} }, acts: false, run: async () => '북쪽, 남쪽, 서쪽 화단' }
@@ -332,14 +334,15 @@ describe('two tiers: the small lead hands a file to make to the big tier with bu
       jobs.push(job)
       if (jobs.length > 1) return '네 화단 모종 배치를 발표 자료로 만들었어요.'
       expect(String(await job.tools.find(one => one.name === 'read_note')!.run({}))).toContain('동쪽 화단도')
-      await build(job).run({ what: '화단 모종 배치 발표 자료' }).catch(() => undefined)
+      await build(job).run({ what: '북쪽, 남쪽, 서쪽, 동쪽 화단 모종 배치 발표 자료' }).catch(() => undefined)
       return ''
     })
-    const { trace } = await answer(await openWorld(await temp(), engine), '아파트 화단 세 곳 봄 모종 배치를 발표 자료로 만들어줘', { tools: [plots, deck], takeSteer: () => typed.splice(0) })
+    const world = await openWorld(await temp(), engine), ask = '아파트 화단 세 곳 봄 모종 배치를 발표 자료로 만들어줘', work = await ownWork(world, ask, [plots, deck])
+    await answer(world, ask, { tools: [plots, deck, work.build], takeSteer: () => typed.splice(0) })
+    expect((await work.part()).result).toBe('네 화단 모종 배치를 발표 자료로 만들었어요.')
     expect(jobs).toHaveLength(2)
     expect(jobs[1]!.tools.map(one => one.name)).toEqual(['read_note', 'ppt_build'])
-    expect(jobs[1]!.prompt).toContain('While it ran they also wrote "아 동쪽 화단도 같이 넣어줘"')
-    expect(trace.final.text).toBe('네 화단 모종 배치를 발표 자료로 만들었어요.')
+    expect(jobs[1]!.prompt).toContain('동쪽 화단 모종 배치 발표 자료')
   })
 
   it('a turn its caller runs as a teammate stays on the small tier and is offered no build', async () => {
@@ -349,7 +352,7 @@ describe('two tiers: the small lead hands a file to make to the big tier with bu
     expect(jobs).toHaveLength(1)
     expect(jobs[0]!.tier).toBe('small')
     expect(jobs[0]!.tools.map(one => one.name)).not.toContain('build')
-    expect(trace.built).toBeUndefined()
+    expect(trace.final.text).toBe('봉사 동아리 일정은 셋이 나눠 맡았어요.')
   })
 
   it('a menu with nothing to make offers no build', async () => {
@@ -450,12 +453,14 @@ describe('a correction, a file sort and a slide fix are the model\'s own tool ca
       if (menus.length === 1) { asked = job.prompt; await tool(job, 'build').run({ what: '두 번째 장 제목 고치기' }).catch(() => undefined); return '' }
       return '두 번째 장 제목을 "올해 목표"로 바꿨어요.'
     })
-    const { result } = await answer(await openWorld(await temp(), engine), '아까 그 발표자료 두 번째 장 머리글 "올해 목표"로 고쳐줘')
+    const world = await openWorld(await temp(), engine), ask = '아까 그 발표자료 두 번째 장 머리글 "올해 목표"로 고쳐줘', work = await ownWork(world, ask)
+    await answer(world, ask)
+    const result = await work.part()
     expect(asked).toContain('올해 목표')
     expect(menus[0]).toEqual(expect.arrayContaining(['file_read_package', 'build']))
     expect(menus[0]).not.toContain('file_edit_package')
     expect(menus[1]).toEqual(expect.arrayContaining(['file_read_package', 'file_edit_package']))
-    expect(result?.answer).toBe('두 번째 장 제목을 "올해 목표"로 바꿨어요.')
+    expect(result.result).toBe('두 번째 장 제목을 "올해 목표"로 바꿨어요.')
   })
 
   it('answer.ts has no reply of its own', () => {

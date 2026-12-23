@@ -18,7 +18,7 @@ import { evidenceFault } from './work-evidence.js'
 import { pageDelta } from './page-delta.js'
 import { pacedTools } from './engine/pace.js'
 import { TASK_TOKEN_BUDGET } from './delegated-tasks.js'
-import { ANSWER_FROM_THIS } from './team-hire-tools.js'
+import { ANSWER_FROM_THIS, LEAD_ALWAYS } from './team-hire-tools.js'
 import { closedCut, delivered } from './outside.js'
 import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -59,6 +59,8 @@ export const stalledEnd = (answer: string): ToolSessionResult => answer ? { answ
 
 export const ANSWER_NOW = 'Call no more search or reading tools. Finish now from what you have: what you found with its addresses, and in one plain clause what is not out yet.'
 
+export const HAND_OVER_NOW = 'That call was not run: the time for work inside this reply is used up. Hand the rest over now with assign or build, or answer from what you have and say in one plain clause what is not out yet.'
+
 const CLOSE_GRACE_MS = 150
 const CLOSE_TAIL_MS = 15_000
 const LATE_STEER_ROUNDS = 3
@@ -96,7 +98,7 @@ const PAGED = /\.(pdf|docx?|pptx?|xlsx?|key|pages|numbers)$/i
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i
 export const EMITTERS: readonly { row: EmitterRow; texts: readonly string[]; charge: 'class' | 'bytes' | 'message' | 'start' }[] = [
   { row: 'waiting', texts: [STILL_RUNNING, LANDED_HEAD, OUT_OF_CALLS, ANSWER_NOW], charge: 'class' },
-  { row: 'refusal', texts: [OUT_OF_CALLS, ANSWER_NOW], charge: 'bytes' },
+  { row: 'refusal', texts: [OUT_OF_CALLS, ANSWER_NOW, HAND_OVER_NOW], charge: 'bytes' },
   { row: 'message', texts: [STEER_HEAD, STEER_TAIL, STILL_RUNNING, NOT_RUN, CUT_SHOWN, CUT_COMMAND], charge: 'message' },
   { row: 'landed', texts: [LANDED_HEAD], charge: 'bytes' },
   { row: 'step', texts: [RETRY_STEP, COMMANDS_ALLOWED], charge: 'bytes' },
@@ -247,7 +249,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   let extended = false
   let toolMs = 0
   let renewed = false
-  const renew = (): void => { if (!options.lookup || renewed) return; renewed = true; exhausted = false; extended = false; startedCalls = 0; working = Date.now() }
+  const leads = !options.lookup && (options.role ?? 'lead') === 'lead'
+  const renew = (): void => { if (leads) working = Date.now(); if (!options.lookup || renewed) return; renewed = true; exhausted = false; extended = false; startedCalls = 0; working = Date.now() }
   let stalled = false, stallNote = ''
   let closed: string | undefined, composing = false, close: ((result: ToolSessionResult) => void) | undefined
   const closeLines: string[] = []
@@ -263,11 +266,12 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       if (closed !== undefined) return give('tool', 'The turn already ended with your last reply to the person. Call nothing more.') ?? ''
       const closing = typeof tool.closes === 'function' ? tool.closes(args) : tool.closes === true
       if (!closing) { composing = true; release() }
-      const late = !tool.finishes && options.deadlineMs !== undefined && startedCalls > 0 && Date.now() - working > options.deadlineMs
-      if (options.lookup && !renewed && !tool.finishes && (late || startedCalls + 1 > allowance())) {
+      const late = !tool.finishes && options.deadlineMs !== undefined && startedCalls > 0 && Date.now() - working > options.deadlineMs && !(leads && LEAD_ALWAYS.has(tool.name))
+      if (late && leads || options.lookup && !renewed && !tool.finishes && (late || startedCalls + 1 > allowance())) {
         const waiting = takeSteer()
         if (waiting.length) { renew(); return withSteer(NOT_RUN, waiting) }
       }
+      if (late && leads) return give('refusal', HAND_OVER_NOW) ?? ''
       if (late) {
         exhausted = true
         return give('refusal', ANSWER_NOW) ?? ''
@@ -459,6 +463,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     checkedAt = Date.now()
     if (waitingForPerson()) {
       for (const call of running) call.at += elapsed
+      if (leads) working += elapsed
       return
     }
     const overdue = [...running].find(call => {

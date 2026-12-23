@@ -6,6 +6,7 @@ import type { BrainConnectionDto, BrainConnectionInput, BrainConnectionProvider 
 import { flog } from './flog.js'
 import { activeAccountProfile } from './account-profiles.js'
 import { updateSettings } from './settings.js'
+import { connectionRequest } from './engine-direct.js'
 
 interface StoredConnection { baseUrl: string; model: string; key: string; encrypted: boolean; profile?: string }
 type Store = Partial<Record<BrainConnectionProvider, StoredConnection>>
@@ -158,11 +159,10 @@ export async function probeConnection(provider: 'claude' | 'codex', fetchImpl: t
 }
 
 async function checkConnection(provider: BrainConnectionProvider, connection: { baseUrl: string; key: string; model: string }, fetchImpl: typeof fetch = connectionFetch): Promise<{ ok: boolean; status: number; message?: string }> {
-  const url = `${connection.baseUrl}${provider === 'claude' ? '/v1/messages' : '/responses'}`
-  const headers: Record<string, string> = provider === 'claude' ? { 'x-api-key': connection.key, authorization: `Bearer ${connection.key}`, 'anthropic-version': '2023-06-01' } : { authorization: `Bearer ${connection.key}` }
+  const { url, headers } = connectionRequest(provider, connection)
   const body = provider === 'claude' ? { model: connection.model, max_tokens: 16, messages: [{ role: 'user', content: 'Reply OK.' }] } : { model: connection.model, input: 'Reply OK.', store: false }
   try {
-    const response = await fetchImpl(url, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(30_000) })
+    const response = await fetchImpl(url, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(30_000) })
     if (!response.ok) return { ok: false, status: response.status, message: response.status === 401 || response.status === 403 ? 'The address did not accept this key.' : `The model answered ${response.status}.` }
     const result = await response.json() as { type?: string; content?: { type: string; text?: string }[]; status?: string; output?: { content?: { type: string; text?: string }[] }[] }
     const ok = provider === 'claude' ? result.type === 'message' && result.content?.some(item => item.type === 'text' && !!item.text) : result.status === 'completed' && result.output?.some(item => item.content?.some(part => part.type === 'output_text' && !!part.text))

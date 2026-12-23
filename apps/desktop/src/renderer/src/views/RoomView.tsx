@@ -18,7 +18,7 @@ import { useLoadEarlier } from '../lib/useLoadEarlier.js'
 import { botChannel, type BotMessage } from '../lib/botThreads.js'
 import { placeOf } from '../../../shared/place.js'
 import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
-import { roomWork, type RoomWork } from '../lib/sentTurn.js'
+import { ownWork, roomWork, runsIn, type RoomWork } from '../lib/sentTurn.js'
 import { BotMessages, replyQuote, type Speaker } from '../components/BotMessages.js'
 import { Choices, PastChoices } from '../components/Choices.js'
 import { DecisionMotion } from '../components/DecisionMotion.js'
@@ -64,22 +64,25 @@ function RoomHead({ row, mine, naming, children }: { row: ListRow | undefined; m
   </header>
 }
 
-function useRoomWork(room: string): RoomWork & { speaking: boolean; partLines: Record<string, readonly string[]> } {
+function useRoomWork(room: string): RoomWork & { speaking: boolean; answering: boolean; partLines: Record<string, readonly string[]> } {
   const [jobs, setJobs] = useState<RoomJobsDto>({ jobs: [] })
   useEffect(() => {
-    let live = true
-    const load = () => void api.roomJobs(room).then(next => { if (live) setJobs(next) }).catch(() => undefined)
+    let live = true, making = false
+    const load = () => void api.roomJobs(room).then(next => { if (live) { making = ownWork(next).length > 0; setJobs(next) } }).catch(() => undefined)
     load()
-    const off = api.onEvent(event => { if (event.type === 'tasks:changed' || event.type === 'room:changed') load() })
+    const off = api.onEvent(event => { if (event.type === 'tasks:changed' || event.type === 'room:changed' || making && event.type === 'bot:step' && placeOf(event.channel)?.room === room) load() })
     return () => { live = false; off() }
   }, [room])
   const thread = () => botThreads.thread(room)
-  const { busy, workLines, awaitingModel, speakers, waiting, guest } = useSyncExternalStore(botThreads.subscribe, thread, thread)
+  const { busy, workLines, awaitingModel, speakers, waiting, guest, stopped } = useSyncExternalStore(botThreads.subscribe, thread, thread)
   const { threads } = useSyncExternalStore(botThreads.subscribe, botThreads.getSnapshot, botThreads.getSnapshot)
   const receivers = jobs.jobs.flatMap(job => job.parts.flatMap(part => part.state === 'running' && part.receiver ? [part.receiver.id] : []))
   const partKey = JSON.stringify(receivers.map(id => [id, threads[id]?.workLines ?? []]))
   const partLines = useMemo(() => Object.fromEntries(JSON.parse(partKey) as [string, string[]][]), [partKey])
-  return useMemo(() => ({ ...roomWork({ busy: busy && !guest, workLines, awaitingModel, speakers }, jobs, room), waiting, speaking: busy, partLines }), [busy, workLines, awaitingModel, speakers, waiting, guest, jobs, room, partLines])
+  return useMemo(() => {
+    const own = busy && !guest, work = roomWork({ busy: own, workLines, awaitingModel, speakers, stopped }, jobs, room)
+    return { ...work, waiting, speaking: busy || work.makers.length > 0, answering: own || runsIn(jobs, room), partLines }
+  }, [busy, workLines, awaitingModel, speakers, waiting, guest, stopped, jobs, room, partLines])
 }
 
 function useRoomLine(room: string): RoomLineDto {
@@ -178,10 +181,10 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
   const bot = bots.find(one => one.id === room)
   const listRef = useRef<HTMLDivElement | null>(null)
   const thread = () => botThreads.thread(room)
-  const work = useRoomWork(room), { busy, speaking } = work
+  const work = useRoomWork(room), { busy, speaking, answering } = work
   const { messages: turns, loaded, draft, older } = useSyncExternalStore(botThreads.subscribe, thread, thread)
   const messages = useMemo(() => caps.asks ? turns.filter(turn => !stateTurn(turn)) : turns, [caps.asks, turns])
-  const { decision, shown, answer } = useRoomDecision(room, messages, busy)
+  const { decision, shown, answer } = useRoomDecision(room, messages, answering)
   const laneOf = () => thread().lane ?? botChannel(room)
   const latest = useSyncExternalStore(botThreads.subscribe, laneOf, laneOf)
   const here = roomScreens(useScreenLanes(), room)

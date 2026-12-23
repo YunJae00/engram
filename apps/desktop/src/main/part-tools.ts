@@ -4,12 +4,12 @@ import { roleMenu } from './tool-kit.js'
 
 export interface PartClock { left(): number; searchDue(): number }
 
-export function partTools(menu: readonly AgentTool[], brief: string, clock: PartClock, sources: Set<string>, kept: string[]): AgentTool[] {
+export function partTools(menu: readonly AgentTool[], brief: () => string, clock: PartClock, sources: Set<string>, kept: string[]): AgentTool[] {
   const open = menu.find(tool => tool.name === 'open_page')
   const opener = open && keepRead(keepSources(skipWalls(open), sources), kept)
   const judged = (tool: AgentTool): AgentTool => tool.name === 'search_web' ? checkedSearch(tool, {
-    ask: () => brief, due: clock.searchDue,
-    ...(opener ? { read: (url: string, signal?: AbortSignal) => opener.run({ url }, { task: brief, ...(signal ? { signal } : {}) }) } : {}),
+    ask: brief, due: clock.searchDue,
+    ...(opener ? { read: (url: string, signal?: AbortSignal) => opener.run({ url }, { task: brief(), ...(signal ? { signal } : {}) }) } : {}),
   }) : tool
   return menu.map(tool => timeBoxed(keepRead(keepSources(skipWalls(judged(tool)), sources), kept), clock.left))
 }
@@ -40,7 +40,7 @@ export function peerWork(peer: PeerTurn, menu: AgentTool[], asking: AgentTool[],
   }
   const remain = (): number => dueAt() - Date.now(), left = (): number => remain() / scale
   const own = roleMenu(menu, 'teammate', peer.part.lookup)
-  const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), peer.part.brief, { left, searchDue: () => dueAt() - reserveOf(remain(), scale) }, sources, kept)
+  const reads = partTools(own.filter(tool => LOOKUP_TOOLS.has(tool.name)), () => peer.part.brief, { left, searchDue: () => dueAt() - reserveOf(remain(), scale) }, sources, kept)
   const handBack = handBackTool(peer.part, left, (back, done) => { given = back; if (done) { ready = back; round.abort() } }, names)
   const answerNow = (): void => { if (ready || round.signal.aborted || !(kept.length || [...sources].some(url => !isSearchPage(url)))) return; answering = true; round.abort() }
   return {

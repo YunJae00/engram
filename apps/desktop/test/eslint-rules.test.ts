@@ -70,4 +70,17 @@ describe('eslint repo rules', () => {
     ].join('\n')
     expect(await rulesHit('apps/desktop/test/app-icon.test.ts', code)).toEqual(['4:no-restricted-syntax', '5:no-restricted-syntax'])
   })
+
+  it('reports a core mock that leaves out the real module, in every test file', async () => {
+    const code = [
+      "import { vi } from 'vitest'",
+      "vi.mock('core', () => ({ lamp: 1 }))",
+      "vi.doMock('core', async () => ({ lamp: 1 }))",
+      "vi.mock('core', function () { return { lamp: 1 } })",
+      "vi.mock('core', async importOriginal => ({ ...await importOriginal<object>(), lamp: 1 }))",
+      "vi.mock('electron', () => ({ app: {} }))",
+    ].join('\n')
+    for (const path of ['apps/desktop/test/kettle.test.ts', 'apps/desktop/test/app-icon.test.ts'])
+      expect(await rulesHit(path, code)).toEqual(['2:no-restricted-syntax', '3:no-restricted-syntax', '4:no-restricted-syntax'])
+  })
 })

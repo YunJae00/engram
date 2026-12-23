@@ -66,7 +66,8 @@ export const peerRestart = (item: Pick<InboxItem, 'state'> | undefined): PeerFat
 const HOUR_MS = 3_600_000
 
 export function peerRefusal(thread: PeerThread, to: string, facts: PeerFacts, now = new Date()): PeerRefusal | undefined {
-  const from = thread.path.at(-1), at = now.getTime()
+  const from = thread.path.at(-1), at = now.getTime(), job = facts.tasks.find(task => task.id === thread.job)
+  if (job && job.state in ENDED) return 'target-gone'
   if (to === from) return 'self'
   if (thread.path.includes(to)) return 'loop'
   if (thread.hop > TEAM_MAX_DEPTH) return 'hop'
@@ -188,6 +189,17 @@ export async function claimNext(paths: VaultPaths, botId: string, now = new Date
   }, now)
 }
 
+export function wordsToRead(paths: VaultPaths, botId: string, aside: { turn: string | undefined } | undefined): Promise<InboxItem[]> {
+  return changeInbox(paths, botId, async items => {
+    const words = items.filter(item => item.kind === 'user' && item.state === 'queued' && !item.room && !item.taskId && !item.attempts && !item.request?.attachments?.length)
+    if (aside) for (const { id } of words) {
+      const kept = await keptTurn(paths, botId, inboxTurnKey(id))
+      if (kept && !kept.aside) await replaceBotTurn(paths, botId, inboxTurnKey(id), { ...kept, aside: true, ...(aside.turn ? { turn: aside.turn } : {}) })
+    }
+    return words.map(item => ({ ...item }))
+  })
+}
+
 export function park(paths: VaultPaths, botId: string, id: string, taskId: string): Promise<void> {
   return changeInbox(paths, botId, items => {
     const item = items.find(one => one.id === id)
@@ -249,7 +261,7 @@ export async function openItems(paths: VaultPaths, botId?: string): Promise<Inbo
 
 export async function dropRequests(paths: VaultPaths, jobs: readonly string[], now = new Date()): Promise<{ dropped: InboxItem[]; running: InboxItem[] }> {
   const dropped: InboxItem[] = [], running: InboxItem[] = []
-  for (const botId of await inboxBots(paths)) {
+  for (const botId of new Set([...await inboxBots(paths), ...(await loadBots(paths)).map(bot => bot.id)])) {
     await changeInbox(paths, botId, async items => {
       for (const item of items) if (item.kind === 'bot' && isOpen(item) && item.thread && jobs.includes(item.thread.job)) {
         if (item.state === 'claimed') { running.push({ ...item }); continue }

@@ -20,6 +20,20 @@ internal static class DesktopSelfTest
         var identity = value.Key == 0 ? 0x10000U | value.Scan : value.Key;
         return gate.Admit(value.Extra.ToUInt64(), identity, (value.Flags & 2) != 0, true);
     }
+    private static void LabelWindow(IntPtr window, string appId)
+    {
+        var iid = typeof(IPropertyStore).GUID;
+        IPropertyStore store;
+        Check(DesktopNative.SHGetPropertyStoreForWindow(window, ref iid, out store) == 0, "A test window exposes its shell properties");
+        try
+        {
+            var key = DesktopNative.AppIdKey;
+            var value = new DesktopNative.PropertyValue { Type = 31, Pointer = System.Runtime.InteropServices.Marshal.StringToCoTaskMemUni(appId) };
+            try { Check(store.SetValue(ref key, ref value) == 0 && store.Commit() == 0, "A test window takes an app id"); }
+            finally { System.Runtime.InteropServices.Marshal.FreeCoTaskMem(value.Pointer); }
+        }
+        finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(store); }
+    }
     internal static int Run()
     {
         try
@@ -95,6 +109,11 @@ internal static class DesktopSelfTest
             Reject(delegate { QuietPostedInput.ClientPoint(System.Windows.Rect.Empty, 0, 0); }, "Posted clicks reject missing geometry");
             Reject(delegate { QuietPostedInput.ClientPoint(new System.Windows.Rect(40000, 0, 10, 10), 0, 0); }, "Posted clicks reject overflowing coordinates");
             Check(json.Serialize(new { pressed = "posted", requiresVerification = true }).Contains("\"pressed\":\"posted\""), "Posted press receipts serialize the delivery method");
+            Check(!ControlPolicy.MonitorStalled(1000, 900, 950), "A beating monitor is not stalled");
+            Check(ControlPolicy.MonitorStalled(1600, 1500, 1000), "A monitor silent while the watchdog runs is stalled");
+            Check(!ControlPolicy.MonitorStalled(1700, 1050, 1000), "A pause of the whole process is not a monitor stall");
+            Check(ControlPolicy.MonitorStalled(1800, 1700, 1000), "A monitor still silent after a process pause is stalled");
+            Check(ControlPolicy.MonitorStalled(101, 1, uint.MaxValue - 499), "Stall detection survives tick wraparound");
             Check(ControlPolicy.PassivePointer(0x200, false), "Physical pointer motion is not cancellation");
             Check(!ControlPolicy.PassivePointer(0x201, false), "A button press is not passive motion");
             Check(!ControlPolicy.PassivePointer(0x200, true), "Other automation still interrupts control");
@@ -206,6 +225,22 @@ internal static class DesktopSelfTest
             Check(ControlPolicy.IsSensitiveControl(false, "ControlType.Window", "Windows PowerShell", "", "", true), "Terminal windows stay protected");
             Check(ControlPolicy.IsSensitive("Sign in to account") && ControlPolicy.IsSensitive("비밀번호") && ControlPolicy.IsSensitive("Windows PowerShell"), "Sensitive surfaces must be recognized");
             Check(ControlPolicy.IsSensitive("Windows Security") && ControlPolicy.IsSensitive("User Account Control"), "Security application titles must require manual control");
+            using (var ledger = new System.Windows.Forms.Form())
+            using (var canvas = new System.Windows.Forms.Form())
+            using (var plain = new System.Windows.Forms.Form())
+            using (var other = new System.Windows.Forms.Form())
+            using (var self = System.Diagnostics.Process.GetCurrentProcess())
+            {
+                LabelWindow(ledger.Handle, "Example.Ledger");
+                LabelWindow(canvas.Handle, "Example.CanvasBoard");
+                var ledgerId = DesktopNative.AppIdentity(ledger.Handle, self.Id);
+                var canvasId = DesktopNative.AppIdentity(canvas.Handle, self.Id);
+                Check(ledgerId.Length == 64 && canvasId.Length == 64, "Windows with an app id in a readable process get an app identity");
+                Check(ledgerId != canvasId, "Windows of one process with different app ids are different apps");
+                Check(DesktopNative.AppIdentity(plain.Handle, self.Id) == "" && DesktopNative.AppIdentity(other.Handle, self.Id) == "", "Windows of one process without an app id get no app identity, so they never share one");
+                Check(DesktopNative.AppIdentity(ledger.Handle, self.Id) == ledgerId, "An app identity is stable across reads");
+                Check(DesktopNative.AppIdentity(IntPtr.Zero, 0) == "", "A window that cannot be identified gets no app identity");
+            }
             Console.WriteLine("Desktop pure safety tests passed: " + Assertions);
             return 0;
         }

@@ -1,6 +1,6 @@
 import { conversationProgress } from './conversation-progress.js'
 import { ipcMain } from 'electron'
-import { appendBotTurn, readBotTranscript, type InboxItem, type VaultPaths } from 'core'
+import { appendBotTurn, readBotTranscript, wordsToRead, type InboxItem, type VaultPaths } from 'core'
 import type { ChatRequestDto } from '../shared/types.js'
 import type { Accepted } from './task-runner.js'
 import { tapBroadcast } from './engine-health.js'
@@ -26,7 +26,7 @@ type Said = { ok: boolean; reply?: string; action?: 'stop'; inbox?: string; wait
 
 let stopListening: (() => void) | undefined
 
-export function registerAsideIpc(deps: AsideIpcDeps): void {
+export function registerAsideIpc(deps: AsideIpcDeps): (channel: unknown, text: unknown, files?: unknown, replied?: unknown) => Promise<Said> {
   ipcMain.removeHandler('chat:say')
   stopListening?.()
   const progress = conversationProgress()
@@ -36,7 +36,8 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
   })
   const stops = new Map<string, number>()
   const sayChain = new Map<string, Promise<unknown>>()
-  ipcMain.handle('chat:say', async (_e, channel: unknown, text: unknown, files: unknown, replied: unknown): Promise<Said> => {
+  const handed = new Set<string>()
+  const say = async (channel: unknown, text: unknown, files?: unknown, replied?: unknown): Promise<Said> => {
     const attachments = Array.isArray(files) ? files.filter((one): one is string => typeof one === 'string') : []
     if (typeof channel !== 'string' || !channel.startsWith('bot-') || typeof text !== 'string' || (!text.trim() && !attachments.length) || text.length > STEER_CAP) return { ok: false }
     const re = turnId(replied) ? replied : undefined
@@ -52,7 +53,8 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
     const queued = (sayChain.get(channel) ?? Promise.resolve()).then(() => store(channel, text.trim(), attachments, re))
     sayChain.set(channel, queued.catch(() => undefined))
     return (await queued).said
-  })
+  }
+  ipcMain.handle('chat:say', (_e, channel: unknown, text: unknown, files: unknown, replied: unknown) => say(channel, text, files, replied))
   const store = async (channel: string, said: string, attachments: string[], re: string | undefined): Promise<{ said: Said | Promise<Said> }> => {
     const botId = botOfPlace(channel) ?? ''
     const now = deps.running(channel), injects = !attachments.length && !now?.room && deps.reading(channel), steers = injects && now?.kind === 'user'
@@ -60,11 +62,20 @@ export function registerAsideIpc(deps: AsideIpcDeps): void {
     const accepted = await deps.accept({ engineId: '', botId, channel, message: said, history: [], ...(attachments.length ? { attachments } : {}), ...(turn ? { turn } : {}), ...(re ? { re } : {}) }, steers)
     if (!accepted.id) return { said: { ok: !accepted.queued } }
     const id = accepted.id
-    if (!accepted.queued || !injects || !deps.reading(channel) || (stops.get(channel) ?? 0) !== stopsBefore) return { said: { ok: true, inbox: id, ...(accepted.queued && !steers ? { waits: true } : {}) } }
-    asides.set(channel, [...(asides.get(channel) ?? []), { role: 'user', text: said }])
-    const read = deps.followUp(channel, said).then(async taken => { if (taken) await deps.read(botId, id).catch(error => flog('aside', error)); return taken })
-    if (steers) return { said: read.then(() => ({ ok: true, inbox: id })) }
+    const unread: Said = { ok: true, inbox: id, ...(accepted.queued && !steers ? { waits: true } : {}) }
+    const reads = (): boolean => deps.reading(channel) && (stops.get(channel) ?? 0) === stopsBefore
+    if (!accepted.queued || !injects || !reads()) return { said: unread }
+    const words = (await wordsToRead(deps.paths, botId, steers ? { turn } : undefined)).filter(item => !handed.has(item.id))
+    if (!reads()) return { said: unread }
+    const read = Promise.all(words.map(async item => {
+      handed.add(item.id)
+      asides.set(channel, [...(asides.get(channel) ?? []), { role: 'user', text: item.text }])
+      try { if (await deps.followUp(channel, item.text)) await deps.read(botId, item.id).catch(error => flog('aside', error)) }
+      finally { handed.delete(item.id) }
+    }))
+    if (steers) return { said: read.then(() => unread) }
     read.catch(error => flog('aside', error))
-    return { said: { ok: true, inbox: id, waits: true } }
+    return { said: unread }
   }
+  return say
 }

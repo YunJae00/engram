@@ -143,11 +143,12 @@ test('each file a part made is attached to the result that carries that part, on
   const poster = { name: '봄축제-포스터.pptx', href: 'aaaaaaaa-0000-4000-8000-000000000001-poster.pptx' }, budget = { name: '축제-예산표.xlsx', href: 'aaaaaaaa-0000-4000-8000-000000000002-budget.xlsx' }
   const team = { hires: 2, maxHires: 8, maxDepth: 2, big: false, members: [
     member({ id: 'm1', role: '나래', brief: '봄 축제 포스터 만들기', result: '포스터를 만들었어요', cards: [poster] }),
-    member({ id: 'm2', role: '하온', brief: '봄 축제 예산표 만들기', state: 'working' }),
+    member({ id: 'm2', role: '하온', brief: '봄 축제 예산표 만들기', state: 'working', cards: [{ name: '축제-예산표.xlsx', href: 'aaaaaaaa-0000-4000-8000-000000000003-budget.xlsx' }] }),
   ] }
   const job = { id: 't10', goal: '봄 축제 포스터랑 예산표 만들어줘', botId: 'lead', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team } as DelegatedTask
   markLate(job)
   expect(teamFiles(job)).toEqual([poster])
+  expect(teamFiles(job, true).map(card => card.name)).toEqual(['봄축제-포스터.pptx', '축제-예산표.xlsx'])
   markTold(job, toldBy(job))
   lateShown(job)
   Object.assign(job.team!.members[1]!, { state: 'done', result: '예산표를 만들었어요', cards: [budget] })

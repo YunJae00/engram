@@ -1,6 +1,6 @@
 import { app, BrowserWindow, screen, type BrowserWindowConstructorOptions, type Rectangle, type WebContents } from 'electron'
 import { join } from 'node:path'
-import type { DesktopControlStatusDto } from '../shared/desktop.js'
+import type { DeskHudDto, DesktopControlStatusDto } from '../shared/desktop.js'
 import type { EngramEvent } from '../shared/types.js'
 import { heldWindow, heldWindows } from './held-window.js'
 import { allowNavigation } from './security.js'
@@ -18,6 +18,10 @@ interface Point { x: number; y: number }
 
 const glows = heldWindows<Rectangle, BrowserWindow>()
 const pill = heldWindow<BrowserWindow>()
+const hud = heldWindow<BrowserWindow>()
+let hudNow: DeskHudDto | null = null
+let hudArea: Rectangle = { x: 0, y: 0, width: 0, height: 0 }
+let hudTimer: ReturnType<typeof setInterval> | null = null
 let status: DesktopControlStatusDto = { state: 'idle' }
 let shown = false
 let hooked = false
@@ -134,19 +138,23 @@ function createWindow(bounds: Rectangle, hash: string): BrowserWindow {
   win.webContents.on('dom-ready', () => {
     void Promise.resolve(win.webContents.insertCSS(BOOT_WORD_CSS)).catch((error: unknown) => console.error('control overlay boot word', error))
   })
-  win.webContents.on('did-finish-load', () => send(win, statusEvent()))
+  win.webContents.on('did-finish-load', () => send(win, win === hud.get() ? { type: 'desktop:hud', hud: hudNow } : statusEvent()))
   win.once('ready-to-show', () => {
     ready.add(win)
-    if (shown) reveal(win)
+    if (shown || win === hud.get()) reveal(win)
   })
   load(win, hash)
   return win
 }
 
-function pillBounds(): Rectangle {
+function cursorDisplay(): Rectangle {
   const displays = screen.getAllDisplays()
   const cursor = screen.getCursorScreenPoint()
-  const home = displays.find((display) => contains(display.bounds, cursor))?.bounds ?? displays[0]?.bounds ?? { x: 0, y: 0, width: PILL_WIDTH, height: PILL_HEIGHT }
+  return displays.find((display) => contains(display.bounds, cursor))?.bounds ?? displays[0]?.bounds ?? { x: 0, y: 0, width: PILL_WIDTH, height: PILL_HEIGHT }
+}
+
+function pillBounds(): Rectangle {
+  const home = cursorDisplay()
   if (status.application) {
     const bounds = status.application.bounds
     const work = screen.getDisplayMatching(bounds).workArea
@@ -319,7 +327,8 @@ export function overlayStatus(): DesktopControlStatusDto {
 
 export function overlayWindowIds(): number[] {
   try {
-    return liveWindows().map((win) => win.webContents.id)
+    const shownHud = hud.get()
+    return [...liveWindows(), ...(shownHud ? [shownHud] : [])].map((win) => win.webContents.id)
   } catch (error) {
     console.error('control overlay ids', error)
     return []
@@ -333,4 +342,45 @@ export function overlayPointer(point: Point, press?: boolean): void {
   } catch (error) {
     console.error('control overlay pointer', error)
   }
+}
+
+function pollHud(): void {
+  try {
+    const point = screen.getCursorScreenPoint()
+    if (contains(hudArea, point)) send(hud.get(), { type: 'desktop:pointer', x: point.x - hudArea.x, y: point.y - hudArea.y })
+  } catch (error) {
+    console.error('desk hud pointer poll', error)
+  }
+}
+
+export function showDeskHud(next: DeskHudDto | null): void {
+  try {
+    hudNow = next
+    if (!next) {
+      if (hudTimer) clearInterval(hudTimer)
+      hudTimer = null
+      hud.get()?.destroy()
+      hud.set(undefined)
+      return
+    }
+    let win = hud.get()
+    if (!win) {
+      hudArea = cursorDisplay()
+      win = createWindow(hudArea, 'overlay-hud')
+      hud.set(win)
+    }
+    win.setIgnoreMouseEvents(true, { forward: true })
+    send(win, { type: 'desktop:hud', hud: next })
+    hudTimer ??= setInterval(pollHud, POINTER_POLL_MS)
+  } catch (error) {
+    console.error('desk hud could not be shown', error)
+  }
+}
+
+export function deskHudNow(): DeskHudDto | null {
+  return hudNow
+}
+
+export function hoverDeskHud(over: boolean): void {
+  hud.get()?.setIgnoreMouseEvents(!(over && hudNow?.kind === 'confirm'), { forward: true })
 }

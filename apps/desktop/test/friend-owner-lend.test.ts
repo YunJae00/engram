@@ -25,3 +25,16 @@ it('an owner card raised after launch outlives the launch sweep of earlier jobs 
   await call('tasks:decide', task!.id, task!.approvals[0]!.id, 'approve')
   expect(await asked).toBe('approve')
 })
+
+it('a card raised in this run stays open through the late start-up recovery, and the person\'s answer is the one the asker gets', async () => {
+  const { paths, runner, call } = await setup(async () => undefined)
+  const owner = runner.lend('friend-aa', 'bot-1', '대패', { words: '합판 값 알려줘도 될까요?', url: ownerCard('누리', { says: '합판 값' }) }, 60_000, new AbortController().signal)
+  const lent = await cards(paths, 1)
+  const part = runner.partCards({ botId: 'bot-2', goal: '가마 예약', scheduled: false }).ask(async () => 'approve', 60_000)({ words: 'Book the kiln slot', url: 'https://kiln.example/book' })
+  const held = await cards(paths, 1, lent.id)
+  await runner.resume()
+  expect((await listTasks(paths)).map(t => [t.id, t.state])).toEqual([[lent.id, 'running'], [held.id, 'running']])
+  await call('tasks:decide', lent.id, lent.approvals[0]!.id, 'approve')
+  await call('tasks:decide', held.id, held.approvals[0]!.id, 'approve')
+  expect([await owner, await part]).toEqual(['approve', 'approve'])
+})

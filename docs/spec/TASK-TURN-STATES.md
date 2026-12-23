@@ -23,6 +23,10 @@ Phases: **first** = the person's own turn before any answer; **booked** = answer
 | S6 | any | stop twice at once (message + button) | one stop line | one stop line | stopped |
 | S7 | nothing live | stop | nothing | nothing added | unchanged |
 | S8 | first, English thread | stop button, no words | `Stopped.` | ask, `Stopped.` | stopped |
+| S9 | own part hired, not started | stop, also one that meets `build()` halfway | one stop line | ask, first line if written, stop line | stopped; the part released, ended stopped, never started |
+| S10 | own part working | stop | one stop line | ask, first line, stop line | stopped; the part released, ended stopped |
+| S11 | own part waiting on its card | stop | the card closed, one stop line | ask, first line, closed card, stop line | stopped; the part released, ended stopped |
+| S12 | result step of an own part | stop | one stop line | ask, first line, stop line | stopped; the part released, no result written |
 | F1 | hidden-after | usage limit | answer only | ask, answer | done, result = answer |
 | F2 | hidden-after | signed out / engine unavailable | answer only | ask, answer | done, result = answer |
 | F3 | hidden-after | thrown error (also desktop unavailable) | answer only | ask, answer | done, result = answer |
@@ -33,6 +37,25 @@ Phases: **first** = the person's own turn before any answer; **booked** = answer
 | F8 | hidden-before | empty reply, again after one more try | one failed row | ask, failed row | failed |
 | F9 | first | any failure, again after one more try | the turn's own one line | ask, that line | failed; the task adds no line |
 | P1 | group member, message named nobody | passes | nothing | nothing | done; the inbox item done, no row |
+
+## Own parts
+
+`build()` hands the bot's own heavy work (a file, a document, code, an app on this computer) to a part of its own in the job of the turn, the same machinery `assign` uses. The lead step ends at once and the bot's slot is free; the part runs in the background on the build menu and its result comes back through the result step. `apps/desktop/test/own-part.test.ts` walks every row by id.
+
+| id | from | event | to | side effect |
+|---|---|---|---|---|
+| O1 | — | `build()` accepted | hired | job created or joined; the lead step ends; the task waits on the part |
+| O2 | — | `build()` refused by the job limits | — | a tool fact with the reason; nothing starts |
+| O3 | hired | no other own part of this bot is working | working | its steps show on the room's live line |
+| O4 | hired | another own part of this bot is working | hired | it waits and starts when that one ends, in order |
+| O5 | working | a message from the person | working | the message runs as its own lead step at once; the part goes on |
+| O6 | working | final text | done | result = its text and file cards; one result step is owed |
+| O7 | hired / working | stop | released | nothing marked failed; one stop line |
+| O8 | working | a tool or a command needs the person's approval | working | the card is the part's own, shown in the bot's 1:1 room even after the lead step ended; when the work was started in a group room, that room shows the line that the bot is waiting; approved or declined, the part goes on with the answer |
+| O9 | working with a card open | stop | released | the card closes as ended first; the ask gets no approval; nothing marked failed |
+| O10 | working | restart, first quit during its work | hired | one more attempt counted; it starts again however late the app comes back, with the person's words, a line to continue and the files it had saved; one result |
+| O11 | working | restart, a second attempt already used | failed | not started again; one result step says in one sentence that it was not finished and carries the files it had saved; no error row, the task ends |
+| O12 | hired | restart | hired | no attempt counted; it starts from the person's words |
 
 ## Interim lines
 
@@ -56,7 +79,9 @@ Every bot has one inbox, a durable queue in front of its one run slot (ANSWER-SP
 | — | accepted into the inbox | queued | the room record for a `bot` or `user` item; the list and the room are told the inbox changed |
 | — | accepted with no reply expected | done | the room record only; the receiver never starts |
 | queued | claimed as the bot's next item | claimed | one more attempt counted; the claim time stored |
+| — | sent from a job that has already ended | — | refused where the item is written: no item, no room record; the receiver never starts |
 | queued | stop of its root job or its room | dropped | the marker reads stopped |
+| queued | the next launch finds its job stopped | dropped | the same as a stop |
 | queued | read by the running step (kind `user`) | done | — |
 | claimed | the task ended with a result | done | a reply to the sender when one is expected |
 | claimed | the task failed or was stopped | failed / dropped | a reply with that state |

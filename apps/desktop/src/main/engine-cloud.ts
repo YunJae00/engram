@@ -3,12 +3,12 @@ import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { delimiter, dirname, join, sep } from 'node:path'
 import { setCloudEngineFactory, traced, traceFolder, type Engine } from 'core'
-import { ClaudeEngine, trimWarm, type ClaudeInputs } from './engine-claude.js'
+import { ClaudeEngine, type ClaudeInputs } from './engine-claude.js'
 import { SessionPool } from './engine-claude-session.js'
 import { CodexEngine } from './engine-codex.js'
 import { afterFirstClaudeSession, claudeSessionStarted, installedClaudeBinary, loadClaudeSdk } from './claude-runtime.js'
 import { accountEnvironment, activeAccountProfile } from './account-profiles.js'
-import { brainConnection, clearBrainConnection, hasBrainConnection, loadBrainConnections, probeConnection } from './brain-connections.js'
+import { brainConnection, clearBrainConnection, connectionFetch, hasBrainConnection, loadBrainConnections, probeConnection } from './brain-connections.js'
 import { logSessionTools } from './session-diagnostics.js'
 import type { CloudLoginOptions } from './run-text.js'
 
@@ -73,7 +73,8 @@ export const claudeInputs: ClaudeInputs = {
   env: profile => accountEnvironment('claude', profile),
   loadConnections: loadBrainConnections,
   hasConnection: profile => hasBrainConnection('claude', profile),
-  connectionModel: profile => brainConnection('claude', profile)?.model,
+  connection: profile => brainConnection('claude', profile),
+  fetch: connectionFetch,
   clearConnection: profile => clearBrainConnection('claude', profile),
   probeConnection: profile => probeConnection('claude', undefined, profile),
   logTools: job => logSessionTools('claude', job),
@@ -81,14 +82,9 @@ export const claudeInputs: ClaudeInputs = {
   afterFirstSession: afterFirstClaudeSession,
   sessions: claudeSessions,
 }
-setInterval(() => { claudeSessions.sweep(); trimWarm(claudeInputs) }, 60_000).unref()
 
 export function claudeEngine(profile = activeAccountProfile('claude')): ClaudeEngine {
   return new ClaudeEngine(claudeInputs, profile)
-}
-
-export function closeClaudeSession(key: string): void {
-  claudeSessions.closeMatching(key)
 }
 
 export function closeClaudeSessions(): void {
@@ -106,6 +102,10 @@ export function cloudEngine(id: CloudEngineId, profile = activeAccountProfile(id
     instances.set(key, engine)
   }
   return engine
+}
+
+export function closeEngineSession(key: string): void {
+  for (const id of ['claude', 'codex'] as const) cloudEngine(id).closeSession?.(key)
 }
 
 export function installCloudEngines(): void {

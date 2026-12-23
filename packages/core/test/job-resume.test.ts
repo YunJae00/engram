@@ -67,6 +67,18 @@ it('a paused job whose parts ended with nobody told is not left: its closing res
   expect(restartJob(job({ state: 'waiting', team: task.team }), NOW)).toBe('leave')
 })
 
+it('an own part cut off by a quit gets one more start however late the app comes back, while a lookup beside it past the due time ends; the second cut ends it too', () => {
+  const task = job({ state: 'waiting', awaitingEmployees: true, dueAt: EARLIER, team: team(part('m1', 'working', { own: true, make: true }), part('m2', 'working'), part('m3', 'hired', { own: true, make: true })) })
+  expect(restartJob(task, NOW)).toBe('resume')
+  expect(task.team!.members.map(m => [m.state, m.ended, m.hiredAt, m.attempts?.length])).toEqual([['hired', undefined, EARLIER, 1], ['failed', 'timed-out', EARLIER, undefined], ['hired', undefined, EARLIER, undefined]])
+  Object.assign(task.team!.members[0]!, { state: 'working' })
+  Object.assign(task.team!.members[2]!, { state: 'done', result: 'Shelf labels made' })
+  expect(restartJob(task, NOW)).toBe('report')
+  expect(task.team!.members[0]).toMatchObject({ state: 'failed', ended: 'stopped' })
+  expect(resultOwed(task)).toBe(true)
+  expect(continuationPrompt(task, 'report')).toContain('[ended without a result: it was stopped; nobody is working on it]')
+})
+
 it('settles every card answered before the restart so none of them grants anything after it', () => {
   const task = job({ approvals: [{ id: 'a1', words: 'Post the summary', host: 'board', url: 'https://board.example', at: EARLIER, answer: 'approve-task' }, { id: 'a2', words: 'Delete the draft', host: 'files', url: 'file:///d', at: EARLIER, answer: 'approve' }] })
   expect(restartJob(task, NOW)).toBe('resume')

@@ -432,7 +432,7 @@ describe('a chat request that names no bot', () => {
 async function oneShotSystems(): Promise<Record<EngineId, unknown>> {
   const seen: { options?: Data } = {}
   const sdk = { query: ({ options }: { options: Data }) => { seen.options = options; return (async function* () { yield { type: 'result', subtype: 'success', result: 'Harbor ferry times' } })() } }
-  const inputs = { binary: () => 'claude', sdk: async () => sdk, env: () => ({}), loadConnections: async () => undefined, hasConnection: () => false, connectionModel: () => undefined, clearConnection: async () => undefined, probeConnection: async () => ({ ok: true, status: 200 }), logTools: () => undefined, started: () => undefined, afterFirstSession: async () => undefined, sessions: new SessionPool() }
+  const inputs = { binary: () => 'claude', sdk: async () => sdk, env: () => ({}), loadConnections: async () => undefined, hasConnection: () => false, connection: () => null, fetch, clearConnection: async () => undefined, probeConnection: async () => ({ ok: true, status: 200 }), logTools: () => undefined, started: () => undefined, afterFirstSession: async () => undefined, sessions: new SessionPool() }
   const job = { prompt: 'Name this conversation: the harbor ferry timetable for the island trip.', workdir: '/w' as EngineCwd }
   await collectResult(new ClaudeEngine(inputs, 'default'), job)
   codexLog.current = { sent: [], tools: [], reply: 'Harbor ferry times' }

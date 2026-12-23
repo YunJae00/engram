@@ -60,7 +60,6 @@ test('words sent during a reply stay in chronological conversation order without
   await expect(page.locator('.bubble-stop')).toHaveCount(0)
   expect(await requests()).toEqual(['First'])
   await expect(input).toHaveValue('Draft still being typed')
-  await app.evaluate(({ BrowserWindow }, channel) => { for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', { type: 'chat:steer-returned', channel, texts: ['Only the recent ones'] }) }, `bot-${botId}`)
   await page.waitForTimeout(500)
   expect(await requests()).toEqual(['First'])
   await expect(page.locator('.bubble-msg.user')).toHaveCount(3)

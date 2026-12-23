@@ -130,22 +130,24 @@ export function PlusMenu({ onGroup, onBot, onFriend, onClose }: { onGroup(): voi
 
 export interface ListProps { rows: ListRows | null; personName: string; selected: string | null; notices?: ReactNode; onPick(room: string): void; onDetach(room: string): void; onSettings(): void }
 
-export function ListBody({ rows, personName, selected, notices, onPick, onDetach, onSettings }: ListProps) {
+export function ListBody({ rows: latest, personName, selected, notices, onPick, onDetach, onSettings }: ListProps) {
   const [tab, setTab] = useState<'people' | 'chats'>('people')
   const [query, setQuery] = useState('')
   const [menu, setMenu] = useState(false)
   const [sheet, setShown] = useState<'friend' | 'me' | 'group' | ListRow | null>(null)
+  const [held, setHeld] = useState<{ rows: ListRows | null } | null>(null)
+  const rows = held ? held.rows : latest
   const root = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null), search = useRef<HTMLInputElement>(null), plus = useRef<HTMLButtonElement>(null), opener = useRef<HTMLElement | null>(null)
   const setSheet = (next: typeof sheet, from?: HTMLElement | null) => {
     if (next) opener.current = from ?? document.activeElement as HTMLElement | null
-    else { const back = opener.current; window.requestAnimationFrame(() => back?.focus()) }
+    else { const back = opener.current; window.requestAnimationFrame(() => { if (document.activeElement === document.body) back?.focus() }) }
     setShown(next)
   }
   const me = personName.trim() || t('list.me')
   const newBot = async () => {
     setMenu(false)
-    const bot = await api.botCreate({ name: t('list.newBot') })
-    onPick(bot.id)
+    setHeld({ rows })
+    try { onPick((await api.botCreate({ name: t('list.newBot') })).id) } finally { setHeld(null) }
   }
   const travel = (event: KeyboardEvent<HTMLDivElement>) => {
     if (sheet || menu || event.nativeEvent.isComposing || event.keyCode === 229) return

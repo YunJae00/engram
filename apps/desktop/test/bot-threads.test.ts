@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import type { RoomJobsDto, RoomPartDto } from '../src/shared/ipc-types-1.js'
 import { botChannel, botOfChannel, createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 import { place } from '../src/shared/place.js'
 import { answerText, drawnBubbles } from '../src/renderer/src/markdown.js'
+import { roomWork } from '../src/renderer/src/lib/sentTurn.js'
+
+vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
+const { BotMessages } = await import('../src/renderer/src/components/BotMessages.js')
 
 const BOT = 'bot-abc-1'
 const channel = botChannel(BOT)
@@ -546,4 +553,58 @@ it('every row the live thread creates carries its time from creation', () => {
   store.handleEvent({ type: 'chat:token', channel, text: '찾았어요.' })
   store.noteUser('live-at', '하나 더')
   for (const message of store.thread('live-at').messages) expect(Date.parse(message.at ?? '')).not.toBeNaN()
+})
+
+describe('the bot\'s own part on the live line', () => {
+  const own = (state: RoomPartDto['state'], step?: string, maker = BOT): RoomJobsDto => ({ jobs: [{ id: 'j1', parts: [{ id: 'm1', brief: '텃밭 물주기 표', state, own: true, receiver: { id: maker, name: '' }, ...(step ? { step } : {}) }] }] })
+  const rows = (store: ReturnType<typeof createBotThreads>, jobs: RoomJobsDto, room = BOT, bots: { id: string; name: string }[] = []) => {
+    const html = renderToStaticMarkup(createElement(BotMessages, { messages: store.thread(room).messages, self: { id: room, name: '이랑' }, bots: bots as never, ...roomWork(store.thread(room), jobs, room) }))
+    expect(html).not.toContain('data-testid="sent-marker"')
+    return [...html.matchAll(/class="bubble-msg (user|assistant)|data-testid="activity-label">([^<]*)|data-state="(thinking|working)"/g)].map(match => match[1] ?? match[2] ?? `(${match[3]})`)
+  }
+  const acked = () => {
+    const store = createBotThreads(BOT)
+    store.begin(BOT, '텃밭 물주기 표 파일로 만들어 줘')
+    store.handleEvent({ type: 'bot:working', channel, working: true })
+    store.handleEvent({ type: 'chat:first', channel, id: 'a1', key: 'k1', text: '물주기 표부터 만들게요.' })
+    store.handleEvent({ type: 'chat:done', channel, text: '', key: 'k1' })
+    store.handleEvent({ type: 'bot:working', channel, working: false })
+    return store
+  }
+  it('stays the last row with the step it is on while a question is asked, answered and landed, and is gone when the part is done', () => {
+    const store = acked(), saving = own('running', 'file_create_copy: 물주기.csv')
+    const line = ['(working)', '물주기.csv 저장하는 중']
+    expect(rows(store, saving)).toEqual(['user', 'assistant', ...line])
+    store.begin(BOT, '상추는 며칠마다 물 줘?')
+    store.handleEvent({ type: 'bot:working', channel, working: true })
+    expect(rows(store, saving)).toEqual(['user', 'assistant', 'user', ...line])
+    store.handleEvent({ type: 'bot:observed', channel })
+    store.handleEvent({ type: 'chat:token', channel, text: '이틀에 한 번이면 돼요.' })
+    store.handleEvent({ type: 'chat:done', channel, text: '이틀에 한 번이면 돼요.' })
+    store.handleEvent({ type: 'bot:working', channel, working: false })
+    expect(store.thread(BOT).busy).toBe(false)
+    expect(rows(store, saving)).toEqual(['user', 'assistant', 'user', 'assistant', ...line])
+    expect(rows(store, own('done'))).toEqual(['user', 'assistant', 'user', 'assistant'])
+  })
+  it('comes back after a reload from the room\'s jobs alone, without taking the slot the next message needs', () => {
+    const store = createBotThreads(BOT)
+    store.load(BOT, [{ role: 'user', text: '텃밭 물주기 표 파일로 만들어 줘' }, { role: 'assistant', text: '물주기 표부터 만들게요.' }])
+    expect(rows(store, own('running', 'file_create_copy: 물주기.csv'))).toEqual(['user', 'assistant', '(working)', '물주기.csv 저장하는 중'])
+    expect(rows(store, own('running'))).toEqual(['user', 'assistant', '(thinking)', '생각하는 중'])
+    expect(store.thread(BOT).busy).toBe(false)
+  })
+  it('goes with the person\'s stop at once', () => {
+    const store = acked()
+    store.stop(BOT, '멈췄어요.', '멈췄어요.')
+    expect(rows(store, own('running', 'file_create_copy: 물주기.csv'))).toEqual(['user', 'assistant', 'assistant'])
+  })
+  it('in a group room is led by the member doing the work, beside another member\'s answer', () => {
+    const room = 'grp-garden', maker = { id: 'bot-leaf', name: '새순' }, other = { id: 'bot-dew', name: '이슬' }
+    const store = createBotThreads(room)
+    store.load(room, [{ role: 'user', text: '새순아 물주기 표 만들어 줘' }, { role: 'assistant', text: '표부터 만들게요.', by: maker }, { role: 'user', text: '이슬아 내일 비 와?' }])
+    store.handleEvent({ type: 'chat:done', channel: `bot-${room}@${other.id}`, by: other, text: '내일은 맑아요.' })
+    const jobs = own('running', 'file_create_copy: 물주기.csv', maker.id)
+    expect(rows(store, jobs, room, [maker, other])).toEqual(['user', 'assistant', 'user', 'assistant', '(working)', '물주기.csv 저장하는 중'])
+    expect(roomWork(store.thread(room), jobs, room)).toMatchObject({ busy: false, makers: [maker.id] })
+  })
 })

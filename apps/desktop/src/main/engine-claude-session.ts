@@ -8,7 +8,8 @@ import { spawnRuntime, type ProcessClient } from './process-client.js'
 import { claudeTokenUsage } from './claude-token-usage.js'
 import { logCallInputs } from './session-diagnostics.js'
 import { providerErrorKind } from './usage-limit.js'
-import { currentLease, idleBeyond, inTurnSlot, type Lease } from './worker-pool.js'
+import { currentLease, inTurnSlot, type Lease } from './worker-pool.js'
+import { liveRoom, SessionTable, trimSessions } from './engine-sessions.js'
 
 export interface SdkUserMessage {
   type: 'user'
@@ -441,10 +442,9 @@ class WarmSession {
 }
 
 export class SessionPool {
-  private readonly sessions = new Map<string, WarmSession>()
   private spare: { session: WarmSession; cwd: string; owner?: string } | null = null
+  private readonly table = new SessionTable<WarmSession>(() => this.spare ? [{ session: this.spare.session, drop: () => { this.spare?.session.close(); this.spare = null } }] : [])
   private readonly claimed = new Map<string, string>()
-  private readonly loose = new Set<WarmSession>()
 
   claimWorkFolder(channel: string, fallback: string): string {
     const key = `${dirname(fallback)}:${channel}`
@@ -458,10 +458,11 @@ export class SessionPool {
 
   warm(spec: SessionSpec, job: ToolSessionJob): void {
     if (this.spare && (this.spare.session.stale || !this.spare.session.matches(spec))) { this.spare.session.close(); this.spare = null }
-    if (this.spare || !job.native) return
+    if (this.spare || !job.native || liveRoom() <= 0) return
     const session = new WarmSession(spec, job, () => { if (this.spare?.session === session) this.spare = null })
     this.spare = { session, cwd: job.native.cwd }
     flog('engine-claude', `warming a spare session in ${job.native.cwd}`)
+    trimSessions()
   }
 
   get spareReady(): boolean {
@@ -471,29 +472,21 @@ export class SessionPool {
   async run(job: ToolSessionJob, spec: SessionSpec): Promise<ToolSessionResult> {
     if (job.signal?.aborted) return { answer: '', error: 'canceled' }
     const key = job.sessionKey ?? 'default'
-    const prior = this.sessions.get(key)
-    if (prior) await prior.quiet
-    let session = this.sessions.get(key)
-    if (session?.busy) {
-      const once = new WarmSession(spec, job, () => this.loose.delete(once))
-      this.loose.add(once)
+    const quiet = this.table.quiet(key)
+    if (quiet) await quiet
+    if (this.table.busy(key)) {
+      const once: WarmSession = new WarmSession(spec, job, () => this.table.forget(undefined, once))
+      this.table.keep(undefined, once)
       return once.run(job).finally(() => once.close())
     }
-    if (session && !session.turns && !job.fresh && !session.stale && session.matches(spec) && session.signature === signatureOf(job)) flog('engine-claude', `${key} takes its warm session`)
-    if (session && !session.matches(spec)) {
-      session.close()
-      session = undefined
-    }
-    if (session && (job.fresh || session.stale || session.signature !== signatureOf(job))) {
-      session.close()
-      session = undefined
-    }
+    let session = this.table.reuse(key, signatureOf(job), job.fresh, one => one.matches(spec))
+    if (session && !session.turns) flog('engine-claude', `${key} takes its warm session`)
     if (this.spare && job.native?.cwd === this.spare.cwd && (!this.spare.session.matches(spec) || this.spare.session.signature !== signatureOf(job))) { this.spare.session.close(); this.spare = null }
     if (!session && this.spare && job.native?.cwd === this.spare.cwd && this.spare.session.signature === signatureOf(job) && this.spare.session.matches(spec) && !this.spare.session.busy && !this.spare.session.stale) {
       flog('engine-claude', `${key} takes the spare session`)
       session = this.spare.session
       this.spare = null
-      this.sessions.set(key, session)
+      this.table.keep(key, session)
     }
     if (!session) {
       flog('engine-claude', `opening a session for ${key}`)
@@ -503,51 +496,31 @@ export class SessionPool {
   }
 
   private keyed(key: string, spec: SessionSpec, job: ToolSessionJob): WarmSession {
-    const opened = new WarmSession(spec, job, () => {
-      if (this.sessions.get(key) === opened) this.sessions.delete(key)
-    })
-    this.sessions.set(key, opened)
+    const opened: WarmSession = new WarmSession(spec, job, () => this.table.forget(key, opened))
+    this.table.keep(key, opened)
     return opened
   }
 
   open(job: ToolSessionJob, spec: SessionSpec): void {
     const key = job.sessionKey ?? 'default'
-    const held = this.sessions.get(key)
-    if (held?.busy) return
-    if (held && held.matches(spec) && !held.stale && held.signature === signatureOf(job)) { if (!held.turns) held.lastUsed = Date.now(); return }
-    held?.close()
+    if (this.table.busy(key)) return
+    const held = this.table.reuse(key, signatureOf(job), false, one => one.matches(spec))
+    if (held) { if (!held.turns) held.lastUsed = Date.now(); return }
+    if (liveRoom() <= 0) return
     flog('engine-claude', `warming a session for ${key}`)
     this.keyed(key, spec, job)
-    const unused = [...this.sessions].filter(([, one]) => !one.turns && !one.busy).sort(([, a], [, b]) => b.lastUsed - a.lastUsed)
-    for (const [stale] of unused.slice(WARM_ROOMS)) this.closeOne(stale)
+    const unused = this.table.entries().filter(([, one]) => !one.turns && !one.busy).sort(([, a], [, b]) => b.lastUsed - a.lastUsed)
+    for (const [stale] of unused.slice(WARM_ROOMS)) this.table.closeOne(stale)
   }
 
-  closeOne(key: string): void {
-    this.sessions.get(key)?.close()
-    this.sessions.delete(key)
-  }
-
-  trim(cap: number): void { for (const key of idleBeyond([...[...this.sessions].map(([key, s]) => ({ key, busy: s.busy, lastUsed: s.lastUsed })), ...(this.spare ? [{ key: '', busy: this.spare.session.busy, lastUsed: this.spare.session.lastUsed }] : [])], cap)) if (key) this.closeOne(key); else { this.spare?.session.close(); this.spare = null } }
-  closeMatching(key: string): void {
-    for (const stored of this.sessions.keys()) if (stored === key || stored.endsWith(`:${key}`)) this.closeOne(stored)
-  }
+  closeMatching(key: string): void { this.table.close(key) }
 
   closeAll(): void {
-    for (const session of this.sessions.values()) session.close()
-    this.sessions.clear()
-    for (const session of this.loose) session.close()
+    this.table.closeAll()
     this.spare?.session.close()
     this.spare = null
     this.claimed.clear()
   }
 
-  sweep(): void {
-    if (this.spare?.session.stale) { this.spare.session.close(); this.spare = null }
-    for (const [key, session] of this.sessions) {
-      if (session.stale && !session.busy) {
-        session.close()
-        this.sessions.delete(key)
-      }
-    }
-  }
+  sweep(): void { this.table.sweep() }
 }

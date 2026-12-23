@@ -70,10 +70,10 @@ describe('no quick voice: the first line is the lead\'s own, and a one-shot answ
     voice.close()
   })
 
-  it('adds no first-line text to the lead\'s turn: only a build step is told the line already sent', () => {
+  it('adds no first-line text to any turn: a build step is told only the job it makes', () => {
     expect(contextText({})).toBe('')
     expect(contextText({ calendar: '2026-12-08 Tuesday' })).not.toMatch(/first line/i)
-    expect(contextText({ build: { what: '시간표', said: '시간표부터 볼게요.', heard: [] } })).toContain('"시간표부터 볼게요."')
+    expect(contextText({ build: { what: '시간표' } })).toBe('The lead handed this job to you to make: "시간표". Do it with your tools; a teammate\'s part is theirs.')
   })
 
   it('both engines send a one-shot with the same utility system text', async () => {

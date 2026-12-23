@@ -1,6 +1,8 @@
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { changeRooms, newRoom, openItems, readBotTranscript, readRooms, type Bot, type VaultPaths } from 'core'
-import { assign, handBack, NO_ERROR, peerWorld, room, say, visibleRows } from './peer-world.js'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { assign, handBack, NO_ERROR, peerWorld, room, say, visibleRows, type Step } from './peer-world.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 
 let app: ElectronApplication | undefined
@@ -114,7 +116,7 @@ test('a member asked in the group to hand work over shows its first line and one
   await expect(page.getByTestId('sent-marker')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.')).toBeVisible({ timeout: 30_000 })
   await expect.poll(() => visibleRows(page), { timeout: 20_000 }).toEqual(['나:@가람 꽃집 여는 시각은 라온이 맡아 줘', '봇:라온한테 맡길게요.', '항목:라온·끝냈어요', '봇:라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.'])
-  expect(await room(world.paths, world.bots['라온']!)).toEqual(['가람>동네 꽃집 여는 시간 찾기'])
+  await expect.poll(() => room(world.paths, world.bots['라온']!)).toEqual(['가람>동네 꽃집 여는 시간 찾기'])
   await expect.poll(() => lines(world.paths, id), { timeout: 20_000 }).toEqual(['나>@가람 꽃집 여는 시각은 라온이 맡아 줘', '가람>라온한테 맡길게요.', '→라온', '가람>라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.'])
   expect(await readBotTranscript(world.paths, world.bots['가람']!.id)).toEqual([])
   const theirs = await roomWindow(app, world.bots['라온']!.id)
@@ -163,5 +165,43 @@ test('a group with history keeps every message in the same order after a restart
   app = await world.launch({})
   page = await roomWindow(app, id)
   await expect(page.locator('.bubble-msg')).toHaveText(['첫 질문이에요', '가람: 첫 번째 답이에요.', '두 번째 질문', '나린: 두 번째 답이에요.', '세 번째 질문', '가람: 세 번째 답이에요.'].map(text => new RegExp(text.replace(/[.?]/g, '\\$&'))), { timeout: 20_000 })
-  expect(await lines(world.paths, id)).toEqual(before)
+  await expect.poll(() => lines(world.paths, id)).toEqual(before)
+})
+
+test('a member makes a file in the group while another member answers: its live line stays, its card waits in its own room while the group says so, and its one result with the file lands in the group under its name', async () => {
+  const outside = 'e2e-group-own-list.txt'
+  const turns = { 가람: [] as Step[][], 나린: [[{ say: '나린: 텐트는 제가 챙길게요.' }]] }
+  const world = await peerWorld('e2e-group-own', ['미르', '가람', '나린'], turns)
+  const path = join(world.userData, outside)
+  await writeFile(path, '텐트, 버너, 코펠')
+  turns.가람.push(
+    [{ say: '준비물 표 만들게요.' }, { tool: 'build', args: { what: '캠핑 준비물 표' } }],
+    [{ tool: 'file_create_copy', args: { name: '준비물.csv', content: '물건,담당\n텐트,나린\n' } }, { wait: 10_000 }, { tool: 'file_read', args: { path } }, { say: '표 만들었어요.' }],
+    [{ say: '캠핑 준비물 표 만들었어요.' }],
+  )
+  const [maker, other] = [world.bots['가람']!, world.bots['나린']!]
+  const id = await seedGroup(world.paths, [maker, other])
+  app = await world.launch(turns)
+  const page = await roomWindow(app, id)
+  await send(page, '@가람 캠핑 준비물 표로 만들어 줘')
+  const line = page.getByTestId('bots-typing')
+  await expect(line).toHaveText('준비물.csv 저장하는 중', { timeout: 20_000 })
+  await send(page, '@나린 텐트는 누가 챙겨?')
+  await expect(page.locator('.bubble-msg.assistant', { hasText: '나린: 텐트는 제가 챙길게요.' })).toBeVisible({ timeout: 5_000 })
+  await expect(line).toHaveText('준비물.csv 저장하는 중')
+  await expect(page.getByTestId('room-waiting')).toHaveCount(0)
+  const theirs = await roomWindow(app, maker.id)
+  await expect(theirs.locator('.chat-approval')).toContainText(outside, { timeout: 20_000 })
+  await expect(page.getByTestId('room-waiting')).toContainText('가람')
+  await expect(page.locator('.chat-approval')).toHaveCount(0)
+  await expect(page.locator('.bubble-msg.assistant', { hasText: '캠핑 준비물 표 만들었어요.' })).toHaveCount(0)
+  await theirs.locator('.chat-approval button.primary').click()
+  await expect(page.locator('.bubble-msg.assistant', { hasText: '캠핑 준비물 표 만들었어요.' })).toHaveCount(1, { timeout: 20_000 })
+  await expect(page.getByTestId('answer-file').filter({ hasText: '준비물.csv' })).toBeVisible()
+  await expect(page.getByTestId('room-waiting')).toHaveCount(0)
+  await expect(line).toHaveCount(0)
+  await expect.poll(() => lines(world.paths, id)).toEqual(['나>@가람 캠핑 준비물 표로 만들어 줘', '가람>준비물 표 만들게요.', '나>@나린 텐트는 누가 챙겨?', '나린>나린: 텐트는 제가 챙길게요.', expect.stringMatching(/^가람>캠핑 준비물 표 만들었어요\./)])
+  await expect.poll(async () => (await readBotTranscript(world.paths, maker.id)).map(turn => turn.card?.fate)).toEqual(['approved'])
+  expect(await readBotTranscript(world.paths, other.id)).toEqual([])
+  for (const one of [page, theirs]) await expect(one.locator(NO_ERROR)).toHaveCount(0)
 })

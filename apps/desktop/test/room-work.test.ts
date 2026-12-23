@@ -32,7 +32,7 @@ describe('room work comes from the job ledger for every room kind', () => {
 
   it('an own bot room keeps its own streaming state and step lines, with or without a part', () => {
     const thread = { busy: true, workLines: ['search_web: 열람실'] }
-    expect(roomWork(thread, { jobs: [] }, own)).toEqual({ busy: true, workLines: thread.workLines, awaitingModel: false, speakers: {}, jobs: { jobs: [] } })
+    expect(roomWork(thread, { jobs: [] }, own)).toEqual({ busy: true, workLines: thread.workLines, awaitingModel: false, speakers: {}, jobs: { jobs: [] }, makers: [] })
     expect(roomWork(idle, { jobs: [] }, own).busy).toBe(false)
     expect(roomWork(idle, ledger(own, 'running'), own).busy).toBe(true)
     expect(draw(own, idle, { jobs: [] }, [{ role: 'user', text: '안녕' }])).not.toContain('data-testid="bots-typing"')

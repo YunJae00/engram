@@ -13,7 +13,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock('electron', () => ({ app: { getPath: (name: string) => join('C:/home', name), isPackaged: false } }))
 vi.mock('../src/main/flog.js', () => ({ flog: fixture.flog }))
 vi.mock('../src/main/settings.js', () => ({ loadSettings: async () => structuredClone(fixture.settings) }))
-vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), hasBrainConnection: () => false, brainConnection: () => null, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), connectionEnvironment: () => ({}) }))
+vi.mock('../src/main/brain-connections.js', () => ({ connectionFetch: vi.fn(), loadBrainConnections: async () => ({}), hasBrainConnection: () => false, brainConnection: () => null, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), connectionEnvironment: () => ({}) }))
 vi.mock('../src/main/claude-runtime.js', () => ({ afterFirstClaudeSession: async () => undefined, claudeSessionStarted: () => {}, installedClaudeBinary: fixture.binary, loadClaudeSdk: async () => ({ query: fixture.query }) }))
 vi.mock('../src/main/engine-cloud.js', async original => ({ ...await original<typeof import('../src/main/engine-cloud.js')>(), claudeBinary: fixture.binary }))
 vi.mock('../src/main/setup-connection.js', () => ({ verifySetupConnection: async () => undefined }))
@@ -22,14 +22,15 @@ vi.mock('core', async original => ({ ...await original<typeof import('core')>(),
   return { id, detect: async () => ({ installed: true, loggedIn: !fixture.signedOut.includes(id) }), async *run() { yield { type: 'result', text: 'OK' } } }
 } }))
 
-import { chosenTier, claudeTiers, tierPurpose, trimWarm } from '../src/main/engine-claude.js'
+import { chosenTier, claudeTiers, tierPurpose } from '../src/main/engine-claude.js'
+import { trimSessions } from '../src/main/engine-sessions.js'
 import { CODEX_TIER } from '../src/main/engine-codex.js'
 import { sessionRules } from '../../../packages/core/test/rules.js'
 import { claudeEngine, claudeInputs, closeClaudeSessions } from '../src/main/engine-cloud.js'
-import { SessionPool, signatureOf } from '../src/main/engine-claude-session.js'
+import { signatureOf } from '../src/main/engine-claude-session.js'
 import { withModelCallContext } from '../src/main/model-call-metrics.js'
 import { botNativeTools, commandSandbox, nativeDecision, type NativePolicy } from '../src/main/native-tools.js'
-import { workerPool } from '../src/main/worker-pool.js'
+import { liveCap, workerPool } from '../src/main/worker-pool.js'
 import { refreshEngines, resolveEngines } from '../src/main/vault.js'
 import { checkAISelection } from '../src/main/check-ai.js'
 
@@ -48,7 +49,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); closeClaudeSessions() 
 
 describe('two tiers', () => {
   it('maps every role to the small tier except the build step, in one table for both vendors', () => {
-    expect(MODEL_TIER).toEqual({ lead: 'small', teammate: 'small', helper: 'small', answer: 'small', chore: 'small', build: 'big' })
+    expect(MODEL_TIER).toEqual({ lead: 'small', teammate: 'small', helper: 'small', answer: 'small', chore: 'small', hands: 'small', build: 'big' })
   })
 
   it('each vendor maps exactly small and big to a model and an effort, and names no role', () => {
@@ -85,10 +86,13 @@ describe('two tiers', () => {
     expect(source('ipc.ts')).toContain("tierPurpose.run('memory', () => rememberTurn(")
   })
 
-  it('keeps one warm runtime above the pool target, with no voice lanes beside it', () => {
-    const trim = vi.spyOn(SessionPool.prototype, 'trim')
-    trimWarm(claudeInputs)
-    expect(trim).toHaveBeenLastCalledWith(workerPool.target + 1)
+  it('keeps the warm runtimes within the machine\'s live cap, with no voice lanes beside it', () => {
+    const held = (claudeInputs.sessions as unknown as { table: { held: Map<string, unknown> } }).table.held
+    const cap = liveCap(workerPool)
+    for (let at = 0; at <= cap; at++) held.set(`p:room-${at}`, { busy: false, lastUsed: at, close: vi.fn() })
+    trimSessions()
+    expect([...held.keys()]).toEqual(Array.from({ length: cap }, (_, at) => `p:room-${at + 1}`))
+    held.clear()
   })
 })
 
@@ -214,7 +218,7 @@ describe('s1a: the team lane\'s model does the team\'s work', () => {
   })
   it('the tier is set by the step, never its words: the report turn is a lead step on the small tier for every bot alike, and no turn gets a model or effort of its own', () => {
     expect(ipc).not.toMatch(/role: 'build'|tier: 'big'/)
-    expect(source('answer.ts')).toContain("result = await step('build', ")
+    expect(source('answer.ts')).toContain("{ internal: true, role: 'build', tools, ")
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/modelHint|light: true|deskKind|deskLane/)
     expect(chat).toContain("const reportTurn = turn?.report === true && !guided && !recovery && !savedRoutine && !attachments.paths.length\n")
     expect(chat).not.toMatch(/bot\.label\)|chief/)

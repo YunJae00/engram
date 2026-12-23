@@ -3,8 +3,9 @@ import type { CpuInfo } from 'node:os'
 const execFileSpy = vi.hoisted(() => vi.fn())
 vi.mock('node:child_process', async (load) => ({ ...(await load<typeof import('node:child_process')>()), execFile: execFileSpy }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { asBackground, slotted, warmCap, whileWaitingForPerson, withLease, cpuBusyFromTimes, idleBeyond, insideSlot, nextTarget, parseMacSysctl, sampler, waitLine, withTurnPriority, workerBase, WorkerPool, type Sample } from '../src/main/worker-pool.js'
+import { asBackground, buildCap, liveCap, slotted, whileWaitingForPerson, withLease, cpuBusyFromTimes, idleBeyond, insideSlot, nextTarget, parseMacSysctl, sampler, waitLine, withTurnPriority, workerBase, WorkerPool, workerPool, type Sample } from '../src/main/worker-pool.js'
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
+import { trimSessions } from '../src/main/engine-sessions.js'
 import type { EngineCwd, ToolSessionJob } from 'core'
 
 const GB = 2 ** 30
@@ -155,13 +156,40 @@ describe('WorkerPool', () => {
     expect(order).toEqual(['queued', 'title'])
   })
 
-  it('the warm session cap follows the machine, not the moment\'s target, so a falling target closes no warm bot', async () => {
+  it('the live process cap follows the machine, not the moment\'s target, so a falling target closes no warm bot', async () => {
     const { p } = pool(5, [lowFree, lowFree])
-    expect(warmCap(p)).toBe(6)
+    expect(liveCap(p)).toBe(5)
     await p.sampleNow()
     await p.sampleNow()
     expect(p.target).toBe(3)
-    expect(warmCap(p)).toBe(6)
+    expect(liveCap(p)).toBe(5)
+  })
+
+  it('live and build-role caps per machine size', () => {
+    const caps = [[4 * GB, 4], [8 * GB, 8], [16 * GB, 10]].map(([total, cores]) => { const base = workerBase(total!, cores!); return [liveCap({ base }), buildCap({ base })] })
+    expect(caps).toEqual([[2, 1], [5, 2], [8, 4]])
+  })
+
+  it('a third build-role part waits while two run, and starts when one ends', async () => {
+    const { p } = pool(5)
+    const first = await p.buildSlot()
+    await p.buildSlot()
+    const third = track(p.buildSlot().then(free => free))
+    await flush()
+    expect(third.settled).toBe(false)
+    first()
+    first()
+    await flush()
+    expect(third.settled).toBe(true)
+  })
+
+  it('every sample reaches its watchers with the old and new target', async () => {
+    const { p } = pool(5, [lowFree, healthy])
+    const seen: [boolean, number, number][] = []
+    p.watch((s, from, to) => seen.push([s.freePct < 25, from, to]))
+    await p.sampleNow()
+    await p.sampleNow()
+    expect(seen).toEqual([[true, 5, 4], [false, 4, 4]])
   })
 
   it('lets an interactive turn go ahead of background turns', async () => {
@@ -567,28 +595,66 @@ describe('leases through a warm session', () => {
 })
 
 describe('idle warm-session cap', () => {
-  it('idleBeyond picks the least recently used idle sessions only', () => {
+  it('idleBeyond keeps busy plus idle within the cap, least recently used idle first, and at most idleMax idle', () => {
     const rows = [{ key: 'a', busy: false, lastUsed: 1 }, { key: 'b', busy: true, lastUsed: 0 }, { key: 'c', busy: false, lastUsed: 3 }, { key: 'd', busy: false, lastUsed: 2 }]
-    expect(idleBeyond(rows, 1)).toEqual(['a', 'd'])
+    expect(idleBeyond(rows, 2)).toEqual(['a', 'd'])
+    expect(idleBeyond(rows, 1)).toEqual(['a', 'd', 'c'])
     expect(idleBeyond(rows, 5)).toEqual([])
+    expect(idleBeyond(rows, 5, 1)).toEqual(['a', 'd'])
   })
 
-  it('SessionPool.trim counts the spare and never closes a busy session', () => {
-    const sessions = new SessionPool()
-    const fake = (busy: boolean, lastUsed: number) => ({ busy, lastUsed, close: vi.fn() })
-    const old = fake(false, 1)
-    const busy = fake(true, 0)
-    const recent = fake(false, 5)
-    const spare = fake(false, 3)
-    const inner = sessions as unknown as { sessions: Map<string, unknown>; spare: unknown }
-    inner.sessions.set('p:old', old).set('p:busy', busy).set('p:recent', recent)
-    inner.spare = { session: spare, cwd: '/tmp/x' }
-    sessions.trim(1)
+  const fake = (busy: boolean, lastUsed: number) => ({ busy, lastUsed, stale: false, signature: '', turns: 1, matches: () => true, close: vi.fn() })
+  type Inner = { table: { held: Map<string, unknown>; keep(key: string, session: unknown): void }; spare: unknown }
+
+  it('the live cap counts busy and idle sessions of every table, the spare included, and never closes a busy one', () => {
+    const cap = liveCap(workerPool)
+    const one = new SessionPool(), other = new SessionPool()
+    const a = one as unknown as Inner, b = other as unknown as Inner
+    const busy = fake(true, 0), old = fake(false, 1), spare = fake(false, 2)
+    const recent = Array.from({ length: cap }, (_, at) => fake(false, 10 + at))
+    a.table.held.set('p:busy', busy).set('p:old', old)
+    recent.forEach((session, at) => b.table.held.set(`p:recent-${at}`, session))
+    b.spare = { session: spare, cwd: '/tmp/x' }
+    trimSessions()
+    expect(busy.close).not.toHaveBeenCalled()
     expect(old.close).toHaveBeenCalled()
     expect(spare.close).toHaveBeenCalled()
+    expect(recent.filter(session => session.close.mock.calls.length).length).toBe(1)
+    expect(recent[0]!.close).toHaveBeenCalled()
+    expect(b.spare).toBeNull()
+    expect(a.table.held.size + b.table.held.size).toBe(cap)
+    one.closeAll(); other.closeAll()
+  })
+
+  it('opening one more session past the cap closes the least recently used idle one, never the new one or a busy one', () => {
+    const cap = liveCap(workerPool)
+    const sessions = new SessionPool(), inner = sessions as unknown as Inner
+    const busy = fake(true, 0)
+    const idle = Array.from({ length: cap - 1 }, (_, at) => fake(false, 1 + at))
+    inner.table.held.set('p:busy', busy)
+    idle.forEach((session, at) => inner.table.held.set(`p:idle-${at}`, session))
+    const opened = fake(false, 0)
+    inner.table.keep('p:new', opened)
+    expect(opened.close).not.toHaveBeenCalled()
     expect(busy.close).not.toHaveBeenCalled()
-    expect(recent.close).not.toHaveBeenCalled()
-    expect([...inner.sessions.keys()]).toEqual(['p:busy', 'p:recent'])
-    expect(inner.spare).toBeNull()
+    expect(inner.table.held.size).toBe(Math.max(cap, 2))
+    if (idle.length) expect(idle[0]!.close).toHaveBeenCalled()
+    sessions.closeAll()
+  })
+
+  it('a low-memory sample leaves one idle session, the newest, and keeps every busy one', async () => {
+    const cap = liveCap(workerPool)
+    const sessions = new SessionPool(), inner = sessions as unknown as Inner
+    const busy = fake(true, 0)
+    const idle = Array.from({ length: Math.max(2, cap - 1) }, (_, at) => fake(false, 1 + at))
+    inner.table.held.set('p:busy', busy)
+    idle.forEach((session, at) => inner.table.held.set(`p:idle-${at}`, session))
+    const shared = workerPool as unknown as { sample: () => Promise<Sample> }
+    const before = { sample: shared.sample, target: workerPool.target }
+    shared.sample = async () => lowFree
+    try { await workerPool.sampleNow() } finally { shared.sample = before.sample; workerPool.target = before.target }
+    expect(busy.close).not.toHaveBeenCalled()
+    expect(idle.filter(session => !session.close.mock.calls.length)).toEqual(cap > 1 ? [idle.at(-1)] : [])
+    sessions.closeAll()
   })
 })

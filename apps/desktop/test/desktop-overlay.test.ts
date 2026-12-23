@@ -293,3 +293,68 @@ describe('control overlay lifetime', () => {
     error.mockRestore()
   })
 })
+
+describe('desk hud window', () => {
+  const asking = { lane: 'bot-b1', kind: 'waiting' as const, text: 'Sign in first.' }
+  const confirming = { lane: 'bot-b1', kind: 'confirm' as const, text: 'Allow "Send" in "Ledger"?', card: { task: 't1', id: 'a1', lang: 'en' as const } }
+
+  it('opens one click-through, non-focusable, content-protected window on the display under the pointer only while shown, and destroys it on clear', () => {
+    expect(windows()).toHaveLength(0)
+    fake.screen.cursor = { x: 1500, y: 300 }
+    overlay.showDeskHud(asking)
+    expect(windows()).toHaveLength(1)
+    const [win] = windows()
+    expect(win!.options).toMatchObject({ x: 1280, y: 0, width: 1920, height: 1080, transparent: true, focusable: false, alwaysOnTop: true, show: false })
+    expect(win!.loadFile).toHaveBeenCalledWith(expect.anything(), { hash: 'overlay-hud' })
+    expect(win!.setContentProtection).toHaveBeenCalledWith(true)
+    expect(win!.setIgnoreMouseEvents).toHaveBeenLastCalledWith(true, { forward: true })
+    expect(sentEvents(win!)).toContainEqual({ type: 'desktop:hud', hud: asking })
+    expect(overlay.deskHudNow()).toEqual(asking)
+    expect(overlay.overlayWindowIds()).toEqual([win!.webContents.id])
+    win!.emit('ready-to-show')
+    expect(win!.showInactive).toHaveBeenCalled()
+    overlay.showDeskHud(null)
+    expect(win!.destroyed).toBe(true)
+    expect(windows()).toHaveLength(0)
+    expect(overlay.deskHudNow()).toBeNull()
+  })
+
+  it('follows the pointer in its own coordinates while shown and stops when cleared', () => {
+    fake.screen.cursor = { x: 1500, y: 300 }
+    overlay.showDeskHud(asking)
+    const [win] = windows()
+    fake.screen.cursor = { x: 1600, y: 320 }
+    vi.advanceTimersByTime(33)
+    expect(sentEvents(win!).at(-1)).toEqual({ type: 'desktop:pointer', x: 320, y: 320 })
+    overlay.showDeskHud(null)
+    const sent = win!.webContents.send.mock.calls.length
+    fake.screen.cursor = { x: 1700, y: 320 }
+    vi.advanceTimersByTime(100)
+    expect(win!.webContents.send.mock.calls).toHaveLength(sent)
+  })
+
+  it('takes the pointer over its bubble only for a card, and keeps one window across updates', () => {
+    overlay.showDeskHud(asking)
+    const [win] = windows()
+    overlay.hoverDeskHud(true)
+    expect(win!.setIgnoreMouseEvents).toHaveBeenLastCalledWith(true, { forward: true })
+    overlay.showDeskHud(confirming)
+    expect(windows()).toEqual([win])
+    overlay.hoverDeskHud(true)
+    expect(win!.setIgnoreMouseEvents).toHaveBeenLastCalledWith(false, { forward: true })
+    overlay.hoverDeskHud(false)
+    expect(win!.setIgnoreMouseEvents).toHaveBeenLastCalledWith(true, { forward: true })
+  })
+
+  it('leaves the control glows and pill alone', () => {
+    overlay.showControlOverlay(running)
+    const before = windows()
+    overlay.showDeskHud(asking)
+    overlay.showDeskHud(null)
+    expect(windows()).toEqual(before)
+    overlay.hideControlOverlay()
+    overlay.showDeskHud(asking)
+    vi.advanceTimersByTime(300)
+    expect(windows().at(-1)!.hide).not.toHaveBeenCalled()
+  })
+})

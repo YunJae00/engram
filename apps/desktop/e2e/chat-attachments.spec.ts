@@ -39,7 +39,7 @@ test('one-line composer keeps one keyboard-accessible add button whose menu offe
     await page.evaluate(async theme => window.engram.settingsSet({ ...await window.engram.settingsGet(), theme }), theme)
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
     const add = page.getByTestId('bots-input-add'), menu = page.getByTestId('composer-menu')
-    await expect(page.locator('.chat-add-button')).toHaveCount(1)
+    await expect(page.locator('.chat-add-button:not(.chat-mic)')).toHaveCount(1)
     await expect(menu).toHaveCount(0)
     await expect(add).toHaveAttribute('aria-label', 'Add to conversation')
     await add.focus(); await page.keyboard.press('Enter')

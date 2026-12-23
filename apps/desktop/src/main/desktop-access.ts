@@ -7,9 +7,9 @@ import { flog } from './flog.js'
 import { heldWindow } from './held-window.js'
 import { broadcast } from './engine-health.js'
 
-export interface DesktopBinding extends DesktopBindingDto { previewPaused?: boolean; aliases?: string[]; window: string; pid: number; host: DesktopHost; stopped: boolean; revision: number }
+export interface DesktopBinding extends DesktopBindingDto { previewPaused?: boolean; aliases?: string[]; identity?: string; window: string; pid: number; host: DesktopHost; stopped: boolean; revision: number }
 type Binding = DesktopBinding
-interface NativeWindow { bounds?: { x: number }; hidden?: boolean; barrier?: string; protected?: boolean; aliases?: string[]; window: string; pid: number; title: string; minimized: boolean; foreground?: boolean }
+interface NativeWindow { bounds?: { x: number }; hidden?: boolean; barrier?: string; protected?: boolean; aliases?: string[]; identity?: string; window: string; pid: number; title: string; minimized: boolean; foreground?: boolean }
 const launchedApps = new Map<string, number>()
 export function rememberLaunchedApp(lane: string, pid: number): void { launchedApps.set(lane, pid) }
 const openedForeground = new Map<string, { pid: number; previousFrontPid: number }>()
@@ -59,6 +59,12 @@ export async function refreshHiddenApp(binding: Binding): Promise<Binding> {
     changed()
   }
   return binding
+}
+export async function freshIdentity(binding: Binding): Promise<string> {
+  const before = binding.identity ?? ''
+  const now = (await nativeWindows(binding.host)).find(one => one.window === binding.window && one.pid === binding.pid)?.identity ?? ''
+  binding.identity = now
+  return before === now ? now : ''
 }
 export function desktopRestoring(): boolean { return hiddenApps.size > 0 || restoring.size > 0 }
 const bindings = new Map<string, Binding>()
@@ -213,11 +219,11 @@ export async function bindDesktopForLane(lane: string, pick: { app?: string } = 
       hiddenApps.delete(lane); if (current) delete current.hiddenByEngram
       hiddenApp.host.close()
     }
-    if (current?.window === target.window && current.host === host) { current.readable = true; current.name = target.title || current.name; current.aliases = target.aliases; return current }
+    if (current?.window === target.window && current.host === host) { current.readable = true; current.name = target.title || current.name; current.aliases = target.aliases; current.identity = target.identity; return current }
     if (!bindings.has(lane) && bindings.size >= 4) throw new Error('Up to four app windows can be connected at once.')
     if (current && current.host !== host) current.host.close()
     const hiddenByEngram = hiddenApps.get(lane)?.pid === target.pid && target.hidden !== false ? target.pid : undefined
-    const binding: Binding = { previewPaused: target.hidden === true || target.minimized, hiddenByEngram, lane, source: `window:${target.window}:0`, name: target.title, aliases: target.aliases, readable: true, window: target.window, pid: target.pid, host, stopped: false, revision: (current?.revision ?? 0) + 1 }
+    const binding: Binding = { previewPaused: target.hidden === true || target.minimized, hiddenByEngram, lane, source: `window:${target.window}:0`, name: target.title, aliases: target.aliases, identity: target.identity, readable: true, window: target.window, pid: target.pid, host, stopped: false, revision: (current?.revision ?? 0) + 1 }
     bindings.set(lane, binding)
     changed()
     return binding

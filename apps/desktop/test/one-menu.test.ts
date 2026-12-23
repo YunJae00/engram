@@ -23,7 +23,7 @@ const BROWSER_LANE = ['run_procedure', 'wait_for', 'verify', 'capture_evidence',
 
 async function runnerWorld(root: string, machine?: World['machine']): Promise<World> {
   const world = await openWorld(root, recorder('claude', []))
-  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined })
+  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined })
   if (machine) world.machine = machine
   return world
 }
@@ -37,7 +37,7 @@ it('with the same courier, desk and office the runner menu is the app menu, tool
   const root = await scratchRoot('one-menu')
   const app = await appWorld('claude', root)
   const appMenu = await app.toolSet({ channel: app.channel, native: undefined, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true })
-  const world = await runnerWorld(join(root, 'runner'), await machineWith(join(root, 'runner'), appDesk, appOffice))
+  const world = await runnerWorld(join(root, 'runner'), await machineWith(join(root, 'runner'), appDesk(), appOffice))
   world.courier = { ...appCourier({ askBeforePress: async () => 'approve', lane: 'x', onLook: () => undefined, onAside: () => undefined }), fetchPage: async () => { throw new Error('offline') } }
   const runnerMenu = worldTools(world, '가마일지 정리해줘')
   expect(shape(runnerMenu)).toEqual(shape(appMenu.filter(one => !BROWSER_LANE.includes(one.name))))

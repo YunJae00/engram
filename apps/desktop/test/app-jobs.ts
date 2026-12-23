@@ -97,6 +97,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
   const core = await import('core')
   const { updateBot } = await import('../../../packages/core/src/bots.js')
   const { teamRunner } = await import('../src/main/team-runner.js')
+  const { makePart } = await import('../src/main/answer.js')
   const { fullMenu } = await import('../src/main/tool-kit.js')
   const { appCourier } = await import('../src/main/app-courier.js')
   const { taskOutputs } = await import('../src/main/file-work.js')
@@ -125,7 +126,7 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
   const engine = recorder(engineId, jobs)
   const ctx = { paths, git: null, engines: [engine], store: { getAll: () => [], search: () => [], get: () => undefined } } as unknown as VaultContext
   const approvals = approvalsStore(host.home)
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined })
   const offline = async (): Promise<never> => { throw new Error('offline') }
   const toolSet: AppWorld['toolSet'] = async input => {
     const { channel, native, attachments } = input
@@ -141,8 +142,8 @@ export async function appWorld(engineId: EngineId, root: string): Promise<AppWor
       host: { activity: async () => null, notifications: async () => [], approvals, preferences: preferencesChat(ctx, approvals), confirm: async () => false, changed: () => undefined },
       evidence: workEvidenceTools(paths, channel),
       attachments: attachments.tools,
-      team: { runner: team, kit: { engine, workdir: core.engineCwd(paths), guided: false, said: () => '', toolsFor: lane => toolSet({ ...input, channel: lane, native: undefined }) }, changed: () => undefined },
-      apps: { desk: appDesk, office: appOffice, ask: async () => 'cancel' },
+      team: { runner: team, kit: { engine, workdir: core.engineCwd(paths), guided: false, said: () => '', toolsFor: lane => toolSet({ ...input, channel: lane, native: undefined }), make: async job => makePart({ paths, botId: bot.id, engine, history: [] }, input.named ?? '', job, await toolSet({ ...input, channel: job.lane }), native) }, changed: () => undefined },
+      apps: { desk: appDesk(), office: appOffice, ask: async () => 'cancel', engine },
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.named ?? '' },
       friends: { desk: friends, named: () => input.named ?? '' },
     })
@@ -179,7 +180,7 @@ export async function appLeadJob(world: AppWorld, scene: LeadScene = {}): Promis
   const from = world.jobs.length
   await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), history: history.map(turn => ({ role: turn.role, text: turn.text, ...(turn.at ? { at: turn.at } : {}) })) }, message, {
     internal: !!report,
-    ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery: undefined, turn: undefined, team: team.note(channel), outputs: core.priorOutputLines(earlierOutputs), plan: false }), tokenBudget: undefined, skills: async () => await skillShortlist(core.annotateStaleCards(await core.listSkills(paths), await core.readSkillsLedger(paths), []), await core.readSkillsLedger(paths), message), reportTurn: !!report, resume, guided: false, memory, onScreen, native }),
+    ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery: undefined, turn: undefined, team: team.note(channel), outputs: core.priorOutputLines(earlierOutputs), plan: false }), tokenBudget: undefined, skills: async () => await skillShortlist(core.annotateStaleCards(await core.listSkills(paths), await core.readSkillsLedger(paths), []), await core.readSkillsLedger(paths), message), reportTurn: !!report, foreground: !report, resume, guided: false, memory, onScreen, native }),
     onStep: () => undefined,
   })
   return { job: world.jobs[from]! }

@@ -8,6 +8,8 @@ import { BUILD_TOOL } from '../../../packages/core/src/prompt.js'
 import { chatMenu, roleMenu } from '../src/main/tool-kit.js'
 import { appLeadJob, appWorld, scratchRoot } from './app-jobs.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
+import { ownWork } from './helpers/own-work.js'
+import { placeOfWorld } from '../src/main/answer.js'
 fakeClockEach()
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
@@ -16,13 +18,13 @@ vi.mock('../src/main/brain-connections.js', async original => (await import('./a
 const names = (tools: { name: string }[]): string[] => tools.map(tool => tool.name).sort()
 const noAttachments = { context: '', paths: [], evidencePaths: [], tools: [] }
 const READS = [
-  'app_read', 'app_text', 'ask_peer', 'ask_person', 'assign', 'choose', 'connect', 'desk_activity', 'excel_read',
+  'app_read', 'app_text', 'ask_peer', 'ask_person', 'assign', 'build', 'choose', 'connect', 'desk_activity', 'excel_read',
   'excel_workbooks', 'file_move', 'file_read', 'file_read_package', 'file_read_workbook', 'find_files', 'find_procedure', 'friend', 'hover',
   'keep_in_mind', 'list_apps', 'list_windows', 'look', 'look_desktop', 'notifications', 'open_page', 'outlook_calendar', 'outlook_mail',
   'outlook_read', 'page_each', 'page_steps', 'permission_state', 'ppt_read', 'preferences', 'press', 'press_key', 'press_point', 'propose_edit',
   'propose_note', 'read_attachment', 'read_desktop', 'read_live_document', 'read_note', 'read_open_page', 'reveal', 'room', 'run_procedure', 'schedule',
   'scroll', 'search_chats', 'search_memory', 'search_web', 'standing_approvals', 'steer', 'stop', 'team', 'teammate_settings',
-  'type_text', 'upload_file', 'use_connector', 'verify', 'wait_for', 'word_read', 'work_calculate',
+  'type_text', 'upload_file', 'use_app', 'use_connector', 'verify', 'wait_for', 'word_read', 'work_calculate',
 ]
 const BUILD_CLASSES: Record<string, string[]> = {
   'document or file': ['capture_evidence', 'compose_live_document', 'edit_live_document', 'excel_write', 'file_create_copy', 'file_create_workbook', 'file_edit_package', 'ppt_build', 'ppt_edit', 'render_file', 'word_edit', 'word_write'],
@@ -97,7 +99,7 @@ const held = (job: ToolSessionJob): Promise<ToolSessionResult> => new Promise(do
 const handOff = async (job: ToolSessionJob, said: string, what: string): Promise<ToolSessionResult> => {
   job.onToken?.(said)
   await job.tools.find(tool => tool.name === 'build')!.run({ what })
-  return held(job)
+  return { answer: '' }
 }
 
 async function world(name: string, engine: Engine) {
@@ -114,31 +116,37 @@ it('a summary of a named file stays on the small lead, and a slide deck goes to 
   expect(jobs.map(job => job.tier)).toEqual(['small'])
   expect(summary.trace.built).toBeUndefined()
   expect(summary.trace.final.text).toBe('세 줄로 줄였어요.')
-  const deckWorld = await world('build-tier-deck', engine)
-  const deck = await answer(deckWorld, '분기 실적으로 슬라이드 다섯 장 만들어줘')
+  const deckWorld = await world('build-tier-deck', engine), ask = '분기 실적으로 슬라이드 다섯 장 만들어줘', work = await ownWork(deckWorld, ask)
+  const deck = await answer(deckWorld, ask)
+  expect((await work.part()).result).toBe('다 만들었어요.')
   expect(jobs.map(job => job.tier)).toEqual(['small', 'small', 'big'])
-  expect(names(jobs[1]!.tools)).toEqual(names(jobs[0]!.tools))
-  expect(jobs[1]!.tools.map(tool => tool.name)).toContain('build')
+  expect(names(jobs[1]!.tools)).toEqual(expect.arrayContaining([...names(jobs[0]!.tools), 'build']))
   expect(jobs[1]!.tools.map(tool => tool.name).filter(name => ACTS.includes(name))).toEqual([])
   expect(jobs[1]!.native).toBeUndefined()
   expect(jobs[2]!.tools.map(tool => tool.name)).toEqual(expect.arrayContaining(['file_create_copy', 'file_edit_package', 'desktop_action', 'search_web']))
   expect(jobs[2]!.tools.map(tool => tool.name)).not.toContain('build')
-  expect(jobs[2]!.prompt).toContain('"발표 자료 만들게요."')
+  expect(jobs[2]!.prompt).toContain('"분기 실적 슬라이드"')
   expect(deck.trace.first?.text).toBe('발표 자료 만들게요.')
-  expect(deck.trace.final.text).toBe('다 만들었어요.')
-  expect(deckWorld.history.filter(row => row.role === 'assistant').map(row => row.text)).toEqual(['발표 자료 만들게요.', '다 만들었어요.'])
+  expect(deck.trace.final.text).toBe('발표 자료 만들게요.')
+  expect(deckWorld.history.filter(row => row.role === 'assistant' && row.text).map(row => row.text)).toEqual(['발표 자료 만들게요.'])
 }, 60_000)
 
-it('stop ends the turn in either step: during the small lead no build runs, and during the build the turn ends with it', async () => {
+it('stop ends the work in either step: during the small lead no build runs, and a stop of the room during the own part ends the part as stopped', async () => {
   const early: ToolSessionJob[] = [], stopLead = new AbortController()
   const leadHeld = scripted(early, async job => { job.onToken?.('찾아볼게요.'); setTimeout(() => stopLead.abort(), 10); return held(job) }, held)
   const first = await answer(await world('build-tier-stop-lead', leadHeld), '지난달 출장비 정리해서 엑셀로 만들어줘', { signal: stopLead.signal })
   expect([first.trace.end, early.map(job => job.tier)]).toEqual(['stop', ['small']])
-  const late: ToolSessionJob[] = [], stopBuild = new AbortController()
-  const buildHeld = scripted(late, job => handOff(job, '엑셀 파일 만들게요.', '출장비 표'), job => { setTimeout(() => stopBuild.abort(), 10); return held(job) })
-  const second = await answer(await world('build-tier-stop-build', buildHeld), '지난달 출장비 정리해서 엑셀로 만들어줘', { signal: stopBuild.signal })
-  expect([second.trace.end, late.map(job => job.tier)]).toEqual(['stop', ['small', 'big']])
-  expect(second.trace.built?.said).toBe('엑셀 파일 만들게요.')
+  const late: ToolSessionJob[] = []
+  let building = (): void => undefined
+  const started = new Promise<void>(go => { building = go })
+  const buildHeld = scripted(late, job => handOff(job, '엑셀 파일 만들게요.', '출장비 표'), job => { building(); return held(job) })
+  const lateWorld = await world('build-tier-stop-build', buildHeld), ask = '지난달 출장비 정리해서 엑셀로 만들어줘', work = await ownWork(lateWorld, ask)
+  const second = await answer(lateWorld, ask)
+  await started
+  await lateWorld.team!.stop(placeOfWorld(lateWorld).channel)
+  expect(second.trace.end).toBe('done')
+  expect(late.map(job => job.tier)).toEqual(['small', 'big'])
+  expect((await work.parts()).map(m => ({ state: m.state, ended: m.ended }))).toEqual([{ state: 'released', ended: 'stopped' }])
 }, 60_000)
 
 it('a teammate added in the turn with no part blocks the first own reading or build call of either step once, with the fact', async () => {
@@ -151,7 +159,9 @@ it('a teammate added in the turn with no part blocks the first own reading or bu
     seen.push(await run(job, 'build', { what: 'fare table' }))
     return { answer: 'ok' }
   }, async () => ({ answer: 'made' }))
-  await answer(await world('build-tier-added-lead', lead), 'add Pine and have them compare ferry fares')
+  const leadWorld = await world('build-tier-added-lead', lead)
+  await ownWork(leadWorld, 'add Pine and have them compare ferry fares')
+  await answer(leadWorld, 'add Pine and have them compare ferry fares')
   expect(leadAdds.map(job => job.tier)).toEqual(['small', 'small'])
   expect(seen[0]).toMatch(/"refused".*"Pine"/)
   const buildAdds: ToolSessionJob[] = []
@@ -161,7 +171,9 @@ it('a teammate added in the turn with no part blocks the first own reading or bu
     seen.push(await run(job, 'search_web', { query: 'ferry fares' }))
     return { answer: 'made' }
   })
-  await answer(await world('build-tier-added-build', build), 'add Cedar and have them compare ferry fares')
+  const buildWorld = await world('build-tier-added-build', build), work = await ownWork(buildWorld, 'add Cedar and have them compare ferry fares')
+  await answer(buildWorld, 'add Cedar and have them compare ferry fares')
+  await work.part()
   expect(buildAdds.map(job => job.tier)).toEqual(['small', 'big', 'big'])
   expect(seen[1]).toMatch(/"refused".*"Cedar"/)
 }, 60_000)

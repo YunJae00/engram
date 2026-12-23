@@ -1023,7 +1023,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/agent-session.ts": {
-      "prose": 186,
+      "prose": 379,
       "owner": "step3-pgen-b"
     },
     "packages/core/src/agents-template.ts": {
@@ -1064,6 +1064,10 @@
     },
     "packages/core/src/delegated-tasks.ts": {
       "prose": 166,
+      "owner": "step3-pgen-d"
+    },
+    "packages/core/src/desk-plan.ts": {
+      "prose": 1336,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/desktop-quiet-tools.ts": {
@@ -1206,6 +1210,10 @@
     },
     "apps/desktop/src/main/bot-title.ts#titleFor": {
       "calls": 1,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/desk-loop-tool.ts#useAppTool": {
+      "calls": 2,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/friend-answer.ts#friendAnswer": {

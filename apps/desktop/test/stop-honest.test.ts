@@ -70,7 +70,7 @@ describe('stop with three teammates working', () => {
     await updateTask(t.paths, task.id, current => { current.state = 'running'; current.turns = 1 })
     const signals: AbortSignal[] = []
     const reported: string[] = []
-    const team = teamRunner({ paths: t.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: async (_deps, _prompt, options = {}) => new Promise((_resolve, reject) => { signals.push(options.signal!); options.signal!.addEventListener('abort', () => reject(new Error('aborted')), { once: true }) }) })
+    const team = teamRunner({ paths: t.paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: async (_deps, _prompt, options = {}) => new Promise((_resolve, reject) => { signals.push(options.signal!); options.signal!.addEventListener('abort', () => reject(new Error('aborted')), { once: true }) }) })
     team.reportTo((channel, id) => { reported.push(`${channel} ${id}`) })
     const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => team.tools(lane, kit, () => undefined) }
     const tool = (name: string): AgentTool => team.tools('bot-b1', kit, () => undefined).find(one => one.name === name)!

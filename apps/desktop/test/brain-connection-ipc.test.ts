@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 
 const fake = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>(), owner: { webContents: { mainFrame: {} } }, save: vi.fn(), clear: vi.fn(), update: vi.fn(), ok: vi.fn(), broadcast: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: (name: string, action: (...args: unknown[]) => unknown) => fake.handlers.set(name, action) } }))
-vi.mock('core', () => ({ engineBackoff: { noteOk: vi.fn() } }))
+vi.mock('core', async importOriginal => ({ ...await importOriginal<typeof import('core')>(), engineBackoff: { noteOk: vi.fn() } }))
 vi.mock('../src/main/desktop-access.js', () => ({ desktopOwner: () => fake.owner }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: fake.broadcast, markEngineOk: fake.ok }))
 vi.mock('../src/main/brain-connections.js', () => ({ brainConnectionDto: vi.fn(), loadBrainConnections: vi.fn(), setBrainConnection: fake.save, clearBrainConnection: fake.clear }))

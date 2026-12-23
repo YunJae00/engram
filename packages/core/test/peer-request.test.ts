@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { claimNext, dropRequests, enqueue, finish, INBOX_OPEN_MAX, openItems, PEER_HISTORY_CHARS, PEER_HISTORY_TURNS, peerHistory, peerRefusal, peerRestart, replyItemId, type InboxItem, type PeerFacts, type PeerRefusal, type PeerThread } from '../src/bot-inbox.js'
 import { createBot, readBotTranscript, type BotTurn } from '../src/bots.js'
 import { assignTool, askPart, peerLanded, peerThread, sendPeer, teamContext, type AssignHost } from '../src/company-tools.js'
-import { changeTasks, listTasks, peerItemId, restartJob, rootLeft, rootSpent, TASK_TOKEN_BUDGET, TEAM_MAX_HIRES, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { changeTasks, continuationPrompt, listTasks, peerItemId, restartJob, rootLeft, rootSpent, TASK_TOKEN_BUDGET, TEAM_MAX_HIRES, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { partView } from '../src/job-ledger.js'
 import { briefKey } from '../src/sent-record.js'
 import { LINK_PER_DAY, LINK_PER_HOUR, readLinks, type LinkExchange } from '../src/staff-link-policy.js'
@@ -46,6 +46,8 @@ test('a request between bots is refused for each limit, in the fixed order, and 
     ['budget', thread(), 'b-dokyung', { tasks: [job('j-1', 'b-haram', { tokensUsed: 200_000 }), job('t-2', 'b-eunsol', { tokensUsed: TASK_TOKEN_BUDGET - 200_000, from: { botId: 'b-haram', job: 'j-1', part: 'm9', hop: 1, root: 'j-1', path: ['b-haram'] } })] }],
     ['target-gone', thread(), 'b-archived', {}],
     ['inbox-full', thread(), 'b-dokyung', { items: Array.from({ length: INBOX_OPEN_MAX }, (_, i) => ({ ...request(`s${i}`, 'b-dokyung', thread()), kind: 'scheduled' as const, thread: undefined })) as InboxItem[] }],
+    ...(['done', 'failed', 'stopped'] as const).map((state): [PeerRefusal, PeerThread, string, Partial<PeerFacts>] => ['target-gone', thread(), 'b-dokyung', { tasks: [job('j-1', 'b-haram', { state })], note: true }]),
+    ['target-gone', thread({ root: 'j-0', job: 'j-1', hop: 2 }), 'b-dokyung', { tasks: [job('j-0', 'b-chaeyun'), job('j-1', 'b-haram', { state: 'stopped' })] }],
     ['self', thread({ hop: 3 }), 'b-haram', { items: six, bots: [] }],
     ['loop', thread({ hop: 3, path: ['b-haram', 'b-dokyung'] }), 'b-haram', { items: six, bots: [] }],
     ['hop', thread({ hop: 3 }), 'b-gone', { items: six, bots: [] }],
@@ -221,4 +223,20 @@ test('a bot whose job waits on its teammates reads as working in the team lines,
   const handedOut = job('j-w', o.haram.id, { state: 'waiting', awaitingEmployees: true, goal: '소풍 준비 나눠 맡기기' })
   expect(await teamContext(o.paths, o.dokyung.id, [handedOut])).toMatch(/- 하람\. Now: working on /)
   expect(await teamContext(o.paths, o.dokyung.id, [{ ...handedOut, awaitingEmployees: false }])).toMatch(/- 하람\. Now: waiting for an answer on /)
+})
+
+test('a long hand-back or answer from a teammate lands whole and reaches the result step whole', async () => {
+  const long = (what: string) => Array.from({ length: 120 }, (_, i) => `${what} ${i + 1}호점은 주말에도 열고 단체 주문을 받아요.`).join('\n')
+  const items = long('솔밭 도시락'), answer = long('들판 김밥')
+  const task = job('j-long', 'b-haram', { team: team([part('m1', { state: 'working' }), part('m2', { state: 'working' })]) })
+  expect(peerLanded(task, 'm1', { state: 'done', handBack: { items: [{ text: items, sources: ['https://lunch.example/sol'] }], status: 'done' } }, at)).toBe('joined')
+  expect(peerLanded(task, 'm2', { state: 'done', answer }, at)).toBe('joined')
+  expect(task.team!.members.map(m => m.result)).toEqual([items, answer])
+  const o = await desk()
+  await changeTasks(o.paths, tasks => { tasks.push(task) })
+  const stored = (await listTasks(o.paths)).find(one => one.id === 'j-long')
+  expect(stored!.team!.members.map(m => m.result)).toEqual([items, answer])
+  const prompt = continuationPrompt(stored!, 'report')
+  expect(prompt).toContain(items)
+  expect(prompt).toContain(answer)
 })

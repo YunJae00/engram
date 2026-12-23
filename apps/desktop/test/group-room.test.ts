@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest'
-import { changeRooms, HOLD_DEFER_MS, keepFriend, newRoom, openItems, readBotTranscript, readRooms, replyNote, speakers } from 'core'
+import { changeRooms, HOLD_DEFER_MS, keepFriend, listTasks, newRoom, openItems, readBotTranscript, readRooms, replyNote, speakers } from 'core'
 import { roomTalk } from '../src/main/room-talk.js'
+import { roomJobs } from '../src/main/room-jobs.js'
+import type { Made, MakeJob } from '../src/main/team-runner.js'
 import { botChannel } from '../src/shared/place.js'
 import { handedBack, peerDesk, said, type Script } from './peer-desk.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
@@ -9,14 +11,14 @@ fakeClockEach()
 
 const NAMES = ['미르', '가람', '나린', '다솜', '라온']
 
-async function groupDesk(members: readonly string[], script: Script) {
+async function groupDesk(members: readonly string[], script: Script, make?: (job: MakeJob) => Promise<Made>) {
   const live = new Map<string, number>()
   let overlap = false
   const desk = await peerDesk(NAMES, async step => {
     live.set(step.bot, (live.get(step.bot) ?? 0) + 1)
     if ([...live.values()].reduce((sum, one) => sum + one, 0) > 1 && step.extra?.room) overlap = true
     try { return await script(step) } finally { live.set(step.bot, live.get(step.bot)! - 1) }
-  })
+  }, undefined, make)
   const made = await changeRooms(desk.paths, (rooms, bots) => { const one = newRoom(members.map(name => desk.bots[name]!.id), bots); rooms.push(one); return one })
   if (!made.ok) throw new Error(made.reason)
   const group = made.value.id
@@ -296,4 +298,42 @@ it('the speaker is told which message the person answered, as a fact, whoever wr
   expect(replyNote({ role: 'assistant', text: '우산 챙기세요.' }, 'me')).toBe('This message is a reply to your earlier message: "우산 챙기세요."')
   expect(replyNote({ role: 'assistant', text: '우산 챙기세요.', by: { id: 'me', name: '지우' } }, 'me')).toBe('This message is a reply to your earlier message: "우산 챙기세요."')
   expect(replyNote({ role: 'user', text: '내일 비 와?' }, 'me')).toBe('This message is a reply to their own earlier message: "내일 비 와?"')
+})
+
+it('a member making a file in a group leaves the floor: another member answers meanwhile, its card waits in its own room while the group says it waits for the person, and its one result lands in the group as that member', async () => {
+  let ask = (): void => undefined, end = (): void => undefined
+  const asks = new Promise<void>(open => { ask = open }), ends = new Promise<void>(open => { end = open })
+  const verdicts: string[] = []
+  const desk = await groupDesk(['가람', '나린'], async step => {
+    if (step.bot === '나린') return said('나린: 텐트는 제가 챙길게요.')
+    if (step.extra?.report) return said('가람: 캠핑 준비물 표 만들었어요.')
+    await step.use('build', { what: '캠핑 준비물 표' })
+    return said('가람: 준비물 표 만들게요.')
+  }, async job => {
+    await asks
+    verdicts.push(await desk.team.askFor(job.lane, async () => 'approve')!({ words: 'Read the gear list', url: 'https://camp.example/gear' }))
+    await ends
+    return { answer: '준비물 표를 만들었어요.' }
+  })
+  const view = async () => roomJobs(await listTasks(desk.paths), desk.group)
+  const working = async () => (await view()).jobs.flatMap(job => job.parts.map(part => [part.own, part.receiver?.id, part.state]))
+  await desk.say('@가람 캠핑 준비물 표로 만들어 줘')
+  await vi.waitFor(async () => expect(await working()).toEqual([[true, desk.bots['가람']!.id, 'running']]))
+  await desk.say('@나린 텐트는 누가 챙겨?')
+  await vi.waitFor(async () => expect((await desk.lines()).at(-1)).toBe('나린>나린: 텐트는 제가 챙길게요.'))
+  expect(await working()).toEqual([[true, desk.bots['가람']!.id, 'running']])
+  expect((await view()).waiting).toBeUndefined()
+  ask()
+  await vi.waitFor(async () => expect(await desk.room('가람')).toEqual(['card:캠핑 준비물 표: Read the gear list:open']))
+  expect((await view()).waiting).toEqual([desk.bots['가람']!.id])
+  expect(await desk.room('나린')).toEqual([])
+  const card = (await listTasks(desk.paths)).find(task => task.approvals.length)!
+  await desk.call('tasks:decide', card.id, card.approvals[0]!.id, 'approve')
+  await vi.waitFor(() => expect(verdicts).toEqual(['approve']))
+  expect((await view()).waiting).toBeUndefined()
+  end()
+  await vi.waitFor(async () => expect((await desk.lines()).at(-1)).toBe('가람>가람: 캠핑 준비물 표 만들었어요.'))
+  await desk.idle()
+  expect(await desk.lines()).toEqual(['나>@가람 캠핑 준비물 표로 만들어 줘', '가람>가람: 준비물 표 만들게요.', '나>@나린 텐트는 누가 챙겨?', '나린>나린: 텐트는 제가 챙길게요.', '가람>가람: 캠핑 준비물 표 만들었어요.'])
+  expect(await desk.room('가람')).toEqual(['card:캠핑 준비물 표: Read the gear list:approved'])
 })

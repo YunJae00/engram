@@ -113,7 +113,7 @@ const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, kind
 
 const sender = (m: BotMessage | undefined): string => m ? m.role === 'assistant' ? `a:${m.by?.id ?? ''}` : 'u' : ''
 
-export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, busy, workLines, awaitingModel = false, speakers = {}, waiting = [], roster, onResend, onReply, after, foot, children, jobs = { jobs: [] }, partLines = {} }: {
+export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, busy, workLines, awaitingModel = false, speakers = {}, waiting = [], roster, onResend, onReply, after, foot, children, jobs = { jobs: [] }, makers = [], partLines = {} }: {
   firstKey?: number
   scope?: string | undefined
   bots?: readonly BotDto[]
@@ -131,11 +131,13 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
   foot?: ReactNode
   children?: ReactNode
   jobs?: RoomJobsDto
+  makers?: readonly string[]
   partLines?: Readonly<Record<string, readonly string[]>>
 }) {
   const open = useRef<Arrival | null>(null), notes = useRef<Arrival | null>(null)
   const pending = pendingAt(messages, busy)
-  const shown = pending === messages.length ? [...messages, PENDING] : messages
+  const making = makers.filter(id => id !== self?.id && !messages.some(message => message.by?.id === id && message.streaming && !message.text.trim())).map((id): BotMessage => ({ ...PENDING, by: { id, name: '' } }))
+  const shown = [...messages, ...pending === messages.length ? [PENDING] : [], ...making]
   const kinds = turnKinds(shown, pending)
   open.current = arrival(open.current, scope, firstKey + messages.length, kinds.flatMap((kind, index) => kind === 'pending' ? [firstKey + index] : []))
   const trailing = shown.map(message => after?.(message))

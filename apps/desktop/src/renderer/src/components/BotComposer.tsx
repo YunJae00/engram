@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { Mic } from 'lucide-react'
 import { botThreads } from '../lib/botThreadsLive.js'
+import { useListening } from '../lib/useListening.js'
+import { t } from '../i18n.js'
 import { ChatComposer, type Mentionable } from './ChatComposer.js'
 import type { ChatAttachmentDto } from '../../../shared/types.js'
 
@@ -20,6 +23,9 @@ export function BotComposer({ botId, initialDraft, busy, placeholder, notice, ro
   const [value, setValue] = useState(initialDraft)
   const attachments = useSyncExternalStore(botThreads.subscribe, () => botThreads.thread(botId).attachments)
   const valueRef = useRef(value)
+  const voice = useListening(botId)
+  const listening = voice.phase !== 'off'
+  const micLabel = t(voice.phase === 'off' ? 'speech.listen' : voice.phase === 'starting' ? 'speech.preparing' : 'speech.stop')
 
   useEffect(() => {
     if (initialDraft === valueRef.current) return
@@ -49,8 +55,9 @@ export function BotComposer({ botId, initialDraft, busy, placeholder, notice, ro
 
   const send = () => {
     const message = value.trim()
-    if (!message && !attachments.length) return
+    if (listening || (!message && !attachments.length)) return false
     onSend(message, attachments)
+    return true
   }
 
   return (
@@ -59,7 +66,8 @@ export function BotComposer({ botId, initialDraft, busy, placeholder, notice, ro
         testId="bots-input"
         autoFocus
         putBack={putBack}
-        value={value}
+        value={listening && voice.heard ? voice.heard : value}
+        readOnly={listening}
         placeholder={placeholder}
         maxLength={2000}
         busy={busy}
@@ -73,6 +81,7 @@ export function BotComposer({ botId, initialDraft, busy, placeholder, notice, ro
         onChange={change}
         onSend={send}
         onStop={onStop}
+        tools={voice.state !== 'unavailable' && <button type="button" className="chat-add-button chat-mic" data-testid="bots-input-mic" data-phase={voice.phase} aria-pressed={voice.phase === 'on'} aria-busy={voice.phase === 'starting'} aria-label={micLabel} title={micLabel} onClick={voice.toggle}><Mic size={17} aria-hidden /></button>}
       />
     </div>
   )

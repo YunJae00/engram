@@ -1,6 +1,6 @@
 import { modelCall } from './model-call-metrics.js'
-import { slotted, workerPool } from './worker-pool.js'
-import { availableMemory } from './available-memory.js'
+import { liveCap, slotted, workerPool } from './worker-pool.js'
+import { countLive, liveRoom, trimSessions } from './engine-sessions.js'
 import { mkdir } from 'node:fs/promises'
 import { join, dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -11,7 +11,8 @@ import { commandText, LOGIN_TIMEOUT_MS, runText, STATUS_TIMEOUT_MS, StatusCache,
 import { cloudErrorKind } from './usage-limit.js'
 import { CodexAccount } from './codex-account.js'
 import { accountEnvironment, activeAccountProfile } from './account-profiles.js'
-import { brainConnection, hasBrainConnection, clearBrainConnection, codexProviderOverrides, loadBrainConnections, probeConnection } from './brain-connections.js'
+import { brainConnection, connectionFetch, hasBrainConnection, clearBrainConnection, codexProviderOverrides, loadBrainConnections, probeConnection } from './brain-connections.js'
+import { directRun } from './engine-direct.js'
 import { inputSchemaOf, startToolServer, type ToolServer } from './codex-tool-server.js'
 import { CodexVoice, VoiceLost, type VoiceAsk, type VoiceReply } from './engine-codex-voice.js'
 import { appServer, claimCodexWorkFolder, openCodexSpare, type CodexSpare, closeCodexSession as closeCodexNativeSession, closeCodexSessions as closeCodexNativeSessions, codexSpareCount, codexSpareFolders, runCodexNative, warmCodexSession } from './codex-native.js'
@@ -90,6 +91,10 @@ export function restoreOptionalFields(value: unknown, schema: unknown): unknown 
   ).map(([key, item]) => [key, restoreOptionalFields(item, properties[key])]))
 }
 
+function restoredText(text: string, schema: object): string {
+  try { return JSON.stringify(restoreOptionalFields(JSON.parse(text), schema)) } catch { return text }
+}
+
 export function readLoginStatus(out: string, code: number | null): EngineDetection {
   if (code === null) return { installed: true, loggedIn: false, conclusive: false }
   if (/not logged in/i.test(out)) return { installed: true, loggedIn: false, conclusive: true }
@@ -133,6 +138,7 @@ export class CodexEngine implements CloudEngine {
     if (idle || held.length >= VOICE_LANES) { voices.set(key, held); return idle ?? held[0]! }
     const voice = new CodexVoice({ rpc: appServer(binary), env: base, config, cwd: workdir })
     voices.set(key, [...held, voice])
+    trimSessions(Infinity, voice)
     return voice
   }
   private async warmTurns(workdir: string): Promise<void> {
@@ -144,11 +150,13 @@ export class CodexEngine implements CloudEngine {
     const shape = JSON.stringify([workdir, base, catalog, codexProviderOverrides(this.accountProfile)])
     if (opened !== spareGeneration || (turnSpare && !turnSpare.session.stale && turnSpare.shape === shape)) return
     closeTurnSpare()
+    if (liveRoom() <= 0) return
     const server = await startToolServer([])
-    if (opened !== spareGeneration || (turnSpare && !turnSpare.session.stale)) { void server.close(); return }
+    if (opened !== spareGeneration || (turnSpare && !turnSpare.session.stale) || liveRoom() <= 0) { void server.close(); return }
     const env = { ...base, [TOKEN_ENV]: server.token }
     const config = [...disableMcpOverrides(catalog, { [TOOL_SERVER]: endpointOf(server) }), ...RUNTIME_TOOLS_OFF, ...codexProviderOverrides(this.accountProfile)]
     turnSpare = { shape, server, session: openCodexSpare({ rpc: appServer(binary), env, config, serve: server.serve }, workdir) }
+    trimSessions()
   }
   confirmAuth(): void { this.status.set({ installed: true, loggedIn: true, conclusive: true }) }
 
@@ -198,7 +206,12 @@ export class CodexEngine implements CloudEngine {
     const metric = modelCall('codex', job.prompt.length, selected.effort)
     const said: string[] = []
     let wake: (() => void) | undefined, done = false
+    const connection = job.jsonSchema ? brainConnection('codex', this.accountProfile) : null
     try {
+      if (connection && job.jsonSchema) {
+        for await (const event of directRun({ provider: 'codex', connection, model: selected.model, effort: selected.effort, prompt: job.prompt, schema: strictSchema(job.jsonSchema) as object, signal: abort.signal }, connectionFetch)) yield event.type === 'result' ? { type: 'result', text: restoredText(event.text, job.jsonSchema) } : event
+        return
+      }
       const reply = this.ask(job.workdir, job.prompt, {
         signal: abort.signal, ...(selected.effort ? { effort: selected.effort } : {}), ...(selected.model ? { model: selected.model } : {}),
         ...(job.jsonSchema ? { outputSchema: strictSchema(job.jsonSchema) } : {}),
@@ -211,11 +224,8 @@ export class CodexEngine implements CloudEngine {
         if (delta) yield { type: 'token', text: delta }
         else if (!done) await new Promise<void>(resolve => { wake = resolve })
       }
-      let { text } = await reply
-      if (job.jsonSchema) {
-        try { text = JSON.stringify(restoreOptionalFields(JSON.parse(text), job.jsonSchema)) } catch {}
-      }
-      yield { type: 'result', text }
+      const { text } = await reply
+      yield { type: 'result', text: job.jsonSchema ? restoredText(text, job.jsonSchema) : text }
     } catch (err) {
       if (job.signal?.aborted) return
       if (abort.signal.aborted) {
@@ -240,8 +250,8 @@ export class CodexEngine implements CloudEngine {
     if (!binary) return
     const live = new Set(codexSpareFolders())
     for (const [cwd, server] of spareServers) if (!live.has(cwd)) { spareServers.delete(cwd); await server.close() }
-    const target = Math.min(4, Math.max(1, Math.floor(availableMemory() / 1_500_000_000)))
-    while (codexSpareCount() < target && !job.signal?.aborted) {
+    const target = spareTarget()
+    while (codexSpareCount() < target && liveRoom() > 0 && !job.signal?.aborted) {
       const cwd = codexSpareCount() === 0 ? job.native.cwd : join(dirname(job.native.cwd), `spare-${randomUUID()}`)
       await mkdir(cwd, { recursive: true })
       const server = await startToolServer(job.tools, job.signal)
@@ -260,8 +270,9 @@ export class CodexEngine implements CloudEngine {
       } catch (error) { spareServers.delete(cwd); await server.close(); throw error }
     }
   }
-  spareReady(): boolean { return codexSpareCount() >= Math.min(4, Math.max(1, Math.floor(availableMemory() / 1_500_000_000))) }
+  spareReady(): boolean { return codexSpareCount() >= spareTarget() }
   claimWorkFolder(channel: string, fallback: string): string { return claimCodexWorkFolder(channel, fallback) }
+  closeSession(key: string): void { closeCodexSession(key) }
 
   firstCallBytes(job: ToolSessionJob): number {
     const tools = job.tools.map(tool => `${tool.name}${tool.description}${JSON.stringify(inputSchemaOf(tool.argsSchema))}`)
@@ -390,6 +401,8 @@ async function toolServerFor(key: string, tools: ToolSessionJob['tools'], cwd?: 
 const VOICE_LANES = 2
 const voices = new Map<string, CodexVoice[]>()
 let turnSpare: { shape: string; server: ToolServer; session: CodexSpare } | undefined
+const spareTarget = (): number => Math.max(1, Math.floor(liveCap(workerPool) / 2))
+countLive(() => [...[...voices.values()].flat().filter(voice => !voice.closed).map(voice => ({ process: voice, close: () => voice.close() })), ...(turnSpare ? [{ process: turnSpare.session, close: closeTurnSpare }] : [])])
 let spareGeneration = 0
 function closeTurnSpare(): void {
   if (!turnSpare) return

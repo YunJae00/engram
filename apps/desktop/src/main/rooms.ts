@@ -1,14 +1,15 @@
 import { placeOf, roomOfChannel } from '../shared/place.js'
-import { isGroupRoom, readRooms, readJsonFile, writeJsonFile, listRows, listTasks, loadBots, onBotTurn, openItems, turnKey, readBotTranscript, readBotTurnsWithUnanswered, type ListPal, type ListRows, type VaultPaths } from 'core'
+import { isGroupRoom, readRooms, readJsonFile, writeJsonFile, listRows, listTasks, loadBots, onBotTurn, openItems, turnKey, readBotTurnsWithUnanswered, type ListPal, type ListRows, type VaultPaths } from 'core'
 import type { RoomRow } from './friends.js'
 import { roomFocused } from './room-window.js'
 import { waitingRooms } from '../shared/task-waits.js'
 import { isStep } from '../shared/bot-state.js'
 import { workSoFar } from './turn-state.js'
+import { ownSteps } from './room-jobs.js'
 
 const TURNS = 40
 
-export interface RoomSeen { since: string; seen: Map<string, string>; file?: string }
+export interface RoomSeen { since: string; seen: Map<string, string[]>; file?: string }
 
 export const roomSeen = (now = new Date()): RoomSeen => ({ since: now.toISOString(), seen: new Map() })
 
@@ -17,7 +18,7 @@ const keep = (seen: RoomSeen): Promise<void> => seen.file ? writeJsonFile(seen.f
 export function storedSeen(file: string, now = new Date()): RoomSeen {
   const kept = readJsonFile(file, value => {
     const stored = value as { since?: unknown; seen?: unknown } | null
-    return typeof stored?.since === 'string' && stored.seen && typeof stored.seen === 'object' ? { since: stored.since, seen: new Map(Object.entries(stored.seen).filter((entry): entry is [string, string] => typeof entry[1] === 'string')), file } : undefined
+    return typeof stored?.since === 'string' && stored.seen && typeof stored.seen === 'object' ? { since: stored.since, seen: new Map(Object.entries(stored.seen).flatMap(([room, mark]): [string, string[]][] => typeof mark === 'string' ? [[room, [mark]]] : Array.isArray(mark) && mark.every(one => typeof one === 'string') ? [[room, mark]] : [])), file } : undefined
   })
   if (kept) return kept
   const fresh = { ...roomSeen(now), file }
@@ -26,9 +27,9 @@ export function storedSeen(file: string, now = new Date()): RoomSeen {
 }
 
 export async function lookAt(paths: VaultPaths, seen: RoomSeen, room: string): Promise<boolean> {
-  const last = (await readBotTranscript(paths, room, 1).catch(() => []))[0]
-  if (!last || seen.seen.get(room) === turnKey(last)) return false
-  seen.seen.set(room, turnKey(last))
+  const shown = (await readBotTurnsWithUnanswered(paths, room, TURNS).catch(() => [])).map(turn => turn.id ?? turnKey(turn))
+  if (!shown.length || seen.seen.get(room)?.join('\n') === shown.join('\n')) return false
+  seen.seen.set(room, shown)
   await keep(seen)
   return true
 }
@@ -42,6 +43,7 @@ export async function readList(paths: VaultPaths, circle: readonly ListPal[], fr
   const groups = await Promise.all((await readRooms(paths).catch(() => [])).filter(one => !one.archived).map(async one => { const who = speaking(one.id); return { room: one.id, name: one.name, members: one.members, createdAt: one.createdAt, ...who.length ? { speaking: bots.find(bot => bot.id === who[0])?.name ?? '', live: who } : {}, turns: await turns(one.id) } }))
   const queued: Record<string, number> = {}
   for (const item of await openItems(paths).catch(() => [])) if (item.state === 'queued') queued[item.botId] = (queued[item.botId] ?? 0) + 1
+  const tasks = await listTasks(paths).catch(() => [])
   return listRows({
     bots,
     circle,
@@ -49,8 +51,8 @@ export async function readList(paths: VaultPaths, circle: readonly ListPal[], fr
     groups,
     working: [...working, ...groups.filter(one => one.speaking !== undefined).map(one => one.room)],
     queued,
-    steps: Object.fromEntries([...workSoFar].flatMap(([lane, lines]) => { const step = lines.filter(isStep).at(-1); const room = lane.includes('~') ? undefined : roomOfChannel(lane); return room && step ? [[room, step]] : [] })),
-    waiting: [...new Set([...held.flatMap(lane => { const at = placeOf(lane); return at ? [at.botId] : [] }), ...waitingRooms([...bots.map(bot => ({ id: bot.id, busy: working.includes(bot.id), turns: bot.turns })), ...rooms.map(one => ({ id: one.room, busy: working.includes(one.room), friend: true, turns: one.turns }))], await listTasks(paths).catch(() => []), gates)])],
+    steps: { ...ownSteps(tasks), ...Object.fromEntries([...workSoFar].flatMap(([lane, lines]) => { const step = lines.filter(isStep).at(-1); const room = lane.includes('~') ? undefined : roomOfChannel(lane); return room && step ? [[room, step]] : [] })) },
+    waiting: [...new Set([...held.flatMap(lane => { const at = placeOf(lane); return at ? [at.botId] : [] }), ...waitingRooms([...bots.map(bot => ({ id: bot.id, busy: working.includes(bot.id), turns: bot.turns })), ...rooms.map(one => ({ id: one.room, busy: working.includes(one.room), friend: true, turns: one.turns }))], tasks, gates)])],
     seen: Object.fromEntries(seen.seen),
     since: seen.since,
   })

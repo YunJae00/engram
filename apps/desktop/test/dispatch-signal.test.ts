@@ -15,7 +15,7 @@ type Data = Record<string, unknown>
 vi.mock('electron', () => ({ app: { getPath: () => 'C:/home' } }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('../src/main/settings.js', () => ({ loadSettings: async () => ({}) }))
-vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: () => fixture.step('connections'), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), brainConnection: () => null, codexProviderOverrides: () => [], connectionEnvironment: () => ({}) }))
+vi.mock('../src/main/brain-connections.js', () => ({ connectionFetch: vi.fn(), loadBrainConnections: () => fixture.step('connections'), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), brainConnection: () => null, codexProviderOverrides: () => [], connectionEnvironment: () => ({}) }))
 vi.mock('../src/main/claude-runtime.js', () => ({ afterFirstClaudeSession: async () => undefined, claudeSessionStarted: () => {}, installedClaudeBinary: () => 'harbor-runtime', loadClaudeSdk: async () => ({}) }))
 vi.mock('../src/main/engine-cloud.js', async original => ({ ...await original<typeof import('../src/main/engine-cloud.js')>(), codexBinary: () => 'harbor-runtime', withHelpersOnPath: () => ({ PATH: 'harbor-path' }) }))
 vi.mock('../src/main/run-text.js', async original => ({ ...await original<typeof import('../src/main/run-text.js')>(), runText: async () => { await fixture.step('catalog'); return { code: 0, out: '[]' } } }))
@@ -69,7 +69,7 @@ function claude(): Engine {
   pool = new SessionPool()
   const inputs: ClaudeInputs = {
     binary: () => 'harbor-runtime', sdk: async () => { await fixture.step('sdk'); return loop }, env: () => ({}), loadConnections: () => fixture.step('connections'),
-    hasConnection: () => false, connectionModel: () => undefined, clearConnection: async () => undefined, probeConnection: async () => ({ ok: true, status: 200 }), logTools: () => {}, started: () => {}, afterFirstSession: async () => undefined, sessions: pool,
+    hasConnection: () => false, connection: () => null, fetch, clearConnection: async () => undefined, probeConnection: async () => ({ ok: true, status: 200 }), logTools: () => {}, started: () => {}, afterFirstSession: async () => undefined, sessions: pool,
   }
   return new ClaudeEngine(inputs, 'harbor')
 }
@@ -109,7 +109,7 @@ async function desk(tag: string, engine: Engine, chained = false) {
     await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: result.answer, sources: [page] }], status: 'done' }, { task: '' })
     return { answer: '', steps: [], fellBack: false }
   }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: ANSWER_MS })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: ANSWER_MS })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined)] as AgentTool[] }
   const reported: string[] = []
   team.reportTo(channel => { reported.push(channel) })
@@ -203,7 +203,7 @@ describe('where the dispatch signal may be sent and what may arm the start watch
     const runner = files.find(one => one.file === 'apps/desktop/src/main/team-runner.ts')!.text
     expect(count(runner, /\.dispatched\(\)/g)).toBe(1)
     expect(runner).toContain('const sent = (): void => { watch.dispatched() }')
-    expect([...runner.matchAll(/^.*\bsent(?:\(\)|,).*$/gm)].map(line => line[0].trim())).toEqual(['onStart: () => { sent(); begun() },'])
+    expect([...runner.matchAll(/^.*\bsent(?:\(\)|,).*$/gm)].map(line => line[0].trim())).toEqual(['onStart: sent,', 'onStart: () => { sent(); begun() },'])
     expect(runner.slice(runner.indexOf('async function runOne('), runner.indexOf('const chained = '))).toContain('watch.dispatched()')
     expect(runner.slice(runner.indexOf('async function waitPeer('))).not.toMatch(/stallWatch|\.dispatched\(\)/)
     expect(files.filter(one => /stallWatch\(/.test(one.text)).map(one => one.file).sort()).toEqual(['apps/desktop/src/main/stall-watch.ts', 'apps/desktop/src/main/team-runner.ts'])

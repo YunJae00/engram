@@ -11,6 +11,7 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 
 import { answer, openWorld } from '../src/main/answer.js'
+import { ownWork } from './helpers/own-work.js'
 import { buildDeck } from '../src/main/deck-render.js'
 import { learningTools } from '../src/main/learning-wiring.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
@@ -42,31 +43,32 @@ describe('a slide title is changed by the model\'s own read and edit calls (D5)'
     const call = (name: string) => job.tools.find(tool => tool.name === name)!
     const seen = String(await call('file_read_package').run({ path: made.path, outline: true }, {}))
     const outline = { sha256: /"sha256":"([0-9a-f]{64})"/.exec(seen)![1]! }
-    await call('file_edit_package').run({ sourcePath: made.path, expectedSha256: outline.sha256, name: made.name, edits: [{ slide, with: title }] }, {})
+    return String(await call('file_edit_package').run({ sourcePath: made.path, expectedSha256: outline.sha256, name: made.name, edits: [{ slide, with: title }] }, {}))
   }
-  it('the lead hands the edit to the build step, which edits the deck through the model\'s calls, and the model\'s words are stored', async () => {
-    const made = await deck(), jobs: ToolSessionJob[] = []
+  it('the lead hands the edit to its own part, which edits the deck through the model\'s calls, and the model\'s words are its result', async () => {
+    const made = await deck(), jobs: ToolSessionJob[] = [], edits: string[] = []
     const engine = { id: 'mock', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, runTools: async (job: ToolSessionJob) => {
       jobs.push(job)
       const build = job.tools.find(tool => tool.name === 'build')
       if (build) { await Promise.resolve(build.run({ what: '셋째 장 제목 고치기' }, {})).catch(() => undefined); return { answer: '' } }
-      await retitle(3, '눈여겨볼 숫자', made)(job)
+      edits.push(await retitle(3, '눈여겨볼 숫자', made)(job))
       return { answer: '세 번째 장 제목을 "눈여겨볼 숫자"로 바꿨어요.' }
     } } as unknown as Engine
-    const world = await worldIn('w', engine)
-    const { result, failure } = await answer(world, '그 발표자료 셋째 장 머리말 "눈여겨볼 숫자"로 해줘', { tools: tools() })
+    const world = await worldIn('w', engine), ask = '그 발표자료 셋째 장 머리말 "눈여겨볼 숫자"로 해줘', work = await ownWork(world, ask, tools())
+    const { failure } = await answer(world, ask, { tools: [...tools(), work.build] })
     expect(failure).toBeUndefined()
+    const part = await work.part()
     expect(jobs.map(job => job.tier)).toEqual(['small', 'big'])
     expect(jobs[0]!.tools.map(tool => tool.name)).not.toContain('file_edit_package')
-    expect(result?.answer).toBe('세 번째 장 제목을 "눈여겨볼 숫자"로 바꿨어요.')
-    expect(result?.steps.map(step => step.tool)).toEqual(['file_read_package', 'file_edit_package'])
-    const receipt = JSON.parse(result!.steps[1]!.observation.split('\n')[0]!) as { path: string; changedParts: string[] }
+    expect(part.result).toBe('세 번째 장 제목을 "눈여겨볼 숫자"로 바꿨어요.')
+    expect(edits).toHaveLength(1)
+    const edit = edits[0]!.slice(edits[0]!.indexOf('{'))
+    const receipt = JSON.parse(edit.split('\n')[0]!) as { path: string; changedParts: string[] }
     expect(receipt.changedParts).toEqual(['ppt/slides/slide3.xml'])
     const xml = await slideText(receipt.path, 3)
     expect(xml).toContain('<a:t>눈여겨볼 숫자</a:t>')
     expect(xml).not.toContain('주요 지표')
     expect(xml).toContain('전년 대비 성장률: 수치 입력')
-    expect(world.history.at(-1)).toEqual({ role: 'assistant', text: '세 번째 장 제목을 "눈여겨볼 숫자"로 바꿨어요.' })
   })
   it('writes nothing when the model makes no edit call: the host never edits a deck on its own', async () => {
     const made = await deck(), before = await readFile(made.path), { engine, jobs } = lead(() => '어느 장인지 다시 볼게요.')
@@ -83,7 +85,10 @@ describe('which desk turns think briefly (D5, F1)', () => {
     const shapes: { tools: string[]; tier?: string; effort?: string }[] = []
     const { engine } = lead(job => { shapes.push({ tools: job.tools.map(tool => tool.name), ...(job.tier ? { tier: job.tier } : {}), ...(job.effort ? { effort: job.effort } : {}) }); return '고쳤어요.' })
     const asks = ['방금 만든 모임 PPT 2번 슬라이드 문구 더 짧게 다듬어줘', 'fixtures/plants.xlsx에 10월 행 추가해줘', '가을 바자회 안내 PPT 3장 새로 만들어줘', '바자회 회의록으로 워드 보고서 만들어줘']
-    for (const [at, ask] of asks.entries()) await answer(await worldIn(`w${at}`, engine), ask, { tools: tools() })
+    for (const [at, ask] of asks.entries()) {
+      const world = await worldIn(`w${at}`, engine), { build } = await ownWork(world, ask, tools())
+      await answer(world, ask, { tools: [...tools(), build] })
+    }
     expect(shapes).toHaveLength(asks.length)
     for (const shape of shapes) expect(shape).toEqual({ tools: [...tools().filter(tool => tool.acts === false).map(tool => tool.name), 'build'], tier: 'small' })
   })

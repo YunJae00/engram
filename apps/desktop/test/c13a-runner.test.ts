@@ -45,7 +45,7 @@ async function world(plan: Record<string, number | 'stall'>, parts: [string, str
   await updateTask(paths, created.id, t => { t.state = 'running'; t.turns = 1 })
   const calls: string[] = [], ended: number[] = []
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=${encodeURIComponent(String(args['query']))}:\n- 소식 — https://read.example/${encodeURIComponent(String(args['query']))} — 수확 시기 — 11월 17일` }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => { ended.push(Date.now()) }, step: () => undefined, changed: () => stored?.(JSON.parse(readFileSync(join(paths.cache, 'tasks.json'), 'utf8')).tasks), run: teammate(plan, calls), answerMs: MS })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => { ended.push(Date.now()) }, step: () => undefined, changed: () => stored?.(JSON.parse(readFileSync(join(paths.cache, 'tasks.json'), 'utf8')).tasks), run: teammate(plan, calls), answerMs: MS })
   const reported: number[] = [], rooms: string[] = []
   team.reportTo(channel => { reported.push(Date.now()); rooms.push(channel) })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
@@ -206,7 +206,7 @@ it('R1/T1 path: anonymous helpers follow the same deadline (6 s before it, for t
     return alive(options, S, new Promise((_, reject) => { options.onToken?.('부산 전시는 12월 12일에 열려요 https://art.example/1'); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) }))
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: MS })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: MS })
   const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => team.tools(lane, kit, () => undefined) }
   const began = Date.now()
   const members = await assigned(paths, team, kit, created.id, [{ brief: '다음 달 대전 공연 일정' }, { brief: '다음 달 부산 전시 일정' }])
@@ -247,7 +247,7 @@ it('a ski-resort ask split between a named teammate and an unnamed helper: assig
     finished++
     return { answer: 'unused prose', steps: [], fellBack: false }
   }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: MS })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run, answerMs: MS })
   const rooms: string[] = []
   team.reportTo(channel => { rooms.push(channel) })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => team.tools(lane, kit, () => undefined) }

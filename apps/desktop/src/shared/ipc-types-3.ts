@@ -4,6 +4,8 @@ import type { NoteDto, CardDto, InboxDto, BotDto, BotTurnDto, RoutineBlockDto, U
 import type { DesktopApi } from './desktop.js'
 import type { DevelopersApi } from './developers.js'
 
+export type SpeechState = 'ready' | 'download' | 'unavailable'
+
 export interface EngramApi extends DesktopApi, DevelopersApi {
   artifactReveal(id: string): Promise<void>
   artifactOpen(id: string): Promise<void>
@@ -32,6 +34,8 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   sweep(): Promise<SweepReportDto>
   brainFabric(): Promise<BrainFabricDto>
   chatAbort(channel?: string): Promise<void>
+  speechListen(room: string | null, korean: boolean): Promise<void>
+  speechState(): Promise<SpeechState>
   chatActive(): Promise<string[]>
   eventsWaiting(): Promise<void>
   chatSay(channel: string, text: string, attachments?: string[], re?: string): Promise<{ ok: boolean; reply?: string; action?: 'stop'; inbox?: string; waits?: boolean }>

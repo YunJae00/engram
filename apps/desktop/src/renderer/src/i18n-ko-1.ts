@@ -131,6 +131,8 @@ export const ko1 = {
   'card.expired': '시간이 지났어요',
   'card.closed': '닫힘',
   'card.continue': '진행해 주세요',
+  'hud.allow': '허용',
+  'hud.cancel': '취소',
   'card.answerNeeded': '답변이 필요해요',
   'card.paused': '작업 일시 중지됨',
   'card.replyBelow': '계속하려면 아래 메시지 입력란에 답장해 주세요.',

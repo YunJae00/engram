@@ -35,7 +35,7 @@ it('C5 class: a quick model that would take 4.5 s is never asked about a teammat
   const asked: string[] = []
   const quick = (prompt: string): Promise<string | undefined> => { asked.push(prompt); return new Promise(resolve => setTimeout(() => resolve('{"keep":[1,2]}'), 4_500)) }
   const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://search.example/?q=x:\n- 동네 벼룩시장 — ${PAGE} — 12월 — 2026` }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
   const kit: TurnKit = { engine: { id: 'claude', quick } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
   let reported!: () => void
   const report = new Promise<void>(resolve => { reported = resolve })
@@ -71,7 +71,7 @@ it('each teammate\'s hand-back, a handed-over writer\'s pieces too, reaches the 
     await handBack(deps.tools, who === '다온' ? [{ text: '겨울 휴관은 1월 첫째 주예요.', sources: [CLOSED], date: '2027-01-04' }] : who === '세린' ? [{ text: '야간 개방은 평일 밤 10시까지예요.', sources: [NIGHT] }] : [{ text: '겨울에도 책은 쉬지 않아요', sources: [NIGHT] }, { text: '밤 10시까지 열려 있어요', sources: [NIGHT] }])
     return { answer: '', steps: [], fellBack: false }
   }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
   const task = async () => (await listTasks(paths)).find(t => t.id === created.id)!
   const cards: HandBack[][] = []
   team.reportTo(async () => { cards.push(handed(await task())) })

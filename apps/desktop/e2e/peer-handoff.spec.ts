@@ -26,7 +26,7 @@ test('a lookup handed to another bot is followed in the asking room through one 
   await expect(marker.getByTestId('sent-status')).toHaveText('끝냈어요')
   await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:망원동 철물점 몇 시에 여는지 도경한테 알아봐 달라고 해', '봇:도경한테 맡길게요.', '항목:도경·끝냈어요', '봇:도경이 찾아왔어요. 철물점은 오전 아홉 시부터 해요.'])
   await expect.poll(() => room(world.paths, sender!), { timeout: 30_000 }).toEqual(['나>망원동 철물점 몇 시에 여는지 도경한테 알아봐 달라고 해', '도경한테 맡길게요.', '→도경', '도경이 찾아왔어요. 철물점은 오전 아홉 시부터 해요.'])
-  expect(await room(world.paths, receiver!)).toEqual(['하람>망원동 철물점 여는 시간 찾기'])
+  await expect.poll(() => room(world.paths, receiver!)).toEqual(['하람>망원동 철물점 여는 시간 찾기'])
   expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일'])
   const job = (await jobs(world.paths, sender!))[0]!
   expect(job.team!.members.map(m => [m.role, m.sessionKey])).toEqual([['도경', '']])

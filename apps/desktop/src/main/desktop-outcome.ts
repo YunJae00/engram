@@ -57,6 +57,13 @@ function textCheck(tool: string, result: Result, text: string): string | undefin
   return undefined
 }
 
+export function actionFailure(tool: string, args: Result, result: Result): string | undefined {
+  if (tool === 'open_app' && (result['error'] || (result['opened'] === false && result['alreadyOpen'] !== true))) return `could not open ${line(args['app'] ?? '', 40)}`
+  if (tool === 'app_press' && result['landed'] === false) return 'the press did not land'
+  const text = insertedText(tool, args)
+  return stepFailure(result)?.reason ?? (text === undefined ? undefined : textCheck(tool, result, text))
+}
+
 interface OutcomeState { openFailed?: string; opened?: boolean; text?: string; textFailure?: string }
 
 function desktopOutcome(state: OutcomeState, last: Result): DesktopOutcome | undefined {

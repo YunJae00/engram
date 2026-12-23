@@ -7,7 +7,8 @@ import { AUTO_REVIEW, continuationPrompt, createBot, createTask, employeeWriteBa
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
-import { answer as answerTurn, openWorld } from '../src/main/answer.js'
+import { answer as answerTurn, openWorld, placeOfWorld } from '../src/main/answer.js'
+import { ownWork } from './helpers/own-work.js'
 import { type TurnKit } from '../src/main/team-runner.js'
 import { teamRunner } from './peer-room.js'
 import { assigned } from './assigned.js'
@@ -50,7 +51,7 @@ async function lane(tag: string, ask: string, opts: { searchMs?: number; modelMs
     return { answer: '', steps: [], fellBack: false }
   }
   const engine = { id: 'claude', quick: async (prompt: string) => { quick.push(prompt); return undefined } } as unknown as TurnKit['engine']
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
   const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => ask, toolsFor: async one => [...team.tools(one, kit, () => undefined), search] }
   const tools = team.tools('bot-b1', kit, () => undefined)
   const job = (towns: string[]) => assigned(paths, team, kit, created.id, parts(towns), ask)
@@ -148,8 +149,7 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
     expect((await runToolSession({ engine: new Typed(whole), workdir: 'C:/tmp' as EngineCwd, tools: [] }, ask)).answer).toBe(whole)
   })
 
-  it('"멈춰" during a desk build the lead handed to the build step ends the build at once and ends the turn as stopped: no reply is posted for a file that was not made', async () => {
-    const stop = new AbortController()
+  it('"멈춰" during a desk build the lead handed to its own part ends the part at once as stopped: no result is kept for a file that was not made', async () => {
     let built: Promise<string> | undefined, writing: Promise<string> | undefined
     const build: AgentTool = { name: 'word_write', effect: 'act', description: '', argsSchema: { type: 'object', properties: {}, required: [] }, acts: true, run: (_args, context) => writing = new Promise<string>((_resolve, reject) => context.signal!.addEventListener('abort', () => reject(new Error('stopped')))) }
     const engine = new class extends MockEngine { async runTools(job: ToolSessionJob): Promise<ToolSessionResult> {
@@ -160,14 +160,15 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
       return { answer: '원인이랑 대책으로 나눠 워드로 만들었어요.' }
     } }()
     await mkdir(temporary, { recursive: true })
-    setTimeout(() => stop.abort(), 50)
+    const world = await openWorld(await mkdtemp(join(temporary, 'engram-s16-stop-')), engine), ask = '회고 메모 워드로 정리해줘', work = await ownWork(world, ask, [build])
+    await answerTurn(world, ask, { tools: [build, work.build] })
+    await vi.waitFor(() => expect(writing).toBeDefined())
     const began = Date.now()
-    const { result, trace } = await answerTurn(await openWorld(await mkdtemp(join(temporary, 'engram-s16-stop-')), engine), '회고 메모 워드로 정리해줘', { tools: [build], signal: stop.signal })
+    await world.team!.stop(placeOfWorld(world).channel)
     await expect(writing).rejects.toThrow('stopped')
     await expect(built).rejects.toThrow()
     expect(Date.now() - began).toBeLessThan(3000)
-    expect(result).toBeUndefined()
-    expect(trace.end).toBe('stop')
+    expect((await work.parts()).map(m => ({ state: m.state, ended: m.ended, result: m.result }))).toEqual([{ state: 'released', ended: 'stopped', result: undefined }])
     expect(existsSync(new URL('../src/main/desk-lane.ts', import.meta.url))).toBe(false)
   })
 })

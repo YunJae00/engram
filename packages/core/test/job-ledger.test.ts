@@ -2,7 +2,7 @@ import { copyFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { friendLanded, reopenFriendPart } from '../src/company-tools.js'
+import { friendLanded, reopenFriendPart, teamFiles } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFact, resultOwed, runningFact, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
 import { TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
@@ -245,6 +245,12 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
     ].join('\n'))
   })
 
+  it('a part at work shows the step it is on from live state, and a part that ended shows none', () => {
+    const live = job([part('a', 'working'), part('b', 'done', { unfinished: true, ended: 'timed-out' })])
+    const doing = (task: string, id: string): string | undefined => `${task}/${id}` === `${live.id}/a` || id === 'b' ? 'read_page: harbor.example/ferry' : undefined
+    expect(jobFacts([live], 'lead', NOW, doing).split('\n')[1]).toBe('- "Ferry times to the three islands, one per mate" [still running]: mate a [still working, now on "read_page: harbor.example/ferry"]; mate b [ended without a result: it ran out of time; nobody is working on it]')
+  })
+
   it('another chat\'s jobs, jobs without parts and jobs that ended over a day ago are left out, and at most three ended ones are listed', () => {
     const none = ['Work handed out in this chat, from live state:', 'Nothing handed out is running now.'].join('\n')
     expect(jobFacts([], 'lead', NOW)).toBe(none)
@@ -292,6 +298,18 @@ describe('tasks stored before the ledger still load and read as their closest st
     expect(resultOwed(open)).toBe(true)
     expect(jobParts(open).map(partFact)).toMatchObject([{ as: 'ended', reason: 'error' }, { as: 'ended', reason: 'error' }])
     expect(jobParts(open).map(m => m.result)).toEqual(['Failed: the request was lost when the app restarted.', 'Failed: the request was lost when the app restarted.'])
+  })
+
+  it('a request lost at the restart still brings home every file saved for it, over each run of it and each of its parts, but none of a part that was taken off', async () => {
+    const [handed] = await stored('tasks-eo63-aside.json')
+    const card = (name: string): { name: string; href: string } => ({ name, href: `id-${name}` })
+    const open: DelegatedTask = { ...handed!, state: 'running', team: { ...handed!.team!, members: handed!.team!.members.map(m => { const open: TeamMember = { ...m, state: 'hired' }; delete open.unfinished; delete open.finishedAt; return open }) } }
+    const [first, second] = jobParts(open), from = (part: string): NonNullable<DelegatedTask['from']> => ({ botId: open.botId, job: open.id, part, hop: 1, root: open.id, path: [open.botId] })
+    const once = job([part('m1', 'released', { cards: [card('tide.csv')] }), part('m2', 'released', { cards: [card('dropped.csv')], review: { ok: false, note: TAKEN_OFF } })], { id: 'once', state: 'stopped', from: from(first!.id), saved: [card('pier.png'), card('tide.csv')] })
+    const again = job([part('m1', 'working', { cards: [card('ferry.txt')] })], { id: 'again', state: 'waiting', from: from(first!.id) })
+    restartJob(open, new Date(Date.parse(handed!.updatedAt) + 60_000), [open, once, again], () => 'end')
+    expect([first, second].map(m => m!.cards!.map(one => one.name))).toEqual([['tide.csv', 'pier.png', 'ferry.txt'], []])
+    expect(teamFiles(open).map(one => one.name)).toEqual(['tide.csv', 'pier.png', 'ferry.txt'])
   })
 })
 

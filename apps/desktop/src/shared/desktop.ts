@@ -62,6 +62,7 @@ export interface QuietObservationDto {
   window: string
   pid: number
   title: string
+  identity?: string
   snapshot: string
   sparseTree?: boolean
   hint?: string
@@ -92,6 +93,7 @@ export interface DesktopControlStatusDto {
   application?: { name: string; bounds: { x: number; y: number; width: number; height: number }; visible: boolean; nativeFrame?: boolean }
   resumable?: boolean
 }
+export interface DeskHudDto { lane: string; kind: 'confirm' | 'waiting' | 'blocked'; text: string; card?: { task: string; id: string; lang: 'en' | 'ko' } }
 export interface DesktopApi {
   desktopPreviews(lane: string): Promise<WorkPreviewDto[]>
   desktopPreviewStreamEvent(lane: string, detail: { event: 'start' | 'live' | 'retry' | 'failed' | 'ended'; reason?: string; attempt?: number }): Promise<void>
@@ -106,4 +108,13 @@ export interface DesktopApi {
   desktopControlStop(): Promise<void>
   desktopControlResume(): Promise<void>
   desktopOverlayStatus(): Promise<DesktopControlStatusDto>
+  desktopHud(): Promise<DeskHudDto | null>
+  desktopHudHover(over: boolean): Promise<void>
 }
+export const SETTINGS_PANES: readonly string[] = [
+  'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+  'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+  'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent',
+  'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+  'ms-settings:privacy-microphone',
+]

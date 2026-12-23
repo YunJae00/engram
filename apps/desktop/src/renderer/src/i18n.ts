@@ -310,6 +310,8 @@ export const en = {
   'card.expired': 'Expired',
   'card.closed': 'Closed',
   'card.continue': 'Go ahead',
+  'hud.allow': 'Allow',
+  'hud.cancel': 'Cancel',
   'card.answerNeeded': 'Your answer is needed',
   'card.paused': 'Task paused',
   'outage.body': 'The connection dropped for a moment, so no answer came back. Send the same message again in a minute.',
@@ -558,6 +560,9 @@ export const en = {
 
   'chat.send': 'Send',
   'chat.tooLong': 'This message is over 2,000 characters. Please shorten it and send it again.',
+  'speech.listen': 'Speak a message',
+  'speech.preparing': 'Getting ready to listen',
+  'speech.stop': 'Stop listening',
   'views.digest': 'Weekly digest',
   'views.accumulated': 'What accumulated',
   'views.cooling': 'Cooling off',

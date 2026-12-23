@@ -129,6 +129,15 @@ describe('desktop native readiness and request lifetime', () => {
     await expect(request).resolves.toEqual({ pid: 200 })
   })
 
+  it('a helper that listens is told where the downloaded speech model lives and reports what speech can do', async () => {
+    const speaking = new DesktopHost(undefined, undefined, 'profile/speech-model')
+    const state = speaking.speech()
+    expect(deps.spawn).toHaveBeenLastCalledWith(expect.any(String), ['--owner-pid', String(process.pid), '--speech-model', 'profile/speech-model'])
+    respond({ type: 'ready', protocol: 2, control: true, speech: 'download' })
+    await expect(state).resolves.toBe('download')
+    speaking.close()
+  })
+
   it.each([{ type: 'ready', protocol: 1, control: true }, { type: 'ready', protocol: 2, control: false }, { type: 'fatal', error: 'Hook initialization failed' }])('fails closed for an unsupported or failed helper handshake %#', async (message) => {
     const request = host.request('inspectWindow', target)
     const rejected = expect(request).rejects.toThrow('connection closed')

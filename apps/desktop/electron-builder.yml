@@ -8,7 +8,7 @@ protocols:
 publish:
   provider: github
   owner: YunJae00
-  repo: engram
+  repo: openus
   releaseType: release
 directories:
   output: dist
@@ -73,6 +73,8 @@ mac:
   extendInfo:
     NSAppleEventsUsageDescription: Openus uses app automation to read and edit documents you choose.
     NSScreenCaptureUsageDescription: Openus captures selected app windows when you ask it to inspect them.
+    NSMicrophoneUsageDescription: Openus listens to the microphone only while you speak a message to it.
+    NSSpeechRecognitionUsageDescription: Openus turns what you say into text on this Mac.
   category: public.app-category.productivity
   darkModeSupport: true
   files:

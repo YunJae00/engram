@@ -21,7 +21,7 @@ test('a bot named with @ in another bot\'s 1:1 room is handed the work by that r
   await expect.poll(() => visibleRows(page), { timeout: 30_000 }).toEqual(['나:@도경 망원 철물점 몇 시에 열어?', '봇:도경한테 물어볼게요.', '항목:도경·끝냈어요', '봇:도경이 알아왔어요. 아침 아홉 시에 열어요.'])
   await expect(page.getByTestId('bubble-speaker')).toHaveText(['하람'])
   await expect.poll(() => room(world.paths, host!), { timeout: 20_000 }).toEqual(['나>@도경 망원 철물점 몇 시에 열어?', '도경한테 물어볼게요.', '→도경', '도경이 알아왔어요. 아침 아홉 시에 열어요.'])
-  expect(await room(world.paths, named!)).toEqual(['하람>망원 철물점 여는 시각 찾기'])
+  await expect.poll(() => room(world.paths, named!)).toEqual(['하람>망원 철물점 여는 시각 찾기'])
   await expect(page.getByText('철물점 볼게요.')).toHaveCount(0)
   const lanes = await startedLanes(world.userData)
   expect(lanes).toContain(`bot-${host!.id}`)

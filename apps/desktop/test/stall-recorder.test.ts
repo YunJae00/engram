@@ -3,7 +3,7 @@ import type { WebContents } from 'electron'
 const fake = vi.hoisted(() => ({ write: vi.fn(), log: vi.fn() }))
 vi.mock('electron', () => ({ app: { isPackaged: true, getPath: () => 'fixture' } }))
 vi.mock('node:fs/promises', () => ({ readdir: async () => [], rm: vi.fn() }))
-vi.mock('core', () => ({ writeJsonFile: fake.write }))
+vi.mock('core', async importOriginal => ({ ...await importOriginal<typeof import('core')>(), writeJsonFile: fake.write }))
 vi.mock('../src/main/flog.js', () => ({ flog: fake.log }))
 import { recordStalls } from '../src/main/stall-recorder.js'
 

@@ -30,7 +30,7 @@ test('a request that was being worked on when the app closed keeps one log line 
   await expect(again.getByTestId('sent-brief').locator('p')).toHaveText(['연남동 열쇠 가게 전화번호 찾기'])
   await expect.poll(async () => (await openItems(world.paths)).length, { timeout: 30_000 }).toBe(0)
   await theirs.waitForTimeout(2_000)
-  expect((await room(world.paths, sender!)).filter(line => line === '도경이 번호를 찾아왔어요.')).toHaveLength(1)
+  await expect.poll(async () => (await room(world.paths, sender!)).filter(line => line === '도경이 번호를 찾아왔어요.')).toHaveLength(1)
   await expect.poll(() => room(world.paths, receiver!), { timeout: 20_000 }).toEqual(['하람>연남동 열쇠 가게 전화번호 찾기'])
   expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일'])
   await expect.poll(async () => (await jobs(world.paths, sender!))[0], { timeout: 20_000 }).toMatchObject({ state: 'done' })

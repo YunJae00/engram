@@ -74,7 +74,7 @@ describe('C5 replay', () => {
     const run: Run = async (deps, _prompt, options = {}) => { options.onStart?.(); runs++; await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: first, sources: ['https://coex.example/softwave', LIST] }], status: 'done' }, { task: '' }); return { answer: '', steps: [], fellBack: false } }
     const quick = async (): Promise<string | undefined> => { judges++; return undefined }
     const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async () => `results for "x" at https://search.example/?q=x:\n- 행사 — ${LIST} — 12월 — 2026` }
-    const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
+    const team = teamRunner({ paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run })
     const kit: TurnKit = { engine: { id: 'claude', quick } as unknown as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), search] }
     let reported = 0
     team.reportTo(() => { reported++ })

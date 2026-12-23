@@ -9,7 +9,7 @@ test('no spec awaits an animation\'s finished promise: a cancelled animation rej
   const hits = readdirSync(dir).filter(name => /\.(ts|mjs)$/.test(name)).flatMap(name => readFileSync(new URL(name, dir), 'utf8').split('\n').flatMap((line, index) => RAW.test(line) ? [`${name}:${index + 1}`] : []))
   expect(hits).toEqual([])
   expect(['one.finished)', 'one.finished.then(', 'all.map(a => a.finished)', 'one.finished.catch(() => undefined)'].map(line => RAW.test(line))).toEqual([true, true, true, true])
-  expect(['member.finishedAt'].map(line => RAW.test(line))).toEqual([false])
+  expect(['member.finishedAt', 'team.members[0]!.finishedAt!'].map(line => RAW.test(line))).toEqual([false, false])
 })
 
 test('settling counts frames until no finite animation runs and stops on the frame it ends, so one whose finished promise never settles cannot hold it and a hidden window drawing a few frames a second pays no frames after it', async () => {
@@ -37,6 +37,26 @@ test('settling a node with nothing moving returns without waiting a frame, so a 
     await settleAnimations({ page: () => undefined, evaluate: (fn: (el: unknown) => Promise<void>) => fn({ getAnimations: () => [looping, ended] }) } as never)
   } finally { vi.unstubAllGlobals() }
   expect(painted).toBe(0)
+})
+
+test('a tiling check measures in the frame the last finite animation ends, paying no paint frames after it on every poll', async () => {
+  const { expectTiled } = await import('../e2e/navigation.js')
+  const box = (left: number, right: number) => ({ left, right, top: 0, bottom: 600, width: right - left, height: 600 })
+  const sliding = { frames: 2, playState: 'running', effect: { getComputedTiming: () => ({ endTime: 220 }) } }
+  const looping = { playState: 'running', effect: { getComputedTiming: () => ({ endTime: Number.POSITIVE_INFINITY }) } }
+  const chat = { getAttribute: () => 'chat', getBoundingClientRect: () => box(0, 800) }
+  const main = { children: [chat], getBoundingClientRect: () => box(0, 800), getAnimations: () => [looping, sliding] }
+  let painted = 0
+  vi.stubGlobal('getComputedStyle', () => ({ display: 'block', visibility: 'visible', position: 'static', minWidth: '0', minHeight: '0' }))
+  vi.stubGlobal('requestAnimationFrame', (done: () => void) => {
+    painted += 1
+    if (--sliding.frames <= 0) sliding.playState = 'finished'
+    done()
+  })
+  try {
+    await expectTiled({ locator: () => ({ evaluate: (fn: (el: unknown) => unknown) => fn(main) }) } as never)
+  } finally { vi.unstubAllGlobals() }
+  expect([sliding.playState, painted]).toEqual(['finished', 2])
 })
 
 test('a steady read is two equal reads with a drawn frame between them, so a turn drawn at its real size in the next frame is not missed when nothing animates', async () => {

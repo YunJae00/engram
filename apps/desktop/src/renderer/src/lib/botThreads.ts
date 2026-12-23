@@ -11,7 +11,6 @@ export interface BotMessage extends ChatTurnDto {
 
 
 export interface BotThread {
-  unapplied: string[]
   turn?: string | undefined
   waiting: string[]
   messages: BotMessage[]
@@ -46,7 +45,7 @@ interface BotThreadsSnapshot {
 
 export type BotThreadsStore = ReturnType<typeof createBotThreads>
 
-const EMPTY: BotThread = { unapplied: [], waiting: [], messages: [], loaded: false, busy: false, workLines: [], draft: '', attachments: [], adopted: false, stopped: false, startedAt: null, doneSeen: 0, older: 0, cursor: 0, pageDone: false, pageLoading: false, window: [], coverage: [], unseenAppend: 0 }
+const EMPTY: BotThread = { waiting: [], messages: [], loaded: false, busy: false, workLines: [], draft: '', attachments: [], adopted: false, stopped: false, startedAt: null, doneSeen: 0, older: 0, cursor: 0, pageDone: false, pageLoading: false, window: [], coverage: [], unseenAppend: 0 }
 const WORK_LINES_KEPT = 64
 const TRANSCRIPT_CAP = 400
 const PAGE_SIZE = 100
@@ -102,6 +101,22 @@ const asidesEnd = (list: BotMessage[], at: number): number => { let to = at + 1;
 function underAsides(list: BotMessage[], at: number): BotMessage[] {
   const to = asidesEnd(list, at)
   return to === at + 1 ? list : [...list.slice(0, at), ...list.slice(at + 1, to), list[at]!, ...list.slice(to)]
+}
+
+const lined = (message: BotMessage): string | undefined => message.inbox ?? (message.key?.startsWith('inbox:') ? message.key.slice('inbox:'.length) : undefined)
+function lineUp(list: BotMessage[], from: number, said: BotMessage): BotMessage[] {
+  const rest = list.filter((_, at) => at !== from), live = streamingAt(rest), inbox = lined(said) ?? ''
+  if (said.aside && live < 0) return list.map((one, at) => at === from ? said : one)
+  let start = from, end = rest.length
+  if (said.aside) {
+    const under = !!rest[live]!.text.trim()
+    start = under ? live + 1 : live
+    end = under ? asidesEnd(rest, live) : live
+    if (!under) while (rest[start - 1]?.aside) start--
+  }
+  const later = rest.findIndex((one, at) => at >= start && at < end && one.role === 'user' && !one.aside === !said.aside && (lined(one) ?? '~') > inbox)
+  const at = later < 0 ? end : later
+  return [...rest.slice(0, at), said, ...rest.slice(at)]
 }
 
 function pendingTail(list: BotMessage[]): BotMessage[] {
@@ -304,8 +319,8 @@ export function createBotThreads(initialSelected: string | null = null) {
     put(id: string, message: BotMessage): void {
       const messages = thread(id).messages, keyed = message.key ? messages.findIndex(one => one.key === message.key) : -1
       const at = keyed < 0 && message.role === 'user' && message.inbox ? messages.map(one => one.role === 'user' && !one.key && sameWords(one, message) && (!one.inbox || one.inbox === message.inbox)).lastIndexOf(true) : keyed
-      const live = streamingAt(messages)
-      patch(id, { messages: at >= 0 ? messages.map((one, index) => index === at ? message : one) : live < 0 ? [...messages, message] : [...messages.slice(0, live), message, ...messages.slice(live)] })
+      const live = streamingAt(messages), joins = at >= 0 && message.role === 'user' && !!message.aside && !messages[at]!.aside
+      patch(id, { messages: joins ? lineUp(messages, at, message) : at >= 0 ? messages.map((one, index) => index === at ? message : one) : live < 0 ? [...messages, message] : [...messages.slice(0, live), message, ...messages.slice(live)] })
     },
     forget(id: string): void {
       pageTokens.delete(id)
@@ -381,8 +396,7 @@ export function createBotThreads(initialSelected: string | null = null) {
       const said = { ...messages[from]!, inbox }
       if (waits) delete said.aside
       messages[from] = said
-      if (waits) messages.push(messages.splice(from, 1)[0]!)
-      patch(id, { messages, ...(waits ? { waiting: [...thread(id).waiting, inbox] } : {}) })
+      patch(id, { messages: waits ? lineUp(messages, from, said) : messages, ...(waits ? { waiting: [...thread(id).waiting, inbox] } : {}) })
     },
     noteWork(id: string, line: string): void {
       const current = thread(id)

@@ -27,6 +27,7 @@ interface Props {
   disabled?: boolean
   testId?: string
   autoFocus?: boolean
+  readOnly?: boolean
   putBack?: boolean
   tools?: ReactNode
   notice?: ReactNode
@@ -37,13 +38,13 @@ interface Props {
   onAttachmentsChange?(next: ChatAttachmentDto[]): void
   onAttachingChange?(attaching: boolean): void
   onChange(value: string): void
-  onSend(): void
+  onSend(): boolean
   onStop(): void
 }
 
 export const ChatComposer = memo(
   forwardRef<HTMLTextAreaElement, Props>(function ChatComposer(
-    { value, placeholder, maxLength, busy, canQueue = false, disabled = false, testId, autoFocus = false, putBack = false, tools, notice, roster = [], onMentionOpen, dropZone, attachments = [], onAttachmentsChange, onAttachingChange, onChange, onSend, onStop },
+    { value, placeholder, maxLength, busy, canQueue = false, disabled = false, testId, autoFocus = false, readOnly = false, putBack = false, tools, notice, roster = [], onMentionOpen, dropZone, attachments = [], onAttachmentsChange, onAttachingChange, onChange, onSend, onStop },
     ref,
   ) {
     const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -111,8 +112,7 @@ export const ChatComposer = memo(
     const send = () => {
       if (sent.current || (busy && !canQueue) || disabled || attachingRef.current || (!value.trim() && !attachments.length)) return
       if (value.trim().length > maxLength) { setRefused(t('chat.tooLong')); return }
-      sent.current = true
-      onSend()
+      sent.current = onSend()
       inputRef.current?.focus()
     }
     const stop = () => { onStop(); inputRef.current?.focus() }
@@ -182,7 +182,7 @@ export const ChatComposer = memo(
         return
       }
       const { selectionStart, selectionEnd } = event.currentTarget
-      const cut = (event.key === 'Backspace' || event.key === 'Delete') && selectionStart === selectionEnd ? withoutMention(value, selectionStart, handles, event.key) : null
+      const cut = !readOnly && (event.key === 'Backspace' || event.key === 'Delete') && selectionStart === selectionEnd ? withoutMention(value, selectionStart, handles, event.key) : null
       if (cut) { event.preventDefault(); landing.current = cut.caret; setCaret(cut.caret); onChange(cut.text); return }
       if (event.key === 'Escape' && busy) { event.preventDefault(); onStop(); return }
       if (event.key !== 'Enter' || event.shiftKey) return
@@ -213,6 +213,7 @@ export const ChatComposer = memo(
           onScroll={event => { if (mirrorRef.current) mirrorRef.current.scrollTop = event.currentTarget.scrollTop }}
           data-testid={testId}
           autoFocus={autoFocus}
+          readOnly={readOnly}
           rows={1}
           spellCheck={false}
           maxLength={onAttachmentsChange ? undefined : maxLength}

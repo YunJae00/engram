@@ -1,23 +1,26 @@
 import type { AgentTool, AgentToolContext, FileCard } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
-import { createMember, handedFrom, handedText, hireCap, jobPart, partName, MEMBER_RESULT_CHARS, releaseMember, releaseMembers, startMember, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, handedFrom, handedText, hireCap, jobPart, partName, releaseMember, releaseMembers, startMember, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
 import { READS_AT_ONCE } from './read-gate.js'
 
 export const MEMBER_RULE = 'Hand back what you found, each item with address and date, or a short account and the files you made. The person reads items as your answer: no notes on how you read. A number not read for this exact thing is labeled. When one way fails try another, then say what is missing. Time is short: hand back as soon as the results hold your part.'
-export const MEMBER_BLOCKED = /^(team|assign|steer|stop|schedule|keep_in_mind|keep_how_to|connect|use_connector|friend|ask_peer|room)$/
+export const MEMBER_BLOCKED = /^(team|assign|build|steer|stop|schedule|keep_in_mind|keep_how_to|connect|use_connector|friend|ask_peer|room|use_app)$/
 export const SCREEN_TOOL = /^(app_|desktop_|open_app|look_desktop|read_desktop|list_windows|excel_|word_|ppt_|outlook_|compose_live_document|edit_live_document|read_live_document)/
 export const AUTO_REVIEW = 'auto: sourced lookup'
 
 export const LOOKUP_TOOLS = new Set(['search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'search_memory', 'read_note', 'search_chats', 'ask_person'])
 export const TEAM_ANSWER_MS = 28_000
 export const RESULT_STEP_MS = 6_000
+export const LEAD_FOREGROUND_MS = 30_000
+export const LEAD_ALWAYS = new Set(['build', 'assign', 'steer', 'stop', 'ask_teammate', 'ask_peer', 'pass', 'ask_person', 'team', 'room', 'friend', 'schedule', 'keep_in_mind', 'preferences', 'teammate_settings', 'collect_results', 'task_plan'])
 const SPLIT_CAP_MS = 35_000
 const CHAIN_CAP_MS = 45_000
-export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => !!m.then || !!m.askedBy) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
+const MAKE_CAP_MS = 60_000
+export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => m.own) ? MAKE_CAP_MS : members.some(m => !!m.then || !!m.askedBy) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
 export const LATE_CEILING_MS = 90_000
 export const LOOKUP_MAX_CALLS = READS_AT_ONCE * 2
 export const LOOKUP_CALL_MS = 5_500
@@ -54,7 +57,6 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const language = scriptLanguage(member.brief)
       if (back.items.some(item => !writtenIn(item.text, language))) return JSON.stringify({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief. A name in another language stays as written inside that text.` })
       if (member.period && back.items.some(item => typeof item.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.date) || item.date < member.period!.from || item.date > member.period!.to)) return JSON.stringify({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
-      if (back.items.map(item => item.text).join('\n').length > MEMBER_RESULT_CHARS) return JSON.stringify({ accepted: false, reason: 'Hand-back text is too long.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
       if ((back.status === 'nothing' || missing > 0) && left() >= 6000) { receive(structuredClone(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }
       receive(structuredClone(back), true)
@@ -73,7 +75,7 @@ export function askTeammateTool(names: readonly string[], host: { ask(who: strin
     async run(args, context) {
       const who = String(args['who'] ?? '').trim(), question = String(args['question'] ?? '').trim()
       if (!who || !question) return JSON.stringify({ delivered: false, reason: 'who and question are required' })
-      return host.ask(who, question.slice(0, MEMBER_RESULT_CHARS), context.signal)
+      return host.ask(who, question, context.signal)
     },
   }
 }
@@ -132,9 +134,11 @@ export function settleMember(member: TeamMember, outcome: MemberOutcome, at: str
     member.review = { ok: true, note: AUTO_REVIEW }
     return
   }
-  if (outcome.asked) { member.state = 'waiting'; member.result = outcome.answer.trim().slice(0, MEMBER_RESULT_CHARS); return }
+  if (outcome.asked) { member.state = 'waiting'; member.result = outcome.answer.trim(); return }
   member.state = 'done'
-  member.unfinished = true
+  const made = member.own ? outcome.answer.trim() : ''
+  if (made) member.result = made
+  else member.unfinished = true
 }
 
 export const memberLifecycle = {

@@ -23,7 +23,8 @@ vi.mock('../src/main/embedding-client.js', () => ({ EmbeddingClient: class {
     this.closed = true; fake.closes++; fake.free += this.footprint
   }
 } }))
-vi.mock('core', () => ({
+vi.mock('core', async importOriginal => ({
+  ...await importOriginal<typeof import('core')>(),
   loadVectorIndex: async () => null,
   emptyVectorIndex: () => ({ ids: [] }),
   staleForEmbedding: (notes: typeof fake.notes, index: { ids: string[] }) => notes.filter(note => !index.ids.includes(note.front.id)),

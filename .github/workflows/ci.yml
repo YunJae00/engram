@@ -176,9 +176,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.ref }}
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: '.node-version'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        timeout-minutes: 5
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - uses: actions/cache@v4
+        with:
+          path: tmp/speech-model
+          key: speech-model-${{ hashFiles('apps/desktop/src/main/speech-model.json') }}
       - name: Native desktop control fixture
         run: node apps/desktop/scripts/test-desktop-native.mjs
         env:
@@ -211,7 +221,7 @@ jobs:
         with:
           node-version-file: '.node-version'
       - run: node apps/desktop/scripts/build-desktop.mjs
-      - run: apps/desktop/native-bin/desktop/EngramDesktop --self-test
+      - run: apps/desktop/native-bin/desktop/EngramDesktop --self-test apps/desktop/native/macos-test/speech-check.wav
       - name: Import signing certificate
         if: ${{ runner.os == 'macOS' }}
         uses: ./.github/actions/import-macos-signing

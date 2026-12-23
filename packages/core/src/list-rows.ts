@@ -3,12 +3,12 @@ import { scriptLanguage } from './task-proposal.js'
 import { friendAsk } from './friend-room.js'
 import { messageWords } from './attached-names.js'
 
-export interface ListTurn { role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; unresolved?: boolean; by?: { id: string; name: string }; turn?: string; work?: string[]; attachments?: string[] }
+export interface ListTurn { id?: string; role: 'user' | 'assistant'; text: string; at: string; progress?: boolean; error?: boolean; unresolved?: boolean; by?: { id: string; name: string }; turn?: string; work?: string[]; attachments?: string[] }
 export interface ListBot { id: string; name: string; createdAt: string; role?: string; primary?: true; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListFriend { room: string; friend: string; name: string; owner: string; connected: boolean; seen?: string; tells: boolean; avatar?: BotAvatar; turns: readonly ListTurn[] }
 export interface ListPal { friend: string; owner: string; connected: boolean }
 export interface ListGroup { room: string; name: string; members: readonly string[]; createdAt: string; speaking?: string; live?: readonly string[]; turns: readonly ListTurn[] }
-export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; groups?: readonly ListGroup[]; working: readonly string[]; waiting?: readonly string[]; queued?: Readonly<Record<string, number>>; steps?: Readonly<Record<string, string>>; seen: Readonly<Record<string, string>>; since: string }
+export interface ListInput { bots: readonly ListBot[]; circle: readonly ListPal[]; friends: readonly ListFriend[]; groups?: readonly ListGroup[]; working: readonly string[]; waiting?: readonly string[]; queued?: Readonly<Record<string, number>>; steps?: Readonly<Record<string, string>>; seen: Readonly<Record<string, readonly string[]>>; since: string }
 
 export interface ListRow {
   room: string
@@ -58,8 +58,9 @@ function row(room: string, kind: ListRow['kind'], name: string, turns: readonly 
   const ask = kind === 'friend' ? friendAsk(turns) : undefined
   const working = ask === 'asking' || input.working.includes(room)
   const latest = turns.filter(turn => words(turn).trim() && !turn.error).at(-1)
-  const mark = input.seen[room]
-  const fresh = mark === undefined ? turns.filter(turn => turn.at > input.since) : turns.slice(turns.map(turnKey).lastIndexOf(mark) + 1)
+  const mark = input.seen[room], known = new Set(mark)
+  const upTo = Math.max(-1, ...turns.map((turn, at) => known.has(turnKey(turn)) ? at : -1))
+  const fresh = mark === undefined ? turns.filter(turn => turn.at > input.since) : turns.filter((turn, at) => at > upTo && !(turn.id && known.has(turn.id)))
   const asked = [...said].reverse().find(turn => turn.role === 'user' && turn.text.trim())?.text ?? said[0]?.text ?? ''
   return {
     room, kind, name,

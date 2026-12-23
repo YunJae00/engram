@@ -1,0 +1,210 @@
+{
+  "bounds": {
+    "height": 352,
+    "width": 500,
+    "x": 80,
+    "y": 640
+  },
+  "controls": [
+    {
+      "can": {
+        "press": false,
+        "set": false,
+        "text": true
+      },
+      "childCount": 7,
+      "depth": 0,
+      "enabled": true,
+      "focused": false,
+      "id": "c1",
+      "name": "Openus owned macOS fixture",
+      "offscreen": false,
+      "runtimeId": "1668269513",
+      "secret": false,
+      "subtreeTruncated": false,
+      "type": "AXWindow",
+      "value": ""
+    },
+    {
+      "can": {
+        "press": false,
+        "set": true,
+        "text": true
+      },
+      "childCount": 0,
+      "depth": 1,
+      "enabled": true,
+      "focused": true,
+      "id": "c2",
+      "name": "Fixture message",
+      "offscreen": false,
+      "runtimeId": "1668269529",
+      "secret": false,
+      "subtreeTruncated": false,
+      "type": "AXTextField",
+      "value": "owned fixture initial"
+    },
+    {
+      "can": {
+        "press": false,
+        "set": false,
+        "text": false
+      },
+      "childCount": 0,
+      "depth": 1,
+      "enabled": true,
+      "focused": false,
+      "id": "c3",
+      "name": "Protected control",
+      "offscreen": false,
+      "runtimeId": "1668269545",
+      "secret": true,
+      "subtreeTruncated": false,
+      "type": "AXTextField",
+      "value": ""
+    },
+    {
+      "can": {
+        "press": false,
+        "set": false,
+        "text": true
+      },
+      "childCount": 1,
+      "depth": 1,
+      "enabled": true,
+      "focused": false,
+      "id": "c4",
+      "name": "Fixture region",
+      "offscreen": false,
+      "runtimeId": "1668269561",
+      "secret": false,
+      "subtreeTruncated": false,
+      "type": "AXGroup",
+      "value": ""
+    },
+    {
+      "can": {
+        "press": false,
+        "set": false,
+        "text": true
+      },
+      "childCount": 0,
+      "depth": 2,
+      "enabled": true,
+      "focused": false,
+      "id": "c5",
+      "name": "Nested result",
+      "offscreen": false,
+      "runtimeId": "1668269721",
+      "secret": false,
+      "subtreeTruncated": false,
+      "type": "AXStaticText",
+      "value": "Nested result"
+    },
+    {
+      "can": {
+        "press": true,
+        "set": false,
+        "text": true
+      },
+      "childCount": 0,
+      "depth": 1,
+      "enabled": true,
+      "focused": false,
+      "id": "c6",
+      "name": "",
+      "offscreen": false,
+      "runtimeId": "1668269577",
+      "secret": false,
+      "subtreeTruncated": false,
+      "type": "AXButton",
+      "value": ""
+    },
+    {
+      "can": {
+        "press": true,
+        "set": false,
+        "text": true
+      },
+      "childCount": 1,
+      "depth": 1,
+      "enabled": true,
+      "focused": false,
+      "id": "c7",
+      "name": "this button also has an action to zoom the window",
+      "offscreen": false,
+      "runtimeId": "1668269593",
+      "secret": false,
+      "subtreeTruncated": false,
+      "type": "AXButton",
+      "value": ""
+    },
+    {
+      "can": {
+        "press": true,
+        "set": false,
+        "text": true
+      },
+      "childCount": 0,
+      "depth": 1,
+      "enabled": false,
+      "focused": false,
+      "id": "c8",
+      "name": "",
+      "offscreen": false,
+      "runtimeId": "1668269609",
+      "secret": false,
+      "subtreeTruncated": false,
+      "type": "AXButton",
+      "value": ""
+    },
+    {
+      "can": {
+        "press": false,
+        "set": false,
+        "text": true
+      },
+      "childCount": 0,
+      "depth": 1,
+      "enabled": true,
+      "focused": false,
+      "id": "c9",
+      "name": "",
+      "offscreen": false,
+      "runtimeId": "1668440969",
+      "secret": false,
+      "subtreeTruncated": false,
+      "type": "AXStaticText",
+      "value": "Openus owned macOS fixture"
+    }
+  ],
+  "mode": "full",
+  "ms": 0,
+  "pid": 24506,
+  "searchComplete": true,
+  "skippedControls": 0,
+  "skippedTexts": 0,
+  "snapshot": "e80ad01fff74455f9c6665881bc027af",
+  "state": {
+    "foreground": true,
+    "idleMs": 86400000,
+    "minimized": false
+  },
+  "texts": [
+    {
+      "id": "c2",
+      "text": "owned fixture initial"
+    },
+    {
+      "id": "c5",
+      "text": "Nested result"
+    },
+    {
+      "id": "c9",
+      "text": "Openus owned macOS fixture"
+    }
+  ],
+  "title": "Openus owned macOS fixture — Fixture",
+  "truncated": false,
+  "window": "7093"
+}

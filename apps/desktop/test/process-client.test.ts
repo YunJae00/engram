@@ -12,7 +12,7 @@ it('keeps a stderr warning out of a JSON stdout document', async () => {
   await mkdir(resolve('tmp'), { recursive: true })
   const outdir = await mkdtemp(resolve('tmp/process-test-'))
   await writeFile(join(outdir, 'package.json'), '{"type":"module"}')
-  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm' })
+  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm', bundle: true, alias: { core: resolve('packages/core/src/engine/spawn.ts') } })
   const { ProcessClient } = await import(pathToFileURL(join(outdir, 'process-client.js')).href) as typeof import('../src/main/process-client.js')
   const warned = new ProcessClient(process.execPath, ['-e', "process.stderr.write('WARNING: proceeding, helper binaries\\n'); process.stdout.write('[]\\n')"])
   let out = ''
@@ -36,7 +36,7 @@ it('streams through a worker, preserves exit/errors, and cancels during startup'
   await mkdir(resolve('tmp'), { recursive: true })
   const outdir = await mkdtemp(resolve('tmp/process-test-'))
   await writeFile(join(outdir, 'package.json'), '{"type":"module"}')
-  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm' })
+  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm', bundle: true, alias: { core: resolve('packages/core/src/engine/spawn.ts') } })
   const { ProcessClient, runtimeProcessesRunning, stopRuntimeProcesses } = await import(pathToFileURL(join(outdir, 'process-client.js')).href) as typeof import('../src/main/process-client.js')
   const child = new ProcessClient(process.execPath, ['-e', "process.stdin.pipe(process.stdout); process.stderr.write('diagnostic')"])
   const closed = once(child, 'close')
@@ -120,7 +120,7 @@ it('ends a command and everything it started, its own-session child and an orpha
   const outdir = await mkdtemp(resolve('tmp/process-test-'))
   await writeFile(join(outdir, 'package.json'), '{"type":"module"}')
   await writeFile(join(outdir, 'family.mjs'), FAMILY)
-  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm' })
+  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm', bundle: true, alias: { core: resolve('packages/core/src/engine/spawn.ts') } })
   const { ProcessClient, stopRuntimeProcesses } = await import(pathToFileURL(join(outdir, 'process-client.js')).href) as typeof import('../src/main/process-client.js')
   const runtime = new ProcessClient(process.execPath, ['-e', STAND_IN], { cwd: outdir, killTree: true })
   runtime.stderr.resume()
@@ -165,7 +165,7 @@ async function builtClient(): Promise<string> {
   const outdir = await mkdtemp(resolve('tmp/process-test-'))
   await writeFile(join(outdir, 'package.json'), '{"type":"module"}')
   await writeFile(join(outdir, 'owner.mjs'), OWNER)
-  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm' })
+  await build({ entryPoints: ['apps/desktop/src/main/process-client.ts', 'apps/desktop/src/main/process-worker.ts'], outdir, platform: 'node', format: 'esm', bundle: true, alias: { core: resolve('packages/core/src/engine/spawn.ts') } })
   return outdir
 }
 

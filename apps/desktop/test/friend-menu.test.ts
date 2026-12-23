@@ -20,11 +20,11 @@ it('the lead menu of the app and of the runner each hold the friend tool and ask
   const app = await appWorld('claude', root)
   const appMenu = await app.toolSet({ channel: app.channel, native: undefined, attachments: { context: '', paths: [], evidencePaths: [], tools: [] }, primary: true })
   const world = await openWorld(join(root, 'runner'), recorder('claude', []))
-  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined })
+  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined })
   await fitMachine(world, join(root, 'runner'), {}, [], () => undefined)
   const runnerMenu = worldTools(world, '대패질 순서 알려줘')
   const names = (tools: { name: string }[]) => tools.map(one => one.name).filter(name => FRIEND.includes(name))
-  expect({ app: appMenu.length, appSize: size(appMenu), runner: runnerMenu.length, runnerSize: size(runnerMenu) }).toEqual({ app: 84, appSize: 47520, runner: 54, runnerSize: 30195 })
+  expect({ app: appMenu.length, appSize: size(appMenu), runner: runnerMenu.length, runnerSize: size(runnerMenu) }).toEqual({ app: 86, appSize: 48051, runner: 56, runnerSize: 30726 })
   expect({ app: names(appMenu), runner: names(runnerMenu), member: FRIEND.filter(name => MEMBER_BLOCKED.test(name)), helper: names(worldTools({ ...world, botId: `${world.botId}~look-1` }, '톱밥 찾아줘')) }).toEqual({ app: FRIEND, runner: FRIEND, member: FRIEND, helper: [] })
   const shape = JSON.stringify(runnerMenu.map(one => [one.name, one.description, one.argsSchema]))
   for (let at = 0; at < 50; at++) {
@@ -41,7 +41,7 @@ it('the lead\'s context holds one line per friend from live state, name, whose b
   const root = await scratchRoot('friend-line')
   const jobs: import('core').ToolSessionJob[] = []
   const world = await openWorld(join(root, 'runner'), recorder('claude', jobs))
-  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined })
+  world.team = teamRunner({ paths: world.paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, stop: async () => undefined })
   await fitMachine(world, join(root, 'runner'), {}, [], () => undefined)
   await answer(world, '공방 일정 알려줘')
   const before = jobs.at(-1)!

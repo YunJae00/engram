@@ -206,3 +206,26 @@ it('reports uncertain delivery without retrying and propagates cancellation', as
   await expect(guardedSequence(base(), [step({ kind: 'type', text: 'Test' })], cancel, act, abort.signal)).rejects.toThrow()
   expect(act).toHaveBeenCalledOnce()
 })
+
+it('verifies input whose typing ran past the sequence limit, and starts no input or wait after it', async () => {
+  let clock = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => clock)
+  const current = base()
+  const act = vi.fn(async (action: { text?: string }) => {
+    clock += 15000
+    current.nodes[0]!.value = (current.nodes[0]!.value ?? '') + (action.text ?? '')
+  })
+  const finished = JSON.parse(await guardedSequence(base(), [step({ kind: 'type', text: 'Weekly notes' }), step({ kind: 'type', text: ' for Friday' }),
+    step({ kind: 'verify', value: 'Weekly notes for Friday' })], async () => current, act))
+  expect(finished).toMatchObject({ completed: 3, dispatched: 2, verified: 1 })
+  expect(finished.error).toBeUndefined()
+  for (const later of [step({ kind: 'key', key: 'Enter' }), step({ kind: 'wait' }, target)]) {
+    clock = 0
+    act.mockClear()
+    current.nodes[0]!.value = ''
+    const stopped = JSON.parse(await guardedSequence(base(), [step({ kind: 'type', text: 'Draft one' }), step({ kind: 'type', text: 'Draft two' }), later],
+      async () => current, act))
+    expect(stopped).toMatchObject({ completed: 2, dispatched: 2, failedStep: 3, error: 'Sequence time limit reached. Inspect the current state before continuing.' })
+    expect(act).toHaveBeenCalledTimes(2)
+  }
+})

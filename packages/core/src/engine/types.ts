@@ -75,6 +75,7 @@ export interface Engine {
   warm?(job: ToolSessionJob): Promise<void>
   spareReady?(): boolean
   claimWorkFolder?(channel: string, fallback: string): string
+  closeSession?(key: string): void
   readonly id: EngineId
   readonly desktopToolIsolation?: boolean
   readonly vision?: boolean

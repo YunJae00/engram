@@ -6,13 +6,15 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tap
 import { ANSWER_NOW, calendarLine, jobState, partName, appendBotTurn, friendPartOpen, changeLinks, readLinks, restartJob, inboxItem, openItems, peerItemId, rootSpent, TASK_TOKEN_BUDGET, type LinkRule, continuationPrompt, createTask, listTasks, hireCap, teamTree, MEMBER_RULE, peerPersona, readBotTranscript, updateTask, type AgentTool, type DelegatedTask, type Engine, type TaskTeam, type TeamMember, type ToolSessionJob, type FileCard, teamFiles, type VaultPaths, SCREEN_TOOL } from 'core'
 import { SPEAK_RULE } from 'core/src/prompt'
 import { cards, done, readback, setup } from './task-runner-fixture.js'
-import { memberLane, type TurnKit } from '../src/main/team-runner.js'
+import { memberLane, type PartCards, type TurnKit } from '../src/main/team-runner.js'
 import { teamRunner } from './peer-room.js'
 import { lively } from './helpers/fake-clock.js'
 import { stopper } from '../src/main/turn-stop.js'
 import { withLease, WorkerPool } from '../src/main/worker-pool.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { fakeClock } from './helpers/fake-clock.js'
+import { runCodexNative, type CodexRpcFactory } from '../src/main/codex-native.js'
+import { CodexEngine } from '../src/main/engine-codex.js'
 type Back = { who: string; part?: string; state: string; result?: string; sources?: string[] }
 const handed = (task: DelegatedTask): Back[] => readCard(continuationPrompt(task, 'report')).parts
 const NAMED = new Set(['who', 'part', 'from', 'to', 'thenTo', 'addedToTeam', 'takenOff'])
@@ -53,7 +55,7 @@ async function world(base: number, script: (turn: Turn) => Promise<string | { an
       return typeof out === 'string' ? reply(out) : { ...reply(out.answer), ...(out.asked ? { asked: true } : {}), ...(out.files ? { files: out.files } : {}) }
     } finally { lease.end() }
   }
-  const team = teamRunner({ paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: key => closed.push(key), endLane: lane => ended.push(lane), step: () => undefined, changed: () => undefined, run: lively(run, 10), ...more })
+  const team = teamRunner({ paths, askFor: () => undefined, closeSession: key => closed.push(key), endLane: lane => ended.push(lane), step: () => undefined, changed: () => undefined, run: lively(run, 10), ...more })
   const kit: TurnKit = { engine: {} as TurnKit['engine'], workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => [...team.tools(lane, kit, () => undefined), { name: 'app_click', description: '', argsSchema: {}, run: async () => 'clicked' }, { name: 'team', description: '', argsSchema: {}, run: async () => '' }] }
   const lead = async (name: string, args: Record<string, unknown> = {}) => {
     const lease = (await pool.lease())!
@@ -204,7 +206,7 @@ describe('team runner', () => {
     expect(w.seen.map(turn => turn.session)).toEqual(members.map(m => m.botId))
     expect(w.seen[0]!.prompt).toContain('Your part:\nSeoul weather')
     expect(w.seen[0]!.tools.map(tool => tool.name)).not.toContain('team')
-    expect(w.ended).not.toContain(memberLane('bot-b1', 'm1'))
+    expect(w.ended).not.toContain(memberLane('bot-b1', w.id, 'm1'))
     expect(w.closed).toEqual([])
     expect((await w.task()).team!.hires).toBe(0)
     expect(w.pool.running).toBe(0)
@@ -479,7 +481,7 @@ describe('team runner', () => {
     await w.settled()
     expect(leadSaw).toBe(0)
     expect((await w.task()).tokensUsed).toBe(30_000)
-    expect(w.team.leadEngine('bot-b1~team-m1', engine)).toBe(engine)
+    expect(w.team.leadEngine(memberLane('bot-b1', w.id, 'm1'), engine)).toBe(engine)
   })
 
   it('a failing part does not take its siblings down, and the one result says which is unfinished', async () => {
@@ -501,6 +503,29 @@ describe('team runner', () => {
     await w.team.settled(await w.task())
     expect(w.closed).toContain(`team-${w.id}-m1`)
     expect((await w.task()).team!.hires).toBe(1)
+  })
+
+  it('a finished part\'s session is closed on the Codex engine that ran it, by the part\'s own key', async () => {
+    const shut: string[] = []
+    const rpc = (cwd: string): CodexRpcFactory => (_options, notify) => ({
+      initialize: async () => {},
+      shutdown: async () => { shut.push(cwd) },
+      send: async name => {
+        if (name === 'thread/start') return { thread: { id: 'thread' } }
+        if (name === 'turn/start') { setTimeout(() => { notify('item/completed', { threadId: 'thread', turnId: 'turn', item: { id: 'm', type: 'agentMessage', text: 'Gate 4' } }); notify('turn/completed', { threadId: 'thread', turnId: 'turn', turn: { status: 'completed' } }) }, 0); return { turn: { id: 'turn' } } }
+        return {}
+      },
+    })
+    const engine = new CodexEngine('lighthouse')
+    const w = await world(1, async () => 'the ferry leaves from gate 4 https://ferry.example/gates', { closeSession: key => engine.closeSession(key) })
+    await w.job([{ brief: 'Ferry gate' }])
+    const [part] = await w.settled()
+    for (const key of [part!.sessionKey, 'neighbour']) await runCodexNative({ workdir: '/harbor' as ToolSessionJob['workdir'], system: 'rules', prompt: 'Which gate?', tools: [], maxCalls: 2, sessionKey: `lighthouse:${key}` }, { rpc: rpc(key), env: {}, config: [], instructions: 'rules', serve: () => undefined })
+    await updateTask(w.paths, w.id, t => { t.close = { key: `${w.id}:lead`, covers: [], phase: 'delivered', draft: '끝났어요.', calls: 1 }; t.state = 'done' })
+    await w.team.settled(await w.task())
+    expect(shut).toEqual([part!.sessionKey])
+    engine.closeSession('neighbour')
+    expect(shut).toEqual([part!.sessionKey, 'neighbour'])
   })
 
   it('stop aborts and releases every part, and a late result does not overwrite released', async () => {
@@ -552,21 +577,25 @@ describe('team runner', () => {
     for (const menu of menus) expect(menu.filter(name => SCREEN_TOOL.test(name))).toEqual([])
   })
 
-  it('a part counts as waiting on the person only while its own thread has a question out, never just because it is running', async () => {
-    const asked = new Set<string>(), seenWaiting: boolean[] = []
+  it('a part counts as waiting on the person only while its own card is out, never because it is running or its lead waits', async () => {
+    const seenWaiting: boolean[] = []
+    let open = false, answer!: () => void
+    const cards: PartCards = { ask: () => () => new Promise(done => { open = true; answer = () => { open = false; done('approve') } }), waiting: () => open, end: async () => { open = false } }
     const w = await world(1, async turn => {
       seenWaiting.push(turn.waiting())
-      asked.add('bot-b1')
+      const said = w.team.askFor(memberLane('bot-b1', w.id, 'm1'), async () => 'approve')!({ words: 'Send mail', url: 'https://mail.example/send' })
+      await vi.waitFor(() => expect(open).toBe(true))
       seenWaiting.push(turn.waiting())
-      asked.add('bot-other')
-      asked.delete('bot-b1')
+      answer()
+      expect(await said).toBe('approve')
       seenWaiting.push(turn.waiting())
       return 'ok'
-    }, { waitingForPerson: channel => asked.has(channel) })
+    }, { waitingForPerson: () => true, partCards: () => cards })
     await w.job([{ brief: 'Seoul weather', make: true }])
     await w.settled()
     expect(seenWaiting).toEqual([false, true, false])
   })
+
 })
 
 describe('agents on the team handed work from the person\'s thread (assign)', () => {
@@ -722,7 +751,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const w = await staffed(async () => 'ok')
     expect(w.team.tools('bot-b1', w.kit, () => undefined).map(tool => tool.name)).toContain('assign')
     expect(w.team.tools('bot-b7', w.kit, () => undefined).map(tool => tool.name)).toContain('assign')
-    expect(w.team.tools(memberLane('bot-b1', 'm1'), w.kit, () => undefined).map(tool => tool.name)).not.toContain('assign')
+    expect(w.team.tools(memberLane('bot-b1', w.id, 'm1'), w.kit, () => undefined).map(tool => tool.name)).not.toContain('assign')
   })
 
   it('with no rule between teammates, a named teammate gets the menu and the task it gets today on both engines', async () => {
@@ -768,7 +797,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(m).toMatchObject({ botId: w.kim.id, lookup: true, background: true, state: 'done', sessionKey: '', peer: { inbox: peerItemId(w.id, m.id) } })
     const p = await staffed(async () => 'unused')
     await recordFacts(p.paths, p.kim.id, ['지난주에 줌 요금제를 조사했다'])
-    const team = teamRunner({ paths: p.paths, askFor: () => undefined, waitingForPerson: () => false, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: persona })
+    const team = teamRunner({ paths: p.paths, askFor: () => undefined, closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined, run: persona })
     await use(team.tools('bot-b1', p.kit, () => undefined), 'assign', { ask: '피그마 새 기능 알려줘', parts: [{ who: '지민', brief: '피그마 새 기능 조사' }] })
     await vi.waitFor(() => expect(personas).toHaveLength(1))
     expect(personas[0]!.startsWith(peerPersona('지민', { role: '리서치 담당' }).who)).toBe(true)
@@ -1401,7 +1430,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
 })
 
 describe('team on a running task', () => {
-  const teamFor = (s: Awaited<ReturnType<typeof setup>>) => teamRunner({ paths: s.paths, askFor: (c, f, w) => s.runner.askFor(c, f, w), waitingForPerson: c => s.runner.waitingForPerson(c), closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined })
+  const teamFor = (s: Awaited<ReturnType<typeof setup>>) => teamRunner({ paths: s.paths, askFor: (c, f, w) => s.runner.askFor(c, f, w), partCards: job => s.runner.partCards(job), closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined })
   const seed = (s: { paths: VaultPaths }, team: TaskTeam) => listTasks(s.paths).then(tasks => updateTask(s.paths, tasks.at(-1)!.id, t => { t.team = team }))
 
   it('a simple ask hires nobody and is done in one turn', async () => {
@@ -1412,13 +1441,14 @@ describe('team on a running task', () => {
     expect(s.sent).toHaveLength(1)
   })
 
-  it("a member's send raises an approval in the lead's thread naming the role", async () => {
+  it("a member's send raises an approval card of its own naming the role, and none once the part has ended", async () => {
     let answer: Promise<string> | undefined
-    let confirmed = ''
+    let confirmed = '', lane = ''
     const s: Awaited<ReturnType<typeof setup>> = await setup(async (_request, turn) => {
       if (turn > 1) return readback('sent')
       await seed(s, teamOf(member('m1', 'working', { role: '조사팀' })))
-      answer = teamFor(s).askFor('bot-bot-1~team-m1', async what => { confirmed = what.words; return 'approve' })!({ words: 'Send mail', url: 'https://mail.example/send' })
+      lane = memberLane('bot-bot-1', (await listTasks(s.paths)).at(-1)!.id, 'm1')
+      answer = teamFor(s).askFor(lane, async what => { confirmed = what.words; return 'approve' })!({ words: 'Send mail', url: 'https://mail.example/send' })
       const result = await answer
       await seed(s, teamOf(member('m1', 'released', { role: '조사팀' })))
       return done(`member said ${result}`)
@@ -1431,7 +1461,28 @@ describe('team on a running task', () => {
     await chatting
     expect(await answer).toBe('approve')
     expect(confirmed).toBe('Send mail')
-    expect(await teamFor(s).askFor('bot-bot-1~team-m1', async () => 'approve')!({ words: 'Send mail', url: 'https://mail.example/send' })).toBe('cancel')
+    expect(await teamFor(s).askFor(lane, async () => 'approve')!({ words: 'Send mail', url: 'https://mail.example/send' })).toBe('cancel')
+  })
+
+  it('an approval from a part goes to that part\'s own job when two jobs of the same bot each have an open part with the same member id', async () => {
+    const s = await setup(async () => done('unused'))
+    const jobs = []
+    for (const [goal, role] of [['화분 흙 주문', '정원 담당'], ['책장 선반 주문', '목공 담당']] as const) {
+      const job = await createTask(s.paths, goal, 'bot-1')
+      await updateTask(s.paths, job.id, t => { t.state = 'running'; t.team = teamOf(member('m1', 'working', { role, background: true })) })
+      jobs.push(job)
+    }
+    const team = teamFor(s), url = 'https://shop.example/checkout'
+    const said = team.askFor(memberLane('bot-bot-1', jobs[1]!.id, 'm1'), async () => 'approve')!({ words: 'Place the order', url })
+    const card = await vi.waitFor(async () => { const lent = (await listTasks(s.paths)).filter(t => t.lent && t.approvals.length); expect(lent).toHaveLength(1); return lent[0]! })
+    expect(card.goal).toBe('책장 선반 주문')
+    expect(card.approvals.map(a => a.words)).toEqual(['목공 담당: Place the order'])
+    await s.call('tasks:decide', card.id, card.approvals[0]!.id, 'approve')
+    expect(await said).toBe('approve')
+    void team.askFor(memberLane('bot-bot-1', jobs[0]!.id, 'm1'), async () => 'approve')!({ words: 'Place the order', url })
+    const other = await vi.waitFor(async () => { const lent = (await listTasks(s.paths)).filter(t => t.lent && t.id !== card.id && t.approvals.length); expect(lent).toHaveLength(1); return lent[0]! })
+    expect(other.goal).toBe('화분 흙 주문')
+    expect(other.approvals.map(a => [a.words, a.answer])).toEqual([['정원 담당: Place the order', undefined]])
   })
 
   const reviewed = () => teamOf(member('m1', 'released', { result: 'ok', review: { ok: true, note: '' } }))

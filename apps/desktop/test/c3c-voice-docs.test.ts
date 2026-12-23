@@ -14,6 +14,7 @@ import { SPEAK_RULE, promptParts } from '../../../packages/core/src/prompt.js'
 import { drawnBubbles } from '../src/renderer/src/markdown.js'
 const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('const ran = await answer({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
 import { answer, openWorld } from '../src/main/answer.js'
+import { ownWork } from './helpers/own-work.js'
 import { chatMenu } from '../src/main/tool-kit.js'
 import { conversationProgress } from '../src/main/conversation-progress.js'
 import { turnGoals } from '../src/main/turn-state.js'
@@ -33,7 +34,8 @@ async function lead(message: string, history: { role: 'user' | 'assistant'; text
   try {
     const engine = { id: 'claude', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: '' } }, runTools: async (job: ToolSessionJob) => { jobs.push(job); for (const piece of said) job.onToken?.(piece); return { answer: said.length ? said.join('') : '네, 그렇게 할게요.' } } } as unknown as Engine
     const world = { ...await openWorld(root, engine), history: [...history] }
-    const { result, trace } = await answer(world, message, { tools: MENU })
+    const { build } = await ownWork(world, message, MENU)
+    const { result, trace } = await answer(world, message, { tools: [...MENU, build] })
     return { job: jobs[0], calls: jobs.length, posted: result?.answer, trace, rows: world.history, told: jobs.map(job => `${job.system}\n${job.opening ?? ''}\n${job.prompt}`).join('\n') }
   } finally { await rm(root, { recursive: true, force: true }) }
 }
@@ -266,7 +268,7 @@ describe('desk tool menus', () => {
       expect(names.filter(name => ['ppt_build', 'file_edit_package'].includes(name)), message).toEqual([])
     }
     const answerSource = source('answer.ts')
-    expect(answerSource).toContain('[...chat, build]')
+    expect(answerSource).toContain('...chat.filter(tool => tool.name !== BUILD_TOOL.name), ...making')
     expect(answerSource).not.toMatch(/DESK_TOOLS|deskMenu|closingBuilds/)
   })
 

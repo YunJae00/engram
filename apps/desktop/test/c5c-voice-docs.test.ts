@@ -11,6 +11,7 @@ vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 const answerSetInTurn = (ipc: string): number => ipc.slice(ipc.indexOf('const ran = await answer({'), ipc.indexOf('afterAnswer = async () => {')).split('result.answer = ').length - 1
 import { learningTools } from '../src/main/learning-wiring.js'
 import { answer, openWorld } from '../src/main/answer.js'
+import { ownWork } from './helpers/own-work.js'
 import { promptFor, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { openRuleLines } from '../../../packages/core/test/rules.js'
 
@@ -35,18 +36,19 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
     const book = { name: '스터디 출석부.xlsx', sheets: [{ sheet: '출석', rows: [['이름', '1주', '2주'], ['하린', '출석', '결석'], ['도경', '출석', '출석']] }] }
     const made = async (calls: boolean) => {
       await mkdir(resolve('tmp'), { recursive: true })
-      const jobs: ToolSessionJob[] = [], draft = '이름별로 주차 칸을 둔 출석부로 만들었어요.'
+      const jobs: ToolSessionJob[] = [], draft = '이름별로 주차 칸을 둔 출석부로 만들었어요.', receipts: string[] = []
       const engine = { id: 'mock', desktopToolIsolation: true, detect: async () => ({ installed: true, loggedIn: true }), run: async function* () { yield { type: 'result', text: 'x' } }, runTools: async (job: ToolSessionJob) => {
         jobs.push(job)
         const handOff = job.tools.find(tool => tool.name === 'build')
-        if (calls && handOff) { await handOff.run({ what: '스터디 출석부 엑셀' }, { task: ask }); throw new Error('handed to the build step') }
-        if (calls) await job.tools.find(tool => tool.name === 'file_create_workbook')!.run(book, { task: ask })
+        if (calls && handOff) { await handOff.run({ what: '스터디 출석부 엑셀' }, { task: ask }); return { answer: '' } }
+        if (calls) receipts.push(await job.tools.find(tool => tool.name === 'file_create_workbook')!.run(book, { task: ask }))
         return { answer: draft }
       } } as unknown as Engine
-      const world = await openWorld(await mkdtemp(resolve('tmp/c5c-doc-')), engine)
+      const world = await openWorld(await mkdtemp(resolve('tmp/c5c-doc-')), engine), work = await ownWork(world, ask)
       const { result } = await answer(world, ask)
+      const part = calls ? await work.part() : undefined
       const files = await readdir(join(world.paths.cache, 'artifacts')).catch(() => [] as string[])
-      return { result, jobs, world, draft, files }
+      return { result, part, receipts, jobs, world, draft, files }
     }
     const asked = await made(true)
     expect(asked.jobs).toHaveLength(2)
@@ -55,18 +57,18 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
     const told = `${asked.jobs[1]!.system}\n${asked.jobs[1]!.prompt}`
     for (const part of [...MAKES_NOT_ASKS, OWN_MATERIAL]) expect(told, part).toContain(part)
     expect(asked.jobs[1]!.tools.map(tool => tool.name)).toEqual(expect.arrayContaining(['file_create_workbook', 'file_edit_package', 'file_create_copy']))
-    expect(asked.result!.steps.map(step => step.tool)).toEqual(['file_create_workbook'])
-    const receipt = JSON.parse(asked.result!.steps[0]!.observation) as { path: string; completeReadback: boolean; sheets: { rows: unknown[][] }[] }
+    expect(asked.receipts).toHaveLength(1)
+    const receipt = JSON.parse(asked.receipts[0]!.slice(asked.receipts[0]!.indexOf('{'), asked.receipts[0]!.lastIndexOf('}') + 1)) as { path: string; completeReadback: boolean; sheets: { rows: unknown[][] }[] }
     expect(receipt.completeReadback).toBe(true)
     expect(receipt.sheets[0]!.rows).toEqual(book.sheets[0]!.rows)
     expect((await readFile(receipt.path)).subarray(0, 2).toString()).toBe('PK')
     expect(asked.files.filter(file => file.endsWith('스터디 출석부.xlsx'))).toHaveLength(1)
-    expect(asked.world.history.at(-1)).toEqual({ role: 'assistant', text: asked.draft })
+    expect(asked.part!.result).toBe(asked.draft)
     const spoken = await made(false)
     expect(spoken.result!.steps).toEqual([])
     expect(spoken.jobs.map(job => job.tier)).toEqual(['small'])
     expect(spoken.files.filter(file => file.endsWith('.xlsx'))).toEqual([])
-    expect(source('answer.ts')).toContain('[...chat, build]')
+    expect(source('answer.ts')).toContain('...chat.filter(tool => tool.name !== BUILD_TOOL.name), ...making')
     expect(source('answer.ts')).not.toMatch(/DESK_TOOLS|deskKind/)
     expect(core('prompt.ts')).toContain('press it: the app asks them first')
     expect(core('bot-page-tools.ts')).toContain('That source needs the person (a sign-in or a robot check) and was not read.')

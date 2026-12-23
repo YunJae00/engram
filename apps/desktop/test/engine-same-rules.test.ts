@@ -9,7 +9,7 @@ interface Spent { fresh: number; cached: number; output: number }
 const fixture = vi.hoisted(() => ({ turn: (async () => undefined) as (turn: unknown) => Promise<void>, models: [] as (string | undefined)[], connected: undefined as string | undefined, rpc: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => '' } }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), brainConnection: () => fixture.connected ? { model: fixture.connected } : null, codexProviderOverrides: () => [], connectionEnvironment: () => ({}) }))
+vi.mock('../src/main/brain-connections.js', () => ({ connectionFetch: vi.fn(), loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), brainConnection: () => fixture.connected ? { model: fixture.connected } : null, codexProviderOverrides: () => [], connectionEnvironment: () => ({}) }))
 vi.mock('../src/main/run-text.js', async original => ({ ...await original<typeof import('../src/main/run-text.js')>(), runText: async () => ({ code: 0, out: '[]' }) }))
 vi.mock('../src/main/engine-cloud.js', async original => ({ ...await original<typeof import('../src/main/engine-cloud.js')>(), codexBinary: () => 'fixture-codex', withHelpersOnPath: () => ({ PATH: 'fixture' }) }))
 vi.mock('../src/main/codex-native.js', async original => ({ ...await original<typeof import('../src/main/codex-native.js')>(), appServer: () => fixture.rpc }))

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MODEL_TIER, pickEngineTier, type Engine, type EngineCwd, type ReasoningEffort, type Tier, type ToolSessionJob } from 'core'
 
 const fixture = vi.hoisted(() => ({ native: vi.fn(), ask: vi.fn() }))
-vi.mock('../src/main/brain-connections.js', () => ({ loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), brainConnection: () => null, codexProviderOverrides: () => [], connectionEnvironment: () => ({}), decisionConnectionState: () => ({ available: false, reason: 'missing-connection' }) }))
+vi.mock('../src/main/brain-connections.js', () => ({ connectionFetch: vi.fn(), loadBrainConnections: async () => ({}), hasBrainConnection: () => false, probeConnection: vi.fn(), clearBrainConnection: vi.fn(), brainConnection: () => null, codexProviderOverrides: () => [], connectionEnvironment: () => ({}), decisionConnectionState: () => ({ available: false, reason: 'missing-connection' }) }))
 vi.mock('../src/main/codex-native.js', () => ({ appServer: () => 'fixture-rpc', runCodexNative: fixture.native, warmCodexSession: vi.fn(), codexSpareCount: () => 1, codexSpareFolders: () => [], openCodexSpare: () => ({ stale: false, close: () => {} }), closeCodexSession: () => {}, closeCodexSessions: () => {} }))
 vi.mock('../src/main/engine-codex-voice.js', () => ({ VoiceLost: class extends Error {}, CodexVoice: class {
   closed = false
@@ -16,6 +16,7 @@ vi.mock('../src/main/engine-cloud.js', async (original) => ({ ...await original<
 vi.mock('../src/main/run-text.js', async (original) => ({ ...await original<typeof import('../src/main/run-text.js')>(), runText: async () => ({ code: 0, out: '[]' }) }))
 import { CODEX_TIER, CodexEngine, closeCodexSessions } from '../src/main/engine-codex.js'
 import { answer, openWorld } from '../src/main/answer.js'
+import { ownWork } from './helpers/own-work.js'
 
 const WORKDIR = '/ferry' as EngineCwd
 const scratch: string[] = []
@@ -56,15 +57,20 @@ describe('only the lead ends a turn, on every engine', () => {
     expect(trace.first?.text).toBe('시간표부터 볼게요.')
   })
 
-  it.each(ENGINES)('on %s, every lead starts on the small tier with the same effort, model and chat menu plus build', async id => {
+  it.each(ENGINES)('on %s, every lead starts on the small tier with the same effort, model and chat menu, plus build when it has a team to run its own part', async id => {
     const first = await leadWorld(id, '창고 열쇠는 두 번째 서랍에 있어요.'), second = await leadWorld(id, '창고 열쇠는 두 번째 서랍에 있어요.')
     await answer(first.world, '창고 열쇠 어디 뒀지?')
     await answer(second.world, '우체국 몇 시에 닫아?')
     const [one, two] = [first.jobs[0]!, second.jobs[0]!]
+    expect(one.tools.map(tool => tool.name)).not.toContain('build')
+    await ownWork(first.world, '창고 열쇠 어디 뒀지?')
+    await answer(first.world, '창고 열쇠 어디 뒀지?')
+    const made = first.jobs[1]!
     expect([one.tier, two.tier]).toEqual([MODEL_TIER.lead, MODEL_TIER.lead])
     expect([two.effort, two.model]).toEqual([one.effort, one.model])
-    expect(one.tools.map(tool => tool.name)).toContain('build')
     expect(one.tools.map(tool => tool.name)).toEqual(two.tools.map(tool => tool.name))
+    expect([made.tier, made.effort, made.model]).toEqual([one.tier, one.effort, one.model])
+    expect(made.tools.map(tool => tool.name)).toContain('build')
   })
 })
 
