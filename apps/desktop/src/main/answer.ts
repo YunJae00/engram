@@ -163,7 +163,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const { paths, botId, room } = world
   const { lane, channel } = placeOfWorld(world)
   const engine = world.team?.leadEngine(channel, world.engine) ?? world.engine
-  const { signal, internal, waits, scheduled, pass, result: resultRow, takeSteer, tools, context, onToken, onReset, onUnsaid, onStep, onFirst, skills, native: offered, teammate, ...loop } = options
+  const { signal, internal, waits, scheduled, pass, result: resultRow, takeSteer, steered, tools, context, onToken, onReset, onUnsaid, onStep, onFirst, skills, native: offered, teammate, ...loop } = options
   const by = room ? { id: botId, name: room.speaker } : undefined
   const history = historyFor(world.history.filter(one => !one.progress && !one.error), botId, room)
   const asked = { role: 'user' as const, text: message }
@@ -171,24 +171,21 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const started = performance.now()
   const ms = () => Math.round(performance.now() - started)
   const trace: AnswerTrace = { message, steps: [], final: { text: '', ms: 0 }, end: 'done' }
-  const session = resultRow ? `report:${lane}` : lane
   const shortlist = whenReady(skills ? skills() : Promise.resolve(undefined))
   let firstRow: World['history'][number] | undefined
   let streamed = '', said = '', firstDone = false, result: AgentLoopResult | undefined, failure: unknown
   let first: string | undefined, firstKept: Promise<void> = Promise.resolve(), delegations = 0, nothingToAdd = false
-  const called: string[] = []
-  const handedOff = (): boolean => first !== undefined && !heard.length && delegations > 0 && called.every(name => DELEGATING.includes(name))
+  const handedOff = (): boolean => first !== undefined && !heard.length && delegations > 0
   const handing: Promise<void>[] = []
   const kept = (tool: AgentTool): AgentTool => ({ ...tool, run: async (args, ctx) => {
     await firstKept
-    called.push(tool.name)
     const fact = tool.run(args, ctx)
     if (DELEGATING.includes(tool.name)) handing.push(fact.then(said => { if (startedWork(tool.name, said)) delegations++ }, () => undefined))
     return fact
-  }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; called.push(tool.name); return tool.runRich!(args, ctx) } } : {}) })
+  }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return tool.runRich!(args, ctx) } } : {}) })
   const heard: string[] = []
-  const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })
-  let native = offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = await reachable(paths, tools ?? worldTools(world, message, signal, native))
+  const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })
+  let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native))
   let memory: string | undefined
   const handOver = handOverFirst()
   const step = (role: NonNullable<LoopOptions['role']>, notes: PromptContext, menu: AgentTool[], commands?: NativeTools, stop?: AbortSignal): Promise<AgentLoopResult> => {
@@ -198,14 +195,14 @@ export async function answer(world: World, message: string, options: AnswerOptio
       guided: false,
       history,
       ...loop,
-      session,
+      session: lane,
       ...(teammate ? { persona: teammate } : memory ? { memory } : {}),
       ...(picked ? { skills: picked } : {}),
       role,
-      ...(role === 'build' ? { session: `${session}:build` } : {}),
+      ...(role === 'build' ? { session: `${lane}:build` } : {}),
       ...(commands ? { native: commands } : {}),
       ...(ended ? { signal: ended } : {}),
-      ...(steer ? { takeSteer: steer } : {}),
+      ...(steer ? { takeSteer: steer, ...(steered ? { steered } : {}) } : {}),
       owed: handOver.owed,
       context: notes,
       onStep: line => { trace.steps.push({ line, ms: ms() }); onStep?.(line) },
@@ -230,7 +227,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   try {
     memory = [memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, botId), message), loop.memory].filter(Boolean).join('\n\n') || undefined
     const jobs = await listTasks(paths)
-    if (waits && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)).map(tool => ({ ...tool, run: (args, ctx) => heard.length ? tool.run(args, ctx) : Promise.resolve(UNASKED_CHANGE) })); native = undefined }
+    if (waits && !resultRow && jobs.some(job => job.botId === botId && job.state === 'running' && backgroundOpen(job))) { everyTool = everyTool.filter(tool => RUNNING_JOB_TOOLS.includes(tool.name)).map(tool => ({ ...tool, run: (args, ctx) => heard.length ? tool.run(args, ctx) : Promise.resolve(UNASKED_CHANGE) })); native = undefined }
     const bots = await loadBots(paths)
     const named = room || internal ? [] : mentions(message, mentionRoster(bots, botId)).map(id => bots.find(bot => bot.id === id)!.name.trim())
     const peers = internal || !everyTool.some(tool => tool.name === 'ask_peer') ? [] : mentions(message, peerRoster((await readFriends(paths)).friends, bots))

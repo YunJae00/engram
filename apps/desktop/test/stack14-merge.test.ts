@@ -76,7 +76,7 @@ describe('stack-14 merge: a part retried empty reaches the writer as a missing p
     expect(backs.map(one => [one.who, one.state])).toEqual([['하람', 'done'], ['남해 여객선 운항 여부', 'ended:no-result']])
     expect(backs[0]!.result).toBe(GEOJE)
     expect(backs[1]!.result).toBeUndefined()
-    expect(continuationPrompt(await task(), 'report')).toContain('its name, what they found, its source link; nothing after it. Call no tools.')
+    expect(continuationPrompt(await task(), 'report')).toContain('its name, what they found, its source link; nothing after it.\n')
     expect(quick).toEqual([])
   })
 })

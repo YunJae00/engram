@@ -30,6 +30,8 @@ import {
   closeJob,
   jobOpen,
   handedBackYet,
+  dueOwed,
+  resultKey,
   jobParts,
   lateOwed,
   lateShown,
@@ -132,7 +134,7 @@ export function taskRunner(deps: {
   stop(channel: string, said: string): Promise<boolean>
   broadcast(event: EngramEvent): void
   remember(text: string): Promise<void>
-  deliver(channel: string, text: string, asked?: string, key?: string, files?: readonly FileCard[], allowed?: () => boolean, resend?: boolean, room?: RoomTurn): Promise<boolean>
+  deliver(channel: string, text: string, asked?: string, key?: string, files?: readonly FileCard[], allowed?: () => boolean, resend?: boolean, room?: RoomTurn, replace?: boolean): Promise<boolean>
   learn?(question: string, answer: string, goal: string): void
   notify(task: DelegatedTask): void
   meaning?: MeaningScores
@@ -321,9 +323,9 @@ export function taskRunner(deps: {
   const deliverClose = async (id: string): Promise<boolean> => {
     const task = (await listTasks(paths)).find(one => one.id === id)
     if (!task?.close || task.close.phase !== 'ready' || task.state === 'stopped') return false
-    const ready = task.close, room = await roomOf(task)
+    const ready = task.close, room = await roomOf(task), row = ready.covers.length && !ready.fixedKind ? resultKey(id) : undefined
     if (room) await floor.take(room.id, task.botId, true)
-    const delivered = task.from && !ready.fixedKind ? true : await deps.deliver(channelOf(task), ready.draft ?? '', ready.asked, ready.key, ready.files, () => !stopped.has(channelOf(task)), ready.fixedKind === 'sign-in', room).then(async kept => { if (kept && room) await spoke(paths, room.id, task.botId); return kept }).catch((error: unknown) => { retryReady(id); throw error }).finally(() => { if (room) floor.leave(room.id, task.botId) })
+    const delivered = task.from && !ready.fixedKind ? true : await deps.deliver(channelOf(task), ready.draft ?? '', ready.asked, row ?? ready.key, ready.files, () => !stopped.has(channelOf(task)), ready.fixedKind === 'sign-in', room, !!row).then(async kept => { if (kept && room) await spoke(paths, room.id, task.botId); return kept }).catch((error: unknown) => { retryReady(id); throw error }).finally(() => { if (room) floor.leave(room.id, task.botId) })
     if (!delivered) { if (!stopped.has(channelOf(task))) retryReady(id); return false }
     await updateTask(paths, id, current => {
       if (current.close?.key !== ready.key || current.close.phase !== 'ready' || current.state === 'stopped') return
@@ -605,7 +607,7 @@ export function taskRunner(deps: {
     if (stopped.has(channel) || (before?.state === 'waiting' && forPerson(before))) return
     const task = await edit(id, t => {
       if (t.state !== 'waiting' || forPerson(t)) return
-      if (((backgroundOpen(t) || resultOwed(t)) && handedBackYet(t)) || (resultOwed(t) && !jobOpen(t)) || !jobParts(t).length) setState(t, 'queued')
+      if ((backgroundOpen(t) ? dueOwed(t) : resultOwed(t) && (handedBackYet(t) || !jobOpen(t))) || !jobParts(t).length) setState(t, 'queued')
       else if (!jobOpen(t) && t.awaitingEmployees && !t.team?.members.some(m => m.state === 'waiting')) closeJob(t, 'delivered', 'Done; every part was already reported.')
     })
     if (task?.state === 'done') await finished(task)

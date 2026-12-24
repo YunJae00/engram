@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { createTask, listTasks, readBotTranscript, updateTask } from 'core'
+import { createTask, listTasks, readBotTranscript, resultKey, updateTask } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { fakeClock, ripe } from './helpers/fake-clock.js'
 
@@ -71,9 +71,10 @@ it('keeps one keyed draft across model, append, stop and restart outcomes', asyn
       }
       const task = (await listTasks(world.paths))[0]!
       const allRows = (await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.role === 'assistant' && turn.key)
-      const rows = allRows.filter(turn => turn.key === key)
-      expect(new Set(world.attemptedKeys), label).toEqual(new Set([key!]))
-      expect(new Set(allRows.map(turn => turn.key)), label).toEqual(new Set(allRows.length ? [key] : []))
+      const row = task.close?.covers.length && !task.close.fixedKind ? resultKey(task.id) : key!
+      const rows = allRows.filter(turn => turn.key === row)
+      expect(new Set(world.attemptedKeys), label).toEqual(new Set([row]))
+      expect(new Set(allRows.map(turn => turn.key)), label).toEqual(new Set(allRows.length ? [row] : []))
       for (const written of new Set(allRows.map(turn => turn.key))) expect(allRows.filter(turn => turn.key === written), label).toHaveLength(1)
       if (rowsWhenStopped) expect(allRows.map(turn => turn.key), label).toEqual(rowsWhenStopped)
       expect(calls, label).toBe(model === 'cap' ? 0 : model === 'answer' ? 1 : 2)

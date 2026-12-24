@@ -42,6 +42,8 @@ export async function arrive(arrival: Arrival): Promise<void> {
   note.show()
 }
 
+export const untold = (arrival: Arrival | undefined): void => { if (arrival) told.delete(arrival.key) }
+
 export const arrived = (arrival: Arrival | undefined): void => { if (arrival) void arrive(arrival).catch(error => flog('arrivals', error)) }
 
 export function roomNames(paths: VaultPaths, friendRooms: () => Promise<readonly { room: string; name: string }[]>): Named {

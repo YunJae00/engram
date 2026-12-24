@@ -90,7 +90,7 @@ it('agents that reached no page get no empty result step at the due; each is tol
   expect(readCard(answer).fact).toMatch(/^No part is running; nothing more will arrive\./)
   expect(answer).not.toMatch(/https?:/)
   expect(answer).not.toContain('이번엔 못 찾았어요')
-  expect(answer).toContain('its name, what they found, its source link; nothing after it. Call no tools.')
+  expect(answer).toContain('its name, what they found, its source link; nothing after it.\n')
 })
 
 it('c4: agents stopped at their late ceiling before they handed anything back, the answer-now round included, end as timed out, with no row and none of their drafts written for them', async () => {

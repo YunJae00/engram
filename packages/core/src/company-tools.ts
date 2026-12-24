@@ -10,7 +10,7 @@ import { recordSent, type SentWho } from './sent-record.js'
 import { REFUSED_WORDS } from './friend-exchange.js'
 import { createMember, delivered, jobPart, memberOpen, partName, peerItemId, rootOf, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { settleMember, TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
-import { backToWork, jobParts, markTold, cardParts, oneOfEach, transitionJob } from './job-ledger.js'
+import { backToWork, jobParts, markTold, oneOfEach, transitionJob } from './job-ledger.js'
 import { BUILD_TOOL } from './prompt.js'
 import type { VaultPaths } from './vault.js'
 export { handedFrom }
@@ -154,11 +154,7 @@ const runningNow = (members: readonly TeamMember[]): string => members.filter(m 
 export type PartOutcome = 'found' | 'nothing-in-period' | 'working' | 'unfinished'
 export const partOutcome = (m: TeamMember): PartOutcome => atWork(m) ? 'working' : m.data?.nothing ? 'nothing-in-period' : m.data?.facts.length || m.data?.items?.length || (!m.unfinished && !m.data && !!delivered(m)) ? 'found' : 'unfinished'
 
-function partsOf(task: DelegatedTask | undefined): TeamMember[] {
-  const all = (task?.team?.members ?? []).filter(m => m.background && (!!m.botId || !!m.own) && !(m.state === 'released' && !m.result))
-  const shown = task ? cardParts(task) : []
-  return all.some(m => m.told) || task?.team?.lateTold ? all.filter(m => shown.includes(m)) : all
-}
+const partsOf = (task: DelegatedTask | undefined): TeamMember[] => (task?.team?.members ?? []).filter(m => m.background && (!!m.botId || !!m.own) && !(m.state === 'released' && !m.result))
 export const teamFiles = (task: DelegatedTask | undefined, ending = false): FileCard[] => oneOfEach(partsOf(task).flatMap(m => atWork(m) && !ending ? [] : m.cards ?? []))
 export function lateParts(task: DelegatedTask): string[] {
   const parts = (task.team?.members ?? []).filter(m => m.background && (!!m.botId || !!m.own) && jobPart(m))

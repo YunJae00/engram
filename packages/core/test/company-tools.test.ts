@@ -1165,7 +1165,7 @@ test('c16a: in the record the lead writes the week from, a teammate\'s second jo
   expect(note).toContain('나들이 문구 쓰기 (하람한테 받아서) → 1. 바다 보러 가요 (이든, 2026-11-16)')
 })
 
-test('a part still at work when the others are handed back is in the hand-back as working, and is handed back alone afterwards', () => {
+test('a part still at work when the others are handed back is in the hand-back as working, and afterwards the whole result is handed back again with the earlier part marked told', () => {
   const done = part('m1', '하늘', '빵집 개점일', { background: true, result: `3월 4일에 열어요. ${BAKERY}` }), slow = part('m2', '보람', '둘레길 통제 구간', { background: true, state: 'working' })
   const t = teamTask([done, slow])
   expect(lateParts(t)).toEqual(['m2'])
@@ -1173,9 +1173,10 @@ test('a part still at work when the others are handed back is in the hand-back a
   expect(lateParts(t)).toEqual([])
   expect(lateParts(teamTask([{ ...done, then: { botId: 'bot-m2', who: '보람', brief: '안내 문구 써' } }, part('m2', '보람', handoffBrief('안내 문구 써', '하늘', done.result!), { background: true, state: 'working', givenBy: { task: 'job', part: 'm1' } })]))).toEqual(['m2'])
   expect(card(t).backs.map(r => [r.who, r.state, r.result])).toEqual([['하늘', 'done', done.result], ['보람', 'working', undefined]])
+  done.told = true
   lateShown(t)
   Object.assign(slow, { state: 'done', result: `2구간이 막혔어요. ${TRAIL}` })
-  expect(card(t).backs.map(r => [r.who, r.result])).toEqual([['보람', slow.result]])
+  expect(card(t).backs.map(r => [r.who, r.result, r.told])).toEqual([['하늘', done.result, true], ['보람', slow.result, undefined]])
   lateShown(t)
   expect(lateOwed(t)).toBe(false)
 })
@@ -1290,13 +1291,14 @@ test('the lead sentence of a result is the model\'s own: it is posted unchanged 
   for (const [ask, draft] of [['도서관 여는 시간 찾아줘', `평일 9시에 열어요. [도서관](${LIBRARY})`], ['빵집 문구 써줘', '갓 구운 아침을 드려요.']] as const) expect(await posted(draft, ask)).toBe(draft)
 })
 
-test('a late part that never came is handed back alone as failed, for the lead to say in one plain line', () => {
+test('a late part that never came is handed back as failed beside the part already told, for the lead to say in one plain line', () => {
   const done = part('m1', '하늘', '빵집 개점일', { background: true, result: `3월 4일에 열어요. ${BAKERY}` }), slow = part('m2', '보람', '둘레길 통제 구간', { background: true, state: 'working' })
   const t = teamTask([done, slow])
   markLate(t)
+  done.told = true
   lateShown(t)
   Object.assign(slow, { state: 'failed', result: 'Failed: it ran out of time before it reported anything.' })
-  expect(card(t).backs.map(r => [r.who, r.state])).toEqual([['보람', 'ended:error']])
+  expect(card(t).backs.map(r => [r.who, r.state, r.told])).toEqual([['하늘', 'done', true], ['보람', 'ended:error', undefined]])
   expect(partOutcome(slow)).toBe('unfinished')
 })
 

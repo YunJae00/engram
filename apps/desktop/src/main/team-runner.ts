@@ -337,8 +337,8 @@ export function teamRunner(deps: {
     partWaits.delete(`${taskId}/${part}`)
     if (wait) wait.go(next)
     else if (next) void waitPeer(taskId, channel, next).then(() => tell(taskId, channel)).catch(error => flog('team', error))
-    if (landed! === 'late') await report?.(channel, taskId)
-    else if (!wait && !next) await tell(taskId, channel)
+    if (landed! === 'late') told.delete(taskId)
+    if (!wait && !next) await tell(taskId, channel)
   }
 
   async function endPart(taskId: string, id: string, error: unknown): Promise<void> {
@@ -357,7 +357,7 @@ export function teamRunner(deps: {
     const wait = partWaits.get(`${taskId}/${part}`)
     partWaits.delete(`${taskId}/${part}`)
     wait?.go()
-    if (landed! === 'late') await report?.(channel, taskId)
+    if (landed! === 'late') { told.delete(taskId); await tell(taskId, channel) }
   }
   async function sendFriend(entry: Parameters<NonNullable<typeof deps.peer>>[0]): Promise<{ reachable: boolean } | { refused: string }> {
     const queued = await deps.peer!(entry).catch((error: unknown) => { flog('team', error); return { refused: 'no_answer' } })

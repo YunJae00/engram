@@ -316,7 +316,7 @@ test('a long counted hand-back costs one short mark per later citation, never a 
   expect(card.parts.map(p => p.sources)).toEqual(parts.map(p => p.items.flatMap(item => item.sources)))
 })
 
-test('the turns after the result: a later turn of the job carries no hand-back, and a late part\'s own result step carries only that part', () => {
+test('the turns after the result: a later turn of the job carries no hand-back, and the result step after a late part lands carries every part again, the one already told marked', () => {
   const ask = '이번 주 동네 도서관 두 곳 휴관일 알려줘', early = 'https://lib-a.example.kr/closed', late = 'https://lib-b.example.kr/closed'
   const task = { ...job([settled(member({ id: 'a', role: '도하', brief: '가람도서관 휴관일' }), '가람도서관은 월요일에 쉬어요', [early]), member({ id: 'b', role: '이안', brief: '누리도서관 휴관일', late: true })]), goal: ask }
   task.team!.ask = ask
@@ -330,8 +330,8 @@ test('the turns after the result: a later turn of the job carries no hand-back, 
   }
   settled(task.team!.members[1]!, '누리도서관은 화요일에 쉬어요', [late])
   const second = continuationPrompt(task, 'report')
-  expect(readCard(second).parts).toEqual([{ who: '이안', state: 'done', result: '누리도서관은 화요일에 쉬어요', sources: [late] }])
-  expect(second).not.toContain(early)
+  expect(readCard(second).parts).toEqual([{ who: '도하', state: 'done', result: '가람도서관은 월요일에 쉬어요', sources: [early] }, { who: '이안', state: 'done', result: '누리도서관은 화요일에 쉬어요', sources: [late] }])
+  expect(second).toContain('This replaces your earlier result message where it stands')
 })
 
 test('a teammate who takes a hand-over and also has a part of their own: the card shows the hand-over still being written as at work next to the finished find, never holding either back', () => {

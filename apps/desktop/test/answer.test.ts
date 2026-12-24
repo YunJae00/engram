@@ -285,16 +285,18 @@ describe('answer is the one entry the app and the runner share', () => {
 })
 
 describe('a room is its own conversation', () => {
-  it('a bot answering in a group room runs in that room\'s own session, whatever session its 1:1 options carried, also for a result step', async () => {
-    const keys: string[] = []
-    const engine = fake(async job => { keys.push(job.sessionKey ?? ''); return '좋아요.' })
+  it('a bot answering in a group room runs in that room\'s own session, whatever session its 1:1 options carried, and a result step runs in the speaker\'s own session with no tools', async () => {
+    const keys: string[] = [], menus: number[] = []
+    const engine = fake(async job => { keys.push(job.sessionKey ?? ''); menus.push(job.tools.length); return '좋아요.' })
     const world = await openWorld(await temp(), engine)
     const room = { id: 'room-7', name: '주말 모임', speaker: '가람' }
     await answer(world, '주말에 등산 갈까?', { internal: true })
     await answer({ ...world, room }, '주말에 등산 갈까?', { internal: true })
     await answer({ ...world, room }, '결과 정리해 줘', { internal: true, result: true })
     await answer(world, '결과 정리해 줘', { internal: true, result: true })
-    expect(keys).toEqual([world.botId, `room-7@${world.botId}`, `report:room-7@${world.botId}`, `report:${world.botId}`])
+    expect(keys).toEqual([world.botId, `room-7@${world.botId}`, `room-7@${world.botId}`, world.botId])
+    expect(menus.slice(2)).toEqual([0, 0])
+    expect(menus[0]).toBeGreaterThan(0)
   })
 })
 
@@ -517,14 +519,29 @@ describe('a delegating step keeps only its first line', () => {
     expect(done.delegated).toBeUndefined()
   })
 
-  it('a step that also read something keeps its answer: only a step whose every call handed work over drops its trailing text', async () => {
+  it('a step that read something before it handed work over keeps only its first line too: once work is handed over, nothing it writes afterwards is kept', async () => {
     const look: AgentTool = { name: 'search_web', description: 'searches', argsSchema: { type: 'object' }, acts: false, run: async () => 'results' }
     const engine = { ...handing({ before: '장소부터 볼게요.', after: '잠실 체육관이 비어 있어요. 서진한테 예약도 맡겼어요.' }) } as Engine
     const runTools = engine.runTools!
     engine.runTools = async job => { job.onToken?.('장소부터 볼게요.'); job.onReset?.('search_web'); await job.tools.find(tool => tool.name === 'search_web')!.run({}, { task: '' }); return runTools({ ...job, onToken: () => undefined }) }
     const done = await answer(await openWorld(await temp(), engine), '체육대회 장소 찾고 서진한테 예약 맡겨', { tools: [assign, look], onFirst: async () => undefined })
-    expect(done.result?.answer).toBe('잠실 체육관이 비어 있어요. 서진한테 예약도 맡겼어요.')
-    expect(done.delegated).toBeUndefined()
+    expect(done.result?.answer).toBe('')
+    expect(done.first).toBe('장소부터 볼게요.')
+    expect(done.delegated).toBe(true)
+  })
+
+  it('a step that changes the team first, then hands work over, then writes more keeps only its first line and streams nothing after the hand-off', async () => {
+    const team: AgentTool = { name: 'team', description: 'changes the team', argsSchema: { type: 'object' }, acts: false, facts: true, run: async () => JSON.stringify({ added: ['라온', '보미'] }) }
+    const engine = { ...handing({ after: '라온이랑 보미한테 나눠 줬어요. 다른 조건이 있으면 알려 주세요.' }) } as Engine
+    const runTools = engine.runTools!
+    engine.runTools = async job => { job.onToken?.('둘을 팀에 넣고 나눠 줄게요.'); job.onReset?.('team'); await job.tools.find(tool => tool.name === 'team')!.run({}, { task: '' }); return runTools(job) }
+    const kept: string[] = [], streamed: string[] = []
+    const done = await answer(await openWorld(await temp(), engine), '봄 소풍 도시락 집이랑 버스 대절 알아볼 사람 둘 만들어서 맡겨 줘', { tools: [team, assign], onFirst: async text => { kept.push(text) }, onToken: text => { streamed.push(text) } })
+    expect(kept).toEqual(['둘을 팀에 넣고 나눠 줄게요.'])
+    expect(streamed).toEqual(['둘을 팀에 넣고 나눠 줄게요.'])
+    expect(done.result?.answer).toBe('')
+    expect(done.first).toBe('둘을 팀에 넣고 나눠 줄게요.')
+    expect(done.delegated).toBe(true)
   })
 
   it('a step that read a message the person sent meanwhile keeps the text it wrote for that message', async () => {

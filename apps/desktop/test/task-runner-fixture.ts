@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, vi } from 'vitest'
-import { appendBotTurn, keptTurn, listTasks, writeCapture, type VaultPaths } from 'core'
+import { appendBotTurn, keptTurn, listTasks, putTurn, writeCapture, type VaultPaths } from 'core'
 import type { ChatRequestDto, EngramEvent } from '../src/shared/types.js'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
@@ -36,16 +36,16 @@ export async function setup(script: Script, offered?: (channel: string) => boole
     remember: async (text) => { remembered.push(text); await writeCapture(paths.inbox, text) },
     notify: (task) => notified.push(`${task.state}: ${task.goal}`),
     learn: (question, answer) => learned.push([question, answer]),
-    deliver: async (channel, text, asked, key, _files, allowed) => {
+    deliver: async (channel, text, asked, key, _files, allowed, _resend, _room, replace) => {
       if (key) attemptedKeys.push(key)
       await deliveryHook?.('before', runner)
       const fault = failDelivery?.()
       if (fault === true) throw new Error('scripted transcript failure')
-      const added = await appendBotTurn(paths, roomOfChannel(channel)!, { role: 'assistant', text, at: new Date().toISOString(), ...(key ? { key } : {}) }, allowed)
+      const added = (await putTurn(paths, roomOfChannel(channel)!, { role: 'assistant', text, at: new Date().toISOString(), ...(key ? { key } : {}) }, allowed, replace)).stored
       await deliveryHook?.('after', runner)
       if (fault === 'after') throw new Error('scripted transcript failure')
       if (added) { delivered.push(text); deliveredAsked.push(asked); events.push({ type: 'chat:done', channel, text }) }
-      return added || !!(key && await keptTurn(paths, roomOfChannel(channel)!, key))
+      return added || !replace && !!(key && await keptTurn(paths, roomOfChannel(channel)!, key))
     },
     ...(closing ? { closing } : {}),
   })

@@ -114,7 +114,7 @@ test('the period searched matches the period asked, by date arithmetic, and the 
   expect([new Date(2026, 10, 15), new Date(2026, 10, 16), new Date(2026, 10, 20), new Date(2026, 10, 23)].map(d => day(week, d))).toEqual([false, true, true, false])
 })
 
-test('stack-13 (c13a r3 #1): a part added after the deadline answer is owed in the hand-back after it, with the late ones', async () => {
+test('stack-13 (c13a r3 #1): a part added after the deadline answer is in the whole result written after it, with the late ones and the part already told marked', async () => {
   const { lateShown, lateOwed, markLate } = await import('../src/company-tools.js')
   const brief = (thing: string) => `이번 주 ${thing} 업데이트 조사`
   const team = { hires: 2, maxHires: 8, maxDepth: 2, big: false, members: [
@@ -123,6 +123,7 @@ test('stack-13 (c13a r3 #1): a part added after the deadline answer is owed in t
   ] }
   const job = { id: 't9', goal: '피그마, 캔바 이번 주 업데이트 알아봐줘', botId: 'lead', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team } as DelegatedTask
   expect(markLate(job)).toEqual(['m2'])
+  markTold(job, toldBy(job))
   lateShown(job)
   job.team!.members.push(member({ id: 'm3', role: '하람', brief: brief('미로'), topic: '미로', state: 'working', late: true }))
   const added = job.team!.members[2]!
@@ -130,15 +131,17 @@ test('stack-13 (c13a r3 #1): a part added after the deadline answer is owed in t
   Object.assign(job.team!.members[1]!, { state: 'done', result: '캔바가 표로 차트를 만드는 기능을 냈어요. https://www.canva.com/newsroom/1' })
   Object.assign(added, { state: 'done', result: '미로에 회의 요약이 생겼어요. https://miro.com/changelog/1' })
   const after = continuationPrompt(job, 'report')
-  expect(readCard(after).parts.map(r => [r.who, r.state])).toEqual([['이든', 'done'], [added.role, 'done']])
+  expect(readCard(after).parts.map(r => [r.who, r.state, r.told])).toEqual([['하람', 'done', true], ['이든', 'done', undefined], [added.role, 'done', undefined]])
+  expect(toldBy(job)).toEqual(['m2', 'm3'])
   expect(after).toContain('https://www.canva.com/newsroom/1')
   expect(after).toContain('https://miro.com/changelog/1')
-  expect(after).not.toContain('https://www.figma.com/release-notes/1')
+  expect(after).toContain('https://www.figma.com/release-notes/1')
+  expect(after).toContain('This replaces your earlier result message where it stands')
   lateShown(job)
   expect(lateOwed(job)).toBe(false)
 })
 
-test('each file a part made is attached to the result that carries that part, once, and a late part\'s file waits for its own result', async () => {
+test('each file a part made is attached to the result once, and a late part\'s file joins the same result when it is written again', async () => {
   const { teamFiles, lateShown, markLate } = await import('../src/company-tools.js')
   const poster = { name: '봄축제-포스터.pptx', href: 'aaaaaaaa-0000-4000-8000-000000000001-poster.pptx' }, budget = { name: '축제-예산표.xlsx', href: 'aaaaaaaa-0000-4000-8000-000000000002-budget.xlsx' }
   const team = { hires: 2, maxHires: 8, maxDepth: 2, big: false, members: [
@@ -152,5 +155,5 @@ test('each file a part made is attached to the result that carries that part, on
   markTold(job, toldBy(job))
   lateShown(job)
   Object.assign(job.team!.members[1]!, { state: 'done', result: '예산표를 만들었어요', cards: [budget] })
-  expect(teamFiles(job)).toEqual([budget])
+  expect(teamFiles(job)).toEqual([poster, budget])
 })

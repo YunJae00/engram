@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { vi } from 'vitest'
-import { appendBotTurn, createBot, initVault, keptTurn, listTasks, loadBots, openItems, readBotTranscript, sendPeer, type AgentTool, type Bot, type DelegatedTask, type HandBack, type InboxItem, type VaultPaths } from 'core'
+import { appendBotTurn, createBot, initVault, keptTurn, listTasks, loadBots, openItems, putTurn, readBotTranscript, sendPeer, type AgentTool, type Bot, type DelegatedTask, type HandBack, type InboxItem, type VaultPaths } from 'core'
 import { updateBot } from 'core/src/bots'
 import type { ChatRequestDto, EngramEvent } from '../src/shared/types.js'
 
@@ -60,10 +60,10 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
     broadcast: event => { events.push(event) },
     remember: async () => undefined,
     notify: task => { void team.settled(task) },
-    deliver: async (channel, text, _asked, key, _files, allowed, _resend, room) => {
+    deliver: async (channel, text, _asked, key, _files, allowed, _resend, room, replace) => {
       const at = placeOf(channel)!, where = room?.id ?? at.room, by = room ? { id: at.botId, name: nameOf(at.botId) } : undefined
-      const added = await appendBotTurn(paths, where, { role: 'assistant', text, at: new Date().toISOString(), ...(key ? { key } : {}), ...(by ? { by, ...(room?.turn ? { turn: room.turn } : {}) } : {}) }, allowed)
-      return added || !!(key && await keptTurn(paths, where, key))
+      const added = (await putTurn(paths, where, { role: 'assistant', text, at: new Date().toISOString(), ...(key ? { key } : {}), ...(by ? { by, ...(room?.turn ? { turn: room.turn } : {}) } : {}) }, allowed, replace)).stored
+      return added || !replace && !!(key && await keptTurn(paths, where, key))
     },
     peer: { state: (job, part, state) => team.peerState(job, part, state), back: (job, part, back) => team.peerBack(job, part, back), stop: async (channel, running, task) => { if (running) aborts.get(channel)?.abort(); if (task) await team.stop(channel, task) } },
   })

@@ -201,13 +201,13 @@
         "withAttachments": null
       },
       "claude": {
-        "system": 1935,
-        "tools": 49,
-        "toolChars": 23987,
-        "turn": 2323,
+        "system": 1425,
+        "tools": 0,
+        "toolChars": 0,
+        "turn": 2308,
         "conversation": 34385,
-        "fixedTypical": 28245,
-        "fixedCap": 62738,
+        "fixedTypical": 3733,
+        "fixedCap": 38226,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {
@@ -217,13 +217,13 @@
         }
       },
       "codex": {
-        "system": 1935,
-        "tools": 49,
-        "toolChars": 23350,
-        "turn": 2323,
+        "system": 1425,
+        "tools": 0,
+        "toolChars": 0,
+        "turn": 2308,
         "conversation": 34385,
-        "fixedTypical": 27610,
-        "fixedCap": 62103,
+        "fixedTypical": 3735,
+        "fixedCap": 38228,
         "withMessage": null,
         "withAttachments": null,
         "layer3": {

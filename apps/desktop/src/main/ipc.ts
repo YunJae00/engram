@@ -16,6 +16,9 @@ import {
   noteActivation,
   appendBotTurn,
   keptTurn,
+  putTurn,
+  resultKey,
+  type BotTurn,
   newTurnId,
   roomTurns,
   roomNote,
@@ -137,7 +140,7 @@ import { taskRunner, type TaskTurn, type TurnOutcome } from './task-runner.js'
 import { canLearnTurn } from './task-result-state.js'; import { leadOf, teamRunner } from './team-runner.js'
 import { peerWork } from './part-tools.js'
 import { activeAccountProfile } from './account-profiles.js'
-import { arrived, hearArrivals, roomNames, taskArrival } from './arrivals.js'
+import { arrived, hearArrivals, roomNames, taskArrival, turnArrival, untold } from './arrivals.js'
 import { awayReady, vaultIo } from './away-summary.js'
 import { isKorean } from './task-closing.js'
 import { startWorkMap, workMapShortcuts } from './work-map-job.js'
@@ -161,9 +164,9 @@ import { friendRoom, isRoom } from '../shared/rooms.js'
 import { botChannel, botOfPlace, placeOf, roomOfChannel, workChannel } from '../shared/place.js'
 import { signInFor } from './page-sign-in.js'
 import { livePartRooms, roomJobs } from './room-jobs.js'
-import { isOwnRoom, lookAt, readList, seeLanded, storedSeen } from './rooms.js'
+import { isOwnRoom, lookAt, readList, seeLanded, storedSeen, unsee } from './rooms.js'
 import { showUnread } from './unread-badge.js'
-import { closeRoom, onRoomFocus, onRoomWindows, openRoom, roomWindows, showInMain } from './room-window.js'
+import { closeRoom, onRoomFocus, onRoomWindows, openRoom, roomFocused, roomWindows, showInMain } from './room-window.js'
 import { friendLoopback, friendWindowTransport } from './friend-window.js'
 import { appOffice } from './office-port.js'
 import { artifactDirectory, linkedOutputs, taskOutputs, taskRoot } from './file-work.js'
@@ -1078,13 +1081,16 @@ export function registerIpc(ctx: VaultContext): Voice {
     broadcast,
     remember: async (text) => { await writeCapture(paths.inbox, text); runPipelineSoon(ctx, 'librarian: task result') },
     reviewRules: () => approvals.reviewRules(),
-    deliver: async (channel, text, asked, key, files, allowed, resend, room) => {
+    deliver: async (channel, text, asked, key, files, allowed, resend, room, replace) => {
       const body = finishProgress(channel, text)
       const botId = placeOf(channel)?.botId ?? '', where = room?.id ?? botId
       const by = room && { id: botId, name: (await loadBots(paths)).find(bot => bot.id === botId)?.name.trim() ?? '' }
-      const added = await appendBotTurn(paths, where, { role: 'assistant', text: body, work: progressWork(channel), at: shownAt(channel), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}), ...(key ? { key } : {}), ...(files?.length ? { files: [...files] } : {}), ...(by ? { by, ...(room.turn ? { turn: room.turn } : {}) } : {}) }, allowed)
-      if (added) broadcast({ type: 'chat:done', channel, text: body, ...(files?.length ? { files: [...files] } : {}), ...(resend ? { resend: true } : {}), ...(key ? { key } : {}), ...(by ? { by } : {}) })
-      return added || !!(key && await keptTurn(paths, where, key))
+      const row: BotTurn = { role: 'assistant', text: body, work: progressWork(channel), at: shownAt(channel), ...(asked ? { asked: withoutSecrets(asked, asked) } : {}), ...(key ? { key } : {}), ...(files?.length ? { files: [...files] } : {}), ...(by ? { by, ...(room.turn ? { turn: room.turn } : {}) } : {}) }
+      if (replace) untold(turnArrival(where, row))
+      const put = await putTurn(paths, where, row, allowed, replace)
+      if (put.replaced?.id && !roomFocused(where)) await unsee(seen, where, put.replaced.id)
+      if (put.stored) broadcast({ type: 'chat:done', channel, text: body, ...(files?.length ? { files: [...files] } : {}), ...(resend ? { resend: true } : {}), ...(key ? { key } : {}), ...(by ? { by } : {}) })
+      return put.stored || !replace && !!(key && await keptTurn(paths, where, key))
     },
     learn: (question, answer, goal) => learnFromAnswer(ctx, question, answer, goal),
     notify: (task) => { void team.settled(task).catch(error => flog('team', error)); arrived(taskArrival(task)) },
@@ -1497,6 +1503,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       let tokensUsed = 0
       const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\n') }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
+      const rewriting = !!reporting && !!await keptTurn(paths, view?.id ?? bot.id, resultKey(reporting.id))
       const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel))
       const steered: string[] = []
       const loop = {
@@ -1513,7 +1520,7 @@ export function registerIpc(ctx: VaultContext): Voice {
           audit('step', said ? { tool: said[1]!, detail: said[2]! } : { detail: line })
         },
         onStart: () => peer?.begin(),
-        onToken: text => { if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted && !peer && !view?.group) broadcast({ type: 'chat:token', channel, text }) },
+        onToken: text => { if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted && !peer && !view?.group && !rewriting) broadcast({ type: 'chat:token', channel, text }) },
         ...(stored.plan ? { plan: stored.plan } : {}),
         onPlan: (plan, finding) => record.plan(plan, finding),
         onObservation: (tool: string, observation: string, committed?: Record<string, unknown>) => {

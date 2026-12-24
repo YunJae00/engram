@@ -126,22 +126,28 @@ export function jobState(task: DelegatedTask): JobState {
 export const resultOwed = (task: DelegatedTask): boolean => !backgroundOpen(task) && jobParts(task).some(m => !m.told && over(m))
 export const handedBackYet = (task: DelegatedTask): boolean => jobParts(task).some(m => !m.told && ['found', 'nothing'].includes(partFact(m).as))
 
-export function cardParts(task: DelegatedTask): TeamMember[] {
-  const parts = jobParts(task)
-  return parts.some(m => m.told) ? parts.filter(m => !m.told) : task.team?.lateTold ? parts.filter(m => m.late) : parts
-}
+export const dueOwed = (task: DelegatedTask): boolean => !task.team?.lateTold && jobParts(task).some(m => m.late && !m.friend && atWork(m)) && handedBackYet(task)
 
-export const toldBy = (task: DelegatedTask): string[] => cardParts(task).filter(over).map(m => m.id)
+export const toldBy = (task: DelegatedTask): string[] => jobParts(task).filter(m => !m.told && over(m)).map(m => m.id)
 export function markTold(task: DelegatedTask, ids: readonly string[]): void {
   for (const m of task.team?.members ?? []) if (ids.includes(m.id) && over(m)) m.told = true
 }
 
-export function runningFact(task: DelegatedTask): string {
-  const parts = jobParts(task), names = (as: PartFate['as']): string => parts.filter(m => partFact(m).as === as).map(m => partName(m)).join(', ')
+const WAYS: Record<PartReason | 'nothing', string> = { ...REASON_WORDS, nothing: 'it found nothing' }
+export function resultFacts(task: DelegatedTask): string {
+  const parts = jobParts(task), facts = parts.map(partFact), names = (as: PartFate['as']): string => parts.filter((_, at) => facts[at]!.as === as).map(m => partName(m)).join(', ')
   const running = names('running'), asking = names('asking')
-  const asked = asking ? ` Not running, waiting on the person's answer: ${asking}. Its row says what it needs from them; nothing from it comes until they answer.` : ''
-  if (running) return `Still running: ${running}. Each gets its row and one plain sentence that it is coming; its result is posted in this thread when it ends.${asked}`
-  return `No part is running; nothing more will arrive${asking ? ' by itself' : ''}. Promise no later result; a part that ended without a result gets a row saying so plainly.${asked}`
+  const ended = facts.filter(fact => fact.as !== 'running' && fact.as !== 'asking'), ways = new Set(ended.map(fact => fact.as === 'ended' ? WAYS[fact.reason!] : fact.as === 'nothing' ? WAYS.nothing : ''))
+  const alike = ended.length > 1 && ways.size === 1 ? [...ways][0] : ''
+  const counted = parts.filter(m => m.want), want = counted.reduce((sum, m) => sum + m.want!, 0), back = counted.filter(over)
+  const short = back.reduce((sum, m) => sum + Math.max(0, m.want! - partFact(m).count), 0)
+  return [
+    running ? `Still running: ${running}. Each gets its row and one plain sentence that it is coming; this same message is written again, whole, when they end.` : `No part is running; nothing more will arrive${asking ? ' by itself' : ''}. Promise no later result; a part that ended without a result gets a row saying so plainly.`,
+    asking ? `Not running, waiting on the person's answer: ${asking}. Its row says what it needs from them; nothing from it comes until they answer.` : '',
+    alike ? `Every part that ended, ended the same way: ${alike}. Say that once, in a sentence, and draw no table of it.` : '',
+    counted.length ? `Items asked for in all: ${want}; short of that${back.length < counted.length ? ' so far' : ''}: ${short}.` : '',
+    parts.some(m => m.told) || task.team?.lateTold ? 'This replaces your earlier result message where it stands: write the whole result again, every part, told or new.' : '',
+  ].filter(Boolean).join(' ')
 }
 
 export function closeJob(task: DelegatedTask, as: JobEnd, line: string): JobEnd {

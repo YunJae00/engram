@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { TASK_TOKEN_BUDGET, createTask, readBotTranscript, friendLanded, reopenFriendPart, markLate, jobParts, jobState, listTasks, partFact, resultOwed, settleMember, updateTask, type DelegatedTask, type PartFate, type TaskTeam, type TeamMember } from 'core'
+import { TASK_TOKEN_BUDGET, createTask, readBotTranscript, resultKey, friendLanded, reopenFriendPart, markLate, jobParts, jobState, listTasks, partFact, resultOwed, settleMember, updateTask, type DelegatedTask, type PartFate, type TaskTeam, type TeamMember } from 'core'
 import { done, setup } from './task-runner-fixture.js'
 import { taskLimitMessage } from '../src/main/task-closing.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
@@ -31,6 +31,7 @@ const job = async (s: World): Promise<DelegatedTask> => (await listTasks(s.paths
 const reports = (s: World) => s.sent.filter(one => one.extra?.report)
 const fixedLines = (s: World) => s.events.filter(event => event.type === 'chat:done' && (event.text === taskLimitMessage(true) || event.text === taskLimitMessage(false)))
 const closing = (s: World) => s.events.filter(event => event.type === 'chat:done' && event.text.startsWith('결과:'))
+const resultRows = async (s: World) => { const key = resultKey((await job(s)).id); return (await readBotTranscript(s.paths, 'bot-1', Infinity)).filter(turn => turn.key === key) }
 const ended = async (s: World) => vi.waitFor(async () => { const task = await job(s); expect(['done', 'failed', 'stopped']).toContain(task.state); expect(s.runner.activeChannels()).toEqual([]); return task })
 
 function scripted(steps: Step[], ack: (s: World) => Promise<void>): { s: Promise<World> } {
@@ -171,7 +172,7 @@ describe('a result step that asks the person instead of writing the result', () 
 })
 
 describe('the due time and a part that lands after it', () => {
-  it('an interim step tells what is back and names the running part; the part that lands gets one more turn with only itself, and the job closes then', async () => {
+  it('an interim step tells what is back and names the running part; when that part lands the whole result is written once more into the same message, and the job closes then', async () => {
     const s = await scripted(['answers', 'answers'], seedTeam(member('m1'), member('m2'))).s
     await s.chat('환율이랑 금리, 민수랑 가을한테 나눠서 조사 좀 부탁해줘')
     await updateTask(s.paths, (await job(s)).id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); t.team!.members[1]!.late = true })
@@ -188,10 +189,12 @@ describe('the due time and a part that lands after it', () => {
     await s.runner.report((await job(s)).id, CHANNEL)
     const task = await ended(s)
     const last = readCard(reports(s)[1]!.request.message)
-    expect(last.parts.map(part => [part.who, part.state])).toEqual([['가을', 'ended:timed-out']])
+    expect(last.parts.map(part => [part.who, part.state, part.told])).toEqual([['민수', 'done', true], ['가을', 'ended:timed-out', undefined]])
     expect(last.fact).toMatch(/^No part is running/)
+    expect(last.fact).toContain('This replaces your earlier result message where it stands')
     expect(jobState(task)).toBe('delivered')
     expect(closing(s)).toHaveLength(2)
+    expect(await resultRows(s)).toHaveLength(1)
     expect(fixedLines(s)).toHaveLength(0)
   })
 
@@ -242,10 +245,11 @@ describe('a friend\'s bot that has not answered by the due time, or was away fro
     expect(await landed(s, { answer: '저녁 아홉 시까지 열어요.' })).toBe('late')
     await s.runner.report(id, CHANNEL)
     const task = await ended(s)
-    expect(readCard(reports(s)[1]!.request.message).parts.map(part => [part.who, part.state])).toEqual([['달빛', 'done']])
+    expect(readCard(reports(s)[1]!.request.message).parts.map(part => [part.who, part.state, part.told])).toEqual([['민수', 'done', true], ['달빛', 'done', undefined]])
     expect(jobState(task)).toBe('delivered')
     expect(jobParts(task).map(m => m.told)).toEqual([true, true])
     expect(closing(s)).toHaveLength(2)
+    expect(await resultRows(s)).toHaveLength(1)
     expect(fixedLines(s)).toHaveLength(0)
   })
 
@@ -291,7 +295,7 @@ describe('a friend\'s bot that has not answered by the due time, or was away fro
     expect(closing(s)).toHaveLength(1)
   })
 
-  it('a late friend part that lands while a teammate still works starts a card only when it brings something back; the closing card follows the teammate', async () => {
+  it('a late friend part that lands while a teammate still works starts no card by itself; the one card follows the teammate and holds both', async () => {
     for (const back of [{ reason: 'no_answer' }, { reason: 'not_delivered' }, { answer: '토요일은 오후 네 시에 닫아요.' }]) {
       const s = await scripted(['answers', 'answers'], seedTeam(member('m1'), friend())).s
       await s.chat('전시 일정은 민수가 찾고, 토요일 영업시간은 달빛한테 확인해줘')
@@ -300,11 +304,12 @@ describe('a friend\'s bot that has not answered by the due time, or was away fro
       expect(await landed(s, back)).toBe('late')
       await s.runner.report(id, CHANNEL)
       expect(await idle(s)).toMatchObject({ state: 'waiting' })
-      expect(reports(s)).toHaveLength(back.answer ? 1 : 0)
+      expect(reports(s)).toHaveLength(0)
       await endParts(s, ENDINGS['hands back done']!.end)
       await s.runner.report(id, CHANNEL)
       const task = await ended(s)
-      expect(readCard(reports(s).at(-1)!.request.message).parts.map(part => part.who)).toEqual(back.answer ? ['민수'] : ['민수', '달빛'])
+      expect(reports(s)).toHaveLength(1)
+      expect(readCard(reports(s)[0]!.request.message).parts.map(part => part.who)).toEqual(['민수', '달빛'])
       expect(jobState(task)).toBe('delivered')
       expect(fixedLines(s)).toHaveLength(0)
     }
@@ -322,7 +327,7 @@ describe('a friend\'s bot that has not answered by the due time, or was away fro
     expect(fixedLines(s)).toHaveLength(0)
   })
 
-  it('an answer that lands after two failed calls gets its own later card', async () => {
+  it('an answer that lands after two failed calls is written into the same result, whole', async () => {
     const s = await scripted(['throws', 'throws', 'answers'], seedTeam(member('m1'), friend())).s
     await s.chat('금리는 민수가 보고, 공방 휴무일은 달빛한테 물어봐줘')
     const id = (await job(s)).id
@@ -334,13 +339,13 @@ describe('a friend\'s bot that has not answered by the due time, or was away fro
     expect(jobParts(await job(s)).map(m => m.told)).toEqual([true, undefined])
     await s.runner.report(id, CHANNEL)
     const task = await vi.waitFor(async () => { const now = await job(s); expect(now.state).toBe('done'); return now })
-    expect(readCard(reports(s)[3]!.request.message).parts.map(part => [part.who, part.state])).toEqual([['달빛', 'done']])
+    expect(readCard(reports(s)[3]!.request.message).parts.map(part => [part.who, part.state, part.told])).toEqual([['민수', 'done', true], ['달빛', 'done', undefined]])
     expect(jobParts(task).map(m => m.told)).toEqual([true, true])
     expect(closing(s)).toHaveLength(2)
     expect(fixedLines(s)).toHaveLength(0)
   })
 
-  it('a friend part already told as not answered and then sent again owes its card once more: the answer that lands is posted, and the part counts as told only after that card', async () => {
+  it('a friend part already told as not answered and then sent again owes the result once more: the answer that lands is written into the same message, and the part counts as told only after that', async () => {
     const s = await scripted(['answers', 'answers'], seedTeam(member('m1'), friend())).s
     await s.chat('적금 이자는 민수가 보고, 공방 주차는 달빛한테 물어봐줘')
     const id = (await job(s)).id
@@ -357,13 +362,14 @@ describe('a friend\'s bot that has not answered by the due time, or was away fro
     expect(resultOwed(await job(s))).toBe(true)
     await s.runner.report(id, CHANNEL)
     const task = await vi.waitFor(async () => { expect(reports(s)).toHaveLength(2); const now = await job(s); expect(now.state).toBe('done'); return now })
-    expect(readCard(reports(s)[1]!.request.message).parts.map(part => [part.who, part.state])).toEqual([['달빛', 'done']])
+    expect(readCard(reports(s)[1]!.request.message).parts.map(part => [part.who, part.state, part.told])).toEqual([['민수', 'done', true], ['달빛', 'done', undefined]])
+    expect(await resultRows(s)).toHaveLength(1)
     expect(reports(s)[1]!.request.message).toContain('건물 뒤에 세 대 댈 수 있어요.')
     expect(jobParts(task).map(m => m.told)).toEqual([true, true])
     expect(fixedLines(s)).toHaveLength(0)
   })
 
-  for (const marked of [false, true]) it(`an answer that lands in a job saved as delivered ${marked ? 'with' : 'without'} its told marks brings a card with only itself`, async () => {
+  for (const marked of [false, true]) it(`an answer that lands in a job saved as delivered ${marked ? 'with' : 'without'} its told marks brings the result again, whole, with only itself new`, async () => {
     const s = await scripted(['answers', 'answers'], seedTeam(member('m1'), friend())).s
     await s.chat('금리는 민수가 보고, 공방 휴무일은 달빛한테 물어봐줘')
     const id = (await job(s)).id
@@ -371,7 +377,7 @@ describe('a friend\'s bot that has not answered by the due time, or was away fro
     expect(await landed(s, { answer: '매주 화요일에 쉬어요.' })).toBe('late')
     await s.runner.report(id, CHANNEL)
     await vi.waitFor(async () => { expect(reports(s)).toHaveLength(1); expect((await job(s)).state).toBe('done') })
-    expect(readCard(reports(s)[0]!.request.message).parts.map(part => part.who)).toEqual(['달빛'])
+    expect(readCard(reports(s)[0]!.request.message).parts.map(part => [part.who, part.told])).toEqual([['민수', true], ['달빛', undefined]])
   })
 
   it('a job that waits only for a friend\'s bot is still waiting after the app starts again, with the part open and nothing said', async () => {
@@ -434,6 +440,30 @@ describe('a job found open at the next launch is resumed or closed with a messag
     await next.runner.report((await job(next)).id, CHANNEL)
     expect(jobState(await ended(next))).toBe('delivered')
     expect(closing(next)).toHaveLength(1)
+  })
+
+  it('a restart between a job\'s two result writes keeps one result row: the second write lands in the row the first one made, and a hand-back arriving after the job ended starts nothing and changes nothing', async () => {
+    const s = await scripted(['answers'], seedTeam(member('m1'), member('m2'))).s
+    await s.chat('민수랑 가을한테 김장 배추값이랑 고춧가루값 나눠서 물어봐줘')
+    await updateTask(s.paths, (await job(s)).id, t => { ENDINGS['hands back done']!.end(t.team!.members[0]!); t.team!.members[1]!.late = true })
+    await s.runner.report((await job(s)).id, CHANNEL)
+    await vi.waitFor(async () => { expect(await resultRows(s)).toHaveLength(1); expect(s.runner.activeChannels()).toEqual([]) })
+    const [before] = await resultRows(s)
+    let writes = 0
+    const next = await setup(async (_request, _turn, extra) => done(extra?.report ? `결과: 두 번째로 정리했어요 ${++writes}` : '다시 이어서 볼게요.'), undefined, s.paths)
+    await next.runner.resume()
+    await endParts(next, ENDINGS['hands back done']!.end)
+    await next.runner.report((await job(next)).id, CHANNEL)
+    expect(jobState(await ended(next))).toBe('delivered')
+    const rows = await resultRows(next)
+    expect(rows.map(turn => [turn.id, turn.at, turn.text])).toEqual([[before!.id, before!.at, '결과: 두 번째로 정리했어요 1']])
+    const thread = await readBotTranscript(next.paths, 'bot-1', Infinity)
+    await updateTask(next.paths, (await job(next)).id, t => { settleMember(t.team!.members[1]!, { answer: '', handBack: { items: [{ text: '고춧가루는 한 근에 만오천 원이에요', sources: ['https://market.example/late'] }], status: 'done' } }, NOW()) })
+    await next.runner.report((await job(next)).id, CHANNEL)
+    await vi.waitFor(() => expect(next.runner.activeChannels()).toEqual([]))
+    expect(writes).toBe(1)
+    expect(await readBotTranscript(next.paths, 'bot-1', Infinity)).toEqual(thread)
+    expect(jobState(await job(next))).toBe('delivered')
   })
 
   for (const [steps, script] of Object.entries({ answers: ['answers'], 'throws twice': ['throws', 'throws'] } as Record<string, Step[]>)) {
@@ -675,7 +705,7 @@ describe('an interim result that was not stored leaves the finished parts for th
     })
   }
 
-  it('an interim result that was stored marks the late part as owed, and the next card holds only that part', async () => {
+  it('an interim result that was stored marks the late part as owed, and the next card holds every part with the told one marked', async () => {
     const s = await scripted(['answers', 'answers'], seedTeam(member('m1'), member('m2'))).s
     await s.chat('요번 주 환율은 민수가, 금값은 가을이 보게 해줘')
     const id = (await job(s)).id
@@ -686,7 +716,8 @@ describe('an interim result that was not stored leaves the finished parts for th
     await endParts(s, ENDINGS['hands back done']!.end)
     await s.runner.report(id, CHANNEL)
     const task = await ended(s)
-    expect(readCard(reports(s)[1]!.request.message).parts.map(part => part.who)).toEqual(['가을'])
+    expect(readCard(reports(s)[1]!.request.message).parts.map(part => [part.who, part.told])).toEqual([['민수', true], ['가을', undefined]])
+    expect(await resultRows(s)).toHaveLength(1)
     expect(task.team).toMatchObject({ lateTold: true, lateDone: true })
   })
 })
@@ -732,7 +763,7 @@ describe('a job is never saved as failed without its line in the thread', () => 
 
 describe('a part that ends while the interim result is being written', () => {
   for (const ending of ['hands back done', 'ends without hand_back', 'late']) {
-    it(`${ending}: the interim card says it is coming, and one more card follows by itself with that part and nothing running`, async () => {
+    it(`${ending}: the interim card says it is coming, and the whole result is written once more by itself into the same message, with nothing running`, async () => {
       const world: { s?: World } = {}
       let written = 0
       const s = world.s = await setup(async (_request, turn, extra) => {
@@ -747,7 +778,8 @@ describe('a part that ends while the interim result is being written', () => {
       const [interim, last] = reports(s).map(one => readCard(one.request.message))
       expect(reports(s)).toHaveLength(2)
       expect(interim!.fact).toMatch(/^Still running: 가을\./)
-      expect(last!.parts.map(part => part.who)).toEqual(['가을'])
+      expect(last!.parts.map(part => [part.who, part.told])).toEqual([['민수', true], ['가을', undefined]])
+      expect(await resultRows(s)).toHaveLength(1)
       expect(last!.fact).toMatch(/^No part is running; nothing more will arrive\./)
       expect(jobParts(task).map(m => m.told)).toEqual([true, true])
       expect(jobState(task)).toBe('delivered')

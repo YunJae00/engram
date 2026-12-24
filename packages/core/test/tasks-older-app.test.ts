@@ -2,8 +2,9 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { createTask, WAITING_ON_TEAM_LOG, listTasks, restartJob, updateTask, type VaultPaths } from '../src/index.js'
-import { cardParts, closeJob, resultOwed } from '../src/job-ledger.js'
+import { continuationPrompt, createTask, WAITING_ON_TEAM_LOG, listTasks, restartJob, updateTask, type VaultPaths } from '../src/index.js'
+import { closeJob, resultOwed, toldBy } from '../src/job-ledger.js'
+import { readCard } from './result-card.js'
 
 const at = '2026-12-10T03:00:00.000Z'
 const base = { turns: 0, approvals: [], log: [], createdAt: at, updatedAt: at }
@@ -51,12 +52,12 @@ const unproven = {
   'flag set, its result step still in flight at quit': { state: 'running', answered: true, result: 'Handing the two schedules to the team.', log: [afterStep] },
 }
 
-it.each(Object.entries(unproven))('a late-told team from an older app (%s) claims no part as told: every ended part stays owed on the next card and the job cannot close as delivered', async (_, shape) => {
+it.each(Object.entries(unproven))('a late-told team from an older app (%s) claims no part as told: every ended part stays owed in the result and the job cannot close as delivered', async (_, shape) => {
   const older = { ...base, id: 't-late', goal: 'two kiln schedules', botId: 'b-lead', team: lateTeam(), ...shape }
   const [task] = await listTasks(await vault({ tasks: [older] }))
   expect(task!.team!.members.map(m => [m.id, m.told])).toEqual([['m1', undefined], ['m2', undefined]])
   expect([task!.team!.lateTold, task!.team!.lateDone]).toEqual([undefined, undefined])
-  expect(cardParts(task!).map(m => m.id)).toEqual(['m1', 'm2'])
+  expect(toldBy(task!)).toEqual(['m1', 'm2'])
   expect(resultOwed(task!)).toBe(true)
   expect(closeJob(structuredClone(task!), 'delivered', 'Done')).toBe('failed')
 })
@@ -67,10 +68,11 @@ const proven = {
   'flag set, a closing turn stored after it, the late part still working': { ...lateTeam(), members: [lateTeam().members[0], part('m2', { state: 'working', late: true })], lateDone: undefined },
 }
 
-it.each(Object.entries(proven))('a late-told team from an older app (%s) keeps the parts its stored closing turn told: only the late part is owed on the next card', async (_, team) => {
+it.each(Object.entries(proven))('a late-told team from an older app (%s) keeps the parts its stored closing turn told: only the late part is new in the result', async (_, team) => {
   const [task] = await listTasks(await vault({ tasks: [{ ...base, id: 't-late', goal: 'two kiln schedules', botId: 'b-lead', ...spoken, team }] }))
   expect(task!.team!.members.map(m => [m.id, m.told])).toEqual([['m1', true], ['m2', undefined]])
-  expect(cardParts(task!).map(m => m.id)).toEqual(['m2'])
+  expect(readCard(continuationPrompt(task!, 'report')).parts.map(one => one.told)).toEqual([true, undefined])
+  expect(toldBy(task!)).toEqual(task!.team!.members[1]!.state === 'done' ? ['m2'] : [])
   expect(resultOwed(task!)).toBe(task!.team!.members[1]!.state === 'done')
 })
 

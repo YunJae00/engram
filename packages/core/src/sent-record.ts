@@ -10,7 +10,14 @@ export interface SentPart { id: string; brief: string }
 
 const markerKey = (job: string, to?: string): string => `sent:${job}:${to ?? 'helpers'}`
 export const briefKey = (job: string, part: string): string => `brief:${job}:${part}`
+export const resultKey = (job: string): string => `${job}:result`
 export const backKey = (job: string, part: string): string => `back:${job}:${part}`
+
+export async function putTurn(paths: VaultPaths, room: string, turn: BotTurn, allowed: () => boolean = () => true, replace = false): Promise<{ stored: boolean; replaced?: BotTurn }> {
+  const kept = replace && turn.key ? await keptTurn(paths, room, turn.key) : undefined
+  if (!kept) return { stored: await appendBotTurn(paths, room, turn, allowed) }
+  return allowed() && await replaceBotTurn(paths, room, turn.key!, { ...turn, at: kept.at }) ? { stored: true, replaced: kept } : { stored: false }
+}
 
 export function sentState(states: readonly PartViewState[]): SentState {
   if (states.some(one => one === 'running')) return 'running'

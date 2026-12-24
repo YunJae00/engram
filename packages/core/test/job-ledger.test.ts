@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { friendLanded, reopenFriendPart, teamFiles } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partFact, resultOwed, runningFact, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
+import { backToWork, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partFact, resultOwed, resultFacts, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
 import { TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
 import type { VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -60,12 +60,12 @@ describe('the job\'s state comes from its parts and its record', () => {
     expect(task.team!.members.map(m => m.told)).toEqual([true, true])
   })
 
-  it('a running part is never marked told, and the next card holds only what was not told', () => {
+  it('a running part is never marked told, and the next card holds every part with the told one marked', () => {
     const task = job([part('a', 'working'), found('b')])
     markTold(task, ['a', 'b'])
     expect(task.team!.members.map(m => m.told)).toEqual([undefined, true])
     Object.assign(task.team!.members[0]!, { state: 'done', unfinished: true })
-    expect(cardParts(task).map(m => m.id)).toEqual(['a'])
+    expect(readCard(continuationPrompt(task, 'report')).parts.map(one => one.told)).toEqual([undefined, true])
     expect(toldBy(task)).toEqual(['a'])
   })
 
@@ -135,7 +135,7 @@ describe('a part with no teammate behind it is named by its work, never by the i
     ]
     for (const members of endings) for (const state of ['waiting', 'running', 'done'] as const) {
       const task = job(members, { state })
-      const shown = [continuationPrompt(task, 'report'), continuationPrompt(task, 'restart'), continuationPrompt(task, 'limit'), runningFact(task), jobFacts([task], 'lead', NOW), teamNote(task.team)]
+      const shown = [continuationPrompt(task, 'report'), continuationPrompt(task, 'restart'), continuationPrompt(task, 'limit'), resultFacts(task), jobFacts([task], 'lead', NOW), teamNote(task.team)]
       for (const text of shown) expect(text).not.toMatch(inner)
       expect(shown[0]).toContain(partName(members[0]!))
     }
@@ -191,7 +191,7 @@ describe('the facts handed to the result step', () => {
     const card = readCard(continuationPrompt(task, 'report'))
     expect(card.parts.map(one => [one.who, one.state])).toEqual([['mate a', 'ended:timed-out'], ['mate b', 'ended:error'], ['mate c', 'done']])
     expect(card.fact).toBe('No part is running; nothing more will arrive. Promise no later result; a part that ended without a result gets a row saying so plainly.')
-    expect(card.fact).toBe(runningFact(task))
+    expect(card.fact).toBe(resultFacts(task))
     const states = continuationPrompt(task, 'report').split('\n').filter(line => line.startsWith('- ')).map(line => line.slice(line.indexOf(' [') + 2, line.lastIndexOf(']')))
     expect(states[0]).toMatch(NOBODY)
     expect(states[1]).toMatch(NOBODY)
@@ -202,14 +202,14 @@ describe('the facts handed to the result step', () => {
     const task = job([part('a', 'working', { topic: 'Ulleung' }), found('b')])
     const card = readCard(continuationPrompt(task, 'report'))
     expect(card.parts.map(one => one.state)).toEqual(['working', 'done'])
-    expect(card.fact).toBe('Still running: mate a (Ulleung). Each gets its row and one plain sentence that it is coming; its result is posted in this thread when it ends.')
+    expect(card.fact).toBe('Still running: mate a (Ulleung). Each gets its row and one plain sentence that it is coming; this same message is written again, whole, when they end.')
     expect(continuationPrompt(task, 'report')).not.toContain('nothing more will arrive')
     expect(continuationPrompt(job([part('a', 'done', { unfinished: true })]), 'report')).not.toMatch(/Still running|is coming/)
   })
 
   it('a part waiting on the person is never counted as running, and with nothing at work no result is promised', () => {
     const task = job([part('a', 'waiting', { topic: 'Ulleung', result: 'Which date?' }), found('b')])
-    const fact = runningFact(task)
+    const fact = resultFacts(task)
     expect(fact).not.toMatch(/Still running|is coming|is posted/)
     expect(fact).toMatch(/^No part is running; nothing more will arrive by itself\./)
     expect(fact).toContain("Not running, waiting on the person's answer: mate a (Ulleung).")
@@ -217,10 +217,28 @@ describe('the facts handed to the result step', () => {
   })
 
   it('with one part at work and one waiting on the person, only the one at work is promised', () => {
-    const fact = runningFact(job([part('a', 'working', { topic: 'Ulleung' }), part('b', 'waiting', { topic: 'Jeju', result: 'Which hotel?' }), found('c')]))
+    const fact = resultFacts(job([part('a', 'working', { topic: 'Ulleung' }), part('b', 'waiting', { topic: 'Jeju', result: 'Which hotel?' }), found('c')]))
     expect(fact).toMatch(/^Still running: mate a \(Ulleung\)\./)
     expect(fact.slice(0, fact.indexOf('Not running'))).not.toContain('Jeju')
     expect(fact).toContain("waiting on the person's answer: mate b (Jeju).")
+  })
+
+  it('the result step is told, counted by code, what is short of the asked total, that the parts all ended alike, and which parts its message already holds', () => {
+    const two = [{ text: 'First boat 07:10', sources: ['https://ferry.example/a'] }, { text: 'Last boat 18:40', sources: ['https://ferry.example/b'] }]
+    const short = job([found('a', { want: 3, handBack: { items: two, status: 'partial' } }), found('b', { want: 2, handBack: { items: two, status: 'done' } }), part('c', 'working', { want: 2 })])
+    expect(resultFacts(short)).toContain('Items asked for in all: 7; short of that so far: 1.')
+    expect(resultFacts(short)).not.toContain('ended the same way')
+    const whole = job([found('a', { want: 3, handBack: { items: two, status: 'partial' } }), found('b', { want: 2, handBack: { items: two, status: 'done' } })])
+    expect(resultFacts(whole)).toContain('Items asked for in all: 5; short of that: 1.')
+    const failed = job([part('a', 'done', { ended: 'timed-out', want: 2 }), part('b', 'done', { ended: 'timed-out', want: 2 }), part('c', 'done', { ended: 'timed-out', want: 2 })])
+    expect(resultFacts(failed)).toContain('Every part that ended, ended the same way: it ran out of time. Say that once, in a sentence, and draw no table of it.')
+    expect(resultFacts(failed)).toContain('Items asked for in all: 6; short of that: 6.')
+    expect(resultFacts(job([part('a', 'done', { ended: 'timed-out' }), part('b', 'done', { ended: 'error' })]))).not.toContain('ended the same way')
+    expect(resultFacts(job([part('a', 'done', { ended: 'timed-out' })]))).not.toContain('ended the same way')
+    const again = job([found('a', { told: true }), found('b')])
+    expect(resultFacts(again)).toContain('This replaces your earlier result message where it stands: write the whole result again, every part, told or new.')
+    expect(readCard(continuationPrompt(again, 'report')).parts.map(one => one.told)).toEqual([true, undefined])
+    expect(resultFacts(job([found('a'), found('b')]))).not.toContain('This replaces')
   })
 
   it('no fact text holds Hangul, and the instruction promises a later result nowhere by itself', () => {
@@ -320,7 +338,7 @@ describe('a part put back to work', () => {
     'told it ran out of time': { state: 'done', unfinished: true, ended: 'timed-out', finishedAt: AT, told: true },
     'told it was turned down': { state: 'done', result: 'Ferry leaves at 9', review: { ok: false, note: 'wrong pier' }, cards: [{ name: 'times.md', href: 'file://times.md' }], finishedAt: AT, told: true },
   }
-  for (const [name, ending] of Object.entries(ENDED_PARTS)) it(`${name}: it reads as running with no mark of its old ending, and what it brings next is owed a card`, () => {
+  for (const [name, ending] of Object.entries(ENDED_PARTS)) it(`${name}: it reads as running with no mark of its old ending, and what it brings next is owed the result again, whole`, () => {
     const m = part('a', 'working', ending)
     const task = job([m, found('b', { told: true })])
     expect(resultOwed(task)).toBe(false)
@@ -329,7 +347,8 @@ describe('a part put back to work', () => {
     expect(partFact(m)).toMatchObject({ as: 'running' })
     Object.assign(m, { state: 'done', result: 'Ferry leaves at 10', finishedAt: AT })
     expect(resultOwed(task)).toBe(true)
-    expect(cardParts(task).map(one => one.id)).toEqual(['a'])
+    expect(toldBy(task)).toEqual(['a'])
+    expect(readCard(continuationPrompt(task, 'report')).parts.map(one => one.told)).toEqual([undefined, true])
   })
 })
 
@@ -339,7 +358,7 @@ describe('a job whose part goes back to work is open again', () => {
     'a friend ask sent again': { members: () => [found('a', { told: true }), friendAsk()], put: task => reopenFriendPart(task, 'f') },
     'a part sent back to look again': { members: () => [found('a', { told: true }), found('b', { told: true })], put: task => backToWork(task, task.team!.members[1]!, 'hired') },
   }
-  for (const [way, { members, put }] of Object.entries(WAYS)) for (const ended of ['done', 'failed', 'stopped'] as const) it(`${way} in a job that had ${ended}: ${ended === 'stopped' ? 'late work is ignored' : 'only the renewed part is owed another card'}`, () => {
+  for (const [way, { members, put }] of Object.entries(WAYS)) for (const ended of ['done', 'failed', 'stopped'] as const) it(`${way} in a job that had ${ended}: ${ended === 'stopped' ? 'late work is ignored' : 'the result is owed again, whole, with only the renewed part new'}`, () => {
     const task = job(members(), { state: ended, finishedAt: AT })
     put(task)
     const back = task.team!.members[1]!
@@ -354,7 +373,8 @@ describe('a job whose part goes back to work is open again', () => {
     expect(jobFacts([task], 'lead', new Date(AT))).not.toContain('nobody is working')
     Object.assign(back, { state: 'done', result: 'Last boat 18:40', finishedAt: AT })
     expect(resultOwed(task)).toBe(true)
-    expect(cardParts(task).map(one => one.id)).toEqual([back.id])
+    expect(toldBy(task)).toEqual([back.id])
+    expect(readCard(continuationPrompt(task, 'report')).parts.map(one => one.told)).toEqual([true, undefined])
   })
 
   it('a part put back to work in a job still open leaves the job as it was', () => {
@@ -363,11 +383,12 @@ describe('a job whose part goes back to work is open again', () => {
     expect([task.state, task.awaitingEmployees]).toEqual(['running', undefined])
   })
 
-  it('a friend ask sent again after its job was delivered owes only itself once its answer lands', () => {
+  it('a friend ask sent again after its job was delivered owes the result again with only itself new once its answer lands', () => {
     const task = job([found('a'), friendAsk({ told: undefined })], { state: 'done', finishedAt: AT })
     reopenFriendPart(task, 'f')
     expect(friendLanded(task, 'f', { answer: 'Open till nine' }, AT)).toBe('late')
-    expect(cardParts(task).map(one => one.id)).toEqual(['f'])
+    expect(toldBy(task)).toEqual(['f'])
+    expect(readCard(continuationPrompt(task, 'report')).parts.map(one => one.told)).toEqual([true, undefined])
   })
 })
 

@@ -34,6 +34,13 @@ export async function lookAt(paths: VaultPaths, seen: RoomSeen, room: string): P
   return true
 }
 
+export async function unsee(seen: RoomSeen, room: string, id: string): Promise<void> {
+  const mark = seen.seen.get(room)
+  if (!mark?.includes(id)) return
+  seen.seen.set(room, mark.filter(one => one !== id))
+  await keep(seen)
+}
+
 export const seeLanded = (paths: VaultPaths, seen: RoomSeen, changed: (room: string) => void): void => onBotTurn(room => { void (roomFocused(room) ? lookAt(paths, seen, room) : Promise.resolve(false)).then(() => changed(room)) })
 
 export async function readList(paths: VaultPaths, circle: readonly ListPal[], friends: readonly RoomRow[], working: readonly string[], seen: RoomSeen, gates: (room: string) => number, speaking: (room: string) => readonly string[] = () => [], held: readonly string[] = []): Promise<ListRows> {

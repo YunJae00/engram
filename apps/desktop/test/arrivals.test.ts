@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { appendBotTurn, changeRooms, createBot, initVault, newRoom, type BotTurn, type DelegatedTask, type VaultPaths } from 'core'
+import { appendBotTurn, changeRooms, createBot, initVault, newRoom, putTurn, resultKey, type BotTurn, type DelegatedTask, type VaultPaths } from 'core'
 
 import { updateBot } from 'core/src/bots'
 
@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
   },
 }))
 vi.mock('../src/main/room-window.js', () => ({ roomFocused: (room: string) => mocks.focused.has(room) }))
-const { arrive, hearArrivals, roomNames, setSurface, taskArrival, tells, turnArrival } = await import('../src/main/arrivals.js')
+const { arrive, hearArrivals, roomNames, setSurface, taskArrival, tells, turnArrival, untold } = await import('../src/main/arrivals.js')
 
 const at = '2026-12-17T03:00:00.000Z'
 const turn = (extra: Partial<BotTurn>): BotTurn => ({ role: 'assistant', text: '연남동 쪽 카페 두 곳 골라 놨어요.', at, ...extra })
@@ -113,4 +113,22 @@ it('a row stored in a room the person is not looking at raises one notification;
   await appendBotTurn(paths, bot.id, row)
   await landed
   expect(mocks.shown).toEqual([{ title: '모래', body: '오늘 환율은 1,385원이에요.' }])
+})
+
+it('a job\'s result row written again in place raises one notification more, with the new words, and none for the same words stored twice', async () => {
+  const paths = await vault()
+  const bot = await createBot(paths, { name: '여울' })
+  hearArrivals(roomNames(paths, async () => []))
+  const before = mocks.shown.length
+  const row = (text: string): BotTurn => ({ role: 'assistant', text, at, key: resultKey('t-moving') })
+  let landed = new Promise<void>(done => { mocks.landed = done })
+  await putTurn(paths, bot.id, row('이삿짐 견적은 한 곳만 왔어요.'), () => true, true)
+  await landed
+  landed = new Promise<void>(done => { mocks.landed = done })
+  untold(turnArrival(bot.id, row('이삿짐 견적 세 곳이 다 왔어요.')))
+  expect((await putTurn(paths, bot.id, row('이삿짐 견적 세 곳이 다 왔어요.'), () => true, true)).replaced?.text).toBe('이삿짐 견적은 한 곳만 왔어요.')
+  await landed
+  await putTurn(paths, bot.id, row('이삿짐 견적 세 곳이 다 왔어요.'), () => true, true)
+  await new Promise(done => setImmediate(done))
+  expect(mocks.shown.slice(before)).toEqual([{ title: '여울', body: '이삿짐 견적은 한 곳만 왔어요.' }, { title: '여울', body: '이삿짐 견적 세 곳이 다 왔어요.' }])
 })

@@ -9,7 +9,7 @@ import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 import { isRoom } from './friend-room.js'
-import { closeJob, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, PART_REASONS, cardParts, requestFiles, resultOwed, runningFact, transitionJob, type JobDraft, type PartReason } from './job-ledger.js'
+import { closeJob, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, PART_REASONS, requestFiles, resultOwed, resultFacts, transitionJob, type JobDraft, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -326,15 +326,15 @@ export function handedFrom(brief: string): { brief: string; from: string; job: s
 function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly string[]) => string): string {
   const ended = endedTag(m)
   const state = atWork(m) && m.friend ? 'waiting for their bot; its answer comes here by itself' : fateTag(m)
-  const tag = `[${state}]`
+  const tag = `[${state}${m.told ? ', already in your result message' : ''}]`
   const said = atWork(m) && !m.friend ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources)}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   return `- ${partName(m, shared || !said)} ${tag}${m.helper ? ' (a helper took it over)' : ''}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${said ? `:\n${outside(said, partName(m, false))}` : ''}`
 }
 function resultCard(task: DelegatedTask): string[] {
-  const shown = cardParts(task)
+  const shown = jobParts(task)
   const urls: string[] = []
   const cite = (sources: readonly string[]): string => sources.length ? `[${[...new Set(sources)].map(url => urls.includes(url) ? `${urls.indexOf(url) + 1}` : `${urls.push(url)}:${url}`).join(', ')}]` : ''
-  return ['', 'Results:', ...shown.map(m => partLine(m, shown.filter(one => one.role === m.role).length > 1, cite)), runningFact(task), '', 'Ask card:', task.team?.ask ?? task.goal]
+  return ['', 'Results:', ...shown.map(m => partLine(m, shown.filter(one => one.role === m.role).length > 1, cite)), resultFacts(task), '', 'Ask card:', task.team?.ask ?? task.goal]
 }
 
 export const appTurn = (goal: string): string => `The app wrote this; write every sentence for the person in ${scriptLanguage(goal) || 'their language'}, whatever language the results are in.`
