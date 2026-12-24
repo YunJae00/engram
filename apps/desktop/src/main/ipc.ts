@@ -1064,7 +1064,7 @@ export function registerIpc(ctx: VaultContext): Voice {
   app.once('before-quit', () => { closing = true })
   const { talk, heardBy } = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), speaking: room => tasks.floor.speaking(room), broadcast, busy: botId => !!tasks.doing(botId), stop: room => stopChat(botChannel(room)) })
   onPartStep(() => broadcast({ type: 'tasks:changed' }))
-  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), partCards: job => tasks.partCards(job), closeSession: closeEngineSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => broadcast({ type: 'tasks:changed' }), stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, closing: () => closing })
+  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), partCards: job => tasks.partCards(job), closeSession: closeEngineSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => broadcast({ type: 'tasks:changed' }), stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, peers: { reads: (job, part) => tasks.peers.reads(job, part), brief: (job, part, line) => tasks.peers.brief(job, part, line), drop: (job, parts) => tasks.peers.drop(job, parts) }, closing: () => closing })
   const tasks = taskRunner({
     paths,
     closing: () => closing,
@@ -1506,6 +1506,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const rewriting = !!reporting && !!await keptTurn(paths, view?.id ?? bot.id, resultKey(reporting.id))
       const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel))
+      peer?.handed.addEventListener('abort', () => closeFollowUps(channel), { once: true })
       const steered: string[] = []
       const loop = {
         onUsage: tokens => { tokensUsed += tokens },

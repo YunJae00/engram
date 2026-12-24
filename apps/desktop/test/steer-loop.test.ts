@@ -6,7 +6,7 @@ import { done, setup } from './task-runner-fixture.js'
 import { readResume, turnRecord } from '../src/main/record-store.js'
 import { addUnread, changeTasks, createTask, formatAsk, listTasks, runBot, updateTask, type AgentTool, type Engine, type ToolSessionJob } from 'core'
 import { makePart, openWorld } from '../src/main/answer.js'
-import { rebriefLine, teamRunner, type TurnKit } from '../src/main/team-runner.js'
+import { rebriefLine, tellLine, teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { botChannel } from '../src/shared/place.js'
 import { createBotThreads } from '../src/renderer/src/lib/botThreads.js'
 
@@ -47,7 +47,7 @@ it('never creates another task or consumes a question when its answer event come
 const BEFORE = '3층 회의실 이번 주 예약 현황 정리'
 const AFTER = '3층 말고 5층 회의실 이번 주 예약 현황 정리'
 
-async function steeredPart(shape: 'claude' | 'codex', kind: 'helper' | 'own', where: 'model' | 'tool') {
+async function steeredPart(shape: 'claude' | 'codex', kind: 'helper' | 'own', where: 'model' | 'tool', how: 'replace' | 'tell' = 'replace') {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   await mkdir(temporary, { recursive: true })
   const root = await mkdtemp(join(temporary, 'steer-part-'))
@@ -82,11 +82,11 @@ async function steeredPart(shape: 'claude' | 'codex', kind: 'helper' | 'own', wh
     const members = async () => (await listTasks(world.paths)).find(one => one.id === task.id)!.team!.members
     await use(kind === 'own' ? 'build' : 'assign', kind === 'own' ? { what: BEFORE } : { ask: BEFORE, parts: [{ brief: BEFORE, make: true }] })
     await reached
-    const steer = await use('steer', { ask: AFTER, job: 'm1', replace: [{ brief: AFTER, make: true }] })
+    const steer = await use('steer', how === 'tell' ? { ask: BEFORE, tell: AFTER } : { ask: AFTER, job: 'm1', replace: [{ brief: AFTER, make: true }] })
     release()
     await vi.waitFor(() => expect(reported).toEqual([task.id]))
     const [m, ...rest] = await members()
-    return { steer, heard: heard.join('\n').split(AFTER).length - 1, line: heard.join('\n').includes(JSON.stringify(rebriefLine(AFTER))), calls: calls.length > 0, sessions: new Set(calls.map(one => `${one.session}#${one.pid}`)).size, closed, others: rest.length, part: { id: m!.id, state: m!.state, brief: m!.brief, said: m!.handBack?.items[0]?.text ?? m!.result } }
+    return { steer, heard: heard.join('\n').split(AFTER).length - 1, line: heard.join('\n').includes(JSON.stringify(how === 'tell' ? tellLine(AFTER) : rebriefLine(AFTER))), calls: calls.length > 0, sessions: new Set(calls.map(one => `${one.session}#${one.pid}`)).size, closed, others: rest.length, part: { id: m!.id, state: m!.state, brief: m!.brief, said: m!.handBack?.items[0]?.text ?? m!.result } }
   } finally { await rm(root, { recursive: true, force: true }) }
 }
 
@@ -95,6 +95,16 @@ for (const kind of ['helper', 'own'] as const) {
     it(`a ${kind} part steered during its ${where === 'model' ? 'model call' : 'host tool'} gets the new brief once in the same session, keeps its id and lands one result from the new brief, on both engine shapes`, async () => {
       const claude = await steeredPart('claude', kind, where), codex = await steeredPart('codex', kind, where)
       expect(claude).toEqual({ steer: { started: [], changedInPlace: [expect.any(String)], runs: expect.any(String) }, heard: 1, line: true, calls: true, sessions: 1, closed: [], others: 0, part: { id: 'm1', state: 'done', brief: AFTER, said: '5층 회의실은 이번 주 화요일 오후만 비어 있어요.' } })
+      expect(codex).toEqual(claude)
+    })
+  }
+}
+
+for (const kind of ['helper', 'own'] as const) {
+  for (const where of ['model', 'tool'] as const) {
+    it(`a line for everyone reaches a ${kind} part during its ${where === 'model' ? 'model call' : 'host tool'} once in the same session; the part keeps its id and its brief gains the line, on both engine shapes`, async () => {
+      const claude = await steeredPart('claude', kind, where, 'tell'), codex = await steeredPart('codex', kind, where, 'tell')
+      expect(claude).toEqual({ steer: { told: [expect.any(String)] }, heard: 1, line: true, calls: true, sessions: 1, closed: [], others: 0, part: { id: 'm1', state: 'done', brief: `${BEFORE}\n${AFTER}`, said: '5층 회의실은 이번 주 화요일 오후만 비어 있어요.' } })
       expect(codex).toEqual(claude)
     })
   }

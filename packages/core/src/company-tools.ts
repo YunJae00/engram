@@ -104,7 +104,7 @@ export interface AssignHost {
   change<T>(work: (task: DelegatedTask, tasks?: readonly DelegatedTask[]) => T): Promise<T | undefined>
   release(ids: string[]): Promise<void>
   later(ids: string[]): Promise<void>
-  running(): Promise<Array<Pick<AssignHost, 'change' | 'later' | 'release'> & { parts: TeamMember[]; owner?: string; steerable(id: string): boolean; rebrief(parts: readonly TeamMember[]): void }>>
+  running(): Promise<Array<Pick<AssignHost, 'change' | 'later' | 'release'> & { parts: TeamMember[]; owner?: string; steerable(id: string): boolean; rebrief(parts: readonly TeamMember[]): void; tell(line: string, card: string): Promise<string[]> }>>
   self: string
   peer(to: SentWho, part: { id: string; brief: string }, options?: { from?: SentWho; note?: true; job?: string }): Promise<EnqueueResult>
   job(taskId: string): Pick<AssignHost, 'change' | 'later'>
@@ -359,8 +359,8 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     const held = from && openWork(tasks.map(one => one.id === task.id ? task : one), task.botId, from.id), last = from && !held ? lastWork(tasks, task.botId, from.id) : undefined
     if (from && !held && !last) return { who: source!, why: NOTHING_TO_HAND }
     const matched = off ? (task.team?.members ?? []).filter(m => jobPart(m) && m.state !== 'released' && off(m)) : []
-    const inPlace = matched.filter(m => !m.botId && !m.friend && (m.state === 'hired' || m.state === 'working' && !!job?.steerable(m.id)))
-    const pairs = parts.filter(part => !part.who && swap.includes(part)).slice(0, inPlace.length).map((part, i) => ({ m: inPlace[i]!, part }))
+    const inPlace = matched.filter(m => !m.friend && (m.state === 'hired' || m.state === 'working' && !!job?.steerable(m.id)))
+    const pairs = parts.filter(part => swap.includes(part)).flatMap(part => { const at = inPlace.findIndex(m => part.who ? !!m.botId && m.role === part.who : true); return at < 0 ? [] : [{ m: inPlace.splice(at, 1)[0]!, part }] })
     const rows = parts.filter(part => !pairs.some(pair => pair.part === part))
     const taken = matched.filter(m => !pairs.some(pair => pair.m === m))
     for (const m of task.team?.members ?? []) if (m.state !== 'released' && m.givenBy?.task === task.id && !taken.includes(m) && taken.some(one => one.id === m.givenBy!.part)) taken.push(m)
@@ -372,10 +372,10 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     const ended = ENDED.includes(task.state), wanted = wish(last, rows)
     if (count > 0 && !ended) (task.team ??= newTeam()).hires += count
     const at = new Date().toISOString()
-    for (const m of taken) { releaseMember(m, at); m.review = { ok: false, note: TAKEN_OFF }; delete m.result; delete m.data; delete m.handBack }
+    for (const m of taken) { if (memberOpen(m)) m.ended = 'stopped'; releaseMember(m, at); m.review = { ok: false, note: TAKEN_OFF }; delete m.result; delete m.data; delete m.handBack }
     for (const { m, part } of ended ? [] : pairs) rebrief(m, part)
     const moved = ended ? [] : pairs.map(pair => pair.m)
-    if (moved.some(m => m.state === 'working')) job?.rebrief(moved.filter(m => m.state === 'working'))
+    if (moved.length) job?.rebrief(structuredClone(moved))
     const ids = ended ? undefined : wanted.length || off ? create(task, wanted, taken, moved, at) : []
     const named = active.find(bot => bot.id === task.botId)
     return { held: held ? { taskId: held.task.id, id: held.member.id } : undefined, taken: structuredClone(taken), wanted, ids, taskId: task.id, lead: { id: task.botId, name: named?.name.trim() || task.botId }, rebriefed: structuredClone(moved) }
@@ -398,6 +398,17 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const kept = await on.change(decide(true)) ?? { who, why: NO_JOB }
   if ('why' in kept) return JSON.stringify({ started: [], refused: [{ who: kept.who, reason: kept.why }], ...added })
   return { off, on, then, from, staff, added, notes: noted, full, ...kept }
+}
+
+export function tellParts(task: DelegatedTask, line: string, card = ''): TeamMember[] {
+  const team = task.team
+  if (!team) return []
+  const ask = card || team.ask || ''
+  team.ask = ask.includes(line) ? ask : ask ? `${ask}\n${line}` : line
+  const told = team.members.filter(m => !m.friend && memberOpen(m))
+  for (const m of told) { m.brief = `${m.brief}\n${line}`; if (m.then) m.then.brief = `${m.then.brief}\n${line}` }
+  logTask(task, `Told ${told.map(m => partName(m, false)).join(', ') || 'nobody'}: ${line}`)
+  return structuredClone(told)
 }
 
 function rebrief(m: TeamMember, part: Part): void {
@@ -474,16 +485,20 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
   return {
     name: 'steer', effect: 'act', acts: false,
     facts: true,
-    description: 'Change a running job; it stays one job with one result. add joins parts, replace puts parts in place of the ones job names, and an empty replace takes them off. Returns the job as it now stands.',
-    argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes } },
+    description: 'Change a running job. add joins parts, replace puts parts in place of the ones job names, an empty replace takes them off, tell gives one line to every part at work now.',
+    argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes, tell: who } },
     async run(args) {
       const name = said(args['job'], 60), add = rows(args['add']).map(partOf), replacing = Array.isArray(args['replace']), replace = rows(args['replace']).map(partOf)
-      if (!add.length && !replacing) throw new Error('steer needs add or replace.')
+      const tell = said(args['tell'], 300)
+      if (!add.length && !replacing && !tell) throw new Error('steer needs add, replace or tell.')
       if (add.length + replace.length > ASSIGN_MAX) throw new Error(`add and replace hold at most ${ASSIGN_MAX} parts together.`)
       const jobs = await host.running(), matching = name ? jobs.filter(one => one.parts.some(m => named(m, name))) : jobs
       if (matching.length !== 1) throw new Error(!jobs.length ? 'No work handed off earlier is still running in this thread; hand it over as new work.' : `${matching.length ? `More than one running job ${name ? `has a part named ${name}` : 'is open'}; name the topic of a part in the one to change.` : `No work still running has a part named ${name}.`} Running now: ${runningNow(jobs.flatMap(one => one.parts))}.`)
-      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), [...replace, ...add], undefined, matching[0], replacing ? m => !name || named(m, name) : undefined, replace)
-      return typeof plan === 'string' ? plan : assignApply(paths, host, plan)
+      const job = matching[0]!, card = String(args['ask'] ?? '').trim().slice(0, 1500)
+      if (replacing && !replace.length && !name) throw new Error(`An empty replace takes off the parts job names, and job is empty. Running now: ${runningNow(job.parts)}.`)
+      const plan = add.length || replacing ? await assignPlan(paths, host, changed, card, [...replace, ...add], undefined, job, replacing ? m => !name || named(m, name) : undefined, replace) : '{}'
+      const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)
+      return tell ? JSON.stringify({ ...JSON.parse(out) as object, told: await job.tell(tell, card) }) : out
     },
   }
 }

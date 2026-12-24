@@ -259,11 +259,13 @@ export async function openItems(paths: VaultPaths, botId?: string): Promise<Inbo
   return found
 }
 
-export async function dropRequests(paths: VaultPaths, jobs: readonly string[], now = new Date()): Promise<{ dropped: InboxItem[]; running: InboxItem[] }> {
+export const retext = (paths: VaultPaths, botId: string, id: string, text: string): Promise<void> => changeInbox(paths, botId, items => { const item = items.find(one => one.id === id && isOpen(one)); if (item) item.text = text })
+
+export async function dropRequests(paths: VaultPaths, jobs: readonly string[], now = new Date(), parts?: readonly string[]): Promise<{ dropped: InboxItem[]; running: InboxItem[] }> {
   const dropped: InboxItem[] = [], running: InboxItem[] = []
   for (const botId of new Set([...await inboxBots(paths), ...(await loadBots(paths)).map(bot => bot.id)])) {
     await changeInbox(paths, botId, async items => {
-      for (const item of items) if (item.kind === 'bot' && isOpen(item) && item.thread && jobs.includes(item.thread.job)) {
+      for (const item of items) if (item.kind === 'bot' && isOpen(item) && item.thread && jobs.includes(item.thread.job) && (!parts || parts.includes(item.thread.part))) {
         if (item.state === 'claimed') { running.push({ ...item }); continue }
         await close(paths, item, 'dropped', now)
         dropped.push({ ...item })

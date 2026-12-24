@@ -13,8 +13,9 @@ vi.mock('../src/main/engine-health.js', () => ({ broadcast: () => undefined, tap
 import { taskRunner, type TaskTurn, type TurnOutcome } from '../src/main/task-runner.js'
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { botChannel, placeOf } from '../src/shared/place.js'
+import { closeFollowUps, openFollowUps, takeFollowUps } from '../src/main/midstream-followup.js'
 
-export interface Step { bot: string; request: ChatRequestDto; extra: TaskTurn | undefined; nth: number; use(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>>; stopped: AbortSignal }
+export interface Step { bot: string; request: ChatRequestDto; extra: TaskTurn | undefined; nth: number; use(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>>; heard(): string[]; stopped: AbortSignal }
 export type Script = (step: Step) => Promise<TurnOutcome | undefined>
 export const said = (answer: string): TurnOutcome => ({ answer, asked: false, unfinished: false, steps: 0, delivered: true })
 export const handedBack = (text: string, source = 'https://found.example/it'): TurnOutcome => { const handBack: HandBack = { items: [{ text, sources: [source] }], status: 'done' }; return { ...said(text), handBack } }
@@ -36,6 +37,7 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
     stop: async channel => { await tasks.stopChannel(channel) },
     closing: () => closed,
     sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing && !send.note) tasks.wake(send.to.id); return sent },
+    peers: { reads: (job, part) => tasks.peers.reads(job, part), brief: (job, part, line) => tasks.peers.brief(job, part, line), drop: (job, parts) => tasks.peers.drop(job, parts) },
   })
   const tasks: ReturnType<typeof taskRunner> = taskRunner({
     paths,
@@ -48,7 +50,8 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
       const tools = async (): Promise<AgentTool[]> => [...team.tools(channel, kit, () => undefined), ...(extra?.peer ? await team.asking(channel) : [])]
       const use = async (name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => JSON.parse(await (await tools()).find(tool => tool.name === name)!.run(args, { task: request.message })) as Record<string, unknown>
       team.tools(channel, kit, () => undefined)
-      const out = await Promise.race([script({ bot, request, extra, nth, use, stopped: control.signal }), new Promise<never>((_, reject) => control.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }))])
+      openFollowUps(channel)
+      const out = await Promise.race([script({ bot, request, extra, nth, use, heard: () => takeFollowUps(channel), stopped: control.signal }), new Promise<never>((_, reject) => control.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }))]).finally(() => closeFollowUps(channel))
       outcomes.set(channel, out)
       if (out?.asked && out.answer.trim()) await appendBotTurn(paths, request.botId, { role: 'assistant', text: out.answer, at: new Date().toISOString() })
     },
@@ -73,7 +76,8 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
   const chat = (to: string, message: string, attachments?: string[]) => tasks.chat({ engineId: '', botId: bots[to]!.id, channel: botChannel(bots[to]!.id), message, history: [], ...(attachments ? { attachments } : {}) })
   const room = async (name: string): Promise<string[]> => (await readBotTranscript(paths, bots[name]!.id)).map(turn => turn.card ? `card:${turn.card.words}:${turn.card.fate ?? 'open'}` : turn.sent ? `→${turn.sent.to?.name ?? 'helpers'}:${turn.sent.state}` : `${turn.role === 'user' ? turn.by ? `${turn.by.name}>` : '나>' : ''}${turn.text}`)
   const jobs = async (name: string): Promise<DelegatedTask[]> => (await listTasks(paths)).filter(task => task.botId === bots[name]!.id)
+  const use = async (name: string, tool: string, args: Record<string, unknown>): Promise<Record<string, unknown>> => JSON.parse(await team.tools(botChannel(bots[name]!.id), kit, () => undefined).find(one => one.name === tool)!.run(args, { task: '' })) as Record<string, unknown>
   const stop = (name: string): Promise<boolean> => tasks.stopChannel(botChannel(bots[name]!.id))
   const idle = (): Promise<void> => vi.waitFor(async () => { if (tasks.activeChannels().length || (await openItems(paths)).length) throw new Error('still working') })
-  return { paths, bots, team, tasks, rooms, events, turns, chat, room, jobs, stop, idle, quit: () => { closed = true }, call: (name: string, ...args: unknown[]) => handlers.get(name)!({}, ...args) }
+  return { paths, bots, team, tasks, rooms, events, turns, chat, room, jobs, use, stop, idle, quit: () => { closed = true }, call: (name: string, ...args: unknown[]) => handlers.get(name)!({}, ...args) }
 }

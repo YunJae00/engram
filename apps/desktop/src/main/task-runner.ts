@@ -1,4 +1,5 @@
 import { peerJob } from './part-tools.js'
+import { followUp, readingFollowUps } from './midstream-followup.js'
 import { whenReady } from './answer.js'
 import { withModelCallContext } from './model-call-metrics.js'
 import { lendingSlot, waitLine } from './worker-pool.js'
@@ -64,6 +65,10 @@ import {
   rootOf,
   backKey,
   dropRequests,
+  retext,
+  peerItemId,
+  briefKey,
+  shownBrief,
   peerHistory,
   partOpen,
   inboxItem,
@@ -165,6 +170,7 @@ export function taskRunner(deps: {
   const live = new Map<string, ChatRequestDto>()
   const accepting = new Map<string, Promise<void>>()
   const current = new Map<string, InboxItem>()
+  const briefs = new Map<string, PeerTurn['part']>()
   const pumping = new Map<string, Promise<unknown>>()
   const claiming = new Set<string>()
   const unsettled = new Set<string>()
@@ -220,13 +226,13 @@ export function taskRunner(deps: {
   const lostRequest = async (item: InboxItem): Promise<void> => {
     if (item.kind === 'bot' && item.thread && item.replyExpected !== false) await peerDone({ botId: item.thread.path.at(-1)!, job: item.thread.job, part: item.thread.part }, item.state === 'dropped' ? 'stopped' : 'failed')
   }
-  const unchain = async (jobs: readonly string[]): Promise<void> => {
-    if (!jobs.length) return
-    const { dropped, running } = await dropRequests(paths, jobs)
+  const unchain = async (jobs: readonly string[], parts?: readonly string[]): Promise<void> => {
+    if (!jobs.length || parts?.length === 0) return
+    const { dropped, running } = await dropRequests(paths, jobs, new Date(), parts)
     for (const item of dropped) inboxChanged(item.botId)
     const works = (channel: string, task?: DelegatedTask): boolean => { const item = current.get(channel); return !!item && (task ? item.taskId === task.id || item.id === task.inbox : running.some(one => one.id === item.id)) }
     const next: string[] = []
-    for (const task of (await listTasks(paths)).filter(t => t.from && jobs.includes(t.from.job) && !ENDED.includes(t.state))) {
+    for (const task of (await listTasks(paths)).filter(t => t.from && jobs.includes(t.from.job) && (!parts || parts.includes(t.from.part)) && !ENDED.includes(t.state))) {
       const channel = channelOf(task), live = works(channel, task)
       if (live) stopped.add(channel)
       await edit(task.id, t => { closeJob(t, 'stopped', 'Stopped: the job it was part of was stopped.') })
@@ -443,7 +449,9 @@ export function taskRunner(deps: {
     refusedThisTurn.delete(id)
     const all = await listTasks(paths), peer = started.from && !extra?.report ? await peerTurn(started, all) : undefined
     const job = peer && await peerJob(paths, started.botId, peer), asked = job ? { ...request, message: job.task } : request
+    if (peer) briefs.set(peerItemId(started.from!.job, started.from!.part), peer.part)
     await withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(asked, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), ...(peer && job ? { peer: { value: peer, enumerable: true }, teammate: { value: job.persona, enumerable: true } } : {}), ...(current.get(channelOf(started))?.kind === 'user' ? {} : { background: { value: true as const, enumerable: true } }), tokenBudget: { value: rootLeft(all, rootOf(started)), enumerable: true } })))
+    if (peer) briefs.delete(peerItemId(started.from!.job, started.from!.part))
     const refused = refusedThisTurn.delete(id)
     approved.set(id, (approved.get(id) ?? []).filter(grant => !grant.url.startsWith('engram://app/')))
     const outcome = deps.outcome(request.channel ?? '')
@@ -832,6 +840,19 @@ export function taskRunner(deps: {
     async report(id: string, channel: string): Promise<void> { const owed = await owe({ id, botId: placeOf(channel)!.botId }); if (!owed.queued) await owed.done },
     async read(botId: string, id: string): Promise<void> { await finish(paths, botId, id, 'done'); inboxChanged(botId) },
     running: (channel: string): InboxItem | undefined => current.get(channel),
+    peers: {
+      reads: (job: string, part: string): boolean => [...current].some(([channel, item]) => item.id === peerItemId(job, part) && readingFollowUps(channel)),
+      async brief(job: string, part: TeamMember, line: string): Promise<void> {
+        const id = peerItemId(job, part.id), to = part.botId!, kept = await keptTurn(paths, to, briefKey(job, part.id))
+        await retext(paths, to, id, part.brief)
+        if (kept) await replaceBotTurn(paths, to, briefKey(job, part.id), { ...kept, text: shownBrief(part.brief) })
+        inboxChanged(to)
+        const mine = briefs.get(id)
+        if (mine) { delete mine.want; delete mine.period; Object.assign(mine, { brief: part.brief, ...(part.want ? { want: part.want } : {}), ...(part.period ? { period: part.period } : {}) }) }
+        for (const [channel, item] of current) if (item.id === id) void followUp(channel, line)
+      },
+      drop: (job: string, parts: readonly string[]): Promise<void> => unchain([job], parts),
+    },
     activeChannels: (): string[] => [...channels].filter(channel => !claiming.has(channel) && (current.has(channel) || ![...current.keys()].some(at => placeOf(at)!.botId === placeOf(channel)!.botId))),
     doing: (botId: string): InboxItem | undefined => [...current.values()].find(item => item.botId === botId),
     async chat(request: ChatRequestDto): Promise<{ queued: boolean }> {

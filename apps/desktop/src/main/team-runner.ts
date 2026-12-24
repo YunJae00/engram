@@ -8,7 +8,7 @@ import { isKorean } from './task-closing.js'
 import { asides, endPartStep, notePartStep, turnGoals } from './turn-state.js'
 import { closeFollowUps, followUp, followUpSaid, followUpsWaiting, openFollowUps, readingFollowUps, takeFollowUps } from './midstream-followup.js'
 import { PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
-import { assignTool, buildTool, steerTool, stopTool, jobParts, jobRoom, openJobOf, ROOM_JOB_OPEN, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
+import { assignTool, buildTool, steerTool, stopTool, tellParts, jobParts, jobRoom, openJobOf, ROOM_JOB_OPEN, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { roleMenu } from './tool-kit.js'
 import { partTools, REPORT_ROUND_MS, reserveOf } from './part-tools.js'
 
@@ -29,6 +29,8 @@ export const memberLane = (channel: string, taskId: string, id: string): string 
 const laneMember = (lane: string): RegExpExecArray | null => /^(bot-[^~]+)~team-([^~]+)-(m\d+)$/.exec(lane)
 export const leadOf = (lane: string): string => laneMember(lane)?.[1] ?? lane
 export const rebriefLine = (brief: string): string => `Your part changed. Work to this brief now, in place of the one before:\n${brief}`
+export const tellLine = (line: string): string => `The person added this for the whole job. Keep your part and work to it from now on:\n${line}`
+export interface PeerReach { reads(job: string, part: string): boolean; brief(job: string, part: TeamMember, line: string): Promise<void>; drop(job: string, parts: readonly string[]): Promise<void> }
 
 export interface MakeJob { what: string; lane: string; signal: AbortSignal; tokenBudget: number; onStart(): void; onToken(): void; onStep(line: string): void; onUsage(tokens: number): void; waitingForPerson(): boolean; takeSteer(): string[]; steered(signal: AbortSignal): Promise<void>; onObservation(tool: string, observation: string): Promise<void>; resumed?: Resumed }
 export interface Resumed { prompt: string; since: number; made: readonly FileCard[] }
@@ -58,6 +60,7 @@ export function teamRunner(deps: {
   answerMs?: number
   peer?(entry: { friend: string; bot?: string; text: string; from: 'bot'; thread: string; job: string; part: string }): Promise<{ reachable: boolean } | { refused: string }>
   sendPeer?(send: PeerSend): Promise<EnqueueResult>
+  peers?: PeerReach
   closing?(): boolean
 }) {
   const { paths } = deps
@@ -122,9 +125,10 @@ export function teamRunner(deps: {
   }
   async function release(taskId: string, ids: string[]): Promise<void> {
     if (!ids.length) return
-    const keys = await change(taskId, task => (task.team?.members ?? []).filter(m => ids.includes(m.id)).map(m => { memberLifecycle.release(m, now()); return m.sessionKey }))
-    for (const key of keys ?? []) if (key) deps.closeSession(key)
+    const freed = await change(taskId, task => (task.team?.members ?? []).filter(m => ids.includes(m.id)).map(m => { memberLifecycle.release(m, now()); return { key: m.sessionKey, id: m.id, peer: !!m.botId && !m.friend } })) ?? []
+    for (const one of freed) if (one.key) deps.closeSession(one.key)
     for (const id of ids) { live.get(`${taskId}/${id}`)?.control.abort(); const wait = partWaits.get(`${taskId}/${id}`); partWaits.delete(`${taskId}/${id}`); wait?.go() }
+    await deps.peers?.drop(taskId, freed.filter(one => one.peer).map(one => one.id))
     await noteEnded(taskId, ids)
   }
 
@@ -285,12 +289,21 @@ export function teamRunner(deps: {
     return { retry, used, due, ...(next ? { next } : {}) }
   }
 
-  function rebrief(taskId: string, leadChannel: string, parts: readonly TeamMember[]): void {
+  function say(taskId: string, leadChannel: string, parts: readonly TeamMember[], line: (part: TeamMember) => string): void {
     for (const part of parts) {
+      if (part.botId) { void deps.peers?.brief(taskId, part, line(part)).catch(error => flog('team', error)); continue }
       const me = live.get(`${taskId}/${part.id}`)?.me
       if (me) { delete me.want; delete me.period; Object.assign(me, { brief: part.brief, ...(part.want ? { want: part.want } : {}), ...(part.period ? { period: part.period } : {}) }) }
-      void followUp(memberLane(leadChannel, taskId, part.id), rebriefLine(part.brief))
+      void followUp(memberLane(leadChannel, taskId, part.id), line(part))
     }
+  }
+  async function tellAll(taskId: string, line: string, card: string): Promise<string[]> {
+    let channel = ''
+    const told = await change(taskId, task => { channel = channelOf(task); return tellParts(task, line, card) }) ?? []
+    say(taskId, channel, told, () => tellLine(line))
+    const names = told.map(m => partName(m, false))
+    for (const passed of (await listTasks(paths)).filter(t => t.from?.job === taskId && !TERMINAL.includes(t.state) && told.some(m => m.id === t.from!.part))) names.push(...await tellAll(passed.id, line, ''))
+    return names
   }
 
   const chained = (task: DelegatedTask, m: TeamMember): string | undefined => partFact(m).as === 'found' && m.then?.botId && !task.team!.members.some(one => one.givenBy?.task === task.id && one.givenBy.part === m.id) ? chainPart(task, { ...m, then: m.then }, now()) : undefined
@@ -484,7 +497,7 @@ export function teamRunner(deps: {
           const { job, owner } = await jobIn(leadChannel)
           if (!job) return []
           const at = channelOf(job), jobKit = laterKits.get(job.id) ?? kits.get(at) ?? kit
-          return [{ parts: job.team?.members ?? [], ...(owner ? { owner } : {}), steerable: (id: string) => readingFollowUps(memberLane(at, job.id, id)), rebrief: (parts: readonly TeamMember[]) => rebrief(job.id, at, parts), change: <T>(work: (task: DelegatedTask) => T) => change(job.id, work), later: (ids: string[]) => later(job.id, at, ids, jobKit), release: (ids: string[]) => release(job.id, ids) }]
+          return [{ parts: job.team?.members ?? [], ...(owner ? { owner } : {}), steerable: (id: string) => job.team?.members.some(m => m.id === id && !!m.botId) ? !!deps.peers?.reads(job.id, id) : readingFollowUps(memberLane(at, job.id, id)), rebrief: (parts: readonly TeamMember[]) => say(job.id, at, parts, part => rebriefLine(part.brief)), tell: (line: string, card: string) => tellAll(job.id, line, card), change: <T>(work: (task: DelegatedTask) => T) => change(job.id, work), later: (ids: string[]) => later(job.id, at, ids, jobKit), release: (ids: string[]) => release(job.id, ids) }]
         },
         self,
         peer: async (to, part, options = {}) => {
