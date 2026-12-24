@@ -49,9 +49,10 @@ async function runStep(
   }
 }
 
-function awaitsTypedText(steps: RoutineStep[], at: number): boolean {
+function typedAndWaiting(steps: RoutineStep[], at: number): RoutineStep[] {
   const opened = steps.slice(0, at).map((step) => step.kind).lastIndexOf('open')
-  return steps.slice(opened + 1, at).some((step) => step.kind === 'type') && [...writeStepIndexes(steps)].some((index) => index >= at)
+  const typed = steps.slice(opened + 1, at).filter((step) => step.kind === 'type')
+  return [...writeStepIndexes(steps)].some((index) => index >= at) ? typed : []
 }
 
 function quote(text: string): string {
@@ -95,6 +96,9 @@ export async function runRoutine(
     })
   const writeSteps = writeStepIndexes(routine.steps)
   let approved = false
+  let unsettled: string | null = null
+  const notKnown = (): Promise<RoutineRunResult> =>
+    finish({ ok: false, readings, error: `"${unsettled}" was done once and the page then asked for the person — it was not done again, and whether it went through is not known; check the website` })
   try {
     const total = routine.steps.length
     for (let i = 0; i < total; i++) {
@@ -124,25 +128,33 @@ export async function runRoutine(
         checkAbort(options.signal)
         if (verdict !== 'resolved')
           return finish({ ok: false, readings, error: 'stopped at a page that needs a person' })
+        const typed = typedAndWaiting(routine.steps, i)
         if (result.acted) {
-          if (!writeSteps.has(i)) continue
-          if (step.kind === 'click') posted = true
-          return finish({ ok: false, readings, error: `"${label}" was done once and the page then asked for the person — it was not done again, and whether it went through is not known; check the website` })
+          unsettled = label
+          if (!writeSteps.has(i) && typed.length === 0) continue
+          if (writeSteps.has(i) && step.kind === 'click') posted = true
+          return notKnown()
         }
-        result = await runStep(driver, step, readings, options.signal)
+        for (const one of [...typed, step]) {
+          result = await runStep(driver, one, readings, options.signal)
+          if (!('ok' in result) || !result.ok) break
+        }
         const address = driver.location?.()
-        if ('wall' in result && !result.acted && address && !awaitsTypedText(routine.steps, i)) {
+        if ('wall' in result && !result.acted && address && typed.length === 0) {
           const reopened = await driver.open(address, options.signal)
           result = 'wall' in reopened || !reopened.ok ? reopened : await runStep(driver, step, readings, options.signal)
         }
         if ('wall' in result)
           return finish({ ok: false, readings, error: 'the page still wants a login — the routine stopped there' })
       }
+      if (!result.ok && unsettled) return notKnown()
       if (!result.ok) return finish({ ok: false, readings, error: result.error ?? 'a step failed',
         ...(result.recoverable && !posted && ![...writeSteps].some(index => index <= i) && !options.signal?.aborted ? { resumeFrom: i } : {}),
       })
+      if (step.kind === 'click' || step.kind === 'type') unsettled = null
       if (writeSteps.has(i) && step.kind === 'click') posted = true
     }
+    if (unsettled) return notKnown()
     if (readings.length === 0) return finish({ ok: true, readings })
     const card = await createCard(
       paths,

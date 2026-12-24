@@ -275,7 +275,53 @@ describe('runRoutine — replay', () => {
     const { driver, calls, pass } = siteWithStalePage()
     const result = await runRoutine(paths, driver, routine, { onSubmit: APPROVE, onWall: async () => { pass(); return 'resolved' } })
     expect(result.ok).toBe(false)
-    expect(calls).toEqual(['open https://example.com/notices', 'type', 'click Submit', 'click Submit'])
+    expect(calls).toEqual(['open https://example.com/notices', 'type', 'click Submit', 'type', 'click Submit'])
+  })
+
+  it('a form that signing in brought back empty is filled again before its send, so the send never goes out empty', async () => {
+    const paths = await initVault(await tmpVaultRoot('routine-wall-emptied'), { git: false })
+    const routine = await addRoutine(paths, { name: 'Members form', steps: [OPEN, TYPE, { kind: 'type', target: { text: 'Title' }, text: 'weekly' }, CLICK] })
+    let fields: Record<string, string> = {}
+    let signedIn = false
+    const sent: Array<Record<string, string>> = []
+    const driver: RoutineDriver = {
+      location: () => 'https://example.com/members',
+      open: async () => ({ ok: true }),
+      click: async () => {
+        if (!signedIn) return { wall: 'login', acted: false }
+        sent.push({ ...fields })
+        return { ok: true }
+      },
+      type: async (target, text) => { fields[target.text!] = text; return { ok: true } },
+      key: async () => ({ ok: true }),
+      read: async () => ({ url: 'https://example.com/members', title: 'Members', text: 'content' }),
+    }
+    let approvals = 0
+    const result = await runRoutine(paths, driver, routine, {
+      onSubmit: async () => { approvals++; return 'approve' },
+      onWall: async () => { signedIn = true; fields = {}; return 'resolved' },
+    })
+    expect(result.ok).toBe(true)
+    expect(sent).toEqual([{ Entry: 'shipped the replayer', Title: 'weekly' }])
+    expect(approvals).toBe(1)
+  })
+
+  it('typed words that cannot be put back after a sign-in are not sent', async () => {
+    const paths = await initVault(await tmpVaultRoot('routine-wall-no-field'), { git: false })
+    const routine = await addRoutine(paths, { name: 'Members form', steps: [OPEN, TYPE, CLICK] })
+    const calls: string[] = []
+    const driver: RoutineDriver = {
+      location: () => 'https://example.com/members',
+      open: async () => ({ ok: true }),
+      click: async () => { calls.push('click'); return calls.length > 2 ? { ok: true } : { wall: 'login', acted: false } },
+      type: async () => { calls.push('type'); return calls.length > 1 ? { ok: false, recoverable: true, error: 'could not find "Entry" on the page' } : { ok: true } },
+      key: async () => ({ ok: true }),
+      read: async () => ({ url: 'https://example.com/members', title: 'Members', text: 'content' }),
+    }
+    const result = await runRoutine(paths, driver, routine, { onSubmit: APPROVE, onWall: async () => 'resolved' })
+    expect(result).toMatchObject({ ok: false, error: 'could not find "Entry" on the page' })
+    expect(result.resumeFrom).toBeUndefined()
+    expect(calls).toEqual(['type', 'click', 'type'])
   })
 
   const siteThatAsksAfter = (kind: 'click' | 'type' | 'key') => {
@@ -295,10 +341,12 @@ describe('runRoutine — replay', () => {
     return { driver, calls }
   }
 
+  const NEXT: RoutineStep = { kind: 'click', target: { text: 'Download' } }
+
   it.each([
-    ['a press', 'click', [OPEN, CLICK, READ], ['click', 'read']],
-    ['a key', 'key', [OPEN, KEY, READ], ['key', 'read']],
-  ] as const)('%s that acted before the page asked for the person is done once, and the run goes on from the next step', async (_what, kind, steps, after) => {
+    ['a press', 'click', [OPEN, CLICK, NEXT, READ], ['click', 'click', 'read']],
+    ['a key', 'key', [OPEN, KEY, READ, NEXT], ['key', 'read', 'click']],
+  ] as const)('%s that acted before the page asked for the person is done once, and the run goes on to a success once a later step finds its control', async (_what, kind, steps, after) => {
     const paths = await initVault(await tmpVaultRoot('routine-wall-acted'), { git: false })
     const routine = await addRoutine(paths, { name: 'Members page', steps: [...steps] })
     const { driver, calls } = siteThatAsksAfter(kind)
@@ -307,6 +355,45 @@ describe('runRoutine — replay', () => {
     expect(result).toMatchObject({ ok: true, readings: [{ text: 'content' }] })
     expect(asked).toBe(1)
     expect(calls).toEqual(after)
+    expect((await listRoutines(paths))[0]!.lastOutcome).toBe('done')
+  })
+
+  it.each([
+    ['a press that is the last step', 'click', [OPEN, CLICK], ['click'], 0],
+    ['a press followed only by a reading', 'click', [OPEN, CLICK, READ], ['click', 'read'], 1],
+    ['a key followed only by a reading', 'key', [OPEN, KEY, READ], ['key', 'read'], 1],
+    ['a key after typed words', 'key', [OPEN, SEARCH, KEY, READ], ['type', 'key', 'read'], 1],
+  ] as const)('%s, with nothing after it to show where it led, is done once and never reported as a success', async (_what, kind, steps, after, read) => {
+    const paths = await initVault(await tmpVaultRoot('routine-wall-unknown'), { git: false })
+    const routine = await addRoutine(paths, { name: 'Renewal', steps: [...steps] })
+    const { driver, calls } = siteThatAsksAfter(kind)
+    const result = await runRoutine(paths, driver, routine, { onWall: async () => 'resolved' })
+    expect(result.ok).toBe(false)
+    expect(result.error).toMatch(/done once .* not done again.* not known/)
+    expect(result.readings).toHaveLength(read)
+    expect(result.cardId).toBeUndefined()
+    expect(calls).toEqual(after)
+    const saved = (await listRoutines(paths))[0]!
+    expect(saved.lastOutcome).toBe('failed')
+    expect(saved.lastSuccessAt).toBeUndefined()
+  })
+
+  it('a later step that fails while an earlier outcome is not known is not handed to a bot as a plain missing control', async () => {
+    const paths = await initVault(await tmpVaultRoot('routine-wall-unknown-fail'), { git: false })
+    const routine = await addRoutine(paths, { name: 'Renewal', steps: [OPEN, CLICK, NEXT] })
+    const calls: string[] = []
+    const driver: RoutineDriver = {
+      location: () => 'https://example.com/members',
+      open: async () => ({ ok: true }),
+      click: async (target) => { calls.push(target.text!); return calls.length === 1 ? { wall: 'login', acted: true } : { ok: false, recoverable: true, error: 'could not find "Download" on the page' } },
+      type: async () => ({ ok: true }),
+      key: async () => ({ ok: true }),
+      read: async () => ({ url: 'https://example.com/members', title: 'Members', text: 'content' }),
+    }
+    const result = await runRoutine(paths, driver, routine, { onWall: async () => 'resolved' })
+    expect(result.error).toMatch(/"Click "Submit"" was done once .* not known/)
+    expect(result.resumeFrom).toBeUndefined()
+    expect(calls).toEqual(['Submit', 'Download'])
   })
 
   it.each([
