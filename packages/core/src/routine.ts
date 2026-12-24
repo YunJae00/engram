@@ -54,6 +54,11 @@ function wordsTyped(steps: RoutineStep[], at: number): boolean {
   return steps.slice(opened + 1, at).some((step) => step.kind === 'type')
 }
 
+function onlyTyped(steps: RoutineStep[], at: number): boolean {
+  const first = steps.findIndex((step) => step.kind === 'type')
+  return !steps.slice(first, at).some((step) => step.kind === 'click' || step.kind === 'key')
+}
+
 function quote(text: string): string {
   return text
     .trim()
@@ -113,7 +118,7 @@ export async function runRoutine(
           : 'cancel'
         checkAbort(options.signal)
         if (verdict !== 'approve' && verdict !== 'always') {
-          await clearRoutinePendingWrite(paths, routine.id)
+          if (onlyTyped(routine.steps, i)) await clearRoutinePendingWrite(paths, routine.id)
           return finish({ ok: false, readings, error: 'stopped before submitting — nothing was posted' })
         }
         approved = true
@@ -129,7 +134,7 @@ export async function runRoutine(
           return finish({ ok: false, readings, error: `"${label}" was done once and the page then asked for the person — it was not done again, and whether it went through is not known; check the website` })
         }
         if (step.kind !== 'open' && wordsTyped(routine.steps, i)) {
-          await clearRoutinePendingWrite(paths, routine.id)
+          if (onlyTyped(routine.steps, i)) await clearRoutinePendingWrite(paths, routine.id)
           return finish({ ok: false, readings, error: `the page asked for the person after words were typed — "${label}" was not done and nothing was typed again; run it again` })
         }
         result = await runStep(driver, step, readings, options.signal)

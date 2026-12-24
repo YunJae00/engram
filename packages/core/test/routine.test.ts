@@ -319,6 +319,53 @@ describe('runRoutine — replay', () => {
     expect(kept.posts).toBeUndefined()
   })
 
+  it.each([
+    ['a press', { kind: 'click', target: { text: 'Publish' } }],
+    ['a key', { kind: 'key', key: 'Enter' }],
+  ] as const)('typed words sent by %s before a later step met a sign-in keep the next run from sending them again', async (_what, send) => {
+    const paths = await initVault(await tmpVaultRoot('routine-wall-after-send'), { git: false })
+    const routine = await addRoutine(paths, { name: 'Guestbook', steps: [OPEN, TYPE, send, { kind: 'click', target: { text: 'My entries' } }] })
+    let sent = 0
+    let signedIn = false
+    const act = async (): Promise<RoutineStepResult> => { sent++; return { ok: true } }
+    const driver: RoutineDriver = {
+      location: () => 'https://example.com/guestbook',
+      open: async () => ({ ok: true }),
+      click: async (target) => (target.text === 'Publish' ? act() : signedIn ? { ok: true } : { wall: 'login', acted: false }),
+      type: async () => ({ ok: true }),
+      key: act,
+      read: async () => ({ url: 'https://example.com/guestbook', title: 'Guestbook', text: 'content' }),
+    }
+    const first = await runRoutine(paths, driver, routine, { onSubmit: APPROVE, onWall: async () => { signedIn = true; return 'resolved' } })
+    expect(first.ok).toBe(false)
+    expect(first.error).toMatch(/was not done and nothing was typed again/)
+    const kept = (await listRoutines(paths))[0]!
+    expect(kept.pendingWrite).toBeDefined()
+    expect(kept.lastSuccessAt).toBeUndefined()
+    const again = await runRoutine(paths, driver, kept, { onSubmit: APPROVE })
+    expect(again.blocked).toBe('unfinished-write')
+    expect(sent).toBe(1)
+  })
+
+  it('a card declined after a key already sent typed words keeps the next run from sending them again', async () => {
+    const paths = await initVault(await tmpVaultRoot('routine-decline-after-send'), { git: false })
+    const routine = await addRoutine(paths, { name: 'Two forms', steps: [OPEN, SEARCH, KEY, TYPE, CLICK] })
+    let sent = 0
+    const driver: RoutineDriver = {
+      location: () => 'https://example.com/guestbook',
+      open: async () => ({ ok: true }),
+      click: async () => ({ ok: true }),
+      type: async () => ({ ok: true }),
+      key: async () => { sent++; return { ok: true } },
+      read: async () => ({ url: 'https://example.com/guestbook', title: 'Guestbook', text: 'content' }),
+    }
+    await runRoutine(paths, driver, routine, { onSubmit: async () => 'cancel' })
+    const kept = (await listRoutines(paths))[0]!
+    expect(kept.pendingWrite).toBeDefined()
+    expect((await runRoutine(paths, driver, kept, { onSubmit: APPROVE })).blocked).toBe('unfinished-write')
+    expect(sent).toBe(1)
+  })
+
   it('a key that would send typed words is not pressed on a page loaded again after a sign-in', async () => {
     const paths = await initVault(await tmpVaultRoot('routine-wall-key'), { git: false })
     const routine = await addRoutine(paths, { name: 'Lookup', steps: [OPEN, SEARCH, KEY, READ] })
