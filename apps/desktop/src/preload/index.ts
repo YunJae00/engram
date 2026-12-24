@@ -43,6 +43,7 @@ const api: EngramApi = {
   desktopHud: () => ipcRenderer.invoke('desktop:hud'),
   desktopHudHover: (over) => ipcRenderer.invoke('desktop:hudHover', over),
   closeVoice: () => ipcRenderer.send('voice:close'),
+  escapeVoice: () => ipcRenderer.send('voice:escape'),
   pathForFile: (file: File) => webUtils.getPathForFile(file),
   chatSend: (request: ChatRequestDto) => ipcRenderer.invoke('chat:send', request),
   chatAttach: (name, data) => ipcRenderer.invoke('chat:attach', name, data),

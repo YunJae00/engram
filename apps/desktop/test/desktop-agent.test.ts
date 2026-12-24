@@ -396,6 +396,23 @@ it.each([['Enter', 'c3'], ['Control+Enter', 'c3'], ['Enter', 'c9'], ['Control+En
   expect(fake.quietPress).not.toHaveBeenCalled()
 })
 
+it('the card for a button press states what is sent only for text this run typed into that window, never for text it merely found there', async () => {
+  const found = { controls: [{ id: 'c1', type: 'Edit', name: 'File name', value: 'holiday photo 12', can: { set: true } }, { id: 'c2', type: 'Button', name: 'New Document', can: { press: true } }], texts: [] }
+  fake.quietSnapshot.mockReturnValue(found)
+  fake.quietSet.mockResolvedValue({ landed: true, exact: true, value: 'two crates of pears', ms: 0, control: 'c1' })
+  const approveAppAction = vi.fn(async () => false)
+  const tools = desktopAgentTools('bot-typed', desk), press = tools.find(item => item.name === 'app_press')!, set = tools.find(item => item.name === 'app_set')!
+  const context = Object.assign({ task: 'Start a note' }, { approveAppAction })
+  await press.run({ app: 'Fixture', snapshot: 'a'.repeat(32), control: 'c2' }, context)
+  expect(approveAppAction).toHaveBeenLastCalledWith('Fixture', 'New chat', 'a'.repeat(32), expect.any(String), { app: 'Fixture', sending: undefined })
+  await set.run({ app: 'Fixture', snapshot: 'a'.repeat(32), control: 'c1', text: 'two crates of pears', reader: 'app' }, context)
+  fake.quietSnapshot.mockReturnValue({ ...found, controls: [{ ...found.controls[0]!, value: 'two crates of pears' }, found.controls[1]!] })
+  await press.run({ app: 'Fixture', snapshot: 'a'.repeat(32), control: 'c2' }, context)
+  expect(approveAppAction).toHaveBeenLastCalledWith('Fixture', 'New chat', 'a'.repeat(32), expect.any(String), { app: 'Fixture', sending: 'two crates of pears' })
+  expect(approveAppAction).toHaveBeenCalledTimes(2)
+  expect(fake.quietPress).not.toHaveBeenCalled()
+})
+
 it('remaps nearby controls to the fresh post-set snapshot by runtime identity', async () => {
   fake.quietSet.mockResolvedValue({ snapshot: 'a'.repeat(32), nearby: [{ id: 'c10020', runtimeId: 'send-runtime', name: 'Send', appeared: true }], landed: true })
   fake.quietScan.mockResolvedValue({ snapshot: 'b'.repeat(32), controls: [{ id: 'c7', runtimeId: 'send-runtime', name: 'Send', type: 'Button', can: { press: true } }], texts: [], skippedTexts: 0, state: { foreground: false } })

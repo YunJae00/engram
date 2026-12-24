@@ -4,15 +4,16 @@ import type { OfficePort } from './office-live.js'
 import type { QuietControlDto, QuietObservationDto } from '../shared/desktop.js'
 
 export interface ScriptedControl { name: string; type: string; value?: string; set?: boolean; press?: boolean }
-export interface ScriptedApp { name: string; controls: ScriptedControl[] }
+export interface ScriptedApp { name: string; controls: ScriptedControl[]; slowMs?: number }
+export interface ScriptedAction { do: 'open' | 'set' | 'press'; app: string; control?: string; text?: string }
 export interface ScriptedOffice { excel?: { workbook: string; sheet: string; cells: (string | number)[][] }; outlook?: { mail: { from: string; subject: string; text: string }[] } }
 export interface DeskRecord { values: Record<string, string>; presses: string[] }
 
 const NOT_HERE = 'not available here'
 const notHere = (): never => { throw new Error(NOT_HERE) }
 
-export function scriptedDesk(apps: ScriptedApp[] = []): { desk: DeskPort; record(): Record<string, DeskRecord> } {
-  const state = apps.map(app => ({ name: app.name, controls: app.controls.map((control, at) => ({ ...control, id: `c${at + 1}`, value: control.value ?? '' })), presses: [] as string[] }))
+export function scriptedDesk(apps: ScriptedApp[] = [], acted: (action: ScriptedAction) => void = () => undefined): { desk: DeskPort; record(): Record<string, DeskRecord> } {
+  const state = apps.map(app => ({ name: app.name, slowMs: app.slowMs ?? 0, controls: app.controls.map((control, at) => ({ ...control, id: `c${at + 1}`, value: control.value ?? '' })), presses: [] as string[] }))
   const issued = new Map<string, QuietObservationDto>()
   const scanned = new Set<string>()
   const find = (name: string) => state.find(app => app.name.toLowerCase() === name.trim().toLowerCase()) ?? (() => { throw new Error(`No open window matches "${name}". Open windows: ${state.map(app => app.name).join(', ') || 'none'}.`) })()
@@ -24,6 +25,11 @@ export function scriptedDesk(apps: ScriptedApp[] = []): { desk: DeskPort; record
     issued.set(view.snapshot, view)
     return view
   }
+  const slow = (name: string, signal?: AbortSignal): Promise<void> => new Promise((resolve, reject) => {
+    signal?.throwIfAborted()
+    const timer = setTimeout(resolve, find(name).slowMs)
+    signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('cancelled')) }, { once: true })
+  })
   const control = (name: string, id: string) => find(name).controls.find(one => one.id === id) ?? (() => { throw new Error('This snapshot is stale.') })()
   const desk: DeskPort = {
     available: () => true,
@@ -46,7 +52,7 @@ export function scriptedDesk(apps: ScriptedApp[] = []): { desk: DeskPort; record
     actOnDesktop: async () => notHere(),
     desktopControlStatus: () => notHere(),
     startDesktopControl: async () => notHere(),
-    openDesktopApp: async (_lane, name) => JSON.stringify({ alreadyOpen: true, opened: false, title: find(name).name, hint: 'The app was already open. Read it with app_read.' }),
+    openDesktopApp: async (_lane, name) => { acted({ do: 'open', app: find(name).name }); return JSON.stringify({ alreadyOpen: true, opened: false, title: find(name).name, hint: 'The app was already open. Read it with app_read.' }) },
     readControlledDesktop: async () => notHere(),
     withDesktopActivity: (_lane, run) => run(),
     desktopSequence: async () => notHere(),
@@ -54,8 +60,8 @@ export function scriptedDesk(apps: ScriptedApp[] = []): { desk: DeskPort; record
     quietSnapshot: snapshot => issued.get(snapshot),
     quietVerdict: (_lane, name) => { const app = name ? state.find(one => one.name.toLowerCase() === name.toLowerCase()) : undefined; return app && scanned.has(app.name) ? { verdict: 'covered', title: app.name } : { verdict: 'unknown' } },
     quietScan: async (_lane, name, wanted) => observe(name, wanted),
-    quietSet: async (_lane, name, _snapshot, id, text) => { const one = control(name, id); if (!one.set) throw new Error('This control cannot be set.'); one.value = text; return { landed: true, exact: true, value: text, ms: 0, control: id, how: 'ax', foregroundChanged: false } },
-    quietPress: async (_lane, name, _snapshot, id) => { const app = find(name), one = control(name, id); if (!one.press) throw new Error('This control cannot be pressed.'); app.presses.push(one.name); return { landed: true, pressed: one.name, control: id, how: 'ax', foregroundChanged: false } },
+    quietSet: async (_lane, name, _snapshot, id, text, _expected, signal) => { const one = control(name, id); if (!one.set) throw new Error('This control cannot be set.'); await slow(name, signal); one.value = text; acted({ do: 'set', app: find(name).name, control: one.name, text }); return { landed: true, exact: true, value: text, ms: 0, control: id, how: 'ax', foregroundChanged: false } },
+    quietPress: async (_lane, name, _snapshot, id, signal) => { const app = find(name), one = control(name, id); if (!one.press) throw new Error('This control cannot be pressed.'); await slow(name, signal); app.presses.push(one.name); acted({ do: 'press', app: app.name, control: one.name }); return { landed: true, pressed: one.name, control: id, how: 'ax', foregroundChanged: false } },
     quietText: async (_lane, name) => { const text = find(name).controls.map(one => [one.name, one.value].filter(Boolean).join(': ')).join('\n'); return { text, chars: text.length, headClipped: false, settled: true, waitedMs: 0 } },
   }
   return { desk, record: () => Object.fromEntries(state.map(app => [app.name, { values: Object.fromEntries(app.controls.map(one => [one.name, one.value])), presses: app.presses }])) }

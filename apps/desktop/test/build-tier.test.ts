@@ -28,10 +28,11 @@ const READS = [
 ]
 const BUILD_CLASSES: Record<string, string[]> = {
   'document or file': ['capture_evidence', 'compose_live_document', 'edit_live_document', 'excel_write', 'file_create_copy', 'file_create_workbook', 'file_edit_package', 'ppt_build', 'ppt_edit', 'render_file', 'word_edit', 'word_write'],
-  'an app on this computer': ['app_press', 'app_set', 'desktop_action', 'desktop_sequence', 'open_app', 'outlook_draft', 'system_volume'],
+  'use Office': ['outlook_draft'],
   'how-to': ['find_skills', 'keep_how_to', 'open_skill'],
 }
-const ACTS = Object.values(BUILD_CLASSES).flat()
+const APP_ACTS = ['app_press', 'app_set', 'desktop_action', 'desktop_sequence', 'open_app', 'system_volume']
+const ACTS = [...Object.values(BUILD_CLASSES).flat(), ...APP_ACTS]
 const OFFICE_READS = ['excel_read', 'excel_workbooks', 'outlook_calendar', 'outlook_mail', 'outlook_read', 'ppt_read', 'read_live_document', 'word_read']
 const OFFICE = 'use Office'
 const READ_SHAPED = /_(read|mail|calendar|list)$|^app_text$|^list_|^read_/
@@ -49,7 +50,7 @@ it('every tool says whether it acts on the computer, the chat menu is exactly th
   }
 }, 60_000)
 
-it('no tool on the computer is out of the lead\'s reach: reading ones are on its own menu, Office ones and each acting one belong to a kind build says it covers', async () => {
+it('no tool on the computer is out of the lead\'s reach: reading ones are on its own menu, the ones acting in another app are use_app\'s, Office ones and each other acting one belong to a kind build says it covers', async () => {
   const root = await scratchRoot('build-tier-reach')
   for (const engineId of ['claude', 'codex'] as const) {
     const world = await appWorld(engineId, join(root, engineId))
@@ -58,7 +59,9 @@ it('no tool on the computer is out of the lead\'s reach: reading ones are on its
     const acting = full.filter(tool => tool.acts !== false).map(tool => tool.name)
     expect(acting.length, engineId).toBeGreaterThan(0)
     expect(lead, engineId).toContain('build')
-    for (const name of acting) {
+    expect(lead, engineId).toContain('use_app')
+    expect(full.find(tool => tool.name === 'use_app')!.description, engineId).toContain('non-Office app on this computer')
+    for (const name of acting.filter(name => !APP_ACTS.includes(name))) {
       const kind = Object.entries(BUILD_CLASSES).find(([, members]) => members.includes(name))?.[0]
       expect(kind, `${engineId}: ${name} has no kind in build's description`).toBeDefined()
       expect(BUILD_TOOL.description, name).toContain(kind!)

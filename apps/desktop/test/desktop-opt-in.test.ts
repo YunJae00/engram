@@ -82,6 +82,20 @@ function gated(answers: ('approve' | 'cancel')[]) {
   } }
   return { tool: desktopOptIn([tool], { enabled: async () => true, enable: vi.fn(), ask }, machine)[0]!, ask, seen }
 }
+it('a press that sends no typed text names only the control and the app', async () => {
+  const ask = vi.fn<(what: { words: string; url: string }) => Promise<'approve' | 'cancel'>>(async () => 'cancel')
+  const tool: AgentTool = { name: 'app_press', description: '', argsSchema: {}, run: async (_args, context) => String(await (context as DesktopActionContext).approveAppAction?.('window:7:0', 'New Document', 'snap', undefined, { app: 'Notes Pad' })) }
+  await desktopOptIn([tool], { enabled: async () => true, enable: vi.fn(), ask }, machine)[0]!.run({}, { task: 'Start a note' })
+  const asked = ask.mock.calls[0]![0]
+  expect(asked.words).toBe('Allow "New Document" in "Notes Pad"? This may send or change data.')
+  for (const lang of ['ko', 'en'] as const) {
+    const card = appGateTitle(asked.words, lang)!
+    expect(card).toContain('New Document')
+    expect(card).toContain('Notes Pad')
+    expect(card).not.toMatch(/보낼 내용|This sends|Sending/)
+  }
+})
+
 it('words the send gate with the app name and what is being sent, keyed by the same app and control', async () => {
   const g = gated(['approve'])
   await g.tool.run({}, { task: 'Submit the form' })

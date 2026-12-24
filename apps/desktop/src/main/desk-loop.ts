@@ -4,6 +4,7 @@ import { compactView, deskPlanPrompt, LEFT_FOR_PERSON, parseDeskPlan, resolveTar
 export const DESK_MAX_ACTIONS = 25
 export const DESK_MAX_CALLS = 12
 export const DESK_LOOK_CALLS = 4
+export const DESK_HOLD_MS = 1500
 
 export type DeskStatus = 'done' | 'needs_person' | 'blocked' | 'stopped' | 'interrupted' | 'out_of_budget'
 export interface DeskResult {
@@ -24,6 +25,8 @@ export interface DeskLoopInputs {
   observation(snapshot: string): DeskObservation | undefined
   windows(): Promise<string[]>
   said(signal: AbortSignal): Promise<void>
+  sound(signal: AbortSignal): Promise<void>
+  step(kind: DeskAction['do'], app: string): void
   look?(prompt: string, calls: ToolSessionCall[], signal: AbortSignal): Promise<unknown>
   skills?: DeskSkills
 }
@@ -57,6 +60,16 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
   const listening = new AbortController()
   void inputs.said(listening.signal).then(() => { if (!listening.signal.aborted) bump('steer') })
   const signal = AbortSignal.any([outer, run.abort.signal])
+  const over = new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
+  const hold = { until: undefined as Promise<void> | undefined, timer: undefined as ReturnType<typeof setTimeout> | undefined }
+  const hear = (): void => {
+    void inputs.sound(listening.signal).then(() => {
+      if (listening.signal.aborted) return
+      hold.until = new Promise<void>(resolve => { hold.timer = setTimeout(resolve, DESK_HOLD_MS) }).then(() => { hold.until = undefined; hear() })
+    })
+  }
+  hear()
+  const unheld = async (): Promise<void> => { while (hold.until && !signal.aborted) await Promise.race([hold.until, over]) }
   const steps: DeskStep[] = [], facts: string[] = []
   const tiers = { t0: 0, t1: 0, t2: 0, ms: 0 }
   const open = await inputs.windows()
@@ -67,6 +80,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
 
   const finish = (status: DeskStatus, extra: { question?: string; reason?: string } = {}): DeskResult => {
     listening.abort()
+    clearTimeout(hold.timer)
     outer.removeEventListener('abort', stopping)
     const ended = run.cause === 'stop' || outer.aborted ? 'stopped' : run.cause === 'steer' ? 'interrupted' : status
     return { status: ended, steps, screen: viewText(view), ...ended === status ? extra : {}, tiers: { ...tiers, ms: Math.round(performance.now() - started) } }
@@ -96,10 +110,12 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
   }
 
   const step = async (action: DeskAction, index: number, epoch: number): Promise<Outcome> => {
+    await unheld()
     if (run.epoch !== epoch || signal.aborted) return { end: 'stopped', reason: 'discarded' }
     if (acted >= DESK_MAX_ACTIONS) return { end: 'out_of_budget', reason: 'actions' }
     if (action.do === 'open') {
       acted++
+      inputs.step('open', action.app!)
       const opened = await call('open_app', { app: action.app }, epoch)
       if (opened === undefined) return { end: 'stopped', reason: 'discarded' }
       steps.push({ do: 'open', target: action.app!, delivery: 'delivered' })
@@ -109,8 +125,9 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       return 'fact' in after ? { fact: `open: ${short(opened)}` } : after
     }
     if (!view.app) return { fact: 'no_app: open an app first' }
-    if (action.do === 'find') return read(view.app, epoch, action.text!)
+    if (action.do === 'find') { inputs.step('find', view.app); return read(view.app, epoch, action.text!) }
     if (action.do === 'wait') {
+      inputs.step('wait', view.app)
       const waited = await call('app_text', { app: view.app, settleSeconds: 1 }, epoch)
       return waited === undefined ? { end: 'stopped', reason: 'discarded' } : read(view.app, epoch)
     }
@@ -130,6 +147,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
           : base
     const name = action.do === 'set' ? 'app_set' : 'app_press'
     acted++
+    inputs.step(action.do, view.app)
     let text: string | undefined
     try { text = await call(name, args, epoch) }
     catch (error) {
@@ -192,6 +210,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       return {
         name, description: tool.description, argsSchema: tool.argsSchema,
         run: async (args: Record<string, unknown>) => {
+          await unheld()
           if (run.epoch !== epoch || signal.aborted || halt) return 'refused: the run has ended'
           if (name === 'look_desktop') {
             if (pictures++) return 'refused: one picture per escalation, and it was already taken'
@@ -201,9 +220,11 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
           }
           if (acted >= DESK_MAX_ACTIONS) { halt = { end: 'out_of_budget', reason: 'actions' }; return 'refused: out of actions' }
           acted++
+          const kind = KIND_DO[args['kind'] as keyof typeof KIND_DO] ?? 'press'
+          inputs.step(kind, view.app)
           const text = await tool.run(args, { ...inputs.context, signal })
           const result = parsed(text)
-          steps.push({ do: KIND_DO[args['kind'] as keyof typeof KIND_DO] ?? 'press', delivery: delivered(result) })
+          steps.push({ do: kind, delivery: delivered(result) })
           if (result?.[LEFT_FOR_PERSON]) halt = { end: 'needs_person', reason: LEFT_FOR_PERSON }
           else if (result?.['error'] === 'policy_denied') halt = { end: 'blocked', reason: 'policy_denied' }
           return text
@@ -229,12 +250,15 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       const epoch = run.epoch
       const looking = mayLook() && (escalate || view.bare)
       escalate = false
+      await unheld()
+      if (signal.aborted) return finish('stopped')
       const prompt = deskPlanPrompt({ goal: inputs.goal, recent: steps, facts, view })
       if (looking) tiers.t2++
       else tiers.t1++
       const asked = looking ? inputs.look!(prompt, lookCalls(epoch), signal) : inputs.plan(prompt, signal)
       asked.catch(() => undefined)
       const raw = await Promise.race([asked, ended(signal)])
+      await unheld()
       if (run.epoch !== epoch || signal.aborted) return finish('stopped')
       if (halt) return finish(halt.end, { reason: halt.reason })
       if (looking) {

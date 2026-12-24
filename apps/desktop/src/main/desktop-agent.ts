@@ -122,13 +122,15 @@ const leftForPerson = JSON.stringify({ [LEFT_FOR_PERSON]: true, pressed: false, 
 export function desktopAgentTools(lane: string, desk: DeskPort): AgentTool[] {
   if (!desk.available()) return []
   const surface = (): string => desk.desktopBinding(lane)?.name ?? ''
+  const typedHere = new Set<string>()
+  const typedByRun = (value: string | null | undefined): string | undefined => value && typedHere.has(value) ? value : undefined
   const quiet = quietDesktopTools({
     scan: async (app, find, signal, options) => formatScan(await desk.quietScan(lane, app, find, signal, options), find),
     set: async (app, snapshot, control, text, expected, reader, context) => {
       const target = desk.quietSnapshot(snapshot)?.controls.find(item => item.id === control)
       const receipt = await desk.quietSet(lane, app, snapshot, control, text, expected, context.signal)
       const result = formatSet(receipt, text)
-      if (receipt.landed) typedFor(lane, app, reader, receipt.exact ? control : undefined)
+      if (receipt.landed) { typedFor(lane, app, reader, receipt.exact ? control : undefined); typedHere.add(receipt.value) }
       return readAgain(desk, lane, app, result, context.onObservedAfterAction, context.signal, undefined, target && { ...(target.runtimeId ? { runtimeId: target.runtimeId } : {}), name: target.name, type: target.type })
     },
     press: async (app, snapshot, control, context, options) => {
@@ -148,7 +150,7 @@ export function desktopAgentTools(lane: string, desk: DeskPort): AgentTool[] {
         if (!previous) return JSON.stringify(desktopFailure('This snapshot is stale.'))
         const approval = await prepareQuietConfirmation(desk, lane, app, previous, control, !!sendsKey || draftButton || /send|submit|post|publish|보내기|전송|제출|게시/i.test(name), context.signal)
         if (!approval) return JSON.stringify(confirmationFailure())
-        if (!await (context as DesktopActionContext).approveAppAction?.(app, sendsKey ? 'Send' : name || 'Unnamed control', snapshot, approval.scope, { app: desk.desktopBinding(lane)?.name, sending: shownDraft(previous.controls.map(item => ({ value: item === (sendsKey ? field : previous.controls.find(one => one.can.set && !!one.value)) ? item.value : undefined, secret: !!item.secret }))) }))
+        if (!await (context as DesktopActionContext).approveAppAction?.(app, sendsKey ? 'Send' : name || 'Unnamed control', snapshot, approval.scope, { app: desk.desktopBinding(lane)?.name, sending: shownDraft(previous.controls.map(item => ({ value: sendsKey ? item === field ? item.value : undefined : typedByRun(item.value), secret: !!item.secret }))) }))
           return JSON.stringify({ error: 'policy_denied', delivery: 'not_delivered', retry: 'unsafe', hint: 'This consequential action was not approved. No input was sent. Do not try it another way (no foreground control, no other key, button or app): tell the person it was not done and end the turn, or keep to reading.' })
         try { confirmedResult = await pressQuietConfirmed(desk, lane, app, approval, context.signal, options) }
         catch (error) {

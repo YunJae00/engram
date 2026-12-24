@@ -7,10 +7,11 @@ import { permissionFailure } from './desktop-permission.js'
 import { waitForPermission, windowsMicrophone } from './desktop-permission-state.js'
 import { flog } from './flog.js'
 import { speechModel, speechModelDir } from './speech-model.js'
-import { voiceOnset } from './voice-onset.js'
+import { voiceOnset, voiceWords } from './voice-onset.js'
 
 const QUIET_MS = 1200
 const LONGEST_MS = 30_000
+const ESCAPE_ONCE_MS = 300
 const MICROPHONE_OFF = 'Allow Openus in System Settings → Privacy & Security → Microphone'
 const modelDir = (): string | undefined => process.platform === 'win32' ? speechModelDir() : undefined
 
@@ -34,6 +35,7 @@ export function speechInput(say: (room: string, text: string) => Promise<void>, 
   let changing = Promise.resolve()
   const route = (to: string, event: SpeechEvent): void => {
     if ('onset' in event) { voiceOnset(to); return }
+    if (!event.final && event.text.trim()) voiceWords(to)
     shown({ type: 'speech:heard', room: to, text: event.text, final: event.final })
     const text = event.final ? event.text.trim() : ''
     if (text) saying = saying.then(() => say(to, text)).catch(error => flog('speech', error))
@@ -147,6 +149,8 @@ interface PillHost {
   signedIn(): Promise<boolean>
   korean(): Promise<boolean>
   typed(text: string): void
+  stop(channel: string): Promise<void>
+  watch(seen: (event: EngramEvent) => void): void
 }
 
 export interface PillOpen { room: string | null; ai: boolean }
@@ -157,11 +161,19 @@ export interface Voice {
   held(): boolean
   say(text: unknown): Promise<boolean>
   stopped(channel?: string): void
+  escape(): boolean
 }
 
 export function registerSpeechIpc(to: PersonSays & PillHost, broadcast: (event: EngramEvent) => void): Voice {
   const testing = testSpeech()
-  const say = personSays(to)
+  const says = personSays(to)
+  let ran: string | null = null
+  let escaped = -ESCAPE_ONCE_MS
+  const say = async (room: string, text: string): Promise<void> => {
+    if (pill.room === room) ran = room
+    await says(room, text)
+  }
+  to.watch(event => { if (event.type === 'bot:working' && !event.working && ran !== null && event.channel === botChannel(ran) && !to.busy(event.channel)) ran = null })
   const real = speechInput(say, event => {
     broadcast(event)
     if (event.type === 'speech:heard') session.heard(event.room, event.final)
@@ -217,6 +229,13 @@ export function registerSpeechIpc(to: PersonSays & PillHost, broadcast: (event: 
     stopped(channel) {
       const on = session.now()
       if (on?.pill && (channel === undefined || channel === botChannel(on.room))) session.end()
+    },
+    escape() {
+      const room = pill.room ?? ran, now = performance.now()
+      if (room === null || !to.busy(botChannel(room))) { ran = null; return true }
+      if (now - escaped >= ESCAPE_ONCE_MS) void to.stop(botChannel(room)).catch(error => flog('speech', error))
+      escaped = now
+      return false
     },
   }
   ipcMain.handle('pill:state', () => ({ ...pill, listening: session.now()?.pill === true }))

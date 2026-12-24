@@ -12,7 +12,7 @@ import { isHelperLane } from './helper-lanes.js'
 import { deskActivityTool, notificationsTool } from './host-tools.js'
 import { learningTools } from './learning-wiring.js'
 import { followUpSaid } from './midstream-followup.js'
-import { personSpoke } from './voice-onset.js'
+import { personSounded, personSpoke } from './voice-onset.js'
 import { ROOM_FOR_EMBEDDER } from './memory-plan.js'
 import { officeBuildTools, type OfficeOutputs } from './office-agent.js'
 import { officeAgentTools, type OfficePort } from './office-live.js'
@@ -62,7 +62,7 @@ export interface MenuInputs extends ToolKitInputs {
   evidence?: AgentTool[]
   attachments?: AgentTool[]
   team?: { runner: Pick<ReturnType<typeof teamRunner>, 'tools' | 'askFriend' | 'askCard'>; kit: TurnKit; changed(): void }
-  apps?: { desk: DeskPort; office: OfficePort; ask: NonNullable<Consent['ask']>; engine: Engine }
+  apps?: { desk: DeskPort; office: OfficePort; ask: NonNullable<Consent['ask']>; engine: Engine; step(line: string): void }
   connectors?: { client: ConnectorClient; allowed(address: string): string | undefined; named(): string }
   friends?: { desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid>; file?(name: string): Promise<{ text: string; attached: boolean } | undefined> }
   plan?: boolean
@@ -100,7 +100,7 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
     ...friends && team && bot && !isHelperLane(channel) && !channel.includes('~') ? [askPeerTool({ paths, desk: friends.desk, card: friends.card, named: async () => `${friends.named()}\n${await team.runner.askCard(channel)}`, open: (friend, bot, question, reachable) => team.runner.askFriend(channel, team.kit, friend, bot, question, reachable) })] : [],
     ...kit.learning,
     ...kit.files, ...appTools,
-    ...apps && appTools.some(tool => tool.name === 'app_read') ? [useAppTool({ tools: appTools, engine: apps.engine, workdir: engineCwd(paths), observation: apps.desk.quietSnapshot, windows: async () => (await apps.desk.desktopWindows()).map(one => one.name), said: signal => personSpoke(channel, signal), skills: deskSkills(paths), ended: result => deskRunEnded(channel, result, signal => followUpSaid(channel, signal)) })] : []].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name)).map(tool => onLane(channel, tool))
+    ...apps && appTools.some(tool => tool.name === 'app_read') ? [useAppTool({ channel, tools: appTools, engine: apps.engine, workdir: engineCwd(paths), observation: apps.desk.quietSnapshot, windows: async () => (await apps.desk.desktopWindows()).map(one => one.name), said: signal => personSpoke(channel, signal), sound: signal => personSounded(channel, signal), step: apps.step, skills: deskSkills(paths), ended: result => deskRunEnded(channel, result, signal => followUpSaid(channel, signal)) })] : []].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name)).map(tool => onLane(channel, tool))
 }
 
 export type MeaningSearch = (query: string, limit: number) => Promise<SemanticHit[]>

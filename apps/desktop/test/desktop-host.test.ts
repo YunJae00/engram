@@ -6,7 +6,7 @@ vi.mock('electron', () => ({ app: { isPackaged: false } }))
 vi.mock('node:child_process', () => ({ spawn: deps.spawn, execFile: deps.execFile }))
 vi.mock('../src/main/process-client.js', () => ({ ProcessClient: class { constructor(...args: unknown[]) { return deps.spawn(...args) } } }))
 vi.mock('node:fs', () => ({ existsSync: deps.exists }))
-import { DesktopHost, type DesktopMethod } from '../src/main/desktop-host.js'
+import { DesktopHost, onDesktopEscape, type DesktopMethod } from '../src/main/desktop-host.js'
 function processDouble() {
   return Object.assign(new EventEmitter(), {
     pid: undefined as number | undefined,
@@ -62,6 +62,32 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 describe('desktop native readiness and request lifetime', () => {
+  it('an Esc the helper reports reaches the owner once per press, and the next run starts its first quiet write by clearing it', async () => {
+    const pressed = vi.fn()
+    onDesktopEscape(pressed)
+    const read = host.request('quietScan', target)
+    await ready()
+    respond({ id: latest('quietScan'), result: { snapshot: 's1' } })
+    await read
+    respond({ type: 'escape' })
+    await flush()
+    expect(pressed).toHaveBeenCalledTimes(1)
+    const write = host.request('quietSet', { ...target, snapshot: 's1', control: 'c1', text: 'oat milk' })
+    await flush()
+    expect(messages().map(message => message.method)).toEqual(['quietScan', 'inputState'])
+    expect(messages().at(-1)).toMatchObject({ method: 'inputState', fresh: true })
+    respond({ id: latest('inputState'), result: { escaped: false } })
+    await flush()
+    respond({ id: latest('quietSet'), result: { landed: true } })
+    await expect(write).resolves.toEqual({ landed: true })
+    const again = host.request('quietPress', { ...target, snapshot: 's1', control: 'c2' })
+    await flush()
+    expect(messages().map(message => message.method)).toEqual(['quietScan', 'inputState', 'quietSet', 'quietPress'])
+    respond({ id: latest('quietPress'), result: { pressed: 'Save' } })
+    await again
+    onDesktopEscape(() => undefined)
+  })
+
   it('delegates foreground activation without acquiring or preparing an input lease', async () => {
     child.pid = 321
     const request = host.request('activateWindow', target)

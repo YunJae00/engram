@@ -97,7 +97,7 @@ internal static class Program
                 Send(new { id = id, result = DesktopApps.Open(Text(request, "app", 64), permitted) });
                 return;
             }
-            if (method == "inputState") { Send(new { id = id, result = new { idleMs = monitor.IdleMilliseconds, escaped = monitor.Escaped, working = monitor.Working, intervention = monitor.Intervention.ToString(CultureInfo.InvariantCulture) } }); return; }
+            if (method == "inputState") { if (request.ContainsKey("fresh")) monitor.ClearEscape(); Send(new { id = id, result = new { idleMs = monitor.IdleMilliseconds, escaped = monitor.Escaped, working = monitor.Working, intervention = monitor.Intervention.ToString(CultureInfo.InvariantCulture) } }); return; }
             var window = Text(request, "window", 32);
             var pid = Number(request, "pid", method == "inspectWindow" ? 0 : 1, int.MaxValue);
             DesktopTarget target;
@@ -295,6 +295,11 @@ internal static class Program
                     var automation = new AutomationSession(guard);
                     var actions = new DesktopActions(lease, monitor, automation);
                     var quiet = new QuietAccess(guard);
+                    monitor.EscapePressed = delegate
+                    {
+                        try { Send(new { type = "escape" }); }
+                        catch (System.IO.IOException) { Interlocked.Exchange(ref Closed, 1); }
+                    };
                     var worker = new Thread(delegate()
                     {
                         try

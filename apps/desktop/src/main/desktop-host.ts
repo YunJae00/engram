@@ -17,6 +17,9 @@ const METHODS = new Set<DesktopMethod>(['unhideApp', 'listApps', 'openApp', 'inp
   'quietState', 'quietScan', 'quietRead', 'quietSet', 'quietPress', 'applicationFrameHide', 'permissionState', 'listen'])
 const UNSCOPED = new Set<DesktopMethod>(['unhideApp', 'listApps', 'openApp', 'inputState', 'listWindows', 'stop', 'permissionState', 'listen'])
 
+let escapePressed: () => void = () => undefined
+export function onDesktopEscape(pressed: () => void): void { escapePressed = pressed }
+
 export type SpeechEvent = { onset: true } | { final: boolean; text: string }
 
 interface PendingRequest {
@@ -44,6 +47,7 @@ export class DesktopHost {
   private generation = 0
   private currentNative?: string
   private speechReady: SpeechState = 'unavailable'
+  private escapeSeen = false
   private revoked = new Map<string, string>()
   private pending = new Map<number, PendingRequest>()
   private previewInFlight = new Set<number>()
@@ -101,6 +105,7 @@ export class DesktopHost {
           else if (typeof message.final === 'boolean' && typeof message.text === 'string') this.onSpeech({ final: message.final, text: message.text.slice(0, 2000) })
           return
         }
+        if (message.type === 'escape') { this.escapeSeen = true; escapePressed(); return }
         if (message.type === 'fatal') { fail(new Error(typeof message.error === 'string' ? message.error : 'Native startup failed.')); return }
         if (message.type === 'revoked') {
           if (!nativeLease(message.lease)) { fail(); return }
@@ -189,6 +194,10 @@ export class DesktopHost {
     if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Invalid computer action.')
     if (!UNSCOPED.has(method) && (typeof args['window'] !== 'string' || !/^\d{1,20}$/.test(args['window']) || !Number.isSafeInteger(args['pid']) || Number(args['pid']) < 0)) throw new Error('Choose a valid app window.')
     if (method === 'activateWindow') flog('desktop-foreground', JSON.stringify({ lane: args['lane'] ?? null, tool: method, app: args['app'] ?? args['window'], restored: false }))
+    if (this.escapeSeen && (method === 'quietSet' || method === 'quietPress')) {
+      this.escapeSeen = false
+      await this.request('inputState', { fresh: true }, signal)
+    }
     if (method === 'stop') this.invalidate('Computer action was cancelled by Stop.')
     if (this.ended) throw new Error('Computer access ended. Reconnect the window to continue.')
     if (this.pending.size >= 32) throw new Error('Too many desktop requests are in flight.')

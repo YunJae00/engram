@@ -94,6 +94,7 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
     accountProfileUse(provider: 'claude' | 'codex', id: string): Promise<void>
   onEvent(listener: (event: EngramEvent) => void): () => void
   closeVoice(): void
+  escapeVoice(): void
   voiceLayout(height: number): Promise<void>
   voiceSay(text: string): Promise<boolean>
   voiceState(): Promise<{ room: string | null; ai: boolean; listening: boolean }>

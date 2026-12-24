@@ -35,8 +35,12 @@ vi.mock('../src/main/desktop-host.js', () => ({
 }))
 import { EventEmitter } from 'node:events'
 import { registerSpeechIpc, speechInput } from '../src/main/speech.js'
-import { personSpoke } from '../src/main/voice-onset.js'
+import { personSounded, personSpoke } from '../src/main/voice-onset.js'
 import { stopAsked } from '../src/main/locale/stop-words.js'
+import type { EngramEvent } from '../src/shared/types.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+
+fakeClockEach()
 
 const saidTo = () => {
   const said: string[] = []
@@ -101,18 +105,25 @@ it('finals are said in order even when saying one takes a while', async () => {
   await listen(null, true)
 })
 
-it('the first voiced sound ends a live app run in that room before the final arrives', async () => {
+it('the first sound only holds a live app run in that room; the first heard words end it, before the final arrives', async () => {
   const order: string[] = []
   const listen = speechInput(async (_room, text) => { order.push(`final:${text}`) })
   await listen('b', true)
   const run = new AbortController(), other = new AbortController()
+  const held = personSounded('bot-b', run.signal).then(() => order.push('hold'))
   const bumped = personSpoke('bot-b', run.signal).then(() => order.push('bump'))
   void personSpoke('bot-c', other.signal).then(() => order.push('other room'))
+  void personSounded('bot-c', other.signal).then(() => order.push('other room'))
   fake.heard!({ onset: true })
-  await bumped
-  fake.heard!({ final: true, text: '그냥 애플로 바꿔' })
+  await held
+  fake.heard!({ final: false, text: '  ' })
   await settle()
-  expect(order).toEqual(['bump', 'final:그냥 애플로 바꿔'])
+  expect(order).toEqual(['hold'])
+  fake.heard!({ final: false, text: '그냥' })
+  await bumped
+  fake.heard!({ final: true, text: '그냥 살구로 바꿔' })
+  await settle()
+  expect(order).toEqual(['hold', 'bump', 'final:그냥 살구로 바꿔'])
   run.abort(); other.abort()
   await listen(null, true)
 })
@@ -245,8 +256,11 @@ it('heard words are shown in the room listening is bound to, partials included, 
 
 const windowSpeech = (host: { busy?: boolean; ai?: boolean } = {}) => {
   fake.sent.length = 0
-  const said: string[] = [], shown: unknown[] = [], pills: unknown[] = [], asides: string[] = []
+  const said: string[] = [], shown: unknown[] = [], pills: unknown[] = [], asides: string[] = [], stops: string[] = []
+  const seen: ((event: EngramEvent) => void)[] = []
   const voice = registerSpeechIpc({
+    stop: async channel => { stops.push(channel) },
+    watch: one => { seen.push(one) },
     primary: async () => 'p',
     signedIn: async () => host.ai !== false,
     korean: async () => true,
@@ -262,8 +276,52 @@ const windowSpeech = (host: { busy?: boolean; ai?: boolean } = {}) => {
   })
   const listen = (sender: EventEmitter, room: string | null) => fake.handlers['speech:listen']!({ sender }, room, true)
   const watching = (sender: EventEmitter) => ['destroyed', 'did-navigate', 'render-process-gone'].map(name => sender.listenerCount(name))
-  return { said, shown, pills, asides, voice, listen, watching }
+  const tell = (event: EngramEvent): void => { for (const one of seen) one(event) }
+  return { said, shown, pills, asides, stops, tell, voice, listen, watching }
 }
+
+it('Esc stops a run the pill started, once, also after the pill has closed, and never a run it did not start', async () => {
+  const host = { busy: false }
+  const { voice, stops, tell } = windowSpeech(host)
+  expect(voice.escape()).toBe(true)
+  host.busy = true
+  expect(voice.escape()).toBe(true)
+  expect(stops).toEqual([])
+  host.busy = false
+  await voice.open()
+  expect(voice.escape()).toBe(true)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(await voice.say('찬장 정리 앱에 간장 적어 줘')).toBe(true)
+  host.busy = true
+  expect(voice.escape()).toBe(false)
+  expect(voice.escape()).toBe(false)
+  expect(stops).toEqual(['bot-p'])
+  await vi.advanceTimersByTimeAsync(1000)
+  voice.close()
+  expect(voice.escape()).toBe(false)
+  expect(stops).toEqual(['bot-p', 'bot-p'])
+  await vi.advanceTimersByTimeAsync(1000)
+  host.busy = false
+  tell({ type: 'bot:working', channel: 'bot-p', working: false })
+  host.busy = true
+  expect(voice.escape()).toBe(true)
+  expect(stops).toEqual(['bot-p', 'bot-p'])
+})
+
+it('a stop of the pill lane turns the microphone off, and speech never answers a card: heard words only go to the bot as a message', async () => {
+  const host = { busy: true }
+  const { voice, asides, said, shown } = windowSpeech(host)
+  await voice.open()
+  fake.heard!({ final: true, text: '응' })
+  await settle()
+  expect(asides).toEqual(['bot-p:응'])
+  expect(said).toEqual([])
+  expect(Object.keys(fake.handlers).filter(name => name.startsWith('tasks:'))).toEqual([])
+  voice.stopped('bot-p')
+  await settle()
+  expect(shown).toEqual(['p pill', null])
+  expect(fake.sent.map(sent => sent['do'])).toEqual(['start', 'stop'])
+})
 
 it('closing a room window does not end a session the pill started, and the pill session takes over from the room', async () => {
   const { said, shown, voice, listen, watching } = windowSpeech()

@@ -84,10 +84,16 @@ final class Connection: @unchecked Sendable {
                 catch { precondition(String(describing: error).contains("after approving")) }
                 input.noteInput(pid: 100, escape: false)
                 precondition(input.inputVersion(100) > initial)
+                var reported = 0
+                input.escapePressed = { reported += 1 }
                 input.noteInput(pid: 200, escape: true)
-                precondition(input.state().escaped)
+                precondition(input.state().escaped && reported == 1)
                 do { _ = try input.bind(target, grant: UUID().uuidString, intervention: input.state().intervention); fatalError("Escape accepted") }
                 catch { precondition(String(describing: error).contains("Escape")) }
+                input.clearEscape()
+                precondition(!input.state().escaped)
+                input.noteInput(pid: 200, escape: false)
+                precondition(!input.state().escaped && reported == 1)
                 speechSelfTest(args.count == 3 ? args[2] : nil)
                 connection.send(["selfTest": "passed"])
             } catch { connection.send(["selfTest": "failed", "error": String(describing: error)]); exit(1) }
@@ -110,6 +116,7 @@ final class Connection: @unchecked Sendable {
             connection.send(["type": "revoked", "lease": lease, "reason": reason])
             DispatchQueue.main.async { host.frame.hide(); host.documents.removeAll(); host.snapshots.removeAll() }
         }
+        host.monitor.escapePressed = { connection.send(["type": "escape"]) }
         if permissionState()["inputMonitoring"] == true { host.monitor.start() }
         let watchdog = DispatchSource.makeTimerSource(queue: .global())
         watchdog.schedule(deadline: .now() + 1, repeating: 1)

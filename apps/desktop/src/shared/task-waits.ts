@@ -1,3 +1,4 @@
+import { botChannel, workChannel } from './place.js'
 interface WaitingTask { state: string; question?: string | undefined; approvals: readonly { answer?: unknown }[]; awaitingEmployees?: boolean | undefined }
 export const awaitingEmployees = (task: WaitingTask): boolean =>
   task.state === 'waiting' && !task.question && !task.approvals.some(approval => !approval.answer) && task.awaitingEmployees === true
@@ -5,6 +6,13 @@ export const awaitingEmployees = (task: WaitingTask): boolean =>
 type CardFate = 'approved' | 'declined' | 'expired' | 'closed'
 export const cardFate = (task: { state: string }, card: { answer?: string | undefined; ended?: 'expired' | 'closed' | undefined }): CardFate | undefined =>
   card.ended ?? (card.answer === 'decline' ? 'declined' : card.answer ? 'approved' : ['done', 'failed', 'stopped'].includes(task.state) ? 'closed' : undefined)
+
+interface CardTask { id: string; state: string; room?: string | undefined; botId: string; approvals: readonly { id: string; words: string; url: string; host: string; at: string; answer?: string | undefined; settled?: boolean | undefined; ended?: 'expired' | 'closed' | undefined }[] }
+export const pillCards = (tasks: readonly CardTask[], room: string): { task: string; id: string; words: string; url: string; host: string }[] =>
+  tasks.filter(task => workChannel(task) === botChannel(room))
+    .flatMap(task => task.approvals.filter(card => !card.settled && !cardFate(task, card)).map(card => ({ at: card.at, mark: { task: task.id, id: card.id, words: card.words, url: card.url, host: card.host } })))
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .map(card => card.mark)
 
 export function cardView(task: { state: string; approvals: readonly { id: string; answer?: string | undefined; ended?: 'expired' | 'closed' | undefined }[] } | null | undefined, id: string, stored: CardFate | undefined): { fate: CardFate | undefined; live: boolean; open: number } {
   const live = task?.approvals.find(one => one.id === id)

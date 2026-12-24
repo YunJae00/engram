@@ -71,7 +71,7 @@ export function parseDeskPlan(raw: unknown, view: DeskView): { plan: DeskPlan } 
   if (!nullable(say, 60) || typeof vision !== 'boolean' || typeof done !== 'boolean' || !Array.isArray(actions) || actions.length > DESK_ACTIONS || !actions.every(shaped)) return { invalid: 'shape' }
   const missing = actions.findIndex(fieldsMissing)
   if (missing >= 0) return { invalid: `fields_${actions[missing]!.do}` }
-  if (actions.slice(1).some(action => action.id)) return { invalid: 'id_after_first' }
+  if (actions.slice(1).some(action => action.id && !(action.name && action.role))) return { invalid: 'id_after_first' }
   const first = actions[0]
   if (first?.id && 'miss' in resolveTarget(view, { id: first.id })) return { invalid: 'unknown_id' }
   if (!actions.length && !done && !vision && say === null) return { invalid: 'empty' }

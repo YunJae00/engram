@@ -36,7 +36,7 @@ async function useApp(paths: VaultPaths): Promise<Entry[]> {
   return lines.split('\n').filter(Boolean).map(line => JSON.parse(line) as Entry).filter(entry => entry.tool === 'use_app' || entry.detail?.startsWith('use_app'))
 }
 
-test('speaking while an app task runs ends the run at the first sound, a partial sends nothing, and the final goes the typed path into one answer', async () => {
+test('speaking while an app task runs holds it at the first sound and ends the run at the first words, a partial sends nothing, and the final goes the typed path into one answer', async () => {
   await mkdir(TMP, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'e2e-voice-')), profile = await mkdtemp(join(TMP, 'e2e-voice-profile-')), mock = await mkdtemp(join(TMP, 'e2e-voice-mock-'))
   dirs.push(vault, profile, mock)
@@ -62,8 +62,9 @@ test('speaking while an app task runs ends the run at the first sound, a partial
   await input.press('Enter')
   await expect.poll(async () => (await useApp(paths)).filter(entry => entry.kind === 'step').length, { timeout: 30_000 }).toBe(1)
   await speak({ onset: true })
-  await expect.poll(async () => (await useApp(paths)).filter(entry => entry.kind === 'result').map(entry => (JSON.parse(entry.detail!) as { status: string }).status)[0], { timeout: 30_000 }).toBe('interrupted')
+  expect((await useApp(paths)).filter(entry => entry.kind === 'result')).toEqual([])
   await speak({ final: false, text: PARTIAL })
+  await expect.poll(async () => (await useApp(paths)).filter(entry => entry.kind === 'result').map(entry => (JSON.parse(entry.detail!) as { status: string }).status)[0], { timeout: 30_000 }).toBe('interrupted')
   await expect.poll(async () => (await readBotTranscript(paths, lead.id)).filter(turn => turn.role === 'user').map(turn => turn.text)).toEqual([ASK])
   await speak({ final: true, text: STEER })
   await expect.poll(async () => (await useApp(paths)).filter(entry => entry.kind === 'result').length, { timeout: 30_000 }).toBe(3)

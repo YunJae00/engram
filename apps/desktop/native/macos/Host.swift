@@ -80,6 +80,7 @@ final class DesktopHost {
         if method == "permissionState" { return permissionState() }
         if method == "inputState" {
             try monitor.ensureRunning()
+            if request["fresh"] as? Bool == true { monitor.clearEscape() }
             let current = monitor.state()
             return ["intervention": String(current.intervention), "idleMs": current.idle, "escaped": current.escaped, "working": current.lease != nil]
         }

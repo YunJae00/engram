@@ -129,6 +129,8 @@ internal sealed class InputMonitor : IDisposable
     internal long Intervention { get { return Interlocked.Read(ref InterventionCount); } }
     internal uint IdleMilliseconds { get { return unchecked((uint)Environment.TickCount - (uint)Interlocked.Read(ref LastInput)); } }
     internal bool Escaped { get { return Volatile.Read(ref EscapeSeen) != 0; } }
+    internal Action EscapePressed;
+    internal void ClearEscape() { Interlocked.Exchange(ref EscapeSeen, 0); }
     internal bool Working { get { return Armed && Lease.Valid(Lease.State); } }
 
     private volatile bool Armed;
@@ -259,7 +261,12 @@ internal sealed class InputMonitor : IDisposable
             {
                 if (ControlPolicy.HoldKeyboard(Controlling, value.Key, (value.Flags & 0x10) != 0)) return new IntPtr(1);
                 Interlocked.Exchange(ref LastInput, Environment.TickCount);
-                if (value.Key == 27) Interlocked.Exchange(ref EscapeSeen, 1);
+                if (value.Key == 27)
+                {
+                    Interlocked.Exchange(ref EscapeSeen, 1);
+                    var told = EscapePressed;
+                    if (told != null && (value.Flags & 0x80) == 0) ThreadPool.QueueUserWorkItem(delegate { told(); });
+                }
                 Interlocked.Increment(ref InterventionCount);
                 Lease.Revoke(value.Key == 27 ? "Escape pressed" : "Keyboard input returned control to the user");
             }

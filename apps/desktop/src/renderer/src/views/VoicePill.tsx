@@ -1,14 +1,18 @@
 import { Square } from 'lucide-react'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { api, apiErrorText } from '../api.js'
+import type { CardMark } from 'core'
 import type { AppSettingsDto, BotDto, EngramEvent } from '../../../shared/types.js'
 import { botChannel } from '../../../shared/place.js'
 import { DEFAULT_THEME } from '../../../shared/theme.js'
 import { Answer } from '../components/Answer.js'
+import { ApprovalRow } from '../components/ApprovalRow.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import { keyIsComposing, useComposingGuard } from '../lib/composing.js'
 import { PILL_HOLD_MS, PILL_IDLE, pillLine, pillSeen, pillSettled, type PillLane } from '../lib/voicePill.js'
-import { t } from '../i18n.js'
+import { pillCards } from '../../../shared/task-waits.js'
+import { threadT } from '../lib/threadLang.js'
+import { t, uiLanguage } from '../i18n.js'
 
 interface Shown { room: string | null; ai: boolean; listening: boolean; heard: string; lane: PillLane }
 const CLOSED: Shown = { room: null, ai: true, listening: false, heard: '', lane: PILL_IDLE }
@@ -30,6 +34,7 @@ export function VoicePill() {
   const [bot, setBot] = useState<BotDto>()
   const [text, setText] = useState('')
   const [error, setError] = useState('')
+  const [cards, setCards] = useState<CardMark[]>([])
   const pillRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listened = useRef(false)
@@ -50,7 +55,10 @@ export function VoicePill() {
     let live = true
     void api.botsList().then(bots => { if (live) setBot(bots.find(one => one.id === room)) }).catch(() => undefined)
     void api.chatActive().then(active => { if (live && active.includes(botChannel(room))) see({ type: 'pill:working', room }) }).catch(() => undefined)
-    return () => { live = false }
+    const load = () => void api.tasksList().then(tasks => { if (live) setCards(pillCards(tasks, room)) }).catch(() => undefined)
+    load()
+    const off = api.onEvent(event => { if (event.type === 'tasks:changed') load() })
+    return () => { live = false; off(); setCards([]) }
   }, [room])
   useEffect(() => {
     const host = pillRef.current
@@ -85,11 +93,15 @@ export function VoicePill() {
       if (await api.voiceSay(text)) setText('')
     } catch (cause) { setError(apiErrorText(cause instanceof Error ? cause.message : String(cause))) }
   }
-  const stop = () => { if (room !== null && lane.working) void api.chatAbort(botChannel(room)).catch(() => undefined); else api.closeVoice() }
+  const stop = () => {
+    if (room !== null) void api.chatAbort(botChannel(room)).catch(() => undefined)
+    if (!lane.working) api.closeVoice()
+  }
 
   const name = bot?.name ?? ''
-  const line = pillLine(t, { ai: shown.ai, listening, name }, lane)
-  return <div className="voice-stage" data-testid="voice-pill" data-state={line.kind} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); api.closeVoice() } }}>
+  const words = threadT(uiLanguage())
+  const line = pillLine(words, { ai: shown.ai, listening, name }, lane)
+  return <div className="voice-stage" data-testid="voice-pill" data-state={line.kind} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); api.escapeVoice() } }}>
     <div ref={pillRef} className="voice-pill">
       <div className="voice-row">
         {room !== null && <Avatar name={name} seed={room} {...avatarFace(bot?.avatar)} size={28} state={lane.working ? lane.lines.length ? 'working' : 'thinking' : 'idle'} />}
@@ -114,6 +126,7 @@ export function VoicePill() {
             if (!event.repeat) void submit()
           }} />
       </div>
+      {cards.map(card => <ApprovalRow key={card.id} mark={card} t={words} arrived />)}
       {error && <span className="voice-error" role="alert">{error}</span>}
     </div>
   </div>

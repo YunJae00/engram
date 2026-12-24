@@ -15,6 +15,7 @@ final class InputMonitor: @unchecked Sendable {
     private var tap: CFMachPort?
     let marker: Int64 = Int64.random(in: 1...Int64.max)
     var revoked: ((String, String) -> Void)?
+    var escapePressed: (() -> Void)?
     func state() -> (intervention: UInt64, idle: Int, escaped: Bool, lease: String?) {
         lock.lock(); defer { lock.unlock() }
         return (counter, min(86_400_000, Int(Date().timeIntervalSince(lastInput) * 1000)), escaped, lease)
@@ -23,6 +24,10 @@ final class InputMonitor: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         if appInput[pid] == nil && appInput.count < 256 { appInput[pid] = counter }
         return appInput[pid] ?? counter
+    }
+    func clearEscape() {
+        lock.lock(); defer { lock.unlock() }
+        escaped = false
     }
     func stop(_ reason: String) {
         lock.lock()
@@ -56,6 +61,7 @@ final class InputMonitor: @unchecked Sendable {
         escaped = escaped || escape
         let stoppedByEscape = escaped
         lock.unlock()
+        if escape { escapePressed?() }
         stop(stoppedByEscape ? "Escape pressed" : "User input changed")
     }
     func noteMove() {

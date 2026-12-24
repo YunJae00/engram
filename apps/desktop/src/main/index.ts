@@ -49,6 +49,7 @@ import { registerDevIpc } from './dev-ipc.js'
 import { setSurface } from './arrivals.js'
 import { setBadgeHost } from './unread-badge.js'
 import { pillBounds } from './quick-bot.js'
+import { onDesktopEscape } from './desktop-host.js'
 import { finishAppReset, registerAppReset } from './app-reset.js'
 import { mainRoomFocus, openRoom, roomWindows, setRoomShell } from './room-window.js'
 import { mainFocus } from './away-summary.js'
@@ -401,9 +402,12 @@ function registerBaseIpc(): void {
   ipcMain.handle('voice:layout', (event, requested: unknown) => {
     const win = pillWin.get()
     if (!win || event.sender.id !== win.webContents.id || !pillAnchor || typeof requested !== 'number' || !Number.isFinite(requested)) return
-    win.setBounds({ ...pillAnchor, height: Math.min(Math.max(72, Math.round(requested)), 240, screen.getDisplayMatching(pillAnchor).workArea.height - 24) })
+    win.setBounds({ ...pillAnchor, height: Math.min(Math.max(72, Math.round(requested)), 420, screen.getDisplayMatching(pillAnchor).workArea.height - 24) })
   })
   ipcMain.on('voice:close', event => { if (event.sender.id === pillWin.get()?.webContents.id) closeVoicePill() })
+  const escapePill = (): void => { if (voice?.escape() && pillWin.get()?.isVisible()) closeVoicePill() }
+  ipcMain.on('voice:escape', event => { if (event.sender.id === pillWin.get()?.webContents.id) escapePill() })
+  onDesktopEscape(escapePill)
   ipcMain.on('window:dim', (event, on: unknown) => {
     const win = BrowserWindow.fromWebContents(event.sender), id = event.sender.id
     if (!win || typeof on !== 'boolean') return

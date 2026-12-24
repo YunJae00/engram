@@ -3,6 +3,8 @@ import { DESK_LOOK_RULES, DESK_PLAN_SCHEMA, MEMBER_BLOCKED, MODEL_TIER, type Age
 import { DESK_LOOK_CALLS } from '../src/main/desk-loop.js'
 import { useAppTool } from '../src/main/desk-loop-tool.js'
 import { desktopOptIn } from '../src/main/desktop-opt-in.js'
+import { gateModelCalls } from '../src/main/model-call-gate.js'
+import { withModelCallContext } from '../src/main/model-call-metrics.js'
 import { restoreOptionalFields, strictSchema } from '../src/main/engine-codex.js'
 import { roleMenu } from '../src/main/tool-kit.js'
 
@@ -13,16 +15,30 @@ const planner = (plans: unknown[], jobs: EngineJobInput[]): Engine => ({ id: 'mo
 
 const noSkills: DeskSkills = { find: async () => undefined, record: async () => undefined, failed: async () => undefined }
 
-function scene(enabled: boolean) {
+function scene(enabled: boolean, gate: (engine: Engine) => Engine = engine => engine) {
   const calls: string[] = [], jobs: EngineJobInput[] = [], ended: unknown[] = []
   const consent = { on: enabled, asked: 0 }
   const wrapped = desktopOptIn(['app_read', 'app_set', 'app_press'].map(name => fake(name, calls)), { enabled: async () => consent.on, enable: async () => { consent.on = true }, ask: async () => { consent.asked++; return 'approve' } }, { volume: vi.fn(), permissionState: vi.fn() })
   const plans = [{ say: null, actions: [{ do: 'set', id: 'c1', name: null, role: null, text: 'buy milk', reader: 'app', key: null, app: null }], vision: false, done: false }]
-  const tool = useAppTool({ tools: wrapped, engine: planner(plans, jobs), workdir: '/w' as EngineCwd, observation: one => one === snapshot ? observation : undefined, windows: async () => ['Fixture'], said: () => new Promise(() => undefined), skills: noSkills, ended: result => ended.push(result) })
-  return { tool, calls, jobs, consent, ended }
+  const engine = gate(planner(plans, jobs))
+  const tool = useAppTool({ channel: 'bot-lead', tools: wrapped, engine, workdir: '/w' as EngineCwd, observation: one => one === snapshot ? observation : undefined, windows: async () => ['Fixture'], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, skills: noSkills, ended: result => ended.push(result) })
+  return { tool, calls, jobs, consent, ended, engine }
 }
 
 describe('use_app', () => {
+  it('plans inside the lead\'s tool call as part of the lead\'s task: the vendor engine does not hold the plan back as background work until that task ends', async () => {
+    const { tool, jobs, engine } = scene(true, gateModelCalls)
+    let called = (): void => undefined
+    const ran = new Promise<void>(resolve => { called = resolve }).then(() => tool.run({ app: 'Fixture', goal: 'Put oat milk in the note' }, { task: 'note' }))
+    const text = await withModelCallContext({ channel: 'bot-lead', task: 't1', purpose: 'task' }, async () => {
+      for await (const event of engine.run({ prompt: 'lead turn', workdir: '/w' as EngineCwd })) void event
+      called()
+      return ran
+    })
+    expect((JSON.parse(text) as { status: string }).status).toBe('done')
+    expect(jobs.map(job => job.prompt === 'lead turn')).toEqual([true, false])
+  })
+
   it('returns facts only: a status, the steps, the view and the tiers, with no sentence for the person', async () => {
     const { tool, calls, jobs, ended } = scene(true)
     const text = await tool.run({ app: 'Fixture', goal: 'Put buy milk in the note' }, { task: 'note' })
@@ -67,14 +83,14 @@ describe('use_app', () => {
     const tools = ['app_read', 'app_set', 'app_press', 'look_desktop', 'desktop_action'].map(name => fake(name, calls))
     const done = { say: null, actions: [], vision: false, done: true }
     const seeing: Engine = { ...planner([], jobs), vision: true, runTools: async job => { sessions.push(job); return { answer: `Done.\n${JSON.stringify(done)}` } } }
-    const tool = useAppTool({ tools, engine: seeing, workdir: '/w' as EngineCwd, observation: one => one === snapshot ? bare : undefined, windows: async () => ['Canvas'], said: () => new Promise(() => undefined), skills: noSkills, ended: () => undefined })
+    const tool = useAppTool({ channel: 'bot-lead', tools, engine: seeing, workdir: '/w' as EngineCwd, observation: one => one === snapshot ? bare : undefined, windows: async () => ['Canvas'], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, skills: noSkills, ended: () => undefined })
     const result = JSON.parse(await tool.run({ app: 'Canvas', goal: 'Circle the tallest bar' }, { task: 'chart' })) as Record<string, unknown>
     expect(result).toMatchObject({ status: 'done', tiers: { t1: 0, t2: 1 } })
     expect(jobs).toEqual([])
     expect(sessions.map(job => ({ tier: job.tier, maxCalls: job.maxCalls, system: job.system, tools: job.tools.map(one => one.name) }))).toEqual([{ tier: MODEL_TIER.build, maxCalls: DESK_LOOK_CALLS, system: DESK_LOOK_RULES, tools: ['look_desktop', 'desktop_action'] }])
     expect(sessions[0]!.prompt).toContain('goal: Circle the tallest bar')
     const blind: Engine = { ...planner([{ say: null, actions: [], vision: true, done: false }], jobs), runTools: async job => { sessions.push(job); return { answer: '' } } }
-    const plain = useAppTool({ tools, engine: blind, workdir: '/w' as EngineCwd, observation: one => one === snapshot ? bare : undefined, windows: async () => ['Canvas'], said: () => new Promise(() => undefined), skills: noSkills, ended: () => undefined })
+    const plain = useAppTool({ channel: 'bot-lead', tools, engine: blind, workdir: '/w' as EngineCwd, observation: one => one === snapshot ? bare : undefined, windows: async () => ['Canvas'], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, skills: noSkills, ended: () => undefined })
     expect(JSON.parse(await plain.run({ app: 'Canvas', goal: 'Circle the tallest bar' }, { task: 'chart' }))).toMatchObject({ status: 'blocked', reason: 'needs_vision' })
     expect(sessions).toHaveLength(1)
   })

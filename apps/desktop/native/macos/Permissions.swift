@@ -13,6 +13,8 @@ final class HostMonitor: @unchecked Sendable {
     private var running = false
     var marker: Int64 { input.marker }
     var revoked: ((String, String) -> Void)? { get { input.revoked } set { input.revoked = newValue } }
+    var escapePressed: (() -> Void)? { get { input.escapePressed } set { input.escapePressed = newValue } }
+    func clearEscape() { input.clearEscape() }
     func state() -> (intervention: UInt64, idle: Int, escaped: Bool, lease: String?) { input.state() }
     func inputVersion(_ pid: pid_t) -> UInt64 { input.inputVersion(pid) }
     func stop(_ reason: String) { input.stop(reason) }

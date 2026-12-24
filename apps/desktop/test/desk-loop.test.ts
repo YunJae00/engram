@@ -3,8 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { deskSkills, type AgentTool, type DeskAction, type DeskObservation, type DeskSkills, type ToolSessionCall, type VaultPaths } from 'core'
-import { DESK_MAX_ACTIONS, DESK_MAX_CALLS, deskLoop, type DeskLoopInputs } from '../src/main/desk-loop.js'
-import { personSpoke, voiceOnset } from '../src/main/voice-onset.js'
+import { DESK_HOLD_MS, DESK_MAX_ACTIONS, DESK_MAX_CALLS, deskLoop, type DeskLoopInputs } from '../src/main/desk-loop.js'
+import { personSounded, personSpoke, voiceOnset, voiceWords } from '../src/main/voice-onset.js'
+import { fakeClockEach } from './helpers/fake-clock.js'
+
+fakeClockEach()
 
 type Control = DeskObservation['controls'][number]
 const field = (id: string, name: string, value = ''): Control => ({ id, type: 'Edit', name, value, can: { set: true, press: false }, enabled: true, offscreen: false, focused: false, secret: false })
@@ -43,7 +46,7 @@ function inputs(desk: ReturnType<typeof scriptedDesk>, plans: unknown[], over: P
   const prompts: string[] = []
   return {
     goal: 'Write the update and post it', app: 'Fixture', tools: desk.tools, context: { task: 'post the update' }, observation: desk.observation,
-    windows: async () => ['Fixture', 'Notes'], said: () => new Promise(() => undefined),
+    windows: async () => ['Fixture', 'Notes'], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined,
     plan: async prompt => { prompts.push(prompt); return plans.shift() ?? plan([], { done: true }) },
     prompts, ...over,
   }
@@ -86,16 +89,84 @@ describe('desk loop', () => {
     expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'app_set'])
   })
 
-  it('the first voiced sound in the room interrupts the run and drops the queued actions', async () => {
-    const desk = scriptedDesk([field('c1', 'Title'), button('c2', 'Post')], { app_set: () => { voiceOnset('room-v'); return undefined } })
-    const result = await deskLoop(inputs(desk, [plan([act({ do: 'set', id: 'c1', text: 'Hi', reader: 'app' }), act({ do: 'press', name: 'Post', role: 'Button' })])], { said: signal => personSpoke('bot-room-v@bot-v', signal) }))
-    expect(result.status).toBe('interrupted')
-    expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'app_set'])
+  const heardIn = (channel: string): Pick<DeskLoopInputs, 'said' | 'sound'> => ({ said: signal => personSpoke(channel, signal), sound: signal => personSounded(channel, signal) })
+  const batch = () => [plan([act({ do: 'set', id: 'c1', text: 'Hi', reader: 'app' }), act({ do: 'press', name: 'Post', role: 'Button' })]), plan([], { done: true })]
+
+  it('each action it starts is reported once, as its kind and the app, before the tool is called; an action with no target is not reported', async () => {
+    const desk = scriptedDesk([field('c1', 'Title'), button('c2', 'Post')])
+    const seen: string[] = [], marks: number[] = []
+    const result = await deskLoop(inputs(desk, [plan([act({ do: 'open', app: 'Fixture' }), act({ do: 'set', name: 'Title', role: 'Edit', text: 'Hi', reader: 'app' }), act({ do: 'press', name: 'Post', role: 'Button' }), act({ do: 'press', name: 'Nowhere', role: 'Button' })])], { app: undefined, step: (kind, app) => { marks.push(desk.calls.length); seen.push(`${kind} ${app}`) } }))
+    expect(result.status).toBe('done')
+    expect(desk.calls.map(one => one.name)).toEqual(['open_app', 'app_read', 'app_set', 'app_press'])
+    expect(seen).toEqual(['open Fixture', 'set Fixture', 'press Fixture'])
+    expect(marks).toEqual([0, 2, 3])
   })
 
-  it('a voiced sound in the room leaves an app task of the bot\'s own background part running', async () => {
+  it('a sound with no words holds the queued actions and asks no plan, then the same actions run in order', async () => {
     const desk = scriptedDesk([field('c1', 'Title'), button('c2', 'Post')], { app_set: () => { voiceOnset('room-v'); return undefined } })
-    const result = await deskLoop(inputs(desk, [plan([act({ do: 'set', id: 'c1', text: 'Hi', reader: 'app' }), act({ do: 'press', name: 'Post', role: 'Button' })]), plan([], { done: true })], { said: signal => personSpoke('bot-room-v@bot-v~job-1~p1', signal) }))
+    const run = inputs(desk, batch(), heardIn('bot-room-v@bot-v'))
+    const running = deskLoop(run)
+    await vi.advanceTimersByTimeAsync(DESK_HOLD_MS - 1)
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'app_set'])
+    expect(run.prompts).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    const result = await running
+    expect(result.status).toBe('done')
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'app_set', 'app_press'])
+    expect(run.prompts).toHaveLength(2)
+  })
+
+  it('a sound heard while the plan is awaited holds the plan that follows it', async () => {
+    const desk = scriptedDesk([field('c1', 'Title'), button('c2', 'Post')], { app_press: () => { voiceOnset('room-v'); return undefined } })
+    const run = inputs(desk, batch(), heardIn('bot-room-v@bot-v'))
+    const running = deskLoop(run)
+    await vi.advanceTimersByTimeAsync(DESK_HOLD_MS - 1)
+    expect(run.prompts).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect((await running).status).toBe('done')
+    expect(run.prompts).toHaveLength(2)
+  })
+
+  it('words heard within the hold interrupt the run, and the held actions never run', async () => {
+    const desk = scriptedDesk([field('c1', 'Title'), button('c2', 'Post')], { app_set: () => { voiceOnset('room-v'); return undefined } })
+    const run = inputs(desk, batch(), heardIn('bot-room-v@bot-v'))
+    const running = deskLoop(run)
+    await vi.advanceTimersByTimeAsync(DESK_HOLD_MS - 200)
+    voiceWords('room-v')
+    const result = await running
+    expect(result.status).toBe('interrupted')
+    await vi.advanceTimersByTimeAsync(DESK_HOLD_MS * 2)
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'app_set'])
+    expect(run.prompts).toHaveLength(1)
+  })
+
+  it.each([['words follow', true, 'interrupted'], ['no words follow', false, 'done']] as const)('a plan that comes back while the queue is held is not read until the hold lifts (%s)', async (_case, words, status) => {
+    const desk = scriptedDesk([field('c1', 'Title')])
+    const running = deskLoop(inputs(desk, [], { ...heardIn('bot-room-v@bot-v'), plan: async () => { voiceOnset('room-v'); return plan([], { done: true }) } }))
+    let ended = false
+    void running.then(() => { ended = true })
+    await vi.advanceTimersByTimeAsync(DESK_HOLD_MS - 100)
+    expect(ended).toBe(false)
+    if (words) voiceWords('room-v')
+    await vi.advanceTimersByTimeAsync(100)
+    expect((await running).status).toBe(status)
+  })
+
+  it('a second sound after the hold has lifted holds again', async () => {
+    let sounds = 0
+    const desk = scriptedDesk([field('c1', 'Title'), field('c2', 'Body'), button('c3', 'Post')], { app_set: () => { sounds++; voiceOnset('room-v'); return undefined } })
+    const running = deskLoop(inputs(desk, [plan([act({ do: 'set', id: 'c1', text: 'Hi', reader: 'app' }), act({ do: 'set', name: 'Body', role: 'Edit', text: 'There', reader: 'app' }), act({ do: 'press', name: 'Post', role: 'Button' })]), plan([], { done: true })], heardIn('bot-room-v@bot-v')))
+    await vi.advanceTimersByTimeAsync(DESK_HOLD_MS)
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'app_set', 'app_set'])
+    await vi.advanceTimersByTimeAsync(DESK_HOLD_MS)
+    expect((await running).status).toBe('done')
+    expect(sounds).toBe(2)
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'app_set', 'app_set', 'app_press'])
+  })
+
+  it('a sound or words in the room leave an app task of the bot\'s own background part running', async () => {
+    const desk = scriptedDesk([field('c1', 'Title'), button('c2', 'Post')], { app_set: () => { voiceOnset('room-v'); voiceWords('room-v'); return undefined } })
+    const result = await deskLoop(inputs(desk, batch(), heardIn('bot-room-v@bot-v~job-1~p1')))
     expect(result.status).toBe('done')
     expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'app_set', 'app_press'])
   })

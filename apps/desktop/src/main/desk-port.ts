@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { appendFileSync, readFileSync } from 'node:fs'
 import { app } from 'electron'
 import type { DeskPort } from './desktop-agent.js'
 import { scriptedDesk, type ScriptedApp } from './scripted-desk.js'
@@ -28,5 +28,7 @@ const nativeDesk: DeskPort = {
 let scripted: DeskPort | undefined
 export function appDesk(): DeskPort {
   const file = app.isPackaged ? undefined : process.env['ENGRAM_TEST_DESK']
-  return file ? scripted ??= scriptedDesk(JSON.parse(readFileSync(file, 'utf8')) as ScriptedApp[]).desk : nativeDesk
+  if (!file) return nativeDesk
+  const log = process.env['ENGRAM_TEST_DESK_LOG']
+  return scripted ??= scriptedDesk(JSON.parse(readFileSync(file, 'utf8')) as ScriptedApp[], action => { if (log) appendFileSync(log, `${JSON.stringify({ at: Date.now(), ...action })}\n`) }).desk
 }

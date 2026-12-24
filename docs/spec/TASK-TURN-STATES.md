@@ -40,7 +40,7 @@ Phases: **first** = the person's own turn before any answer; **booked** = answer
 
 ## Own parts
 
-`build()` hands the bot's own heavy work (a file, a document, code, an app on this computer) to a part of its own in the job of the turn, the same machinery `assign` uses. The lead step ends at once and the bot's slot is free; the part runs in the background on the build menu and its result comes back through the result step. `apps/desktop/test/own-part.test.ts` walks every row by id.
+`build()` hands the bot's own heavy work (a file, a document, code, Office) to a part of its own in the job of the turn, the same machinery `assign` uses. The lead step ends at once and the bot's slot is free; the part runs in the background on the build menu and its result comes back through the result step. `apps/desktop/test/own-part.test.ts` walks every row by id.
 
 | id | from | event | to | side effect |
 |---|---|---|---|---|

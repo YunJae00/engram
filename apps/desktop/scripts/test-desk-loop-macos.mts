@@ -51,7 +51,7 @@ try {
   const act = (over: Partial<DeskAction>): DeskAction => ({ do: 'wait', id: null, name: null, role: null, text: null, reader: null, key: null, app: null, ...over })
   const run = (plan: () => unknown, signal?: AbortSignal) => deskLoop({
     goal: 'type into the field and press the button', app: 'Fixture', tools, context: { task: 'desk loop check', ...signal ? { signal } : {} },
-    observation: snapshot => issued.get(snapshot) as DeskObservation | undefined, windows: async () => ['Fixture'], said: () => new Promise(() => undefined),
+    observation: snapshot => issued.get(snapshot) as DeskObservation | undefined, windows: async () => ['Fixture'], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined,
     plan: async () => plan(),
   })
   const field = (): string => [...issued.values()].at(-1)?.controls.find(one => one.name === 'Fixture message')?.id ?? 'c0'
