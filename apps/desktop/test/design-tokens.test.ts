@@ -225,7 +225,7 @@ describe('thread layout', () => {
   const rules = sheets.flatMap(sheet => [...readFileSync(join(SRC, sheet), 'utf8').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sheet, selector: m[1]!.trim(), body: m[2]! })))
   const owns = (selector: string, name: string) => selector.split(',').some(part => new RegExp(`\\.${name}(?![\\w-])[^\\s>+~]*$`).test(part.trim()))
   const px = (theme: Theme | 'root', name: string) => Number(/^(\d+)px$/.exec(raw(theme, name))?.[1])
-  const ROWS = ['sent-marker', 'request-line', 'card-line', 'chat-approval', 'decision-card']
+  const ROWS = ['job-card', 'request-line', 'card-line', 'chat-approval', 'decision-card']
 
   it('starts every bot-side row at the avatar gutter and holds it to one width token', () => {
     const shared = rules.filter(rule => ROWS.every(name => rule.selector.includes(`.${name}`)))

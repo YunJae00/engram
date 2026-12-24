@@ -15,7 +15,7 @@ test('a request that was being worked on when the app closed keeps one log line 
   app = await world.launch()
   const { 하람: sender, 도경: receiver } = world.bots
   const mine = await say(app, sender!, '연남동 열쇠 가게 번호 도경한테 찾아 달라고 해')
-  await expect(mine.getByTestId('sent-marker')).toHaveAttribute('data-state', 'running', { timeout: 30_000 })
+  await expect(mine.getByTestId('job-row')).toHaveAttribute('data-state', 'running', { timeout: 30_000 })
   await expect.poll(async () => (await openItems(world.paths, receiver!.id)).map(item => `${item.kind}:${item.state}`), { timeout: 30_000 }).toEqual(['bot:claimed'])
   await app.close()
   app = await world.launch({ 하람: [[{ say: '도경이 번호를 찾아왔어요.' }], [{ say: '도경이 번호를 찾아왔어요.' }]], 도경: [[{ say: '이어서 찾을게요.' }, { wait: 2000 }, handBack('열쇠 가게 번호는 02-555-0100이에요.')]] })
@@ -25,9 +25,9 @@ test('a request that was being worked on when the app closed keeps one log line 
   await expect(list.getByTestId(`list-row-${receiver!.id}`).locator('[data-working]')).toHaveCount(1, { timeout: 60_000 })
   await expect.poll(async () => (await room(world.paths, sender!)).filter(line => line === '도경이 번호를 찾아왔어요.').length, { timeout: 90_000 }).toBe(1)
   const again = await roomWindow(app, sender!.id)
-  await expect.poll(() => visibleRows(again), { timeout: 30_000 }).toEqual(['나:연남동 열쇠 가게 번호 도경한테 찾아 달라고 해', '봇:도경한테 맡길게요.', '항목:도경·끝냈어요', '봇:도경이 번호를 찾아왔어요.'])
-  await again.getByTestId('sent-marker').getByRole('button').click()
-  await expect(again.getByTestId('sent-brief').locator('p')).toHaveText(['연남동 열쇠 가게 전화번호 찾기'])
+  await expect.poll(() => visibleRows(again), { timeout: 30_000 }).toEqual(['나:연남동 열쇠 가게 번호 도경한테 찾아 달라고 해', '봇:도경한테 맡길게요.', '항목:도경·끝났어요', '봇:도경이 번호를 찾아왔어요.'])
+  await again.getByTestId('job-row').getByRole('button').click()
+  await expect(again.getByTestId('job-brief').locator('p')).toHaveText(['연남동 열쇠 가게 전화번호 찾기'])
   await expect.poll(async () => (await openItems(world.paths)).length, { timeout: 30_000 }).toBe(0)
   await theirs.waitForTimeout(2_000)
   await expect.poll(async () => (await room(world.paths, sender!)).filter(line => line === '도경이 번호를 찾아왔어요.')).toHaveLength(1)
@@ -63,7 +63,7 @@ test('the person writing to a bot that works another bot\'s request is answered 
   app = await world.launch()
   const { 하람: sender, 도경: receiver } = world.bots
   const mine = await say(app, sender!, '상수동 우체국 마감 시간 도경한테 물어봐 줘')
-  await expect(mine.getByTestId('sent-marker')).toHaveAttribute('data-state', 'running', { timeout: 30_000 })
+  await expect(mine.getByTestId('job-row')).toHaveAttribute('data-state', 'running', { timeout: 30_000 })
   await dueNow(world.paths, receiver!.id, '물 주기', '화분 물 주기')
   await expect.poll(async () => (await openItems(world.paths, receiver!.id)).filter(item => item.kind === 'scheduled').length, { timeout: 20_000 }).toBe(1)
   const theirs = await say(app, receiver!, '잠깐, 가위 어디 뒀더라?')
@@ -72,6 +72,6 @@ test('the person writing to a bot that works another bot\'s request is answered 
   const handed = (await jobs(world.paths, sender!))[0]!.team!.members[0]!.finishedAt!
   const replied = (await readBotTranscript(world.paths, receiver!.id)).find(turn => turn.text === '네, 그건 서랍 둘째 칸에 있어요.')!.at!
   expect(Date.parse(replied)).toBeGreaterThan(Date.parse(handed))
-  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:상수동 우체국 마감 시간 도경한테 물어봐 줘', '봇:도경한테 맡길게요.', '항목:도경·끝냈어요', '봇:도경이 시간을 찾아왔어요.'])
+  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:상수동 우체국 마감 시간 도경한테 물어봐 줘', '봇:도경한테 맡길게요.', '항목:도경·끝났어요', '봇:도경이 시간을 찾아왔어요.'])
   await expect(theirs.locator(NO_ERROR)).toHaveCount(0)
 })

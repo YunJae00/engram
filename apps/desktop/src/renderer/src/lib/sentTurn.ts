@@ -2,13 +2,29 @@ import type { SentMark } from 'core'
 import type { RoomJobsDto, RoomPartDto, RoomPartState } from '../../../shared/ipc-types-1.js'
 import type { SpeakerWork } from './botThreads.js'
 
-const fold = (states: readonly RoomPartState[]): RoomPartState => states.some(one => one === 'running') ? 'running' : states.some(one => one === 'queued') ? 'queued' : states.some(one => one === 'waiting') ? 'waiting' : states.some(one => one === 'failed') ? 'failed' : states.some(one => one === 'stopped') ? 'stopped' : states.some(one => one === 'partial') ? 'partial' : 'done'
+export interface CardRow { key: string; id: string; who?: { id: string; name: string } | undefined; helper?: number | undefined; owner?: string | undefined; asked?: RoomPartDto['asked']; covers: string; state: RoomPartState; step?: string | undefined; brief: string; depth: number }
 
-export function markerState(mark: SentMark, jobs: RoomJobsDto): RoomPartState {
-  const job = jobs.jobs.find(one => one.id === mark.job)
-  if (!job) return mark.state
-  const parts = job.parts.filter(part => mark.parts.includes(part.id))
-  return parts.length ? fold(parts.map(part => part.state)) : mark.state
+type Job = RoomJobsDto['jobs'][number]
+
+export function cardRows(marks: readonly SentMark[], job: Job | undefined): CardRow[] {
+  if (!job) {
+    let helper = 0
+    return marks.flatMap((mark): CardRow[] => mark.to ? [{ key: mark.to.id, id: mark.to.id, who: mark.to, covers: '', state: mark.state, brief: '', depth: 0 }] : Array.from({ length: mark.helpers ?? mark.parts.length }, () => ({ key: `helper-${++helper}`, id: '', helper, covers: '', state: mark.state, brief: '', depth: 0 })))
+  }
+  const mine = job.parts.filter(part => !part.own)
+  let helper = 0
+  const row = (part: RoomPartDto, depth: number, key: string, kin: readonly RoomPartDto[]): CardRow[] => [
+    { key, id: part.id, who: part.receiver, ...part.receiver ? {} : { helper: ++helper }, owner: part.owner, asked: part.asked, covers: part.covers ?? '', state: part.state, step: part.step, brief: part.brief, depth },
+    ...kin.filter(one => one.under === part.id).flatMap(one => row(one, depth + 1, one.id, kin)),
+    ...(part.children ?? []).flatMap(one => row(one, depth + 1, `${key}/${one.id}`, part.children!)),
+  ]
+  return mine.filter(part => !part.under).flatMap(part => row(part, 0, part.id, mine))
+}
+
+const ENDED: readonly RoomPartState[] = ['done', 'partial', 'failed', 'stopped']
+export function cardHead(rows: readonly CardRow[]): { n: number; done: number } | undefined {
+  const own = rows.filter(row => !row.key.includes('/'))
+  return own.length > 1 ? { n: own.length, done: own.filter(row => ENDED.includes(row.state)).length } : undefined
 }
 
 export const runsIn = (jobs: RoomJobsDto, room: string): boolean => jobs.jobs.some(job => job.parts.some(part => part.receiver?.id === room && !part.own && part.state === 'running'))

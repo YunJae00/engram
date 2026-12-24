@@ -4,7 +4,7 @@ import { createTask, listTasks, UNNAMED, updateTask } from '../../../packages/co
 import { initVault } from '../../../packages/core/src/vault.js'
 import type { OutboxEntry } from '../../../packages/core/src/friend-exchange.js'
 import { livePartRooms, roomJobs } from '../src/main/room-jobs.js'
-import { partSteps } from '../src/main/turn-state.js'
+import { endPartStep, notePartStep } from '../src/main/turn-state.js'
 import { botState } from '../src/shared/bot-state.js'
 import { readList, roomSeen } from '../src/main/rooms.js'
 import { roomOf } from '../src/main/friends.js'
@@ -78,7 +78,7 @@ test('a part one bot asked of another lists in the asker\'s room, and a friend\'
   expect(livePartRooms(live)).toEqual([helper.id, friendRoomId])
 })
 
-test('in the room that handed work over, a part that came back stays working until its result is told there, so the item never shows a verdict before the answer', async () => {
+test('in the room that handed work over, a part that came back reads its own state on its row at once, before the one result is told there', async () => {
   const paths = await initVault(await tmpVaultRoot('room-jobs-owed'), { git: false })
   const asker = await createBot(paths, { name: '하루' })
   const doer = await createBot(paths, { name: '나래' })
@@ -88,7 +88,7 @@ test('in the room that handed work over, a part that came back stays working unt
     one.team = { members: [{ id: 'm1', parentId: null, depth: 1, role: '나래', brief: '부산 KTX 첫차', botId: doer.id, background: true, state: 'done', handBack: { items: [{ text: '05:13 출발', sources: ['https://www.letskorail.com'] }], status: 'partial' }, sessionKey: 's1', hiredAt: task.createdAt }], hires: 1, maxHires: 6, maxDepth: 2, big: false }
   })
   const state = async (room: string) => roomJobs(await listTasks(paths), room).jobs[0]!.parts[0]!.state
-  expect(await state(asker.id)).toBe('running')
+  expect(await state(asker.id)).toBe('partial')
   expect(await state(doer.id)).toBe('partial')
   await updateTask(paths, task.id, one => { one.team!.members[0]!.told = true })
   expect(await state(asker.id)).toBe('partial')
@@ -120,7 +120,7 @@ test('a bot\'s own part marks only the room it was asked in as working, with the
     one.state = 'waiting'; one.awaitingEmployees = true
     one.team = { members: [{ id: 'm1', parentId: null, depth: 1, role: UNNAMED, brief: '물주기 표', own: true, make: true, background: true, state: 'working', sessionKey: 's1', hiredAt: task.createdAt }], hires: 1, maxHires: 6, maxDepth: 2, big: false }
   })
-  partSteps.set(`${task.id}/m1`, 'file_create_copy: 물주기.csv')
+  notePartStep(`${task.id}/m1`, 'file_create_copy: 물주기.csv')
   const part = { id: 'm1', brief: '물주기 표', state: 'running' }
   const live = await listTasks(paths), seen = roomSeen()
   expect(roomJobs(live, maker.id).jobs[0]!.parts).toEqual([{ ...part, own: true, receiver: { id: maker.id, name: '' }, step: 'file_create_copy: 물주기.csv' }])
@@ -130,9 +130,9 @@ test('a bot\'s own part marks only the room it was asked in as working, with the
   await updateTask(paths, task.id, one => { one.room = 'grp-garden' })
   const grouped = await listTasks(paths)
   expect(roomJobs(grouped, 'grp-garden').jobs[0]!.parts[0]).toMatchObject({ own: true, receiver: { id: maker.id } })
-  expect(roomJobs(grouped, maker.id).jobs[0]!.parts).toEqual([part])
+  expect(roomJobs(grouped, maker.id).jobs[0]!.parts).toEqual([{ ...part, step: 'file_create_copy: 물주기.csv' }])
   expect(livePartRooms(grouped)).toEqual(['grp-garden'])
-  partSteps.clear()
+  endPartStep(`${task.id}/m1`)
   await updateTask(paths, task.id, one => { delete one.room; Object.assign(one.team!.members[0]!, { state: 'done', result: '만들었어요' }) })
   expect(roomJobs(await listTasks(paths), maker.id).jobs[0]!.parts[0]).toMatchObject({ state: 'running', own: true })
   await updateTask(paths, task.id, one => { one.team!.members[0]!.told = true })

@@ -245,7 +245,7 @@ async function peerAnswer(world: World, team: ReturnType<typeof teamRunner>, sen
   await team.peerState(job, part, 'working')
   const asked = (await listTasks(paths)).find(task => task.id === job), member = asked?.team?.members.find(m => m.id === part)
   const due = (Date.parse(send.task.dueAt ?? '') || 0) - RESULT_STEP_MS
-  const peer = { from: send.from, part: member ?? send.part, goal: asked?.goal ?? send.part.brief, due, hop: peerThread(send.task, part).hop }
+  const peer = { at: `${job}/${part}`, from: send.from, part: member ?? send.part, goal: asked?.goal ?? send.part.brief, due, hop: peerThread(send.task, part).hop }
   const work = peerWork(peer, worldTools({ ...world, botId: to }, send.part.brief, signal), await team.asking(botChannel(to))), own = await peerJob(paths, to, peer)
   const mate: World = { ...world, botId: to, history: peerHistory(await readBotTranscript(paths, to)).map(turn => ({ role: turn.role, text: turn.text, at: turn.at })) }
   const ran = (await answer(mate, own.task, { signal: AbortSignal.any([signal, work.handed]), internal: true, role: 'teammate', teammate: own.persona, tools: work.tools, onStart: () => work.begin(), ...work.limits })).result

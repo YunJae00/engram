@@ -37,8 +37,9 @@ describe('fixed copy a person reads in a conversation', () => {
   })
 
   it('says every state of work handed over or asked in the same 해요 form, and never calls a person the owner', () => {
-    const states = Object.entries(ko).filter(([key]) => /^(sent|heard)\./.test(key) && !['sent.helpers', 'sent.count', 'sent.friendBot', 'heard.from'].includes(key))
-    expect(states.length).toBeGreaterThan(20)
+    const states = Object.entries(ko).filter(([key]) => /^(sent|heard)\./.test(key) && !['sent.helper', 'sent.passed', 'sent.queued', 'sent.running', 'sent.friendBot', 'heard.from'].includes(key))
+    expect([ko['sent.queued'], ko['sent.running']]).toEqual(['기다리는 중', '하는 중'])
+    expect(states.length).toBeGreaterThan(18)
     for (const [key, value] of states) expect(value, key).toMatch(/요$/)
     for (const [key, value] of [...Object.entries(ko), ...Object.entries(WORK_KO)]) expect(value, key).not.toEqual(expect.stringContaining('주인'))
   })
@@ -85,9 +86,9 @@ describe('fixed copy a person reads in a conversation', () => {
     const ko = threadT('ko'), live = (line: string) => activityLabel(ko, [line])
     expect(live('said: Now I have solid sources for all 5 items.')).toBe('일하는 중')
     expect(live('said: 확인했어요. Searching the web for results')).toBe('일하는 중')
-    expect(live('said: 서울·부산 날씨는 정리했어요.')).toBe('서울·부산 날씨는 정리했어요.')
-    expect(live('said: `npm run build`로 돌렸고 [Naver Finance stock quote page today](https://finance.naver.com)도 봤어요.')).toContain('finance.naver.com')
-    expect(activityLabel(threadT('en'), ['said: Now I have solid sources for all 5 items.'])).toContain('solid sources')
+    expect(live('said: 서울·부산 날씨는 정리했어요.')).toBe('일하는 중')
+    expect(live('said: `npm run build`로 돌렸고 [Naver Finance stock quote page today](https://finance.naver.com)도 봤어요.')).toBe('일하는 중')
+    expect(activityLabel(threadT('en'), ['said: Now I have solid sources for all 5 items.'])).toBe('Working')
   })
 })
 

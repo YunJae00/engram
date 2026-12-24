@@ -35,11 +35,11 @@ test('three members are asked for work that needs teammates: the first hands it 
   await send(page, '@가람 @나린 @다솜 봄 워크숍 장소 나눠서 알아봐 줘')
   await expect(page.getByText('저는 더할 게 없어요.')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('가람이 맡아서 하고 있어요.')).toBeVisible()
-  await expect(page.getByTestId('sent-marker')).toHaveCount(1)
+  await expect(page.getByTestId('job-row')).toHaveCount(1)
   await expect.poll(() => jobsIn(world.paths, id)).toEqual([[owner!.id, '라온']])
 
   await send(page, '아 강촌도 후보에 넣어줘')
-  await expect(page.getByTestId('sent-marker')).toHaveCount(2, { timeout: 30_000 })
+  await expect(page.getByTestId('job-row')).toHaveCount(2, { timeout: 30_000 })
   await expect.poll(() => jobsIn(world.paths, id)).toEqual([[owner!.id, '라온', '미르']])
 
   await expect(page.getByText('가평은 라온이, 강촌은 미르가 찾아왔어요.')).toBeVisible({ timeout: 40_000 })

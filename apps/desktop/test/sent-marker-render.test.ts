@@ -6,26 +6,27 @@ import { BotMessages } from '../src/renderer/src/components/BotMessages.js'
 import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 import type { RoomJobsDto } from '../src/shared/ipc-types-1.js'
 
-const jobs = (state: 'running' | 'done' | 'partial' | 'failed', result?: string): RoomJobsDto => ({ jobs: [{ id: 'j1', parts: [{ id: 'm1', brief: '하카타역 근처 숙소', receiver: { id: 'scout', name: '숙소조사' }, state, ...(result ? { result } : {}) }] }] })
-const status = (html: string): string => /data-testid="sent-status"[^>]*>.*?<span aria-live="polite">([^<]*)<\/span>/.exec(html)?.[1] ?? ''
+const jobs = (state: 'running' | 'done' | 'partial' | 'failed', result?: string, step?: string): RoomJobsDto => ({ jobs: [{ id: 'j1', parts: [{ id: 'm1', brief: '하카타역 근처 숙소', covers: '숙소 후보', receiver: { id: 'scout', name: '숙소조사' }, state, ...(result ? { result } : {}), ...(step ? { step } : {}) }] }] })
+const status = (html: string): string => /data-testid="job-state"[^>]*>.*?<span aria-live="polite">([^<]*)<\/span>/.exec(html)?.[1] ?? ''
 
 const marker = (state: 'running' | 'done' | 'partial' | 'failed' | 'waiting' = 'running'): BotMessage => ({ role: 'assistant', text: '', at: '2026-12-11T00:00:02.000Z', key: 'sent:j1:scout', sent: { job: 'j1', parts: ['m1'], to: { id: 'scout', name: '숙소조사' }, state } })
 
-describe('sent marker', () => {
-  it('names who it was handed to and the live state, opens no room, and shows the receiver\'s step only while it runs', () => {
+describe('job card', () => {
+  it('names who has the part, what it covers and the live state, opens no room, and shows the receiver\'s step as a label only while it runs', () => {
     const asked: BotMessage[] = [{ role: 'user', text: '숙소 조사해줘', at: '2026-12-11T00:00:00.000Z' }, { role: 'assistant', text: '맡길게요.', at: '2026-12-11T00:00:01.000Z' }]
-    const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [...asked, marker()], busy: false, workLines: [], jobs: jobs('running'), partLines: { scout: ['search_web: 하카타 숙소'] } }))
-    expect(html).toContain('<span class="sent-name">숙소조사</span>에게 맡겼어요')
-    expect(status(html)).toBe('하고 있어요')
+    const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [...asked, marker()], busy: false, workLines: [], jobs: jobs('running', undefined, 'search_web') }))
+    expect(html).toContain('<span class="job-name">숙소조사</span><span class="job-covers">숙소 후보</span>')
+    expect(status(html)).toBe('하는 중')
     expect(html).toContain('data-state="running"')
-    expect(html.match(/data-testid="sent-line"/g)).toHaveLength(1)
+    expect(/data-testid="job-step">([^<]*)</.exec(html)?.[1]).toBe('검색하는 중')
+    expect(html.match(/data-testid="job-step"/g)).toHaveLength(1)
     expect(html).toContain('aria-expanded="false"')
     expect(html).not.toMatch(/aria-label="[^"]*열기|<a |href=/)
-    expect(html.indexOf('맡길게요.')).toBeLessThan(html.indexOf('data-testid="sent-marker"'))
-    expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/j1|m1|scout|파트|search_web|\brunning\b|\bfailed\b|하카타역 근처 숙소/)
-    const done = renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [{ role: 'user', text: '숙소 조사해줘' }, marker('done')], busy: false, workLines: [], jobs: jobs('done', '하카타 호텔은 역에서 5분이에요.'), partLines: { scout: ['search_web: 하카타 숙소'] } }))
-    expect(status(done)).toBe('끝냈어요')
-    expect(done).not.toContain('data-testid="sent-line"')
+    expect(html.indexOf('맡길게요.')).toBeLessThan(html.indexOf('data-testid="job-card"'))
+    expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/j1|m1|scout|파트|search_web|\brunning\b|\bfailed\b|하카타역 근처 숙소|[“”"]/)
+    const done = renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [{ role: 'user', text: '숙소 조사해줘' }, marker('done')], busy: false, workLines: [], jobs: jobs('done', '하카타 호텔은 역에서 5분이에요.', 'search_web') }))
+    expect(status(done)).toBe('끝났어요')
+    expect(done).not.toContain('data-testid="job-step"')
     expect(done).not.toContain('하카타 호텔은')
     const failed = renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [{ role: 'user', text: '숙소 조사해줘' }, marker('failed')], busy: false, workLines: [], jobs: jobs('failed') }))
     expect(status(failed)).toBe('못 끝냈어요')
@@ -52,7 +53,7 @@ describe('sent marker', () => {
     const said: [string, string][] = [['answering', '답하고 있어요'], ['waiting', '확인을 기다려요'], ['answered', '답했어요'], ['declined', '거절했어요'], ['unanswered', '답하지 못했어요']]
     for (const [state, label] of said) {
       const heard: BotMessage = { role: 'assistant', text: '', progress: true, at: '2026-12-18T00:00:00.000Z', key: 'heard:f1:e1', heard: { from: '연우', question: '다음 주 화요일 공방 대관 돼요?', state: state as 'answering', ...state === 'answered' ? { answer: '화요일 오후는 비어 있어요.' } : {} } }
-      const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [{ role: 'user', text: '내일 일정 알려줘', at: '2026-12-17T23:59:00.000Z' }, { role: 'assistant', text: '내일은 비어 있어요.', at: '2026-12-17T23:59:01.000Z' }, heard], busy: false, workLines: [], jobs: { jobs: [] }, partLines: {} }))
+      const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [{ role: 'user', text: '내일 일정 알려줘', at: '2026-12-17T23:59:00.000Z' }, { role: 'assistant', text: '내일은 비어 있어요.', at: '2026-12-17T23:59:01.000Z' }, heard], busy: false, workLines: [], jobs: { jobs: [] } }))
       expect(html.match(/data-testid="request-line"/g), state).toHaveLength(1)
       expect(html.match(/class="bubble-msg (user|assistant)/g), state).toHaveLength(2)
       expect(html).toContain(`data-heard="${state}"`)

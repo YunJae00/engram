@@ -18,7 +18,7 @@ let base = ''
 beforeAll(async () => { base = await scratchRoot('group-floor') })
 afterAll(async () => { await rm(base, { recursive: true, force: true, maxRetries: 5 }) })
 
-it('in a group room an unnamed message goes to one member: its row opens at once, its words are not streamed, its sentence before a tool is never stored, the other member is not started while it works, and its final text is its one bubble', async () => {
+it('in a group room an unnamed message goes to one member: its row opens at once, its words are not streamed, its sentence before a tool is never stored or put on the live line, the other member is not started while it works, and its final text is its one bubble', async () => {
   const world = await appWorld('claude', join(base, 'claude'))
   const other = await createBot(world.paths, { name: '나린' })
   const made = await changeRooms(world.paths, (rooms, bots) => { const one = newRoom([world.bot.id, other.id], bots); rooms.push(one); return one })
@@ -43,14 +43,14 @@ it('in a group room an unnamed message goes to one member: its row opens at once
     registerIpc(world.ctx)
     await host.handlers.get('chat:say')!({}, botChannel(room), '회식 언제가 좋을까?')
     await inTool
-    await vi.waitFor(() => expect(events.some(event => event.type === 'bot:step' && event.channel === mine && event.line === 'said: 달력부터 볼게요.')).toBe(true), { timeout: 15_000 })
-    expect(drawn()).toEqual(['row'])
+    await vi.waitFor(() => expect(drawn()).toEqual(['row']), { timeout: 15_000 })
     expect(await rows()).toEqual(['나>회식 언제가 좋을까?'])
     expect(others).toBe(0)
     release()
     await vi.waitFor(async () => expect((await rows()).at(-1)).toBe(`${world.bot.name}>다들 금요일은 어려워요.`), { timeout: 15_000 })
     expect(await rows()).toEqual(['나>회식 언제가 좋을까?', `${world.bot.name}>다들 금요일은 어려워요.`])
     expect(drawn()).toEqual(['row', 'chat:done'])
+    expect(events.some(event => event.type === 'bot:step' && event.line.includes('달력부터 볼게요.'))).toBe(false)
     expect(events.some(event => 'channel' in event && event.channel === theirs)).toBe(false)
     expect(others).toBe(0)
   } finally { release(); untap() }

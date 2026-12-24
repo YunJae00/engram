@@ -56,7 +56,7 @@ test('a file the bot makes runs as its own work: the ack shows at once, a questi
   await expect(page.locator('.bubble-msg.assistant', { hasText: RESULT })).toHaveCount(1)
   await expect(line).toHaveCount(0)
   await expect(stop).toHaveCount(0)
-  await expect(page.getByTestId('sent-marker')).toHaveCount(0)
+  await expect(page.getByTestId('job-row')).toHaveCount(0)
   await expect(page.locator(NO_ERROR)).toHaveCount(0)
   await expect.poll(() => room(world.paths, bot)).toEqual(['안녕하세요, 누리예요.', '나>동아리 회비 장부 파일로 정리해 줘', ACK, `나>${ASIDE}`, ASIDE_ANSWER, expect.stringContaining(RESULT)])
   expect((await visibleRows(page)).filter(row => row.startsWith('항목:'))).toEqual([])

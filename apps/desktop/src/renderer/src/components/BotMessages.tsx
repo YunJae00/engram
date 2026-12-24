@@ -12,9 +12,9 @@ import { ErrorAnswer, isProviderError } from './ErrorAnswer.js'
 import { UserMessage } from './ChatAttachment.js'
 import type { Callable } from '../lib/mentionHelp.js'
 import { ActivityLine } from './ActivityLine.js'
-import { SentMarker } from './SentMarker.js'
+import { JobCard } from './JobCard.js'
 import { ApprovalRow } from './ApprovalRow.js'
-import { markerState, partNote } from '../lib/sentTurn.js'
+import { cardRows, partNote } from '../lib/sentTurn.js'
 import type { RoomJobsDto } from '../../../shared/ipc-types-1.js'
 import { activityLabel } from '../lib/pendingStatus.js'
 import { threadLang, threadT, threadWords, type ThreadLang } from '../lib/threadLang.js'
@@ -78,7 +78,7 @@ function HeardLine({ heard, turn, lang, arrived }: { heard: NonNullable<BotMessa
   return <div className={`request-line${arrived ? ' arrived' : ''}`} data-testid="request-line" data-heard={heard.state} {...(turn ? { 'data-turn': turn } : {})}>
     <button type="button" className="request-chip" aria-expanded={open} onClick={() => setOpen(was => !was)}>
       <span className="request-from">{t('heard.from', { name: heard.from })}</span>
-      <span className="sent-state" data-testid="heard-state">{t(`heard.${heard.state}`)}</span>
+      <span className="job-state" data-testid="heard-state">{t(`heard.${heard.state}`)}</span>
     </button>
     {open && <div className="sent-brief" data-testid="heard-brief"><UserMessage text={heard.question} attachments={heard.files} lang={lang} />{heard.answer !== undefined && <p data-testid="heard-answer">{heard.answer}</p>}</div>}
   </div>
@@ -125,7 +125,7 @@ const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, kind
 
 const sender = (m: BotMessage | undefined): string => m ? m.role === 'assistant' ? `a:${m.by?.id ?? ''}` : 'u' : ''
 
-export function BotMessages({ firstKey = 0, scope, group = false, messages, bots = [], self, busy, workLines, awaitingModel = false, speakers = {}, waiting = [], roster, onResend, onReply, after, foot, children, jobs = { jobs: [] }, makers = [], partLines = {} }: {
+export function BotMessages({ firstKey = 0, scope, group = false, messages, bots = [], self, busy, workLines, awaitingModel = false, speakers = {}, waiting = [], roster, onResend, onReply, after, foot, children, jobs = { jobs: [] }, makers = [] }: {
   firstKey?: number
   scope?: string | undefined
   group?: boolean
@@ -145,7 +145,6 @@ export function BotMessages({ firstKey = 0, scope, group = false, messages, bots
   children?: ReactNode
   jobs?: RoomJobsDto
   makers?: readonly string[]
-  partLines?: Readonly<Record<string, readonly string[]>>
 }) {
   const open = useRef<Arrival | null>(null), notes = useRef<Arrival | null>(null)
   const pending = pendingAt(messages, busy)
@@ -165,10 +164,9 @@ export function BotMessages({ firstKey = 0, scope, group = false, messages, bots
   return <ChatFiles.Provider value={linkedFiles(messages)}>
     {shown.map((m, i) => {
       if (m.sent) {
-        const sent = m.sent, state = markerState(sent, jobs)
-        const known = sent.to && bots.find(bot => bot.id === sent.to!.id)
-        const parts = jobs.jobs.find(job => job.id === sent.job)?.parts.filter(part => sent.parts.includes(part.id)) ?? []
-        return <Fragment key={firstKey + i}><SentMarker mark={sent} turn={m.key} state={state} lang={lang} face={known?.avatar} arrived={arrivedAt(open.current, firstKey + i)} briefs={parts.map(part => part.brief)} work={sent.to ? partLines[sent.to.id] ?? [] : []} friend={parts.find(part => part.owner !== undefined)} /></Fragment>
+        const job = m.sent.job, marks = shown.flatMap(one => one.sent?.job === job ? [one.sent] : [])
+        if (marks[0] !== m.sent) return null
+        return <JobCard key={firstKey + i} job={job} turn={m.key} rows={cardRows(marks, jobs.jobs.find(one => one.id === job))} lang={lang} bots={bots} arrived={arrivedAt(open.current, firstKey + i)} />
       }
       if (m.role === 'user' && m.by) {
         const known = bots.find(bot => bot.id === m.by!.id), note = partNote(m, jobs)

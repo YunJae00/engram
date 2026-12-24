@@ -97,10 +97,10 @@ test('unnamed helpers share one marker and have no room', async () => {
   expect(marker[0]!.sent!.parts).toHaveLength(2)
 })
 
-test('a by-attributed brief is the row\'s last line and counts as unread', () => {
+test('a request another bot left is marked on the row as a request and is not unread', () => {
   const turns = [{ role: 'user' as const, text: '하카타역 근처 숙소 후보를 찾아줘', at, by: { id: 'lead', name: 'Openus' } }]
   const row = listRows({ bots: [{ id: 'scout', name: '숙소조사', createdAt: at, turns }], friends: [], circle: [], working: ['scout'], seen: {}, since: '2026-12-01T00:00:00.000Z' }).people[0]!.rows[0]!
-  expect(row).toMatchObject({ from: 'Openus', line: '하카타역 근처 숙소 후보를 찾아줘', working: true, mine: false, unread: 1 })
+  expect(row).toMatchObject({ from: 'Openus', request: true, working: true, mine: false, unread: 0 })
 })
 
 test('a hand-back with fewer items than wanted, or one that says it is not complete, never marks the sender\'s marker done', async () => {

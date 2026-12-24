@@ -16,7 +16,7 @@ describe('activityLabel', () => {
     const ko = threadT('ko')
     for (const line of ['brand_new_tool: q3 numbers', 'Checking the current page to continue the routine', 'note: Comparing both quotes now', 'said: Pulling the totals together now'])
       expect(activityLabel(ko, [line]), line).toBe('일하는 중')
-    expect(activityLabel(ko, ['said: 표로 묶는 중이에요.'])).toBe('표로 묶는 중이에요.')
+    expect(activityLabel(ko, ['said: 표로 묶는 중이에요.'])).toBe('일하는 중')
   })
 })
 

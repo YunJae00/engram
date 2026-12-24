@@ -23,6 +23,7 @@ export interface ListRow {
   waiting?: true
   queued?: number
   from?: string
+  request?: true
   saying?: string
   step?: string
   failed?: true
@@ -43,7 +44,7 @@ export interface ListRows { people: ListSection[]; chats: ListRow[] }
 const LINE_CHARS = 120
 
 export const turnKey = (turn: ListTurn): string => JSON.stringify([turn.at, turn.role, turn.text])
-export const countsUnread = (turn: ListTurn): boolean => !turn.progress && !turn.error && !!turn.text.trim() && (turn.role === 'assistant' || !!turn.by)
+export const countsUnread = (turn: ListTurn): boolean => !turn.progress && !turn.error && !!turn.text.trim() && turn.role === 'assistant'
 const LINE_SCAN = 40
 
 export function lineOf(text: string): string {
@@ -68,6 +69,7 @@ function row(room: string, kind: ListRow['kind'], name: string, turns: readonly 
     lang: scriptLanguage(asked) === 'Korean' ? 'ko' : 'en',
     mine: last?.role === 'user' && !last.by,
     ...(last?.by ? { from: last.by.name } : {}),
+    ...(last?.by && last.role === 'user' ? { request: true as const } : {}),
     ...last ? { at: last.at } : {},
     unread: fresh.filter(countsUnread).length,
     working,

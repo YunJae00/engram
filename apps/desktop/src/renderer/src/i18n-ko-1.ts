@@ -78,6 +78,7 @@ export const ko1 = {
   'bots.stepSearchMemory': '전에 나눈 얘기 살펴보는 중',
   'bots.stepReadNote': '노트 읽는 중',
   'bots.stepSearchWeb': '웹에서 “{arg}” 검색 중',
+  'bots.stepSearch': '검색하는 중',
   'bots.stepOpenPage': '페이지 여는 중',
   'bots.stepReadPage': '연 페이지를 읽는 중',
   'bots.stepOpenNamedPage': '“{arg}” 여는 중',

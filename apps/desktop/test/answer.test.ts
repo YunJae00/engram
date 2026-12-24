@@ -164,7 +164,7 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(world.history.filter(turn => turn.role === 'assistant').map(turn => turn.text)).toEqual(['신간 목록부터 볼게요.', '신간은 세 권이에요.'])
   })
 
-  it('after the first line the answer streams as it is written, and text a later tool call follows is taken back to the live line once', async () => {
+  it('after the first line the answer streams as it is written, and text a later tool call follows is taken back once and reaches no step line', async () => {
     const engine = fake(async job => {
       job.onToken?.('창고 재고표부터 열어볼게요.'); job.onReset?.('read_file')
       job.onToken?.('표에 빈 칸이 있어서 '); job.onToken?.('지난달 것도 볼게요.'); job.onReset?.('read_file')
@@ -177,7 +177,7 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(kept).toEqual(['창고 재고표부터 열어볼게요.'])
     expect(streamed).toEqual(['창고 재고표부터 열어볼게요.', '표에 빈 칸이 있어서 ', '지난달 것도 볼게요.', '우산은 ', '42개 남았어요. ', '[재고표](https://stock.example/umbrella)'])
     expect(unsaid).toBe(1)
-    expect(steps).toEqual(['said: 표에 빈 칸이 있어서 지난달 것도 볼게요.'])
+    expect(steps).toEqual([])
     expect(streamed.slice(3).join('')).toBe(trace.final.text)
   })
 
@@ -498,13 +498,13 @@ describe('a delegating step keeps only its first line', () => {
     expect(done.delegated).toBe(true)
   })
 
-  it('a turn that keeps no first bubble, as in a group room, sends its line before the call to the live line only, and the text after the hand-off is its one answer', async () => {
+  it('a turn that keeps no first bubble, as in a group room, shows its line before the call nowhere, and the text after the hand-off is its one answer', async () => {
     const streamed: string[] = [], steps: string[] = []
     let unsaid = 0
     const done = await answer(await openWorld(await temp(), handing({ before: '서진한테 대관 가능한 곳 물어볼게요.', after: '서진한테 넘겼어요.' })), '송년회 장소 서진한테 좀 부탁해 줘', { tools: [assign], onToken: text => { streamed.push(text) }, onUnsaid: () => { unsaid++ }, onStep: line => { steps.push(line) } })
     expect(streamed).toEqual(['서진한테 대관 가능한 곳 물어볼게요.', '서진한테 넘겼어요.'])
     expect(unsaid).toBe(1)
-    expect(steps).toContain('said: 서진한테 대관 가능한 곳 물어볼게요.')
+    expect(steps.join('\n')).not.toContain('서진한테 대관 가능한 곳 물어볼게요.')
     expect(done.first).toBeUndefined()
     expect(done.delegated).toBeUndefined()
     expect(done.result?.answer).toBe('서진한테 넘겼어요.')

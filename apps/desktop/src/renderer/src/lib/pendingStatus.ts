@@ -50,6 +50,8 @@ const WORK: Record<string, string | ((arg: string) => string)> = {
   app_read: 'Reading the app', app_text: 'Reading text in the app', app_set: 'Typing into the app', app_press: 'Pressing in the app', open_app: 'Opening an app', page_steps: 'Pressing and typing on the page', read_pages: 'Reading a few pages',
   ask_teammate: 'Asking the team', ask_peer: "Asking a friend's bot", ask_owner: 'Asking its owner', hand_back: 'Handing back what it found', build: 'Getting ready to make the file', connect: 'Connecting', use_connector: 'Using a connected app', find_skills: 'Looking for a how-to', friend: 'Sorting out friends', page_each: 'Looking through several pages', permission_state: 'Checking permissions', preferences: 'Sorting out settings', read_attachment: 'Reading the file you sent', room: 'Sorting out the room', steer: 'Changing the work', stop: 'Stopping', system_volume: 'Changing the volume', team: 'Sorting out the team', teammate_settings: 'Changing a teammate setting', work_calculate: 'Working it out',
 }
+const BARE: Record<string, StringKey> = { search_web: 'bots.stepSearch' }
+const BLANK = '\uE000', BLANK_NOTE = /\s*\(\s*\uE000\s*\)/g
 const NAMED_PAGE: Record<string, StringKey> = { open_page: 'bots.stepOpenNamedPage', read_open_page: 'bots.stepReadNamedPage' }
 const pageName = (arg: string): string => (/^https?:\/\/([^/?#]+)/i.exec(arg)?.[1] ?? arg).replace(/^www\./i, '')
 const SPOKEN = /^(note|verification|switch|aside|resume): /
@@ -59,24 +61,23 @@ const fileName = (arg: string): string => {
 }
 
 export function stepLabel(t: Translate, line: string, page = ''): string {
-  if (line.startsWith(SAID)) return line.slice(SAID.length)
   const match = /^([A-Za-z_]+): ([^]*)$/.exec(line)
   if (!match) return line
   const work = ((t as { lang?: string }).lang === 'ko' && WORK_KO[match[1]!]) || WORK[match[1]!]
-  if (work) return typeof work === 'function' ? work(match[2]!) : work
+  if (work) return typeof work === 'string' ? work : match[2]!.trim() ? work(match[2]!) : t('bots.working')
   const named = NAMED_PAGE[match[1]!] && pageName((match[1] === 'read_open_page' && page) || match[2]!.trim())
   if (named) return t(NAMED_PAGE[match[1]!]!, { arg: named })
   const key = STEP_LABEL[match[1]!]
   if (key) {
     const arg = match[2]!.trim()
-    const text = t(key, { arg })
-    return arg ? text : text.replace(/\s*\(\s*\)/g, '')
+    if (arg) return t(key, { arg })
+    const text = t(key, { arg: BLANK }).replace(BLANK_NOTE, '')
+    return text.includes(BLANK) ? t(BARE[match[1]!] ?? 'bots.working') : text
   }
-  if (SPOKEN.test(line)) return match[2]!.trim() || line
+  if (SPOKEN.test(line)) return match[2]!.trim() || t('bots.working')
   return t('bots.working')
 }
 
-const SAID = 'said: '
 export function activityLabel(t: Translate, lines: readonly string[], awaiting = false, name = ''): string {
   const line = lines.filter(isStep).at(-1)
   const page = lines.filter(one => one.startsWith('open_page: ')).at(-1)?.slice('open_page: '.length).trim()

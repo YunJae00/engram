@@ -30,8 +30,10 @@ describe('the one live line', () => {
     }
   })
 
-  it('shows one line of a sentence the bot wrote, never its markdown or later lines', () => {
-    expect(stepLabel(threadT('ko'), 'said: 제주 항공권 가격부터 볼게요.')).toBe('제주 항공권 가격부터 볼게요.')
+  it('never shows a sentence the bot wrote between tools, only the catalog label of a step', () => {
+    expect(stepLabel(threadT('ko'), 'said: 제주 항공권 가격부터 볼게요.')).toBe('일하는 중')
+    expect(stepLabel(threadT('ko'), 'search_web: ')).toBe('검색하는 중')
+    expect(stepLabel(threadT('en'), 'search_web: ')).toBe('Searching the web')
   })
 
   it('says who is typing once a tool has answered and the model is on its next step, never the tool that already finished, and keeps one span while the label changes', () => {

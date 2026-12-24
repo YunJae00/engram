@@ -109,7 +109,7 @@ import { cardFate } from '../shared/task-waits.js'
 
 const FIXED_KEY = /^(sign-in|usage):/
 
-export interface PeerTurn { from: { id: string; name: string }; part: Partial<TeamMember> & Pick<TeamMember, 'brief'>; goal: string; due: number; hop: number }
+export interface PeerTurn { at: string; from: { id: string; name: string }; part: Partial<TeamMember> & Pick<TeamMember, 'brief'>; goal: string; due: number; hop: number }
 export interface TurnOutcome { passed?: true; delegated?: true; handBack?: HandBack; firstKey?: string; delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
 export interface RoomTurn { id: string; turn?: string; unaddressed?: true }
 export interface TaskTurn { room?: RoomTurn; peer?: PeerTurn; teammate?: Persona; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; stored?: true; ask?: string }
@@ -522,7 +522,7 @@ export function taskRunner(deps: {
   async function peerTurn(task: DelegatedTask, tasks: readonly DelegatedTask[]): Promise<PeerTurn> {
     const from = task.from!, job = tasks.find(one => one.id === from.job), part = job?.team?.members.find(m => m.id === from.part)
     const sender = part?.givenBy?.botId ?? from.botId, name = (await loadBots(paths)).find(bot => bot.id === sender)?.name.trim() ?? ''
-    return { from: { id: sender, name }, part: part ?? { brief: task.goal }, goal: job?.goal ?? task.goal, due: (Date.parse(job?.dueAt ?? '') || 0) - RESULT_STEP_MS, hop: from.hop }
+    return { at: `${from.job}/${from.part}`, from: { id: sender, name }, part: part ?? { brief: task.goal }, goal: job?.goal ?? task.goal, due: (Date.parse(job?.dueAt ?? '') || 0) - RESULT_STEP_MS, hop: from.hop }
   }
 
   const withScheduled = (task: DelegatedTask, line: string): string => task.scheduled ? `${scheduledTurn(task.context)}\n\n${line}` : line

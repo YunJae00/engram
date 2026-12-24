@@ -5,7 +5,7 @@ import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot, workerPool } from './worker-pool.js'
 import { flog } from './flog.js'
 import { isKorean } from './task-closing.js'
-import { asides, partSteps, turnGoals } from './turn-state.js'
+import { asides, endPartStep, notePartStep, turnGoals } from './turn-state.js'
 import { closeFollowUps, followUp, followUpSaid, followUpsWaiting, openFollowUps, readingFollowUps, takeFollowUps } from './midstream-followup.js'
 import { PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
 import { assignTool, buildTool, steerTool, stopTool, jobParts, jobRoom, openJobOf, ROOM_JOB_OPEN, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
@@ -143,7 +143,7 @@ export function teamRunner(deps: {
     let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = ''
     const takeSteer = (): string[] => { const said = takeFollowUps(lane); if (said.length) { handed = candidate = undefined; handBackAttempted = false } return said }
     const steering = { takeSteer, steered: (heard: AbortSignal) => followUpSaid(lane, heard) }
-    const stepped = (line: string): void => { partSteps.set(key, line) }
+    const stepped = (line: string): void => { notePartStep(key, line) }
     let retry = false, next: string | undefined, used = 0, role = id, goal = '', source: { botId: string; id: string } | undefined, due = Date.now() + answerMs
     let resumed: Resumed | undefined
     let watched: WatchEnd | undefined, refusedKind = false, acted = false, inTools = 0
@@ -272,7 +272,7 @@ export function teamRunner(deps: {
     } catch (error) { await endPart(taskId, id, error) } finally {
       watch.release()
       closeFollowUps(lane)
-      partSteps.delete(key)
+      endPartStep(key)
       signal?.removeEventListener('abort', stop)
       live.delete(key)
       const cards = partCards.get(key)
@@ -331,6 +331,7 @@ export function teamRunner(deps: {
       if (m.botId && (m.state === 'done' || m.ended === 'error' || m.ended === 'no-result' || m.ended === 'timed-out')) done = { botId: m.botId, brief: m.brief, result: m.state === 'done' && partOutcome(m) !== 'unfinished' ? m.result ?? '' : '', ...(m.title ? { title: m.title } : {}), ...(m.data ? { data: m.data } : {}) }
     })
     if (!landed!) return
+    endPartStep(`${taskId}/${part}`)
     if (done) await employeeWriteBack(paths, done).catch(error => flog('team', error))
     await noteEnded(taskId, [part])
     const wait = partWaits.get(`${taskId}/${part}`)

@@ -45,7 +45,8 @@ describe('a team the person sees', () => {
   it('tells the person what the lead is doing with its team in one live line, never as tool steps', () => {
     const lines = ['assign: 지민 · 숙소 비교', 'said: 지민에게 숙소 비교를 맡겼어요.', 'ask_peer: 지민', 'said: 지민이 세 곳을 찾았어요.']
     const html = thread([{ role: 'user', text: '부산 숙소 찾아줘', at: at(1) }, { role: 'assistant', text: '', streaming: true }], { busy: true, workLines: lines })
-    expect(html.match(/data-testid="activity-label">([^<]*)</)?.[1]).toBe('지민이 세 곳을 찾았어요.')
+    expect(html.match(/data-testid="activity-label">([^<]*)</)?.[1]).toBe('일하는 중')
+    expect(said(html)).not.toContain('지민이 세 곳을 찾았어요.')
     expect(said(html)).not.toContain('지민에게 숙소 비교를 맡겼어요.')
     expect(html).not.toMatch(/assign|ask_peer|숙소 비교<|team-member/)
   })

@@ -8,7 +8,7 @@ import { fakeClockEach } from './helpers/fake-clock.js'
 import { rebriefLine, type Made, type MakeJob } from '../src/main/team-runner.js'
 import { botNativeTools } from '../src/main/native-tools.js'
 import { botChannel } from '../src/shared/place.js'
-import { partSteps } from '../src/main/turn-state.js'
+import { partStep } from '../src/main/turn-state.js'
 
 fakeClockEach()
 
@@ -16,7 +16,7 @@ const { makePart, openWorld } = await import('../src/main/answer.js')
 
 function maker() {
   const jobs: MakeJob[] = [], finish: ((made: Made) => void)[] = []
-  const make = (job: MakeJob): Promise<Made> => { jobs.push(job); job.onStep('표 칸 채우는 중'); return new Promise<Made>(done => finish.push(done)) }
+  const make = (job: MakeJob): Promise<Made> => { jobs.push(job); job.onStep('excel_write: 정산.xlsx'); return new Promise<Made>(done => finish.push(done)) }
   return { jobs, finish, make }
 }
 const openCard = (paths: VaultPaths, not?: string) => vi.waitFor(async () => {
@@ -80,8 +80,8 @@ it('an add and then a replace said while the own part works land in one result f
   await vi.waitFor(async () => expect(await desk.room('누리')).toContain('한 장짜리 요약으로 바꿀게요.'))
   await vi.waitFor(() => { told.push(...work.jobs[0]!.takeSteer()); expect(told).toHaveLength(1) })
   expect(told[0]).toBe(rebriefLine('분기 동호회 정산 한 장짜리 요약 문서'))
-  const doing = (task: string, id: string) => partSteps.get(`${task}/${id}`)
-  expect(jobFacts(await desk.jobs('누리'), desk.bots['누리']!.id, new Date(), doing)).toContain('now on "표 칸 채우는 중"')
+  const doing = (task: string, id: string) => partStep(`${task}/${id}`)
+  expect(jobFacts(await desk.jobs('누리'), desk.bots['누리']!.id, new Date(), doing)).toContain('now on "excel_write"')
   expect(work.jobs).toHaveLength(1)
   expect(work.jobs[0]!.signal.aborted).toBe(false)
   desk.team.reportTo((channel, id) => desk.tasks.report(id, channel))

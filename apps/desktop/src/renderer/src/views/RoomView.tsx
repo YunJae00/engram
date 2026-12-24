@@ -64,7 +64,7 @@ function RoomHead({ row, mine, naming, children }: { row: ListRow | undefined; m
   </header>
 }
 
-function useRoomWork(room: string): RoomWork & { speaking: boolean; answering: boolean; partLines: Record<string, readonly string[]> } {
+function useRoomWork(room: string): RoomWork & { speaking: boolean; answering: boolean } {
   const [jobs, setJobs] = useState<RoomJobsDto>({ jobs: [] })
   useEffect(() => {
     let live = true, making = false
@@ -75,14 +75,10 @@ function useRoomWork(room: string): RoomWork & { speaking: boolean; answering: b
   }, [room])
   const thread = () => botThreads.thread(room)
   const { busy, workLines, awaitingModel, speakers, waiting, guest, stopped } = useSyncExternalStore(botThreads.subscribe, thread, thread)
-  const { threads } = useSyncExternalStore(botThreads.subscribe, botThreads.getSnapshot, botThreads.getSnapshot)
-  const receivers = jobs.jobs.flatMap(job => job.parts.flatMap(part => part.state === 'running' && part.receiver ? [part.receiver.id] : []))
-  const partKey = JSON.stringify(receivers.map(id => [id, threads[id]?.workLines ?? []]))
-  const partLines = useMemo(() => Object.fromEntries(JSON.parse(partKey) as [string, string[]][]), [partKey])
   return useMemo(() => {
     const own = busy && !guest, work = roomWork({ busy: own, workLines, awaitingModel, speakers, stopped }, jobs, room)
-    return { ...work, waiting, speaking: busy || work.makers.length > 0, answering: own || runsIn(jobs, room), partLines }
-  }, [busy, workLines, awaitingModel, speakers, waiting, guest, stopped, jobs, room, partLines])
+    return { ...work, waiting, speaking: busy || work.makers.length > 0, answering: own || runsIn(jobs, room) }
+  }, [busy, workLines, awaitingModel, speakers, waiting, guest, stopped, jobs, room])
 }
 
 function useRoomLine(room: string): RoomLineDto {

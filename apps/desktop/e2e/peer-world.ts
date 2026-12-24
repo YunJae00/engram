@@ -48,10 +48,10 @@ function rowsOf(root: Element): string[] {
     return display.startsWith('inline') || display === 'contents' ? inner : ` ${inner} `
   }).join('')
   const text = (node: Element | null): string => node ? shown(node).replace(/\s+/g, ' ').trim() : ''
-  return [...root.querySelectorAll<HTMLElement>('.bubble-msg, [data-testid=sent-marker], [data-testid=request-line], [data-testid=room-event], [data-testid=task-approvals], .card-line')].filter(node => node.getClientRects().length).map(node => {
+  return [...root.querySelectorAll<HTMLElement>('.bubble-msg, [data-testid=job-row], [data-testid=request-line], [data-testid=room-event], [data-testid=task-approvals], .card-line')].filter(node => node.getClientRects().length).map(node => {
     if (node.matches('[data-testid=task-approvals]')) return `카드:${text(node.querySelector('.decision-card-title'))}`
     if (node.matches('.card-line')) return `결정:${text(node)}`
-    if (node.matches('[data-testid=sent-marker]')) return `항목:${text(node.querySelector('.sent-name'))}·${text(node.querySelector('[data-testid=sent-status]'))}`
+    if (node.matches('[data-testid=job-row]')) return `항목:${text(node.querySelector('.job-name'))}·${text(node.querySelector('[data-testid=job-state]'))}`
     if (node.matches('[data-testid=request-line]')) return `기록:${text(node.querySelector('.request-from') ?? node)}`
     if (node.matches('[data-testid=room-event]')) return `알림:${text(node)}`
     return `${node.classList.contains('user') ? '나' : '봇'}:${text(node)}`

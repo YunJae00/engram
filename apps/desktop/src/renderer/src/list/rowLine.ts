@@ -19,6 +19,7 @@ export function rowLine(row: ListRow): string {
   if (row.working && !row.from) return activityLabel(t, [])
   if (row.failed) return t('list.failed')
   if (!row.line) return ''
+  if (row.request) return t('request.from', { name: row.from ?? '' })
   if (row.from) return t('list.from', { name: row.from, text: row.line })
   return row.mine ? t('list.you', { text: row.line }) : displayTaskAnswer(row.line, row.lang)
 }

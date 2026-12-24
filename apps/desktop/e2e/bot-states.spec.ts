@@ -37,7 +37,7 @@ test('each bot\'s face carries its one state on its list row, the room head, the
   await open(first.id)
   await pane.getByTestId('bots-input').fill('망원동 꽃집 몇 시에 여는지 도경한테 알아봐 줘')
   await pane.getByTestId('bots-input').press('Enter')
-  await expect(pane.getByTestId('sent-marker')).toHaveAttribute('data-state', 'running', { timeout: 30_000 })
+  await expect(pane.getByTestId('job-row')).toHaveAttribute('data-state', 'running', { timeout: 30_000 })
   await open(thinker.id)
   await pane.getByTestId('bots-input').fill('이번 달 지출 정리해줘')
   await pane.getByTestId('bots-input').press('Enter')

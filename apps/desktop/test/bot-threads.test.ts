@@ -559,7 +559,7 @@ describe('the bot\'s own part on the live line', () => {
   const own = (state: RoomPartDto['state'], step?: string, maker = BOT): RoomJobsDto => ({ jobs: [{ id: 'j1', parts: [{ id: 'm1', brief: '텃밭 물주기 표', state, own: true, receiver: { id: maker, name: '' }, ...(step ? { step } : {}) }] }] })
   const rows = (store: ReturnType<typeof createBotThreads>, jobs: RoomJobsDto, room = BOT, bots: { id: string; name: string }[] = []) => {
     const html = renderToStaticMarkup(createElement(BotMessages, { messages: store.thread(room).messages, self: { id: room, name: '이랑' }, bots: bots as never, ...roomWork(store.thread(room), jobs, room) }))
-    expect(html).not.toContain('data-testid="sent-marker"')
+    expect(html).not.toContain('data-testid="job-card"')
     return [...html.matchAll(/class="bubble-msg (user|assistant)|data-testid="activity-label">([^<]*)|data-state="(thinking|working)"/g)].map(match => match[1] ?? match[2] ?? `(${match[3]})`)
   }
   const acked = () => {

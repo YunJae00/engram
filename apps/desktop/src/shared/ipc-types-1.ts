@@ -163,7 +163,10 @@ export interface RoomPartDto {
   owner?: string
   asked?: import('core').FriendPartState
   own?: true
+  covers?: string
   step?: string
+  under?: string
+  children?: RoomPartDto[]
 }
 
 export interface RoomLineDto { next: string[]; away: string[] }

@@ -7,7 +7,7 @@ import { registerAsideIpc } from './aside-ipc.js'
 import { liveJobs, stopper } from './turn-stop.js'
 import { watchDeskHud } from './desk-hud.js'
 import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps } from './midstream-followup.js'
-import { answering, takeAsides, turnGoals, turnIds, workSoFar } from './turn-state.js'
+import { answering, notePartStep, onPartStep, takeAsides, turnGoals, turnIds, workSoFar } from './turn-state.js'
 import type { EngineStatusDto, FriendSheetDto, RoomLineDto } from '../shared/types.js'
 import { synchronizeFilingProbe } from './vault.js'
 import { roomTalk, withContext } from './room-talk.js'
@@ -1063,6 +1063,7 @@ export function registerIpc(ctx: VaultContext): Voice {
   let closing = false
   app.once('before-quit', () => { closing = true })
   const { talk, heardBy } = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), speaking: room => tasks.floor.speaking(room), broadcast, busy: botId => !!tasks.doing(botId), stop: room => stopChat(botChannel(room)) })
+  onPartStep(() => broadcast({ type: 'tasks:changed' }))
   const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), partCards: job => tasks.partCards(job), closeSession: closeEngineSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => broadcast({ type: 'tasks:changed' }), stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, closing: () => closing })
   const tasks = taskRunner({
     paths,
@@ -1515,6 +1516,7 @@ export function registerIpc(ctx: VaultContext): Voice {
         onMetric: metric => flog('harness', JSON.stringify({ ...metric, channel })),
         onStep: (line) => {
           broadcast({ type: 'bot:step', channel, line })
+          if (turn?.peer) notePartStep(turn.peer.at, line)
           const said = /^([a-z_]+): ([^]*)$/.exec(line)
           if (said && /^(open|read|look|press|page_steps|scroll|hover|type_text|choose|reveal|desktop_|read_desktop|look_desktop|open_app)/.test(said[1]!)) clearApplicationWork(channel)
           audit('step', said ? { tool: said[1]!, detail: said[2]! } : { detail: line })

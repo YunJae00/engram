@@ -3,9 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined, roomJobs: async () => ({ jobs: [] }) } }))
 import type { ListRow, SentMark } from 'core'
-import { SentMarker } from '../src/renderer/src/components/SentMarker.js'
+import { JobCard } from '../src/renderer/src/components/JobCard.js'
 import { t } from '../src/renderer/src/i18n.js'
-import { markerState, partOf } from '../src/renderer/src/lib/sentTurn.js'
+import { cardHead, cardRows, partOf, type CardRow } from '../src/renderer/src/lib/sentTurn.js'
 import { BotMessages } from '../src/renderer/src/components/BotMessages.js'
 import { botState, BOT_STATES, isStep } from '../src/shared/bot-state.js'
 import { rowLabel } from '../src/renderer/src/list/rowLine.js'
@@ -15,15 +15,19 @@ const mark = (parts: string[], state: RoomPartState = 'running'): SentMark => ({
 const ledger = (...states: RoomPartState[]): RoomJobsDto => ({ jobs: [{ id: 'j4', parts: states.map((state, index) => ({ id: `p${index}`, brief: `창고 칸 ${index + 1} 세기`, state, receiver: { id: 'b-moss', name: '이끼' } })) }] })
 const row = (more: Partial<ListRow>): ListRow => ({ room: 'b-moss', kind: 'bot', name: '이끼', line: '', lang: 'ko', mine: false, unread: 0, working: false, ...more })
 
-describe('the handoff marker', () => {
-  it('reads queued while the receiver has not started, and running once any part runs', () => {
-    expect(markerState(mark(['p0']), ledger('queued'))).toBe('queued')
-    expect(markerState(mark(['p0', 'p1']), ledger('queued', 'done'))).toBe('queued')
-    expect(markerState(mark(['p0', 'p1']), ledger('queued', 'running'))).toBe('running')
-    expect(markerState(mark(['p0'], 'queued'), { jobs: [] })).toBe('queued')
+const states = (rows: readonly CardRow[]): RoomPartState[] => rows.map(row => row.state)
+const card = (rows: readonly CardRow[], lang: 'ko' | 'en' = 'ko', turn?: string): string => renderToStaticMarkup(createElement(JobCard, { job: 'j4', rows, lang, bots: [], arrived: false, turn }))
+
+describe('the job card', () => {
+  it('has a row per part with that part\'s own state, never one folded state, and reads the stored state when the job is gone', () => {
+    expect(states(cardRows([mark(['p0'])], ledger('queued').jobs[0]))).toEqual(['queued'])
+    expect(states(cardRows([mark(['p0', 'p1'])], ledger('queued', 'done').jobs[0]))).toEqual(['queued', 'done'])
+    expect(states(cardRows([mark(['p0', 'p1'])], ledger('queued', 'running').jobs[0]))).toEqual(['queued', 'running'])
+    expect(cardHead(cardRows([mark(['p0', 'p1'])], ledger('queued', 'done').jobs[0]))).toEqual({ n: 2, done: 1 })
+    expect(states(cardRows([mark(['p0'], 'queued')], undefined))).toEqual(['queued'])
   })
 
-  it('draws the items where they were stored, under the first line and above the answer that lands later, in the order they were written', () => {
+  it('is drawn once where the first item was stored, under the first line and above the answer that lands later, with its rows in the order they were written', () => {
     const turns = [
       { role: 'user' as const, text: '창고 재고 세어줘' },
       { role: 'assistant' as const, text: '이끼랑 갈대한테 나눠 맡길게요.', key: 'first:t1' },
@@ -33,39 +37,43 @@ describe('the handoff marker', () => {
     ]
     const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'b-fern', messages: turns, busy: false, workLines: [] }))
     const at = (needle: string) => { const found = html.indexOf(needle); expect(found, needle).toBeGreaterThanOrEqual(0); return found }
-    const order = ['창고 재고 세어줘', '이끼랑 갈대한테 나눠 맡길게요.', '<span class="sent-name">이끼</span>', '<span class="sent-name">갈대</span>', '창고 재고는 모두 마흔두 상자예요.'].map(at)
+    const order = ['창고 재고 세어줘', '이끼랑 갈대한테 나눠 맡길게요.', 'data-testid="job-card"', '<span class="job-name">이끼</span>', '<span class="job-name">갈대</span>', '창고 재고는 모두 마흔두 상자예요.'].map(at)
     expect(order).toEqual([...order].sort((a, b) => a - b))
+    expect(html.match(/data-testid="job-card"/g)).toHaveLength(1)
+    expect(html.match(/data-testid="job-row"/g)).toHaveLength(2)
+    expect(html).toContain('2명 중 0명 끝났어요')
   })
 
-  it('names its state for a screen reader once, in a live word, and never says 실패 for a part that did not finish', () => {
-    const base = { mark: mark(['p0']), lang: 'ko' as const, arrived: false, briefs: [], work: [] }
-    const done = renderToStaticMarkup(createElement(SentMarker, { ...base, turn: 'sent:j4:b-moss', state: 'done' }))
+  it('names each row\'s state for a screen reader once, in a live word, and never says 실패 for a part that did not finish', () => {
+    const one = (state: RoomPartState): CardRow[] => cardRows([mark(['p0'])], ledger(state).jobs[0])
+    const done = card(one('done'), 'ko', 'sent:j4:b-moss')
     expect(done.match(/aria-live/g)).toHaveLength(1)
-    expect(done).toContain('<span aria-live="polite">끝냈어요</span>')
-    expect(done).toContain('<span class="sent-name">이끼</span>에게 맡겼어요')
+    expect(done).toContain('<span aria-live="polite">끝났어요</span>')
+    expect(done).toContain('<span class="job-name">이끼</span>')
     expect(done).toContain('data-turn="sent:j4:b-moss"')
-    const failed = renderToStaticMarkup(createElement(SentMarker, { ...base, state: 'failed' }))
+    expect(done).not.toContain('data-testid="job-head"')
+    const failed = card(one('failed'))
     expect(failed).toContain('못 끝냈어요')
     expect(failed).not.toContain('실패')
-    const english = renderToStaticMarkup(createElement(SentMarker, { ...base, state: 'failed', lang: 'en' }))
+    const english = card(one('failed'), 'en')
     expect(english).toContain('Not finished')
-    expect(english).toContain('Handed to <span class="sent-name">이끼</span>')
+    expect(english).toContain('<span class="job-name">이끼</span>')
   })
 
-  it('a question asked of a friend\'s bot reads as asked, names the bot with its owner, and shows the ask state from the link, never a step line', () => {
-    const base = { mark: { job: 'j5', parts: ['p0'], to: { id: 'friend-f1-b7', name: '모래' }, state: 'running' as const }, lang: 'ko' as const, arrived: false, briefs: ['토요일 공방 예약 돼요?'], work: [], state: 'running' as const }
-    const states = { sending: '보내고 있어요', away: '자리에 없어요', answering: '답하고 있어요', owner: '확인받고 있어요', answered: '답이 왔어요', refused: '답을 못 받았어요', undelivered: '전하지 못했어요' } as const
-    for (const [asked, words] of Object.entries(states)) {
-      const html = renderToStaticMarkup(createElement(SentMarker, { ...base, friend: { owner: '해든', asked: asked as keyof typeof states } }))
+  it('a question asked of a friend\'s bot names the bot with its owner and shows the ask state from the link, never a step label', () => {
+    const asked = { sending: '보내고 있어요', away: '자리에 없어요', answering: '답하고 있어요', owner: '확인받고 있어요', answered: '답이 왔어요', refused: '답을 못 받았어요', undelivered: '전하지 못했어요' } as const
+    const rows = (ask: keyof typeof asked): CardRow[] => cardRows([], { id: 'j5', parts: [{ id: 'p0', brief: '토요일 공방 예약 돼요?', state: 'running', receiver: { id: 'friend-f1-b7', name: '모래' }, owner: '해든', asked: ask }] })
+    for (const [ask, words] of Object.entries(asked)) {
+      const html = card(rows(ask as keyof typeof asked))
       expect(html).toContain(`<span aria-live="polite">${words}</span>`)
-      expect(html).toContain('<span class="sent-name">해든의 모래</span>에게 물어봤어요')
-      expect(html).toContain(`data-asked="${asked}"`)
+      expect(html).toContain('<span class="job-name">해든의 모래</span>')
+      expect(html).toContain(`data-asked="${ask}"`)
       expect(html).not.toContain('맡겼')
     }
-    const english = renderToStaticMarkup(createElement(SentMarker, { ...base, lang: 'en', friend: { owner: '해든', asked: 'owner' } }))
-    expect(english).toContain('Asked <span class="sent-name">해든&#x27;s 모래</span>')
+    const english = card(rows('owner'), 'en')
+    expect(english).toContain('<span class="job-name">해든&#x27;s 모래</span>')
     expect(english).toContain('Checking with their owner')
-    expect(english).not.toContain('sent-line')
+    expect(english).not.toContain('job-step')
   })
 
   it('a request in the receiver\'s room reads its own part of the ledger, and a message from the person has none', () => {
