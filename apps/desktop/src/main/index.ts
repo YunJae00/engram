@@ -7,7 +7,9 @@ import type { NoteDto, OnboardPayload } from '../shared/types.js'
 import { registerSettingsIpc, setBrainChoiceHook } from './config-ipc.js'
 import { allowNavigation, isAllowedExternalUrl, RENDERER_CSP } from './security.js'
 import { detectApiKeyEnv } from './installer.js'
-import { abortAllChat, broadcast, drainAbsorbQueue, friendLinkOpened, greetNew, registerEngineIpc, registerIpc, revalidateEngines, runPipelineAsync, scheduleAutoTidy, startEngineWatch, toDto } from './ipc.js'
+import { abortAllChat, broadcast, drainAbsorbQueue, friendLinkOpened, greetNew, registerEngineIpc, registerIpc, revalidateEngines, runPipelineAsync, scheduleAutoTidy, startEngineWatch, toDto, uiLang } from './ipc.js'
+import type { Voice } from './speech.js'
+import { tIn } from '../renderer/src/i18n.js'
 import { fixMacPath } from './macos-path.js'
 import { watchNotes, type NotesWatchHandle } from './notes-watch.js'
 import { loadSettings, updateSettings } from './settings.js'
@@ -46,11 +48,10 @@ import { stopDesktopControl } from './desktop-control.js'
 import { registerDevIpc } from './dev-ipc.js'
 import { setSurface } from './arrivals.js'
 import { setBadgeHost } from './unread-badge.js'
-import { quickBotBounds } from './quick-bot.js'
+import { pillBounds } from './quick-bot.js'
 import { finishAppReset, registerAppReset } from './app-reset.js'
 import { mainRoomFocus, openRoom, roomWindows, setRoomShell } from './room-window.js'
 import { mainFocus } from './away-summary.js'
-import { quickFileDialogOpen } from './quick-files.js'
 import { verifySetupConnection } from './setup-connection.js'
 import { aiSelection } from './ai-selection.js'
 import { activeAccountProfile } from './account-profiles.js'
@@ -127,9 +128,11 @@ if (friendLoopback()) app.commandLine.appendSwitch('allow-loopback-in-peer-conne
 
 const mainWin = heldWindow<BrowserWindow>()
 let noteStall: (ms: number) => void = () => undefined
-const quickWin = heldWindow<BrowserWindow>()
-let quickOpening = false
-let quickAnchor: Electron.Rectangle | null = null
+const pillWin = heldWindow<BrowserWindow>()
+let pillOpening = false
+let pillAnchor: Electron.Rectangle | null = null
+let voice: Voice | undefined
+let shortcutTaken = false
 let tray: TrayHandle | null = null
 let updateReadyVersion: string | null = null
 let quitting = false
@@ -137,7 +140,7 @@ let vaultFailed = false
 let enginesDetected = false
 const watchers: NotesWatchHandle[] = []
 
-const QUICK_CAPTURE_SHORTCUT = 'CommandOrControl+Shift+Space'
+const VOICE_SHORTCUT = 'CommandOrControl+Shift+Space'
 
 async function loadRenderer(win: BrowserWindow, hash?: string): Promise<void> {
   const query = themeQuery(nativeTheme.shouldUseDarkColors)
@@ -241,7 +244,7 @@ async function createMainWindow(hash?: string): Promise<void> {
   hardenWebContents(win.webContents)
   nativeTheme.on('updated', () => {
     for (const one of BrowserWindow.getAllWindows()) {
-      if (one.isDestroyed() || one === quickWin.get()) continue
+      if (one.isDestroyed() || one === pillWin.get()) continue
       one.setBackgroundColor(appGround())
       paintTitleBar(one)
     }
@@ -281,45 +284,44 @@ function showMainWindow(): void {
   win.focus()
 }
 
-async function toggleQuickCapture(): Promise<void> {
-  if (quickOpening) return
+function closeVoicePill(): void {
+  pillWin.get()?.hide()
+  voice?.close()
+}
+
+async function toggleVoicePill(): Promise<void> {
+  if (pillOpening) return
+  let win = pillWin.get()
+  if (win?.isVisible()) { closeVoicePill(); return }
   const point = screen.getCursorScreenPoint()
-  const bounds = quickBotBounds(point, screen.getDisplayNearestPoint(point).workArea)
-  quickAnchor = bounds
-  const open = quickWin.get()
-  if (open) {
-    if (open.isVisible()) open.hide()
-    else {
-      open.setBounds(bounds)
-      open.show()
-      open.focus()
-    }
-    return
+  const bounds = pillAnchor = pillBounds(screen.getDisplayNearestPoint(point).workArea)
+  if (!win) {
+    pillOpening = true
+    const made = win = new BrowserWindow({
+      ...bounds,
+      frame: ownTitleBarIsSafe() ? false : true,
+      resizable: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      show: false,
+      transparent: ownTitleBarIsSafe(),
+      hasShadow: false,
+      backgroundColor: '#00000000',
+      webPreferences,
+    })
+    pillWin.set(made)
+    hardenWebContents(made.webContents)
+    made.on('blur', () => { if (!made.isDestroyed() && !voice?.held()) closeVoicePill() })
+    try { await loadRenderer(made, 'voice') }
+    catch (error) {
+      if (!made.isDestroyed()) made.destroy()
+      flog('voice-pill', error)
+      return
+    } finally { pillOpening = false }
   }
-  quickOpening = true
-  const win = new BrowserWindow({
-    ...bounds,
-    frame: ownTitleBarIsSafe() ? false : true,
-    resizable: false,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    show: false,
-    transparent: ownTitleBarIsSafe(),
-    hasShadow: false,
-    backgroundColor: '#00000000',
-    webPreferences,
-  })
-  quickWin.set(win)
-  hardenWebContents(win.webContents)
-  win.on('blur', () => { if (!win.isDestroyed() && !quickFileDialogOpen(win.webContents.id)) win.hide() })
-  try {
-    await loadRenderer(win, 'quick')
-    win.show()
-    win.focus()
-  } catch (error) {
-    if (!win.isDestroyed()) win.destroy()
-    flog('quick-bot', error)
-  } finally { quickOpening = false }
+  win.setBounds(bounds)
+  win.showInactive()
+  void voice?.open().catch(error => flog('voice-pill', error))
 }
 
 async function startResidency(ctx: VaultContext): Promise<void> {
@@ -331,7 +333,7 @@ async function startResidency(ctx: VaultContext): Promise<void> {
     try {
       tray = createTray({
         onOpen: showMainWindow,
-        onQuickCapture: () => void toggleQuickCapture(),
+        onVoice: () => void toggleVoicePill(),
         onQuit: () => {
           quitting = true
           app.quit()
@@ -339,15 +341,14 @@ async function startResidency(ctx: VaultContext): Promise<void> {
         onInstallUpdate: () => {
           void installUpdateNow(() => { quitting = true })
         },
-      })
+      }, tIn(await uiLang(), 'voice.open'))
       if (updateReadyVersion !== null) tray.setUpdateReady(updateReadyVersion)
     } catch (err) {
       console.error('tray unavailable:', err)
     }
     try {
-      if (!globalShortcut.register(QUICK_CAPTURE_SHORTCUT, () => void toggleQuickCapture())) {
-    console.error(`global shortcut ${QUICK_CAPTURE_SHORTCUT} is taken by another app — use New Bot in the tray menu`)
-      }
+      shortcutTaken = !globalShortcut.register(VOICE_SHORTCUT, () => void toggleVoicePill())
+      if (shortcutTaken) console.error(`global shortcut ${VOICE_SHORTCUT} is taken by another app`)
     } catch (err) {
       console.error('global shortcut registration failed:', err)
     }
@@ -394,17 +395,15 @@ function registerBaseIpc(): void {
     hidden: isHidden,
   })
   registerAppReset(() => mainWin.get() ?? null, () => { quitting = true; app.relaunch(); app.quit() })
-  ipcMain.handle('quick:show', () => toggleQuickCapture())
+  ipcMain.handle('voice:toggle', () => toggleVoicePill())
+  ipcMain.handle('voice:shortcutTaken', () => shortcutTaken)
   ipcMain.handle('settings:open', () => { surfaceMain(); broadcast({ type: 'brain:setup' }) })
-  ipcMain.handle('quick:openApp', event => { const win = quickWin.get(); if (!win || event.sender.id !== win.webContents.id) return; win.hide(); surfaceMain() })
-  ipcMain.handle('quick:layout', (event, requested: unknown) => {
-    const win = quickWin.get()
-    if (!win || event.sender.id !== win.webContents.id || !quickAnchor || typeof requested !== 'number' || !Number.isFinite(requested)) return
-    const area = screen.getDisplayMatching(quickAnchor).workArea
-    const height = Math.min(Math.max(88, Math.round(requested)), 320, area.height - 24)
-    win.setBounds({ ...quickAnchor, y: Math.max(area.y + 12, quickAnchor.y + quickAnchor.height - height), height })
+  ipcMain.handle('voice:layout', (event, requested: unknown) => {
+    const win = pillWin.get()
+    if (!win || event.sender.id !== win.webContents.id || !pillAnchor || typeof requested !== 'number' || !Number.isFinite(requested)) return
+    win.setBounds({ ...pillAnchor, height: Math.min(Math.max(72, Math.round(requested)), 240, screen.getDisplayMatching(pillAnchor).workArea.height - 24) })
   })
-  ipcMain.on('quick:hide', () => quickWin.get()?.hide())
+  ipcMain.on('voice:close', event => { if (event.sender.id === pillWin.get()?.webContents.id) closeVoicePill() })
   ipcMain.on('window:dim', (event, on: unknown) => {
     const win = BrowserWindow.fromWebContents(event.sender), id = event.sender.id
     if (!win || typeof on !== 'boolean') return
@@ -504,7 +503,7 @@ async function bootVault(root: string): Promise<VaultContext> {
   const ctx = await openVaultContext(root)
   if (!booted) {
     booted = true
-    registerIpc(ctx)
+    voice = registerIpc(ctx)
     registerTeamIpc(ctx)
     keepAppsOff()
     await startResidency(ctx).catch((err) => console.error('residency setup failed (non-fatal):', err))

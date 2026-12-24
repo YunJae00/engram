@@ -1,8 +1,9 @@
 import { expect, it, vi } from 'vitest'
 
 const bitmaps = vi.hoisted(() => [] as { buffer: Buffer; width: number; height: number; scaleFactor?: number }[])
+const menus = vi.hoisted(() => [] as { label?: string; accelerator?: string; click?: () => void }[][])
 vi.mock('electron', () => ({
-  Menu: { buildFromTemplate: vi.fn() },
+  Menu: { buildFromTemplate: (items: (typeof menus)[number]) => { menus.push(items) } },
   Tray: class { setToolTip = vi.fn(); setContextMenu = vi.fn(); on = vi.fn() },
   nativeImage: {
     createFromBitmap(buffer: Buffer, dimensions: { width: number; height: number }) {
@@ -17,7 +18,7 @@ vi.mock('electron', () => ({
 import { createTray } from '../src/main/tray.js'
 
 it('tray glyph is the blob mark in one flat shade: a filled drop with a tip on top and two eyes cut out of it', () => {
-  createTray({ onOpen: vi.fn(), onQuickCapture: vi.fn(), onQuit: vi.fn(), onInstallUpdate: vi.fn() })
+  createTray({ onOpen: vi.fn(), onVoice: vi.fn(), onQuit: vi.fn(), onInstallUpdate: vi.fn() }, '말로 시키기')
   expect(bitmaps.map(({ width, height }) => [width, height])).toEqual([[16, 16], [32, 32]])
   expect(bitmaps[1]?.scaleFactor).toBe(2)
   for (const { buffer, width: size } of bitmaps) {
@@ -48,4 +49,13 @@ it('tray glyph is the blob mark in one flat shade: a filled drop with a tip on t
     if (!edge) holes.add(s)
   }
   expect(holes.size, 'two eyes cut out of the blob at 2x').toBe(2)
+})
+
+it('the voice item is the first item of the tray menu, also when an update is waiting, with the label it was given and the global shortcut', () => {
+  const onVoice = vi.fn()
+  const tray = createTray({ onOpen: vi.fn(), onVoice, onQuit: vi.fn(), onInstallUpdate: vi.fn() }, '말로 시키기')
+  tray.setUpdateReady('9.9.9')
+  for (const menu of menus.slice(-2)) expect(menu[0]).toMatchObject({ label: '말로 시키기', accelerator: 'CommandOrControl+Shift+Space' })
+  menus.at(-1)![0]!.click!()
+  expect(onVoice).toHaveBeenCalledOnce()
 })

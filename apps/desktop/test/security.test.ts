@@ -26,7 +26,7 @@ describe('isAllowedExternalUrl (shell.openExternal gate)', () => {
 describe('allowNavigation (will-navigate / will-redirect gate)', () => {
   it('production: only file: URLs (the bundled renderer) may be navigated to', () => {
     expect(allowNavigation('file:///C:/app/renderer/index.html', undefined)).toBe(true)
-    expect(allowNavigation('file:///C:/app/renderer/index.html#quick', undefined)).toBe(true)
+    expect(allowNavigation('file:///C:/app/renderer/index.html#voice', undefined)).toBe(true)
     expect(allowNavigation('https://evil.com', undefined)).toBe(false)
     expect(allowNavigation('http://localhost:5173', undefined)).toBe(false)
     expect(allowNavigation('data:text/html,x', undefined)).toBe(false)
@@ -36,7 +36,7 @@ describe('allowNavigation (will-navigate / will-redirect gate)', () => {
   it('dev: only the dev server origin is allowed, everything else denied', () => {
     const dev = 'http://localhost:5173'
     expect(allowNavigation('http://localhost:5173/index.html', dev)).toBe(true)
-    expect(allowNavigation('http://localhost:5173/#quick', dev)).toBe(true)
+    expect(allowNavigation('http://localhost:5173/#voice', dev)).toBe(true)
     expect(allowNavigation('http://localhost:9999', dev)).toBe(false)
     expect(allowNavigation('https://github.com', dev)).toBe(false)
     expect(allowNavigation('file:///C:/app/index.html', dev)).toBe(false)

@@ -27,7 +27,7 @@ test('a schedule that comes due while the bot answers shows no error, counts on 
   await expect(page.locator('[data-testid=chat-notice], [data-testid=bubble-resend], .bubble-msg.error')).toHaveCount(0)
 })
 
-test('the quick bar takes a message for the primary bot while it is busy and it is answered after the current turn', async () => {
+test('the voice pill takes a typed message for the primary bot while it is busy and it is answered after the current turn', async () => {
   const { paths, launch } = await inboxWorld('e2e-inbox-quick')
   const primary = (await loadBots(paths)).find(bot => bot.primary)!
   app = await launch('1500')
@@ -37,9 +37,11 @@ test('the quick bar takes a message for the primary bot while it is busy and it 
   const input = page.getByTestId('bots-input')
   await input.fill('회의록 어디 뒀더라?'); await input.press('Enter')
   await expect(page.locator('.bubble-stop')).toBeVisible()
-  expect(await list.evaluate(() => window.engram.quickBot('모레 기온도 봐 줘'))).toBe(primary.id)
+  await list.evaluate(() => window.engram.toggleVoice())
+  await expect.poll(() => list.evaluate(() => window.engram.voiceState())).toMatchObject({ room: primary.id, ai: true })
+  expect(await list.evaluate(() => window.engram.voiceSay('모레 기온도 봐 줘'))).toBe(true)
   const asked = async () => (await said(paths, primary.id)).filter(row => row.includes('회의록 어디 뒀더라?') || row.includes('모레 기온도 봐 줘'))
-  await expect.poll(asked, { timeout: 60_000 }).toEqual(['user 회의록 어디 뒀더라?', 'assistant 회의록 어디 뒀더라? 답이에요.', 'user 모레 기온도 봐 줘', 'assistant 모레 기온도 봐 줘 답이에요.'])
+  await expect.poll(asked, { timeout: 60_000 }).toEqual(['user 회의록 어디 뒀더라?', 'user 모레 기온도 봐 줘', 'assistant 회의록 어디 뒀더라? 답이에요.', 'assistant 모레 기온도 봐 줘 답이에요.'])
   await expect(page.locator('[data-testid=chat-notice], [data-testid=bubble-resend], .bubble-msg.error')).toHaveCount(0)
 })
 

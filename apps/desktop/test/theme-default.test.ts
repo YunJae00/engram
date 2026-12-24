@@ -40,7 +40,7 @@ it('a window is told its theme when it loads and paints it first', async () => {
 })
 
 it('no screen names its own fallback theme', async () => {
-  for (const file of ['main.tsx', 'state.tsx', 'views/QuickCapture.tsx', 'components/AppearanceSettings.tsx']) {
+  for (const file of ['main.tsx', 'state.tsx', 'views/VoicePill.tsx', 'components/AppearanceSettings.tsx']) {
     const source = await readFile(new URL(`../src/renderer/src/${file}`, import.meta.url), 'utf8')
     expect(source, file).toContain(file === 'main.tsx' ? 'firstTheme' : 'DEFAULT_THEME')
     expect(source, file).not.toMatch(/(?:\?\?|[^=!]=)\s*'system'/)

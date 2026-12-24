@@ -9,6 +9,8 @@ import { flog } from './flog.js'
 import { speechModel, speechModelDir } from './speech-model.js'
 import { voiceOnset } from './voice-onset.js'
 
+const QUIET_MS = 1200
+const LONGEST_MS = 30_000
 const MICROPHONE_OFF = 'Allow Openus in System Settings → Privacy & Security → Microphone'
 const modelDir = (): string | undefined => process.platform === 'win32' ? speechModelDir() : undefined
 
@@ -75,6 +77,43 @@ export function speechInput(say: (room: string, text: string) => Promise<void>, 
   }
 }
 
+interface Listening { room: string; pill: boolean }
+
+export function listeningSession(listen: (room: string | null, korean: boolean) => Promise<void>, told: (now: Listening | null, latest: boolean) => void, working: (room: string) => boolean) {
+  let on: Listening | null = null
+  let target: Listening | null = null
+  let asked = 0
+  let quiet: ReturnType<typeof setTimeout> | undefined
+  let longest: ReturnType<typeof setTimeout> | undefined
+  const end = (): void => { void change(null, false).catch(error => flog('speech', error)) }
+  const idle = (): void => {
+    clearTimeout(longest)
+    longest = setTimeout(() => { if (on?.pill && working(on.room)) idle(); else end() }, LONGEST_MS)
+  }
+  async function change(next: Listening | null, korean: boolean): Promise<void> {
+    const ask = ++asked
+    clearTimeout(quiet)
+    clearTimeout(longest)
+    on = null
+    target = next
+    let bound: Listening | null = null
+    try {
+      await listen(next?.room ?? null, korean)
+      bound = next
+    } finally {
+      if (ask === asked && (on = bound)) idle()
+      told(bound, ask === asked)
+    }
+  }
+  const heard = (room: string, final: boolean): void => {
+    if (on?.room !== room) return
+    if (on.pill) { idle(); return }
+    clearTimeout(quiet)
+    if (final) quiet = setTimeout(end, QUIET_MS)
+  }
+  return { change, heard, end, now: () => on, target: () => target }
+}
+
 interface PersonSays {
   friendRoom(room: string): boolean
   friend(room: string, text: string): Promise<unknown>
@@ -103,36 +142,84 @@ async function probe(): Promise<SpeechState> {
   finally { host.close() }
 }
 
-export function registerSpeechIpc(to: PersonSays, broadcast: (event: EngramEvent) => void): void {
-  const real = speechInput(personSays(to), broadcast)
+interface PillHost {
+  primary(): Promise<string>
+  signedIn(): Promise<boolean>
+  korean(): Promise<boolean>
+  typed(text: string): void
+}
+
+export interface PillOpen { room: string | null; ai: boolean }
+
+export interface Voice {
+  open(): Promise<void>
+  close(): void
+  held(): boolean
+  say(text: unknown): Promise<boolean>
+  stopped(channel?: string): void
+}
+
+export function registerSpeechIpc(to: PersonSays & PillHost, broadcast: (event: EngramEvent) => void): Voice {
   const testing = testSpeech()
-  const listen = testing ? async () => undefined : real
+  const say = personSays(to)
+  const real = speechInput(say, event => {
+    broadcast(event)
+    if (event.type === 'speech:heard') session.heard(event.room, event.final)
+  })
   let known: Promise<SpeechState> | undefined
-  ipcMain.handle('speech:state', () => known ??= testing ? Promise.resolve(testing) : probe())
+  const state = (): Promise<SpeechState> => known ??= testing ? Promise.resolve(testing) : probe()
+  ipcMain.handle('speech:state', state)
   let owner: WebContents | undefined
-  let asked = 0
   const own = (next: WebContents | undefined): void => {
     if (owner === next) return
     owner?.off('destroyed', gone).off('did-navigate', gone).off('render-process-gone', gone)
     owner = next
     owner?.on('destroyed', gone).on('did-navigate', gone).on('render-process-gone', gone)
   }
+  const session = listeningSession(testing ? async () => undefined : real, (now, latest) => {
+    if (latest && (!now || now.pill)) own(undefined)
+    broadcast({ type: 'speech:listening', room: now?.room ?? null, ...(now?.pill ? { pill: true as const } : {}) })
+  }, room => to.busy(botChannel(room)))
   function gone(): void {
     own(undefined)
-    listen(null, false).catch(error => flog('speech', error)).finally(() => broadcast({ type: 'speech:listening', room: null }))
+    session.end()
   }
   ipcMain.handle('speech:listen', async (event, room: unknown, korean: unknown) => {
     if ((room !== null && typeof room !== 'string') || typeof korean !== 'boolean') throw new Error('Invalid listen request.')
-    const ask = ++asked
     own(room === null ? undefined : event.sender)
-    let bound: string | null = null
-    try {
-      await listen(room, korean)
-      bound = room
-      if (room) known = Promise.resolve('ready')
-    } finally {
-      if (ask === asked && bound === null) own(undefined)
-      broadcast({ type: 'speech:listening', room: bound })
-    }
+    await session.change(room === null ? null : { room, pill: false }, korean)
+    if (room) known = Promise.resolve('ready')
   })
+  let pill: PillOpen = { room: null, ai: true }
+  const show = (next: PillOpen): void => { pill = next; broadcast({ type: 'pill:open', ...next }) }
+  const voice: Voice = {
+    async open() {
+      const [room, ai] = await Promise.all([to.primary(), to.signedIn()])
+      show({ room, ai })
+      if (!ai || await state() === 'unavailable') return
+      own(undefined)
+      await session.change({ room, pill: true }, await to.korean())
+    },
+    close() {
+      if (session.target()?.pill) session.end()
+      show({ room: null, ai: true })
+    },
+    held: () => pill.room !== null && (session.now()?.pill === true || to.busy(botChannel(pill.room))),
+    async say(text) {
+      const room = pill.room
+      if (typeof text !== 'string' || !text.trim() || room === null) throw new Error('Enter a message.')
+      to.typed(text)
+      if (!await to.signedIn()) { show({ room, ai: false }); return false }
+      session.heard(room, false)
+      await say(room, text.trim())
+      return true
+    },
+    stopped(channel) {
+      const on = session.now()
+      if (on?.pill && (channel === undefined || channel === botChannel(on.room))) session.end()
+    },
+  }
+  ipcMain.handle('pill:state', () => ({ ...pill, listening: session.now()?.pill === true }))
+  ipcMain.handle('pill:say', (_event, text: unknown) => voice.say(text))
+  return voice
 }

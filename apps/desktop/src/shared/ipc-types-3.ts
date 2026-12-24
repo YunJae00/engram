@@ -93,13 +93,13 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
     accountProfileAdd(provider: 'claude' | 'codex', name: string): Promise<import('./account-profiles.js').AccountProfiles>
     accountProfileUse(provider: 'claude' | 'codex', id: string): Promise<void>
   onEvent(listener: (event: EngramEvent) => void): () => void
-  hideQuickCapture(): void
-  quickBot(message: string, attachments?: string[]): Promise<string>
-  quickLayout(height: number): Promise<void>
-  quickOpenApp(): Promise<void>
-  quickPickFiles(count: number): Promise<ChatAttachmentDto[]>
+  closeVoice(): void
+  voiceLayout(height: number): Promise<void>
+  voiceSay(text: string): Promise<boolean>
+  voiceState(): Promise<{ room: string | null; ai: boolean; listening: boolean }>
+  voiceShortcutTaken(): Promise<boolean>
   resetApp(): Promise<boolean>
-  showQuickBot(): Promise<void>
+  toggleVoice(): Promise<void>
   pathForFile(file: File): string
   chatSend(request: ChatRequestDto): Promise<void>
   chatAttach(name: string, data: Uint8Array): Promise<ChatAttachmentDto>

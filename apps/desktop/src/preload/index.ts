@@ -10,12 +10,12 @@ import type {
 } from '../shared/types.js'
 
 const api: EngramApi = {
-  quickBot: (message, attachments) => ipcRenderer.invoke('quick:bot', message, attachments),
-  quickLayout: height => ipcRenderer.invoke('quick:layout', height),
-  quickOpenApp: () => ipcRenderer.invoke('quick:openApp'),
-  quickPickFiles: count => ipcRenderer.invoke('quick:pickFiles', count),
+  voiceLayout: height => ipcRenderer.invoke('voice:layout', height),
+  voiceSay: text => ipcRenderer.invoke('pill:say', text),
+  voiceState: () => ipcRenderer.invoke('pill:state'),
+  voiceShortcutTaken: () => ipcRenderer.invoke('voice:shortcutTaken'),
   resetApp: () => ipcRenderer.invoke('app:reset'),
-  showQuickBot: () => ipcRenderer.invoke('quick:show'),
+  toggleVoice: () => ipcRenderer.invoke('voice:toggle'),
   devUsage: (provider, profile) => ipcRenderer.invoke('devUsage', provider, profile),
   artifactReveal: (id) => ipcRenderer.invoke('artifact:reveal', id),
   artifactOpen: (id) => ipcRenderer.invoke('artifact:open', id),
@@ -42,7 +42,7 @@ const api: EngramApi = {
   desktopOverlayStatus: () => ipcRenderer.invoke('desktop:overlayStatus'),
   desktopHud: () => ipcRenderer.invoke('desktop:hud'),
   desktopHudHover: (over) => ipcRenderer.invoke('desktop:hudHover', over),
-  hideQuickCapture: () => ipcRenderer.send('quick:hide'),
+  closeVoice: () => ipcRenderer.send('voice:close'),
   pathForFile: (file: File) => webUtils.getPathForFile(file),
   chatSend: (request: ChatRequestDto) => ipcRenderer.invoke('chat:send', request),
   chatAttach: (name, data) => ipcRenderer.invoke('chat:attach', name, data),

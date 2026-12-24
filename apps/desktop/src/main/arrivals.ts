@@ -13,7 +13,6 @@ let surface: (room: string) => void = () => undefined
 let named: Named = async () => undefined
 
 export const setSurface = (show: (room: string) => void): void => { surface = show }
-export const surfaceRoom = (room: string): void => { surface(room) }
 
 export const tells = (arrival: Arrival, who: Who | undefined, focused: boolean): boolean =>
   !!who && !focused && (!!arrival.waits || (who.level ?? 'all') === 'all')

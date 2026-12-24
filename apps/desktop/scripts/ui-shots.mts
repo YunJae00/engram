@@ -406,11 +406,11 @@ async function flowShots(): Promise<void> {
   await shoot(page, 'settings', MAIN)
   await page.keyboard.press('Escape')
 
-  await page.evaluate(() => window.engram.showQuickBot())
-  const quick = app.windows().find(window => window.url().endsWith('#quick'))!
-  await quick.getByTestId('quick-capture').waitFor()
-  await quick.getByTestId('quick-input').fill('내일 오전 회의 자료 한 장으로 줄여 줘')
-  await shoot(quick, 'quick-bar', [['', 0, 0]])
+  await page.evaluate(() => window.engram.toggleVoice())
+  const quick = app.windows().find(window => window.url().endsWith('#voice'))!
+  await quick.getByTestId('voice-pill').waitFor()
+  await quick.getByTestId('voice-input').fill('내일 오전 회의 자료 한 장으로 줄여 줘')
+  await shoot(quick, 'voice-pill', [['', 0, 0]])
 }
 
 async function presenceAs(page: Page, on: (owner: string) => boolean): Promise<void> {

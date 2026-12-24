@@ -49,7 +49,7 @@ function trayIcon() {
 
 interface TrayActions {
   onOpen(): void
-  onQuickCapture(): void
+  onVoice(): void
   onQuit(): void
   onInstallUpdate(): void
 }
@@ -58,13 +58,14 @@ export interface TrayHandle {
   setUpdateReady(version: string | undefined): void
 }
 
-export function createTray(actions: TrayActions): TrayHandle {
+export function createTray(actions: TrayActions, voiceLabel: string): TrayHandle {
   const tray = new Tray(trayIcon())
   let updateReady: string | undefined
   const build = (): void => {
     tray.setToolTip(updateReady ? `Openus — update ${updateReady} ready` : 'Openus')
     tray.setContextMenu(
       Menu.buildFromTemplate([
+        { label: voiceLabel, accelerator: 'CommandOrControl+Shift+Space', click: actions.onVoice },
         ...(updateReady !== undefined
           ? [
               { label: `⟳ Restart to update (${updateReady})`, click: actions.onInstallUpdate },
@@ -72,7 +73,6 @@ export function createTray(actions: TrayActions): TrayHandle {
             ]
           : []),
         { label: 'Open Openus', click: actions.onOpen },
-        { label: 'New Bot', accelerator: 'CommandOrControl+Shift+Space', click: actions.onQuickCapture },
         { type: 'separator' },
         { label: 'Quit', click: actions.onQuit },
       ]),

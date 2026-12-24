@@ -71,7 +71,7 @@ describe('i18n', () => {
   })
 
   it('copy in use says bot and memory, with no listed product name or librarian', () => {
-    const live = ['bots.new', 'bots.untitled', 'settingsUi.newBot', 'settingsUi.theBot', 'settingsUi.rememberSessions', 'settingsUi.filingHint', 'settingsUi.learnNoteLong', 'topbar.tabBots', 'sidebar.routineBot', 'sidebar.botsMode', 'routines.empty', 'digest.empty', 'sheet.unlinkTitle', 'review.empty', 'inbox.title', 'empty.capture', 'banner.notResponding', 'banner.loginExpired', 'banner.offline'] as const
+    const live = ['bots.new', 'bots.untitled', 'settingsUi.voice', 'settingsUi.theBot', 'settingsUi.rememberSessions', 'settingsUi.filingHint', 'settingsUi.learnNoteLong', 'topbar.tabBots', 'sidebar.routineBot', 'sidebar.botsMode', 'routines.empty', 'digest.empty', 'sheet.unlinkTitle', 'review.empty', 'inbox.title', 'empty.capture', 'banner.notResponding', 'banner.loginExpired', 'banner.offline'] as const
     for (const key of live) {
       expect(ko[key], key).not.toMatch(OLD_KO_NAMES)
       expect(en[key], key).not.toMatch(PRODUCT_NAMES)
@@ -79,7 +79,7 @@ describe('i18n', () => {
     }
     expect(ko['bots.untitled']).toBe('새 봇')
     expect(en['bots.untitled']).toBe('New bot')
-    expect(ko['settingsUi.newBot']).toBe('어디서나 새 봇')
+    expect(ko['settingsUi.voice']).toBe('어디서나 말로 시키기')
     expect(ko['settingsUi.filingHint']).toBe('보관한 내용을 기억으로 정리해요.')
   })
 

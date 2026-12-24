@@ -24,6 +24,7 @@ export function SettingsView({ onClose }: { onClose(): void }) {
   const [checkingUpdate, setCheckingUpdate] = useState(true)
   const [ready, setReady] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const [shortcutTaken, setShortcutTaken] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -31,6 +32,7 @@ export function SettingsView({ onClose }: { onClose(): void }) {
     const loads = [
       api.settingsGet().then((value) => { if (alive) { setSettings(held => held ?? value); setReady(true) } }).catch(() => { if (alive) setReady(true) }),
       api.appVersion().then(setVersion),
+      api.voiceShortcutTaken().then(value => { if (alive) setShortcutTaken(value) }),
       api.updateCheck().then(value => { if (alive) setUpdate(value) })
         .catch(() => { if (alive) setUpdate({ state: 'error', message: t('settingsUi.updateCheckFailed'), selfInstalls: false }) })
         .finally(() => { if (alive) setCheckingUpdate(false) }),
@@ -76,7 +78,7 @@ export function SettingsView({ onClose }: { onClose(): void }) {
           <div className="settings-panel">
             <SettingsGroup title={t('settingsUi.appearance')} testId="settings-theme"><AppearanceSettings value={shown.theme} onChange={setTheme} /></SettingsGroup>
             <SettingsGroup title={t('settingsUi.groupShortcut')} testId="settings-shortcut">
-              <SettingsItem title={t('settingsUi.newBot')} description={t('settingsUi.newBotHint')}><Keys keys={[...SHORTCUT_MODS, t('settingsUi.keySpace')]} /></SettingsItem>
+              <SettingsItem title={t('settingsUi.voice')} description={t(shortcutTaken ? 'settingsUi.voiceTaken' : 'settingsUi.voiceHint')}><Keys keys={[...SHORTCUT_MODS, t('settingsUi.keySpace')]} /></SettingsItem>
             </SettingsGroup>
             <EngineSettings />
             <SettingsGroup title={t('settingsUi.groupReset')} testId="settings-start-fresh"><ResetSettings /></SettingsGroup>

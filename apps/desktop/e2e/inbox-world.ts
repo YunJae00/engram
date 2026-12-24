@@ -14,7 +14,7 @@ export async function inboxWorld(prefix: string): Promise<{ paths: VaultPaths; b
   const botId = (await createBot(paths, { name: '서연' })).id
   await writeFile(join(mock, 'default.md'), '{{task}} 답이에요.')
   await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage: 'ko' }))
-  const launch = (gap = '1200'): Promise<ElectronApplication> => electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: root, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock, ENGRAM_TEST_MOCK_GAP_MS: gap, ENGRAM_TEST_FAST_SCHEDULE: '1', ENGRAM_HIDDEN: '1' } })
+  const launch = (gap = '1200'): Promise<ElectronApplication> => electron.launch({ args: [fileURLToPath(new URL('../out/main/index.js', import.meta.url)), '--no-sandbox'], env: { ...process.env, ENGRAM_VAULT: root, ENGRAM_TEST_SPEECH: 'unavailable', ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'mock', ENGRAM_MOCK_DIR: mock, ENGRAM_TEST_MOCK_GAP_MS: gap, ENGRAM_TEST_FAST_SCHEDULE: '1', ENGRAM_HIDDEN: '1' } })
   return { paths, botId, launch }
 }
 

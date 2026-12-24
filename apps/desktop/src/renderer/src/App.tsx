@@ -21,7 +21,7 @@ const DeskHud = lazy(() => import('./views/ControlOverlay.js').then((m) => ({ de
 const ControlPill = lazy(() => import('./views/ControlPill.js').then((m) => ({ default: m.ControlPill })))
 const Onboarding = lazy(() => import('./views/Onboarding.js').then((m) => ({ default: m.Onboarding })))
 const RoomView = lazy(() => import('./views/RoomView.js').then((m) => ({ default: m.RoomView })))
-const QuickCapture = lazy(() => import('./views/QuickCapture.js').then((m) => ({ default: m.QuickCapture })))
+const VoicePill = lazy(() => import('./views/VoicePill.js').then((m) => ({ default: m.VoicePill })))
 const SettingsView = lazy(() => import('./views/SettingsView.js').then((m) => ({ default: m.SettingsView })))
 
 function Windowed({ testId, children }: { testId: string; children: ReactNode }) {
@@ -171,7 +171,7 @@ export function App() {
         <RoomShell room={decodeURIComponent(hash.slice('#room/'.length))} />
       </AppProvider>
     )
-  const lone = hash === '#quick' ? <QuickCapture /> : hash === '#onboarding' ? <Onboarding /> : hash === '#overlay' ? <ControlOverlay /> : hash === '#overlay-pill' ? <ControlPill /> : hash === '#overlay-hud' ? <DeskHud /> : null
+  const lone = hash === '#voice' ? <VoicePill /> : hash === '#onboarding' ? <Onboarding /> : hash === '#overlay' ? <ControlOverlay /> : hash === '#overlay-pill' ? <ControlPill /> : hash === '#overlay-hud' ? <DeskHud /> : null
   if (lone) return <Suspense fallback={null}>{lone}</Suspense>
   return (
     <AppProvider>

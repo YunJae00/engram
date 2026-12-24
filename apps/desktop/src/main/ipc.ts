@@ -8,7 +8,6 @@ import { liveJobs, stopper } from './turn-stop.js'
 import { watchDeskHud } from './desk-hud.js'
 import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps } from './midstream-followup.js'
 import { answering, takeAsides, turnGoals, turnIds, workSoFar } from './turn-state.js'
-import { pickQuickFiles } from './quick-files.js'
 import type { EngineStatusDto, FriendSheetDto, RoomLineDto } from '../shared/types.js'
 import { synchronizeFilingProbe } from './vault.js'
 import { roomTalk, withContext } from './room-talk.js'
@@ -137,7 +136,7 @@ import { taskRunner, type TaskTurn, type TurnOutcome } from './task-runner.js'
 import { canLearnTurn } from './task-result-state.js'; import { leadOf, teamRunner } from './team-runner.js'
 import { peerWork } from './part-tools.js'
 import { activeAccountProfile } from './account-profiles.js'
-import { arrived, hearArrivals, roomNames, surfaceRoom, taskArrival } from './arrivals.js'
+import { arrived, hearArrivals, roomNames, taskArrival } from './arrivals.js'
 import { awayReady, vaultIo } from './away-summary.js'
 import { isKorean } from './task-closing.js'
 import { startWorkMap, workMapShortcuts } from './work-map-job.js'
@@ -151,7 +150,7 @@ import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWork
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl, openLanes, watchOpenLanes, workOnLane } from './agent-browser.js'
 import { forgetPermissionGiveUp, permissionCardShown, permissionWaiting, registerPermissionCardIpc } from './desktop-permission-state.js'
-import { registerSpeechIpc } from './speech.js'
+import { registerSpeechIpc, type Voice } from './speech.js'
 import { appDesk } from './desk-port.js'
 import { connectorAddressRule, connectorClient } from './connectors.js'
 import { connectorSecrets } from './connector-secrets.js'
@@ -280,9 +279,13 @@ export {
 
 export const LIBRARIAN_RUN_OPTS = { concurrency: 1 } as const
 
-async function viewLines(): Promise<ViewLines> {
+export async function uiLang(): Promise<'ko' | 'en'> {
   const chosen = (await loadSettings()).uiLanguage
-  const lang = (chosen === 'system' ? app.getLocale() : chosen).startsWith('ko') ? 'ko' : 'en'
+  return (chosen === 'system' ? app.getLocale() : chosen).startsWith('ko') ? 'ko' : 'en'
+}
+
+async function viewLines(): Promise<ViewLines> {
+  const lang = await uiLang()
   return { digest: tIn(lang, 'views.digest'), accumulated: tIn(lang, 'views.accumulated'), cooling: tIn(lang, 'views.cooling'), orphans: tIn(lang, 'views.orphans'), nothing: tIn(lang, 'views.nothing'), brief: tIn(lang, 'views.brief'), upcoming: tIn(lang, 'views.upcoming'), review: tIn(lang, 'views.review'), members: tIn(lang, 'views.members') }
 }
 
@@ -634,7 +637,7 @@ export function greetNew(ctx: VaultContext, ids: readonly string[], after: Promi
   }).catch(error => flog('greeting', error))
 }
 
-export function registerIpc(ctx: VaultContext): void {
+export function registerIpc(ctx: VaultContext): Voice {
   const meaning = { full: semanticQuery, live: semanticQueryIfLive }
   setDesktopEngineResolver(async () => chatEngine(ctx.engines))
   onEnginesChanged = async () => {
@@ -650,13 +653,17 @@ export function registerIpc(ctx: VaultContext): void {
   const turnOutcomes = new Map<string, TurnOutcome>()
   const lastTurns = new Map<string, { message: string; steps: TurnStep[]; keepGoal?: string; execution?: NonNullable<Routine['task']>['execution']; scripts?: TurnScript[] }>()
 
-  const stopChat = stopper(paths, {
+  const stopLane = stopper(paths, {
     ends: channel => [...chatAborts].filter(entry => channel === undefined || entry.channel === channel).map(entry => entry.ended),
     goal: channel => turnGoals.get(channel),
     abort: abortAllChat,
     channels: () => [...chatAborts].map(entry => entry.channel),
     halt: channel => tasks.stopChannel(channel),
   })
+  const stopChat = async (channel?: string): Promise<void> => {
+    await stopLane(channel)
+    voice.stopped(channel)
+  }
   const busy = (channel: string): boolean => answering.has(channel) || tasks.activeChannels().includes(channel) || tasks.inRoom(roomOfChannel(channel) ?? '').length > 0
   ipcMain.handle('chat:abort', (_e, channel?: string) => stopChat(channel))
   ipcMain.handle('queue:list', async (_e, room: unknown) => {
@@ -698,21 +705,6 @@ export function registerIpc(ctx: VaultContext): void {
     broadcast({ type: 'bots:changed' })
     greetNew(ctx, [bot.id])
     return bot
-  })
-  ipcMain.handle('quick:pickFiles', (event, count: unknown) => pickQuickFiles(event.sender, paths, count))
-  ipcMain.handle('quick:bot', async (_e, input: unknown, attachments?: string[]) => {
-    if (typeof input !== 'string' || !input.trim()) throw new Error('Enter a message.')
-    const message = input.trim()
-    await readChatAttachments(paths, attachments)
-    if (!await chatEngine(ctx.engines)) throw new Error('Connect an AI in Openus Settings before starting a Bot.')
-    const { bot, channel, history } = await quickPrimary(paths)
-    const request = { engineId: '', botId: bot.id, channel, message, history, attachments }
-    refuseLongMessage(message, threadKorean(request.message, history))
-    await rememberSelections([channel])
-    broadcast({ type: 'bot:quick', botId: bot.id, message, attachments })
-    surfaceRoom(bot.id)
-    void (message.startsWith('/') ? sendChat(request) : tasks.chat(request)).catch(error => flog('quick-bot', error))
-    return bot.id
   })
   ipcMain.handle('bots:transcript', (_e, id: string) => readBotTranscript(paths, id))
   ipcMain.handle('bots:transcriptPage', (_e, id: unknown, before: unknown, limit: unknown) => readBotTranscriptPage(paths, id, before, limit))
@@ -1246,7 +1238,11 @@ export function registerIpc(ctx: VaultContext): void {
     if (await talk(request.botId, request.message, request.attachments, request.turn, request.re)) return
     return tasks.chat(request)
   })
-  registerSpeechIpc({
+  const voice = registerSpeechIpc({
+    primary: async () => (await quickPrimary(paths)).bot.id,
+    signedIn: async () => !!await chatEngine(ctx.engines),
+    korean: async () => await uiLang() === 'ko',
+    typed: text => refuseLongMessage(text, threadKorean(text, [])),
     friendRoom: isRoom,
     friend: (room, text) => friends.send(room, text),
     busy,
@@ -1651,6 +1647,7 @@ export function registerIpc(ctx: VaultContext): void {
       return handleChatSend(request, signal, recovery, savedRoutine, turn)
     }
   }
+  return voice
 }
 
 export function registerEngineIpc(): void {

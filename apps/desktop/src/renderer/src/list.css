@@ -76,7 +76,7 @@
 .list-pill.tint:hover:not(:disabled) { background: var(--accent-strong); }
 .list-pill:disabled { opacity: 0.45; cursor: default; }
 .list-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-3); }
-.list-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; padding: 2px 10px 2px 2px; border-radius: var(--radius-full); transition: background var(--motion) var(--ease); }
+.list-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; margin-right: auto; padding: 2px 10px 2px 2px; border-radius: var(--radius-full); transition: background var(--motion) var(--ease); }
 .list-chip-name { min-width: 0; overflow: hidden; font: var(--t-name); color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
 .list-chip:hover { background: var(--fill-selected); }
 

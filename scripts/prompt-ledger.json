@@ -241,6 +241,7 @@
       "against": [
         "apps/desktop/src/main/answer.ts#answer(internal ? '' : message)",
         "apps/desktop/src/main/ipc.ts#registerIpc(request.message)",
+        "apps/desktop/src/main/ipc.ts#registerIpc(text)",
         "message",
         "turn.text"
       ],

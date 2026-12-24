@@ -1,15 +1,10 @@
 import { botChannel } from '../shared/place.js'
 import { loadBots, readBotTranscript, type VaultPaths } from 'core'
 
-export function quickBotBounds(point: { x: number; y: number }, area: { x: number; y: number; width: number; height: number }) {
+export function pillBounds(area: { x: number; y: number; width: number; height: number }) {
   const margin = 12
-  const width = Math.min(480, area.width - margin * 2)
-  const height = Math.min(88, area.height - margin * 2)
-  return {
-    x: Math.round(Math.max(area.x + margin, Math.min(point.x + 16, area.x + area.width - width - margin))),
-    y: Math.round(Math.max(area.y + margin, Math.min(point.y + 16, area.y + area.height - height - margin))),
-    width, height,
-  }
+  const width = Math.min(420, area.width - margin * 2)
+  return { x: Math.round(area.x + (area.width - width) / 2), y: area.y + margin, width, height: Math.min(96, area.height - margin * 2) }
 }
 
 export async function quickPrimary(paths: VaultPaths) {

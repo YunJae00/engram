@@ -144,7 +144,7 @@ it('every icon the package config and the main process name is a file that exist
 
 it('draws visible transparent tray glyphs for standard and high-density displays', () => {
   bitmaps.length = 0
-  createTray({ onOpen: vi.fn(), onQuickCapture: vi.fn(), onQuit: vi.fn(), onInstallUpdate: vi.fn() })
+  createTray({ onOpen: vi.fn(), onVoice: vi.fn(), onQuit: vi.fn(), onInstallUpdate: vi.fn() }, 'Speak a request')
   expect(bitmaps.map(({ width, height }) => [width, height])).toEqual([[16, 16], [32, 32]])
   expect(bitmaps[1]?.scaleFactor).toBe(2)
   for (const { buffer, width, height } of bitmaps) {

@@ -1,4 +1,4 @@
-import { Plus, Search, Settings, Star, X } from 'lucide-react'
+import { AudioLines, Plus, Search, Settings, Star, X } from 'lucide-react'
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import type { ListRow, ListRows, ListSection } from 'core'
 import type { EngramEvent } from '../../../shared/types.js'
@@ -218,6 +218,7 @@ export function ListBody({ rows: latest, personName, selected, notices, onPick, 
     </div>
     <footer className="list-foot">
       <button className="list-chip" data-testid="list-me" title={me} onClick={() => setSheet('me')}><Avatar name={me} seed={me} size={28} /><span className="list-chip-name">{me}</span></button>
+      <button className="list-icon" data-testid="list-voice" aria-label={t('voice.open')} title={t('voice.open')} onClick={() => void api.toggleVoice()}><AudioLines size={17} aria-hidden /></button>
       <button className="list-icon" data-testid="list-settings" aria-label={t('list.settings')} title={t('list.settings')} onClick={onSettings}><Settings size={17} aria-hidden /></button>
     </footer>
     {sheet === 'friend' && <AddFriendSheet onClose={() => setSheet(null)} />}

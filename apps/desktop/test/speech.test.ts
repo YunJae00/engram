@@ -20,6 +20,8 @@ vi.mock('../src/main/desktop-permission-state.js', () => ({
 }))
 vi.mock('../src/main/desktop-host.js', () => ({
   DesktopHost: class {
+    static available() { return true }
+    async speech() { return 'ready' }
     closed = false
     constructor(_revoked: unknown, heard: NonNullable<typeof fake.heard>) { fake.heard = event => { if (!this.closed) heard(event) } }
     close() { this.closed = true }
@@ -241,20 +243,120 @@ it('heard words are shown in the room listening is bound to, partials included, 
   expect(said).toEqual(['a:내일 회의 잡아 줘'])
 })
 
-const windowSpeech = () => {
+const windowSpeech = (host: { busy?: boolean; ai?: boolean } = {}) => {
   fake.sent.length = 0
-  const said: string[] = [], shown: unknown[] = []
-  registerSpeechIpc({
+  const said: string[] = [], shown: unknown[] = [], pills: unknown[] = [], asides: string[] = []
+  const voice = registerSpeechIpc({
+    primary: async () => 'p',
+    signedIn: async () => host.ai !== false,
+    korean: async () => true,
+    typed: () => undefined,
     friendRoom: () => false,
     friend: async () => undefined,
-    busy: () => false,
-    say: async () => ({ ok: true }),
+    busy: () => host.busy === true,
+    say: async (channel, text) => { asides.push(`${channel}:${text}`); return { ok: true } },
     start: async (room, text) => { said.push(`${room}:${text}`) },
-  }, event => { if (event.type === 'speech:listening') shown.push(event.room) })
+  }, event => {
+    if (event.type === 'speech:listening') shown.push(event.pill ? `${event.room} pill` : event.room)
+    if (event.type === 'pill:open') pills.push([event.room, event.ai])
+  })
   const listen = (sender: EventEmitter, room: string | null) => fake.handlers['speech:listen']!({ sender }, room, true)
   const watching = (sender: EventEmitter) => ['destroyed', 'did-navigate', 'render-process-gone'].map(name => sender.listenerCount(name))
-  return { said, shown, listen, watching }
+  return { said, shown, pills, asides, voice, listen, watching }
 }
+
+it('closing a room window does not end a session the pill started, and the pill session takes over from the room', async () => {
+  const { said, shown, voice, listen, watching } = windowSpeech()
+  const room = new EventEmitter()
+  await listen(room, 'a')
+  await voice.open()
+  expect(watching(room)).toEqual([0, 0, 0])
+  room.emit('destroyed')
+  await settle()
+  fake.heard!({ final: true, text: '모레 세탁소 몇 시까지 하더라' })
+  await settle()
+  expect(fake.sent.map(sent => sent['do'])).toEqual(['start', 'stop', 'start'])
+  expect(shown).toEqual(['a', 'p pill'])
+  expect(said).toEqual(['p:모레 세탁소 몇 시까지 하더라'])
+  expect(voice.held()).toBe(true)
+  voice.close()
+  await settle()
+  expect(fake.sent.map(sent => sent['do'])).toEqual(['start', 'stop', 'start', 'stop'])
+  expect(shown).toEqual(['a', 'p pill', null])
+  expect(voice.held()).toBe(false)
+})
+
+it('a room that starts listening ends the pill session, and closing the pill afterwards leaves the room listening', async () => {
+  const { said, shown, voice, listen } = windowSpeech()
+  const room = new EventEmitter()
+  await voice.open()
+  await listen(room, 'a')
+  voice.close()
+  await settle()
+  fake.heard!({ final: true, text: '방에서 한 말' })
+  await settle()
+  expect(fake.sent.map(sent => sent['do'])).toEqual(['start', 'stop', 'start'])
+  expect(shown).toEqual(['p pill', 'a'])
+  expect(said).toEqual(['a:방에서 한 말'])
+  await listen(room, null)
+})
+
+it('words typed into the pill and words spoken to it take the same way to the primary bot, also while it is busy', async () => {
+  const idle = windowSpeech()
+  await idle.voice.open()
+  expect(await idle.voice.say('  장 볼 것 적어 둔 거 보여 줘 ')).toBe(true)
+  expect(idle.said).toEqual(['p:장 볼 것 적어 둔 거 보여 줘'])
+  expect(idle.asides).toEqual([])
+  idle.voice.close()
+  const busy = windowSpeech({ busy: true })
+  await busy.voice.open()
+  fake.heard!({ final: true, text: '우유도 넣어 줘' })
+  await settle()
+  await busy.voice.say('달걀도')
+  expect(busy.asides).toEqual(['bot-p:우유도 넣어 줘', 'bot-p:달걀도'])
+  expect(busy.said).toEqual([])
+  busy.voice.close()
+  await settle()
+  await expect(busy.voice.say('닫힌 뒤')).rejects.toThrow('Enter a message.')
+  for (const text of ['', '  ', 7]) await expect(idle.voice.say(text)).rejects.toThrow('Enter a message.')
+})
+
+it('with no AI signed in the pill opens saying so, the microphone stays off and nothing typed is sent', async () => {
+  const { said, asides, pills, shown, voice } = windowSpeech({ ai: false })
+  await voice.open()
+  expect(await voice.say('이건 가면 안 돼요')).toBe(false)
+  expect(fake.sent).toEqual([])
+  expect(shown).toEqual([])
+  expect(pills).toEqual([['p', false], ['p', false]])
+  expect([...said, ...asides]).toEqual([])
+  expect(await fake.handlers['pill:state']!({})).toEqual({ room: 'p', ai: false, listening: false })
+  voice.close()
+})
+
+it('a stop of the pill lane turns the microphone off, and a stop of another lane does not', async () => {
+  const { shown, voice } = windowSpeech()
+  await voice.open()
+  voice.stopped('bot-other')
+  await settle()
+  expect(shown).toEqual(['p pill'])
+  voice.stopped('bot-p')
+  await settle()
+  expect(shown).toEqual(['p pill', null])
+  expect(fake.sent.map(sent => sent['do'])).toEqual(['start', 'stop'])
+})
+
+it('the helper is told to listen from one place only, and that place is reached through the one session', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs')
+  const dir = new URL('../src/main/', import.meta.url)
+  const sources = (readdirSync(dir, { recursive: true }) as string[]).filter(file => file.endsWith('.ts')).map(file => [file, readFileSync(new URL(file, dir), 'utf8')] as const)
+  expect(sources.filter(([, source]) => source.includes("do: 'start'")).map(([file]) => file)).toEqual(['speech.ts'])
+  expect(sources.filter(([, source]) => /\bspeechInput\(/.test(source)).map(([file]) => file)).toEqual(['speech.ts'])
+  const own = sources.find(([file]) => file === 'speech.ts')![1]
+  expect(own.match(/\bspeechInput\(/g)).toHaveLength(2)
+  expect(own.match(/[^.\w](?:real|listen)\(/g) ?? []).toEqual([' listen('])
+  expect(own).toContain('listeningSession(testing ? async () => undefined : real,')
+  expect(own).not.toMatch(/surfaceRoom|BrowserWindow/)
+})
 
 it('closing, reloading or losing the window that listens stops the microphone and lets go of that window', async () => {
   const { said, shown, listen, watching } = windowSpeech()

@@ -1,0 +1,120 @@
+import { Square } from 'lucide-react'
+import { useEffect, useReducer, useRef, useState } from 'react'
+import { api, apiErrorText } from '../api.js'
+import type { AppSettingsDto, BotDto, EngramEvent } from '../../../shared/types.js'
+import { botChannel } from '../../../shared/place.js'
+import { DEFAULT_THEME } from '../../../shared/theme.js'
+import { Answer } from '../components/Answer.js'
+import { Avatar, avatarFace } from '../components/Avatar.js'
+import { keyIsComposing, useComposingGuard } from '../lib/composing.js'
+import { PILL_HOLD_MS, PILL_IDLE, pillLine, pillSeen, pillSettled, type PillLane } from '../lib/voicePill.js'
+import { t } from '../i18n.js'
+
+interface Shown { room: string | null; ai: boolean; listening: boolean; heard: string; lane: PillLane }
+const CLOSED: Shown = { room: null, ai: true, listening: false, heard: '', lane: PILL_IDLE }
+type Seen = EngramEvent | { type: 'pill:settled' } | { type: 'pill:working'; room: string }
+
+function seen(shown: Shown, event: Seen): Shown {
+  if (event.type === 'pill:open') return event.room === shown.room ? { ...shown, ai: event.ai } : { ...CLOSED, room: event.room, ai: event.ai }
+  if (event.type === 'pill:settled') return { ...shown, lane: pillSettled(shown.lane) }
+  if (shown.room === null) return shown
+  if (event.type === 'pill:working') return event.room === shown.room && !shown.lane.working ? { ...shown, lane: { working: true, lines: [] } } : shown
+  if (event.type === 'speech:listening') return { ...shown, listening: event.pill === true, ...(event.pill ? {} : { heard: '' }) }
+  if (event.type === 'speech:heard') return event.room === shown.room && shown.listening ? { ...shown, heard: event.text } : shown
+  const lane = pillSeen(shown.lane, event, shown.room)
+  return lane === shown.lane ? shown : { ...shown, lane }
+}
+
+export function VoicePill() {
+  const [shown, see] = useReducer(seen, CLOSED)
+  const [bot, setBot] = useState<BotDto>()
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
+  const pillRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const listened = useRef(false)
+  const ime = useComposingGuard()
+  const { room, lane, listening } = shown
+  const held = lane.answer !== undefined || lane.stopped !== undefined
+
+  useEffect(() => {
+    document.body.classList.add('voice-host')
+    const off = api.onEvent(see)
+    void api.voiceState().then(open => { see({ type: 'pill:open', room: open.room, ai: open.ai }); if (open.listening) see({ type: 'speech:listening', room: open.room, pill: true }) }).catch(() => undefined)
+    return () => { off(); document.body.classList.remove('voice-host') }
+  }, [])
+  useEffect(() => {
+    listened.current = false
+    setError('')
+    if (room === null) return
+    let live = true
+    void api.botsList().then(bots => { if (live) setBot(bots.find(one => one.id === room)) }).catch(() => undefined)
+    void api.chatActive().then(active => { if (live && active.includes(botChannel(room))) see({ type: 'pill:working', room }) }).catch(() => undefined)
+    return () => { live = false }
+  }, [room])
+  useEffect(() => {
+    const host = pillRef.current
+    if (!host) return
+    const observer = new ResizeObserver(() => void api.voiceLayout(Math.ceil(host.scrollHeight) + 20).catch(() => undefined))
+    observer.observe(host)
+    return () => observer.disconnect()
+  }, [])
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    let theme: NonNullable<AppSettingsDto['theme']> = DEFAULT_THEME, alive = true, updated = false
+    const apply = () => { document.documentElement.dataset['theme'] = theme === 'system' ? media.matches ? 'dark' : 'light' : theme }
+    const off = api.onEvent(event => { if (event.type === 'settings:changed') { updated = true; theme = event.settings.theme ?? DEFAULT_THEME; apply() } })
+    void api.settingsGet().then(settings => { if (alive && !updated) { theme = settings.theme ?? DEFAULT_THEME; apply() } }).catch(() => undefined)
+    media.addEventListener('change', apply)
+    return () => { alive = false; off(); media.removeEventListener('change', apply) }
+  }, [])
+  useEffect(() => {
+    if (!held) return
+    const timer = setTimeout(() => see({ type: 'pill:settled' }), PILL_HOLD_MS)
+    return () => clearTimeout(timer)
+  }, [held, lane.answer, lane.stopped])
+  useEffect(() => {
+    if (listening) { listened.current = true; return }
+    if (room !== null && listened.current && !lane.working && !held) api.closeVoice()
+  }, [room, listening, lane.working, held])
+
+  const submit = async () => {
+    if (!text.trim()) return
+    setError('')
+    try {
+      if (await api.voiceSay(text)) setText('')
+    } catch (cause) { setError(apiErrorText(cause instanceof Error ? cause.message : String(cause))) }
+  }
+  const stop = () => { if (room !== null && lane.working) void api.chatAbort(botChannel(room)).catch(() => undefined); else api.closeVoice() }
+
+  const name = bot?.name ?? ''
+  const line = pillLine(t, { ai: shown.ai, listening, name }, lane)
+  return <div className="voice-stage" data-testid="voice-pill" data-state={line.kind} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); api.closeVoice() } }}>
+    <div ref={pillRef} className="voice-pill">
+      <div className="voice-row">
+        {room !== null && <Avatar name={name} seed={room} {...avatarFace(bot?.avatar)} size={28} state={lane.working ? lane.lines.length ? 'working' : 'thinking' : 'idle'} />}
+        <button type="button" className="voice-line" data-testid="voice-line" aria-live="polite" disabled={room === null} title={t('voice.openRoom')} onClick={() => { if (room !== null) void api.roomOpen(room) }}>
+          {line.kind === 'answer' ? <Answer text={line.text} compact /> : line.text}
+        </button>
+        <button type="button" className="voice-stop" data-testid="voice-stop" aria-label={t('bubble.stop')} title={t('bubble.stop')} onClick={stop}><Square size={12} aria-hidden /></button>
+      </div>
+      <div className="voice-say">
+        {shown.heard && !text && <span className="voice-heard" data-testid="voice-heard">{shown.heard}</span>}
+        <input ref={inputRef} data-testid="voice-input" aria-label={t('voice.placeholder')} placeholder={shown.heard ? '' : t('voice.placeholder')} maxLength={2000} value={text} 
+          onChange={event => { setText(event.target.value); setError('') }}
+          onCompositionStart={ime.onCompositionStart}
+          onCompositionEnd={ime.onCompositionEnd}
+          onKeyDown={event => {
+            if (ime.blocks(event)) {
+              if (event.key === 'Enter' && !keyIsComposing(event.nativeEvent)) event.preventDefault()
+              return
+            }
+            if (event.key !== 'Enter') return
+            event.preventDefault()
+            if (!event.repeat) void submit()
+          }} />
+      </div>
+      {error && <span className="voice-error" role="alert">{error}</span>}
+    </div>
+  </div>
+}

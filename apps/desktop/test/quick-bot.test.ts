@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { appendBotTurn, createBot, initVault, loadBots } from 'core'
-import { quickBotBounds, quickPrimary } from '../src/main/quick-bot.js'
+import { pillBounds, quickPrimary } from '../src/main/quick-bot.js'
 
 async function twoBots() {
   await mkdir(resolve('tmp'), { recursive: true })
@@ -12,26 +12,26 @@ async function twoBots() {
   return { paths, a, file: join(paths.cache, 'bots.json') }
 }
 
-describe('quick Bot placement', () => {
-  it('opens beside the pointer', () => {
-    expect(quickBotBounds({ x: 100, y: 200 }, { x: 0, y: 0, width: 1920, height: 1080 })).toEqual({ x: 116, y: 216, width: 480, height: 88 })
+describe('voice pill placement', () => {
+  it('opens at the top centre of the work area', () => {
+    expect(pillBounds({ x: 0, y: 25, width: 1920, height: 1055 })).toEqual({ x: 750, y: 37, width: 420, height: 96 })
   })
-  it('stays inside the pointer monitor, including negative coordinates and taskbar space', () => {
-    expect(quickBotBounds({ x: -5, y: 1030 }, { x: -1920, y: 0, width: 1920, height: 1040 })).toEqual({ x: -492, y: 940, width: 480, height: 88 })
+  it('stays on the pointer monitor, including negative coordinates', () => {
+    expect(pillBounds({ x: -1920, y: 0, width: 1920, height: 1040 })).toEqual({ x: -1170, y: 12, width: 420, height: 96 })
   })
-  it('fits smaller displays and clamps pointers outside the work area', () => {
-    expect(quickBotBounds({ x: -100, y: -100 }, { x: 0, y: 0, width: 400, height: 180 })).toEqual({ x: 12, y: 12, width: 376, height: 88 })
+  it('fits smaller displays', () => {
+    expect(pillBounds({ x: 0, y: 0, width: 400, height: 100 })).toEqual({ x: 12, y: 12, width: 376, height: 76 })
   })
 })
 
 describe('quick Bot primary', () => {
-  it('quick:bot sends to primary channel and creates no bot', async () => {
+  it('a pill request goes to the primary channel and creates no bot', async () => {
     const { paths, a, file } = await twoBots()
     await appendBotTurn(paths, a.id, { role: 'user', text: 'hi', at: '2026-01-01T00:00:00Z' })
     await appendBotTurn(paths, a.id, { role: 'assistant', text: 'hello', at: '2026-01-01T00:00:01Z' })
     await appendBotTurn(paths, a.id, { role: 'assistant', text: 'working', at: '2026-01-01T00:00:02Z', progress: true })
     const before = await readFile(file)
-    const r = await quickPrimary(paths, () => false)
+    const r = await quickPrimary(paths)
     expect(r.bot.id).toBe(a.id)
     expect(r.channel).toBe(`bot-${a.id}`)
     expect(r.history.map(({ role, text, at }) => ({ role, text, at }))).toEqual([
@@ -41,7 +41,7 @@ describe('quick Bot primary', () => {
     expect(await loadBots(paths)).toHaveLength(2)
     expect((await readFile(file)).equals(before)).toBe(true)
   })
-  it('quick:bot takes a busy primary without refusing, and refuses a missing primary without writing', async () => {
+  it('the pill takes a busy primary without refusing, and refuses a missing primary without writing', async () => {
     const { paths, a, file } = await twoBots()
     const before = await readFile(file)
     await expect(quickPrimary(paths)).resolves.toMatchObject({ bot: { id: a.id }, channel: `bot-${a.id}` })

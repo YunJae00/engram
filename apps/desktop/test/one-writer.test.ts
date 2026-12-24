@@ -169,7 +169,8 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
   })
 
   it('the stop line has one writer: the room\'s stopper, after the stopped turn has ended, whatever phase that turn was in', () => {
-    expect(ipc).toContain("const stopChat = stopper(paths, {")
+    expect(ipc).toContain("const stopLane = stopper(paths, {")
+    expect(ipc).toContain("  const stopChat = async (channel?: string): Promise<void> => {\n    await stopLane(channel)\n    voice.stopped(channel)\n  }\n")
     for (const gone of ['stopTurn', 'stopLine(', 'stopLines', 'deliverStop']) expect(ipc).not.toContain(gone)
     expect(ipc.match(/if \(signal\.aborted\) return\n/g)?.length).toBeGreaterThanOrEqual(2)
   })
