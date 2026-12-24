@@ -1066,10 +1066,12 @@ export function registerIpc(ctx: VaultContext): void {
   awayReady(vaultIo(paths), () => broadcast({ type: 'notices:changed' }))
   let closing = false
   app.once('before-quit', () => { closing = true })
+  const { talk, heardBy } = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), speaking: room => tasks.floor.speaking(room), broadcast, busy: botId => !!tasks.doing(botId), stop: room => stopChat(botChannel(room)) })
   const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), partCards: job => tasks.partCards(job), closeSession: closeEngineSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => broadcast({ type: 'tasks:changed' }), stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, closing: () => closing })
   const tasks = taskRunner({
     paths,
     closing: () => closing,
+    heardBy,
     hasFile: id => readAttachment(paths, id).then(() => true, () => false),
     send: (request, turn) => { takeOutcome(request.channel ?? ''); return sendChat(request, undefined, undefined, turn) },
     outcome: takeOutcome,
@@ -1236,7 +1238,7 @@ export function registerIpc(ctx: VaultContext): void {
     return dtos
   })
 
-  const talk = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), speaking: room => tasks.floor.speaking(room), broadcast, stops: room => tasks.stopsIn(botChannel(room)) })
+
   ipcMain.handle('chat:send', async (_e, asked: unknown) => {
     const request = botChatRequest(asked)
     refuseLongMessage(request.message, threadKorean(request.message, request.history ?? []))
@@ -1408,15 +1410,10 @@ export function registerIpc(ctx: VaultContext): void {
     const view = turn?.room && await roomView(paths, turn.room.id)
     if (turn?.room && !view) return
     const speaker = view ? { id: bot.id, name: bot.name.trim() } : undefined
-    const floor = view?.group ? view.id : undefined, waitingWords: EngramEvent[] = []
-    const floorCast = (event: EngramEvent): void => {
-      if (!floor || (!waitingWords.length && tasks.floor.holds(floor, bot.id))) { broadcast(event); return }
-      if (waitingWords.push(event) === 1) void tasks.floor.take(floor, bot.id, false).then(() => { for (const one of waitingWords.splice(0)) broadcast(one) })
-    }
-    if (view && speaker && !turn?.room?.unaddressed) broadcast({ type: 'chat:token', channel, text: '' })
+    if (view && speaker) broadcast({ type: 'chat:token', channel, text: '' })
     const transcript = await readBotTranscript(paths, view ? view.id : bot.id)
     const inRoom = view ? roomTurns(transcript, turn?.room?.turn) : undefined
-    if (turn && view) turn = withContext(turn, roomNote(view, bot.id, inRoom?.said ?? []))
+    if (turn && view) turn = withContext(turn, roomNote(view, bot.id, inRoom?.said ?? [], !!turn.room?.unaddressed))
     const quoted = request.re ? transcript.find(one => one.id === request.re) : undefined
     if (turn && quoted) turn = withContext(turn, replyNote({ ...quoted, text: withAttached(quoted.text, quoted.attachments) }, bot.id))
     const savedHistory = (inRoom ? inRoom.history : turn?.peer ? peerHistory(transcript) : transcript.filter(one => !one.progress && !one.error && !one.sent && !one.card && !one.inbox && !(turn?.ask && one.key === turn.ask))).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
@@ -1516,7 +1513,7 @@ export function registerIpc(ctx: VaultContext): void {
           audit('step', said ? { tool: said[1]!, detail: said[2]! } : { detail: line })
         },
         onStart: () => peer?.begin(),
-        onToken: text => { if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted && !peer) floorCast({ type: 'chat:token', channel, text }) },
+        onToken: text => { if (firstToken) { firstToken = false; showAsk(); flog('chat-phase', JSON.stringify({ channel, phase: 'first-token', ms: Date.now() - nativeSince })) }; if (!signal.aborted && !peer && !view?.group) broadcast({ type: 'chat:token', channel, text }) },
         ...(stored.plan ? { plan: stored.plan } : {}),
         onPlan: (plan, finding) => record.plan(plan, finding),
         onObservation: (tool: string, observation: string, committed?: Record<string, unknown>) => {
@@ -1535,22 +1532,18 @@ export function registerIpc(ctx: VaultContext): void {
           waits: !!turn?.waits,
           scheduled: !!request.scheduled,
           pass: !!turn?.room?.unaddressed,
-          onUnsaid: () => {
-            if (waitingWords.length) waitingWords.length = 0
-            else if (!signal.aborted) broadcast({ type: 'chat:token', channel, text: '', reset: true })
-            if (floor) tasks.floor.leave(floor, bot.id)
-          },
-          onFirst: async (text: string) => {
+          onUnsaid: () => { if (!signal.aborted && !view?.group) broadcast({ type: 'chat:token', channel, text: '', reset: true }) },
+          ...(view ? {} : { onFirst: async (text: string) => {
             const id = newTurnId(), key = `first:${id}`, said = finishProgress(channel, text)
             firstKept = { key, text: said }
-            const kept = await recordAsk().then(() => appendBotTurn(paths, view ? view.id : bot.id, { id, key, role: 'assistant', text: said, at: shownAt(channel), ...(speaker ? { by: speaker, ...(turn?.room?.turn ? { turn: turn.room.turn } : {}) } : {}) })).then(() => true, error => { flog('chat-first-save', error); return false })
-            if (kept && !signal.aborted) { waitingWords.length = 0; broadcast({ type: 'chat:first', channel, id, key, text: said }) }
-            if (floor) tasks.floor.leave(floor, bot.id)
-          },
+            const kept = await recordAsk().then(() => appendBotTurn(paths, bot.id, { id, key, role: 'assistant', text: said, at: shownAt(channel) })).then(() => true, error => { flog('chat-first-save', error); return false })
+            if (kept && !signal.aborted) broadcast({ type: 'chat:first', channel, id, key, text: said })
+          } }),
           ...leadJobOptions({ tools: everyTool, context: () => ({ attachments: attachments.context, recovery, turn: turn?.context, team: team.note(channel, view?.id), outputs: priorOutputLines(earlierOutputs), plan: permission === 'plan' }), tokenBudget: turn?.tokenBudget, skills: async () => await skillShortlist(annotateStaleCards(await listSkills(paths), skillLedger, ctx.store.getAll()), skillLedger, request.message), reportTurn, foreground: !reportTurn && !request.scheduled && !savedRoutine && !turn?.background, resume, guided, memory, onScreen, native }),
         }),
         ...loop,
       })
+      if (ran.passed && !signal.aborted) broadcast({ type: 'chat:done', channel, text: '' })
       peer?.end()
       const closing = peer?.last()
       if (closing && turn?.teammate && !signal.aborted) await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: [] }, closing.prompt, { signal: AbortSignal.any([signal, closing.signal]), internal: true, role: 'teammate', teammate: turn.teammate, tools: closing.tools, tokenBudget: turn?.tokenBudget, onUsage: loop.onUsage })

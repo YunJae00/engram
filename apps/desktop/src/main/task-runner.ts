@@ -139,6 +139,7 @@ export function taskRunner(deps: {
   reviewRules?: () => Promise<readonly ReviewRule[]>
   now?: () => number
   closing?: () => boolean
+  heardBy?(item: InboxItem, spoke: boolean): Promise<void>
   hasFile?: (attachment: string) => Promise<boolean>
   peer?: { state(job: string, part: string, state: 'working' | 'waiting'): Promise<void>; back(job: string, part: string, back: PeerBack): Promise<void>; stop(channel: string, running: boolean, task?: string): Promise<void> }
 }) {
@@ -686,6 +687,7 @@ export function taskRunner(deps: {
       if (item.room) floor.leave(item.room, item.botId)
       let task = owedFor || item.replyTo ? undefined : (await listTasks(paths)).find(t => t.id === item.taskId || t.inbox === item.id)
       if (task?.from && task.state === 'waiting' && !forPerson(task) && !parked(task, await owedIn(item.botId))) task = await edit(task.id, t => { giveUp(t, 'Ended without a result; the sender is told.') }) ?? task
+      if (item.room && item.unaddressed && !deps.closing?.() && !stopped.has(channel) && task?.state !== 'stopped') await deps.heardBy?.(item, !!task && task.state !== 'failed' && task.close?.key !== `${task.id}:pass`).catch(error => flog('room', error))
       if (task?.state === 'waiting' && forPerson(task)) {
         await park(paths, item.botId, item.id, task.id)
         if (task.from) await deps.peer?.state(task.from.job, task.from.part, 'waiting')
@@ -730,7 +732,7 @@ export function taskRunner(deps: {
   const startable = async (item: InboxItem): Promise<boolean> => { if (!item.after) return true; const before = await inboxItem(paths, item.after.botId, item.after.id); return !before || !['queued', 'claimed', 'waiting'].includes(before.state) || !!before.passed }
   const passBusy = async (botId: string): Promise<void> => {
     if (!channels.has(botChannel(botId))) return
-    for (const item of await openItems(paths, botId)) if (item.state === 'queued' && item.room && !item.passed && current.get(placeFor(item))?.id !== item.id && await startable(item)) wakeAll(await pass(paths, botId, item.id))
+    for (const item of await openItems(paths, botId)) if (item.state === 'queued' && item.room && !item.unaddressed && !item.passed && current.get(placeFor(item))?.id !== item.id && await startable(item)) wakeAll(await pass(paths, botId, item.id))
   }
   function defer(botId: string): void {
     if (deferring.has(botId)) return
@@ -856,7 +858,6 @@ export function taskRunner(deps: {
       return await stopRoom(botId) || ended.length > 0
     },
     floor,
-    stopsIn: (channel: string): number => stops.get(channel) ?? 0,
     inRoom: (room: string): string[] => [...current.values()].filter(item => item.room === room).map(item => item.botId),
     async resume(settled?: () => Promise<void>): Promise<void> {
       await start()

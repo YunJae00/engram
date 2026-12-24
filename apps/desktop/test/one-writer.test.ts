@@ -178,8 +178,9 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
     expect(ipc).toContain("catch (error) { if (turn?.quiet) throw error; broadcast({ type: 'chat:error', channel,")
   })
 
-  it('an aborted turn ends with the stop line or nothing, never an empty finished bubble, and no held draft is dropped from the screen', () => {
-    expect(ipc.match(/type: 'chat:done', channel, text: ''/g)).toEqual(["type: 'chat:done', channel, text: ''"])
+  it('an aborted turn ends with the stop line or nothing, never an empty finished bubble, a group member that passes only has its typing row closed, and no held draft is dropped from the screen', () => {
+    expect(ipc.match(/type: 'chat:done', channel, text: ''/g)).toEqual(["type: 'chat:done', channel, text: ''", "type: 'chat:done', channel, text: ''"])
+    expect(ipc).toContain("      if (ran.passed && !signal.aborted) broadcast({ type: 'chat:done', channel, text: '' })\n")
     expect(ipc).toContain("} else if (!turn && ran.first !== undefined) {\n        answering.delete(channel)\n        broadcast({ type: 'chat:done', channel, text: '' })\n")
     for (const gone of ['answerOnly', 'holdTaskResult', 'dropHeldDraft', 'Not verified as complete.', 'keepStopMark', 'noteStopped']) expect(ipc).not.toContain(gone)
   })

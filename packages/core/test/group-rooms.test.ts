@@ -9,14 +9,16 @@ import { tmpVaultRoot } from './helpers.js'
 
 const room = (members: string[], lastActive?: string[]): GroupRoom => ({ id: 'group-a', name: '', members, createdAt: '2026-12-15T00:00:00.000Z', ...(lastActive ? { lastActive } : {}) })
 
-test('who speaks: the named bots in the order named, every member for everyone, every member for a message that names nobody; the fallback is the one most recently active, else the first member', () => {
+test('who speaks: the named bots in the order named, every member for everyone, every member for a message that names nobody, the most recently active first; the fallback is the one most recently active, else the first member', () => {
   const four = room(['a', 'b', 'c', 'd'])
   expect(speakers(four, ['c', 'a'], false)).toEqual(['c', 'a'])
   expect(speakers(four, ['d', 'c', 'b', 'a'], false)).toEqual(['d', 'c', 'b', 'a'])
   expect(speakers(four, [], true)).toEqual(['a', 'b', 'c', 'd'])
   expect(speakers(four, ['x'], true)).toEqual(['a', 'b', 'c', 'd', 'x'])
   expect(speakers(four, [], false)).toEqual(['a', 'b', 'c', 'd'])
-  expect(speakers(room(['a', 'b', 'c'], ['c', 'b']), [], false)).toEqual(['a', 'b', 'c'])
+  expect(speakers(room(['a', 'b', 'c'], ['c', 'b']), [], false)).toEqual(['c', 'b', 'a'])
+  expect(speakers(room(['a', 'b', 'c'], ['gone', 'b']), [], false)).toEqual(['b', 'a', 'c'])
+  expect(speakers(room(['a', 'b', 'c'], ['c', 'b']), [], true)).toEqual(['a', 'b', 'c'])
   expect(latest(four)).toBe('a')
   expect(latest(room(['a', 'b', 'c'], ['c', 'b']))).toBe('c')
   expect(latest(room(['a', 'b'], ['gone', 'b']))).toBe('b')
@@ -101,5 +103,8 @@ test('a speaker reads the room before the message, and the replies already given
   const note = roomNote(view, ids['보미']!, seen.said)
   expect(note).toContain('group room "나래, 보미", with the person, 나래')
   expect(note).toContain('나래: 두부랑 파요.')
+  expect(note).toContain('one voice among several')
+  expect(note).not.toContain('a pass is a normal outcome')
+  expect(roomNote(view, ids['보미']!, [], true)).toContain('Nobody was named in this message: answer when it is yours to answer, and pass when another member fits it better; a pass is a normal outcome.')
   expect(note).not.toMatch(/[가-힣]{2,} 님/)
 })

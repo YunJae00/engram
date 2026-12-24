@@ -590,7 +590,7 @@ describe('the bot\'s own part on the live line', () => {
     const store = createBotThreads(BOT)
     store.load(BOT, [{ role: 'user', text: '텃밭 물주기 표 파일로 만들어 줘' }, { role: 'assistant', text: '물주기 표부터 만들게요.' }])
     expect(rows(store, own('running', 'file_create_copy: 물주기.csv'))).toEqual(['user', 'assistant', '(working)', '물주기.csv 저장하는 중'])
-    expect(rows(store, own('running'))).toEqual(['user', 'assistant', '(thinking)', '생각하는 중'])
+    expect(rows(store, own('running'))).toEqual(['user', 'assistant', '(thinking)', '이랑이 입력하고 있어요'])
     expect(store.thread(BOT).busy).toBe(false)
   })
   it('goes with the person\'s stop at once', () => {

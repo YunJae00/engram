@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { vi } from 'vitest'
-import { appendBotTurn, createBot, initVault, keptTurn, listTasks, loadBots, openItems, readBotTranscript, sendPeer, type AgentTool, type Bot, type DelegatedTask, type HandBack, type VaultPaths } from 'core'
+import { appendBotTurn, createBot, initVault, keptTurn, listTasks, loadBots, openItems, readBotTranscript, sendPeer, type AgentTool, type Bot, type DelegatedTask, type HandBack, type InboxItem, type VaultPaths } from 'core'
 import { updateBot } from 'core/src/bots'
 import type { ChatRequestDto, EngramEvent } from '../src/shared/types.js'
 
@@ -29,6 +29,7 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
   const nameOf = (id: string): string => Object.values(bots).find(bot => bot.id === id)?.name ?? id
   const events: EngramEvent[] = [], turns: { bot: string; message: string; peer: boolean; report: boolean }[] = [], outcomes = new Map<string, TurnOutcome | undefined>(), aborts = new Map<string, AbortController>(), counts = new Map<string, number>()
   let closed = false
+  const rooms: { heardBy?(item: InboxItem, spoke: boolean): Promise<void> } = {}
   const kit: TurnKit = { engine, workdir: {} as TurnKit['workdir'], guided: false, said: () => '', toolsFor: async lane => team.tools(lane, kit, () => undefined), ...(make ? { make } : {}) }
   const team: ReturnType<typeof teamRunner> = teamRunner({
     paths, askFor: (channel, confirm, waitMs) => tasks.askFor(channel, confirm, waitMs), partCards: job => tasks.partCards(job), closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined,
@@ -52,6 +53,7 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
       if (out?.asked && out.answer.trim()) await appendBotTurn(paths, request.botId, { role: 'assistant', text: out.answer, at: new Date().toISOString() })
     },
     closing: () => closed,
+    heardBy: async (item, spoke) => rooms.heardBy?.(item, spoke),
     outcome: channel => { const out = outcomes.get(channel); outcomes.delete(channel); return out },
     abort: channel => { aborts.get(channel)?.abort(); void team.stop(channel) },
     stop: async () => false,
@@ -73,5 +75,5 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
   const jobs = async (name: string): Promise<DelegatedTask[]> => (await listTasks(paths)).filter(task => task.botId === bots[name]!.id)
   const stop = (name: string): Promise<boolean> => tasks.stopChannel(botChannel(bots[name]!.id))
   const idle = (): Promise<void> => vi.waitFor(async () => { if (tasks.activeChannels().length || (await openItems(paths)).length) throw new Error('still working') })
-  return { paths, bots, team, tasks, events, turns, chat, room, jobs, stop, idle, quit: () => { closed = true }, call: (name: string, ...args: unknown[]) => handlers.get(name)!({}, ...args) }
+  return { paths, bots, team, tasks, rooms, events, turns, chat, room, jobs, stop, idle, quit: () => { closed = true }, call: (name: string, ...args: unknown[]) => handlers.get(name)!({}, ...args) }
 }

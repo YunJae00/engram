@@ -1,16 +1,18 @@
-import { appendBotTurn, changeRooms, inboxItem, isGroupRoom, latest, loadBots, mentionRoster, mentions, newTurnId, openItems, peerRoster, readBotTranscript, readFriends, readRooms, roomEvent, speakers, withoutSecrets, type VaultPaths } from 'core'
+import { appendBotTurn, changeRooms, isGroupRoom, latest, loadBots, mentionRoster, mentions, newTurnId, openItems, peerRoster, readBotTranscript, readFriends, readRooms, roomEvent, speakers, withoutSecrets, type InboxItem, type VaultPaths } from 'core'
 import { flog } from './flog.js'
 import type { ChatRequestDto, EngramEvent } from '../shared/types.js'
 import type { Accepted, TaskTurn } from './task-runner.js'
 import { EVERYONE, EVERYONE_HANDLES } from './locale/mention-all.js'
 import { botChannel, place } from '../shared/place.js'
+import { stopAsked } from './locale/stop-words.js'
 
 export interface RoomTalkDeps {
   paths: VaultPaths
   accept(request: ChatRequestDto, kind: 'user', options: { room: string; after?: { botId: string; id: string }; unaddressed?: true }): Promise<Accepted>
   speaking(room: string): string | undefined
   broadcast(event: EngramEvent): void
-  stops(room: string): number
+  busy(botId: string): boolean
+  stop(room: string): Promise<void>
 }
 
 interface Said { message: string; attachments: readonly string[]; turn: string; re?: string | undefined }
@@ -29,16 +31,31 @@ export function roomTalk(deps: RoomTalkDeps) {
       void accepted.done.then(() => named(room, by, said)).catch(error => flog('room', error))
     }
   }
-  const hearAll = async (room: string, members: readonly string[], said: Said, first: string | undefined): Promise<void> => {
+  const asked = async (room: string, turn: string): Promise<boolean> => {
+    const rows = await readBotTranscript(paths, room)
+    return rows.slice(rows.findIndex(one => one.role === 'user' && !one.by && one.turn === turn) + 1).some(one => one.role === 'user' && !one.by)
+  }
+  const order = async (room: string): Promise<string[]> => {
+    const kept = (await readRooms(paths)).find(one => one.id === room && !one.archived)
+    return kept ? speakers(kept, [], false) : []
+  }
+  const hear = async (room: string, members: readonly string[], said: Said): Promise<void> => {
     deps.broadcast({ type: 'bot:working', channel: botChannel(room), working: false })
-    const stopsBefore = deps.stops(room)
-    const accepted = await Promise.all(members.map(botId => deps.accept(request(room, botId, said), 'user', { room, unaddressed: true })))
-    if (!first || !accepted.some(one => one.id)) return
-    void Promise.all(accepted.map(async (one, at) => { if (!one.id) return; await one.done.catch(() => undefined); await named(room, { botId: members[at]!, id: one.id }, said) })).then(async () => {
-      const ended = (await Promise.all(accepted.map((one, at) => one.id ? inboxItem(paths, members[at]!, one.id) : undefined))).every(item => !item || ['done', 'failed', 'dropped'].includes(item.state))
-      const answered = (await readBotTranscript(paths, room)).some(one => one.turn === said.turn && one.role === 'assistant' && !!one.by)
-      if (ended && !answered && deps.stops(room) === stopsBefore) await ask(room, [first], said)
-    }).catch(error => flog('room', error))
+    const open = (await openItems(paths)).filter(item => item.room === room)
+    const before = open.filter(item => !open.some(next => next.after?.botId === item.botId && next.after.id === item.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)).at(-1)
+    await deps.accept(request(room, members.find(id => id === before?.botId || !deps.busy(id)) ?? members[0]!, said), 'user', { room, unaddressed: true, ...(before ? { after: { botId: before.botId, id: before.id } } : {}) })
+  }
+  const heardBy = async (item: InboxItem, spoke: boolean): Promise<void> => {
+    const room = item.room, turn = item.turn
+    if (!room || !turn) return
+    const said: Said = { message: item.text, attachments: item.request?.attachments ?? [], turn, re: item.request?.re }
+    if (spoke) { await named(room, { botId: item.botId, id: item.id }, said); return }
+    const members = await order(room)
+    if (!members.length || await asked(room, turn)) return
+    const free = (id: string): boolean => id === item.botId || !deps.busy(id)
+    const next = members.slice(members.indexOf(item.botId) + 1).find(free)
+    if (next) await deps.accept(request(room, next, said), 'user', { room, unaddressed: true })
+    else await ask(room, [members.find(free)!], said)
   }
   const named = async (room: string, by: { botId: string; id: string }, said: Said): Promise<void> => {
     const kept = (await readRooms(paths)).find(one => one.id === room && !one.archived)
@@ -53,6 +70,7 @@ export function roomTalk(deps: RoomTalkDeps) {
     const speaking = deps.speaking(room)
     const kept = (await readRooms(paths)).find(one => one.id === room && !one.archived)
     if (!kept) return
+    if (!said.attachments.length && stopAsked(said.message)) { await heard(room, said, []); await deps.stop(room); return }
     const bots = await loadBots(paths)
     const named = mentions(said.message, [...mentionRoster(bots, room), ...EVERYONE_HANDLES.map(name => ({ id: EVERYONE, name }))])
     const joining = named.filter(id => id !== EVERYONE && !kept.members.includes(id))
@@ -66,13 +84,14 @@ export function roomTalk(deps: RoomTalkDeps) {
     const who = speakers({ ...kept, members }, asked, named.includes(EVERYONE), replied)
     if (asked.length || named.includes(EVERYONE) || (replied && members.includes(replied))) await ask(room, who, said)
     else if (mentions(said.message, peerRoster((await readFriends(paths)).friends, bots)).length) await ask(room, [latest({ ...kept, members }, speaking)!], said)
-    else await hearAll(room, who, said, latest({ ...kept, members }, speaking))
+    else await hear(room, who, said)
   }
-  return async function talk(room: string, message: string, attachments: readonly string[] = [], turn = newTurnId(), re?: string): Promise<boolean> {
+  const talk = async (room: string, message: string, attachments: readonly string[] = [], turn = newTurnId(), re?: string): Promise<boolean> => {
     if (!isGroupRoom(room)) return false
     await group(room, { message, attachments, turn, re })
     return true
   }
+  return { talk, heardBy }
 }
 
 export const withContext = (turn: TaskTurn, note: string): TaskTurn => Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(turn), context: { get: () => [note, turn.context].filter(Boolean).join('\n\n'), enumerable: true } })

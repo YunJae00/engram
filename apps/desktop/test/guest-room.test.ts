@@ -17,7 +17,8 @@ async function guestDesk(script: Script) {
     if (live.get(step.bot)! > 1) overlap = true
     try { return await script(step) } finally { live.set(step.bot, live.get(step.bot)! - 1) }
   })
-  const talk = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), speaking: room => desk.tasks.floor.speaking(room), broadcast: event => { desk.events.push(event) }, stops: room => desk.tasks.stopsIn(botChannel(room)) })
+  const { talk, heardBy } = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), speaking: room => desk.tasks.floor.speaking(room), broadcast: event => { desk.events.push(event) }, busy: botId => !!desk.tasks.doing(botId), stop: async room => { await desk.tasks.stopChannel(botChannel(room)) } })
+  desk.rooms.heardBy = heardBy
   const lines = async (name: string) => (await readBotTranscript(desk.paths, desk.bots[name]!.id)).map(turn => `${turn.role === 'user' ? '나' : turn.by?.name ?? name}>${turn.text}`)
   return { ...desk, talk: (room: string, text: string) => talk(desk.bots[room]!.id, text), lines, overlapped: () => overlap }
 }

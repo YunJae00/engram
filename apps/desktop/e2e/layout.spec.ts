@@ -292,7 +292,7 @@ test('the conversation shows one live line led by the bot\'s face moving as thin
   await expect(status).toBeVisible()
   const face = thread.locator('.bubble-turn.live .avatar[data-state="thinking"]')
   await expect(face).toHaveCount(1)
-  await expect(status).toHaveText('Thinking')
+  await expect(status).toHaveText('Research scout is typing')
   await expect(face.locator('.avatar-body')).toHaveCSS('animation-name', 'avatar-breathe')
   await expect(face.locator('.avatar-hop')).toHaveCSS('animation-name', 'avatar-bob')
   expect(await face.locator('.avatar-hop > *').evaluateAll(parts => parts.map(part => `${part.localName}.${part.getAttribute('class') ?? ''}`))).toEqual(['svg.', 'span.avatar-look'])

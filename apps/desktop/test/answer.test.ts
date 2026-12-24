@@ -496,6 +496,18 @@ describe('a delegating step keeps only its first line', () => {
     expect(done.delegated).toBe(true)
   })
 
+  it('a turn that keeps no first bubble, as in a group room, sends its line before the call to the live line only, and the text after the hand-off is its one answer', async () => {
+    const streamed: string[] = [], steps: string[] = []
+    let unsaid = 0
+    const done = await answer(await openWorld(await temp(), handing({ before: '서진한테 대관 가능한 곳 물어볼게요.', after: '서진한테 넘겼어요.' })), '송년회 장소 서진한테 좀 부탁해 줘', { tools: [assign], onToken: text => { streamed.push(text) }, onUnsaid: () => { unsaid++ }, onStep: line => { steps.push(line) } })
+    expect(streamed).toEqual(['서진한테 대관 가능한 곳 물어볼게요.', '서진한테 넘겼어요.'])
+    expect(unsaid).toBe(1)
+    expect(steps).toContain('said: 서진한테 대관 가능한 곳 물어볼게요.')
+    expect(done.first).toBeUndefined()
+    expect(done.delegated).toBeUndefined()
+    expect(done.result?.answer).toBe('서진한테 넘겼어요.')
+  })
+
   it('with no line before the call, keeps no first line and the text after the call is the answer', async () => {
     const kept: string[] = []
     const done = await answer(await openWorld(await temp(), handing({ after: '서진한테 장소 후보 찾아 달라고 맡겼어요.' })), '체육대회 장소 서진한테 알아봐 달라고 해', { tools: [assign], onFirst: async text => { kept.push(text) } })

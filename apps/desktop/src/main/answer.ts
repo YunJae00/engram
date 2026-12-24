@@ -222,7 +222,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       onReset: tool => {
         const text = streamed.trim()
         if (text && onFirst && first === undefined) { first = text; firstKept = onFirst(text) }
-        else if (text && first !== undefined) { onUnsaid?.(); onStep?.(`said: ${lineOf(text)}`) }
+        else if (text) { onUnsaid?.(); onStep?.(`said: ${lineOf(text)}`) }
         said = text || said; streamed = ''; if (trace.first) firstDone = true; onReset?.(tool)
       },
     })

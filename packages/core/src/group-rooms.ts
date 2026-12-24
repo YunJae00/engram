@@ -73,7 +73,7 @@ export const newRoom = (members: readonly string[], bots: readonly Pick<Bot, 'id
 export function speakers(room: Pick<GroupRoom, 'members' | 'lastActive'>, mentioned: readonly string[], everyone: boolean, replied?: string): string[] {
   const named = replied && room.members.includes(replied) ? [replied, ...mentioned.filter(id => id !== replied)] : mentioned
   const asked = everyone ? [...room.members, ...named.filter(id => !room.members.includes(id))] : [...named]
-  return asked.length ? asked : [...room.members]
+  return asked.length ? asked : [...(room.lastActive ?? []).filter(id => room.members.includes(id)), ...room.members.filter(id => !room.lastActive?.includes(id))]
 }
 
 export const latest = (room: Pick<GroupRoom, 'members' | 'lastActive'>, speaking?: string): string | undefined => [speaking, ...room.lastActive ?? []].find(id => id && room.members.includes(id)) ?? room.members[0]
@@ -98,10 +98,10 @@ export function roomTurns<T extends BotTurn>(transcript: readonly T[], turn: str
   return { history: groupHistory(asked < 0 ? transcript : transcript.slice(0, asked)), said }
 }
 
-export function roomNote(room: RoomView, speaker: string, said: readonly { name: string; text: string }[]): string {
+export function roomNote(room: RoomView, speaker: string, said: readonly { name: string; text: string }[], unaddressed = false): string {
   const others = room.members.filter(bot => bot.id !== speaker).map(bot => bot.name.trim())
   const where = room.group ? `the group room "${room.name}", with the person${others.length ? `, ${others.join(', ')}` : ''}` : `${room.name}'s chat, where the person called you in by name; ${room.name} is there too`
-  return [`You are speaking in ${where}. Everyone there reads your reply: answer this message as yourself, for your own part; hand longer work over with assign.${room.group ? ' Never speak for another member: when it asks them too, write @ and their name and they answer for themselves.' : ''}`, ...said.length ? ['Already said there in reply to this message:', ...said.map(one => `${one.name}: ${one.text}`)] : []].join('\n')
+  return [`You are speaking in ${where}. ${room.group ? 'It is a chat room and you are one voice among several: answer this message as yourself, for your own part, in a short chat message' : 'Everyone there reads your reply: answer this message as yourself, for your own part'}; hand longer work over with assign.${room.group ? ' Never speak for another member: when it asks them too, write @ and their name and they answer for themselves.' : ''}${unaddressed ? ' Nobody was named in this message: answer when it is yours to answer, and pass when another member fits it better; a pass is a normal outcome.' : ''}`, ...said.length ? ['Already said there in reply to this message:', ...said.map(one => `${one.name}: ${one.text}`)] : []].join('\n')
 }
 
 export function replyNote(target: Pick<BotTurn, 'role' | 'text' | 'by'>, self: string): string {

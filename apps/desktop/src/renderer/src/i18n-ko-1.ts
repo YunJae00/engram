@@ -72,6 +72,8 @@ export const ko1 = {
   'botInfo.notifyOff': '끄기',
   'bots.thinking': '생각하는 중',
   'bots.working': '일하는 중',
+  'bots.typing': '{name}{name:이/가} 입력하고 있어요',
+  'bubble.unfold': '전체 보기',
   'bots.stepFindProcedure': '배운 작업이 있는지 확인하는 중',
   'bots.stepSearchMemory': '전에 나눈 얘기 살펴보는 중',
   'bots.stepReadNote': '노트 읽는 중',

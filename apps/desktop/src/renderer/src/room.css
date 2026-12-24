@@ -76,6 +76,8 @@ button.sent-chip:hover { color: var(--text); }
 .inbox-note { align-self: flex-end; margin: var(--space-1) 0 0; color: var(--text-3); font: var(--t-caption); }
 .bubble-msg.user ::selection { background: var(--on-accent); color: var(--accent); }
 .bubble-msg.assistant { max-width: var(--row-max); padding: var(--space-3) var(--space-4); background: var(--fill-card); color: var(--text); anchor-name: var(--copy-anchor); }
+.bubble-fold:not(.open) { max-height: 12lh; overflow-y: clip; }
+.bubble-unfold { margin-top: var(--space-2); }
 .bubble-msg.assistant.error { color: var(--danger-text); }
 .bubble-scheduled { display: flex; align-items: center; gap: var(--space-1); margin-bottom: var(--space-1); font: var(--t-caption); opacity: 0.8; }
 .bubble-caption { max-width: var(--row-max); padding: 0 2px; color: var(--text-2); font: var(--t-secondary); letter-spacing: 0; }

@@ -48,10 +48,10 @@ test('a group made by chat in the first bot\'s room shows under the group sectio
   expect(new Set(drawn.map(([hue]) => hue)).size).toBe(3)
 })
 
-test('two named members answer one after another under their own names, and with no mention each member decides: the ones with nothing to add stay silent', async () => {
+test('two named members answer one after another under their own names, and with no mention only the member who spoke last answers', async () => {
   const world = await peerWorld('e2e-group-round', ['미르', '가람', '나린', '다솜'], {
-    가람: [[{ tool: 'pass' }]],
-    나린: [[{ wait: 1500 }, { say: '나린이에요, 저는 일곱 시 차 탈게요.' }], [{ tool: 'pass' }]],
+    가람: [[{ say: '가람은 나오면 안 돼요.' }]],
+    나린: [[{ wait: 1500 }, { say: '나린이에요, 저는 일곱 시 차 탈게요.' }], [{ say: '나린은 또 나오면 안 돼요.' }]],
     다솜: [[{ say: '다솜이에요, 저는 여덟 시요.' }], [{ say: '다솜이 또 답해요: 우산 챙기세요.' }]],
   })
   const { 가람: first, 나린: second, 다솜: third } = world.bots
@@ -68,6 +68,7 @@ test('two named members answer one after another under their own names, and with
   await page.waitForTimeout(1_500)
   await expect.poll(async () => (await lines(world.paths, id)).slice(-2), { timeout: 20_000 }).toEqual(['나>비 온대?', '다솜>다솜이 또 답해요: 우산 챙기세요.'])
   expect((await readBotTranscript(world.paths, first!.id))).toEqual([])
+  for (const gone of ['가람은 나오면 안 돼요.', '나린은 또 나오면 안 돼요.']) await expect(page.getByText(gone)).toHaveCount(0)
   await expect(page.locator(NO_ERROR)).toHaveCount(0)
 })
 
@@ -104,7 +105,7 @@ test('a mentioned bot busy in its own room is passed: the other answers first an
   for (const one of [page, theirs]) await expect(one.locator(NO_ERROR)).toHaveCount(0)
 })
 
-test('a member asked in the group to hand work over shows its first line and one item there, the receiver\'s own room keeps one log line, and the result comes back into the group', async () => {
+test('a member asked in the group to hand work over shows one item there and no bubble about what it is going to do, the receiver\'s own room keeps one log line, and the result comes back into the group', async () => {
   const world = await peerWorld('e2e-group-handoff', ['미르', '가람', '나린', '라온'], {
     가람: [[{ say: '라온한테 맡길게요.' }, assign({ who: '라온', brief: '동네 꽃집 여는 시간 찾기' })], [{ say: '라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.' }]],
     라온: [[{ say: '꽃집 볼게요.' }, handBack('동네 꽃집은 아홉 시에 열어요.')]],
@@ -115,9 +116,9 @@ test('a member asked in the group to hand work over shows its first line and one
   await send(page, '@가람 꽃집 여는 시각은 라온이 맡아 줘')
   await expect(page.getByTestId('sent-marker')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.')).toBeVisible({ timeout: 30_000 })
-  await expect.poll(() => visibleRows(page), { timeout: 20_000 }).toEqual(['나:@가람 꽃집 여는 시각은 라온이 맡아 줘', '봇:라온한테 맡길게요.', '항목:라온·끝냈어요', '봇:라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.'])
+  await expect.poll(() => visibleRows(page), { timeout: 20_000 }).toEqual(['나:@가람 꽃집 여는 시각은 라온이 맡아 줘', '항목:라온·끝냈어요', '봇:라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.'])
   await expect.poll(() => room(world.paths, world.bots['라온']!)).toEqual(['가람>동네 꽃집 여는 시간 찾기'])
-  await expect.poll(() => lines(world.paths, id), { timeout: 20_000 }).toEqual(['나>@가람 꽃집 여는 시각은 라온이 맡아 줘', '가람>라온한테 맡길게요.', '→라온', '가람>라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.'])
+  await expect.poll(() => lines(world.paths, id), { timeout: 20_000 }).toEqual(['나>@가람 꽃집 여는 시각은 라온이 맡아 줘', '→라온', '가람>라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.'])
   expect(await readBotTranscript(world.paths, world.bots['가람']!.id)).toEqual([])
   const theirs = await roomWindow(app, world.bots['라온']!.id)
   await expect.poll(() => visibleRows(theirs)).toEqual(['기록:가람이 맡긴 일'])
@@ -133,7 +134,8 @@ test('a stop word during a round of three ends it with one stop line and nothing
   app = await world.launch()
   const page = await roomWindow(app, id)
   await send(page, '@가람 @나린 @다솜 다음 주 일정 말해줘')
-  await expect(page.getByText('일정 볼게요.')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByTestId('activity-label')).toHaveText('가람이 입력하고 있어요', { timeout: 20_000 })
+  await expect(page.getByText('일정 볼게요.')).toHaveCount(0)
   await expect(page.getByTestId('room-next')).toHaveText('다음: 나린, 다솜')
   await send(page, '멈춰')
   await expect(page.getByText('멈췄어요.', { exact: true })).toHaveCount(1, { timeout: 3_000 })
@@ -147,7 +149,7 @@ test('a stop word during a round of three ends it with one stop line and nothing
 test('a group with history keeps every message in the same order after a restart', async () => {
   const world = await peerWorld('e2e-group-restart', ['미르', '가람', '나린'], {
     가람: [[{ say: '가람: 첫 번째 답이에요.' }], [{ say: '가람: 세 번째 답이에요.' }]],
-    나린: [[{ tool: 'pass' }], [{ say: '나린: 두 번째 답이에요.' }]],
+    나린: [[{ say: '나린: 두 번째 답이에요.' }]],
   })
   const id = await seedGroup(world.paths, [world.bots['가람']!, world.bots['나린']!])
   app = await world.launch()
@@ -200,7 +202,7 @@ test('a member makes a file in the group while another member answers: its live 
   await expect(page.getByTestId('answer-file').filter({ hasText: '준비물.csv' })).toBeVisible()
   await expect(page.getByTestId('room-waiting')).toHaveCount(0)
   await expect(line).toHaveCount(0)
-  await expect.poll(() => lines(world.paths, id)).toEqual(['나>@가람 캠핑 준비물 표로 만들어 줘', '가람>준비물 표 만들게요.', '나>@나린 텐트는 누가 챙겨?', '나린>나린: 텐트는 제가 챙길게요.', expect.stringMatching(/^가람>캠핑 준비물 표 만들었어요\./)])
+  await expect.poll(() => lines(world.paths, id)).toEqual(['나>@가람 캠핑 준비물 표로 만들어 줘', '나>@나린 텐트는 누가 챙겨?', '나린>나린: 텐트는 제가 챙길게요.', expect.stringMatching(/^가람>캠핑 준비물 표 만들었어요\./)])
   await expect.poll(async () => (await readBotTranscript(world.paths, maker.id)).map(turn => turn.card?.fate)).toEqual(['approved'])
   expect(await readBotTranscript(world.paths, other.id)).toEqual([])
   for (const one of [page, theirs]) await expect(one.locator(NO_ERROR)).toHaveCount(0)

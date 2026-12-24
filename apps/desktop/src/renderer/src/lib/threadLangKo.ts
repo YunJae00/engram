@@ -9,6 +9,8 @@ const fileName = (arg: string): string => {
 export const KO: Partial<Record<StringKey, string>> = {
   'bots.thinking': '생각하는 중',
   'bots.working': '일하는 중',
+  'bots.typing': '{name}{name:이/가} 입력하고 있어요',
+  'bubble.unfold': '전체 보기',
   'bots.stepFindProcedure': '전에 배운 방법이 있는지 보는 중',
   'bots.stepSearchMemory': '전에 나눈 얘기 살펴보는 중',
   'bots.stepReadNote': '메모 읽는 중',

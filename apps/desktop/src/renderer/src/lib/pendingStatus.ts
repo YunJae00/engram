@@ -76,9 +76,10 @@ export function stepLabel(t: Translate, line: string, page = ''): string {
 }
 
 const SAID = 'said: '
-export function activityLabel(t: Translate, lines: readonly string[], awaiting = false): string {
+export function activityLabel(t: Translate, lines: readonly string[], awaiting = false, name = ''): string {
   const line = lines.filter(isStep).at(-1)
   const page = lines.filter(one => one.startsWith('open_page: ')).at(-1)?.slice('open_page: '.length).trim()
-  const label = line === undefined || awaiting ? t('bots.thinking') : stepLabel(t, line, page)
+  if (line === undefined || awaiting) return name ? t('bots.typing', { name }) : t('bots.thinking')
+  const label = stepLabel(t, line, page)
   return (t as { lang?: string }).lang === 'ko' && !readsKorean(label) ? t('bots.working') : label
 }

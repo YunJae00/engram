@@ -244,7 +244,7 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
       <div className="bots-chat" ref={zone}>
         <div className="bots-thread conversation-thread" data-testid="bots-thread" data-room={room} ref={listRef}>
           {messages.length === 0 && loaded && !busy && empty}
-          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} messages={messages} bots={bots} self={self} {...work} roster={roster} {...caps.lead ? { onResend: resend, onReply: reply } : {}} after={message => <>{message.role === 'user' && message.turn && <AskCaption state={asked.get(message.turn)} lang={lang} />}<PastChoices options={pastOptions(messages, message, decision)} /></>} foot={foot}>
+          <BotMessages firstKey={-older} scope={opened === room ? room : undefined} group={group} messages={messages} bots={bots} self={self} {...work} roster={roster} {...caps.lead ? { onResend: resend, onReply: reply } : {}} after={message => <>{message.role === 'user' && message.turn && <AskCaption state={asked.get(message.turn)} lang={lang} />}<PastChoices options={pastOptions(messages, message, decision)} /></>} foot={foot}>
             <DecisionMotion>
               <Choices decision={decision} scope={opened === room ? room : undefined} lang={lang} onPick={text => send(text)} />
               <ThreadAsks botId={room} shown={shown} />

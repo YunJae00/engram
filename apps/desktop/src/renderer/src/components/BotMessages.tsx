@@ -1,5 +1,5 @@
 import { Clock, Reply } from 'lucide-react'
-import { Fragment, cloneElement, isValidElement, memo, useId, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react'
+import { Fragment, cloneElement, isValidElement, memo, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react'
 import { failedTurnAsks, type BotMessage, type SpeakerWork } from '../lib/botThreads.js'
 import type { BotDto } from '../../../shared/types.js'
 import { messageWords } from 'core/src/attached-names'
@@ -30,7 +30,7 @@ const withRise = (node: ReactNode, rise: boolean): ReactNode => rise && isValidE
 export type Speaker = { id: string; name: string; avatar?: BotDto['avatar'] }
 type TurnKind = 'card' | 'pending'
 type Quote = { id: string; name: string; text: string }
-type TurnProps = { quote?: Quote | undefined; onReply?: ((id: string) => void) | undefined; message: BotMessage; kind: TurnKind; activity: string | null; live: boolean; arrived: boolean; divider: string | null; lang: ThreadLang; anchor: string; skipFiles: string; speaker?: Speaker; who?: Speaker | undefined; stepping?: boolean; time: string | null; stamp: boolean; roster?: readonly Callable[] | undefined; past: boolean; onResend?: (() => void) | undefined; wait?: 'queued' | 'unresolved' | undefined }
+type TurnProps = { quote?: Quote | undefined; onReply?: ((id: string) => void) | undefined; message: BotMessage; kind: TurnKind; activity: string | null; live: boolean; arrived: boolean; divider: string | null; lang: ThreadLang; anchor: string; skipFiles: string; speaker?: Speaker; who?: Speaker | undefined; stepping?: boolean; time: string | null; stamp: boolean; roster?: readonly Callable[] | undefined; past: boolean; onResend?: (() => void) | undefined; wait?: 'queued' | 'unresolved' | undefined; fold: boolean }
 
 const quoteLine = (text: string): string => (text.split('\n').find(line => line.trim()) ?? '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_\x60#>|]/g, '').trim()
 const showTurn = (id: string): void => {
@@ -84,7 +84,19 @@ function HeardLine({ heard, turn, lang, arrived }: { heard: NonNullable<BotMessa
   </div>
 }
 
-const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, kind, activity, live, arrived, divider: label, lang, anchor, skipFiles, speaker, who, stepping, time, stamp, roster, past, onResend, wait }: TurnProps) {
+function Fold({ label, children }: { label: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null), [state, setState] = useState<'fits' | 'folded' | 'open'>('fits')
+  useLayoutEffect(() => {
+    const drawn = box.current
+    if (drawn && state !== 'open') setState(drawn.scrollHeight > drawn.clientHeight + 1 ? 'folded' : 'fits')
+  })
+  return <>
+    <div ref={box} className={state === 'open' ? 'bubble-fold open' : 'bubble-fold'} data-testid="bubble-fold" data-fold={state}>{children}</div>
+    {state === 'folded' && <button type="button" className="text-button bubble-unfold" data-testid="bubble-unfold" onClick={() => setState('open')}>{label}</button>}
+  </>
+}
+
+const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, kind, activity, live, arrived, divider: label, lang, anchor, skipFiles, speaker, who, stepping, time, stamp, roster, past, onResend, wait, fold }: TurnProps) {
   const divider = label !== null && <div className="bubble-time-divider" role="separator">{label}</div>
   const when = time ? { title: time, 'aria-description': time } : {}
   const clock = stamp && time && <time className="bubble-stamp" data-testid="bubble-stamp" dateTime={m.at}>{time}</time>
@@ -103,7 +115,7 @@ const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, kind
       : kind === 'pending'
         ? <ActivityLine label={activity ?? ''} face={speaker ? undefined : who && <Avatar name={who.name} seed={who.id} {...avatarFace(who.avatar)} size={28} state={stepping ? 'working' : 'thinking'} />} />
         : drawnBubbles(m, lang).map(text => <div key="answer" className="bubble-msg assistant" style={{ '--copy-anchor': anchor } as CSSProperties} {...when}>
-            <StreamingAnswer text={text} done={!m.streaming} skipFiles={skipFiles} staleLinks={staleLinks(m)} roster={roster} />
+            {fold ? <Fold label={threadT(lang)('bubble.unfold')}><StreamingAnswer text={text} done={!m.streaming} skipFiles={skipFiles} staleLinks={staleLinks(m)} roster={roster} /></Fold> : <StreamingAnswer text={text} done={!m.streaming} skipFiles={skipFiles} staleLinks={staleLinks(m)} roster={roster} />}
             {replyButton}
           </div>)}
     {!!m.attachments?.length && <div className="bubble-msg assistant"><UserMessage text="" attachments={m.attachments} lang={lang} /></div>}
@@ -113,9 +125,10 @@ const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, kind
 
 const sender = (m: BotMessage | undefined): string => m ? m.role === 'assistant' ? `a:${m.by?.id ?? ''}` : 'u' : ''
 
-export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, busy, workLines, awaitingModel = false, speakers = {}, waiting = [], roster, onResend, onReply, after, foot, children, jobs = { jobs: [] }, makers = [], partLines = {} }: {
+export function BotMessages({ firstKey = 0, scope, group = false, messages, bots = [], self, busy, workLines, awaitingModel = false, speakers = {}, waiting = [], roster, onResend, onReply, after, foot, children, jobs = { jobs: [] }, makers = [], partLines = {} }: {
   firstKey?: number
   scope?: string | undefined
+  group?: boolean
   bots?: readonly BotDto[]
   self?: Speaker | undefined
   messages: BotMessage[]
@@ -172,9 +185,9 @@ export function BotMessages({ firstKey = 0, scope, messages, bots = [], self, bu
       const runStart = m.role === 'assistant' && (!!dividers[i] || sender(before) !== sender(m))
       before = m
       const arrived = arrivedAt(open.current, firstKey + i), noted = arrived || arrivedAt(notes.current, firstKey + i)
-      return <Fragment key={firstKey + i}>{lateReply(shown, i) && <p className="late-reply" data-testid="late-reply">{threadT(lang)('group.lateReply')}</p>}<MessageTurn {...m.role === 'user' && m.re ? { quote: replyQuote(shown, m.re, bots, self, lang) } : {}} onReply={kinds[i] === 'card' && !m.streaming && !failed(m) ? onReply : undefined} message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), lane.lines, lane.awaiting) : null} {...kinds[i] === 'pending' ? { who: speaker, stepping: lane.lines.some(isStep) } : {}} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
+      return <Fragment key={firstKey + i}>{lateReply(shown, i) && <p className="late-reply" data-testid="late-reply">{threadT(lang)('group.lateReply')}</p>}<MessageTurn {...m.role === 'user' && m.re ? { quote: replyQuote(shown, m.re, bots, self, lang) } : {}} onReply={kinds[i] === 'card' && !m.streaming && !failed(m) ? onReply : undefined} message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), lane.lines, lane.awaiting, speaker?.name.trim()) : null} {...kinds[i] === 'pending' ? { who: speaker, stepping: lane.lines.some(isStep) } : {}} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} stamp={runEnd[i]!} roster={roster}
-        past={shown.slice(i + 1).some(later => later.role === 'user')} wait={m.role !== 'user' ? undefined : m.unresolved ? 'unresolved' : m.inbox && !m.aside && waiting.includes(m.inbox) ? 'queued' : undefined}
+        fold={group && !jobs.jobs.some(job => m.key?.startsWith(`${job.id}:`))} past={shown.slice(i + 1).some(later => later.role === 'user')} wait={m.role !== 'user' ? undefined : m.unresolved ? 'unresolved' : m.inbox && !m.aside && waiting.includes(m.inbox) ? 'queued' : undefined}
         onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{withRise(trailing[i], noted)}</div>}</Fragment>
     })}
     {foot && <div className={arrivedAt(notes.current, FOOT) ? 'turn-after arrived' : 'turn-after'}>{withRise(foot, arrivedAt(notes.current, FOOT))}</div>}

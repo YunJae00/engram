@@ -27,7 +27,8 @@ async function roomDesk(script: Script) {
   const made = await changeRooms(desk.paths, (rooms, bots) => { const one = newRoom(NAMES.map(name => desk.bots[name]!.id), bots); rooms.push(one); return one })
   if (!made.ok) throw new Error(made.reason)
   const group = made.value.id
-  const talk = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), speaking: room => desk.tasks.floor.speaking(room), broadcast: event => { desk.events.push(event) }, stops: room => desk.tasks.stopsIn(botChannel(room)) })
+  const { talk, heardBy } = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), speaking: room => desk.tasks.floor.speaking(room), broadcast: event => { desk.events.push(event) }, busy: botId => !!desk.tasks.doing(botId), stop: async room => { await desk.tasks.stopChannel(botChannel(room)) } })
+  desk.rooms.heardBy = heardBy
   return { ...desk, group, ran, say: (text: string) => talk(group, text), doubled: () => doubled }
 }
 

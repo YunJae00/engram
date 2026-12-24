@@ -34,7 +34,7 @@ describe('the one live line', () => {
     expect(stepLabel(threadT('ko'), 'said: 제주 항공권 가격부터 볼게요.')).toBe('제주 항공권 가격부터 볼게요.')
   })
 
-  it('says thinking once a tool has answered and the model is on its next step, never the tool that already finished, and keeps one span while the label changes', () => {
+  it('says who is typing once a tool has answered and the model is on its next step, never the tool that already finished, and keeps one span while the label changes', () => {
     const store = createBotThreads(), id = 'bot-port', channel = `bot-${id}`
     const draw = () => { const thread = store.thread(id); return renderToStaticMarkup(createElement(BotMessages, { messages: thread.messages, self: { id, name: '파도' }, busy: thread.busy, workLines: thread.workLines, awaitingModel: !!thread.awaitingModel })) }
     const shown = () => [...draw().matchAll(/data-testid="activity-label">([^<]*)</g)].map(match => match[1])
@@ -42,7 +42,7 @@ describe('the one live line', () => {
     store.handleEvent({ type: 'bot:step', channel, line: 'search_web: 서귀포 오일장 날짜' })
     expect(shown()).toEqual(['“서귀포 오일장 날짜” 검색하는 중'])
     store.handleEvent({ type: 'bot:observed', channel })
-    expect(shown()).toEqual(['생각하는 중'])
+    expect(shown()).toEqual(['파도가 입력하고 있어요'])
     store.handleEvent({ type: 'bot:step', channel, line: 'open_page: https://www.seogwipo.example/market' })
     expect(shown()).toEqual(['“seogwipo.example” 여는 중'])
   })
@@ -57,9 +57,9 @@ describe('the one live line', () => {
       store.handleEvent({ type: 'chat:token', channel: `bot-${room}@${mate.id}`, by: mate, text: '', reset: true })
     }
     store.handleEvent({ type: 'bot:step', channel: `bot-${room}@${mates[0]!.id}`, line: 'search_web: 이번 주 물때표' })
-    expect(shown()).toEqual(['“이번 주 물때표” 검색하는 중', '생각하는 중'])
+    expect(shown()).toEqual(['“이번 주 물때표” 검색하는 중', '게가 입력하고 있어요'])
     store.handleEvent({ type: 'bot:observed', channel: `bot-${room}@${mates[0]!.id}` })
-    expect(shown()).toEqual(['생각하는 중', '생각하는 중'])
+    expect(shown()).toEqual(['갈매기가 입력하고 있어요', '게가 입력하고 있어요'])
     store.handleEvent({ type: 'chat:done', channel: `bot-${room}@${mates[0]!.id}`, by: mates[0], text: '이번 주 사리는 목요일이에요.' })
     expect(store.thread(room).speakers?.[mates[0]!.id]).toBeUndefined()
   })

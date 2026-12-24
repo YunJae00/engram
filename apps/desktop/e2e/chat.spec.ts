@@ -218,7 +218,7 @@ test('a working turn shows one live step line that follows each step and is gone
   await page.getByTestId('bots-input').press('Enter')
   const live = page.getByTestId('bots-typing')
   await expect(live).toHaveCount(1)
-  await expect(live).toHaveText('Thinking')
+  await expect(live).toHaveText('Research and review is typing')
   const lines = ['said: I will check the source and compare the available options.', 'open_page: https://example.com/research', 'read_open_page: https://example.com/research', 'said: The source is checked. I am now preparing the review.', 'file_create_copy: review.md']
   const shown = ['I will check the source and compare the available options.', 'Opening “example.com”', 'Reading “example.com”', 'The source is checked. I am now preparing the review.', 'Saving review.md']
   for (const [index, line] of lines.entries()) {

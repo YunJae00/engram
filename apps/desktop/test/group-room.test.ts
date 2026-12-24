@@ -22,7 +22,8 @@ async function groupDesk(members: readonly string[], script: Script, make?: (job
   const made = await changeRooms(desk.paths, (rooms, bots) => { const one = newRoom(members.map(name => desk.bots[name]!.id), bots); rooms.push(one); return one })
   if (!made.ok) throw new Error(made.reason)
   const group = made.value.id
-  const talk = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), speaking: room => desk.tasks.floor.speaking(room), broadcast: event => { desk.events.push(event) }, stops: room => desk.tasks.stopsIn(botChannel(room)) })
+  const { talk, heardBy } = roomTalk({ paths: desk.paths, accept: (request, kind, options) => desk.tasks.accept(request, kind, options), speaking: room => desk.tasks.floor.speaking(room), broadcast: event => { desk.events.push(event) }, busy: botId => !!desk.tasks.doing(botId), stop: async room => { await desk.tasks.stopChannel(botChannel(room)) } })
+  desk.rooms.heardBy = heardBy
   const lines = async () => (await readBotTranscript(desk.paths, group)).map(turn => turn.sent ? `→${turn.sent.to?.name ?? ''}` : turn.event ? `·${turn.event.kind}` : `${turn.role === 'user' ? '나' : turn.by?.name ?? '?'}>${turn.text}`)
   return { ...desk, group, say: (text: string, re?: string) => talk(group, text, [], undefined, re), lines, overlapped: () => overlap }
 }
@@ -42,29 +43,85 @@ it('a round of three speaks strictly one at a time, and each later speaker is st
   expect((await desk.lines()).slice(1)).toEqual(['다솜>다솜: 저는 목요일이 좋아요.', '가람>가람: 저는 목요일이 좋아요.', '나린>나린: 저는 목요일이 좋아요.'])
 })
 
-it('with no mention every member hears the message at once and decides: two write, the one that passes leaves no card and no row, and a named member alone is never offered a pass', async () => {
+it('with no mention one member is tried at a time, the most recently active first: the one that passes leaves no row, the round ends at the first stored reply, the member after it is never started, and a named member alone is never offered a pass', async () => {
   const offered: Record<string, boolean> = {}
-  let started = 0, release = (): void => undefined
-  const together = new Promise<void>(open => { release = open })
   const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
     offered[step.bot] = !!step.extra?.room?.unaddressed
-    if (++started === 3) release()
-    await together
-    return step.bot === '나린' ? { ...said(''), passed: true } : said(`${step.bot}: 저는 국수 먹었어요.`)
+    return step.bot === '나린' && step.extra?.room?.unaddressed ? { ...said(''), passed: true } : said(`${step.bot}: 저는 국수 먹었어요.`)
   })
+  await desk.say('@나린 식당 예약 됐어?')
+  await desk.idle()
   await desk.say('다들 점심 뭐 먹었는지 궁금하네')
   await desk.idle()
-  expect(desk.turns.map(turn => turn.bot).sort()).toEqual(['가람', '나린', '다솜'])
-  expect(offered).toEqual({ 가람: true, 나린: true, 다솜: true })
-  expect(desk.overlapped()).toBe(true)
-  expect((await desk.lines()).slice(1).sort()).toEqual(['가람>가람: 저는 국수 먹었어요.', '다솜>다솜: 저는 국수 먹었어요.'])
-  expect((await desk.jobs('나린')).map(job => job.state)).toEqual(['done'])
+  expect(desk.turns.map(turn => turn.bot)).toEqual(['나린', '나린', '가람'])
+  expect(offered).toEqual({ 가람: true, 나린: true })
+  expect(desk.overlapped()).toBe(false)
+  expect((await desk.lines()).slice(3)).toEqual(['가람>가람: 저는 국수 먹었어요.'])
+  expect((await desk.jobs('나린')).map(job => job.state)).toEqual(['done', 'done'])
   expect(await openItems(desk.paths)).toEqual([])
   await desk.say('@다솜 저녁은 어디서 먹을까?')
   await desk.idle()
   expect(desk.turns.map(turn => turn.bot).slice(3)).toEqual(['다솜'])
   expect(offered['다솜']).toBe(false)
   for (const name of ['가람', '나린', '다솜']) expect(await readBotTranscript(desk.paths, desk.bots[name]!.id)).toEqual([])
+})
+
+it('the member an unnamed reply names with @ is started after that reply is in the room, and answers once', async () => {
+  const seen: Record<string, string[]> = {}
+  const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
+    seen[step.bot] = (await readBotTranscript(desk.paths, desk.group)).filter(turn => turn.by).map(turn => turn.text)
+    return said(step.bot === '가람' ? '장보기는 제가 할게요. @다솜 계산은 어때요?' : `${step.bot}: 계산은 제가 맡을게요.`)
+  })
+  await desk.say('이번 주말 장보기 누가 갈래')
+  await desk.idle()
+  expect(desk.turns.map(turn => turn.bot)).toEqual(['가람', '다솜'])
+  expect(seen).toEqual({ 가람: [], 다솜: ['장보기는 제가 할게요. @다솜 계산은 어때요?'] })
+  expect(desk.overlapped()).toBe(false)
+})
+
+it('a newer message from the person drops the members not yet tried for an unnamed message, and the new message is answered next', async () => {
+  let pass = (): void => undefined
+  const held = new Promise<void>(open => { pass = open })
+  const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
+    if (step.request.message === '창고 열쇠 본 사람') { await held; return { ...said(''), passed: true } }
+    return said(`${step.bot}: 프린터는 3층에 있어요.`)
+  })
+  await desk.say('창고 열쇠 본 사람')
+  await vi.waitFor(() => expect(desk.turns.map(turn => turn.bot)).toEqual(['가람']))
+  await desk.say('아 그것보다 프린터 어디 있더라')
+  expect(desk.turns.map(turn => turn.bot)).toEqual(['가람'])
+  pass()
+  await desk.idle()
+  expect(desk.turns.map(turn => [turn.bot, turn.message])).toEqual([['가람', '창고 열쇠 본 사람'], ['가람', '아 그것보다 프린터 어디 있더라']])
+  expect(desk.overlapped()).toBe(false)
+  expect((await desk.lines()).slice(1)).toEqual(['나>아 그것보다 프린터 어디 있더라', '가람>가람: 프린터는 3층에 있어요.'])
+})
+
+it('a newer message from the person does not drop the members named in the message before it', async () => {
+  let go = (): void => undefined
+  const held = new Promise<void>(open => { go = open })
+  const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
+    if (step.bot === '가람' && step.nth === 1) await held
+    return said(`${step.bot}: ${step.request.message.includes('우산') ? '우산은 현관에 있어요.' : '택배는 아직이에요.'}`)
+  })
+  await desk.say('@가람 @나린 택배 왔는지 봐줄래')
+  await vi.waitFor(() => expect(desk.turns.map(turn => turn.bot)).toEqual(['가람']))
+  await desk.say('남는 우산 어디 뒀더라')
+  go()
+  await desk.idle()
+  expect(desk.turns.map(turn => [turn.bot, turn.message.includes('우산')])).toEqual([['가람', false], ['나린', false], ['나린', true]])
+  expect(desk.overlapped()).toBe(false)
+  expect((await desk.lines()).filter(line => line.includes('택배는'))).toEqual(['가람>가람: 택배는 아직이에요.', '나린>나린: 택배는 아직이에요.'])
+  expect((await desk.lines()).filter(line => line.includes('우산은'))).toHaveLength(1)
+})
+
+it('an exact stop word in an idle group room is stored and starts no turn', async () => {
+  const desk = await groupDesk(['가람', '나린', '다솜'], async step => said(`${step.bot}: 왜요?`))
+  await desk.say('그만')
+  await desk.idle()
+  expect(desk.turns).toEqual([])
+  expect(await desk.lines()).toEqual(['나>그만'])
+  expect(await openItems(desk.paths)).toEqual([])
 })
 
 it('when every member passes, the one most recently active in the room answers once, with no pass on its menu', async () => {
@@ -147,7 +204,7 @@ it('a friend\'s bot named while a member\'s words are on screen and not stored y
   expect((await readRooms(desk.paths)).find(room => room.id === desk.group)!.lastActive).toEqual([desk.bots['나린']!.id, desk.bots['다솜']!.id])
 })
 
-it('a member busy in its own room joins the round when free: the other two answer now and its reply lands after theirs', async () => {
+it('a member busy in its own room is not waited for when another is free: the free member is tried first and the busy one is never started for the message', async () => {
   let free = (): void => undefined
   const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
     if (step.bot === '가람' && !step.extra?.room) { await new Promise<void>(open => { free = open }); return said('정리 끝냈어요.') }
@@ -156,37 +213,35 @@ it('a member busy in its own room joins the round when free: the other two answe
   void desk.chat('가람', '지난 회의록 정리해줘')
   await vi.waitFor(() => expect(desk.turns.map(turn => turn.bot)).toEqual(['가람']))
   await desk.say('이번 주 회식 언제가 괜찮아?')
-  await vi.waitFor(async () => expect((await desk.lines()).slice(1).sort()).toEqual(['나린>나린: 저는 금요일이 돼요.', '다솜>다솜: 저는 금요일이 돼요.']))
+  await vi.waitFor(async () => expect((await desk.lines()).slice(1)).toEqual(['나린>나린: 저는 금요일이 돼요.']))
   free()
   await desk.idle()
-  expect((await desk.lines()).slice(1).at(-1)).toBe('가람>가람: 저는 금요일이 돼요.')
-  expect((await desk.lines()).slice(1)).toHaveLength(3)
+  expect(desk.turns.map(turn => turn.bot)).toEqual(['가람', '나린'])
+  expect((await desk.lines()).slice(1)).toEqual(['나린>나린: 저는 금요일이 돼요.'])
 })
 
-it('a stop in the group during a round of members that all heard it ends every running member, and nothing of theirs lands', async () => {
+it('a stop in the group during an unnamed round ends the one member running, starts nobody after it, and nothing lands', async () => {
   const desk = await groupDesk(['가람', '나린', '다솜'], async step => { await new Promise<never>(() => undefined); return said(`${step.bot}: 늦었어요.`) })
   await desk.say('누가 오늘 발표 자료 볼 수 있어?')
-  await vi.waitFor(() => expect(desk.turns).toHaveLength(3))
+  await vi.waitFor(() => expect(desk.turns).toHaveLength(1))
   expect(await desk.tasks.stopChannel(`bot-${desk.group}`)).toBe(true)
   await desk.idle()
   expect(await openItems(desk.paths)).toEqual([])
   expect((await desk.lines()).filter(line => !line.startsWith('나>'))).toEqual([])
-  expect(desk.turns).toHaveLength(3)
+  expect(desk.turns).toHaveLength(1)
 })
 
-it('a round cut off by a quit runs again only for the members that had not finished, each still free to pass', async () => {
-  const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
-    if (step.bot !== '가람') await new Promise<never>(() => undefined)
-    return said('가람: 저는 됐어요.')
-  })
+it('an unnamed round cut off by a quit goes on after the restart: the member that was running runs again, and when it passes the next member is tried', async () => {
+  const desk = await groupDesk(['가람', '나린', '다솜'], async () => { await new Promise<never>(() => undefined); return said('') })
   await desk.say('주말 당직 누가 가능해?')
-  await vi.waitFor(async () => expect(await desk.lines()).toContain('가람>가람: 저는 됐어요.'))
-  await vi.waitFor(() => expect(desk.turns).toHaveLength(3))
-  const again = await peerDesk(NAMES, async step => step.bot === '나린' ? { ...said(''), passed: true } : said(`${step.bot}: 저도 돼요.`), desk.paths)
+  await vi.waitFor(() => expect(desk.turns.map(turn => turn.bot)).toEqual(['가람']))
+  desk.quit()
+  const again = await peerDesk(NAMES, async step => step.bot === '가람' ? { ...said(''), passed: true } : said(`${step.bot}: 저도 돼요.`), desk.paths)
+  again.rooms.heardBy = roomTalk({ paths: again.paths, accept: (request, kind, options) => again.tasks.accept(request, kind, options), speaking: room => again.tasks.floor.speaking(room), broadcast: () => undefined, busy: botId => !!again.tasks.doing(botId), stop: async room => { await again.tasks.stopChannel(botChannel(room)) } }).heardBy
   await again.tasks.resume()
   await again.idle()
-  expect(again.turns.map(turn => turn.bot).sort()).toEqual(['나린', '다솜'])
-  expect((await desk.lines()).slice(1)).toEqual(['가람>가람: 저는 됐어요.', '다솜>다솜: 저도 돼요.'])
+  expect(again.turns.map(turn => turn.bot)).toEqual(['가람', '나린'])
+  expect((await desk.lines()).slice(1)).toEqual(['나린>나린: 저도 돼요.'])
 })
 
 it('everyone named with the room handle answers in member order, and a bot named from outside joins with an event line and then answers', async () => {
@@ -257,7 +312,7 @@ it('a speaker that names other members brings them in: each answers for itself a
   expect(desk.turns.map(turn => turn.bot)).toEqual(['가람', '다솜', '나린', '나린'])
 })
 
-it('a reply to a member\'s message goes to that member alone, as if named, and carries what it answers; a reply to the person\'s own message is heard by every member', async () => {
+it('a reply to a member\'s message goes to that member alone, as if named, and carries what it answers; a reply to the person\'s own message names nobody, so one member is tried at a time', async () => {
   const offered: Record<string, boolean[]> = {}, replied: Record<string, (string | undefined)[]> = {}
   const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
     (offered[step.bot] ??= []).push(!!step.extra?.room?.unaddressed);
@@ -279,8 +334,9 @@ it('a reply to a member\'s message goes to that member alone, as if named, and c
   const again = desk.turns.length
   await desk.say('아 실내 화분 얘기야', mine.id)
   await desk.idle()
-  expect(desk.turns.slice(again).map(turn => turn.bot).sort()).toEqual(['가람', '나린', '다솜'])
-  expect([offered['가람']!.at(-1), offered['나린']!.at(-1), offered['다솜']!.at(-1)]).toEqual([true, true, true])
+  expect(desk.turns.slice(again).map(turn => turn.bot)).toEqual(['나린'])
+  expect(offered['나린']!.at(-1)).toBe(true)
+  expect(offered['다솜']).toBeUndefined()
 })
 
 it('who speaks for a reply is decided by code: the member replied to comes first, ahead of the ones named, and a reply to a bot that is not a member changes nothing', () => {

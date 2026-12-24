@@ -338,6 +338,8 @@ export const en = {
   'card.routine': 'Running a routine',
   'bots.thinking': 'Thinking',
   'bots.working': 'Working',
+  'bots.typing': '{name} is typing',
+  'bubble.unfold': 'Show all',
   'bots.stepFindProcedure': 'Checking for a job it was shown',
   'bots.stepSearchMemory': 'Looking back over earlier talks',
   'bots.stepReadNote': 'Reading a note',

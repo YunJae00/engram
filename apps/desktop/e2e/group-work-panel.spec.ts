@@ -40,7 +40,7 @@ test('a member working in a group shows its live turn and its page in the group 
   await expect(panel.locator('canvas[data-painted]')).toBeVisible({ timeout: 15_000 })
   await expect(speakers).toHaveText(['태오'])
   await expect(typing).toBeVisible()
-  expect(await visibleRows(pane.getByTestId('bots-thread'))).toEqual(['나:@태오 역 앞에 주차할 데 있나 봐줘', '봇:역 앞 지도 볼게요.'])
+  expect(await visibleRows(pane.getByTestId('bots-thread'))).toEqual(['나:@태오 역 앞에 주차할 데 있나 봐줘'])
   await mkdir(SHOTS, { recursive: true })
   await writeFile(`${SHOTS}B1-1-group-working.png`, await windowPng(app, list))
 
