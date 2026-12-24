@@ -1419,7 +1419,7 @@ export function registerIpc(ctx: VaultContext): void {
     if (turn && view) turn = withContext(turn, roomNote(view, bot.id, inRoom?.said ?? []))
     const quoted = request.re ? transcript.find(one => one.id === request.re) : undefined
     if (turn && quoted) turn = withContext(turn, replyNote({ ...quoted, text: withAttached(quoted.text, quoted.attachments) }, bot.id))
-    const savedHistory = (inRoom ? inRoom.history : turn?.peer ? peerHistory(transcript) : transcript.filter(turn => !turn.progress && !turn.error && !turn.sent && !turn.card && !turn.inbox)).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
+    const savedHistory = (inRoom ? inRoom.history : turn?.peer ? peerHistory(transcript) : transcript.filter(one => !one.progress && !one.error && !one.sent && !one.card && !one.inbox && !(turn?.ask && one.key === turn.ask))).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
     if (!request.scheduled || turn) await recordAsk()
     const sayHeld = async (said: string, resend: boolean): Promise<void> => {
       await recordAsk()

@@ -260,6 +260,21 @@ test('a stored turn that waited moves to the end of the thread, once', async () 
   expect((await readBotTranscript(paths, 'b1')).map(turn => turn.text)).toEqual(['먼저 물은 것', '먼저 물은 것의 답', '기다린 말'])
 })
 
+test('a turn that waited moves to the end with every waiting message typed after it still behind it, and a message a turn already took stays where it is', async () => {
+  const paths = await desk()
+  const at = day(0).toISOString()
+  const waits = (text: string, id: string, aside = false) => appendBotTurn(paths, 'b1', { role: 'user', text, at, inbox: id, key: inboxTurnKey(id), ...(aside ? { aside: true } : {}) })
+  await appendBotTurn(paths, 'b1', { role: 'user', text: '장 볼 것 적어 줘', at })
+  await waits('우유도', 'i-1')
+  await waits('이미 읽은 말', 'i-0', true)
+  await waits('달걀은 몇 개?', 'i-2')
+  await appendBotTurn(paths, 'b1', { role: 'assistant', text: '적었어요.', at })
+  await waits('빵도 살까?', 'i-3')
+  expect(await moveBotTurnLast(paths, 'b1', inboxTurnKey('i-1'))).toBe(true)
+  expect((await readBotTranscript(paths, 'b1')).map(turn => turn.text)).toEqual(['장 볼 것 적어 줘', '이미 읽은 말', '적었어요.', '우유도', '달걀은 몇 개?', '빵도 살까?'])
+  expect(await moveBotTurnLast(paths, 'b1', inboxTurnKey('i-1'))).toBe(false)
+})
+
 test('items made in the same instant keep the order they were made in', async () => {
   const paths = await desk()
   const now = day(3)

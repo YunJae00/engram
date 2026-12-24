@@ -110,7 +110,7 @@ const FIXED_KEY = /^(sign-in|usage):/
 export interface PeerTurn { from: { id: string; name: string }; part: Partial<TeamMember> & Pick<TeamMember, 'brief'>; goal: string; due: number; hop: number }
 export interface TurnOutcome { passed?: true; handBack?: HandBack; firstKey?: string; delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
 export interface RoomTurn { id: string; turn?: string; unaddressed?: true }
-export interface TaskTurn { room?: RoomTurn; peer?: PeerTurn; teammate?: Persona; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; stored?: true }
+export interface TaskTurn { room?: RoomTurn; peer?: PeerTurn; teammate?: Persona; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; stored?: true; ask?: string }
 export type AcceptKind = Extract<InboxKind, 'user' | 'scheduled'>
 export interface Accepted { queued: boolean; id?: string; started: Promise<void>; done: Promise<void> }
 type Reason = Parameters<typeof continuationPrompt>[1]
@@ -646,7 +646,7 @@ export function taskRunner(deps: {
         : resumed ? { context: withScheduled(resumed, `Continue the original task with this new instruction. Inspect the current state before repeating any action.\nOriginal task: ${resumed.goal}`) }
         : request.scheduled ? { get context() { return [scheduledTurn(request.context), hint()].filter(Boolean).join('\n\n') } }
         : { get context() { return hint() || undefined } }
-      after = await turn(task.id, { ...request, channel }, stored || item.room ? Object.defineProperties<TaskTurn>({ ...(stored ? { stored: true as const } : {}), ...(item.room ? { room: { id: item.room, ...(item.turn ? { turn: item.turn } : {}), ...(item.unaddressed ? { unaddressed: true as const } : {}) } } : {}) }, Object.getOwnPropertyDescriptors(extra)) : extra)
+      after = await turn(task.id, { ...request, channel }, stored || item.room ? Object.defineProperties<TaskTurn>({ ...(stored ? { stored: true as const, ask: inboxTurnKey(item.id) } : {}), ...(item.room ? { room: { id: item.room, ...(item.turn ? { turn: item.turn } : {}), ...(item.unaddressed ? { unaddressed: true as const } : {}) } } : {}) }, Object.getOwnPropertyDescriptors(extra)) : extra)
       if (after?.state === 'running') await proceed(after.id, nextReason(after))
       else await finished(after)
     } catch (error) {
@@ -676,8 +676,8 @@ export function taskRunner(deps: {
       else if (own && ['queued', 'running'].includes(own.state)) { owners.set(channelOf(own), own.id); thisRun.add(own.id); await proceed(own.id, own.approvals.some(a => a.answer && !a.settled) ? 'approved' : 'restart') }
       else if (!own) {
         await accepting.get(item.id)
-        const kept = item.kind === 'user' && !item.room && !live.has(item.id) ? await keptTurn(paths, item.botId, inboxTurnKey(item.id)) : undefined, stored = !!kept || item.kind === 'bot' || !!item.room
-        if (kept && !kept.aside) await moveBotTurnLast(paths, item.botId, inboxTurnKey(item.id))
+        const kept = item.kind === 'user' && !item.room ? await keptTurn(paths, item.botId, inboxTurnKey(item.id)) : undefined, stored = !!kept || item.kind === 'bot' || !!item.room
+        if (kept?.inbox && !kept.aside) await moveBotTurnLast(paths, item.botId, inboxTurnKey(item.id))
         const asked = (item.room ? undefined : live.get(item.id)) ?? { engineId: '', botId: item.botId, message: item.text, ...item.request, ...(item.turn ? { turn: item.turn } : {}), history: (item.kind === 'bot' ? peerHistory(await readBotTranscript(paths, item.botId)) : (await readBotTranscript(paths, item.botId)).filter(one => !one.progress && !one.error && !one.sent && !one.card && one.inbox !== item.id)).map(one => ({ role: one.role, text: one.text, at: one.at, ...(one.attachments ? { attachments: one.attachments } : {}) })) }
         await direct(item, asked, stored)
       }
@@ -812,10 +812,10 @@ export function taskRunner(deps: {
     if (kind === 'user' && !guest) void resolveUnread(botId, messageWords(withoutSecrets(request.message, request.message), request.attachments).trim()).catch(error => flog('inbox', error))
     const settled = (): void => { accepting.delete(id); settle() }
     const accepted = await queuedAfter(botId, id, watch(id)).catch((error: unknown) => { settled(); throw error })
-    if (!accepted.queued) { settled(); return accepted }
-    live.delete(id)
-    if (kind === 'user' && !guest) await appendBotTurn(paths, botId, { role: 'user', text: withoutSecrets(request.message, request.message), at: added.item.createdAt, ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.turn ? { turn: request.turn } : {}), ...(request.re ? { re: request.re } : {}), ...(options.aside ? { aside: true } : {}), inbox: id, key: inboxTurnKey(id) }).finally(settled)
-    else settled()
+    if (accepted.queued) live.delete(id)
+    const row = kind === 'user' && !guest ? appendBotTurn(paths, botId, { role: 'user', text: withoutSecrets(request.message, request.message), at: added.item.createdAt, ...(request.attachments?.length ? { attachments: request.attachments } : {}), ...(request.turn ? { turn: request.turn } : {}), ...(request.re ? { re: request.re } : {}), ...(accepted.queued ? { ...(options.aside ? { aside: true } : {}), inbox: id } : {}), key: inboxTurnKey(id) }) : Promise.resolve(undefined)
+    await (accepted.queued ? row : row.catch((error: unknown) => { flog('inbox', error) })).finally(settled)
+    if (!accepted.queued) return accepted
     inboxChanged(botId)
     if (kind === 'user' && !options.aside && !guest) setTimeout(() => { void openItems(paths, botId).then(open => { if (open.some(item => item.id === id && item.state === 'queued')) deps.broadcast({ type: 'bot:step', channel, line: waitLine(readsKorean(request.message)) }) }).catch(error => flog('inbox', error)) }, YIELD_MS).unref()
     return accepted

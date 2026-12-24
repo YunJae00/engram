@@ -34,7 +34,6 @@ async function room(ask: string, step: Step) {
     abort: () => wake?.(),
     halt: channel => t.runner.stopChannel(channel),
   })
-  await appendBotTurn(t.paths, BOT, { role: 'user', text: ask, at: new Date().toISOString() })
   heard.events.length = 0
   const started = t.chat(ask)
   const said = async (words?: string, where: string | undefined = ROOM) => {
@@ -156,7 +155,6 @@ for (const row of failures) {
       if (!row.after) return { ...done('', 1), unfinished: true, unfinishedReason: 'Price check not started' }
       return { ...done(draft, 1), unfinished: true, unfinishedReason: 'Price check half done' }
     })
-    await appendBotTurn(before.paths, BOT, { role: 'user', text: sale, at: new Date().toISOString() })
     void before.chat(sale)
     await vi.waitFor(() => expect(before.sent).toHaveLength(2))
     const disk: { state: string; texts: string[] }[] = []

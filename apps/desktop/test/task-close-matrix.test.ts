@@ -161,6 +161,6 @@ it('keeps an owner retrying a ready draft in the same run, with no restart and n
     expect((await listTasks(world.paths))[0]!).toMatchObject({ state: 'done', close: { key: before.close!.key, phase: 'delivered' } })
     expect(new Set(world.attemptedKeys)).toEqual(new Set([before.close!.key]))
     expect(world.sent).toHaveLength(1)
-    expect((await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.key).map(turn => turn.text)).toEqual(['수영장은 아침 여섯 시에 열어요.'])
+    expect((await readBotTranscript(world.paths, 'bot-1', Infinity)).filter(turn => turn.key).map(turn => turn.text)).toEqual(['동네 수영장 여는 시간 알려줘', '수영장은 아침 여섯 시에 열어요.'])
   } finally { vi.useRealTimers() }
 })

@@ -520,9 +520,11 @@ export function moveBotTurnLast(paths: VaultPaths, botId: string, key: string): 
     const lines = (await readFile(file, 'utf8').catch(() => '')).split('\n').filter(line => line.trim())
     const at = lines.findIndex(line => { try { return (JSON.parse(line) as BotTurn).key === key } catch { return false } })
     if (at < 0) return false
-    if (at === lines.length - 1) return false
+    const behind = (line: string): boolean => { try { const row = JSON.parse(line) as BotTurn; return row.role === 'user' && !!row.inbox && !row.aside } catch { return false } }
+    const moved = [lines[at]!, ...lines.slice(at + 1).filter(behind)], rest = lines.filter((line, index) => index < at || index > at && !behind(line))
+    if (lines.slice(-moved.length).join('\n') === moved.join('\n')) return false
     const scratch = `${file}.${process.pid}.tmp`
-    await writeFile(scratch, `${[...lines.slice(0, at), ...lines.slice(at + 1), lines[at]].join('\n')}\n`)
+    await writeFile(scratch, `${[...rest, ...moved].join('\n')}\n`)
     await renameWithRetry(scratch, file)
     compactAt.delete(file)
     return true

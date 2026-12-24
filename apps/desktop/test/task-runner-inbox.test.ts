@@ -120,20 +120,20 @@ it('a steering message the running step did not read is answered next and keeps 
   expect(world.sent.map(one => one.request.message)).toEqual(['지난달 지출 정리해 줘', '참, 식비는 따로 묶어 줘', '저녁 일기 쓰기 알림'])
   expect(world.sent[1]!.extra).toMatchObject({ stored: true })
   expect((await readBotTranscript(world.paths, BOT)).map(turn => [turn.role, turn.text, !!turn.aside, !!turn.inbox])).toEqual([
-    ['user', '참, 식비는 따로 묶어 줘', true, false], ['assistant', '답: 지난달 지출 정리해 줘', false, false], ['assistant', '답: 참, 식비는 따로 묶어 줘', false, false], ['assistant', '답: 저녁 일기 쓰기 알림', false, false],
+    ['user', '지난달 지출 정리해 줘', false, false], ['user', '참, 식비는 따로 묶어 줘', true, false], ['assistant', '답: 지난달 지출 정리해 줘', false, false], ['assistant', '답: 참, 식비는 따로 묶어 줘', false, false], ['assistant', '답: 저녁 일기 쓰기 알림', false, false],
   ])
 })
 
 it('a message that waited at the foot of the thread is stored there when its turn starts, after the answer that was running', async () => {
   const { world, running, open } = await held(message => done(`답: ${message}`))
   const waited = await world.runner.accept(said('그리고 교통비 합계도 알려 줘'), 'user')
-  expect((await readBotTranscript(world.paths, BOT)).map(turn => [turn.text, !!turn.inbox])).toEqual([['그리고 교통비 합계도 알려 줘', true]])
+  expect((await readBotTranscript(world.paths, BOT)).map(turn => [turn.text, !!turn.inbox])).toEqual([['지난달 지출 정리해 줘', false], ['그리고 교통비 합계도 알려 줘', true]])
   open()
   await running
   await waited.done
   await vi.waitFor(() => expect(world.runner.activeChannels()).toEqual([]))
   expect(world.sent[1]!.extra).toMatchObject({ stored: true })
-  expect((await readBotTranscript(world.paths, BOT)).map(turn => [turn.role, turn.text, !!turn.inbox])).toEqual([['assistant', '답: 지난달 지출 정리해 줘', false], ['user', '그리고 교통비 합계도 알려 줘', false], ['assistant', '답: 그리고 교통비 합계도 알려 줘', false]])
+  expect((await readBotTranscript(world.paths, BOT)).map(turn => [turn.role, turn.text, !!turn.inbox])).toEqual([['user', '지난달 지출 정리해 줘', false], ['assistant', '답: 지난달 지출 정리해 줘', false], ['user', '그리고 교통비 합계도 알려 줘', false], ['assistant', '답: 그리고 교통비 합계도 알려 줘', false]])
 })
 
 it('the person is told once, after two seconds, that a waiting message is next', async () => {

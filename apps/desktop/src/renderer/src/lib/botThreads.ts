@@ -318,7 +318,8 @@ export function createBotThreads(initialSelected: string | null = null) {
     },
     put(id: string, message: BotMessage): void {
       const messages = thread(id).messages, keyed = message.key ? messages.findIndex(one => one.key === message.key) : -1
-      const at = keyed < 0 && message.role === 'user' && message.inbox ? messages.map(one => one.role === 'user' && !one.key && sameWords(one, message) && (!one.inbox || one.inbox === message.inbox)).lastIndexOf(true) : keyed
+      const taken = lined(message)
+      const at = keyed < 0 && message.role === 'user' && taken ? messages.map(one => one.role === 'user' && !one.key && sameWords(one, message) && (!one.inbox || one.inbox === taken)).lastIndexOf(true) : keyed
       const live = streamingAt(messages), joins = at >= 0 && message.role === 'user' && !!message.aside && !messages[at]!.aside
       patch(id, { messages: joins ? lineUp(messages, at, message) : at >= 0 ? messages.map((one, index) => index === at ? message : one) : live < 0 ? [...messages, message] : [...messages.slice(0, live), message, ...messages.slice(live)] })
     },

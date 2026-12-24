@@ -319,6 +319,9 @@ it.each([1, 2, 3])('words typed before the turn at work can read, %i of them, ar
   })
   const rows = async () => (await readBotTranscript(desk.paths, id)).filter(turn => turn.role === 'user').map(turn => turn.text).slice(1)
   const seen = () => store.thread(id).messages.filter(message => message.role === 'user').map(message => message.text)
+  store.load(id, await readBotTranscript(desk.paths, id))
+  const ASKED = seen()
+  expect(ASKED).toEqual(['이사 준비 목록 파일로 만들어 줘'])
   onBotTurn(room => { if (room === id) void readBotTranscript(desk.paths, id).then(turns => { for (const turn of turns) if (turn.key) store.put(id, toMessage(turn)) }) })
   const sending: Promise<void>[] = []
   for (const [at, text] of WORDS.entries()) {
@@ -331,9 +334,63 @@ it.each([1, 2, 3])('words typed before the turn at work can read, %i of them, ar
   await vi.waitFor(async () => { expect(desk.tasks.activeChannels()).toEqual([]); expect((await openItems(desk.paths)).filter(item => item.kind === 'user')).toEqual([]) })
   expect(read).toEqual(WORDS)
   expect(await rows()).toEqual(WORDS)
-  await vi.waitFor(() => expect(seen()).toEqual(WORDS))
+  await vi.waitFor(() => expect(seen()).toEqual([...ASKED, ...WORDS]))
   store.load(id, await readBotTranscript(desk.paths, id))
-  expect(seen().slice(1)).toEqual(WORDS)
+  expect(seen()).toEqual([...ASKED, ...WORDS])
+  finish()
+  await desk.idle()
+})
+
+it('a message the bot takes at once is in the store before the next one can be taken, so a message typed right after it is never stored above it', async () => {
+  const WORDS = ['수건은 몇 장 챙길까?', '튜브도 적어 줘', '선크림은?']
+  const { desk, id, channel, finish } = await makingDesk(async step => {
+    await wait(300)
+    openFollowUps(channel)
+    await wait(600)
+    const merged = takeFollowUps(channel)
+    closeFollowUps(channel)
+    return said(`${[step.request.message, ...merged].join(' ')} 답이에요.`)
+  })
+  const order: string[] = []
+  onBotTurn((room, turn) => { if (room === id && turn?.role === 'user') order.push(`stored ${turn.text}`) })
+  const take = async (text: string): Promise<void> => { await desk.tasks.accept({ engineId: '', botId: id, channel, message: text, history: [] }, 'user'); order.push(`taken ${text}`) }
+  await Promise.all(WORDS.map(take))
+  expect(order).toEqual(WORDS.flatMap(text => [`stored ${text}`, `taken ${text}`]))
+  await vi.waitFor(async () => { expect(desk.tasks.activeChannels()).toEqual([]); expect((await openItems(desk.paths)).filter(item => item.kind === 'user')).toEqual([]) })
+  const rows = (await readBotTranscript(desk.paths, id)).filter(turn => turn.role === 'user')
+  expect(rows.map(turn => turn.text).slice(1)).toEqual(WORDS)
+  expect(rows.map(turn => turn.inbox)).toEqual(rows.map(() => undefined))
+  finish()
+  await desk.idle()
+})
+
+it('two messages that both had to wait keep their order when the first one gets its turn and a third message hands the second to that turn', async () => {
+  const WORDS = ['먼저 날씨부터 봐 줘', '텐트는 몇 인용이야?', '랜턴도 적어 줘', '장작은 어디서 사?']
+  const read: string[] = []
+  const { desk, id, channel, store, enter, finish } = await makingDesk(async step => {
+    read.push(step.request.message)
+    if (step.request.message === WORDS[0]) { await wait(1000); return said('날씨 봤어요.') }
+    openFollowUps(channel)
+    await wait(1000)
+    const merged = takeFollowUps(channel)
+    read.push(...merged)
+    closeFollowUps(channel)
+    return said(`${[step.request.message, ...merged].join(' ')} 답이에요.`)
+  })
+  const rows = async () => (await readBotTranscript(desk.paths, id)).filter(turn => turn.role === 'user').map(turn => turn.text).slice(1)
+  const sending: Promise<void>[] = []
+  for (const [at, text] of WORDS.entries()) {
+    if (at === 3) await wait(1300)
+    store.setDraft(id, text)
+    sending.push(enter())
+    await wait(20)
+  }
+  await Promise.all(sending)
+  await vi.waitFor(async () => { expect(desk.tasks.activeChannels()).toEqual([]); expect((await openItems(desk.paths)).filter(item => item.kind === 'user')).toEqual([]) })
+  expect(read).toEqual(WORDS)
+  expect(await rows()).toEqual(WORDS)
+  store.load(id, await readBotTranscript(desk.paths, id))
+  expect(store.thread(id).messages.filter(message => message.role === 'user').map(message => message.text).slice(1)).toEqual(WORDS)
   finish()
   await desk.idle()
 })

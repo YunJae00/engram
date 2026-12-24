@@ -100,7 +100,6 @@ it('stores no interim words in any language when a step follows them or the turn
 it('a turn interrupted twice stores one failed row and no host closing line', async () => {
   for (const asked of ['Tell me more', '더 알려줘']) {
     const t = await setup(async () => undefined)
-    await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: asked, at: 'a' })
     await t.chat(asked)
     await t.settle('failed')
     expect(t.events.filter(e => e.type === 'chat:done')).toEqual([])
@@ -111,7 +110,6 @@ it('a turn interrupted twice stores one failed row and no host closing line', as
 
 it('writes no outcome for a turn the person stopped', async () => {
   const t = await setup(async (_request, _turn, _extra, runner) => { await runner.stopChannel('bot-bot-1'); return undefined })
-  await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: 'Tell me more', at: 'a' })
   await t.chat('Tell me more')
   await t.settle('stopped')
   expect((await readBotTranscript(t.paths, 'bot-1')).map(turn => turn.role)).toEqual(['user'])

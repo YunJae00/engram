@@ -9,7 +9,6 @@ const assistant = async (paths: Parameters<typeof readBotTranscript>[0]) => (awa
 describe('a task that ends without the model answering', () => {
   it('keeps a partial budget answer without a host limit line when no further call fits', async () => {
     const t = await setup(async () => ({ ...done('창고 재고는 세 곳 중 두 곳까지 확인했어요.'), tokensUsed: TASK_TOKEN_BUDGET, budgetExhausted: true }))
-    await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '창고 세 곳 재고 맞춰봐', at: new Date().toISOString() })
     await t.chat('창고 세 곳 재고 맞춰봐')
     await t.settle('done')
     expect(texts(t.events, 'chat:error')).toEqual([])
@@ -22,7 +21,6 @@ describe('a task that ends without the model answering', () => {
       const t = await setup(async () => done('never'))
       const task = await createTask(t.paths, asked, 'bot-1')
       await updateTask(t.paths, task.id, x => { x.state = 'waiting'; x.question = 'Which?'; x.turns = TASK_MAX_TURNS })
-      await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: asked, at: new Date().toISOString() })
       await t.chat(asked)
       expect(t.sent).toHaveLength(0)
       expect((await listTasks(t.paths)).at(-1)!.state).toBe('failed')
@@ -34,7 +32,6 @@ describe('a task that ends without the model answering', () => {
 
   it('a model call that throws is tried once more, then stored as one failed row of its kind and never as the task limit line', async () => {
     const t = await setup(async () => { throw new Error('Upstream gateway closed the stream') })
-    await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '택배 송장 번호 모아줘', at: new Date().toISOString() })
     await t.chat('택배 송장 번호 모아줘')
     expect(t.sent).toHaveLength(2)
     expect(texts(t.events, 'chat:error')).toEqual(['Upstream gateway closed the stream'])
@@ -45,7 +42,6 @@ describe('a task that ends without the model answering', () => {
 
   it('a trusted sign-in error ends the task with the sign-in line in the thread language', async () => {
     const t = await setup(async () => { throw new AuthError() })
-    await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '주간 회의 안건 뽑아줘', at: new Date().toISOString() })
     await t.chat('주간 회의 안건 뽑아줘')
     expect(texts(t.events, 'chat:error')).toEqual([])
     expect((await assistant(t.paths)).map(turn => turn.text)).toEqual([expect.stringMatching(/^AI가 아직 연결되지 않았어요/)])
@@ -55,7 +51,6 @@ describe('a task that ends without the model answering', () => {
     let signedIn = false
     const t = await setup(async () => { if (!signedIn) throw new AuthError(); return done('화분 세 개 모두 물 줬어요.') })
     const ask = async (text: string, state: string) => {
-      await appendBotTurn(t.paths, 'bot-1', { role: 'user', text, at: new Date().toISOString() })
       await t.chat(text)
       await t.settle(state)
     }
@@ -73,7 +68,6 @@ describe('a task that ends without the model answering', () => {
 
   it('asks once more after an empty answer, and a second empty one is one stored failed row, never the task limit line', async () => {
     const t = await setup(async () => done(''))
-    await appendBotTurn(t.paths, 'bot-1', { role: 'user', text: '출장비 영수증 합쳐줘', at: new Date().toISOString() })
     await t.chat('출장비 영수증 합쳐줘')
     await t.settle('failed')
     expect(t.sent).toHaveLength(2)
