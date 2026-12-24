@@ -125,8 +125,20 @@ function setCard(lane: string, card: PermissionCardDto | null): void {
   if (card && !cards.has(lane)) arrived({ room: botOfPlace(lane) ?? '', key: `permission:${lane}:${++raised}`, body: card.title, waits: true })
   if (card) cards.set(lane, card); else cards.delete(lane)
   for (const win of BrowserWindow.getAllWindows()) win.webContents.send('desktop:permissionCardChanged', lane, card)
+  cardChanged(lane)
 }
 export const permissionCardShown = (lane: string): boolean => cards.has(lane)
+export const permissionAsked = (lane: string): PermissionName | undefined => cards.get(lane)?.permission
+let cardChanged: (lane: string) => void = () => undefined
+export function onPermissionCard(changed: (lane: string) => void): void { cardChanged = changed }
+const testState = (): Partial<Record<PermissionName, boolean>> => (globalThis as { __engramPermissionState?: Partial<Record<PermissionName, boolean>> }).__engramPermissionState ?? {}
+export async function permissionsOff(): Promise<PermissionName[]> {
+  if (testing()) return [...ORDER, 'microphone' as const].filter(name => testState()[name] === false)
+  if (process.platform === 'win32') return await windowsMicrophone((await import('./desktop-access.js')).catalogHost()).catch(() => true) ? [] : ['microphone']
+  if (process.platform !== 'darwin') return []
+  const now = permissionStateNow(), microphone = systemPreferences.getMediaAccessStatus('microphone')
+  return [...ORDER.filter(name => now[name] === false), ...(microphone === 'denied' || microphone === 'restricted' ? ['microphone' as const] : [])]
+}
 export async function openPermissionPane(name: unknown): Promise<void> {
   const url = typeof name === 'string' && Object.hasOwn(PRIVACY_PANE, name) ? PRIVACY_PANE[name as PermissionName] : undefined
   if (!url || !isPrivacyPane(url)) throw new Error('Unknown permission.')
@@ -160,7 +172,7 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 async function isOn(name: PermissionName, signal?: AbortSignal): Promise<boolean> {
-  if (testing()) return (globalThis as { __engramPermissionState?: Partial<Record<PermissionName, boolean>> }).__engramPermissionState?.[name] === true
+  if (testing()) return testState()[name] === true
   if (name === 'microphone') return process.platform === 'win32' ? windowsMicrophone((await import('./desktop-access.js')).catalogHost(), signal) : systemPreferences.getMediaAccessStatus('microphone') === 'granted'
   const timeout = AbortSignal.timeout(PERMISSION_READ_MS)
   const host = (await import('./desktop-access.js')).catalogHost()

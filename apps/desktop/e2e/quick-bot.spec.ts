@@ -168,7 +168,7 @@ test('missing AI keeps the draft and says so on the pill line, and composition E
   await expect(input).toHaveValue('한글 작성 중')
   await app.evaluate(() => { process.env['ENGRAM_ENGINE'] = 'none' })
   await input.press('Enter')
-  await expect(popup.getByTestId('voice-pill')).toHaveAttribute('data-state', 'signIn')
+  await expect(popup.getByTestId('voice-pill')).toHaveAttribute('data-setup', 'signIn')
   await expect(popup.getByTestId('voice-line')).toHaveText('Sign in to an AI in Settings first.')
   await expect(input).toHaveValue('한글 작성 중')
   await expect.poll(visible).toBe(true)

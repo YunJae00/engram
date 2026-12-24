@@ -76,17 +76,18 @@ it('first turn shows the real input monitoring state', async () => {
   expect(await silent.permissionStateTool(() => hung).run({}, { task: 'what permissions does Openus have?' })).toContain('Input Monitoring: not checked yet')
 }, 10_000)
 
-it('permission read needs no app-control consent', async () => {
+it('permission read and app reads raise no card', async () => {
   fake.host = host({ accessibility: true, screenRecording: false, inputMonitoring: false })
-  const consent = { enabled: vi.fn(async () => false), enable: vi.fn(async () => undefined), ask: vi.fn(async () => 'cancel' as const) }
+  const consent = { ask: vi.fn(async () => 'cancel' as const) }
   const listRun = vi.fn(async () => '[]')
   const machine = { volume: osascript, permissionState: (args: Record<string, unknown>, context: { task: string }) => permissionStateTool(catalogHost).run(args, context) }
   const tools = desktopOptIn([{ name: 'list_apps', description: 'List app launchers.', argsSchema: {}, run: listRun }], consent, machine)
   const read = tools.find(tool => tool.name === 'permission_state')!
   const ko = await read.run({}, { task: '권한 뭐 켜져 있어?' })
   for (const line of ['손쉬운 사용: 켜짐', '화면 기록: 꺼짐', '입력 모니터링: 꺼짐']) expect(ko).toContain(line)
-  expect(consent.ask).not.toHaveBeenCalled(); expect(consent.enable).not.toHaveBeenCalled(); expect(consent.enabled).not.toHaveBeenCalled()
+  expect(consent.ask).not.toHaveBeenCalled()
   expect(listRun).not.toHaveBeenCalled()
-  await expect(tools.find(tool => tool.name === 'list_apps')!.run({}, { task: 'list apps' })).rejects.toThrow('not approved')
+  expect(await tools.find(tool => tool.name === 'list_apps')!.run({}, { task: 'list apps' })).toBe('[]')
+  expect(consent.ask).not.toHaveBeenCalled()
   expect(desktopOptIn([{ name: 'read_desktop', description: 'Read app', argsSchema: {}, run: vi.fn() }], consent, machine).some(tool => tool.name === 'permission_state')).toBe(false)
 })

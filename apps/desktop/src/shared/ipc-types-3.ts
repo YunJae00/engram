@@ -85,9 +85,10 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   engineOpenLogin(id: 'claude' | 'codex', profile?: string): Promise<void>
   engineDisconnect(id: 'claude' | 'codex'): Promise<void>
     engineStates(ids?: ('claude' | 'codex')[]): Promise<EngineStatusDto[]>
-    brainConnectionGet(provider: BrainConnectionProvider): Promise<BrainConnectionDto | null>
-    brainConnectionSet(provider: BrainConnectionProvider, input: BrainConnectionInput): Promise<BrainConnectionDto>
-    brainConnectionClear(provider: BrainConnectionProvider): Promise<void>
+    brainConnectionGet(provider: ConnectionTarget): Promise<BrainConnectionDto | null>
+    brainConnectionSet(provider: ConnectionTarget, input: BrainConnectionInput): Promise<BrainConnectionDto | { error: ConnectionCode }>
+    brainConnectionTest(provider: ConnectionTarget, input: BrainConnectionInput): Promise<{ ok: true } | { error: ConnectionCode }>
+    brainConnectionClear(provider: ConnectionTarget): Promise<void>
     accountProfiles(): Promise<import('./account-profiles.js').AccountProfiles>
     accountProfileStates(): Promise<import('./account-profiles.js').AccountProfileState[]>
     accountProfileAdd(provider: 'claude' | 'codex', name: string): Promise<import('./account-profiles.js').AccountProfiles>
@@ -97,7 +98,8 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   escapeVoice(): void
   voiceLayout(height: number): Promise<void>
   voiceSay(text: string): Promise<boolean>
-  voiceState(): Promise<{ room: string | null; ai: boolean; listening: boolean }>
+  voiceState(): Promise<{ room: string | null; listening: boolean; setup: import('./voice-setup.js').SetupItem | null }>
+  setupMissing(): Promise<import('./voice-setup.js').SetupItem[]>
   voiceShortcutTaken(): Promise<boolean>
   resetApp(): Promise<boolean>
   toggleVoice(): Promise<void>
@@ -186,9 +188,15 @@ export interface ModelChoiceDto {
 
 export type BrainConnectionProvider = 'claude' | 'codex'
 
-export interface BrainConnectionInput { baseUrl: string; key: string; model: string }
+export type ConnectionTarget = BrainConnectionProvider | 'hands'
 
-export interface BrainConnectionDto { provider: BrainConnectionProvider; baseUrl: string; model: string; keyHint: string; usable: boolean }
+export type ConnectionCode = 'address' | 'addressParts' | 'key' | 'model' | 'modelMissing' | 'wire' | 'storage' | 'otherAccount' | 'accountChanged' | 'refused' | 'status' | 'incomplete' | 'unreachable' | 'failed'
+
+export type SpeechCause = 'microphone' | 'download' | 'unavailable' | 'failed'
+
+export interface BrainConnectionInput { baseUrl: string; key: string; model: string; wire?: BrainConnectionProvider }
+
+export interface BrainConnectionDto { provider: ConnectionTarget; baseUrl: string; model: string; keyHint: string; usable: boolean; wire?: BrainConnectionProvider }
 
 export interface EngineLoginDto {
   id: 'claude' | 'codex'

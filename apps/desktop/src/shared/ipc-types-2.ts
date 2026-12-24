@@ -93,7 +93,10 @@ export type EngramEvent =
   | { type: 'bot:quiet'; botId: string }
   | { type: 'speech:heard'; room: string; text: string; final: boolean }
   | { type: 'speech:listening'; room: string | null; pill?: true }
-  | { type: 'pill:open'; room: string | null; ai: boolean }
+  | { type: 'pill:open'; room: string | null }
+  | { type: 'pill:setup'; item: import('./voice-setup.js').SetupItem | null }
+  | { type: 'speech:fetch'; percent: number | null }
+  | { type: 'speech:failed'; room: string; pill?: true; cause: import('./ipc-types-3.js').SpeechCause }
   | { type: 'brain:setup' }
   | { type: 'settings:changed'; settings: AppSettingsDto }
   | { type: 'notices:changed' }

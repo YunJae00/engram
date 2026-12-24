@@ -1,7 +1,13 @@
 import './helpers/as-mac.js'
 import { expect, it, vi } from 'vitest'
 const fake = vi.hoisted(() => ({
-  heard: undefined as undefined | ((event: { onset: true } | { final: boolean; text: string }) => void),
+  heard: undefined as undefined | ((event: { onset: true } | { final: boolean; text: string } | { asset: number }) => void),
+  assets: [] as Record<string, unknown>[],
+  onAsset: undefined as undefined | (() => Promise<void>),
+  helper: true,
+  asked: undefined as string | undefined,
+  off: [] as string[],
+  cardChanged: (() => undefined) as (lane: string) => void,
   sent: [] as Record<string, unknown>[],
   onStop: undefined as undefined | (() => void),
   onStart: undefined as undefined | ((signal?: AbortSignal) => Promise<void>),
@@ -17,15 +23,19 @@ vi.mock('electron', () => ({
 vi.mock('../src/main/desktop-permission.js', () => ({ permissionFailure: async () => ({}) }))
 vi.mock('../src/main/desktop-permission-state.js', () => ({
   waitForPermission: (_lane: string, _failure: unknown, context: { signal?: AbortSignal }) => fake.permission!(context.signal),
+  onPermissionCard: (changed: (lane: string) => void) => { fake.cardChanged = changed },
+  permissionAsked: () => fake.asked,
+  permissionsOff: async () => fake.off,
 }))
 vi.mock('../src/main/desktop-host.js', () => ({
   DesktopHost: class {
-    static available() { return true }
+    static available() { return fake.helper }
     async speech() { return 'ready' }
     closed = false
     constructor(_revoked: unknown, heard: NonNullable<typeof fake.heard>) { fake.heard = event => { if (!this.closed) heard(event) } }
     close() { this.closed = true }
     async request(method: string, args: Record<string, unknown>, signal?: AbortSignal) {
+      if (method === 'speechAsset') { fake.assets.push(args); await fake.onAsset?.(); return { state: 'ready' } }
       fake.sent.push({ method, ...args })
       if (args['do'] === 'stop') fake.onStop?.()
       if (args['do'] === 'start') await fake.onStart?.(signal)
@@ -58,7 +68,7 @@ it('a final the helper flushes while listening stops is still said in the room, 
   fake.onStop = undefined
   fake.heard!({ final: true, text: '늦게 온 말' })
   await settle()
-  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }])
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start', language: 'ko' }, { method: 'listen', do: 'stop' }])
   expect(said).toEqual(['a:대구도 넣어 줘'])
 })
 
@@ -73,7 +83,7 @@ it('starting in another room ends the first session first, so its flushed final 
   fake.onStop = undefined
   fake.heard!({ final: true, text: '둘째 방 말' })
   await settle()
-  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start' }])
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start', language: 'ko' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start', language: 'ko' }])
   expect(said).toEqual(['a:첫 방 말', 'a:끝에 잡힌 말', 'b:둘째 방 말'])
 })
 
@@ -86,7 +96,7 @@ it('starts asked at once run one after another, and the same room again keeps it
   fake.onStop = undefined
   fake.heard!({ final: true, text: '마지막 말' })
   await settle()
-  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start' }, { method: 'listen', do: 'start' }])
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start', language: 'ko' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start', language: 'ko' }, { method: 'listen', do: 'start', language: 'ko' }])
   expect(said).toEqual(['c:사이에 들린 말', 'd:마지막 말'])
 })
 
@@ -154,7 +164,7 @@ it('a start that times out or fails tells the helper to stop, and words it catch
   await listen('b', true)
   fake.heard!({ final: true, text: '새 방 말' })
   await settle()
-  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start' }])
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start', language: 'ko' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start', language: 'ko' }])
   expect(said).toEqual(['b:새 방 말'])
   await listen(null, true)
 })
@@ -171,7 +181,7 @@ it('a stop while the helper is still getting ready cancels that start at once an
   expect(await starting).toBeInstanceOf(DOMException)
   fake.heard!({ final: true, text: '멈춘 뒤 들린 말' })
   await settle()
-  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }])
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start', language: 'ko' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }])
   expect(said).toEqual([])
 })
 
@@ -192,7 +202,7 @@ it('a start cancelled or timed out after the helper began listening keeps its ro
   fake.onStop = undefined
   fake.heard!({ final: true, text: '멈춘 뒤 들린 말' })
   await settle()
-  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }])
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start', language: 'ko' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start', language: 'ko' }, { method: 'listen', do: 'stop' }])
   expect(said).toEqual(['a:취소 전에 한 말', 'b:늦은 답 전에 한 말'])
 })
 
@@ -209,7 +219,7 @@ it('a stop while the microphone permission is still being asked never turns the 
   fake.micStatus = 'granted'
   fake.permission = undefined
   await listen('b', true)
-  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }])
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start', language: 'ko' }])
   expect(said).toEqual([])
   await listen(null, true)
 })
@@ -233,7 +243,7 @@ it('a stop that fails or times out retires that helper, so its late words never 
   await listen('c', true)
   first({ final: true, text: '더 늦은 말' })
   await settle()
-  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start' }])
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start', language: 'ko' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start', language: 'ko' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start', language: 'ko' }])
   expect(said).toEqual(['b:새 방 말'])
   await listen(null, true)
 })
@@ -254,16 +264,18 @@ it('heard words are shown in the room listening is bound to, partials included, 
   expect(said).toEqual(['a:내일 회의 잡아 줘'])
 })
 
-const windowSpeech = (host: { busy?: boolean; ai?: boolean } = {}) => {
+const windowSpeech = (host: { busy?: boolean; ai?: boolean; korean?: boolean; system?: number } = {}) => {
   fake.sent.length = 0
-  const said: string[] = [], shown: unknown[] = [], pills: unknown[] = [], asides: string[] = [], stops: string[] = []
+  fake.assets.length = 0
+  const said: string[] = [], shown: unknown[] = [], pills: unknown[] = [], setups: unknown[] = [], failed: unknown[] = [], asides: string[] = [], stops: string[] = []
   const seen: ((event: EngramEvent) => void)[] = []
   const voice = registerSpeechIpc({
     stop: async channel => { stops.push(channel) },
     watch: one => { seen.push(one) },
     primary: async () => 'p',
     signedIn: async () => host.ai !== false,
-    korean: async () => true,
+    korean: async () => host.korean !== false,
+    system: () => host.system ?? 26,
     typed: () => undefined,
     friendRoom: () => false,
     friend: async () => undefined,
@@ -272,12 +284,14 @@ const windowSpeech = (host: { busy?: boolean; ai?: boolean } = {}) => {
     start: async (room, text) => { said.push(`${room}:${text}`) },
   }, event => {
     if (event.type === 'speech:listening') shown.push(event.pill ? `${event.room} pill` : event.room)
-    if (event.type === 'pill:open') pills.push([event.room, event.ai])
+    if (event.type === 'pill:open') pills.push(event.room)
+    if (event.type === 'pill:setup') setups.push(event.item)
+    if (event.type === 'speech:failed') failed.push([event.room, event.pill === true, event.cause])
   })
   const listen = (sender: EventEmitter, room: string | null) => fake.handlers['speech:listen']!({ sender }, room, true)
   const watching = (sender: EventEmitter) => ['destroyed', 'did-navigate', 'render-process-gone'].map(name => sender.listenerCount(name))
   const tell = (event: EngramEvent): void => { for (const one of seen) one(event) }
-  return { said, shown, pills, asides, stops, tell, voice, listen, watching }
+  return { said, shown, pills, setups, failed, asides, stops, tell, voice, listen, watching }
 }
 
 it('Esc stops a run the pill started, once, also after the pill has closed, and never a run it did not start', async () => {
@@ -380,14 +394,15 @@ it('words typed into the pill and words spoken to it take the same way to the pr
 })
 
 it('with no AI signed in the pill opens saying so, the microphone stays off and nothing typed is sent', async () => {
-  const { said, asides, pills, shown, voice } = windowSpeech({ ai: false })
+  const { said, asides, pills, setups, shown, voice } = windowSpeech({ ai: false })
   await voice.open()
   expect(await voice.say('이건 가면 안 돼요')).toBe(false)
   expect(fake.sent).toEqual([])
   expect(shown).toEqual([])
-  expect(pills).toEqual([['p', false], ['p', false]])
+  expect(pills).toEqual(['p'])
+  expect(setups).toEqual([{ kind: 'signIn' }, { kind: 'signIn' }])
   expect([...said, ...asides]).toEqual([])
-  expect(await fake.handlers['pill:state']!({})).toEqual({ room: 'p', ai: false, listening: false })
+  expect(await fake.handlers['pill:state']!({})).toEqual({ room: 'p', listening: false, setup: { kind: 'signIn' } })
   voice.close()
 })
 
@@ -411,8 +426,8 @@ it('the helper is told to listen from one place only, and that place is reached 
   expect(sources.filter(([, source]) => /\bspeechInput\(/.test(source)).map(([file]) => file)).toEqual(['speech.ts'])
   const own = sources.find(([file]) => file === 'speech.ts')![1]
   expect(own.match(/\bspeechInput\(/g)).toHaveLength(2)
-  expect(own.match(/[^.\w](?:real|listen)\(/g) ?? []).toEqual([' listen('])
-  expect(own).toContain('listeningSession(testing ? async () => undefined : real,')
+  expect(own.match(/[^.\w](?:real|listen)\(/g) ?? []).toEqual([' listen(', ' real('])
+  expect(own).toContain('listeningSession(async (next, korean) => {\n    await real(next, korean)')
   expect(own).not.toMatch(/surfaceRoom|BrowserWindow/)
 })
 
@@ -446,7 +461,7 @@ it('a window closed while the microphone is still starting cancels that start an
   fake.heard!({ final: true, text: '닫힌 뒤 들린 말' })
   await settle()
   expect(watching(room)).toEqual([0, 0, 0])
-  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }])
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start', language: 'ko' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'stop' }])
   expect(shown).toEqual([null, null])
   expect(said).toEqual([])
 })
@@ -461,7 +476,7 @@ it('closing a window that no longer listens leaves the other window listening, a
   idle.emit('destroyed')
   fake.heard!({ final: true, text: '둘째 창 말' })
   await settle()
-  expect(fake.sent).toEqual([{ method: 'listen', do: 'start' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start' }])
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start', language: 'ko' }, { method: 'listen', do: 'stop' }, { method: 'listen', do: 'start', language: 'ko' }])
   await listen(first, null)
   expect(watching(second)).toEqual([0, 0, 0])
   expect(shown).toEqual(['a', 'b', null])
@@ -475,4 +490,116 @@ it('a start that fails lets go of its window', async () => {
   await expect(listen(room, 'a')).rejects.toThrow('helper failed')
   fake.onStart = undefined
   expect(watching(room)).toEqual([0, 0, 0])
+})
+
+it('a refused microphone shows on the pill with the pane to open, and listening starts by itself once it is allowed', async () => {
+  const { shown, setups, voice } = windowSpeech()
+  fake.micStatus = 'denied'
+  let allow: (state: 'on' | 'off') => void = () => undefined
+  fake.permission = () => new Promise(resolve => { allow = resolve })
+  const opening = voice.open()
+  await settle()
+  fake.asked = 'microphone'
+  fake.cardChanged('bot-p')
+  await settle()
+  expect(setups.at(-1)).toEqual({ kind: 'permission', name: 'microphone' })
+  expect(voice.held()).toBe(true)
+  expect(fake.sent).toEqual([])
+  fake.asked = undefined
+  fake.cardChanged('bot-p')
+  allow('on')
+  await opening
+  await settle()
+  expect(setups.at(-1)).toBeNull()
+  expect(shown).toEqual(['p pill'])
+  expect(fake.sent).toEqual([{ method: 'listen', do: 'start', language: 'ko' }])
+  fake.micStatus = 'granted'
+  fake.permission = undefined
+  voice.close()
+})
+
+it('a microphone still refused when the wait ends gives the pill one cause, and the pill is no longer held open', async () => {
+  const { failed, voice } = windowSpeech()
+  fake.micStatus = 'denied'
+  fake.permission = async () => 'off'
+  await expect(voice.open()).rejects.toThrow('Microphone')
+  expect(failed).toEqual([['p', true, 'microphone']])
+  expect(voice.held()).toBe(false)
+  fake.micStatus = 'granted'
+  fake.permission = undefined
+  voice.close()
+})
+
+it('what is typed into the pill while a permission is still missing is sent once, and not again when listening starts', async () => {
+  const { said, voice } = windowSpeech()
+  fake.micStatus = 'denied'
+  let allow: (state: 'on' | 'off') => void = () => undefined
+  fake.permission = () => new Promise(resolve => { allow = resolve })
+  const opening = voice.open()
+  await settle()
+  expect(await voice.say('베란다 화분 물 주는 날 적어 둬')).toBe(true)
+  allow('on')
+  await opening
+  await settle()
+  expect(said).toEqual(['p:베란다 화분 물 주는 날 적어 둬'])
+  fake.micStatus = 'granted'
+  fake.permission = undefined
+  voice.close()
+})
+
+it('speech is recognized in the app\'s language: the asset and the listening are asked for in Korean or in English', async () => {
+  for (const [korean, language] of [[true, 'ko'], [false, 'en']] as const) {
+    const { voice } = windowSpeech({ korean })
+    await voice.open()
+    expect(fake.assets).toEqual([{ language, install: false }, { language }])
+    expect(fake.sent).toEqual([{ method: 'listen', do: 'start', language }])
+    voice.close()
+    await settle()
+  }
+})
+
+it('the speech download reports whole percents once each, on the pill as its setup line, and is cleared when it ends', async () => {
+  const { setups, voice } = windowSpeech()
+  const events: unknown[] = []
+  fake.onAsset = async () => { if (fake.assets.at(-1)!['install'] === false) return; for (const asset of [0.4, 0.404, 0.41, 1]) { fake.heard!({ asset }); await settle() } }
+  await voice.open()
+  fake.onAsset = undefined
+  await settle()
+  for (const item of setups) if (item) events.push(item)
+  expect(events).toEqual([{ kind: 'speech', percent: 40 }, { kind: 'speech', percent: 41 }, { kind: 'speech', percent: 100 }])
+  expect(setups.at(-1)).toBeNull()
+  voice.close()
+})
+
+it('a start that fails says why by a cause code, and a start the person cancelled says nothing', async () => {
+  const causes = async (ears: Partial<Record<'microphone' | 'fetch' | 'start', () => Promise<unknown>>>, stop = false): Promise<unknown[]> => {
+    const shown: unknown[] = []
+    const listen = speechInput(async () => undefined, event => { if (event.type === 'speech:failed') shown.push(event.cause) }, () => ({
+      microphone: async () => { await ears.microphone?.(); return true },
+      fetch: async () => { await ears.fetch?.() },
+      start: async () => { await ears.start?.() },
+      stop: async () => undefined,
+    }))
+    const started = listen('a', true).catch(() => undefined)
+    if (stop) void listen(null, true)
+    await started
+    return shown
+  }
+  expect(await causes({ fetch: async () => { throw new Error('socket hang up') } })).toEqual(['download'])
+  expect(await causes({ start: async () => { throw new Error('speech_unavailable: On-device speech recognition is not available on this computer') } })).toEqual(['unavailable'])
+  expect(await causes({ start: async () => { throw new Error('Allow Openus in System Settings → Privacy & Security → Microphone') } })).toEqual(['microphone'])
+  expect(await causes({ start: async () => { throw new Error('pipe closed') } })).toEqual(['failed'])
+  let release = (): void => undefined
+  expect(await causes({ fetch: () => new Promise<void>((_resolve, reject) => { release = () => reject(new Error('stopped')) }).finally(() => undefined), microphone: async () => { setImmediate(() => release()) } }, true)).toEqual([])
+})
+
+it('a missing helper is said on the pill and in the status, and the microphone is not started', async () => {
+  fake.helper = false
+  const gone = windowSpeech()
+  await gone.voice.open()
+  expect(gone.setups).toEqual([{ kind: 'helper' }])
+  expect(await fake.handlers['setup:missing']!({})).toEqual([{ kind: 'helper' }])
+  expect(fake.sent).toEqual([])
+  gone.voice.close()
+  fake.helper = true
 })

@@ -79,7 +79,7 @@ test('the shortcut\'s toggle shows the pill listening with no room window raised
   await expect.poll(async () => (await windows()).some(one => one.startsWith(`room/${encodeURIComponent(lead.id)}:`))).toBe(true)
   await list.evaluate(() => window.engram.toggleVoice())
   await expect.poll(shown).toBe(false)
-  expect(await list.evaluate(() => window.engram.voiceState())).toEqual({ room: null, ai: true, listening: false })
+  expect(await list.evaluate(() => window.engram.voiceState())).toEqual({ room: null, listening: false, setup: null })
 })
 
 test('the list button opens and closes the same pill, and words typed into it are sent like spoken ones', async () => {

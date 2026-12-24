@@ -3,11 +3,16 @@ import { DESK_LOOK_CALLS, deskLoop, type DeskResult } from './desk-loop.js'
 import { currentModelCallContext, withModelCallContext } from './model-call-metrics.js'
 
 export const USE_APP = 'use_app'
+export type DeskPlanner = (prompt: string, signal: AbortSignal) => Promise<string>
+export const vendorPlan = (engine: Engine, workdir: EngineCwd): DeskPlanner => (prompt, signal) => collectResult(engine, { prompt, tier: MODEL_TIER.hands, jsonSchema: DESK_PLAN_SCHEMA, workdir, signal })
+const HELPER_MISSING = JSON.stringify({ status: 'blocked', reason: 'helper_missing', delivery: 'not_delivered' })
 
 export interface UseAppInputs {
   channel: string
   tools: readonly AgentTool[]
   engine: Engine
+  available(): boolean
+  plan(prompt: string, signal: AbortSignal): Promise<string>
   workdir: EngineCwd
   observation(snapshot: string): DeskObservation | undefined
   windows(): Promise<string[]>
@@ -28,9 +33,10 @@ export function useAppTool(inputs: UseAppInputs): AgentTool {
       const goal = typeof args['goal'] === 'string' ? args['goal'].trim() : ''
       const app = typeof args['app'] === 'string' && args['app'].trim() ? args['app'].trim().slice(0, 80) : undefined
       if (!goal || goal.length > 600 || Object.keys(args).some(key => key !== 'goal' && key !== 'app')) return 'use_app takes goal and an optional app name.'
+      if (!inputs.available()) return HELPER_MISSING
       const result = await withModelCallContext(currentModelCallContext() ?? { channel: inputs.channel, purpose: 'task' }, () => deskLoop({
         goal, ...app ? { app } : {}, tools: inputs.tools, context,
-        plan: async (prompt, signal) => extractJson(await collectResult(inputs.engine, { prompt, tier: MODEL_TIER.hands, jsonSchema: DESK_PLAN_SCHEMA, workdir: inputs.workdir, signal })),
+        plan: async (prompt, signal) => extractJson(await inputs.plan(prompt, signal)),
         ...inputs.engine.vision && inputs.engine.runTools ? { look: async (prompt: string, calls: ToolSessionCall[], signal: AbortSignal) => {
           const session = await inputs.engine.runTools!({ system: DESK_LOOK_RULES, prompt, tools: calls, maxCalls: DESK_LOOK_CALLS, tier: MODEL_TIER.build, workdir: inputs.workdir, signal })
           if (session.error) throw new Error(session.error)

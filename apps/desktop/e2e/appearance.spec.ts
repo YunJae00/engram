@@ -182,7 +182,7 @@ test('compact settings are one page of five groups with no advanced tools at 600
   for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('radio', { name: theme === 'light' ? 'Light' : 'Dark', exact: true }).check()
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-    expect(await settings.locator('.settings-panel > *').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-testid') ?? node.className))).toEqual(['settings-theme', 'settings-shortcut', 'settings-ai', 'settings-start-fresh', 'settings-about'])
+    expect(await settings.locator('.settings-panel > *').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-testid') ?? node.className))).toEqual(['settings-theme', 'settings-voice', 'settings-ai', 'settings-start-fresh', 'settings-about'])
     await expect(settings.locator('[data-testid^="settings-nav-"]')).toHaveCount(0)
     await expect(settings.getByTestId('ai-check-filing')).toBeVisible()
     await screenshot(`minimal-settings-general-${theme}-600.png`)

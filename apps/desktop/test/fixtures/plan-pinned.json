@@ -18,8 +18,8 @@
       "codex": { "system": 1935, "tools": 55, "toolChars": 25639, "turn": 372, "conversation": 34385, "fixedTypical": 27943, "fixedCap": 62330, "withMessage": 64330, "withAttachments": 58389 }
     },
     "app-lead-no-desktop-no-office": {
-      "claude": { "system": 1856, "tools": 41, "toolChars": 21821, "turn": 372, "conversation": 34385, "fixedTypical": 24044, "fixedCap": 58431, "withMessage": 60431, "withAttachments": 54490 },
-      "codex": { "system": 1856, "tools": 41, "toolChars": 21288, "turn": 372, "conversation": 34385, "fixedTypical": 23513, "fixedCap": 57900, "withMessage": 59900, "withAttachments": 53959 }
+      "claude": { "system": 1856, "tools": 42, "toolChars": 22102, "turn": 372, "conversation": 34385, "fixedTypical": 24325, "fixedCap": 58712, "withMessage": 60712, "withAttachments": 54771 },
+      "codex": { "system": 1856, "tools": 42, "toolChars": 21556, "turn": 372, "conversation": 34385, "fixedTypical": 23781, "fixedCap": 58168, "withMessage": 60168, "withAttachments": 54227 }
     },
     "app-lead-merge": {
       "claude": { "system": 1935, "tools": 55, "toolChars": 26354, "turn": 3245, "conversation": 34385, "fixedTypical": 31534, "fixedCap": 66027, "withMessage": null, "withAttachments": null },

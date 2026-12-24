@@ -1215,7 +1215,11 @@
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/desk-loop-tool.ts#useAppTool": {
-      "calls": 2,
+      "calls": 1,
+      "owner": "step3-pgen-d"
+    },
+    "apps/desktop/src/main/desk-loop-tool.ts#vendorPlan": {
+      "calls": 1,
       "owner": "step3-pgen-d"
     },
     "apps/desktop/src/main/friend-answer.ts#friendAnswer": {

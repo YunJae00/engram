@@ -80,7 +80,7 @@ internal static class SpeechNative
     private static void Float(IntPtr block, int offset, float value)
     { Marshal.WriteInt32(block, offset, BitConverter.ToInt32(BitConverter.GetBytes(value), 0)); }
 
-    internal static IntPtr Recognizer(string model, string tokens)
+    internal static IntPtr Recognizer(string model, string tokens, string language)
     {
         using (var block = new Block())
         {
@@ -91,7 +91,7 @@ internal static class SpeechNative
             Marshal.WriteInt32(config, Threads, 2);
             Marshal.WriteIntPtr(config, Provider, block.Text("cpu"));
             Marshal.WriteIntPtr(config, SenseVoiceModel, block.Text(Short(model)));
-            Marshal.WriteIntPtr(config, SenseVoiceLanguage, block.Text("ko"));
+            Marshal.WriteIntPtr(config, SenseVoiceLanguage, block.Text(language));
             Marshal.WriteInt32(config, SenseVoiceItn, 1);
             Marshal.WriteIntPtr(config, DecodingMethod, block.Text("greedy_search"));
             var recognizer = SherpaOnnxCreateOfflineRecognizer(config);

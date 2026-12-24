@@ -2,7 +2,8 @@ import { Square } from 'lucide-react'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { api, apiErrorText } from '../api.js'
 import type { CardMark } from 'core'
-import type { AppSettingsDto, BotDto, EngramEvent } from '../../../shared/types.js'
+import type { AppSettingsDto, BotDto, EngramEvent, SpeechCause } from '../../../shared/types.js'
+import type { SetupItem } from '../../../shared/voice-setup.js'
 import { botChannel } from '../../../shared/place.js'
 import { DEFAULT_THEME } from '../../../shared/theme.js'
 import { Answer } from '../components/Answer.js'
@@ -14,16 +15,18 @@ import { pillCards } from '../../../shared/task-waits.js'
 import { threadT } from '../lib/threadLang.js'
 import { t, uiLanguage } from '../i18n.js'
 
-interface Shown { room: string | null; ai: boolean; listening: boolean; heard: string; lane: PillLane }
-const CLOSED: Shown = { room: null, ai: true, listening: false, heard: '', lane: PILL_IDLE }
+interface Shown { room: string | null; setup: SetupItem | null; failed: SpeechCause | null; listening: boolean; heard: string; lane: PillLane }
+const CLOSED: Shown = { room: null, setup: null, failed: null, listening: false, heard: '', lane: PILL_IDLE }
 type Seen = EngramEvent | { type: 'pill:settled' } | { type: 'pill:working'; room: string }
 
 function seen(shown: Shown, event: Seen): Shown {
-  if (event.type === 'pill:open') return event.room === shown.room ? { ...shown, ai: event.ai } : { ...CLOSED, room: event.room, ai: event.ai }
+  if (event.type === 'pill:open') return event.room === shown.room ? { ...shown, failed: null } : { ...CLOSED, room: event.room }
+  if (event.type === 'pill:setup') return { ...shown, setup: event.item }
   if (event.type === 'pill:settled') return { ...shown, lane: pillSettled(shown.lane) }
   if (shown.room === null) return shown
   if (event.type === 'pill:working') return event.room === shown.room && !shown.lane.working ? { ...shown, lane: { working: true, lines: [] } } : shown
-  if (event.type === 'speech:listening') return { ...shown, listening: event.pill === true, ...(event.pill ? {} : { heard: '' }) }
+  if (event.type === 'speech:listening') return { ...shown, listening: event.pill === true, ...(event.pill ? { failed: null } : { heard: '' }) }
+  if (event.type === 'speech:failed') return event.pill && event.room === shown.room ? { ...shown, failed: event.cause } : shown
   if (event.type === 'speech:heard') return event.room === shown.room && shown.listening ? { ...shown, heard: event.text } : shown
   const lane = pillSeen(shown.lane, event, shown.room)
   return lane === shown.lane ? shown : { ...shown, lane }
@@ -45,7 +48,7 @@ export function VoicePill() {
   useEffect(() => {
     document.body.classList.add('voice-host')
     const off = api.onEvent(see)
-    void api.voiceState().then(open => { see({ type: 'pill:open', room: open.room, ai: open.ai }); if (open.listening) see({ type: 'speech:listening', room: open.room, pill: true }) }).catch(() => undefined)
+    void api.voiceState().then(open => { see({ type: 'pill:open', room: open.room }); see({ type: 'pill:setup', item: open.setup }); if (open.listening) see({ type: 'speech:listening', room: open.room, pill: true }) }).catch(() => undefined)
     return () => { off(); document.body.classList.remove('voice-host') }
   }, [])
   useEffect(() => {
@@ -100,14 +103,19 @@ export function VoicePill() {
 
   const name = bot?.name ?? ''
   const words = threadT(uiLanguage())
-  const line = pillLine(words, { ai: shown.ai, listening, name }, lane)
-  return <div className="voice-stage" data-testid="voice-pill" data-state={line.kind} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); api.escapeVoice() } }}>
+  const line = pillLine(words, { setup: shown.setup, listening, name }, lane)
+  const fix = line.kind !== 'setup' || !shown.setup ? null
+    : shown.setup.kind === 'signIn' ? { label: t('banner.login'), run: () => void api.settingsOpen().catch(() => undefined) }
+    : shown.setup.kind === 'permission' ? { label: t('setup.openSettings'), run: (name => () => void api.desktopPermissionPane(name).catch(() => undefined))(shown.setup.name) }
+    : null
+  return <div className="voice-stage" data-testid="voice-pill" data-state={line.kind} data-setup={line.kind === 'setup' ? shown.setup?.kind : undefined} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); api.escapeVoice() } }}>
     <div ref={pillRef} className="voice-pill">
       <div className="voice-row">
         {room !== null && <Avatar name={name} seed={room} {...avatarFace(bot?.avatar)} size={28} state={lane.working ? lane.lines.length ? 'working' : 'thinking' : 'idle'} />}
         <button type="button" className="voice-line" data-testid="voice-line" aria-live="polite" disabled={room === null} title={t('voice.openRoom')} onClick={() => { if (room !== null) void api.roomOpen(room) }}>
           {line.kind === 'answer' ? <Answer text={line.text} compact /> : line.text}
         </button>
+        {fix && <button type="button" className="voice-fix" data-testid="voice-fix" onClick={fix.run}>{fix.label}</button>}
         <button type="button" className="voice-stop" data-testid="voice-stop" aria-label={t('bubble.stop')} title={t('bubble.stop')} onClick={stop}><Square size={12} aria-hidden /></button>
       </div>
       <div className="voice-say">
@@ -127,7 +135,7 @@ export function VoicePill() {
           }} />
       </div>
       {cards.map(card => <ApprovalRow key={card.id} mark={card} t={words} arrived />)}
-      {error && <span className="voice-error" role="alert">{error}</span>}
+      {(error || shown.failed) && <span className="voice-error" role="alert" data-testid="voice-error">{error || t(`speech.failed.${shown.failed!}`)}</span>}
     </div>
   </div>
 }

@@ -18,6 +18,7 @@ internal static class SpeechInput
     internal static string ModelDirectory;
     private static readonly object Gate = new object();
     private static IntPtr recognizer;
+    private static string spoken = "ko";
     private static Timer idle;
     private static SpeechSession live;
 
@@ -44,7 +45,7 @@ internal static class SpeechInput
         return true;
     }
 
-    internal static object Listen(string action, Action<object> send, Func<bool> permitted)
+    internal static object Listen(string action, string language, Action<object> send, Func<bool> permitted)
     {
         lock (Gate)
         {
@@ -54,6 +55,7 @@ internal static class SpeechInput
             if (live != null) return new { listening = true };
             if (State() != "ready") throw new InvalidOperationException(Unavailable);
             if (!MicrophoneAllowed()) throw new InvalidOperationException(MicrophoneOff);
+            if (language != spoken) { Unload(); spoken = language; }
             var session = Open(ModelFile(Vad), send);
             try
             {
@@ -93,7 +95,7 @@ internal static class SpeechInput
         lock (Gate)
         {
             if (idle != null) { idle.Dispose(); idle = null; }
-            if (recognizer == IntPtr.Zero) recognizer = SpeechNative.Recognizer(ModelFile(Model), ModelFile(Tokens));
+            if (recognizer == IntPtr.Zero) recognizer = SpeechNative.Recognizer(ModelFile(Model), ModelFile(Tokens), spoken);
             return recognizer;
         }
     }
@@ -149,12 +151,12 @@ internal static class SpeechInput
             if (State() != "ready") throw new InvalidOperationException("Speech is " + State() + " with the model in " + directory);
             var heard = new List<Dictionary<string, object>>();
             Action<object> hear = delegate(object message) { lock (heard) heard.Add((Dictionary<string, object>)message); };
-            Refused(delegate { Listen("start", hear, delegate { return false; }); }, Cancelled, "A start queued before a stop listened");
+            Refused(delegate { Listen("start", "ko", hear, delegate { return false; }); }, Cancelled, "A start queued before a stop listened");
             if (recognizer != IntPtr.Zero) throw new InvalidOperationException("A stopped start loaded the recognizer");
             Refused(delegate { Open(ModelFile("missing.onnx"), hear); }, Unavailable, "Speech opened without voice detection");
             if (recognizer == IntPtr.Zero || idle == null) throw new InvalidOperationException("A failed start left the recognizer loaded for good");
             var checks = 0;
-            Refused(delegate { Listen("start", hear, delegate { return ++checks == 1; }); }, MicrophoneAllowed() ? Cancelled : MicrophoneOff, "A stop while the recognizer loaded did not keep the microphone off");
+            Refused(delegate { Listen("start", "ko", hear, delegate { return ++checks == 1; }); }, MicrophoneAllowed() ? Cancelled : MicrophoneOff, "A stop while the recognizer loaded did not keep the microphone off");
             var session = Open(ModelFile(Vad), hear);
             var silence = new float[SpeechNative.Rate];
             var audio = new List<float>(silence);

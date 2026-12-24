@@ -14,13 +14,13 @@ vi.mock('electron', () => ({
   },
 }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { brainConnection, brainConnectionDto, clearBrainConnection, codexProviderOverrides, connectionEnvironment, hasBrainConnection, loadBrainConnections, probeConnection, setBrainConnection, validateConnectionInput } from '../src/main/brain-connections.js'
+import { brainConnection, brainConnectionDto, clearBrainConnection, codexProviderOverrides, ConnectionError, connectionEnvironment, handsConnection, hasBrainConnection, loadBrainConnections, probeConnection, setBrainConnection, testBrainConnection, validateConnectionInput } from '../src/main/brain-connections.js'
 
 beforeEach(async () => {
   fake.dir = await mkdtemp(join(process.cwd(), 'tmp', 'engram-connections-')); fake.encryption = true; fake.profile = 'system'; fake.decryptFailure = false
   fake.fetch.mockReset().mockImplementation(async () => new Response(JSON.stringify({ type: 'message', content: [{ type: 'text', text: 'OK' }], status: 'completed', output: [{ content: [{ type: 'output_text', text: 'OK' }] }], answers: { next: { choice: 'ready' } } })))
 })
-afterEach(async () => { fake.profile = 'system'; for (const provider of ['claude', 'codex'] as const) await clearBrainConnection(provider); await rm(fake.dir, { recursive: true, force: true }) })
+afterEach(async () => { fake.profile = 'system'; for (const provider of ['claude', 'codex', 'hands'] as const) await clearBrainConnection(provider); await rm(fake.dir, { recursive: true, force: true }) })
 
 describe('a brain reached by key', () => {
   it('keeps the key sealed on disk and hands the screen only its last letters', async () => {
@@ -152,4 +152,69 @@ it('loads a connections file that still holds a decision entry without an error,
   const written = await readFile(join(fake.dir, 'connections.json'), 'utf8')
   expect(Object.keys(JSON.parse(written)).sort()).toEqual(['claude', 'codex'])
   expect(written).not.toContain('decision')
+})
+
+describe('the planning connection', () => {
+  const typed = { baseUrl: 'https://plan.example/v1/', key: 'sk-plan-wxyz9876', model: 'own-planner' }
+  const code = async (work: () => unknown): Promise<unknown> => { try { await work(); return null } catch (error) { return error instanceof ConnectionError ? error.code : String(error) } }
+
+  it('is stored sealed beside the two AI connections with its wire format, and the screen gets only the last four characters of its key', async () => {
+    const dto = await setBrainConnection('hands', { ...typed, wire: 'codex' })
+    expect(dto).toEqual({ provider: 'hands', baseUrl: 'https://plan.example/v1', model: 'own-planner', keyHint: '…9876', usable: true, wire: 'codex' })
+    expect(JSON.stringify(dto)).not.toContain('sk-plan')
+    const file = await readFile(join(fake.dir, 'connections.json'), 'utf8')
+    expect(file).not.toContain('sk-plan-wxyz9876')
+    expect(JSON.parse(file).hands).toMatchObject({ encrypted: true, wire: 'codex', profile: 'system' })
+    expect(handsConnection()).toEqual({ wire: 'codex', baseUrl: 'https://plan.example/v1', model: 'own-planner', key: 'sk-plan-wxyz9876' })
+    expect(fake.fetch.mock.calls.at(-1)![0]).toBe('https://plan.example/v1/responses')
+    expect([hasBrainConnection('claude'), hasBrainConnection('codex')]).toEqual([false, false])
+    expect([connectionEnvironment('claude'), connectionEnvironment('codex'), codexProviderOverrides()]).toEqual([{}, {}, []])
+    fake.profile = 'work'
+    expect(handsConnection()?.model).toBe('own-planner')
+    await clearBrainConnection('hands')
+    expect(handsConnection()).toBeNull()
+  })
+
+  it('is refused by the same rules as the others, each with its cause code, and is never saved when the test call fails', async () => {
+    expect(await code(() => setBrainConnection('hands', { ...typed }))).toBe('wire')
+    expect(await code(() => setBrainConnection('hands', { ...typed, wire: 'claude', baseUrl: 'http://plan.example' }))).toBe('address')
+    expect(await code(() => setBrainConnection('hands', { ...typed, wire: 'claude', baseUrl: 'https://plan.example?k=1' }))).toBe('addressParts')
+    expect(await code(() => setBrainConnection('hands', { ...typed, wire: 'claude', key: '' }))).toBe('key')
+    expect(await code(() => setBrainConnection('hands', { ...typed, wire: 'claude', model: 'two words' }))).toBe('model')
+    expect(await code(() => setBrainConnection('hands', { ...typed, wire: 'claude', model: '' }))).toBe('modelMissing')
+    fake.encryption = false
+    expect(await code(() => setBrainConnection('hands', { ...typed, wire: 'claude' }))).toBe('storage')
+    fake.encryption = true
+    for (const [reply, cause] of [[new Response('{}', { status: 401 }), 'refused'], [new Response('{}', { status: 503 }), 'status'], [new Response('{}'), 'incomplete']] as const) {
+      fake.fetch.mockImplementationOnce(async () => reply)
+      expect(await code(() => setBrainConnection('hands', { ...typed, wire: 'claude' }))).toBe(cause)
+    }
+    fake.fetch.mockImplementationOnce(async () => { throw new Error('getaddrinfo ENOTFOUND') })
+    expect(await code(() => setBrainConnection('hands', { ...typed, wire: 'claude' }))).toBe('unreachable')
+    expect(handsConnection()).toBeNull()
+  })
+
+  it('the test call tries what is typed, falls back to the saved key and wire when none is typed, and saves nothing', async () => {
+    expect(await testBrainConnection('hands', { ...typed, wire: 'claude' })).toBeNull()
+    expect(handsConnection()).toBeNull()
+    expect(await code(() => testBrainConnection('hands', { ...typed, key: '', wire: 'claude' }))).toBe('key')
+    await setBrainConnection('hands', { ...typed, wire: 'codex' })
+    fake.fetch.mockClear()
+    fake.fetch.mockImplementationOnce(async () => new Response('{}', { status: 403 }))
+    expect(await testBrainConnection('hands', { baseUrl: typed.baseUrl, key: '', model: 'other-model' })).toBe('refused')
+    const [url, init] = fake.fetch.mock.calls[0]! as [string, { headers: Record<string, string>; body: string }]
+    expect(url).toBe('https://plan.example/v1/responses')
+    expect(init.headers['authorization']).toBe('Bearer sk-plan-wxyz9876')
+    expect(JSON.parse(init.body).model).toBe('other-model')
+    expect(handsConnection()?.model).toBe('own-planner')
+  })
+
+  it('a stored planning entry without a wire format, or an AI entry with one, makes the store unreadable instead of being guessed', async () => {
+    const sealed = Buffer.from('sealed:k').toString('base64')
+    for (const store of [{ hands: { baseUrl: 'https://plan.example', key: sealed, model: 'm', encrypted: true } }, { claude: { baseUrl: 'https://plan.example', key: sealed, model: 'm', encrypted: true, wire: 'claude' } }]) {
+      await writeFile(join(fake.dir, 'connections.json'), JSON.stringify(store))
+      vi.resetModules()
+      await expect((await import('../src/main/brain-connections.js')).loadBrainConnections()).rejects.toThrow(/could not be read/)
+    }
+  })
 })

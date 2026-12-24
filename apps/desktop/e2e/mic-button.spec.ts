@@ -53,6 +53,21 @@ test('the mic button is not in the input row when this computer cannot recognize
   await expect(mic).toHaveCount(0)
 })
 
+test('when speech still has to be fetched the mic button reads the same percentage as the pill, and listens by itself when it is there', async () => {
+  const { mic } = await launch('download', () => ({}))
+  await mic.click()
+  await expect(mic).toHaveAttribute('aria-busy', 'true')
+  const fetched = async (fraction: number) => {
+    await expect.poll(() => app!.evaluate(() => typeof (globalThis as { __engramSpeechFetch?: unknown }).__engramSpeechFetch)).toBe('function')
+    await app!.evaluate((_, asset) => (globalThis as unknown as { __engramSpeechFetch(asset: number): void }).__engramSpeechFetch(asset), fraction)
+  }
+  await fetched(0.62)
+  await expect(mic).toHaveAttribute('title', '말 알아듣는 기능을 받는 중이에요 62%')
+  await fetched(1)
+  await expect(mic).toHaveAttribute('aria-pressed', 'true')
+  await expect(mic).toHaveAttribute('aria-label', '그만 듣기')
+})
+
 test('while listening the words heard so far show in the input, the final is sent as the person\'s message, and listening ends by itself after the final', async () => {
   const SAID = '내일 오전 회의 시간 정리해 줘'
   const REPLY = '내일 오전 회의는 10시예요.'

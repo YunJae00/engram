@@ -5,45 +5,52 @@ import { desktopOptIn, type DesktopActionContext } from '../src/main/desktop-opt
 const machine = { volume: async () => '', permissionState: async () => '' }
 import { appGateTitle, commandGate } from '../src/renderer/src/lib/threadLang.js'
 
-function fixture() {
-  let enabled = false
+function fixture(answer: 'approve' | 'cancel' | 'later' = 'approve') {
   const run = vi.fn(async () => 'App text')
   const rich = vi.fn(async () => ({ text: 'App image' }))
+  const granted: boolean[] = []
+  const front: AgentTool = { name: 'desktop_action', description: 'Act in front', argsSchema: {}, run: async (_args, context) => {
+    granted.push(await (context as DesktopActionContext).approveComputerControl?.('bot-lead') === true)
+    return 'checked'
+  } }
   const tool: AgentTool = { name: 'read_desktop', description: 'Read app', argsSchema: {}, run, runRich: rich }
-  const consent = { enabled: vi.fn(async () => enabled), enable: vi.fn(async () => { enabled = true }), ask: vi.fn(async () => 'approve' as 'approve' | 'cancel' | 'later') }
-  return { tools: desktopOptIn([tool], consent, machine), consent, run, rich }
+  const consent = { ask: vi.fn(async () => answer) }
+  return { tools: desktopOptIn([tool, front], consent, machine), consent, run, rich, granted }
 }
-it('asks before any desktop read, then reuses explicit consent for rich and text calls', async () => {
+it('reads an app with no first-use card: asking for the work is the opt-in, and nothing in the wrapper names a settings switch', async () => {
   const f = fixture()
   await expect(f.tools[0]!.run({}, { task: 'Find my app session' })).resolves.toBe('App text')
   await f.tools[0]!.runRich!({}, { task: 'Find my app session' })
-  expect(f.consent.ask).toHaveBeenCalledTimes(1)
-  expect(f.consent.enable).toHaveBeenCalledOnce()
-  expect(f.consent.ask.mock.calls[0]?.[0]).toMatchObject({ url: 'engram://settings/computer-use' })
+  expect(f.consent.ask).not.toHaveBeenCalled()
+  expect(f.run).toHaveBeenCalledOnce()
   expect(f.rich).toHaveBeenCalledOnce()
+  const source = await import('node:fs').then(fs => fs.readFileSync(new URL('../src/main/desktop-opt-in.ts', import.meta.url), 'utf8'))
+  expect(source).not.toMatch(/settings\/computer-use|Enable app control|enabled\(\)/)
 })
-it.each(['cancel', 'later'] as const)('never reads, opens or enables apps after %s and does not repeat the card', async answer => {
-  const f = fixture(); f.consent.ask.mockResolvedValue(answer)
-  await expect(f.tools[0]!.run({}, { task: 'Find session' })).rejects.toThrow('not approved')
-  await expect(f.tools[0]!.runRich!({}, { task: 'Find session' })).rejects.toThrow('App control is off')
+it.each(['cancel', 'later'] as const)('front control is not granted after %s on its own card, asked once per call', async answer => {
+  const f = fixture(answer)
+  await f.tools[1]!.run({}, { task: 'Drag the file' })
+  expect(f.granted).toEqual([false])
   expect(f.consent.ask).toHaveBeenCalledOnce()
-  expect(f.consent.enable).not.toHaveBeenCalled()
-  expect(f.run).not.toHaveBeenCalled(); expect(f.rich).not.toHaveBeenCalled()
+  expect(f.consent.ask.mock.calls[0]?.[0]).toMatchObject({ url: 'engram://computer-control/bot-lead' })
 })
 it('does not grant control after Stop while approval is pending', async () => {
   const f = fixture(); const abort = new AbortController()
   f.consent.ask.mockImplementation(async () => { abort.abort(); return 'approve' })
+  await expect(f.tools[1]!.run({}, { task: 'Drag the file', signal: abort.signal })).rejects.toThrow()
+  expect(f.granted).toEqual([])
   await expect(f.tools[0]!.run({}, { task: 'Find session', signal: abort.signal })).rejects.toThrow()
-  expect(f.consent.enable).not.toHaveBeenCalled(); expect(f.run).not.toHaveBeenCalled()
+  expect(f.run).not.toHaveBeenCalled()
 })
-it('does not access apps without an approval route and checks revocation on every call', async () => {
-  const run = vi.fn(async () => 'text')
-  let enabled = true
-  const [tool] = desktopOptIn([{ name: 'list_apps', description: '', argsSchema: {}, run }], { enabled: async () => enabled, enable: vi.fn() }, machine)
-  await tool!.run({}, { task: 'Find app' })
-  enabled = false
-  await expect(tool!.run({}, { task: 'Find app' })).rejects.toThrow('Control apps in Settings')
-  expect(run).toHaveBeenCalledOnce()
+it('grants nothing that needs a card when there is no approval route', async () => {
+  const granted: unknown[] = []
+  const tool: AgentTool = { name: 'app_press', description: '', argsSchema: {}, run: async (_args, context) => {
+    const scoped = context as DesktopActionContext
+    granted.push(await scoped.approveComputerControl?.('bot-lead'), await scoped.approveAppAction?.('Fixture', 'Send', 'observed-snapshot'))
+    return 'checked'
+  } }
+  await desktopOptIn([tool], {}, machine)[0]!.run({}, { task: 'Find app' })
+  expect(granted).toEqual([false, false])
 })
 
 it('uses a separate one-shot structured approval for consequential actions while reads remain allowed', async () => {
@@ -53,7 +60,7 @@ it('uses a separate one-shot structured approval for consequential actions while
     if (await (context as import('../src/main/desktop-opt-in.js').DesktopActionContext).approveAppAction?.('Fixture', 'Send', 'observed-snapshot', 'private-scope-hash')) delivered++
     return 'checked'
   } }
-  const [wrapped] = desktopOptIn([tool], { enabled: async () => true, enable: vi.fn(), ask }, machine)
+  const [wrapped] = desktopOptIn([tool], { ask }, machine)
   await wrapped!.run({}, { task: 'Read only' })
   await wrapped!.run({}, { task: 'Send if approved' })
   expect(ask).toHaveBeenCalledTimes(2)
@@ -67,7 +74,7 @@ it('never delivers after Stop while a consequential approval is pending', async 
     if (await (context as import('../src/main/desktop-opt-in.js').DesktopActionContext).approveAppAction?.('Fixture', 'Send', 'observed-snapshot')) delivered()
     return 'checked'
   } }
-  const [wrapped] = desktopOptIn([tool], { enabled: async () => true, enable: vi.fn(), ask: async () => { abort.abort(); return 'approve' } }, machine)
+  const [wrapped] = desktopOptIn([tool], { ask: async () => { abort.abort(); return 'approve' } }, machine)
   await expect(wrapped!.run({}, { task: 'Send if approved', signal: abort.signal })).rejects.toThrow()
   expect(delivered).not.toHaveBeenCalled()
 })
@@ -80,12 +87,12 @@ function gated(answers: ('approve' | 'cancel')[]) {
     seen.push(args['hands'] ? !!await c.approveComputerControl?.('bot-1') : !!await c.approveAppAction?.('window:85669:0', 'Send', 'snap', undefined, { app: 'Safari', sending: 'file:///tmp/form.html' }))
     return ''
   } }
-  return { tool: desktopOptIn([tool], { enabled: async () => true, enable: vi.fn(), ask }, machine)[0]!, ask, seen }
+  return { tool: desktopOptIn([tool], { ask }, machine)[0]!, ask, seen }
 }
 it('a press that sends no typed text names only the control and the app', async () => {
   const ask = vi.fn<(what: { words: string; url: string }) => Promise<'approve' | 'cancel'>>(async () => 'cancel')
   const tool: AgentTool = { name: 'app_press', description: '', argsSchema: {}, run: async (_args, context) => String(await (context as DesktopActionContext).approveAppAction?.('window:7:0', 'New Document', 'snap', undefined, { app: 'Notes Pad' })) }
-  await desktopOptIn([tool], { enabled: async () => true, enable: vi.fn(), ask }, machine)[0]!.run({}, { task: 'Start a note' })
+  await desktopOptIn([tool], { ask }, machine)[0]!.run({}, { task: 'Start a note' })
   const asked = ask.mock.calls[0]![0]
   expect(asked.words).toBe('Allow "New Document" in "Notes Pad"? This may send or change data.')
   for (const lang of ['ko', 'en'] as const) {

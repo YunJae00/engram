@@ -14,9 +14,9 @@ import { recorder } from './app-jobs.js'
 const KILN = { name: '장부', controls: [{ name: '가마 온도', type: 'TextField', set: true }, { name: '삭제', type: 'Button', press: true }, { name: '보내기', type: 'Button', press: true }] }
 const snapshotOf = (read: string) => /snapshot ([0-9a-z]{32})/.exec(read)![1]!
 
-function menu(asked: string[], answer: 'approve' | 'cancel', enabled = true) {
+function menu(asked: string[], answer: 'approve' | 'cancel') {
   const machine = scriptedDesk([KILN])
-  const tools = desktopOptIn(desktopAgentTools('bot-pottery', machine.desk), { enabled: async () => enabled, enable: async () => undefined, ask: async what => { asked.push(what.words); return answer } }, machine.desk)
+  const tools = desktopOptIn(desktopAgentTools('bot-pottery', machine.desk), { ask: async what => { asked.push(what.words); return answer } }, machine.desk)
   const tool = (name: string): AgentTool => tools.find(one => one.name === name)!
   return { tool, record: machine.record }
 }
@@ -62,12 +62,12 @@ it('text set for people and then a press on send is left for the person: no card
   expect(record()['장부']).toEqual({ values: { '가마 온도': '가마 꺼도 돼요', 삭제: '', 보내기: '' }, presses: [] })
 })
 
-it('with computer use off the first app call asks once, and a no keeps every later call from asking again', async () => {
+it('there is no switch to turn on first: the first app call reads at once and raises no card', async () => {
   const asked: string[] = []
-  const { tool } = menu(asked, 'cancel', false)
-  await expect(tool('app_read').run({ app: '장부' }, { task: '장부 봐줘' })).rejects.toThrow('not approved')
-  await expect(tool('list_apps').run({}, { task: '장부 봐줘' })).rejects.toThrow()
-  expect(asked).toHaveLength(1)
+  const { tool } = menu(asked, 'cancel')
+  expect(await tool('app_read').run({ app: '장부' }, { task: '장부 봐줘' })).toContain('가마 온도')
+  await tool('list_apps').run({}, { task: '장부 봐줘' })
+  expect(asked).toEqual([])
 })
 
 it('the pixel path and the volume answer that they are not here, and the scripted spreadsheet reads its cells', async () => {

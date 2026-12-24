@@ -84,7 +84,7 @@ test('a language change switches the list and the room live, keeps the room draf
     await expect(page.getByTestId('settings-view'), 'settings stay open').toBeVisible()
     await expect(page.locator('[data-testid^="setting-ui-language-"]')).toHaveCount(0)
     await expect(page.getByTestId('settings-view').getByRole('button', { name: '설정 닫기', exact: true })).toBeVisible()
-    for (const [id, text] of [['settings-theme', '모양'], ['settings-shortcut', '어디서나 새 봇'], ['ai-check-filing', '테스트'], ['settings-start-fresh', '처음부터 시작'], ['settings-about', '버전']] as const) await expect(page.getByTestId(id)).toContainText(text)
+    for (const [id, text] of [['settings-theme', '모양'], ['settings-shortcut', '어디서나 말로 시키기'], ['ai-check-filing', '테스트'], ['settings-start-fresh', '처음부터 시작'], ['settings-about', '버전']] as const) await expect(page.getByTestId(id)).toContainText(text)
     for (const one of [page, room]) {
       expect(await one.evaluate(() => (window as unknown as { __langMarker?: number }).__langMarker)).toBe(1)
       expect(await one.evaluate(() => performance.getEntriesByType('navigation').length)).toBe(1)

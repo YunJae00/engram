@@ -10,8 +10,8 @@ import { SettingsStatus } from '../components/SettingsStatus.js'
 import { DialogHeader } from '../components/DialogHeader.js'
 import { SettingsLoading } from '../components/SettingsLoading.js'
 import { AppearanceSettings } from '../components/AppearanceSettings.js'
-import { Keys, SettingsGroup, SettingsItem } from '../components/SettingsLayout.js'
-import { SHORTCUT_MODS } from '../i18n.js'
+import { SettingsGroup } from '../components/SettingsLayout.js'
+import { VoiceSettings } from '../components/VoiceSettings.js'
 import { ResetSettings } from '../components/ResetSettings.js'
 
 const READY_WAIT_MS = 8_000
@@ -24,7 +24,6 @@ export function SettingsView({ onClose }: { onClose(): void }) {
   const [checkingUpdate, setCheckingUpdate] = useState(true)
   const [ready, setReady] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [shortcutTaken, setShortcutTaken] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -32,7 +31,6 @@ export function SettingsView({ onClose }: { onClose(): void }) {
     const loads = [
       api.settingsGet().then((value) => { if (alive) { setSettings(held => held ?? value); setReady(true) } }).catch(() => { if (alive) setReady(true) }),
       api.appVersion().then(setVersion),
-      api.voiceShortcutTaken().then(value => { if (alive) setShortcutTaken(value) }),
       api.updateCheck().then(value => { if (alive) setUpdate(value) })
         .catch(() => { if (alive) setUpdate({ state: 'error', message: t('settingsUi.updateCheckFailed'), selfInstalls: false }) })
         .finally(() => { if (alive) setCheckingUpdate(false) }),
@@ -77,9 +75,7 @@ export function SettingsView({ onClose }: { onClose(): void }) {
           <DialogHeader closeLabel={t('settingsUi.close')} onClose={onClose}>{t('settings.title')}</DialogHeader>
           <div className="settings-panel">
             <SettingsGroup title={t('settingsUi.appearance')} testId="settings-theme"><AppearanceSettings value={shown.theme} onChange={setTheme} /></SettingsGroup>
-            <SettingsGroup title={t('settingsUi.groupShortcut')} testId="settings-shortcut">
-              <SettingsItem title={t('settingsUi.voice')} description={t(shortcutTaken ? 'settingsUi.voiceTaken' : 'settingsUi.voiceHint')}><Keys keys={[...SHORTCUT_MODS, t('settingsUi.keySpace')]} /></SettingsItem>
-            </SettingsGroup>
+            <VoiceSettings />
             <EngineSettings />
             <SettingsGroup title={t('settingsUi.groupReset')} testId="settings-start-fresh"><ResetSettings /></SettingsGroup>
             <SettingsGroup title={t('settingsUi.groupAbout')} testId="settings-about">

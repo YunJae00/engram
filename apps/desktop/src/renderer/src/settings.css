@@ -62,7 +62,7 @@
 .key-connection { display: contents; }
 .key-connection-form, .account-panel { display: grid; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-box); background: var(--fill-card); }
 .key-connection-form label { display: grid; gap: var(--space-1); color: var(--text-2); font: var(--t-caption); }
-:is(.key-connection-form, .account-panel) input { min-width: 0; height: var(--control); border-color: transparent; background: var(--bg-raised); }
+:is(.key-connection-form, .account-panel) :is(input, select) { min-width: 0; height: var(--control); border-color: transparent; background: var(--bg-raised); }
 .account-profile-list { display: grid; }
 .account-profile-row { padding: var(--space-2) 0; }
 .account-profile-row + .account-profile-row { border-top: 1px solid var(--line); }

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { DESK_LOOK_RULES, DESK_PLAN_SCHEMA, MEMBER_BLOCKED, MODEL_TIER, type AgentTool, type DeskSkills, type Engine, type EngineCwd, type EngineJobInput, type ToolSessionJob } from 'core'
 import { DESK_LOOK_CALLS } from '../src/main/desk-loop.js'
 import { useAppTool } from '../src/main/desk-loop-tool.js'
+import { handsPlan } from '../src/main/hands-model.js'
 import { desktopOptIn } from '../src/main/desktop-opt-in.js'
 import { gateModelCalls } from '../src/main/model-call-gate.js'
 import { withModelCallContext } from '../src/main/model-call-metrics.js'
@@ -15,15 +16,17 @@ const planner = (plans: unknown[], jobs: EngineJobInput[]): Engine => ({ id: 'mo
 
 const noSkills: DeskSkills = { find: async () => undefined, record: async () => undefined, failed: async () => undefined }
 
-function scene(enabled: boolean, gate: (engine: Engine) => Engine = engine => engine) {
+function scene(helper = true, gate: (engine: Engine) => Engine = engine => engine, own: Parameters<typeof handsPlan>[2] = () => null, fetchImpl?: typeof fetch) {
   const calls: string[] = [], jobs: EngineJobInput[] = [], ended: unknown[] = []
-  const consent = { on: enabled, asked: 0 }
-  const wrapped = desktopOptIn(['app_read', 'app_set', 'app_press'].map(name => fake(name, calls)), { enabled: async () => consent.on, enable: async () => { consent.on = true }, ask: async () => { consent.asked++; return 'approve' } }, { volume: vi.fn(), permissionState: vi.fn() })
+  const consent = { asked: 0 }
+  const wrapped = desktopOptIn(['app_read', 'app_set', 'app_press'].map(name => fake(name, calls)), { ask: async () => { consent.asked++; return 'approve' } }, { volume: vi.fn(), permissionState: vi.fn() })
   const plans = [{ say: null, actions: [{ do: 'set', id: 'c1', name: null, role: null, text: 'buy milk', reader: 'app', key: null, app: null }], vision: false, done: false }]
   const engine = gate(planner(plans, jobs))
-  const tool = useAppTool({ channel: 'bot-lead', tools: wrapped, engine, workdir: '/w' as EngineCwd, observation: one => one === snapshot ? observation : undefined, windows: async () => ['Fixture'], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, skills: noSkills, ended: result => ended.push(result) })
+  const tool = useAppTool({ channel: 'bot-lead', tools: wrapped, engine, available: () => helper, plan: handsPlan(engine, '/w' as EngineCwd, own, fetchImpl), workdir: '/w' as EngineCwd, observation: one => one === snapshot ? observation : undefined, windows: async () => ['Fixture'], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, skills: noSkills, ended: result => ended.push(result) })
   return { tool, calls, jobs, consent, ended, engine }
 }
+
+type Sent = { model: unknown; thinking: unknown; reasoning: unknown; input: unknown; output_config: { format: { type: string } }; text: { format: { type: string } }; messages: { content: unknown }[] }
 
 describe('use_app', () => {
   it('plans inside the lead\'s tool call as part of the lead\'s task: the vendor engine does not hold the plan back as background work until that task ends', async () => {
@@ -40,7 +43,7 @@ describe('use_app', () => {
   })
 
   it('returns facts only: a status, the steps, the view and the tiers, with no sentence for the person', async () => {
-    const { tool, calls, jobs, ended } = scene(true)
+    const { tool, calls, jobs, ended } = scene()
     const text = await tool.run({ app: 'Fixture', goal: 'Put buy milk in the note' }, { task: 'note' })
     const result = JSON.parse(text) as Record<string, unknown>
     expect(ended).toEqual([result])
@@ -51,14 +54,59 @@ describe('use_app', () => {
     expect(jobs.map(job => [job.tier, job.jsonSchema])).toEqual([[MODEL_TIER.hands, DESK_PLAN_SCHEMA], [MODEL_TIER.hands, DESK_PLAN_SCHEMA]])
   })
 
-  it('asks for app control once, through the wrapped tools, when it is off', async () => {
-    const { tool, consent } = scene(false)
+  it('raises no card to turn app control on: the request is the opt-in', async () => {
+    const { tool, consent, calls } = scene()
     await tool.run({ app: 'Fixture', goal: 'Put buy milk in the note' }, { task: 'note' })
-    expect(consent).toEqual({ on: true, asked: 1 })
+    expect(consent).toEqual({ asked: 0 })
+    expect(calls).toEqual(['app_read', 'app_set'])
+  })
+
+  it('without the helper it stays on the menu and returns the missing-helper fact: nothing is read, planned or stored', async () => {
+    const { tool, calls, jobs, ended } = scene(false)
+    expect(roleMenu([tool], 'lead').map(one => one.name)).toEqual(['use_app'])
+    const text = await tool.run({ app: 'Fixture', goal: 'Put rye bread in the note' }, { task: 'note' })
+    expect(JSON.parse(text)).toEqual({ status: 'blocked', reason: 'helper_missing', delivery: 'not_delivered' })
+    expect(text).not.toMatch(/[가-힣]/)
+    expect([calls, jobs, ended]).toEqual([[], [], []])
+  })
+
+  it.each([
+    ['claude', 'https://plan.example/v1/messages', (body: Sent) => [body['model'], body['thinking'], body['output_config'].format.type, body['messages'][0]!.content], (text: string) => ({ stop_reason: 'end_turn', content: [{ type: 'text', text }] })],
+    ['codex', 'https://plan.example/responses', (body: Sent) => [body['model'], body['reasoning'], body['text'].format.type, body['input']], (text: string) => ({ status: 'completed', output: [{ content: [{ type: 'output_text', text }] }] })],
+  ] as const)('plans through the stored connection when one is set (%s wire), with the same schema and no call to the signed-in vendor', async (wire, url, shape, reply) => {
+    const asked: { url: string; headers: Record<string, string>; body: Sent }[] = []
+    const plan = { say: null, actions: [{ do: 'set', id: 'c1', name: null, role: null, text: 'rye bread', reader: 'app', key: null, app: null }], vision: false, done: false }
+    const replies = [plan, { say: null, actions: [], vision: false, done: true }]
+    const fetchImpl = (async (address: string, init: RequestInit) => {
+      asked.push({ url: address, headers: init.headers as Record<string, string>, body: JSON.parse(init.body as string) as Sent })
+      return new Response(JSON.stringify(reply(JSON.stringify(replies.shift()))))
+    }) as unknown as typeof fetch
+    const { tool, jobs, calls } = scene(true, engine => engine, () => ({ wire, baseUrl: 'https://plan.example', key: 'sk-plan-1234', model: 'own-planner' }), fetchImpl)
+    const result = JSON.parse(await tool.run({ app: 'Fixture', goal: 'Put rye bread in the note' }, { task: 'note' })) as { status: string }
+    expect(result.status).toBe('done')
+    expect(jobs).toEqual([])
+    expect(calls).toEqual(['app_read', 'app_set'])
+    expect(asked.map(one => one.url)).toEqual([url, url])
+    expect(asked[0]!.headers['authorization']).toBe('Bearer sk-plan-1234')
+    const [model, thinking, format, prompt] = shape(asked[0]!.body)
+    expect(model).toBe('own-planner')
+    expect(thinking).toEqual(wire === 'claude' ? { type: 'disabled' } : { effort: 'low' })
+    expect(format).toBe('json_schema')
+    expect(prompt).toContain('Put rye bread in the note')
+    const schema = wire === 'claude' ? asked[0]!.body['output_config'].format.schema : asked[0]!.body['text'].format.schema
+    expect(Object.keys(schema.properties).sort()).toEqual(Object.keys((DESK_PLAN_SCHEMA as { properties: object }).properties).sort())
+  })
+
+  it('a stored connection that fails ends the run as a fact; it never falls back to the signed-in vendor', async () => {
+    const fetchImpl = (async () => new Response(JSON.stringify({ error: { message: 'bad key sk-plan-1234' } }), { status: 401 })) as unknown as typeof fetch
+    const { tool, jobs } = scene(true, engine => engine, () => ({ wire: 'claude', baseUrl: 'https://plan.example', key: 'sk-plan-1234', model: 'own-planner' }), fetchImpl)
+    const text = await tool.run({ app: 'Fixture', goal: 'Put rye bread in the note' }, { task: 'note' }).catch((error: unknown) => String(error))
+    expect(jobs).toEqual([])
+    expect(text).not.toContain('sk-plan-1234')
   })
 
   it('refuses arguments off its schema without starting', async () => {
-    const { tool, calls, jobs } = scene(true)
+    const { tool, calls, jobs } = scene()
     expect(await tool.run({ goal: '' }, { task: 't' })).toBe('use_app takes goal and an optional app name.')
     expect(await tool.run({ goal: 'x', window: 'y' }, { task: 't' })).toBe('use_app takes goal and an optional app name.')
     expect([calls, jobs]).toEqual([[], []])
@@ -71,7 +119,7 @@ describe('use_app', () => {
   })
 
   it('is on the lead\'s chat menu and on no teammate menu', () => {
-    const { tool } = scene(true)
+    const { tool } = scene()
     expect(roleMenu([tool], 'lead').map(one => one.name)).toEqual(['use_app'])
     expect(roleMenu([tool], 'teammate')).toEqual([])
     expect(MEMBER_BLOCKED.test('use_app')).toBe(true)
@@ -83,14 +131,14 @@ describe('use_app', () => {
     const tools = ['app_read', 'app_set', 'app_press', 'look_desktop', 'desktop_action'].map(name => fake(name, calls))
     const done = { say: null, actions: [], vision: false, done: true }
     const seeing: Engine = { ...planner([], jobs), vision: true, runTools: async job => { sessions.push(job); return { answer: `Done.\n${JSON.stringify(done)}` } } }
-    const tool = useAppTool({ channel: 'bot-lead', tools, engine: seeing, workdir: '/w' as EngineCwd, observation: one => one === snapshot ? bare : undefined, windows: async () => ['Canvas'], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, skills: noSkills, ended: () => undefined })
+    const tool = useAppTool({ channel: 'bot-lead', tools, engine: seeing, available: () => true, plan: handsPlan(seeing, '/w' as EngineCwd, () => null), workdir: '/w' as EngineCwd, observation: one => one === snapshot ? bare : undefined, windows: async () => ['Canvas'], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, skills: noSkills, ended: () => undefined })
     const result = JSON.parse(await tool.run({ app: 'Canvas', goal: 'Circle the tallest bar' }, { task: 'chart' })) as Record<string, unknown>
     expect(result).toMatchObject({ status: 'done', tiers: { t1: 0, t2: 1 } })
     expect(jobs).toEqual([])
     expect(sessions.map(job => ({ tier: job.tier, maxCalls: job.maxCalls, system: job.system, tools: job.tools.map(one => one.name) }))).toEqual([{ tier: MODEL_TIER.build, maxCalls: DESK_LOOK_CALLS, system: DESK_LOOK_RULES, tools: ['look_desktop', 'desktop_action'] }])
     expect(sessions[0]!.prompt).toContain('goal: Circle the tallest bar')
     const blind: Engine = { ...planner([{ say: null, actions: [], vision: true, done: false }], jobs), runTools: async job => { sessions.push(job); return { answer: '' } } }
-    const plain = useAppTool({ channel: 'bot-lead', tools, engine: blind, workdir: '/w' as EngineCwd, observation: one => one === snapshot ? bare : undefined, windows: async () => ['Canvas'], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, skills: noSkills, ended: () => undefined })
+    const plain = useAppTool({ channel: 'bot-lead', tools, engine: blind, available: () => true, plan: handsPlan(blind, '/w' as EngineCwd, () => null), workdir: '/w' as EngineCwd, observation: one => one === snapshot ? bare : undefined, windows: async () => ['Canvas'], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, skills: noSkills, ended: () => undefined })
     expect(JSON.parse(await plain.run({ app: 'Canvas', goal: 'Circle the tallest bar' }, { task: 'chart' }))).toMatchObject({ status: 'blocked', reason: 'needs_vision' })
     expect(sessions).toHaveLength(1)
   })

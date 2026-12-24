@@ -4,13 +4,17 @@ import { expect, it } from 'vitest'
 
 const src = (path: string) => readFile(resolve('apps/desktop/src', path), 'utf8')
 
-it('the settings page holds theme, shortcut, AI account, start fresh and version, and nothing else', async () => {
+it('the settings page holds theme, computer use (status, shortcut, decision model), AI account, start fresh and version, and nothing else', async () => {
   const page = await src('renderer/src/views/SettingsView.tsx')
   const body = page.slice(page.indexOf('<DialogHeader'))
   const mounted = [...body.matchAll(/<([A-Z]\w+)[\s/>]/g)].map(match => match[1]).filter(name => !['DialogHeader', 'SettingsGroup', 'SettingsItem', 'Sparkles'].includes(name!))
-  expect(mounted).toEqual(['AppearanceSettings', 'Keys', 'EngineSettings', 'ResetSettings', 'SettingsStatus'])
+  expect(mounted).toEqual(['AppearanceSettings', 'VoiceSettings', 'EngineSettings', 'ResetSettings', 'SettingsStatus'])
   expect(page).not.toMatch(/developer/i)
-  expect([...body.matchAll(/testId="([\w-]+)"/g)].map(match => match[1])).toEqual(['settings-theme', 'settings-shortcut', 'settings-start-fresh', 'settings-about'])
+  expect([...body.matchAll(/testId="([\w-]+)"/g)].map(match => match[1])).toEqual(['settings-theme', 'settings-start-fresh', 'settings-about'])
+  const voice = await src('renderer/src/components/VoiceSettings.tsx')
+  expect([...voice.matchAll(/testId="([\w-]+)"/g)].map(match => match[1])).toEqual(['settings-voice', 'settings-voice-status', 'settings-shortcut'])
+  expect([...voice.matchAll(/<([A-Z]\w+)[\s/>]/g)].map(match => match[1]).filter(name => !['SettingsGroup', 'SettingsItem'].includes(name!))).toEqual(['Keys', 'KeyConnection'])
+  expect(voice).toContain('provider="hands"')
   for (const gone of ['SettingsNavigation', 'setting-autostart', 'setting-desk-journal', 'audit-open', 'settings-github-backup', 'settings-export-logs', 'uiLanguage', 'semantic', 'settingsUi.saved', 'settingsUi.done', 'dialog-actions', 'ComputerSettings', 'ReviewRulesSettings', 'WorkMapSettings', 'WorkHabitsSettings']) expect(page, gone).not.toContain(gone)
 })
 

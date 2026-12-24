@@ -71,7 +71,7 @@ describe('i18n', () => {
   })
 
   it('copy in use says bot and memory, with no listed product name or librarian', () => {
-    const live = ['bots.new', 'bots.untitled', 'settingsUi.voice', 'settingsUi.theBot', 'settingsUi.rememberSessions', 'settingsUi.filingHint', 'settingsUi.learnNoteLong', 'topbar.tabBots', 'sidebar.routineBot', 'sidebar.botsMode', 'routines.empty', 'digest.empty', 'sheet.unlinkTitle', 'review.empty', 'inbox.title', 'empty.capture', 'banner.notResponding', 'banner.loginExpired', 'banner.offline'] as const
+    const live = ['bots.new', 'bots.untitled', 'settingsUi.voice', 'settingsUi.hintHands', 'settingsUi.rememberSessions', 'settingsUi.filingHint', 'settingsUi.learnNoteLong', 'topbar.tabBots', 'sidebar.routineBot', 'sidebar.botsMode', 'routines.empty', 'digest.empty', 'sheet.unlinkTitle', 'review.empty', 'inbox.title', 'empty.capture', 'banner.notResponding', 'banner.loginExpired', 'banner.offline'] as const
     for (const key of live) {
       expect(ko[key], key).not.toMatch(OLD_KO_NAMES)
       expect(en[key], key).not.toMatch(PRODUCT_NAMES)

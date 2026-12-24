@@ -91,7 +91,7 @@ export function restoreOptionalFields(value: unknown, schema: unknown): unknown 
   ).map(([key, item]) => [key, restoreOptionalFields(item, properties[key])]))
 }
 
-function restoredText(text: string, schema: object): string {
+export function restoredText(text: string, schema: object): string {
   try { return JSON.stringify(restoreOptionalFields(JSON.parse(text), schema)) } catch { return text }
 }
 

@@ -25,7 +25,7 @@ export function BotComposer({ botId, initialDraft, busy, placeholder, notice, ro
   const valueRef = useRef(value)
   const voice = useListening(botId)
   const listening = voice.phase !== 'off'
-  const micLabel = t(voice.phase === 'off' ? 'speech.listen' : voice.phase === 'starting' ? 'speech.preparing' : 'speech.stop')
+  const micLabel = voice.fetched !== null ? t('setup.fetching', { percent: voice.fetched }) : t(voice.phase === 'off' ? 'speech.listen' : voice.phase === 'starting' ? 'speech.preparing' : 'speech.stop')
 
   useEffect(() => {
     if (initialDraft === valueRef.current) return
@@ -72,7 +72,7 @@ export function BotComposer({ botId, initialDraft, busy, placeholder, notice, ro
         maxLength={2000}
         busy={busy}
         canQueue
-        notice={notice}
+        notice={voice.failed ? <span role="alert" data-testid="bots-input-mic-failed">{t(`speech.failed.${voice.failed}`)}</span> : notice}
         {...(roster ? { roster } : {})}
         {...(onMentionOpen ? { onMentionOpen } : {})}
         {...(dropZone ? { dropZone } : {})}

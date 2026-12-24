@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { SpeechState } from '../../../shared/types.js'
+import type { SpeechCause, SpeechState } from '../../../shared/types.js'
 import { uiLanguage } from '../i18n.js'
 
 let known: Promise<SpeechState> | undefined
@@ -12,6 +12,8 @@ export function useListening(room: string) {
   const [state, setState] = useState<SpeechState>('unavailable')
   const [phase, setPhase] = useState<Listening>('off')
   const [heard, setHeard] = useState('')
+  const [fetched, setFetched] = useState<number | null>(null)
+  const [failed, setFailed] = useState<SpeechCause | null>(null)
   const phaseRef = useRef(phase)
   phaseRef.current = phase
 
@@ -35,6 +37,11 @@ export function useListening(room: string) {
       else if (phaseRef.current !== 'off') { setPhase('off'); setHeard('') }
       return
     }
+    if (event.type === 'speech:fetch') { setFetched(event.percent); return }
+    if (event.type === 'speech:failed') {
+      if (event.room === room && !event.pill && phaseRef.current !== 'off') { setPhase('off'); setFailed(event.cause) }
+      return
+    }
     if (event.type !== 'speech:heard' || event.room !== room || phaseRef.current === 'off') return
     setHeard(event.final ? '' : event.text)
   }), [room])
@@ -55,9 +62,10 @@ export function useListening(room: string) {
 
   const toggle = () => {
     if (phase !== 'off') { stop(); return }
+    setFailed(null)
     setPhase('starting')
     listen(room)
   }
 
-  return { state, phase, heard, toggle }
+  return { state, phase, heard, toggle, failed, fetched: phase === 'starting' ? fetched : null }
 }

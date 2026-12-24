@@ -2,14 +2,20 @@ import { app, net, safeStorage } from 'electron'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeJsonFile } from 'core'
-import type { BrainConnectionDto, BrainConnectionInput, BrainConnectionProvider } from '../shared/types.js'
+import type { BrainConnectionDto, BrainConnectionInput, BrainConnectionProvider, ConnectionCode, ConnectionTarget } from '../shared/types.js'
 import { flog } from './flog.js'
 import { activeAccountProfile } from './account-profiles.js'
 import { updateSettings } from './settings.js'
 import { connectionRequest } from './engine-direct.js'
 
-interface StoredConnection { baseUrl: string; model: string; key: string; encrypted: boolean; profile?: string }
-type Store = Partial<Record<BrainConnectionProvider, StoredConnection>>
+interface StoredConnection { baseUrl: string; model: string; key: string; encrypted: boolean; profile?: string; wire?: BrainConnectionProvider }
+type Store = Partial<Record<ConnectionTarget, StoredConnection>>
+const TARGETS = ['claude', 'codex', 'hands'] as const
+const WIRES: readonly unknown[] = ['claude', 'codex']
+
+export class ConnectionError extends Error {
+  constructor(readonly code: ConnectionCode, message: string) { super(message) }
+}
 
 const CODEX_KEY_ENV = 'ENGRAM_CODEX_KEY'
 const FILE = 'connections.json'
@@ -23,7 +29,7 @@ export const connectionFetch: typeof fetch = (url, init) => net.fetch(url instan
 const path = (): string => join(app.getPath('userData'), FILE)
 
 function seal(key: string): { key: string; encrypted: boolean } {
-  if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text') throw new Error('Secure key storage is unavailable. Sign in instead.')
+  if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text') throw new ConnectionError('storage', 'Secure key storage is unavailable. Sign in instead.')
   return { key: safeStorage.encryptString(key).toString('base64'), encrypted: true }
 }
 function open(stored: StoredConnection): string {
@@ -37,11 +43,11 @@ export async function loadBrainConnections(): Promise<Store> {
     try {
       const raw = JSON.parse(await readFile(path(), 'utf8')) as Store
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid connection store')
-      for (const provider of ['claude', 'codex'] as const) {
+      for (const provider of TARGETS) {
         const value = raw[provider]
-        if (value !== undefined && (!value || typeof value.baseUrl !== 'string' || typeof value.key !== 'string' || typeof value.model !== 'string' || typeof value.encrypted !== 'boolean' || value.profile !== undefined && typeof value.profile !== 'string')) throw new Error('Invalid saved connection')
+        if (value !== undefined && (!value || (provider === 'hands') !== WIRES.includes(value.wire) || typeof value.baseUrl !== 'string' || typeof value.key !== 'string' || typeof value.model !== 'string' || typeof value.encrypted !== 'boolean' || value.profile !== undefined && typeof value.profile !== 'string')) throw new Error('Invalid saved connection')
       }
-      cache = Object.fromEntries(Object.entries(raw ?? {}).filter(([provider, value]) => ['claude', 'codex'].includes(provider) && value && typeof value.baseUrl === 'string' && typeof value.key === 'string'))
+      cache = Object.fromEntries(Object.entries(raw ?? {}).filter(([provider, value]) => (TARGETS as readonly string[]).includes(provider) && value && typeof value.baseUrl === 'string' && typeof value.key === 'string'))
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('Saved AI connections could not be read. Repair the connection file or reset Openus in Settings.')
       cache = {}
@@ -57,24 +63,29 @@ async function save(store: Store): Promise<void> {
   cache = store
 }
 
-const profileOf = (provider: BrainConnectionProvider, profile?: string): string => profile ?? activeAccountProfile(provider)
-function storedFor(provider: BrainConnectionProvider, profile?: string): StoredConnection | undefined {
+const profileOf = (provider: ConnectionTarget, profile?: string): string => profile ?? (provider === 'hands' ? 'system' : activeAccountProfile(provider))
+function storedFor(provider: ConnectionTarget, profile?: string): StoredConnection | undefined {
   const stored = cache?.[provider]
   return stored && (stored.profile ?? 'system') === profileOf(provider, profile) ? stored : undefined
 }
-export const hasBrainConnection = (provider: BrainConnectionProvider, profile?: string): boolean => !!storedFor(provider, profile)
-export function brainConnection(provider: BrainConnectionProvider, profile?: string): { baseUrl: string; model: string; key: string } | null {
+export const hasBrainConnection = (provider: ConnectionTarget, profile?: string): boolean => !!storedFor(provider, profile)
+export function brainConnection(provider: ConnectionTarget, profile?: string): { baseUrl: string; model: string; key: string } | null {
   const stored = storedFor(provider, profile)
   if (!stored) return null
   const key = open(stored)
   return key ? { baseUrl: stored.baseUrl, model: stored.model, key } : null
 }
 
-export function brainConnectionDto(provider: BrainConnectionProvider): BrainConnectionDto | null {
+export function handsConnection(): { wire: BrainConnectionProvider; baseUrl: string; model: string; key: string } | null {
+  const stored = storedFor('hands'), own = brainConnection('hands')
+  return own && stored?.wire ? { ...own, wire: stored.wire } : null
+}
+
+export function brainConnectionDto(provider: ConnectionTarget): BrainConnectionDto | null {
   const stored = storedFor(provider)
   if (!stored) return null
   const key = open(stored)
-  return { provider, baseUrl: stored.baseUrl, model: stored.model, keyHint: key.length > 8 ? `…${key.slice(-4)}` : '', usable: key.length > 0 }
+  return { provider, baseUrl: stored.baseUrl, model: stored.model, keyHint: key.length > 8 ? `…${key.slice(-4)}` : '', usable: key.length > 0, ...(stored.wire ? { wire: stored.wire } : {}) }
 }
 
 const trimSlash = (url: string): string => url.trim().replace(/\/+$/, '')
@@ -83,29 +94,36 @@ export function validateConnectionInput(input: BrainConnectionInput): { baseUrl:
   const baseUrl = trimSlash(typeof input.baseUrl === 'string' ? input.baseUrl : '')
   const key = typeof input.key === 'string' ? input.key.trim() : ''
   const model = typeof input.model === 'string' ? input.model.trim() : ''
-  if (!/^https:\/\/[^\s/]+(?:\/[^\s]*)?$/.test(baseUrl) && !/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/[^\s]*)?$/.test(baseUrl)) throw new Error('Enter the address as https://host/path (http is allowed only for localhost).')
+  if (!/^https:\/\/[^\s/]+(?:\/[^\s]*)?$/.test(baseUrl) && !/^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:\/[^\s]*)?$/.test(baseUrl)) throw new ConnectionError('address', 'Enter the address as https://host/path (http is allowed only for localhost).')
   const url = new URL(baseUrl)
-  if (url.username || url.password || url.search || url.hash) throw new Error('The address must not contain credentials, a query or a fragment.')
-  if (!key || key.length > 512 || /\s/.test(key)) throw new Error('Enter the API key the address issued.')
-  if (model.length > 200 || /\s/.test(model)) throw new Error('Enter a model ID without spaces, or leave it empty for the default.')
+  if (url.username || url.password || url.search || url.hash) throw new ConnectionError('addressParts', 'The address must not contain credentials, a query or a fragment.')
+  if (!key || key.length > 512 || /\s/.test(key)) throw new ConnectionError('key', 'Enter the API key the address issued.')
+  if (model.length > 200 || /\s/.test(model)) throw new ConnectionError('model', 'Enter a model ID without spaces, or leave it empty for the default.')
   return { baseUrl, model, key }
 }
 
-export function setBrainConnection(provider: BrainConnectionProvider, input: BrainConnectionInput): Promise<BrainConnectionDto> {
+function checked(provider: ConnectionTarget, input: BrainConnectionInput): { wire: BrainConnectionProvider; clean: { baseUrl: string; model: string; key: string } } {
   const clean = validateConnectionInput(input)
-  if (!clean.model) throw new Error('Enter the model ID to test this connection.')
+  if (!clean.model) throw new ConnectionError('modelMissing', 'Enter the model ID to test this connection.')
+  const wire = provider === 'hands' ? input.wire : provider
+  if (wire !== 'claude' && wire !== 'codex') throw new ConnectionError('wire', 'Choose the wire format of this address.')
+  return { wire, clean }
+}
+
+export function setBrainConnection(provider: ConnectionTarget, input: BrainConnectionInput): Promise<BrainConnectionDto> {
+  const { wire, clean } = checked(provider, input)
   const sealed = seal(clean.key)
   const profile = profileOf(provider)
   const work = saving.then(async () => {
     await loadBrainConnections()
-    if (cache?.[provider] && (cache[provider]!.profile ?? 'system') !== profile) throw new Error('An API key is saved for another account. Switch back and remove it before connecting this account.')
-    const checked = await checkConnection(provider, clean)
-    if (!checked.ok) throw new Error(checked.message ?? 'The model did not answer the connection test.')
-    if (profileOf(provider) !== profile) throw new Error('The selected account changed. Connect again from its settings.')
-    const store = { ...(await loadBrainConnections()), [provider]: { baseUrl: clean.baseUrl, model: clean.model, profile, ...sealed } }
+    if (cache?.[provider] && (cache[provider]!.profile ?? 'system') !== profile) throw new ConnectionError('otherAccount', 'An API key is saved for another account. Switch back and remove it before connecting this account.')
+    const answer = await checkConnection(wire, clean)
+    if (!answer.ok) throw new ConnectionError(answer.code ?? 'failed', answer.message ?? 'The model did not answer the connection test.')
+    if (profileOf(provider) !== profile) throw new ConnectionError('accountChanged', 'The selected account changed. Connect again from its settings.')
+    const store = { ...(await loadBrainConnections()), [provider]: { baseUrl: clean.baseUrl, model: clean.model, profile, ...(provider === 'hands' ? { wire } : {}), ...sealed } }
     await save(store)
     verified.set(store[provider]!, Date.now())
-    if (profileOf(provider) !== profile) throw new Error('The connection was saved for the previous account. Switch back to use it.')
+    if (profileOf(provider) !== profile) throw new ConnectionError('accountChanged', 'The connection was saved for the previous account. Switch back to use it.')
     flog('connections', `${provider}: model answered at ${new URL(clean.baseUrl).origin}`)
     return brainConnectionDto(provider)!
   })
@@ -113,14 +131,23 @@ export function setBrainConnection(provider: BrainConnectionProvider, input: Bra
   return work
 }
 
-export async function clearBrainConnection(provider: BrainConnectionProvider, profile = profileOf(provider)): Promise<void> {
+export async function testBrainConnection(provider: ConnectionTarget, input: BrainConnectionInput): Promise<ConnectionCode | null> {
+  await loadBrainConnections()
+  const saved = brainConnection(provider), kept = storedFor(provider)
+  const typed = { ...input, key: input.key || saved?.key || '', ...(provider === 'hands' && !input.wire && kept?.wire ? { wire: kept.wire } : {}) }
+  const { wire, clean } = checked(provider, typed)
+  const answer = await checkConnection(wire, clean)
+  return answer.ok ? null : answer.code ?? 'failed'
+}
+
+export async function clearBrainConnection(provider: ConnectionTarget, profile = profileOf(provider)): Promise<void> {
   const work = saving.then(async () => {
     const store = { ...(await loadBrainConnections()) }
     const gone = store[provider]
     if (gone && (gone.profile ?? 'system') !== profile) return
     delete store[provider]
     await save(store)
-    if (gone) await updateSettings(held => ({ ...held, ...(held[CHOSEN[provider]] === gone.model ? { [CHOSEN[provider]]: '' } : {}), aiSelections: Object.fromEntries(Object.entries(held.aiSelections).map(([scope, one]) => [scope, one.engine === provider && one.model === gone.model ? { ...one, model: '' } : one])) }))
+    if (gone && provider !== 'hands') await updateSettings(held => ({ ...held, ...(held[CHOSEN[provider]] === gone.model ? { [CHOSEN[provider]]: '' } : {}), aiSelections: Object.fromEntries(Object.entries(held.aiSelections).map(([scope, one]) => [scope, one.engine === provider && one.model === gone.model ? { ...one, model: '' } : one])) }))
     flog('connections', `${provider}: key connection removed`)
   })
   saving = work.catch(() => undefined)
@@ -158,15 +185,15 @@ export async function probeConnection(provider: 'claude' | 'codex', fetchImpl: t
   return result
 }
 
-async function checkConnection(provider: BrainConnectionProvider, connection: { baseUrl: string; key: string; model: string }, fetchImpl: typeof fetch = connectionFetch): Promise<{ ok: boolean; status: number; message?: string }> {
+async function checkConnection(provider: BrainConnectionProvider, connection: { baseUrl: string; key: string; model: string }, fetchImpl: typeof fetch = connectionFetch): Promise<{ ok: boolean; status: number; message?: string; code?: ConnectionCode }> {
   const { url, headers } = connectionRequest(provider, connection)
   const body = provider === 'claude' ? { model: connection.model, max_tokens: 16, messages: [{ role: 'user', content: 'Reply OK.' }] } : { model: connection.model, input: 'Reply OK.', store: false }
   try {
     const response = await fetchImpl(url, { method: 'POST', headers, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(30_000) })
-    if (!response.ok) return { ok: false, status: response.status, message: response.status === 401 || response.status === 403 ? 'The address did not accept this key.' : `The model answered ${response.status}.` }
+    if (!response.ok) return { ok: false, status: response.status, ...(response.status === 401 || response.status === 403 ? { code: 'refused' as const, message: 'The address did not accept this key.' } : { code: 'status' as const, message: `The model answered ${response.status}.` }) }
     const result = await response.json() as { type?: string; content?: { type: string; text?: string }[]; status?: string; output?: { content?: { type: string; text?: string }[] }[] }
     const ok = provider === 'claude' ? result.type === 'message' && result.content?.some(item => item.type === 'text' && !!item.text) : result.status === 'completed' && result.output?.some(item => item.content?.some(part => part.type === 'output_text' && !!part.text))
-    return ok ? { ok: true, status: response.status } : { ok: false, status: response.status, message: 'The model did not return a completed answer.' }
-  } catch { return { ok: false, status: 0, message: 'Could not test the model. Check the address and try again.' } }
+    return ok ? { ok: true, status: response.status } : { ok: false, status: response.status, code: 'incomplete', message: 'The model did not return a completed answer.' }
+  } catch { return { ok: false, status: 0, code: 'unreachable', message: 'Could not test the model. Check the address and try again.' } }
 }
 

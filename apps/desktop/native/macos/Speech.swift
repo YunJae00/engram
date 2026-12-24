@@ -3,7 +3,7 @@ import Speech
 
 let speechUnavailable = "speech_unavailable: On-device speech recognition is not available on this computer"
 private let speechStopped = "Listening was stopped before it started"
-private let speechLocale = Locale(identifier: "ko_KR")
+func speechLocale(_ language: String?) -> Locale { Locale(identifier: language == "en" ? "en_US" : "ko_KR") }
 
 final class Waited<T>: @unchecked Sendable {
     var value: T
@@ -17,7 +17,7 @@ func waitFor<T>(_ fallback: T, _ body: @escaping @Sendable () async -> T) -> T {
     return box.value
 }
 
-func speechState() async -> String {
+func speechState(_ speechLocale: Locale = speechLocale(nil)) async -> String {
     guard #available(macOS 26, *), SpeechTranscriber.isAvailable,
           let locale = await SpeechTranscriber.supportedLocale(equivalentTo: speechLocale) else { return "unavailable" }
     let installed = await SpeechTranscriber.installedLocales
@@ -40,9 +40,8 @@ final class SpeechListener: @unchecked Sendable {
 
     init(send: @escaping ([String: Any]) -> Void) { self.send = send }
 
-    func prepare() async throws {
-        let transcriber = SpeechTranscriber(locale: speechLocale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
-        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) { try await request.downloadAndInstall() }
+    func prepare(_ locale: Locale) async throws {
+        let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { throw DesktopFailure(speechUnavailable) }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         try await analyzer.prepareToAnalyze(in: format)
@@ -114,7 +113,34 @@ final class SpeechListener: @unchecked Sendable {
     }
 }
 
+@available(macOS 26, *)
+func installSpeech(_ locale: Locale, send: @escaping ([String: Any]) -> Void) async throws {
+    let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
+    guard let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) else { return }
+    let watch = request.progress.observe(\.fractionCompleted) { progress, _ in send(["type": "speech", "asset": progress.fractionCompleted]) }
+    defer { watch.invalidate() }
+    try await request.downloadAndInstall()
+}
+
 extension DesktopHost {
+    func speechAsset(_ request: [String: Any], completion: @escaping (Result<Any, Error>) -> Void) {
+        let locale = speechLocale(request["language"] as? String), install = request["install"] as? Bool != false
+        let reply = Waited(completion), send = Waited(speaker)
+        Task.detached {
+            do {
+                var state = await speechState(locale)
+                if install, state == "download", #available(macOS 26, *) {
+                    try await installSpeech(locale, send: send.value)
+                    state = await speechState(locale)
+                }
+                let now = state
+                DispatchQueue.main.async { reply.value(.success(["state": now])) }
+            } catch {
+                DispatchQueue.main.async { reply.value(.failure(error)) }
+            }
+        }
+    }
+
     func listen(_ request: [String: Any], completion: @escaping (Result<Any, Error>) -> Void) throws {
         let action = try text(request, "do", limit: 8)
         if action == "stop" { endListening { completion(.success(["listening": false])) }; return }
@@ -122,13 +148,13 @@ extension DesktopHost {
         guard #available(macOS 26, *) else { throw DesktopFailure(speechUnavailable) }
         if listening != nil { completion(.success(["listening": true])); return }
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { throw DesktopFailure("Allow Openus in System Settings → Privacy & Security → Microphone") }
-        let listener = SpeechListener(send: speaker)
+        let listener = SpeechListener(send: speaker), locale = speechLocale(request["language"] as? String)
         listening = listener
         let host = Waited(self), reply = Waited(completion)
         Task.detached {
             do {
-                guard await speechState() != "unavailable" else { throw DesktopFailure(speechUnavailable) }
-                try await listener.prepare()
+                guard await speechState(locale) == "ready" else { throw DesktopFailure(speechUnavailable) }
+                try await listener.prepare(locale)
                 try listener.listen()
                 DispatchQueue.main.async { reply.value(.success(["listening": true])) }
             } catch {
@@ -161,7 +187,7 @@ func speechSelfTest(_ clip: String?) {
     let failure = waitFor(String?.none) {
         do {
             let listener = SpeechListener { event in lock.lock(); heard.value.append(event); lock.unlock() }
-            try await listener.prepare()
+            try await listener.prepare(speechLocale(nil))
             let file = try AVAudioFile(forReading: URL(fileURLWithPath: clip))
             let chunk = AVAudioFrameCount(file.processingFormat.sampleRate / 10)
             let silence = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: chunk * 10)!

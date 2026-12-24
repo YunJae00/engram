@@ -28,17 +28,39 @@ it('keeps a downloaded file only when its size and checksum match, and a later t
   expect(await readdir(dir)).toEqual(['voice.onnx'])
 })
 
-it('an interrupted download leaves nothing behind, and complete files are not fetched again', async () => {
+const cut = (text: string) => { let sent = false; return new Response(new ReadableStream({ pull(controller) { if (sent) controller.error(new Error('socket closed')); else { sent = true; controller.enqueue(new TextEncoder().encode(text)) } } })) }
+
+it('a download that was cut off goes on from where it was, reports its progress, and complete files are not fetched again', async () => {
   const dir = await root()
-  const words = file('words.txt', 'ㄱ 1\nㄴ 2\n'), gate = file('gate.onnx', 'gate')
+  const words = file('words.txt', 'first half, second half'), gate = file('gate.onnx', 'gate')
   await writeFile(join(dir, 'gate.onnx'), 'gate')
-  fake.fetch.mockImplementation(async () => new Response(new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array([1])); controller.error(new Error('cut off')) } })))
-  await expect(fetchModel(dir, [gate, words])).rejects.toThrow('cut off')
-  expect(await readdir(dir)).toEqual(['gate.onnx'])
-  fake.fetch.mockImplementation(async () => new Response('ㄱ 1\nㄴ 2\n'))
-  await fetchModel(dir, [gate, words])
+  fake.fetch.mockImplementation(async () => cut('first half,'))
+  await expect(fetchModel(dir, [gate, words])).rejects.toThrow('socket closed')
+  expect((await readdir(dir)).sort()).toEqual(['gate.onnx', 'words.txt.part'])
+  const seen: number[] = []
+  fake.fetch.mockImplementation(async () => new Response(' second half', { status: 206 }))
+  await fetchModel(dir, [gate, words], fraction => seen.push(Math.round(fraction * 100)))
+  expect(fake.fetch).toHaveBeenLastCalledWith(words.url, { credentials: 'omit', headers: { range: 'bytes=11-' } })
   expect(fake.fetch).toHaveBeenCalledTimes(2)
+  expect(await readFile(join(dir, 'words.txt'), 'utf8')).toBe('first half, second half')
   expect((await readdir(dir)).sort()).toEqual(['gate.onnx', 'words.txt'])
+  expect(seen).toEqual([15, 56, 100])
+})
+
+it('a resumed download still fails on a bad checksum and then starts clean, and a server that sends the whole file again is taken from its start', async () => {
+  const dir = await root()
+  const words = file('words.txt', 'first half, second half')
+  fake.fetch.mockImplementation(async () => cut('first half,'))
+  await expect(fetchModel(dir, [words])).rejects.toThrow('socket closed')
+  fake.fetch.mockImplementation(async () => new Response(' second hall', { status: 206 }))
+  await expect(fetchModel(dir, [words])).rejects.toThrow('damaged')
+  expect(await readdir(dir)).toEqual([])
+  fake.fetch.mockImplementation(async () => cut('first half,'))
+  await expect(fetchModel(dir, [words])).rejects.toThrow('socket closed')
+  fake.fetch.mockImplementation(async () => new Response('first half, second half'))
+  await fetchModel(dir, [words])
+  expect(await readFile(join(dir, 'words.txt'), 'utf8')).toBe('first half, second half')
+  expect(await readdir(dir)).toEqual(['words.txt'])
 })
 
 it('a file damaged or replaced at the same size is fetched again, and never stays when the new download fails', async () => {
@@ -66,7 +88,7 @@ it('files in the profile folder with only the pinned sizes are not taken for the
     await truncate(join(dir, pinned.name), pinned.size)
   }
   fake.fetch.mockImplementation(async () => new Response('short'))
-  await expect(speechModel(new AbortController().signal)).rejects.toThrow('damaged')
+  await expect(speechModel(new AbortController().signal)).rejects.toThrow('cut off')
   expect(fake.fetch.mock.calls.map(([url]) => url)).toEqual([pins.files[0]!.url])
   expect(await readdir(dir)).not.toContain(pins.files[0]!.name)
 })
@@ -82,7 +104,7 @@ it('giving up on the wait does not cancel the download, and a press meanwhile jo
   await expect(first).rejects.toThrow('person stopped')
   await asked
   release()
-  await expect(speechModel(new AbortController().signal)).rejects.toThrow('damaged')
+  await expect(speechModel(new AbortController().signal)).rejects.toThrow('cut off')
   expect(fake.fetch).toHaveBeenCalledTimes(1)
   expect(fake.fetch.mock.calls[0]![0]).toBe(voice!.url)
 })

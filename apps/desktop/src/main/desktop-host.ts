@@ -12,15 +12,16 @@ import { recoverableDesktopFailure } from './desktop-recovery.js'
 import type { SpeechState } from '../shared/types.js'
 
 export type DesktopMethod = 'unhideApp' | 'listApps' | 'openApp' | 'inputState' | 'listWindows' | 'inspectWindow' | 'activateWindow' | 'applicationFrame' | 'observe' | 'capture' | 'prepare' | 'bind' | 'work' | 'idle' | 'click' | 'type' | 'replace' | 'scroll' | 'key' | 'stop' | 'documentRead' | 'documentEdit' | 'documentCompose'
-  | 'quietState' | 'quietScan' | 'quietRead' | 'quietSet' | 'quietPress' | 'applicationFrameHide' | 'permissionState' | 'listen'
+  | 'quietState' | 'quietScan' | 'quietRead' | 'quietSet' | 'quietPress' | 'applicationFrameHide' | 'permissionState' | 'listen' | 'speechAsset'
 const METHODS = new Set<DesktopMethod>(['unhideApp', 'listApps', 'openApp', 'inputState', 'listWindows', 'inspectWindow', 'activateWindow', 'applicationFrame', 'observe', 'capture', 'prepare', 'bind', 'work', 'idle', 'click', 'type', 'replace', 'scroll', 'key', 'stop', 'documentRead', 'documentEdit', 'documentCompose',
-  'quietState', 'quietScan', 'quietRead', 'quietSet', 'quietPress', 'applicationFrameHide', 'permissionState', 'listen'])
-const UNSCOPED = new Set<DesktopMethod>(['unhideApp', 'listApps', 'openApp', 'inputState', 'listWindows', 'stop', 'permissionState', 'listen'])
+  'quietState', 'quietScan', 'quietRead', 'quietSet', 'quietPress', 'applicationFrameHide', 'permissionState', 'listen', 'speechAsset'])
+const UNSCOPED = new Set<DesktopMethod>(['unhideApp', 'listApps', 'openApp', 'inputState', 'listWindows', 'stop', 'permissionState', 'listen', 'speechAsset'])
+const REQUEST_MS = 30_000, ASSET_MS = 30 * 60_000
 
 let escapePressed: () => void = () => undefined
 export function onDesktopEscape(pressed: () => void): void { escapePressed = pressed }
 
-export type SpeechEvent = { onset: true } | { final: boolean; text: string }
+export type SpeechEvent = { onset: true } | { final: boolean; text: string } | { asset: number }
 
 interface PendingRequest {
   method: DesktopMethod
@@ -89,7 +90,7 @@ export class DesktopHost {
       createInterface({ input: child.stdout }).on('error', fail).on('line', (line) => {
         if (this.ended) return
         if (line.length > 524288) { fail(); return }
-        let message: { id?: number; type?: string; protocol?: number; control?: boolean; result?: unknown; error?: string; reason?: string; lease?: unknown; speech?: unknown; onset?: unknown; final?: unknown; text?: unknown }
+        let message: { id?: number; type?: string; protocol?: number; control?: boolean; result?: unknown; error?: string; reason?: string; lease?: unknown; speech?: unknown; onset?: unknown; final?: unknown; text?: unknown; asset?: unknown }
         try { message = JSON.parse(line) as typeof message } catch { return }
         if (!message || typeof message !== 'object' || Array.isArray(message)) return
         if (message.type === 'ready') {
@@ -102,6 +103,7 @@ export class DesktopHost {
         }
         if (message.type === 'speech') {
           if (message.onset === true) this.onSpeech({ onset: true })
+          else if (typeof message.asset === 'number') this.onSpeech({ asset: message.asset })
           else if (typeof message.final === 'boolean' && typeof message.text === 'string') this.onSpeech({ final: message.final, text: message.text.slice(0, 2000) })
           return
         }
@@ -205,6 +207,7 @@ export class DesktopHost {
     if (!options?.preview) for (const request of this.pending.values()) if (request.preview) request.cancel?.()
     const generation = this.generation
     const id = ++this.serial
+    const limit = method === 'speechAsset' ? ASSET_MS : REQUEST_MS
     let line = JSON.stringify({ ...args, id, method }) + '\n'
     if (line.length > 65536) throw new Error('The desktop request is too large.')
     let cancel: () => void = () => {}
@@ -260,12 +263,12 @@ export class DesktopHost {
             catch (error) { this.close(error instanceof Error ? error : new Error('The desktop connection failed.')) }
           }
           reject(new DOMException('This app stopped responding to this request within 30 seconds. It may have partly happened; read the app before retrying.', 'TimeoutError'))
-        }, 30000)
+        }, limit)
         try {
           pending.sent = true
           if (pending.preview) this.previewInFlight.add(id)
           else if (this.previewInFlight.size) this.previewWaits.set(id, Date.now())
-          line = JSON.stringify({ ...JSON.parse(line), expiresAt: Date.now() + 30000 }) + '\n'
+          line = JSON.stringify({ ...JSON.parse(line), expiresAt: Date.now() + limit }) + '\n'
           this.child.stdin.write(line, (error) => { if (error) this.close(error) })
         } catch (error) { this.close(error instanceof Error ? error : new Error('The desktop request could not be sent.')) }
       }, (error: unknown) => {

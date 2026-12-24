@@ -38,7 +38,7 @@ test('the voice pill takes a typed message for the primary bot while it is busy 
   await input.fill('회의록 어디 뒀더라?'); await input.press('Enter')
   await expect(page.locator('.bubble-stop')).toBeVisible()
   await list.evaluate(() => window.engram.toggleVoice())
-  await expect.poll(() => list.evaluate(() => window.engram.voiceState())).toMatchObject({ room: primary.id, ai: true })
+  await expect.poll(() => list.evaluate(() => window.engram.voiceState().then(state => [state.room, state.setup?.kind === 'signIn']))).toEqual([primary.id, false])
   expect(await list.evaluate(() => window.engram.voiceSay('모레 기온도 봐 줘'))).toBe(true)
   const asked = async () => (await said(paths, primary.id)).filter(row => row.includes('회의록 어디 뒀더라?') || row.includes('모레 기온도 봐 줘'))
   await expect.poll(asked, { timeout: 60_000 }).toEqual(['user 회의록 어디 뒀더라?', 'user 모레 기온도 봐 줘', 'assistant 회의록 어디 뒀더라? 답이에요.', 'assistant 모레 기온도 봐 줘 답이에요.'])

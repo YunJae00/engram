@@ -335,7 +335,7 @@ it.each([true, false])('continues only after the foreground approval card is acc
   fake.handedOver = false
   const { desktopOptIn } = await import('../src/main/desktop-opt-in.js')
   const ask = vi.fn(async () => approved ? 'approve' as const : 'cancel' as const)
-  const tool = desktopOptIn(desktopAgentTools('bot-one', desk), { enabled: async () => true, enable: vi.fn(), ask }, desk).find(item => item.name === 'desktop_action')!
+  const tool = desktopOptIn(desktopAgentTools('bot-one', desk), { ask }, desk).find(item => item.name === 'desktop_action')!
   const args = { kind: 'type', reader: 'app', snapshot: 'fresh', text: 'Draft' }
   const first = JSON.parse(await tool.run(args, { task: 'Draft' }))
   await tool.run(args, { task: 'Draft' })
@@ -355,7 +355,7 @@ it('does not start foreground control after cancellation during approval', async
   fake.handedOver = false
   const { desktopOptIn } = await import('../src/main/desktop-opt-in.js')
   const controller = new AbortController()
-  const tool = desktopOptIn(desktopAgentTools('bot-one', desk), { enabled: async () => true, enable: vi.fn(), ask: async () => { controller.abort(); return 'approve' } }, desk).find(item => item.name === 'desktop_action')!
+  const tool = desktopOptIn(desktopAgentTools('bot-one', desk), { ask: async () => { controller.abort(); return 'approve' } }, desk).find(item => item.name === 'desktop_action')!
   await expect(tool.run({ kind: 'type', reader: 'app', snapshot: 'fresh', text: 'Draft' }, { task: 'Draft', signal: controller.signal })).rejects.toThrow()
   expect(fake.start).not.toHaveBeenCalled()
   expect(fake.act).not.toHaveBeenCalled()

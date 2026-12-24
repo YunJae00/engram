@@ -113,7 +113,7 @@ test('the list holds search with plus beside it in its head, the tabs above the 
   const ids = (box: string) => page.locator(box).evaluateAll(rows => rows.map(row => row.getAttribute('data-testid')))
   expect(await ids('.list-head button, .list-head input')).toEqual(['list-search', 'list-plus'])
   expect(await ids('.list-body > button, .list-find button, .list-find input')).toEqual(['list-tab-people', 'list-tab-chats'])
-  expect(await ids('.list-foot button')).toEqual(['list-me', 'list-settings'])
+  expect(await ids('.list-foot button')).toEqual(['list-me', 'list-voice', 'list-settings'])
   await expect(page.getByTestId('list-settings')).toBeVisible()
   await expect(page.getByTestId('list-window')).not.toContainText(/workspace/i)
   await expect(page.locator('summary')).toHaveCount(0)
