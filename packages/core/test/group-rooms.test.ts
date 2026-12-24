@@ -108,3 +108,23 @@ test('a speaker reads the room before the message, and the replies already given
   expect(roomNote(view, ids['보미']!, [], true)).toContain('Nobody was named in this message: answer when it is yours to answer, and pass when another member fits it better; a pass is a normal outcome.')
   expect(note).not.toMatch(/[가-힣]{2,} 님/)
 })
+
+test('the owner of the room\'s open job is tried first for a message that names nobody, ahead of the most recently active member; a named member, everyone and an owner who left are unchanged', () => {
+  const three = room(['a', 'b', 'c'], ['c', 'b'])
+  expect(speakers(three, [], false, undefined, 'a')).toEqual(['a', 'c', 'b'])
+  expect(speakers(three, [], false, undefined, 'b')).toEqual(['b', 'c', 'a'])
+  expect(speakers(three, [], false, undefined, 'gone')).toEqual(['c', 'b', 'a'])
+  expect(speakers(three, ['c'], false, undefined, 'a')).toEqual(['c'])
+  expect(speakers(three, [], true, undefined, 'b')).toEqual(['a', 'b', 'c'])
+})
+
+test('the room note gives a speaker its identity only: who is there and that it answers as itself; it names no tool', async () => {
+  const paths = await initVault(await tmpVaultRoot('room-note-identity'), { git: false })
+  const a = await createBot(paths, { name: '솔' }), b = await createBot(paths, { name: '담' })
+  const made = await changeRooms(paths, (rooms, bots) => { const one = newRoom([a.id, b.id], bots); rooms.push(one); return one })
+  const group = roomNote((await roomView(paths, made.ok ? made.value.id : ''))!, a.id, [])
+  const guest = roomNote((await roomView(paths, b.id))!, a.id, [])
+  for (const note of [group, guest]) expect(note).not.toMatch(/assign|steer|ask_/)
+  expect(group).toContain('answer this message as yourself, for your own part, in a short chat message.')
+  expect(guest).toContain('answer this message as yourself, for your own part.')
+})

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { friendLanded, reopenFriendPart, teamFiles } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, jobParts, jobState, markTold, partFact, resultOwed, runningFact, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
+import { backToWork, cardParts, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partFact, resultOwed, runningFact, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
 import { TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
 import type { VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -408,5 +408,30 @@ describe('every state says plainly whether anyone is still on it', () => {
     }
     expect(jobFacts([job([part('a', 'working')])], 'lead', NOW)).toContain('[still running]: mate a [still working]')
     expect(jobFacts([job([found('a')])], 'lead', NOW)).toContain('[every part has ended; its one result is being written]')
+  })
+})
+
+describe('a room has one open job, looked up by the room and not by the bot', () => {
+  it('a group speaker is told the room\'s job, whichever member handed it out, and never its own jobs from another room', () => {
+    const inGroup = job([part('a', 'working')], { id: 't-group', botId: 'owner', room: 'group-1' })
+    const elsewhere = job([part('b', 'working', { role: 'mate elsewhere' })], { id: 't-own', botId: 'speaker' })
+    const seen = jobFacts([inGroup, elsewhere], 'group-1', NOW)
+    expect(seen).toContain('mate a [still working]')
+    expect(seen).not.toContain('mate elsewhere')
+    expect(jobFacts([inGroup, elsewhere], 'speaker', NOW)).toContain('mate elsewhere [still working]')
+    expect(jobFacts([inGroup, elsewhere], 'speaker', NOW)).not.toContain('mate a ')
+  })
+
+  it('the open job of a room is the one whose result still owes a part: not a turn without parts, an ended job, a job fully told, or work done for another bot', () => {
+    const open = job([part('a', 'working')], { id: 't-open' })
+    const turnOnly = job([], { id: 't-turn', state: 'running' })
+    const told = job([found('a', { told: true })], { id: 't-told' })
+    const ended = job([part('a', 'working')], { id: 't-ended', state: 'stopped' })
+    const forPeer = job([part('a', 'working')], { id: 't-peer', from: { botId: 'x', job: 'j', part: 'p', hop: 1, root: 'j', path: ['x'] } })
+    const other = job([part('a', 'working')], { id: 't-other', room: 'group-1' })
+    expect(openJobOf([turnOnly, told, ended, forPeer, other, open], 'lead')?.id).toBe('t-open')
+    expect(openJobOf([turnOnly, told, ended, forPeer, other], 'lead')).toBeUndefined()
+    expect(openJobOf([open, other], 'group-1')?.id).toBe('t-other')
+    expect(openJobOf([job([found('a', { told: true }), part('b', 'working')], { id: 't-half' })], 'lead')?.id).toBe('t-half')
   })
 })

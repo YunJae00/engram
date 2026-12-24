@@ -1,8 +1,6 @@
-import { friendPartState, handBackText, jobParts, partRoom, partView, senderId, shownBrief, type DelegatedTask, type Friend, type OutboxEntry, type TeamMember } from 'core'
+import { friendPartState, handBackText, jobParts, jobRoom, partRoom, partView, senderId, shownBrief, type DelegatedTask, type Friend, type OutboxEntry, type TeamMember } from 'core'
 import type { RoomJobsDto, RoomPartDto } from '../shared/ipc-types-1.js'
 import { partSteps } from './turn-state.js'
-
-const jobRoom = (task: DelegatedTask): string => task.room ?? task.botId
 
 export function livePartRooms(tasks: readonly DelegatedTask[]): string[] {
   return [...new Set(tasks.flatMap(task => (task.team?.members ?? []).filter(m => partView(m) === 'running').map(m => m.own ? jobRoom(task) : partRoom(m)?.id).filter((id): id is string => !!id)))]

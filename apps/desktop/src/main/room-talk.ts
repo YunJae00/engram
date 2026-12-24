@@ -1,4 +1,4 @@
-import { appendBotTurn, changeRooms, isGroupRoom, latest, loadBots, mentionRoster, mentions, newTurnId, openItems, peerRoster, readBotTranscript, readFriends, readRooms, roomEvent, speakers, withoutSecrets, type InboxItem, type VaultPaths } from 'core'
+import { appendBotTurn, changeRooms, isGroupRoom, latest, listTasks, loadBots, mentionRoster, mentions, newTurnId, openItems, openJobOf, peerRoster, readBotTranscript, readFriends, readRooms, roomEvent, speakers, withoutSecrets, type InboxItem, type VaultPaths } from 'core'
 import { flog } from './flog.js'
 import type { ChatRequestDto, EngramEvent } from '../shared/types.js'
 import type { Accepted, TaskTurn } from './task-runner.js'
@@ -37,13 +37,14 @@ export function roomTalk(deps: RoomTalkDeps) {
   }
   const order = async (room: string): Promise<string[]> => {
     const kept = (await readRooms(paths)).find(one => one.id === room && !one.archived)
-    return kept ? speakers(kept, [], false) : []
+    return kept ? speakers(kept, [], false, undefined, await owner(room)) : []
   }
-  const hear = async (room: string, members: readonly string[], said: Said): Promise<void> => {
+  const owner = async (room: string): Promise<string | undefined> => openJobOf(await listTasks(paths), room)?.botId
+  const hear = async (room: string, members: readonly string[], said: Said, owns?: string): Promise<void> => {
     deps.broadcast({ type: 'bot:working', channel: botChannel(room), working: false })
     const open = (await openItems(paths)).filter(item => item.room === room)
     const before = open.filter(item => !open.some(next => next.after?.botId === item.botId && next.after.id === item.id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)).at(-1)
-    await deps.accept(request(room, members.find(id => id === before?.botId || !deps.busy(id)) ?? members[0]!, said), 'user', { room, unaddressed: true, ...(before ? { after: { botId: before.botId, id: before.id } } : {}) })
+    await deps.accept(request(room, members.find(id => id === owns || id === before?.botId || !deps.busy(id)) ?? members[0]!, said), 'user', { room, unaddressed: true, ...(before ? { after: { botId: before.botId, id: before.id } } : {}) })
   }
   const heardBy = async (item: InboxItem, spoke: boolean): Promise<void> => {
     const room = item.room, turn = item.turn
@@ -81,10 +82,10 @@ export function roomTalk(deps: RoomTalkDeps) {
     const asked = named.filter(id => members.includes(id))
     const replied = said.re ? (await readBotTranscript(paths, room)).find(one => one.id === said.re && one.role === 'assistant')?.by?.id : undefined
     await heard(room, said, asked)
-    const who = speakers({ ...kept, members }, asked, named.includes(EVERYONE), replied)
+    const owns = await owner(room), who = speakers({ ...kept, members }, asked, named.includes(EVERYONE), replied, owns)
     if (asked.length || named.includes(EVERYONE) || (replied && members.includes(replied))) await ask(room, who, said)
     else if (mentions(said.message, peerRoster((await readFriends(paths)).friends, bots)).length) await ask(room, [latest({ ...kept, members }, speaking)!], said)
-    else await hear(room, who, said)
+    else await hear(room, who, said, owns)
   }
   const talk = async (room: string, message: string, attachments: readonly string[] = [], turn = newTurnId(), re?: string): Promise<boolean> => {
     if (!isGroupRoom(room)) return false

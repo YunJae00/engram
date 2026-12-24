@@ -9,7 +9,7 @@ import type { OfficePort } from './office-live.js'
 import type { Ask } from './page-actions.js'
 import { taskOutputs, taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
-import { chatMenu, fullMenu } from './tool-kit.js'
+import { chatMenu, fullMenu, reachable } from './tool-kit.js'
 import { threadKorean } from './usage-limit.js'
 import { keepTask, peekFiles, WATCHABLE, type Peek } from './watch-files.js'
 import type { MakeJob, teamRunner } from './team-runner.js'
@@ -188,7 +188,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; called.push(tool.name); return tool.runRich!(args, ctx) } } : {}) })
   const heard: string[] = []
   const steer = takeSteer && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })
-  let native = offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = tools ?? worldTools(world, message, signal, native)
+  let native = offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = await reachable(paths, tools ?? worldTools(world, message, signal, native))
   let memory: string | undefined
   const handOver = handOverFirst()
   const step = (role: NonNullable<LoopOptions['role']>, notes: PromptContext, menu: AgentTool[], commands?: NativeTools, stop?: AbortSignal): Promise<AgentLoopResult> => {
@@ -235,7 +235,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const named = room || internal ? [] : mentions(message, mentionRoster(bots, botId)).map(id => bots.find(bot => bot.id === id)!.name.trim())
     const peers = internal || !everyTool.some(tool => tool.name === 'ask_peer') ? [] : mentions(message, peerRoster((await readFriends(paths)).friends, bots))
     const roster = [await teamContext(paths, botId, jobs), named.length ? `Named with @ in this message: ${named.join(', ')}.` : '', peers.length ? `Friends' bots named with @ in this message, to ask with ask_peer: ${peers.join(', ')}.` : ''].filter(Boolean).join('\n')
-    const handedOut = internal ? '' : jobFacts(jobs, botId, new Date(), (task, part) => partSteps.get(`${task}/${part}`))
+    const handedOut = internal ? '' : jobFacts(jobs, room?.id ?? botId, new Date(), (task, part) => partSteps.get(`${task}/${part}`))
     const me = bots.find(bot => bot.id === botId)
     const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
     const desk = world.friends ?? world.machine?.friends

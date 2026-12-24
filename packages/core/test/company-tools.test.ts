@@ -252,7 +252,7 @@ test('what the team did comes from the one team record, with the records kept pe
   expect((await loadBotMemory(paths, '_team-folder1')).facts.map(fact => fact.text)).toEqual([old])
 })
 
-import { assignTool, sendPeer, steerTool, stopTool, employeeWriteBack, handedFrom, chainPart, handoffBrief, teamContext, type AssignHost } from '../src/company-tools.js'
+import { assignTool, buildTool, ROOM_JOB_OPEN, sendPeer, steerTool, stopTool, employeeWriteBack, handedFrom, chainPart, handoffBrief, teamContext, type AssignHost } from '../src/company-tools.js'
 import { memberTask, settleMember, type MemberOutcome } from '../src/team-hire-tools.js'
 import * as companyTools from '../src/company-tools.js'
 import { CUT_SHORT, lateOwed, partOutcome } from '../src/company-tools.js'
@@ -1517,4 +1517,14 @@ test('assigning to the name of an ordinary chat hands it the work in its own roo
   expect(o.task.team!.members.map(m => [m.role, m.botId, m.sessionKey])).toEqual([['여름 일기', diary.id, '']])
   expect((await readBotTranscript(o.paths, diary.id)).map(turn => [turn.text, turn.by?.name])).toEqual([['바다 사진 골라', '엔그램']])
   expect((await loadBots(o.paths)).filter(bot => bot.name === '여름 일기').map(bot => [bot.id, bot.label])).toEqual([[diary.id, undefined]])
+})
+
+test('in a room whose open job is another member\'s, assign and build come back as a fact with the reason code and the owner\'s name: nothing is changed, sent or started', async () => {
+  const touched: string[] = []
+  const theirs = { parts: [], owner: '한결', change: async () => { touched.push('job change'); return undefined }, later: async () => { touched.push('job later') }, release: async () => { touched.push('job release') }, steerable: () => true, rebrief: () => { touched.push('rebrief') } }
+  const host: AssignHost = { change: async () => { touched.push('change'); return undefined }, release: async () => { touched.push('release') }, later: async () => { touched.push('later') }, running: async () => [theirs], self: 'me', peer: async () => { touched.push('peer'); return { ok: false, reason: 'target-gone' } }, job: () => ({ change: async () => undefined, later: async () => undefined }) }
+  const refused = { started: [], refused: [{ reason: ROOM_JOB_OPEN, owner: '한결' }] }
+  expect(JSON.parse(await assignTool({} as never, host, () => { touched.push('staff') }).run({ ask: '벚꽃 명소 세 곳', parts: [{ brief: '진해 벚꽃 개화 시기 찾아줘' }] }, { task: '' }))).toEqual(refused)
+  expect(JSON.parse(await buildTool(host).run({ what: '벚꽃 명소 지도 파일' }, { task: '' }))).toEqual(refused)
+  expect(touched).toEqual([])
 })

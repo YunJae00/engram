@@ -1,5 +1,5 @@
 import { botOfPlace } from '../shared/place.js'
-import { activationRerank, askPeerTool, botTools, connectorTools, deskSkills, engineCwd, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, PROFILE_TYPE, recallFacts, roomTool, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type Engine, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
+import { activationRerank, askPeerTool, botTools, connectorTools, deskSkills, engineCwd, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, peerRoster, PROFILE_TYPE, readFriends, recallFacts, roomTool, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type Engine, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
 import { standingApprovalsTool } from './approval-tools.js'
 import { workOnLane } from './agent-browser.js'
 import { availableMemory } from './available-memory.js'
@@ -102,6 +102,8 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
     ...kit.files, ...appTools,
     ...apps ? [useAppTool({ channel, tools: appTools, engine: apps.engine, available: apps.desk.available, plan: apps.plan ?? vendorPlan(apps.engine, engineCwd(paths)), workdir: engineCwd(paths), observation: apps.desk.quietSnapshot, windows: async () => (await apps.desk.desktopWindows()).map(one => one.name), said: signal => personSpoke(channel, signal), sound: signal => personSounded(channel, signal), step: apps.step, skills: deskSkills(paths), ended: result => deskRunEnded(channel, result, signal => followUpSaid(channel, signal)) })] : []].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name)).map(tool => onLane(channel, tool))
 }
+
+export const reachable = async (paths: VaultPaths, tools: AgentTool[]): Promise<AgentTool[]> => !tools.some(tool => tool.name === 'ask_peer') || peerRoster((await readFriends(paths)).friends, []).length ? tools : tools.filter(tool => tool.name !== 'ask_peer')
 
 export type MeaningSearch = (query: string, limit: number) => Promise<SemanticHit[]>
 

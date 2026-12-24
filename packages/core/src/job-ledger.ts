@@ -164,8 +164,12 @@ export function setAside(task: DelegatedTask, line: string, now = new Date()): b
   return true
 }
 
-export function jobFacts(tasks: readonly DelegatedTask[], botId: string, now = new Date(), doing: (taskId: string, part: string) => string | undefined = () => undefined): string {
-  const jobs = tasks.filter(task => task.botId === botId && jobParts(task).length)
+export const jobRoom = (task: Pick<DelegatedTask, 'room' | 'botId'>): string => task.room ?? task.botId
+
+export const openJobOf = (tasks: readonly DelegatedTask[], room: string): DelegatedTask | undefined => tasks.find(task => jobRoom(task) === room && !task.from && !ENDED[task.state] && jobParts(task).some(m => !m.told))
+
+export function jobFacts(tasks: readonly DelegatedTask[], room: string, now = new Date(), doing: (taskId: string, part: string) => string | undefined = () => undefined): string {
+  const jobs = tasks.filter(task => jobRoom(task) === room && jobParts(task).length)
   const live = jobs.filter(task => !ENDED[task.state])
   const ended = jobs.filter(task => ENDED[task.state] && now.getTime() - Date.parse(task.updatedAt) < RECENT_MS).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_JOBS)
   const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${JOB_WORDS[jobState(task)]}]: ${jobParts(task).map(m => { const step = atWork(m) ? doing(task.id, m.id) : undefined; return `${partName(m)} [${fateTag(m)}${step ? `, now on ${JSON.stringify(step.slice(0, 100))}` : ''}]` }).join('; ')}`

@@ -104,7 +104,7 @@ export interface AssignHost {
   change<T>(work: (task: DelegatedTask, tasks?: readonly DelegatedTask[]) => T): Promise<T | undefined>
   release(ids: string[]): Promise<void>
   later(ids: string[]): Promise<void>
-  running(): Promise<Array<Pick<AssignHost, 'change' | 'later' | 'release'> & { parts: TeamMember[]; steerable(id: string): boolean; rebrief(parts: readonly TeamMember[]): void }>>
+  running(): Promise<Array<Pick<AssignHost, 'change' | 'later' | 'release'> & { parts: TeamMember[]; owner?: string; steerable(id: string): boolean; rebrief(parts: readonly TeamMember[]): void }>>
   self: string
   peer(to: SentWho, part: { id: string; brief: string }, options?: { from?: SentWho; note?: true; job?: string }): Promise<EnqueueResult>
   job(taskId: string): Pick<AssignHost, 'change' | 'later'>
@@ -251,6 +251,8 @@ const ASSIGN_MAX = 4
 
 const partWords = (part: { brief: string }): string => topicOf(part.brief) || jobTitle(part.brief)
 const NO_JOB = 'This thread has no running job to add parts to.'
+export const ROOM_JOB_OPEN = 'room-job-open'
+const ownedBy = (job: Running | undefined): string | undefined => job?.owner ? JSON.stringify({ started: [], refused: [{ reason: ROOM_JOB_OPEN, owner: job.owner }] }) : undefined
 const JOB_ENDED = 'The job ended before these parts could start.'
 const newTeam = (): TaskTeam => ({ members: [], hires: 0, maxHires: TEAM_MAX_HIRES, maxDepth: TEAM_MAX_DEPTH, big: false })
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -282,7 +284,9 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const given = object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined
       if ((!parts.length && !then) || parts.length > ASSIGN_MAX) throw new Error(`parts needs 1 to ${ASSIGN_MAX} parts, each with a brief.`)
-      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), parts, then)
+      const [job] = await host.running(), theirs = ownedBy(job)
+      if (theirs) return theirs
+      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), parts, then, job, undefined, [], !!job)
       return typeof plan === 'string' ? plan : assignApply(paths, host, plan)
     },
   }
@@ -311,7 +315,7 @@ function attachTo(task: DelegatedTask, id: string, then: NonNullable<TeamMember[
   return m.state === 'done' ? chainPart(task, { ...m, then }, at) : true
 }
 
-async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => void, card: string, parts: Part[], then?: Then, job?: Running, off?: (m: TeamMember) => boolean, swap: readonly Part[] = []): Promise<AssignPlan | string> {
+async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => void, card: string, parts: Part[], then?: Then, job?: Running, off?: (m: TeamMember) => boolean, swap: readonly Part[] = [], joins = false): Promise<AssignPlan | string> {
   if (job && off && !job.parts.some(m => jobPart(m) && m.state !== 'released' && off(m))) throw new Error(`Nothing in this job matches. Running now: ${runningNow(job.parts)}.`)
   const on = job ?? host
   if (parts.some(part => !part.brief) || (then && (!then.who || !then.brief))) throw new Error('Each part needs a brief; then needs who and brief.')
@@ -342,7 +346,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   }
   const create = (task: DelegatedTask, wanted: Wanted[], taken: TeamMember[], moved: TeamMember[], at: string): string[] => {
     const team = task.team ??= newTeam()
-    if (card) team.ask = card
+    if (card) team.ask = joins && team.ask ? team.ask.includes(card) ? team.ask : `${team.ask}\n${card}` : card
     const ids = wanted.map(one => {
       const topic = topicOf(one.brief), voice = one.bot && voiceOf(one.bot)
       return createMember(task, null, {
@@ -447,12 +451,14 @@ async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan
   })
 }
 
-export function buildTool(host: Pick<AssignHost, 'change' | 'later'>): AgentTool {
+export function buildTool(host: Pick<AssignHost, 'change' | 'later' | 'running'>): AgentTool {
   return {
     ...BUILD_TOOL, effect: 'act', acts: false, facts: true,
     async run(args) {
       const what = String(args['what'] ?? '').trim().slice(0, 1500)
       if (!what) throw new Error('what needs the job.')
+      const theirs = ownedBy((await host.running())[0])
+      if (theirs) return theirs
       const made = await host.change((task, tasks = [task]) => {
         const why = ENDED.includes(task.state) ? JOB_ENDED : hireRefusal({ ...task, team: task.team ?? newTeam() }, null, 1, 1, tasks)
         if (why) return { why }

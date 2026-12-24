@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { changeRooms, HOLD_DEFER_MS, keepFriend, listTasks, newRoom, openItems, readBotTranscript, readRooms, replyNote, speakers } from 'core'
+import { changeRooms, HOLD_DEFER_MS, jobFacts, jobParts, keepFriend, listTasks, openJobOf, newRoom, openItems, readBotTranscript, readRooms, replyNote, speakers } from 'core'
 import { roomTalk } from '../src/main/room-talk.js'
 import { roomJobs } from '../src/main/room-jobs.js'
 import type { Made, MakeJob } from '../src/main/team-runner.js'
@@ -392,4 +392,62 @@ it('a member making a file in a group leaves the floor: another member answers m
   await desk.idle()
   expect(await desk.lines()).toEqual(['나>@가람 캠핑 준비물 표로 만들어 줘', '가람>가람: 준비물 표 만들게요.', '나>@나린 텐트는 누가 챙겨?', '나린>나린: 텐트는 제가 챙길게요.', '가람>가람: 캠핑 준비물 표 만들었어요.'])
   expect(await desk.room('가람')).toEqual(['card:캠핑 준비물 표: Read the gear list:approved'])
+})
+
+it('the first speaker that hands work out owns the room\'s job: a later speaker\'s assign is refused with the owner\'s name and starts nothing, it is told that job and may steer it, the next message that names nobody goes to the owner, and the room has one job and one result', async () => {
+  let go!: () => void
+  const gate = new Promise<void>(resolve => { go = resolve })
+  const facts: Record<string, unknown>[] = [], told: string[] = []
+  const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
+    if (step.bot === '라온' || step.bot === '미르') { await gate; return handedBack(`${step.bot}: 송년회 장소를 찾았어요.`) }
+    if (step.extra?.report) return said('가람: 장소 두 곳을 정리했어요.')
+    if (step.request.message.includes('인당')) return said(`${step.bot}: 인당 삼만 원 안에서 고를게요.`)
+    if (step.bot === '가람') { facts.push(await step.use('assign', { ask: '송년회 장소 후보', parts: [{ who: '라온', brief: '을지로 송년회 장소 찾아줘' }] })); return said('가람: 라온한테 맡겼어요.') }
+    told.push(jobFacts(await listTasks(desk.paths), desk.group))
+    facts.push(await step.use('assign', { ask: '송년회 장소 후보', parts: [{ who: '미르', brief: '성수 송년회 장소 찾아줘' }] }))
+    facts.push(await step.use('steer', { ask: '송년회 장소 후보, 성수도', add: [{ who: '미르', brief: '성수 송년회 장소 찾아줘' }] }))
+    return said('나린: 성수 쪽은 미르한테도 물어봤어요.')
+  })
+  await desk.say('@가람 @나린 송년회 장소 후보 좀 나눠서 찾아봐 줘')
+  await vi.waitFor(() => expect(desk.turns.some(turn => turn.bot === '미르')).toBe(true))
+  await vi.waitFor(async () => expect((await desk.lines()).at(-1)).toBe('나린>나린: 성수 쪽은 미르한테도 물어봤어요.'))
+  expect(facts[1]).toEqual({ started: [], refused: [{ reason: 'room-job-open', owner: '가람' }] })
+  expect(facts[2]).toEqual({ started: [{ who: '미르', part: expect.any(String) }], runs: expect.stringContaining('background') })
+  expect(told[0]).toContain('라온')
+  const open = await listTasks(desk.paths), inRoom = open.filter(task => task.room === desk.group && jobParts(task).length)
+  expect(inRoom.map(task => [task.botId, jobParts(task).map(m => m.role)])).toEqual([[desk.bots['가람']!.id, ['라온', '미르']]])
+  expect(openJobOf(open, desk.group)?.botId).toBe(desk.bots['가람']!.id)
+  expect(openJobOf(open, desk.group)?.team?.ask).toBe('송년회 장소 후보, 성수도')
+  expect((await desk.jobs('나린')).every(job => !job.team)).toBe(true)
+
+  await desk.say('예산은 인당 삼만 원까지야')
+  await vi.waitFor(async () => expect((await desk.lines()).at(-1)).toBe('가람>가람: 인당 삼만 원 안에서 고를게요.'))
+  expect(desk.turns.filter(turn => turn.message === '예산은 인당 삼만 원까지야').map(turn => turn.bot)).toEqual(['가람'])
+
+  go()
+  await desk.idle()
+  expect(desk.turns.filter(turn => turn.report).map(turn => turn.bot)).toEqual(['가람'])
+  expect((await desk.lines()).filter(line => line === '가람>가람: 장소 두 곳을 정리했어요.')).toHaveLength(1)
+  expect((await listTasks(desk.paths)).filter(task => task.room === desk.group && jobParts(task).length)).toHaveLength(1)
+})
+
+it('the stop tool called by a group member stops every job of the room, another member\'s included, and leaves the person\'s message waiting in that member\'s own room to run next', async () => {
+  const stopped: Record<string, unknown>[] = []
+  const desk = await groupDesk(['가람', '나린'], async step => {
+    if (step.bot === '라온') return new Promise<never>(() => undefined)
+    if (!step.extra?.room) return said(`${step.bot}: 네, 창문 닫고 나왔어요.`)
+    if (step.bot === '가람') { await step.use('assign', { ask: '송년회 선물 후보', parts: [{ who: '라온', brief: '만 원대 송년회 선물 찾아줘' }] }); return said('가람: 라온한테 맡겼어요.') }
+    await desk.chat('나린', '나올 때 창문 닫았어?')
+    stopped.push(await step.use('stop', {}))
+    return said('나린: 멈췄어요.')
+  })
+  await desk.say('@가람 송년회 선물 후보 좀 찾아줘')
+  await vi.waitFor(() => expect(desk.turns.some(turn => turn.bot === '라온')).toBe(true))
+  await desk.say('@나린 선물 찾는 거 이제 안 해도 된다고 전해줘')
+  await desk.idle()
+  expect(stopped).toEqual([{ stopped: [expect.any(String)] }])
+  expect((await desk.jobs('가람')).map(job => job.state)).toEqual(['stopped'])
+  expect((await desk.jobs('라온')).every(job => job.state === 'stopped')).toBe(true)
+  expect(openJobOf(await listTasks(desk.paths), desk.group)).toBeUndefined()
+  expect((await desk.room('나린')).filter(line => !line.startsWith('→'))).toEqual(['나>나올 때 창문 닫았어?', '나린: 네, 창문 닫고 나왔어요.'])
 })

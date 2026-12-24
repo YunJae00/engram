@@ -53,7 +53,8 @@ it('the lead\'s context holds one line per friend from live state, name, whose b
   const after = jobs.at(-1)!
   expect(`${after.system}\n${after.opening ?? ''}\n${after.prompt}`).toContain('Friends\' bots, asked with ask_peer: 대패 (누리\'s bot, away).')
   expect(after.tools.map(tool => tool.name)).toContain('ask_peer')
-  expect(JSON.stringify(after.tools)).toBe(JSON.stringify(before.tools))
+  expect(before.tools.map(tool => tool.name)).not.toContain('ask_peer')
+  expect(JSON.stringify(after.tools.filter(tool => tool.name !== 'ask_peer'))).toBe(JSON.stringify(before.tools))
 }, 60_000)
 
 it('a scheduled run whose lead writes nothing stays quiet even when a tool of that run made a friend link, while an asked turn still gets the made link', async () => {

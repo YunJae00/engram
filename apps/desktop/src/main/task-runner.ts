@@ -108,7 +108,7 @@ import { cardFate } from '../shared/task-waits.js'
 const FIXED_KEY = /^(sign-in|usage):/
 
 export interface PeerTurn { from: { id: string; name: string }; part: Partial<TeamMember> & Pick<TeamMember, 'brief'>; goal: string; due: number; hop: number }
-export interface TurnOutcome { passed?: true; handBack?: HandBack; firstKey?: string; delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
+export interface TurnOutcome { passed?: true; delegated?: true; handBack?: HandBack; firstKey?: string; delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
 export interface RoomTurn { id: string; turn?: string; unaddressed?: true }
 export interface TaskTurn { room?: RoomTurn; peer?: PeerTurn; teammate?: Persona; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; stored?: true; ask?: string }
 export type AcceptKind = Extract<InboxKind, 'user' | 'scheduled'>
@@ -449,7 +449,7 @@ export function taskRunner(deps: {
     const trail = [...earlier, ...(outcome?.trail ?? [])]
     trails.set(id, trail)
     const visible = !!outcome && !outcome.unkept && !outcome.asked && !outcome.errored && !!outcome.answer.trim()
-    const failedTurn = !extra?.report && (!outcome || !!outcome.errored || !outcome.answer.trim() && !outcome.unfinished && !outcome.asked && !outcome.passed)
+    const failedTurn = !extra?.report && (!outcome || !!outcome.errored || !outcome.answer.trim() && !outcome.unfinished && !outcome.asked && !outcome.passed && !outcome.delegated)
     if (visible) failedOnce.delete(id)
     const spoke = visible && (!outcome.unfinished || outcome.delivered === true) && !outcome.budgetExhausted
     await edit(id, t => {
@@ -477,7 +477,7 @@ export function taskRunner(deps: {
       if (delivered) noteDone(t, 'answer', outcome?.answer ?? '')
       delete t.awaitingEmployees
       const pending = t.approvals.filter((a) => !a.answer)
-      if (outcome?.passed && !outcome.answer.trim() && !jobOpen(t) && !t.close) { for (const event of [{ type: 'close-needed', key: `${id}:pass`, covers: [] }, { type: 'drafting' }, { type: 'draft-ready', draft: '', final: true }, { type: 'delivered' }, { type: 'terminal', state: 'done' }] satisfies JobEvent[]) Object.assign(t, transitionJob(t, event)); logTask(t, 'Passed; nothing to add.') }
+      if ((outcome?.passed || outcome?.delegated) && !outcome.answer.trim() && !jobOpen(t) && !t.close) { for (const event of [{ type: 'close-needed', key: `${id}:${outcome.passed ? 'pass' : 'joined'}`, covers: [] }, { type: 'drafting' }, { type: 'draft-ready', draft: '', final: true }, { type: 'delivered' }, { type: 'terminal', state: 'done' }] satisfies JobEvent[]) Object.assign(t, transitionJob(t, event)); logTask(t, outcome.passed ? 'Passed; nothing to add.' : 'Its work joined the job open in this room.') }
       else if ((!outcome || outcome.errored || !outcome.answer.trim() && !outcome.unfinished || extra?.report && (outcome.asked || outcome.unkept)) && !pending.length && !t.question && !(t.answered && t.result?.trim() && !resultOwed(t) && !jobOpen(t)) && (!jobOpen(t) || t.team?.members.some(m => m.friend && m.late)) && !t.team?.members.some(m => m.state === 'waiting')) {
         if (failedTurn && failedOnce.has(id)) failNow = true
         else { if (failedTurn) failedOnce.add(id); retry = true; setState(t, 'running') }
@@ -838,6 +838,8 @@ export function taskRunner(deps: {
       return { queued }
     },
     stopChannel: async (channel: string): Promise<boolean> => {
+      const at = placeOf(channel)
+      if (at && at.room !== at.botId) return stopRoom(at.room)
       stopped.add(channel)
       stops.set(channel, (stops.get(channel) ?? 0) + 1)
       deps.abort(channel)
@@ -852,7 +854,7 @@ export function taskRunner(deps: {
         await deps.peer?.stop(channel, false, task.id)
       }
       await unchain(ended)
-      const botId = placeOf(channel)?.botId ?? ''
+      const botId = at?.botId ?? ''
       for (const item of await openItems(paths, botId)) if (item.kind === 'user' && item.state !== 'claimed' && !item.room) { live.delete(item.id); born.delete(item.id); await finish(paths, botId, item.id, 'dropped'); for (const one of watched.get(item.id) ?? []) one.ended(); watched.delete(item.id) }
       inboxChanged(botId)
       return await stopRoom(botId) || ended.length > 0
