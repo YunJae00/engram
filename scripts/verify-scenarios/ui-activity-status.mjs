@@ -53,7 +53,12 @@ export async function run(page, { app, paths, expect, roomWindow }) {
       }
       const face = thread.locator('.bubble-turn.live .avatar[data-state="working"]')
       await expect(face).toHaveCount(1)
-      await expect(face.locator('.avatar-body')).toHaveCSS('animation-name', reducedMotion === 'reduce' ? 'none' : 'avatar-work')
+      for (const [part, loop] of [['.avatar-body', 'avatar-breathe'], ['.avatar-hop', 'avatar-bob'], ['.avatar-scan', 'avatar-scan']]) {
+        await expect(face.locator(part)).toHaveCSS('animation-name', reducedMotion === 'reduce' ? 'none' : loop)
+      }
+      await expect.poll(() => face.locator('.avatar-hop').evaluate(hop => hop.getBoundingClientRect().height)).toBeGreaterThan(0)
+      await expect.poll(() => face.locator('.avatar-scan').evaluate(scan => scan.getBoundingClientRect().width)).toBeGreaterThan(0)
+      await expect(thread.locator('.bubble-turn.live .avatar-look')).toHaveCSS('opacity', '1')
       const answer = `Checked with ${reducedMotion}.`
       await append({ role: 'user', text: question })
       await append({ role: 'assistant', text: answer, work: liveWork })

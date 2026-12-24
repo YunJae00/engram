@@ -15,7 +15,9 @@ export async function run(page, { expect }) {
   await expect(mine).toHaveAttribute('aria-label', (await mine.locator('.list-section-head').innerText()).trim())
   const bots = await mine.locator('.list-row').count()
   await expect(page.getByTestId('list-section-friend')).toHaveCount(0)
-  await expect(page.getByTestId('list-no-friends').locator('button')).toBeVisible()
+  await expect(page.getByTestId('list-no-friends')).toBeVisible()
+  await expect(page.getByTestId('list-no-friends').locator('button')).toHaveCount(0)
+  await expect(page.getByTestId('list-add-friend')).toHaveCount(0)
 
   const sheet = page.getByTestId('my-sheet')
   await profile.click()
@@ -27,10 +29,11 @@ export async function run(page, { expect }) {
   await sheet.locator('.sheet-close').click()
   await expect(sheet).toHaveCount(0)
 
-  await page.getByTestId('list-no-friends').locator('button').click()
+  await page.getByTestId('list-plus').click()
+  await page.getByTestId('list-plus-menu').getByTestId('list-add-friend').click()
   await expect(page.getByTestId('add-friend-sheet')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('add-friend-sheet')).toHaveCount(0)
   for (const gone of ['brain-graph']) await expect(page.getByTestId(gone)).toHaveCount(0)
-  return { ok: true, evidence: `no profile block above search; search, the "mine" section (${bots} row) and the footer in order; list-me, titled with the saved name, opened my-sheet with the name, the bot count and what the bots know, nothing editable; list-no-friends offered add friend, which opened add-friend-sheet` }
+  return { ok: true, evidence: `no profile block above search; search, the "mine" section (${bots} row) and the footer in order; list-me, titled with the saved name, opened my-sheet with the name, the bot count and what the bots know, nothing editable; list-no-friends was a line with no control, and add friend in the plus menu opened add-friend-sheet` }
 }

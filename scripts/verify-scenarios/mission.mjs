@@ -11,8 +11,8 @@ export async function run(page, { app, expect }) {
 
   const panes = await page.evaluate(() => {
     const box = selector => globalThis.document.querySelector(selector).getBoundingClientRect()
-    const list = box('[data-testid="list-window"]'), divider = box('.main-divider'), room = box('[data-testid="main-room"]')
-    return { listWidth: Math.round(list.width), sideBySide: list.right <= divider.left + 1 && divider.right <= room.left + 1, fills: Math.round(room.right) === globalThis.innerWidth && Math.round(list.height) === globalThis.innerHeight, separator: globalThis.document.querySelector('.main-divider').getAttribute('role') }
+    const list = box('[data-testid="list-window"]'), divider = box('.main-shell > .pane-grip'), room = box('[data-testid="main-room"]')
+    return { listWidth: Math.round(list.width), sideBySide: Math.round(list.right) === Math.round(room.left) && Math.abs((divider.left + divider.right) / 2 - list.right) <= divider.width, fills: Math.round(room.right) === globalThis.innerWidth && Math.round(list.height) === globalThis.innerHeight, separator: globalThis.document.querySelector('.main-shell > .pane-grip').getAttribute('role') }
   })
   expect(panes.listWidth).toBeGreaterThanOrEqual(260)
   expect(panes.listWidth).toBeLessThanOrEqual(360)

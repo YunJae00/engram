@@ -68,6 +68,12 @@ jobs:
           AFFECTED: ${{ needs.e2e-affected-shards.result }}
         run: test "$RESULT" = success && { test "$AFFECTED" = success || test "$AFFECTED" = skipped; }
 
+  smoke:
+    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.ref && !inputs.native_only }}
+    uses: ./.github/workflows/smoke.yml
+    with:
+      ref: ${{ github.ref }}
+
   e2e-shards:
     if: ${{ !inputs.native_only && !inputs.skip_e2e }}
     name: Electron (${{ matrix.os }}) shard ${{ matrix.shard }}/8

@@ -20,7 +20,7 @@ on:
       - scripts/verify-scenarios/**
 
 concurrency:
-  group: smoke-${{ inputs.ref || github.ref }}
+  group: smoke-${{ github.workflow }}-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:

@@ -10,9 +10,11 @@ export async function run(page, { expect }) {
   await page.keyboard.press('Enter')
   await expect(menu).toHaveAttribute('role', 'menu')
   await expect(plus).toHaveAttribute('aria-expanded', 'true')
-  await expect(menu.getByRole('menuitem')).toHaveCount(2)
-  await expect(page.getByTestId('list-add-friend')).toBeFocused()
+  expect(await menu.getByRole('menuitem').evaluateAll(items => items.map(item => item.dataset.testid))).toEqual(['list-new-bot', 'list-new-group', 'list-add-friend'])
+  await expect(page.getByTestId('list-new-bot')).toBeFocused()
   await page.keyboard.press('ArrowDown')
+  await expect(page.getByTestId('list-new-group')).toBeFocused()
+  await page.keyboard.press('ArrowUp')
   await expect(page.getByTestId('list-new-bot')).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await expect(page.getByTestId('list-add-friend')).toBeFocused()
@@ -41,5 +43,5 @@ export async function run(page, { expect }) {
     await expect(page.locator('[role="dialog"], [role="menu"]')).toHaveCount(0)
   }
   expect(await count()).toBe(before)
-  return { ok: true, evidence: 'list-plus opened a two-item menu (add friend, new bot) with arrow keys, Escape and outside press; add friend opened add-friend-sheet with give and take sides; no bot was made and Ctrl/Cmd+P opened nothing' }
+  return { ok: true, evidence: 'list-plus opened a three-item menu (new bot, new group, add friend) with arrow keys, Escape and outside press; add friend opened add-friend-sheet with give and take sides; no bot was made and Ctrl/Cmd+P opened nothing' }
 }
