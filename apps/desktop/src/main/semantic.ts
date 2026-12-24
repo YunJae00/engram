@@ -141,11 +141,12 @@ function liveNotes(ctx: VaultContext): Note[] {
   return ctx.store.getAll().filter((n) => n.front.status === 'current' || n.front.status === 'disputed')
 }
 
+class EmbeddingPaused extends Error {}
 const embeddings = serialWork()
 function embedBatch(texts: string[]): Promise<Float32Array[]> {
   if (embeddings.pending >= 8) return Promise.reject(new Error('Embedding queue is full'))
   return embeddings.run(async () => {
-    if (!state.extractor || roomNow() < EMBEDDER_MIN_FREE) throw new Error('Embedding paused to preserve memory for active work')
+    if (!state.extractor || roomNow() < EMBEDDER_MIN_FREE) throw new EmbeddingPaused('Embedding paused to preserve memory for active work')
     state.lastUsed = Date.now()
     const client = state.extractor
     try { return await client.embed(texts) }
@@ -209,7 +210,7 @@ async function reindex(): Promise<void> {
     await fabricAfterIndex(index, stale.map((n) => n.front.id), liveIds)
   } catch (err) {
     if (closed) return
-    if (roomNow() < EMBEDDER_MIN_FREE) {
+    if (err instanceof EmbeddingPaused || roomNow() < EMBEDDER_MIN_FREE) {
       state.status = state.index ? 'ready' : 'loading'
       deferForMemory()
       return

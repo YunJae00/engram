@@ -87,3 +87,12 @@ it('stops reading a page body at the size limit', async () => {
   expect(page.text.length).toBeGreaterThan(1_000)
   expect(pulled).toBeLessThan(3_000_000)
 })
+
+it('with no browser on the computer a page is read as plain text at once, and an unreadable one says why', async () => {
+  const absent = () => new Error('no Chrome-family browser found — install Google Chrome to run web errands')
+  const read = { url: 'u', title: 'Guide', text: 'x'.repeat(400) }
+  let tries = 0
+  expect(await tabOrPlain(async () => { tries++; throw absent() }, async () => read, undefined, 60_000, 5)).toEqual({ read })
+  expect(tries).toBe(1)
+  await expect(tabOrPlain(async () => { throw absent() }, async () => ({ url: 'u', title: '', text: '' }), undefined, 60_000, 5)).rejects.toThrow(/no Chrome-family browser found/)
+})

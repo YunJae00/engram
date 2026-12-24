@@ -13,7 +13,7 @@ import { observationOf, readFrames } from './page-reader.js'
 import { createWindowPage } from './browser-window-page.js'
 import { laneReads } from './lane-reads.js'
 import { BrowserLanes } from './browser-lanes.js'
-import { closeNativeBrowser, createNativePage, isNativeContext, isNativePage, nativeBrowserEnabled, nativeBrowserPid, nativeOpener, openNativeBrowser } from './native-browser.js'
+import { closeNativeBrowser, createNativePage, isNativeContext, isNativePage, nativeBrowserBuilt, nativeBrowserEnabled, nativeBrowserPid, nativeOpener, openNativeBrowser } from './native-browser.js'
 import { resizePreview } from './page-preview.js'
 import { takeDownloads, watchDownloads } from './page-downloads.js'
 
@@ -333,8 +333,9 @@ async function ensureContext(): Promise<Ctx> {
     if (closing) await closing.catch(() => undefined)
     if (availableMemory() < LAUNCH_MIN_FREE)
       throw new Error(`not enough free memory to open the agent browser (${(availableMemory() / 1e9).toFixed(1)}GB free)`)
-    if (nativeBrowserEnabled()) {
-      const ctx = await openNativeBrowser()
+    const embedded = nativeBrowserEnabled() ? await openNativeBrowser().catch((error: unknown) => { if (nativeBrowserEnabled()) throw error; return null }) : null
+    if (embedded) {
+      const ctx = embedded
       context = ctx
       watchStalledScripts(ctx)
       ctx.on('close', () => { if (context === ctx) { context = null; lanes.clear() } })
@@ -518,7 +519,7 @@ async function withAbort<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> 
 export function agentBrowserRunning(): boolean { return context !== null || opening !== null || closing !== null }
 
 export function agentBrowserAvailable(): boolean {
-  if (nativeBrowserEnabled()) return true
+  if (nativeBrowserBuilt()) return true
   return (chosenPath !== null && existsSync(chosenPath)) || installedBrowsers().length > 0
 }
 

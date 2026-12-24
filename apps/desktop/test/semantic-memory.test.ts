@@ -2,11 +2,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { VaultContext } from '../src/main/vault.js'
 
 const fake = vi.hoisted(() => ({
-  free: 0, footprint: 0.4e9, loads: 0, closes: 0,
+  free: 0, footprint: 0.4e9, loads: 0, closes: 0, dips: 0, dipAtIndexLoad: false,
   notes: [] as Array<{ front: { id: string; status: string; type: string; derived_from: string[] }; body: string }>,
   embed: vi.fn(),
 }))
-vi.mock('../src/main/available-memory.js', () => ({ availableMemory: () => fake.free }))
+vi.mock('../src/main/available-memory.js', () => ({ availableMemory: () => fake.dips-- > 0 ? 0.5e9 : fake.free }))
 vi.mock('node:fs', () => ({ existsSync: () => false }))
 vi.mock('electron', () => ({ app: { isPackaged: true, getPath: () => '/test', getAppPath: () => '/test' }, ipcMain: {}, powerMonitor: {} }))
 vi.mock('../src/main/ipc.js', () => ({ broadcast: vi.fn(), isLibrarianBusy: () => false }))
@@ -25,7 +25,7 @@ vi.mock('../src/main/embedding-client.js', () => ({ EmbeddingClient: class {
 } }))
 vi.mock('core', async importOriginal => ({
   ...await importOriginal<typeof import('core')>(),
-  loadVectorIndex: async () => null,
+  loadVectorIndex: async () => { if (fake.dipAtIndexLoad) { fake.dipAtIndexLoad = false; fake.dips = 1 } return null },
   emptyVectorIndex: () => ({ ids: [] }),
   staleForEmbedding: (notes: typeof fake.notes, index: { ids: string[] }) => notes.filter(note => !index.ids.includes(note.front.id)),
   embedTextOf: (note: { body: string }) => note.body,
@@ -43,7 +43,7 @@ const context = { paths: {}, store: { getAll: () => fake.notes } } as unknown as
 beforeEach(async () => {
   vi.resetModules()
   vi.useFakeTimers()
-  fake.free = 2.2e9; fake.footprint = 0.4e9; fake.loads = 0; fake.closes = 0; fake.notes = [note('one')]
+  fake.free = 2.2e9; fake.footprint = 0.4e9; fake.loads = 0; fake.closes = 0; fake.notes = [note('one')]; fake.dips = 0; fake.dipAtIndexLoad = false
   fake.embed.mockReset().mockImplementation(async (texts: string[]) => texts.map(() => new Float32Array([1, 0])))
   memory = await import('../src/main/memory-plan.js')
   semantic = await import('../src/main/semantic.js')
@@ -110,4 +110,17 @@ it('leaves the use floor available after its full 1GB load reservation', async (
   expect(fake.loads).toBe(1)
   expect(fake.closes).toBe(0)
   expect(await semantic.semanticQueryIfLive('boundary', 2)).toHaveLength(1)
+})
+
+it('a pause for memory while indexing stays a pause when memory is back a moment later, and indexing resumes by itself', async () => {
+  const { broadcast } = await import('../src/main/ipc.js')
+  fake.dipAtIndexLoad = true
+  semantic.startSemantic(context)
+  await vi.advanceTimersByTimeAsync(200)
+  expect(fake.loads).toBe(1)
+  expect(fake.embed).not.toHaveBeenCalled()
+  expect(broadcast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'semantic:error' }))
+  await vi.advanceTimersByTimeAsync(60_200)
+  expect(fake.embed).toHaveBeenCalledWith(['one'])
+  expect(broadcast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'semantic:error' }))
 })

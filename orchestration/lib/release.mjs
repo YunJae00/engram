@@ -13,7 +13,7 @@ const RELEASE_FIXED = [
   '.github/workflows/ci.yml',
   '.github/workflows/smoke.yml',
   'scripts/verify-cli.mjs',
-  'apps/desktop/scripts/smoke-semantic.mjs',
+  'apps/desktop/scripts/smoke-packaged.mjs',
   'apps/desktop/electron-builder.yml',
 ]
 

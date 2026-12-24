@@ -46,10 +46,10 @@ test('a test payload for a channel whose preload reshapes its arguments fails, s
   assert.equal(problems.filter(one => one.includes('payload')).length, 1)
 })
 test('a packaged-app script that calls a preload method that does not exist fails', () => {
-  const script = { path: 'apps/desktop/scripts/smoke-semantic.mjs', text: `await page.evaluate(() => globalThis.engram.semanticStatus())` }
+  const script = { path: 'apps/desktop/scripts/smoke-packaged.mjs', text: `await page.evaluate(() => globalThis.engram.semanticStatus())` }
   const problems = ipcWireProblems([main, preload, screens, script])
   assert.ok(problems.some(one => one.includes('calls engram.semanticStatus which the preload does not expose')))
-  const ok = { path: 'apps/desktop/scripts/smoke-semantic.mjs', text: `await page.evaluate(() => globalThis.engram.gardenPrune())` }
+  const ok = { path: 'apps/desktop/scripts/smoke-packaged.mjs', text: `await page.evaluate(() => globalThis.engram.gardenPrune())` }
   assert.equal(ipcWireProblems([main, preload, screens, ok]).filter(one => one.includes('which the preload does not expose')).length, 0)
 })
 

@@ -2,13 +2,11 @@ import { useEffect, useState } from 'react'
 import { api } from '../api.js'
 import type { NativeSurfaceDto } from '../../../shared/types.js'
 
-let enabled: Promise<boolean> | undefined
 export function useNativeBrowser(): boolean {
   const [value, setValue] = useState(false)
   useEffect(() => {
     let alive = true
-    enabled ??= api.nativeEnabled().catch(() => false)
-    void enabled.then((native) => { if (alive) setValue(native) })
+    void api.nativeEnabled().catch(() => false).then((native) => { if (alive) setValue(native) })
     return () => { alive = false }
   }, [])
   return value

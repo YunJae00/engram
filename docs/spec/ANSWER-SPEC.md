@@ -47,7 +47,7 @@ It never sees ids, file-system paths, tool-internal states or other teammates' r
 
 ## 4. Tools
 Two menus. Every lead step gets the chat menu: every tool below except the build-menu ones. The build step (section 11) gets the build menu. The model picks. The host makes no tool call for the model.
-- search_web, open_page: web reading. Results go into the source table.
+- search_web, open_page: web reading. Results go into the source table. On Windows pages open in the app's own browser; when it cannot start, they open in an installed Chrome, Edge or Brave for the rest of the session, and with no such browser a reading call reads the page as plain text. No tool result tells the person to reinstall the app.
 - read_file, list_files, move_file: in-box files only.
 - write_file, office_build, office_edit: build menu only. In-box files; Word, PowerPoint, Excel. A build verifies its own file and returns problems to the model as tool output. Every tool that works in Word, Excel, PowerPoint or Outlook, reading included, is on the build menu only.
 - build({what}): chat menu. Starts the bot's own part (section 6) when a document or file has to be made or changed, or code written or run. The sentence already streamed stays as the first text; the lead's step ends at once and the part runs in the background. One own part of a bot runs at a time; another waits its turn.

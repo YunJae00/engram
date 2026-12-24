@@ -19,12 +19,23 @@ export function setNativeInputSink(sink: (page: Page) => void): void { inputSink
 
 const windowHandle = (window: BrowserWindow): string => window.getNativeWindowHandle().readBigUInt64LE().toString()
 
-export function nativeBrowserEnabled(): boolean {
+let unusable = false
+export function nativeBrowserBuilt(): boolean {
   return process.platform === 'win32' && process.env['ENGRAM_BROWSER_EXTERNAL'] !== '1'
+}
+export function nativeBrowserEnabled(): boolean { return nativeBrowserBuilt() && !unusable }
+function giveUp(reason: unknown): void {
+  if (unusable) return
+  unusable = true
+  flog('native-browser', `cannot start, pages open in an installed browser instead: ${reason instanceof Error ? reason.message : String(reason)}`)
 }
 
 export interface NativeHome { executable: string; profile: string }
-export function setNativeBrowserOwner(window: BrowserWindow, where: NativeHome): void { owner.set(window); home = where }
+export function setNativeBrowserOwner(window: BrowserWindow, where: NativeHome): void {
+  owner.set(window)
+  home = where
+  if (nativeBrowserBuilt() && !existsSync(where.executable)) giveUp(`${where.executable} is not on disk`)
+}
 export function isNativePage(page: Page): boolean { return nativeContexts.has(page.context()) }
 export function isNativeContext(context: BrowserContext): boolean { return nativeContexts.has(context) }
 export function nativeBrowserPid(): number | undefined { return running?.pid }
@@ -104,12 +115,17 @@ export async function openNativeBrowser(): Promise<BrowserContext> {
   if (running?.context) return running.context
   const parent = owner.get()
   if (!parent || !home) throw new Error('Open the main window before starting the embedded browser')
-  const executable = home.executable
-  if (!existsSync(executable)) throw new Error('Embedded browser is missing. Reinstall Openus or build the browser host.')
+  try { return await startNativeBrowser(parent, home) }
+  catch (error) { giveUp(error); throw error }
+}
+
+async function startNativeBrowser(parent: BrowserWindow, where: NativeHome): Promise<BrowserContext> {
+  const executable = where.executable
+  if (!existsSync(executable)) throw new Error('Embedded browser host is not on disk')
   const requestedPort = Number(process.env['ENGRAM_AGENT_CDP'])
   const port = Number.isInteger(requestedPort) && requestedPort >= 1024 && requestedPort <= 65535 ? requestedPort : await freePort()
   const handle = windowHandle(parent)
-  const helper = new NativeBrowser(new ProcessClient(executable, [handle, home.profile, String(port)]))
+  const helper = new NativeBrowser(new ProcessClient(executable, [handle, where.profile, String(port)]))
   running = helper
   try {
     await helper.ready

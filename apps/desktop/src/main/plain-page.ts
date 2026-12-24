@@ -2,6 +2,7 @@ import { DOCUMENT_BYTES, extractDocumentText, type WebPage } from 'core'
 import { classifyWall } from './page-wall.js'
 
 const NO_ROOM = /not enough free memory/i
+const NO_BROWSER = /no Chrome-family browser found/i
 const PLAIN_MAX_BYTES = 2_000_000
 const PLAIN_TIMEOUT_MS = 10_000
 const TEXT_CAP = 60_000
@@ -86,13 +87,14 @@ export async function fetchPlainPage(url: string, signal: AbortSignal | undefine
 
 export async function tabOrPlain<T>(tab: () => Promise<T>, plain: (() => Promise<WebPage>) | undefined, signal?: AbortSignal, waitMs = 8_000, stepMs = 1_000): Promise<{ tab: T } | { read: WebPage }> {
   let refusal: unknown
-  try { return { tab: await tab() } } catch (error) { if (!NO_ROOM.test(String(error instanceof Error ? error.message : error))) throw error; refusal = error }
+  const said = (error: unknown): string => String(error instanceof Error ? error.message : error)
+  try { return { tab: await tab() } } catch (error) { if (!NO_ROOM.test(said(error)) && !NO_BROWSER.test(said(error))) throw error; refusal = error }
   const read = plain ? await plain().catch(() => undefined) : undefined
   if (read && read.text.length >= PLAIN_TEXT_MIN && !read.wall) return { read }
-  for (const until = Date.now() + waitMs; Date.now() < until;) {
+  for (const until = Date.now() + waitMs; NO_ROOM.test(said(refusal)) && Date.now() < until;) {
     await new Promise(resolve => setTimeout(resolve, stepMs))
     signal?.throwIfAborted()
-    try { return { tab: await tab() } } catch (error) { if (!NO_ROOM.test(String(error instanceof Error ? error.message : error))) throw error; refusal = error }
+    try { return { tab: await tab() } } catch (error) { if (!NO_ROOM.test(said(error))) throw error; refusal = error }
   }
   if (read?.text.trim() || read?.wall) return { read }
   throw refusal
