@@ -431,6 +431,29 @@ it('the first speaker that hands work out owns the room\'s job: a later speaker\
   expect((await listTasks(desk.paths)).filter(task => task.room === desk.group && jobParts(task).length)).toHaveLength(1)
 })
 
+it('a group room keeps its one job: the owner\'s own assign marked as a different ask is refused with the owner\'s name, makes no teammate and starts nothing', async () => {
+  let go!: () => void
+  const gate = new Promise<void>(resolve => { go = resolve })
+  const facts: Record<string, unknown>[] = []
+  const desk = await groupDesk(['가람', '나린'], async step => {
+    if (step.bot === '라온') { await gate; return handedBack('라온: 버스 대절 값을 찾았어요.') }
+    if (step.extra?.report) return said('가람: 버스 대절 값을 정리했어요.')
+    if (step.nth === 1) { await step.use('assign', { ask: '야유회 버스 대절 값', parts: [{ who: '라온', brief: '야유회 버스 대절 값 찾아줘' }] }); return said('가람: 라온한테 맡겼어요.') }
+    facts.push(await step.use('assign', { ask: '강당 빔프로젝터 빌리는 곳', separate: true, parts: [{ who: '미르', brief: '빔프로젝터 빌리는 곳 찾아줘' }] }))
+    return said('가람: 그건 버스 일 끝나고 볼게요.')
+  })
+  await desk.say('@가람 야유회 버스 대절 값 좀 알아봐 줘')
+  await vi.waitFor(() => expect(desk.turns.some(turn => turn.bot === '라온')).toBe(true))
+  await desk.say('@가람 강당 빔프로젝터 빌릴 데도 찾아봐 줘')
+  await vi.waitFor(async () => expect((await desk.lines()).at(-1)).toBe('가람>가람: 그건 버스 일 끝나고 볼게요.'))
+  expect(facts).toEqual([{ started: [], refused: [{ reason: 'room-job-open', owner: '가람' }] }])
+  expect(desk.turns.some(turn => turn.bot === '미르')).toBe(false)
+  expect((await listTasks(desk.paths)).filter(task => task.room === desk.group && jobParts(task).length).map(task => jobParts(task).map(m => m.role))).toEqual([['라온']])
+  go()
+  await desk.idle()
+  expect(desk.turns.filter(turn => turn.report).map(turn => turn.bot)).toEqual(['가람'])
+})
+
 it('the stop tool called by a group member stops every job of the room, another member\'s included, and leaves the person\'s message waiting in that member\'s own room to run next', async () => {
   const stopped: Record<string, unknown>[] = []
   const desk = await groupDesk(['가람', '나린'], async step => {

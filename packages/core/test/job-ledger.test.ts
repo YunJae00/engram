@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { friendLanded, peerLanded, reopenFriendPart, RETRY_CAP, retryPart, teamFiles } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, partName, peerItemId, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { backToWork, closeJob, fateTag, handedBackYet, jobBoard, landedLine, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partCause, partLabel, partFact, partRetry, partView, requestEnd, resultOwed, resultFacts, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
+import { askCard, openJobsOf, backToWork, closeJob, fateTag, handedBackYet, jobBoard, landedLine, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partCause, partLabel, partFact, partRetry, partView, requestEnd, resultOwed, resultFacts, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
 import { memberTask, TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
 import { handoffBrief } from '../src/company-tools.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -459,6 +459,30 @@ describe('a room has one open job, looked up by the room and not by the bot', ()
     expect(openJobOf([turnOnly, told, ended, forPeer, other], 'lead')).toBeUndefined()
     expect(openJobOf([open, other], 'group-1')?.id).toBe('t-other')
     expect(openJobOf([job([found('a', { told: true }), part('b', 'working')], { id: 't-half' })], 'lead')?.id).toBe('t-half')
+  })
+
+  it('a room\'s open jobs are listed newest first, and the open job is the newest of them', () => {
+    const older = job([part('a', 'working')], { id: 't-older', createdAt: '2026-12-20T09:00:00.000Z' }), newer = job([part('a', 'working')], { id: 't-newer', createdAt: '2026-12-20T09:05:00.000Z' })
+    expect(openJobsOf([older, newer], 'lead').map(one => one.id)).toEqual(['t-newer', 't-older'])
+    expect(openJobOf([older, newer], 'lead')?.id).toBe('t-newer')
+  })
+
+  it('a line told to every part is on the ask card once, and the result step gets the lines counted by code, each to be answered or said not to have been checked', () => {
+    const quiet = job([found('a')])
+    expect(resultFacts(quiet)).not.toContain('Conditions')
+    const one = job([found('a'), part('b', 'working')])
+    one.team!.told = ['only boats that take bicycles']
+    expect(askCard(one.team)).toBe('Ferry times to the three islands, one per mate\nonly boats that take bicycles')
+    expect(resultFacts(one)).toContain('Conditions the person added while the job ran: 1: "only boats that take bicycles". The result answers each one from what was found, or says plainly that it could not be checked.')
+    const shown = continuationPrompt(one, 'report'), card = shown.slice(shown.indexOf('Ask card:'))
+    expect(card.split('only boats that take bicycles')).toHaveLength(2)
+    expect(shown.slice(0, shown.indexOf('Ask card:'))).toContain('Conditions the person added while the job ran: 1: "only boats that take bicycles".')
+    const two = job([found('a')])
+    two.team!.told = ['only boats that take bicycles', 'back before dark']
+    two.team!.ask = 'Ferry times to the three islands, back before dark'
+    expect(resultFacts(two)).toContain('Conditions the person added while the job ran: 2: "only boats that take bicycles"; "back before dark".')
+    expect(askCard(two.team)).toBe('Ferry times to the three islands, back before dark\nonly boats that take bicycles')
+    expect(jobBoard(two)).toContain('Ask card: Ferry times to the three islands, back before dark\nonly boats that take bicycles')
   })
 })
 

@@ -172,10 +172,12 @@ export function resultFacts(task: DelegatedTask, helper?: HelperName): string {
   const alike = ended.length > 1 && ways.size === 1 ? [...ways][0] : ''
   const counted = parts.filter(m => m.want), want = counted.reduce((sum, m) => sum + m.want!, 0), back = counted.filter(over)
   const short = back.reduce((sum, m) => sum + Math.max(0, m.want! - partFact(m).count), 0)
+  const told = task.team?.told ?? []
   return [
     running ? `Still running: ${running}. Each gets its row and one plain sentence that it is coming; this same message is written again, whole, when they end.` : `No part is running; nothing more will arrive${asking ? ' by itself' : ''}. Promise no later result; a part that ended without a result gets a row saying so plainly.`,
     asking ? `Not running, waiting on the person's answer: ${asking}. Its row says what it needs from them; nothing from it comes until they answer.` : '',
     alike ? `Every part that ended, ended the same way: ${alike}. Say that once, in a sentence, and draw no table of it.` : '',
+    told.length ? `Conditions the person added while the job ran: ${told.length}: ${told.map(line => JSON.stringify(line)).join('; ')}. The result answers each one from what was found, or says plainly that it could not be checked.` : '',
     counted.length ? `Items asked for in all: ${want}; short of that${back.length < counted.length ? ' so far' : ''}: ${short}.` : '',
     parts.some(m => m.told) || task.team?.lateTold ? 'This replaces your earlier result message where it stands: write the whole result again, every part, told or new.' : '',
   ].filter(Boolean).join(' ')
@@ -201,6 +203,7 @@ export function setAside(task: DelegatedTask, line: string, now = new Date()): b
   return true
 }
 
+export const askCard = (team: Pick<TaskTeam, 'ask' | 'told'> | undefined): string => [team?.ask ?? '', ...(team?.told ?? []).filter(line => !team?.ask?.includes(line))].filter(Boolean).join('\n')
 const BOARD_ITEMS = 4
 const firstWords = (text: string): string => { const line = text.replace(/\s+/g, ' ').trim(), cut = Array.from(line); return cut.length > 60 ? `${cut.slice(0, 60).join('')}…` : line }
 function found(m: TeamMember): string {
@@ -210,7 +213,7 @@ function found(m: TeamMember): string {
 }
 const boardLine = (task: Parts, m: TeamMember, state: boolean, back = true): string => { const has = back ? found(m) : ''; return `${tagText({ ...partTag(task, m), ...(m.own ? { name: 'the lead' } : {}) })}${state ? ` [${fateTag(m)}]` : ''}${has ? `: ${has}` : ''}` }
 export function jobBoard(task: DelegatedTask, exceptPart?: string): string {
-  const parts = jobParts(task).filter(m => m.id !== exceptPart), card = task.team?.ask, ask = card && fold(card) !== fold(task.goal) ? card : ''
+  const parts = jobParts(task).filter(m => m.id !== exceptPart), card = askCard(task.team), ask = card && fold(card) !== fold(task.goal) ? card : ''
   if (!parts.length && !ask) return ''
   const giver = task.team?.members.find(m => m.id === exceptPart)?.givenBy?.part
   return ['The job board, from live state:', ...(ask ? [`Ask card: ${ask}`] : []), ...(parts.length ? ['The other parts, each theirs to cover:', ...parts.map(m => `- ${boardLine(task, m, true, m.id !== giver)}`)] : [])].join('\n')
@@ -219,7 +222,8 @@ export const landedLine = (task: Parts, m: TeamMember): string => `Landed on the
 
 export const jobRoom = (task: Pick<DelegatedTask, 'room' | 'botId'>): string => task.room ?? task.botId
 
-export const openJobOf = (tasks: readonly DelegatedTask[], room: string): DelegatedTask | undefined => tasks.find(task => jobRoom(task) === room && !task.from && !ENDED[task.state] && jobParts(task).some(m => !m.told))
+export const openJobsOf = (tasks: readonly DelegatedTask[], room: string): DelegatedTask[] => tasks.filter(task => jobRoom(task) === room && !task.from && !ENDED[task.state] && jobParts(task).some(m => !m.told)).reverse()
+export const openJobOf = (tasks: readonly DelegatedTask[], room: string): DelegatedTask | undefined => openJobsOf(tasks, room)[0]
 
 export function jobFacts(tasks: readonly DelegatedTask[], room: string, now = new Date(), doing: (taskId: string, part: string) => string | undefined = () => undefined): string {
   const jobs = tasks.filter(task => jobRoom(task) === room && jobParts(task).length)

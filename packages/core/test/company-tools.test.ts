@@ -255,7 +255,7 @@ test('what the team did comes from the one team record, with the records kept pe
 import { assignTool, buildTool, ROOM_JOB_OPEN, sendPeer, steerTool, stopTool, employeeWriteBack, handedFrom, chainPart, handoffBrief, teamContext, type AssignHost } from '../src/company-tools.js'
 import { memberTask, settleMember, type MemberOutcome } from '../src/team-hire-tools.js'
 import * as companyTools from '../src/company-tools.js'
-import { cardParts, jobParts, partView } from '../src/job-ledger.js'
+import { askCard, cardParts, jobParts, partView } from '../src/job-ledger.js'
 import { CUT_SHORT, lateOwed, partOutcome } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, TEAM_MAX_HIRES } from '../src/delegated-tasks.js'
 import { runToolSession } from '../src/agent-session.js'
@@ -290,7 +290,7 @@ async function office(work: (member: TeamMember) => Work = member => ({ answer: 
     change: async change => change(task, [...await listTasks(c.paths), task, ...(holding ? [away] : [])]),
     release: async ids => { for (const m of task.team!.members) if (ids.includes(m.id)) m.state = 'released' },
         later: async ids => { later.push(ids) },
-    running: async () => steerable ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release, steerable: id => !finishing.has(id), rebrief: parts => { rebriefed.push(parts.map(m => `${m.id}:${m.brief}`)) }, tell: async (line, ask) => { const reached = companyTools.tellParts(task, line, ask).map(m => m.id); told.push(reached); return reached } }] : [],
+    running: async () => steerable ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release, steerable: id => !finishing.has(id), rebrief: parts => { rebriefed.push(parts.map(m => `${m.id}:${m.brief}`)) }, tell: async line => { const reached = companyTools.tellParts(task, line).map(m => m.id); told.push(reached); return reached } }] : [],
     ...peerEnds(c.paths, task),
     person: () => '가람',
     job: () => ({ change: async work => { await whileAttaching(); return work(away, [away, task]) }, later: async ids => { later.push(ids) } }),
@@ -353,12 +353,12 @@ test('tell gives one line to every part still open, a named teammate and a part 
   const LINE = '왕복 다섯 시간 안쪽 코스만'
   expect(JSON.parse(await o.steer({ ask: '가을 등산 코스', tell: LINE }))).toEqual({ told: ['m1', 'm3'] })
   expect(o.told).toEqual([['m1', 'm3']])
-  expect(o.task.team!.ask).toBe(`가을 등산 코스\n${LINE}`)
+  expect([o.task.team!.ask, o.task.team!.told, askCard(o.task.team)]).toEqual(['가을 등산 코스', [LINE], `가을 등산 코스\n${LINE}`])
   expect(o.task.team!.members.map(m => [m.id, m.state, m.brief.endsWith(LINE)])).toEqual([['m1', 'working', true], ['m2', 'done', false], ['m3', 'working', true]])
   expect(halla!.then!.brief).toBe(`코스 소개 문구 써줘\n${LINE}`)
   expect({ hires: o.task.team!.hires, later: o.later.length, parts: o.task.team!.members.length, done: jiri!.result }).toEqual(before)
   expect(JSON.parse(await o.steer({ ask: `가을 등산 코스, ${LINE}`, tell: LINE })).told).toEqual(['m1', 'm3'])
-  expect(o.task.team!.ask).toBe(`가을 등산 코스\n${LINE}\n가을 등산 코스, ${LINE}`)
+  expect([o.task.team!.ask, o.task.team!.told, askCard(o.task.team)]).toEqual(['가을 등산 코스', [LINE], `가을 등산 코스\n${LINE}`])
   expect(o.rebriefed).toEqual([])
 })
 
@@ -498,7 +498,7 @@ test('with two jobs running, a change that names neither is refused and changes 
   for (const m of o.task.team!.members) m.state = 'working'
   const job = (parts: TeamMember[]) => ({ parts, change: async <T>(work: (task: DelegatedTask) => T) => work(o.task), later: async () => undefined, release: async () => undefined, steerable: () => true, rebrief: () => undefined, tell: async () => [] })
   const tool = steerTool(o.paths, { change: async work => work(o.task, []), release: async () => undefined, later: async () => undefined, running: async () => [job(o.task.team!.members), job([{ ...o.task.team!.members[0]!, id: 'm9', title: '부산 렌터카 요금' }])], ...peerEnds(o.paths, o.task), job: () => ({ change: async work => work(o.task, []), later: async () => undefined }) }, o.changed)
-  await expect(tool.run({ ask: '렌터카 말고 택시', replace: [] }, { task: '' })).rejects.toThrow(/^More than one running job is open; name the topic of a part in the one to change\. Running now: 지민 \(제주 렌터카 요금\); 지민 \(부산 렌터카 요금\)\.$/)
+  await expect(tool.run({ ask: '렌터카 말고 택시', replace: [] }, { task: '' })).rejects.toThrow(/^An empty replace takes off the parts job names, and job is empty\. Running now: 지민 \(제주 렌터카 요금\)\.$/)
   expect(o.task.team!.members.map(m => m.state)).toEqual(['working'])
 })
 
@@ -1163,7 +1163,7 @@ test('a steer that writes the ask card again adds to it and never drops what the
   o.steerable(true)
   await o.steer({ ask: '주차 되는 곳만', tell: '주차 되는 곳만 남겨 주세요' })
   await o.steer({ ask: '시장 옆 서점은 빼기', job: '시장 옆 서점 영업 시간', replace: [] })
-  expect(o.task.team!.ask).toBe('동네 서점 세 곳 영업 시간, 일요일 포함\n주차 되는 곳만\n주차 되는 곳만 남겨 주세요\n시장 옆 서점은 빼기')
+  expect(askCard(o.task.team)).toBe('동네 서점 세 곳 영업 시간, 일요일 포함\n시장 옆 서점은 빼기\n주차 되는 곳만 남겨 주세요')
 })
 
 test('an address and the name of a file a part read both reach the lead step as the source of what was handed back', () => {
@@ -1615,6 +1615,58 @@ test('in a room whose open job is another member\'s, assign and build come back 
   expect(JSON.parse(await assignTool({} as never, host, () => { touched.push('staff') }).run({ ask: '벚꽃 명소 세 곳', parts: [{ brief: '진해 벚꽃 개화 시기 찾아줘' }] }, { task: '' }))).toEqual(refused)
   expect(JSON.parse(await buildTool(host).run({ what: '벚꽃 명소 지도 파일' }, { task: '' }))).toEqual(refused)
   expect(touched).toEqual([])
+})
+
+const turnTask = (o: { chief: { id: string } }, id: string, goal: string): DelegatedTask => ({ id, goal, botId: o.chief.id, state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] }) as DelegatedTask
+function twoJobHost(o: Awaited<ReturnType<typeof office>>, open: DelegatedTask[], turn: DelegatedTask, group?: string) {
+  const told: string[] = []
+  const entry = (task: DelegatedTask) => ({ parts: task.team?.members ?? [], ...(group ? { group } : {}), change: async <T>(work: (task: DelegatedTask, tasks?: readonly DelegatedTask[]) => T) => work(task, [...open, turn]), later: async () => undefined, release: async () => undefined, steerable: () => true, rebrief: () => undefined, tell: async (line: string) => { told.push(task.id); return companyTools.tellParts(task, line).map(m => m.id) } })
+  const host: AssignHost = { change: async work => work(turn, [...open, turn]), release: async () => undefined, later: async () => undefined, running: async () => open.map(entry), ...peerEnds(o.paths, turn), job: () => ({ change: async () => undefined, later: async () => undefined }) }
+  return { told, assign: (args: Record<string, unknown>) => assignTool(o.paths, host, o.changed).run(args, { task: '' }), steer: (args: Record<string, unknown>) => steerTool(o.paths, host, o.changed).run(args, { task: '' }) }
+}
+
+test('an assign the model marks as a different ask starts on the turn\'s own task with its own ask card and leaves the open job untouched; unmarked, the same parts join the open job', async () => {
+  const o = await office()
+  await o.assign({ ask: '옥상 텃밭 상추 모종 파는 곳', parts: [{ who: '지민', covers: '상추 모종 가게', brief: '상추 모종 파는 가게 찾아줘' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  const before = structuredClone(o.task.team), turn = turnTask(o, 't2', '중고 자전거 시세')
+  const desk = twoJobHost(o, [o.task], turn)
+  expect(facts(await desk.assign({ ask: '중고 자전거 시세', separate: true, parts: [{ covers: '접이식 자전거 시세', brief: '접이식 중고 자전거 시세 찾아줘' }] })).started).toEqual([{ part: '접이식 자전거 시세' }])
+  expect(o.task.team).toEqual(before)
+  expect([turn.team!.ask, turn.team!.members.map(m => m.title)]).toEqual(['중고 자전거 시세', ['접이식 자전거 시세']])
+  const joining = turnTask(o, 't3', '물뿌리개도')
+  expect(facts(await twoJobHost(o, [o.task], joining).assign({ ask: '옥상 텃밭, 물뿌리개도', parts: [{ covers: '물뿌리개 파는 곳', brief: '물뿌리개 파는 곳 찾아줘' }] })).started).toEqual([{ part: '물뿌리개 파는 곳' }])
+  expect(joining.team).toBeUndefined()
+  expect(o.task.team!.members.map(m => m.title)).toEqual(['상추 모종 가게', '물뿌리개 파는 곳'])
+  expect(o.task.team!.ask).toBe('옥상 텃밭 상추 모종 파는 곳\n옥상 텃밭, 물뿌리개도')
+})
+
+test('with two jobs open, a steer that names a part goes to that part\'s job, and a line for everyone with no name goes to the newest job and leaves the other\'s briefs and card alone', async () => {
+  const o = await office()
+  await o.assign({ ask: '옥상 텃밭 상추 모종 파는 곳', parts: [{ who: '지민', covers: '상추 모종 가게', brief: '상추 모종 파는 가게 찾아줘' }] })
+  const newer = turnTask(o, 't2', '중고 자전거 시세')
+  await twoJobHost(o, [o.task], newer).assign({ ask: '중고 자전거 시세', separate: true, parts: [{ covers: '접이식 자전거 시세', brief: '접이식 중고 자전거 시세 찾아줘' }] })
+  for (const m of [...o.task.team!.members, ...newer.team!.members]) m.state = 'working'
+  const desk = twoJobHost(o, [newer, o.task], turnTask(o, 't3', '다음 말'))
+  expect((JSON.parse(await desk.steer({ ask: '상추 말고 깻잎 모종', job: '상추 모종 가게', replace: [{ who: '지민', covers: '깻잎 모종 가게', brief: '깻잎 모종 파는 가게 찾아줘' }] })) as { changedInPlace: string[] }).changedInPlace).toEqual(['지민'])
+  expect([o.task.team!.members.map(m => m.title), newer.team!.members.map(m => m.title)]).toEqual([['깻잎 모종 가게'], ['접이식 자전거 시세']])
+  expect(JSON.parse(await desk.steer({ ask: '중고 자전거 시세', tell: '이십만 원 아래만' })).told).toEqual(['m1'])
+  expect(desk.told).toEqual(['t2'])
+  expect([newer.team!.told, newer.team!.members[0]!.brief]).toEqual([['이십만 원 아래만'], '접이식 중고 자전거 시세 찾아줘\n이십만 원 아래만'])
+  expect([o.task.team!.told, o.task.team!.members[0]!.brief, o.task.team!.ask]).toEqual([undefined, '깻잎 모종 파는 가게 찾아줘', '옥상 텃밭 상추 모종 파는 곳\n상추 말고 깻잎 모종'])
+  expect(JSON.parse(await desk.steer({ ask: '옥상 텃밭', job: '깻잎 모종 가게', tell: '걸어서 갈 수 있는 곳만' })).told).toEqual(['m1'])
+  expect(desk.told).toEqual(['t2', 't1'])
+})
+
+test('in a room that keeps one job, an assign marked as a different ask is refused with the owner\'s name, the caller\'s own job included, and nothing starts; unmarked it joins', async () => {
+  const o = await office()
+  await o.assign({ ask: '옥상 텃밭 상추 모종 파는 곳', parts: [{ who: '지민', covers: '상추 모종 가게', brief: '상추 모종 파는 가게 찾아줘' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  const before = structuredClone(o.task.team), turn = turnTask(o, 't2', '중고 자전거 시세')
+  const desk = twoJobHost(o, [o.task], turn, '엔그램')
+  expect(JSON.parse(await desk.assign({ ask: '중고 자전거 시세', separate: true, parts: [{ covers: '접이식 자전거 시세', brief: '접이식 중고 자전거 시세 찾아줘' }] }))).toEqual({ started: [], refused: [{ reason: ROOM_JOB_OPEN, owner: '엔그램' }] })
+  expect([o.task.team, turn.team]).toEqual([before, undefined])
+  expect(facts(await desk.assign({ ask: '물뿌리개도', parts: [{ covers: '물뿌리개 파는 곳', brief: '물뿌리개 파는 곳 찾아줘' }] })).started).toEqual([{ part: '물뿌리개 파는 곳' }])
 })
 
 test('two parts with one label, or one brief in other spacing and case, start once: the second is refused with the reason and the name of the bot that has the part', async () => {

@@ -9,7 +9,7 @@ import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 import { isRoom } from './friend-room.js'
-import { closeJob, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, PART_CAUSES, PART_REASONS, partLabel, requestFiles, resultOwed, resultFacts, transitionJob, type HelperName, type JobDraft, type PartCause, type PartReason } from './job-ledger.js'
+import { askCard, closeJob, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, PART_CAUSES, PART_REASONS, partLabel, requestFiles, resultOwed, resultFacts, transitionJob, type HelperName, type JobDraft, type PartCause, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -31,7 +31,7 @@ interface HandBackItem { text: string; sources: string[]; date?: string }
 export interface HandBack { items: HandBackItem[]; status: 'done' | 'partial' | 'nothing' }
 export const handedText = (item: HandBackItem): string => item.date ? `${item.text} (${item.date})` : item.text
 export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; friendBot?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string; botId?: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; own?: true; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; peer?: { inbox: string; taskId?: string; note?: true }; state: MemberState; result?: string; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; ended?: PartReason; cause?: PartCause; failing?: string; attempts?: { by: string; ended: PartReason }[]; helper?: true; told?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; askedAt?: string; finishedAt?: string }
-export interface TaskTeam { members: TeamMember[]; ask?: string; hires: number; maxHires: number; maxDepth: number; big: boolean; lateTold?: true; lateDone?: true }
+export interface TaskTeam { members: TeamMember[]; ask?: string; told?: string[]; hires: number; maxHires: number; maxDepth: number; big: boolean; lateTold?: true; lateDone?: true }
 export const TEAM_MAX_HIRES = 6
 export const peerItemId = (job: string, part: string, attempt = 0): string => `peer:${job}:${part}${attempt ? `:${attempt}` : ''}`
 export const TEAM_MAX_DEPTH = 2
@@ -70,7 +70,7 @@ const MEMBER_STATES = ['hired', 'working', 'waiting', 'reviewing', 'done', 'fail
 const fileCards = (list: unknown): boolean => list === undefined || Array.isArray(list) && list.every(card => typeof card?.name === 'string' && typeof card.href === 'string')
 const count = (n: unknown): boolean => Number.isInteger(n) && (n as number) >= 0
 function validTeam(team: Partial<TaskTeam> | null): boolean {
-  return !!team && Array.isArray(team.members) && (team.ask === undefined || typeof team.ask === 'string') && count(team.hires) && count(team.maxHires) && count(team.maxDepth) && typeof team.big === 'boolean' && team.members.every(m =>
+  return !!team && Array.isArray(team.members) && (team.ask === undefined || typeof team.ask === 'string') && (team.told === undefined || Array.isArray(team.told) && team.told.every(line => typeof line === 'string')) && count(team.hires) && count(team.maxHires) && count(team.maxDepth) && typeof team.big === 'boolean' && team.members.every(m =>
     typeof m?.id === 'string' && typeof m.role === 'string' && typeof m.brief === 'string' && typeof m.sessionKey === 'string' && (m.peer === undefined ? !!m.sessionKey : typeof m.peer.inbox === 'string' && !m.sessionKey) && (m.parentId === null || typeof m.parentId === 'string')
     && Number.isInteger(m.depth) && m.depth >= 1 && m.depth <= Math.max(team.maxDepth!, TEAM_MAX_DEPTH) && MEMBER_STATES.includes(m.state) && (m.result === undefined || typeof m.result === 'string')
     && fileCards(m.cards)
@@ -307,7 +307,7 @@ function recordCard(task: DelegatedTask): string[] {
   const record = task.record, open = (task.team?.members ?? []).filter(m => m.state === 'hired' || m.state === 'working')
   const card = [
     'Job record:',
-    ...(task.team?.ask ? [`Ask card: ${task.team.ask}`] : []),
+    ...(askCard(task.team) ? [`Ask card: ${askCard(task.team)}`] : []),
     ...(record?.done.length ? ['Done:', ...record.done.slice(-12).map(line => `- ${line.text}`)] : []),
     ...(record?.next ? [`Left: ${record.next}`] : []),
     ...(record?.actions?.length ? ['Committed actions, already made:', ...record.actions.map(one => `- ${one.tool} ${JSON.stringify(one.args)}`)] : []),
@@ -338,7 +338,7 @@ function resultCard(task: DelegatedTask, helper?: HelperName): string[] {
   const shown = jobParts(task)
   const urls: string[] = []
   const cite = (sources: readonly string[]): string => sources.length ? `[${[...new Set(sources)].map(url => urls.includes(url) ? `${urls.indexOf(url) + 1}` : `${urls.push(url)}:${url}`).join(', ')}]` : ''
-  return ['', 'Results:', ...shown.map(m => partLine(task, m, cite, helper)), resultFacts(task, helper), '', 'Ask card:', task.team?.ask ?? task.goal]
+  return ['', 'Results:', ...shown.map(m => partLine(task, m, cite, helper)), resultFacts(task, helper), '', 'Ask card:', askCard(task.team) || task.goal]
 }
 
 export const appTurn = (goal: string): string => `The app wrote this; write every sentence for the person in ${scriptLanguage(goal) || 'their language'}, whatever language the results are in.`

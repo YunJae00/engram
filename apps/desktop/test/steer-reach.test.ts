@@ -27,9 +27,9 @@ it('a line for everyone reaches the teammate that is working, the one whose requ
   const before = { hires: (await job()).team!.hires, parts: (await job()).team!.members.length, open: (await openItems(desk.paths)).length }
   expect(await desk.use('미르', 'steer', { ask: '주말 나들이 장소', tell: LINE })).toEqual({ told: ['하람', '도경', '새벽', '은솔'] })
   expect({ hires: (await job()).team!.hires, parts: (await job()).team!.members.length, open: (await openItems(desk.paths)).length }).toEqual(before)
-  expect((await job()).team!.ask).toBe(`주말 나들이 장소\n${LINE}`)
+  expect([(await job()).team!.ask, (await job()).team!.told]).toEqual(['주말 나들이 장소', [LINE]])
   expect((await job()).team!.members.map(m => m.brief.endsWith(LINE))).toEqual([true, true, false, true])
-  expect((await desk.jobs('도경'))[0]!.team!.ask).toContain(LINE)
+  expect((await desk.jobs('도경'))[0]!.team!.told).toEqual([LINE])
   await vi.waitFor(async () => expect((await openItems(desk.paths, desk.bots['새벽']!.id)).find(item => item.kind === 'bot')?.text).toBe(`호수 공원 찾아줘\n${LINE}`))
   await vi.waitFor(async () => expect(await desk.room('새벽')).toContain(`미르>호수 공원 찾아줘\n${LINE}`))
   go.open(); busy.open()
