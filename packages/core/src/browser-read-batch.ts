@@ -53,7 +53,7 @@ export function browserReadBatch(courier: WebCourier, signIn?: SignIn, emit?: (m
         for (const request of requests) {
           context.signal?.throwIfAborted()
           const first = await courier.fetchPage(request.url, context.signal)
-          const page = await pastWall(first, signIn, () => courier.fetchPage(request.url, context.signal), context.signal)
+          const page = await pastWall(first, signIn, () => courier.fetchPage(request.url, context.signal), context)
           context.signal?.throwIfAborted()
           if (!page) {
             reports.push({ url: first.url, ready: false, observation: WALL_UNREAD })

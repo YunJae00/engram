@@ -32,7 +32,7 @@ export const partWindowMs = (task: Pick<DelegatedTask, 'createdAt' | 'record' | 
 export function skipWalls(tool: AgentTool): AgentTool {
   if (tool.name === 'ask_person') return tool
   const skip = (text: string): string => parseAsk(text) ? WALL_UNREAD : text
-  return { ...tool, run: async (args, context) => skip(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, context); return { ...out, text: skip(out.text) } } } : {}) }
+  return { ...tool, run: async (args, context) => skip(await tool.run(args, { ...context, unattended: true })), ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, { ...context, unattended: true }); return { ...out, text: skip(out.text) } } } : {}) }
 }
 
 export interface MemberOutcome { answer: string; asked?: boolean; handBack?: HandBack; files?: FileCard[] }
@@ -44,10 +44,11 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
     description: 'Hands your part back as items, each with text, its sources (addresses, or names of notes, chats, or files read) and date, plus a status: done, partial or nothing. A short part may go back while time is left.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['items', 'status'], properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'sources'], properties: { text: { type: 'string' }, sources: { type: 'array', minItems: 1, items: { type: 'string' } }, date: { type: 'string' } } } }, status: { type: 'string', enum: ['done', 'partial', 'nothing'] } } },
     async run(args) {
-      const back = args as unknown as HandBack
-      if (!Array.isArray(back.items) || !['done', 'partial', 'nothing'].includes(back.status)) return JSON.stringify({ accepted: false, reason: 'Invalid hand-back.' })
+      const given = args as unknown as HandBack
+      if (!Array.isArray(given.items) || !['done', 'partial', 'nothing'].includes(given.status)) return JSON.stringify({ accepted: false, reason: 'Invalid hand-back.' })
       const language = scriptLanguage(member.brief)
       const sound = (item: HandBack['items'][number]): boolean => !!item && typeof item.text === 'string' && !!item.text.trim() && Array.isArray(item.sources) && !!item.sources.length && item.sources.every(source => typeof source === 'string')
+      const back: HandBack = { ...given, items: given.items.map(item => sound(item) ? { ...item, sources: item.sources.map(source => /^(https?:\/\/\S+)\s/.exec(source)?.[1] ?? source) } : item) }
       const read = (source: string): boolean => /^https?:\/\/\S+$/.test(source) || names.has(sourceName(source))
       const dated = (item: HandBack['items'][number]): boolean => !member.period || (typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date >= member.period.from && item.date <= member.period.to)
       const refused = (reply: { accepted: false; reason: string }): string => {

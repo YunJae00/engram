@@ -106,7 +106,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
               throw new Error(`${host} did not answer in time (${again instanceof Error ? again.message.slice(0, 160) : String(again)}). It may be slow or busy: take another route to the same thing, or come back to it later in the turn.`)
             }
           }
-          const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(url, context.signal), context.signal)
+          const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(url, context.signal), context)
           if (!passed) return WALL_UNREAD
           page = passed
           if (deps.guided !== false && isFurniture(page)) {
@@ -154,7 +154,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
             if (context.signal?.aborted) throw err
             return `the search for "${query}" did not run: the results page could not be loaded (${err instanceof Error ? err.message.slice(0, 200) : String(err)}). Nothing was searched, so this says nothing about what exists — search again once, or open a site that would hold it with open_page`
           }
-          const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(url, context.signal), context.signal)
+          const passed = await pastWall(page, deps.signIn, () => courier.fetchPage(url, context.signal), context)
           if (!passed) return WALL_UNREAD
           page = passed
           const at = page.url || url, now = new Date(), cap = news ? together ? NEWS_COUNTED_CAP : NEWS_CAP : RESULTS_CAP
@@ -203,7 +203,7 @@ export function navigationTools(deps: BotToolDeps): AgentTool[] {
         argsSchema: { type: 'object', properties: { part: { type: 'integer' }, find: { type: 'string' } } },
         async run(args, context) {
           if (!courier.readOpen) return 'nothing is open — use open_page first'
-          const page = await readPastWall(courier, courier.readOpen, deps.signIn, context.signal)
+          const page = await readPastWall(courier, courier.readOpen, deps.signIn, context)
           if (!page) return WALL_UNREAD
           if (!page.text.trim())
             return 'the open page shows nothing readable - it may draw itself with scripts, or hold nothing; read_open_page again in a moment, look at it with look, and say which is unknown rather than reporting an empty result'

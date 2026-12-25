@@ -680,6 +680,21 @@ describe('a part that is asking the person is never closed out as delivered', ()
       expect(fixedLines(s)).toHaveLength(1)
     })
   }
+
+  it('a job whose parts used up its tokens still gets its one result from what they handed back, with no fixed line', async () => {
+    const s = await scripted(['answers'], seedTeam(member('m1'), member('m2'))).s
+    await s.chat('화분 분갈이 흙은 민수가, 물 주는 간격은 가을이 알아보게 해줘')
+    const id = (await job(s)).id
+    await updateTask(s.paths, id, t => { t.tokensUsed = TASK_TOKEN_BUDGET })
+    await endParts(s, ENDINGS['hands back done']!.end)
+    await s.runner.report(id, CHANNEL)
+    const task = await ended(s)
+    expect(reports(s)).toHaveLength(1)
+    expect(reports(s)[0]!.extra?.tokenBudget).toBeUndefined()
+    expect(jobState(task)).toBe('delivered')
+    expect(closing(s)).toHaveLength(1)
+    expect(fixedLines(s)).toHaveLength(0)
+  })
 })
 
 describe('an interim result that was not stored leaves the finished parts for the next card', () => {

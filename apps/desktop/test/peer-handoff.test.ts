@@ -305,6 +305,24 @@ it('a teammate whose every page read threw ends failed for the page tool: the le
   expect([quiet.cause, quiet.retry, quiet.steps]).toEqual([undefined, undefined, undefined])
 })
 
+for (const [handed, items] of [['no items', []], ['only an address it could not have read', [{ text: '배 시간은 확인하지 못했어요.', sources: ['https://ferry.example/times'] }]]] as const) it(`a teammate whose every page read threw and who then handed back ${handed} ended for the page tool, never as found`, async () => {
+  const desk = await peerDesk(['보람', '새벽'], async step => {
+    if (step.extra?.report) return said('새벽은 웹 페이지를 못 열었어요.')
+    if (step.extra?.peer) {
+      const courier = countedCourier(step.request.channel!, { fetchPage: async () => { throw new Error('the browser could not start') } })
+      await courier.fetchPage('https://search.example/?q=ferry').catch(() => undefined)
+      return { ...empty, handBack: { items: [...items], status: items.length ? 'partial' as const : 'nothing' as const } }
+    }
+    await step.use('assign', { ask: '섬 가는 배 시간', parts: [{ who: '새벽', covers: '배 시간', brief: '섬 가는 첫 배와 막배 시간' }] })
+    return said('새벽한테 맡겼어요.')
+  })
+  await desk.chat('보람', '섬 가는 배 시간 좀 알아봐 줘')
+  await desk.idle()
+  const job = (await desk.jobs('보람'))[0]!
+  expect(job.team!.members[0]).toMatchObject({ state: 'released', ended: 'error', cause: 'page-tool', failing: 'the browser could not start' })
+  expect(roomJobs(await listTasks(desk.paths), desk.bots['보람']!.id).jobs[0]!.parts[0]).toMatchObject({ state: 'failed', cause: 'page-tool', retry: true })
+})
+
 it('a teammate that wrote words after every page read threw still ends failed for the page tool, and one whose later read worked keeps its words', async () => {
   const desk = await peerDesk(['한솔', '미르', '누리'], async step => {
     if (step.extra?.report) return said('미르는 웹 페이지를 못 열었어요.')

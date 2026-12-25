@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { pageTools, WALL_UNREAD, type SignIn } from '../src/bot-page-tools.js'
 import { navigationTools } from '../src/bot-navigation-tools.js'
+import { skipWalls } from '../src/team-hire-tools.js'
 import type { AgentTool, AgentToolContext } from '../src/agent-loop.js'
 import type { WebCourier, WebPage } from '../src/web-types.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -49,6 +50,14 @@ describe('a page only the person can get past', () => {
     expect(signIn).toHaveBeenCalledTimes(1)
     expect(out).toContain(WALL_UNREAD)
     expect(out).not.toMatch(/[가-힣]|ask_person/)
+  })
+
+  it.each(calls.filter(([name]) => name !== 'press'))('%s on a reading part of a job raises no card and waits for nobody: the source is not read', async (name, args) => {
+    const { courier } = site()
+    const signIn = vi.fn<SignIn>(() => new Promise<boolean>(() => undefined))
+    const out = textOf(await skipWalls(tools(courier, signIn).find(tool => tool.name === name)!).run(args, context('동네 수영장 자유 수영 시간표 찾아줘')))
+    expect(signIn).not.toHaveBeenCalled()
+    expect(out).toContain(WALL_UNREAD)
   })
 
   it('a wall still there after the person hands back raises the next card, never two for one wall', async () => {

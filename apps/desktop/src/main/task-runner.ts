@@ -62,6 +62,7 @@ import {
   ROUTINE_CARD_TTL_MS,
   routineCardExpired,
   jobSpent,
+  TASK_MAX_TURNS,
   rootLeft,
   rootOf,
   personStarted,
@@ -453,11 +454,12 @@ export function taskRunner(deps: {
     return task
   }
 
+  const handedOut = (task: DelegatedTask): boolean => jobParts(task).some(part => !part.own)
   async function turn(id: string, request: ChatRequestDto, extra?: TaskTurn, told: readonly string[] = []): Promise<DelegatedTask | undefined> {
     let capped = false
     const started = await edit(id, (t, tasks) => {
       if (stopped.has(channelOf(t)) || !['queued', 'running', 'waiting'].includes(t.state)) { closeJob(t, 'stopped', stopped.has(channelOf(t)) ? 'Stopped by you' : 'Stopped: it had already ended.'); return }
-      if (jobSpent(t, tasks)) { capped = true; return }
+      if (extra?.report && handedOut(t) ? t.turns >= TASK_MAX_TURNS : jobSpent(t, tasks)) { capped = true; return }
       setState(t, 'running'); if (t.close?.phase === 'drafting') Object.assign(t, transitionJob(t, { type: 'drafting' })); if (!extra?.waits) delete t.question; t.turns++
     })
     if (capped && started) {
@@ -473,7 +475,7 @@ export function taskRunner(deps: {
     const all = await listTasks(paths), peer = started.from && !extra?.report ? await peerTurn(started, all) : undefined
     const job = peer && await peerJob(paths, started.botId, peer), asked = job ? { ...request, message: job.task } : request
     if (peer) briefs.set(peerItemId(started.from!.job, started.from!.part), peer.part)
-    const sent = withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(asked, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), ...(peer && job ? { peer: { value: peer, enumerable: true }, teammate: { value: job.persona, enumerable: true } } : {}), ...(current.get(channelOf(started))?.kind === 'user' ? {} : { background: { value: true as const, enumerable: true }, ...(personStarted(started, all) ? { forPerson: { value: true as const, enumerable: true } } : {}) }), tokenBudget: { value: rootLeft(all, rootOf(started)), enumerable: true } })))
+    const sent = withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(asked, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), ...(peer && job ? { peer: { value: peer, enumerable: true }, teammate: { value: job.persona, enumerable: true } } : {}), ...(current.get(channelOf(started))?.kind === 'user' ? {} : { background: { value: true as const, enumerable: true }, ...(personStarted(started, all) ? { forPerson: { value: true as const, enumerable: true } } : {}) }), ...(extra?.report && handedOut(started) ? {} : { tokenBudget: { value: rootLeft(all, rootOf(started)), enumerable: true } }) })))
     await sent.finally(async () => {
       const kinds = peer ? takePartTrail(peer.at) : []
       if (kinds.length) await updateTask(paths, id, t => { t.steps = [...t.steps ?? [], ...kinds].filter((kind, at, every) => kind !== every[at - 1]).slice(-STEPS_KEPT) })
@@ -485,7 +487,7 @@ export function taskRunner(deps: {
     said.set(id, [said.get(id), request.message, outcome?.said].filter(Boolean).join('\n'))
     const trail = [...earlier, ...(outcome?.trail ?? [])]
     trails.set(id, trail)
-    const down = peer && !started.handBack && !outcome?.handBack && !outcome?.asked ? deps.pageDown?.(channelOf(started)) : undefined
+    const down = peer && !(outcome?.handBack ?? started.handBack)?.items.some(item => item.sources.some(source => !/^https?:\/\//.test(source))) && !outcome?.asked ? deps.pageDown?.(channelOf(started)) : undefined
     const visible = !down && !!outcome && !outcome.unkept && !outcome.asked && !outcome.errored && !!outcome.answer.trim()
     const failedTurn = !extra?.report && (!outcome || !!outcome.errored || !outcome.answer.trim() && !outcome.unfinished && !outcome.asked && !outcome.passed && !outcome.delegated)
     if (visible) failedOnce.delete(id)
@@ -495,7 +497,7 @@ export function taskRunner(deps: {
       if (t.state !== 'running') return
       t.tokensUsed = (t.tokensUsed ?? 0) + Math.max(0, outcome?.tokensUsed ?? 0)
       t.work = (t.work ?? 0) + (outcome?.steps ?? 0)
-      if (outcome?.handBack) t.handBack = outcome.handBack
+      if (outcome?.handBack && !down) t.handBack = outcome.handBack
     })
     let delivered = false
     if (visible) {
@@ -509,7 +511,7 @@ export function taskRunner(deps: {
       if (extra?.report && delivered && lateOwed(t)) lateShown(t, started)
       if (t.state !== 'running') return
       if (stopped.has(channelOf(t))) { closeJob(t, 'stopped', 'Stopped by you'); return }
-      if (t.from && !visible && !outcome?.asked && t.approvals.every(a => a.answer) && !jobOpen(t) && !resultOwed(t)) { giveUp(t, 'Ended without a result; the sender is told.', t.handBack ? { as: 'nothing' } : outcome?.cause ? { cause: outcome.cause } : { ...(down ? { cause: 'page-tool' as const } : {}), ...(outcome?.errored ?? down ? { line: outcome?.errored ?? down } : {}) }); return }
+      if (t.from && !visible && !outcome?.asked && t.approvals.every(a => a.answer) && !jobOpen(t) && !resultOwed(t)) { giveUp(t, 'Ended without a result; the sender is told.', t.handBack && !down ? { as: 'nothing' } : outcome?.cause && !t.handBack ? { cause: outcome.cause } : { ...(down ? { cause: 'page-tool' as const } : {}), ...(outcome?.errored ?? down ? { line: outcome?.errored ?? down } : {}) }); return }
       const before = t.result
       if (outcome) t.result = outcome.answer
       if (delivered) noteDone(t, 'answer', outcome?.answer ?? '')

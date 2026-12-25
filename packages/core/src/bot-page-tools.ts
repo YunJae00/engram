@@ -10,18 +10,20 @@ export const WALL_UNREAD = 'That source needs the person (a sign-in or a robot c
 
 export type SignIn = (url: string, signal?: AbortSignal) => Promise<boolean>
 
-export async function pastWall(page: WebPage, signIn: SignIn | undefined, again: () => Promise<WebPage>, signal?: AbortSignal): Promise<WebPage | undefined> {
+type Reader = Pick<AgentToolContext, 'signal' | 'unattended'>
+
+export async function pastWall(page: WebPage, signIn: SignIn | undefined, again: () => Promise<WebPage>, reader: Reader): Promise<WebPage | undefined> {
   for (let at = page; ; at = await again()) {
     if (!at.wall) return at
-    if (!signIn || !await signIn(at.url, signal)) return undefined
+    if (!signIn || reader.unattended || !await signIn(at.url, reader.signal)) return undefined
   }
 }
 
-export const readPastWall = async (courier: WebCourier, readOpen: NonNullable<WebCourier['readOpen']>, signIn: SignIn | undefined, signal?: AbortSignal): Promise<WebPage | undefined> =>
-  pastWall(await readOpen(signal), signIn, async () => {
-    const page = await readOpen(signal)
-    return page.wall ? courier.fetchPage(page.url, signal) : page
-  }, signal)
+export const readPastWall = async (courier: WebCourier, readOpen: NonNullable<WebCourier['readOpen']>, signIn: SignIn | undefined, reader: Reader): Promise<WebPage | undefined> =>
+  pastWall(await readOpen(reader.signal), signIn, async () => {
+    const page = await readOpen(reader.signal)
+    return page.wall ? courier.fetchPage(page.url, reader.signal) : page
+  }, reader)
 
 interface PageToolDeps {
   signIn?: SignIn
@@ -32,7 +34,6 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
   if (!readOpen) return []
   const after = async (move: PageMove, what: string, args: Record<string, unknown>, context: AgentToolContext): Promise<string | ToolOutcome> => {
     if (move.committed) context.onCommitted?.()
-    const signal = context.signal
     if (move.left)
       return `${LEFT_FOR_PERSON}: "${move.refused || what}" was not pressed; the words typed for people stay written there for the person to send`
     if (move.later)
@@ -42,7 +43,7 @@ export function pageTools(deps: PageToolDeps, courier: WebCourier): AgentTool[] 
     if (move.refused !== undefined)
       return `"${move.refused || what}" was not pressed: it would submit or commit something and the person did not allow it. Say what is left undone, in one line`
     if (!move.ok) return `that did not work: ${move.error ?? `could not ${what}`} - read_open_page lists the page's controls with their numbers; a control is named by its words or its number (#12)`
-    const page = await readPastWall(courier, readOpen, deps.signIn, signal)
+    const page = await readPastWall(courier, readOpen, deps.signIn, context)
     if (!page) return WALL_UNREAD
     if (!page.text.trim() && !page.dialog && !page.controls?.length && !page.faults?.length && !page.downloads?.length)
       return `${what}: done, but the page shows nothing readable yet - call read_open_page in a moment, or look at it with look`

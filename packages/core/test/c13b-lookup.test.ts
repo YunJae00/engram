@@ -125,6 +125,15 @@ describe('c13b: a helper\'s cited page reaches the lead as it wrote it', () => {
   })
 })
 
+describe('an address with a note written after it', () => {
+  it('is taken as that address alone, beside a name the part\'s tools returned', async () => {
+    let kept: Parameters<Parameters<typeof handBackTool>[2]>[0] | undefined
+    const noted = [{ text: '빵집 문은 동틀 무렵 열려요.', sources: ['https://bakery.example/hours (가게 공지, 2026.11.03)', '가게 메모'] }]
+    expect(JSON.parse(await handBackTool({ brief: '동네 빵집 여는 시간' }, () => 0, back => { kept = back }, new Set(['가게 메모'])).run({ items: noted, status: 'done' }, { task: '' }))).toMatchObject({ accepted: true })
+    expect(kept!.items[0]!.sources).toEqual(['https://bakery.example/hours', '가게 메모'])
+  })
+})
+
 describe('c13b r2: a results page a helper cites is handed over as cited', () => {
   const helper = (id: string, brief: string, result: string, sources: string[]): TeamMember => ({ id, parentId: null, depth: 1, role: id, brief, lookup: true, state: 'done', sessionKey: `s-${id}`, hiredAt: 'now', result, sources })
   it('a results page a helper cites stays beside its article in the result and the sources, as the helper gave them', () => {

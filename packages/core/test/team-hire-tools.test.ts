@@ -85,7 +85,7 @@ describe('team hire tools', () => {
     const tool = handBackTool({ brief: '시립 도서관 열람실 여는 시간' }, () => left, (back, ready) => received.push({ back, ready }), new Set(['도서관 소식지.pdf']))
     const call = (items: unknown[]) => tool.run({ items, status: 'done' }, { task: '' }).then(JSON.parse)
     const hours = { text: '열람실은 아침 7시에 열어요.', sources: ['https://library.example/hours'] }, seats = { text: '자리는 240석이에요.', sources: ['도서관 소식지.pdf'] }
-    const loose = { text: '휴관일은 둘째 월요일이에요.', sources: ['https://library.example/closed (휴관 안내)'] }
+    const loose = { text: '휴관일은 둘째 월요일이에요.', sources: ['도서관 휴관 안내 어딘가'] }
     expect((await call([hours, loose, seats])).accepted).toBe(false)
     expect(received.at(-1)!.ready).toBe(false)
     left = 2000
