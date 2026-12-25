@@ -1,4 +1,4 @@
-import { finish, jobBoard, listTasks, peerThread, runBot, sendPeer, TEAM_ANSWER_MS, type EnqueueResult, type InboxItem, type PeerSend } from 'core'
+import { finish, jobBoard, listTasks, partWindowMs, peerThread, runBot, sendPeer, TEAM_ANSWER_MS, type EnqueueResult, type InboxItem, type PeerSend } from 'core'
 import { partWrote, peerJob, peerWork } from '../src/main/part-tools.js'
 import { teamRunner as realTeam, type TurnKit } from '../src/main/team-runner.js'
 
@@ -25,8 +25,7 @@ export function teamRunner(deps: Deps): Team {
     const kit = kits.get(`bot-${send.task.botId}`) ?? last
     if (!task || !member || !kit) { live.delete(key); return team.peerBack(job, part, { state: 'failed' }) }
     deps.memberStarted?.(job, part)
-    const due = Date.now() + (deps.answerMs ?? TEAM_ANSWER_MS)
-    const peer = { at: key, from: send.from, part: member, goal: task.goal, board: jobBoard(task, part), due, hop: peerThread(send.task, part).hop }
+    const peer = { at: key, from: send.from, part: member, goal: task.goal, board: jobBoard(task, part), window: partWindowMs(task, member), hop: peerThread(send.task, part).hop }
     const work = peerWork(peer, await kit.toolsFor(`bot-${send.to.id}`), await team.asking(`bot-${send.to.id}`), scale, () => notes.get(key)?.splice(0) ?? []), { persona, task: brief } = await peerJob(paths, send.to.id, peer)
     const step = (prompt: string, tools: typeof work.tools, signal: AbortSignal) => (deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools }, prompt, {
       signal, persona, session: send.to.id, guided: kit.guided, role: 'teammate',
@@ -36,10 +35,7 @@ export function teamRunner(deps: Deps): Team {
     })
     const ran = await step(brief, work.tools, AbortSignal.any([control.signal, work.handed])).catch(() => undefined)
     work.end()
-    const closing = work.last()
-    const closed = closing && !control.signal.aborted ? await step(closing.prompt, closing.tools, AbortSignal.any([control.signal, closing.signal])).catch(() => undefined) : undefined
-    work.done()
-    const first = partWrote(ran, closed)
+    const first = partWrote(ran, work.cut())
     const back = work.timedOut() ? undefined : work.back(), stopped = control.signal.aborted
     live.delete(key)
     notes.delete(key)

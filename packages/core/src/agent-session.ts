@@ -98,12 +98,12 @@ const PAGED = /\.(pdf|docx?|pptx?|xlsx?|key|pages|numbers)$/i
 const PICTURE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i
 export const EMITTERS: readonly { row: EmitterRow; texts: readonly string[]; charge: 'class' | 'bytes' | 'message' | 'start' }[] = [
   { row: 'waiting', texts: [STILL_RUNNING, LANDED_HEAD, OUT_OF_CALLS, ANSWER_NOW], charge: 'class' },
-  { row: 'refusal', texts: [OUT_OF_CALLS, ANSWER_NOW, HAND_OVER_NOW], charge: 'bytes' },
+  { row: 'refusal', texts: [OUT_OF_CALLS, ANSWER_NOW, HAND_OVER_NOW, ANSWER_FROM_THIS], charge: 'bytes' },
   { row: 'message', texts: [STEER_HEAD, STEER_TAIL, STILL_RUNNING, NOT_RUN, CUT_SHOWN, CUT_COMMAND], charge: 'message' },
   { row: 'landed', texts: [LANDED_HEAD], charge: 'bytes' },
   { row: 'step', texts: [RETRY_STEP, COMMANDS_ALLOWED], charge: 'bytes' },
   { row: 'once', texts: [BUDGET_WARNING], charge: 'start' },
-  { row: 'tool', texts: [LENGTH_LINE, PICTURE_LINE, ANSWER_FROM_THIS, WALL_UNREAD, 'The question is already with the person. Reply with that question and nothing else.', 'A card is already with the person. End your answer now, in one line.', 'The turn already ended with your last reply to the person. Call nothing more.', 'The question is with the person. Reply with exactly that question and nothing else.', 'that tool is not available this turn', 'The call was canceled.', 'This turn has no commands.', 'The permission check failed.'], charge: 'bytes' },
+  { row: 'tool', texts: [LENGTH_LINE, PICTURE_LINE, WALL_UNREAD, 'The question is already with the person. Reply with that question and nothing else.', 'A card is already with the person. End your answer now, in one line.', 'The turn already ended with your last reply to the person. Call nothing more.', 'The question is with the person. Reply with exactly that question and nothing else.', 'that tool is not available this turn', 'The call was canceled.', 'This turn has no commands.', 'The permission check failed.'], charge: 'bytes' },
 ]
 const spent = new Set<string>()
 const byteSize = (text: string): number => Buffer.byteLength(text)
@@ -216,8 +216,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     if (name === 'Read' && PICTURE.test(String(input['file_path'] ?? ''))) current().pictures++
     if (estimate() > line.stop + NATIVE_MARGIN) closeGate()
   }
-  let nudge: (() => void) | undefined
-  const ready = (): void => { const go = nudge; nudge = undefined; go?.() }
+  const nudges = new Set<() => void>()
+  const ready = (): void => { const go = [...nudges]; nudges.clear(); for (const one of go) one() }
   const finished: string[] = []
   const detached = new Set<Promise<void>>()
   const compactPage = pageDelta()
@@ -245,7 +245,9 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   let reserved = 0
   const together = new Set(deps.tools.filter(tool => tool.parallel).map(tool => tool.name))
   let asked: { question: string; options: string[] } | null = null
-  let exhausted = false
+  let exhausted = false, finishTold = false
+  const cutShort = (tool: { finishes?: boolean }): boolean => !tool.finishes && options.finishNow?.aborted === true
+  const finishLine = (): string => { finishTold = true; exhausted = true; return give('refusal', deps.tools.some(tool => tool.finishes) ? ANSWER_FROM_THIS : ANSWER_NOW) ?? '' }
   let extended = false
   let toolMs = 0
   let renewed = false
@@ -260,10 +262,12 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     name: tool.name,
     description: tool.description,
     argsSchema: tool.argsSchema,
+    ...(tool.parallel ? { parallel: true as const } : {}),
     run: async (args) => {
       signal.throwIfAborted()
       if (asked) return give('tool', 'The question is already with the person. Reply with that question and nothing else.') ?? ''
       if (closed !== undefined) return give('tool', 'The turn already ended with your last reply to the person. Call nothing more.') ?? ''
+      if (cutShort(tool)) return finishLine()
       const closing = typeof tool.closes === 'function' ? tool.closes(args) : tool.closes === true
       if (!closing) { composing = true; release() }
       const late = !tool.finishes && options.deadlineMs !== undefined && startedCalls > 0 && Date.now() - working > options.deadlineMs && !(leads && LEAD_ALWAYS.has(tool.name))
@@ -296,6 +300,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       let committedStep: AgentLoopStep | undefined
       const toolStarted = performance.now()
       try {
+        const reading = tool.finishes || !options.finishNow ? signal : AbortSignal.any([signal, options.finishNow])
         const context = { task, steps: steps.slice(), read: readSoFar(steps, options.history), signal, onCommitted: () => {
           committed = true
           if (!committedStep) {
@@ -304,15 +309,16 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
           }
         } }
         if (tool.runRich) {
-          const outcome = await withinBudget(tool.name, signal, own => tool.runRich!(args, { ...context, signal: own }), waitingForPerson)
+          const outcome = await withinBudget(tool.name, reading, own => tool.runRich!(args, { ...context, signal: own }), waitingForPerson)
           observation = outcome.text
           image = outcome.image
           modelObservation = compactPage(options.compactObservations === false || kind !== 'work' ? undefined : outcome.page)
           observedAfterAction = outcome.observedAfterAction === true
           committed ||= outcome.committed === true
-        } else observation = await withinBudget(tool.name, signal, own => tool.run(args, { ...context, signal: own }), waitingForPerson)
+        } else observation = await withinBudget(tool.name, reading, own => tool.run(args, { ...context, signal: own }), waitingForPerson)
       } catch (err) {
         if (signal.aborted) throw err
+        if (cutShort(tool)) return finishLine()
         observation = `that did not work: ${err instanceof Error ? err.message : String(err)}`
       }
       if (!modelObservation) compactPage()
@@ -382,7 +388,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       running.add(active)
       try { return await call.run(args) } finally { running.delete(active) }
     }
-    const outcome = planned ? inTurn(together.has(call.name), run) : run()
+    const outcome = inTurn(together.has(call.name), run)
     const settled = outcome.finally(shut)
     const said = await heardWhile(settled)
     if (!said) return await settled
@@ -605,7 +611,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const hear = async (): Promise<void> => {
     while (options.steered && !listening.aborted) {
       await options.steered(listening)
-      while (!listening.aborted && (!cutCall || hosts > 0)) await new Promise<void>(go => { nudge = go; listening.addEventListener('abort', () => go(), { once: true }) })
+      while (!listening.aborted && (!cutCall || hosts > 0)) await new Promise<void>(go => { nudges.add(go); listening.addEventListener('abort', () => go(), { once: true }) })
       if (listening.aborted) return
       const said = takeSteer()
       if (!said.length) continue
@@ -615,6 +621,14 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     }
   }
   void hear()
+  const cutToFinish = async (): Promise<void> => {
+    while (!finishTold && !listening.aborted) {
+      if (cutCall && hosts === 0) { if (await cutCall([...finished.splice(0), finishLine()].join('\n\n')).catch(() => false)) return; finishTold = false }
+      await new Promise<void>(go => { nudges.add(go); listening.addEventListener('abort', () => go(), { once: true }) })
+    }
+  }
+  if (options.finishNow?.aborted) void cutToFinish()
+  else options.finishNow?.addEventListener('abort', () => void cutToFinish(), { once: true })
   try {
     signal.throwIfAborted()
     const run = runTools(job)

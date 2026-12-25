@@ -28,7 +28,7 @@ it('stack-9: one search-page test', () => {
   const tools = readFileSync(fileURLToPath(new URL('../../../packages/core/src/company-tools.ts', import.meta.url)), 'utf8')
   const core = (file: string) => readFileSync(fileURLToPath(new URL(`../../../packages/core/src/${file}`, import.meta.url)), 'utf8')
   expect(core('team-hire-tools.ts').match(/export const isSearchPage = /g)).toHaveLength(1)
-  expect(readFileSync(fileURLToPath(new URL('../src/main/part-tools.ts', import.meta.url)), 'utf8')).toContain('!isSearchPage(url)')
+  expect(core('teammate-search.ts')).toContain('!isSearchPage(row.url)')
   expect(tools).not.toMatch(/\[\?&\]\(q\|query\)=/)
   expect(isSearchPage('https://www.bing.com/search?q=linear')).toBe(true)
   expect(isSearchPage('https://linear.app/changelog')).toBe(false)

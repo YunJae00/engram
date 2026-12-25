@@ -86,6 +86,7 @@ export interface AgentLoopOptions {
   lookup?: boolean
   warm?: boolean
   deadlineMs?: number
+  finishNow?: AbortSignal
   onStart?(): void
 }
 

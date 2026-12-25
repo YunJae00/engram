@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import type { AgentTool } from '../src/agent-loop.js'
+import { ANSWER_NOW, runToolSession } from '../src/agent-session.js'
+import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
+import { unwrapped } from './outside-text.js'
 import { navigationTools } from '../src/bot-navigation-tools.js'
 import type { BotToolDeps } from '../src/bot-tools.js'
 import { continuationPrompt, type MemberData, type TeamMember } from '../src/delegated-tasks.js'
-import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, settleMember, TEAM_ANSWER_MS, timeBoxed } from '../src/team-hire-tools.js'
+import { HAND_BACK_MS, keepSources, MEMBER_RULE, memberPersona, settleMember, TEAM_ANSWER_MS } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
 import { readCard, type CardPart } from './result-card.js'
 
@@ -17,6 +21,16 @@ function finder(rows: ReturnType<typeof row>[], batchReads = true) {
   }
   const tool = navigationTools({ courier: { fetchPage }, guided: false, batchReads, searchTemplate: async () => 'https://find.example/?q={q}' } as unknown as BotToolDeps).find(one => one.name === 'search_web')!
   return { fetched, tool }
+}
+async function session(tool: AgentTool, ask: string, queries: string[], finishAfter?: number): Promise<{ got: string[]; raw: string[] }> {
+  const got: string[] = [], raw: string[] = [], finish = new AbortController()
+  const kept: AgentTool = { ...tool, run: async (args, context) => { const out = await tool.run(args, context); raw.push(out); return out } }
+  const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => {
+    for (const [i, query] of queries.entries()) { if (i === finishAfter) finish.abort(); got.push(unwrapped(String(await job.tools[0]!.run({ query, kind: 'news' })))) }
+    return { answer: '' }
+  } } as unknown as Engine
+  await runToolSession({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [kept] }, ask, { lookup: true, finishNow: finish.signal })
+  return { got, raw }
 }
 const addresses = (out: string): string[] => out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1]!)
 const four = [row(1, '로봇 스타트업 모션웍스 인수 완료'), row(2, '물류 로봇 스타트업 인수 계약 체결'), row(3, '로봇 스타트업 인수 바람, 업계 전망'), row(4, '로봇 스타트업 자금 한파에도 인수 문의')]
@@ -38,20 +52,14 @@ describe('c14a: a counted lookup looks further only by the reader\'s own choice,
     expect(out).not.toMatch(/The first \d+ are from the last|None is from the last/)
   })
 
-  it('the reader is told to search once more while rows are short; each call runs while time for it is left and the last one that fits closes the looking', async () => {
-    let now = 0
-    const due = TEAM_ANSWER_MS
+  it('the reader is told to search once more while rows are short; each call runs whole until the part is told to finish, and the next one is not run', async () => {
     const { tool, fetched } = finder(four.slice(0, 2))
-    const boxed = timeBoxed(tool, () => due - now)
-    const first = await boxed.run({ query: ASK, kind: 'news' }, { task: ASK })
-    expect(first).toContain('When fewer than 4 are here, search once more in other words before you answer.')
-    expect(first).not.toContain(ANSWER_FROM_THIS)
-    now = due - LOOKUP_ROUND_MS + 1
-    const second = await boxed.run({ query: '로봇 기업 합병 뉴스', kind: 'news' }, { task: ASK })
-    expect(addresses(second)).toHaveLength(2)
-    expect(second.endsWith(ANSWER_FROM_THIS)).toBe(true)
-    now = due - LOOKUP_CALL_MS + 1
-    expect(await boxed.run({ query: '로봇 벤처 매각 뉴스', kind: 'news' }, { task: ASK })).toBe(ANSWER_FROM_THIS)
+    const { got, raw } = await session(tool, ASK, [ASK, '로봇 기업 합병 뉴스', '로봇 벤처 매각 뉴스'], 2)
+    expect(got[0]).toContain('When fewer than 4 are here, search once more in other words before you answer.')
+    expect(got[0]).toBe(raw[0])
+    expect(addresses(got[1]!)).toHaveLength(2)
+    expect(got[1]).toBe(raw[1])
+    expect(got[2]).toBe(ANSWER_NOW)
     expect(fetched).toHaveLength(2)
   })
 
@@ -66,25 +74,25 @@ describe('c14a: a counted lookup looks further only by the reader\'s own choice,
     expect(reports[0]!.sources).toEqual(facts.map(f => f.url))
   })
 
-  it('every row a search returns is kept for the teammate in the search\'s order, and the results page is noted as read', async () => {
+  it('every row a search returns reaches the teammate in the search\'s order, and the results page is noted as read', async () => {
     const rows = [row(1, '로봇 스타트업 인수 동향 정리'), row(2, '로봇 스타트업 알파봇 인수'), row(3, '로봇 스타트업 베타암 인수'), row(4, '로봇 스타트업 감마휠 인수'), row(5, '로봇 스타트업 델타핸드 인수')]
-    const read: string[] = [], seen = new Set<string>()
-    const out = await keepSources(keepRead(finder(rows).tool, read), seen).run({ query: ASK, kind: 'news' }, { task: '로봇 스타트업 인수 뉴스 3개' })
+    const seen = new Set<string>(), { tool, fetched } = finder(rows)
+    const out = await keepSources(tool, seen).run({ query: ASK, kind: 'news' }, { task: '로봇 스타트업 인수 뉴스 3개' })
     const shown = addresses(out)
     expect([...shown].sort()).toEqual(rows.map(one => one.url).sort())
-    expect(read).toHaveLength(1)
-    expect([...read[0]!.matchAll(/https:\/\/press-\d\.example\/\d/g)].map(one => one[0])).toEqual(shown)
+    expect(fetched).toHaveLength(1)
+    expect([...out.matchAll(/https:\/\/press-\d\.example\/\d/g)].map(one => one[0])).toEqual(shown)
     expect([...seen]).toEqual([`https://find.example/?q=${encodeURIComponent(ASK)}`])
   })
 
   it('the deadline is the one clock: a call made 15 s into the turn still runs whole, with no closing line', async () => {
     const { tool, fetched } = finder(four)
-    const began = 0, now = 15_000
-    const out = await timeBoxed(tool, () => began + TEAM_ANSWER_MS - now).run({ query: ASK, kind: 'news' }, { task: ASK })
-    expect(TEAM_ANSWER_MS - now).toBeGreaterThanOrEqual(LOOKUP_ROUND_MS)
+    const now = 15_000
+    const { got, raw } = await session(tool, ASK, [ASK])
+    expect(TEAM_ANSWER_MS - now).toBeGreaterThanOrEqual(HAND_BACK_MS)
     expect(fetched).toHaveLength(1)
-    expect(out).not.toContain(ANSWER_FROM_THIS)
-    expect(addresses(out)).toHaveLength(4)
+    expect(got).toEqual(raw)
+    expect(addresses(got[0]!)).toHaveLength(4)
   })
 
   it('a stopped turn starts no further search', async () => {

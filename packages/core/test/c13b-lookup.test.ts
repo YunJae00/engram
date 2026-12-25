@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { judged, JUDGED } from './rules.js'
 import type { AgentTool } from '../src/agent-loop.js'
-import { runBot } from '../src/agent-session.js'
+import { ANSWER_NOW, runBot } from '../src/agent-session.js'
 import { assignTool, type AssignHost } from '../src/company-tools.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { createBot } from '../src/bots.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot, peerEnds } from './helpers.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
-import { ANSWER_FROM_THIS, handBackTool, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MEMBER_RULE, memberLifecycle, memberPersona, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
+import { handBackTool, keepSources, MEMBER_RULE, memberLifecycle, memberPersona, skipWalls } from '../src/team-hire-tools.js'
 import { unwrapped } from './outside-text.js'
 import { readCard, type CardPart } from './result-card.js'
 
@@ -28,22 +28,22 @@ function search(outs: string[]): AgentTool & { queries: string[] } {
   return { queries, name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? '' } }
 }
 const card = (members: TeamMember[]): CardPart[] => readCard(continuationPrompt({ id: 't', goal: 'g', botId: 'lead', state: 'waiting', turns: 1, createdAt: 'now', updatedAt: 'now', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
-interface Move { tool: string; args: Record<string, unknown> }
-interface Looked { got: string[]; answer: string; jobs: ToolSessionJob[]; sources: string[]; kept: string[] }
-async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: string, left: () => number = () => 20_000): Promise<Looked> {
-  const got: string[] = [], jobs: ToolSessionJob[] = [], sources = new Set<string>(), kept: string[] = []
+interface Move { tool: string; args: Record<string, unknown>; after?: () => void }
+interface Looked { got: string[]; answer: string; jobs: ToolSessionJob[]; sources: string[] }
+async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: string, finishNow?: AbortSignal): Promise<Looked> {
+  const got: string[] = [], jobs: ToolSessionJob[] = [], sources = new Set<string>()
   const engine = {
     id: 'mock', detect: async () => ({ installed: true, loggedIn: true }),
     run: async function* () { yield { type: 'result', text: '' } },
     runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => {
       jobs.push(job)
-      for (const move of moves) { const out = await job.tools.find(tool => tool.name === move.tool)!.run(move.args); got.push(unwrapped(typeof out === 'string' ? out : out.text)) }
+      for (const move of moves) { const out = await job.tools.find(tool => tool.name === move.tool)!.run(move.args); got.push(unwrapped(typeof out === 'string' ? out : out.text)); move.after?.() }
       return { answer: draft }
     },
   } as unknown as Engine
-  const boxed = tools.map(tool => timeBoxed(keepRead(keepSources(skipWalls(tool), sources), kept), left))
-  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: boxed }, ask, { guided: false, lookup: true })
-  return { got, answer: result.answer, jobs, sources: [...sources], kept }
+  const boxed = tools.map(tool => keepSources(skipWalls(tool), sources))
+  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: boxed }, ask, { guided: false, lookup: true, ...(finishNow ? { finishNow } : {}) })
+  return { got, answer: result.answer, jobs, sources: [...sources] }
 }
 const FIRST = '바이오 벤처 자금 유치'
 
@@ -61,42 +61,41 @@ describe('c13b: a counted lookup reaches the model as the search returned it, an
   it('a short list with no time left: no further search runs, and the model is told plainly to hand back what it has; no host line is made for the person', async () => {
     const two = [bio[0]!, bio[1]!, bio[4]!], found = page(FIRST, two)
     const s = search([found, page('바이오 벤처 시리즈 투자', bio)])
-    let left = LOOKUP_ROUND_MS - 1
+    const finish = new AbortController()
     const draft = '세 건까지 찾았어요.'
-    const out = await looked(BIO, [{ ...s, run: async (args, context) => { const text = await s.run(args, context); left = LOOKUP_CALL_MS - 1; return text } }], [{ tool: 'search_web', args: { query: FIRST } }, { tool: 'search_web', args: { query: '바이오 벤처 시리즈 투자' } }], draft, () => left)
+    const out = await looked(BIO, [s], [{ tool: 'search_web', args: { query: FIRST }, after: () => finish.abort() }, { tool: 'search_web', args: { query: '바이오 벤처 시리즈 투자' } }], draft, finish.signal)
     expect(s.queries).toEqual([FIRST])
-    expect(out.got).toEqual([`${found}\n\n${ANSWER_FROM_THIS}`, ANSWER_FROM_THIS])
-    expect(ANSWER_FROM_THIS).toBe('No further search or read will run. Hand back now what you have, in the person\'s language.')
+    expect(out.got).toEqual([found, ANSWER_NOW])
     expect(out.answer).toBe(draft)
     expect(out.answer).not.toMatch(/딱 맞는|개 중/)
   })
 
-  it('a second search is the model\'s own call and runs only while the time left covers a call; its rows come back whole beside the first ones', async () => {
+  it('a second search is the model\'s own call and runs only until the part is told to finish; its rows come back whole beside the first ones', async () => {
     const two = [bio[0]!, bio[1]!, bio[4]!]
     const more = ['- 셀젠바이오 250억 투자 유치 후속 보도 — https://h.example/8 — x — 11월 15일', '- 지노믹스허브, 시리즈B 300억 원 — https://i.example/9 — x — 11월 15일']
-    const run = async (left: number) => {
+    const run = async (finish?: AbortController, late = false) => {
       const s = search([page(FIRST, two), page('바이오 벤처 시리즈 투자', more)])
-      const out = await looked(BIO, [s], [{ tool: 'search_web', args: { query: FIRST } }, { tool: 'search_web', args: { query: '바이오 벤처 시리즈 투자' } }], 'x', () => left)
+      const out = await looked(BIO, [s], [{ tool: 'search_web', args: { query: FIRST }, after: () => { if (late) finish?.abort() } }, { tool: 'search_web', args: { query: '바이오 벤처 시리즈 투자' } }], 'x', finish?.signal)
       return { queries: s.queries, got: out.got }
     }
-    const early = await run(LOOKUP_ROUND_MS)
+    const early = await run(new AbortController())
     expect(early.queries).toEqual([FIRST, '바이오 벤처 시리즈 투자'])
     expect(early.got).toEqual([page(FIRST, two), page('바이오 벤처 시리즈 투자', more)])
-    const late = await run(LOOKUP_CALL_MS - 1)
+    const late = await run(new AbortController(), true)
     expect(late.queries).toEqual([FIRST])
-    expect(late.got).toEqual([`${page(FIRST, two)}\n\n${ANSWER_FROM_THIS}`, ANSWER_FROM_THIS])
+    expect(late.got).toEqual([page(FIRST, two), ANSWER_NOW])
     expect(late.got.join('\n')).not.toContain('https://i.example/9')
-    expect((await run(LOOKUP_ROUND_MS + LOOKUP_CALL_MS)).queries).toEqual([FIRST, '바이오 벤처 시리즈 투자'])
+    expect((await run()).queries).toEqual([FIRST, '바이오 벤처 시리즈 투자'])
     expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
   })
 
-  it('L1-L4-shaped single lookups: no judge call, every row in the search\'s order, and each row\'s page kept for the hand-back', async () => {
+  it('L1-L4-shaped single lookups: no judge call, every row in the search\'s order, and each row\'s page there for the hand-back', async () => {
     for (const ask of ['내일 대전 날씨 어때?', '지금 엔화 환율 얼마야?', '삼성전자 오늘 주가 알려줘', '맥북 에어 15인치 가격 알려줘']) {
       const one = page('x', ['- 결과 하나 — https://a.example/1 — x — 11월 14일', '- 결과 둘 — https://dead.example/2 — x — 11월 14일', '- 결과 셋 — https://c.example/3 — x — 11월 14일'])
       const out = await looked(ask, [search([one])], [{ tool: 'search_web', args: { query: 'x' } }], 'x')
       expect(out.jobs, ask).toHaveLength(1)
       expect(out.got, ask).toEqual([one])
-      expect(out.kept[0]!.split('\n').filter(line => /https:\/\/\S+$/.test(line)).map(line => line.split(' ').at(-1)), ask).toEqual(['https://a.example/1', 'https://dead.example/2', 'https://c.example/3'])
+      expect(out.got[0]!.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1]), ask).toEqual(['https://a.example/1', 'https://dead.example/2', 'https://c.example/3'])
     }
   })
 })
@@ -145,9 +144,9 @@ describe('c13b r2: no verdict stands between the rows and the writer', () => {
     for (const row of rows) expect(seen.got[0]).toContain(row)
     expect(seen.got[0]).not.toMatch(/None of the|Only \d+ of/)
   })
-  it('what the helper read is kept row for row for its hand-back, with the results page as its source', async () => {
+  it('what the helper read reaches it row for row for its hand-back, with the results page as its source', async () => {
     const seen = await looked('수원 전시 두 군데 골라줘', [search([out])], [{ tool: 'search_web', args: { query: '수원 전시' } }], 'x')
-    expect(seen.kept).toEqual(['수원 미디어아트 전시: 전시, 12월 2일 https://h.example/1\n수원 사진전: 전시, 12월 3일 https://i.example/2'])
+    expect(seen.got[0]!.split('\n').filter(line => line.startsWith('- '))).toEqual(rows)
     expect(seen.sources).toEqual(['https://search.example/q'])
   })
 })
@@ -162,8 +161,7 @@ describe('c13b r3: a row out of the asked period is gone; a stand-in source must
     expect(s.queries).toEqual(['광주 공연'])
     expect(out.got[0]).toContain('The first 2 are from the last week; the ones after them are older.')
     expect(out.got[0]).toContain('https://l.example/3')
-    expect(out.kept[0]).not.toContain('The first 2 are from the last week')
-    expect(out.kept[0]!.split('\n')).toHaveLength(3)
+    expect(out.got[0]!.split('\n').filter(line => line.startsWith('- '))).toHaveLength(3)
     expect(out.answer).toBe('두 개만 다음 주 공연이에요.')
   })
   it('a line of another thing with the same figure never takes over a source: each line keeps the address it was written with', () => {

@@ -2,13 +2,14 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ANSWER_FROM_THIS, continuationPrompt, createBot, createTask, listTasks, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, TEAM_ANSWER_MS, timeBoxed, updateTask, type AgentTool, type DelegatedTask, type VaultPaths } from 'core'
+import { ANSWER_NOW, continuationPrompt, createBot, createTask, listTasks, runToolSession, TEAM_ANSWER_MS, updateTask, type AgentTool, type DelegatedTask, type VaultPaths } from 'core'
 import * as core from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { type TurnKit } from '../src/main/team-runner.js'
 import { teamRunner } from './peer-room.js'
 import { assigned } from './assigned.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
+import { unwrapped } from '../../../packages/core/test/outside-text.js'
 import { updateBot } from 'core/src/bots'
 import { fakeClock } from './helpers/fake-clock.js'
 
@@ -141,16 +142,22 @@ describe('stack-14 merge: R1/T1 call count', () => {
 })
 
 describe('stack-14: the item judge reads the one deadline', () => {
-  it('no judge has a clock of its own: a lookup\'s tool calls read the one time left, are closed when a round no longer fits, and are refused when a call no longer fits', async () => {
+  it('no judge has a clock of its own: a lookup\'s tool calls come back as they are until the part is told to finish, and are refused once it is', async () => {
     for (const gone of ['judgeTime', 'LOOKUP_RESERVE_MS', 'WIDEN_MS']) expect(gone in core, gone).toBe(false)
-    let left = TEAM_ANSWER_MS, calls = 0
+    let calls = 0
     const page = 'results for "q" at https://search.example/?q=1:\n- 군산 빵집 새 지점 — https://bread.example.kr/1 — 11월 3일'
-    const tool = timeBoxed({ name: 'search_web', description: '', argsSchema: {}, run: async () => { calls++; return page } }, () => left)
-    expect(await tool.run({ query: '군산 빵집' }, { task: '' })).toBe(page)
-    left = LOOKUP_ROUND_MS - 1
-    expect(await tool.run({ query: '군산 빵집 개업' }, { task: '' })).toBe(`${page}\n\n${ANSWER_FROM_THIS}`)
-    left = LOOKUP_CALL_MS - 1
-    expect(await tool.run({ query: '군산 제과점' }, { task: '' })).toBe(ANSWER_FROM_THIS)
+    const tool: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => { calls++; return page } }
+    const finish = new AbortController(), got: string[] = []
+    const engine = { id: 'mock', runTools: async (job: { tools: { run(args: Record<string, unknown>): Promise<unknown> }[] }) => {
+      for (const query of ['군산 빵집', '군산 빵집 개업']) got.push(unwrapped(String(await job.tools[0]!.run({ query }))))
+      finish.abort()
+      got.push(unwrapped(String(await job.tools[0]!.run({ query: '군산 제과점' }))))
+      return { answer: 'ok' }
+    } }
+    await runToolSession({ engine: engine as never, workdir: '/x', tools: [tool] }, '군산 빵집 새 지점', { lookup: true, finishNow: finish.signal })
+    expect(got[0]).toBe(page)
+    expect(got[1]).toBe(page)
+    expect(got[2]).toBe(ANSWER_NOW)
     expect(calls).toBe(2)
   })
 })

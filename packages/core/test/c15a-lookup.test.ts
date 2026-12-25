@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import type { AgentTool } from '../src/agent-loop.js'
+import { ANSWER_NOW, runToolSession } from '../src/agent-session.js'
+import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
+import { unwrapped } from './outside-text.js'
 import { navigationTools } from '../src/bot-navigation-tools.js'
 import type { BotToolDeps } from '../src/bot-tools.js'
 import { askedCount as partCount } from '../src/company-tools.js'
 import { continuationPrompt, type TeamMember } from '../src/delegated-tasks.js'
 import { askedCount, searchResults, withoutRepeats } from '../src/search-template.js'
-import { ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, settleMember, timeBoxed } from '../src/team-hire-tools.js'
+import { settleMember } from '../src/team-hire-tools.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 import { readCard } from './result-card.js'
 
@@ -17,6 +21,16 @@ function finder(rows: Row[], fetchPage: (url: string, signal?: AbortSignal) => P
   const fetched: string[] = []
   const tool = navigationTools({ courier: { fetchPage: (url: string, signal?: AbortSignal) => { fetched.push(url); return fetchPage(url, signal) } }, guided: false, searchTemplate: async () => 'https://find.example/?q={q}' } as unknown as BotToolDeps).find(one => one.name === 'search_web')!
   return { fetched, tool }
+}
+async function session(tool: AgentTool, ask: string, queries: string[], finishAfter?: number): Promise<{ got: string[]; raw: string[] }> {
+  const got: string[] = [], raw: string[] = [], finish = new AbortController()
+  const kept: AgentTool = { ...tool, run: async (args, context) => { const out = await tool.run(args, context); raw.push(out); return out } }
+  const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => {
+    for (const [i, query] of queries.entries()) { if (i === finishAfter) finish.abort(); got.push(unwrapped(String(await job.tools[0]!.run({ query, kind: 'news' })))) }
+    return { answer: '' }
+  } } as unknown as Engine
+  await runToolSession({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [kept] }, ask, { lookup: true, finishNow: finish.signal })
+  return { got, raw }
 }
 const addresses = (out: string): string[] => out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1]!)
 const ASK = '전통시장 야시장 개장 뉴스 4개만'
@@ -83,17 +97,13 @@ describe('c15a: a counted lookup hands on every row; which ones count is the rea
     expect(fetched).toHaveLength(1)
   })
 
-  it('a helper\'s search reads its own deadline: with 8 s of it left the search runs and is the last, and under the time one call needs it does not run', async () => {
-    const due = 9_000
-    let now = 1_000
+  it('a helper\'s search reads its own deadline: until it is told to finish the search runs whole, and once told it does not run', async () => {
     const { tool, fetched } = finder(four)
-    const boxed = timeBoxed(tool, () => due - now)
-    const out = await boxed.run({ query: ASK, kind: 'news' }, { task: ASK })
-    expect(due - now).toBeLessThan(LOOKUP_ROUND_MS)
-    expect(addresses(out)).toHaveLength(4)
-    expect(out.endsWith(ANSWER_FROM_THIS)).toBe(true)
-    now = due - LOOKUP_CALL_MS + 1
-    expect(await boxed.run({ query: ASK, kind: 'news' }, { task: ASK })).toBe(ANSWER_FROM_THIS)
+    const { got, raw } = await session(tool, ASK, [ASK, ASK], 1)
+    expect(raw).toHaveLength(1)
+    expect(addresses(got[0]!)).toHaveLength(4)
+    expect(got[0]).toBe(raw[0])
+    expect(got[1]).toBe(ANSWER_NOW)
     expect(fetched).toHaveLength(1)
   })
 })

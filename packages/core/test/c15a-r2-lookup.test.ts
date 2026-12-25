@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TeamMember } from '../src/delegated-tasks.js'
-import { keepRead, keepSources, MEMBER_RULE, memberPersona, skipWalls, TEAM_ANSWER_MS, timeBoxed } from '../src/team-hire-tools.js'
+import { keepSources, MEMBER_RULE, memberPersona, skipWalls } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
 import type { AgentTool } from '../src/agent-loop.js'
 
@@ -10,7 +10,7 @@ function search(outs: string[]): AgentTool & { queries: string[] } {
   const queries: string[] = []
   return { queries, name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? '' } }
 }
-const asMember = (tool: AgentTool, kept: string[] = []): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(tool), new Set()), kept), () => TEAM_ANSWER_MS)
+const asMember = (tool: AgentTool): AgentTool => keepSources(skipWalls(tool), new Set())
 
 describe('c15a r2: search rows reach the teammate as the search gave them', () => {
   it('two rows about the same seed sale, one from a blog and one from the grower, both reach the teammate unchanged', async () => {

@@ -2,7 +2,7 @@ import { cp, mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { continuationPrompt, createBot, createTask, keepRead, keepSources, listTasks, runToolSession, skipWalls, teamContext, teamTool, timeBoxed, updateTask, vaultPaths, type AgentTool, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
+import { continuationPrompt, createBot, createTask, keepSources, listTasks, runToolSession, skipWalls, teamContext, teamTool, updateTask, vaultPaths, type AgentTool, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { type TurnKit } from '../src/main/team-runner.js'
 import { teamRunner } from './peer-room.js'
@@ -102,16 +102,16 @@ describe('R3 replay', () => {
       '- 3D 캐릭터 AI 룸메이트 스타트업들이 연내 시드 투자를 추진 중이에요 — https://mt.example/4 — 11월 13일',
       '- KB금융이 싱가포르에서 스타트업 데모데이를 열었어요 — https://esci.example/5 — 11월 17일',
     ]
-    const queries: string[] = [], seen = new Set<string>(), kept: string[] = []
+    const queries: string[] = [], seen = new Set<string>()
     const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return `results for "${String(args['query'])}" at https://search.example/?q=1:\n${rows.join('\n')}` } }
-    const out = await timeBoxed(keepRead(keepSources(skipWalls(search), seen), kept), () => 28_000).run({ query: '로봇 청소기 신제품 출시' }, { task: '' })
+    const out = await keepSources(skipWalls(search), seen).run({ query: '로봇 청소기 신제품 출시' }, { task: '' })
     console.log(`[replay R3] queries=${JSON.stringify(queries)}\n${out}`)
     expect(out.split('\n').slice(1)).toEqual(rows)
     expect(out).toMatch(/우주|룸메이트|데모데이/)
     expect(out).not.toContain('of these rows are from the period asked')
     expect(queries).toEqual(['로봇 청소기 신제품 출시'])
     expect([...seen]).toEqual(['https://search.example/?q=1'])
-    for (const url of ['https://biz.chosun.example/1', 'https://esci.example/5']) expect(kept.join('\n')).toContain(url)
+    for (const url of ['https://biz.chosun.example/1', 'https://esci.example/5']) expect(out).toContain(url)
   })
 })
 

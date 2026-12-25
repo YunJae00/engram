@@ -192,7 +192,7 @@ it('a part that never answers stops at its ceiling and reaches the result step o
   expect(w.reported).toHaveLength(2)
 })
 
-it('R1/T1 path: anonymous helpers follow the same deadline (6 s before it, for the lead\'s merge) and get no extra model round', async () => {
+it('R1/T1 path: anonymous helpers are due at the job\'s cap less the result step, counted from the ask, and get no extra model round', async () => {
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   const paths = { cache: join(await mkdtemp(join(temporary, 'engram-c13a-helpers-')), '.engram') } as unknown as VaultPaths
   const created = await createTask(paths, '대전 공연, 부산 전시 다음 달 일정 각각 알아봐', 'b1')
@@ -209,8 +209,8 @@ it('R1/T1 path: anonymous helpers follow the same deadline (6 s before it, for t
   const began = Date.now()
   const members = await assigned(paths, team, kit, created.id, [{ brief: '다음 달 대전 공연 일정' }, { brief: '다음 달 부산 전시 일정' }])
   const took = Date.now() - began
-  expect(took).toBeGreaterThanOrEqual(21 * S)
-  expect(took).toBeLessThan(27 * S)
+  expect(took).toBeGreaterThanOrEqual(28 * S)
+  expect(took).toBeLessThan(30 * S)
   expect(calls).toHaveLength(2)
   expect(quick).toEqual([])
   expect(members[0]!.state).toBe('done')

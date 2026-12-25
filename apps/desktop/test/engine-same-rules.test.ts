@@ -151,14 +151,14 @@ describe.each(ENGINES)('the same rules on %s', (_name, engine, tiers) => {
     afterEach(async () => { await rm(root, { recursive: true, force: true }) })
 
     const handed = async (reads: [string, () => Data][], sources: () => string[]): Promise<string> => {
-      const work = peerWork({ from: { id: 'b-lead', name: '미르' }, part: { brief: '부두 창고 단장' }, goal: '부두 창고 단장', due: Date.now() + 60_000, hop: 1 } as Parameters<typeof peerWork>[0], menu, [])
+      const work = peerWork({ from: { id: 'b-lead', name: '미르' }, part: { brief: '부두 창고 단장' }, goal: '부두 창고 단장', window: 60_000, hop: 1 } as Parameters<typeof peerWork>[0], menu, [])
       let answer = ''
       playing(async turn => {
         for (const [name, args] of reads) await turn.call(name, args())
         answer = await turn.call('hand_back', { items: [{ text: '북쪽 벽부터 칠하면 된다', sources: sources() }], status: 'done' })
       })
       await runToolSession({ engine: engine(), workdir: WORKDIR, tools: work.tools }, '부두 창고 단장')
-      work.done()
+      work.end()
       return answer
     }
     const SOURCES: [string, [string, () => Data][], () => string[]][] = [

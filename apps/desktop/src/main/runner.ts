@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { dirname, join, relative, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { writeJsonFile, jobBoard, PING_MISSES, addBotTask, addConnector, backgroundOpen, markTold, resultFacts, toldBy, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, openItems, finish, peerHistory, peerThread, sendPeer, RESULT_STEP_MS, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, transitionJob, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths, type PeerSend, type InboxItem } from 'core'
+import { writeJsonFile, jobBoard, PING_MISSES, addBotTask, addConnector, backgroundOpen, markTold, resultFacts, toldBy, continuationPrompt, createTask, engineCwd, handedFrom, listTasks, loadBotMemory, loadBots, localDay, LOOKUP_TOOLS, markBotTask, memberPersona, openItems, finish, peerHistory, peerThread, sendPeer, partWindowMs, TEAM_ANSWER_MS, mergeMemory, noteRuns, pairedHub, pairedTransport, PERSON_MEMORY, readFriends, readBotTranscript, shownExchanges, readOutbox, isOpen, recordFacts, changeFriends, appendExchange, TEAM_MEMORY, renameBot, identity, allowedAddress, A2A, DEFAULT_RANGES, FRIEND_KEY, invitesIn, HELLO_MS, readLinks, readRuns, readConnectors, restartJob, runBot, scheduledTurn, teamTool, transitionJob, updateTask, type Engine, type FriendDesk, type ShownExchange, type PairedHub, type ToolSessionJob, type ToolSessionResult, type RunLine, type Schedule, type VaultPaths, type PeerSend, type InboxItem } from 'core'
 import { spokenIn } from './task-closing.js'
 import { answer, greet, openWorld, peekIn, placeOfWorld, worldTools, type AnswerTrace, type World } from './answer.js'
 import { rememberTurn } from './bot-memory.js'
@@ -14,7 +14,6 @@ import { SessionPool } from './engine-claude-session.js'
 import { lookAsHelper } from './helper-lanes.js'
 import type { teamRunner } from './team-runner.js'
 import { partWrote, peerJob, peerWork } from './part-tools.js'
-import { inCallerSlot } from './worker-pool.js'
 import { stopAsked, stopLineIn } from './locale/stop-words.js'
 import { closingLang } from './task-closing.js'
 import { backLine } from './locale/back-line.js'
@@ -246,16 +245,12 @@ async function peerAnswer(world: World, team: ReturnType<typeof teamRunner>, sen
   const { paths } = world, job = send.task.id, part = send.part.id, to = send.to.id
   await team.peerState(job, part, 'working')
   const asked = (await listTasks(paths)).find(task => task.id === job), member = asked?.team?.members.find(m => m.id === part)
-  const due = (Date.parse(send.task.dueAt ?? '') || 0) - RESULT_STEP_MS
-  const peer = { at: `${job}/${part}`, from: send.from, part: member ?? send.part, goal: asked?.goal ?? send.part.brief, language: spokenIn(world.history), board: asked ? jobBoard(asked, part) : '', due, hop: peerThread(send.task, part).hop }
+  const peer = { at: `${job}/${part}`, from: send.from, part: member ?? send.part, goal: asked?.goal ?? send.part.brief, language: spokenIn(world.history), board: asked ? jobBoard(asked, part) : '', window: asked && member ? partWindowMs(asked, member) : TEAM_ANSWER_MS, hop: peerThread(send.task, part).hop }
   const work = peerWork(peer, worldTools({ ...world, botId: to }, send.part.brief, signal), await team.asking(botChannel(to))), own = await peerJob(paths, to, peer)
   const mate: World = { ...world, botId: to, history: peerHistory(await readBotTranscript(paths, to)).map(turn => ({ role: turn.role, text: turn.text, at: turn.at })) }
   const ran = (await answer(mate, own.task, { signal: AbortSignal.any([signal, work.handed]), internal: true, role: 'teammate', teammate: own.persona, language: peer.language, tools: work.tools, onStart: () => work.begin(), ...work.limits })).result
   work.end()
-  const closing = work.last()
-  const closed = closing && !signal.aborted ? (await inCallerSlot(() => answer({ ...mate, history: [] }, closing.prompt, { signal: AbortSignal.any([signal, closing.signal]), internal: true, role: 'teammate', teammate: own.persona, language: peer.language, tools: closing.tools }))).result : undefined
-  const wrote = partWrote(ran, closed)
-  work.done()
+  const wrote = partWrote(ran, work.cut())
   if (crash?.aborted && !stop.aborted) return
   const back = work.back(), text = back ? work.said() : wrote?.answer.trim() ?? ''
   await finish(paths, to, item.id, text ? 'done' : 'failed')

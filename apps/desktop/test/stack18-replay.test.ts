@@ -3,7 +3,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { continuationPrompt, createTask, handoffBrief, keepRead, keepSources, runToolSession, settleMember, skipWalls, timeBoxed, updateTask, type AgentTool, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
+import { continuationPrompt, createTask, handoffBrief, keepSources, runToolSession, settleMember, skipWalls, updateTask, type AgentTool, type DelegatedTask, type TeamMember, type VaultPaths } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
@@ -20,7 +20,7 @@ const card = (members: TeamMember[]): string => continuationPrompt({ id: 'job', 
 beforeEach(() => { fakeClock() })
 
 const posted = async (draft: string, ask: string): Promise<string> => (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, ask, {})).answer
-const looking = (tool: AgentTool): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(tool), new Set<string>()), []), () => 28_000)
+const looking = (tool: AgentTool): AgentTool => keepSources(skipWalls(tool), new Set<string>())
 const page = (query: string, rows: string[]): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:`, ...rows].join('\n')
 const row = (url: string, title: string, snippet: string, day = '11월 18일'): string => `- ${title} — ${url} — ${snippet} — ${day}`
 function search(outs: string[], tick?: () => void): AgentTool & { queries: string[] } {

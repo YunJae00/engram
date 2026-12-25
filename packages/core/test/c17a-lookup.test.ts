@@ -5,7 +5,7 @@ import { partOutcome } from '../src/company-tools.js'
 import { continuationPrompt, type TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
-import { keepRead, keepSources, MEMBER_RULE, memberPersona, settleMember, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
+import { keepSources, MEMBER_RULE, memberPersona, settleMember, skipWalls } from '../src/team-hire-tools.js'
 import { judged } from './rules.js'
 import { inside, unwrapped } from './outside-text.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
@@ -19,22 +19,22 @@ function search(outs: string[]): AgentTool & { queries: string[] } {
   return { queries, name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? page(String(args['query']), []) } }
 }
 const urls = (out: string): string[] => out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1]!)
-interface Move { tool: string; args: Record<string, unknown> }
-interface Looked { got: string[]; answer: string; jobs: ToolSessionJob[]; sources: string[]; kept: string[] }
-async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: string, left: () => number = () => 20_000, signal?: AbortSignal): Promise<Looked> {
-  const got: string[] = [], jobs: ToolSessionJob[] = [], sources = new Set<string>(), kept: string[] = []
+interface Move { tool: string; args: Record<string, unknown>; after?: () => void }
+interface Looked { got: string[]; answer: string; jobs: ToolSessionJob[]; sources: string[] }
+async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: string, finishNow?: AbortSignal, signal?: AbortSignal): Promise<Looked> {
+  const got: string[] = [], jobs: ToolSessionJob[] = [], sources = new Set<string>()
   const engine = {
     id: 'mock', detect: async () => ({ installed: true, loggedIn: true }),
     run: async function* () { yield { type: 'result', text: '' } },
     runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => {
       jobs.push(job)
-      for (const move of moves) { const out = await job.tools.find(tool => tool.name === move.tool)!.run(move.args); got.push(unwrapped(typeof out === 'string' ? out : out.text)) }
+      for (const move of moves) { const out = await job.tools.find(tool => tool.name === move.tool)!.run(move.args); got.push(unwrapped(typeof out === 'string' ? out : out.text)); move.after?.() }
       return { answer: draft }
     },
   } as unknown as Engine
-  const boxed = tools.map(tool => timeBoxed(keepRead(keepSources(skipWalls(tool), sources), kept), left))
-  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: boxed }, ask, { guided: false, lookup: true, ...(signal ? { signal } : {}) })
-  return { got, answer: result.answer, jobs, sources: [...sources], kept }
+  const boxed = tools.map(tool => keepSources(skipWalls(tool), sources))
+  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: boxed }, ask, { guided: false, lookup: true, ...(finishNow ? { finishNow } : {}), ...(signal ? { signal } : {}) })
+  return { got, answer: result.answer, jobs, sources: [...sources] }
 }
 async function stepped(ask: string, tools: AgentTool[], moves: Move[], draft: string): Promise<{ prompts: string[]; seen: string[]; answer: string }> {
   const prompts: string[] = [], plan = [...moves]
@@ -56,7 +56,7 @@ const settled = (brief: string, said: string, sources: string[] = [], topic = '�
 const card = (members: TeamMember[]): string => continuationPrompt({ id: 't', goal: '', botId: 'lead', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 6, maxDepth: 2, big: false } }, 'report')
 
 describe('c17a: whether a headline states the value is the reader\'s to tell', () => {
-  it('no host test decides it: the row goes to the reader, and the page it opens for it comes back whole and is kept as read', async () => {
+  it('no host test decides it: the row goes to the reader, and the page it opens for it comes back whole', async () => {
     const ask = '광주 모레 공기 질 괜찮아?'
     const found = page('q', ['- 광주 내일 미세먼지 전망 정리 — https://news.example/1 — 광주 지역 미세먼지 관련 소식을 모았습니다 — 11월 18일'])
     const text = 'page "광주 대기질 예보":\n내일 광주 미세먼지 \'나쁨\', 초미세먼지 38㎍/㎥'
@@ -65,7 +65,6 @@ describe('c17a: whether a headline states the value is the reader\'s to tell', (
     expect(out.jobs).toHaveLength(1)
     expect(open.opened).toEqual(['https://news.example/1'])
     expect(out.got).toEqual([found, text])
-    expect(out.kept[1]).toBe(`${text}\nhttps://news.example/1`)
     expect(out.sources).toEqual(['https://search.example/?q=q', 'https://news.example/1'])
   })
 })
@@ -83,12 +82,12 @@ describe('c17a: headline vs value (광주 미세먼지)', () => {
     expect(out.got[0]).not.toContain('· 미세먼지 등급:')
   })
 
-  it('only the headline: the page the model reads for it comes back as the reading tool gave it, and its words are kept for the hand-back', async () => {
+  it('only the headline: the page the model reads for it comes back as the reading tool gave it, and its words are there for the hand-back', async () => {
     const read = JSON.stringify({ pages: [{ url: 'https://news.example/1', ready: true, observation: "광주 내일 미세먼지 전망 정리\n기상청에 따르면 광주는 내일 미세먼지 '나쁨' 수준이 예상돼요." }] })
     const reader: AgentTool = { name: 'read_pages', effect: 'read', description: '', argsSchema: {}, run: async () => read }
     const out = await looked(ask, [search([page('q', [headline])]), reader], [Q, { tool: 'read_pages', args: { urls: ['https://news.example/1'] } }], 'x')
     expect(out.got[1]).toBe(read)
-    expect(out.kept[1]).toBe("광주 내일 미세먼지 전망 정리\n기상청에 따르면 광주는 내일 미세먼지 '나쁨' 수준이 예상돼요.\nhttps://news.example/1")
+    expect((JSON.parse(out.got[1]!) as { pages: { url: string; ready: boolean; observation: string }[] }).pages.filter(one => one.ready).map(one => `${one.observation}\n${one.url}`).join()).toBe("광주 내일 미세먼지 전망 정리\n기상청에 따르면 광주는 내일 미세먼지 '나쁨' 수준이 예상돼요.\nhttps://news.example/1")
     expect(out.sources).toContain('https://news.example/1')
     expect(out.jobs).toHaveLength(1)
   })
@@ -110,7 +109,7 @@ describe('c17a: headline vs value (광주 미세먼지)', () => {
       return new Promise<string>((_resolve, reject) => context.signal?.addEventListener('abort', () => reject(new Error('stopped by the person')), { once: true }))
     } }
     const started = Date.now()
-    await expect(looked(ask, [s, open], [Q, { tool: 'open_page', args: { url: 'https://news.example/1' } }, Q, { tool: 'open_page', args: { url: 'https://air.example/2' } }], 'x', () => 20_000, stop.signal)).rejects.toThrow('stopped by the person')
+    await expect(looked(ask, [s, open], [Q, { tool: 'open_page', args: { url: 'https://news.example/1' } }, Q, { tool: 'open_page', args: { url: 'https://air.example/2' } }], 'x', undefined, stop.signal)).rejects.toThrow('stopped by the person')
     expect(Date.now() - started).toBeLessThan(500)
     expect(opened).toEqual(['https://news.example/1'])
     expect(s.queries).toEqual(['q'])

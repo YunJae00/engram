@@ -184,7 +184,7 @@ import { botChatRequest } from './chat-request.js'
 import { aiSelection, brainName, chatEngine, isLimited, limitedAt, noteLimited, rememberSelections, withModel } from './ai-selection.js'
 import { claudeRetryAfterMs, signInMessage, threadKorean, usageLimitMessage } from './usage-limit.js'
 import { withModelCallContext } from './model-call-metrics.js'
-import { asBackground, inCallerSlot, withTurnPriority } from './worker-pool.js'
+import { asBackground, withTurnPriority } from './worker-pool.js'
 import { releaseDesktop, setDesktopLaneWorking } from './desktop-access.js'
 import { removeScheduled } from './notices-ipc.js'
 import { appCourier } from './app-courier.js'
@@ -1567,13 +1567,9 @@ export function registerIpc(ctx: VaultContext): Voice {
       })
       if (ran.passed && !signal.aborted) broadcast({ type: 'chat:done', channel, text: '' })
       peer?.end()
-      const closing = peer?.last()
-      const last = closing && turn?.teammate && !signal.aborted ? { signal: AbortSignal.any([signal, closing.signal]), internal: true, role: 'teammate' as const, teammate: turn.teammate, language: turn.peer!.language, tools: closing.tools, tokenBudget: turn?.tokenBudget, onUsage: loop.onUsage } : undefined
-      const closed = closing && last ? (await inCallerSlot(() => answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: [] }, closing.prompt, last))).result : undefined
-      const own = partWrote(ran.result, closed)
-      peer?.done()
+      const own = partWrote(ran.result, !!peer?.cut())
       const back = peer?.back()
-      if (!own && !back && (closing || peer?.timedOut()) && !signal.aborted) { turnOutcomes.set(channel, { answer: '', asked: false, unfinished: false, steps: 0, tokensUsed, cause: 'timed-out' }); return }
+      if (!own && !back && (peer?.cut() || peer?.timedOut()) && !signal.aborted) { turnOutcomes.set(channel, { answer: '', asked: false, unfinished: false, steps: 0, tokensUsed, cause: 'timed-out' }); return }
       if (!own && (!back || signal.aborted)) throw ran.failure
       const result: AgentLoopResult = back ? { fellBack: false, ...own, answer: peer!.said(), steps: own?.steps ?? [] } : own!
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-finished', ms: Date.now() - nativeSince }))

@@ -34,6 +34,7 @@ export interface SessionSdk {
     description: string,
     schema: unknown,
     handler: (args: unknown) => Promise<{ content: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[] }>,
+    extras?: { annotations: { readOnlyHint: true } },
   ): unknown
 }
 
@@ -176,7 +177,7 @@ class WarmSession {
               ...(outcome.image ? [{ type: 'image' as const, data: outcome.image.data, mimeType: outcome.image.mimeType }] : []),
             ],
           }
-        }),
+        }, ...(one.parallel ? [{ annotations: { readOnlyHint: true as const } }] : [])),
       ),
     })
     const { reset, ...native } = nativeOptions(() => this.native)

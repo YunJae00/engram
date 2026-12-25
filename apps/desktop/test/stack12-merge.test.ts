@@ -45,12 +45,12 @@ describe('stack-12 merge: time and the anonymous helpers', () => {
   it('c12b left the lookup limits as c12a\'s reserve reads them', () => {
     expect([TEAM_ANSWER_MS, LATE_CEILING_MS]).toEqual([28_000, 90_000])
     expect(src('../src/main/team-runner.ts')).toMatch(/answerMs = deps\.answerMs \?\? TEAM_ANSWER_MS/)
-    expect(src('../src/main/team-runner.ts')).toMatch(/due = taskDue\(task\)/)
+    expect(src('../src/main/team-runner.ts')).toMatch(/windowMs = Math\.max\(partWindowMs\(task, m\), MIN_PART_MS\) \* scale/)
   })
   it('an unnamed helper part gets no reserve round, no stand-in, no kind check, and a team ask no lone-lookup verdict', () => {
     const runner = src('../src/main/team-runner.ts')
     expect(runner).not.toMatch(/answerNow/)
-    expect(src('../src/main/part-tools.ts')).toMatch(/if \(peer\.part\.lookup && !reserve\) reserve = setTimeout\(answerNow/)
+    expect(src('../src/main/part-tools.ts')).toMatch(/if \(peer\.part\.lookup\) finish\.start\(due, scale\)/)
     expect(runner).not.toMatch(/const structured/)
     expect(runner).toContain('memberLifecycle.finish(m, outcome, now())')
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/\bsolo\b|teamAsk/)
@@ -79,8 +79,8 @@ describe('stack-12 merge: rule 7, a part at work or with no data is labeled (and
   })
 })
 
-describe('stack-12: a stop ends a teammate at once, even while its stand-in report is awaited', () => {
-  it('stopped during the wait for the answer-now round, the teammate ends within a few ms, not at the limit plus grace', async () => {
+describe('stack-12: a stop ends a teammate at once, even after it was told to finish', () => {
+  it('stopped while the hand-back is awaited after the finish line, the teammate ends within a few ms, not at the limit plus grace', async () => {
     const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
     await mkdir(temporary, { recursive: true })
     const paths = { cache: join(await mkdtemp(join(temporary, 'engram-stack12-')), '.engram') } as unknown as VaultPaths
@@ -96,7 +96,7 @@ describe('stack-12: a stop ends a teammate at once, even while its stand-in repo
     type Run = NonNullable<Parameters<typeof teamRunner>[0]['run']>
     const run: Run = async (deps, _prompt, options = {}) => {
       options.onStart?.()
-      if (deps.tools.every(t => t.name === 'hand_back')) { standIn!(); return new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted')))) }
+      options.finishNow!.addEventListener('abort', () => standIn!(), { once: true })
       await deps.tools.find(t => t.name === 'search_web')!.run({ query: '지하철 앱 11월 업데이트' }, { task: '' })
       options.onStep?.('search_web')
       return new Promise<never>((_, reject) => options.signal!.addEventListener('abort', () => reject(new Error('aborted'))))

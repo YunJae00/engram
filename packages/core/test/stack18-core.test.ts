@@ -1,14 +1,14 @@
 import { expect, test } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
-import { runToolSession } from '../src/agent-session.js'
+import { ANSWER_NOW, runToolSession } from '../src/agent-session.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { openRuleLines } from './rules.js'
-import { inside } from './outside-text.js'
+import { inside, unwrapped } from './outside-text.js'
 import { handoffBrief, partOutcome } from '../src/company-tools.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
-import type { EngineCwd, ToolSessionResult } from '../src/engine/types.js'
-import { ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, settleMember, timeBoxed } from '../src/team-hire-tools.js'
+import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
+import { settleMember } from '../src/team-hire-tools.js'
 
 class Typist extends MockEngine {
   constructor(private draft: string) { super() }
@@ -78,15 +78,18 @@ test('c18a r3 #1: the reviewer\'s case needs no model at all: the helper\'s own 
   expect(back).toBe('오늘 뱃삯은 4% 내렸어요. [항만](https://harbor.example/fare)[1:https://harbor.example/fare]')
 })
 
-test('c18a round fit: with a round left a search comes back as it is; with less it comes back with the word to answer now; with no call left none runs', async () => {
+test('c18a finish: until the part is told to finish a search comes back as it is; once it is told none runs and the call comes back with the word to answer now', async () => {
   const rows = 'results for "q" at https://search.example/?q=q:\n- 케이블카 운행 소식 — https://cable.example/news — 주말 운행 늘어 — 11월 20일'
-  let left = LOOKUP_ROUND_MS + 1_000, runs = 0
+  let runs = 0
   const search: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => { runs += 1; return rows } }
-  const boxed = timeBoxed(search, () => left)
-  expect(await boxed.run({ query: 'q' }, { task: '케이블카 요금' })).toBe(rows)
-  left = LOOKUP_ROUND_MS - 1
-  expect(await boxed.run({ query: 'q' }, { task: '케이블카 요금' })).toBe(`${rows}\n\n${ANSWER_FROM_THIS}`)
-  left = LOOKUP_CALL_MS - 1
-  expect(await boxed.run({ query: 'q' }, { task: '케이블카 요금' })).toBe(ANSWER_FROM_THIS)
+  const finish = new AbortController(), got: string[] = []
+  const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => {
+    for (const told of [false, false, true]) { if (told) finish.abort(); got.push(unwrapped(String(await job.tools[0]!.run({ query: 'q' })))) }
+    return { answer: 'ok' }
+  } } as unknown as Engine
+  await runToolSession({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [search] }, '케이블카 요금', { lookup: true, finishNow: finish.signal })
+  expect(got[0]).toBe(rows)
+  expect(got[1]).toBe(rows)
+  expect(got[2]).toBe(ANSWER_NOW)
   expect(runs).toBe(2)
 })

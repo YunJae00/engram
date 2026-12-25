@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { askOwnerTool, askTeammateTool, checkedSearch, evidenceTools, handBackTool, keepNames, keepRead, keepSources, skipWalls, timeBoxed, type AgentTool, type TeamMember } from 'core'
+import { askOwnerTool, askTeammateTool, checkedSearch, evidenceTools, handBackTool, keepNames, keepSources, skipWalls, type AgentTool, type TeamMember } from 'core'
 import { taskPlan } from '../../../packages/core/src/agent-plan.js'
 import { collectionProgress } from '../../../packages/core/src/collection-progress.js'
 import { chatMenu } from '../src/main/tool-kit.js'
@@ -57,7 +57,7 @@ it('the tools added outside the app menu declare theirs: a part\'s hand-back and
 it('a wrapper keeps the effect the tool declared', () => {
   for (const effect of ['read', 'act'] as const) {
     const tool: AgentTool = { name: 'search_web', effect, description: '', argsSchema: {}, run: async () => '' }
-    const wrapped = [timeBoxed(tool, () => 10_000), skipWalls(tool), keepSources(tool, new Set()), keepNames(tool, new Set()), keepRead(tool, []), checkedSearch(tool, { ask: () => '', due: () => 0 })]
+    const wrapped = [skipWalls(tool), keepSources(tool, new Set()), keepNames(tool, new Set()), checkedSearch(tool, { ask: () => '', due: () => 0 })]
     expect(wrapped.map(one => one.effect)).toEqual(wrapped.map(() => effect))
   }
 })

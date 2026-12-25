@@ -108,7 +108,7 @@ export interface AssignHost {
   change<T>(work: (task: DelegatedTask, tasks?: readonly DelegatedTask[]) => T): Promise<T | undefined>
   release(ids: string[]): Promise<void>
   later(ids: string[]): Promise<void>
-  running(): Promise<Array<Pick<AssignHost, 'change' | 'later' | 'release'> & { parts: TeamMember[]; owner?: string; steerable(id: string): boolean; rebrief(parts: readonly TeamMember[]): void; tell(line: string, card: string): Promise<string[]> }>>
+  running(): Promise<Array<Pick<AssignHost, 'change' | 'later' | 'release'> & { parts: TeamMember[]; owner?: string; askedAt?: string; steerable(id: string): boolean; rebrief(parts: readonly TeamMember[]): void; tell(line: string, card: string): Promise<string[]> }>>
   self: string
   person?(): string
   again?(who: string, part: { covers: string; brief: string }): Promise<{ ok: true } | { ok: false; reason: string } | undefined>
@@ -163,7 +163,7 @@ export const partOutcome = (m: TeamMember): PartOutcome => atWork(m) ? 'working'
 const partsOf = (task: DelegatedTask | undefined): TeamMember[] => (task?.team?.members ?? []).filter(m => m.background && (!!m.botId || !!m.own) && !(m.state === 'released' && !m.result))
 export const teamFiles = (task: DelegatedTask | undefined, ending = false): FileCard[] => oneOfEach(partsOf(task).flatMap(m => atWork(m) && !ending ? [] : m.cards ?? []))
 export function lateParts(task: DelegatedTask): string[] {
-  const parts = (task.team?.members ?? []).filter(m => m.background && (!!m.botId || !!m.own) && jobPart(m))
+  const parts = (task.team?.members ?? []).filter(m => m.background && (!!m.botId || !!m.own || !!m.askedAt) && jobPart(m))
   const open = parts.filter(atWork)
   return task.team?.lateTold || parts.some(m => m.late) ? [] : open.map(m => m.id)
 }
@@ -399,7 +399,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
         role: one.bot?.name ?? UNNAMED, brief: one.brief, ...(one.bot ? { botId: one.bot.id, peer: { inbox: '' } } : {}), ...(voice ? { voice } : {}), title: one.covers || jobTitle(one.brief), ...(topic ? { topic } : {}),
         ...(one.make ? { make: true as const } : { lookup: true as const }),
         ...(one.want ? { want: one.want } : {}), ...(one.period ? { period: one.period } : {}),
-        background: true as const, ...(team.lateTold && !team.lateDone ? { late: true as const } : {}), ...(one.then ? { then: one.then } : {}), ...(one.givenBy ? { givenBy: one.givenBy } : {}),
+        background: true as const, ...(job?.askedAt ? { askedAt: job.askedAt } : {}), ...(team.lateTold && !team.lateDone ? { late: true as const } : {}), ...(one.then ? { then: one.then } : {}), ...(one.givenBy ? { givenBy: one.givenBy } : {}),
       }, at, true).id
     })
     logTask(task, job ? `Changed while working: added ${wanted.map(one => one.bot?.name ?? UNNAMED).join(', ') || 'nobody'}, took off ${taken.map(m => m.role).join(', ') || 'nothing'}${moved.length ? `, rebriefed ${moved.map(m => partName(m, false)).join(', ')}` : ''}` : `Assigned ${wanted.map(one => one.bot?.name ?? UNNAMED).join(', ')}`)

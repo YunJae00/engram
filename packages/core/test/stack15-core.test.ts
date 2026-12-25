@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { TeamMember } from '../src/delegated-tasks.js'
 import type { AgentTool } from '../src/agent-loop.js'
 import { searchResults, withoutRepeats } from '../src/search-template.js'
-import { keepRead, MEMBER_RULE, memberPersona } from '../src/team-hire-tools.js'
+import { keepSources, MEMBER_RULE, memberPersona } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
 
@@ -25,18 +25,18 @@ describe('a first-hand page stands ahead of a second-hand one with the same word
 
 describe('no judge stands between a search and the member that asked for it', () => {
   it('the results reach the member byte for byte, whatever words surround the rows, and the judge is gone from the core', async () => {
-    const read: string[] = []
-    const out = await keepRead(searching(async () => RESULTS), read).run({ query: '솔숲 도서관 개관' }, { task: '' })
+    const seen = new Set<string>()
+    const out = await keepSources(searching(async () => RESULTS), seen).run({ query: '솔숲 도서관 개관' }, { task: '' })
     expect(out).toBe(RESULTS)
-    expect(read).toHaveLength(1)
-    for (const page of ['https://city.example/library', 'https://blog.naver.com/reader/77']) expect(read[0]).toContain(page)
+    expect([...seen]).toEqual(['https://search.example/?q=library'])
+    for (const page of ['https://city.example/library', 'https://blog.naver.com/reader/77']) expect(out).toContain(page)
   })
   it('a search that says nothing readable, fails or never ends is the tool\'s own outcome: nothing is kept and no verdict is waited for', async () => {
-    const read: string[] = []
-    expect(await keepRead(searching(async () => '검색 결과를 읽지 못했어요'), read).run({}, { task: '' })).toBe('검색 결과를 읽지 못했어요')
-    await expect(keepRead(searching(async () => { throw new Error('busy') }), read).run({}, { task: '' })).rejects.toThrow('busy')
-    const stuck = keepRead(searching(() => new Promise<string>(() => undefined)), read).run({}, { task: '' })
+    const seen = new Set<string>()
+    expect(await keepSources(searching(async () => '검색 결과를 읽지 못했어요'), seen).run({}, { task: '' })).toBe('검색 결과를 읽지 못했어요')
+    await expect(keepSources(searching(async () => { throw new Error('busy') }), seen).run({}, { task: '' })).rejects.toThrow('busy')
+    const stuck = keepSources(searching(() => new Promise<string>(() => undefined)), seen).run({}, { task: '' })
     expect(await Promise.race([stuck, new Promise<string>(resolve => setTimeout(() => resolve('still searching'), 30))])).toBe('still searching')
-    expect(read).toEqual([])
+    expect([...seen]).toEqual([])
   })
 })

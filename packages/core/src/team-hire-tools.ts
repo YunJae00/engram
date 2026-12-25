@@ -1,7 +1,7 @@
 import type { AgentTool, AgentToolContext, FileCard } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
-import { createMember, handedFrom, handedText, hireCap, jobPart, partName, releaseMember, releaseMembers, startMember, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, handedFrom, handedText, hireCap, jobPart, partName, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
@@ -25,16 +25,9 @@ export const jobDueMs = (members: readonly TeamMember[]): number => (members.som
 export const LATE_CEILING_MS = 90_000
 const ROUND_LEFT_MS = 6_000
 export const LOOKUP_MAX_CALLS = READS_AT_ONCE * 2
-export const LOOKUP_CALL_MS = 5_500
-export const LOOKUP_ROUND_MS = 9_000
 export const ANSWER_FROM_THIS = 'No further search or read will run. Hand back now what you have, in the person\'s language.'
-export function timeBoxed(tool: AgentTool, left: () => number): AgentTool {
-  if (tool.name === 'ask_person') return tool
-  let told = false
-  const closing = (out: string): string => { if (left() >= LOOKUP_ROUND_MS) return out; told = true; return `${out}\n\n${ANSWER_FROM_THIS}` }
-  const refused = (): boolean => told && left() < LOOKUP_CALL_MS
-  return { ...tool, run: async (args, context) => refused() ? ANSWER_FROM_THIS : closing(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { if (refused()) return { text: ANSWER_FROM_THIS }; const out = await tool.runRich!(args, context); return { ...out, text: closing(out.text) } } } : {}) }
-}
+export const HAND_BACK_MS = 8_000
+export const partWindowMs = (task: Pick<DelegatedTask, 'createdAt' | 'record' | 'team'>, part: Pick<TeamMember, 'hiredAt' | 'askedAt'>): number => jobDueMs(task.team?.members ?? []) - Math.max(0, Date.parse(part.hiredAt) - Math.max(Date.parse(part.askedAt ?? task.createdAt), Date.parse(task.record?.resumedAt ?? '') || 0))
 
 export function skipWalls(tool: AgentTool): AgentTool {
   if (tool.name === 'ask_person') return tool
@@ -128,17 +121,6 @@ export function keepNames(tool: AgentTool, names: Set<string>): AgentTool {
   return { ...tool, run: (args, context) => naming(context, own => tool.run(args, own)), ...(tool.runRich ? { runRich: (args, context) => naming(context, own => tool.runRich!(args, own)) } : {}) }
 }
 
-export function keepRead(tool: AgentTool, into: string[]): AgentTool {
-  if (!PAGE_TOOLS.includes(tool.name)) return tool
-  return noting(tool, (args, out) => {
-    if (tool.name === 'search_web') {
-      if (!/^results for "[^\n]*" at https?:\/\/\S+:(?:\n|$)/.test(out)) return
-      const lines = out.split('\n').slice(1).filter(line => !/^(?:Results, each as |The first \d+ are from the last |None is from the last |The last \d+ only mention )/.test(line))
-      into.push(lines.map(line => { const [title, url, ...rest] = line.startsWith('- ') ? line.slice(2).split(' — ') : []; return title && url && /^https?:\/\//.test(url) ? `${title}${rest.length ? `: ${rest.join(', ')}` : ''} ${url}` : line }).join('\n').trim())
-    } else if (tool.name === 'open_page') { if (out.startsWith('page "') && typeof args['url'] === 'string') into.push(`${out}\n${args['url']}`) }
-    else for (const page of (JSON.parse(out.replace(/^that did not work: /, '')) as { pages?: { url?: unknown; ready?: unknown; observation?: unknown }[] }).pages ?? []) if (page.ready === true && typeof page.url === 'string' && typeof page.observation === 'string') into.push(`${page.observation}\n${page.url}`)
-  })
-}
 export function settleMember(member: TeamMember, outcome: MemberOutcome, at: string): void {
   member.finishedAt = at
   if (outcome.files?.length) member.cards = structuredClone(outcome.files)

@@ -106,29 +106,31 @@ it('not yet dispatched: a wait inside the engine longer than the start window be
   expect(one).not.toHaveProperty('attempts')
 })
 
-it('a helper cut off for time after it read something gets one closing round with only hand_back, and what it hands back there is its result', async () => {
-  const prompts: string[] = [], menus: string[][] = []
+it('a helper cut off for time after it read something is told to finish in the run it read in, and what it hands back there is its result', async () => {
+  const prompts: string[] = [], sessions: (string | undefined)[] = []
   const w = await desk('helper-close', async (deps, prompt, options: Options = {}) => {
-    prompts.push(prompt); menus.push(deps.tools.map(tool => tool.name))
+    prompts.push(prompt); sessions.push(options.session)
     options.onStart?.(); options.onToken?.('첫')
-    if (prompts.length === 1) { await deps.tools.find(tool => tool.name === 'search_web')!.run({ query: 'ferry' }, { task: '' }); void deps.tools.find(tool => tool.name === 'open_page')!.run({ url: page }, { task: '' }); return hang(options.signal) }
+    await deps.tools.find(tool => tool.name === 'search_web')!.run({ query: 'ferry' }, { task: '' })
+    void deps.tools.find(tool => tool.name === 'open_page')!.run({ url: page }, { task: '' })
+    await new Promise<void>(go => options.finishNow!.addEventListener('abort', () => go(), { once: true }))
     await hand(deps.tools, '토요일 첫 배는 아침 일곱 시예요.'); return found
   }, {}, 0, [slowPage])
   await w.assign([{ brief: lone }])
   const [one] = await w.settled()
-  expect(prompts).toHaveLength(2)
-  expect(prompts[1]).toContain(`What you read:\ntimetable: Saturday, 2026-12-12 ${page}`)
-  expect(menus[1]).toEqual(['hand_back'])
+  expect(prompts).toHaveLength(1)
+  expect(sessions).toEqual([one!.sessionKey])
   expect(one).toMatchObject({ state: 'done', handBack: { status: 'done', items: [{ text: '토요일 첫 배는 아침 일곱 시예요.', sources: [page] }] } })
   expect(one).not.toHaveProperty('ended')
 })
 
-it('a helper cut off for time that read nothing gets no closing round and ends as out of time', async () => {
-  let runs = 0
-  const w = await desk('helper-empty', async (deps, _prompt, options: Options = {}) => { runs++; options.onStart?.(); options.onToken?.('첫'); void deps.tools.find(tool => tool.name === 'open_page')!.run({ url: page }, { task: '' }); return hang(options.signal) }, {}, 0, [slowPage])
+it('a helper cut off for time that read nothing is not told to finish and ends as out of time', async () => {
+  let runs = 0, told: boolean | undefined
+  const w = await desk('helper-empty', async (deps, _prompt, options: Options = {}) => { runs++; options.onStart?.(); options.onToken?.('첫'); options.signal!.addEventListener('abort', () => { told = options.finishNow!.aborted }, { once: true }); void deps.tools.find(tool => tool.name === 'open_page')!.run({ url: page }, { task: '' }); return hang(options.signal) }, {}, 0, [slowPage])
   await w.assign([{ brief: lone }])
   const [one] = await w.settled()
   expect(runs).toBe(1)
+  expect(told).toBe(false)
   expect(one).toMatchObject({ ended: 'timed-out' })
 })
 

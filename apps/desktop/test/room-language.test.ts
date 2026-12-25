@@ -98,7 +98,7 @@ describe('every kind of session is told the room\'s language', () => {
     await makePart(world, 'shelves.xlsx', { what: 'shelf plan', lane: 'bot:x', signal: new AbortController().signal } as unknown as Parameters<typeof makePart>[2], [])
     expect(seen.map(job => job.prompt.includes(KOREAN))).toEqual([true, true])
     expect(source('main/team-runner.ts')).toContain('persona: memberPersona(me), context: { language }')
-    expect(source('main/ipc.ts').split('language: turn.peer!.language').length).toBe(3)
+    expect(source('main/ipc.ts').split('language: turn.peer!.language').length).toBe(2)
   })
 })
 

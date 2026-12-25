@@ -1350,7 +1350,7 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await vi.waitFor(async () => expect((await w.members()).map(m => m.state)).toEqual(['done', 'done']))
   })
 
-  it('a job assigned long after the person asked waits out each named part\'s own window, so a part back inside it lands in the one result', async () => {
+  it('a job assigned after its due time is not moved by its parts: the result runs from what is back with the slower part still working, and once more when it lands', async () => {
     fakeClock()
     const w = await staffed(async turn => {
       if (turn.role === '서연') await new Promise(resolve => setTimeout(resolve, 250))
@@ -1361,9 +1361,11 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
     await w.team.turnEnded('bot-b1')
     await vi.waitFor(() => expect(w.reported).toHaveLength(1))
+    expect((await w.members()).map(m => [m.role, m.state, m.late])).toEqual([['지민', 'done', undefined], ['서연', 'working', true]])
+    await vi.waitFor(() => expect(w.reported).toHaveLength(2))
     await new Promise(resolve => setTimeout(resolve, 300))
-    expect(w.reported).toHaveLength(1)
-    expect((await w.members()).map(m => [m.role, m.state, m.late])).toEqual([['지민', 'done', undefined], ['서연', 'done', undefined]])
+    expect(w.reported).toHaveLength(2)
+    expect((await w.members()).map(m => [m.role, m.state, m.late])).toEqual([['지민', 'done', undefined], ['서연', 'done', true]])
     expect(handed(await w.task()).map(one => [one.who, one.state])).toEqual([['지민', 'done'], ['서연', 'done']])
   })
 

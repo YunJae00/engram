@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { continuationPrompt, keepRead, keepSources, partOutcome, runToolSession, skipWalls, timeBoxed, type AgentTool, type DelegatedTask, type TeamMember } from 'core'
+import { continuationPrompt, keepSources, partOutcome, runToolSession, skipWalls, type AgentTool, type DelegatedTask, type TeamMember } from 'core'
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
@@ -64,13 +64,13 @@ describe('stack-19 replay R3/H6 shape: as many sure in-period rows as asked', ()
     const rows = Array.from({ length: n }, (_, i) => `- AI 스타트업 ${i + 1}호 투자 유치 — https://news.example/ai-${i + 1} — 시리즈A ${i + 10}억 원 — 11월 ${10 + i}일`)
     const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, run: async args => { searches++; return [`results for "${String(args['query'])}" at https://search.example/?q=1:`, `The first ${n} are from the last 30 days.`, ...rows].join('\n') } }
     const ask = `요즘 국내 AI 스타트업 투자 뉴스 ${n}개만 찾아줘`
-    const kept: string[] = []
-    const wrapped = timeBoxed(keepRead(keepSources(skipWalls(search), new Set<string>()), kept), () => 28_000)
+    const kept = new Set<string>()
+    const wrapped = keepSources(skipWalls(search), kept)
     const out = await wrapped.run({ query: 'AI 스타트업 투자' }, { task: ask })
     expect(searches).toBe(1)
     for (let i = 1; i <= n; i++) expect(out).toContain(`https://news.example/ai-${i}`)
     expect(out.split('\n').slice(2)).toEqual(rows)
-    expect(kept).toHaveLength(1)
+    expect([...kept]).toEqual(['https://search.example/?q=1'])
     expect(out).not.toMatch(/there is no time to look further/)
   })
 })

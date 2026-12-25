@@ -1284,15 +1284,15 @@ test('a handed-back source is kept as it was given, whether it is an address or 
   expect(kept('산행계획.docx')).toEqual(['산행계획.docx'])
 })
 
-import { keepRead } from '../src/team-hire-tools.js'
+import { keepSources } from '../src/team-hire-tools.js'
 test('a member that searched twice keeps both searches in what it read', async () => {
-  const read: string[] = []
+  const read: string[] = [], seen = new Set<string>()
   const results = (q: string) => `results for "${q}" at https://search.example/?q=${q}:\n- 산악회 지난 공지 — https://club.example/${q} — 정기 산행 안내`
   const tool: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async args => results(String(args['query'])) }
-  const search = keepRead(tool, read)
-  await search.run({ query: 'one' }, { task: '' })
-  await search.run({ query: 'two' }, { task: '' })
-  expect(read).toHaveLength(2)
+  const search = keepSources(tool, seen)
+  for (const query of ['one', 'two']) read.push(await search.run({ query }, { task: '' }))
+  expect(read).toEqual([results('one'), results('two')])
+  expect([...seen]).toEqual(['https://search.example/?q=one', 'https://search.example/?q=two'])
   for (const page of ['one', 'two']) expect(read.join('\n')).toContain(`https://club.example/${page}`)
 })
 

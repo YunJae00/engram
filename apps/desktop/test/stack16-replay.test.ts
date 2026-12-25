@@ -3,7 +3,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { ANSWER_FROM_THIS, continuationPrompt, keepRead, keepSources, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, runToolSession, skipWalls, timeBoxed, type AgentTool, type DelegatedTask, type TeamMember } from 'core'
+import { ANSWER_NOW, continuationPrompt, keepSources, MEMBER_RULE, memberPersona, runToolSession, skipWalls, type AgentTool, type DelegatedTask, type TeamMember } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
@@ -11,9 +11,10 @@ import { answer, openWorld } from '../src/main/answer.js'
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { JUDGED, judged, openRuleLines } from '../../../packages/core/test/rules.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
+import { unwrapped } from '../../../packages/core/test/outside-text.js'
 
 const posted = async (draft: string, ask: string): Promise<string> => (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, ask, {})).answer
-const looking = (search: AgentTool, left = 28_000): { tool: AgentTool; seen: Set<string>; kept: string[] } => { const seen = new Set<string>(), kept: string[] = []; return { tool: timeBoxed(keepRead(keepSources(skipWalls(search), seen), kept), () => left), seen, kept } }
+const looking = (search: AgentTool): { tool: AgentTool; seen: Set<string> } => { const seen = new Set<string>(); return { tool: keepSources(skipWalls(search), seen), seen } }
 const at = new Date().toISOString()
 const handed = (members: TeamMember[]) => readCard(continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask, 'report')).parts
 const tableRows = (text: string): string[] => text.split('\n').filter(line => /^\s*\|.*\|\s*$/.test(line) && !/^[\s|:-]+$/.test(line)).slice(1)
@@ -54,7 +55,7 @@ describe('stack-16 replays', () => {
     expect(outs).toHaveLength(3)
   })
 
-  it('L2: news rows about the company, none with the price → the rows are handed over as they are and searching once more is the model\'s rule; with no round left the result itself says to answer now', async () => {
+  it('L2: news rows about the company, none with the price → the rows are handed over as they are and searching once more is the model\'s rule; once the part is told to finish the next search is not run and says to answer now', async () => {
     const ask = '엔비디아 오늘 주가 알려줘'
     const page = (q: string, rows: string[]): string => [`results for "${q}" at https://search.example/?q=${encodeURIComponent(q)}:`, ...rows].join('\n')
     const news = page('q', ['- 엔비디아 오늘 분기 실적 발표 — https://yna.example/1 — 연합뉴스 — 11월 18일', '- 엔비디아, 한 달간 28% 하락 — https://news.example/2 — 뉴스 — 11월 18일', '- 엔비디아 실적 앞두고 반도체주 관망 — https://news.example/3 — 뉴스 — 11월 18일', '- 엔비디아 시간외 거래 반응 — https://finance.example/4 — 증권 — 11월 18일', '- 엔비디아 AI 칩 신제품 — https://news.example/5 — 뉴스 — 11월 17일'])
@@ -65,10 +66,19 @@ describe('stack-16 replays', () => {
     expect(queries).toEqual(['q'])
     expect(more).toBe(news)
     expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
-    const late = await looking(make([news]), LOOKUP_ROUND_MS - 1).tool.run({ query: 'q' }, { task: ask })
-    console.log(`L2 with no round left:\n${late}`)
-    expect(late).toBe(`${news}\n\n${ANSWER_FROM_THIS}`)
-    expect(late).toContain('https://finance.example/4')
+    const finish = new AbortController(), got: string[] = []
+    const engine = { id: 'mock', runTools: async (job: { tools: { run(args: Record<string, unknown>): Promise<unknown> }[] }) => {
+      got.push(unwrapped(String(await job.tools[0]!.run({ query: 'q' }))))
+      finish.abort()
+      got.push(unwrapped(String(await job.tools[0]!.run({ query: 'q' }))))
+      return { answer: 'ok' }
+    } }
+    await runToolSession({ engine: engine as never, workdir: '/x', tools: [looking(make([news, news])).tool] }, ask, { lookup: true, finishNow: finish.signal })
+    const late = got.join('\n\n')
+    console.log(`L2 told to finish:\n${late}`)
+    expect(got).toEqual([news, ANSWER_NOW])
+    expect(queries).toEqual(['q', 'q'])
+    expect(got[0]).toContain('https://finance.example/4')
     expect(late).not.toMatch(/\(read_pages\)|never answer that the results do not say it/)
   })
 

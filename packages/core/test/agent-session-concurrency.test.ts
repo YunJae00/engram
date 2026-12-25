@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { LINES, READ_BYTES, runToolSession, SESSION_MAX_CALLS } from '../src/agent-session.js'
 import { READS_AT_ONCE } from '../src/read-gate.js'
-import { LOOKUP_CALL_MS, LOOKUP_MAX_CALLS, LOOKUP_ROUND_MS, TEAM_ANSWER_MS } from '../src/team-hire-tools.js'
+import { HAND_BACK_MS, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS } from '../src/team-hire-tools.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 
 const workdir = 'C:/tmp' as EngineCwd
@@ -92,12 +92,16 @@ it('aborts unfinished tools and drops queued input when the engine returns early
   expect(result.steps).toHaveLength(0)
 })
 
-it('keeps non-desktop tools parallel within their reserved allowance', async () => {
-  let active = 0, peak = 0
-  await runToolSession({ workdir, engine: engine(async (job) => {
-    await Promise.all([job.tools[0]!.run({}), job.tools[0]!.run({})])
-  }, false), tools: [read(async () => { peak = Math.max(peak, ++active); await Promise.resolve(); active--; return 'Found' }, false)] }, 'Search')
-  expect(peak).toBe(2)
+it('runs calls of a tool marked for reading side by side in a plain session, and calls of any other tool one at a time', async () => {
+  const most = async (parallel: boolean): Promise<number> => {
+    let active = 0, peak = 0
+    await runToolSession({ workdir, engine: engine(async (job) => {
+      await Promise.all([job.tools[0]!.run({}), job.tools[0]!.run({})])
+    }, false), tools: [{ ...read(async () => { peak = Math.max(peak, ++active); await Promise.resolve(); active--; return 'Found' }, false), ...(parallel ? { parallel: true as const } : {}) }] }, 'Search')
+    return peak
+  }
+  expect(await most(true)).toBe(2)
+  expect(await most(false)).toBe(1)
 })
 
 it('keeps dispatched but unverified input incomplete and does not replay it', async () => {
@@ -216,12 +220,13 @@ const MEASURED = {
   teammateFirstCallBytes: 14_462,
 }
 
-it('derives the read caps from measured page costs: a read call covers the slowest p90, three reads fit a teammate line, and two rounds of three plus the hand-back fit its time', () => {
-  expect(LOOKUP_CALL_MS).toBeGreaterThanOrEqual(Math.max(MEASURED.search_web.p90Ms, MEASURED.open_page.p90Ms))
+it('derives the read caps from measured page costs: a read at the slowest p90 fits before the hand-back, three reads fit a teammate line, and two rounds of three plus the hand-back fit its time', () => {
+  const slowest = Math.max(MEASURED.search_web.p90Ms, MEASURED.open_page.p90Ms)
+  expect(TEAM_ANSWER_MS - HAND_BACK_MS).toBeGreaterThanOrEqual(slowest)
   expect(READ_BYTES).toBeGreaterThanOrEqual(MEASURED.search_web.maxChars)
   expect(MEASURED.teammateFirstCallBytes + READS_AT_ONCE * READ_BYTES).toBeLessThanOrEqual(LINES.reading.stop)
   expect(LOOKUP_MAX_CALLS).toBe(READS_AT_ONCE * 2)
-  expect((LOOKUP_MAX_CALLS / READS_AT_ONCE + 1) * LOOKUP_ROUND_MS).toBeLessThanOrEqual(TEAM_ANSWER_MS)
+  expect(LOOKUP_MAX_CALLS / READS_AT_ONCE * slowest + HAND_BACK_MS).toBeLessThanOrEqual(TEAM_ANSWER_MS)
 })
 
 it('starts three page reads at once on a teammate line, where the fourth waits for room', async () => {

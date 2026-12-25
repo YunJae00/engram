@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
-import { runBot } from '../src/agent-session.js'
+import { ANSWER_NOW, runBot } from '../src/agent-session.js'
 import { formatAsk } from '../src/ask.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { partOutcome } from '../src/company-tools.js'
 import { continuationPrompt, type TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
-import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, settleMember, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
+import { keepSources, MEMBER_RULE, memberPersona, settleMember, skipWalls } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
 import { inside, unwrapped } from './outside-text.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
@@ -21,22 +21,22 @@ function search(outs: string[], tick?: () => void): AgentTool & { queries: strin
   return { queries, name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); tick?.(); return outs.shift() ?? page(String(args['query']), []) } }
 }
 const urls = (out: string): string[] => out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1]!)
-interface Move { tool: string; args: Record<string, unknown> }
-interface Looked { got: string[]; answer: string; jobs: ToolSessionJob[]; sources: string[]; kept: string[] }
-async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: string, left: () => number = () => 20_000, signal?: AbortSignal): Promise<Looked> {
-  const got: string[] = [], jobs: ToolSessionJob[] = [], sources = new Set<string>(), kept: string[] = []
+interface Move { tool: string; args: Record<string, unknown>; after?: () => void }
+interface Looked { got: string[]; answer: string; jobs: ToolSessionJob[]; sources: string[] }
+async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: string, finishNow?: AbortSignal, signal?: AbortSignal): Promise<Looked> {
+  const got: string[] = [], jobs: ToolSessionJob[] = [], sources = new Set<string>()
   const engine = {
     id: 'mock', detect: async () => ({ installed: true, loggedIn: true }),
     run: async function* () { yield { type: 'result', text: '' } },
     runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => {
       jobs.push(job)
-      for (const move of moves) { const out = await job.tools.find(tool => tool.name === move.tool)!.run(move.args); got.push(unwrapped(typeof out === 'string' ? out : out.text)) }
+      for (const move of moves) { const out = await job.tools.find(tool => tool.name === move.tool)!.run(move.args); got.push(unwrapped(typeof out === 'string' ? out : out.text)); move.after?.() }
       return { answer: draft }
     },
   } as unknown as Engine
-  const boxed = tools.map(tool => timeBoxed(keepRead(keepSources(skipWalls(tool), sources), kept), left))
-  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: boxed }, ask, { guided: false, lookup: true, ...(signal ? { signal } : {}) })
-  return { got, answer: result.answer, jobs, sources: [...sources], kept }
+  const boxed = tools.map(tool => keepSources(skipWalls(tool), sources))
+  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: boxed }, ask, { guided: false, lookup: true, ...(finishNow ? { finishNow } : {}), ...(signal ? { signal } : {}) })
+  return { got, answer: result.answer, jobs, sources: [...sources] }
 }
 async function stepped(ask: string, tools: AgentTool[], moves: Move[], draft: string): Promise<{ prompts: string[]; seen: string[]; answer: string }> {
   const prompts: string[] = [], plan = [...moves]
@@ -47,10 +47,10 @@ async function stepped(ask: string, tools: AgentTool[], moves: Move[], draft: st
 const Q = { tool: 'search_web', args: { query: 'q' } }
 type Item = { title?: string; text: string }
 const asRows = (items: readonly Item[]): string[] => items.map((item, i) => { const [head, ...rest] = item.text.split(' — '); return `- ${head} — https://item.example/${i + 1}${rest.length ? ` — ${rest.join(' — ')}` : ''}` })
-const passed = async (ask: string, items: readonly Item[]): Promise<{ jobs: number; out: string; found: string; kept: string }> => {
+const passed = async (ask: string, items: readonly Item[]): Promise<{ jobs: number; out: string; found: string }> => {
   const found = page('q', asRows(items))
   const seen = await looked(ask, [search([found])], [Q], 'x')
-  return { jobs: seen.jobs.length, out: seen.got[0]!, found, kept: seen.kept[0]! }
+  return { jobs: seen.jobs.length, out: seen.got[0]!, found }
 }
 const opener = (pages: Record<string, string>): AgentTool & { opened: string[] } => {
   const opened: string[] = []
@@ -73,11 +73,11 @@ describe('c18a rule 1 (c19a): what a row says reaches the reader whole; no host 
     expect(out).toBe(found)
     for (const words of ['현재 6.0°C, 맑음', '대인 왕복 18,000 원', '영업시간 09:30~22:00']) expect(out).toContain(words)
   })
-  it('a headline-only row is passed on as a row, and kept as read with its title and address only', async () => {
-    const { out, found, kept } = await passed(ask, [{ title: '광주 오늘 날씨 총정리', text: '광주 오늘 날씨 총정리' }, { title: '대전 미세먼지 보통', text: '대전 미세먼지 보통 — 초미세먼지 32㎍/㎥ — 11월 20일' }])
+  it('a headline-only row is passed on as a row, and read with its title and address only', async () => {
+    const { out, found } = await passed(ask, [{ title: '광주 오늘 날씨 총정리', text: '광주 오늘 날씨 총정리' }, { title: '대전 미세먼지 보통', text: '대전 미세먼지 보통 — 초미세먼지 32㎍/㎥ — 11월 20일' }])
     expect(out).toBe(found)
     expect(urls(out)).toEqual(['https://item.example/1', 'https://item.example/2'])
-    expect(kept.split('\n')).toEqual(['광주 오늘 날씨 총정리 https://item.example/1', '대전 미세먼지 보통: 초미세먼지 32㎍/㎥, 11월 20일 https://item.example/2'])
+    expect(out.split('\n').slice(1)).toEqual(['- 광주 오늘 날씨 총정리 — https://item.example/1', '- 대전 미세먼지 보통 — https://item.example/2 — 초미세먼지 32㎍/㎥ — 11월 20일'])
   })
   it('kind: a "추진" headline and a real funding report both reach the reader; which is one of the kind is its call', async () => {
     const ask = '요즘 국내 배터리 스타트업 투자 유치 뉴스 6개'
@@ -129,15 +129,14 @@ describe('c18a rule 2: opening a page is the reader\'s move (광주 오늘 날�
     expect(open.opened).toEqual(['https://news.example/gj'])
     expect(s.queries).toEqual(['q'])
     expect(out.got[1]).toBe(text)
-    expect(out.kept[1]).toBe(`${text}\nhttps://news.example/gj`)
   })
-  it('two pages read together come back in one result as the tool gave it; both pages\' text is kept as read, and a page not ready is not', async () => {
+  it('two pages read together come back in one result as the tool gave it; both pages\' text is read, and a page not ready has none', async () => {
     const read = JSON.stringify({ pages: [{ url: 'https://a.example/1', ready: true, observation: '광주 날씨 소식\n행사 안내만 있어요.' }, { url: 'https://b.example/2', ready: true, observation: '광주 하늘\n오늘 광주는 영상 5도, 흐림.' }, { url: 'https://c.example/3', ready: false, observation: '' }] })
     const reader: AgentTool = { name: 'read_pages', effect: 'read', description: '', argsSchema: {}, run: async () => read }
     const s = search([page('q', [row('https://a.example/1', '광주 날씨 소식', '광주 지역 소식'), row('https://b.example/2', '광주 하늘', '오늘의 하늘')])])
     const out = await looked(ask, [s, reader], [Q, { tool: 'read_pages', args: { urls: ['https://a.example/1', 'https://b.example/2', 'https://c.example/3'] } }], 'x')
     expect(out.got[1]).toBe(read)
-    expect(out.kept.slice(1)).toEqual(['광주 날씨 소식\n행사 안내만 있어요.\nhttps://a.example/1', '광주 하늘\n오늘 광주는 영상 5도, 흐림.\nhttps://b.example/2'])
+    expect((JSON.parse(out.got[1]!) as { pages: { url: string; ready: boolean; observation: string }[] }).pages.filter(one => one.ready).map(one => `${one.observation}\n${one.url}`)).toEqual(['광주 날씨 소식\n행사 안내만 있어요.\nhttps://a.example/1', '광주 하늘\n오늘 광주는 영상 5도, 흐림.\nhttps://b.example/2'])
     expect(out.sources).toEqual(['https://search.example/?q=q', 'https://a.example/1', 'https://b.example/2'])
   })
 })
@@ -161,19 +160,21 @@ describe('c18a rule 5: the turn ends on time, by a plain line to the model', () 
     expect(out.got[1]).toContain('https://news.example/e')
     expect(out.got[1]).toContain('https://round.example/about')
   })
-  it('a round that fits (c19a): with a round left the result is untouched; with less it ends on the plain line; with no time left the first search still runs and ends on that line', async () => {
+  it('a round that fits (c19a): until the part is told to finish the result is untouched; once told, the next search is not run and gets the plain line; told before the first search, that one is not run either', async () => {
     const ask = '제천 청풍 케이블카 요금'
     const found = page('q', [row('https://news.example/1', '청풍 케이블카 개장', '관광객 늘어')])
-    const run = async (left: number) => {
+    const run = async (moves: Move[], finish?: AbortController) => {
       const s = search([found])
-      const out = await looked(ask, [s], [Q], 'x', () => left)
+      const out = await looked(ask, [s], moves, 'x', finish?.signal)
       return { queries: s.queries, got: out.got }
     }
-    expect(await run(LOOKUP_ROUND_MS)).toEqual({ queries: ['q'], got: [found] })
-    expect(await run(LOOKUP_ROUND_MS - 1)).toEqual({ queries: ['q'], got: [`${found}\n\n${ANSWER_FROM_THIS}`] })
-    expect(await run(LOOKUP_CALL_MS)).toEqual({ queries: ['q'], got: [`${found}\n\n${ANSWER_FROM_THIS}`] })
-    expect(await run(LOOKUP_CALL_MS - 1)).toEqual({ queries: ['q'], got: [`${found}\n\n${ANSWER_FROM_THIS}`] })
-    expect(await run(0)).toEqual({ queries: ['q'], got: [`${found}\n\n${ANSWER_FROM_THIS}`] })
+    const open = new AbortController(), cut = new AbortController(), spent = new AbortController()
+    spent.abort()
+    expect(await run([Q])).toEqual({ queries: ['q'], got: [found] })
+    expect(await run([Q], open)).toEqual({ queries: ['q'], got: [found] })
+    expect(await run([{ ...Q, after: () => cut.abort() }, Q], cut)).toEqual({ queries: ['q'], got: [found, ANSWER_NOW] })
+    expect(await run([Q], spent)).toEqual({ queries: [], got: [ANSWER_NOW] })
+    expect(await run([Q, Q], spent)).toEqual({ queries: [], got: [ANSWER_NOW, ANSWER_NOW] })
   })
   it('"멈춰" while two pages are being read: it returns at once, and nothing more is searched or read', async () => {
     const stop = new AbortController(), ask = '부산 송도 케이블카 요금'
@@ -185,7 +186,7 @@ describe('c18a rule 5: the turn ends on time, by a plain line to the model', () 
       return new Promise<string>((_resolve, reject) => context.signal?.addEventListener('abort', () => reject(new Error('stopped by the person')), { once: true }))
     } }
     const started = Date.now()
-    await expect(looked(ask, [s, reader], [Q, { tool: 'read_pages', args: { urls: ['https://a.example/1', 'https://b.example/2'] } }, Q], 'x', () => 20_000, stop.signal)).rejects.toThrow('stopped by the person')
+    await expect(looked(ask, [s, reader], [Q, { tool: 'read_pages', args: { urls: ['https://a.example/1', 'https://b.example/2'] } }, Q], 'x', undefined, stop.signal)).rejects.toThrow('stopped by the person')
     expect(Date.now() - started).toBeLessThan(500)
     expect(reads).toBe(1)
     expect(s.queries).toEqual(['q'])
@@ -214,12 +215,10 @@ describe('c18a r2 #1 (c19a): no host test of units or whole sentences; the rows 
     expect(out).toBe(found)
     for (const words of ['생수 2L 값이 3% 올라 1,250원이 됐다', '전작보다 15% 가벼워졌다', '무게 1.2 kg', '오후 흐림']) expect(out).toContain(words)
   })
-  it('a "not done" sentence and a done one reach the reader whole, and are kept whole as read; which is a signing is its call', async () => {
-    const { out, kept } = await passed('센터백 영입 소식', [{ title: '수원, 센터백 영입 협상', text: '수원, 센터백 영입 협상 — 수원이 센터백 영입 협상을 진행 중이지만 아직 계약하지 않았다' }, { title: '수원, 센터백 영입', text: '수원, 센터백 영입 — 수원이 센터백 박도현을 영입했다고 2일 밝혔다. 계약 기간은 3년이다' }])
-    expect(out).toContain('아직 계약하지 않았다')
-    expect(out).toContain('박도현을 영입했다고 2일 밝혔다')
-    expect(kept).toContain('수원이 센터백 영입 협상을 진행 중이지만 아직 계약하지 않았다')
-    expect(kept).toContain('박도현을 영입했다고 2일 밝혔다. 계약 기간은 3년이다')
+  it('a "not done" sentence and a done one reach the reader whole; which is a signing is its call', async () => {
+    const { out } = await passed('센터백 영입 소식', [{ title: '수원, 센터백 영입 협상', text: '수원, 센터백 영입 협상 — 수원이 센터백 영입 협상을 진행 중이지만 아직 계약하지 않았다' }, { title: '수원, 센터백 영입', text: '수원, 센터백 영입 — 수원이 센터백 박도현을 영입했다고 2일 밝혔다. 계약 기간은 3년이다' }])
+    expect(out).toContain('수원이 센터백 영입 협상을 진행 중이지만 아직 계약하지 않았다')
+    expect(out).toContain('박도현을 영입했다고 2일 밝혔다. 계약 기간은 3년이다')
   })
   it('the one result the host swaps is a sign-in wall, for a plain line that sends the reader to another source', async () => {
     const wall = formatAsk('로그인이 필요해요. 직접 로그인해 주실래요?', [])
@@ -290,14 +289,15 @@ describe('c18a r3 (c19a): no blind read runs; the rows are read once, by the mod
     expect(result.answer).toBe('3,000원이에요.')
     expect(result.steps.map(step => step.observation)).toEqual([found])
   })
-  it('a page opened after the search: its "not yet" sentence reaches the reader as written and is kept as read; nothing says not found', async () => {
+  it('a page opened after the search: its "not yet" sentence reaches the reader as written; nothing says not found', async () => {
     const ask = '세종 신규 노선 개통일 알려줘', headline = row('https://news.example/sj', '세종 신규 버스 노선')
     const quote = '신규 노선은 아직 개통일이 정해지지 않았다'
     const text = `page "세종 신규 버스 노선":\n${quote}. 시는 연내 발표할 계획이다.`
     const out = await looked(ask, [search([page('q', [headline])]), opener({ 'https://news.example/sj': text })], [Q, { tool: 'open_page', args: { url: 'https://news.example/sj' } }], 'x')
     expect(out.jobs).toHaveLength(1)
     expect(out.got[1]).toContain(`${quote}. 시는 연내 발표할 계획이다.`)
-    expect(out.kept[1]).toBe(`${text}\nhttps://news.example/sj`)
+    expect(out.got[1]).toBe(text)
+    expect(out.sources).toContain('https://news.example/sj')
     expect(out.got.join('\n')).not.toContain('못 찾았어요')
   })
 })

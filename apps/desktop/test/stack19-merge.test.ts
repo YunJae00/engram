@@ -120,14 +120,16 @@ describe('stack-19: one clock (fake time) across both branches', () => {
     expect(got).toHaveLength(3)
   }, 30_000)
 
-  it('a 4-part split with one part added mid-work: one hand-over with all four under 40 s', async () => {
+  it('a 3-part split with one part added mid-work: the first hand-over does not wait for the added part, and all four are in under 40 s', async () => {
     const { job, steer, stored, started, since, quick } = await split('steer', ['순천', '여수', '광양'], '목포')
     const done = job(['순천', '여수', '광양'])
     const steered = started.then(() => wait(3000)).then(() => steer(['목포']))
     await done
     await steered
+    expect(Date.now() - since).toBeLessThan(35_000)
+    expect((await stored()).map(m => m.state)).toEqual(['done', 'done', 'done', 'working'])
+    await vi.waitFor(async () => expect((await stored()).map(m => [m.state, m.result])).toEqual(['순천', '여수', '광양', '목포'].map(c => ['done', own(c)])))
     expect(Date.now() - since).toBeLessThan(40_000)
-    expect((await stored()).map(m => [m.state, m.result])).toEqual(['순천', '여수', '광양', '목포'].map(c => ['done', own(c)]))
     expect(quick).toEqual([])
   }, 30_000)
 

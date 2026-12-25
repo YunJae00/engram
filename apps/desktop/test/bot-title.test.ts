@@ -30,7 +30,7 @@ describe('the words a title is made from', () => {
   const brief = '강릉 바다 열차 2월 시간표 알아봐 줘'
   const part = { brief }
   const assembled = memberTask(part, '2월 강릉 여행 계획 짜 줘')
-  const peer = { at: 'j1/p1', from: { id: 'b0', name: '오픈어스' }, part, goal: '2월 강릉 여행 계획 짜 줘', language: 'Korean', board: '', due: 0, hop: 1 } satisfies PeerTurn
+  const peer = { at: 'j1/p1', from: { id: 'b0', name: '오픈어스' }, part, goal: '2월 강릉 여행 계획 짜 줘', language: 'Korean', board: '', window: 0, hop: 1 } satisfies PeerTurn
 
   it('a request another bot handed over is titled from its stored brief, never from the text assembled for the model', () => {
     expect(assembled.startsWith(calendarLine())).toBe(true)

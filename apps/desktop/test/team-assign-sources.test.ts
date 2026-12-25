@@ -52,21 +52,19 @@ const CEILING = LATE_CEILING_MS * 700 / TEAM_ANSWER_MS
 const TEAM = [['지민', '노션'], ['서연', '슬랙'], ['도윤', '리니어']] as const
 const stuck = (options: NonNullable<Parameters<Run>[2]>, draft: string) => new Promise<never>((_, reject) => { options.onToken?.(draft); options.signal!.addEventListener('abort', () => reject(new Error('aborted'))) })
 
-it('every agent near its time limit is asked to hand back now with the hand-back tool alone, and the lead gets its own words and the page it gives, with no check turn after', async () => {
-  const parts = new Map<string, string>()
+it('every agent near its time limit is told to finish in the run that did its reading, and the lead gets its own words and the page it gives, with no check turn after', async () => {
+  const runs: string[] = []
   const w = await world(async (deps, prompt, options = {}) => {
     options.onStart?.()
-    const topic = /노션|슬랙|리니어/.exec(prompt)?.[0] ?? parts.get(options.session!)!
+    runs.push(options.session!)
+    const topic = /노션|슬랙|리니어/.exec(prompt)![0]
     const words = `${topic}이 AI 요약 기능을 냈어요.`
-    if (parts.has(options.session!)) {
-      expect(deps.tools.map(t => t.name)).toEqual(['hand_back'])
-      await deps.tools[0]!.run({ items: [{ text: words, sources: [address(`${topic} 신기능`)] }], status: 'done' }, { task: '' })
-      return { answer: '', steps: [], fellBack: false }
-    }
-    parts.set(options.session!, topic)
     await deps.tools.find(t => t.name === 'search_web')!.run({ query: `${topic} 신기능` }, { task: '' })
     options.onStep?.(`search_web: ${topic} 신기능`)
-    return stuck(options, words)
+    options.onToken?.(words)
+    await new Promise<void>(go => options.finishNow!.addEventListener('abort', () => go(), { once: true }))
+    await deps.tools.find(t => t.name === 'hand_back')!.run({ items: [{ text: words, sources: [address(`${topic} 신기능`)] }], status: 'done' }, { task: '' })
+    return { answer: '', steps: [], fellBack: false }
   })
   const { card: answer, back, ms } = await w.assign()
   expect(ms).toBeLessThan(2_000)
@@ -79,6 +77,8 @@ it('every agent near its time limit is asked to hand back now with the hand-back
   expect(answer).toContain('its source link')
   expect((await w.task()).team!.members.map(m => m.sources)).toEqual(back.reports.map(one => one.sources))
   expect(TEAM_ANSWER_MS).toBe(28_000)
+  expect(new Set(runs).size).toBe(TEAM.length)
+  expect(runs).toHaveLength(TEAM.length)
 })
 
 it('agents that reached no page get no empty result step at the due; each is told once when it ends at its late ceiling, the result step says each ended without a result, with no address, and that nothing is running, and that hand-back is not re-checked either', async () => {

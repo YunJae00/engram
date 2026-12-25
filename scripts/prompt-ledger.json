@@ -1240,7 +1240,7 @@
       "owner": "step3-pgen-g"
     },
     "apps/desktop/src/main/team-runner.ts#teamRunner": {
-      "calls": 3,
+      "calls": 2,
       "owner": "step3-pgen-b"
     },
     "apps/desktop/src/main/work-guide-learn.ts#ask": {

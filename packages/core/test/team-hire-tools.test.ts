@@ -7,7 +7,9 @@ import { continuationPrompt, hireRefusal, type HandBack } from '../src/delegated
 import { promptParts } from '../src/prompt.js'
 import { READS_AT_ONCE } from '../src/read-gate.js'
 import type { AgentTool } from '../src/agent-loop.js'
-import { handBackTool, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, keepNames, keepRead, keepSources, timeBoxed, calendarLine, ANSWER_FROM_THIS, LOOKUP_CALL_MS, LOOKUP_ROUND_MS, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
+import { ANSWER_NOW, runToolSession } from '../src/agent-session.js'
+import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
+import { handBackTool, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, HAND_BACK_MS, ANSWER_FROM_THIS, keepNames, keepSources, calendarLine, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { askPart, assignTool, steerTool, teamContext, TEAM_LINES_CHARS, type AssignHost } from '../src/company-tools.js'
 import { peerRefusal } from '../src/bot-inbox.js'
@@ -17,8 +19,20 @@ import { initVault } from '../src/vault.js'
 import { tmpVaultRoot, peerEnds } from './helpers.js'
 import { judged, JUDGED, openRuleLines } from './rules.js'
 import { readCard, type Card } from './result-card.js'
+import { unwrapped } from './outside-text.js'
 
 const reader = memberPersona({ role: 'r', lookup: true } as TeamMember)
+async function toldToFinish(tools: AgentTool[], before: number[], after: number[]): Promise<{ before: string[]; after: string[]; read: string[] }> {
+  const finish = new AbortController(), got = { before: [] as string[], after: [] as string[] }
+  const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => {
+    for (const i of before) got.before.push(unwrapped(String(await job.tools[i]!.run({}))))
+    finish.abort()
+    for (const i of after) got.after.push(unwrapped(String(await job.tools[i]!.run({}))))
+    return { answer: 'ok' }
+  } } as unknown as Engine
+  const { steps } = await runToolSession({ engine, workdir: 'C:/tmp' as EngineCwd, tools }, 'x', { lookup: true, finishNow: finish.signal })
+  return { ...got, read: steps.map(step => step.observation) }
+}
 
 interface Started { started: { who: string; part: string }[]; refused?: { who: string; reason: string }[]; runs?: string; takenOff?: string[] }
 const cardOf = (members: readonly TeamMember[]): string => continuationPrompt({ id: 't1', goal: 'g', botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 6, maxDepth: 2, big: false } }, 'report')
@@ -270,16 +284,15 @@ describe('team hire tools', () => {
     expect((TEAM_ANSWER_MS - 6_000 - PLAN_MS) / 2).toBeGreaterThanOrEqual(5_000)
     expect(REVIEW_MS).toBeLessThan(MERGE_MS)
     expect(LOOKUP_MAX_CALLS).toBe(READS_AT_ONCE * 2)
-    const echo = timeBoxed({ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => 'read' }, () => LOOKUP_ROUND_MS + LOOKUP_CALL_MS)
-    const late = timeBoxed({ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => 'read' }, () => LOOKUP_CALL_MS - 1)
+    const told = await toldToFinish([{ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => 'read' }], [0, 0], [0])
     const back = handBackTool({ id: 'm1', parentId: null, depth: 1, role: 'r', brief: 'b', lookup: true, state: 'working', sessionKey: 'k', hiredAt: '' }, () => 0, () => undefined)
-    expect((LOOKUP_MAX_CALLS / READS_AT_ONCE + 1) * LOOKUP_ROUND_MS).toBeLessThanOrEqual(TEAM_ANSWER_MS)
+    expect(HAND_BACK_MS).toBeLessThan(TEAM_ANSWER_MS / 2)
     expect(judged(MEMBER_RULE, reader)).toEqual(JUDGED)
-    expect(await echo.run({}, { task: '' })).toBe('read')
+    expect(told.before[0]).toBe('read')
     expect(MEMBER_RULE).not.toMatch(/"[^"]*"/)
     expect(MEMBER_RULE).not.toMatch(/\bkind\b/)
-    expect(await late.run({}, { task: '' })).toBe(`read\n\n${ANSWER_FROM_THIS}`)
-    expect(await late.run({}, { task: '' })).toBe(ANSWER_FROM_THIS)
+    expect(told.before[1]).toBe('read')
+    expect(told.after).toEqual([ANSWER_NOW])
     expect(MEMBER_RULE.length).toBeLessThanOrEqual(600)
     expect(MEMBER_RULE).not.toMatch(/\p{Script=Hangul}/u)
     expect(JSON.parse(await back.run({ items: [{ text: '12도', sources: [] }], status: 'done' }, { task: '' }))).toMatchObject({ accepted: false })
@@ -558,20 +571,21 @@ describe('team hire tools', () => {
   })
 })
 
-it('c4: keepRead keeps what a search, an opened page and a batch read gave, and nothing of a refusal or an empty search', async () => {
-  const kept: string[] = []
-  const tool = (name: string, out: string) => keepRead({ name, effect: 'read', description: '', argsSchema: {}, run: async () => out }, kept)
+it('c4: keepSources keeps the address of what a search, an opened page and a batch read gave, and nothing of a refusal or an empty search', async () => {
+  const kept = new Set<string>()
+  const tool = (name: string, out: string) => keepSources({ name, effect: 'read', description: '', argsSchema: {}, run: async () => out }, kept)
   const results = ['results for "노션 신기능" at https://search.example/?q=notion:', 'Results, each as title — its own address — what it says — its date. Answer from them.', '- 노션 3.0 출시 — https://www.notion.com/releases/3-0 — AI 회의록이 추가됐어요 — 2026.11.12.', '- 제목만 — https://example.com/a', '', '오늘 서울 맑음 12도'].join('\n')
   expect(await tool('search_web', results).run({ query: '노션 신기능' }, { task: '' })).toBe(results)
-  expect(kept).toEqual(['노션 3.0 출시: AI 회의록이 추가됐어요, 2026.11.12. https://www.notion.com/releases/3-0\n제목만 https://example.com/a\n\n오늘 서울 맑음 12도'])
+  expect([...kept]).toEqual(['https://search.example/?q=notion'])
   await tool('search_web', 'the search for "x" came back empty').run({ query: 'x' }, { task: '' })
   await tool('search_web', 'nothing that came back has anything to do with "x"').run({ query: 'x' }, { task: '' })
   await tool('open_page', 'ASK: sign in first').run({ url: 'https://a.example' }, { task: '' })
   await tool('read_note', 'a note').run({}, { task: '' })
-  expect(kept).toHaveLength(1)
-  await tool('open_page', 'page "릴리스" 본문').run({ url: 'https://a.example/r' }, { task: '' })
-  await tool('read_pages', JSON.stringify({ pages: [{ url: 'https://b.example', ready: true, observation: '읽은 글' }, { url: 'https://c.example', ready: false, observation: '막힘' }] })).run({}, { task: '' })
-  expect(kept.slice(1)).toEqual(['page "릴리스" 본문\nhttps://a.example/r', '읽은 글\nhttps://b.example'])
+  expect(kept.size).toBe(1)
+  expect(await tool('open_page', 'page "릴리스" 본문').run({ url: 'https://a.example/r' }, { task: '' })).toBe('page "릴리스" 본문')
+  const batch = JSON.stringify({ pages: [{ url: 'https://b.example', ready: true, observation: '읽은 글' }, { url: 'https://c.example', ready: false, observation: '막힘' }] })
+  expect(await tool('read_pages', batch).run({}, { task: '' })).toBe(batch)
+  expect([...kept].slice(1)).toEqual(['https://a.example/r', 'https://b.example'])
 })
 
 it('c5: names reach a part only as sources of its hand-back; file names in prose are not read', () => {
@@ -610,27 +624,23 @@ it('c6: a part\'s task starts with the 14-day calendar and keeps the relative pe
   expect(task).toContain('Your part:\n다음 달 서울 IT 행사 일정')
 })
 
-it('c6: a lookup tool runs only while its page and the answer still fit, and a result that leaves no time for another round says to answer now', async () => {
-  expect([LOOKUP_CALL_MS, LOOKUP_ROUND_MS, TEAM_ANSWER_MS]).toEqual([5_500, 9_000, 28_000])
-  let left = 13_000, ran = 0
-  const search = { name: 'search_web', effect: 'read' as const, description: '', argsSchema: {}, run: async () => { ran++; return 'results for "x" at https://search.example/?q=x:\n- 제목 — https://a.example/1' }, runRich: async () => { ran++; return { text: 'rich results' } } }
-  const boxed = timeBoxed(search, () => left)
-  expect(await boxed.run({}, { task: '' })).not.toContain(ANSWER_FROM_THIS)
-  left = 6_000
-  expect(await boxed.run({}, { task: '' })).toBe(`results for "x" at https://search.example/?q=x:\n- 제목 — https://a.example/1\n\n${ANSWER_FROM_THIS}`)
-  expect((await boxed.runRich!({}, { task: '' })).text).toBe(`rich results\n\n${ANSWER_FROM_THIS}`)
+it('c6: a lookup tool runs only until the part is told to finish: a result before that is the tool\'s own, and a call after it is not run and says to hand back now', async () => {
+  expect(TEAM_ANSWER_MS).toBe(28_000)
+  let ran = 0
+  const rows = 'results for "x" at https://search.example/?q=x:\n- 제목 — https://a.example/1'
+  const search = { name: 'search_web', effect: 'read' as const, description: '', argsSchema: {}, run: async () => { ran++; return rows } }
+  const rich = { name: 'open_page', effect: 'read' as const, description: '', argsSchema: {}, run: async () => { ran++; return 'plain results' }, runRich: async () => { ran++; return { text: 'rich results' } } }
+  const back = { name: 'hand_back', effect: 'read' as const, finishes: true, description: '', argsSchema: {}, run: async () => '{"accepted":true}' }
+  const told = await toldToFinish([search, rich, back], [0, 0, 1], [0, 1, 2])
+  expect(told.before[0]).toBe(rows)
+  expect(told.before[1]).toBe(rows)
+  expect(told.before[2]).toBe('rich results')
+  expect(told.after[0]).toBe(ANSWER_FROM_THIS)
+  expect(told.after[1]).toBe(ANSWER_FROM_THIS)
   expect(ran).toBe(3)
-  left = 5_000
-  expect(await boxed.run({}, { task: '' })).toBe(ANSWER_FROM_THIS)
-  expect((await boxed.runRich!({}, { task: '' })).text).toBe(ANSWER_FROM_THIS)
-  expect(ran).toBe(3)
-  const kept: string[] = []
-  left = 6_000
-  await timeBoxed(keepRead(search, kept), () => left).run({}, { task: '' })
-  expect(kept.join('\n')).not.toContain(ANSWER_FROM_THIS)
-  const ask = { name: 'ask_person', effect: 'act' as const, description: '', argsSchema: {}, run: async () => 'ASK: 어느 지점인가요?' }
-  left = 0
-  expect(await timeBoxed(ask, () => left).run({}, { task: '' })).toBe('ASK: 어느 지점인가요?')
+  expect(told.read.slice(0, 3)).toEqual([rows, rows, 'rich results'])
+  expect(told.read.join('\n')).not.toContain(ANSWER_FROM_THIS)
+  expect(told.after[2]).toBe('{"accepted":true}')
 })
 
 it('c6: a lookup part is accepted by its hand-back alone; one cut short or failed before it is unfinished, and one that makes something keeps its state', () => {

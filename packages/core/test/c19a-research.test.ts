@@ -3,9 +3,11 @@ import type { AgentTool } from '../src/agent-loop.js'
 import { SPEAK_RULE } from '../src/prompt.js'
 import { judged, JUDGED, openRuleLines } from './rules.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { inside } from './outside-text.js'
+import { inside, unwrapped } from './outside-text.js'
 import { withoutRepeats } from '../src/search-template.js'
-import { keepRead, keepSources, LOOKUP_MAX_CALLS, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, settleMember, timeBoxed } from '../src/team-hire-tools.js'
+import { keepSources, LOOKUP_MAX_CALLS, MEMBER_RULE, memberPersona, settleMember } from '../src/team-hire-tools.js'
+import { runToolSession } from '../src/agent-session.js'
+import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 
 const helper = (id: string, topic: string, rest: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: `${topic} 조사`, topic, brief: `${topic} 알려줘`, lookup: true, state: 'working', sessionKey: `s-${id}`, hiredAt: '', ...rest })
 const settled = (id: string, topic: string, answer: string, sources: string[] = [], rest: Partial<TeamMember> = {}): TeamMember => { const one = helper(id, topic, rest); settleMember(one, { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } }, 'now'); return one }
@@ -50,15 +52,17 @@ test('4. a link the helper was never shown stays in its sentence as the helper w
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
 })
 
-test('5. a counted ask searches again only by the member\'s own rule: one more search and never a third, each call running while a round fits', async () => {
+test('5. a counted ask searches again only by the member\'s own rule: one more search and never a third, each call running until the part is told to finish', async () => {
   expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
   expect(MEMBER_RULE).not.toMatch(/\p{Script=Hangul}/u)
   expect(LOOKUP_MAX_CALLS).toBe(6)
   const rows = 'results for "새 빵집" at https://search.example/?q=bakery:\n- 밀밭 빵집 개점 — https://bakery.example/a — 3월 4일'
   let calls = 0
-  const boxed = timeBoxed({ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => { calls += 1; return rows } }, () => LOOKUP_ROUND_MS + 1)
-  expect(await boxed.run({ query: '새 빵집' }, { task: '' })).toBe(rows)
-  expect(await boxed.run({ query: '빵집 개점' }, { task: '' })).toBe(rows)
+  const search: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => { calls += 1; return rows } }
+  const got: string[] = []
+  const engine = { id: 'claude', runTools: async (job: ToolSessionJob) => { for (const query of ['새 빵집', '빵집 개점']) got.push(unwrapped(String(await job.tools[0]!.run({ query })))); return { answer: 'ok' } } } as unknown as Engine
+  await runToolSession({ engine, workdir: 'C:/tmp' as EngineCwd, tools: [search] }, '새 빵집 알려줘', { lookup: true, finishNow: new AbortController().signal })
+  expect(got).toEqual([rows, rows])
   expect(calls).toBe(2)
 })
 
@@ -107,9 +111,10 @@ test('r2 #3: in a merged hand-back every find sits under its own teammate\'s nam
 test('r2 #4: a later search\'s rows are kept in the order the search gave them: nothing reads them by position or leaves one out', async () => {
   const rows = ['- 오늘 연 빵집 — https://bakery.example/new — 3월 4일', '- 작년에 연 빵집 — https://bakery.example/old — 2025년 3월 4일', '- 오늘 연 빵집 또 한 곳 — https://bakery.example/new2 — 3월 4일']
   const out = `results for "새 빵집" at https://search.example/?q=bakery:\n${rows.join('\n')}`
-  const read: string[] = [], seen = new Set<string>()
-  expect(await keepRead(keepSources(searching(out), seen), read).run({ query: '새 빵집' }, { task: '' })).toBe(out)
-  expect(read[0]!.split('\n').map(line => line.match(/https:\/\/\S+/)![0])).toEqual(['https://bakery.example/new', 'https://bakery.example/old', 'https://bakery.example/new2'])
+  const seen = new Set<string>()
+  const got = await keepSources(searching(out), seen).run({ query: '새 빵집' }, { task: '' })
+  expect(got).toBe(out)
+  expect(got.split('\n').slice(1).map(line => line.match(/https:\/\/\S+/)![0])).toEqual(['https://bakery.example/new', 'https://bakery.example/old', 'https://bakery.example/new2'])
   expect([...seen]).toEqual(['https://search.example/?q=bakery'])
 })
 

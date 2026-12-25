@@ -39,8 +39,8 @@ it('runs a lookup member with reading tools only and a time box, and a making me
   const [lookup, work] = w.seen
   expect(lookup!.tools.sort()).toEqual(['ask_person', 'hand_back', 'look', 'open_page', 'read_pages', 'search_web'])
   expect(lookup!.options).toMatchObject({ role: 'teammate', maxCalls: LOOKUP_MAX_CALLS })
-  expect(lookup!.options.deadlineMs).toBeGreaterThan(10_000)
-  expect(lookup!.options.deadlineMs).toBeLessThanOrEqual((35_000 - 2 * 6_000) / 2)
+  expect(lookup!.options.finishNow).toBeInstanceOf(AbortSignal)
+  expect(lookup!.options.deadlineMs).toBeUndefined()
   expect([TEAM_ANSWER_MS, LATE_CEILING_MS, LOOKUP_MAX_CALLS]).toEqual([28_000, 90_000, 6])
   expect(lookup!.options.lookup).toBe(true)
   expect(lookup!.options.native).toBeUndefined()
@@ -48,7 +48,7 @@ it('runs a lookup member with reading tools only and a time box, and a making me
   expect(work!.tools).toEqual(expect.arrayContaining(['file_read', 'page_steps', 'hand_back']))
   expect(work!.tools.filter(name => ['assign', 'steer', 'stop', 'team', 'excel_write', 'app_click'].includes(name))).toEqual([])
   expect(work!.options.role).toBe('teammate')
-  expect(work!.options.deadlineMs).toBeUndefined()
+  expect(work!.options.finishNow).toBeUndefined()
   expect(work!.options.native).toBeUndefined()
   expect(members.map(m => [m.state, m.review, m.unfinished])).toEqual([['done', ACCEPTED, undefined], ['done', undefined, true]])
 })
@@ -163,9 +163,9 @@ it('hands the lead each member\'s hand-back with its page and does not wait for 
   expect(back.map(one => [one.result, one.sources])).toEqual(stored.map(m => [m.result, m.sources]))
 })
 
-it('c6: results early leave room for a second search; results late say to hand back now, the next call is not run, and the member ends done with its hand-back', async () => {
+it('c6: results early leave the finish signal quiet and a second search runs; a result after the finish moment raises it in the same run, and the member ends done with its hand-back', async () => {
   const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
-  const outs: string[] = []
+  const told: boolean[] = [], sessions: string[] = []
   let ran = 0
   const temporary = fileURLToPath(new URL('../../../tmp/', import.meta.url))
   const make = async (firstAt: number) => {
@@ -175,11 +175,16 @@ it('c6: results early leave room for a second search; results late say to hand b
     const search: AgentTool = { name: 'search_web', description: '', argsSchema: {}, acts: false, run: async args => { ran++; return `results for "${String(args['query'])}" at https://search.naver.com/search.naver?query=x:\n- 픽셀 11 999유로 — https://ko.vidabytes.com/pixel-11/` } }
     const run: Run = async (deps, _prompt, options = {}) => {
       options.onStart?.()
+      sessions.push(options.session!)
       const tool = deps.tools.find(t => t.name === 'search_web')!
       await wait(firstAt)
-      outs.push(await tool.run({ query: '픽셀 11 가격' }, { task: '' }))
-      await wait(350)
-      outs.push(await tool.run({ query: 'Pixel 11 price' }, { task: '' }))
+      await tool.run({ query: '픽셀 11 가격' }, { task: '' })
+      told.push(options.finishNow!.aborted)
+      if (!options.finishNow!.aborted) {
+        await wait(150)
+        await tool.run({ query: 'Pixel 11 price' }, { task: '' })
+        told.push(options.finishNow!.aborted)
+      }
       await handBack(deps.tools, '가격: 미발표, 예상 999유로', 'https://ko.vidabytes.com/pixel-11/')
       return { answer: '', steps: [], fellBack: false }
     }
@@ -188,14 +193,13 @@ it('c6: results early leave room for a second search; results late say to hand b
     return assigned(paths, team, kit, created.id, [{ brief: '픽셀 11의 가격' }])
   }
   await make(200)
-  expect(outs[0]).not.toContain('No further search or read will run')
-  expect(outs[1]).toMatch(/^results for "Pixel 11 price"/)
+  expect(told).toEqual([false, false])
   expect(ran).toBe(2)
-  outs.length = 0; ran = 0
-  const late = await make(850)
-  expect(outs[0]).toMatch(/^results for "픽셀 11 가격"[^]*No further search or read will run\. Hand back now what you have/)
-  expect(outs[1]).toBe('No further search or read will run. Hand back now what you have, in the person\'s language.')
+  told.length = 0; ran = 0; sessions.length = 0
+  const late = await make(1_400)
+  expect(told).toEqual([true])
   expect(ran).toBe(1)
+  expect(sessions).toHaveLength(1)
   expect(late[0]).toMatchObject({ state: 'done', result: '가격: 미발표, 예상 999유로', sources: ['https://ko.vidabytes.com/pixel-11/'] })
 })
 

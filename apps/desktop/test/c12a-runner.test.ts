@@ -46,19 +46,21 @@ async function world(run: Run, quick?: (prompt: string) => Promise<string | unde
   return { answer: task, m: task.team!.members[0]!, ms }
 }
 
-it('a teammate that read a page and stalls past its soft limit is told to answer in its reserve, and its own answer reaches the hand-back as written', async () => {
-  const prompts: string[] = []
+it('a teammate that read a page and reads on past its reserve is told to finish in the same run, and its own answer reaches the hand-back as written', async () => {
+  const prompts: string[] = [], sessions = new Set<string>()
   const said = `장미는 11월 중순에 뿌리 둘레를 짚으로 덮어 겨울을 나요. (${ROSE})`
   const w = await world(async (deps, prompt, options = {}) => {
     prompts.push(prompt)
+    sessions.add(options.session!)
     options.onStart?.()
-    if (deps.tools.every(t => t.name === 'hand_back')) { await handBack(deps.tools, said, [ROSE]); return { answer: '', steps: [], fellBack: false } }
     await deps.tools.find(t => t.name === 'search_web')!.run({ query: '장미 겨울나기' }, { task: '' })
     options.onStep?.('search_web')
-    return stall(options)
+    await new Promise<void>(go => options.finishNow!.addEventListener('abort', () => go(), { once: true }))
+    await handBack(deps.tools, said, [ROSE])
+    return { answer: '', steps: [], fellBack: false }
   }, undefined, '장미 겨울나기 방법 조사', roseRows)
-  expect(prompts.at(-1)).toMatch(/^Call no more search or reading tools\. Finish now from what you have/)
-  expect(prompts.at(-1)).toContain(ROSE)
+  expect(prompts).toHaveLength(1)
+  expect(sessions.size).toBe(1)
   expect(w.m.data).toBeUndefined()
   expect(w.m.result).toContain(said)
   expect(handed(w.answer).reports[0]!.result).toContain(said)

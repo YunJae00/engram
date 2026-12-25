@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { continuationPrompt, createBot, handoffBrief, initVault, keepRead, keepSources, MEMBER_RULE, memberPersona, recordFacts, runToolSession, settleMember, skipWalls, TEAM_MEMORY, teamTool, timeBoxed, type AgentTool, type DelegatedTask, type TeamMember } from 'core'
+import { continuationPrompt, createBot, handoffBrief, initVault, keepSources, MEMBER_RULE, memberPersona, recordFacts, runToolSession, settleMember, skipWalls, TEAM_MEMORY, teamTool, type AgentTool, type DelegatedTask, type TeamMember } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: vi.fn() }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
@@ -9,7 +9,7 @@ import { tmpVaultRoot } from '../../../packages/core/test/helpers.js'
 import { judged, JUDGED } from '../../../packages/core/test/rules.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 
-const looking = (tool: AgentTool): AgentTool => timeBoxed(keepRead(keepSources(skipWalls(tool), new Set<string>()), []), () => 28_000)
+const looking = (tool: AgentTool): AgentTool => keepSources(skipWalls(tool), new Set<string>())
 const page = (query: string, rows: string[]): string => [`results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:`, ...rows].join('\n')
 const row = (url: string, title: string, snippet: string, day = '11월 18일'): string => `- ${title} — ${url} — ${snippet} — ${day}`
 function search(outs: string[]): AgentTool & { queries: string[] } {

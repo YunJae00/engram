@@ -232,7 +232,7 @@ describe('text runtime desktop isolation boundary', () => {
     expect(job).toEqual(expect.objectContaining({ opening: 'Earlier', prompt: 'Do it' }))
     expect(job.native).toBeUndefined()
     expect(spec.instructions).toBe('Rules')
-    expect(spec.config[0]).toMatch(/^mcp_servers=\{"fixture"=\{command="node",enabled=false\},engram_tools=\{url="http:\/\/127\.0\.0\.1:\d+\/mcp",bearer_token_env_var="ENGRAM_BOT_TOOL_TOKEN",tool_timeout_sec=900,default_tools_approval_mode="approve",omit_tools_from=\["deferred"\]\}\}$/)
+    expect(spec.config[0]).toMatch(/^mcp_servers=\{"fixture"=\{command="node",enabled=false\},engram_tools=\{url="http:\/\/127\.0\.0\.1:\d+\/mcp",bearer_token_env_var="ENGRAM_BOT_TOOL_TOKEN",tool_timeout_sec=900,default_tools_approval_mode="approve",supports_parallel_tool_calls=true,omit_tools_from=\["deferred"\]\}\}$/)
     expect(spec.config.slice(1)).toEqual(RUNTIME_TOOLS_OFF)
     expect(new CodexEngine().desktopToolIsolation).toBe(true)
   })

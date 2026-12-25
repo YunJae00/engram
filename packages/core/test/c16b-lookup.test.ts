@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
-import { runBot } from '../src/agent-session.js'
+import { ANSWER_NOW, runBot } from '../src/agent-session.js'
 import { continuationPrompt, type TeamMember } from '../src/delegated-tasks.js'
 import { MockEngine } from '../src/engine/mock.js'
 import type { Engine, EngineCwd, ToolSessionJob, ToolSessionResult } from '../src/engine/types.js'
-import { ANSWER_FROM_THIS, keepRead, keepSources, LOOKUP_ROUND_MS, MEMBER_RULE, memberPersona, skipWalls, timeBoxed } from '../src/team-hire-tools.js'
+import { keepSources, MEMBER_RULE, memberPersona, skipWalls } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
 import { inside, unwrapped } from './outside-text.js'
 import { fakeClock } from '../../../apps/desktop/test/helpers/fake-clock.js'
@@ -19,22 +19,22 @@ function search(outs: string[]): AgentTool & { queries: string[] } {
   return { queries, name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async args => { queries.push(String(args['query'])); return outs.shift() ?? '' } }
 }
 const urls = (out: string): string[] => out.split('\n').filter(line => line.startsWith('- ')).map(line => / — (https?:\S+)/.exec(line)![1]!)
-interface Move { tool: string; args: Record<string, unknown> }
-interface Looked { got: string[]; answer: string; jobs: ToolSessionJob[]; sources: string[]; kept: string[] }
-async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: string, left: () => number = () => 20_000, signal?: AbortSignal): Promise<Looked> {
-  const got: string[] = [], jobs: ToolSessionJob[] = [], sources = new Set<string>(), kept: string[] = []
+interface Move { tool: string; args: Record<string, unknown>; after?: () => void }
+interface Looked { got: string[]; answer: string; jobs: ToolSessionJob[]; sources: string[] }
+async function looked(ask: string, tools: AgentTool[], moves: Move[], draft: string, finishNow?: AbortSignal, signal?: AbortSignal): Promise<Looked> {
+  const got: string[] = [], jobs: ToolSessionJob[] = [], sources = new Set<string>()
   const engine = {
     id: 'mock', detect: async () => ({ installed: true, loggedIn: true }),
     run: async function* () { yield { type: 'result', text: '' } },
     runTools: async (job: ToolSessionJob): Promise<ToolSessionResult> => {
       jobs.push(job)
-      for (const move of moves) { const out = await job.tools.find(tool => tool.name === move.tool)!.run(move.args); got.push(unwrapped(typeof out === 'string' ? out : out.text)) }
+      for (const move of moves) { const out = await job.tools.find(tool => tool.name === move.tool)!.run(move.args); got.push(unwrapped(typeof out === 'string' ? out : out.text)); move.after?.() }
       return { answer: draft }
     },
   } as unknown as Engine
-  const boxed = tools.map(tool => timeBoxed(keepRead(keepSources(skipWalls(tool), sources), kept), left))
-  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: boxed }, ask, { guided: false, lookup: true, ...(signal ? { signal } : {}) })
-  return { got, answer: result.answer, jobs, sources: [...sources], kept }
+  const boxed = tools.map(tool => keepSources(skipWalls(tool), sources))
+  const result = await runBot({ engine, workdir: 'C:/tmp' as EngineCwd, tools: boxed }, ask, { guided: false, lookup: true, ...(finishNow ? { finishNow } : {}), ...(signal ? { signal } : {}) })
+  return { got, answer: result.answer, jobs, sources: [...sources] }
 }
 async function stepped(ask: string, tools: AgentTool[], moves: Move[], draft: string): Promise<{ prompts: string[]; seen: string[]; answer: string }> {
   const prompts: string[] = [], plan = [...moves]
@@ -55,7 +55,6 @@ describe('c16b (a): every row the search returned is the reader\'s', () => {
     expect(out.got).toEqual([first, second])
     expect(out.got.flatMap(urls)).toEqual(['https://news.example/1', 'https://news.example/2', 'https://news.example/3', 'https://news.example/4', 'https://news.example/5', 'https://news.example/6', 'https://news.example/7', 'https://other.example/8'])
     expect(out.jobs).toHaveLength(1)
-    expect(out.kept).toHaveLength(2)
   })
 
   it('a first-hand row and a second-hand one for the same event both reach the reader; which to cite is its call, by the lookup rule', async () => {
@@ -88,7 +87,7 @@ describe('c16b (a): every row the search returned is the reader\'s', () => {
       return new Promise<string>((_resolve, reject) => context.signal?.addEventListener('abort', () => reject(new Error('stopped by the person')), { once: true }))
     } }
     const started = Date.now()
-    await expect(looked(ASK, [s], [Q, { tool: 'search_web', args: { query: 'w' } }, { tool: 'search_web', args: { query: 'z' } }], 'x', () => 20_000, stop.signal)).rejects.toThrow('stopped by the person')
+    await expect(looked(ASK, [s], [Q, { tool: 'search_web', args: { query: 'w' } }, { tool: 'search_web', args: { query: 'z' } }], 'x', undefined, stop.signal)).rejects.toThrow('stopped by the person')
     expect(Date.now() - started).toBeLessThan(500)
     expect(queries).toEqual(['q', 'w'])
   })
@@ -108,11 +107,12 @@ describe('c16b (b): a single-value ask is answered by the model from the rows it
     expect(out.answer).toBe('시세는 결과에 안 나와 있어요.')
   })
 
-  it('with no round left: the rows go to the model as they are, followed only by the plain line that no further call will run', async () => {
+  it('told to finish: the rows went to the model as they are, and a further call is not run and gets only the plain line to answer now', async () => {
     const s = search([page('q', news)])
-    const out = await looked(ASK, [s], [Q], 'x', () => LOOKUP_ROUND_MS - 1)
+    const finish = new AbortController()
+    const out = await looked(ASK, [s], [{ ...Q, after: () => finish.abort() }, Q], 'x', finish.signal)
     expect(s.queries).toEqual(['q'])
-    expect(out.got).toEqual([`${page('q', news)}\n\n${ANSWER_FROM_THIS}`])
+    expect(out.got).toEqual([page('q', news), ANSWER_NOW])
     expect(urls(out.got[0]!)).toHaveLength(4)
     expect(out.got[0]).not.toMatch(/none of them states what was asked itself|the results do not say/)
   })
@@ -133,7 +133,7 @@ describe('c16b (b): a single-value ask is answered by the model from the rows it
     const out = await looked(ask, [search([found])], [Q], 'x')
     expect(out.got).toEqual([found])
     expect(out.got[0]).not.toContain('· 기온:')
-    expect(out.kept[0]).toContain('대전 유성구 현재 3° 맑음')
+    expect(out.got[0]).toContain('대전 유성구 현재 3° 맑음')
   })
 
   it('team path: nothing reorders what a teammate reported; its lines reach the lead in its own order', () => {
@@ -157,20 +157,19 @@ describe('c16b r2: a page that states the value in its own words, with no rows',
     expect(out.prompts).toHaveLength(2)
   })
 
-  it('a first page with no rows: its own words are carried once, to the model and to the record of what was read', async () => {
+  it('a first page with no rows: its own words are carried once to the model, as the search gave them', async () => {
     const found = page('q', [], '속초 내일 오전 비 강수확률 70%')
     const out = await looked('속초 내일 비 와?', [search([found])], [Q], '오전에 비 와요.')
     expect(out.jobs).toHaveLength(1)
     expect(out.got[0]!.match(/속초 내일 오전 비/g)).toHaveLength(1)
-    expect(out.kept).toEqual(['속초 내일 오전 비 강수확률 70%'])
+    expect(out.got).toEqual([found])
   })
 
   it('a counted list keeps the results page\'s own words: no row or prose is left out', async () => {
     const found = page('q', [row(1, '가 행사'), row(2, '나 행사')], '다 행사 라 행사')
     const out = await looked('이번 주 행사 2개', [search([found])], [Q], 'x')
     expect(out.got).toEqual([found])
-    expect(out.got[0]).toContain('다 행사')
-    expect(out.kept[0]).toContain('다 행사 라 행사')
+    expect(out.got[0]).toContain('다 행사 라 행사')
   })
 })
 
@@ -178,10 +177,12 @@ describe('c16b r3 (c19a): page words reach the reader of a counted list too', ()
   it('time spent and short: the one row and the page prose reach the reader, and how few there are is the model\'s to say', async () => {
     const found = page('q', [told(3, '대전 북토크 하나', 'books.example')], '대전 북토크 둘 12월 4일 저녁')
     const draft = '북토크는 하나만 찾았어요.'
-    const out = await looked('대전 북토크 2개 알려줘', [search([found])], [Q], draft, () => LOOKUP_ROUND_MS - 1)
+    const finish = new AbortController(), s = search([found])
+    const out = await looked('대전 북토크 2개 알려줘', [s], [{ ...Q, after: () => finish.abort() }, Q], draft, finish.signal)
+    expect(s.queries).toEqual(['q'])
     expect(urls(out.got[0]!)).toEqual(['https://books.example/3'])
     expect(out.got[0]).toContain('대전 북토크 둘')
-    expect(out.got[0]!.endsWith(ANSWER_FROM_THIS)).toBe(true)
+    expect(out.got).toEqual([found, ANSWER_NOW])
     expect(out.got[0]).not.toMatch(/of these rows are from the period asked/)
     expect(out.answer).toBe(draft)
   })
