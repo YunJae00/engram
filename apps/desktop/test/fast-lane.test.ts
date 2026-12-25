@@ -69,7 +69,7 @@ it('a general-knowledge question reaches the lead as typed and its own sentence 
   }
 })
 
-it('streams a lookup turn\'s words as they come once they run past one sentence, like any turn', async () => {
+it('lets a lookup turn\'s words in another language than the room\'s out whole when the step ends, like any turn', async () => {
   const root = await mkdtemp(join(tmpdir(), 'fast-lane-'))
   try {
     const note = 'Now I have the search results for all three cities. Let me check each one against the weather service page before I write the table, since the first result looked a day old and the second one did not carry a date at all. Searching the web for results once more.'
@@ -79,7 +79,7 @@ it('streams a lookup turn\'s words as they come once they run past one sentence,
     const seen: string[] = []
     const search = { name: 'search_web', description: 'searches the web', argsSchema: { type: 'object' }, acts: false, run: async () => '' }
     const { trace } = await answer(await openWorld(root, engine), '1달러면 우리 돈으로 얼마야?', { tools: [search], onToken: text => { seen.push(text) } })
-    expect(seen).toEqual([pieces[0]! + pieces[1]!, ...pieces.slice(2)])
+    expect(seen).toEqual([pieces.join('')])
     expect(trace.final.text).toBe('지금 1달러에 1,385원이에요.')
   } finally { await rm(root, { recursive: true, force: true }) }
   const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')

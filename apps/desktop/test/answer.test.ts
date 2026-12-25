@@ -687,7 +687,7 @@ describe('what a room has been shown stays: live text is always the start of the
     for (const one of seen) expect(rows[one.at]?.startsWith(one.text), `"${one.text}" was shown in row ${one.at} of ${JSON.stringify(rows)}`).toBe(true)
     return rows
   }
-  const short = '분갈이 흙부터 챙겨 볼게요.', long = '분갈이 흙부터 챙겨 볼게요. 화분 크기도 같이 적어 둘게요.', between = '흙은 배수가 잘 되는 걸로 골랐어요. 화분은 한 치수 큰 걸로 볼게요.', final = '흙 두 포대랑 한 치수 큰 화분이면 돼요. 주말에 같이 옮겨요.'
+  const short = '분갈이 흙부터 챙겨 볼게요.', long = '분갈이 흙부터 챙겨 볼게요. 화분 크기도 같이 적어 둘게요.', between = '흙은 배수가 잘 되는 걸로 골랐어요. 화분은 한 치수 큰 걸로 볼게요.', final = '흙 두 포대랑 한 치수 큰 화분이면 돼요. 주말에 같이 옮겨요.', parted = '흙은 배수가 잘 되는 걸로 골랐어요.\n\n화분은 한 치수 큰 걸로 볼게요.', foreign = 'The pots come first here, so I will size them before the soil.'
 
   it('holds for every shape of step, with an opening of one sentence and one that runs past it', async () => {
     expect(await room([[final]])).toEqual([final])
@@ -697,10 +697,28 @@ describe('what a room has been shown stays: live text is always the start of the
     expect(await room([[short, { tool: 'search_web' }, final]])).toEqual([short, final])
     expect(await room([[long, { tool: 'search_web' }, final]])).toEqual([long, final])
     expect(await room([[short, { tool: 'search_web' }, short, { tool: 'search_web' }, final]])).toEqual([short, final])
-    expect(await room([[short, { tool: 'search_web' }, between, { tool: 'search_web' }, final]])).toEqual([short, between, final])
+    expect(await room([[short, { tool: 'search_web' }, between, { tool: 'search_web' }, final]])).toEqual([short, final])
+    expect(await room([[short, { tool: 'search_web' }, parted, { tool: 'search_web' }, final]])).toEqual([short, parted, final])
     expect(await room([[short, { tool: 'team' }, between, { tool: 'assign' }, final]])).toEqual([between])
     expect(await room([[short, { tool: 'team' }, { tool: 'assign' }, final]])).toEqual([short])
     expect(await room([[long, { tool: 'steer' }, final]])).toEqual([long])
+  })
+
+  it('after the first bubble a paragraph a tool follows is never shown or kept, and the final text is shown from its first line break on', async () => {
+    const shown: string[] = []
+    const done = await answer(await openWorld(await temp(), play([[short, { tool: 'search_web' }, between, { tool: 'search_web' }, parted]])), '베란다 화분 분갈이 준비 좀 챙겨줘', { tools: menu(changed), onToken: text => { shown.push(text) }, onFirst: async () => undefined })
+    expect(shown.join('')).not.toContain('배수가 잘 되는 걸로 골랐어요. 화분은')
+    expect(shown.length).toBeGreaterThan(1)
+    expect(shown.join('')).toBe(parted)
+    expect(done.result!.answer).toBe(parted)
+  })
+
+  it('text that does not read in the room\'s language is not let out while it is written: a tool after it leaves no bubble, and with no tool it is shown once, whole', async () => {
+    expect(await room([[foreign, { tool: 'search_web' }, final]])).toEqual([final])
+    expect(await room([[foreign, { tool: 'assign' }, final]])).toEqual([final])
+    const shown: string[] = []
+    await answer(await openWorld(await temp(), play([[foreign]])), '베란다 화분 분갈이 준비 좀 챙겨줘', { tools: menu(changed), onToken: text => { shown.push(text) }, onFirst: async () => undefined })
+    expect(shown).toEqual([foreign])
   })
 
   it('a steer that changed the job ends the turn\'s words at its first bubble; a refused one leaves the round after it as the answer', async () => {

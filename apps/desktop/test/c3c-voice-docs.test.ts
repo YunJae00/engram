@@ -185,12 +185,13 @@ describe('the lead\'s words stream as written, before and between tool calls', (
     expect(source('answer.ts')).not.toMatch(/firstLineState|held/)
   })
 
-  it('streams a long round of words of any language as it comes once it is past an opening, and a plain answer whole', async () => {
-    for (const narration of ['I will read the sales data first, then build the monthly summary workbook with a chart, and after that I will double-check every total against the source rows before writing the final answer. '.repeat(2), '먼저 파일을 읽고, 그다음 표를 만들고, 마지막으로 합계를 하나씩 맞춰 본 다음에 정리해서 올릴게요. '.repeat(6)]) {
-      expect([...narration].length).toBeGreaterThan(200)
-      const pieces = narration.match(/.{1,40}/g)!
-      expect(await streamed(pieces), narration.slice(0, 30)).toEqual([pieces[0]! + pieces[1]!, ...pieces.slice(2)])
-    }
+  it('streams a long round of words in the room\'s language as it comes once it is past an opening, words in another language whole when the step ends, and a plain answer whole', async () => {
+    const foreign = 'I will read the sales data first, then build the monthly summary workbook with a chart, and after that I will double-check every total against the source rows before writing the final answer. '.repeat(2)
+    const narration = '먼저 파일을 읽고, 그다음 표를 만들고, 마지막으로 합계를 하나씩 맞춰 본 다음에 정리해서 올릴게요. '.repeat(6)
+    expect([...narration].length).toBeGreaterThan(200)
+    const pieces = narration.match(/.{1,40}/g)!
+    expect(await streamed(pieces)).toEqual([pieces[0]! + pieces[1]!, ...pieces.slice(2)])
+    expect(await streamed(foreign.match(/.{1,40}/g)!)).toEqual([foreign])
     expect(await streamed(['지금 1달러에 1,385원이에요.'])).toEqual(['지금 1달러에 1,385원이에요.'])
   })
 

@@ -74,7 +74,8 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
 export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failure?: unknown; first?: string; delegated?: true; passed?: true }
 
 const OPENING_CHARS = 60
-const pastOpening = (text: string): boolean => text.length > OPENING_CHARS || /[.!?。…]\s+\S|\n\s*\S/.test(text)
+const PAST_LINE = /\n\s*\S/
+const pastOpening = (text: string): boolean => text.length > OPENING_CHARS || /[.!?。…]\s+\S/.test(text) || PAST_LINE.test(text)
 const PARTS_OUT = JSON.stringify({ refused: { reason: 'parts-out', work: 'the parts of this job are with the teammates and helpers now; their one result comes here by itself' } })
 const PASS_TOOL = { name: 'pass', description: 'Another member here is plainly the one this message is for: end your turn, and nothing of yours is shown.', argsSchema: { type: 'object', properties: {} } }
 
@@ -227,7 +228,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
         }
         if (handedOff()) return
         if (out) letOut(text)
-        else if (pastOpening(shown) && !storing && !(opening && !opening.quiet) && !handOver.owes()) { out = true; letOut(streamed) }
+        else if ((opened ? PAST_LINE.test(shown) : pastOpening(shown)) && readsIn(shown, language) && !storing && !(opening && !opening.quiet) && !handOver.owes()) { out = true; letOut(streamed) }
       },
       onReset: tool => {
         const text = streamed.trim()
