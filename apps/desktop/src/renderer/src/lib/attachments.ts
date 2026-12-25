@@ -1,5 +1,5 @@
 import type { ChatAttachmentDto, EngramApi } from '../../../shared/types.js'
-import { botChannel, type BotThreadsStore } from './botThreads.js'
+import { botChannel, type BotMessage, type BotThreadsStore } from './botThreads.js'
 import { ATTACHMENT_MAX_COUNT, type AttachmentRefusal } from '../../../shared/attachments.js'
 import { t } from '../i18n.js'
 
@@ -46,8 +46,8 @@ export async function sendBotMessage(api: ChatApi, store: BotThreadsStore, botId
   await api.chatSend({ engineId: '', message: said, history: [], attachments: ids, channel: botChannel(botId), botId, ...(re ? { re } : {}) }).catch(() => putDraftBack(store, botId, draft, attachments))
 }
 
-export async function resendFailed(api: ChatApi, store: BotThreadsStore, botId: string): Promise<void> {
-  const asks = store.failedAsks(botId).map(ask => ({ files: ask.attachments.map(id => ({ id, name: id.slice(37), size: 0 })), draft: ask.text }))
+export async function resendFailed(api: ChatApi, store: BotThreadsStore, botId: string, failure?: BotMessage): Promise<void> {
+  const asks = store.failedAsks(botId, failure).map(ask => ({ files: ask.attachments.map(id => ({ id, name: id.slice(37), size: 0 })), draft: ask.text }))
   if (asks.length) await sendBotMessage(api, store, botId, asks.map(ask => ask.draft).filter(Boolean).join('\n\n'), asks.flatMap(ask => ask.files))
 }
 

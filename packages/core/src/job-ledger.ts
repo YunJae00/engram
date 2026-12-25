@@ -3,14 +3,11 @@ import { TAKEN_OFF } from './team-hire-tools.js'
 import { withoutSecrets } from './secrets.js'
 import type { FileCard } from './agent-loop.js'
 import { fold } from './desk-skills.js'
-import type { EngineErrorKind } from './engine/classify.js'
 
 export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped'] as const
 export type PartReason = typeof PART_REASONS[number]
-export const PART_CAUSES = ['page-tool', 'sign-in', 'usage-limit', 'offline', 'timed-out', 'stopped', 'other'] as const
-export type PartCause = typeof PART_CAUSES[number]
-const KIND_CAUSE: Partial<Record<EngineErrorKind, PartCause>> = { auth: 'sign-in', quota: 'usage-limit', rate: 'usage-limit', network: 'offline', timeout: 'timed-out' }
-export const causeOfKind = (kind: EngineErrorKind): PartCause => KIND_CAUSE[kind] ?? 'other'
+import type { PartCause } from './part-cause.js'
+export { PART_CAUSES, causeOfKind, type PartCause } from './part-cause.js'
 export const PART_RETRIES = 1
 type PartFate = { as: 'running' | 'asking' | 'found' | 'nothing' | 'ended' }
 export type JobState = 'running' | 'reporting' | 'delivered' | 'failed' | 'stopped'

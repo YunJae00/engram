@@ -172,7 +172,7 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
   const roster = useRoster(room, bots, rows, isGroupRoom(room) ? seatsOf(row) : undefined)
   const poke = useCallback(() => { for (const one of roster) if (one.owner !== undefined) void api.friendPoke(one.id).catch(() => undefined) }, [roster])
   const zone = useRef<HTMLDivElement | null>(null)
-  const resend = useCallback(() => void resendFailed(api, botThreads, room), [room])
+  const resend = useCallback((failure: BotMessage) => void resendFailed(api, botThreads, room, failure), [room])
   const reply = useCallback((id: string) => { botThreads.replyTo(room, id); zone.current?.querySelector('textarea')?.focus() }, [room])
   const bot = bots.find(one => one.id === room)
   const listRef = useRef<HTMLDivElement | null>(null)

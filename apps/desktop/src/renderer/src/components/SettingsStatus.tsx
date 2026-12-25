@@ -37,7 +37,7 @@ export function SettingsStatus({ checkingUpdate, update, version, onCheckingUpda
     : offered ? t('settings.updateAvailable', { version: update.version ?? '' })
       : checkingUpdate ? t('settings.updateChecking')
         : update?.state === 'current' ? t('settings.updateCurrent')
-          : update?.state === 'error' ? t('settings.updateError', { reason: update.message ?? '' })
+          : update?.state === 'error' ? update.message ?? t('settingsUi.updateCheckFailed')
             : update?.state === 'checking-unavailable' ? t('settings.updateDev') : ''
   return <>
     <SettingsItem title={t('settings.versionKey')}><span className="settings-item-value" data-testid="settings-version">{version ?? '—'}</span></SettingsItem>

@@ -13,13 +13,12 @@ interface UpdateCheck {
   version?: string
   selfInstalls: boolean
   percent?: number
-  message?: string
 }
 
 let latestSeen: string | null = null
 let downloadedVersion: string | null = null
 let downloadPercent = 0
-let downloadError: string | undefined
+let downloadError = false
 let download: Promise<void> | undefined
 let downloadingVersion: string | undefined
 let changed: (state: UpdateCheck) => void = () => {}
@@ -31,11 +30,11 @@ function downloadLatest(): void {
   const version = latestSeen
   downloadingVersion = version
   downloadPercent = 0
-  downloadError = undefined
+  downloadError = false
   autoUpdater.autoInstallOnAppQuit = false
   publish()
   download = autoUpdater.downloadUpdate().then(() => {}, (err: unknown) => {
-    if (version === latestSeen) downloadError = err instanceof Error ? err.message.slice(0, 200) : 'Download failed'
+    if (version === latestSeen) downloadError = true
     flog('updater-download-failed', err)
   }).finally(() => {
     download = undefined
@@ -57,7 +56,7 @@ export function startUpdater(notify: (state: UpdateCheck) => void): void {
     if (info.version !== latestSeen) return
     downloadedVersion = info.version
     downloadPercent = 100
-    downloadError = undefined
+    downloadError = false
     autoUpdater.autoInstallOnAppQuit = true
     publish()
   })
@@ -71,7 +70,7 @@ export function startUpdater(notify: (state: UpdateCheck) => void): void {
       latestSeen = info.version
       downloadedVersion = null
       downloadPercent = 0
-      downloadError = undefined
+      downloadError = false
       autoUpdater.autoInstallOnAppQuit = false
     }
     publish()
@@ -94,7 +93,7 @@ export function startUpdater(notify: (state: UpdateCheck) => void): void {
 
 export async function checkForUpdatesNow(): Promise<UpdateCheck> {
   if (!app.isPackaged) {
-    return { state: 'checking-unavailable', selfInstalls: SELF_INSTALLS, message: 'not a packaged build' }
+    return { state: 'checking-unavailable', selfInstalls: SELF_INSTALLS }
   }
   try {
     const result = await autoUpdater.checkForUpdates()
@@ -103,20 +102,16 @@ export async function checkForUpdatesNow(): Promise<UpdateCheck> {
     return updateStateNow()
   } catch (err) {
     flog('updater-check-failed', err)
-    return {
-      state: 'error',
-      selfInstalls: SELF_INSTALLS,
-      message: (err instanceof Error ? err.message : String(err)).slice(0, 200),
-    }
+    return { state: 'error', selfInstalls: SELF_INSTALLS }
   }
 }
 
 export function updateStateNow(): UpdateCheck {
-  if (!app.isPackaged) return { state: 'checking-unavailable', selfInstalls: SELF_INSTALLS, message: 'not a packaged build' }
+  if (!app.isPackaged) return { state: 'checking-unavailable', selfInstalls: SELF_INSTALLS }
   if (!latestSeen || latestSeen === app.getVersion())
     return { state: 'current', version: app.getVersion(), selfInstalls: SELF_INSTALLS }
   if (!SELF_INSTALLS) return { state: 'available', version: latestSeen, selfInstalls: false }
-  if (downloadError) return { state: 'error', version: latestSeen, selfInstalls: true, message: downloadError }
+  if (downloadError) return { state: 'error', version: latestSeen, selfInstalls: true }
   if (downloadedVersion === latestSeen) return { state: 'ready', version: latestSeen, selfInstalls: true }
   return { state: 'downloading', version: latestSeen, selfInstalls: true, percent: downloadPercent }
 }

@@ -1,3 +1,6 @@
+import { PART_CAUSES, causeOfKind, type PartCause } from 'core/src/part-cause'
+import type { EngineErrorKind } from 'core'
+import { CAUSE_KEY } from '../lib/sentTurn.js'
 import { threadT } from '../lib/threadLang.js'
 
 export function isProviderError(text: string): boolean {
@@ -10,6 +13,8 @@ const OUTAGE_WORDS = /stream (?:disconnected|closed) before|before response\.com
 export function errorLine(text: string, kind: string | undefined, lang: 'en' | 'ko'): { outage: boolean; line: string } {
   const t = threadT(lang)
   if (kind === 'outage' || (!kind && OUTAGE_WORDS.test(text))) return { outage: true, line: t('outage.body') }
+  const cause = !kind ? 'other' : (PART_CAUSES as readonly string[]).includes(kind) ? kind as PartCause : causeOfKind(kind as EngineErrorKind)
+  if (cause !== 'other' && cause !== 'stopped') return { outage: false, line: t(CAUSE_KEY[cause]) }
   let brief = text
   try {
     const envelope = JSON.parse(text.slice(text.indexOf('{'))) as { error?: { message?: unknown }; message?: unknown }

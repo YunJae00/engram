@@ -115,6 +115,7 @@ export function Onboarding() {
       <h1>{t('onboard.nameTitle')}</h1>
       <p className="onboard-lead">{t('onboard.nameLead')}</p>
       <label className="onboard-field"><span>{t('onboard.nameLabel')}</span><input autoFocus data-testid="onboard-name" value={name} maxLength={40} disabled={finishing} onChange={event => setName(event.target.value)} onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd} onKeyDown={event => { if (event.key === 'Enter' && !event.repeat && !ime.blocks(event)) void finish() }} /></label>
+      <p className="setting-hint" data-testid="onboard-app-use">{t('onboard.appUse')}</p>
     </section>}
     {error && <div className="onboard-fail" role="alert">{error}{step === 1 && <button className="secondary" data-testid="onboard-brains-retry" disabled={loading || !!connecting} onClick={() => { setError(''); void loadBrains() }}>{t('onboard.checkAgain')}</button>}</div>}
     <div className="onboard-actions">

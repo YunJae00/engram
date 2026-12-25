@@ -22,9 +22,10 @@ it('a turn that failed is still that bot\'s turn: its face and name open the run
   expect(html).not.toContain('socket hang up')
 })
 
-it('the way to send again is offered only for the last turn, and never while work runs or after an answer came', () => {
+it('the way to send again is offered on every failed turn of mine, an older one included, and never while work runs', () => {
   const failed = { role: 'assistant' as const, text: 'x', error: true }
-  expect(draw([{ role: 'user', text: '하나' }, failed, { role: 'user', text: '둘' }, { role: 'assistant', text: '둘은 이래요.' }])).not.toContain('bubble-resend')
+  expect(count(draw([{ role: 'user', text: '하나' }, failed, { role: 'user', text: '둘' }, { role: 'assistant', text: '둘은 이래요.' }]), 'data-testid="bubble-resend"')).toBe(1)
+  expect(draw([{ role: 'user', text: '하나' }, failed, { role: 'user', text: '하나' }, { role: 'assistant', text: '하나는 이래요.' }])).not.toContain('bubble-resend')
   expect(draw([{ role: 'user', text: '하나' }, failed], true)).not.toContain('bubble-resend')
   expect(draw([{ role: 'user', text: '하나' }, { role: 'assistant', text: '하나는 이래요.' }])).not.toContain('bubble-failed')
 })
@@ -81,8 +82,8 @@ it.each(cases)('a turn that failed %s (%s): sending again removes no row and sen
   const store = createBotThreads()
   if (how === 'live') for (const row of rows) store.put('bot-1', row)
   else store.load('bot-1', rows.map((row, at) => ({ ...row, at: new Date(Date.UTC(2026, 2, 4, 1, 0, at)).toISOString() })))
-  const before = store.thread('bot-1').messages
-  expect(count(draw(before), 'data-testid="bubble-resend"')).toBe(1)
+  const before = store.thread('bot-1').messages, failures = rows.filter(row => row.error).length
+  expect(count(draw(before), 'data-testid="bubble-resend"')).toBe(failures)
   expect(draw(before, true)).not.toContain('bubble-resend')
   await resendFailed(api, store, 'bot-1')
   await resendFailed(api, store, 'bot-1')
@@ -94,8 +95,27 @@ it.each(cases)('a turn that failed %s (%s): sending again removes no row and sen
   expect(sent.message.split('\n\n')).toEqual(asks.map(ask => ask.text))
   expect(sent.attachments).toEqual(asks.flatMap(ask => ask.attachments ?? []))
   const html = draw(after)
-  expect(html).not.toContain('bubble-resend')
-  expect(count(html, 'bubble-failed past')).toBe(rows.filter(row => row.error).length)
+  expect(count(html, 'data-testid="bubble-resend"')).toBe(failures - 1)
+  expect(count(html, 'bubble-failed past')).toBe(failures)
+})
+
+it('an older failed turn says why from its stored kind and is sent again from its own line, once', async () => {
+  const api = { onEvent: () => () => undefined, chatSend: vi.fn(async () => undefined) }
+  const store = createBotThreads()
+  const rows: Messages = [mine('옥상 텃밭 물주기 순서 알려줘', 't-a'), { ...broken('t-a'), errorKind: 'rate' }, mine('화분 분갈이는 언제 해요', 't-b'), { ...broken('t-b'), errorKind: 'network' }, mine('모종 값은 얼마쯤이에요', 't-c'), said('한 판에 만 원쯤이에요.')]
+  store.load('bot-1', rows.map((row, at) => ({ ...row, at: new Date(Date.UTC(2026, 4, 9, 2, 0, at)).toISOString() })))
+  const before = store.thread('bot-1').messages
+  const lines = (html: string) => [...html.matchAll(/class="answer-error[^"]*"[^>]*><p>([^<]*)</g)].map(match => match[1])
+  expect(lines(draw(before))).toEqual(['AI 사용 한도에 걸렸어요.', '인터넷에 연결되지 않았어요.'])
+  expect(draw(before)).not.toContain('socket hang up')
+  expect(count(draw(before), 'data-testid="bubble-resend"')).toBe(2)
+  await resendFailed(api, store, 'bot-1', before[1])
+  expect(api.chatSend).toHaveBeenCalledTimes(1)
+  expect((api.chatSend.mock.calls[0] as unknown as [{ message: string }])[0].message).toBe('옥상 텃밭 물주기 순서 알려줘')
+  const after = store.thread('bot-1').messages
+  expect(after.slice(0, before.length)).toEqual(before)
+  expect(count(draw(after), 'data-testid="bubble-resend"')).toBe(1)
+  expect(lines(draw([mine('장화는 어디 뒀죠'), { ...broken(), errorKind: 'crash' }]))).toEqual(['문제가 생겨서 이번 건 끝내지 못했어요. 한 번 더 말씀해 주시면 다시 해볼게요.'])
 })
 
 it.each([

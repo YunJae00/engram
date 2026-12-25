@@ -2,7 +2,7 @@ import { Bell, Download, LoaderCircle, PlugZap, X } from 'lucide-react'
 import { memo, useEffect, useRef, useState } from 'react'
 import type { UpdateCheckDto } from '../../../shared/types.js'
 import { api } from '../api.js'
-import { t } from '../i18n.js'
+import { t, type StringKey } from '../i18n.js'
 import { motionMs } from '../lib/motion.js'
 import { useApp, type AppState } from '../state.js'
 
@@ -16,33 +16,26 @@ interface AppNoticesProps {
   onOpenSettings: () => void
 }
 
+const UNHEALTHY = { auth: 'banner.loginExpired', quota: 'banner.quota', network: 'banner.offline' } as const satisfies Record<string, StringKey>
+
 export const AppNotices = memo(function AppNotices({
   showAiNotices = true,
   engines,
   update,
   onOpenSettings,
 }: AppNoticesProps) {
-  const [checking, setChecking] = useState(false)
-  const [error, setError] = useState(false)
-  useEffect(() => setError(false), [update?.version, update?.state])
-  const unhealthy = engines.filter((engine) => engine.healthy === false && engine.healthReason !== 'outage')
+  const [opening, setOpening] = useState(false)
+  const unhealthy = engines.filter((engine) => engine.healthy === false && engine.healthReason !== undefined && engine.healthReason in UNHEALTHY)
   const unhealthyIds = unhealthy.map((engine) => engine.id === 'codex' ? 'ChatGPT' : engine.id === 'claude' ? 'Claude' : engine.id).join(', ')
-  const reason = unhealthy[0]?.healthReason
-  const unhealthyText =
-    reason === 'auth'
-      ? t('banner.loginExpired', { ids: unhealthyIds })
-      : reason === 'quota'
-        ? t('banner.quota', { ids: unhealthyIds })
-        : reason === 'network'
-          ? t('banner.offline', { ids: unhealthyIds })
-          : t('banner.notResponding', { ids: unhealthyIds })
+  const reason = unhealthy[0]?.healthReason as keyof typeof UNHEALTHY | undefined
+  const offered = update?.version && (update.state === 'ready' || update.state === 'available')
 
   return (
     <div className="notices">
-      {showAiNotices && unhealthy.length > 0 && (
+      {showAiNotices && reason && (
         <div className="connect-banner" data-testid="unhealthy-banner">
           <PlugZap size={14} strokeWidth={1.8} aria-hidden />
-          <span>{unhealthyText}</span>
+          <span>{t(UNHEALTHY[reason], { ids: unhealthyIds })}</span>
           <button
             className="connect-banner-btn"
             onClick={onOpenSettings}
@@ -51,25 +44,15 @@ export const AppNotices = memo(function AppNotices({
           </button>
         </div>
       )}
-      {update?.version && !['current', 'checking-unavailable'].includes(update.state) && (
+      {offered && (
         <div className="connect-banner update-banner" data-testid="update-banner">
           <Download size={14} strokeWidth={1.8} aria-hidden />
-          <span>
-            {error ? t('settings.updateError', { reason: t('settingsUi.updateCheckFailed') })
-              : update.state === 'downloading' ? t('settings.updateDownloading', { version: update.version, percent: update.percent ?? 0 })
-              : update.state === 'error' ? t('settings.updateError', { reason: update.message ?? '' })
-              : update.state === 'ready' ? t('banner.updateReady', { version: update.version })
-              : t('banner.updateAvailable', { version: update.version })}
-          </span>
-          <button className="connect-banner-btn" disabled={checking || update.state === 'downloading'} onClick={() => {
-            setChecking(true); setError(false)
-            void (update.state === 'error' ? api.updateCheck().then(result => { setError(result.state === 'error') })
-              : api.updateInstall().then(result => { setError(!result.started && result.reason !== 'downloading') }))
-              .catch(() => setError(true)).finally(() => setChecking(false))
+          <span>{update.state === 'ready' ? t('banner.updateReady', { version: update.version! }) : t('banner.updateAvailable', { version: update.version! })}</span>
+          <button className="connect-banner-btn" disabled={opening} onClick={() => {
+            setOpening(true)
+            void api.updateInstall().then(result => { if (!result.started && result.reason !== 'downloading') onOpenSettings() }, onOpenSettings).finally(() => setOpening(false))
           }}>
-            {checking || update.state === 'downloading' ? <LoaderCircle size={14} className="spin" aria-label={t('settings.updateChecking')} />
-              : update.state === 'error' || error ? t('settings.updateCheck')
-              : update.selfInstalls ? t('banner.updateRestart') : t('banner.updateDownload')}
+            {opening ? <LoaderCircle size={14} className="spin" aria-label={t('settings.updateChecking')} /> : update.selfInstalls ? t('banner.updateRestart') : t('banner.updateDownload')}
           </button>
         </div>
       )}

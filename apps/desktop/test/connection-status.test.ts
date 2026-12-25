@@ -40,9 +40,14 @@ it('keeps provider evidence and handles probe failures without inventing a logou
 vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
 const { FirstSetup } = await import('../src/renderer/src/components/FirstSetup.js')
 
-it('shows the filing retry line only while a first filing is waiting to try again', () => {
-  const render = (phase: 'filing' | 'retrying' | 'done') => renderToStaticMarkup(createElement(FirstSetup, { status: { waiting: true, phase, done: 1, total: 4, startedAt: 0 } }))
-  expect(render('filing')).not.toContain('data-testid="first-setup-retrying"')
-  expect(render('done')).not.toContain('data-testid="first-setup-retrying"')
-  expect(render('retrying')).toContain('data-testid="first-setup-retrying"')
+it('a first filing that waits to try again says so only when the person can act on it: a usage limit or a sign-in, never an AI that did not answer', () => {
+  const render = (phase: 'filing' | 'retrying' | 'done', reason?: string) => renderToStaticMarkup(createElement(FirstSetup, { status: { waiting: true, phase, done: 1, total: 4, startedAt: 0, ...(reason ? { reason } : {}) } }))
+  const LINE = 'data-testid="first-setup-retrying"'
+  expect(render('filing')).not.toContain(LINE)
+  expect(render('done')).not.toContain(LINE)
+  for (const quiet of [undefined, 'paused (stream closed before the reply)', 'paused (2 failed, 1 deferred)', 'the AI is not answering']) expect(render('retrying', quiet), quiet).not.toContain(LINE)
+  expect(render('retrying', 'paused (quota)')).toContain(`${LINE}>The AI reached its usage limit. Trying again shortly.<`)
+  expect(render('retrying', 'paused (auth)')).toContain(`${LINE}>The AI needs you to sign in again in Settings.<`)
+  expect(render('retrying')).toContain('data-testid="first-setup-skip"')
+  expect(render('filing')).toContain('Reading your saved notes and files<em>1 / 4</em>')
 })

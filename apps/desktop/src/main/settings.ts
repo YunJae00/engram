@@ -22,6 +22,7 @@ export interface AppSettings {
   workFiles: boolean
   workApps: boolean
   nativeTools: boolean
+  trayTold: boolean
   appsOff: { app: string; label: string }[]
 }
 
@@ -39,6 +40,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   workFiles: false,
   workApps: false,
   nativeTools: true,
+  trayTold: false,
   appsOff: [],
 }
 
@@ -58,6 +60,7 @@ async function readSettings(): Promise<AppSettings> {
     merged.workFiles = merged.workFiles === true
     merged.workApps = merged.workApps === true
     merged.nativeTools = merged.nativeTools !== false
+    merged.trayTold = merged.trayTold === true
     merged.appsOff = appsOffOf(merged.appsOff)
     merged.aiSelections = Object.fromEntries(Object.entries(merged.aiSelections ?? {}).filter(([scope, value]) =>
       /^(filing|panel|bot-[a-zA-Z0-9_-]{1,100})$/.test(scope) && value && ['claude', 'codex'].includes(value.engine) && typeof value.model === 'string' && value.model.length <= 200))

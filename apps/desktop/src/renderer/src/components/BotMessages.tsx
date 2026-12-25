@@ -31,7 +31,7 @@ const withRise = (node: ReactNode, rise: boolean): ReactNode => rise && isValidE
 export type Speaker = { id: string; name: string; avatar?: BotDto['avatar'] }
 type TurnKind = 'card' | 'pending'
 type Quote = { id: string; name: string; text: string }
-type TurnProps = { quote?: Quote | undefined; onReply?: ((id: string) => void) | undefined; message: BotMessage; kind: TurnKind; activity: string | null; live: boolean; arrived: boolean; divider: string | null; lang: ThreadLang; anchor: string; skipFiles: string; speaker?: Speaker; who?: Speaker | undefined; stepping?: boolean; time: string | null; stamp: boolean; roster?: readonly Callable[] | undefined; past: boolean; onResend?: (() => void) | undefined; wait?: 'queued' | 'unresolved' | undefined; fold: boolean }
+type TurnProps = { quote?: Quote | undefined; onReply?: ((id: string) => void) | undefined; message: BotMessage; kind: TurnKind; activity: string | null; live: boolean; arrived: boolean; divider: string | null; lang: ThreadLang; anchor: string; skipFiles: string; speaker?: Speaker; who?: Speaker | undefined; stepping?: boolean; time: string | null; stamp: boolean; roster?: readonly Callable[] | undefined; past: boolean; onResend?: ((failure: BotMessage) => void) | undefined; wait?: 'queued' | 'unresolved' | undefined; fold: boolean }
 
 const quoteLine = (text: string): string => (text.split('\n').find(line => line.trim()) ?? '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_\x60#>|]/g, '').trim()
 const showTurn = (id: string): void => {
@@ -114,7 +114,7 @@ const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, kind
     {divider}
     {speaker && <div className="bubble-speaker" data-testid="bubble-speaker"><Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={28} state={kind === 'pending' ? stepping ? 'working' : 'thinking' : undefined} /><span>{speaker.name}</span></div>}
     {failed(m)
-      ? <div className={`bubble-failed${past ? ' past' : ''}`} data-testid="bubble-failed"><ErrorAnswer text={m.text} kind={m.errorKind} lang={lang} />{onResend && <button type="button" className="text-button" data-testid="bubble-resend" onClick={onResend}>{threadWords(lang).resend}</button>}</div>
+      ? <div className={`bubble-failed${past ? ' past' : ''}`} data-testid="bubble-failed"><ErrorAnswer text={m.text} kind={m.errorKind} lang={lang} />{onResend && <button type="button" className="text-button" data-testid="bubble-resend" onClick={() => onResend(m)}>{threadWords(lang).resend}</button>}</div>
       : kind === 'pending'
         ? <ActivityLine label={activity ?? ''} face={speaker ? undefined : who && <Avatar name={who.name} seed={who.id} {...avatarFace(who.avatar)} size={28} state={stepping ? 'working' : 'thinking'} />} />
         : drawnBubbles(m, lang).map(text => <div key="answer" className="bubble-msg assistant" style={{ '--copy-anchor': anchor } as CSSProperties} {...when}>
@@ -141,7 +141,7 @@ export function BotMessages({ firstKey = 0, scope, group = false, messages, bots
   speakers?: Readonly<Record<string, SpeakerWork>>
   waiting?: readonly string[]
   roster?: readonly Callable[]
-  onResend?: () => void
+  onResend?: (failure: BotMessage) => void
   onReply?: ((id: string) => void) | undefined
   after?: (message: BotMessage) => ReactNode
   foot?: ReactNode
@@ -189,7 +189,7 @@ export function BotMessages({ firstKey = 0, scope, group = false, messages, bots
       return <Fragment key={firstKey + i}>{lateReply(shown, i) && <p className="late-reply" data-testid="late-reply">{threadT(lang)('group.lateReply')}</p>}<MessageTurn {...m.role === 'user' && m.re ? { quote: replyQuote(shown, m.re, bots, self, lang) } : {}} onReply={kinds[i] === 'card' && !m.streaming && !failed(m) ? onReply : undefined} message={m} kind={kinds[i]!} activity={kinds[i] === 'pending' ? activityLabel(threadT(lang), lane.lines, lane.awaiting, speaker?.name.trim()) : null} {...kinds[i] === 'pending' ? { who: speaker, stepping: lane.lines.some(isStep) } : {}} live={live} arrived={arrived} divider={dividers[i] ? dividerLabel(m.at!, lang, now) : null} lang={lang} anchor={`${anchorBase}-${i}`}
         skipFiles={skips[i]!} {...(runStart && speaker ? { speaker } : {})} time={m.at ? bubbleTime(m.at, lang) : null} stamp={runEnd[i]!} roster={roster}
         fold={group && !jobs.jobs.some(job => m.key?.startsWith(`${job.id}:`))} past={shown.slice(i + 1).some(later => later.role === 'user')} wait={m.role !== 'user' ? undefined : m.unresolved ? 'unresolved' : m.inbox && !m.aside && waiting.includes(m.inbox) ? 'queued' : undefined}
-        onResend={!busy && i === shown.length - 1 && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{withRise(trailing[i], noted)}</div>}</Fragment>
+        onResend={!busy && failed(m) && failedTurnAsks(shown, i).length > 0 ? onResend : undefined} />{trailing[i] && <div className={noted ? 'turn-after arrived' : 'turn-after'}>{withRise(trailing[i], noted)}</div>}</Fragment>
     })}
     {foot && <div className={arrivedAt(notes.current, FOOT) ? 'turn-after arrived' : 'turn-after'}>{withRise(foot, arrivedAt(notes.current, FOOT))}</div>}
     {children}

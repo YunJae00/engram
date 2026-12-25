@@ -69,8 +69,9 @@ function alignAt(coverage: string[], next: string[]): number {
 
 export function failedTurnAsks(list: readonly BotMessage[], at: number): BotMessage[] {
   const failure = list[at], above = list[at - 1]
-  if (failure?.turn) return list.filter(m => m.role === 'user' && m.turn === failure.turn)
-  return above?.role === 'user' && !above.aside ? [above] : []
+  const asks = failure?.turn ? list.filter(m => m.role === 'user' && m.turn === failure.turn) : above?.role === 'user' && !above.aside ? [above] : []
+  const words = asks.map(m => m.text).filter(Boolean).join('\n\n'), files = asks.flatMap(m => m.attachments ?? []).join('\n')
+  return list.slice(at + 1).some(m => m.role === 'user' && !m.by && m.text === words && (m.attachments ?? []).join('\n') === files) ? [] : asks
 }
 
 export { botChannel }
@@ -376,10 +377,11 @@ export function createBotThreads(initialSelected: string | null = null) {
       patch(id, { doneSeen: thread(id).doneSeen + 1 })
     },
     fail,
-    failedAsks(id: string): { text: string; attachments: string[] }[] {
+    failedAsks(id: string, failure?: BotMessage): { text: string; attachments: string[] }[] {
       const { messages, busy } = thread(id)
-      if (busy || !messages.at(-1)?.error) return []
-      return failedTurnAsks(messages, messages.length - 1).map(m => ({ text: m.text, attachments: m.attachments ?? [] }))
+      const at = failure ? messages.indexOf(failure) : messages.length - 1
+      if (busy || !messages[at]?.error) return []
+      return failedTurnAsks(messages, at).map(m => ({ text: m.text, attachments: m.attachments ?? [] }))
     },
     noteUser(id: string, text: string, attachments: string[] = [], absorbed = false, re?: string): void {
       const current = thread(id), open = current.busy && absorbed ? streamingAt(current.messages) : -1

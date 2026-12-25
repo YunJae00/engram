@@ -110,7 +110,6 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   chatAttachmentPreview(id: string): Promise<ChatAttachmentPreviewDto>
   chatAttachmentCopy(id: string): Promise<void>
   copyText(text: string, html?: string): Promise<void>
-  activityGet(): Promise<boolean>
   reportLongTask(ms: number): void
   dimTitleBar(on: boolean): void
   titleBarOnList(on: boolean): void

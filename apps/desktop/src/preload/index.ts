@@ -49,7 +49,6 @@ const api: EngramApi = {
   chatSend: (request: ChatRequestDto) => ipcRenderer.invoke('chat:send', request),
   chatAttach: (name, data) => ipcRenderer.invoke('chat:attach', name, data),
   copyText: (text, html) => ipcRenderer.invoke('clipboard:writeText', text, html),
-  activityGet: () => ipcRenderer.invoke('activity:get'),
   reportLongTask: (ms: number) => ipcRenderer.send('ui:longtask', ms),
   dimTitleBar: (on: boolean) => ipcRenderer.send('window:dim', on),
   titleBarOnList: (on: boolean) => ipcRenderer.send('window:onList', on),

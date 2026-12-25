@@ -16,7 +16,8 @@ import { app, powerMonitor } from 'electron'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { SemanticStatusDto } from '../shared/types.js'
-import { broadcast, isLibrarianBusy } from './ipc.js'
+import { isLibrarianBusy } from './ipc.js'
+import { flog } from './flog.js'
 import { fabricAfterIndex } from './memory-fabric.js'
 import { EmbeddingClient } from './embedding-client.js'
 import { embeddingAssets } from './embedding-assets.js'
@@ -161,6 +162,15 @@ function deferForMemory(): void {
   state.timer = setTimeout(() => void bringUp(), 60_000).unref()
 }
 
+let failure = ''
+function failed(err: unknown): void {
+  const detail = String((err as Error).message ?? err).slice(0, 160)
+  if (state.status !== 'error' || failure !== detail) flog('semantic', detail)
+  failure = detail
+  state.status = 'error'
+  state.detail = detail
+}
+
 async function reindex(): Promise<void> {
   const ctx = state.ctx
   if (closed || !ctx || state.busy) return
@@ -215,10 +225,7 @@ async function reindex(): Promise<void> {
       deferForMemory()
       return
     }
-    const wasError = state.status === 'error'
-    state.status = 'error'
-    state.detail = String((err as Error).message ?? err).slice(0, 160)
-    if (!wasError) broadcast({ type: 'semantic:error', detail: state.detail })
+    failed(err)
   } finally {
     state.busy = false
   }
@@ -263,18 +270,15 @@ async function bringUp(): Promise<void> {
   try {
     if (!await ensureExtractor()) { deferForMemory(); return }
     if (state.ctx) await reindex()
-    else if (state.status === 'loading') state.detail = 'model ready'
+    else if (state.status === 'loading' || state.status === 'error') {
+      state.status = 'loading'
+      state.detail = 'model ready'
+    }
   } catch (err) {
     if (closed) return
-    const wasError = state.status === 'error'
-    state.status = 'error'
-    state.detail = String((err as Error).message ?? err).slice(0, 160)
-    if (!wasError) broadcast({ type: 'semantic:error', detail: state.detail })
+    failed(err)
     setTimeout(() => {
-      if (state.status === 'error') {
-        state.status = 'loading'
-        void bringUp()
-      }
+      if (state.status === 'error') void bringUp()
     }, 10 * 60_000)
   }
 }

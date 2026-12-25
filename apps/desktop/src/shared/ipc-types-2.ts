@@ -34,8 +34,6 @@ export type EngramEvent =
   | { type: 'notes:delta'; upserts: NoteDto[]; removed: string[] }
   | { type: 'filing:start' }
   | { type: 'filing:done' }
-  | { type: 'mcp:autoconnected'; targets: string[] }
-  | { type: 'semantic:error'; detail: string }
   | { type: 'engines:detected' }
   | { type: 'models:changed' }
   | { type: 'accounts:changed'; accounts: import('./account-profiles.js').AccountProfiles }
@@ -111,7 +109,7 @@ export type EngramEvent =
   | { type: 'routine:wall'; routineId: string; channel?: string; wall: 'login' | 'captcha' }
   | { type: 'routine:logged'; routineId: string; channel?: string; name: string; outcome: 'done' | 'failed' | 'aborted'; cardId?: string; error?: string }
   | { type: 'vault:ready' }
-  | { type: 'vault:error'; message: string; root: string }
+  | { type: 'vault:error'; root: string }
 
 export type AgentInputDto =
   | {

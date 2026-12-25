@@ -28,7 +28,7 @@ it('coalesces graph refreshes during note bursts and cancels them on unmount', a
     absorbResetRef: { current: null }, cardsInboxTimer: { current: null },
     pendingTimer: { current: null }, publishTimer: { current: null },
     latest: { current: { t, showToast: vi.fn() } }, notesRef: { current: new Map() },
-    wasAbsorbing: { current: false }, refresh: vi.fn(async () => {}),
+    refresh: vi.fn(async () => {}),
     refreshCardsInboxSoon: vi.fn(), refreshPendingSoon: vi.fn(), schedulePublish: vi.fn(),
     setters: {
       absorb: vi.fn(), engines: vi.fn(), enginesDetected: vi.fn(),
@@ -57,6 +57,11 @@ it('coalesces graph refreshes during note bursts and cancels them on unmount', a
   expect(recover(otherError)).toBe(otherError)
   const quota = { kind: 'done', running: false, haltReason: 'quota', deferred: 1 }
   expect(recover(quota)).toBe(quota)
+  const toast = vi.mocked(options.latest.current.showToast)
+  for (const inside of [{ type: 'semantic:error', detail: 'model files are not on this computer' }, { type: 'mcp:autoconnected', targets: ['desk'] }]) fake.event!(inside as never)
+  expect(toast).not.toHaveBeenCalled()
+  fake.event!({ type: 'routine:logged', routineId: 'r-1', name: 'Friday tidy', outcome: 'done' } as never)
+  expect(toast).toHaveBeenCalledOnce()
   delta()
   cleanup()
   await vi.advanceTimersByTimeAsync(200)

@@ -3,7 +3,7 @@ import os from 'node:os'
 import { appendFile, mkdir, readdir, readFile, unlink } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import { join } from 'node:path'
-import { app, ipcMain } from 'electron'
+import { app } from 'electron'
 import { writeJsonFile, isScreen } from 'core'
 import { activityScript } from './activity-script.js'
 import { rememberAppPath } from './app-icons.js'
@@ -183,10 +183,6 @@ export async function startActivityWatch(vault: VaultContext): Promise<void> {
   void pruneOldDays(vault)
   const state = await readState()
   if (state.enabled !== false) startSampler()
-}
-
-export function registerActivityIpc(): void {
-  ipcMain.handle('activity:get', () => isActivityWatchEnabled())
 }
 
 export function stopActivityWatch(): void {

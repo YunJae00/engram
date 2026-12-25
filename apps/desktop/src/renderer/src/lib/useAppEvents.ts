@@ -38,14 +38,11 @@ interface AppEventsOptions {
   pendingTimer: MutableRefObject<number | null>
   publishTimer: MutableRefObject<number | null>
   setters: EventSetters
-  wasAbsorbing: MutableRefObject<boolean>
   refresh(): Promise<void>
   refreshCardsInboxSoon(): void
   refreshPendingSoon(): void
   schedulePublish(): void
 }
-
-const DESK_NOTICE_KEY = 'engram.deskJournal.noticed'
 
 export function useAppEvents(options: AppEventsOptions): void {
   const {
@@ -56,7 +53,6 @@ export function useAppEvents(options: AppEventsOptions): void {
     pendingTimer,
     publishTimer,
     setters,
-    wasAbsorbing,
     refresh,
     refreshCardsInboxSoon,
     refreshPendingSoon,
@@ -85,15 +81,6 @@ export function useAppEvents(options: AppEventsOptions): void {
       .then((ready) => {
         if (!ready) return
         loadVault()
-        if (localStorage.getItem(DESK_NOTICE_KEY) === null) {
-          localStorage.setItem(DESK_NOTICE_KEY, '1')
-          void api
-            .activityGet()
-            .then((on) => {
-              if (on) latest.current.showToast(latest.current.t('toast.deskJournalNotice'))
-            })
-            .catch(() => undefined)
-        }
       })
       .catch(() => undefined)
 
@@ -102,7 +89,7 @@ export function useAppEvents(options: AppEventsOptions): void {
         setters.pressAsks((held) => held.some((ask) => ask.channel === event.channel) ? held.filter((ask) => ask.channel !== event.channel) : held)
       }
       if (event.type === 'vault:ready') loadVault()
-      if (event.type === 'vault:error') setters.vaultError({ message: event.message, root: event.root })
+      if (event.type === 'vault:error') setters.vaultError({ root: event.root })
       if (event.type === 'vault:changed') refreshCardsInboxSoon()
       if (event.type === 'notes:delta') {
         refreshFabricSoon()
@@ -113,10 +100,6 @@ export function useAppEvents(options: AppEventsOptions): void {
       }
       if (event.type === 'filing:start') setters.filing(true)
       if (event.type === 'filing:done') setters.filing(false)
-      if (event.type === 'mcp:autoconnected') {
-        latest.current.showToast(latest.current.t('toast.mcpConnected', { targets: event.targets.join(', ') }))
-      }
-      if (event.type === 'semantic:error') latest.current.showToast(latest.current.t('toast.semanticError'))
       if (event.type === 'sweep:start') {
         setters.sweepStatus({ running: true, kind: 'running' })
         setters.sweepStartedAt(Date.now())
@@ -146,13 +129,7 @@ export function useAppEvents(options: AppEventsOptions): void {
           window.clearTimeout(absorbResetRef.current)
           absorbResetRef.current = null
         }
-        if (pending > 0) {
-          wasAbsorbing.current = true
-        } else if (event.total > 0) {
-          if (wasAbsorbing.current) {
-            wasAbsorbing.current = false
-            latest.current.showToast(latest.current.t('toast.absorbed'))
-          }
+        if (pending === 0 && event.total > 0) {
           absorbResetRef.current = window.setTimeout(() => {
             setters.absorb((previous) => (previous.pending === 0 ? { pending: 0, total: 0 } : previous))
             absorbResetRef.current = null

@@ -22,7 +22,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [activity, setActivity] = useState<Activity>('bots')
   const [theme, setTheme] = useState<'light' | 'dark'>(() => document.documentElement.dataset['theme'] === 'dark' ? 'dark' : 'light')
   const [vaultReady, setVaultReady] = useState(false)
-  const [vaultError, setVaultError] = useState<{ message: string; root: string } | null>(null)
+  const [vaultError, setVaultError] = useState<{ root: string } | null>(null)
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -76,7 +76,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [pressAsks, setPressAsks] = useState<AppState['pressAsks']>([])
   const [toast, setToast] = useState<AppState['toast']>(null)
   const toastId = useRef(0)
-  const wasAbsorbing = useRef(false)
   const absorbResetRef = useRef<number | null>(null)
 
   const refreshNotes = useCallback(async () => {
@@ -160,7 +159,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     notesRef,
     pendingTimer,
     publishTimer,
-    wasAbsorbing,
     refresh,
     refreshCardsInboxSoon,
     refreshPendingSoon,

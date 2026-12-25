@@ -27,7 +27,7 @@ import { appendFileSync, mkdirSync } from 'node:fs'
 import { quitGuard } from './quit-guard.js'
 import { logResponsiveness, watchResponsiveness } from './performance-health.js'
 import { keepWindowState, loadWindowState, MAIN_SIZE, placeWindow, ROOM_SIZE } from './window-state.js'
-import { registerActivityIpc, startActivityWatch, stopActivityWatch } from './activity-watch.js'
+import { startActivityWatch, stopActivityWatch } from './activity-watch.js'
 import { registerMemoryFabricIpc, startMemoryFabric } from './memory-fabric.js'
 import { startKeeper, stopKeeper } from './keeper.js'
 import { keepAppsOff } from './app-use.js'
@@ -37,6 +37,7 @@ import { runtimeProcessesRunning, stopRuntimeProcesses } from './process-client.
 import { startSessionWatch, stopSessionWatch } from './session-watch.js'
 import { registerTeamIpc, startAutoSync } from './team.js'
 import { createTray, type TrayHandle } from './tray.js'
+import { trayNoteOnce } from './tray-note.js'
 import { appMenu } from './app-menu.js'
 import { checkForUpdatesNow, installUpdateNow, startUpdater, updateStateNow } from './updater.js'
 import { configuredVaultRoot, openVaultContext, resolveEngines, saveVaultRoot, type VaultContext } from './vault.js'
@@ -274,6 +275,7 @@ async function createMainWindow(hash?: string): Promise<void> {
     if (!quitting && !isHidden) {
       event.preventDefault()
       win.hide()
+      if (tray) void trayNoteOnce(() => uiLang().then(lang => ({ title: tIn(lang, 'tray.tip'), body: tIn(lang, 'tray.note') }))).catch(error => flog('tray-note', error))
     }
   })
   await loadRenderer(win, hash)
@@ -582,7 +584,6 @@ app.whenReady().then(async () => {
   powerMonitor.on('lock-screen', () => stopDesktopControl('The computer was locked.'))
   powerMonitor.on('suspend', () => stopDesktopControl('The computer is sleeping.'))
   registerEngineIpc()
-  registerActivityIpc()
   registerMemoryFabricIpc()
   installCloudEngines()
   startUpdater((state) => {
@@ -604,10 +605,9 @@ app.whenReady().then(async () => {
       await bootVault(root)
       broadcast({ type: 'vault:ready' })
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      console.error('vault failed to open:', err)
+      flog('vault-open-failed', `${root}: ${err instanceof Error ? err.message : String(err)}`)
       vaultFailed = true
-      broadcast({ type: 'vault:error', message, root })
+      broadcast({ type: 'vault:error', root })
     }
   } else {
     await createMainWindow('onboarding')

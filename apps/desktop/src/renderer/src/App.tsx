@@ -147,9 +147,6 @@ function MainShell() {
     {vaultError ? (
       <div className="empty-view vault-failed" data-testid="vault-failed">
         <strong>{t('shell.failedTitle')}</strong>
-        <p>{t('shell.failedBody')}</p>
-        <code className="vault-failed-path">{vaultError.root}</code>
-        <code className="vault-failed-why">{vaultError.message}</code>
         <div className="vault-failed-actions">
           <button onClick={() => void api.revealVaultRoot(vaultError.root)}>{t('shell.failedReveal')}</button>
           <button onClick={() => void api.relaunch()}>{t('shell.failedRetry')}</button>

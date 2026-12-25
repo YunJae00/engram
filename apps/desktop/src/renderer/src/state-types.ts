@@ -30,7 +30,7 @@ export interface AppState {
   setActivity(a: Activity): void
   theme: 'light' | 'dark'
   vaultReady: boolean
-  vaultError: { message: string; root: string } | null
+  vaultError: { root: string } | null
   enginesDetected: boolean
   fabric: BrainFabricDto
   notes: NoteDto[]
