@@ -541,7 +541,7 @@ test('assign runs each agent as a member of their own, adds an unknown name on t
 
 test('assign answers with what started as facts, never closes the turn, and leaves the work running in the background', async () => {
   const o = await office()
-  expect(facts(await o.assign({ ask: '다음 달 대전 IT 행사 일정', parts: [{ who: '지민', brief: '다음 달 대전 IT 행사 일정 정리' }] }))).toEqual({ started: [{ who: '지민', part: '다음 달 대전 IT 행사 일정 정리' }], ...RUNS })
+  expect(facts(await o.assign({ ask: '다음 달 대전 IT 모임 날짜', parts: [{ who: '지민', brief: '다음 달 대전 IT 모임 날짜 정리' }] }))).toEqual({ started: [{ who: '지민', part: '다음 달 대전 IT 모임 날짜 정리' }], ...RUNS })
   expect(o.tool.closes).toBeUndefined()
   expect(o.later).toEqual([['m1']])
   expect(o.task.team!.members[0]).toMatchObject({ background: true, state: 'hired', role: '지민' })
@@ -1492,8 +1492,8 @@ test('c9 fix 5: each later hand-off in one thread comes back as its own facts na
     return facts(line)
   }
   const o = await office()
-  expect(await said(o, { ask: '다음 달 대전 IT 행사 일정', parts: [{ who: '지민', brief: '다음 달 대전 IT 행사 일정 정리' }] })).toEqual({ started: [{ who: '지민', part: '다음 달 대전 IT 행사 일정 정리' }], ...RUNS })
-  expect(await said(o, { ask: '홍보 문구 3개', parts: [{ who: '서연', brief: '홍보 문구 3개 써줘' }] })).toEqual({ started: [{ who: '서연', part: '홍보 문구 3개 쓰기' }], ...RUNS })
+  expect(await said(o, { ask: '다음 달 대전 IT 모임 날짜', parts: [{ who: '지민', brief: '다음 달 대전 IT 모임 날짜 정리' }] })).toEqual({ started: [{ who: '지민', part: '다음 달 대전 IT 모임 날짜 정리' }], ...RUNS })
+  expect(await said(o, { ask: '알림 글귀 세 개', parts: [{ who: '서연', brief: '알림 글귀 세 개 써줘' }] })).toEqual({ started: [{ who: '서연', part: '알림 글귀 세 개 쓰기' }], ...RUNS })
   o.finish(['m1'])
   expect(await said(o, { ask: '부산 맛집 목록', parts: [{ who: '지민', brief: '부산 맛집 목록 정리' }] })).toEqual({ started: [{ who: '지민', part: '부산 맛집 목록 정리' }], ...RUNS })
   const p = await office()
@@ -1503,7 +1503,7 @@ test('c9 fix 5: each later hand-off in one thread comes back as its own facts na
   p.finish(['m3', 'm4'])
   expect(await said(p, { ask: '대전 날씨로 글귀 한 줄', parts: [{ who: '지민', brief: '이번 주말 대전 날씨 찾기' }], then: { who: '서연', brief: '글귀 한 줄 써줘' } })).toEqual({ started: [{ who: '지민', part: '이번 주말 대전 날씨 찾기', thenTo: '서연' }], ...RUNS })
   delete p.task.team
-  expect(await said(p, { ask: '부산 날씨로 문구 한 줄', parts: [{ who: '지민', brief: '이번 주말 부산 날씨 찾기' }], then: { who: '서연', brief: '문구 한 줄 써줘' } })).toEqual({ started: [{ who: '지민', part: '이번 주말 부산 날씨 찾기', thenTo: '서연' }], ...RUNS })
+  expect(await said(p, { ask: '부산 날씨로 문구 한 줄', parts: [{ who: '지민', brief: '오는 토요일 울산 날씨 찾기' }], then: { who: '서연', brief: '글귀 한 줄 적어줘' } })).toEqual({ started: [{ who: '지민', part: '오는 토요일 울산 날씨 찾기', thenTo: '서연' }], ...RUNS })
 })
 
 test('c9b r2: assign stores each teammate\'s own voice, the one the person gave, on their part and on the one their work is handed to', async () => {
