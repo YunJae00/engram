@@ -37,7 +37,7 @@ it('in a group room an unnamed message goes to one member: its row opens at once
   const events: EngramEvent[] = []
   const untap = tapBroadcast(event => { events.push(event) })
   const mine = place(room, world.bot.id).channel, theirs = place(room, other.id).channel
-  const drawn = (): string[] => events.flatMap(event => 'channel' in event && event.channel === mine && (event.type === 'chat:token' || event.type === 'chat:first' || event.type === 'chat:done') ? [event.type === 'chat:token' ? event.reset ? 'reset' : event.text ? 'words' : 'row' : event.type] : [])
+  const drawn = (): string[] => events.flatMap(event => 'channel' in event && event.channel === mine && (event.type === 'chat:token' || event.type === 'chat:first' || event.type === 'chat:done') ? [event.type === 'chat:token' ? event.text ? 'words' : 'row' : event.type] : [])
   const rows = async (): Promise<string[]> => (await readBotTranscript(world.paths, room)).filter(turn => !turn.event).map(turn => `${turn.by?.name ?? '나'}>${turn.text}`)
   try {
     registerIpc(world.ctx)

@@ -180,8 +180,6 @@ it('leaves words said after a finished short answer to the host as their own tur
   await sendBotMessage(client, store, 'one', 'Make it Dec 6')
   expect(client.chatSay).toHaveBeenLastCalledWith('bot-one', 'Make it Dec 6', [])
   expect(store.thread('one').waiting).toEqual([])
-  store.handleEvent({ type: 'chat:token', channel: 'bot-one', text: ' and remember it.\n\n' })
-  store.handleEvent({ type: 'chat:token', channel: 'bot-one', text: '', reset: true })
   expect(store.thread('one').busy).toBe(true)
   wrappingUp = true
   await sendBotMessage(client, store, 'one', 'What is the date now?')

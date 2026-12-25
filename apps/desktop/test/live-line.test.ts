@@ -55,8 +55,7 @@ describe('the one live line', () => {
     const shown = () => [...draw().matchAll(/data-testid="activity-label">([^<]*)</g)].map(match => match[1])
     store.load(room, [{ role: 'user', text: '이번 주 물때 알려줘' }])
     for (const mate of mates) {
-      store.handleEvent({ type: 'chat:token', channel: `bot-${room}@${mate.id}`, by: mate, text: `${mate.name}도 볼게요.` })
-      store.handleEvent({ type: 'chat:token', channel: `bot-${room}@${mate.id}`, by: mate, text: '', reset: true })
+      store.handleEvent({ type: 'chat:token', channel: `bot-${room}@${mate.id}`, by: mate, text: '' })
     }
     store.handleEvent({ type: 'bot:step', channel: `bot-${room}@${mates[0]!.id}`, line: 'search_web: 이번 주 물때표' })
     expect(shown()).toEqual(['“이번 주 물때표” 검색하는 중', '게가 입력하고 있어요'])

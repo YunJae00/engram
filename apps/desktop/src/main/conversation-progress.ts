@@ -34,8 +34,7 @@ export function conversationProgress() {
       if (event.type === 'chat:done' || event.type === 'chat:error') { said.delete(channel); since.delete(channel); work.delete(channel); return }
       if ('by' in event && event.by) return
       if (event.type === 'chat:token') {
-        if (event.reset) { said.delete(channel); since.delete(channel) }
-        else if (event.text.trim() && !said.has(channel)) { said.add(channel); since.set(channel, new Date().toISOString()) }
+        if (event.text.trim() && !said.has(channel)) { said.add(channel); since.set(channel, new Date().toISOString()) }
       } else if (event.type === 'chat:first') {
         said.delete(channel); since.delete(channel)
       } else if (event.type === 'bot:step') {

@@ -307,7 +307,7 @@ describe('jobs reached through the answer path', () => {
       const taken = new Promise<void>(go => { cut = go })
       job.onSteerable?.(async () => { cut(); return true })
       job.onResponseStart?.()
-      job.onToken?.('우물 깊이는 ')
+      job.onToken?.('우물부터 볼게요. 깊이는 ')
       await taken
       job.onResponseStart?.()
       job.onToken?.('돌계단도 셀게요.')
@@ -327,7 +327,7 @@ describe('jobs reached through the answer path', () => {
       const taken = new Promise<void>(go => { cut = go })
       job.onSteerable?.(async () => { cut(); return true })
       job.onResponseStart?.()
-      job.onToken?.('옥상 높이는 ')
+      job.onToken?.('옥상부터 볼게요. 높이는 ')
       await taken
       await new Promise(resolve => setTimeout(resolve, 400))
       job.onResponseStart?.()
@@ -451,14 +451,14 @@ describe('jobs reached through the answer path', () => {
     const engine = fakeEngine(async (job, call) => {
       if (job.tools.some(tool => tool.name === 'hand_back')) return '온실은 열 시에 열어요. http://example.org/greenhouse'
       if (job.prompt.includes(HANDED_BACK.slice(0, 50))) {
-        job.onToken?.('열 시에 열어요.')
+        job.onToken?.('열 시에 열어요. 월요일은 쉬어요.')
         await new Promise(resolve => setTimeout(resolve, 200))
-        return '열 시에 열어요.'
+        return '열 시에 열어요. 월요일은 쉬어요.'
       }
       await call('assign', { ask: '온실 개장 시간을 지민에게 맡겨줘', parts: [{ who: '지민', brief: '온실 개장 시간 조사', make: true }] })
       return '지민에게 맡겼어요.'
     })
-    const [row] = await runCases([{ id: 'greenhouse-report-time', team: [{ name: '지민', role: '조사 담당' }], ask: () => '온실 개장 시간을 지민에게 맡겨줘', grade: run => ({ report: run.reports.length === 1, visibleBeforeCompletion: run.doneMs - (run.reports[0]?.ms ?? Infinity) >= 150, oneResultRow: run.thread.filter(one => one.result).map(one => one.text).join() === '열 시에 열어요.' }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    const [row] = await runCases([{ id: 'greenhouse-report-time', team: [{ name: '지민', role: '조사 담당' }], ask: () => '온실 개장 시간을 지민에게 맡겨줘', grade: run => ({ report: run.reports.length === 1, visibleBeforeCompletion: run.doneMs - (run.reports[0]?.ms ?? Infinity) >= 150, oneResultRow: run.thread.filter(one => one.result).map(one => one.text).join() === '열 시에 열어요. 월요일은 쉬어요.' }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
     expect(row.checks).toEqual({ report: true, visibleBeforeCompletion: true, oneResultRow: true })
   })
 
@@ -545,7 +545,7 @@ describe('jobs reached through the answer path', () => {
       if (job.tools.some(tool => tool.name === 'assign')) {
         calls.push(job.prompt)
         const steered = new Promise<void>(heard => job.onSteerable?.(async () => { heard(); return true }))
-        job.onToken?.('살펴볼게요.')
+        job.onToken?.('정원부터 살펴볼게요. 꽃 이름을 적어 둘게요.')
         await steered
       }
       return '살펴볼게요.'

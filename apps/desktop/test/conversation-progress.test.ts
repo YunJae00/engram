@@ -158,7 +158,7 @@ it('no process code writes an interim sentence of a model to a stored thread', (
   expect(writes.filter(([, call]) => /\bprogress\b(?!Work)/.test(call!))).toEqual([])
 })
 
-it('a reply\'s start is when its own words began: a group member\'s delivered reply, a kept first line and a reset each end the old start', () => {
+it('a reply\'s start is when its own words began: a group member\'s delivered reply, and a kept line each end the old start', () => {
   const watch = conversationProgress(), lane = 'bot-group-x@ara', at = (iso: string) => vi.setSystemTime(new Date(iso))
   at('2026-12-20T03:00:01.000Z'); watch.observe({ type: 'chat:token', channel: lane, text: '토요일이 좋아요.' } as EngramEvent)
   at('2026-12-20T03:00:02.000Z'); watch.observe({ type: 'chat:done', channel: lane, text: '토요일이 좋아요.', by: { id: 'ara', name: '아라' } } as EngramEvent)
@@ -167,7 +167,7 @@ it('a reply\'s start is when its own words began: a group member\'s delivered re
   at('2026-12-20T03:05:03.000Z'); watch.observe({ type: 'chat:first', channel: lane, id: 'f', key: 'first:f', text: '달력부터 볼게요.' } as EngramEvent)
   at('2026-12-20T03:05:09.000Z'); watch.observe({ type: 'chat:token', channel: lane, text: '금요일은 비어 있어요.' } as EngramEvent)
   expect(shownAt(lane)).toBe('2026-12-20T03:05:09.000Z')
-  at('2026-12-20T03:05:12.000Z'); watch.observe({ type: 'chat:token', channel: lane, text: '', reset: true } as EngramEvent)
+  at('2026-12-20T03:05:12.000Z'); watch.observe({ type: 'chat:first', channel: lane, id: 'g', key: 'first:g', text: '금요일은 비어 있어요.' } as EngramEvent)
   at('2026-12-20T03:05:20.000Z'); watch.observe({ type: 'chat:token', channel: lane, text: '금요일 저녁이에요.' } as EngramEvent)
   expect(shownAt(lane)).toBe('2026-12-20T03:05:20.000Z')
 })

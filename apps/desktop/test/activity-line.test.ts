@@ -17,14 +17,8 @@ const narration = ['폴더가 비어 있어서 다운로드 폴더도 볼게요.
 function working(): Store {
   const store = createBotThreads()
   store.begin(id, '지난달 택시 영수증 합계 내줘')
-  store.handleEvent({ type: 'chat:token', channel, text: ack })
-  store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
   store.handleEvent({ type: 'bot:step', channel, line: 'list_files: 영수증' })
-  for (const said of narration) {
-    store.handleEvent({ type: 'chat:token', channel, text: said })
-    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
-    store.handleEvent({ type: 'bot:step', channel, line: 'read_file: 다운로드/택시.pdf' })
-  }
+  for (let step = 0; step < narration.length; step++) store.handleEvent({ type: 'bot:step', channel, line: 'read_file: 다운로드/택시.pdf' })
   return store
 }
 
@@ -65,8 +59,6 @@ describe('the live activity line', () => {
     const store = working()
     const step = lines(draw(store))[0]
     store.noteUser(id, '카드 영수증도 같이 봐줘', [], true)
-    store.handleEvent({ type: 'chat:token', channel, text: '카드 영수증도 넣을게요.' })
-    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
     await vi.waitFor(() => expect(lines(draw(store))).toEqual([step]))
     expect(store.thread(id).workLines.at(-1)).toBe('read_file: 다운로드/택시.pdf')
     expect(draw(store)).not.toContain('카드 영수증도 넣을게요.')
@@ -80,8 +72,6 @@ describe('the live activity line', () => {
   it('says who is typing before the first step, never the bot\'s own sentence', async () => {
     const store = createBotThreads()
     store.begin(id, '거실 전등 교체 업체 알아봐 줘')
-    store.handleEvent({ type: 'chat:token', channel, text: '동네 업체 목록부터 볼게요.' })
-    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
     await vi.waitFor(() => expect(lines(draw(store))).toEqual(['하늘이 입력하고 있어요']))
   })
 
@@ -96,7 +86,7 @@ describe('the live activity line', () => {
     expect(text(draw(store))).toContain('두 개 다 확인했어요. 목요일과 금요일에 와요.')
   })
 
-  it('draws words as they stream with the one line under them, hides them once a step follows, and the answer lands whole after a message sent mid-work', async () => {
+  it('draws words as they stream with the one line under them, keeps them as a row once a step follows, and the answer lands whole after a message sent mid-work', async () => {
     const store = createBotThreads()
     store.begin(id, '어제 동아리 모임 내용 간추려 줘')
     store.handleEvent({ type: 'chat:token', channel, text: '회의록부터 펼쳐 볼게요.' })
@@ -109,20 +99,20 @@ describe('the live activity line', () => {
     expect(lines(draw(store))).toEqual(['하늘이 입력하고 있어요'])
     expect(steered.indexOf('회의록부터')).toBeLessThan(steered.indexOf('누가 맡는지도'))
     expect(steered.indexOf('누가 맡는지도')).toBeLessThan(steered.indexOf('하늘이 입력하고 있어요'))
-    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
+    store.handleEvent({ type: 'chat:first', channel, id: 'f-club', key: 'first:f-club', text: '회의록부터 펼쳐 볼게요.' })
     store.handleEvent({ type: 'bot:step', channel, line: 'read_file: 동아리 회의록.md' })
-    expect(draw(store)).not.toContain('회의록부터')
+    expect(text(draw(store)).indexOf('회의록부터')).toBeLessThan(text(draw(store)).indexOf('누가 맡는지도'))
     expect(lines(draw(store))).toHaveLength(1)
     store.handleEvent({ type: 'chat:done', channel, text: '정해진 건 세 가지예요. 회비는 민서, 장소는 태오가 맡아요.' })
     await vi.waitFor(() => expect(store.thread(id).busy).toBe(false))
     const done = text(draw(store))
     expect(lines(draw(store))).toEqual([])
-    expect(done).not.toContain('회의록부터')
+    expect(done.indexOf('회의록부터')).toBeLessThan(done.indexOf('누가 맡는지도'))
     expect(done.indexOf('누가 맡는지도')).toBeLessThan(done.indexOf('정해진 건 세 가지예요.'))
     const reread = createBotThreads()
     reread.load(id, store.thread(id).messages)
     const back = text(draw(reread))
-    expect(back).not.toContain('회의록부터')
+    expect(back.indexOf('회의록부터')).toBeLessThan(back.indexOf('누가 맡는지도'))
     expect(back.indexOf('누가 맡는지도')).toBeLessThan(back.indexOf('정해진 건 세 가지예요.'))
   })
 
@@ -239,8 +229,7 @@ describe('the live activity line', () => {
   it('shows one line for a called-in bot working in a room that is otherwise idle, never its sentence, gone when it answers', async () => {
     const store = createBotThreads(), mate = { id: 'bot-mate', name: '바다' }
     store.load(id, [{ role: 'user', text: '@바다 이번 주 분리수거 날짜 알려줘' }])
-    store.handleEvent({ type: 'chat:token', channel, by: mate, text: '구청 공지부터 볼게요.' })
-    store.handleEvent({ type: 'chat:token', channel, by: mate, text: '', reset: true })
+    store.handleEvent({ type: 'chat:token', channel, by: mate, text: '' })
     expect(store.thread(id).busy).toBe(false)
     await vi.waitFor(() => expect(lines(draw(store))).toEqual(['바다가 입력하고 있어요']))
     expect(draw(store)).not.toContain('구청 공지부터 볼게요.')
@@ -254,8 +243,7 @@ describe('the live activity line', () => {
   it('gives every bot working at once its own line under its name, never its sentence, while the room\'s own bot works too', async () => {
     const store = working(), mates = [{ id: 'bot-river', name: '강' }, { id: 'bot-hill', name: '언덕' }]
     for (const mate of mates) {
-      store.handleEvent({ type: 'chat:token', channel, by: mate, text: `${mate.name} 쪽 자료부터 모을게요.` })
-      store.handleEvent({ type: 'chat:token', channel, by: mate, text: '', reset: true })
+      store.handleEvent({ type: 'chat:token', channel, by: mate, text: '' })
     }
     expect(store.thread(id).busy).toBe(true)
     const html = draw(store)

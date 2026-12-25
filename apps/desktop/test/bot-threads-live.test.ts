@@ -134,11 +134,9 @@ it('a shown scheduled run that ends with nothing to say leaves no row, even whil
   expect(botThreads.thread('silent-watch').busy).toBe(false)
 })
 
-it('a shown scheduled run that streamed a line before a step and then ends with nothing to say keeps neither line', () => {
+it('a shown scheduled run that ends with nothing to say after a word of it showed keeps no line', () => {
   botThreads.load('silent-step', [{ role: 'user', text: 'Sort the receipts' }, { role: 'assistant', text: 'Sorted' }])
   fixture.receive({ type: 'bot:scheduled', botId: 'silent-step', message: 'Look for overdue invoices' })
-  fixture.receive({ type: 'chat:token', channel: 'bot-silent-step', text: 'Opening the invoice folder.' })
-  fixture.receive({ type: 'chat:token', channel: 'bot-silent-step', text: '', reset: true })
   fixture.receive({ type: 'chat:token', channel: 'bot-silent-step', text: 'Still' })
   fixture.receive({ type: 'bot:quiet', botId: 'silent-step' })
   expect(botThreads.thread('silent-step').messages.map(m => m.text)).toEqual(['Sort the receipts', 'Sorted'])

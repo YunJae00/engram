@@ -10,7 +10,7 @@ const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/parity/shots/
 let app: ElectronApplication | undefined
 test.afterEach(async () => { await app?.close().catch(() => undefined) })
 
-const LONG = Array.from({ length: 30 }, (_, at) => `${at + 1}. 후보지 ${at + 1}번은 역에서 ${at + 3}분 거리예요.`).join('\n')
+const LONG = ['후보지를 역에서 가까운 순서로 골라 봤어요. 아래에서 조건을 같이 보시면 돼요.', Array.from({ length: 5 }, (_, at) => `${at + 1}. 후보지 ${at + 1}번은 역에서 ${at + 3}분 거리예요.`).join('\n'), ['| 곳 | 값 | 살펴볼 점 |', '|---|---|---|', ...Array.from({ length: 9 }, (_, at) => `| 후보지 ${at + 6}번 | ${at + 21}만 원 | 창이 남쪽이라 낮에는 밝은데 저녁에는 길가 소리가 조금 들리는 편이라 미리 가서 들어 보는 게 좋아요 |`)].join('\n'), '후보지 30번은 역에서 32분 거리예요.'].join('\n\n')
 
 test('a message that names nobody is answered by one member: its typing row names it before any bubble and is gone after, a long reply is folded and opens, a member that passes stays silent, and when all pass the first one answers', async () => {
   const world = await peerWorld('e2e-group-hear', ['한결', '소이', '태오', '라온'], {
@@ -48,7 +48,15 @@ test('a message that names nobody is answered by one member: its typing row name
   const sizes = () => fold.evaluate(box => ({ shown: box.clientHeight, all: box.scrollHeight, line: parseFloat(getComputedStyle(box).lineHeight) }))
   const folded = await sizes()
   expect(folded.all).toBeGreaterThan(folded.shown)
-  expect(Math.round(folded.shown / folded.line)).toBe(12)
+  expect(folded.shown).toBeLessThanOrEqual(12 * folded.line + 1)
+  expect(folded.shown).toBeGreaterThan(8 * folded.line)
+  expect(await fold.evaluate(box => {
+    const edge = box.getBoundingClientRect().bottom, walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), range = document.createRange(), cut: string[] = []
+    const check = (rect: DOMRect, what: string): void => { if (rect.height > 0 && rect.top < edge - 0.5 && rect.bottom > edge + 0.5) cut.push(what) }
+    for (const row of box.querySelectorAll('tr')) check(row.getBoundingClientRect(), `row "${row.textContent}"`)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) { range.selectNodeContents(node); for (const rect of range.getClientRects()) check(rect, `line of "${node.textContent}"`) }
+    return cut
+  })).toEqual([])
   await writeFile(`${SHOTS}B3-2-folded.png`, await windowPng(app, list))
   await unfold.click()
   await expect(fold).toHaveAttribute('data-fold', 'open')

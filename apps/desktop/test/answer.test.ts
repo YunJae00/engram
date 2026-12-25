@@ -93,13 +93,13 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(seen[1]!.prompt).toContain(appTurn('부두 야간 개방'))
   })
 
-  it('the lead\'s own first sentence is the first text: one model call, streamed as it comes, and the lead is told of no line sent for it', async () => {
+  it('the lead\'s own first sentence is the first text: one model call, let out once it runs past that sentence, and the lead is told of no line sent for it', async () => {
     let told = ''
     const tokens: string[] = []
     const engine = fake(async job => { told = job.system + job.opening + job.prompt; job.onToken?.('대출 기록부터 볼게요.\n'); await wait(30); job.onToken?.('반납일은 금요일이에요.'); return '대출 기록부터 볼게요.\n반납일은 금요일이에요.' })
     const { trace } = await answer(await openWorld(await temp(), engine), '빌린 책 반납일 언제야?', { onToken: text => { tokens.push(text) } })
     expect(trace.first?.text).toBe('대출 기록부터 볼게요.')
-    expect(tokens).toEqual(['대출 기록부터 볼게요.\n', '반납일은 금요일이에요.'])
+    expect(tokens).toEqual(['대출 기록부터 볼게요.\n반납일은 금요일이에요.'])
     expect(told).not.toContain('already sent')
     expect(told).toContain('빌린 책 반납일 언제야?')
     expect(trace.final.text).toBe('대출 기록부터 볼게요.\n반납일은 금요일이에요.')
@@ -133,13 +133,13 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(trace.first!.ms).toBeGreaterThanOrEqual(290)
   })
 
-  it('streams the lead\'s words as the first text on a greeting', async () => {
+  it('a greeting of one sentence is let out whole when the step ends, as the first text', async () => {
     const engine = fake(async job => { await wait(30); job.onToken?.('반가워요, 좋은 아침이에요.'); await wait(30); return '반가워요, 좋은 아침이에요.' })
     const tokens: string[] = []
     const { trace } = await answer(await openWorld(await temp(), engine), '사서님 안녕하세요', { onToken: text => { tokens.push(text) } })
     expect(tokens).toEqual(['반가워요, 좋은 아침이에요.'])
     expect(trace.first?.text).toBe('반가워요, 좋은 아침이에요.')
-    expect(trace.first!.ms).toBeLessThan(trace.final.ms)
+    expect(trace.first!.ms).toBeLessThanOrEqual(trace.final.ms)
   })
 
   it('a common-knowledge question is one lead step on the small tier, and the lead\'s words are the answer', async () => {
@@ -169,7 +169,7 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(world.history.filter(turn => turn.role === 'assistant').map(turn => turn.text)).toEqual(['신간 목록부터 볼게요.', '신간은 세 권이에요.'])
   })
 
-  it('after the first line the answer streams as it is written, and text a later tool call follows is taken back once and reaches no step line', async () => {
+  it('after the first line the answer streams once it runs past one sentence, and a short line a later tool call follows is never let out and reaches no step line', async () => {
     const engine = fake(async job => {
       job.onToken?.('창고 재고표부터 열어볼게요.'); job.onReset?.('read_file')
       job.onToken?.('표에 빈 칸이 있어서 '); job.onToken?.('지난달 것도 볼게요.'); job.onReset?.('read_file')
@@ -177,16 +177,14 @@ describe('answer is the one entry the app and the runner share', () => {
       return '우산은 42개 남았어요. [재고표](https://stock.example/umbrella)'
     })
     const streamed: string[] = [], kept: string[] = [], steps: string[] = []
-    let unsaid = 0
-    const { trace } = await answer(await openWorld(await temp(), engine), '우산 재고 몇 개 남았지?', { onFirst: async text => { kept.push(text) }, onToken: text => { streamed.push(text) }, onUnsaid: () => { unsaid++ }, onStep: line => { steps.push(line) } })
+    const { trace } = await answer(await openWorld(await temp(), engine), '우산 재고 몇 개 남았지?', { onFirst: async text => { kept.push(text) }, onToken: text => { streamed.push(text) }, onStep: line => { steps.push(line) } })
     expect(kept).toEqual(['창고 재고표부터 열어볼게요.'])
-    expect(streamed).toEqual(['창고 재고표부터 열어볼게요.', '표에 빈 칸이 있어서 ', '지난달 것도 볼게요.', '우산은 ', '42개 남았어요. ', '[재고표](https://stock.example/umbrella)'])
-    expect(unsaid).toBe(1)
+    expect(streamed).toEqual(['우산은 42개 남았어요. [재고표](https://stock.example/umbrella)'])
     expect(steps).toEqual([])
-    expect(streamed.slice(3).join('')).toBe(trace.final.text)
+    expect(streamed.join('')).toBe(trace.final.text)
   })
 
-  it('a sentence written before a tool that settles at once is no bubble: it is taken back from the live text and the final text is the turn\'s one row; before a reading tool it is the first bubble', async () => {
+  it('a sentence written before a tool that settles at once is no bubble: it is never let out and the final text is the turn\'s one row; before a reading tool it is the first bubble', async () => {
     const quick = (tool: string) => fake(async job => {
       job.onToken?.('격주 목요일 낮으로 잡아 둘게요.'); job.onReset?.(tool)
       job.onToken?.('격주 목요일 낮 열두 시 반에 재활용 내놓으라고 알려 드릴게요.')
@@ -194,13 +192,11 @@ describe('answer is the one entry the app and the runner share', () => {
     })
     for (const tool of ['schedule', 'team', 'keep_in_mind', 'room', 'friend']) {
       const kept: string[] = [], streamed: string[] = []
-      let unsaid = 0
       const world = await openWorld(await temp(), quick(tool))
-      const done = await answer(world, '격주 목요일 낮마다 재활용 내놓으라고 알려줘', { onFirst: async text => { kept.push(text) }, onToken: text => { streamed.push(text) }, onUnsaid: () => { unsaid++ } })
+      const done = await answer(world, '격주 목요일 낮마다 재활용 내놓으라고 알려줘', { onFirst: async text => { kept.push(text) }, onToken: text => { streamed.push(text) } })
       expect(kept, tool).toEqual([])
       expect(done.first, tool).toBeUndefined()
-      expect(unsaid, tool).toBe(1)
-      expect(streamed, tool).toEqual(['격주 목요일 낮으로 잡아 둘게요.', '격주 목요일 낮 열두 시 반에 재활용 내놓으라고 알려 드릴게요.'])
+      expect(streamed, tool).toEqual(['격주 목요일 낮 열두 시 반에 재활용 내놓으라고 알려 드릴게요.'])
       expect(world.history.filter(row => row.role === 'assistant').map(row => row.text), tool).toEqual(['격주 목요일 낮 열두 시 반에 재활용 내놓으라고 알려 드릴게요.'])
     }
     const kept: string[] = []
@@ -532,18 +528,16 @@ describe('a delegating step keeps only its first line', () => {
     const kept: string[] = [], streamed: string[] = []
     const done = await answer(await openWorld(await temp(), handing({ before: '서진한테 장소 찾아달라고 할게요.', after: '서진한테 넘겼어요.' })), '체육대회 장소 서진한테 알아봐 달라고 해', { tools: [assign], onFirst: async text => { kept.push(text) }, onToken: text => { streamed.push(text) } })
     expect(kept).toEqual(['서진한테 장소 찾아달라고 할게요.'])
-    expect(streamed).toEqual(['서진한테 장소 찾아달라고 할게요.'])
+    expect(streamed).toEqual([])
     expect(done.result?.answer).toBe('')
     expect(done.first).toBe('서진한테 장소 찾아달라고 할게요.')
     expect(done.delegated).toBe(true)
   })
 
-  it('a turn that keeps no first bubble, as in a group room, shows its line before the call nowhere, and the text after the hand-off is its one answer', async () => {
+  it('a turn that keeps no first bubble, as in a group room, gets its line before the call as live text at the call, and the text after the hand-off is its one answer', async () => {
     const streamed: string[] = [], steps: string[] = []
-    let unsaid = 0
-    const done = await answer(await openWorld(await temp(), handing({ before: '서진한테 대관 가능한 곳 물어볼게요.', after: '서진한테 넘겼어요.' })), '송년회 장소 서진한테 좀 부탁해 줘', { tools: [assign], onToken: text => { streamed.push(text) }, onUnsaid: () => { unsaid++ }, onStep: line => { steps.push(line) } })
+    const done = await answer(await openWorld(await temp(), handing({ before: '서진한테 대관 가능한 곳 물어볼게요.', after: '서진한테 넘겼어요.' })), '송년회 장소 서진한테 좀 부탁해 줘', { tools: [assign], onToken: text => { streamed.push(text) }, onStep: line => { steps.push(line) } })
     expect(streamed).toEqual(['서진한테 대관 가능한 곳 물어볼게요.', '서진한테 넘겼어요.'])
-    expect(unsaid).toBe(1)
     expect(steps.join('\n')).not.toContain('서진한테 대관 가능한 곳 물어볼게요.')
     expect(done.first).toBeUndefined()
     expect(done.delegated).toBeUndefined()
@@ -580,7 +574,7 @@ describe('a delegating step keeps only its first line', () => {
     const done = await answer(await openWorld(await temp(), engine), '봄 소풍 도시락 집이랑 버스 대절 알아볼 사람 둘 만들어서 맡겨 줘', { tools: [team, assign], onFirst: async text => { kept.push(text) }, onToken: text => { streamed.push(text) } })
     expect(keptAtTeam).toBe(0)
     expect(kept).toEqual(['둘을 팀에 넣고 나눠 줄게요.'])
-    expect(streamed).toEqual(['둘을 팀에 넣고 나눠 줄게요.'])
+    expect(streamed).toEqual([])
     expect(done.result?.answer).toBe('')
     expect(done.first).toBe('둘을 팀에 넣고 나눠 줄게요.')
     expect(done.delegated).toBe(true)
@@ -664,5 +658,54 @@ describe('who a bot is told it is, and who it is told is there', () => {
     const same = jobs.at(-1)!
     expect(same.system.split('\n')[0]).toBe('You are 울릉도 배편, a capable, friendly colleague on this person\'s team, talking with them on a messenger. That name is your work, not a limit on what you talk about.')
     expect(`${same.system}\n${same.prompt}`.split('울릉도 배편').length - 1).toBe(1)
+  })
+})
+
+describe('what a room has been shown stays: live text is always the start of the row stored in its place', () => {
+  type Piece = string | { tool: string }
+  const fact = (name: string, out: unknown): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, acts: false, facts: true, run: async () => JSON.stringify(out) })
+  const menu = (steer: unknown): AgentTool[] => [fact('team', { renamed: [{ was: '모란', name: '수련' }] }), fact('steer', steer), fact('assign', { started: [{ who: '수련', part: '분갈이 흙' }] }), { ...fact('search_web', {}), facts: false, run: async () => 'results' }]
+  const changed = { told: ['m1'] }, refusedSteer = { changed: false, refused: [{ reason: 'no-part' }] }
+  const play = (rounds: Piece[][]): Engine => {
+    let round = 0
+    return fake(async job => {
+      let last = ''
+      for (const piece of rounds[round++] ?? []) {
+        if (typeof piece === 'string') { for (const chunk of piece.match(/[^]{1,7}/g)!) job.onToken?.(chunk); last = piece; continue }
+        job.onReset?.(piece.tool)
+        last = ''
+        await job.tools.find(tool => tool.name === piece.tool)!.run({}, { task: '' })
+      }
+      return last
+    })
+  }
+  const room = async (rounds: Piece[][], steer: unknown = changed): Promise<string[]> => {
+    const rows: string[] = [], seen: { at: number; text: string }[] = []
+    let live = ''
+    const done = await answer(await openWorld(await temp(), play(rounds)), '베란다 화분 분갈이 준비 좀 챙겨줘', { tools: menu(steer), onToken: text => { live += text; seen.push({ at: rows.length, text: live.trim() }) }, onFirst: async text => { rows.push(text); live = '' } })
+    if (done.result!.answer.trim()) rows.push(done.result!.answer)
+    for (const one of seen) expect(rows[one.at]?.startsWith(one.text), `"${one.text}" was shown in row ${one.at} of ${JSON.stringify(rows)}`).toBe(true)
+    return rows
+  }
+  const short = '분갈이 흙부터 챙겨 볼게요.', long = '분갈이 흙부터 챙겨 볼게요. 화분 크기도 같이 적어 둘게요.', between = '흙은 배수가 잘 되는 걸로 골랐어요. 화분은 한 치수 큰 걸로 볼게요.', final = '흙 두 포대랑 한 치수 큰 화분이면 돼요. 주말에 같이 옮겨요.'
+
+  it('holds for every shape of step, with an opening of one sentence and one that runs past it', async () => {
+    expect(await room([[final]])).toEqual([final])
+    expect(await room([[short]])).toEqual([short])
+    expect(await room([[short, { tool: 'team' }, final]])).toEqual([final])
+    expect(await room([[long, { tool: 'team' }, final]])).toEqual([long, final])
+    expect(await room([[short, { tool: 'search_web' }, final]])).toEqual([short, final])
+    expect(await room([[long, { tool: 'search_web' }, final]])).toEqual([long, final])
+    expect(await room([[short, { tool: 'search_web' }, short, { tool: 'search_web' }, final]])).toEqual([short, final])
+    expect(await room([[short, { tool: 'search_web' }, between, { tool: 'search_web' }, final]])).toEqual([short, between, final])
+    expect(await room([[short, { tool: 'team' }, between, { tool: 'assign' }, final]])).toEqual([between])
+    expect(await room([[short, { tool: 'team' }, { tool: 'assign' }, final]])).toEqual([short])
+    expect(await room([[long, { tool: 'steer' }, final]])).toEqual([long])
+  })
+
+  it('a steer that changed the job ends the turn\'s words at its first bubble; a refused one leaves the round after it as the answer', async () => {
+    expect(await room([[short, { tool: 'steer' }, final]])).toEqual([short])
+    expect(await room([[{ tool: 'steer' }, final]])).toEqual([final])
+    expect(await room([[short, { tool: 'steer' }, final], [between]], refusedSteer)).toEqual([short, between])
   })
 })

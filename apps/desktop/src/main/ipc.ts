@@ -1492,7 +1492,7 @@ export function registerIpc(ctx: VaultContext): Voice {
     const onScreen = screenLine(laneState(channel), laneLastUrl(channel))
     const reportTurn = turn?.report === true && !guided && !recovery && !savedRoutine && !attachments.paths.length
     let resendIn: number | undefined
-    let toolStarted = false
+    let toolStarted = false, firstToken = true
     let firstKept: { key: string; text: string } | undefined
     let afterAnswer: (() => Promise<void>) | undefined
     try {
@@ -1512,7 +1512,6 @@ export function registerIpc(ctx: VaultContext): Voice {
       const nativeSince = Date.now()
       await record.start()
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-starting', model: aiSelection(settings, channel).model, preparationMs: Date.now() - Date.parse(requestReceived.get(request) ?? new Date().toISOString()) }))
-      let firstToken = true
       let tokensUsed = 0
       const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\n'), ...(quoted ? { re: quoted.text } : {}) }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
@@ -1560,7 +1559,6 @@ export function registerIpc(ctx: VaultContext): Voice {
           waits: !!turn?.waits,
           scheduled: !!request.scheduled,
           pass: !!turn?.room?.unaddressed,
-          onUnsaid: () => { if (!signal.aborted && !view?.group) broadcast({ type: 'chat:token', channel, text: '', reset: true }) },
           ...(view ? {} : { onFirst: async (text: string) => {
             const id = newTurnId(), key = `first:${id}`, said = finishProgress(channel, text)
             firstKept = { key, text: said }
@@ -1649,7 +1647,7 @@ export function registerIpc(ctx: VaultContext): Voice {
         return
       }
       if (kind === 'auth') await sayHeld(signInMessage(korean), true)
-      else if ((kind === 'outage' || said === EMPTY_REPLY) && !toolStarted && !outageRetried.has(request)) {
+      else if ((kind === 'outage' || said === EMPTY_REPLY) && !toolStarted && firstToken && !outageRetried.has(request)) {
         outageRetried.add(request)
         resendIn = kind === 'outage' ? OUTAGE_RESEND_MS : 0
         if (kind === 'outage') broadcast({ type: 'bot:step', channel, line: `outage: ${brainName(engine.id)}` })
@@ -1672,9 +1670,6 @@ export function registerIpc(ctx: VaultContext): Voice {
     if (resendIn !== undefined && !signal.aborted) {
       await delay(resendIn, undefined, { signal }).catch(() => undefined)
       if (signal.aborted) return
-    }
-    if (resendIn !== undefined && !signal.aborted) {
-      broadcast({ type: 'chat:token', channel, text: '', reset: true })
       return handleChatSend(request, signal, recovery, savedRoutine, turn)
     }
   }

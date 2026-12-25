@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentTool, Engine, ToolSessionJob } from 'core'
 import { answer, makePart, openWorld } from '../src/main/answer.js'
 import { askedIn, spokenIn } from '../src/main/task-closing.js'
@@ -111,16 +111,16 @@ describe('a first sentence is stored as the first bubble only when it reads in t
   })
   const shelf: AgentTool = { name: 'read_note', description: 'reads the shelf note', argsSchema: { type: 'object' }, acts: false, run: async () => '90cm' }
   const run = async (first: string, message: string) => {
-    const kept: string[] = [], unsaid = vi.fn()
+    const kept: string[] = [], shown: string[] = []
     const world = await openWorld(await temp(), twoSteps(first))
-    const ran = await answer(world, message, { tools: [shelf], onFirst: async text => { kept.push(text) }, onUnsaid: unsaid })
-    return { kept, unsaid: unsaid.mock.calls.length, ran, rows: world.history.filter(row => row.role === 'assistant').map(row => row.text) }
+    const ran = await answer(world, message, { tools: [shelf], onFirst: async text => { kept.push(text) }, onToken: text => { shown.push(text) } })
+    return { kept, shown, ran, rows: world.history.filter(row => row.role === 'assistant').map(row => row.text) }
   }
 
-  it('an English sentence in a Korean room is not stored and is dropped like any later sentence before a tool call', async () => {
-    const { kept, unsaid, ran, rows } = await run('Let me check the storeroom shelf note first.', '창고 선반 폭 알려줘')
+  it('an English sentence in a Korean room is not stored and is never let out, like any later sentence before a tool call', async () => {
+    const { kept, shown, ran, rows } = await run('Let me check the storeroom shelf note first.', '창고 선반 폭 알려줘')
     expect(kept).toEqual([])
-    expect(unsaid).toBe(1)
+    expect(shown).toEqual([])
     expect(ran.first).toBeUndefined()
     expect(rows).toEqual(['선반은 90cm예요.'])
   })

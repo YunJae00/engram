@@ -27,7 +27,7 @@ describe('where a message that comes mid-answer can erase shown words', () => {
   it('takes a message said mid-work straight to the running lead as a steer, with no first-line call of its own', () => {
     const answer = source('apps/desktop/src/main/answer.ts')
     expect(answer).not.toMatch(/beginFirstLine|firstLineState|ack\(/)
-    expect(answer).toContain('const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })')
+    expect(answer).toContain('const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) replying = true; return words })')
   })
 
   it('starts each runtime as the leader of its own process group', () => {

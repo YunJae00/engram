@@ -102,14 +102,11 @@ it('every way a reply can be pending draws exactly one moving avatar and one typ
     'a message added mid-work': (store, id) => { store.begin(id, '부산 지점 매출 뽑아줘'); store.noteUser(id, '울산도 넣어줘', [], true) },
     'after a first sentence and a tool step': async (store, id) => {
       store.begin(id, '택배 어디쯤인지 봐줘')
-      store.handleEvent({ type: 'chat:token', channel: `bot-${id}`, text: '송장 번호부터 볼게요.' })
-      store.handleEvent({ type: 'chat:token', channel: `bot-${id}`, text: '', reset: true })
       await vi.waitFor(() => expect(store.thread(id).messages.at(-1)?.text).toBe(''))
     },
     'a called-in teammate between its sentences': async (store, id) => {
       store.begin(id, '서연한테 물어봐 줘')
-      store.handleEvent({ type: 'chat:token', channel: `bot-${id}`, text: '지도부터 열게요.', by: mate })
-      store.handleEvent({ type: 'chat:token', channel: `bot-${id}`, text: '', reset: true, by: mate })
+      store.handleEvent({ type: 'chat:token', channel: `bot-${id}`, text: '', by: mate })
       await vi.waitFor(() => expect(store.thread(id).messages.at(-1)).toMatchObject({ text: '', by: mate }))
     },
   }

@@ -12,7 +12,7 @@ const CELLS = [
   (row: number) => `4/${row + 2}(목)→4/${row + 5}(일)`,
   (row: number) => `${63 + row}.5%`,
   (row: number) => `[살림가게](https://shop.example/item/${row})`,
-  (row: number) => `벽에 다는 못은 따로 사야 하고 조립에 이십 분쯤 걸리는 ${row + 1}번 선반이에요`,
+  (row: number) => `벽에 다는 못은 따로 사야 하고 조립에는 넉넉히 이십 분쯤 걸리는 ${row + 1}번 선반이에요`,
   (row: number) => `https://catalog.example/furniture/racks/steel/four-tier/black/${row}/specification-sheet-and-care-guide`,
   (row: number) => `${row + 1}번`,
   (row: number) => `오전 ${40 + row}% · 오후 ${70 - row}%`,
@@ -24,7 +24,7 @@ const table = (columns: number): string => {
   return [line(picks.map(at => HEADS[at]!)), line(picks.map(() => '---')), ...[0, 1, 2].map(row => line(picks.map(at => CELLS[at]!(row))))].join('\n')
 }
 
-const problems = (page: Page) => page.evaluate(() => {
+const problems = (page: Page) => page.evaluate(PROSE_EM => {
   const issues: string[] = []
   const root = document.documentElement, thread = document.querySelector('.bots-thread')!
   if (root.scrollWidth > root.clientWidth) issues.push(`the window scrolls sideways by ${root.scrollWidth - root.clientWidth}px`)
@@ -50,12 +50,14 @@ const problems = (page: Page) => page.evaluate(() => {
         }
       }
       if (cell.getAttribute('data-cell') === 'short' && tops.size > 1) issues.push(`${name}: the short cell "${cell.textContent}" takes more than one line`)
+      const wide = cell.getBoundingClientRect().width, least = PROSE_EM * parseFloat(getComputedStyle(cell).fontSize)
+      if ((cell.textContent ?? '').length >= 40 && wide < least - 0.5) issues.push(`${name}: a prose cell is ${Math.round(wide)}px wide, under ${least}px`)
     }
   }
   return issues
-})
+}, 16)
 
-test('a table in an answer never splits a price, a date, a link or an address, keeps short cells on one line, and scrolls inside its own box instead of the card or the window', async () => {
+test('a table in an answer never splits a price, a date, a link or an address, keeps short cells on one line, gives a prose cell a readable width, and scrolls inside its own box instead of the card or the window, in a room\'s own window and beside the list', async () => {
   test.setTimeout(240_000)
   await mkdir(TMP, { recursive: true })
   const vault = await mkdtemp(join(TMP, 'room-table-fit-')), userData = await mkdtemp(join(TMP, 'room-table-fit-user-'))
@@ -71,6 +73,14 @@ test('a table in an answer never splits a price, a date, a link or an address, k
     env: { ...process.env, ENGRAM_VAULT: vault, ENGRAM_USERDATA: userData, ENGRAM_NO_GIT: '1', ENGRAM_NO_AUTOTIDY: '1', ENGRAM_ENGINE: 'none', ENGRAM_HIDDEN: '1' },
   })
   try {
+    const main = await listWindow(app)
+    await main.getByTestId(`list-row-${bot.id}`).click()
+    await expect(main.locator('.answer-table')).toHaveCount(7)
+    for (const width of [760, 1040]) {
+      await windowSize(app, main, width, 700)
+      await expect.poll(() => problems(main), { message: `ROOM-TABLE-FIT beside the list ${width}`, timeout: 10_000 }).toEqual([])
+    }
+
     const page = await roomWindow(app, bot.id, 60_000)
     await expect(page.locator('.answer-table')).toHaveCount(7)
     for (const width of [360, 440, 760, 1040]) {
@@ -80,13 +90,11 @@ test('a table in an answer never splits a price, a date, a link or an address, k
     }
     await windowSize(app, page, 360, 700)
     await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.answer-table')].filter(box => box.scrollWidth > box.clientWidth).length), { message: 'wide tables scroll inside their own box at 360px' }).toBeGreaterThan(3)
-
     await page.evaluate(() => document.fonts.ready)
     expect(await page.evaluate(() => document.fonts.check('15px "Pretendard Variable"'))).toBe(true)
     const family = (target: Page, selector: string) => target.evaluate(one => getComputedStyle(document.querySelector(one)!).fontFamily, selector)
     for (const selector of ['.bubble-msg.assistant', '.bubble-msg.user', '.room-chip strong', '.chat-send-btn', '.chat-write textarea', '.answer-table td']) expect(await family(page, selector), selector).toMatch(/^"Pretendard Variable"/)
-    const list = await listWindow(app)
-    for (const selector of ['.list-row-name', '.list-row-line', '.list-tabs button']) expect(await family(list, selector), selector).toMatch(/^"Pretendard Variable"/)
+    for (const selector of ['.list-row-name', '.list-row-line', '.list-tabs button']) expect(await family(main, selector), selector).toMatch(/^"Pretendard Variable"/)
   } finally {
     await closeTestApp(app)
     await rm(vault, { recursive: true, force: true })

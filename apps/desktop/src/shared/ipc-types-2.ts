@@ -42,7 +42,7 @@ export type EngramEvent =
   | { type: 'sweep:job'; job: string; index: number; total: number }
   | { type: 'sweep:done'; report: SweepReportDto }
   | { type: 'sweep:error'; message: string }
-  | { type: 'chat:token'; channel: string; text: string; reset?: boolean; by?: TurnSpeaker }
+  | { type: 'chat:token'; channel: string; text: string; by?: TurnSpeaker }
   | { type: 'chat:first'; channel: string; id: string; key: string; text: string; by?: TurnSpeaker }
   | {
       type: 'chat:done'

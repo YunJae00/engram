@@ -22,7 +22,8 @@ const LONG_ROLE = `A role is what they do in general, in at most ${ROLE_WORDS} w
 const longRole = (role: string): boolean => role.split(' ').length > ROLE_WORDS
 const OWN_WORK = new Set([BUILD, 'search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'press_point', 'page_steps', 'page_each'])
 
-export const HAND_OFFS: ReadonlySet<string> = new Set(['assign', 'steer', BUILD, 'ask_teammate', 'ask_peer'])
+export const ENDS_WORDS: ReadonlySet<string> = new Set(['assign', 'steer', BUILD, 'ask_teammate'])
+export const HAND_OFFS: ReadonlySet<string> = new Set([...ENDS_WORDS, 'ask_peer'])
 const parsed = (out: string): Record<string, unknown> => { try { const fact: unknown = JSON.parse(out); return typeof fact === 'object' && fact !== null ? fact as Record<string, unknown> : {} } catch { return {} } }
 const CHANGES = ['changedInPlace', 'takenOff', 'told', 'handsOverWhenDone', 'noteLeftFor']
 export function whatStarted(fact: string): { started: boolean; changed: boolean } {
@@ -30,15 +31,17 @@ export function whatStarted(fact: string): { started: boolean; changed: boolean 
   const started = some('started') || said['delivered'] === true || typeof said['asked'] === 'string'
   return { started, changed: started || CHANGES.some(some) }
 }
+export const endsWords = (tool: string, fact: string): boolean => whatStarted(fact)[tool === 'steer' ? 'changed' : 'started']
 export const startedLines = (steps: readonly { tool: string; observation: string }[]): string[] => steps.filter(step => HAND_OFFS.has(step.tool)).map(step => { const { started, changed } = whatStarted(step.observation); return `${step.tool}: ${started ? 'started work' : changed ? 'changed work already handed out' : 'started nothing'}` })
 
-export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined; unhanded(): boolean; voided(): boolean } {
+export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined; owes(): boolean; unhanded(): boolean; voided(): boolean } {
   const idle = new Set<string>()
   const refused = new Set<string>()
   let told = false, handed: boolean | undefined, voided = false
+  const owes = (): boolean => !told && claims && !idle.size && handed === false
   const owed = (): string | undefined => {
     if (told) return undefined
-    if (claims && !idle.size && handed === false) {
+    if (owes()) {
       told = voided = true
       return JSON.stringify({ unfinished: { started: [], reason: 'no hand-off call of this turn started or changed any work, so nothing is handed out and no result will come by itself. Write your reply to the person again from that fact, in one or two short sentences; it takes the place of what you wrote' } })
     }
@@ -63,7 +66,7 @@ export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) &
       for (const one of [...names(back['removed']), ...rows(back['started']).map(row => said(row['who'], 60))]) idle.delete(one)
       return out
     },
-  }, { owed, unhanded: () => idle.size > 0, voided: () => { const now = voided; voided = false; return now } })
+  }, { owed, owes, unhanded: () => idle.size > 0, voided: () => { const now = voided; voided = false; return now } })
 }
 
 export type Picture = (image: string) => Promise<{ image: string } | { refused: string }>

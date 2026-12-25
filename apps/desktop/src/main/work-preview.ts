@@ -106,7 +106,6 @@ function hookPreviewEvents(): void {
           streaming.delete(lane); streamOwners.delete(lane)
         }
       }
-      if (event.type === 'chat:token' && event.reset) retry.reset(event.channel)
       if ((event.type === 'chat:done' || event.type === 'chat:error') && event.channel) {
         active.delete(event.channel); preemptions.delete(event.channel)
         for (const [id, frame] of entries) if (frame.lane === event.channel) {

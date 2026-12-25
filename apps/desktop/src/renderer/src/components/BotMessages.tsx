@@ -89,11 +89,32 @@ function HeardLine({ heard, turn, lang, arrived }: { heard: NonNullable<BotMessa
   </div>
 }
 
+function foldAt(drawn: HTMLElement): 'fits' | 'folded' {
+  drawn.style.maxHeight = ''
+  if (drawn.scrollHeight <= drawn.clientHeight + 1) return 'fits'
+  const top = drawn.getBoundingClientRect().top, limit = top + drawn.clientHeight + 0.5
+  const walker = document.createTreeWalker(drawn, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), range = document.createRange()
+  let cut = top
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const inRow = !!node.parentElement?.closest('tr')
+    if (node instanceof Element ? !node.matches('tr, img, hr') : inRow) continue
+    if (!(node instanceof Element)) range.selectNodeContents(node)
+    for (const line of node instanceof Element ? [node.getBoundingClientRect()] : range.getClientRects()) if (line.height > 0 && line.bottom <= limit) cut = Math.max(cut, line.bottom)
+  }
+  drawn.style.maxHeight = `${cut - top}px`
+  return 'folded'
+}
+
 function Fold({ label, children }: { label: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null), [state, setState] = useState<'fits' | 'folded' | 'open'>('fits')
   useLayoutEffect(() => {
-    const drawn = box.current
-    if (drawn && state !== 'open') setState(drawn.scrollHeight > drawn.clientHeight + 1 ? 'folded' : 'fits')
+    const drawn = box.current!
+    if (state === 'open') { drawn.style.maxHeight = ''; return }
+    const fit = (): void => setState(foldAt(drawn))
+    fit()
+    const resized = new ResizeObserver(fit)
+    resized.observe(drawn)
+    return () => resized.disconnect()
   })
   return <>
     <div ref={box} className={state === 'open' ? 'bubble-fold open' : 'bubble-fold'} data-testid="bubble-fold" data-fold={state}>{children}</div>

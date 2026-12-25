@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { appendBotTurn, initVault, readBotTranscript, type AgentTool, type Engine, type ToolSessionJob } from 'core'
 
-const bus = vi.hoisted(() => ({ sent: [] as { type: string; reset?: boolean; text?: string }[] }))
+const bus = vi.hoisted(() => ({ sent: [] as { type: string; text?: string }[] }))
 vi.mock('electron', () => ({ app: { getPath: () => 'C:/home', isPackaged: false }, ipcMain: { handle: () => {} } }))
 vi.mock('../src/main/engine-health.js', () => ({ broadcast: (event: { type: string }) => { bus.sent.push(event) } }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
@@ -68,7 +68,7 @@ describe('the first line is the lead\'s own words, not a host waiting line', () 
     expect(source('aside-ipc.ts')).not.toMatch(/asideVoice|heldRounds|quick\(/)
   })
 
-  it('a line the lead writes before a tool call is stored once by the turn\'s own first-line store, and the progress tracker neither resets the stream nor stores it', async () => {
+  it('a line the lead writes before a tool call is stored once by the turn\'s own first-line store, and the progress tracker stores none of it', async () => {
     const root = await mkdtemp(join(process.cwd(), 'tmp/c3c-')), paths = await initVault(root, { git: false })
     try {
       const progress = conversationProgress(), channel = 'bot-1'
@@ -92,7 +92,6 @@ describe('the first line is the lead\'s own words, not a host waiting line', () 
       await appendBotTurn(paths, '1', { role: 'user', text: 'fixtures/meeting-notes.md 회의록에서 할 일만 뽑아줘', at: 'start' })
       progress.observe({ type: 'chat:token', channel, text: '회의록부터 읽어볼게요.\n\n' })
       progress.observe({ type: 'bot:step', channel, line: 'Read: meeting-notes.md' } as never)
-      progress.observe({ type: 'chat:token', channel, text: '', reset: true })
       expect((await readBotTranscript(paths, '1')).map(turn => turn.role)).toEqual(['user'])
     } finally { turnGoals.delete('bot-1'); await rm(root, { recursive: true, force: true }) }
   })
@@ -177,19 +176,20 @@ describe('the lead\'s words stream as written, before and between tool calls', (
     } finally { await rm(root, { recursive: true, force: true }) }
   }
 
-  it('holds nothing back: every piece the lead streams reaches the thread as written', async () => {
+  it('holds only an opening of one sentence: every piece the lead streams reaches the thread in order and as written', async () => {
     for (const narration of ['I\'ll read the file first.', 'I\'ll read the sales data and build the monthly summary workbook with a chart.', '3번 슬라이드 제목이 "지역별 실적"으로 되어 있네요. 그 부분만 바꿔요.']) {
       const pieces = [narration, '그 장표의 제목을 "주요 성과"로 바꿨어요.']
-      expect(await streamed(pieces), narration).toEqual(pieces)
+      expect((await streamed(pieces)).join(''), narration).toBe(pieces.join(''))
     }
+    expect(await streamed(['I\'ll read the file first.', '그 장표의 제목을 "주요 성과"로 바꿨어요.'])).toEqual(['I\'ll read the file first.그 장표의 제목을 "주요 성과"로 바꿨어요.'])
     expect(source('answer.ts')).not.toMatch(/firstLineState|held/)
   })
 
-  it('streams a long round of words of any language as it comes, and a plain answer the same way', async () => {
+  it('streams a long round of words of any language as it comes once it is past an opening, and a plain answer whole', async () => {
     for (const narration of ['I will read the sales data first, then build the monthly summary workbook with a chart, and after that I will double-check every total against the source rows before writing the final answer. '.repeat(2), '먼저 파일을 읽고, 그다음 표를 만들고, 마지막으로 합계를 하나씩 맞춰 본 다음에 정리해서 올릴게요. '.repeat(6)]) {
       expect([...narration].length).toBeGreaterThan(200)
       const pieces = narration.match(/.{1,40}/g)!
-      expect(await streamed(pieces), narration.slice(0, 30)).toEqual(pieces)
+      expect(await streamed(pieces), narration.slice(0, 30)).toEqual([pieces[0]! + pieces[1]!, ...pieces.slice(2)])
     }
     expect(await streamed(['지금 1달러에 1,385원이에요.'])).toEqual(['지금 1달러에 1,385원이에요.'])
   })
@@ -219,9 +219,7 @@ describe('the lead\'s words stream as written, before and between tool calls', (
       turnGoals.set('bot-9', 'fixtures/sales.csv로 월별 합계 엑셀 만들고 차트도 넣어줘')
       await appendBotTurn(paths, '9', { role: 'user', text: 'fixtures/sales.csv로 월별 합계 엑셀 만들고 차트도 넣어줘', at: 'start' })
       progress.observe({ type: 'chat:token', channel: 'bot-9', text: 'I\'ll read the sales data and build the monthly summary workbook with a chart.' })
-      progress.observe({ type: 'chat:token', channel: 'bot-9', text: '', reset: true })
       progress.observe({ type: 'chat:token', channel: 'bot-9', text: '월별 합계는 다 넣었어요.' })
-      progress.observe({ type: 'chat:token', channel: 'bot-9', text: '', reset: true })
       expect((await readBotTranscript(paths, '9')).filter(turn => turn.progress)).toEqual([])
     } finally { turnGoals.delete('bot-9'); await rm(root, { recursive: true, force: true }) }
   })

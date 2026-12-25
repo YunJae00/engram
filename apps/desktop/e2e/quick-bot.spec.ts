@@ -184,7 +184,7 @@ test('spoken progress stays out of the chat, the live step line shows the tool s
   const tile = room.getByTestId('bots-thread')
   await expect(tile).toBeVisible()
   const channel = `bot-${bot.id}`
-  for (const event of [{ type: 'bot:continue', botId: bot.id }, { type: 'bot:working', channel, working: true }, { type: 'chat:token', channel, text: 'Checking your work now.' }, { type: 'chat:token', channel, text: '', reset: true }, { type: 'bot:step', channel, line: 'read_open_page: Current page' }]) await sendEngramEvent(app, event)
+  for (const event of [{ type: 'bot:continue', botId: bot.id }, { type: 'bot:working', channel, working: true }, { type: 'bot:step', channel, line: 'read_open_page: Current page' }]) await sendEngramEvent(app, event)
   await expect(room.getByTestId('bots-typing')).toHaveText('Reading “Current page”')
   await expect(tile).not.toContainText('Checking your work now.')
   for (const event of [{ type: 'chat:done', channel, text: 'One final checked result.' }, { type: 'bot:working', channel, working: false }]) await sendEngramEvent(app, event)

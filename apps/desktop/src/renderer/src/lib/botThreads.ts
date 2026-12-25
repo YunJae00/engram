@@ -147,7 +147,6 @@ function spoken(list: BotMessage[], event: Spoken): BotMessage[] {
     const kept: BotMessage = { role: 'assistant', text: event.text, at: stamp(), id: event.id, key: event.key, by: event.by }
     return [...(row ? [...next.slice(0, at), kept, ...next.slice(at + 1)] : [...next, kept]), opening(event.by)]
   }
-  if (event.reset) return row ? next.map((m, i) => i === at ? { ...m, text: '' } : m) : next
   if (!row) return [...next, { role: 'assistant', text: event.text, at: stamp(), streaming: true, by: event.by }]
   next[at] = { ...row, text: row.text + event.text }
   return next
@@ -481,11 +480,6 @@ export function createBotThreads(initialSelected: string | null = null) {
         const at = streamingAt(current.messages)
         if (at < 0) return id
         const next = [...current.messages]
-        if (event.reset) {
-          next[at] = { ...next[at]!, text: '' }
-          patch(id, { messages: underAsides(next, at) }, true)
-          return id
-        }
         const showing = !!next[at]!.text.trim()
         next[at] = { ...next[at]!, text: next[at]!.text + event.text }
         patch(id, { messages: next }, showing)

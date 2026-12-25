@@ -360,7 +360,7 @@ describe('a question\'s options', () => {
 })
 
 describe('no draft is held for a check', () => {
-  it('a kept first line stays on its own row, a later reset clears only unkept words, the message carries no checking mark, and the answer arrives once after it', () => {
+  it('a kept first line stays on its own row, the message carries no checking mark, and the answer arrives once after it', () => {
     const store = createBotThreads(BOT)
     store.begin(BOT, 'Summarize last week')
     store.handleEvent({ type: 'bot:working', channel, working: true })
@@ -368,8 +368,6 @@ describe('no draft is held for a check', () => {
     store.handleEvent({ type: 'chat:first', channel, id: 't-4', key: 'first:t-4', text: 'Draft total: 58 hr' })
     store.carryOn(BOT)
     store.handleEvent({ type: 'bot:step', channel, line: 'note: Checking the result against your request' })
-    store.handleEvent({ type: 'chat:token', channel, text: 'Half-written' })
-    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
     expect(store.thread(BOT).messages.filter(m => m.role === 'assistant').map(m => m.text)).toEqual(['Draft total: 58 hr', ''])
     expect(store.thread(BOT).messages.some(m => 'checking' in m)).toBe(false)
     store.handleEvent({ type: 'chat:done', channel, text: 'Checked total: 58 hr' })
@@ -529,20 +527,40 @@ describe('a group member\'s reply that is still streaming', () => {
     expect(drawn()).toEqual(live)
   })
 
-  it('in a one-to-one room, words taken back to the live line leave the card and the next words stream under what the person said meanwhile', () => {
+  it('in a one-to-one room, words shown before a later step stay as a row where they were, and the next words stream under what the person said meanwhile', () => {
     const store = createBotThreads(BOT)
     store.begin(BOT, '우산 재고 몇 개야?')
     store.handleEvent({ type: 'chat:token', channel, text: '재고표부터 볼게요.' })
     store.handleEvent({ type: 'chat:first', channel, id: 'f1', key: 'first:f1', text: '재고표부터 볼게요.' })
-    store.handleEvent({ type: 'chat:token', channel, text: '지난달 표도 ' })
+    store.handleEvent({ type: 'chat:token', channel, text: '지난달 표도 볼게요. 조금만요.' })
     store.noteUser(BOT, '창고 B 것만', [], true)
-    store.handleEvent({ type: 'chat:token', channel, text: '', reset: true })
+    store.handleEvent({ type: 'chat:first', channel, id: 'f2', key: 'first:f2', text: '지난달 표도 볼게요. 조금만요.' })
     store.handleEvent({ type: 'chat:token', channel, text: '창고 B 우산은 ' })
     store.handleEvent({ type: 'chat:token', channel, text: '12개예요.' })
-    expect(store.thread(BOT).messages.map(m => [m.text, !!m.streaming])).toEqual([['우산 재고 몇 개야?', false], ['재고표부터 볼게요.', false], ['창고 B 것만', false], ['창고 B 우산은 12개예요.', true]])
+    expect(store.thread(BOT).messages.map(m => [m.text, !!m.streaming])).toEqual([['우산 재고 몇 개야?', false], ['재고표부터 볼게요.', false], ['지난달 표도 볼게요. 조금만요.', false], ['창고 B 것만', false], ['창고 B 우산은 12개예요.', true]])
     store.handleEvent({ type: 'chat:done', channel, text: '창고 B 우산은 12개예요. [재고표](https://stock.example/b)' })
-    expect(store.thread(BOT).messages.map(m => m.text)).toEqual(['우산 재고 몇 개야?', '재고표부터 볼게요.', '창고 B 것만', '창고 B 우산은 12개예요. [재고표](https://stock.example/b)'])
+    expect(store.thread(BOT).messages.map(m => m.text)).toEqual(['우산 재고 몇 개야?', '재고표부터 볼게요.', '지난달 표도 볼게요. 조금만요.', '창고 B 것만', '창고 B 우산은 12개예요. [재고표](https://stock.example/b)'])
   })
+})
+
+it('no event takes shown words back: every bot row only grows from what it showed until it is stored', () => {
+  const store = createBotThreads(BOT)
+  store.begin(BOT, '옥상 텃밭 물 주는 날 정해줘')
+  const drawn = (): string[] => store.thread(BOT).messages.filter(m => m.role === 'assistant').map(m => m.text)
+  let before = drawn()
+  for (const event of [
+    { type: 'chat:token', channel, text: '물 주는 날부터 ' }, { type: 'chat:token', channel, text: '정할게요. 요일을 볼게요.' },
+    { type: 'chat:first', channel, id: 'w1', key: 'first:w1', text: '물 주는 날부터 정할게요. 요일을 볼게요.' },
+    { type: 'bot:step', channel, line: 'read_file: 텃밭.md' },
+    { type: 'chat:token', channel, text: '화요일이랑 ' }, { type: 'chat:token', channel, text: '금요일이 좋아요.' },
+    { type: 'chat:done', channel, text: '화요일이랑 금요일이 좋아요. [텃밭 메모](https://garden.example/roof)' },
+  ] as const) {
+    store.handleEvent(event)
+    const now = drawn()
+    before.forEach((text, at) => expect(now[at]?.startsWith(text), `${event.type} after "${text}"`).toBe(true))
+    before = now
+  }
+  expect(before).toEqual(['물 주는 날부터 정할게요. 요일을 볼게요.', '화요일이랑 금요일이 좋아요. [텃밭 메모](https://garden.example/roof)'])
 })
 
 it('every row the live thread creates carries its time from creation', () => {

@@ -37,8 +37,8 @@ it('shows the first words after a tool step at once too, and a blank first token
     expect(store.thread('kiln').messages.at(-1)?.text).toBe('\n예약표')
     store.handleEvent({ type: 'chat:token', channel: 'bot-kiln', text: ' 볼게요.' })
     expect(listener).toHaveBeenCalledTimes(2)
-    store.handleEvent({ type: 'chat:token', channel: 'bot-kiln', text: '', reset: true })
     vi.advanceTimersByTime(80)
+    store.handleEvent({ type: 'chat:first', channel: 'bot-kiln', id: 'f', key: 'first:f', text: '예약표 볼게요.' })
     const seen = listener.mock.calls.length
     store.handleEvent({ type: 'chat:token', channel: 'bot-kiln', text: '토요일' })
     expect(listener).toHaveBeenCalledTimes(seen + 1)

@@ -1,6 +1,6 @@
 import { place, type Place } from '../shared/place.js'
 import { join } from 'node:path'
-import { priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, whatStarted, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, endsWords, ENDS_WORDS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -65,7 +65,6 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
   skills?(): Promise<NonNullable<LoopOptions['skills']>>
   onToken?(text: string): void
   onReset?(tool?: string): void
-  onUnsaid?(): void
   onStep?(line: string): void
   onFirst?(text: string): Promise<void>
   teammate?: Persona
@@ -74,7 +73,8 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
 
 export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failure?: unknown; first?: string; delegated?: true; passed?: true }
 
-const DELEGATING: readonly string[] = ['assign', 'ask_teammate', BUILD_TOOL.name]
+const OPENING_CHARS = 60
+const pastOpening = (text: string): boolean => text.length > OPENING_CHARS || /[.!?。…]\s+\S|\n\s*\S/.test(text)
 const PARTS_OUT = JSON.stringify({ refused: { reason: 'parts-out', work: 'the parts of this job are with the teammates and helpers now; their one result comes here by itself' } })
 const PASS_TOOL = { name: 'pass', description: 'Another member here is plainly the one this message is for: end your turn, and nothing of yours is shown.', argsSchema: { type: 'object', properties: {} } }
 
@@ -159,7 +159,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const { paths, botId, room } = world
   const { lane, channel } = placeOfWorld(world)
   const engine = world.team?.leadEngine(channel, world.engine) ?? world.engine
-  const { signal, internal, waits, scheduled, pass, result: resultRow, takeSteer, steered, tools, context, onToken, onReset, onUnsaid, onStep, onFirst, skills, native: offered, teammate, language = spokenIn(world.history, options.internal ? '' : message), ...loop } = options
+  const { signal, internal, waits, scheduled, pass, result: resultRow, takeSteer, steered, tools, context, onToken, onReset, onStep, onFirst, skills, native: offered, teammate, language = spokenIn(world.history, options.internal ? '' : message), ...loop } = options
   const by = room ? { id: botId, name: room.speaker } : undefined
   const history = historyFor(world.history.filter(one => !one.progress && !one.error), botId, room)
   const asked = { role: 'user' as const, text: message }
@@ -169,16 +169,19 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const trace: AnswerTrace = { message, steps: [], final: { text: '', ms: 0 }, end: 'done' }
   const shortlist = whenReady(skills ? skills() : Promise.resolve(undefined))
   let firstRow: World['history'][number] | undefined
-  let streamed = '', said = '', firstDone = false, result: AgentLoopResult | undefined, failure: unknown
+  let streamed = '', said = '', out = false, storing = false, seenAt: number | undefined, firstDone = false, result: AgentLoopResult | undefined, failure: unknown
   let first: string | undefined, unread = false, firstKept: Promise<void> = Promise.resolve(), delegations = 0, nothingToAdd = false
   let opening: { text: string; quiet: boolean } | undefined
-  let opened = false
+  let opened = false, replying = false
   const openWith = (): void => {
     const { text } = opening!
     opening = undefined
     opened = true
-    if (onFirst) { first = text; firstKept = onFirst(text) }
+    seenAt ??= ms()
+    if (onFirst) { first = text; storing = true; firstKept = onFirst(text).finally(() => { storing = false }) }
+    else if (!out) onToken?.(text)
   }
+  const letOut = (text: string): void => { seenAt ??= ms(); onToken?.(text) }
   const handedOff = (): boolean => first !== undefined && !heard.length && delegations > 0
   const handing: Promise<void>[] = []
   const heard: string[] = []
@@ -188,10 +191,10 @@ export async function answer(world: World, message: string, options: AnswerOptio
     await firstKept
     if (withOthers(tool) && await partsOut()) return PARTS_OUT
     const fact = tool.run(args, ctx)
-    if (DELEGATING.includes(tool.name)) handing.push(fact.then(said => { if (whatStarted(said).started) delegations++ }, () => undefined))
+    if (ENDS_WORDS.has(tool.name)) handing.push(fact.then(said => { if (endsWords(tool.name, said)) delegations++ }, () => undefined))
     return fact
   }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return withOthers(tool) && await partsOut() ? { text: PARTS_OUT } : tool.runRich!(args, ctx) } } : {}) })
-  const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })
+  const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) replying = true; return words })
   let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native))
   let memory: string | undefined
   const handOver = handOverFirst(!teammate)
@@ -222,18 +225,19 @@ export async function answer(world: World, message: string, options: AnswerOptio
           trace.first = { text: shown.split('\n')[0]!, ms: trace.first?.ms ?? ms() }
           firstDone = shown.includes('\n')
         }
-        if (!handedOff()) onToken?.(text)
+        if (handedOff()) return
+        if (out) letOut(text)
+        else if (pastOpening(shown) && !storing && !(opening && !opening.quiet) && !handOver.owes()) { out = true; letOut(streamed) }
       },
       onReset: tool => {
         const text = streamed.trim()
         const reads = readsIn(text, language), again = tool === undefined && handOver.voided()
-        if (text && !said && !reads) unread = true
-        if (text && reads && !opened && !again) opening = { text, quiet: false }
-        const settles = tool !== undefined && SETTLES_AT_ONCE.has(tool)
+        if (text && !said && !reads && !out) unread = true
+        if (out || text && reads && (!opened || replying) && !again) { opening = { text, quiet: false }; replying &&= out }
+        const settles = !out && tool !== undefined && SETTLES_AT_ONCE.has(tool)
         if (opening && settles) opening.quiet = true
-        if (opening && !settles && (tool !== undefined || !text)) openWith()
-        if (text && first !== text) onUnsaid?.()
-        said = text || said; streamed = ''; if (trace.first) firstDone = !again || first !== undefined; onReset?.(tool)
+        if (opening && !settles && (out || tool !== undefined || !text)) openWith()
+        said = text || said; streamed = ''; out = false; if (trace.first) firstDone = !again || first !== undefined; onReset?.(tool)
       },
     })
   }
@@ -268,6 +272,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     }
     if (opening && !opening.quiet) openWith()
     await firstKept
+    if (!out && streamed.trim() && !handedOff()) letOut(streamed)
     await Promise.all(handing)
     const draft = handedOff() ? '' : result.answer.trim() ? result.answer : streamed.trim()
     result = { ...result, answer: scheduled && !draft ? '' : withMadeLinks(draft, result.steps.map(one => one.observation), message) }
@@ -278,6 +283,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     if (!signal?.aborted) trace.error = cause instanceof Error ? cause.message : String(cause)
   }
   if (!trace.first && trace.final.text.trim()) trace.first = { text: trace.final.text.trim().split('\n')[0]!, ms: trace.final.ms }
+  else if (trace.first) trace.first.ms = seenAt ?? trace.final.ms
   if (signal?.aborted) trace.end = 'stop'
   if (scheduled && !trace.error && !trace.final.text.trim() && !result?.files?.length) {
     world.history.splice(0, world.history.length, ...world.history.filter(row => row !== asked && row !== firstRow))

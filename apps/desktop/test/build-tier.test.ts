@@ -224,10 +224,9 @@ it('a step whose only hand-off was refused gets one more round with that fact, a
     return { answer: 'The tide chart is being made now.' }
   }, async () => ({ answer: 'made' }))
   const shown: string[] = [], firsts: string[] = []
-  let resets = 0
   const refusedWorld = await world('build-tier-nothing-started', claiming)
   await ownWork(refusedWorld, 'draw me a tide chart for the harbour')
-  const refused = await answer(refusedWorld, 'draw me a tide chart for the harbour', { onToken: text => { shown.push(text) }, onUnsaid: () => { resets++ }, onFirst: async text => { firsts.push(text) } })
+  const refused = await answer(refusedWorld, 'draw me a tide chart for the harbour', { onToken: text => { shown.push(text) }, onFirst: async text => { firsts.push(text) } })
   expect(JSON.parse(seen[0]!.split('\n')[0]!)).toEqual({ started: [], refused: [{ reason: 'no-what' }] })
   expect(jobs.map(job => job.tier)).toEqual(['small', 'small'])
   const fact = JSON.parse(jobs[1]!.prompt.slice(jobs[1]!.prompt.indexOf('{'))) as { unfinished: { started: unknown[]; reason: string } }
@@ -235,8 +234,8 @@ it('a step whose only hand-off was refused gets one more round with that fact, a
   expect(jobs[1]!.prompt).not.toMatch(/[가-힣]/)
   expect(refused.trace.final.text).toBe('I could not start the tide chart.')
   expect(refused.trace.first?.text).toBe('I could not start the tide chart.')
-  expect([refused.delegated, firsts, resets]).toEqual([undefined, [], 1])
-  expect(shown).toEqual(['The tide chart is being made now.', 'I could not start the tide chart.'])
+  expect([refused.delegated, firsts]).toEqual([undefined, []])
+  expect(shown).toEqual(['I could not start the tide chart.'])
   expect(refusedWorld.history.filter(row => row.role === 'assistant').map(row => row.text)).toEqual(['I could not start the tide chart.'])
   jobs.length = 0
   const starting = scripted(jobs, job => handOff(job, 'Making the tide chart.', 'tide chart for the harbour'), async () => ({ answer: 'made' }))

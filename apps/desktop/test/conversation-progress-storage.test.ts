@@ -17,9 +17,7 @@ it('keeps interim words out of the transcript through steering and the final res
   const channel = 'bot-progress'
   await appendBotTurn(paths, 'progress', { role: 'user', text: 'Count the boxes in both rooms', at: 'start' })
   progress.observe({ type: 'chat:token', channel, text: 'The hall has nine.' })
-  progress.observe({ type: 'chat:token', channel, text: '', reset: true })
   progress.observe({ type: 'chat:token', channel, text: 'Now the attic.' })
-  progress.observe({ type: 'chat:token', channel, text: '', reset: true })
   await appendBotTurn(paths, 'progress', { role: 'user', text: 'Split them by size', at: 'steer' })
   progress.observe({ type: 'chat:token', channel, text: 'Fourteen boxes, five large.' })
   await appendBotTurn(paths, 'progress', { role: 'assistant', text: 'Fourteen boxes, five large.', at: 'end' })
@@ -68,7 +66,6 @@ it('masks secrets introduced by steering in the stored steps and final output', 
 it('keeps an in-flight capture intact for the inbox writer after steering', () => {
   const progress = conversationProgress()
   progress.observe({ type: 'chat:token', channel: 'bot-capture', text: 'I will remember it.\n<engram:capture>Keep' })
-  progress.observe({ type: 'chat:token', channel: 'bot-capture', text: '', reset: true })
   expect(finishProgress('bot-capture', 'I will remember it.\n<engram:capture>Keep this note</engram:capture>'))
     .toBe('I will remember it.\n<engram:capture>Keep this note</engram:capture>')
 })
