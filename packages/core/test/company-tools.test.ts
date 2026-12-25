@@ -372,6 +372,16 @@ test('a line for everyone needs no part name: with one job open, tell reaches ev
   expect(o.task.team!.members.map(m => m.state)).toEqual(['working', 'working'])
 })
 
+test('a row with no brief names its own part: it is taken off also when job holds the job\'s words and no part\'s name', async () => {
+  const o = await office()
+  await o.assign({ ask: '옥상 텃밭 모종 고르기', parts: [{ who: '지민', covers: '상추 모종', brief: '상추 모종 파는 곳 찾아줘' }, { who: '서연', covers: '고추 모종', brief: '고추 모종 파는 곳 찾아줘' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  expect(facts(await o.steer({ ask: '옥상 텃밭 모종 고르기, 고추는 빼고', job: '옥상 텃밭 모종 고르기', replace: [{ who: '서연' }] })).takenOff).toHaveLength(1)
+  expect(o.task.team!.members.map(m => m.state)).toEqual(['working', 'released'])
+  expect(facts(await o.steer({ ask: '옥상 텃밭 모종 고르기, 상추도 빼고', job: '옥상 텃밭 모종', replace: [{ covers: '상추 모종' }] })).takenOff).toHaveLength(1)
+})
+
 test('a refused add still passes the line on: tell is told with the refusal beside it', async () => {
   const o = await office()
   await o.assign({ ask: '겨울 온천', parts: [{ who: '지민', brief: '수안보 온천 찾아줘' }] })

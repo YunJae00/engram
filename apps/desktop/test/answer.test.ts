@@ -634,6 +634,26 @@ describe('a delegating step keeps only its first line', () => {
     expect(done.result?.answer).toBe(reply)
     expect(done.delegated).toBeUndefined()
   })
+
+  it('a step that answered a message sent meanwhile in a bubble before it handed work out writes no third bubble after the hand-off', async () => {
+    const typed = ['온실 환기창 수리 견적도 같이 봐줘'], firsts: string[] = []
+    const search: AgentTool = { name: 'search_web', description: 'searches', argsSchema: { type: 'object' }, acts: false, run: async () => 'results' }
+    const engine = { ...handing({ after: '' }) } as Engine
+    engine.runTools = async job => {
+      job.onToken?.('온실 난방기 견적부터 찾아볼게요.')
+      job.onReset?.('search_web')
+      await job.tools.find(tool => tool.name === 'search_web')!.run({}, { task: '' })
+      job.onToken?.('환기창 수리 견적도 같이 맡길게요.')
+      job.onReset?.('assign')
+      await job.tools.find(tool => tool.name === 'assign')!.run({ parts: [{ who: '서진', covers: '난방기 견적', brief: '온실 난방기 견적 찾기' }, { who: '윤슬', covers: '환기창 견적', brief: '온실 환기창 수리 견적 찾기' }] }, { task: '' })
+      return { answer: '서진과 윤슬이 견적 두 가지를 찾고 있어요. 끝나면 한 번에 정리해 드릴게요.' }
+    }
+    const done = await answer(await openWorld(await temp(), engine), '온실 난방기 견적 좀 알아봐줘', { tools: [assign, search], onFirst: async text => { firsts.push(text) }, takeSteer: () => typed.splice(0) })
+    expect(typed).toEqual([])
+    expect(firsts).toEqual(['온실 난방기 견적부터 찾아볼게요.', '환기창 수리 견적도 같이 맡길게요.'])
+    expect(done.result?.answer).toBe('')
+    expect(done.delegated).toBe(true)
+  })
 })
 
 describe('who a bot is told it is, and who it is told is there', () => {

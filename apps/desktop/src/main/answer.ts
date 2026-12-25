@@ -183,7 +183,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     else if (!out) onToken?.(text)
   }
   const letOut = (text: string): void => { seenAt ??= ms(); onToken?.(text) }
-  const handedOff = (): boolean => first !== undefined && !heard.length && delegations > 0
+  const handedOff = (): boolean => first !== undefined && (!heard.length || !replying) && delegations > 0
   const handing: Promise<void>[] = []
   const heard: string[] = []
   const partsOut = async (): Promise<boolean> => { await Promise.all(handing); return delegations > 0 && !heard.length }

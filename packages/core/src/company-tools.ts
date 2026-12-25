@@ -561,11 +561,12 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
     argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes, tell: who } },
     async run(args) {
       const add = rows(args['add']).map(partOf), replacing = Array.isArray(args['replace']), swaps = rows(args['replace']).map(partOf), replace = swaps.filter(part => part.brief), off = swaps.find(part => !part.brief)
-      const name = said(args['job'], 60) || off?.who || off?.covers || ''
       const tell = said(args['tell'], 300)
       if (!add.length && !replacing && !tell) return nothing('nothing-to-change')
       if (add.length + replace.length > ASSIGN_MAX) return nothing('parts-count', { min: 1, max: ASSIGN_MAX })
-      const jobs = await host.running(), fits = name ? jobs.filter(one => one.parts.some(m => named(m, name))) : jobs, job = (fits.length || add.length || replacing ? fits : jobs)[0]
+      const jobs = await host.running(), given = said(args['job'], 60), row = off?.who || off?.covers || ''
+      const name = given && (!row || jobs.some(one => one.parts.some(m => named(m, given)))) ? given : row
+      const fits = name ? jobs.filter(one => one.parts.some(m => named(m, name))) : jobs, job = (fits.length || add.length || replacing ? fits : jobs)[0]
       if (!job) return jobs.length ? nothing('no-such-part', { named: name, running: runningNow(jobs.flatMap(one => one.parts)) }) : nothing('no-open-job')
       const card = String(args['ask'] ?? '').trim().slice(0, 1500)
       if (replacing && !replace.length && !name) return nothing('replace-names-no-part', { running: runningNow(job.parts) })
