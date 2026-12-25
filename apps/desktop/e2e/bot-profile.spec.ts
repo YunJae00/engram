@@ -75,7 +75,7 @@ test('a bot\'s profile shows what it remembers, its routines and the files it ma
   await expect(room.locator(NO_ERROR)).toHaveCount(0)
 })
 
-test('a routine paused by chat reads 꺼 둠 on its profile; resumed it is on again; run now gives one line and then the routine\'s own result in the same room', async () => {
+test('a routine paused by chat reads 꺼 둠 on its profile; resumed it is on again, each change one bubble though a sentence was written before it; run now gives one line and then the routine\'s own result in the same room', async () => {
   const world = await peerWorld('e2e-routine-chat', ['정원사'], {})
   const gardener = world.bots['정원사']!
   const at = farFromNow(15)
@@ -83,8 +83,8 @@ test('a routine paused by chat reads 꺼 둠 on its profile; resumed it is on ag
   const act = (action: string) => ({ tool: 'schedule', args: { action, id: soil.id } })
   app = await world.launch({
     정원사: [
-      [act('pause'), { say: '흙 확인은 꺼 둘게요.' }],
-      [act('resume'), { say: '다시 켰어요.' }],
+      [{ say: '잠깐 멈춰 둘게요.' }, act('pause'), { say: '흙 확인은 꺼 둘게요.' }],
+      [{ say: '바로 켤게요.' }, act('resume'), { say: '다시 켰어요.' }],
       [act('run'), { say: '지금 한 번 볼게요.' }],
       [{ say: '흙이 말랐어요. 오늘 물 주세요.' }],
     ],

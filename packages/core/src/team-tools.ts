@@ -22,7 +22,7 @@ const LONG_ROLE = `A role is what they do in general, in at most ${ROLE_WORDS} w
 const longRole = (role: string): boolean => role.split(' ').length > ROLE_WORDS
 const OWN_WORK = new Set([BUILD, 'search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'press_point', 'page_steps', 'page_each'])
 
-export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined } {
+export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): string | undefined; unhanded(): boolean } {
   const idle = new Set<string>()
   const refused = new Set<string>()
   let told = false
@@ -30,7 +30,7 @@ export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): st
   const owed = (): string | undefined => {
     if (!idle.size || told) return undefined
     told = true
-    return JSON.stringify({ unfinished: { added: [...idle], work: NO_WORK, reason: 'your answer ended while they hold no part: if the ask has work for them, hand their part over now and say so in one line; if it has none, write nothing' } })
+    return JSON.stringify({ unfinished: { added: [...idle], reason: 'they hold no part. A role is not work: only when the person asked for work to be done now, hand each their part over and say so in one line. Otherwise write nothing; your answer stands' } })
   }
   return Object.assign((tool: AgentTool): AgentTool => tool.name !== 'team' && tool.name !== 'assign' && !OWN_WORK.has(tool.name) ? tool : {
     ...tool,
@@ -47,7 +47,7 @@ export function handOverFirst(): ((tool: AgentTool) => AgentTool) & { owed(): st
       for (const one of [...names(back['removed']), ...rows(back['started']).map(row => said(row['who'], 60))]) idle.delete(one)
       return out
     },
-  }, { owed })
+  }, { owed, unhanded: () => idle.size > 0 })
 }
 
 export type Picture = (image: string) => Promise<{ image: string } | { refused: string }>
@@ -176,7 +176,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
         changed: true,
         ...(linking.length ? { linked: linking.map(({ from, to, rule }) => ({ ...rule, from: shape(from), to: shape(to) })) } : {}),
         ...(unlinking.length ? { unlinked: unlinking.map(one => ({ from: shape(one.from), to: shape(one.to) })) } : {}),
-        ...(adding.length ? { added: adding.map(({ name, role, back }) => ({ name, role, ...(back ? { cameBack: true } : {}), work: NO_WORK })) } : {}),
+        ...(adding.length ? { added: adding.map(({ name, role, back }) => ({ name, role, ...(back ? { cameBack: true } : {}) })) } : {}),
         ...(renaming.length ? { changedTeammates: renaming.map(({ bot, name, role, how, voice }) => ({ was: bot.name.trim(), ...(name ? { name } : {}), ...(role ? { role } : {}), ...(how ? { how: true } : {}), ...(voice ? { voice: true } : {}) })) } : {}),
         ...(faceBot && avatar ? { avatar: { who: faceWho, now: 'image' in avatar ? 'picture' : 'tint' in avatar ? TINTS[avatar.tint] : 'default' } } : {}),
         ...(removing.length ? { removed: removing.map(bot => bot.name.trim()) } : {}),

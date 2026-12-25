@@ -59,6 +59,7 @@ export interface AgentLoopOptions {
   onToolStart?(name: string): void
   takeSteer?(): string[]
   owed?(): string | undefined
+  unhanded?(): boolean
   steered?(signal: AbortSignal): Promise<void>
   onSteerable?(cut: ((text: string) => Promise<boolean>) | null): void
   compactObservations?: boolean

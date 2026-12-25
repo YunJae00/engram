@@ -39,7 +39,7 @@ export const roomShown = (room: DecisionRoom, transcript: readonly DecisionTurn[
 
 export function approvalView(task: DecisionJob | null | undefined, shown: RoomShown & { repeats?: boolean } = NOTHING_SHOWN): ApprovalView {
   const pending = task?.approvals.some(one => !one.answer)
-  if (!task || !GATED.includes(task.state) || task.state === 'failed' && (shown.failure || !!shown.question) || !!task.question && shown.repeats || task.state === 'running' && !pending || awaitingEmployees(task)) return 'hidden'
+  if (!task || !GATED.includes(task.state) || task.state === 'failed' && (shown.failure || !!shown.question) || task.state === 'waiting' && !task.question && !pending && !!shown.question || !!task.question && shown.repeats || task.state === 'running' && !pending || awaitingEmployees(task)) return 'hidden'
   return pending && !task.question ? 'actions' : 'status'
 }
 

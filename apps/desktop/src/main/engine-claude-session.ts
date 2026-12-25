@@ -252,7 +252,7 @@ class WarmSession {
             if (typeof progress === 'string' && progress.length > 0) this.turn?.onProgress?.()
           }
           if (event?.type === 'content_block_delta' && event.delta?.type === 'text_delta' && event.delta.text) this.turn?.onToken?.(event.delta.text)
-          else if (event?.type === 'content_block_start' && event.content_block?.type === 'tool_use') { this.turn?.onReset?.(event.content_block.name); this.noteBeforeCall() }
+          else if (event?.type === 'content_block_start' && event.content_block?.type === 'tool_use') { this.turn?.onReset?.(event.content_block.name?.replace(`mcp__${TOOL_SERVER}__`, '')); this.noteBeforeCall() }
           continue
         }
         if (message.type === 'assistant') {

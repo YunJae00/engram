@@ -181,7 +181,7 @@ it('a teammate added in the turn with no part blocks the first own reading or bu
   expect(seen[1]).toMatch(/"refused".*"Cedar"/)
 }, 60_000)
 
-it('a turn that ends while a teammate it added holds no part gets one more round with that fact, once; nothing said there keeps the answer, and a turn that added nobody gets no extra round', async () => {
+it('a turn that ends while a teammate it added holds no part gets one more round with that fact, once; nothing said there keeps the answer, words written there with no part handed over are shown nowhere, and a turn that added nobody gets no extra round', async () => {
   const run = (job: ToolSessionJob, name: string, args: Record<string, unknown>) => job.tools.find(tool => tool.name === name)!.run(args, { task: '' })
   const jobs: ToolSessionJob[] = []
   const engine = scripted(jobs, async job => {
@@ -197,6 +197,18 @@ it('a turn that ends while a teammate it added holds no part gets one more round
   expect(fact.unfinished.added).toEqual(['Wren'])
   expect(jobs[1]!.prompt).not.toMatch(/[가-힣]/)
   expect(added.trace.final.text).toBe('Wren is on the team.')
+  jobs.length = 0
+  const shown: string[] = []
+  const talking = scripted(jobs, async job => {
+    if (job.prompt.includes('"unfinished"')) { job.onToken?.('Finch has nothing to do yet.'); return { answer: 'Finch has nothing to do yet.' } }
+    await run(job, 'team', { add: [{ name: 'Finch', role: 'tide tables' }] })
+    job.onToken?.('Finch is on the team.')
+    return { answer: 'Finch is on the team.' }
+  }, async () => ({ answer: 'made' }))
+  const plain = await answer(await world('build-tier-owed-talk', talking), 'make a teammate called Finch for tide tables', { onToken: text => { shown.push(text) } })
+  expect(jobs.length).toBe(2)
+  expect(plain.trace.final.text).toBe('Finch is on the team.')
+  expect(shown).toEqual(['Finch is on the team.'])
   jobs.length = 0
   await answer(await world('build-tier-owed-none', engine), 'what are museum hours like on Mondays')
   expect(jobs.length).toBe(1)

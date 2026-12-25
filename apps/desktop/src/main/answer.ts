@@ -1,6 +1,6 @@
 import { place, type Place } from '../shared/place.js'
 import { join } from 'node:path'
-import { priorOutputLines, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, handOverFirst, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, handOverFirst, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -177,6 +177,14 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let firstRow: World['history'][number] | undefined
   let streamed = '', said = '', firstDone = false, result: AgentLoopResult | undefined, failure: unknown
   let first: string | undefined, unread = false, firstKept: Promise<void> = Promise.resolve(), delegations = 0, nothingToAdd = false
+  let opening: { text: string; quiet: boolean } | undefined
+  let opened = false
+  const openWith = (): void => {
+    const { text } = opening!
+    opening = undefined
+    opened = true
+    if (onFirst) { first = text; firstKept = onFirst(text) }
+  }
   const handedOff = (): boolean => first !== undefined && !heard.length && delegations > 0
   const handing: Promise<void>[] = []
   const heard: string[] = []
@@ -209,6 +217,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       ...(ended ? { signal: ended } : {}),
       ...(steer ? { takeSteer: steer, ...(steered ? { steered } : {}) } : {}),
       owed: handOver.owed,
+      unhanded: handOver.unhanded,
       context: notes,
       onStep: line => { trace.steps.push({ line, ms: ms() }); onStep?.(line) },
       onToken: text => {
@@ -225,8 +234,11 @@ export async function answer(world: World, message: string, options: AnswerOptio
         const text = streamed.trim()
         const reads = readsIn(text, language)
         if (text && !said && !reads) unread = true
-        if (text && reads && onFirst && first === undefined) { first = text; firstKept = onFirst(text) }
-        else if (text) onUnsaid?.()
+        if (text && reads && !opened) opening = { text, quiet: false }
+        const settles = tool !== undefined && SETTLES_AT_ONCE.has(tool)
+        if (opening && settles) opening.quiet = true
+        if (opening && !settles && (tool !== undefined || !text)) openWith()
+        if (text && first !== text) onUnsaid?.()
         said = text || said; streamed = ''; if (trace.first) firstDone = true; onReset?.(tool)
       },
     })
@@ -259,6 +271,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
       firstDone = true
       result = { answer: '', steps: [], fellBack: false }
     }
+    if (opening && !opening.quiet) openWith()
     await firstKept
     await Promise.all(handing)
     const draft = handedOff() ? '' : result.answer.trim() ? result.answer : streamed.trim()
@@ -275,7 +288,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     world.history.splice(0, world.history.length, ...world.history.filter(row => row !== asked && row !== firstRow))
     return { trace, ...(result ? { result } : { failure }) }
   }
-  const apart = unread ? undefined : firstApart(trace)
+  const apart = unread || opening ? undefined : firstApart(trace)
   if (firstRow && apart) firstRow.text = apart
   const choices = result?.asked ? result.options : undefined
   if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace, resultRow, by, choices))

@@ -192,7 +192,7 @@ import { countedCourier, pageDown } from './page-reads.js'
 import { agentViewGo, agentViewInput, agentViewState, handBack, takenLanes, laneState, lookAtLane, refreshAgentView, resetLaneView, startAgentView, takeOver, watchAgentView } from './agent-view.js'
 import { browserHistory, browserNavigate, browserResize } from './browser-navigation.js'
 import { clearApplicationWork } from './application-work.js'
-import { titleFor } from './bot-title.js'
+import { titleFor, titleWords } from './bot-title.js'
 import { installClaudeRuntime, CLAUDE_INSTALL_HELP } from './claude-runtime.js'
 import { loadSettings, onSettingsSaved, updateSettings } from './settings.js'
 import { routineDriver } from './routine-driver.js'
@@ -1403,7 +1403,8 @@ export function registerIpc(ctx: VaultContext): Voice {
     const channel = request.channel ?? 'panel'
     const bot = (await loadBots(paths)).find((b) => b.id === request.botId)
     if (!bot) throw new Error('This chat has no bot.')
-    const firstTitle = isUntitledBotName(bot.name) && secretsIn(request.message).length === 0 ? await renameBot(paths, bot.id, titleFromMessage(messageWords(request.message, request.attachments))) : undefined
+    const titled = titleWords(request, turn)
+    const firstTitle = titled !== undefined && isUntitledBotName(bot.name) && secretsIn(titled).length === 0 ? await renameBot(paths, bot.id, titleFromMessage(titled)) : undefined
     if (firstTitle) broadcast({ type: 'bots:changed' })
     await rememberSelections([channel])
     let askShown = false
@@ -1461,7 +1462,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       const outcome = turnOutcomes.get(channel)
       if (!kept && outcome) turnOutcomes.set(channel, { ...outcome, unkept: true })
       if (firstTitle) {
-        void asBackground(() => titleFor(engine, engineCwd(paths), messageWords(request.message, request.attachments), cleaned))
+        void asBackground(() => titleFor(engine, engineCwd(paths), titled!, cleaned))
           .then(async (name) => {
             if (!name || name === firstTitle) return
             const now = (await loadBots(paths)).find((one) => one.id === bot.id)

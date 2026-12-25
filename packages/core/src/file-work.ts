@@ -88,6 +88,7 @@ interface FileWorkOptions {
   assertReadable?(path: string): Promise<void>
   assertActive?(): void
   findFiles?(query: string, signal?: AbortSignal): Promise<FileSearchResult>
+  box?: string
   handInRoots?: string[] | (() => Promise<string[]>)
   outputs?(): Iterable<string>
 }
@@ -251,6 +252,8 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
     options.assertActive?.()
     const parts = given.normalize('NFC').split(/[\\/]+/).filter(Boolean)
     if (!parts.length || given.length > 120 || given.includes('\0')) throw new Error(UNREADABLE)
+    const boxed = options.box && !parts.includes('..') ? join(options.box, ...parts) : undefined
+    if (boxed && await stat(boxed).then(file => file.isFile(), () => false)) return boxed
     const found = await options.findFiles(parts.join(' '), signal)
     const hits = found.matches.filter((file) => {
       const at = [...file.folder.normalize('NFC').split(/[\\/]+/), file.name.normalize('NFC')]

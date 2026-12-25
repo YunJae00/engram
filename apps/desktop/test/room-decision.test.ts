@@ -18,6 +18,17 @@ const approval = (id: string, answer?: string) => ({ id, ...(answer ? { answer }
 const room = (busy = false, id = 'b1') => ({ id, busy })
 const WHEN = ['오전 열 시', '오후 두 시', '저녁 일곱 시', '내일 아침', '모레 아침', '다음 주']
 
+it('a turn whose reply is the last thing in the room draws no status card, whatever left its task waiting; with no reply shown, or a card still to answer, the card stays', () => {
+  const waiting = job('t7'), reply = asked('온실 열쇠가 어디 있는지 몰라서 못 열었어요. 관리실 번호를 알려 주실래요?', 2)
+  const said = roomShown(room(), [user('온실 문 열어 두고 물 줘', 1), reply])
+  expect(said.question).toBe(reply.text)
+  expect(approvalView(waiting, said)).toBe('hidden')
+  expect(approvalView(waiting)).toBe('status')
+  expect(approvalView(waiting, roomShown(room(true), [user('온실 문 열어 두고 물 줘', 1), reply]))).toBe('status')
+  expect(approvalView(job('t8', { approvals: [approval('a1')] }), said)).toBe('actions')
+  expect(roomDecision(room(), [user('온실 문 열어 두고 물 줘', 1), reply], [waiting], 0)).toBeUndefined()
+})
+
 describe('roomDecision: one projection for the row, the marker and the room', () => {
   const kinds = {
     plain: { turns: [user('수영 강습 등록해줘', 1), asked('어느 지점으로 할까요?', 2)], jobs: [job('t1', { question: '어느 지점으로 할까요?' })] },
@@ -31,6 +42,7 @@ describe('roomDecision: one projection for the row, the marker and the room', ()
     const pending = task.approvals.filter(one => !one.answer)
     const hidden = !['running', 'waiting', 'failed'].includes(task.state)
       || (task.state === 'failed' && (failureShown || !!question))
+      || (task.state === 'waiting' && !task.question && !pending.length && !!question)
       || (!!task.question && task.question.trim() === question.trim())
       || (task.state === 'running' && !pending.length)
       || awaitingEmployees(task)

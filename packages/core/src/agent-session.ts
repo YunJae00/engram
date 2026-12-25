@@ -654,7 +654,11 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     }
     const owed = closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked ? options.owed?.() : undefined
     if (owed) {
+      const answered = session, said = spoke
+      held = [...held ?? [], () => options.onReset?.()]
       await followUp(owed)
+      if (options.unhanded?.()) { held = undefined; session = answered; spoke = said }
+      else release()
       await takeLate()
     }
   } finally {

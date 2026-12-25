@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { botTools, loadBotMemory, PERSON_MEMORY, PROFILE_NOTE_ID, profileLines, memoryBlock, recallFacts, type VaultPaths } from 'core'
+import { botTools, KEPT_UNSAID, loadBotMemory, PERSON_MEMORY, PROFILE_NOTE_ID, profileLines, memoryBlock, recallFacts, type VaultPaths } from 'core'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { learningTools } from '../src/main/learning-wiring.js'
@@ -30,17 +30,26 @@ describe('a decision said in a teammate room is kept for the whole team', () => 
   ])('%s', async fact => {
     const paths = await vault()
     const out = await keeper(paths).run({ kind: 'how', facts: [fact] }, { task: '' })
-    expect(JSON.parse(out)).toEqual({ count: 1 })
+    expect(JSON.parse(out)).toEqual({ kept: true, unsaid: KEPT_UNSAID })
     expect(out).not.toMatch(/[가-힣]/)
     expect(await facts(paths, PERSON_MEMORY)).toEqual([fact])
     expect(await noteLines(paths)).toContain(fact)
     expect(memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, 'lighthouse'), '')).toContain(fact)
   })
 
+  it('what the tool returns for a kept, changed or dropped line holds no count to report, only that it is kept and unsaid', async () => {
+    const paths = await vault()
+    const kept = await keeper(paths).run({ kind: 'how', facts: ['도자기 공방 수업은 격주 목요일이다'] }, { task: '' })
+    const changed = await keeper(paths).run({ kind: 'how', facts: ['도자기 공방 수업은 격주 금요일이다'], replaces: ['도자기 공방 수업은 격주 목요일이다'] }, { task: '' })
+    const dropped = await keeper(paths).run({ kind: 'how', replaces: ['도자기 공방 수업은 격주 금요일이다'] }, { task: '' })
+    for (const out of [kept, changed, dropped]) { expect(out).toBe(kept); expect(out).not.toMatch(/count|dropped|\d/) }
+    expect(await facts(paths, PERSON_MEMORY)).toEqual([])
+  })
+
   it('keeps several decisions from one message in the order they were said', async () => {
     const paths = await vault()
     const said = ['주간 회의록은 금요일 오후에 공유한다', '휴가 신청은 2주 전까지 올린다', 'The office closes early on the last Friday']
-    expect(JSON.parse(await keeper(paths).run({ kind: 'how', facts: said }, { task: '' }))).toEqual({ count: 3 })
+    expect(JSON.parse(await keeper(paths).run({ kind: 'how', facts: said }, { task: '' }))).toEqual({ kept: true, unsaid: KEPT_UNSAID })
     expect(await facts(paths, PERSON_MEMORY)).toEqual(said)
   })
 })

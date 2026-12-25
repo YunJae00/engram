@@ -184,6 +184,41 @@ describe('answer is the one entry the app and the runner share', () => {
     expect(streamed.slice(3).join('')).toBe(trace.final.text)
   })
 
+  it('a sentence written before a tool that settles at once is no bubble: it is taken back from the live text and the final text is the turn\'s one row; before a reading tool it is the first bubble', async () => {
+    const quick = (tool: string) => fake(async job => {
+      job.onToken?.('격주 목요일 낮으로 잡아 둘게요.'); job.onReset?.(tool)
+      job.onToken?.('격주 목요일 낮 열두 시 반에 재활용 내놓으라고 알려 드릴게요.')
+      return '격주 목요일 낮 열두 시 반에 재활용 내놓으라고 알려 드릴게요.'
+    })
+    for (const tool of ['schedule', 'team', 'keep_in_mind', 'room', 'friend']) {
+      const kept: string[] = [], streamed: string[] = []
+      let unsaid = 0
+      const world = await openWorld(await temp(), quick(tool))
+      const done = await answer(world, '격주 목요일 낮마다 재활용 내놓으라고 알려줘', { onFirst: async text => { kept.push(text) }, onToken: text => { streamed.push(text) }, onUnsaid: () => { unsaid++ } })
+      expect(kept, tool).toEqual([])
+      expect(done.first, tool).toBeUndefined()
+      expect(unsaid, tool).toBe(1)
+      expect(streamed, tool).toEqual(['격주 목요일 낮으로 잡아 둘게요.', '격주 목요일 낮 열두 시 반에 재활용 내놓으라고 알려 드릴게요.'])
+      expect(world.history.filter(row => row.role === 'assistant').map(row => row.text), tool).toEqual(['격주 목요일 낮 열두 시 반에 재활용 내놓으라고 알려 드릴게요.'])
+    }
+    const kept: string[] = []
+    const world = await openWorld(await temp(), quick('search_web'))
+    const done = await answer(world, '격주 목요일 낮마다 재활용 내놓으라고 알려줘', { onFirst: async text => { kept.push(text) } })
+    expect(kept).toEqual(['격주 목요일 낮으로 잡아 둘게요.'])
+    expect(done.first).toBe('격주 목요일 낮으로 잡아 둘게요.')
+    expect(world.history.filter(row => row.role === 'assistant').map(row => row.text)).toEqual(['격주 목요일 낮으로 잡아 둘게요.', '격주 목요일 낮 열두 시 반에 재활용 내놓으라고 알려 드릴게요.'])
+  })
+
+  it('an engine that ends its sentence before it names the tool gets the same rule: held until the tool is known, a bubble before a command or a reading tool, none before a tool that settles at once', async () => {
+    const said = (then: (job: ToolSessionJob) => void) => fake(async job => { job.onToken?.('창고 열쇠 위치부터 볼게요.'); job.onReset?.(); then(job); job.onToken?.('열쇠는 2번 서랍에 있어요.'); return '열쇠는 2번 서랍에 있어요.' })
+    const firsts = async (then: (job: ToolSessionJob) => void): Promise<string[]> => { const kept: string[] = []; await answer(await openWorld(await temp(), said(then)), '창고 열쇠 어디 있지?', { onFirst: async text => { kept.push(text) } }); return kept }
+    expect(await firsts(job => job.onReset?.('keep_in_mind'))).toEqual([])
+    expect(await firsts(job => job.onReset?.('read_file'))).toEqual(['창고 열쇠 위치부터 볼게요.'])
+    expect(await firsts(job => job.onReset?.())).toEqual(['창고 열쇠 위치부터 볼게요.'])
+    expect(await firsts(() => undefined)).toEqual(['창고 열쇠 위치부터 볼게요.'])
+    expect(await firsts(job => { job.onReset?.('schedule'); job.onReset?.('open_page') })).toEqual(['창고 열쇠 위치부터 볼게요.'])
+  })
+
   it('hands a failed lead step back as the failure, with the trace kept', async () => {
     const engine = fake(async () => { throw new Error('서가 정리 중') })
     const { trace, result, failure } = await answer(await openWorld(await temp(), engine), '신간 목록 보여줘')
@@ -533,13 +568,15 @@ describe('a delegating step keeps only its first line', () => {
     expect(done.delegated).toBe(true)
   })
 
-  it('a step that changes the team first, then hands work over, then writes more keeps only its first line and streams nothing after the hand-off', async () => {
+  it('a step that changes the team first, then hands work over, then writes more stores its first line at the hand-off, not at the team change, and streams nothing after the hand-off', async () => {
     const team: AgentTool = { name: 'team', description: 'changes the team', argsSchema: { type: 'object' }, acts: false, facts: true, run: async () => JSON.stringify({ added: ['라온', '보미'] }) }
     const engine = { ...handing({ after: '라온이랑 보미한테 나눠 줬어요. 다른 조건이 있으면 알려 주세요.' }) } as Engine
     const runTools = engine.runTools!
-    engine.runTools = async job => { job.onToken?.('둘을 팀에 넣고 나눠 줄게요.'); job.onReset?.('team'); await job.tools.find(tool => tool.name === 'team')!.run({}, { task: '' }); return runTools(job) }
     const kept: string[] = [], streamed: string[] = []
+    let keptAtTeam = -1
+    engine.runTools = async job => { job.onToken?.('둘을 팀에 넣고 나눠 줄게요.'); job.onReset?.('team'); await job.tools.find(tool => tool.name === 'team')!.run({}, { task: '' }); keptAtTeam = kept.length; return runTools(job) }
     const done = await answer(await openWorld(await temp(), engine), '봄 소풍 도시락 집이랑 버스 대절 알아볼 사람 둘 만들어서 맡겨 줘', { tools: [team, assign], onFirst: async text => { kept.push(text) }, onToken: text => { streamed.push(text) } })
+    expect(keptAtTeam).toBe(0)
     expect(kept).toEqual(['둘을 팀에 넣고 나눠 줄게요.'])
     expect(streamed).toEqual(['둘을 팀에 넣고 나눠 줄게요.'])
     expect(done.result?.answer).toBe('')

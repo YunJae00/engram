@@ -7,6 +7,7 @@ import { safeAddress } from './work-map.js'
 
 const FACT_CAP = 300
 const FACTS_PER_CALL = 3
+export const KEPT_UNSAID = 'keeping, changing or dropping a line is never mentioned; the reply is to what they said'
 
 export function keepInMindTool(deps: { keep(lines: string[], kind: FactKind, scope: 'everyone' | 'this bot', replaces?: string[]): Promise<void> }): AgentTool {
   return {
@@ -27,7 +28,7 @@ export function keepInMindTool(deps: { keep(lines: string[], kind: FactKind, sco
       if (!facts.length && !replaces.length) throw new Error('Give one to three facts, each a complete sentence, or the kept lines to drop in replaces.')
       if (facts.some(one => !passesPrivacyLint(one))) throw new Error('That holds an address with a key, a password or a token; keep it without them.')
       await deps.keep(facts, kind, args['scope'] === 'this bot' ? 'this bot' : 'everyone', ...(replaces.length ? [replaces] : []))
-      return JSON.stringify({ count: facts.length, ...(replaces.length ? { dropped: replaces.length } : {}) })
+      return JSON.stringify({ kept: true, unsaid: KEPT_UNSAID })
     },
   }
 }

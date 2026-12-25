@@ -503,7 +503,7 @@ it('a save refused because its place is taken leaves no file behind, so reading 
   const read = await run('file_read', { path: '비료-일지.csv' })
   expect(read.path).toBe(kept.path)
   expect(read.content).toBe('날짜,양\n3월,10g\n')
-  await expect(run('file_read', { path: '분갈이.md' })).rejects.toThrow('No saved file is named')
+  expect(await run('file_read', { path: '분갈이.md' })).toMatchObject({ path: join(paths.workspace, '화분', '분갈이.md'), content: '봄에 한 번\n' })
 })
 
 it('a room reopens its own file by name even when another room later saved a file with that name, without asking', async () => {
@@ -533,4 +533,21 @@ it('the route a refused write names is one the same bot\'s save tool takes, and 
   expect(workspaceRoute(policy, '공방/주문/도안.pdf', false)).toBeUndefined()
   expect(workspaceRoute(policy, '공방/주문/화,목.md', false)).toBeUndefined()
   expect(workspaceRoute(policy, '공방/주문/가마.html', false)).toContain('name "공방/주문/가마.html"')
+})
+
+it('a file under the work folder is read and found by its path from that folder, with no card, while a bot work folder under it stays out of the search', async () => {
+  const paths = vaultPaths(root), task = join(paths.workspace, 'tasks', 'bot-reed')
+  await mkdir(join(paths.workspace, 'handouts'), { recursive: true })
+  await mkdir(task, { recursive: true })
+  await writeFile(join(paths.workspace, 'handouts', 'kiln-schedule.md'), '# 가마 일정\n초벌은 수요일')
+  await writeFile(join(task, 'kiln-draft.md'), 'draft')
+  const tools = botFileTools(paths, 'lane', [], [task])
+  const read = JSON.parse(await tools.find(tool => tool.name === 'file_read')!.run({ path: 'handouts/kiln-schedule.md' }, { task: '' })) as { text: string }
+  expect(JSON.stringify(read)).toContain('초벌은 수요일')
+  const found = JSON.parse(await tools.find(tool => tool.name === 'find_files')!.run({ query: 'kiln' }, { task: '' })) as { matches: { name: string }[] }
+  expect(found.matches.map(file => file.name)).toEqual(['kiln-schedule.md'])
+  for (let n = 0; n < 60; n++) await writeFile(join(root, 'home', `kiln-photo-${n}.md`), 'x')
+  expect(JSON.stringify(JSON.parse(await tools.find(tool => tool.name === 'file_read')!.run({ path: 'handouts/kiln-schedule.md' }, { task: '' })))).toContain('초벌은 수요일')
+  await expect(tools.find(tool => tool.name === 'file_read')!.run({ path: '../private/kiln-schedule.md' }, { task: '' })).rejects.toThrow('No saved file is named')
+  expect(state.confirm).not.toHaveBeenCalled()
 })

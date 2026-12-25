@@ -307,7 +307,11 @@ export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: str
     outputs: () => approved,
     assertActive: active,
     assertReadable,
-    findFiles: (query, signal) => findLocalFiles(USER_FOLDERS.map((dir) => app.getPath(dir)), paths.privateDir, query, signal),
+    box: paths.workspace,
+    findFiles: async (query, signal) => {
+      const found = await findLocalFiles([paths.workspace, ...USER_FOLDERS.map((dir) => app.getPath(dir))], paths.privateDir, query, signal)
+      return { ...found, matches: found.matches.filter(file => !within(paths.cache, file.path) && !within(join(paths.workspace, 'tasks'), file.path)) }
+    },
     approveRead: async (path, signal) => {
       signal?.throwIfAborted()
       await assertReadable(path)

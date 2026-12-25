@@ -1,10 +1,16 @@
 import { withModelCallContext } from './model-call-metrics.js'
 import type { Engine, EngineCwd } from 'core'
+import { messageWords } from 'core/src/attached-names'
+import type { ChatRequestDto } from '../shared/types.js'
+import type { TaskTurn } from './task-runner.js'
 
 const TITLE_CHARS = 40
 const TITLE_BUDGET_MS = 60_000
 
 export const TITLE_SCHEMA = { type: 'object', additionalProperties: false, required: ['title'], properties: { title: { type: 'string', maxLength: 80 } } }
+
+export const titleWords = (request: Pick<ChatRequestDto, 'message' | 'attachments'>, turn?: Pick<TaskTurn, 'peer' | 'quiet' | 'room'>): string | undefined =>
+  turn?.peer ? turn.peer.part.brief : turn?.quiet || turn?.room ? undefined : messageWords(request.message, request.attachments)
 
 export function tidyTitle(raw: string): string | null {
   let title: unknown

@@ -439,7 +439,7 @@ describe('the reply streams as it is written', () => {
     const result = await pool.run(job('Task: anything', { sessionKey: 'k', onToken: (text) => pieces.push(text), onReset: tool => resetTools.push(tool) }), spec)
     expect(result.answer).toBe('The answer is 42.')
     expect(pieces).toEqual(['Let me look. ', 'The ', 'answer ', 'is 42.'])
-    expect(resetTools).toEqual(['mcp__engram__keep_in_mind'])
+    expect(resetTools).toEqual(['keep_in_mind'])
     pool.closeAll()
   })
 })
