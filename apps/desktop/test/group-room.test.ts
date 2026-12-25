@@ -417,7 +417,7 @@ it('the first speaker that hands work out owns the room\'s job: a later speaker\
   const open = await listTasks(desk.paths), inRoom = open.filter(task => task.room === desk.group && jobParts(task).length)
   expect(inRoom.map(task => [task.botId, jobParts(task).map(m => m.role)])).toEqual([[desk.bots['가람']!.id, ['라온', '미르']]])
   expect(openJobOf(open, desk.group)?.botId).toBe(desk.bots['가람']!.id)
-  expect(openJobOf(open, desk.group)?.team?.ask).toBe('송년회 장소 후보, 성수도')
+  expect(openJobOf(open, desk.group)?.team?.ask).toBe('송년회 장소 후보\n송년회 장소 후보, 성수도')
   expect((await desk.jobs('나린')).every(job => !job.team)).toBe(true)
 
   await desk.say('예산은 인당 삼만 원까지야')

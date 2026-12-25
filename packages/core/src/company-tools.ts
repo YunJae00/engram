@@ -308,7 +308,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const retried = await sentAgain(host, parts), fresh = parts.filter(part => !retried.has(part))
       const again = { started: [...retried].flatMap(([part, out]) => out.ok ? [{ who: part.who, part: part.covers || partWords(part), again: true }] : []), refused: [...retried].flatMap(([part, out]) => out.ok ? [] : [{ who: part.who, reason: out.reason }]) }
       if (!fresh.length && !then) return JSON.stringify({ started: again.started, ...(again.refused.length ? { refused: again.refused } : {}) })
-      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), fresh, then, job, undefined, [], !!job)
+      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), fresh, then, job)
       const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)
       if (!retried.size) return out
       const rest = JSON.parse(out) as { started?: unknown[]; refused?: unknown[] }
@@ -360,7 +360,7 @@ function attachTo(task: DelegatedTask, id: string, then: NonNullable<TeamMember[
   return m.state === 'done' ? chainPart(task, { ...m, then }, at) : true
 }
 
-async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => void, card: string, parts: Part[], then?: Then, job?: Running, off?: (m: TeamMember) => boolean, swap: readonly Part[] = [], joins = false): Promise<AssignPlan | string> {
+async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => void, card: string, parts: Part[], then?: Then, job?: Running, off?: (m: TeamMember) => boolean, swap: readonly Part[] = []): Promise<AssignPlan | string> {
   if (job && off && !job.parts.some(m => jobPart(m) && m.state !== 'released' && off(m))) throw new Error(`Nothing in this job matches. Running now: ${runningNow(job.parts)}.`)
   const on = job ?? host
   if (parts.some(part => !part.brief) || (then && (!then.who || !then.brief))) throw new Error('Each part needs a brief; then needs who and brief.')
@@ -392,7 +392,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   }
   const create = (task: DelegatedTask, wanted: Wanted[], taken: TeamMember[], moved: TeamMember[], at: string): string[] => {
     const team = task.team ??= newTeam()
-    if (card) team.ask = joins && team.ask ? team.ask.includes(card) ? team.ask : `${team.ask}\n${card}` : card
+    if (card) team.ask = onCard(team.ask, card)
     const ids = wanted.map(one => {
       const topic = topicOf(one.brief), voice = one.bot && voiceOf(one.bot)
       return createMember(task, null, {
@@ -460,11 +460,12 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   return { off, on, then, from, staff, added, notes: noted, full, ...kept, twice: [...twice, ...kept.twice.values()] }
 }
 
+const onCard = (ask = '', add: string): string => !add || ask.includes(add) ? ask : ask ? `${ask}\n${add}` : add
+
 export function tellParts(task: DelegatedTask, line: string, card = ''): TeamMember[] {
   const team = task.team
   if (!team) return []
-  const ask = card || team.ask || ''
-  team.ask = ask.includes(line) ? ask : ask ? `${ask}\n${line}` : line
+  team.ask = onCard(onCard(team.ask, card), line)
   const told = team.members.filter(m => !m.friend && memberOpen(m))
   for (const m of told) { m.brief = `${m.brief}\n${line}`; if (m.then) m.then.brief = `${m.then.brief}\n${line}` }
   logTask(task, `Told ${told.map(m => partName(m, false)).join(', ') || 'nobody'}: ${line}`)

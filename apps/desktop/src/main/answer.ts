@@ -76,7 +76,7 @@ export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failur
 
 const DELEGATING: readonly string[] = ['assign', 'ask_teammate', BUILD_TOOL.name]
 const PARTS_OUT = JSON.stringify({ refused: { reason: 'parts-out', work: 'the parts of this job are with the teammates and helpers now; their one result comes here by itself' } })
-const PASS_TOOL = { name: 'pass', description: 'Nobody named you here and you have nothing to add for your own part: end your turn, and nothing of yours is shown.', argsSchema: { type: 'object', properties: {} } }
+const PASS_TOOL = { name: 'pass', description: 'Another member here is plainly the one this message is for: end your turn, and nothing of yours is shown.', argsSchema: { type: 'object', properties: {} } }
 const startedWork = (tool: string, fact: string): boolean => {
   try {
     const said = JSON.parse(fact) as { started?: unknown[]; delivered?: unknown }

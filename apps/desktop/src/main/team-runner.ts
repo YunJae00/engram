@@ -222,6 +222,7 @@ export function teamRunner(deps: {
             handBackAttempted = true
             const out = await handBack.run(args, context)
             handBackRefusal = out
+            if (!handed) flog('team', `hand-back not taken role=${role}: ${out.slice(0, 200)}`)
             if (handed && followUpsWaiting(lane)) { handed = candidate = undefined; handBackAttempted = false }
             else if (handed) { closeFollowUps(lane); toolRound.abort() }
             return out

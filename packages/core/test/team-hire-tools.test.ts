@@ -51,6 +51,20 @@ describe('team hire tools', () => {
     expect(prompt).toContain('Count: 2.\nDates: 2026-11-01–2026-11-30.')
     expect(prompt.length).toBeLessThanOrEqual(909)
   })
+  it('a refused hand-back still leaves its sound items as what the part has, so a part cut for time right after is not empty', async () => {
+    const received: { back: HandBack; ready: boolean }[] = []
+    const tool = handBackTool({ brief: '동네 수영장 자유 수영 시간' }, () => 1500, (back, ready) => received.push({ back, ready }), new Set(['수영장 안내문.pdf']))
+    const call = (items: unknown[]) => tool.run({ items, status: 'done' }, { task: '' }).then(JSON.parse)
+    const open = { text: '평일 자유 수영은 아침 6시부터예요.', sources: ['https://pool.example/hours'] }, fee = { text: '한 번에 4,000원이에요.', sources: ['수영장 안내문.pdf'] }
+    expect(await call([open, { text: '주말 시간은 못 찾았어요.', sources: [] }, fee])).toEqual({ accepted: false, reason: 'Every item needs text and sources.' })
+    expect(received).toEqual([{ back: { items: [open, fee], status: 'partial' }, ready: false }])
+    expect((await call([open, { text: '강습 시간표예요.', sources: ['구청 누리집'] }])).accepted).toBe(false)
+    expect(received.at(-1)).toEqual({ back: { items: [open], status: 'partial' }, ready: false })
+    expect((await call([{ text: 'Lane swim opens at six.', sources: ['https://pool.example/en'] }])).accepted).toBe(false)
+    expect(received).toHaveLength(2)
+    expect(await call([open, fee])).toMatchObject({ accepted: true })
+    expect(received.at(-1)).toEqual({ back: { items: [open, fee], status: 'done' }, ready: true })
+  })
   it('keeps ferry timetable item bytes and addresses through the shared lifecycle', async () => {
     const state = { task: { id: 't1', goal: 'Compare ferry timetables', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask }
     state.task.team = { members: [], hires: 0, maxHires: 8, maxDepth: 3, big: false }
@@ -174,7 +188,7 @@ describe('team hire tools', () => {
     expect(out.runs).toContain('in the background')
     expect(w.members().map(m => [m.id, m.state])).toEqual([['m1', 'working'], ['m2', 'working'], ['m3', 'hired']])
     expect(w.later.at(-1)).toEqual(['m3'])
-    expect(w.task.team!.ask).toBe('울릉도, 백령도, 흑산도 배편')
+    expect(w.task.team!.ask).toBe('울릉도, 백령도 배편\n울릉도, 백령도, 흑산도 배편')
   })
 
   it('c13b: the one result gets no head count and no split line, and is told to say which part is missing', () => {
@@ -316,7 +330,7 @@ describe('team hire tools', () => {
     expect(refused.accepted).toBe(false)
     expect(refused.reason).toContain('Dates period')
     expect(memberTask(one, '1월 도서전')).toContain('Dates: 2027-01-01–2027-01-31.')
-    expect(received).toEqual([])
+    expect(received).toEqual([{ items: [inside], status: 'partial' }])
     expect(JSON.parse(await tool.run({ items: [inside], status: 'done' }, { task: '' }))).toEqual({ accepted: true, status: 'done', missing: 0 })
   })
 

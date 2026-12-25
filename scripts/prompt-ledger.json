@@ -1086,7 +1086,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/group-rooms.ts": {
-      "prose": 224,
+      "prose": 370,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/jobs/prompts.ts": {

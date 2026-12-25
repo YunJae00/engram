@@ -358,7 +358,7 @@ test('tell gives one line to every part still open, a named teammate and a part 
   expect(halla!.then!.brief).toBe(`코스 소개 문구 써줘\n${LINE}`)
   expect({ hires: o.task.team!.hires, later: o.later.length, parts: o.task.team!.members.length, done: jiri!.result }).toEqual(before)
   expect(JSON.parse(await o.steer({ ask: `가을 등산 코스, ${LINE}`, tell: LINE })).told).toEqual(['m1', 'm3'])
-  expect(o.task.team!.ask).toBe(`가을 등산 코스, ${LINE}`)
+  expect(o.task.team!.ask).toBe(`가을 등산 코스\n${LINE}\n가을 등산 코스, ${LINE}`)
   expect(o.rebriefed).toEqual([])
 })
 
@@ -428,7 +428,7 @@ test('steer changes handed-off work that is still running even after its turn en
   o.steerable(true)
   expect(facts(await o.steer({ ask: '광주, 여수 맛집', job: '전주 맛집', replace: [{ who: '하린', brief: '여수 맛집 찾아줘' }] }))).toEqual({ started: [{ who: '하린', part: '여수 맛집' }], addedToTeam: ['하린'], takenOff: ['전주 맛집'], ...RUNS })
   expect(o.tool.closes).toBeUndefined()
-  expect(o.task.team!.ask).toBe('광주, 여수 맛집')
+  expect(o.task.team!.ask).toBe('광주, 전주 맛집\n광주, 여수 맛집')
   const members = o.task.team!.members
   expect(members.map(m => [m.role, m.topic, m.state, !!m.background])).toEqual([['지민', '광주 맛집', 'working', true], ['서연', '전주 맛집', 'released', true], ['하린', '여수 맛집', 'hired', true]])
   expect(members[1]).toMatchObject({ review: { ok: false, note: TAKEN_OFF } })
@@ -472,7 +472,7 @@ test('a replacement with no part named swaps out every part of the one running j
   o.steerable(true)
   expect(o.task.team!.members[0]!.result).toContain('지민 결과')
   expect(facts(await o.steer({ ask: '울릉도 말고 독도 배편 시간', replace: [{ who: '지민', brief: '울릉도-독도 배편 시간 찾아줘' }] }))).toEqual({ started: [{ who: '지민', part: '울릉도-독도 배편 시간' }], takenOff: ['포항-울릉도 배편 시간', '강릉-울릉도 배편 시간'], ...RUNS })
-  expect(o.task.team!.ask).toBe('울릉도 말고 독도 배편 시간')
+  expect(o.task.team!.ask).toBe('울릉도 배편 시간\n울릉도 말고 독도 배편 시간')
   expect(o.task.team!.members.map(m => [m.topic, m.state])).toEqual([['포항-울릉도 배편 시간', 'released'], ['강릉-울릉도 배편 시간', 'released'], ['울릉도-독도 배편 시간', 'hired']])
   o.finish(['m3'])
   const { backs } = card(o.task)
@@ -1143,6 +1143,16 @@ test('nothing is asked of a second model for a part that read English pages: the
 
 import { lateParts, lateShown, markLate } from '../src/company-tools.js'
 const teamTask = (members: TeamMember[], over: Partial<DelegatedTask> = {}): DelegatedTask => ({ ...task({ id: 'job', botId: 'lead', state: 'running', goal: '맡긴 일', ...over }), team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
+
+test('a steer that writes the ask card again adds to it and never drops what the card held', async () => {
+  const o = await office()
+  await o.assign({ ask: '동네 서점 세 곳 영업 시간, 일요일 포함', parts: [{ who: '지민', brief: '역 앞 서점 영업 시간 찾아줘' }, { who: '서연', brief: '시장 옆 서점 영업 시간 찾아줘' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  await o.steer({ ask: '주차 되는 곳만', tell: '주차 되는 곳만 남겨 주세요' })
+  await o.steer({ ask: '시장 옆 서점은 빼기', job: '시장 옆 서점 영업 시간', replace: [] })
+  expect(o.task.team!.ask).toBe('동네 서점 세 곳 영업 시간, 일요일 포함\n주차 되는 곳만\n주차 되는 곳만 남겨 주세요\n시장 옆 서점은 빼기')
+})
 
 test('an address and the name of a file a part read both reach the lead step as the source of what was handed back', () => {
   const page = part('m1', '하늘', '도서관 이용 안내', { state: 'working', background: true }), file = part('m2', '보람', '시간표 파일 만들기', { state: 'working', background: true, lookup: undefined })
