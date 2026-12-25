@@ -110,6 +110,7 @@ export interface AssignHost {
   later(ids: string[]): Promise<void>
   running(): Promise<Array<Pick<AssignHost, 'change' | 'later' | 'release'> & { parts: TeamMember[]; owner?: string; steerable(id: string): boolean; rebrief(parts: readonly TeamMember[]): void; tell(line: string, card: string): Promise<string[]> }>>
   self: string
+  person?(): string
   again?(who: string, part: { covers: string; brief: string }): Promise<{ ok: true } | { ok: false; reason: string } | undefined>
   peer(to: SentWho, part: { id: string; brief: string }, options?: { from?: SentWho; note?: true; job?: string }): Promise<EnqueueResult>
   job(taskId: string): Pick<AssignHost, 'change' | 'later'>
@@ -286,7 +287,7 @@ type Then = { who: string; brief: string; after: string }
 type Running = Awaited<ReturnType<AssignHost['running']>>[number]
 const partOf = (row: Record<string, unknown>): Part => ({ who: said(row['who'], 60), brief: String(row['brief'] ?? '').trim().slice(0, 1500), covers: said(row['covers'], COVERS_CHARS), make: row['make'] === true, note: row['reply'] === false, ...wantOf(row['want']), ...periodOf(row['period']) })
 const changes = { type: 'array', items: { type: 'object' } } as const
-const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', required: ['brief', 'covers'], properties: { who: { type: 'string', description: 'A name on the team; empty for a helper.' }, covers: { type: 'string', description: 'What it covers, a few words.' }, brief: { type: 'string', description: 'This part, at most 3 lines.' }, want: { type: 'integer', minimum: 1, description: 'The count, when it counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Dates items must fall in, from and to as YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'True to make or change a file or act on a page.' } } } } as const
+const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', required: ['brief', 'covers'], properties: { who: { type: 'string', description: 'A name on the team; empty for a helper.' }, covers: { type: 'string', description: 'What it covers, a few words.' }, brief: { type: 'string', description: 'This part, at most 3 lines.' }, want: { type: 'integer', minimum: 1, description: 'The count, when it counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only for dated news and events, as YYYY-MM-DD dates.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'True to make or change a file or act on a page.' } } } } as const
 
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
   return {
@@ -374,7 +375,8 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   const refusals: { who: string; reason: string }[] = [], hiring = new Map<string, string>()
   for (const one of [...parts.filter(part => part.who), ...noted, ...(then ? [then] : [])]) {
     if (staff.has(one.who) || hiring.has(one.who)) continue
-    if (active.some(bot => bot.name.trim() === one.who)) refusals.push({ who: one.who, reason: active.some(bot => bot.id === host.self && bot.name.trim() === one.who) ? 'self' : 'target-gone' })
+    if (one.who === host.person?.()) refusals.push({ who: one.who, reason: 'the-person' })
+    else if (active.some(bot => bot.name.trim() === one.who)) refusals.push({ who: one.who, reason: active.some(bot => bot.id === host.self && bot.name.trim() === one.who) ? 'self' : 'target-gone' })
     else hiring.set(one.who, `${topicOf(one.brief) || '팀'} 담당`.slice(0, BOT_LABEL_CHARS))
   }
   if (source && !staff.has(source)) refusals.push({ who: source, reason: 'Not on the team, so there is no work of theirs to hand over.' })

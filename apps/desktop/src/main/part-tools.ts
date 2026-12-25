@@ -18,6 +18,8 @@ const RESERVE_SHARE = 0.25
 export const REPORT_ROUND_MS = 6_000
 export const reserveOf = (window: number, scale = 1): number => Math.min(window, Math.max(REPORT_ROUND_MS * scale, window * RESERVE_SHARE))
 
+export const partWrote = <T extends { answer: string }>(first: T | undefined, closed: T | undefined): T | undefined => first ?? (closed?.answer.trim() ? closed : undefined)
+
 export interface PeerJob { persona: Persona; task: string }
 export async function peerJob(paths: VaultPaths, botId: string, peer: PeerTurn): Promise<PeerJob> {
   const mate = await teammateOf(paths, botId, peer.part.brief), member = { ...peer.part, role: (await loadBots(paths)).find(bot => bot.id === botId)?.name.trim() ?? '' }

@@ -99,9 +99,9 @@ export function roomTurns<T extends BotTurn>(transcript: readonly T[], turn: str
 }
 
 export function roomNote(room: RoomView, speaker: string, said: readonly { name: string; text: string }[], unaddressed = false): string {
-  const others = room.members.filter(bot => bot.id !== speaker).map(bot => bot.name.trim())
-  const where = room.group ? `the group room "${room.name}", with the person${others.length ? `, ${others.join(', ')}` : ''}` : `${room.name}'s chat, where the person called you in by name; ${room.name} is there too`
-  return [`You are speaking in ${where}. ${room.group ? 'It is a chat room and you are one voice among several: answer this message as yourself, for your own part, in a short chat message' : 'Everyone there reads your reply: answer this message as yourself, for your own part'}.${room.group ? ' Never speak for another member: when it asks them too, write @ and their name and they answer for themselves.' : ''}${unaddressed ? ' Nobody was named in this message: answer when it is yours to answer, and pass when another member fits it better; a pass is a normal outcome.' : ''}`, ...said.length ? ['Already said there in reply to this message:', ...said.map(one => `${one.name}: ${one.text}`)] : []].join('\n')
+  const others = room.members.filter(bot => bot.id !== speaker).map(bot => bot.name.trim()), me = room.members.find(bot => bot.id === speaker)?.name.trim()
+  const where = room.group ? `the group room "${room.name}"${me ? ` as ${me}` : ''}; the others there are the person${others.length ? ` and ${others.join(', ')}` : ''}` : `${room.name}'s chat, where the person called you in by name; ${room.name} is there too`
+  return [`You are speaking in ${where}. ${room.group ? 'It is a chat room and you are one voice among several: answer this message as yourself, for your own part, in a short chat message' : 'Everyone there reads your reply: answer this message as yourself, for your own part'}.${room.group ? ' Never speak for another member: when it asks them too, write @ and their name and they answer for themselves.' : ''}${unaddressed ? ' Nobody was named in this message, so it is for anyone here: answer it as a colleague would, whatever your own job is, and call pass only when it is plainly another member\'s job; a pass shows nothing and is a normal outcome.' : ''}`, ...said.length ? ['Already said there in reply to this message:', ...said.map(one => `${one.name}: ${one.text}`)] : []].join('\n')
 }
 
 export function replyNote(target: Pick<BotTurn, 'role' | 'text' | 'by'>, self: string): string {

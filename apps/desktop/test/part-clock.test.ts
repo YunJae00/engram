@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ANSWER_FROM_THIS, TEAM_ANSWER_MS, type AgentTool } from 'core'
-import { peerWork } from '../src/main/part-tools.js'
+import { partWrote, peerWork } from '../src/main/part-tools.js'
 
 const rows = (query: string): string => `results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:\n- 결과 — https://a.example/1 — 요약 — 12월 17일`
 const reader = (name: string, seen: string[]): AgentTool => ({ name, effect: 'read', acts: false, description: '', argsSchema: {}, run: async args => { seen.push(String(args['query'] ?? args['url'] ?? '')); return rows(String(args['query'] ?? 'page')) } })
@@ -68,4 +68,12 @@ it('four parts sent at once, the last taken from the queue of its busy bot long 
   await lookUp(parts[3]!)
   await vi.advanceTimersByTimeAsync(TEAM_ANSWER_MS)
   await close(parts[3]!)
+})
+
+it('a part cut at its reserve that answers in plain words in the closing round keeps those words, and an empty closing answer is no result', () => {
+  const words = { answer: '빵집은 아침 7시에 열어요. [가게 안내](https://bakery.example/hours)' }, first = { answer: '우체국은 6시에 닫아요.' }
+  expect(partWrote(undefined, words)).toBe(words)
+  expect(partWrote(undefined, { answer: '  ' })).toBeUndefined()
+  expect(partWrote(undefined, undefined)).toBeUndefined()
+  expect(partWrote(first, words)).toBe(first)
 })

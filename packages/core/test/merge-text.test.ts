@@ -63,7 +63,7 @@ describe('the merge turn and the team tools: one result text in both merge turns
       'What it covers, a few words.',
       'This part, at most 3 lines.',
       'The count, when it counts.',
-      'Dates items must fall in, from and to as YYYY-MM-DD.',
+      'Only for dated news and events, as YYYY-MM-DD dates.',
       'True to make or change a file or act on a page.',
       'Whose part hands over; default first.',
     ])

@@ -101,11 +101,11 @@ test('a speaker reads the room before the message, and the replies already given
   const made = await changeRooms(paths, (rooms, bots) => { const one = newRoom([ids['나래']!, ids['보미']!], bots); rooms.push(one); return one })
   const view = (await roomView(paths, made.ok ? made.value.id : ''))!
   const note = roomNote(view, ids['보미']!, seen.said)
-  expect(note).toContain('group room "나래, 보미", with the person, 나래')
+  expect(note).toContain('group room "나래, 보미" as 보미; the others there are the person and 나래.')
   expect(note).toContain('나래: 두부랑 파요.')
   expect(note).toContain('one voice among several')
   expect(note).not.toContain('a pass is a normal outcome')
-  expect(roomNote(view, ids['보미']!, [], true)).toContain('Nobody was named in this message: answer when it is yours to answer, and pass when another member fits it better; a pass is a normal outcome.')
+  expect(roomNote(view, ids['보미']!, [], true)).toContain("Nobody was named in this message, so it is for anyone here: answer it as a colleague would, whatever your own job is, and call pass only when it is plainly another member's job; a pass shows nothing and is a normal outcome.")
   expect(note).not.toMatch(/[가-힣]{2,} 님/)
 })
 

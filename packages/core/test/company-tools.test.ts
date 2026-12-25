@@ -292,6 +292,7 @@ async function office(work: (member: TeamMember) => Work = member => ({ answer: 
         later: async ids => { later.push(ids) },
     running: async () => steerable ? [{ parts: task.team?.members ?? [], change: host.change, later: host.later, release: host.release, steerable: id => !finishing.has(id), rebrief: parts => { rebriefed.push(parts.map(m => `${m.id}:${m.brief}`)) }, tell: async (line, ask) => { const reached = companyTools.tellParts(task, line, ask).map(m => m.id); told.push(reached); return reached } }] : [],
     ...peerEnds(c.paths, task),
+    person: () => '가람',
     job: () => ({ change: async work => { await whileAttaching(); return work(away, [away, task]) }, later: async ids => { later.push(ids) } }),
   }
   const tool = assignTool(c.paths, host, c.changed), steer = steerTool(c.paths, host, c.changed)
@@ -1624,4 +1625,12 @@ test('a new name whose only part is refused as a duplicate does not join the tea
   const o = await office()
   expect(facts(await o.assign({ ask: '영덕 블루로드', parts: [{ who: '지민', covers: 'B코스 거리', brief: '블루로드 B코스 거리 찾아줘' }, { who: '한결', covers: 'b코스 거리', brief: 'B코스 길이' }] })).refused).toEqual([{ who: '한결', part: 'b코스 거리', reason: 'same-part', owner: '지민' }])
   expect(await o.named('한결')).toBeUndefined()
+})
+
+test('a part or a hand-over addressed to the person by their own name is refused as a fact, and no bot with that name joins the team', async () => {
+  const o = await office()
+  expect(facts(await o.assign({ ask: '동네 빵집 두 곳 비교', parts: [{ who: '지민', covers: '빵집 가격', brief: '동네 빵집 두 곳 식빵 가격' }], then: { who: '가람', brief: '두 곳을 표로 모아 줘' } })).refused).toEqual([{ who: '가람', reason: 'the-person' }])
+  expect(facts(await o.assign({ ask: '주말 영화 시간', parts: [{ who: '가람', covers: '영화 시간', brief: '토요일 저녁 상영 시간' }] })).refused).toEqual([{ who: '가람', reason: 'the-person' }])
+  expect(await o.named('가람')).toBeUndefined()
+  expect(o.task.team?.members ?? []).toEqual([])
 })

@@ -140,7 +140,7 @@ import { peekWatch } from './task-watch.js'
 import { keepTask, WATCHABLE } from './watch-files.js'
 import { taskRunner, type TaskTurn, type TurnOutcome } from './task-runner.js'
 import { canLearnTurn } from './task-result-state.js'; import { leadOf, teamRunner } from './team-runner.js'
-import { peerWork } from './part-tools.js'
+import { partWrote, peerWork } from './part-tools.js'
 import { activeAccountProfile } from './account-profiles.js'
 import { arrived, hearArrivals, roomNames, taskArrival, turnArrival, untold } from './arrivals.js'
 import { awayReady, vaultIo } from './away-summary.js'
@@ -1068,7 +1068,7 @@ export function registerIpc(ctx: VaultContext): Voice {
   app.once('before-quit', () => { closing = true })
   const { talk, heardBy } = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), speaking: room => tasks.floor.speaking(room), broadcast, busy: botId => !!tasks.doing(botId), stop: room => stopChat(botChannel(room)) })
   onPartStep(() => broadcast({ type: 'tasks:changed' }))
-  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), partCards: job => tasks.partCards(job), closeSession: closeEngineSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => broadcast({ type: 'tasks:changed' }), stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, peers: { reads: (job, part) => tasks.peers.reads(job, part), brief: (job, part, line) => tasks.peers.brief(job, part, line), note: (job, part, line) => tasks.peers.note(job, part, line), drop: (job, parts) => tasks.peers.drop(job, parts) }, pageDown, closing: () => closing })
+  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, person: () => person, askFor: (c, f, w) => tasks.askFor(c, f, w), partCards: job => tasks.partCards(job), closeSession: closeEngineSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => broadcast({ type: 'tasks:changed' }), stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, peers: { reads: (job, part) => tasks.peers.reads(job, part), brief: (job, part, line) => tasks.peers.brief(job, part, line), note: (job, part, line) => tasks.peers.note(job, part, line), drop: (job, parts) => tasks.peers.drop(job, parts) }, pageDown, closing: () => closing })
   const tasks = taskRunner({
     paths,
     closing: () => closing,
@@ -1568,12 +1568,13 @@ export function registerIpc(ctx: VaultContext): Voice {
       if (ran.passed && !signal.aborted) broadcast({ type: 'chat:done', channel, text: '' })
       peer?.end()
       const closing = peer?.last()
-      if (closing && turn?.teammate && !signal.aborted) await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: [] }, closing.prompt, { signal: AbortSignal.any([signal, closing.signal]), internal: true, role: 'teammate', teammate: turn.teammate, language: turn.peer!.language, tools: closing.tools, tokenBudget: turn?.tokenBudget, onUsage: loop.onUsage })
+      const closed = closing && turn?.teammate && !signal.aborted ? (await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: [] }, closing.prompt, { signal: AbortSignal.any([signal, closing.signal]), internal: true, role: 'teammate', teammate: turn.teammate, language: turn.peer!.language, tools: closing.tools, tokenBudget: turn?.tokenBudget, onUsage: loop.onUsage })).result : undefined
+      const own = partWrote(ran.result, closed)
       peer?.done()
       const back = peer?.back()
-      if (!ran.result && !back && peer?.timedOut() && !signal.aborted) { turnOutcomes.set(channel, { answer: '', asked: false, unfinished: false, steps: 0, tokensUsed, cause: 'timed-out' }); return }
-      if (!ran.result && (!back || signal.aborted)) throw ran.failure
-      const result: AgentLoopResult = back ? { fellBack: false, ...ran.result, answer: peer!.said(), steps: ran.result?.steps ?? [] } : ran.result!
+      if (!own && !back && (closing || peer?.timedOut()) && !signal.aborted) { turnOutcomes.set(channel, { answer: '', asked: false, unfinished: false, steps: 0, tokensUsed, cause: 'timed-out' }); return }
+      if (!own && (!back || signal.aborted)) throw ran.failure
+      const result: AgentLoopResult = back ? { fellBack: false, ...own, answer: peer!.said(), steps: own?.steps ?? [] } : own!
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-finished', ms: Date.now() - nativeSince }))
       signal.throwIfAborted()
       clearApplicationWork(channel)

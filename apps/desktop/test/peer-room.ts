@@ -1,5 +1,5 @@
 import { finish, jobBoard, listTasks, peerThread, runBot, sendPeer, TEAM_ANSWER_MS, type EnqueueResult, type InboxItem, type PeerSend } from 'core'
-import { peerJob, peerWork } from '../src/main/part-tools.js'
+import { partWrote, peerJob, peerWork } from '../src/main/part-tools.js'
 import { teamRunner as realTeam, type TurnKit } from '../src/main/team-runner.js'
 
 type Deps = Parameters<typeof realTeam>[0]
@@ -34,11 +34,12 @@ export function teamRunner(deps: Deps): Team {
       waitingForPerson: () => deps.waitingForPerson(`bot-${send.to.id}`),
       ...work.limits,
     })
-    const first = await step(brief, work.tools, AbortSignal.any([control.signal, work.handed])).catch(() => undefined)
+    const ran = await step(brief, work.tools, AbortSignal.any([control.signal, work.handed])).catch(() => undefined)
     work.end()
     const closing = work.last()
-    if (closing && !control.signal.aborted) await step(closing.prompt, closing.tools, AbortSignal.any([control.signal, closing.signal])).catch(() => undefined)
+    const closed = closing && !control.signal.aborted ? await step(closing.prompt, closing.tools, AbortSignal.any([control.signal, closing.signal])).catch(() => undefined) : undefined
     work.done()
+    const first = partWrote(ran, closed)
     const back = work.timedOut() ? undefined : work.back(), stopped = control.signal.aborted
     live.delete(key)
     notes.delete(key)

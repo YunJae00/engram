@@ -63,6 +63,7 @@ export function teamRunner(deps: {
   peers?: PeerReach
   pageDown?(lane: string): string | undefined
   closing?(): boolean
+  person?(): string
 }) {
   const { paths } = deps
   const answerMs = deps.answerMs ?? TEAM_ANSWER_MS, scale = answerMs / TEAM_ANSWER_MS
@@ -523,6 +524,7 @@ export function teamRunner(deps: {
         return task && ids.length ? later(task.id, leadChannel, ids, kit) : undefined
       }).catch(error => flog('team', error))
       const jobHost: AssignHost = {
+        ...(deps.person ? { person: deps.person } : {}),
         change: async work => { const task = await load(); return task ? change(task.id, work) : undefined },
         release: async ids => { const task = await load(); if (task) await release(task.id, ids) },
         later: async ids => { const task = await load(); if (task) await later(task.id, channelOf(task), ids, laterKits.get(task.id) ?? kit) },
