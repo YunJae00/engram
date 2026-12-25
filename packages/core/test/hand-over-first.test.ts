@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { BUILD } from '../src/prompt.js'
-import { handOverFirst } from '../src/team-tools.js'
+import { readFileSync } from 'node:fs'
+import { HAND_OFFS, whatStarted, startedLines, handOverFirst } from '../src/team-tools.js'
 
 const stub = (name: string, out: (args: Record<string, unknown>) => unknown): AgentTool & { calls: number } => {
   const tool = { name, effect: 'read' as const, description: name, argsSchema: {}, calls: 0, run: async (args: Record<string, unknown>) => { tool.calls++; return typeof out(args) === 'string' ? out(args) as string : JSON.stringify(out(args)) } }
@@ -108,4 +109,69 @@ test('a job handed to an unnamed helper right after a teammate joined idle is re
   const named = turn()
   await named.run(named.team, { add: [{ name: 'Fern', role: 'ferry times' }] })
   expect(JSON.parse(await named.run(named.assign, { ask: 'ferry times', parts: [{ who: 'Fern', brief: 'morning ferries' }, { brief: 'evening ferries' }] }))).toEqual({ started: [{ who: 'Fern', part: 'x' }, { part: 'x' }] })
+})
+
+const REFUSALS: [string, unknown][] = [
+  ['assign', { started: [], refused: [{ who: 'Alder', reason: 'has-part', owner: 'Alder' }] }],
+  ['steer', { started: [], refused: [{ reason: 'no-open-job' }] }],
+  [BUILD, { started: [], refused: [{ reason: 'no-what' }] }],
+  ['ask_teammate', { delivered: false, reason: 'declined' }],
+  ['ask_peer', { refused: 'No friend by that name.' }],
+  ['ask_peer', { declined: true }],
+  ['steer', { changed: false, reason: 'nothing new' }],
+  ['assign', 'that did not work: the call broke'],
+]
+const STARTS: [string, unknown, boolean][] = [
+  ['assign', { started: [{ who: 'Alder', part: 'x' }] }, true],
+  [BUILD, { started: [{ part: 'x' }] }, true],
+  ['ask_teammate', { delivered: true, answers: 'here' }, true],
+  ['ask_peer', { asked: 'Rowan', reachable: true }, true],
+  ['steer', { started: [], changedInPlace: ['Alder'] }, false],
+  ['steer', { told: ['m1'] }, false],
+  ['steer', { started: [], takenOff: ['ferries'] }, false],
+  ['assign', { started: [], noteLeftFor: ['Alder'] }, false],
+  ['assign', { started: [], handsOverWhenDone: [{ from: 'Alder', to: 'Rowan' }] }, false],
+]
+const said = (out: unknown): string => typeof out === 'string' ? out : JSON.stringify(out)
+
+test('one parse says what a hand-off call did, for every one of the five tools: a refusal started and changed nothing, whatever its shape', () => {
+  expect([...HAND_OFFS].sort()).toEqual(['ask_peer', 'ask_teammate', 'assign', BUILD, 'steer'].sort())
+  for (const [tool, out] of REFUSALS) expect(whatStarted(said(out)), `${tool} ${said(out)}`).toEqual({ started: false, changed: false })
+  for (const [tool, out, started] of STARTS) expect(whatStarted(said(out)), `${tool} ${said(out)}`).toEqual({ started, changed: true })
+  expect(startedLines([{ tool: 'search_web', observation: 'rows' }, { tool: 'assign', observation: said(REFUSALS[0]![1]) }, { tool: 'steer', observation: said({ told: ['m1'] }) }, { tool: BUILD, observation: said({ started: [{ part: 'x' }] }) }])).toEqual(['assign: started nothing', 'steer: changed work already handed out', 'build: started work'])
+})
+
+test('a turn whose hand-off calls all started nothing is owed one round with that fact, once, and what is written there stands; a turn where one of them took effect, or that called none, is owed nothing', async () => {
+  for (const [name, out] of REFUSALS) {
+    const hold = handOverFirst(), tool = hold(stub(name, () => out))
+    await tool.run({ what: 'x', parts: [] }, { task: '' })
+    const owed = hold.owed()
+    expect(JSON.parse(owed!), name).toMatchObject({ unfinished: { started: [] } })
+    expect(owed).not.toMatch(/[가-힣]/)
+    expect([hold.unhanded(), hold.voided(), hold.voided(), hold.owed()], name).toEqual([false, true, false, undefined])
+  }
+  for (const [name, out] of STARTS) {
+    const hold = handOverFirst(), refused = hold(stub(name, () => REFUSALS.find(one => one[0] === name)![1])), tool = hold(stub(name, () => out))
+    await refused.run({}, { task: '' })
+    await tool.run({}, { task: '' })
+    expect([hold.owed(), hold.voided()], `${name} ${said(out)}`).toEqual([undefined, false])
+  }
+  const part = handOverFirst(false)
+  await part(stub('ask_teammate', () => ({ delivered: false, reason: 'declined' }))).run({}, { task: '' })
+  expect([part.owed(), part.voided()]).toEqual([undefined, false])
+  const quiet = handOverFirst()
+  await quiet(stub('search_web', () => 'rows')).run({}, { task: '' })
+  expect([quiet.owed(), quiet.voided()]).toEqual([undefined, false])
+  const thrown = handOverFirst(), broken = thrown({ ...stub('assign', () => ''), run: async () => { throw new Error('down') } })
+  await expect(broken.run({}, { task: '' })).rejects.toThrow('down')
+  expect(thrown.owed()).toMatch(/"started":\[\]/)
+})
+
+test('no hand-off tool throws a sentence at the model: the code of assign, steer, build, ask_teammate and ask_peer holds no throw', () => {
+  const source = (file: string): string => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
+  const body = (text: string, start: string): string => { const at = text.indexOf(start); expect(at, start).toBeGreaterThanOrEqual(0); const end = text.indexOf('\nexport ', at + 1); return text.slice(at, end < 0 ? undefined : end) }
+  const company = source('company-tools.ts')
+  expect(company.slice(company.indexOf('const ASSIGN_MAX'))).not.toMatch(/\bthrow\b/)
+  expect(body(source('team-hire-tools.ts'), 'export function askTeammateTool')).not.toMatch(/\bthrow\b/)
+  expect(body(source('friend-tools.ts'), 'export function askPeerTool')).not.toMatch(/\bthrow\b/)
 })

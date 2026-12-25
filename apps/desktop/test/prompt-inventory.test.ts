@@ -194,7 +194,7 @@ async function inventory(): Promise<Record<string, string>> {
   await titleFor(title.engine, WORKDIR, '{message}', '{answer}')
   add('title', title.prompts[0]!)
   add('desk.plan', DESK_PLAN_PREFIX)
-  add('memory.remember', rememberPrompt({ user: '{user}', answer: '{answer}', previous: '{previous}', places: ['{place}'] }, ['{known}']))
+  add('memory.remember', rememberPrompt({ user: '{user}', previous: '{previous}', places: ['{place}'] }, ['{known}']))
   add('memory.sort', sortPrompt(['{line}']))
   add('memory.task-recall', taskRecall({ search: () => [{ id: 'n-1' }], get: () => note('n-1') } as never, '{task}'))
   add('skill.from-notes', distillPrompt({ slug: '{slug}', folder: '{folder}', notes: [note('n-1')] }))

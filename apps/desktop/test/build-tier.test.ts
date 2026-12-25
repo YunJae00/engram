@@ -213,3 +213,36 @@ it('a turn that ends while a teammate it added holds no part gets one more round
   await answer(await world('build-tier-owed-none', engine), 'what are museum hours like on Mondays')
   expect(jobs.length).toBe(1)
 }, 60_000)
+
+it('a step whose only hand-off was refused gets one more round with that fact, and the reply is that round\'s text with the earlier claim as no bubble; a step whose hand-off started work gets no such round', async () => {
+  const run = (job: ToolSessionJob, name: string, args: Record<string, unknown>) => job.tools.find(tool => tool.name === name)!.run(args, { task: '' })
+  const jobs: ToolSessionJob[] = [], seen: string[] = []
+  const claiming = scripted(jobs, async job => {
+    if (job.prompt.includes('"unfinished"')) { job.onToken?.('I could not start the tide chart.'); return { answer: 'I could not start the tide chart.' } }
+    seen.push(await run(job, 'build', { what: '' }))
+    job.onToken?.('The tide chart is being made now.')
+    return { answer: 'The tide chart is being made now.' }
+  }, async () => ({ answer: 'made' }))
+  const shown: string[] = [], firsts: string[] = []
+  let resets = 0
+  const refusedWorld = await world('build-tier-nothing-started', claiming)
+  await ownWork(refusedWorld, 'draw me a tide chart for the harbour')
+  const refused = await answer(refusedWorld, 'draw me a tide chart for the harbour', { onToken: text => { shown.push(text) }, onUnsaid: () => { resets++ }, onFirst: async text => { firsts.push(text) } })
+  expect(JSON.parse(seen[0]!.split('\n')[0]!)).toEqual({ started: [], refused: [{ reason: 'no-what' }] })
+  expect(jobs.map(job => job.tier)).toEqual(['small', 'small'])
+  const fact = JSON.parse(jobs[1]!.prompt.slice(jobs[1]!.prompt.indexOf('{'))) as { unfinished: { started: unknown[]; reason: string } }
+  expect(fact.unfinished.started).toEqual([])
+  expect(jobs[1]!.prompt).not.toMatch(/[가-힣]/)
+  expect(refused.trace.final.text).toBe('I could not start the tide chart.')
+  expect(refused.trace.first?.text).toBe('I could not start the tide chart.')
+  expect([refused.delegated, firsts, resets]).toEqual([undefined, [], 1])
+  expect(shown).toEqual(['The tide chart is being made now.', 'I could not start the tide chart.'])
+  expect(refusedWorld.history.filter(row => row.role === 'assistant').map(row => row.text)).toEqual(['I could not start the tide chart.'])
+  jobs.length = 0
+  const starting = scripted(jobs, job => handOff(job, 'Making the tide chart.', 'tide chart for the harbour'), async () => ({ answer: 'made' }))
+  const startedWorld = await world('build-tier-started', starting), work = await ownWork(startedWorld, 'draw me a tide chart for the harbour')
+  await answer(startedWorld, 'draw me a tide chart for the harbour')
+  await work.part()
+  expect(jobs.map(job => job.tier)).toEqual(['small', 'big'])
+  expect(jobs.some(job => job.prompt.includes('"unfinished"'))).toBe(false)
+}, 60_000)

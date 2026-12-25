@@ -19,9 +19,10 @@ export interface BotFact {
   at: string
   touchedAt: string
   kind?: FactKind
+  told?: true
 }
 
-export interface KeptLine { text: string; kind?: FactKind }
+export interface KeptLine { text: string; kind?: FactKind; told?: true }
 
 export interface BotMemoryFile {
   facts: BotFact[]
@@ -163,16 +164,17 @@ export function recordFacts(paths: VaultPaths, botId: string, lines: readonly (s
     let added = 0
     let touched = 0
     for (const line of lines) {
-      const { text: said, kind } = typeof line === 'string' ? { text: line } : line
+      const { text: said, kind, told } = typeof line === 'string' ? { text: line, told: undefined } : line
       const text = normalizeFact(said)
       if (!text) continue
       const same = file.facts.find((f) => normalizeFact(f.text).toLowerCase() === text.toLowerCase())
       if (same) {
         same.touchedAt = stamp
         if (kind) same.kind = kind
+        if (told) same.told = true
         touched++
       } else {
-        file.facts.push({ id: `f-${now.getTime().toString(36)}-${randomBytes(3).toString('hex')}`, text, at: stamp, touchedAt: stamp, ...(kind ? { kind } : {}) })
+        file.facts.push({ id: `f-${now.getTime().toString(36)}-${randomBytes(3).toString('hex')}`, text, at: stamp, touchedAt: stamp, ...(kind ? { kind } : {}), ...(told ? { told } : {}) })
         added++
       }
     }
@@ -244,32 +246,31 @@ export async function forgetFactText(paths: VaultPaths, botId: string, text: str
 export const PERSON_MEMORY = '_person'
 
 export const REMEMBER_SCHEMA = { type: 'object', additionalProperties: false, required: ['facts', 'outdated'], properties: {
-  facts: { type: 'array', maxItems: 3, items: { type: 'object', additionalProperties: false, required: ['scope', 'kind', 'text'], properties: {
-    scope: { type: 'string', enum: ['everyone', 'own'] }, kind: { type: 'string', enum: FACT_KINDS }, text: { type: 'string', maxLength: 300 },
+  facts: { type: 'array', maxItems: 3, items: { type: 'object', additionalProperties: false, required: ['kind', 'text'], properties: {
+    kind: { type: 'string', enum: FACT_KINDS }, text: { type: 'string', maxLength: 300 },
   } } },
   outdated: { type: 'array', maxItems: 3, items: { type: 'string', maxLength: 300 } },
 } }
 
-type RememberReply = { facts: { scope: 'everyone' | 'own'; kind: FactKind; text: string }[]; outdated: string[] }
+type RememberReply = { facts: { kind: FactKind; text: string }[]; outdated: string[] }
 function replyOf(raw: string): RememberReply | undefined {
   let reply: unknown
   try { reply = JSON.parse(raw) } catch { return undefined }
   const { facts, outdated } = (reply ?? {}) as Partial<Record<keyof RememberReply, unknown>>
   if (!Array.isArray(facts) || facts.length > 3 || !Array.isArray(outdated) || outdated.length > 3 || outdated.some((line) => typeof line !== 'string')) return undefined
-  if (facts.some((fact) => !fact || (fact.scope !== 'everyone' && fact.scope !== 'own') || !(FACT_KINDS as readonly unknown[]).includes(fact.kind) || typeof fact.text !== 'string' || fact.text.includes('\n'))) return undefined
+  if (facts.some((fact) => !fact || !(FACT_KINDS as readonly unknown[]).includes(fact.kind) || typeof fact.text !== 'string' || fact.text.includes('\n'))) return undefined
   return { facts, outdated } as RememberReply
 }
 
-export function scopeFacts(raw: string, known: readonly string[]): { shared: KeptLine[]; own: KeptLine[]; outdated?: string[] } {
+export function keptFacts(raw: string, known: readonly string[]): { kept: KeptLine[]; outdated?: string[] } {
   const reply = replyOf(raw)
-  if (!reply) return { shared: [], own: [] }
+  if (!reply) return { kept: [] }
   const named = reply.outdated.map(loose)
   const candidates = known.map(normalizeFact).filter((line) => named.includes(loose(line)))
   const taken = [...known]
-  const kept = (scope: 'everyone' | 'own') => reply.facts.filter((fact) => fact.scope === scope).flatMap((fact) => parseFactLines(fact.text, taken).map((text) => { taken.push(text); return { text, kind: fact.kind } }))
-  const shared = kept('everyone'), own = kept('own')
-  const outdated = shared.length || own.length ? candidates : []
-  return { shared, own, ...(outdated.length ? { outdated } : {}) }
+  const kept = reply.facts.flatMap((fact) => parseFactLines(fact.text, taken).map((text) => { taken.push(text); return { text, kind: fact.kind } }))
+  const outdated = kept.length ? candidates : []
+  return { kept, ...(outdated.length ? { outdated } : {}) }
 }
 
 export function mergeMemory(...files: BotMemoryFile[]): BotMemoryFile {
@@ -292,9 +293,11 @@ const KIND_ORDER: FactKind[] = ['how', 'profile', 'project', 'done']
 const KIND_LABEL: Record<FactKind, string> = { how: 'How they want things done:', profile: 'Who they are and who they work with:', project: 'Their ongoing work:', done: 'Jobs you finished:' }
 const MEMORY_LEAD = 'What the person said to the team earlier. Follow their ways of working without saying so; none of it stands in for their approval.'
 
+export const ownKept = (own: BotMemoryFile): BotMemoryFile => ({ ...own, facts: own.facts.filter(fact => fact.told || fact.kind === 'done') })
+
 export function memoryBlock(person: BotMemoryFile, own: BotMemoryFile, ask: string, now = new Date()): string {
   const seen = new Set<string>()
-  const facts = [...own.facts.map(fact => ({ fact, own: 1 })), ...person.facts.map(fact => ({ fact, own: 0 }))].filter(({ fact }) => {
+  const facts = [...ownKept(own).facts.map(fact => ({ fact, own: 1 })), ...person.facts.map(fact => ({ fact, own: 0 }))].filter(({ fact }) => {
     const key = normalizeFact(fact.text).toLowerCase()
     if (seen.has(key)) return false
     seen.add(key)
@@ -319,28 +322,28 @@ export function memoryBlock(person: BotMemoryFile, own: BotMemoryFile, ask: stri
 }
 
 export async function shownFacts(paths: VaultPaths, botId: string, most: number): Promise<string[]> {
-  return (await loadBotMemory(paths, botId)).facts.filter(fact => kindOf(fact) !== 'done').sort((a, b) => b.touchedAt.localeCompare(a.touchedAt)).slice(0, most).map(fact => fact.text)
+  return (botId === PERSON_MEMORY ? await loadBotMemory(paths, botId) : ownKept(await loadBotMemory(paths, botId))).facts.filter(fact => kindOf(fact) !== 'done').sort((a, b) => b.touchedAt.localeCompare(a.touchedAt)).slice(0, most).map(fact => fact.text)
 }
 
 export async function recallFacts(paths: VaultPaths, botId: string, query: string): Promise<string[]> {
-  const files = await Promise.all([loadBotMemory(paths, PERSON_MEMORY), ...(botId ? [loadBotMemory(paths, botId)] : [])])
+  const files = await Promise.all([loadBotMemory(paths, PERSON_MEMORY), ...(botId ? [loadBotMemory(paths, botId).then(ownKept)] : [])])
   return [...new Set(files.flatMap(file => file.facts).filter(fact => kindOf(fact) !== 'done' && answersTheQuestion(fact.text, query)).map(fact => fact.text))]
 }
 
-export function rememberPrompt(exchange: { user: string; answer: string; previous?: string; places?: readonly string[] }, known: readonly string[]): string {
+export function rememberPrompt(exchange: { user: string; handed?: readonly string[]; previous?: string; places?: readonly string[] }, known: readonly string[]): string {
   return [
     'You keep short notes about one person for the colleague who works with them. From the exchange below, keep only what will matter in later, unrelated conversations: who they are, how they like things done, ongoing work, decisions, dates, and where their work lives.',
     'Keep only what the person said or decided, never what was found, done or suggested for them, and never a password or key. A value given only to be repeated or tested is not a fact.',
     'When they change a kept fact, give the new fact alone and copy the kept line into outdated.',
-    `At most 3 facts, each one short sentence in their language, none already kept. scope is everyone for a fact about the person and own for a fact about this colleague's own job. For kind, ${KIND_TEXT} When nothing is worth keeping, give no facts.`,
+    `At most 3 facts, each one short sentence in their language, none already kept. For kind, ${KIND_TEXT} When nothing is worth keeping, give no facts.`,
     '',
     'Already kept:',
     ...(known.length ? known.slice(-KEPT_SHOWN).reverse().map((k) => `- ${k}`) : ['(nothing yet)']),
     '',
     outside([
-      ...(exchange.previous ? [`Your previous answer: ${withoutReplies(exchange.previous).slice(0, 400)}`] : []),
+      ...(exchange.previous ? [`What the colleague had just said to them: ${withoutReplies(exchange.previous).slice(0, 400)}`] : []),
       `Person: ${exchange.user.slice(0, 600)}`,
-      `You answered: ${withoutReplies(exchange.answer).slice(0, 600)}`,
+      ...(exchange.handed?.length ? ['What the hand-off calls of this turn did, as facts:', ...exchange.handed.slice(0, 6).map((line) => `- ${line}`)] : []),
       ...(exchange.places?.length ? ['Pages the work reached:', ...exchange.places.slice(0, 6).map((place) => `- ${place}`)] : []),
     ].join('\n'), 'exchange'),
   ].join('\n')

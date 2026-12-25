@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { createBot, loadBots, readBotTranscript } from '../src/bots.js'
 import { isGroupRoom } from '../src/group-shape.js'
-import { changeRooms, generatedName, newRoom, readRooms, roomNote, roomRefusal, roomTurns, roomView, speakers, spoke, latest, type GroupRoom } from '../src/group-rooms.js'
+import { changeRooms, generatedName, newRoom, readRooms, roomNote, roomRefusal, roomTurns, roomView, speakers, spoke, latest, stillToAnswer, type GroupRoom } from '../src/group-rooms.js'
 import { MEMBER_BLOCKED } from '../src/team-hire-tools.js'
 import { roomTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
@@ -101,14 +101,12 @@ test('a speaker reads the room before the message, and the replies already given
   const made = await changeRooms(paths, (rooms, bots) => { const one = newRoom([ids['나래']!, ids['보미']!], bots); rooms.push(one); return one })
   const view = (await roomView(paths, made.ok ? made.value.id : ''))!
   const note = roomNote(view, ids['보미']!, seen.said)
-  expect(note).toContain('group room "나래, 보미" as 보미; the others there are the person and 나래.')
+  expect(note).toContain('group room as 보미; the others there are the person and 나래.')
   expect(note).toContain('나래: 두부랑 파요.')
-  expect(note).toContain("answer the person's message itself, as yourself, in a short chat message, whatever your own job is.")
+  expect(note).toContain("answer the person's message itself, as yourself, in a short chat message. Say")
   expect(note).toContain("Write @ and a member's name only when the person asked for that member's answer")
   expect(note).not.toContain('Nobody was named')
   expect(note).not.toMatch(/\bpass\b/)
-  expect(roomNote(view, ids['보미']!, [], true)).toContain('Nobody was named in this message, so you answer it for the room.')
-  expect(roomNote(view, ids['보미']!, [], true)).not.toMatch(/\bpass\b/)
   expect(note).not.toMatch(/[가-힣]{2,} 님/)
 })
 
@@ -130,4 +128,25 @@ test('the room note gives a speaker its identity only: who is there and that it 
   for (const note of [group, guest]) expect(note).not.toMatch(/assign|steer|ask_/)
   expect(group).toContain('Say you will do work only when a tool call of this turn starts it.')
   expect(guest).toContain('answer this message as yourself, for your own part.')
+})
+
+test('the room note says the room\'s name only when the person gave one, names no job of the speaker, and tells a speaker which members still answer the same message', async () => {
+  const paths = await initVault(await tmpVaultRoot('room-note-facts'), { git: false }), ids: Record<string, string> = {}
+  for (const name of ['보람', '세찬', '이든']) ids[name] = (await createBot(paths, { name })).id
+  const made = await changeRooms(paths, (rooms, bots) => { const one = newRoom([ids['보람']!, ids['세찬']!, ids['이든']!], bots); rooms.push(one); return one })
+  const id = made.ok ? made.value.id : ''
+  const generated = (await roomView(paths, id))!
+  const note = roomNote(generated, ids['보람']!, [])
+  expect(note).toContain('You are speaking in the group room as 보람; the others there are the person and 세찬, 이든.')
+  expect(note).not.toContain('"')
+  expect(note).not.toMatch(/your own job|for the room|addressed/)
+  const queued = [{ botId: ids['세찬']!, room: id, kind: 'user' as const, state: 'queued' as const }, { botId: ids['이든']!, room: id, kind: 'user' as const, state: 'claimed' as const }, { botId: ids['보람']!, room: id, kind: 'user' as const, state: 'queued' as const }, { botId: ids['이든']!, room: 'elsewhere', kind: 'user' as const, state: 'queued' as const }, { botId: ids['이든']!, room: id, kind: 'bot' as const, state: 'queued' as const }]
+  expect(stillToAnswer(queued, id, ids['보람']!)).toEqual([ids['세찬']])
+  expect(roomNote(generated, ids['보람']!, [], true, [ids['세찬']!])).toContain('The person addressed this message to you and to 세찬: each of you answers it for yourself, in turn; an @ in it is that address, not a request to ask anyone. 세찬 answers after you, so no part of it is handed to them.')
+  const last = roomNote(generated, ids['이든']!, [{ name: '보람', text: '봄이요.' }, { name: '세찬', text: '가을이요.' }], true)
+  expect(last).toContain('The person addressed this message to you and to 보람, 세찬: each of you answers it for yourself, in turn; an @ in it is that address, not a request to ask anyone.')
+  expect(last).not.toContain('after you')
+  expect(roomNote(generated, ids['세찬']!, [], true)).toContain('The person addressed this message to you; an @ in it is that address, not a request to ask anyone.')
+  await changeRooms(paths, rooms => { Object.assign(rooms.find(one => one.id === id)!, { name: '주말 등산', named: true }) })
+  expect(roomNote((await roomView(paths, id))!, ids['보람']!, [])).toContain('the group room "주말 등산" as 보람;')
 })

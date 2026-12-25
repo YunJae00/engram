@@ -991,7 +991,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/bot-memory.ts": {
-      "prose": 676,
+      "prose": 444,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/bot-navigation-tools.ts": {
@@ -1055,7 +1055,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/group-rooms.ts": {
-      "prose": 370,
+      "prose": 344,
       "owner": "step3-pgen-d"
     },
     "packages/core/src/jobs/prompts.ts": {
@@ -1131,7 +1131,7 @@
       "owner": "step3-pgen-b"
     },
     "packages/core/src/team-tools.ts": {
-      "prose": 363,
+      "prose": 602,
       "owner": "step3-pgen-c"
     },
     "packages/core/src/teammate-search.ts": {

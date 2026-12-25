@@ -8,7 +8,7 @@ import { askedIn, isKorean } from './task-closing.js'
 import { asides, endPartStep, notePartStep, turnGoals } from './turn-state.js'
 import { closeFollowUps, followUp, followUpSaid, followUpsWaiting, leaveNote, openFollowUps, readingFollowUps, takeFollowUps, takeNotes } from './midstream-followup.js'
 import { PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
-import { assignTool, buildTool, steerTool, stopTool, tellParts, jobParts, jobRoom, openJobsOf, askCard, ROOM_JOB_OPEN, PART_RETRIES, causeOfKind, partView, retryPart, sameWork, type PartCause, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
+import { assignTool, buildTool, steerTool, stopTool, stillToAnswer, openItems, tellParts, jobParts, jobRoom, openJobsOf, askCard, ROOM_JOB_OPEN, PART_RETRIES, causeOfKind, partView, retryPart, sameWork, type PartCause, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { roleMenu } from './tool-kit.js'
 import { finishClock, MIN_PART_MS, partTools, REPORT_ROUND_MS } from './part-tools.js'
 
@@ -531,6 +531,7 @@ export function teamRunner(deps: {
         ...(deps.person ? { person: deps.person } : {}),
         said: () => [kit.said(), ...(asides.get(leadChannel) ?? []).filter(one => one.role === 'user').map(one => one.text)].join('\n'),
         since: askedAt,
+        toAnswer: async () => { const waiting = stillToAnswer(await openItems(paths), roomOfChannel(leadChannel) ?? '', self); return (await loadBots(paths)).filter(bot => waiting.includes(bot.id)).map(bot => bot.name.trim()) },
         change: async work => { const task = await load(); return task ? change(task.id, work) : undefined },
         release: async ids => { const task = await load(); if (task) await release(task.id, ids) },
         later: async ids => { const task = await load(); if (task) await later(task.id, channelOf(task), ids, laterKits.get(task.id) ?? kit) },

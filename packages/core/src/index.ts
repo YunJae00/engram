@@ -93,7 +93,7 @@ export { isSchedule, keptAt, keptRunLine, lateLine, LATE_MS, localDay, owed, sch
 export { endRun, noteRuns, readRuns, type RunLine } from './schedule-runs.js'
 export { keptItem, pauseKept, scheduleTool, scheduleWords, type ScheduleDeps } from './schedule-tools.js'
 export { botProfile, type BotProfile, type ProfileRoutine } from './bot-profile.js'
-export { handOverFirst, roomTool, teamTool, type Picture } from './team-tools.js'; export * from './team-hire-tools.js'
+export { whatStarted, startedLines, handOverFirst, roomTool, teamTool, type Picture } from './team-tools.js'; export * from './team-hire-tools.js'
 export { addressable, changeLinks, linkDecision, linkRoster, readLinks, LINK_PER_DAY, LINK_PER_HOUR, type Asker, type LinkDecision, type LinkExchange, type LinkRule, type Mate, type StaffLinks } from './staff-link-policy.js'
 export * from './company-tools.js'
 export * from './job-ledger.js'

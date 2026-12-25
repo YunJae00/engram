@@ -10,6 +10,8 @@ import { roomLine } from '../../../packages/core/src/room-language.js'
 const KOREAN_THREAD = roomLine('Korean')
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { PERSON_MEMORY, recordFacts } from '../../../packages/core/src/bot-memory.js'
+import { createBot, updateBot } from '../../../packages/core/src/bots.js'
+import { changeRooms, newRoom } from '../../../packages/core/src/group-rooms.js'
 import { calendarLine } from '../../../packages/core/src/team-hire-tools.js'
 import { appTurn, continuationPrompt, type DelegatedTask } from '../../../packages/core/src/delegated-tasks.js'
 import { fakeClock } from './helpers/fake-clock.js'
@@ -637,5 +639,30 @@ describe('a delegating step keeps only its first line', () => {
     expect(asked).toEqual([])
     expect(done.result?.answer).toBe(reply)
     expect(done.delegated).toBeUndefined()
+  })
+})
+
+describe('who a bot is told it is, and who it is told is there', () => {
+  it('a speaker in a group room is given the room\'s other members and what each is doing, never the whole team; in its own room it is given the team; a role equal to the name is said once', async () => {
+    const jobs: ToolSessionJob[] = []
+    const world = await openWorld(await temp(), fake(async job => { jobs.push(job); return '네.' }))
+    const made: Record<string, string> = {}
+    for (const [name, label] of [['누리', '정산'], ['한울', '섭외'], ['다래', '번역'], ['울릉도 배편', '울릉도 배편']] as const) made[name] = (await updateBot(world.paths, (await createBot(world.paths, { name, purpose: label })).id, { label })).id
+    const room = await changeRooms(world.paths, (rooms, bots) => { const one = newRoom([made['누리']!, made['한울']!], bots); rooms.push(one); return one })
+    if (!room.ok) throw new Error(room.reason)
+    await answer({ ...world, botId: made['누리']!, history: [], room: { id: room.value.id, name: room.value.name, speaker: '누리' } }, '오늘 날씨 좋네', { tools: [] })
+    const inRoom = jobs.at(-1)!.prompt
+    expect(inRoom).toContain('The other members of this room:\n- 한울 (섭외)')
+    expect(inRoom).not.toMatch(/Your team:|다래|울릉도|Openus/)
+    await answer({ ...world, botId: made['누리']!, history: [] }, '오늘 날씨 좋네', { tools: [] })
+    const own = jobs.at(-1)!
+    for (const name of ['한울', '다래', '울릉도 배편']) expect(own.prompt).toContain(`- ${name} (`)
+    expect(own.prompt).toContain('Your team:')
+    expect(own.system.split('\n')[0]).toBe('You are 누리, a capable, friendly colleague on this person\'s team, talking with them on a messenger. 정산 is your work, not a limit on what you talk about.')
+    expect(`${own.system}\n${own.prompt}`.split('정산').length - 1).toBe(1)
+    await answer({ ...world, botId: made['울릉도 배편']!, history: [] }, '오늘 날씨 좋네', { tools: [] })
+    const same = jobs.at(-1)!
+    expect(same.system.split('\n')[0]).toBe('You are 울릉도 배편, a capable, friendly colleague on this person\'s team, talking with them on a messenger. That name is your work, not a limit on what you talk about.')
+    expect(`${same.system}\n${same.prompt}`.split('울릉도 배편').length - 1).toBe(1)
   })
 })

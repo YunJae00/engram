@@ -1,6 +1,6 @@
 import { place, type Place } from '../shared/place.js'
 import { join } from 'node:path'
-import { priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, handOverFirst, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, whatStarted, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -20,7 +20,7 @@ type LoopOptions = NonNullable<Parameters<typeof runBot>[2]>
 
 function selfOf(bot: Bot): NonNullable<PromptContext['self']> {
   const name = isUntitledBotName(bot.name.trim()) ? '' : bot.name.trim(), role = bot.primary ? '' : bot.label?.trim(), brief = bot.purpose.trim()
-  return { ...(name ? { name } : {}), ...(name && role ? { role } : {}), ...(brief ? { brief } : {}) }
+  return { ...(name ? { name } : {}), ...(name && role ? { role } : {}), ...(brief && brief !== name && brief !== role ? { brief } : {}) }
 }
 
 type Speaker = { id: string; name: string }
@@ -77,12 +77,6 @@ export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failur
 const DELEGATING: readonly string[] = ['assign', 'ask_teammate', BUILD_TOOL.name]
 const PARTS_OUT = JSON.stringify({ refused: { reason: 'parts-out', work: 'the parts of this job are with the teammates and helpers now; their one result comes here by itself' } })
 const PASS_TOOL = { name: 'pass', description: 'Another member here is plainly the one this message is for: end your turn, and nothing of yours is shown.', argsSchema: { type: 'object', properties: {} } }
-const startedWork = (tool: string, fact: string): boolean => {
-  try {
-    const said = JSON.parse(fact) as { started?: unknown[]; delivered?: unknown }
-    return tool === 'ask_teammate' ? said.delivered === true : !!said.started?.length
-  } catch { return false }
-}
 
 export function whenReady<T>(work: Promise<T>): () => T | undefined {
   let value: T | undefined
@@ -194,13 +188,13 @@ export async function answer(world: World, message: string, options: AnswerOptio
     await firstKept
     if (withOthers(tool) && await partsOut()) return PARTS_OUT
     const fact = tool.run(args, ctx)
-    if (DELEGATING.includes(tool.name)) handing.push(fact.then(said => { if (startedWork(tool.name, said)) delegations++ }, () => undefined))
+    if (DELEGATING.includes(tool.name)) handing.push(fact.then(said => { if (whatStarted(said).started) delegations++ }, () => undefined))
     return fact
   }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return withOthers(tool) && await partsOut() ? { text: PARTS_OUT } : tool.runRich!(args, ctx) } } : {}) })
   const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })
   let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native))
   let memory: string | undefined
-  const handOver = handOverFirst()
+  const handOver = handOverFirst(!teammate)
   const step = (role: NonNullable<LoopOptions['role']>, notes: PromptContext, menu: AgentTool[], commands?: NativeTools, stop?: AbortSignal): Promise<AgentLoopResult> => {
     const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal
     const picked = shortlist()
@@ -232,14 +226,14 @@ export async function answer(world: World, message: string, options: AnswerOptio
       },
       onReset: tool => {
         const text = streamed.trim()
-        const reads = readsIn(text, language)
+        const reads = readsIn(text, language), again = tool === undefined && handOver.voided()
         if (text && !said && !reads) unread = true
-        if (text && reads && !opened) opening = { text, quiet: false }
+        if (text && reads && !opened && !again) opening = { text, quiet: false }
         const settles = tool !== undefined && SETTLES_AT_ONCE.has(tool)
         if (opening && settles) opening.quiet = true
         if (opening && !settles && (tool !== undefined || !text)) openWith()
         if (text && first !== text) onUnsaid?.()
-        said = text || said; streamed = ''; if (trace.first) firstDone = true; onReset?.(tool)
+        said = text || said; streamed = ''; if (trace.first) firstDone = !again || first !== undefined; onReset?.(tool)
       },
     })
   }
@@ -250,7 +244,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const bots = await loadBots(paths)
     const named = room || internal ? [] : mentions(message, mentionRoster(bots, botId)).map(id => bots.find(bot => bot.id === id)!.name.trim())
     const peers = internal || !everyTool.some(tool => tool.name === 'ask_peer') ? [] : mentions(message, peerRoster((await readFriends(paths)).friends, bots))
-    const roster = [await teamContext(paths, botId, jobs, true), named.length ? `Named with @ in this message: ${named.join(', ')}.` : '', peers.length ? `Friends' bots named with @ in this message, to ask with ask_peer: ${peers.join(', ')}.` : ''].filter(Boolean).join('\n')
+    const members = room && isGroupRoom(room.id) ? (await readRooms(paths)).find(one => one.id === room.id)?.members ?? [] : undefined
+    const roster = [await teamContext(paths, botId, jobs, true, members), named.length ? `Named with @ in this message: ${named.join(', ')}.` : '', peers.length ? `Friends' bots named with @ in this message, to ask with ask_peer: ${peers.join(', ')}.` : ''].filter(Boolean).join('\n')
     const handedOut = internal ? '' : jobFacts(jobs, room?.id ?? botId, new Date(), (task, part) => partStep(`${task}/${part}`))
     const me = bots.find(bot => bot.id === botId)
     const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []

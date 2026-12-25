@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { appendBotTurn, createBot, loadBotMemory, PERSON_MEMORY, PROFILE_NOTE_ID, profileLines, REMEMBER_SCHEMA, memoryBlock, syncPersonNote, type Engine, type EngineJobInput, type VaultPaths } from 'core'
+import { appendBotTurn, createBot, loadBotMemory, recordFacts, PERSON_MEMORY, PROFILE_NOTE_ID, profileLines, REMEMBER_SCHEMA, memoryBlock, syncPersonNote, type Engine, type EngineJobInput, type VaultPaths } from 'core'
 vi.mock('core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('core')>()
   return { ...actual, syncPersonNote: vi.fn(actual.syncPersonNote) }
@@ -28,7 +28,7 @@ const factsReply = (notation: string): string => {
     if (!mark) continue
     const kind = mark[1]!.toLowerCase(), text = line.slice(mark[0].length)
     if (kind === 'outdated') outdated.push(text)
-    else facts.push({ scope: kind === 'everyone' ? 'everyone' : 'own', kind: 'how', text })
+    else facts.push({ kind: 'how', text })
   }
   return JSON.stringify({ facts, outdated })
 }
@@ -49,23 +49,45 @@ it('Korean facts marked everyone are shared and read by a different bot', async 
   for (const line of KOREAN) expect(nova).toContain(line)
 })
 
-it('this bot facts stay per-bot', async () => {
+it('the memory step has no scope of the bot\'s own: every fact it keeps is the person\'s, and it is given what the turn\'s hand-off calls did', async () => {
   const paths = await tempPaths()
-  await remember(paths, '- this bot: 사내 포털 주소는 https://portal.example/ 이다')
-  expect(await texts(paths, 'atlas')).toEqual(['사내 포털 주소는 https://portal.example/ 이다'])
-  expect(await texts(paths, PERSON_MEMORY)).toEqual([])
-  expect(syncPersonNote).not.toHaveBeenCalled()
+  await rememberTurn({ engine: engineSaying(factsReply('- this bot: 사내 포털 주소는 https://portal.example/ 이다')), workdir: paths.workspace as never, paths, botId: 'atlas', message: '사내 포털 주소는 https://portal.example/ 이야', answer: '둘한테 나눠 줬어요.', handed: ['assign: started nothing'] })
+  expect(await texts(paths, 'atlas')).toEqual([])
+  expect(await texts(paths, PERSON_MEMORY)).toEqual(['사내 포털 주소는 https://portal.example/ 이다'])
   expect(jobs.at(-1)!.jsonSchema).toEqual(REMEMBER_SCHEMA)
+  expect(JSON.stringify(REMEMBER_SCHEMA)).not.toMatch(/scope|own/)
+  expect(jobs.at(-1)!.prompt).toContain('What the hand-off calls of this turn did, as facts:\n- assign: started nothing')
+  expect(jobs.at(-1)!.prompt).not.toMatch(/own job|scope/)
 })
 
-it('a fact the model gave no scope is not kept', async () => {
+it('the memory step reads the person\'s line and not the bot\'s answer of that turn, so what a bot says of itself is never kept as theirs', async () => {
+  const paths = await tempPaths()
+  await rememberTurn({ engine: engineSaying(factsReply('')), workdir: paths.workspace as never, paths, botId: 'atlas', message: '다들 제일 아끼는 필기구 하나씩 알려 줘', answer: '저는 뭉툭한 연필을 제일 아껴요.', previous: '점심은 국수로 정했어요.' })
+  expect(jobs.at(-1)!.prompt).toContain('Person: 다들 제일 아끼는 필기구 하나씩 알려 줘')
+  expect(jobs.at(-1)!.prompt).toContain('What the colleague had just said to them: 점심은 국수로 정했어요.')
+  expect(jobs.at(-1)!.prompt).not.toContain('뭉툭한 연필')
+})
+
+it('a row an earlier memory step kept in a bot\'s own file is not shown back to the bot or to the next memory step, and stays on disk', async () => {
+  const paths = await tempPaths()
+  await recordFacts(paths, 'atlas', [{ text: '꽃꽂이 질문은 이 봇이 맡은 일이 아니다', kind: 'profile' }, { text: '주간 보고는 월요일에 쓴다', kind: 'how', told: true }])
+  const shown = memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, 'atlas'), '')
+  expect(shown).toContain('주간 보고는 월요일에 쓴다')
+  expect(shown).not.toContain('꽃꽂이')
+  await remember(paths, '- everyone: 회의는 화요일 오전이다')
+  expect(jobs.at(-1)!.prompt).toContain('주간 보고는 월요일에 쓴다')
+  expect(jobs.at(-1)!.prompt).not.toContain('꽃꽂이')
+  expect(await texts(paths, 'atlas')).toHaveLength(2)
+})
+
+it('a fact the model gave no kind is not kept', async () => {
   const paths = await tempPaths()
   await rememberTurn({ engine: engineSaying('{"facts":[{"text":"이름은 윤재라고 불러 달라고 했다"}],"outdated":[]}'), workdir: paths.workspace as never, paths, botId: 'atlas', message: '- 이름은 윤재라고 불러 달라고 했다', answer: '목요일 오후입니다.' })
   expect(await texts(paths, PERSON_MEMORY)).toEqual([])
   expect(await texts(paths, 'atlas')).toEqual([])
 })
 
-it('a correction in words no harness has replaces the kept line, and one reply can hold both scopes', async () => {
+it('a correction in words no harness has replaces the kept line', async () => {
   const paths = await tempPaths()
   await remember(paths, '- everyone: 견적서는 부가세 별도 금액으로 적는다', '견적서는 부가세 별도 금액으로 적는다고 기억해 줘')
   await remember(paths, '- everyone: 견적서는 부가세 포함 금액으로만 적는다\n- outdated: 견적서는 부가세 별도 금액으로 적는다', '앞으로 견적서는 부가세 포함 금액으로만 적어줘')
@@ -73,7 +95,8 @@ it('a correction in words no harness has replaces the kept line, and one reply c
   expect(await texts(paths, 'atlas')).toEqual([])
   await remember(paths, '- everyone: 치과 예약은 12월 9일 오전 11시다\n- this bot: 화분 물 주는 날은 매주 화요일이다', '치과 예약은 12월 9일 오전 11시야. 그리고 화분 물 주는 날은 매주 화요일이야')
   expect(await texts(paths, PERSON_MEMORY)).toContain('치과 예약은 12월 9일 오전 11시다')
-  expect(await texts(paths, 'atlas')).toEqual(['화분 물 주는 날은 매주 화요일이다'])
+  expect(await texts(paths, PERSON_MEMORY)).toContain('화분 물 주는 날은 매주 화요일이다')
+  expect(await texts(paths, 'atlas')).toEqual([])
 })
 
 it('keep_in_mind shares by default and keeps this bot facts in the bot file', async () => {

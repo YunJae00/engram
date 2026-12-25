@@ -143,7 +143,7 @@ test('persona: no temperament the host picked, never "in every sentence", and no
   const bot = await createBot(paths, { name: '지아', purpose: '글 담당' })
   await updateBot(paths, bot.id, { label: '글 담당' })
   const self = whoLine({ name: bot.name, role: '글 담당' })
-  expect(self).toBe('You are 지아, 글 담당, a capable, friendly colleague on this person\'s team, talking with them on a messenger.')
+  expect(self).toBe('You are 지아, a capable, friendly colleague on this person\'s team, talking with them on a messenger. 글 담당 is your work, not a limit on what you talk about.')
   const mate = await teammateOf(paths, bot.id, '', NOW)
   expect(mate).toEqual({ role: '글 담당' })
   const plain = peerPersona('지아', mate), helper = memberPersona({ role: '지아' } as TeamMember), turn = memberTask({ role: '지아', brief: '글 쓰기', want: 3 } as TeamMember, '글 써줘', undefined, NOW, mate)

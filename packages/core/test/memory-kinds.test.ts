@@ -113,7 +113,7 @@ describe('one function builds the remembered block by kind', () => {
 
   it('a teammate\'s 30 newer job lines leave both things it was told in its block, with at most four job lines', () => {
     const jobs = Array.from({ length: 30 }, (_, n): BotFact => ({ id: `j${n}`, text: `튤립 시세 조사 ${n}번 → 찾았어요 (다온, 2026-12-0${n % 6 + 1})`, ...at(n % 5), kind: 'done' }))
-    const told: BotFact[] = [{ id: 't1', text: '도매 시장은 새벽 4시에 연다', ...at(50), kind: 'how' }, { id: 't2', text: '시세는 한 단 기준으로 적는다', ...at(70) }]
+    const told: BotFact[] = [{ id: 't1', text: '도매 시장은 새벽 4시에 연다', ...at(50), kind: 'how', told: true }, { id: 't2', text: '시세는 한 단 기준으로 적는다', ...at(70), told: true }]
     const block = memoryBlock(none, file([...jobs, ...told]), '장미 시세 찾아줘', NOW)
     for (const one of told) expect(block).toContain(one.text)
     expect(under(block, 'Jobs you finished:').length).toBeLessThanOrEqual(4)
@@ -133,8 +133,8 @@ describe('one function builds the remembered block by kind', () => {
 
   it('a fact that shares a word with the ask is shown whichever file holds it, even when the other file fills that kind', () => {
     for (const kind of ['how', 'profile', 'project'] as const) {
-      const crowd = (prefix: string) => file(Array.from({ length: 12 }, (_, n): BotFact => ({ id: `${prefix}${n}`, text: `배송 기사 ${n}번은 오후에 들른다`, ...at(n), kind })))
-      const match: BotFact = { id: 'm', text: '내 자전거 보관함 번호는 17번이다', ...at(200), kind }
+      const crowd = (prefix: string) => file(Array.from({ length: 12 }, (_, n): BotFact => ({ id: `${prefix}${n}`, text: `배송 기사 ${n}번은 오후에 들른다`, ...at(n), kind, told: true })))
+      const match: BotFact = { id: 'm', text: '내 자전거 보관함 번호는 17번이다', ...at(200), kind, told: true }
       const ask = '자전거 보관함 번호 몇 번이었지?'
       expect(memoryBlock(file([match]), crowd('o'), ask, NOW)).toContain(match.text)
       expect(memoryBlock(crowd('p'), file([match]), ask, NOW)).toContain(match.text)
@@ -159,7 +159,7 @@ describe('one function builds the remembered block by kind', () => {
     const paths = await vault()
     const daon = await createBot(paths, { name: '다온', purpose: '꽃 시세를 찾아요' })
     await recordFacts(paths, PERSON_MEMORY, [{ text: '시세는 부가세 포함으로 적는다', kind: 'how' }], NOW)
-    await recordFacts(paths, daon.id, [{ text: '도매 시장은 새벽 4시에 연다', kind: 'how' }], NOW)
+    await recordFacts(paths, daon.id, [{ text: '도매 시장은 새벽 4시에 연다', kind: 'how', told: true }], NOW)
     const memory = memoryBlock(await loadBotMemory(paths, PERSON_MEMORY), await loadBotMemory(paths, daon.id), '장미 시세 찾아줘', NOW)
     expect(memory).toContain('시세는 부가세 포함으로 적는다')
     expect(memory).toContain('도매 시장은 새벽 4시에 연다')

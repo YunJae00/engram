@@ -145,7 +145,7 @@ async function measureApp(engine: EngineId): Promise<void> {
   Object.assign(texts[engine], {
     'utility-base': UTILITY_BASE,
     'session-notes': [ANSWER_NOW, withSteer('', [''])].join('\n'),
-    remember: rememberPrompt({ user: '', answer: '', previous: '', places: [] }, []),
+    remember: rememberPrompt({ user: '', previous: '', places: [] }, []),
     sort: sortPrompt(['']),
     title: title[0]!,
   })
@@ -520,7 +520,7 @@ describe('one identity on every lead path', () => {
   it('the runner and the app lead open with the who sentence holding the bot\'s name, with the role only in a teammate\'s own room, and no turn names the bot a second time', () => {
     const who = { 'app-lead': whoLine({ name: 'Openus' }), 'app-merge': whoLine({ name: 'Openus' }), 'app-mate': whoLine({ name: '보람', role: 'bookkeeping' }), 'app-mate-renamed': whoLine({ name: '한결', role: 'bookkeeping' }) }
     expect(who['app-lead']).toBe('You are Openus, a capable, friendly colleague on this person\'s team, talking with them on a messenger.')
-    expect(who['app-mate']).toBe('You are 보람, bookkeeping, a capable, friendly colleague on this person\'s team, talking with them on a messenger.')
+    expect(who['app-mate']).toBe('You are 보람, a capable, friendly colleague on this person\'s team, talking with them on a messenger. bookkeeping is your work, not a limit on what you talk about.')
     expect(whoLine()).toBe('You are a capable, friendly colleague on this person\'s team, talking with them on a messenger.')
     for (const engine of ENGINES) expect(shapes[engine]['lead-runner']!.system.split('\n')[0], engine).toBe(who['app-lead'])
     for (const [name, line] of Object.entries(who)) {

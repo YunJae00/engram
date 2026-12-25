@@ -48,7 +48,7 @@ describe('every reader gets the remembered block from the one function', () => {
     await teamTool(world.paths, () => {}).run({ add: [{ name: '다온', role: '꽃 시세 담당' }] }, { task: '' })
     const daon = (await loadBots(world.paths)).find(bot => bot.name === '다온')!
     await recordFacts(world.paths, PERSON_MEMORY, [{ text: '시세는 부가세 포함으로 적는다', kind: 'how' }])
-    await recordFacts(world.paths, daon.id, [{ text: '도매 시장은 새벽 4시에 연다', kind: 'how' }])
+    await recordFacts(world.paths, daon.id, [{ text: '도매 시장은 새벽 4시에 연다', kind: 'how', told: true }])
     await answer({ ...world, botId: daon.id, history: [], room: { id: 'room-flowers', name: '꽃집 방', speaker: '다온' } }, '@다온 장미 시세 알려줘', { internal: true })
     const job = jobs.find(one => one.sessionKey?.includes(daon.id))!
     expect(count(job.prompt, LEAD_IN)).toBe(1)

@@ -22,6 +22,8 @@ import {
   newTurnId,
   roomTurns,
   roomNote,
+  stillToAnswer,
+  startedLines,
   replyNote,
   changeRooms,
   newRoom,
@@ -1430,7 +1432,7 @@ export function registerIpc(ctx: VaultContext): Voice {
     if (view && speaker) broadcast({ type: 'chat:token', channel, text: '' })
     const transcript = await readBotTranscript(paths, view ? view.id : bot.id)
     const inRoom = view ? roomTurns(transcript, turn?.room?.turn) : undefined
-    if (turn && view) turn = withContext(turn, roomNote(view, bot.id, inRoom?.said ?? [], !!turn.room?.unaddressed))
+    if (turn && view) turn = withContext(turn, roomNote(view, bot.id, inRoom?.said ?? [], !turn.room?.unaddressed, stillToAnswer(await openItems(paths), view.id, bot.id)))
     const quoted = request.re ? transcript.find(one => one.id === request.re) : undefined
     if (turn && quoted) turn = withContext(turn, replyNote({ ...quoted, text: withAttached(quoted.text, quoted.attachments) }, bot.id))
     const savedHistory = (inRoom ? inRoom.history : turn?.peer ? peerHistory(transcript) : transcript.filter(one => !one.progress && !one.error && !one.sent && !one.card && !one.inbox && !(turn?.ask && one.key === turn.ask))).map(turn => turn.files?.length ? { ...turn, text: withFiles(turn.text, turn.files) } : turn)
@@ -1626,6 +1628,7 @@ export function registerIpc(ctx: VaultContext): Voice {
             botId: bot.id,
             message: request.message,
             answer: result.answer,
+            handed: startedLines(result.steps),
             ...(previousAnswer ? { previous: previousAnswer } : {}),
             places: [...new Set(visited.map(url => safeAddress(url)).filter((url): url is string => !!url))].slice(-6),
           }))).catch(error => flog('bot-memory', error))

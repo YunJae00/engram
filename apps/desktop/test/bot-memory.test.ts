@@ -69,33 +69,31 @@ async function tempPaths(): Promise<VaultPaths> {
   return paths
 }
 const engineSaying = (text: string) => ({ id: 'claude', async *run() { yield { type: 'result', text } } }) as unknown as Engine
-const remember = (paths: VaultPaths, facts: { scope: 'everyone' | 'own'; kind: string; text: string }[]) => rememberTurn({ engine: engineSaying(JSON.stringify({ facts, outdated: [] })), workdir: paths.workspace as never, paths, botId: 'atlas', message: 'What is our deploy procedure?', answer: 'Thursday afternoons.' })
+const remember = (paths: VaultPaths, facts: { kind: string; text: string }[]) => rememberTurn({ engine: engineSaying(JSON.stringify({ facts, outdated: [] })), workdir: paths.workspace as never, paths, botId: 'atlas', message: 'What is our deploy procedure?', answer: 'Thursday afternoons.' })
 const texts = async (paths: VaultPaths, id: string) => (await loadBotMemory(paths, id)).facts.map((f) => f.text)
 const IDENTITY = ['Their preferred pronouns are she/her', 'Their time zone is KST']
 beforeEach(() => { vi.mocked(syncPersonNote).mockClear() })
 
-it('bot-scoped fact written to bot file', async () => {
+it('the after-turn step writes nothing to the bot\'s own file: every fact it keeps is the person\'s', async () => {
   const paths = await tempPaths()
-  await remember(paths, [{ scope: 'own', kind: 'project', text: 'This bot is named Atlas' }, { scope: 'own', kind: 'project', text: "The project's code name is Falcon" }])
-  expect(await texts(paths, 'atlas')).toEqual(['This bot is named Atlas', "The project's code name is Falcon"])
-  expect(await texts(paths, PERSON_MEMORY)).toEqual([])
-  expect(syncPersonNote).not.toHaveBeenCalled()
+  await remember(paths, [{ kind: 'project', text: 'The launch is planned for March' }, { kind: 'project', text: "The project's code name is Falcon" }])
+  expect(await texts(paths, PERSON_MEMORY)).toEqual(['The launch is planned for March', "The project's code name is Falcon"])
+  expect(await texts(paths, 'atlas')).toEqual([])
+  expect(syncPersonNote).toHaveBeenCalledTimes(1)
 })
 it('identity fact stays in _person', async () => {
   const paths = await tempPaths()
-  await remember(paths, [...IDENTITY.map(text => ({ scope: 'everyone' as const, kind: 'profile', text })), { scope: 'own', kind: 'project', text: 'This bot is named Atlas' }])
+  await remember(paths, IDENTITY.map(text => ({ kind: 'profile', text })))
   expect(await texts(paths, PERSON_MEMORY)).toEqual(IDENTITY)
-  expect(await texts(paths, 'atlas')).toEqual(['This bot is named Atlas'])
+  expect(await texts(paths, 'atlas')).toEqual([])
   expect(syncPersonNote).toHaveBeenCalledTimes(1)
   expect((await loadBotMemory(paths, PERSON_MEMORY)).facts.map(f => f.kind)).toEqual(IDENTITY.map(() => 'profile'))
-  expect((await loadBotMemory(paths, 'atlas')).facts.map(f => f.kind)).toEqual(['project'])
   expect(vi.mocked(syncPersonNote).mock.calls[0]![2]).toEqual([])
 })
-it('records a bot fact even when profile note sync fails', async () => {
+it('records a fact even when profile note sync fails', async () => {
   const paths = await tempPaths()
   vi.mocked(syncPersonNote).mockRejectedValueOnce(new Error('sync down'))
-  await expect(remember(paths, [{ scope: 'everyone', kind: 'profile', text: 'Their time zone is KST' }, { scope: 'own', kind: 'project', text: 'This bot is named Atlas' }])).resolves.toBeUndefined()
-  expect(await texts(paths, 'atlas')).toEqual(['This bot is named Atlas'])
+  await expect(remember(paths, [{ kind: 'profile', text: 'Their time zone is KST' }])).resolves.toBeUndefined()
   expect(await texts(paths, PERSON_MEMORY)).toEqual(['Their time zone is KST'])
 })
 
@@ -109,7 +107,7 @@ it('the block takes the person\'s and the bot\'s facts once each, within each ki
   expect(capped.join('\n').length).toBeLessThanOrEqual(KIND_BUDGET.profile.chars)
   expect(capped).toHaveLength(2)
 
-  const mixed = block([fact('s1', 'S1 shared', day(1)), fact('dup', 'Same in both', day(9))], [fact('b1', 'B1 bot', day(50)), fact('dup2', 'same in both.', day(3))])
+  const mixed = block([fact('s1', 'S1 shared', day(1)), fact('dup', 'Same in both', day(9))], [{ ...fact('b1', 'B1 bot', day(50)), told: true }, { ...fact('dup2', 'same in both.', day(3)), told: true }, fact('b2', 'B2 from an earlier after-turn step', day(4))])
   expect(mixed.filter((line) => /same in both/i.test(line))).toHaveLength(1)
   expect(mixed).toHaveLength(3)
 
@@ -118,7 +116,7 @@ it('the block takes the person\'s and the bot\'s facts once each, within each ki
   expect(skipped).toContain('SHORT')
   expect(skipped).not.toContain('LONG')
 
-  const crowded = block([fact('new', `NEW ${'n'.repeat(140)}`, day(0))], Array.from({ length: 12 }, (_, i) => fact(`b${i}`, `B${i} ${'b'.repeat(116)}`, day(200))))
+  const crowded = block([fact('new', `NEW ${'n'.repeat(140)}`, day(0))], Array.from({ length: 12 }, (_, i) => ({ ...fact(`b${i}`, `B${i} ${'b'.repeat(116)}`, day(200)), told: true as const })))
   expect(crowded.filter(line => /\) B\d/.test(line))).toHaveLength(3)
   expect(crowded.some(line => line.includes('NEW'))).toBe(false)
   expect(crowded.join('\n').length).toBeLessThanOrEqual(KIND_BUDGET.profile.chars)

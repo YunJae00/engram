@@ -474,3 +474,22 @@ it('the stop tool called by a group member stops every job of the room, another 
   expect(openJobOf(await listTasks(desk.paths), desk.group)).toBeUndefined()
   expect((await desk.room('나린')).filter(line => !line.startsWith('→'))).toEqual(['나>나올 때 창문 닫았어?', '나린: 네, 창문 닫고 나왔어요.'])
 })
+
+it('a message for every member: a part for a member still to answer it is refused as a fact that says the member answers itself, a part for a bot outside the room starts, and a member who already answered may be handed one', async () => {
+  const facts: Record<string, unknown>[] = []
+  const desk = await groupDesk(['가람', '나린', '다솜'], async step => {
+    if (step.extra?.peer) return handedBack([{ text: '낮 12시에 열어요', sources: ['https://example.com/open'] }])
+    if (step.extra?.report) return said('가람: 낮 12시에 연대요.')
+    if (step.bot === '가람') facts.push(await step.use('assign', { ask: '분식집 여는 시간', parts: [{ who: '나린', covers: '김밥집', brief: '김밥집 여는 시간' }, { who: '라온', covers: '떡볶이집', brief: '떡볶이집 여는 시간' }] }))
+    if (step.bot === '다솜') facts.push(await step.use('steer', { ask: '분식집 여는 시간', add: [{ who: '가람', covers: '순대집', brief: '순대집 여는 시간' }] }))
+    return said(`${step.bot}: 저는 요즘 수영 다녀요.`)
+  })
+  await desk.say('@모두 요즘 뭐 하고 지내는지 한마디씩 해 줘')
+  await desk.idle()
+  expect(facts[0]).toMatchObject({ started: [{ who: '라온' }], refused: [{ who: '나린', reason: 'answers-this-message-itself' }] })
+  expect(JSON.stringify(facts[0])).not.toMatch(/[가-힣]{2,}[^"]*answers/)
+  expect((facts[1]!['refused'] as { reason: string }[] | undefined ?? []).map(one => one.reason)).not.toContain('answers-this-message-itself')
+  expect(desk.turns.filter(turn => !turn.peer && !turn.report).map(turn => turn.bot)).toEqual(['가람', '나린', '다솜'])
+  const job = openJobOf(await listTasks(desk.paths), desk.group) ?? (await listTasks(desk.paths)).find(task => jobParts(task).length)
+  expect(jobParts(job!).map(part => part.role)).not.toContain('나린')
+})

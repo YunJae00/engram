@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { appendBotTurn, loadBots, type Bot, type BotTurn, type RoomEvent } from './bots.js'
-import { groupHistory } from './bot-inbox.js'
+import { groupHistory, type InboxItem } from './bot-inbox.js'
 import { GROUP_MAX, GROUP_MIN, GROUP_ROOM, isGroupRoom } from './group-shape.js'
 import { contextExcerpt } from './context-excerpt.js'
 import { writeJsonFile } from './json-file.js'
@@ -84,12 +84,12 @@ export async function spoke(paths: VaultPaths, room: string, botId: string): Pro
 
 export const roomEvent = (paths: VaultPaths, room: string, event: RoomEvent, now = new Date()): Promise<boolean> => appendBotTurn(paths, room, { role: 'assistant', text: '', at: now.toISOString(), event })
 
-export interface RoomView { id: string; name: string; group: boolean; members: Bot[] }
+export interface RoomView { id: string; name: string; named?: true; group: boolean; members: Bot[] }
 export async function roomView(paths: VaultPaths, id: string): Promise<RoomView | undefined> {
   const bots = (await loadBots(paths)).filter(bot => !bot.hidden)
   if (!isGroupRoom(id)) { const own = bots.find(bot => bot.id === id); return own && { id, name: own.name.trim(), group: false, members: [own] } }
   const room = (await readRooms(paths)).find(one => one.id === id && !one.archived)
-  return room && { id, name: room.name, group: true, members: room.members.flatMap(member => bots.filter(bot => bot.id === member)) }
+  return room && { id, name: room.name, ...(room.named ? { named: true as const } : {}), group: true, members: room.members.flatMap(member => bots.filter(bot => bot.id === member)) }
 }
 
 export function roomTurns<T extends BotTurn>(transcript: readonly T[], turn: string | undefined): { history: T[]; said: { name: string; text: string }[] } {
@@ -98,11 +98,15 @@ export function roomTurns<T extends BotTurn>(transcript: readonly T[], turn: str
   return { history: groupHistory(asked < 0 ? transcript : transcript.slice(0, asked)), said }
 }
 
-export function roomNote(room: RoomView, speaker: string, said: readonly { name: string; text: string }[], unaddressed = false): string {
+export const stillToAnswer = (items: readonly Pick<InboxItem, 'botId' | 'room' | 'kind' | 'state'>[], room: string, self: string): string[] => [...new Set(items.filter(item => item.room === room && item.kind === 'user' && item.state === 'queued' && item.botId !== self).map(item => item.botId))]
+
+export function roomNote(room: RoomView, speaker: string, said: readonly { name: string; text: string }[], addressed = false, next: readonly string[] = []): string {
   const others = room.members.filter(bot => bot.id !== speaker).map(bot => bot.name.trim()), me = room.members.find(bot => bot.id === speaker)?.name.trim()
-  const where = room.group ? `the group room "${room.name}"${me ? ` as ${me}` : ''}; the others there are the person${others.length ? ` and ${others.join(', ')}` : ''}` : `${room.name}'s chat, where the person called you in by name; ${room.name} is there too`
+  const after = room.members.filter(bot => next.includes(bot.id)).map(bot => bot.name.trim()), also = [...new Set([...said.map(one => one.name), ...after])].filter(name => name !== me)
+  const whose = !addressed ? '' : ` The person addressed this message to you${also.length ? ` and to ${also.join(', ')}: each of you answers it for yourself, in turn` : ''}; an @ in it is that address, not a request to ask anyone.${after.length ? ` ${after.join(', ')} ${after.length > 1 ? 'answer' : 'answers'} after you, so no part of it is handed to them.` : ''}`
+  const where = room.group ? `the group room${room.named ? ` "${room.name}"` : ''}${me ? ` as ${me}` : ''}; the others there are the person${others.length ? ` and ${others.join(', ')}` : ''}` : `${room.name}'s chat, where the person called you in by name; ${room.name} is there too`
   const how = room.group
-    ? `It is a chat room: answer the person's message itself, as yourself, in a short chat message, whatever your own job is. Say you will do work only when a tool call of this turn starts it. Never speak for another member. Write @ and a member's name only when the person asked for that member's answer: it makes that member reply, so never to greet, agree or hand a turn on.${unaddressed ? ' Nobody was named in this message, so you answer it for the room.' : ''}`
+    ? `It is a chat room: answer the person's message itself, as yourself, in a short chat message. Say you will do work only when a tool call of this turn starts it. Never speak for another member. Write @ and a member's name only when the person asked for that member's answer: it makes that member reply, so never to greet, agree or hand a turn on.${whose}`
     : 'Everyone there reads your reply: answer this message as yourself, for your own part.'
   return [`You are speaking in ${where}. ${how}`, ...said.length ? ['Already said there in reply to this message:', ...said.map(one => `${one.name}: ${one.text}`)] : []].join('\n')
 }

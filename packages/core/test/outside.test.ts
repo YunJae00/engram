@@ -130,8 +130,8 @@ describe('teammates\' words reach the lead and the next teammate wrapped, unchan
 
 describe('the after-turn memory call', () => {
   it('reads the exchange inside the wrapper, while remembered facts stay a plain block', () => {
-    const prompt = rememberPrompt({ user: '다음 주 화요일 빵집 주문 넣어줘', answer: '화요일 오전에 넣을게요.' }, ['빵집은 동네 제과점'])
-    expect(between(prompt, 'exchange')).toBe('Person: 다음 주 화요일 빵집 주문 넣어줘\nYou answered: 화요일 오전에 넣을게요.')
+    const prompt = rememberPrompt({ user: '다음 주 화요일 빵집 주문 넣어줘' }, ['빵집은 동네 제과점'])
+    expect(between(prompt, 'exchange')).toBe('Person: 다음 주 화요일 빵집 주문 넣어줘')
     expect(prompt).toContain('- 빵집은 동네 제과점')
     expect(memoryBlock({ facts: [{ id: 'f', text: '빵집은 동네 제과점', at: '2026-12-01T00:00:00.000Z', touchedAt: '2026-12-01T00:00:00.000Z' }], turns: 1 }, { facts: [], turns: 0 }, '')).not.toContain('outside text')
   })

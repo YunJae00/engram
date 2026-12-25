@@ -335,7 +335,7 @@ it('then-chain: the next teammate starts only from a recorded hand-back and its 
 it('then-chain: an unnamed helper cannot be the part that hands over; a teammate\'s plain answer without a hand-back comes home as its result and is handed on', async () => {
   const prompts: string[] = []
   const w = await desk('then-empty', async (_deps, prompt, options: Options = {}) => { prompts.push(prompt); options.onStart?.(); return { answer: '아마 일곱 시쯤일 거예요.', steps: [], fellBack: false } })
-  await expect(w.assign([{ brief: lone }], after)).rejects.toThrow('then needs after')
+  expect(JSON.parse(await w.assign([{ brief: lone }], after))).toEqual({ started: [], refused: [{ reason: 'then-needs-after' }] })
   expect(await w.members()).toEqual([])
   await w.assign([{ who: '서연', brief: lone }], after)
   const [first, next, ...rest] = await w.settled()

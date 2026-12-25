@@ -56,15 +56,15 @@ describe('keep_in_mind takes a kind', () => {
 describe('the after-turn call gives a kind per fact', () => {
   const turn = (paths: VaultPaths, reply: unknown) => rememberTurn({ engine: saying(JSON.stringify(reply)), workdir: paths.workspace as never, paths, botId: 'florist', message: '앞으로 이렇게 해 줘', answer: '그렇게 할게요.' })
 
-  it('keeps each fact under its kind and scope', async () => {
+  it('keeps each fact under its kind, as the person\'s', async () => {
     const paths = await tempPaths()
     await turn(paths, { facts: [
-      { scope: 'everyone', kind: 'profile', text: '꽃집 사장님 이름은 하늘이다' },
-      { scope: 'everyone', kind: 'how', text: '견적서는 부가세 포함 금액으로 쓴다' },
-      { scope: 'own', kind: 'project', text: '어버이날 꽃바구니 예약은 5월 6일에 마감한다' },
+      { kind: 'profile', text: '꽃집 사장님 이름은 하늘이다' },
+      { kind: 'how', text: '견적서는 부가세 포함 금액으로 쓴다' },
+      { kind: 'project', text: '어버이날 꽃바구니 예약은 5월 6일에 마감한다' },
     ], outdated: [] })
-    expect(await kinds(paths, PERSON_MEMORY)).toEqual([['꽃집 사장님 이름은 하늘이다', 'profile'], ['견적서는 부가세 포함 금액으로 쓴다', 'how']])
-    expect(await kinds(paths, 'florist')).toEqual([['어버이날 꽃바구니 예약은 5월 6일에 마감한다', 'project']])
+    expect(await kinds(paths, PERSON_MEMORY)).toEqual([['꽃집 사장님 이름은 하늘이다', 'profile'], ['견적서는 부가세 포함 금액으로 쓴다', 'how'], ['어버이날 꽃바구니 예약은 5월 6일에 마감한다', 'project']])
+    expect(await kinds(paths, 'florist')).toEqual([])
   })
 
   it('keeps nothing from a reply where one fact has no kind', async () => {

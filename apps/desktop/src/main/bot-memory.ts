@@ -20,7 +20,7 @@ import {
   isTeamRecord,
   markRecordDone,
 } from 'core'
-import { applyKinds, memoryIds, scopeFacts, SORT_LINES, SORT_SCHEMA, sortedKinds, sortPrompt } from 'core/src/bot-memory'
+import { applyKinds, memoryIds, keptFacts, ownKept, SORT_LINES, SORT_SCHEMA, sortedKinds, sortPrompt } from 'core/src/bot-memory'
 import { flog } from './flog.js'
 
 type EngineCwd = Parameters<typeof collectResult>[1]['workdir']
@@ -88,6 +88,7 @@ export async function rememberTurn(deps: {
   botId: string
   message: string
   answer: string
+  handed?: string[]
   previous?: string
   places?: string[]
   signal?: AbortSignal
@@ -97,10 +98,10 @@ export async function rememberTurn(deps: {
   let raw = ''
   try {
     const call = remembering.then(async () => {
-      known = mergeMemory(await loadBotMemory(deps.paths, PERSON_MEMORY), await loadBotMemory(deps.paths, deps.botId)).facts.map((f) => f.text)
+      known = mergeMemory(await loadBotMemory(deps.paths, PERSON_MEMORY), ownKept(await loadBotMemory(deps.paths, deps.botId))).facts.map((f) => f.text)
       return yielding(signal => collectResult(deps.engine, {
       prompt: rememberPrompt(
-        { user: withoutSecrets(deps.message, deps.message), answer: withoutSecrets(deps.answer, deps.message), ...(deps.previous ? { previous: withoutSecrets(deps.previous, deps.message) } : {}), ...(deps.places?.length ? { places: deps.places.map((place) => withoutSecrets(place, deps.message)) } : {}) },
+        { user: withoutSecrets(deps.message, deps.message), ...(deps.handed?.length ? { handed: deps.handed } : {}), ...(deps.previous ? { previous: withoutSecrets(deps.previous, deps.message) } : {}), ...(deps.places?.length ? { places: deps.places.map((place) => withoutSecrets(place, deps.message)) } : {}) },
         known,
       ),
       jsonSchema: REMEMBER_SCHEMA,
@@ -119,11 +120,10 @@ export async function rememberTurn(deps: {
     flog('bot-memory', `remembering failed — ${errorText(err)}`)
     return
   }
-  const { shared, own, outdated = [] } = scopeFacts(raw, known)
+  const { kept: shared, outdated = [] } = keptFacts(raw, known)
   for (const line of outdated) await forgetFactText(deps.paths, deps.botId, line).catch((err) => flog('bot-memory', `forgetting failed — ${errorText(err)}`))
   const change = { added: 0, touched: 0 }
   const kept = await Promise.allSettled([
-    own.length ? recordFacts(deps.paths, deps.botId, own) : null,
     shared.length ? recordFacts(deps.paths, PERSON_MEMORY, shared) : null,
   ])
   for (const result of kept) {
