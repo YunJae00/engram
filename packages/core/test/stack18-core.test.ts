@@ -60,7 +60,7 @@ test('c18b D1 cause: nothing repairs or removes a sentence, so a fenced block an
   expect(await posted(code, '쿼리 예시 보여줘')).toBe(code)
 })
 
-const looker = (id: string, said: string, url: string): TeamMember => { const one = part(id, `${id} 조사`, `${id} 알려줘`, { topic: id, state: 'working', botId: undefined }); settleMember(one, { answer: '', handBack: { status: 'done', items: [{ text: said, sources: [url] }] } }, 'now'); return one }
+const looker = (id: string, said: string, url: string): TeamMember => { const one = part(id, `${id} 조사`, `${id} 알려줘`, { title: id, state: 'working', botId: undefined }); settleMember(one, { answer: '', handBack: { status: 'done', items: [{ text: said, sources: [url] }] } }, 'now'); return one }
 
 test('c18a r3 #1: no blind meaning read runs and the host relabels nothing: "3% 올랐어요" stays the helper\'s sentence in what the lead is handed', () => {
   const water = looker('약수', '약수터 입장료는 지난달보다 3% 올랐어요. [공원](https://park.example/fee)', 'https://park.example/fee')

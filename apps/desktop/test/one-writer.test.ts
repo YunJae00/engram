@@ -95,14 +95,14 @@ describe('what the model wrote is what the thread stores, in every lane', () => 
   it('team result: the lead step is handed every teammate\'s words and sources, and its draft is posted as written', async () => {
     const part = (id: string, role: string, more: Partial<TeamMember>): TeamMember => ({ id, parentId: null, depth: 1, role, brief: `${role} 몫`, botId: `bot-${id}`, lookup: true, background: true, state: 'done', sessionKey: `team-t-${id}`, hiredAt: new Date(0).toISOString(), ...more })
     const task = { id: 't', botId: 'lead', goal: '등대랑 방파제 개방 시간 알아봐줘', state: 'running', createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), log: [], team: { hires: 3, maxHires: 8, maxDepth: 3, big: false, members: [
-      part('m1', '가람', { topic: '등대', result: '등대는 토요일 9시에 열어요. https://harbor.example/notice/41', sources: ['https://harbor.example/notice/41'] }),
-      part('m2', '나래', { topic: '방파제', result: '방파제 산책로는 공사로 닫혀 있어요.', sources: ['https://harbor.example/works'] }),
-      part('m3', '다온', { topic: '유람선', state: 'working' }),
+      part('m1', '가람', { title: '등대', result: '등대는 토요일 9시에 열어요. https://harbor.example/notice/41', sources: ['https://harbor.example/notice/41'] }),
+      part('m2', '나래', { title: '방파제', result: '방파제 산책로는 공사로 닫혀 있어요.', sources: ['https://harbor.example/works'] }),
+      part('m3', '다온', { title: '유람선', state: 'working' }),
     ] } } as unknown as DelegatedTask
     const card = continuationPrompt(task, 'report')
     expect(readCard(card).parts).toEqual([
-      { who: '가람', state: 'done', result: '등대는 토요일 9시에 열어요. https://harbor.example/notice/41', sources: ['https://harbor.example/notice/41'] },
-      { who: '나래', state: 'done', result: '방파제 산책로는 공사로 닫혀 있어요.', sources: ['https://harbor.example/works'] },
+      { who: '가람', part: '등대', state: 'done', result: '등대는 토요일 9시에 열어요. https://harbor.example/notice/41', sources: ['https://harbor.example/notice/41'] },
+      { who: '나래', part: '방파제', state: 'done', result: '방파제 산책로는 공사로 닫혀 있어요.', sources: ['https://harbor.example/works'] },
       { who: '다온', part: '유람선', state: 'working' },
     ])
     let seen = ''

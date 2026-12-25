@@ -29,9 +29,9 @@ test('c10b fix 1 → k1: a teammate cut off with no accepted hand-back is an unf
 })
 
 const c3 = (): TeamMember[] => [
-  member({ id: 'a', role: '지민', topic: '노션', brief: run.notion.brief, result: run.notion.result, sources: run.notion.sources }),
-  member({ id: 'b', role: '서연', topic: '슬랙', brief: run.slack.brief, result: run.slack.result, sources: run.slack.sources, botId: 'b2' }),
-  member({ id: 'c', role: '도윤', topic: '리니어', brief: run.linear.brief, result: run.linear.result, sources: run.linear.sources, botId: 'b3' }),
+  member({ id: 'a', role: '지민', title: '노션', brief: run.notion.brief, result: run.notion.result, sources: run.notion.sources }),
+  member({ id: 'b', role: '서연', title: '슬랙', brief: run.slack.brief, result: run.slack.result, sources: run.slack.sources, botId: 'b2' }),
+  member({ id: 'c', role: '도윤', title: '리니어', brief: run.linear.brief, result: run.linear.result, sources: run.linear.sources, botId: 'b3' }),
 ]
 
 test('c10b fix 2 and 3 → k1: the three stored parts reach the lead in order, each with its own words, its latest day and its page; Korean lines and translated headlines are the writer\'s rule', () => {
@@ -58,12 +58,12 @@ test('c10b r1 (Codex) → k1: a lone teammate\'s list reaches the lead with both
 })
 
 test('c10b r2 (Codex) → k1: a part with nothing new in the time asked is handed back in its own words, counted as that outcome from its state, and never shown as still working or finished with a find', () => {
-  const quiet = member({ id: 'f', role: '하린', topic: '산악회', brief: '이번 주 산악회 새 공지 찾아줘', result: '이번 주엔 새 공지가 없었어요. 11월 3일 장비 점검 안내가 마지막이에요. https://club.example.kr/notice/3' })
-  const busy = member({ id: 'g', role: '태오', topic: '걷기 모임', brief: '이번 주 걷기 모임 새 공지 찾아줘', state: 'working' })
-  const empty = member({ id: 'h', role: '누리', topic: '자전거 모임', brief: '이번 주 자전거 모임 새 공지 찾아줘', data: { facts: [], nothing: {} }, result: '이번엔 새로 나온 게 없어요.' })
+  const quiet = member({ id: 'f', role: '하린', title: '산악회', brief: '이번 주 산악회 새 공지 찾아줘', result: '이번 주엔 새 공지가 없었어요. 11월 3일 장비 점검 안내가 마지막이에요. https://club.example.kr/notice/3' })
+  const busy = member({ id: 'g', role: '태오', title: '걷기 모임', brief: '이번 주 걷기 모임 새 공지 찾아줘', state: 'working' })
+  const empty = member({ id: 'h', role: '누리', title: '자전거 모임', brief: '이번 주 자전거 모임 새 공지 찾아줘', data: { facts: [], nothing: {} }, result: '이번엔 새로 나온 게 없어요.' })
   expect([quiet, busy, empty].map(partOutcome)).toEqual(['found', 'working', 'nothing-in-period'])
   const out = back([quiet, busy, empty])
-  expect(out.map(r => [r.part, r.who, r.state, r.result])).toEqual([[undefined, '하린', 'done', quiet.result], ['걷기 모임', '태오', 'working', undefined], [undefined, '누리', 'done', empty.result]])
+  expect(out.map(r => [r.part, r.who, r.state, r.result])).toEqual([['산악회', '하린', 'done', quiet.result], ['걷기 모임', '태오', 'working', undefined], ['자전거 모임', '누리', 'done', empty.result]])
   expect(out[0]!.result).toContain('11월 3일')
   expect(out[0]!.result).toContain('https://club.example.kr/notice/3')
 })

@@ -179,8 +179,6 @@ export function calendarLine(now = new Date()): string {
   const short = (at: Date, i: number): string => `${at.toLocaleDateString('sv-SE').slice(i ? 5 : 0)} ${at.toLocaleDateString('en-US', { weekday: 'short' })}`
   return `${Intl.DateTimeFormat().resolvedOptions().timeZone} calendar, today first: ${days.map(short).join(', ')}. A yearless day is ahead; never say how a date was worked out.`
 }
-const RELATIVE_TIME = /(?<![가-힣])(?:(?:이번|다음|지난|저번)\s?주말?|금주|주말|요즘|요새|최근|오늘|내일|모레|어제|지금|현재|방금|실시간)(?:에는|[은는엔에도의])?(?![가-힣])/gu
-export const withoutRelativeTime = (words: string): string => words.replace(RELATIVE_TIME, ' ').replace(/\s+/g, ' ').trim()
 export const handedPart = (brief: string): string => { const handed = handedFrom(brief); return handed ? `${brief.slice(0, brief.length - handed.result.length)}${outside(handed.result, handed.from)}` : brief }
 export function memberTask(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, goal: string, redo?: MemberRedo, now = new Date(), mate: Teammate = {}, board = ''): string {
   return [
@@ -204,7 +202,7 @@ export function teamTree(team: TaskTeam | undefined): string {
   const lines: string[] = []
   const walk = (parentId: string | null) => {
     for (const m of team.members.filter(one => one.parentId === parentId)) {
-      lines.push(`${'  '.repeat(m.depth - 1)}- ${partName(m, false)} (${m.id}) [${m.unfinished ? 'unfinished' : m.state}]${m.result ? ` — ${m.result.replace(/\s+/g, ' ').slice(0, 120)}` : ''}`)
+      lines.push(`${'  '.repeat(m.depth - 1)}- ${partName(m)} (${m.id}) [${m.unfinished ? 'unfinished' : m.state}]${m.result ? ` — ${m.result.replace(/\s+/g, ' ').slice(0, 120)}` : ''}`)
       walk(m.id)
     }
   }
@@ -216,7 +214,7 @@ export function teamNote(team: TaskTeam | undefined): string {
   if (!team?.members.length) return ''
   const open = team.members.filter(m => jobPart(m) && !m.unfinished && ['done', 'failed', 'waiting'].includes(m.state))
   return ['The hidden team on this task:', teamTree(team), ...(team.members.some(m => m.state === 'failed') ? ['Members marked failed were lost; finish with what exists.'] : []),
-    ...open.map(m => m.state === 'waiting' ? `${partName(m, false)} asked the person: ${m.result ?? ''}` : `${partName(m, false)} handed back:\n${m.result ?? ''}`)].join('\n')
+    ...open.map(m => m.state === 'waiting' ? `${partName(m)} asked the person: ${m.result ?? ''}` : `${partName(m)} handed back:\n${m.result ?? ''}`)].join('\n')
 }
 
 export const TAKEN_OFF = 'Taken off: the person changed the ask while it worked.'

@@ -1,4 +1,4 @@
-import { backgroundOpen, delivered, jobPart, logTask, partName, type DelegatedTask, type TeamMember } from './delegated-tasks.js'
+import { backgroundOpen, delivered, jobPart, logTask, partName, UNNAMED, type DelegatedTask, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF } from './team-hire-tools.js'
 import { withoutSecrets } from './secrets.js'
 import type { FileCard } from './agent-loop.js'
@@ -81,7 +81,18 @@ export function backToWork(task: DelegatedTask, m: TeamMember, state: 'hired' | 
 
 const dropped = (m: TeamMember): boolean => m.state === 'released' && (m.review?.note === TAKEN_OFF || (!m.result && !m.unfinished && !m.ended && !m.handBack))
 export const jobParts = (task: DelegatedTask): TeamMember[] => (task.team?.members ?? []).filter(m => m.background && jobPart(m) && !dropped(m))
-export const cardParts = (task: DelegatedTask): TeamMember[] => (task.team?.members ?? []).filter(m => m.background && jobPart(m) && (!dropped(m) || m.ended === 'stopped'))
+type Parts = { team?: Pick<TaskTeam, 'members'> | undefined }
+export const cardParts = (task: Parts): TeamMember[] => (task.team?.members ?? []).filter(m => m.background && jobPart(m) && (!dropped(m) || m.ended === 'stopped'))
+export interface PartTag { name?: string; helper?: number; covers: string }
+const unnamed = (m: TeamMember): boolean => !m.botId && !m.friend && !m.own
+export function partTag(task: Parts, m: TeamMember): PartTag {
+  const covers = m.title ?? '', seat = unnamed(m) ? cardParts(task).filter(unnamed).findIndex(one => one.id === m.id) + 1 : 0
+  return { ...(seat ? { helper: seat } : unnamed(m) || m.own ? {} : { name: m.role }), covers }
+}
+export type HelperName = (n: number) => string
+const HELPER: HelperName = n => `${UNNAMED} ${n}`
+export const tagText = (tag: PartTag, helper: HelperName = HELPER): string => { const who = tag.name ?? (tag.helper ? helper(tag.helper) : ''); return who ? tag.covers ? `${who} (${tag.covers})` : who : tag.covers || UNNAMED }
+export const partLabel = (task: Parts, m: TeamMember, helper?: HelperName): string => tagText(partTag(task, m), helper)
 export const oneOfEach = (cards: readonly FileCard[]): FileCard[] => [...new Map(cards.map(card => [card.href, card])).values()]
 export const requestFiles = (tasks: readonly DelegatedTask[], job: string, part: string): FileCard[] => oneOfEach(tasks.filter(t => t.from?.job === job && t.from.part === part).flatMap(t => [...(t.team?.members ?? []).flatMap(m => m.review?.note === TAKEN_OFF ? [] : m.cards ?? []), ...t.saved ?? []]))
 export const jobDeadline = (task: DelegatedTask): number => Date.parse(task.createdAt) + (jobParts(task).some(member => member.own) ? 60_000 : jobParts(task).some(member => member.then) ? 45_000 : jobParts(task).length ? 35_000 : 60_000)
@@ -93,7 +104,7 @@ export interface PartFact { as: PartFate['as']; reason?: PartReason; count: numb
 export function partFact(m: TeamMember): PartFact {
   const count = new Set((m.handBack?.items ?? []).map(item => item.text.trim()).filter(Boolean)).size
   const missing = m.handBack && m.want ? Math.max(0, m.want - count) : 0
-  const fact = (as: PartFate['as'], reason?: PartReason): PartFact => ({ as, ...(reason ? { reason } : {}), count, missing, partial: as === 'found' && (m.handBack?.status === 'partial' || missing > 0), by: m.helper ? 'a helper' : partName(m, false) })
+  const fact = (as: PartFate['as'], reason?: PartReason): PartFact => ({ as, ...(reason ? { reason } : {}), count, missing, partial: as === 'found' && (m.handBack?.status === 'partial' || missing > 0), by: m.helper ? 'a helper' : partName(m) })
   if (atWork(m) || m.state === 'reviewing') return fact('running')
   if (m.state === 'waiting') return fact('asking')
   if (m.state === 'failed' || m.review?.ok === false) return fact('ended', m.ended ?? 'error')
@@ -154,8 +165,8 @@ export function markTold(task: DelegatedTask, ids: readonly string[]): void {
 }
 
 const NOTHING_WAY = 'it found nothing'
-export function resultFacts(task: DelegatedTask): string {
-  const parts = jobParts(task), facts = parts.map(partFact), names = (as: PartFate['as']): string => parts.filter((_, at) => facts[at]!.as === as).map(m => partName(m)).join(', ')
+export function resultFacts(task: DelegatedTask, helper?: HelperName): string {
+  const parts = jobParts(task), facts = parts.map(partFact), names = (as: PartFate['as']): string => parts.filter((_, at) => facts[at]!.as === as).map(m => partLabel(task, m, helper)).join('; ')
   const running = names('running'), asking = names('asking')
   const ended = facts.filter(fact => fact.as !== 'running' && fact.as !== 'asking'), ways = new Set(parts.flatMap((m, at) => { const fact = facts[at]!; return fact.as === 'ended' ? [endedWay(m, fact.reason!)] : fact.as === 'nothing' ? [NOTHING_WAY] : ended.includes(fact) ? [''] : [] }))
   const alike = ended.length > 1 && ways.size === 1 ? [...ways][0] : ''
@@ -192,20 +203,19 @@ export function setAside(task: DelegatedTask, line: string, now = new Date()): b
 
 const BOARD_ITEMS = 4
 const firstWords = (text: string): string => { const line = text.replace(/\s+/g, ' ').trim(), cut = Array.from(line); return cut.length > 60 ? `${cut.slice(0, 60).join('')}…` : line }
-const holder = (m: TeamMember): string => m.botId || m.friend ? m.role : m.own ? 'the lead' : ''
 function found(m: TeamMember): string {
   const items = m.handBack?.items ?? [], said = items.length ? items.map(item => item.text) : delivered(m) ? [delivered(m)] : []
   const sources = [...new Set(items.flatMap(item => item.sources))].slice(0, BOARD_ITEMS)
   return [...said.slice(0, BOARD_ITEMS).map(firstWords), ...(sources.length ? [`sources: ${sources.join(', ')}`] : [])].join(' | ')
 }
-const boardLine = (m: TeamMember, state: boolean, back = true): string => { const has = back ? found(m) : ''; return `${[holder(m), m.title ? JSON.stringify(m.title) : ''].filter(Boolean).join(', ') || partName(m)}${state ? ` [${fateTag(m)}]` : ''}${has ? `: ${has}` : ''}` }
+const boardLine = (task: Parts, m: TeamMember, state: boolean, back = true): string => { const has = back ? found(m) : ''; return `${tagText({ ...partTag(task, m), ...(m.own ? { name: 'the lead' } : {}) })}${state ? ` [${fateTag(m)}]` : ''}${has ? `: ${has}` : ''}` }
 export function jobBoard(task: DelegatedTask, exceptPart?: string): string {
   const parts = jobParts(task).filter(m => m.id !== exceptPart), card = task.team?.ask, ask = card && fold(card) !== fold(task.goal) ? card : ''
   if (!parts.length && !ask) return ''
   const giver = task.team?.members.find(m => m.id === exceptPart)?.givenBy?.part
-  return ['The job board, from live state:', ...(ask ? [`Ask card: ${ask}`] : []), ...(parts.length ? ['The other parts, each theirs to cover:', ...parts.map(m => `- ${boardLine(m, true, m.id !== giver)}`)] : [])].join('\n')
+  return ['The job board, from live state:', ...(ask ? [`Ask card: ${ask}`] : []), ...(parts.length ? ['The other parts, each theirs to cover:', ...parts.map(m => `- ${boardLine(task, m, true, m.id !== giver)}`)] : [])].join('\n')
 }
-export const landedLine = (m: TeamMember): string => `Landed on the job board: ${boardLine(m, false)}`
+export const landedLine = (task: Parts, m: TeamMember): string => `Landed on the job board: ${boardLine(task, m, false)}`
 
 export const jobRoom = (task: Pick<DelegatedTask, 'room' | 'botId'>): string => task.room ?? task.botId
 
@@ -215,7 +225,7 @@ export function jobFacts(tasks: readonly DelegatedTask[], room: string, now = ne
   const jobs = tasks.filter(task => jobRoom(task) === room && jobParts(task).length)
   const live = jobs.filter(task => !ENDED[task.state])
   const ended = jobs.filter(task => ENDED[task.state] && now.getTime() - Date.parse(task.updatedAt) < RECENT_MS).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_JOBS)
-  const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${JOB_WORDS[jobState(task)]}]: ${jobParts(task).map(m => { const step = atWork(m) ? doing(task.id, m.id) : undefined; return `${partName(m)} [${fateTag(m)}${step ? `, now on ${JSON.stringify(step.slice(0, 100))}` : ''}]` }).join('; ')}`
-  const board = (task: DelegatedTask): string[] => jobParts(task).filter(m => m.title || found(m)).map(m => `  ${boardLine(m, false)}`)
+  const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${JOB_WORDS[jobState(task)]}]: ${jobParts(task).map(m => { const step = atWork(m) ? doing(task.id, m.id) : undefined; return `${partLabel(task, m)} [${fateTag(m)}${step ? `, now on ${JSON.stringify(step.slice(0, 100))}` : ''}]` }).join('; ')}`
+  const board = (task: DelegatedTask): string[] => jobParts(task).filter(m => m.title || found(m)).map(m => `  ${boardLine(task, m, false)}`)
   return ['Work handed out in this chat, from live state:', ...live.flatMap(task => [line(task), ...board(task)]), ...(live.length ? [] : ['Nothing handed out is running now.']), ...ended.map(line)].join('\n')
 }

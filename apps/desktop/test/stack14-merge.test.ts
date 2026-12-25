@@ -53,7 +53,7 @@ describe('stack-14 merge: one clock', () => {
     expect(JSON.stringify(JSON.parse(raw), (key, value) => key === 'who' || key === 'part' ? '' : value)).not.toMatch(/[가-힣]/)
     await report
     expect(Date.now() - began).toBeLessThan(TEAM_ANSWER_MS)
-    expect(handed(await task()).map(one => [one.who, one.part, one.state, one.result])).toEqual([['하람', undefined, 'done', words.하람], ['이든', undefined, 'done', words.이든]])
+    expect(handed(await task()).map(one => [one.who, one.part, one.state, one.result])).toEqual([['하람', '거제 오늘 여객선 운항 여부', 'done', words.하람], ['이든', '남해 오늘 여객선 운항 여부', 'done', words.이든]])
     expect(runs.sort()).toEqual(['이든', '하람'])
     expect(quick).toEqual([])
     expect(assign.closes).toBeUndefined()
@@ -74,7 +74,7 @@ describe('stack-14 merge: a part retried empty reaches the writer as a missing p
     expect(runs).toEqual({ 하람: 1, 이든: 0, helper: 2 })
     expect((await task()).team!.members.map(m => [m.role, m.attempts?.map(one => one.ended)])).toEqual([['하람', undefined], ['helper', ['no-result']]])
     const backs = handed(await task())
-    expect(backs.map(one => [one.who, one.state])).toEqual([['하람', 'done'], ['남해 여객선 운항 여부', 'ended:no-result']])
+    expect(backs.map(one => [one.who, one.state])).toEqual([['하람', 'done'], ['helper 1', 'ended:no-result']])
     expect(backs[0]!.result).toBe(GEOJE)
     expect(backs[1]!.result).toBeUndefined()
     expect(continuationPrompt(await task(), 'report')).toContain('its name, what they found, its source link; nothing after it.\n')

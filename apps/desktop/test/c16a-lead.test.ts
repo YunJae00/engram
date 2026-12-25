@@ -130,7 +130,7 @@ describe('c16a: the writer works to the answer\'s due (cause F2)', () => {
   const T0 = Date.parse('2026-11-19T01:00:00Z')
   const WORDS = '토요일 강릉은 맑고 낮 12도예요. [기상 예보](https://weather.example.kr/gangneung)'
   const handed = (outcome: Partial<Parameters<typeof settleMember>[1]> = {}): TeamMember => {
-    const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '하람', brief: '강릉 토요일 일요일 하늘 살피기', topic: '강릉 날씨', botId: 'bot-m1', lookup: true, background: true, state: 'working', sessionKey: 's1', hiredAt: new Date(T0 - 20_000).toISOString() }
+    const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '하람', brief: '강릉 토요일 일요일 하늘 살피기', title: '강릉 날씨', botId: 'bot-m1', lookup: true, background: true, state: 'working', sessionKey: 's1', hiredAt: new Date(T0 - 20_000).toISOString() }
     settleMember(m, { answer: '', handBack: { items: [{ text: WORDS, sources: ['https://weather.example.kr/gangneung'] }], status: 'done' }, ...outcome }, new Date(T0 - 1000).toISOString())
     return m
   }
@@ -138,7 +138,7 @@ describe('c16a: the writer works to the answer\'s due (cause F2)', () => {
 
   it('a hand-off that came back: the lead step gets the teammate\'s words and page exactly, with no repair in between', () => {
     const m = handed()
-    expect(card(task(m)).parts).toEqual([{ who: '하람', state: 'done', result: WORDS, sources: ['https://weather.example.kr/gangneung'] }])
+    expect(card(task(m)).parts).toEqual([{ who: '하람', part: '강릉 날씨', state: 'done', result: WORDS, sources: ['https://weather.example.kr/gangneung'] }])
     expect(m.result).toBe(WORDS)
     expect(m.data).toBeUndefined()
     expect(partOutcome(m)).toBe('found')
@@ -164,7 +164,7 @@ describe('c16a: the fallback reads like one person (cause F2, c15b r3 #1)', () =
   const GU = 'https://www.suyeong.go.kr/fireworks', BLOG = 'https://blog.naver.com/someone/123', TICKET = 'https://www.suyeong.go.kr/seats'
   it('one part, an event told twice in other words: the teammate\'s three lines reach the lead in its own order with each line\'s own page', () => {
     const lines = [`부산 불꽃축제는 11월 15일 밤 광안리 바닷가에서 시작해요. [수영구청](${GU})`, `블로그에도 11월 15일 광안리라고 나와요. [네이버 블로그](${BLOG})`, `유료 관람석 예매는 11월 3일부터 받아요. [수영구청](${TICKET})`]
-    const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '이든', brief: '부산 불꽃축제 날짜 찾기', topic: '부산 불꽃축제', botId: 'bot-m1', lookup: true, state: 'working', sessionKey: 's1', hiredAt: new Date().toISOString() }
+    const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '이든', brief: '부산 불꽃축제 날짜 찾기', title: '부산 불꽃축제', botId: 'bot-m1', lookup: true, state: 'working', sessionKey: 's1', hiredAt: new Date().toISOString() }
     settleMember(m, { answer: '', handBack: { items: lines.map((text, i) => ({ text, sources: [[GU, BLOG, TICKET][i]!] })), status: 'done' } }, new Date().toISOString())
     const back = card(jobOf([m]))
     expect(back.parts[0]!.result!.split('\n')).toEqual(lines)
@@ -181,7 +181,7 @@ describe('c16a: the fallback reads like one person (cause F2, c15b r3 #1)', () =
 
   it('c15b r3 #1: three parts with nothing new each hand back their own sentence; saying it plainly once is the lead\'s rule', () => {
     const quiet = ['피그마', '미로', '캔바'].map((topic, i) => {
-      const m: TeamMember = { id: String(i), parentId: null, depth: 1, role: ['하은', '준', '소윤'][i]!, brief: `${topic} 새 기능`, topic, botId: `b${i}`, lookup: true, state: 'working', sessionKey: `s${i}`, hiredAt: new Date().toISOString() }
+      const m: TeamMember = { id: String(i), parentId: null, depth: 1, role: ['하은', '준', '소윤'][i]!, brief: `${topic} 새 기능`, title: topic, botId: `b${i}`, lookup: true, state: 'working', sessionKey: `s${i}`, hiredAt: new Date().toISOString() }
       settleMember(m, { answer: '', handBack: { items: [{ text: `${topic}는 이번 주에 새로 나온 기능을 찾지 못했어요.`, sources: [`https://example.com/${i}`] }], status: 'nothing' } }, new Date().toISOString())
       return m
     })
@@ -232,9 +232,9 @@ describe('c16a r2: review findings', () => {
 
   it('#1: a helper\'s facts from two pages each keep their own page in what the lead is handed', () => {
     const at = Date.now(), SAM = 'https://www.samsung.com/sec/tablets/galaxy-tab-s11/', YNA = 'https://www.yna.co.kr/view/AKR2026090500001'
-    const helper: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '탭 조사', topic: '갤럭시 탭 S11', brief: '갤럭시 탭 S11 가격과 출시일', lookup: true, state: 'released', review: { ok: true, note: 'auto: sourced lookup' }, sessionKey: 's1', hiredAt: new Date(at).toISOString(),
+    const helper: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '탭 조사', title: '갤럭시 탭 S11', brief: '갤럭시 탭 S11 가격과 출시일', lookup: true, state: 'released', review: { ok: true, note: 'auto: sourced lookup' }, sessionKey: 's1', hiredAt: new Date(at).toISOString(),
       result: `가격: 기본 모델 국내 출고가 119만 9천 원이에요. [삼성닷컴](${SAM})\n출시일: 2026년 9월 5일에 국내 출시됐어요 ([연합뉴스](${YNA})).`, sources: [SAM, YNA] }
-    const other: TeamMember = { ...helper, id: 'm2', topic: '아이패드', brief: '아이패드 가격', result: '아이패드 기본 모델은 59만 9천 원이에요. [애플](https://www.apple.com/kr/ipad/)', sources: ['https://www.apple.com/kr/ipad/'] }
+    const other: TeamMember = { ...helper, id: 'm2', title: '아이패드', brief: '아이패드 가격', result: '아이패드 기본 모델은 59만 9천 원이에요. [애플](https://www.apple.com/kr/ipad/)', sources: ['https://www.apple.com/kr/ipad/'] }
     const back = card(jobOf([helper, other]))
     const tab = back.parts.find(one => one.part === '갤럭시 탭 S11')!
     expect(tab.result).toBe(helper.result)
@@ -254,7 +254,7 @@ describe('c16a r2: review findings', () => {
 
   it('#2: a part marked late that has handed back is given to the result step with its own words at once, never as still working; one still out past the due is still working with no words', () => {
     const m = (landed: boolean): TeamMember => {
-      const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '하람', brief: '강릉 날씨', topic: '강릉', botId: 'bot-1', lookup: true, background: true, late: true, state: 'working', sessionKey: 's', hiredAt: '2026-01-05T01:00:00.000Z', sources: ['https://weather.example.kr/g'] }
+      const one: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '하람', brief: '강릉 날씨', title: '강릉', botId: 'bot-1', lookup: true, background: true, late: true, state: 'working', sessionKey: 's', hiredAt: '2026-01-05T01:00:00.000Z', sources: ['https://weather.example.kr/g'] }
       if (landed) settleMember(one, { answer: '', handBack: { items: [{ text: '강릉은 맑아요. [예보](https://weather.example.kr/g)', sources: ['https://weather.example.kr/g'] }], status: 'done' } }, '2026-01-05T01:00:30.000Z')
       return one
     }

@@ -9,7 +9,7 @@ import type { VaultPaths } from './vault.js'
 import type { FileCard } from './agent-loop.js'
 import { readableRecord, trimSuperseded, type JobRecord } from './job-record.js'
 import { isRoom } from './friend-room.js'
-import { closeJob, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, PART_CAUSES, PART_REASONS, requestFiles, resultOwed, resultFacts, transitionJob, type JobDraft, type PartCause, type PartReason } from './job-ledger.js'
+import { closeJob, endedTag, fateTag, jobDeadline, jobDraft, jobDue, jobParts, markTold, PART_CAUSES, PART_REASONS, partLabel, requestFiles, resultOwed, resultFacts, transitionJob, type HelperName, type JobDraft, type PartCause, type PartReason } from './job-ledger.js'
 
 type TaskState = 'queued' | 'running' | 'waiting' | 'done' | 'failed' | 'stopped'
 
@@ -30,7 +30,7 @@ export interface MemberData { facts: MemberFact[]; nothing?: { latest?: MemberFa
 interface HandBackItem { text: string; sources: string[]; date?: string }
 export interface HandBack { items: HandBackItem[]; status: 'done' | 'partial' | 'nothing' }
 export const handedText = (item: HandBackItem): string => item.date ? `${item.text} (${item.date})` : item.text
-export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; friendBot?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string; botId?: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; own?: true; topic?: string; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; peer?: { inbox: string; taskId?: string; note?: true }; state: MemberState; result?: string; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; ended?: PartReason; cause?: PartCause; failing?: string; attempts?: { by: string; ended: PartReason }[]; helper?: true; told?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; askedAt?: string; finishedAt?: string }
+export interface TeamMember { id: string; parentId: string | null; depth: number; role: string; brief: string; botId?: string; friend?: string; friendBot?: string; background?: true; then?: { botId: string; who: string; brief: string; voice?: string }; givenBy?: { task: string; part: string; botId?: string }; askedBy?: string; voice?: string; deliverable?: string; lookup?: boolean; make?: true; own?: true; measure?: string; title?: string; want?: number; period?: { from: string; to: string }; handBack?: HandBack; peer?: { inbox: string; taskId?: string; note?: true }; state: MemberState; result?: string; cards?: FileCard[]; sources?: string[]; late?: true; unfinished?: true; ended?: PartReason; cause?: PartCause; failing?: string; attempts?: { by: string; ended: PartReason }[]; helper?: true; told?: true; data?: MemberData; review?: { ok: boolean; note: string }; sessionKey: string; hiredAt: string; askedAt?: string; finishedAt?: string }
 export interface TaskTeam { members: TeamMember[]; ask?: string; hires: number; maxHires: number; maxDepth: number; big: boolean; lateTold?: true; lateDone?: true }
 export const TEAM_MAX_HIRES = 6
 export const peerItemId = (job: string, part: string, attempt = 0): string => `peer:${job}:${part}${attempt ? `:${attempt}` : ''}`
@@ -280,7 +280,7 @@ export function restartJob(task: DelegatedTask, now: Date, tasks: readonly Deleg
   }
   for (const m of task.team?.members ?? []) {
     if (!m.own || m.state !== 'working') continue
-    m.attempts = [...(m.attempts ?? []), { by: partName(m, false), ended: 'stopped' }]
+    m.attempts = [...(m.attempts ?? []), { by: partName(m), ended: 'stopped' }]
     if (m.attempts.length >= OWN_STARTS) Object.assign(m, { ended: 'stopped', state: 'failed', result: APP_RESTARTED, finishedAt: at })
   }
   const decision = resumeDecision(task, now, tasks)
@@ -311,14 +311,14 @@ function recordCard(task: DelegatedTask): string[] {
     ...(record?.done.length ? ['Done:', ...record.done.slice(-12).map(line => `- ${line.text}`)] : []),
     ...(record?.next ? [`Left: ${record.next}`] : []),
     ...(record?.actions?.length ? ['Committed actions, already made:', ...record.actions.map(one => `- ${one.tool} ${JSON.stringify(one.args)}`)] : []),
-    ...(open.length ? [`In the background again; their one result comes here by itself: ${open.map(m => partName(m)).join(', ')}`] : []),
+    ...(open.length ? [`In the background again; their one result comes here by itself: ${open.map(m => partLabel(task, m)).join('; ')}`] : []),
   ].join('\n').slice(0, RECORD_CARD_CHARS)
   return [card, '', 'The delegated task, verbatim:', task.goal]
 }
 
 export const jobPart = (m: TeamMember): boolean => m.parentId === null || !!m.askedBy
 export const UNNAMED = 'helper'
-export const partName = (m: TeamMember, topic = true): string => m.botId || m.role !== UNNAMED ? `${m.role}${topic && m.topic ? ` (${m.topic})` : ''}` : m.topic || m.title || m.brief.split('\n', 1)[0]!.slice(0, 40)
+export const partName = (m: TeamMember): string => m.role !== UNNAMED ? m.role : m.title || UNNAMED
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
 export const delivered = (m: TeamMember): string => m.state === 'failed' || m.state === 'hired' || m.state === 'working' || m.ended || !m.result?.trim() ? '' : m.result.trim()
 const HANDED = /\n\nHanded over by (.+?)(?: \(their job: ([^)\n]*)\))?\. Work from this result[^\n]*:\n/
@@ -326,23 +326,23 @@ export function handedFrom(brief: string): { brief: string; from: string; job: s
   const at = HANDED.exec(brief)
   return at ? { brief: brief.slice(0, at.index), from: at[1]!, job: at[2] ?? '', result: brief.slice(at.index + at[0].length) } : undefined
 }
-function partLine(m: TeamMember, shared: boolean, cite: (sources: readonly string[]) => string): string {
-  const ended = endedTag(m)
+function partLine(task: DelegatedTask, m: TeamMember, cite: (sources: readonly string[]) => string, helper?: HelperName): string {
+  const ended = endedTag(m), name = partLabel(task, m, helper)
   const state = atWork(m) && m.friend ? 'waiting for their bot; its answer comes here by itself' : fateTag(m)
   const tag = `[${state}${m.told ? ', already in your result message' : ''}]`
   const back = atWork(m) && !m.friend ? '' : m.handBack ? m.handBack.items.map(item => `${handedText(item)}${cite(item.sources)}`).join('\n') : m.result ? `${m.result}${cite(m.sources ?? [])}` : cite(m.sources ?? [])
   const said = ended && m.failing ? [back, `What failed: ${m.failing}`].filter(Boolean).join('\n') : back
-  return `- ${partName(m, shared || !said)} ${tag}${m.helper ? ' (a helper took it over)' : ''}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${said ? `:\n${outside(said, partName(m, false))}` : ''}`
+  return `- ${name} ${tag}${m.helper ? ' (a helper took it over)' : ''}${m.then && ended ? ` → ${m.then.who} [not started]` : ''}${said ? `:\n${outside(said, partName(m))}` : ''}`
 }
-function resultCard(task: DelegatedTask): string[] {
+function resultCard(task: DelegatedTask, helper?: HelperName): string[] {
   const shown = jobParts(task)
   const urls: string[] = []
   const cite = (sources: readonly string[]): string => sources.length ? `[${[...new Set(sources)].map(url => urls.includes(url) ? `${urls.indexOf(url) + 1}` : `${urls.push(url)}:${url}`).join(', ')}]` : ''
-  return ['', 'Results:', ...shown.map(m => partLine(m, shown.filter(one => one.role === m.role).length > 1, cite)), resultFacts(task), '', 'Ask card:', task.team?.ask ?? task.goal]
+  return ['', 'Results:', ...shown.map(m => partLine(task, m, cite, helper)), resultFacts(task, helper), '', 'Ask card:', task.team?.ask ?? task.goal]
 }
 
 export const appTurn = (goal: string): string => `The app wrote this; write every sentence for the person in ${scriptLanguage(goal) || 'their language'}, whatever language the results are in.`
-export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'restart' | 'answer' | 'approved' | 'report', detail = ''): string {
+export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'restart' | 'answer' | 'approved' | 'report', detail = '', helper?: HelperName): string {
   const lead = {
     limit: 'Continue the delegated task where the last turn stopped. Do not repeat work already confirmed; re-read the current state first.',
     restart: 'The app restarted mid-job. The person was already told the job goes on; do only what is left; what the record shows as done stays done.',
@@ -350,5 +350,5 @@ export function continuationPrompt(task: DelegatedTask, reason: 'limit' | 'resta
     approved: 'The person decided on the presses you left for them. Where they approved, make exactly that press now; where they declined, leave it. Then finish the unfinished work.',
     report: HANDED_BACK,
   }[reason]
-  return [lead, appTurn(task.goal), ...(detail ? [detail] : []), ...(reason === 'report' ? resultCard(task) : reason === 'restart' ? ['', ...recordCard(task)] : ['', 'The delegated task, verbatim:', task.goal])].join('\n')
+  return [lead, appTurn(task.goal), ...(detail ? [detail] : []), ...(reason === 'report' ? resultCard(task, helper) : reason === 'restart' ? ['', ...recordCard(task)] : ['', 'The delegated task, verbatim:', task.goal])].join('\n')
 }

@@ -9,7 +9,7 @@ import { keepSources, LOOKUP_MAX_CALLS, MEMBER_RULE, memberPersona, settleMember
 import { runToolSession } from '../src/agent-session.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 
-const helper = (id: string, topic: string, rest: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: `${topic} 조사`, topic, brief: `${topic} 알려줘`, lookup: true, state: 'working', sessionKey: `s-${id}`, hiredAt: '', ...rest })
+const helper = (id: string, topic: string, rest: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role: `${topic} 조사`, title: topic, brief: `${topic} 알려줘`, lookup: true, state: 'working', sessionKey: `s-${id}`, hiredAt: '', ...rest })
 const settled = (id: string, topic: string, answer: string, sources: string[] = [], rest: Partial<TeamMember> = {}): TeamMember => { const one = helper(id, topic, rest); settleMember(one, { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } }, 'now'); return one }
 const job = (members: TeamMember[]): DelegatedTask => ({ id: 't', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
 const card = (members: TeamMember[]): string => continuationPrompt(job(members), 'report')
@@ -21,7 +21,7 @@ test('1. four helpers each citing a page they were shown: four values and four l
   const topics = [['약수터', '입장은 무료예요.'], ['케이블카', '왕복 1만 5천 원이에요.'], ['여객선', '첫 배는 6시 40분이에요.'], ['도서관', '평일 9시에 열어요.']] as const
   const members = topics.map(([topic, said], i) => settled(`m${i + 1}`, topic, `${said} [${topic}](${page(`p${i}`)})`, [page(`p${i}`)]))
   const back = card(members)
-  expect(rows(back)).toEqual(topics.map(([topic]) => `- ${topic} 조사 [done]:`))
+  expect(rows(back)).toEqual(topics.map(([topic], i) => `- helper ${i + 1} (${topic}) [done]:`))
   expect(topics.map(([topic]) => inside(back, `${topic} 조사`))).toEqual(topics.map(([topic, said], i) => `${said} [${topic}](${page(`p${i}`)})[${i + 1}:${page(`p${i}`)}]`))
   expect(back).not.toContain('못 찾았어요')
 })
@@ -30,7 +30,7 @@ test('2. a part added mid-work is on the result card with the others: nothing is
   const first = settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [page('spring')])
   const added = settled('m2', '둘레길', `2구간은 4월까지 막혀요. ${page('trail')}`, [page('trail')])
   const back = card([first, added])
-  expect(rows(back)).toEqual(['- 약수터 조사 [done]:', '- 둘레길 조사 [done]:'])
+  expect(rows(back)).toEqual(['- helper 1 (약수터) [done]:', '- helper 2 (둘레길) [done]:'])
   expect(inside(back, '둘레길 조사')).toBe(`2구간은 4월까지 막혀요. ${page('trail')}[2:${page('trail')}]`)
 })
 
@@ -38,7 +38,7 @@ test('3. one helper that handed back nothing is in the hand-back once, as unfini
   const none = helper('m2', '케이블카')
   settleMember(none, { answer: '' }, 'now')
   const back = card([settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [page('spring')]), none])
-  expect(rows(back)).toEqual(['- 약수터 조사 [done]:', '- 케이블카 조사 (케이블카) [ended without a result: it finished empty-handed; nobody is working on it]'])
+  expect(rows(back)).toEqual(['- helper 1 (약수터) [done]:', '- helper 2 (케이블카) [ended without a result: it finished empty-handed; nobody is working on it]'])
   expect(inside(back, '약수터 조사')).toBe(`입장은 무료예요. ${page('spring')}[1:${page('spring')}]`)
   expect(inside(back, '케이블카 조사')).toBeUndefined()
   expect([none.state, none.unfinished]).toEqual(['done', true])
@@ -77,15 +77,15 @@ test('8. one teammate\'s hand-back gets no host attribution: the words are their
   const said = `도서관은 평일 9시에 열어요. ${page('library')}`
   const sol = settled('m1', '도서관', said, [page('library')], { role: '솔', botId: 'bot-m1', background: true })
   const back = card([sol])
-  expect(rows(back)).toEqual(['- 솔 [done]:'])
+  expect(rows(back)).toEqual(['- 솔 (도서관) [done]:'])
   expect(inside(back, '솔')).toBe(`${said}[1:${page('library')}]`)
 })
 
 test('rule 7: a part still at work is handed back as still working with no words and no source', () => {
   const still = card([helper('m1', '케이블카', { sources: undefined })])
-  expect(rows(still)).toEqual(['- 케이블카 조사 (케이블카) [still working]'])
+  expect(rows(still)).toEqual(['- helper 1 (케이블카) [still working]'])
   expect(inside(still, '케이블카 조사')).toBeUndefined()
-  expect(still).toContain('Still running: 케이블카 조사 (케이블카).')
+  expect(still).toContain('Still running: helper 1 (케이블카).')
   expect(openRuleLines().join('\n')).not.toContain('A part still being worked on')
 })
 
@@ -102,9 +102,9 @@ test('r2 #2: a teammate with three finds on three pages hands back all three wit
 })
 
 test('r2 #3: in a merged hand-back every find sits under its own teammate\'s name, and the note has the lead name each one', () => {
-  const sol = settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [], { role: '솔' }), byeol = settled('m2', '여객선', `첫 배는 6시 40분이에요. ${page('harbor')}`, [], { role: '별' })
+  const sol = settled('m1', '약수터', `입장은 무료예요. ${page('spring')}`, [], { role: '솔', botId: 'bot-m1' }), byeol = settled('m2', '여객선', `첫 배는 6시 40분이에요. ${page('harbor')}`, [], { role: '별', botId: 'bot-m2' })
   const back = card([sol, byeol])
-  expect(rows(back)).toEqual(['- 솔 [done]:', '- 별 [done]:'])
+  expect(rows(back)).toEqual(['- 솔 (약수터) [done]:', '- 별 (여객선) [done]:'])
   expect(['솔', '별'].map(who => inside(back, who)).map(said => [said!.includes(page('spring')), said!.includes(page('harbor'))])).toEqual([[true, false], [false, true]])
 })
 

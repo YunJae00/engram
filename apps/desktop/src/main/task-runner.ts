@@ -114,7 +114,7 @@ import { flog } from './flog.js'
 import { stopAsked } from './locale/stop-words.js'
 import { READ_CARD } from './read-card.js'
 import { allowedByRule, readRules, reviewAction } from './review-gate.js'
-import { askedIn, closingLang, ENDED_LOG, taskLimitMessage } from './task-closing.js'
+import { askedIn, closingLang, ENDED_LOG, helperIn, taskLimitMessage } from './task-closing.js'
 import { roomFloor } from './room-floor.js'
 import { signInMessage, usageLimitMessage } from './usage-limit.js'
 import { botChannel, place, placeOf, workChannel, workChannel as placeFor } from '../shared/place.js'
@@ -604,7 +604,7 @@ export function taskRunner(deps: {
         thisRun.add(id)
         if (why === 'approved' && task.approvals.some(a => a.answer && !a.settled)) note = await takeDecisions(task)
         const history = (await readBotTranscript(paths, task.botId)).filter(one => !one.error && !one.sent && !one.card).map((one) => ({ role: one.role, text: one.text }))
-        const after = await turn(id, { engineId: '', botId: task.botId, channel, message: continuationPrompt(task, why, note), history }, { quiet: true, asked: task.goal, ...(task.room ? { room: { id: task.room } } : {}), ...(task.scheduled ? { context: scheduledTurn(task.context) } : {}), ...(why === 'report' ? { report: true as const } : {}), ...(why === 'report' || why === 'restart' ? { waits: true as const } : {}) }, why === 'report' ? toldBy(task) : [])
+        const after = await turn(id, { engineId: '', botId: task.botId, channel, message: continuationPrompt(task, why, note, helperIn(await askedIn(paths, task))), history }, { quiet: true, asked: task.goal, ...(task.room ? { room: { id: task.room } } : {}), ...(task.scheduled ? { context: scheduledTurn(task.context) } : {}), ...(why === 'report' ? { report: true as const } : {}), ...(why === 'report' || why === 'restart' ? { waits: true as const } : {}) }, why === 'report' ? toldBy(task) : [])
         if (after?.state !== 'running') { await finished(after); return }
         why = after.close?.phase === 'drafting' ? why : nextReason(after); note = ''
       }

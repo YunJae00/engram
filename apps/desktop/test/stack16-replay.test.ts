@@ -18,7 +18,7 @@ const looking = (search: AgentTool): { tool: AgentTool; seen: Set<string> } => {
 const at = new Date().toISOString()
 const handed = (members: TeamMember[]) => readCard(continuationPrompt({ id: 'job', goal: '', botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask, 'report')).parts
 const tableRows = (text: string): string[] => text.split('\n').filter(line => /^\s*\|.*\|\s*$/.test(line) && !/^[\s|:-]+$/.test(line)).slice(1)
-const helper = (i: number, topic: string, result: string, url: string): TeamMember => ({ id: `m${i}`, parentId: null, depth: 1, role: `${topic} 날씨 조사`, topic, brief: `${topic} 오늘 날씨`, lookup: true, background: true, state: 'released', review: { ok: true, note: 'auto: sourced lookup' }, sessionKey: `s${i}`, hiredAt: at, result, sources: [url] })
+const helper = (i: number, topic: string, result: string, url: string): TeamMember => ({ id: `m${i}`, parentId: null, depth: 1, role: `${topic} 날씨 조사`, title: topic, brief: `${topic} 오늘 날씨`, lookup: true, background: true, state: 'released', review: { ok: true, note: 'auto: sourced lookup' }, sessionKey: `s${i}`, hiredAt: at, result, sources: [url] })
 const R1 = [
   helper(1, '서울', '서울은 현재 6.1도로 흐리고 체감 3.8도예요. 오후엔 흐리다가 밤부터 비가 오고 밤 늦게 다시 맑아지며 기온이 많이 떨어져요. [네이버 날씨](https://search.naver.com/search.naver?query=서울+날씨)', 'https://search.naver.com/search.naver?query=서울+날씨'),
   helper(2, '부산', '부산은 현재 15.7도로 맑고, 오후 한때 비가 지나간 뒤 저녁엔 다시 맑아져요. [네이버 날씨](https://search.naver.com/search.naver?query=부산+날씨)', 'https://search.naver.com/search.naver?query=부산+날씨'),
@@ -30,10 +30,10 @@ describe('stack-16 replays', () => {
   it('R1: three helper results reach the lead whole, each with its link; the one table the lead writes from them is posted as written, and the host writes none', async () => {
     const got = handed(R1)
     expect(got.map(one => one.result)).toEqual(R1.map(m => m.result))
-    expect(got.map(one => one.who)).toEqual(['서울', '부산', '제주'].map(city => `${city} 날씨 조사`))
+    expect(got.map(one => [one.who, one.part])).toEqual(['서울', '부산', '제주'].map((city, i) => [`helper ${i + 1}`, city]))
     expect(JSON.stringify(got.map(one => one.result)).match(/https:\/\/search\.naver\.com/g)).toHaveLength(3)
     expect(JSON.stringify(got)).not.toContain('|')
-    const draft = ['오늘 세 곳 날씨예요.', '', '| 지역 | 날씨 | 출처 |', '|---|---|---|', ...R1.map(m => `| ${m.topic} | ${m.result!.split('. ')[0]}. | [네이버 날씨](${m.sources![0]}) |`)].join('\n')
+    const draft = ['오늘 세 곳 날씨예요.', '', '| 지역 | 날씨 | 출처 |', '|---|---|---|', ...R1.map(m => `| ${m.title} | ${m.result!.split('. ')[0]}. | [네이버 날씨](${m.sources![0]}) |`)].join('\n')
     const out = await posted(draft, R1_ASK)
     console.log(`R1 posted:\n${out}`)
     expect(out).toBe(draft)
@@ -88,7 +88,7 @@ describe('stack-16 replays', () => {
       '토요일과 일요일 서울 기온이 영하 4도까지 떨어지며 추위가 절정에 달할 것으로 전했어요. https://news.sbs.co.kr/1',
       '주말 서울 아침 기온이 영하 4도까지 떨어질 전망이라고 전했어요. https://www.yonhapnewstv.co.kr/2',
     ]
-    const jimin: TeamMember = { id: 'j', parentId: null, depth: 1, role: '지민', botId: 'bot-j', topic: '주말 한강 공원 날씨', brief: '주말 한강 공원 날씨 확인', lookup: true, background: true, state: 'released', review: { ok: true, note: 'auto' }, sessionKey: 'sj', hiredAt: at, result: lines.join('\n') }
+    const jimin: TeamMember = { id: 'j', parentId: null, depth: 1, role: '지민', botId: 'bot-j', title: '주말 한강 공원 날씨', brief: '주말 한강 공원 날씨 확인', lookup: true, background: true, state: 'released', review: { ok: true, note: 'auto' }, sessionKey: 'sj', hiredAt: at, result: lines.join('\n') }
     const out = handed([jimin])[0]!
     console.log(`H5 handed back:\n${out.result}`)
     expect(out.who).toBe('지민')

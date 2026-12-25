@@ -13,9 +13,8 @@ export function cardRows(marks: readonly SentMark[], job: Job | undefined): Card
     return marks.flatMap((mark): CardRow[] => mark.to ? [{ key: mark.to.id, id: mark.to.id, who: mark.to, covers: '', state: mark.state, brief: '', depth: 0 }] : Array.from({ length: mark.helpers ?? mark.parts.length }, () => ({ key: `helper-${++helper}`, id: '', helper, covers: '', state: mark.state, brief: '', depth: 0 })))
   }
   const mine = job.parts.filter(part => !part.own)
-  let helper = 0
   const row = (part: RoomPartDto, depth: number, key: string, kin: readonly RoomPartDto[]): CardRow[] => [
-    { key, id: part.id, who: part.receiver, ...part.receiver ? {} : { helper: ++helper }, owner: part.owner, asked: part.asked, covers: part.covers ?? '', state: part.state, step: part.step, brief: part.brief, depth, cause: part.state === 'failed' ? part.cause ?? 'other' : undefined, retry: !!part.retry && !key.includes('/') },
+    { key, id: part.id, who: part.receiver, helper: part.helper, owner: part.owner, asked: part.asked, covers: part.covers ?? '', state: part.state, step: part.step, brief: part.brief, depth, cause: part.state === 'failed' ? part.cause ?? 'other' : undefined, retry: !!part.retry && !key.includes('/') },
     ...kin.filter(one => one.under === part.id).flatMap(one => row(one, depth + 1, one.id, kin)),
     ...(part.children ?? []).flatMap(one => row(one, depth + 1, `${key}/${one.id}`, part.children!)),
   ]

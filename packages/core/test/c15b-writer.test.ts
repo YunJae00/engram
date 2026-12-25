@@ -24,7 +24,7 @@ const posted = async (draft: string, ask: string): Promise<string> => (await ses
 
 const handedBack = (task: DelegatedTask): CardPart[] => readCard(continuationPrompt(task, 'report')).parts
 const jobOf = (members: TeamMember[]): DelegatedTask => ({ id: 't1', goal: ASK, botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
-const part = (id: string, role: string, brief: string, topic: string, rest: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role, brief, topic, botId: `bot-${id}`, lookup: true, state: 'done', sessionKey: `s-${id}`, hiredAt: '', ...rest })
+const part = (id: string, role: string, brief: string, topic: string, rest: Partial<TeamMember> = {}): TeamMember => ({ id, parentId: null, depth: 1, role, brief, title: topic, botId: `bot-${id}`, lookup: true, state: 'done', sessionKey: `s-${id}`, hiredAt: '', ...rest })
 const OVEN = 'https://oven.example/news', CRUST = 'https://crust.example/notice', DOUGH = 'https://dough.example/board'
 const ASK = '동네 빵집 세 곳 새 메뉴 좀 봐줘. 솔, 별, 달이 한 곳씩 맡으면 돼'
 const WEEK_ASK = '요번 주 팀원들이 한 일 들려줘'
@@ -46,7 +46,7 @@ test('a team draft that leaves one teammate unnamed is posted as the lead wrote 
 
 test('there is no host rendering to fall to: what the result step gets is data for the lead\'s next step, and assign never closes the turn', () => {
   const sol = part('m1', '솔', '오븐 빵집 새 메뉴', '오븐', { result: `밤식빵이 새로 나왔어요. ${OVEN}`, sources: [OVEN] })
-  expect(handedBack(jobOf([sol]))).toEqual([{ who: '솔', state: 'done', result: sol.result, sources: [OVEN] }])
+  expect(handedBack(jobOf([sol]))).toEqual([{ who: '솔', part: '오븐', state: 'done', result: sol.result, sources: [OVEN] }])
   expect(assignTool({} as never, {} as never, () => undefined).closes).toBeUndefined()
 })
 
@@ -110,8 +110,8 @@ test('the result step of an assign hands back the parts it started on this turn 
     running: async () => [], ...peerEnds(paths, task), job: () => ({ change: async () => undefined, later: async () => undefined }),
   }
   const started = JSON.parse(await assignTool(paths, host, () => undefined).run({ ask: ASK, parts: [{ who: '솔', brief: '오븐 새 메뉴 알아봐' }] }, { task: ASK })) as { started: { who: string; part: string }[] }
-  expect(started.started).toEqual([{ who: '솔', part: '오븐 새 메뉴' }])
-  expect(handedBack(task).map(r => [r.who, r.part, r.result])).toEqual([['솔', undefined, `밤식빵이 새로 나왔어요. ${OVEN}`]])
+  expect(started.started).toEqual([{ who: '솔', part: '오븐 새 메뉴 알아보기' }])
+  expect(handedBack(task).map(r => [r.who, r.part, r.result])).toEqual([['솔', '오븐 새 메뉴 알아보기', `밤식빵이 새로 나왔어요. ${OVEN}`]])
   expect(task.team!.members.map(m => m.id)).toEqual(['m1', 'm2'])
 })
 

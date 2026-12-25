@@ -41,6 +41,7 @@ export interface Bot {
   declined?: string[]
   avatar?: BotAvatar
   label?: string
+  madeFor?: { job: string; covers: string }
   formerNames?: string[]
   primary?: true
   hidden?: true
@@ -414,6 +415,17 @@ function moveBot(paths: VaultPaths, id: string, from: 'bots' | 'archived'): Prom
 
 export const archiveBot = (paths: VaultPaths, id: string): Promise<Bot> => moveBot(paths, id, 'bots')
 export const restoreBot = (paths: VaultPaths, id: string): Promise<Bot> => moveBot(paths, id, 'archived')
+
+export function markMadeFor(paths: VaultPaths, id: string, madeFor?: NonNullable<Bot['madeFor']>): Promise<Bot | undefined> {
+  return mutateBots(paths, (bots) => {
+    const bot = bots.find((b) => b.id === id)
+    if (!bot) return undefined
+    if (madeFor) Object.assign(bot, { madeFor, label: madeFor.covers })
+    else delete bot.madeFor
+    bot.updatedAt = new Date().toISOString()
+    return { ...bot }
+  })
+}
 
 const TRANSCRIPT_COMPACT_BYTES = 2_000_000
 const compactAt = new Map<string, number>()

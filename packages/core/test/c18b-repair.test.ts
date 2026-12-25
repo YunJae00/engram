@@ -128,7 +128,7 @@ test('a draft of the items alone gets no made-from sentence added by a repair; t
   expect(jobs[0]!.system).toContain(SPEAK_RULE)
 })
 
-const cable = (id: string, topic: string, text: string, url: string): TeamMember => part(id, `${topic}요금`, `${topic} 케이블카 요금`, { topic, result: `${text} ${url}`, sources: [url] })
+const cable = (id: string, topic: string, text: string, url: string): TeamMember => part(id, `${topic}요금`, `${topic} 케이블카 요금`, { title: topic, result: `${text} ${url}`, sources: [url] })
 test('three parts come back as three rows of the result card, each with its own words and its own address', () => {
   const members = [
     cable('h1', '울산', '요금: 대왕암공원 해상케이블카 일반 왕복 요금은 성인 기준 15,000원으로 책정되어 운영되고 있다', 'https://a.example/ulsan'),
@@ -136,16 +136,16 @@ test('three parts come back as three rows of the result card, each with its own 
     cable('h3', '경주', '경주 케이블카는 성인 왕복 1만 원이에요.', 'https://c.example/gyeongju'),
   ]
   const handed = card('케이블카 요금', members)
-  expect(rows(handed)).toEqual(['- 울산요금 [done]:', '- 포항요금 [done]:', '- 경주요금 [done]:'])
+  expect(rows(handed)).toEqual(['- 울산요금 (울산) [done]:', '- 포항요금 (포항) [done]:', '- 경주요금 (경주) [done]:'])
   expect(members.map(m => inside(handed, m.role))).toEqual(members.map((m, i) => `${m.result}[${i + 1}:${m.sources![0]}]`))
   expect(members.map(partOutcome)).toEqual(['found', 'found', 'found'])
 })
 
 test('r2: a table is the lead\'s to write only when asked for; a part with no words is handed back as it is and its table row is delivered as written', async () => {
-  const pool = (id: string, topic: string, fee: string): TeamMember => part(id, topic, `${topic} 수영장 요금`, { topic, result: `자유수영 요금: ${fee} https://pool.example/${id}`, sources: [`https://pool.example/${id}`] })
-  const none = part('d', '강서', '강서 수영장 요금', { topic: '강서', state: 'failed', result: 'Failed: it ended without an answer.', sources: ['https://pool.example/gangseo'] })
+  const pool = (id: string, topic: string, fee: string): TeamMember => part(id, topic, `${topic} 수영장 요금`, { title: topic, result: `자유수영 요금: ${fee} https://pool.example/${id}`, sources: [`https://pool.example/${id}`] })
+  const none = part('d', '강서', '강서 수영장 요금', { title: '강서', state: 'failed', result: 'Failed: it ended without an answer.', sources: ['https://pool.example/gangseo'] })
   const handed = card('수영장 세 곳 자유수영 값 표로 보여줘', [pool('a', '마포', '4,000원'), pool('b', '용산', '3,500원'), none])
-  expect(rows(handed)[2]).toBe('- 강서 [ended without a result: it hit an error; nobody is working on it]:')
+  expect(rows(handed)[2]).toBe('- 강서 (강서) [ended without a result: it hit an error; nobody is working on it]:')
   expect(inside(handed, '강서')).toBe('Failed: it ended without an answer.[3:https://pool.example/gangseo]')
   expect(partOutcome(none)).toBe('unfinished')
   const draft = '마포랑 용산은 찾았고 강서는 못 찾았어요.\n\n| | 자유수영 요금 |\n|---|---|\n| 마포 | 4,000원 [구청](https://pool.example/a) |\n| 용산 | 3,500원 [구청](https://pool.example/b) |\n| 강서 | 못 찾았어요 |'

@@ -33,7 +33,7 @@ async function world(run: Run, found = (query: string): string => `results for "
     const args = { ask: '경쟁사 3곳(노션, 슬랙, 리니어) 신기능', parts: TEAM.map(([who, topic]) => ({ who, brief: `${topic} 신기능 조사` })) }
     const began = Date.now(), started = JSON.parse(await tool.run(args, { task: '' })) as { started: { who: string; part: string }[] }
     expect(tool.closes).toBeUndefined()
-    expect(started.started).toEqual(TEAM.map(([who, topic]) => ({ who, part: `${topic} 신기능` })))
+    expect(started.started).toEqual(TEAM.map(([who, topic]) => ({ who, part: `${topic} 신기능 조사` })))
     await updateTask(paths, created.id, t => { t.state = 'waiting' })
     await vi.waitFor(() => expect(reported).toHaveLength(results))
     const card = continuationPrompt(await task(), 'report')
@@ -68,7 +68,7 @@ it('every agent near its time limit is told to finish in the run that did its re
   })
   const { card: answer, back, ms } = await w.assign()
   expect(ms).toBeLessThan(2_000)
-  expect(back.reports.map(one => [one.who, one.part, one.state])).toEqual(TEAM.map(([who]) => [who, undefined, 'done']))
+  expect(back.reports.map(one => [one.who, one.part, one.state])).toEqual(TEAM.map(([who, topic]) => [who, `${topic} 신기능 조사`, 'done']))
   for (const [i, [, topic]] of TEAM.entries()) {
     expect(back.reports[i]!.result).toBe(`${topic}이 AI 요약 기능을 냈어요.`)
     expect(back.reports[i]!.sources).toEqual([address(`${topic} 신기능`)])
@@ -105,8 +105,8 @@ it('c4: agents stopped at their late ceiling before they handed anything back, t
   const { card: answer, back, ms } = await w.assign(3)
   expect(ms).toBeGreaterThanOrEqual(700 + CEILING)
   expect(answer).not.toMatch(/못 찾았어요|끝까지 못 봤어요|보던 곳은/)
-  for (const [i, [who]] of TEAM.entries()) {
-    expect(back.reports[i]).toEqual({ who, state: 'ended:timed-out', result: PEER_ENDED.failed })
+  for (const [i, [who, topic]] of TEAM.entries()) {
+    expect(back.reports[i]).toEqual({ who, part: `${topic} 신기능 조사`, state: 'ended:timed-out', result: PEER_ENDED.failed })
   }
   expect(answer).not.toMatch(/추가로 검색|\[출처\]/)
   expect((await w.task()).team!.members.map(m => [m.state, m.unfinished, m.result])).toEqual(TEAM.map(() => ['failed', undefined, PEER_ENDED.failed]))

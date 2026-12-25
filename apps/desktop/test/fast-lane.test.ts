@@ -118,13 +118,15 @@ it('hands a news ask\'s search rows to the model as they came and posts the list
   expect(ipc).not.toMatch(/listOnly|newsItems|shortSaid|listGap|itemsOff|recheck: async/)
 })
 
-it('stack-7: a time said relative to today is taken out of a part\'s topic', async () => {
-  const { topicOf, withoutRelativeTime } = await import('core')
-  expect(withoutRelativeTime('이번 주 리니어 신기능')).toBe('리니어 신기능')
-  expect(withoutRelativeTime('요즘엔 국내 AI 스타트업 투자')).toBe('국내 AI 스타트업 투자')
-  expect(withoutRelativeTime('지난주 실시간 반응')).toBe('반응')
-  expect(withoutRelativeTime('오늘의집 매출')).toBe('오늘의집 매출')
-  expect(topicOf('이번 주 리니어 신기능 조사')).toBe('리니어 신기능')
+it('stack-7: a part\'s label is the lead\'s own words: a time said relative to today stays in it, and no topic is read out of the brief', async () => {
+  const { assignTool, initVault } = await import('core')
+  const paths = await initVault(await mkdtemp(join(tmpdir(), 'fast-lane-')), { git: false })
+  const task = { id: 't1', goal: '이번 주 리니어 소식', botId: 'lead', state: 'running' as const, turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] as { at: string; line: string }[] }
+  const tool = assignTool(paths, { self: 'lead', change: async work => work(task, [task]), release: async () => undefined, later: async () => undefined, running: async () => [], peer: async () => ({ ok: false, reason: 'target-gone' }), job: () => ({ change: async () => undefined, later: async () => undefined }) }, () => undefined)
+  const out = JSON.parse(await tool.run({ ask: task.goal, parts: [{ covers: '이번 주 리니어 신기능', brief: '이번 주 리니어 신기능 조사' }, { covers: '오늘의집 매출', brief: '요즘 오늘의집 매출 조사' }] }, { task: '' }) as string) as { started: { part: string }[] }
+  expect(out.started).toEqual([{ part: '이번 주 리니어 신기능' }, { part: '오늘의집 매출' }])
+  expect((task as { team?: { members: { title?: string }[] } }).team!.members.map(m => m.title)).toEqual(['이번 주 리니어 신기능', '오늘의집 매출'])
+  expect(Object.keys(await import('core'))).not.toContain('topicOf')
 })
 
 it('gives a counted news ask with fewer rows, a full list and an ask with no count the rows as they came, and posts the list written', async () => {

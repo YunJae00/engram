@@ -1,4 +1,5 @@
-import { readBotTranscript, roomLanguage, type VaultPaths } from 'core'
+import { readBotTranscript, roomLanguage, type HelperName, type VaultPaths } from 'core'
+import { tIn } from '../renderer/src/i18n.js'
 
 export type ClosingLang = 'en' | 'ko'
 type Turn = { role: string; text: string }
@@ -8,6 +9,8 @@ export const taskLimitMessage = (korean: boolean): string => korean ? '이번 �
 export const isKorean = (text = ''): boolean => /[가-힣]/.test(text)
 
 export const spokenIn = (history: readonly { role: string; text: string }[], message = ''): string => roomLanguage([...history.filter(one => one.role === 'user').map(one => one.text), message])
+
+export const helperIn = (language: string): HelperName => n => tIn(language === 'Korean' ? 'ko' : 'en', 'sent.helper', { n })
 
 export async function askedIn(paths: VaultPaths, job: { room?: string | undefined; botId: string; goal: string }): Promise<string> {
   return spokenIn((await readBotTranscript(paths, job.room ?? job.botId)).filter(one => !one.sent && !one.card && !one.inbox)) || roomLanguage([job.goal])

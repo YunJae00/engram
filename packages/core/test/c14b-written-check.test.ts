@@ -34,7 +34,7 @@ async function lead(ask: string, draft: string, handed?: string): Promise<{ answ
   return { answer: result.answer, jobs, got }
 }
 
-const part = (id: string, role: string, brief: string, topic: string): TeamMember => ({ id, parentId: null, depth: 1, role, brief, topic, botId: `bot-${id}`, lookup: true, state: 'done', sessionKey: `s-${id}`, hiredAt: new Date().toISOString() })
+const part = (id: string, role: string, brief: string, topic: string): TeamMember => ({ id, parentId: null, depth: 1, role, brief, title: topic, botId: `bot-${id}`, lookup: true, state: 'done', sessionKey: `s-${id}`, hiredAt: new Date().toISOString() })
 const reported = (m: TeamMember, words: string, url: string): TeamMember => {
   const one: TeamMember = { ...m }
   settleMember(one, { answer: '', handBack: { items: [{ text: `${words} ${url}`, sources: [url] }], status: 'done' } }, new Date().toISOString())
@@ -153,7 +153,7 @@ test('a part that brought nothing is handed back with empty words and its own st
   const { answer, jobs, got } = await lead(ASK, draft, report(members))
   expect(answer).toBe(draft)
   expect(jobs).toHaveLength(1)
-  expect(readCard(got[0]!).parts[2]).toEqual({ who: '소윤', state: 'ended:error', result: 'Failed: it ended without an answer.' })
+  expect(readCard(got[0]!).parts[2]).toEqual({ who: '소윤', part: '별빛도서관', state: 'ended:error', result: 'Failed: it ended without an answer.' })
   expect(got[0]).toContain('[ended without a result: it hit an error; nobody is working on it]')
   expect(members.map(partOutcome)).toEqual(['found', 'found', 'unfinished'])
 })

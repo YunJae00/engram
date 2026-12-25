@@ -83,7 +83,7 @@ describe('stack-16: missing on the team path (c16c inside c16a)', () => {
     const members = await job(['강릉', '속초', '고성'])
     const out = handed(members)
     expect(out.slice(0, 2).map(m => m.result)).toEqual([own('강릉'), own('속초')])
-    expect(out[2]).toEqual({ who: members[2]!.topic, state: 'ended:no-result' })
+    expect(out[2]).toEqual({ who: 'helper 3', part: members[2]!.title, state: 'ended:no-result' })
     expect(models.sort()).toEqual(['강릉', '고성', '고성', '속초'])
     expect(quick).toEqual([])
     expect(out).toHaveLength(3)
@@ -175,11 +175,11 @@ describe('stack-16: one clock, steer, stop and call counts on the anonymous spli
 
 describe('stack-16: the person reads only a helper\'s own words', () => {
   it('a helper stopped at its limit before it hands back is unfinished: neither its unsent words nor what it read become a sentence, and the lead\'s draft is posted as written', async () => {
-    const m: TeamMember = { id: 'h1', parentId: null, depth: 1, role: '여수 조사', topic: '여수', brief: '여수 밤바다 유람선 요금', lookup: true, background: true, state: 'working', sessionKey: 's', hiredAt: new Date().toISOString() }
+    const m: TeamMember = { id: 'h1', parentId: null, depth: 1, role: '여수 조사', title: '여수', brief: '여수 밤바다 유람선 요금', lookup: true, background: true, state: 'working', sessionKey: 's', hiredAt: new Date().toISOString() }
     settleMember(m, { answer: '여수 밤바다 유람선은 성인 2만 원이에요. [여수관광](https://yeosu.example/cruise) 주말엔 저녁 7시와 9시에 출항하고, 예약은 전화로' }, new Date().toISOString())
     expect(m).toMatchObject({ state: 'done', unfinished: true })
     expect(m.result).toBeUndefined()
-    expect(handed([m])).toEqual([{ who: '여수 조사', part: '여수', state: 'ended:no-result' }])
+    expect(handed([m])).toEqual([{ who: 'helper 1', part: '여수', state: 'ended:no-result' }])
     const draft = '여수 유람선은 아직 확인 중이에요.'
     const shown = (await runToolSession({ engine: { id: 'mock', runTools: async () => ({ answer: draft }) } as never, workdir: '/x', tools: [] }, '여수 유람선 요금', {})).answer
     expect(shown).toBe(draft)

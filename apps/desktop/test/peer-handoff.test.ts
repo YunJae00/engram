@@ -294,9 +294,9 @@ it('a teammate whose every page read threw ends failed for the page tool: the le
   expect(bike).toMatchObject({ state: 'released', ended: 'error', cause: 'page-tool', failing: 'the browser could not start' })
   expect(umbrella).toMatchObject({ state: 'released', handBack: { items: [], status: 'nothing' } })
   expect(umbrella!.ended).toBeUndefined()
-  expect(card).toContain('다솜 [ended without a result: the web page tool could not be used; nobody is working on it]')
+  expect(card).toContain('다솜 (자전거 수리점) [ended without a result: the web page tool could not be used; nobody is working on it]')
   expect(card).toContain('What failed: the browser could not start')
-  expect(card).toContain('라온 (우산 고쳐 주는 곳) [found nothing; nobody is working on it]')
+  expect(card).toContain('라온 (우산 수선) [found nothing; nobody is working on it]')
   const request = (await listTasks(desk.paths)).find(task => task.from?.part === 'm1')!
   expect(request).toMatchObject({ state: 'stopped', gaveUp: { as: 'failed', cause: 'page-tool', line: 'the browser could not start' }, steps: ['search_web', 'open_page'] })
   for (const room of ['가온', '다솜']) expect(roomJobs(await listTasks(desk.paths), desk.bots[room]!.id).jobs.find(one => one.id === job.id)!.parts[0]).toMatchObject({ state: 'failed', cause: 'page-tool', steps: ['search_web', 'open_page'], retry: true })

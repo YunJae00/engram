@@ -4,7 +4,7 @@
     "ceiling": 2052
   },
   "lead-runner-tools": {
-    "size": 16372,
+    "size": 16371,
     "ceiling": 16715
   },
   "teammate-reads-tools": {
@@ -36,7 +36,7 @@
     "ceiling": 1137
   },
   "teammate-live-writer": {
-    "size": 1461,
+    "size": 1460,
     "ceiling": 1461
   },
   "helper": {
@@ -56,16 +56,16 @@
     "ceiling": 2354
   },
   "app-merge": {
-    "size": 3787,
+    "size": 3883,
     "ceiling": 5162
   },
   "app-teammate": {
-    "size": 1291,
-    "ceiling": 1291
+    "size": 1290,
+    "ceiling": 1290
   },
   "app-writer": {
-    "size": 1793,
-    "ceiling": 1793
+    "size": 1791,
+    "ceiling": 1791
   },
   "utility-base": {
     "size": 259,

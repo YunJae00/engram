@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { friendLanded, peerLanded, reopenFriendPart, RETRY_CAP, retryPart, teamFiles } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, partName, peerItemId, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { backToWork, closeJob, fateTag, handedBackYet, jobBoard, landedLine, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partCause, partFact, partRetry, partView, requestEnd, resultOwed, resultFacts, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
+import { backToWork, closeJob, fateTag, handedBackYet, jobBoard, landedLine, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partCause, partLabel, partFact, partRetry, partView, requestEnd, resultOwed, resultFacts, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
 import { memberTask, TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
 import { handoffBrief } from '../src/company-tools.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -112,33 +112,37 @@ describe('a friend\'s part that is still out keeps the job open', () => {
   })
 })
 
-describe('a part with no teammate behind it is named by its work, never by the internal word', () => {
-  const bare = (id: string, state: TeamMember['state'], more: Partial<TeamMember> = {}): TeamMember => part(id, state, { botId: undefined, role: UNNAMED, topic: `pier ${id}`, title: `pier ${id} timetable`, ...more })
-  const inner = new RegExp(`\\b${UNNAMED}s?\\b`, 'i')
+describe('a part with no teammate behind it is a numbered helper with its label, never the bare internal word', () => {
+  const bare = (id: string, state: TeamMember['state'], more: Partial<TeamMember> = {}): TeamMember => part(id, state, { botId: undefined, role: UNNAMED, title: `pier ${id} timetable`, ...more })
+  const inner = new RegExp(`\\b${UNNAMED}s?\\b`, 'i'), bareWord = new RegExp(`\\b${UNNAMED}s?\\b(?! \\d)`, 'i')
 
-  it('the name is the part\'s topic, then its title, then the first line of its brief; a teammate, a friend\'s bot and a teammate the person named with that word keep their names', () => {
-    expect(partName(bare('a', 'working'))).toBe('pier a')
-    expect(partName(bare('a', 'working', { topic: undefined }))).toBe('pier a timetable')
-    expect(partName(bare('a', 'working', { topic: undefined, title: undefined, brief: 'night boats from the east pier\nwith prices' }))).toBe('night boats from the east pier')
-    expect(partName(part('a', 'working', { topic: 'pier a' }))).toBe('mate a (pier a)')
-    expect(partName(part('a', 'working', { topic: 'pier a' }), false)).toBe('mate a')
+  it('the name is the part\'s title and nothing clipped from its brief, and its label is its seat among the helpers with the title; a teammate, a friend\'s bot and a teammate the person named with that word keep their names', () => {
+    const helpers = job([bare('a', 'working'), part('b', 'working', { title: 'pier b' }), bare('c', 'working', { title: undefined, brief: 'night boats from the east pier\nwith prices' })])
+    expect(helpers.team!.members.map(m => partLabel(helpers, m))).toEqual([`${UNNAMED} 1 (pier a timetable)`, 'mate b (pier b)', `${UNNAMED} 2`])
+    expect(partName(bare('a', 'working'))).toBe('pier a timetable')
+    expect(partName(bare('a', 'working', { title: undefined }))).toBe(UNNAMED)
+    expect(partName(bare('a', 'working', { title: undefined, brief: 'night boats from the east pier\nwith prices' }))).toBe(UNNAMED)
+    expect(partLabel(job([part('a', 'working', { title: 'pier a' })]), part('a', 'working', { title: 'pier a' }))).toBe('mate a (pier a)')
+    expect(partName(part('a', 'working', { title: 'pier a' }))).toBe('mate a')
     expect(partName(part('a', 'working', { botId: undefined, friend: 'fr-1', role: 'Dalbit' }))).toBe('Dalbit')
     expect(partName(part('a', 'working', { role: UNNAMED }))).toBe(UNNAMED)
   })
 
-  it('no fact the lead is shown holds the word: the result card, the running line, the chat\'s job list, the restart card and the team note, for every ending', () => {
+  it('no fact the lead is shown holds the word without its number, the team note holds it only for a part with no label, and with the app\'s own word for a helper the result card holds none: the result card, the running line, the chat\'s job list, the restart card and the team note, for every ending', () => {
     const endings: TeamMember[][] = [
       [bare('a', 'working'), bare('b', 'hired')],
       [bare('a', 'waiting', { result: 'Which pier?' }), bare('b', 'working', { late: true })],
       [bare('a', 'done', { result: 'First boat 07:10', handBack: { items: [{ text: 'First boat 07:10', sources: ['https://ferry.example/a'] }], status: 'done' } }), bare('b', 'done', { result: '', handBack: { items: [], status: 'nothing' } })],
       ...PART_REASONS.map(reason => [bare('a', 'done', { unfinished: true, ended: reason }), bare('b', 'failed', { result: 'Failed: page gone', ended: reason })]),
-      [bare('a', 'done', { unfinished: true, ended: 'timed-out', topic: undefined }), bare('b', 'done', { unfinished: true, ended: 'timed-out', topic: undefined, title: undefined })],
+      [bare('a', 'done', { unfinished: true, ended: 'timed-out' }), bare('b', 'done', { unfinished: true, ended: 'timed-out', title: undefined })],
     ]
     for (const members of endings) for (const state of ['waiting', 'running', 'done'] as const) {
       const task = job(members, { state })
-      const shown = [continuationPrompt(task, 'report'), continuationPrompt(task, 'restart'), continuationPrompt(task, 'limit'), resultFacts(task), jobFacts([task], 'lead', NOW), teamNote(task.team)]
-      for (const text of shown) expect(text).not.toMatch(inner)
-      expect(shown[0]).toContain(partName(members[0]!))
+      const shown = [continuationPrompt(task, 'report'), continuationPrompt(task, 'restart'), continuationPrompt(task, 'limit'), resultFacts(task), jobFacts([task], 'lead', NOW)]
+      for (const text of shown) expect(text).not.toMatch(bareWord)
+      expect(inner.test(teamNote(task.team))).toBe(members.some(m => !m.title))
+      expect(continuationPrompt(task, 'report', '', n => `aide ${n}`)).not.toMatch(inner)
+      expect(shown[0]).toContain(`- ${partLabel(task, members[0]!)} [`)
     }
   })
 })
@@ -200,7 +204,7 @@ describe('the facts handed to the result step', () => {
   })
 
   it('a part at work is named in the last line as still running, and only then is a later result promised', () => {
-    const task = job([part('a', 'working', { topic: 'Ulleung' }), found('b')])
+    const task = job([part('a', 'working', { title: 'Ulleung' }), found('b')])
     const card = readCard(continuationPrompt(task, 'report'))
     expect(card.parts.map(one => one.state)).toEqual(['working', 'done'])
     expect(card.fact).toBe('Still running: mate a (Ulleung). Each gets its row and one plain sentence that it is coming; this same message is written again, whole, when they end.')
@@ -209,7 +213,7 @@ describe('the facts handed to the result step', () => {
   })
 
   it('a part waiting on the person is never counted as running, and with nothing at work no result is promised', () => {
-    const task = job([part('a', 'waiting', { topic: 'Ulleung', result: 'Which date?' }), found('b')])
+    const task = job([part('a', 'waiting', { title: 'Ulleung', result: 'Which date?' }), found('b')])
     const fact = resultFacts(task)
     expect(fact).not.toMatch(/Still running|is coming|is posted/)
     expect(fact).toMatch(/^No part is running; nothing more will arrive by itself\./)
@@ -218,7 +222,7 @@ describe('the facts handed to the result step', () => {
   })
 
   it('with one part at work and one waiting on the person, only the one at work is promised', () => {
-    const fact = resultFacts(job([part('a', 'working', { topic: 'Ulleung' }), part('b', 'waiting', { topic: 'Jeju', result: 'Which hotel?' }), found('c')]))
+    const fact = resultFacts(job([part('a', 'working', { title: 'Ulleung' }), part('b', 'waiting', { title: 'Jeju', result: 'Which hotel?' }), found('c')]))
     expect(fact).toMatch(/^Still running: mate a \(Ulleung\)\./)
     expect(fact.slice(0, fact.indexOf('Not running'))).not.toContain('Jeju')
     expect(fact).toContain("waiting on the person's answer: mate b (Jeju).")
@@ -416,8 +420,8 @@ describe('every state says plainly whether anyone is still on it', () => {
     ])
     const task = job(parts, { state: 'done' }), facts = jobFacts([task], 'lead', NOW), card = continuationPrompt(task, 'report')
     for (const m of parts.slice(1)) {
-      expect(facts).toContain(`${partName(m)} [${fateTag(m)}]`)
-      expect(card).toContain(`- ${partName(m, false)} [${fateTag(m)}]`)
+      expect(facts).toContain(`${partLabel(task, m)} [${fateTag(m)}]`)
+      expect(card).toContain(`- ${partLabel(task, m)} [${fateTag(m)}]`)
     }
     expect(`${facts}\n${card}`).not.toMatch(/\[(?:working|asking|partial|nothing|found|delivered|released)[\],]/)
   })
@@ -469,38 +473,38 @@ describe('the job board a part works from', () => {
       'The job board, from live state:',
       'Ask card: Ferry times to the three islands, one per mate',
       'The other parts, each theirs to cover:',
-      '- mate a, "harbor timetable" [done]: First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: https://ferry.example/a, tide notes',
-      '- "cabins" [still working]',
+      '- mate a (harbor timetable) [done]: First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: https://ferry.example/a, tide notes',
+      '- helper 1 (cabins) [still working]',
     ].join('\n'))
     expect(jobBoard(board, 'a')).not.toContain('harbor timetable')
-    expect(jobBoard(board, 'a')).toContain('- mate b, "fares" [still working]')
+    expect(jobBoard(board, 'a')).toContain('- mate b (fares) [still working]')
   })
 
   it('carries no id, session key or path of any part', () => {
-    const text = [jobBoard(board), landedLine(harbor), jobFacts([board], 'lead', NOW)].join('\n')
+    const text = [jobBoard(board), landedLine(board, harbor), jobFacts([board], 'lead', NOW)].join('\n')
     for (const m of board.team!.members) { expect(text).not.toContain(m.sessionKey); if (m.botId) expect(text).not.toContain(m.botId) }
     expect(text).not.toContain(board.id)
     expect(text).not.toMatch(/(?:^|[\s"(])(?:\/|~\/|[A-Za-z]:\\)[\w.-]+\//m)
   })
 
   it('a landed part is one line: who, the label, the first words of its items and their sources', () => {
-    expect(landedLine(harbor)).toBe('Landed on the job board: mate a, "harbor timetable": First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: https://ferry.example/a, tide notes')
-    expect(landedLine(harbor).split('\n')).toHaveLength(1)
+    expect(landedLine(board, harbor)).toBe('Landed on the job board: mate a (harbor timetable): First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: https://ferry.example/a, tide notes')
+    expect(landedLine(board, harbor).split('\n')).toHaveLength(1)
   })
 
   it('a part\'s task holds the board after the whole ask, and a handed-over part holds the giver\'s result and the board', () => {
     const task = memberTask(fares, board.goal, undefined, NOW, {}, jobBoard(board, 'b'))
     expect(task.indexOf('The job board')).toBeGreaterThan(task.indexOf('The whole ask:'))
-    expect(task).toContain('- mate a, "harbor timetable" [done]')
+    expect(task).toContain('- mate a (harbor timetable) [done]')
     const next = part('d', 'hired', { brief: handoffBrief('cabin prices for those boats', 'mate a', 'First boat 07:10', 'harbor timetable'), givenBy: { task: board.id, part: 'a' } })
     const handed = memberTask(next, board.goal, undefined, NOW, {}, jobBoard(job([harbor, fares, next]), 'd'))
     expect(handed).toContain('First boat 07:10')
-    expect(handed).toContain('- mate b, "fares" [still working]')
+    expect(handed).toContain('- mate b (fares) [still working]')
     expect(handed).not.toContain('- mate d')
   })
 
   it('the lead and a group speaker see the same labels and findings under a job still open', () => {
-    expect(jobFacts([board], 'lead', NOW).split('\n').slice(2)).toEqual(['  mate a, "harbor timetable": First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: https://ferry.example/a, tide notes', '  mate b, "fares"', '  "cabins"'])
+    expect(jobFacts([board], 'lead', NOW).split('\n').slice(2)).toEqual(['  mate a (harbor timetable): First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: https://ferry.example/a, tide notes', '  mate b (fares)', '  helper 1 (cabins)'])
   })
 })
 

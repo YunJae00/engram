@@ -140,7 +140,7 @@ describe('c16b (b): a single-value ask is answered by the model from the rows it
     const words = '제주 감귤 축제 준비 한창 https://a.example/1\n제주 감귤 축제 12월 6일 개막 https://b.example/2'
     const m: TeamMember = { id: 'm1', parentId: null, depth: 1, role: '축제', brief: '제주 감귤 축제 언제 열려?', lookup: true, background: true, state: 'done', sessionKey: 's', hiredAt: 'now', result: words, sources: ['https://a.example/1', 'https://b.example/2'] }
     const card = continuationPrompt({ id: 't', goal: m.brief, botId: 'lead', state: 'waiting', turns: 1, createdAt: 'now', updatedAt: 'now', approvals: [], log: [], team: { members: [m], hires: 1, maxHires: 6, maxDepth: 2, big: false } }, 'report')
-    expect(card).toContain('- 축제 [done]:')
+    expect(card).toContain('- helper 1 [done]:')
     expect(inside(card, '축제')).toBe(`${words}[1:https://a.example/1, 2:https://b.example/2]`)
   })
 })

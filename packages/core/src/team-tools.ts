@@ -1,6 +1,6 @@
 import type { AgentTool } from './agent-loop.js'
 import { BOT_LABEL_CHARS, botNameKey, cleanName, TINTS } from './bot-fields.js'
-import { archiveBot, createBot, loadArchivedBots, loadBots, restoreBot, updateBot, type Bot, type BotAvatar } from './bots.js'
+import { archiveBot, createBot, loadArchivedBots, loadBots, markMadeFor, restoreBot, updateBot, type Bot, type BotAvatar } from './bots.js'
 import { resolveCharacter } from './bot-character.js'
 import { teamDone, teammates, voiceOf, withVoice, workOf } from './company-tools.js'
 import { changeLinks, linkRoster, readLinks, validRule, type LinkRule } from './staff-link-policy.js'
@@ -13,7 +13,7 @@ const said = (value: unknown, max: number): string => String(value ?? '').replac
 const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter((one): one is Record<string, unknown> => typeof one === 'object' && one !== null) : []
 const names = (value: unknown): string[] => Array.isArray(value) ? value.map(one => said(one, 60)).filter(Boolean) : []
 const text = { type: 'string' } as const
-const end = { type: 'string', description: 'A teammate name or a role.' } as const
+const end = { type: 'string', description: 'A teammate or a role.' } as const
 const list = { type: 'array', items: text } as const
 
 const NO_WORK = 'none handed over yet; a teammate works only on a part handed to them'
@@ -56,7 +56,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
   return {
     name: 'team', effect: 'act', acts: false,
     facts: true,
-    description: 'The person\'s team: no args reads it; add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD lists jobs; link rules.',
+    description: 'The person\'s team: none reads it; add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD: jobs; link rules. assign adds new names itself.',
     argsSchema: {
       type: 'object', additionalProperties: false,
       properties: {
@@ -65,10 +65,10 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
         remove: { type: 'array', items: text },
         restore: { type: 'array', items: text },
         done: { type: 'array', items: text },
-        link: { type: 'array', items: { type: 'object', required: ['from', 'to'], properties: { from: end, to: text, days: { type: 'array', items: { type: 'integer' }, description: 'Weekdays, 0 is Sunday.' }, hours: { type: 'object', properties: { from: { type: 'integer' }, to: { type: 'integer' } } }, perHour: { type: 'integer' }, approve: { type: 'boolean', description: 'Ask the person before each message.' } } } },
+        link: { type: 'array', items: { type: 'object', required: ['from', 'to'], properties: { from: end, to: text, days: { type: 'array', items: { type: 'integer' }, description: 'Weekdays, 0 Sunday.' }, hours: { type: 'object', properties: { from: { type: 'integer' }, to: { type: 'integer' } } }, perHour: { type: 'integer' }, approve: { type: 'boolean', description: 'Ask the person each time.' } } } },
         unlink: { type: 'array', items: { type: 'object', required: ['from', 'to'], properties: { from: text, to: text } } },
         links: { type: 'boolean' },
-        avatar: { type: 'array', items: text, description: `[who, an attached picture's name or ${TINTS.join(', ')}, none]` },
+        avatar: { type: 'array', items: text, description: `[who, attached picture name or ${TINTS.join(', ')}, none]` },
       },
     },
     async run(args) {
@@ -152,6 +152,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
       for (const { bot, name, role, how, voice: spoken } of renaming) {
         const work = how ?? workOf(bot.purpose), kept = spoken ?? voiceOf(bot)
         await updateBot(paths, bot.id, { ...(name ? { name } : {}), ...(role ? { label: role } : {}), ...(how || spoken ? { purpose: kept ? withVoice(work, kept) : work } : {}) })
+        if (role && bot.madeFor) await markMadeFor(paths, bot.id)
       }
       if (faceBot && avatar) await updateBot(paths, faceBot.id, { avatar })
       const created: string[] = []
@@ -161,6 +162,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
         const id = back?.id ?? (await createBot(paths, { name, purpose: how })).id
         if (!back) created.push(id)
         await updateBot(paths, id, { label: role, purpose: kept ? withVoice(how, kept) : how })
+        if (back?.madeFor) await markMadeFor(paths, id)
       }
       const gonePeople = new Set(removing.map(bot => bot.id))
       if (gonePeople.size || linking.length || unlinking.length) {

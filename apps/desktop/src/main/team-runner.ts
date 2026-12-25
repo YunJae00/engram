@@ -162,7 +162,7 @@ export function teamRunner(deps: {
       due = until ?? Date.now() + windowMs
       deps.memberStarted?.(taskId, id)
       if (me.lookup) deps.openPage?.(lane)
-      role = partName(me, false); roles.set(key, role)
+      role = partName(me); roles.set(key, role)
       if (me.background) charged = false
       const session = `${me.sessionKey}${me.attempts?.length ? `-${me.attempts.length}` : ''}`
       let answer = '', asked = false, errored = false
@@ -277,7 +277,7 @@ export function teamRunner(deps: {
             looked.set(key, { sources: [...sources], names })
           }
         }
-        if (m && !retry && m.state !== 'hired') noteDone(task, 'part', `${partName(m, false)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
+        if (m && !retry && m.state !== 'hired') noteDone(task, 'part', `${partName(m)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
         if (m && !retry) next = chained(task, m)
       })
       if (!retry) { await noteEnded(taskId, [id]); await spread(taskId, id) }
@@ -308,7 +308,7 @@ export function teamRunner(deps: {
   async function spread(taskId: string, id: string): Promise<void> {
     const task = await find(taskId), landed = task?.team?.members.find(m => m.id === id)
     if (!task || !landed || partFact(landed).as !== 'found') return
-    const line = landedLine(landed), channel = channelOf(task)
+    const line = landedLine(task, landed), channel = channelOf(task)
     for (const m of jobParts(task)) {
       if (m.id === id || m.friend || m.own || !memberOpen(m)) continue
       if (m.botId) deps.peers?.note(taskId, m.id, line)
@@ -319,7 +319,7 @@ export function teamRunner(deps: {
     let channel = ''
     const told = await change(taskId, task => { channel = channelOf(task); return tellParts(task, line, card) }) ?? []
     say(taskId, channel, told, () => tellLine(line))
-    const names = told.map(m => partName(m, false))
+    const names = told.map(m => partName(m))
     for (const passed of (await listTasks(paths)).filter(t => t.from?.job === taskId && !TERMINAL.includes(t.state) && told.some(m => m.id === t.from!.part))) names.push(...await tellAll(passed.id, line, ''))
     return names
   }
@@ -371,7 +371,7 @@ export function teamRunner(deps: {
       landed = peerLanded(task, part, back, now()); channel = channelOf(task)
       const m = task.team?.members.find(one => one.id === part)
       if (!landed || !m) return
-      noteDone(task, 'part', `${partName(m, false)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
+      noteDone(task, 'part', `${partName(m)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)
       next = chained(task, m)
       if (m.botId && (m.state === 'done' || m.ended === 'error' || m.ended === 'no-result' || m.ended === 'timed-out')) done = { botId: m.botId, brief: m.brief, result: m.state === 'done' && partOutcome(m) !== 'unfinished' ? m.result ?? '' : '', ...(m.title ? { title: m.title } : {}), ...(m.data ? { data: m.data } : {}) }
     })
@@ -492,7 +492,7 @@ export function teamRunner(deps: {
           if (!t.team) return []
           const open = t.team.members.filter(m => ['hired', 'working', 'waiting', 'reviewing'].includes(m.state))
           for (const m of open) m.ended = 'stopped'
-          stopped.push(...open.filter(jobPart).map(m => m.topic || partName(m, false)))
+          stopped.push(...open.filter(jobPart).map(m => partName(m)))
           return memberLifecycle.cancel(t.team, now())
         })
         for (const key of keys ?? []) if (key) deps.closeSession(key)
@@ -530,6 +530,8 @@ export function teamRunner(deps: {
       }).catch(error => flog('team', error))
       const jobHost: AssignHost = {
         ...(deps.person ? { person: deps.person } : {}),
+        said: () => [kit.said(), ...(asides.get(leadChannel) ?? []).filter(one => one.role === 'user').map(one => one.text)].join('\n'),
+        since: askedAt,
         change: async work => { const task = await load(); return task ? change(task.id, work) : undefined },
         release: async ids => { const task = await load(); if (task) await release(task.id, ids) },
         later: async ids => { const task = await load(); if (task) await later(task.id, channelOf(task), ids, laterKits.get(task.id) ?? kit) },
@@ -610,7 +612,7 @@ export function teamRunner(deps: {
         const task = await find(taskId), part = task?.team?.members.find(m => m.id === id && memberOpen(m))
         if (!task || TERMINAL.includes(task.state) || channelOf(task) !== leadChannel || !part || !deps.partCards) return 'cancel'
         const cards = partCards.get(key) ?? partCards.set(key, deps.partCards({ botId: task.botId, goal: task.goal, scheduled: !!(task.scheduled || task.from), room: task.room })).get(key)!
-        const prefix = `${partName(part, false)}: `
+        const prefix = `${partName(part)}: `
         return cards.ask(own => confirm({ ...own, words: own.words.startsWith(prefix) ? own.words.slice(prefix.length) : own.words }), waitMs)({ ...what, words: `${prefix}${what.words}` })
       }) as Ask
     },

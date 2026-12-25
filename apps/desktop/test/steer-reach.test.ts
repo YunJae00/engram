@@ -91,7 +91,7 @@ it('a teammate taken off a job is really stopped: a request still in line is gon
   await vi.waitFor(async () => expect((await job()).team?.members.map(m => m.state)).toEqual(['working', 'hired', 'working']))
   const id = (await job()).id, inLine = async (name: string) => (await openItems(desk.paths, desk.bots[name]!.id)).filter(item => item.kind === 'bot').map(item => item.id)
   expect(await inLine('도경')).toEqual([peerItemId(id, 'm2')])
-  expect(await desk.use('미르', 'steer', { ask: '송년회 준비, 선물은 빼고', job: 'm2', replace: [] })).toMatchObject({ takenOff: ['선물 후보'] })
+  expect(await desk.use('미르', 'steer', { ask: '송년회 준비, 선물은 빼고', job: 'm2', replace: [] })).toMatchObject({ takenOff: ['선물 후보 찾기'] })
   expect(await inLine('도경')).toEqual([])
   expect(await desk.use('미르', 'steer', { ask: '송년회 준비, 식당도 빼고', job: 'm1', replace: [] })).toMatchObject({ takenOff: [expect.any(String)] })
   expect(ended).toEqual(['하람'])

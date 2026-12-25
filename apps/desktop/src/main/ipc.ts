@@ -1323,6 +1323,7 @@ export function registerIpc(ctx: VaultContext): Voice {
   const botToolSet = async (input: {
     named?: string
     said?: string
+    re?: string
     channel: string; engine: Engine; settings: Awaited<ReturnType<typeof loadSettings>>; permission: PermissionMode; native: NativeTools | undefined
     attachments: Awaited<ReturnType<typeof readChatAttachments>>; earlierOutputs: Awaited<ReturnType<typeof linkedOutputs>>
     recovery: string | null | undefined; guided: boolean; webOnly: boolean; audit: (kind: AuditKind, rest: { tool?: string; url?: string; detail?: string }) => void
@@ -1372,7 +1373,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       },
       evidence: workEvidenceTools(paths, channel),
       attachments: attachments.tools,
-      team: { runner: team, kit: { engine, workdir: engineCwd(paths), guided, said: () => turnGoals.get(channel) ?? '', toolsFor: lane => botToolSet({ ...input, channel: lane, native: undefined }), ...(at ? { make: async job => {
+      team: { runner: team, kit: { engine, workdir: engineCwd(paths), guided, said: () => [turnGoals.get(channel) ?? '', input.re ?? ''].join('\n'), toolsFor: lane => botToolSet({ ...input, channel: lane, native: undefined }), ...(at ? { make: async job => {
         const since = job.resumed?.since ?? Date.now(), said = job.resumed?.prompt ?? input.said ?? turnGoals.get(channel) ?? ''
         const made = await linkedOutputs(artifactDirectory(paths), [{ role: 'assistant', text: withFiles('', job.resumed?.made) }])
         const own = native && await botNativeTools({ paths, channel, home: homeFolders(), cwd: native.cwd, commands: commandSandbox(engine.id), mode: permission, attachedPaths: attachments.paths, named: input.named, ask: team.askFor(job.lane, async () => 'approve'), onStep: job.onStep, audit: (tool, detail) => audit('step', { tool, detail }) })
@@ -1511,7 +1512,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-starting', model: aiSelection(settings, channel).model, preparationMs: Date.now() - Date.parse(requestReceived.get(request) ?? new Date().toISOString()) }))
       let firstToken = true
       let tokensUsed = 0
-      const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\n') }))
+      const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\n'), ...(quoted ? { re: quoted.text } : {}) }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const rewriting = !!reporting && !!await keptTurn(paths, view?.id ?? bot.id, resultKey(reporting.id))
       const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel), 1, () => takeNotes(channel))

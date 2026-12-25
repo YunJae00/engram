@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { handedFrom, handoffBrief, topicOf } from '../src/company-tools.js'
+import { handedFrom, handoffBrief } from '../src/company-tools.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { MEMBER_RULE, memberPersona, settleMember } from '../src/team-hire-tools.js'
 import { judged, JUDGED } from './rules.js'
@@ -12,18 +12,18 @@ const member = (over: Partial<TeamMember>): TeamMember => ({ id: 'm1', parentId:
 const AT = '2026-11-17T03:00:00.000Z'
 
 test('c9 fix 1 → k1: a part handed back with nothing is told as nothing, a found part reaches the lead as handed back, and not describing the search is the teammate\'s rule', () => {
-  const found = member({ id: 'm1', role: '지민', topic: '노션', brief: '이번 주 노션 신기능 조사', state: 'working' })
+  const found = member({ id: 'm1', role: '지민', title: '노션', brief: '이번 주 노션 신기능 조사', state: 'working' })
   settleMember(found, { answer: '', handBack: { items: [{ text: '노션은 11월 12일에 회의 메모 정리 기능을 냈어요.', sources: ['https://www.notion.com/releases'] }], status: 'done' } }, AT)
-  const none = member({ id: 'm2', role: '서연', topic: '슬랙', state: 'working' })
+  const none = member({ id: 'm2', role: '서연', title: '슬랙', state: 'working' })
   settleMember(none, { answer: '', handBack: { items: [], status: 'nothing' } }, AT)
   expect([found.handBack!.status, none.handBack!.status]).toEqual(['done', 'nothing'])
-  expect(card([found, none]).map(r => [r.who, r.part, r.state, r.result, r.sources])).toEqual([['지민', undefined, 'done', '노션은 11월 12일에 회의 메모 정리 기능을 냈어요.', ['https://www.notion.com/releases']], ['서연', '슬랙', 'nothing', undefined, undefined]])
+  expect(card([found, none]).map(r => [r.who, r.part, r.state, r.result, r.sources])).toEqual([['지민', '노션', 'done', '노션은 11월 12일에 회의 메모 정리 기능을 냈어요.', ['https://www.notion.com/releases']], ['서연', '슬랙', 'nothing', undefined, undefined]])
   expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
 })
 
 const TRAIL_FIND = '다음 달 북한산 둘레길 걷기 행사는 세 번 열려요.\n\n- 12월 5일(토): 우이령길 아침 걷기, 우이동 입구 — https://trail.example.kr/walk/1205\n- 12월 12일(토): 솔밭길 가족 걷기, 솔밭공원 — https://trail.example.kr/walk/1212\n- 12월 19일(토): 해넘이 걷기, 정릉 탐방소 — https://park.example.kr/sunset'
 const TRAIL_COPY = '12월 5일 아침, 우이령길에서 같이 걸어요\n솔밭길 가족 걷기, 12월 12일에 아이 손 잡고 오세요\n올해 마지막 해넘이는 12월 19일 정릉에서'
-const giver = (voice?: string): TeamMember => member({ role: '지민', lookup: true, brief: '다음 달 북한산 둘레길 걷기 모임 날짜 모으기', title: '다음 달 북한산 둘레길 걷기 모임 날짜 모으기', topic: topicOf('다음 달 북한산 둘레길 걷기 모임 날짜 모으기'), background: true, result: TRAIL_FIND, ...(voice ? { voice } : {}), then: { botId: 'b2', who: '서연', brief: '안내 글 세 줄 짓기' } })
+const giver = (voice?: string): TeamMember => member({ role: '지민', lookup: true, brief: '다음 달 북한산 둘레길 걷기 모임 날짜 모으기', title: '다음 달 북한산 둘레길 걷기 모임 날짜 모으기', background: true, result: TRAIL_FIND, ...(voice ? { voice } : {}), then: { botId: 'b2', who: '서연', brief: '안내 글 세 줄 짓기' } })
 const taker = (voice?: string): TeamMember => member({ id: 'm2', botId: 'b2', role: '서연', ...(voice ? { voice } : {}), lookup: true, background: true, brief: handoffBrief('안내 글 세 줄 짓기', '지민', TRAIL_FIND, '다음 달 북한산 둘레길 걷기 모임 날짜 모으기'), title: '안내 글 세 줄 짓기', result: TRAIL_COPY })
 const job = (members: TeamMember[]): DelegatedTask => ({ id: 't', goal: '둘레길 행사 찾아서 문구 써줘', botId: 'lead', state: 'waiting', turns: 1, createdAt: AT, updatedAt: AT, approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } })
 const card = (members: TeamMember[]): CardPart[] => readCard(continuationPrompt(job(members.map(m => ({ ...m, background: true }))), 'report')).parts
@@ -54,7 +54,7 @@ test('c9b r2 finding 2 → k1: a teammate\'s stored voice changes nothing in wha
     expect(card([giver(voice), taker(voice)])).toEqual(plain)
     expect(continuationPrompt(job([giver(voice), taker(voice)]), 'report')).not.toContain(voice)
   }
-  expect(plain).toEqual([{ who: '지민', state: 'done', result: TRAIL_FIND }, { who: '서연', state: 'done', result: TRAIL_COPY }])
+  expect(plain).toEqual([{ who: '지민', part: '다음 달 북한산 둘레길 걷기 모임 날짜 모으기', state: 'done', result: TRAIL_FIND }, { who: '서연', part: '안내 글 세 줄 짓기', state: 'done', result: TRAIL_COPY }])
 })
 
 test('c9b r3 → k1: a teammate\'s answer is settled to the same result whatever its stored voice, so the lead writes from the teammate\'s own words', () => {

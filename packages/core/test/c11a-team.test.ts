@@ -60,11 +60,11 @@ test('a split research ask: assign starts each part in the background and the re
   const reply = await tool.run(args, { task: '' })
   expect(tool.closes).toBeUndefined()
   expect(Object.keys(JSON.parse(reply)).join(' ')).not.toMatch(/[가-힣]/)
-  expect(JSON.parse(reply).started).toEqual(Object.entries(BRANCHES).map(([who, one]) => ({ who, part: `${one.topic} 변경 사항` })))
+  expect(JSON.parse(reply).started).toEqual(Object.entries(BRANCHES).map(([who, one]) => ({ who, part: `이번 달 ${one.topic} 변경 사항 조사` })))
   expect(later).toEqual([task.team!.members.map(m => m.id)])
   for (const m of task.team!.members) settled(m, BRANCHES[m.role]!.answer, [BRANCHES[m.role]!.page])
   const prompt = continuationPrompt(task, 'report'), { parts: reports, sources } = readCard(prompt)
-  expect(reports.map(r => [r.who, r.part, r.state, r.result])).toEqual(Object.entries(BRANCHES).map(([who, one]) => [who, undefined, 'done', one.answer]))
+  expect(reports.map(r => [r.who, r.part, r.state, r.result])).toEqual(Object.entries(BRANCHES).map(([who, one]) => [who, `이번 달 ${one.topic} 변경 사항 조사`, 'done', one.answer]))
   expect(reports.flatMap(r => links(r.result ?? ''))).toEqual(['중앙도서관', '강변도서관', '숲속도서관'])
   expect(reports.map(r => r.sources)).toEqual(Object.values(BRANCHES).map(one => [one.page]))
   expect(sources).toEqual(Object.values(BRANCHES).map(one => one.page))
@@ -87,8 +87,8 @@ test('a two-step chain: the result step gets the second teammate\'s finished tex
 })
 
 test('what the structure check refused is now asked of the lead in the hand-back note: no name-and-colon line, every teammate named, each source linked from what was handed back; no check is left to refuse an answer', () => {
-  const parts = card(Object.entries(BRANCHES).map(([who, one], i) => member({ id: `m${i + 1}`, role: who, brief: one.topic, topic: one.topic, state: 'done', result: one.answer })))
-  expect(parts).toEqual(Object.entries(BRANCHES).map(([who, one]) => ({ who, state: 'done', result: one.answer })))
+  const parts = card(Object.entries(BRANCHES).map(([who, one], i) => member({ id: `m${i + 1}`, role: who, brief: one.topic, title: one.topic, state: 'done', result: one.answer })))
+  expect(parts).toEqual(Object.entries(BRANCHES).map(([who, one]) => ({ who, part: one.topic, state: 'done', result: one.answer })))
   expect(parts.flatMap(r => links(r.result!))).toEqual(Object.values(BRANCHES).map(one => one.topic))
   expect(Object.entries(company).filter(([name, value]) => typeof value === 'function' && /report|answer|check|merge|written|kind|period/i.test(name)).map(([name]) => name).sort()).toEqual([])
 })
@@ -109,7 +109,7 @@ test('a handoff that makes copy: the copy\'s brief holds the find as written, an
 
 test('a list job: every item the teammate hands back reaches the lead as written, an item whose only link is a search page included', () => {
   const answer = ['12월 4일 한강 야간 달리기 모임 https://run.example.kr/events/5521', '12월 6일 강변 요가 모임 https://yoga.example.com/class/88', '12월 11일 새벽 달리기 모임 https://search.naver.com/search.naver?query=%EB%8B%AC%EB%A6%AC%EA%B8%B0', '12월 15일 초보 달리기 교실 https://www.meetup.com/han-run/events/77'].join('\n')
-  const runs = settled(member({ id: 'm1', role: '하율', brief: '다음 달 한강 달리기 모임 일정 정리', topic: '한강 달리기' }), answer)
+  const runs = settled(member({ id: 'm1', role: '하율', brief: '다음 달 한강 달리기 모임 일정 정리', title: '한강 달리기' }), answer)
   const handed = card([runs])[0]!.result!
   expect(handed).toBe(answer)
   expect(handed.match(/https:\/\/\S+/g)).toHaveLength(4)
@@ -117,18 +117,18 @@ test('a list job: every item the teammate hands back reaches the lead as written
 })
 
 test('a compare job: both parts reach the lead with their figures and pages, a table is the lead\'s choice only when asked to compare', () => {
-  const a = settled(member({ id: 'm1', role: '민준', brief: '제주행 여객선 요금이랑 첫 배 시간', topic: '제주행' }), '요금은 3만 2천 원이에요. [한일고속](https://ferry-a.example.com/jeju)\n첫 배는 오전 9시예요. [항만공사](https://port.example.kr/timetable/jeju)')
-  const b = settled(member({ id: 'm2', role: '지아', brief: '울릉도행 여객선 요금이랑 첫 배 시간', topic: '울릉도행' }), '요금은 6만 8천 원이에요. [ferry-b.example.com](https://ferry-b.example.com/ulleung)')
+  const a = settled(member({ id: 'm1', role: '민준', brief: '제주행 여객선 요금이랑 첫 배 시간', title: '제주행' }), '요금은 3만 2천 원이에요. [한일고속](https://ferry-a.example.com/jeju)\n첫 배는 오전 9시예요. [항만공사](https://port.example.kr/timetable/jeju)')
+  const b = settled(member({ id: 'm2', role: '지아', brief: '울릉도행 여객선 요금이랑 첫 배 시간', title: '울릉도행' }), '요금은 6만 8천 원이에요. [ferry-b.example.com](https://ferry-b.example.com/ulleung)')
   const out = card([a, b])
   expect(out.flatMap(r => links(r.result!))).toEqual(['한일고속', '항만공사', 'ferry-b.example.com'])
   for (const figure of ['3만 2천 원', '오전 9시', '6만 8천 원']) expect(JSON.stringify(out)).toContain(figure)
 })
 
 test('no writer stands in for the lead: a part still at work is handed back as working with no words, a finished one with its words, and nothing is handed back while a part needs the person', () => {
-  const done = settled(member({ id: 'm4', role: '도윤', brief: '이번 달 마을문고 변경 사항 조사', topic: '마을문고' }), '마을문고는 11월 9일에 토요일 운영을 시작했어요. https://village-lib.example.kr/x', ['https://village-lib.example.kr/x'])
-  const still = member({ id: 'm5', role: '서아', brief: '이번 달 책마루 변경 사항 조사', topic: '책마루', state: 'working' })
+  const done = settled(member({ id: 'm4', role: '도윤', brief: '이번 달 마을문고 변경 사항 조사', title: '마을문고' }), '마을문고는 11월 9일에 토요일 운영을 시작했어요. https://village-lib.example.kr/x', ['https://village-lib.example.kr/x'])
+  const still = member({ id: 'm5', role: '서아', brief: '이번 달 책마루 변경 사항 조사', title: '책마루', state: 'working' })
   const out = card([done, still])
-  expect(out.map(r => [r.part, r.who, r.state, r.result])).toEqual([[undefined, '도윤', 'done', done.result], ['책마루', '서아', 'working', undefined]])
+  expect(out.map(r => [r.part, r.who, r.state, r.result])).toEqual([['마을문고', '도윤', 'done', done.result], ['책마루', '서아', 'working', undefined]])
   expect([done, still].map(partOutcome)).toEqual(['found', 'working'])
   const asking = member({ id: 'm6', role: '온유', brief: '대출 기록 확인', state: 'waiting', result: '어느 지점 기록을 볼까요?' })
   const waits = readCard(continuationPrompt(job([done, asking]), 'report'))
@@ -166,7 +166,7 @@ test('a teammate\'s answer is its result whatever its shape: prose, numbered lin
 
 test('r2: inner words a page used are not rewritten by the host: the teammate\'s line is handed back as written, and never saying them to the person is the voice rule', () => {
   const answer = '상담 AI 에이전트와 프롬프트 편집기가 나왔고, 대화 세션 기록이 길어졌어요. https://helpdesk.example.kr/blog/new'
-  const m = settled(member({ id: 'm1', role: '소희', brief: '이번 주 고객센터 툴 신기능 조사', topic: '고객센터 툴' }), answer, ['https://helpdesk.example.kr/blog/new'])
+  const m = settled(member({ id: 'm1', role: '소희', brief: '이번 주 고객센터 툴 신기능 조사', title: '고객센터 툴' }), answer, ['https://helpdesk.example.kr/blog/new'])
   expect(m.result).toBe(answer)
   expect(card([m])[0]!.result).toBe(answer)
   expect(openRuleLines().join('\n')).toContain(SPEAK_RULE)
@@ -250,9 +250,9 @@ test('the report prompt sent is longer than the base report prompt for the same 
     ] },
     { ask: '구립 도서관 세 곳 이번 달 운영시간이랑 행사 다 정리해줘', parts: ['한별', '유진', '시우', '나래'].map((role, r) => ({ role, topic: `도서관 ${r + 1}`, items: Array.from({ length: 12 }, (_, i) => ({ text: `${role} ${i + 1}번 소식`, sources: combos[(i + r) % combos.length]! })) })) },
   ]
-  const sent = cases.map(one => sentReport(one.ask, one.parts.map((p, i) => handing(`m${i}`, p.role, p.items, { brief: p.topic, topic: p.topic }))))
+  const sent = cases.map(one => sentReport(one.ask, one.parts.map((p, i) => handing(`m${i}`, p.role, p.items, { brief: p.topic, title: p.topic }))))
   expect(sent.map(prompt => prompt.length)).toEqual(cases.map((one, i) => Math.min(sent[i]!.length, baseReport(one.ask, one.parts.map(p => ({ role: p.role, result: p.items.map(handedText).join('\n') }))) + markAllowance(one.parts))))
-  const unsourced = cases.map(one => sentReport(one.ask, one.parts.map((p, i) => handing(`m${i}`, p.role, p.items.map(item => ({ ...item, sources: [] })), { brief: p.topic, topic: p.topic }))))
+  const unsourced = cases.map(one => sentReport(one.ask, one.parts.map((p, i) => handing(`m${i}`, p.role, p.items.map(item => ({ ...item, sources: [] })), { brief: p.topic, title: p.topic }))))
   expect(sent.map((prompt, i) => prompt.length - unsourced[i]!.length)).toEqual(cases.map((one, i) => Math.min(sent[i]!.length - unsourced[i]!.length, markAllowance(one.parts))))
   cases.forEach((one, i) => {
     const prompt = sent[i]!
@@ -265,9 +265,9 @@ test('the report prompt sent is longer than the base report prompt for the same 
     expect(prompt).not.toMatch(/[{}"]|\(none\)|verbatim/)
     expect(readCard(prompt).parts.map(p => p.result)).toEqual(one.parts.map(p => p.items.map(handedText).join('\n')))
   })
-  const plain = sentReport('연말 가족 모임 식당 예약 되는지', [settled(member({ id: 'e', role: '이든', brief: '단체석 예약 확인', topic: '단체석 예약 확인' }), '단체석은 12월 28일 저녁만 남았어요')])
+  const plain = sentReport('연말 가족 모임 식당 예약 되는지', [settled(member({ id: 'e', role: '이든', brief: '단체석 예약 확인', title: '단체석 예약 확인' }), '단체석은 12월 28일 저녁만 남았어요')])
   expect(plain.length).toBeLessThanOrEqual(baseReport('연말 가족 모임 식당 예약 되는지', [{ role: '이든', result: '단체석은 12월 28일 저녁만 남았어요' }]))
-  expect(readCard(plain).parts).toEqual([{ who: '이든', state: 'done', result: '단체석은 12월 28일 저녁만 남았어요' }])
+  expect(readCard(plain).parts).toEqual([{ who: '이든', part: '단체석 예약 확인', state: 'done', result: '단체석은 12월 28일 저녁만 남았어요' }])
 })
 
 test('a multi-part result: each page appears once in the report prompt however many parts and items cite it, and each part keeps its own pages', () => {

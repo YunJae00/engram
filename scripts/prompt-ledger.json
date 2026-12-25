@@ -323,12 +323,6 @@
       "against": [],
       "owner": "step3-10"
     },
-    "packages/core/src/company-tools.ts#DOING_NOUN": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
     "packages/core/src/company-tools.ts#VERB_NOUNS": {
       "hits": 6,
       "class": "owned",
@@ -381,16 +375,6 @@
       "class": "owned",
       "against": [
         "role"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/company-tools.ts#topicOf": {
-      "hits": 3,
-      "class": "owned",
-      "against": [
-        "jobTitle(brief)",
-        "jobTitle(brief).replace(/\\s*(?:찾기|알아보기|쓰기|뽑기|만들기|고르기)$/u, '')",
-        "withoutRelativeTime(jobTitle(brief).replace(/\\s*(?:찾기|알아보기|쓰기|뽑기|만들기|고르기)$/u, '').replace(DOING_NOUN, ''))"
       ],
       "owner": "step3-10"
     },
@@ -851,12 +835,6 @@
       ],
       "owner": "step3-pgen-e"
     },
-    "packages/core/src/team-hire-tools.ts#RELATIVE_TIME": {
-      "hits": 1,
-      "class": "owned",
-      "against": [],
-      "owner": "step3-10"
-    },
     "packages/core/src/team-hire-tools.ts#periodSpans": {
       "hits": 1,
       "class": "owned",
@@ -871,15 +849,6 @@
       "class": "owned",
       "against": [
         "full(to)"
-      ],
-      "owner": "step3-10"
-    },
-    "packages/core/src/team-hire-tools.ts#withoutRelativeTime": {
-      "hits": 1,
-      "class": "owned",
-      "against": [
-        "packages/core/src/company-tools.ts#topicOf(jobTitle(brief).replace(/\\s*(?:찾기|알아보기|쓰기|뽑기|만들기|고르기)$/u, '').replace(DOING_NOUN, ''))",
-        "words"
       ],
       "owner": "step3-10"
     },
@@ -1042,7 +1011,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/company-tools.ts": {
-      "prose": 366,
+      "prose": 346,
       "owner": "step3-10"
     },
     "packages/core/src/conflict.ts": {
@@ -1162,7 +1131,7 @@
       "owner": "step3-pgen-b"
     },
     "packages/core/src/team-tools.ts": {
-      "prose": 184,
+      "prose": 363,
       "owner": "step3-pgen-c"
     },
     "packages/core/src/teammate-search.ts": {

@@ -52,7 +52,7 @@ describe('stack-17: a correction after a lookup reaches the model as typed, with
 describe('stack-17: evidence reaches the writer (c17a proof → c16a hand-back → c17c)', () => {
   const at = new Date().toISOString()
   const helper = (id: string, town: string, brief: string, answer: string, sources: string[]): TeamMember => {
-    const m: TeamMember = { id, parentId: null, depth: 1, role: `${town} 조사`, topic: town, brief, lookup: true, background: true, state: 'working', sessionKey: `s${id}`, hiredAt: at }
+    const m: TeamMember = { id, parentId: null, depth: 1, role: `${town} 조사`, title: town, brief, lookup: true, background: true, state: 'working', sessionKey: `s${id}`, hiredAt: at }
     settleMember(m, { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } }, at)
     return m
   }
@@ -61,7 +61,7 @@ describe('stack-17: evidence reaches the writer (c17a proof → c16a hand-back �
   const parts = (): TeamMember[] => [helper('h1', '목동', '목동 수영장 자유수영 요금', MOKDONG, ['https://pool.example/mokdong']), helper('h2', '잠실', '잠실 수영장 자유수영 요금이랑 운영시간', JAMSIL, ['https://pool.example/jamsil'])]
   it('the lead is handed each helper\'s own sentences with the page each figure was read on, and the point a helper said it could not find, in that helper\'s words', () => {
     const got = handed(parts())
-    expect(got.map(one => [one.who, one.result])).toEqual([['목동 조사', MOKDONG], ['잠실 조사', JAMSIL]])
+    expect(got.map(one => [one.who, one.result])).toEqual([['helper 1', MOKDONG], ['helper 2', JAMSIL]])
     expect(got.map(one => one.sources)).toEqual([['https://pool.example/mokdong'], ['https://pool.example/jamsil']])
     expect(parts().map(partOutcome)).toEqual(['found', 'found'])
     expect(JSON.stringify(got)).not.toContain('못 찾았어요')
@@ -70,7 +70,7 @@ describe('stack-17: evidence reaches the writer (c17a proof → c16a hand-back �
   it('one helper alone: what is handed back is its sentence and its page, with no row, label or name tag made by the host', () => {
     const [one] = parts()
     const got = handed([one!])
-    expect(got).toEqual([{ who: '목동 조사', state: 'done', result: MOKDONG, sources: ['https://pool.example/mokdong'] }])
+    expect(got).toEqual([{ who: 'helper 1', part: '목동', state: 'done', result: MOKDONG, sources: ['https://pool.example/mokdong'] }])
   })
 })
 
@@ -145,7 +145,7 @@ describe('stack-17: one clock on a C3-shape split of three teammates (c17a due �
     const T0 = Date.parse('2026-11-18T03:00:00Z')
     vi.useFakeTimers({ now: T0 + TEAM_ANSWER_MS, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     const part = (id: string, role: string, topic: string, text: string, url: string): TeamMember => {
-      const m: TeamMember = { id, parentId: null, depth: 1, role, brief: `${topic} 이번 주 신메뉴`, topic, botId: `bot-${id}`, lookup: true, background: true, state: 'working', sessionKey: `s-${id}`, hiredAt: new Date(T0).toISOString() }
+      const m: TeamMember = { id, parentId: null, depth: 1, role, brief: `${topic} 이번 주 신메뉴`, title: topic, botId: `bot-${id}`, lookup: true, background: true, state: 'working', sessionKey: `s-${id}`, hiredAt: new Date(T0).toISOString() }
       settleMember(m, { answer: '', handBack: { items: [{ text: `${text} ${url}`, sources: [url] }], status: 'done' } }, new Date(T0 + TEAM_ANSWER_MS).toISOString())
       return m
     }

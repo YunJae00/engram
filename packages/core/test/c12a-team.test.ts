@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { createBot } from '../src/bots.js'
 import { teamTool } from '../src/team-tools.js'
-import { askedCount, employeeWriteBack, handoffBrief, partOutcome, teamRecord, topicOf } from '../src/company-tools.js'
+import { askedCount, employeeWriteBack, handoffBrief, jobTitle, partOutcome, teamRecord } from '../src/company-tools.js'
 import { continuationPrompt, type TeamMember } from '../src/delegated-tasks.js'
 import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
@@ -24,9 +24,9 @@ const back = (members: TeamMember[]): CardPart[] => readCard(prompt(members)).pa
 const count = (text: string, piece: string): number => text.split(piece).length - 1
 
 test('A2: a part that stopped mid-way without a hand-back reaches the lead as unfinished with no words, beside the finished parts; the host writes no line for it', () => {
-  const yeosu = settled(member({ id: 'm1', role: '민준', brief: '이번 달 여수 여객선 시간표 변경 조사', topic: '여수' }), '여수는 11월 6일부터 첫 배가 7시 40분이에요. https://ferry.example.kr/yeosu/11234', ['https://ferry.example.kr/yeosu/11234'])
-  const mokpo = unhanded(member({ id: 'm2', role: '지아', brief: '이번 달 목포 여객선 시간표 변경 조사', topic: '목포' }), '목포 터미널 공지를 보고 있었는데')
-  const tongyeong = settled(member({ id: 'm3', role: '하율', brief: '이번 달 통영 여객선 시간표 변경 조사', topic: '통영' }), '통영은 11월 3일부터 욕지도행이 한 편 늘었어요. https://ferry.example.kr/tongyeong/2026', ['https://ferry.example.kr/tongyeong/2026'])
+  const yeosu = settled(member({ id: 'm1', role: '민준', brief: '이번 달 여수 여객선 시간표 변경 조사', title: '여수' }), '여수는 11월 6일부터 첫 배가 7시 40분이에요. https://ferry.example.kr/yeosu/11234', ['https://ferry.example.kr/yeosu/11234'])
+  const mokpo = unhanded(member({ id: 'm2', role: '지아', brief: '이번 달 목포 여객선 시간표 변경 조사', title: '목포' }), '목포 터미널 공지를 보고 있었는데')
+  const tongyeong = settled(member({ id: 'm3', role: '하율', brief: '이번 달 통영 여객선 시간표 변경 조사', title: '통영' }), '통영은 11월 3일부터 욕지도행이 한 편 늘었어요. https://ferry.example.kr/tongyeong/2026', ['https://ferry.example.kr/tongyeong/2026'])
   const out = back([yeosu, mokpo, tongyeong])
   expect(out.map(r => [r.who, r.state])).toEqual([['민준', 'done'], ['지아', 'ended:no-result'], ['하율', 'done']])
   expect(out[1]).toEqual({ who: '지아', part: '목포', state: 'ended:no-result' })
@@ -37,15 +37,15 @@ test('A2: a part that stopped mid-way without a hand-back reaches the lead as un
   expect(partOutcome(mokpo)).toBe('unfinished')
 })
 
-test('B1: a hand-off reaches the lead as who found what and who made what from it, with no job title in it', () => {
+test('B1: a hand-off reaches the lead as who found what and who made what from it, each under the one label its card row shows and nowhere a second time', () => {
   const find = '서면 골목 밀면집이 줄 서는 곳이에요. https://busan.example.kr/eat/77'
-  const giver = settled(member({ id: 'm1', role: '하율', brief: '이번 주 부산 맛집 찾아봐', title: '이번 주 부산 맛집 찾기', topic: topicOf('이번 주 부산 맛집 찾아봐'), then: { botId: 'bot-m2', who: '지아', brief: '소개 글 두 편 써줘' } }), find, ['https://busan.example.kr/eat/77'])
+  const giver = settled(member({ id: 'm1', role: '하율', brief: '이번 주 부산 맛집 찾아봐', title: '이번 주 부산 맛집 찾기', then: { botId: 'bot-m2', who: '지아', brief: '소개 글 두 편 써줘' } }), find, ['https://busan.example.kr/eat/77'])
   const lines = '시원한 육수 한 모금에 여름이 물러가요\n줄 서도 아깝지 않은 한 그릇'
   const writer = settled(member({ id: 'm2', role: '지아', title: '소개 글 두 편 쓰기', brief: handoffBrief('소개 글 두 편 써줘', '하율', giver.result!, giver.brief) }), lines)
   const text = prompt([giver, writer])
-  expect(readCard(text).parts).toEqual([{ who: '하율', state: 'done', result: find, sources: ['https://busan.example.kr/eat/77'] }, { who: '지아', state: 'done', result: lines }])
-  expect(text).not.toMatch(/쓰기|찾기/)
-  expect(['다음 달 대전 보드게임 모임 일정', '이번 주 광주 날씨 알아봐', '지난달 판교 밋업 정리'].map(topicOf)).toEqual(['대전 보드게임 모임 일정', '광주 날씨', '판교 밋업'])
+  expect(readCard(text).parts).toEqual([{ who: '하율', part: '이번 주 부산 맛집 찾기', state: 'done', result: find, sources: ['https://busan.example.kr/eat/77'] }, { who: '지아', part: '소개 글 두 편 쓰기', state: 'done', result: lines }])
+  expect(text.match(/쓰기|찾기/g)).toEqual(['찾기', '쓰기'])
+  expect(['다음 달 대전 보드게임 모임 일정', '이번 주 광주 날씨 알아봐', '지난달 판교 밋업 정리'].map(jobTitle)).toEqual(['다음 달 대전 보드게임 모임 일정', '이번 주 광주 날씨 알아보기', '지난달 판교 밋업 정리'])
 })
 
 test('B2: a date a teammate wrote once is there once, in the hand-off brief and in what the lead is handed, whatever wording the text uses', () => {
@@ -54,7 +54,7 @@ test('B2: a date a teammate wrote once is there once, in the hand-off brief and 
     { text: '대전 보드게임 페어가 11월 3일부터 5일까지 열려요.', sources: ['https://game.example.kr/fair'] },
     { text: '청주 북페어가 열려요.', sources: ['https://book.example.kr/fair'], date: '11월 15일' },
   ]
-  const m = member({ id: 'm1', role: '도윤', brief: '11월 축제 목록', topic: '11월 축제' })
+  const m = member({ id: 'm1', role: '도윤', brief: '11월 축제 목록', title: '11월 축제' })
   settleMember(m, { answer: '', handBack: { items, status: 'done' } }, NOW.toISOString())
   expect(m.result).toBe(`${items[0]!.text}\n${items[1]!.text}\n청주 북페어가 열려요. (11월 15일)`)
   const shown = back([m])[0]!.result!
@@ -66,7 +66,7 @@ test('B2: a date a teammate wrote once is there once, in the hand-off brief and 
 test('B3: a page that lists many, written beside the single items, stays in the teammate\'s result with its own address, so the lead can say where the whole list is', () => {
   const brief = '다음 달 대전 보드게임 모임 일정'
   const answer = ['- 12월 6일 둔산동에서 보드게임 모임이 열려요. https://board.example.kr/daejeon/1206', '- 12월 27일 유성에서 보드게임 모임이 열려요. https://board.example.kr/daejeon/1227', '- 나머지 모임은 카페 일정 페이지에 모여 있어요. https://board.example.kr/daejeon/schedule'].join('\n')
-  const m = settled(member({ id: 'm1', role: '서아', brief, topic: topicOf(brief) }), answer, ['https://board.example.kr/daejeon/schedule'])
+  const m = settled(member({ id: 'm1', role: '서아', brief, title: jobTitle(brief) }), answer, ['https://board.example.kr/daejeon/schedule'])
   expect(m.result).toBe(answer)
   const handed = back([m])[0]!
   expect(handed.result!.split('\n')).toHaveLength(3)

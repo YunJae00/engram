@@ -74,7 +74,7 @@ const SALE = 'https://shop.example.kr/year-end-sale'
 const FIND = `12월 20일부터 연말 할인이 시작돼요. ${SALE}`
 const LINES = ['올해 마지막 할인, 놓치지 마세요', '12월 20일, 장바구니를 채우세요']
 function handOff(copy = LINES.join('\n')): TeamMember[] {
-  const haeun = answered(part('m1', '하은', '연말 할인 행사 조사', { background: true, topic: '연말 할인 행사', then: { botId: 'bot-m2', who: '준', brief: '프로모션 문구 두 개 쓰기' } }), FIND, [SALE])
+  const haeun = answered(part('m1', '하은', '연말 할인 행사 조사', { background: true, title: '연말 할인 행사', then: { botId: 'bot-m2', who: '준', brief: '프로모션 문구 두 개 쓰기' } }), FIND, [SALE])
   const jun = answered(part('m2', '준', handoffBrief('프로모션 문구 두 개 쓰기', '하은', haeun.result!, haeun.brief), { background: true }), copy)
   return [haeun, jun]
 }
@@ -84,7 +84,7 @@ const card = (members: TeamMember[]): string => continuationPrompt(job(members),
 test('a hand-off reaches the lead as the find with its page and the copy made from it, each as written; the host adds no link and no sentence to either', () => {
   const [haeun, jun] = handOff()
   const out = card([haeun!, jun!])
-  expect(out.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하은 [done]:', '- 준 [done]:'])
+  expect(out.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하은 (연말 할인 행사) [done]:', '- 준 [done]:'])
   expect(inside(out, '하은')).toBe(`${FIND}[1:${SALE}]`)
   expect(inside(out, '준')).toBe(LINES.join('\n'))
 })
@@ -100,7 +100,7 @@ test('a hand-off part\'s answer that opens on a sentence about the work, before 
 
 test('copy that names nobody it was made from still reaches the lead with whose it is and whose find it came from as data; naming each of them is the lead\'s rule', () => {
   const out = card(handOff())
-  expect(out.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하은 [done]:', '- 준 [done]:'])
+  expect(out.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하은 (연말 할인 행사) [done]:', '- 준 [done]:'])
   expect(inside(out, '준')).not.toMatch(/하은|준/)
   expect(out).not.toMatch(/\(준|\(하은/)
 })
@@ -117,10 +117,10 @@ test('one part with no hand-off that writes lines: the lines it wrote are its re
 })
 
 test('side by side, each part reaches the lead with its part name and who did it (rule 7)', () => {
-  const a = answered(part('m1', '하은', '쿠팡 배송 정책 조사', { topic: '쿠팡' }), '쿠팡은 새벽 배송 기준을 바꿨어요. https://news.example.kr/coupang', ['https://news.example.kr/coupang'])
-  const b = answered(part('m2', '준', '마켓컬리 배송 정책 조사', { topic: '마켓컬리' }), '마켓컬리는 무료 배송 기준을 올렸어요. https://news.example.kr/kurly', ['https://news.example.kr/kurly'])
+  const a = answered(part('m1', '하은', '쿠팡 배송 정책 조사', { title: '쿠팡' }), '쿠팡은 새벽 배송 기준을 바꿨어요. https://news.example.kr/coupang', ['https://news.example.kr/coupang'])
+  const b = answered(part('m2', '준', '마켓컬리 배송 정책 조사', { title: '마켓컬리' }), '마켓컬리는 무료 배송 기준을 올렸어요. https://news.example.kr/kurly', ['https://news.example.kr/kurly'])
   const out = card([a, b])
-  expect(out.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하은 [done]:', '- 준 [done]:'])
+  expect(out.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하은 (쿠팡) [done]:', '- 준 (마켓컬리) [done]:'])
   expect([inside(out, '하은'), inside(out, '준')]).toEqual([`${a.result}[1:https://news.example.kr/coupang]`, `${b.result}[2:https://news.example.kr/kurly]`])
 })
 

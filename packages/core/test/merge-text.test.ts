@@ -8,8 +8,8 @@ import type { VaultPaths } from '../src/vault.js'
 
 const part = (id: string, role: string, rest: Partial<TeamMember>): TeamMember => ({ id, parentId: null, depth: 1, role, brief: `${role} part`, botId: `bot-${id}`, background: true, state: 'done', sessionKey: id, hiredAt: '', ...rest })
 const parts = [
-  part('m1', '하람', { topic: '전시', result: '시립미술관 겨울 기획전은 1월 9일에 열려요. https://museum.example/winter', sources: ['https://museum.example/winter'], review: { ok: true, note: 'auto' } }),
-  part('m2', '이든', { topic: '공연', state: 'working' }),
+  part('m1', '하람', { title: '전시', result: '시립미술관 겨울 기획전은 1월 9일에 열려요. https://museum.example/winter', sources: ['https://museum.example/winter'], review: { ok: true, note: 'auto' } }),
+  part('m2', '이든', { title: '공연', state: 'working' }),
 ]
 const task = { id: 't1', goal: '이번 겨울 시립 전시랑 공연 일정 모아줘', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { ask: '겨울 시립 전시와 공연 일정, 날짜와 링크', members: parts, hires: 2, maxHires: 8, maxDepth: 2, big: false } } as unknown as DelegatedTask
 const host = {} as Parameters<typeof assignTool>[1]
@@ -44,26 +44,26 @@ describe('the merge turn and the team tools: one result text in both merge turns
     expect(inReport.split('\n')[0]).toBe(HANDED_BACK)
     expect(HANDED_BACK.length).toBe(330)
     expect(HANDED_BACK).toContain('not how it was made. Send it as one message with no blank line: the answer first')
-    expect(inReport.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하람 [done]:', '- 이든 (공연) [still working]'])
-    const failed = continuationPrompt({ ...task, team: { ...task.team!, members: [part('m3', '소라', { topic: '축제', state: 'failed', result: 'Failed: it ended without an answer.' })] } }, 'report')
-    expect(failed.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 소라 [ended without a result: it hit an error; nobody is working on it]:'])
+    expect(inReport.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하람 (전시) [done]:', '- 이든 (공연) [still working]'])
+    const failed = continuationPrompt({ ...task, team: { ...task.team!, members: [part('m3', '소라', { title: '축제', state: 'failed', result: 'Failed: it ended without an answer.' })] } }, 'report')
+    expect(failed.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 소라 (축제) [ended without a result: it hit an error; nobody is working on it]:'])
     expect(inReport).toContain('겨울 시립 전시와 공연 일정, 날짜와 링크')
   })
 
   it('assign, steer and schedule say what one call does and returns, at most 220, with no Korean and no other tool\'s name; schedule ends no turn', () => {
     const assign = assignTool({} as VaultPaths, host, () => undefined), steer = steerTool({} as VaultPaths, host, () => undefined)
     const duty = scheduleTool({ ...SCHEDULE, watchable: ['notifications'] }), plain = scheduleTool(SCHEDULE)
-    expect([assign, steer, duty, plain].map(tool => tool.description.length)).toEqual([197, 169, 178, 178])
+    expect([assign, steer, duty, plain].map(tool => tool.description.length)).toEqual([181, 165, 178, 178])
     for (const tool of [assign, steer, duty]) expect(tool.description).not.toMatch(/\p{Script=Hangul}|\b(?:assign|steer|schedule|stop)\b/u)
     expect(duty.closes).toBeUndefined()
     const args = assign.argsSchema as { properties: { ask: { description: string }; parts: { items: { properties: Record<string, { description: string }> } }; then: { properties: { after: { description: string } } } } }
     expect([args.properties.ask.description, ...['who', 'covers', 'brief', 'want', 'period', 'make'].map(name => args.properties.parts.items.properties[name]!.description), args.properties.then.properties.after.description]).toEqual([
       'The ask card: what was asked, count, period, every constraint, in their words.',
-      'A name on the team; empty for a helper.',
+      'A teammate; a new name makes one. Empty: helper.',
       'What it covers, a few words.',
       'This part, at most 3 lines.',
       'The count, when it counts.',
-      'Only for dated news and events, as YYYY-MM-DD dates.',
+      'Only dated news and events, YYYY-MM-DD.',
       'True to make or change a file or act on a page.',
       'Whose part hands over; default first.',
     ])

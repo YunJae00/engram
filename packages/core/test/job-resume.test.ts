@@ -90,14 +90,14 @@ it('resumes a job stored before step 4 from its goal, and the lead step gets the
   const old = job()
   expect(restartJob(old, NOW)).toBe('resume')
   expect(continuationPrompt(old, 'restart')).toContain('The delegated task, verbatim:\nFind three bakeries open before seven')
-  const recorded = job({ team: team(part('m1', 'done', { result: 'Wheat Corner' }), part('m2', 'working', { topic: 'east side' })), record: { done: [{ at: EARLIER, kind: 'part', text: 'mate m1: done, 1 items' }], next: 'East side bakery still missing.', actions: [{ tool: 'press', args: { target: 'Save shortlist' } }] } })
+  const recorded = job({ team: team(part('m1', 'done', { result: 'Wheat Corner' }), part('m2', 'working', { title: 'east side' })), record: { done: [{ at: EARLIER, kind: 'part', text: 'mate m1: done, 1 items' }], next: 'East side bakery still missing.', actions: [{ tool: 'press', args: { target: 'Save shortlist' } }] } })
   restartJob(recorded, NOW)
   const card = continuationPrompt(recorded, 'restart')
   expect(card).toContain('Ask card: Three bakeries open before seven, one per mate')
   expect(card).toContain('- mate m1: done, 1 items')
   expect(card).toContain('Left: East side bakery still missing.')
   expect(card).toContain('- press {"target":"Save shortlist"}')
-  expect(card).toContain('In the background again; their one result comes here by itself: mate m2 (east side)')
+  expect(card).toContain('In the background again; their one result comes here by itself: helper 2 (east side)')
 })
 
 it('bounds the record card to 2,000 characters whatever the record holds', () => {
@@ -115,11 +115,11 @@ it('carries the token and step counts across a restart, so the job budget still 
 })
 
 it('tells the resumed lead step that reopened parts run in the background and bring their own result, and says nothing of the kind when only the lead had work left', () => {
-  const split = job({ team: team(part('m1', 'done', { result: 'Pier 3 ferry at 05:50' }), part('m2', 'working', { topic: 'harbor south' }), part('m3', 'hired', { topic: 'harbor west' })) })
+  const split = job({ team: team(part('m1', 'done', { result: 'Pier 3 ferry at 05:50' }), part('m2', 'working', { title: 'harbor south' }), part('m3', 'hired', { title: 'harbor west' })) })
   restartJob(split, NOW)
   const card = continuationPrompt(split, 'restart')
   expect(card).toContain('do only what is left')
-  expect(card).toContain('In the background again; their one result comes here by itself: mate m2 (harbor south), mate m3 (harbor west)')
+  expect(card).toContain('In the background again; their one result comes here by itself: helper 2 (harbor south); helper 3 (harbor west)')
   const solo = job({ record: { done: [{ at: EARLIER, kind: 'file', text: 'ferry-times.xlsx' }], next: 'Fill the west harbor row.' } })
   restartJob(solo, NOW)
   expect(continuationPrompt(solo, 'restart')).not.toContain('In the background again')

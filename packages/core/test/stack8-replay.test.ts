@@ -9,8 +9,8 @@ import { initVault } from '../src/vault.js'
 import { tmpVaultRoot, peerEnds } from './helpers.js'
 import { readCard, type Card } from './result-card.js'
 
-const member = (id: string, role: string, brief: string, result: string, topic?: string): TeamMember =>
-  ({ id, parentId: null, depth: 1, role, brief, ...(topic ? { topic } : {}), lookup: true, state: 'released', sessionKey: `s-${id}`, hiredAt: '2026-11-17T04:21:10.414Z', result, review: { ok: true, note: 'auto' } }) as TeamMember
+const member = (id: string, role: string, brief: string, result: string, title?: string): TeamMember =>
+  ({ id, parentId: null, depth: 1, role, botId: `bot-${id}`, brief, ...(title ? { title } : {}), lookup: true, state: 'released', sessionKey: `s-${id}`, hiredAt: '2026-11-17T04:21:10.414Z', result, review: { ok: true, note: 'auto' } }) as TeamMember
 const card = (members: TeamMember[]): Card => readCard(continuationPrompt({ id: 't', goal: '', botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: members.map(m => ({ ...m, background: true as const })), hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report'))
 const count = (text: string, piece: string): number => text.split(piece).length - 1
 
@@ -48,11 +48,11 @@ test('R2 → k1: assign starts each teammate in the background and never closes 
   const reply = await tool.run(args, { task: '' })
   const started = JSON.parse(reply) as { started: { who: string; part: string }[]; addedToTeam?: string[] }
   expect(Object.keys(started).join(' ')).not.toMatch(/[가-힣]/)
-  expect(started.started).toEqual([{ who: '하늘', part: '데크 오븐 가격과 출시일' }, { who: '바다', part: '스파이럴 반죽기 가격과 출시일' }, { who: '마루', part: '발효기 가격과 출시일' }])
+  expect(started.started).toEqual([{ who: '하늘', part: '데크 오븐 가격과 출시일 조사' }, { who: '바다', part: '스파이럴 반죽기 가격과 출시일 조사' }, { who: '마루', part: '발효기 가격과 출시일 조사' }])
   expect(started.addedToTeam).toEqual(['하늘', '바다', '마루'])
   expect(tool.closes).toBeUndefined()
   const prompt = continuationPrompt(task, 'report'), { parts: reports, sources } = readCard(prompt)
-  expect(reports.map(r => [r.who, r.part, r.result])).toEqual([['하늘', undefined, answers['하늘']![0]], ['바다', undefined, answers['바다']![0]], ['마루', undefined, answers['마루']![0]]])
+  expect(reports.map(r => [r.who, r.part, r.result])).toEqual([['하늘', '데크 오븐 가격과 출시일 조사', answers['하늘']![0]], ['바다', '스파이럴 반죽기 가격과 출시일 조사', answers['바다']![0]], ['마루', '발효기 가격과 출시일 조사', answers['마루']![0]]])
   expect(reports.map(r => r.sources)).toEqual([[answers['하늘']![1]], [answers['바다']![1]], [answers['마루']![1]]])
   expect(sources).toEqual(Object.values(answers).map(([, page]) => page))
   expect(prompt).toContain('its source link')

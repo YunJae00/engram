@@ -58,7 +58,7 @@ const opener = (pages: Record<string, string>): AgentTool & { opened: string[] }
 }
 const at = new Date().toISOString()
 const settled = (topic: string, brief: string, said: string, sources: string[] = []): TeamMember => {
-  const m: TeamMember = { id: topic, parentId: null, depth: 1, role: `${topic} 조사`, topic, brief, lookup: true, state: 'working', sessionKey: 's', hiredAt: at }
+  const m: TeamMember = { id: topic, parentId: null, depth: 1, role: `${topic} 조사`, title: topic, brief, lookup: true, state: 'working', sessionKey: 's', hiredAt: at }
   settleMember(m, { answer: '', handBack: { items: [{ text: said, sources }], status: 'done' } }, at)
   return m
 }
@@ -202,7 +202,7 @@ describe('c18a rule 3: a first-hand read is the helper\'s evidence', () => {
     ]
     const all = card(parts)
     expect(['제천 조사', '밀양 조사', '여주 조사'].map(who => inside(all, who))).toEqual(['제천 청풍 케이블카는 어른 왕복 1만 8천 원이에요 [청풍](https://cable.example/jc)[1:https://cable.example/jc, 2:https://search.example/?q=x]', '밀양 얼음골 케이블카는 왕복 1만 6천 원이에요 [검색 결과](https://news.example/my)[3:https://search.example/?q=y]', '여주 케이블카는 왕복 1만 5천 원이에요 [여주](https://cable.example/yj)[4:https://cable.example/yj]'])
-    for (const who of ['제천 조사', '밀양 조사', '여주 조사']) expect(all).toContain(`- ${who} [done]:`)
+    for (const [i, topic] of ['제천', '밀양', '여주'].entries()) expect(all).toContain(`- helper ${i + 1} (${topic}) [done]:`)
     expect(parts.map(partOutcome)).toEqual(['found', 'found', 'found'])
     expect(all).not.toContain('못 찾았어요')
   })

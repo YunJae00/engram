@@ -42,7 +42,7 @@ it('C5 class: a quick model that would take 4.5 s is never asked about a teammat
   team.reportTo(() => reported())
   const began = Date.now()
   const out = JSON.parse(await team.tools('bot-b1', kit, () => undefined).find(t => t.name === 'assign')!.run({ ask: brief, parts: [{ who: '보람', brief }] }, { task: '' })) as { started: { who: string; part: string }[] }
-  expect(out.started).toEqual([{ who: '보람', part: '동네 벼룩시장 일정' }])
+  expect(out.started).toEqual([{ who: '보람', part: '다음 달 동네 벼룩시장 일정 정리' }])
   await report
   const task = (await listTasks(paths)).find(t => t.id === created.id)!, m = task.team!.members[0]!
   expect(Date.now() - began).toBeLessThan(4_000)

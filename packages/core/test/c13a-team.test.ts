@@ -20,19 +20,18 @@ const fact = (text: string, url: string, date?: string) => ({ text, url, site: n
 const back = (members: TeamMember[]): CardPart[] => readCard(continuationPrompt({ id: 't', goal: 'g', botId: 'lead', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team: { members, hires: members.length, maxHires: 8, maxDepth: 3, big: false } }, 'report')).parts
 
 test('no process sentence → k1: the lead is handed each of two parts with who did it, its name and its words, no count and no ready-made lead line, and is told to write one lead-in and no sections', () => {
-  const ferry = member({ id: 'm1', role: '하람', brief: '이번 주 여수 여객선 시간표 변경 조사', topic: '여수', result: '여수 거문도행 첫 배가 11월 17일부터 7시 40분으로 당겨졌어요. https://ferry.example.kr/yeosu/notice/1\n막배는 그대로 16시예요. https://ferry.example.kr/yeosu/notice/2' })
-  const pier = member({ id: 'm2', role: '이든', brief: '이번 주 통영 여객선 시간표 변경 조사', topic: '통영', result: '통영 욕지도행은 11월 18일부터 하루 한 편 늘었어요. https://ferry.example.kr/tongyeong/1' })
-  for (const parts of [[ferry, pier], [{ ...ferry, topic: undefined }, { ...pier, topic: undefined }]]) {
-    expect(back(parts)).toEqual([{ who: '하람', state: 'done', result: ferry.result }, { who: '이든', state: 'done', result: pier.result }])
-  }
+  const ferry = member({ id: 'm1', role: '하람', brief: '이번 주 여수 여객선 시간표 변경 조사', title: '여수', result: '여수 거문도행 첫 배가 11월 17일부터 7시 40분으로 당겨졌어요. https://ferry.example.kr/yeosu/notice/1\n막배는 그대로 16시예요. https://ferry.example.kr/yeosu/notice/2' })
+  const pier = member({ id: 'm2', role: '이든', brief: '이번 주 통영 여객선 시간표 변경 조사', title: '통영', result: '통영 욕지도행은 11월 18일부터 하루 한 편 늘었어요. https://ferry.example.kr/tongyeong/1' })
+  expect(back([ferry, pier])).toEqual([{ who: '하람', part: '여수', state: 'done', result: ferry.result }, { who: '이든', part: '통영', state: 'done', result: pier.result }])
+  expect(back([{ ...ferry, title: undefined }, { ...pier, title: undefined }])).toEqual([{ who: '하람', state: 'done', result: ferry.result }, { who: '이든', state: 'done', result: pier.result }])
 })
 
 test('the lead is given who did each part and where it stands as data: a finished part with its words, a part at work as working with none', () => {
-  const done = member({ id: 'm1', role: '하람', brief: '이번 주 여수 여객선 시간표 변경 3개 조사', topic: '여수', result: '거문도행 첫 배가 7시 40분으로 당겨졌어요. https://ferry.example.kr/yeosu/notice/1', review: { ok: true, note: 'auto: employee report' } })
-  const still = member({ id: 'm2', role: '이든', brief: '이번 주 통영 여객선 시간표 변경 조사', topic: '통영', state: 'working', sources: ['https://ferry.example.kr/tongyeong/'] })
-  const lost = member({ id: 'm3', role: '소율', brief: '이번 주 목포 여객선 시간표 변경 조사', topic: '목포', state: 'failed', result: 'Failed: it ended without an answer.', review: { ok: false, note: 'auto: employee report' } })
+  const done = member({ id: 'm1', role: '하람', brief: '이번 주 여수 여객선 시간표 변경 3개 조사', title: '여수', result: '거문도행 첫 배가 7시 40분으로 당겨졌어요. https://ferry.example.kr/yeosu/notice/1', review: { ok: true, note: 'auto: employee report' } })
+  const still = member({ id: 'm2', role: '이든', brief: '이번 주 통영 여객선 시간표 변경 조사', title: '통영', state: 'working', sources: ['https://ferry.example.kr/tongyeong/'] })
+  const lost = member({ id: 'm3', role: '소율', brief: '이번 주 목포 여객선 시간표 변경 조사', title: '목포', state: 'failed', result: 'Failed: it ended without an answer.', review: { ok: false, note: 'auto: employee report' } })
   const out = back([done, still, lost])
-  expect(out[0]).toEqual({ who: '하람', state: 'done', result: done.result })
+  expect(out[0]).toEqual({ who: '하람', part: '여수', state: 'done', result: done.result })
   expect(out[1]).toEqual({ who: '이든', part: '통영', state: 'working' })
   expect(out[2]).toMatchObject({ who: '소율', state: 'ended:error' })
 })
@@ -118,14 +117,14 @@ test('stack-13 (c13a r3 #1): a part added after the deadline answer is in the wh
   const { lateShown, lateOwed, markLate } = await import('../src/company-tools.js')
   const brief = (thing: string) => `이번 주 ${thing} 업데이트 조사`
   const team = { hires: 2, maxHires: 8, maxDepth: 2, big: false, members: [
-    member({ id: 'm1', role: '하람', brief: brief('피그마'), topic: '피그마', result: '피그마에 슬라이드 자동 정렬이 생겼어요. https://www.figma.com/release-notes/1' }),
-    member({ id: 'm2', role: '이든', brief: brief('캔바'), topic: '캔바', state: 'working' }),
+    member({ id: 'm1', role: '하람', brief: brief('피그마'), title: '피그마', result: '피그마에 슬라이드 자동 정렬이 생겼어요. https://www.figma.com/release-notes/1' }),
+    member({ id: 'm2', role: '이든', brief: brief('캔바'), title: '캔바', state: 'working' }),
   ] }
   const job = { id: 't9', goal: '피그마, 캔바 이번 주 업데이트 알아봐줘', botId: 'lead', state: 'waiting', turns: 1, createdAt: at, updatedAt: at, approvals: [], log: [], team } as DelegatedTask
   expect(markLate(job)).toEqual(['m2'])
   markTold(job, toldBy(job))
   lateShown(job)
-  job.team!.members.push(member({ id: 'm3', role: '하람', brief: brief('미로'), topic: '미로', state: 'working', late: true }))
+  job.team!.members.push(member({ id: 'm3', role: '하람', brief: brief('미로'), title: '미로', state: 'working', late: true }))
   const added = job.team!.members[2]!
   expect(added.late).toBe(true)
   Object.assign(job.team!.members[1]!, { state: 'done', result: '캔바가 표로 차트를 만드는 기능을 냈어요. https://www.canva.com/newsroom/1' })

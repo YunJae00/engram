@@ -204,7 +204,7 @@ describe('team hire tools', () => {
 
     const parts = ['m1', 'm2', 'm3'].map(id => { const one = part(id, `${id} 수온`, { lookup: true }); settleMember(one, id === 'm3' ? { answer: '속초 15도' } : handed(`${id} 12도`, [`https://sea.example/${id}`]), 'now'); return one })
     const reports = back(parts).parts
-    expect(reports.slice(0, 2).map(one => [one.who, one.state, one.result])).toEqual([['m1 수온', 'done', 'm1 12도'], ['m2 수온', 'done', 'm2 12도']])
+    expect(reports.slice(0, 2).map(one => [one.who, one.state, one.result])).toEqual([['helper 1', 'done', 'm1 12도'], ['helper 2', 'done', 'm2 12도']])
     expect(parts.map(one => [one.review?.note, one.unfinished])).toEqual([[AUTO_REVIEW, undefined], [AUTO_REVIEW, undefined], [undefined, true]])
     expect(JSON.stringify(reports)).not.toContain('속초 15도')
   })
@@ -338,7 +338,7 @@ describe('team hire tools', () => {
   it('carries every member\'s page in its own report of the one hand-back, and a member with none carries none', () => {
     const part = (id: string, role: string, result: string, sources?: string[]): TeamMember => ({ id, parentId: null, depth: 1, role, brief: role, state: 'released', sessionKey: id, hiredAt: '', result, ...(sources ? { sources } : {}) })
     const members = [part('m1', '빵집', '3월 4일에 열어요.', ['https://bakery.example/open']), part('m2', '둘레길', '2구간이 막혔어요.', ['https://park.example/notice/7']), part('m3', '여객선', '시간표를 못 찾았어요.')]
-    expect(back(members).parts.map(r => [r.who, r.sources])).toEqual([['빵집', ['https://bakery.example/open']], ['둘레길', ['https://park.example/notice/7']], ['여객선', undefined]])
+    expect(back(members).parts.map(r => [r.who, r.sources])).toEqual([['helper 1', ['https://bakery.example/open']], ['helper 2', ['https://park.example/notice/7']], ['helper 3', undefined]])
   })
 
   it('an empty lookup part is sent back to keep looking while time is left, and its nothing is accepted once no round fits', async () => {
@@ -396,7 +396,7 @@ describe('team hire tools', () => {
     const busy = (botId: string, n: number): DelegatedTask => ({ ...structuredClone(w.task), id: `t-${botId}`, botId, team: { members: Array.from({ length: n }, (_, i) => ({ id: `m${i + 1}`, parentId: null, depth: 1, role: `kiln ${i + 1}`, brief: 'glaze firing slots', state: 'working' as const, sessionKey: `${botId}${i}`, hiredAt: '2026-11-30T00:00:00.000Z' })), hires: n, maxHires: 6, maxDepth: 2, big: false } })
     w.others.push(busy('b2', 5), busy('b3', 3))
     const ask = { ask: 'Pottery class times this Saturday', parts: [{ brief: 'Pottery class times this Saturday' }] }
-    expect((await w.assign(ask)).refused).toEqual([{ who: 'Pottery class times ', reason: 'Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.' }])
+    expect((await w.assign(ask)).refused).toEqual([{ who: 'Pottery class times this Saturday', reason: 'Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.' }])
     expect(w.later).toEqual([])
     w.others[1]!.state = 'done'
     expect((await w.assign(ask)).started).toHaveLength(1)
@@ -415,8 +415,8 @@ describe('team hire tools', () => {
   it('a part that needs the person reaches the one result with its question, and the lead is told to close with it', () => {
     const asking = part('m1', '조사팀', { state: 'waiting', result: '이 메일 보내도 될까요?' })
     const card = cardOf([asking])
-    expect(readCard(card).parts).toEqual([{ who: '조사팀', state: 'asking', result: '이 메일 보내도 될까요?' }])
-    expect(readCard(card).fact).toContain('waiting on the person\'s answer: 조사팀.')
+    expect(readCard(card).parts).toEqual([{ who: 'helper 1', state: 'asking', result: '이 메일 보내도 될까요?' }])
+    expect(readCard(card).fact).toContain('waiting on the person\'s answer: helper 1.')
     expect(card).not.toContain('review_member')
   })
 
@@ -649,7 +649,7 @@ it('c6: a lookup part is accepted by its hand-back alone; one cut short or faile
   const maker = part('m4', '표', { state: 'done', result: '표를 만들었어요' })
   expect(members.map(m => [m.state, m.review?.note, m.unfinished])).toEqual([['done', undefined, true], ['done', AUTO_REVIEW, undefined], ['done', undefined, true]])
   const reports = back([...members, maker]).parts
-  expect([reports[1], reports[3]].map(one => [one!.who, one!.state])).toEqual([['갤럭시 S27', 'done'], ['표', 'done']])
+  expect([reports[1], reports[3]].map(one => [one!.who, one!.state])).toEqual([['helper 2', 'done'], ['helper 4', 'done']])
 })
 
 it('c6: a lone lookup keeps the address it handed back, and the results page it read is noted; nothing renames its link afterwards', async () => {
@@ -681,7 +681,7 @@ it('c7 R2: the run\'s three results reach the lead with their own pages, a blog 
     part('m3', 'ferry', '첫 배는 6시 40분이에요. https://ferry.example/timetable', ['https://ferry.example/timetable']),
   ]
   const { parts } = back(members)
-  expect(parts.map(r => [r.who, r.result, r.sources])).toEqual(members.map(m => [m.role, m.result, m.sources]))
+  expect(parts.map(r => [r.who, r.result, r.sources])).toEqual(members.map((m, i) => [`helper ${i + 1}`, m.result, m.sources]))
   expect(new Set(parts.flatMap(r => r.sources ?? []).map(url => new URL(url).hostname)).size).toBe(3)
 })
 

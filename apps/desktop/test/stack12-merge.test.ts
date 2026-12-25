@@ -17,7 +17,7 @@ beforeEach(() => { fakeClock() })
 
 const AT = '2026-11-18T03:00:00.000Z'
 const member = (id: string, role: string, brief: string, topic: string, over: Partial<TeamMember> = {}): TeamMember =>
-  ({ id, parentId: null, depth: 1, role, brief, topic, botId: `bot-${id}`, lookup: true, background: true, state: 'working', sessionKey: `s-${id}`, hiredAt: AT, ...over })
+  ({ id, parentId: null, depth: 1, role, brief, title: topic, botId: `bot-${id}`, lookup: true, background: true, state: 'working', sessionKey: `s-${id}`, hiredAt: AT, ...over })
 const settled = (m: TeamMember, answer: string, sources: string[] = []): TeamMember => {
   settleMember(m, answer ? { answer: '', handBack: { items: [{ text: answer, sources }], status: 'done' } } : { answer: '' }, AT)
   return m
@@ -68,7 +68,7 @@ describe('stack-12 merge: rule 7, a part at work or with no data is labeled (and
   it('the hand-back: the part at work is handed back as working with no words, and the part that read a page and handed nothing back as unfinished, never as done', () => {
     const members = parts(), got = handed(members)
     expect(members.map(partOutcome)).toEqual(['found', 'working', 'unfinished'])
-    expect(got.map(one => [one.who, one.part, one.state, one.result ?? ''])).toEqual([['라온', undefined, 'done', '북한산 산악회가 11월 22일에 야간 산행을 열어요. https://bukhan.example/notice/1'], ['보람', '관악산', 'working', ''], ['세찬', '도봉산', 'ended:no-result', '']])
+    expect(got.map(one => [one.who, one.part, one.state, one.result ?? ''])).toEqual([['라온', '북한산', 'done', '북한산 산악회가 11월 22일에 야간 산행을 열어요. https://bukhan.example/notice/1'], ['보람', '관악산', 'working', ''], ['세찬', '도봉산', 'ended:no-result', '']])
     expect(members[2]).toMatchObject({ state: 'done', unfinished: true })
     expect(members[2]!.result).toBeUndefined()
   })

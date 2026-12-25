@@ -54,8 +54,8 @@ describe('one job card per job', () => {
 
   it('an unnamed helper is a row of its own with its step, and a part passed on is a row indented under the part that passed it', () => {
     const jobs: RoomJobsDto = { jobs: [{ id: 'j7', parts: [
-      { id: 'h1', brief: '모종 값 찾기', state: 'running', step: 'open_page' },
-      { id: 'h2', brief: '거름 값 찾기', state: 'done' },
+      { id: 'h1', brief: '모종 값 찾기', state: 'running', helper: 1, step: 'open_page' },
+      { id: 'h2', brief: '거름 값 찾기', state: 'done', helper: 2 },
       piece('수수', 2, 'done', { children: [piece('메밀', 0, 'running', { step: 'search_web' })] }),
       piece('기장', 3, 'running', { under: 'p2' }),
     ] }] }

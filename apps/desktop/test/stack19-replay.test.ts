@@ -17,7 +17,7 @@ const lead = async (draft: string, ask: string): Promise<{ answer: string; quick
   return { answer: out.answer, quick }
 }
 const at = new Date().toISOString()
-const helper = (id: string, role: string, said: string, sources: string[], topic = `${role} 날씨`): TeamMember => ({ id, parentId: null, depth: 1, role, topic, brief: `${role}의 오늘 날씨 조사`, lookup: true, background: true, state: 'released', review: { ok: true, note: 'auto' }, sessionKey: `s-${id}`, hiredAt: at, said, sources, result: said })
+const helper = (id: string, role: string, said: string, sources: string[], topic = `${role} 날씨`): TeamMember => ({ id, parentId: null, depth: 1, role, title: topic, brief: `${role}의 오늘 날씨 조사`, lookup: true, background: true, state: 'released', review: { ok: true, note: 'auto' }, sessionKey: `s-${id}`, hiredAt: at, said, sources, result: said })
 const NAVER = (q: string): string => `https://search.naver.com/search.naver?query=${encodeURIComponent(q)}`
 
 describe('stack-19 replay T1 (cleanup run, tasks.json t-mwm6fgpt): four found helpers, 대구 added mid-work', () => {
@@ -31,7 +31,7 @@ describe('stack-19 replay T1 (cleanup run, tasks.json t-mwm6fgpt): four found he
     const team = members.map(m => m.id === 'h4' ? { ...m, hiredAt } : m)
     const out = handed(team)
     console.log(`stack-19 replay T1 (${_what}):\n${out.map(one => one.result).join('\n')}`)
-    expect(out.map(one => one.who)).toEqual(['서울', '부산', '제주', '대구'])
+    expect(out.map(one => one.who)).toEqual(['helper 1', 'helper 2', 'helper 3', 'helper 4'])
     expect(out.map(one => one.result)).toEqual(members.map(m => m.result))
     expect(team.map(partOutcome)).toEqual(['found', 'found', 'found', 'found'])
     expect(out[0]!.result).toContain('3.7')
@@ -51,7 +51,7 @@ describe('stack-19 replay R2 shape: three found helpers, the writer late', () =>
     const began = Date.now(), out = handed(members)
     console.log(`stack-19 replay R2:\n${out.map(one => one.result).join('\n')}`)
     expect(Date.now() - began).toBeLessThan(300)
-    expect(out.map(one => one.who)).toEqual(['iphone18', 'galaxyS27', 'pixel11'])
+    expect(out.map(one => one.who)).toEqual(['helper 1', 'helper 2', 'helper 3'])
     for (const [i, text, url] of [[0, '125만 원', S.iphone], [1, '120만 원대', S.galaxy], [2, '799달러', S.pixel]] as const) { expect(out[i]!.result).toContain(text); expect(out[i]!.result).toContain(url); expect(out[i]!.sources).toEqual([url]) }
     expect(JSON.stringify(out)).not.toContain('못 찾았어요')
     expect(out).toHaveLength(3)
@@ -78,9 +78,9 @@ describe('stack-19 replay R3/H6 shape: as many sure in-period rows as asked', ()
 describe('stack-19 replay C6 (cleanup run, tasks.json t-mwm6ixkg): the writer\'s lead stays first, the made-from fact once', () => {
   const items = ['12월 2일부터 4일까지 코엑스에서 열리는 소프트웨이브 2026, 입장료 무료! 일반 참관객이라면 3일이나 4일 방문을 추천해요.', '생성형 AI와 클라우드 트렌드가 궁금하다면, 12월 서울에서 열리는 ACC 2026 IT 컨퍼런스를 놓치지 마세요.', '네이버클라우드가 12월 서울 중구에서 진행하는 AI Expert 공인교육, 지금 관심 있다면 확인해보세요.']
   const brief = '홍보 문구 3개 뽑기\n\nHanded over by 지민 (their job: 다음 달 서울 IT 행사 일정 정리). Work from this result, and keep the facts you use from it as they are:\n소프트웨이브 2026이 12월 2일부터 4일까지 코엑스에서 열려요. — https://www.coex.co.kr/sw2026/\nACC 2026 행사가 12월에 서울에서 열려요. — https://itsight.zdnet.co.kr/acc2026/main.html'
-  const seoyeon: TeamMember = { id: 'c6', parentId: null, depth: 1, role: '서연', topic: '초대 글귀', brief, botId: 'bot-seo', writer: true, background: true, state: 'done', sessionKey: 's-c6', hiredAt: at, result: items.join('\n') }
+  const seoyeon: TeamMember = { id: 'c6', parentId: null, depth: 1, role: '서연', title: '초대 글귀', brief, botId: 'bot-seo', writer: true, background: true, state: 'done', sessionKey: 's-c6', hiredAt: at, result: items.join('\n') }
   it('nothing is moved, and no host made-from sentence is added', async () => {
-    expect(handed([seoyeon])).toEqual([{ who: '서연', state: 'done', result: items.join('\n') }])
+    expect(handed([seoyeon])).toEqual([{ who: '서연', part: '초대 글귀', state: 'done', result: items.join('\n') }])
     const first = '서연이 지민이 찾은 행사로 글귀 세 줄을 썼어요.'
     const draft = [first, ...items.map((item, i) => `${i + 1}. ${item}`), '[코엑스](https://www.coex.co.kr/sw2026/) · [지디넷코리아](https://itsight.zdnet.co.kr/acc2026/main.html)'].join('\n')
     const out = await lead(draft, '지민이 찾은 걸 서연이 받아서 글귀 세 줄 쓰게 해')

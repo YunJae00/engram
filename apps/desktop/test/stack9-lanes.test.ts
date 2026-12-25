@@ -62,7 +62,7 @@ it('stack-9: a teammate\'s line on how many there are is handed to the lead once
     sources: ['https://search.naver.com/search.naver?query=x'], review: { ok: true, note: 'auto' } }
   const task = { id: 't', goal: m.brief, botId: 'lead', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [m as TeamMember], hires: 1, maxHires: 8, maxDepth: 3, big: false } } as DelegatedTask
   const out = continuationPrompt(task, 'report')
-  expect(readCard(out).parts).toEqual([{ who: '지민', state: 'done', result: m.result, sources: m.sources }])
+  expect(readCard(out).parts).toEqual([{ who: '지민', part: m.title, state: 'done', result: m.result, sources: m.sources }])
   expect(out.match(/확실한 일정은 이거 하나예요/g)).toHaveLength(1)
   expect(out).not.toMatch(/지민이 찾아보니|\[출처\]/)
 })
