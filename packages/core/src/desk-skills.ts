@@ -29,7 +29,7 @@ export const DESK_SKILL_UNUSED_MS = 30 * 86_400_000
 const FAILURES = 2
 const FIELD = 'skills'
 
-const fold = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
+export const fold = (text: string): string => text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 export const deskSkillKey = (app: string, goal: string): string =>
   createHash('sha256').update(`${fold(app)}\0${fold(goal)}`).digest('hex')
 

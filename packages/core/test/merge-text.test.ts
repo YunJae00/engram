@@ -53,18 +53,19 @@ describe('the merge turn and the team tools: one result text in both merge turns
   it('assign, steer and schedule say what one call does and returns, at most 220, with no Korean and no other tool\'s name; schedule ends no turn', () => {
     const assign = assignTool({} as VaultPaths, host, () => undefined), steer = steerTool({} as VaultPaths, host, () => undefined)
     const duty = scheduleTool({ ...SCHEDULE, watchable: ['notifications'] }), plain = scheduleTool(SCHEDULE)
-    expect([assign, steer, duty, plain].map(tool => tool.description.length)).toEqual([214, 169, 178, 178])
+    expect([assign, steer, duty, plain].map(tool => tool.description.length)).toEqual([197, 169, 178, 178])
     for (const tool of [assign, steer, duty]) expect(tool.description).not.toMatch(/\p{Script=Hangul}|\b(?:assign|steer|schedule|stop)\b/u)
     expect(duty.closes).toBeUndefined()
     const args = assign.argsSchema as { properties: { ask: { description: string }; parts: { items: { properties: Record<string, { description: string }> } }; then: { properties: { after: { description: string } } } } }
-    expect([args.properties.ask.description, ...['who', 'brief', 'want', 'period', 'make'].map(name => args.properties.parts.items.properties[name]!.description), args.properties.then.properties.after.description]).toEqual([
-      'The ask card: what was asked, count, period and every constraint, in the person\'s words.',
-      'A teammate\'s name exactly as on the team; empty for an unnamed helper.',
-      'This part only, at most 3 lines.',
-      'The count, when the ask counts.',
-      'Dates the items must fall in, from and to as YYYY-MM-DD.',
-      'True only to make or change a file or act on a page.',
-      'Whose part hands over; the first when left out.',
+    expect([args.properties.ask.description, ...['who', 'covers', 'brief', 'want', 'period', 'make'].map(name => args.properties.parts.items.properties[name]!.description), args.properties.then.properties.after.description]).toEqual([
+      'The ask card: what was asked, count, period, every constraint, in their words.',
+      'A name on the team; empty for a helper.',
+      'What it covers, a few words.',
+      'This part, at most 3 lines.',
+      'The count, when it counts.',
+      'Dates items must fall in, from and to as YYYY-MM-DD.',
+      'True to make or change a file or act on a page.',
+      'Whose part hands over; default first.',
     ])
   })
 

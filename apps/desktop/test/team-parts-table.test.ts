@@ -259,7 +259,7 @@ it('stop: nothing runs afterwards, the finished part keeps its result and the st
   const w = await desk('stop', async (deps, prompt, options: Options = {}) => {
     runs++
     options.onStart?.()
-    if (prompt.includes('서연')) { await hand(deps.tools, '막배는 저녁 여섯 시예요.'); return found }
+    if (prompt.split('\n\nThe job board')[0]!.includes('서연')) { await hand(deps.tools, '막배는 저녁 여섯 시예요.'); return found }
     return hang(options.signal)
   })
   await w.assign([{ who: '다온', brief: '다온: 첫 배 시간' }, { who: '서연', brief: '서연: 막배 시간' }])

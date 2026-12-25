@@ -1,6 +1,6 @@
 import { place, type Place } from '../shared/place.js'
 import { join } from 'node:path'
-import { priorOutputLines, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, handOverFirst, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { priorOutputLines, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, handOverFirst, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -73,6 +73,7 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
 export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failure?: unknown; first?: string; delegated?: true; passed?: true }
 
 const DELEGATING: readonly string[] = ['assign', 'ask_teammate', BUILD_TOOL.name]
+const PARTS_OUT = JSON.stringify({ refused: { reason: 'parts-out', work: 'the parts of this job are with the teammates and helpers now; their one result comes here by itself' } })
 const PASS_TOOL = { name: 'pass', description: 'Nobody named you here and you have nothing to add for your own part: end your turn, and nothing of yours is shown.', argsSchema: { type: 'object', properties: {} } }
 const startedWork = (tool: string, fact: string): boolean => {
   try {
@@ -177,13 +178,16 @@ export async function answer(world: World, message: string, options: AnswerOptio
   let first: string | undefined, firstKept: Promise<void> = Promise.resolve(), delegations = 0, nothingToAdd = false
   const handedOff = (): boolean => first !== undefined && !heard.length && delegations > 0
   const handing: Promise<void>[] = []
+  const heard: string[] = []
+  const partsOut = async (): Promise<boolean> => { await Promise.all(handing); return delegations > 0 && !heard.length }
+  const withOthers = (tool: AgentTool): boolean => !teammate && WEB_READS.has(tool.name)
   const kept = (tool: AgentTool): AgentTool => ({ ...tool, run: async (args, ctx) => {
     await firstKept
+    if (withOthers(tool) && await partsOut()) return PARTS_OUT
     const fact = tool.run(args, ctx)
     if (DELEGATING.includes(tool.name)) handing.push(fact.then(said => { if (startedWork(tool.name, said)) delegations++ }, () => undefined))
     return fact
-  }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return tool.runRich!(args, ctx) } } : {}) })
-  const heard: string[] = []
+  }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return withOthers(tool) && await partsOut() ? { text: PARTS_OUT } : tool.runRich!(args, ctx) } } : {}) })
   const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); return words })
   let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native))
   let memory: string | undefined
@@ -231,7 +235,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const bots = await loadBots(paths)
     const named = room || internal ? [] : mentions(message, mentionRoster(bots, botId)).map(id => bots.find(bot => bot.id === id)!.name.trim())
     const peers = internal || !everyTool.some(tool => tool.name === 'ask_peer') ? [] : mentions(message, peerRoster((await readFriends(paths)).friends, bots))
-    const roster = [await teamContext(paths, botId, jobs), named.length ? `Named with @ in this message: ${named.join(', ')}.` : '', peers.length ? `Friends' bots named with @ in this message, to ask with ask_peer: ${peers.join(', ')}.` : ''].filter(Boolean).join('\n')
+    const roster = [await teamContext(paths, botId, jobs, true), named.length ? `Named with @ in this message: ${named.join(', ')}.` : '', peers.length ? `Friends' bots named with @ in this message, to ask with ask_peer: ${peers.join(', ')}.` : ''].filter(Boolean).join('\n')
     const handedOut = internal ? '' : jobFacts(jobs, room?.id ?? botId, new Date(), (task, part) => partStep(`${task}/${part}`))
     const me = bots.find(bot => bot.id === botId)
     const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []

@@ -6,7 +6,7 @@ import { laneTabs, registerBrowserTabs, selectTab } from './browser-tabs.js'
 import { registerAsideIpc } from './aside-ipc.js'
 import { liveJobs, stopper } from './turn-stop.js'
 import { watchDeskHud } from './desk-hud.js'
-import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps } from './midstream-followup.js'
+import { closeFollowUps, dropFollowUps, followUp, followUpSaid, openFollowUps, readingFollowUps, takeFollowUps, takeNotes } from './midstream-followup.js'
 import { answering, notePartStep, onPartStep, takeAsides, turnGoals, turnIds, workSoFar } from './turn-state.js'
 import type { EngineStatusDto, FriendSheetDto, RoomLineDto } from '../shared/types.js'
 import { synchronizeFilingProbe } from './vault.js'
@@ -1066,7 +1066,7 @@ export function registerIpc(ctx: VaultContext): Voice {
   app.once('before-quit', () => { closing = true })
   const { talk, heardBy } = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), speaking: room => tasks.floor.speaking(room), broadcast, busy: botId => !!tasks.doing(botId), stop: room => stopChat(botChannel(room)) })
   onPartStep(() => broadcast({ type: 'tasks:changed' }))
-  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), partCards: job => tasks.partCards(job), closeSession: closeEngineSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => broadcast({ type: 'tasks:changed' }), stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, peers: { reads: (job, part) => tasks.peers.reads(job, part), brief: (job, part, line) => tasks.peers.brief(job, part, line), drop: (job, parts) => tasks.peers.drop(job, parts) }, closing: () => closing })
+  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), partCards: job => tasks.partCards(job), closeSession: closeEngineSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => broadcast({ type: 'tasks:changed' }), stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, peers: { reads: (job, part) => tasks.peers.reads(job, part), brief: (job, part, line) => tasks.peers.brief(job, part, line), note: (job, part, line) => tasks.peers.note(job, part, line), drop: (job, parts) => tasks.peers.drop(job, parts) }, closing: () => closing })
   const tasks = taskRunner({
     paths,
     closing: () => closing,
@@ -1507,7 +1507,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\n') }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const rewriting = !!reporting && !!await keptTurn(paths, view?.id ?? bot.id, resultKey(reporting.id))
-      const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel))
+      const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel), 1, () => takeNotes(channel))
       peer?.handed.addEventListener('abort', () => closeFollowUps(channel), { once: true })
       const steered: string[] = []
       const appFirst = request.pill && turn && !recovery && !peer ? everyTool.find(tool => tool.name === USE_APP) : undefined

@@ -26,16 +26,16 @@
       "codex": { "system": 1935, "tools": 55, "toolChars": 25639, "turn": 3245, "conversation": 34385, "fixedTypical": 30821, "fixedCap": 65314, "withMessage": null, "withAttachments": null }
     },
     "teammate-reading": {
-      "claude": { "system": 748, "tools": 11, "toolChars": 3429, "turn": 354, "conversation": 0, "fixedTypical": 4531, "fixedCap": 4531, "withMessage": null, "withAttachments": null },
-      "codex": { "system": 748, "tools": 11, "toolChars": 3286, "turn": 354, "conversation": 0, "fixedTypical": 4390, "fixedCap": 4390, "withMessage": null, "withAttachments": null }
+      "claude": { "system": 726, "tools": 11, "toolChars": 3429, "turn": 495, "conversation": 0, "fixedTypical": 4531, "fixedCap": 4531, "withMessage": null, "withAttachments": null },
+      "codex": { "system": 726, "tools": 11, "toolChars": 3286, "turn": 495, "conversation": 0, "fixedTypical": 4390, "fixedCap": 4390, "withMessage": null, "withAttachments": null }
     },
     "teammate-maker": {
-      "claude": { "system": 1137, "tools": 45, "toolChars": 18083, "turn": 371, "conversation": 0, "fixedTypical": 19591, "fixedCap": 19591, "withMessage": null, "withAttachments": null },
-      "codex": { "system": 1137, "tools": 45, "toolChars": 17498, "turn": 371, "conversation": 0, "fixedTypical": 19008, "fixedCap": 19008, "withMessage": null, "withAttachments": null }
+      "claude": { "system": 1115, "tools": 45, "toolChars": 18083, "turn": 500, "conversation": 0, "fixedTypical": 19591, "fixedCap": 19591, "withMessage": null, "withAttachments": null },
+      "codex": { "system": 1115, "tools": 45, "toolChars": 17498, "turn": 500, "conversation": 0, "fixedTypical": 19008, "fixedCap": 19008, "withMessage": null, "withAttachments": null }
     },
     "teammate-writer": {
-      "claude": { "system": 742, "tools": 11, "toolChars": 3429, "turn": 718, "conversation": 0, "fixedTypical": 4889, "fixedCap": 4889, "withMessage": null, "withAttachments": null },
-      "codex": { "system": 742, "tools": 11, "toolChars": 3286, "turn": 718, "conversation": 0, "fixedTypical": 4748, "fixedCap": 4748, "withMessage": null, "withAttachments": null }
+      "claude": { "system": 720, "tools": 11, "toolChars": 3429, "turn": 1003, "conversation": 0, "fixedTypical": 5034, "fixedCap": 5034, "withMessage": null, "withAttachments": null },
+      "codex": { "system": 720, "tools": 11, "toolChars": 3286, "turn": 1003, "conversation": 0, "fixedTypical": 4893, "fixedCap": 4893, "withMessage": null, "withAttachments": null }
     },
     "helper": {
       "claude": { "system": 421, "tools": 9, "toolChars": 2529, "turn": 97, "conversation": 0, "fixedTypical": 3047, "fixedCap": 3047, "withMessage": null, "withAttachments": null },

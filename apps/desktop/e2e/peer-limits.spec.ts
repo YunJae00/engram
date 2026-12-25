@@ -60,6 +60,31 @@ test('seven asks from one bot to another inside an hour: six requests land in th
   await expect(mine.locator(NO_ERROR)).toHaveCount(0)
 })
 
+test('three parts with their own labels go to three bots, a fourth with a label already taken is refused with its owner, and each bot works from a board that lists the others and never itself', async () => {
+  const parts = [{ who: '도경', covers: '통영 굴 값', brief: '통영 굴 도매 값 알아보기' }, { who: '은솔', covers: '여수 갓김치 값', brief: '여수 갓김치 한 통 값 알아보기' }, { who: '채윤', covers: '벌교 꼬막 값', brief: '벌교 꼬막 한 망 값 알아보기' }]
+  const world = await peerWorld('e2e-peer-board', ['하람', '도경', '은솔', '채윤', '지후'], {
+    하람: [[{ say: '셋한테 나눠 맡길게요.' }, assign(...parts, { who: '지후', covers: '통영  굴 값', brief: '통영 굴 소매 값 알아보기' })], [{ say: '세 군데 값을 모았어요.' }]],
+    ...Object.fromEntries(parts.map(({ who }) => [who, [[{ say: '알아볼게요.' }, { wait: 3000 }, handBack('{{board}}')]]])),
+    지후: [[{ say: '이 말은 나오면 안 돼요.' }]],
+  })
+  app = await world.launch()
+  const sender = world.bots['하람']!
+  const mine = await say(app, sender, '남해안 세 군데 특산물 값을 한 명씩 맡겨 줘')
+  await expect(mine.getByTestId('job-row')).toHaveCount(3, { timeout: 30_000 })
+  const assigned = async (): Promise<string[]> => (await readAudit(world.paths, new Date().toISOString().slice(0, 10))).filter(entry => entry.kind === 'result' && entry.tool === 'assign').map(entry => entry.detail ?? '')
+  await expect.poll(async () => (await assigned()).length).toBe(1)
+  expect(JSON.parse((await assigned())[0]!)).toMatchObject({ started: parts.map(({ who, covers }) => ({ who, part: covers })), refused: [{ who: '지후', part: '통영 굴 값', reason: 'same-part', owner: '도경' }] })
+  await expect.poll(() => visibleRows(mine), { timeout: 60_000 }).toEqual(['나:남해안 세 군데 특산물 값을 한 명씩 맡겨 줘', '봇:셋한테 나눠 맡길게요.', ...parts.map(({ who }) => `항목:${who}·끝났어요`), '봇:세 군데 값을 모았어요.'])
+  expect(await room(world.paths, world.bots['지후']!)).toEqual([])
+  const members = (await jobs(world.paths, sender))[0]!.team!.members
+  for (const [at, { who }] of parts.entries()) {
+    const board = members.find(m => m.role === who)!.handBack!.items[0]!.text.split('\n')
+    expect(board, who).toEqual([`Ask card: ${[...parts.map(part => part.brief), '통영 굴 소매 값 알아보기'].join(', ')}`, 'The other parts, each theirs to cover:', ...parts.filter((_, other) => other !== at).map(part => `- ${part.who}, "${part.covers}" [still working]`)])
+    expect(board.join('\n')).not.toMatch(/[\\/]|\b[0-9a-f]{8}\b/)
+  }
+  await expect(mine.locator(NO_ERROR)).toHaveCount(0)
+})
+
 test('seven named parts for one job: six markers are made and the tool result gives the seventh as refused for the open limit', async () => {
   const names = ['도경', '은솔', '채윤', '지후', '서우', '나은', '로운']
   const world = await peerWorld('e2e-peer-open', ['하람', ...names], {

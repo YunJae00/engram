@@ -38,8 +38,8 @@ describe('what a teammate, a handed-over teammate and a helper read: section 2.5
   it('identity is said once, in the system\'s first line, with the name and the role on the team; the turn names nobody', () => {
     for (const engine of ENGINES) {
       const { reading, handed, helper } = seen[engine]
-      expect(reading.system.split('\n')[0]).toBe('You are Haneul, research, on this person\'s team. A colleague who talks with the person gave you one part of a job: do that part only and hand it back. You never write to the person.')
-      expect(handed.system.split('\n')[0]).toBe('You are Bora, copy, on this person\'s team. A colleague who talks with the person gave you one part of a job: do that part only and hand it back. You never write to the person.')
+      expect(reading.system.split('\n')[0]).toBe('You are Haneul, research, on this person\'s team. A colleague who talks with the person gave you one part of a job: hand it back. You never write to the person.')
+      expect(handed.system.split('\n')[0]).toBe('You are Bora, copy, on this person\'s team. A colleague who talks with the person gave you one part of a job: hand it back. You never write to the person.')
       expect(helper.system.split('\n')[0]).toBe('You look into one question for a colleague who does the rest of the work. Only read. Bring back what you found, briefly, with the addresses it came from, and say plainly what you could not find.')
       for (const job of [reading, handed, helper]) expect(`${job.system}\n${job.prompt}`.match(/You are |You look into/g)).toHaveLength(1)
     }
@@ -63,7 +63,7 @@ describe('what a teammate, a handed-over teammate and a helper read: section 2.5
   it('sizes after section 2.5, the same on both engines\' turns', () => {
     const sizes = (engine: EngineId) => Object.fromEntries(Object.entries(seen[engine]).map(([name, job]) => [name, [job.system.length, job.prompt.length]]))
     const rule = OUTSIDE_RULE.length - 143, wrapper = outside('', 'Haneul').length
-    expect(sizes('claude')).toEqual({ reading: [742 + rule, 354], handed: [736 + rule, 629 + wrapper], helper: [415 + rule, 100] })
+    expect(sizes('claude')).toEqual({ reading: [720 + rule, 495], handed: [714 + rule, 914 + wrapper], helper: [415 + rule, 100] })
     for (const name of ['reading', 'handed', 'helper'] as const) expect(seen.codex[name].system).toBe(seen.claude[name].system)
     const keyless = (text: string) => text.replace(/, key [0-9a-f]{8}\]/g, ', key ________]')
     for (const name of ['reading', 'handed', 'helper'] as const) expect(keyless(seen.codex[name].prompt)).toBe(keyless(seen.claude[name].prompt))

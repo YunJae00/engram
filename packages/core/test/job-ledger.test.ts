@@ -4,8 +4,9 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { friendLanded, reopenFriendPart, teamFiles } from '../src/company-tools.js'
 import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { backToWork, closeJob, fateTag, handedBackYet, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partFact, resultOwed, resultFacts, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
-import { TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
+import { backToWork, closeJob, fateTag, handedBackYet, jobBoard, landedLine, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partFact, resultOwed, resultFacts, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
+import { memberTask, TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
+import { handoffBrief } from '../src/company-tools.js'
 import type { VaultPaths } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import { readCard } from './result-card.js'
@@ -454,5 +455,51 @@ describe('a room has one open job, looked up by the room and not by the bot', ()
     expect(openJobOf([turnOnly, told, ended, forPeer, other], 'lead')).toBeUndefined()
     expect(openJobOf([open, other], 'group-1')?.id).toBe('t-other')
     expect(openJobOf([job([found('a', { told: true }), part('b', 'working')], { id: 't-half' })], 'lead')?.id).toBe('t-half')
+  })
+})
+
+describe('the job board a part works from', () => {
+  const harbor = found('a', { title: 'harbor timetable', handBack: { items: [{ text: 'First boat 07:10 from the east pier, every forty minutes until the last one at dusk', sources: ['https://ferry.example/a', 'tide notes'] }, { text: 'Winter sailings stop on Mondays', sources: ['https://ferry.example/a'] }], status: 'done' } })
+  const fares = part('b', 'working', { title: 'fares' }), helper = part('c', 'hired', { role: UNNAMED, botId: undefined as never, title: 'cabins' })
+  delete (helper as Partial<TeamMember>).botId
+  const board = job([harbor, fares, helper])
+
+  it('lists the ask card and every other part with who has it, its label, its state and what it handed back, and never the reader\'s own part', () => {
+    expect(jobBoard(board, 'b')).toBe([
+      'The job board, from live state:',
+      'Ask card: Ferry times to the three islands, one per mate',
+      'The other parts, each theirs to cover:',
+      '- mate a, "harbor timetable" [done]: First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: https://ferry.example/a, tide notes',
+      '- "cabins" [still working]',
+    ].join('\n'))
+    expect(jobBoard(board, 'a')).not.toContain('harbor timetable')
+    expect(jobBoard(board, 'a')).toContain('- mate b, "fares" [still working]')
+  })
+
+  it('carries no id, session key or path of any part', () => {
+    const text = [jobBoard(board), landedLine(harbor), jobFacts([board], 'lead', NOW)].join('\n')
+    for (const m of board.team!.members) { expect(text).not.toContain(m.sessionKey); if (m.botId) expect(text).not.toContain(m.botId) }
+    expect(text).not.toContain(board.id)
+    expect(text).not.toMatch(/(?:^|[\s"(])(?:\/|~\/|[A-Za-z]:\\)[\w.-]+\//m)
+  })
+
+  it('a landed part is one line: who, the label, the first words of its items and their sources', () => {
+    expect(landedLine(harbor)).toBe('Landed on the job board: mate a, "harbor timetable": First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: https://ferry.example/a, tide notes')
+    expect(landedLine(harbor).split('\n')).toHaveLength(1)
+  })
+
+  it('a part\'s task holds the board after the whole ask, and a handed-over part holds the giver\'s result and the board', () => {
+    const task = memberTask(fares, board.goal, undefined, NOW, {}, jobBoard(board, 'b'))
+    expect(task.indexOf('The job board')).toBeGreaterThan(task.indexOf('The whole ask:'))
+    expect(task).toContain('- mate a, "harbor timetable" [done]')
+    const next = part('d', 'hired', { brief: handoffBrief('cabin prices for those boats', 'mate a', 'First boat 07:10', 'harbor timetable'), givenBy: { task: board.id, part: 'a' } })
+    const handed = memberTask(next, board.goal, undefined, NOW, {}, jobBoard(job([harbor, fares, next]), 'd'))
+    expect(handed).toContain('First boat 07:10')
+    expect(handed).toContain('- mate b, "fares" [still working]')
+    expect(handed).not.toContain('- mate d')
+  })
+
+  it('the lead and a group speaker see the same labels and findings under a job still open', () => {
+    expect(jobFacts([board], 'lead', NOW).split('\n').slice(2)).toEqual(['  mate a, "harbor timetable": First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: https://ferry.example/a, tide notes', '  mate b, "fares"', '  "cabins"'])
   })
 })

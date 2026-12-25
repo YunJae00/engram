@@ -5,6 +5,8 @@ import type { Engine, EngineDetection, EngineEvent, EngineJobInput, ToolSessionJ
 
 type MockResponse = string | ((prompt: string) => string)
 const HEARD = '{{heard}}'
+const BOARD = '{{board}}'
+const quoted = (text: string): string => JSON.stringify(text).slice(1, -1)
 interface ScriptStep { say?: string; tool?: string; args?: Record<string, unknown>; wait?: number; setup?: number; detach?: true }
 interface Script { lead?: ScriptStep[]; part?: ScriptStep[]; turns?: Record<string, ScriptStep[][]> }
 
@@ -36,7 +38,7 @@ export class MockEngine implements Engine {
     if (setup) await new Promise(resolve => setTimeout(resolve, setup))
     job.onStart?.()
     let answer = ''
-    const heard: string[] = []
+    const heard: string[] = [], board = /\nThe job board, from live state:\n([\s\S]*?)(?:\n\n|$)/.exec(job.prompt)?.[1] ?? ''
     if (JSON.stringify(steps).includes(HEARD)) job.onSteerable?.(async text => { heard.push(text); return true })
     for (const step of steps) {
       if (step.wait) await new Promise<void>((resolve, reject) => { const timer = setTimeout(resolve, step.wait); job.signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('aborted')) }, { once: true }) })
@@ -46,7 +48,7 @@ export class MockEngine implements Engine {
       if (!tool) return { answer, error: `missing ${step.tool}` }
       job.onReset?.(step.tool)
       answer = ''
-      const args = JSON.parse(JSON.stringify(step.args ?? {}).replaceAll(HEARD, JSON.stringify(heard.join(' ')).slice(1, -1))) as Record<string, unknown>
+      const args = JSON.parse(JSON.stringify(step.args ?? {}).replaceAll(HEARD, quoted(heard.join(' '))).replaceAll(BOARD, quoted(board))) as Record<string, unknown>
       if (step.detach) void tool.run(args).catch(() => undefined)
       else await tool.run(args)
     }

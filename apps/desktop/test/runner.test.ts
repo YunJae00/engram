@@ -428,7 +428,7 @@ describe('jobs reached through the answer path', () => {
     let result = '', persimmonTries = 0, tangerineTries = 0
     const engine = { ...fakeEngine(async () => ''), runTools: async (job: ToolSessionJob) => {
       const call = (name: string, args: Record<string, unknown>) => job.tools.find(tool => tool.name === name)!.run(args)
-      const words = `${job.system}\n${job.prompt}`
+      const words = `${job.system}\n${job.prompt.split('\n\nThe job board')[0]}`
       if (job.tools.some(tool => tool.name === 'hand_back')) {
         if (words.includes('귤 따는 시기 확인')) { tangerineTries++; return { answer: '', error: 'API Error: 429 rate_limit_error, retry-after: 3600' } }
         if (++persimmonTries === 1) return { answer: '', error: 'exceeded retry limit, last status: 429 Too Many Requests' }
@@ -530,12 +530,12 @@ describe('jobs reached through the answer path', () => {
         await new Promise(resolve => setTimeout(resolve, 500))
         return '씨앗 봉투를 찾았어요. http://example.org/seeds'
       }
-      if (job.prompt.includes('추가')) { returned = String(await call('steer', { ask: '씨앗 봉투와 모종 조사', add: [{ who: '지민', brief: '모종 조사' }] })).split('\n')[0]!; return '모종도 넣을게요.' }
+      if (job.prompt.includes('추가')) { returned = String(await call('steer', { ask: '씨앗 봉투와 모종 조사', add: [{ who: '서연', brief: '모종 조사' }] })).split('\n')[0]!; return '모종도 넣을게요.' }
       await call('assign', { ask: '씨앗 봉투 조사', parts: [{ who: '지민', brief: '씨앗 봉투 조사' }] })
       return '지민한테 맡겼어요.'
     })
-    const [row] = await runCases([{ id: 'seed-steer', team: [{ name: '지민', role: '조사 담당' }], ask: () => '지민에게 씨앗 봉투 조사 맡겨줘', second: { afterMs: 100, text: '모종도 추가해줘' }, grade: () => ({ woke: (JSON.parse(returned || '{}') as { started?: unknown[] }).started?.length === 1 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
-    expect(JSON.parse(returned)).toMatchObject({ started: [{ who: '지민' }] })
+    const [row] = await runCases([{ id: 'seed-steer', team: [{ name: '지민', role: '조사 담당' }, { name: '서연', role: '조사 담당' }], ask: () => '지민에게 씨앗 봉투 조사 맡겨줘', second: { afterMs: 100, text: '모종도 추가해줘' }, grade: () => ({ woke: (JSON.parse(returned || '{}') as { started?: unknown[] }).started?.length === 1 }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
+    expect(JSON.parse(returned)).toMatchObject({ started: [{ who: '서연' }] })
     expect(row.checks.woke).toBe(true)
   })
 

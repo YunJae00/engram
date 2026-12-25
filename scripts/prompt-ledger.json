@@ -411,6 +411,7 @@
       "class": "owned",
       "against": [
         "apps/desktop/src/main/teammate-tools.ts#teammateSettingsTool(saved.purpose)",
+        "packages/core/src/company-tools.ts#teamContext(bot.purpose)",
         "packages/core/src/company-tools.ts#teammateOf(bot.purpose)",
         "packages/core/src/team-tools.ts#teamTool(bot.purpose)",
         "purpose"
@@ -1053,7 +1054,7 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/company-tools.ts": {
-      "prose": 383,
+      "prose": 366,
       "owner": "step3-10"
     },
     "packages/core/src/conflict.ts": {
@@ -1165,7 +1166,7 @@
       "owner": "step3-pgen-d"
     },
     "packages/core/src/team-hire-tools.ts": {
-      "prose": 711,
+      "prose": 546,
       "owner": "step3-pgen-b"
     },
     "packages/core/src/teammate-search.ts": {

@@ -76,7 +76,7 @@ it('the receiver works the request as itself: its own conversation is its histor
   await desk.idle()
   const request = seen.find(step => step.extra?.peer)!
   expect(request.bot).toBe('하람')
-  expect(request.request.message).toBe(memberTask({ ...request.extra!.peer!.part, role: '하람' }, request.extra!.peer!.goal, undefined, new Date()))
+  expect(request.request.message).toBe(memberTask({ ...request.extra!.peer!.part, role: '하람' }, request.extra!.peer!.goal, undefined, new Date(), {}, request.extra!.peer!.board))
   expect(request.request.message).toContain('Your part:\n수영장 쉬는 날')
   expect(request.extra?.teammate?.who).toMatch(/^You are 하람, .*You never write to the person\.$/)
   expect(request.request.history?.map(turn => turn.text)).toEqual(['도서관 쉬는 날이 언제야', '도서관은 화요일에 쉬어요.'])

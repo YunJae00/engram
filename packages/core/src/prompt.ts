@@ -117,7 +117,7 @@ export interface PromptInput {
 export interface SessionPrompt { system: string; prompt: string; opening?: string }
 
 function buildLine(build?: PromptContext['build']): string {
-  return build ? `The lead handed this job to you to make: ${JSON.stringify(build.what)}. Do it with your tools; a teammate's part is theirs.` : ''
+  return build ? `The lead handed this job to you to make: ${JSON.stringify(build.what)}. Do it with your tools.` : ''
 }
 
 export function contextText(context: PromptContext = {}): string {

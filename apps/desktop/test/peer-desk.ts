@@ -37,7 +37,7 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
     stop: async channel => { await tasks.stopChannel(channel) },
     closing: () => closed,
     sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing && !send.note) tasks.wake(send.to.id); return sent },
-    peers: { reads: (job, part) => tasks.peers.reads(job, part), brief: (job, part, line) => tasks.peers.brief(job, part, line), drop: (job, parts) => tasks.peers.drop(job, parts) },
+    peers: { reads: (job, part) => tasks.peers.reads(job, part), brief: (job, part, line) => tasks.peers.brief(job, part, line), note: (job, part, line) => tasks.peers.note(job, part, line), drop: (job, parts) => tasks.peers.drop(job, parts) },
   })
   const tasks: ReturnType<typeof taskRunner> = taskRunner({
     paths,

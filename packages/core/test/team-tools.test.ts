@@ -3,6 +3,7 @@ import { ALWAYS_ON_MENU, pickTools } from '../src/agent-prompt.js'
 import { loadBotMemory, recordFacts } from '../src/bot-memory.js'
 import { addBotTask, createBot, loadArchivedBots, loadBots, updateBot } from '../src/bots.js'
 import { TEAM_MEMORY, teamContext, voiceOf, workOf } from '../src/company-tools.js'
+import { enqueue } from '../src/bot-inbox.js'
 import { teamTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
@@ -193,4 +194,18 @@ test('a whole job given as a new teammate\'s role adds them with their name as t
   expect(renamed).toMatchObject({ changed: false, refused: [{ who: '들판', reason: expect.stringMatching(/at most 4 words/) }] })
   expect((renamed['refused'] as { reason: string }[])[0]!.reason).not.toMatch(HANGUL)
   expect(await named('들판')).toMatchObject({ label: '꽃시장 담당' })
+})
+
+test('the lead is told each teammate\'s purpose clipped to a line, that a bot has no job when it has none, and how many items wait for each', async () => {
+  const { paths, run, own, named } = await team()
+  await run({ add: [{ name: '보리', role: '기차표 담당', how: `${'새벽 첫차부터 막차까지 좌석이 남은 열차만 고른다. '.repeat(6)}` }] })
+  const blank = await createBot(paths, { name: '새 봇' })
+  const bori = (await named('보리'))!
+  for (const text of ['울산행 첫차', '포항행 막차']) await enqueue(paths, { botId: bori.id, kind: 'scheduled', text })
+  const lead = await teamContext(paths, own.id, [], true)
+  const line = lead.split('\n').find(one => one.startsWith('- 보리'))!
+  expect(line).toMatch(/^- 보리 \(기차표 담당\)\. Purpose: 새벽 첫차부터[^\n]*…\. Inbox: 2 waiting\. Now: no work in hand\.$/)
+  expect(Array.from(/Purpose: (.*)\. Inbox/.exec(line)![1]!).length).toBeLessThanOrEqual(81)
+  expect(lead).toContain(`- ${blank.name} (no job set). Inbox: 0 waiting. Now: no work in hand.`)
+  expect(await teamContext(paths, own.id, [])).not.toMatch(/Purpose|Inbox/)
 })

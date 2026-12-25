@@ -218,8 +218,8 @@ describe('team hire tools', () => {
 
   it('enforces the hire budget, also for assign calls that arrive together', async () => {
     const w = await job('케이블카 운행 시간')
-    const two = { ask: '케이블카 운행 시간', parts: [{ brief: '통영 케이블카 운행 시간' }, { brief: '여수 케이블카 운행 시간' }] }
-    const outs = await Promise.all(Array.from({ length: 5 }, () => w.assign(two)))
+    const two = (n: number) => ({ ask: '케이블카 운행 시간', parts: [{ brief: `통영 케이블카 ${n}호기 운행 시간` }, { brief: `여수 케이블카 ${n}호기 운행 시간` }] })
+    const outs = await Promise.all(Array.from({ length: 5 }, (_, n) => w.assign(two(n))))
     expect(outs.filter(out => out.refused?.[0]?.reason.startsWith('Hire budget:'))).toHaveLength(2)
     expect(w.task.team!.hires).toBe(6)
     expect((await w.assign({ ask: '케이블카 운행 시간', parts: [{ brief: '목포 케이블카 운행 시간' }] })).refused).toEqual([{ who: '목포 케이블카 운행 시간', reason: 'Hire budget: 6 of 6 used, 0 left. Hire at most 0 or do the work yourself.' }])

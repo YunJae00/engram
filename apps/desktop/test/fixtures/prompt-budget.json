@@ -28,16 +28,16 @@
     "ceiling": 1657
   },
   "teammate": {
-    "size": 700,
+    "size": 678,
     "ceiling": 786
   },
   "teammate-live-lookup": {
-    "size": 1068,
+    "size": 1046,
     "ceiling": 1137
   },
   "teammate-live-writer": {
-    "size": 1363,
-    "ceiling": 1432
+    "size": 1461,
+    "ceiling": 1461
   },
   "helper": {
     "size": 421,
@@ -56,16 +56,16 @@
     "ceiling": 2390
   },
   "app-merge": {
-    "size": 3733,
+    "size": 3787,
     "ceiling": 5162
   },
   "app-teammate": {
-    "size": 1102,
-    "ceiling": 1199
+    "size": 1221,
+    "ceiling": 1221
   },
   "app-writer": {
-    "size": 1460,
-    "ceiling": 1525
+    "size": 1723,
+    "ceiling": 1723
   },
   "utility-base": {
     "size": 259,

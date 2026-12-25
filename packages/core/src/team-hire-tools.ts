@@ -92,6 +92,11 @@ const noting = (tool: AgentTool, take: Note): AgentTool => {
   return { ...tool, run: async (args, context) => { const out = await tool.run(args, context); note(args, out); return out }, ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, context); note(args, out.text); return out } } : {}) }
 }
 const PAGE_TOOLS = ['search_web', 'open_page', 'read_pages']
+export const WEB_READS: ReadonlySet<string> = new Set([...PAGE_TOOLS, 'read_open_page'])
+export function withNotes(tool: AgentTool, take: () => string[]): AgentTool {
+  const noted = (text: string): string => { const lines = take(); return lines.length ? `${text}\n\n${lines.join('\n')}` : text }
+  return { ...tool, run: async (args, context) => noted(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, context); return { ...out, text: noted(out.text) } } } : {}) }
+}
 export function keepSources(tool: AgentTool, seen: Set<string>): AgentTool {
   if (!PAGE_TOOLS.includes(tool.name)) return tool
   return noting(tool, (args, out) => {
@@ -150,7 +155,7 @@ export const memberLifecycle = {
 }
 
 export interface Teammate { role?: string; work?: string; how?: string; memory?: string }
-const partWho = (name: string, role = ''): string => `You are ${name}${role ? `, ${role}` : ''}, on this person's team. A colleague who talks with the person gave you one part of a job: do that part only and hand it back. You never write to the person.`
+const partWho = (name: string, role = ''): string => `You are ${name}${role ? `, ${role}` : ''}, on this person's team. A colleague who talks with the person gave you one part of a job: hand it back. You never write to the person.`
 export const memberPersona = (member: Partial<TeamMember> & Pick<TeamMember, 'role'>): Persona => ({ who: partWho(member.role), rule: MEMBER_RULE })
 export const peerPersona = (name: string, mate: Teammate = {}): Persona => ({ who: partWho(name, mate.role), rule: MEMBER_RULE })
 
@@ -184,7 +189,7 @@ export function calendarLine(now = new Date()): string {
 const RELATIVE_TIME = /(?<![가-힣])(?:(?:이번|다음|지난|저번)\s?주말?|금주|주말|요즘|요새|최근|오늘|내일|모레|어제|지금|현재|방금|실시간)(?:에는|[은는엔에도의])?(?![가-힣])/gu
 export const withoutRelativeTime = (words: string): string => words.replace(RELATIVE_TIME, ' ').replace(/\s+/g, ' ').trim()
 export const handedPart = (brief: string): string => { const handed = handedFrom(brief); return handed ? `${brief.slice(0, brief.length - handed.result.length)}${outside(handed.result, handed.from)}` : brief }
-export function memberTask(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, goal: string, redo?: MemberRedo, now = new Date(), mate: Teammate = {}): string {
+export function memberTask(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, goal: string, redo?: MemberRedo, now = new Date(), mate: Teammate = {}, board = ''): string {
   return [
     calendarLine(now), '',
     'Your part:', handedPart(member.brief),
@@ -193,6 +198,7 @@ export function memberTask(member: Partial<TeamMember> & Pick<TeamMember, 'brief
     ...(member.deliverable ? ['', 'Deliver:', member.deliverable] : []),
     ...(redo ? ['', 'Your previous result:', member.result ?? '(none)', '', redo.note] : []),
     '', 'The whole ask:', goal.slice(0, 400),
+    ...(board ? ['', board] : []),
     ...(mate.work || mate.how || mate.memory ? [''] : []),
     ...(mate.work ? [`How you work: ${mate.work.slice(0, 600)}`] : []),
     ...(mate.how ? [`How you put things: ${mate.how.slice(0, 300)}`] : []),

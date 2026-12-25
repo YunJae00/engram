@@ -9,7 +9,7 @@ const tmp = fileURLToPath(new URL('../../../tmp/', import.meta.url))
 export interface Step { say?: string; tool?: string; args?: Record<string, unknown>; wait?: number; detach?: true }
 export type Turns = Record<string, Step[][]>
 export const handBack = (text: string, source = 'https://found.example/it'): Step => ({ tool: 'hand_back', args: { items: [{ text, sources: [source] }], status: 'done' } })
-export const assign = (...parts: { who: string; brief: string; reply?: false; make?: true }[]): Step => ({ tool: 'assign', args: { ask: parts.map(part => part.brief).join(', '), parts } })
+export const assign = (...parts: { who: string; brief: string; covers?: string; reply?: false; make?: true }[]): Step => ({ tool: 'assign', args: { ask: parts.map(part => part.brief).join(', '), parts } })
 export const ask = (who: string, question: string): Step => ({ tool: 'ask_teammate', args: { who, question } })
 
 export async function peerWorld(prefix: string, names: readonly string[], turns: Turns): Promise<{ paths: VaultPaths; userData: string; bots: Record<string, Bot>; launch(next?: Turns, env?: Record<string, string>): Promise<ElectronApplication> }> {

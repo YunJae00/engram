@@ -2,6 +2,7 @@ import { backgroundOpen, delivered, jobPart, logTask, partName, type DelegatedTa
 import { TAKEN_OFF } from './team-hire-tools.js'
 import { withoutSecrets } from './secrets.js'
 import type { FileCard } from './agent-loop.js'
+import { fold } from './desk-skills.js'
 
 export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped'] as const
 export type PartReason = typeof PART_REASONS[number]
@@ -171,6 +172,23 @@ export function setAside(task: DelegatedTask, line: string, now = new Date()): b
   return true
 }
 
+const BOARD_ITEMS = 4
+const firstWords = (text: string): string => { const line = text.replace(/\s+/g, ' ').trim(), cut = Array.from(line); return cut.length > 60 ? `${cut.slice(0, 60).join('')}…` : line }
+const holder = (m: TeamMember): string => m.botId || m.friend ? m.role : m.own ? 'the lead' : ''
+function found(m: TeamMember): string {
+  const items = m.handBack?.items ?? [], said = items.length ? items.map(item => item.text) : delivered(m) ? [delivered(m)] : []
+  const sources = [...new Set(items.flatMap(item => item.sources))].slice(0, BOARD_ITEMS)
+  return [...said.slice(0, BOARD_ITEMS).map(firstWords), ...(sources.length ? [`sources: ${sources.join(', ')}`] : [])].join(' | ')
+}
+const boardLine = (m: TeamMember, state: boolean, back = true): string => { const has = back ? found(m) : ''; return `${[holder(m), m.title ? JSON.stringify(m.title) : ''].filter(Boolean).join(', ') || partName(m)}${state ? ` [${fateTag(m)}]` : ''}${has ? `: ${has}` : ''}` }
+export function jobBoard(task: DelegatedTask, exceptPart?: string): string {
+  const parts = jobParts(task).filter(m => m.id !== exceptPart), card = task.team?.ask, ask = card && fold(card) !== fold(task.goal) ? card : ''
+  if (!parts.length && !ask) return ''
+  const giver = task.team?.members.find(m => m.id === exceptPart)?.givenBy?.part
+  return ['The job board, from live state:', ...(ask ? [`Ask card: ${ask}`] : []), ...(parts.length ? ['The other parts, each theirs to cover:', ...parts.map(m => `- ${boardLine(m, true, m.id !== giver)}`)] : [])].join('\n')
+}
+export const landedLine = (m: TeamMember): string => `Landed on the job board: ${boardLine(m, false)}`
+
 export const jobRoom = (task: Pick<DelegatedTask, 'room' | 'botId'>): string => task.room ?? task.botId
 
 export const openJobOf = (tasks: readonly DelegatedTask[], room: string): DelegatedTask | undefined => tasks.find(task => jobRoom(task) === room && !task.from && !ENDED[task.state] && jobParts(task).some(m => !m.told))
@@ -180,5 +198,6 @@ export function jobFacts(tasks: readonly DelegatedTask[], room: string, now = ne
   const live = jobs.filter(task => !ENDED[task.state])
   const ended = jobs.filter(task => ENDED[task.state] && now.getTime() - Date.parse(task.updatedAt) < RECENT_MS).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_JOBS)
   const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${JOB_WORDS[jobState(task)]}]: ${jobParts(task).map(m => { const step = atWork(m) ? doing(task.id, m.id) : undefined; return `${partName(m)} [${fateTag(m)}${step ? `, now on ${JSON.stringify(step.slice(0, 100))}` : ''}]` }).join('; ')}`
-  return ['Work handed out in this chat, from live state:', ...live.map(line), ...(live.length ? [] : ['Nothing handed out is running now.']), ...ended.map(line)].join('\n')
+  const board = (task: DelegatedTask): string[] => jobParts(task).filter(m => m.title || found(m)).map(m => `  ${boardLine(m, false)}`)
+  return ['Work handed out in this chat, from live state:', ...live.flatMap(task => [line(task), ...board(task)]), ...(live.length ? [] : ['Nothing handed out is running now.']), ...ended.map(line)].join('\n')
 }

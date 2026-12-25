@@ -81,7 +81,7 @@ describe('a bot the person names with @ in a 1:1 room is handed the work by the 
     expect(jobs).toHaveLength(1)
     expect(jobs[0]!.tier).toBe('small')
     expect(jobs[0]!.modelHint).toBeUndefined()
-    expect(told(jobs[0]!)).toMatch(/- 한결 \(배송 기사\)\. Now: no work in hand\./)
+    expect(told(jobs[0]!)).toMatch(/- 한결 \(배송 기사\)\.[^\n]* Now: no work in hand\./)
     expect(told(jobs[0]!)).toContain(`${NAMED} 보람, 새솔.`)
   })
 

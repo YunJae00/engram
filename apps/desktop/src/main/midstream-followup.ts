@@ -2,6 +2,7 @@ interface Said { text: string; taken(read: boolean): void }
 const reading = new Set<string>()
 const waiting = new Map<string, Said[]>()
 const listeners = new Map<string, Set<() => void>>()
+const notes = new Map<string, string[]>()
 
 export const readingFollowUps = (channel: string): boolean => reading.has(channel)
 
@@ -9,8 +10,21 @@ export const followUpsWaiting = (channel: string): boolean => !!waiting.get(chan
 
 export function openFollowUps(channel: string): void { reading.add(channel) }
 
+export function leaveNote(channel: string, text: string): boolean {
+  if (!reading.has(channel)) return false
+  notes.set(channel, [...(notes.get(channel) ?? []), text])
+  return true
+}
+
+export function takeNotes(channel: string): string[] {
+  const left = notes.get(channel) ?? []
+  notes.delete(channel)
+  return left
+}
+
 export function closeFollowUps(channel: string): void {
   reading.delete(channel)
+  notes.delete(channel)
   settle(channel, false)
 }
 

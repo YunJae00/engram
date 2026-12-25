@@ -544,6 +544,45 @@ describe('a delegating step keeps only its first line', () => {
     expect(done.delegated).toBe(true)
   })
 
+  it('once a step has handed work out, its own web search and page reads come back refused as a fact, its file read still runs, and a teammate\'s step is not held by it', async () => {
+    const ran: string[] = []
+    const tool = (name: string): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, acts: false, run: async () => { ran.push(name); return `${name} ran` } })
+    const reads = ['search_web', 'open_page', 'read_pages', 'read_open_page', 'read_file', 'keep_in_mind']
+    const seen: Record<string, string> = {}
+    const engine = { ...handing({ after: '' }) } as Engine
+    engine.runTools = async job => {
+      const call = async (name: string, label: string) => { const out = await job.tools.find(one => one.name === name)!.run({}, { task: '' }); seen[label] = typeof out === 'string' ? out : out.text }
+      await call('search_web', 'before')
+      job.onToken?.('윤슬한테 맡길게요.')
+      job.onReset?.('assign')
+      await job.tools.find(one => one.name === 'assign')!.run({ parts: [{ who: '윤슬', covers: '등대 개방 시간', brief: '묵호 등대 개방 시간 찾기' }] }, { task: '' })
+      for (const name of reads) await call(name, name)
+      return { answer: '' }
+    }
+    await answer(await openWorld(await temp(), engine), '묵호 등대 언제 여는지 윤슬한테 알아봐 달라고 해', { tools: [assign, ...reads.map(tool)], onFirst: async () => undefined })
+    expect(seen['before']).toContain('search_web ran')
+    for (const name of ['search_web', 'open_page', 'read_pages', 'read_open_page']) { expect(seen[name]).toContain('"reason":"parts-out"'); expect(seen[name]).not.toContain(' ran') }
+    expect(JSON.stringify(Object.values(seen))).not.toMatch(/[가-힣]/u)
+    for (const name of ['read_file', 'keep_in_mind']) expect(seen[name]).toContain(`${name} ran`)
+    expect(ran).toEqual(['search_web', 'read_file', 'keep_in_mind'])
+    ran.length = 0
+    await answer(await openWorld(await temp(), engine), '묵호 등대 개방 시간 찾기', { tools: [assign, ...reads.map(tool)], internal: true, role: 'teammate', teammate: { who: 'You are 윤슬.', rule: '' } })
+    expect(ran).toEqual(['search_web', ...reads])
+  })
+
+  it('words the person sent after the hand-off lift the hold: the same step may search for them', async () => {
+    const said = ['그리고 오늘 묵호 날씨는?'], ran: string[] = []
+    const search: AgentTool = { name: 'search_web', description: 'searches', argsSchema: { type: 'object' }, acts: false, run: async () => { ran.push('search_web'); return 'results' } }
+    const engine = { ...handing({ after: '' }) } as Engine
+    engine.runTools = async job => {
+      await job.tools.find(one => one.name === 'assign')!.run({ parts: [{ who: '윤슬', covers: '등대 개방 시간', brief: '묵호 등대 개방 시간 찾기' }] }, { task: '' })
+      await job.tools.find(one => one.name === 'search_web')!.run({}, { task: '' })
+      return { answer: '맑아요.' }
+    }
+    await answer(await openWorld(await temp(), engine), '묵호 등대 언제 여는지 윤슬한테 알아봐 달라고 해', { tools: [assign, search], takeSteer: () => said.splice(0) })
+    expect(ran).toEqual(['search_web'])
+  })
+
   it('a step that read a message the person sent meanwhile keeps the text it wrote for that message', async () => {
     const asked = ['회의실 프로젝터 리모컨 어디 있지?'], reply = '리모컨은 회의실 서랍 맨 위 칸에 있어요.'
     const engine = { ...handing({ after: '' }) } as Engine

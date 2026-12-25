@@ -31,7 +31,9 @@ async function desk() {
 
 test('assign stores one marker and the receiver\'s by-attributed brief, and two parts for one bot stay one marker', async () => {
   const o = await desk()
-  await o.assign({ ask: '숙소', parts: [{ who: '지민', brief: '2월 2일 숙소' }, { who: '지민', brief: '2월 6일 숙소' }] })
+  expect(JSON.parse(await o.assign({ ask: '숙소', parts: [{ who: '지민', brief: '2월 2일 숙소' }, { who: '지민', brief: '2월 6일 숙소' }] })).refused).toEqual([{ who: '지민', part: '2월 6일 숙소', reason: 'has-part', owner: '지민' }])
+  o.task.team!.members[0]!.state = 'done'
+  await o.assign({ ask: '숙소', parts: [{ who: '지민', brief: '2월 6일 숙소' }] })
   const marker = (await readBotTranscript(o.paths, o.lead.id)).filter(turn => turn.sent)
   expect(marker).toHaveLength(1)
   expect(marker[0]!.sent).toMatchObject({ job: 't1', to: { id: o.kim.id, name: '지민' }, state: 'running' })
