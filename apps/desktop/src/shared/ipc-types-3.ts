@@ -115,7 +115,6 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   titleBarOnList(on: boolean): void
   absorbStatus(): Promise<AbsorbStatusDto>
   librarianPending(): Promise<PendingWorkDto>
-  onboardDefaults(): Promise<{ defaultRoot: string }>
   onboardComplete(payload: OnboardPayload): Promise<void>
   enginesDetected(): Promise<boolean>
   appVersion(): Promise<string>
@@ -132,7 +131,6 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
 }
 
 export interface OnboardPayload {
-  root: string
   importFolder: string | null
   teamUrl: string | null
   firstCapture: string | null

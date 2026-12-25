@@ -23,7 +23,6 @@ const ENGLISH: Record<string, string> = {
   'onboard.checkingAi': 'Checking AI…',
   'onboard.finish': 'Start Openus',
   'onboard.checkError': 'Could not check AI connections. Please retry before continuing.',
-  'onboard.suggestFailed': 'Could not suggest a folder. Choose one to continue.',
   'onboard.signInCancelled': 'Sign-in was cancelled. Please try again.',
   'onboard.signInUnfinished': 'Sign-in did not finish. Please try again.',
   'onboard.notVerified': 'Your AI connection is not verified. Connect it and try again.',

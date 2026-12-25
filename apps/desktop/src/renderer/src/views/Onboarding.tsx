@@ -17,7 +17,6 @@ export function Onboarding() {
   const profiles = useAccountProfiles()
   const CHECK_ERROR = t('onboard.checkError')
   const [step, setStep] = useState<1 | 2>(1)
-  const [root, setRoot] = useState('')
   const [finishing, setFinishing] = useState(false)
   const [brains, setBrains] = useState<EngineStatusDto[]>([])
   const [loading, setLoading] = useState(true)
@@ -46,7 +45,6 @@ export function Onboarding() {
     finally { if (at === revision.current) setLoading(false) }
   }
   useEffect(() => {
-    void api.onboardDefaults().then(value => setRoot(held => held || value.defaultRoot)).catch(() => setError(t('onboard.suggestFailed')))
     void loadBrains()
     void refreshAccountUsage(true).catch(() => undefined)
     let heard = false
@@ -73,7 +71,7 @@ export function Onboarding() {
     finally { signing.current = false; setConnecting(null); await loadBrains() }
   }
   const finish = async () => {
-    if (completing.current || signing.current || installing || loading || !root.trim() || !chosen || !name.trim()) return
+    if (completing.current || signing.current || installing || loading || !chosen || !name.trim()) return
     completing.current = true; setFinishing(true); setError(''); setCheckFailed(null)
     let unverified = false
     try {
@@ -83,7 +81,7 @@ export function Onboarding() {
       if (!available) { unverified = true; throw new Error(t('onboard.notVerified')) }
       await api.settingsSet({ defaultEngine: chosen })
       await api.aiSelectionSet('filing', { engine: chosen, model: '' })
-      await api.onboardComplete({ root: root.trim(), importFolder: null, teamUrl: null, firstCapture: null, personName: name.trim() })
+      await api.onboardComplete({ importFolder: null, teamUrl: null, firstCapture: null, personName: name.trim() })
     }
     catch (cause) { const message = unverified ? t('onboard.notVerified') : apiErrorText(cause, 'onboard.finishFailed'); completing.current = false; setFinishing(false); const aiFailed = unverified || /^(fault\.(ai|claude|signIn|connection)|connection\.)/.test(faultKey(String(cause)) ?? ''); setCheckFailed(aiFailed ? chosen ?? null : null); if (aiFailed) setStep(1); setError(message) }
   }
@@ -120,7 +118,7 @@ export function Onboarding() {
     {error && <div className="onboard-fail" role="alert">{error}{step === 1 && <button className="secondary" data-testid="onboard-brains-retry" disabled={loading || !!connecting} onClick={() => { setError(''); void loadBrains() }}>{t('onboard.checkAgain')}</button>}</div>}
     <div className="onboard-actions">
       {step === 2 && <button className="secondary" disabled={finishing} onClick={() => { setError(''); setStep(1) }}>{t('onboard.back')}</button>}
-      <button ref={primary} className="primary" data-testid={step === 1 ? 'onboard-ai-next' : 'onboard-finish'} disabled={step === 1 ? loading || !!connecting || installing || !chosen || !root.trim() : finishing || !chosen || !name.trim()} onClick={event => { if (event.detail > 1) return; if (step === 2) { void finish(); return } setError(''); setStep(2) }}>
+      <button ref={primary} className="primary" data-testid={step === 1 ? 'onboard-ai-next' : 'onboard-finish'} disabled={step === 1 ? loading || !!connecting || installing || !chosen : finishing || !chosen || !name.trim()} onClick={event => { if (event.detail > 1) return; if (step === 2) { void finish(); return } setError(''); setStep(2) }}>
         {step === 2 && finishing ? <><LoaderCircle size={14} className="computer-spinner" aria-hidden />{t('onboard.checkingAi')}</> : step === 2 ? t('onboard.finish') : t('onboard.continue')}
       </button>
     </div>

@@ -1,5 +1,5 @@
 import { writeJsonFile, createPidLedger, engineCwd, isFriendLink, joinTeam, loadBots, killAllEngineChildrenSync, LINK_SCHEMES, loadAbsorbState, normalizeCapture, reclassifyImported, runImport, setSpawnObserver, sweepStaleEnginePids } from 'core'
-import { app, BrowserWindow, crashReporter, globalShortcut, ipcMain, Menu, nativeTheme, powerMonitor, screen, session, shell, type WebContents } from 'electron'
+import { app, BrowserWindow, crashReporter, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, powerMonitor, screen, session, shell, type WebContents } from 'electron'
 import { rmSync, statSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -49,7 +49,7 @@ import { closeOfficeHost, primeOffice } from './office-host.js'
 import { stopDesktopControl } from './desktop-control.js'
 import { registerDevIpc } from './dev-ipc.js'
 import { setSurface } from './arrivals.js'
-import { setBadgeHost } from './unread-badge.js'
+import { BADGE_SIZE, setBadgeHost, taskbarBadge } from './unread-badge.js'
 import { pillBounds } from './quick-bot.js'
 import { onDesktopEscape } from './desktop-host.js'
 import { finishAppReset, registerAppReset } from './app-reset.js'
@@ -59,7 +59,7 @@ import { verifySetupConnection } from './setup-connection.js'
 import { aiSelection } from './ai-selection.js'
 import { activeAccountProfile } from './account-profiles.js'
 import { recordStalls } from './stall-recorder.js'
-import { markFirstSetup } from './first-setup.js'
+import { markFirstSetup, setupRoot } from './first-setup.js'
 import { friendLoopback } from './friend-window.js'
 import { userDataPath } from './user-data.js'
 import { themeQuery } from '../shared/theme.js'
@@ -96,7 +96,10 @@ setSurface(room => {
 })
 
 if (process.env['ENGRAM_HIDDEN'] !== '1') setBadgeHost({
-  setCount: total => { app.setBadgeCount(total) },
+  setCount: total => {
+    if (process.platform !== 'win32') { app.setBadgeCount(total); return }
+    void uiLang().then(lang => taskbarBadge(liveWindow(mainWin.get()), total, pixels => nativeImage.createFromBitmap(pixels, { width: BADGE_SIZE, height: BADGE_SIZE }), count => tIn(lang, 'badge.unread', { count })))
+  },
   flash: () => { const win = mainWin.get(); if (process.platform === 'win32' && win) { win.once('focus', () => liveWindow(win)?.flashFrame(false)); win.flashFrame(true) } },
   focused: () => !!mainWin.get()?.isFocused(),
 })
@@ -452,10 +455,6 @@ function registerBaseIpc(): void {
   registerSettingsIpc()
   registerDevIpc()
 
-  ipcMain.handle('onboard:defaults', async () => ({
-    defaultRoot: process.env['ENGRAM_ONBOARD_ROOT'] ?? join(app.getPath('home'), 'Openus'),
-  }))
-
   ipcMain.handle('onboard:complete', async (_e, payload: OnboardPayload) => {
     const selection = aiSelection(await loadSettings(), 'filing')
     const profile = activeAccountProfile(selection.engine)
@@ -466,9 +465,10 @@ function registerBaseIpc(): void {
     await verifySetupConnection(engine, engineCwd({ workspace: folder, privateDir: '' }))
     if (profile !== activeAccountProfile(selection.engine) || JSON.stringify(selection) !== JSON.stringify(aiSelection(await loadSettings(), 'filing'))) throw new Error('Your AI selection changed during the check. Try again.')
     if (typeof payload.personName !== 'string' || !payload.personName.trim() || payload.personName.trim().length > 40) throw new Error('Enter your name.')
-    if (payload.teamUrl) await joinTeam(payload.root, payload.teamUrl)
-    const ctx = await bootVault(payload.root)
-    await saveVaultRoot(payload.root)
+    const root = await setupRoot(() => app.getPath('home'), app.getPath('userData'))
+    if (payload.teamUrl) await joinTeam(root, payload.teamUrl)
+    const ctx = await bootVault(root)
+    await saveVaultRoot(root)
     await markFirstSetup(ctx)
     await updateSettings(settings => ({ ...settings, personName: payload.personName.trim() }))
     greetNew(ctx, (await loadBots(ctx.paths)).filter(bot => bot.primary).map(bot => bot.id), revalidateEngines(ctx))

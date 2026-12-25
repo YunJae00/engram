@@ -135,7 +135,7 @@ test('messenger screen finish and empty state', async () => {
         const avatar = node.querySelector('.avatar')!.getBoundingClientRect()
         return { texts: texts.map(one => one.textContent), color: texts[0] && getComputedStyle(texts[0]).color, faces: [...node.querySelectorAll('.avatar')].filter(shown).length, faceSize: avatar.width, chatFace: Number(getComputedStyle(document.documentElement).getPropertyValue('--avatar-gutter').replace('px', '')), lines: texts[0] ? Math.round(texts[0].getBoundingClientRect().height / parseFloat(getComputedStyle(texts[0]).lineHeight)) : 0 }
       })
-      expect(seen.texts, 'the name, its label when it has one, and no suggestion chips').toEqual(lines)
+      expect(seen.texts, 'the name, its label or the line that asks what to hand it, and no suggestion chips').toEqual(lines)
       expect(seen).toMatchObject({ color: tokens['--text'], faces: 1, lines: 1 })
       expect(seen.faceSize, 'the empty state face is larger than a chat face').toBeGreaterThanOrEqual(seen.chatFace * 2)
       await expect(empty.getByTestId('bot-empty-chip')).toHaveCount(0)
@@ -145,7 +145,7 @@ test('messenger screen finish and empty state', async () => {
       await expect(room.locator('[data-testid="bots-thread"] [data-testid="bot-empty"] .avatar')).toHaveCount(1)
       return room
     }
-    await shot(await emptyState(plain.id, ['빈 대화']), 'empty-plain.png')
+    await shot(await emptyState(plain.id, ['빈 대화', 'What should I take on? Write it here.']), 'empty-plain.png')
     await shot(await emptyState(research.id, ['리서치', '자료 조사']), 'empty-research.png')
 
     await list.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'))

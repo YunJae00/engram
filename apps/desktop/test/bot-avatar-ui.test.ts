@@ -35,7 +35,7 @@ describe('bot avatar ui', () => {
   })
 
   it('an empty room shows the bot large, as the mascot until it has its own image, with its name and label', () => {
-    const bot = { id: 'bot-x', name: 'Helper', label: 'Notes', primary: true, createdAt: '2026-01-01T00:00:00.000Z' } as unknown as BotDto
+    const bot = { id: 'bot-x', name: 'Helper', label: 'Notes', purpose: 'Keeps the notes in order.', primary: true, createdAt: '2026-01-01T00:00:00.000Z' } as unknown as BotDto
     const html = renderToStaticMarkup(createElement(BotEmpty, { bot }))
     const drawn = renderToStaticMarkup(createElement(Avatar, { name: '', seed: 'bot-x', size: 72 }))
     expect(drawn).toMatch(new RegExp(`^<span class="avatar" data-face="character" data-size="72" data-hue="${avatarHue('bot-x')}" data-state="idle" data-beat="(?:[0-9]|1[01])" aria-hidden="true"><span class="avatar-body" style="--avatar-eye:`))

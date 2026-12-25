@@ -1,4 +1,6 @@
 import { Clock, Reply } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { MessageMenu, copyMessage } from './MessageMenu.js'
 import { Fragment, cloneElement, isValidElement, memo, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from 'react'
 import { failedTurnAsks, type BotMessage, type SpeakerWork } from '../lib/botThreads.js'
 import type { BotDto } from '../../../shared/types.js'
@@ -103,13 +105,16 @@ const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, kind
   const divider = label !== null && <div className="bubble-time-divider" role="separator">{label}</div>
   const when = time ? { title: time, 'aria-description': time } : {}
   const clock = stamp && time && <time className="bubble-stamp" data-testid="bubble-stamp" dateTime={m.at}>{time}</time>
-  const reply = onReply && m.id ? { 'data-msg': m.id, tabIndex: -1, onContextMenu: (event: MouseEvent) => { event.preventDefault(); onReply(m.id!) } } : m.id ? { 'data-msg': m.id, tabIndex: -1 } : {}
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const menus = kind === 'card' && !m.streaming && !failed(m)
+  const reply = { ...m.id ? { 'data-msg': m.id } : {}, ...menus ? { tabIndex: -1, onContextMenu: (event: MouseEvent) => { event.preventDefault(); setMenu({ x: event.clientX, y: event.clientY }) } } : m.id ? { tabIndex: -1 } : {} }
+  const menuBox = menu && createPortal(<MessageMenu at={menu} lang={lang} onCopy={() => copyMessage(m)} onReply={onReply && m.id ? () => onReply(m.id!) : undefined} onClose={() => setMenu(null)} />, document.body)
   const replyButton = onReply && m.id && <button type="button" className="bubble-reply" data-testid="bubble-reply" aria-label={threadT(lang)('reply.action')} title={threadT(lang)('reply.action')} onClick={() => onReply(m.id!)}><Reply size={13} aria-hidden /></button>
   if (m.role !== 'assistant') return <div className={`bubble-turn mine${arrived ? ' arrived' : ''}`} {...reply}>{divider}{quote && <QuoteLine quote={quote} />}<div className={`bubble-msg user${m.scheduled ? ' scheduled' : ''}${wait === 'queued' ? ' waiting' : ''}`} style={{ '--copy-anchor': anchor } as CSSProperties} {...(m.key ? { 'data-turn': m.key } : {})} {...when}>
     {m.scheduled && <small className="bubble-scheduled" data-testid="bubble-scheduled"><Clock size={11} aria-hidden /> {threadWords(lang).scheduled}</small>}
     <UserMessage text={m.text} attachments={m.attachments} lang={lang} roster={roster} />
     {replyButton}
-  </div>{clock}{wait && <p className="inbox-note" role="status" data-testid="inbox-note" data-state={wait}>{threadT(lang)(wait === 'queued' ? 'inbox.queuedUser' : 'inbox.unresolved')}</p>}</div>
+  </div>{clock}{wait && <p className="inbox-note" role="status" data-testid="inbox-note" data-state={wait}>{threadT(lang)(wait === 'queued' ? 'inbox.queuedUser' : 'inbox.unresolved')}</p>}{menuBox}</div>
   return <div className={`bubble-turn theirs${m.streaming || live ? ' live' : ''}${arrived ? ' arrived' : ''}${speaker ? ' run-start' : ''}`} {...reply}>
     {divider}
     {speaker && <div className="bubble-speaker" data-testid="bubble-speaker"><Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={28} state={kind === 'pending' ? stepping ? 'working' : 'thinking' : undefined} /><span>{speaker.name}</span></div>}
@@ -123,6 +128,7 @@ const MessageTurn = memo(function MessageTurn({ quote, onReply, message: m, kind
           </div>)}
     {!!m.attachments?.length && <div className="bubble-msg assistant"><UserMessage text="" attachments={m.attachments} lang={lang} /></div>}
     {clock}
+    {menuBox}
   </div>
 }, sameTurn)
 

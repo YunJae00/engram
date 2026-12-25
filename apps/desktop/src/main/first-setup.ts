@@ -1,6 +1,6 @@
 import { writeJsonFile } from 'core'
 import { ipcMain } from 'electron'
-import { readFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { FirstSetupDto } from '../shared/types.js'
 import { broadcast } from './engine-health.js'
@@ -12,6 +12,17 @@ const FILED = 'first-filing.json'
 type Progress = Omit<FirstSetupDto, 'waiting'>
 let progress: Progress = { phase: 'ai', done: 0, total: 0, startedAt: Date.now() }
 let vault: VaultContext | null = null
+
+export async function setupRoot(home: () => string, data: string): Promise<string> {
+  try {
+    const root = process.env['ENGRAM_ONBOARD_ROOT'] ?? join(home(), 'Openus')
+    await mkdir(root, { recursive: true })
+    return root
+  } catch (error) {
+    console.error('default folder unavailable, using the app data folder:', error)
+    return join(data, 'Openus')
+  }
+}
 
 const exists = (path: string): Promise<boolean> => readFile(path, 'utf8').then(() => true, () => false)
 

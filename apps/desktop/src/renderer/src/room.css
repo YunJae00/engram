@@ -27,6 +27,10 @@ button.room-chip:hover { background: linear-gradient(var(--fill-hover), var(--fi
 .bubble-turn { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 80px; }
 .bubble-reply { position: fixed; position-anchor: var(--copy-anchor); display: grid; place-items: center; width: var(--hit); height: var(--hit); padding: 0; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text-2); opacity: 0; transition: opacity var(--motion) var(--ease); }
 .bubble-msg.user { anchor-name: var(--copy-anchor); }
+.message-menu { position: fixed; z-index: 30; width: 132px; padding: var(--space-1); border-radius: var(--radius-menu); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); transform-origin: top left; }
+.message-menu[data-motion='enter'] { animation: pop-in var(--motion) var(--ease); }
+.message-menu button { display: block; width: 100%; height: var(--control); padding: 0 var(--space-3); border-radius: 8px; text-align: left; font: var(--t-body); color: var(--text); }
+.message-menu button:hover, .message-menu button:focus-visible { background: var(--fill-control); outline: none; }
 .bubble-msg.user > .bubble-reply { top: calc(anchor(center) - var(--hit) / 2); right: calc(anchor(left) + var(--space-1)); }
 .bubble-msg.assistant > .bubble-reply { top: calc(anchor(top) + 2px); left: calc(anchor(right) + var(--space-1)); }
 .bubble-turn:hover .bubble-reply, .bubble-reply:focus-visible { opacity: 1; }

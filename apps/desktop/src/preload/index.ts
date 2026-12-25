@@ -54,7 +54,6 @@ const api: EngramApi = {
   titleBarOnList: (on: boolean) => ipcRenderer.send('window:onList', on),
   absorbStatus: () => ipcRenderer.invoke('absorb:status'),
   librarianPending: () => ipcRenderer.invoke('librarian:pending'),
-  onboardDefaults: () => ipcRenderer.invoke('onboard:defaults'),
   onboardComplete: (payload: OnboardPayload) => ipcRenderer.invoke('onboard:complete', payload),
   enginesDetected: () => ipcRenderer.invoke('engines:isDetected'),
   appVersion: () => ipcRenderer.invoke('app:version'),

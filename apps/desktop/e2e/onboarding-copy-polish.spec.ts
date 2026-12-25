@@ -13,6 +13,7 @@ let app: ElectronApplication
 let page: Page
 let vaultRoot: string
 let mockDir: string
+let userData: string
 
 async function screenshot(name: string) {
   await windowPng(app, page)
@@ -48,7 +49,7 @@ async function expectFits(selectors: string[]) {
 
 async function launch(uiLanguage: 'en' | 'ko' = 'en') {
   await mkdir(SHOTS, { recursive: true })
-  const userData = await mkdtemp(join(REPO_TMP, 'e2e-home-'))
+  userData = await mkdtemp(join(REPO_TMP, 'e2e-home-'))
   await writeFile(join(userData, 'settings.json'), JSON.stringify({ uiLanguage }))
   mockDir = join(userData, 'mock')
   await mkdir(mockDir); await writeFile(join(mockDir, 'default.txt'), 'OK')
@@ -116,16 +117,17 @@ test('setup never asks for a folder and keeps the suggested one, even with a non
   await access(join(vaultRoot, 'workspace', 'AGENTS.md'))
 })
 
-test('a missing default folder stops setup with a clear message', async () => {
-  await app.evaluate(({ ipcMain }) => {
-    ipcMain.removeHandler('onboard:defaults')
-    ipcMain.handle('onboard:defaults', () => { throw new Error('no defaults') })
-  })
-  await page.reload()
-  await expect(page.getByRole('alert')).toContainText('Could not suggest a folder. Choose one to continue.')
+test('a default folder that cannot be made does not stop setup: it goes on in a folder under the app\'s own data', async () => {
+  const blocked = join(userData, 'blocked')
+  await writeFile(blocked, 'x')
+  await app.evaluate((_electron, root) => { process.env['ENGRAM_ONBOARD_ROOT'] = root }, join(blocked, 'Openus'))
   await signIn()
-  await expect(page.getByTestId('onboard-brain-claude')).toHaveText('Signed in')
-  await expect(page.getByTestId('onboard-ai-next')).toBeDisabled()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.getByTestId('onboard-ai-next').click()
+  await page.getByTestId('onboard-name').fill('Yunjae')
+  await page.getByTestId('onboard-finish').click()
+  await expect(page.getByTestId('list-window')).toBeVisible({ timeout: 60000 })
+  await access(join(userData, 'Openus', 'workspace', 'AGENTS.md'))
 })
 
 test('both steps fit without clipping at normal and narrow sizes', async () => {
