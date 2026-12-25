@@ -157,7 +157,7 @@ describe('the Claude engine built from plain inputs', () => {
     const w = world(null)
     const engine = new ClaudeEngine(w.inputs, 'grove')
     expect(await engine.detect()).toEqual({ installed: false, loggedIn: false, conclusive: true })
-    expect(await engine.login()).toEqual({ ok: false, message: 'Install the Claude runtime in Settings → AI before connecting.' })
+    expect(await engine.login()).toEqual({ ok: false, message: 'fault:fault.claudeMissing' })
     expect(w.inputs.binary).toHaveBeenCalled()
     expect(w.inputs.loadConnections).not.toHaveBeenCalled()
   })

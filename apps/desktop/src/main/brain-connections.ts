@@ -1,3 +1,4 @@
+import { Fault } from '../shared/fault.js'
 import { app, net, safeStorage } from 'electron'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -49,7 +50,7 @@ export async function loadBrainConnections(): Promise<Store> {
       }
       cache = Object.fromEntries(Object.entries(raw ?? {}).filter(([provider, value]) => (TARGETS as readonly string[]).includes(provider) && value && typeof value.baseUrl === 'string' && typeof value.key === 'string'))
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('Saved AI connections could not be read. Repair the connection file or reset Openus in Settings.')
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Fault('fault.connectionStore', 'Saved AI connections could not be read.')
       cache = {}
     }
     return cache
@@ -156,7 +157,7 @@ export async function clearBrainConnection(provider: ConnectionTarget, profile =
 
 export function connectionEnvironment(provider: 'claude' | 'codex', profile?: string): Record<string, string> {
   const connection = brainConnection(provider, profile)
-  if (!connection && hasBrainConnection(provider, profile)) throw new Error('The saved API key is unavailable. Reconnect or remove it in AI settings.')
+  if (!connection && hasBrainConnection(provider, profile)) throw new Fault('fault.connectionKey', 'The saved API key is unavailable.')
   if (!connection) return {}
   if (provider === 'claude') return { ANTHROPIC_BASE_URL: connection.baseUrl, ANTHROPIC_AUTH_TOKEN: connection.key, ...(connection.model ? { ANTHROPIC_MODEL: connection.model } : {}) }
   return { [CODEX_KEY_ENV]: connection.key }

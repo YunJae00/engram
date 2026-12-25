@@ -1,4 +1,5 @@
 import { classifyEngineError, parseRetryAfterMs, type EngineErrorKind } from 'core'
+import { spokenIn } from './task-closing.js'
 
 export function claudeRetryAfterMs(text: string, now = Date.now()): number | undefined {
   const generic = parseRetryAfterMs(text, now)
@@ -30,10 +31,8 @@ export function signInMessage(korean: boolean): string {
   return korean ? 'AI가 아직 연결되지 않았어요. 설정에서 AI에 로그인하면 바로 이어서 할게요.' : 'No AI is connected yet. Sign in to an AI in Settings and I will pick this up right away.'
 }
 
-export function threadKorean(message: string, history: { text: string }[]): boolean {
-  if (/[가-힣]/.test(message)) return true
-  if (/[A-Za-z]/.test(message)) return false
-  return history.slice(-6).some(turn => /[가-힣]/.test(turn.text))
+export function threadKorean(message: string, history: readonly { role: string; text: string }[]): boolean {
+  return spokenIn(history, message) === 'Korean'
 }
 
 export function cloudErrorKind(message: string): EngineErrorKind {

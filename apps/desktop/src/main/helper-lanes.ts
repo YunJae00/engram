@@ -1,4 +1,4 @@
-import { HELPER_PERSONA, runBot, type AgentTool } from 'core'
+import { HELPER_PERSONA, roomLanguage, runBot, type AgentTool } from 'core'
 import { resetLane } from './agent-browser.js'
 
 const HELPER_READS = new Set(['search_web', 'open_page', 'read_open_page', 'read_pages', 'look', 'scroll', 'reveal', 'search_memory', 'read_note', 'search_chats', 'find_skills', 'open_skill'])
@@ -26,6 +26,7 @@ export async function lookAsHelper(input: {
       lookup: true,
       maxCalls: HELPER_CALLS,
       persona: HELPER_PERSONA,
+      context: { language: roomLanguage([question]) },
       onStep: input.onStep,
     })
     return result.answer

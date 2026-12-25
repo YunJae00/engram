@@ -2,6 +2,7 @@ import { ChevronsRight, Globe, LoaderCircle, Maximize2, MessageCircle, PanelLeft
 import type { BrowserTabDto } from '../../../shared/types.js'
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { api } from '../api.js'
+import { apiErrorText } from '../lib/errorText.js'
 import { agentMirror } from '../lib/agentMirrorLive.js'
 import { useWebPane, webPane } from '../lib/webPane.js'
 import { useTakenLanes } from '../lib/screenLanes.js'
@@ -46,10 +47,10 @@ function BrowserAddress({ page, url, channel, loading }: { page: string; url?: s
     if (navigating.current || !shown.trim()) return
     let address: string
     try { address = browserAddress(shown) }
-    catch (error) { showToast(error instanceof Error ? error.message : String(error)); return }
+    catch (error) { showToast(apiErrorText(error)); return }
     setDraft(address)
     navigating.current = true; setPending(true)
-    void api.agentGo(address, channel).then(() => { if (addressDrafts.get(page) === address) setDraft(null) }).catch((error: unknown) => showToast(error instanceof Error ? error.message : 'Could not open the website')).finally(() => { navigating.current = false; setPending(false) })
+    void api.agentGo(address, channel).then(() => { if (addressDrafts.get(page) === address) setDraft(null) }).catch((error: unknown) => showToast(apiErrorText(error))).finally(() => { navigating.current = false; setPending(false) })
   }
   return (
     <div className="browser-address-field" aria-busy={pending || loading}><Globe size={14} className="browser-address-icon" aria-hidden /><input
@@ -88,7 +89,7 @@ function BrowserTabs({ tabs, channel }: { tabs: BrowserTabDto[]; channel: string
       {tabs.map(tab => {
         const blank = !tab.url || tab.url === 'about:blank'
         const name = tab.title || (blank ? t('web.newTab') : tab.url.replace(/^https?:\/\//, ''))
-        return <button key={tab.id} ref={tab.active ? keepTabInView : undefined} type="button" role="tab" className="browser-tab" aria-selected={tab.active} aria-busy={tab.loading} title={name} onClick={() => { if (!tab.active) void api.agentTab(channel, tab.id).catch((error: unknown) => showToast(error instanceof Error ? error.message : String(error))) }}>{tab.loading ? <LoaderCircle size={13} className="computer-spinner" aria-label={t('web.opening')} /> : <Globe size={13} aria-hidden />}<span>{name}</span></button>
+        return <button key={tab.id} ref={tab.active ? keepTabInView : undefined} type="button" role="tab" className="browser-tab" aria-selected={tab.active} aria-busy={tab.loading} title={name} onClick={() => { if (!tab.active) void api.agentTab(channel, tab.id).catch((error: unknown) => showToast(apiErrorText(error))) }}>{tab.loading ? <LoaderCircle size={13} className="computer-spinner" aria-label={t('web.opening')} /> : <Globe size={13} aria-hidden />}<span>{name}</span></button>
       })}
     </div>
   )

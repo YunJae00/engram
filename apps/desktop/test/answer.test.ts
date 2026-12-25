@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTool, Engine, ToolSessionJob } from 'core'
-import { answer, KOREAN_THREAD, openWorld } from '../src/main/answer.js'
+import { answer, openWorld } from '../src/main/answer.js'
+import { roomLine } from '../../../packages/core/src/room-language.js'
+
+const KOREAN_THREAD = roomLine('Korean')
 import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
 import { PERSON_MEMORY, recordFacts } from '../../../packages/core/src/bot-memory.js'
 import { calendarLine } from '../../../packages/core/src/team-hire-tools.js'

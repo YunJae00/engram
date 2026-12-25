@@ -1,6 +1,7 @@
 import { Square } from 'lucide-react'
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { api, apiErrorText } from '../api.js'
+import { api } from '../api.js'
+import { apiErrorText } from '../lib/errorText.js'
 import type { CardMark } from 'core'
 import type { AppSettingsDto, BotDto, EngramEvent, SpeechCause } from '../../../shared/types.js'
 import type { SetupItem } from '../../../shared/voice-setup.js'
@@ -94,7 +95,7 @@ export function VoicePill() {
     setError('')
     try {
       if (await api.voiceSay(text)) setText('')
-    } catch (cause) { setError(apiErrorText(cause instanceof Error ? cause.message : String(cause))) }
+    } catch (cause) { setError(apiErrorText(cause)) }
   }
   const stop = () => {
     if (room !== null) void api.chatAbort(botChannel(room)).catch(() => undefined)

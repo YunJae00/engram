@@ -235,18 +235,6 @@
       ],
       "owner": "step3-pgen-e"
     },
-    "apps/desktop/src/main/usage-limit.ts#threadKorean": {
-      "hits": 2,
-      "class": "debt",
-      "against": [
-        "apps/desktop/src/main/answer.ts#answer(internal ? '' : message)",
-        "apps/desktop/src/main/ipc.ts#registerIpc(request.message)",
-        "apps/desktop/src/main/ipc.ts#registerIpc(text)",
-        "message",
-        "turn.text"
-      ],
-      "owner": "step3-pgen-e"
-    },
     "apps/desktop/src/main/web-trail.ts#DENY_TITLE": {
       "hits": 1,
       "class": "gate",

@@ -218,7 +218,7 @@ describe('s1a: the team lane\'s model does the team\'s work', () => {
   })
   it('the tier is set by the step, never its words: the report turn is a lead step on the small tier for every bot alike, and no turn gets a model or effort of its own', () => {
     expect(ipc).not.toMatch(/role: 'build'|tier: 'big'/)
-    expect(source('answer.ts')).toContain("{ internal: true, role: 'build', tools, ")
+    expect(source('answer.ts')).toContain("{ internal: true, role: 'build', language: spokenIn(world.history, message), tools, ")
     expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).not.toMatch(/modelHint|light: true|deskKind|deskLane/)
     expect(chat).toContain("const reportTurn = turn?.report === true && !guided && !recovery && !savedRoutine && !attachments.paths.length\n")
     expect(chat).not.toMatch(/bot\.label\)|chief/)

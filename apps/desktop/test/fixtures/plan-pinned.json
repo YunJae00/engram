@@ -2,7 +2,8 @@
   "cut": "eo64-latency",
   "texts": [
     { "text": "Work handed out in this chat, from live state:\nNothing handed out is running now.\n\n", "replaces": "" },
-    { "text": "The app wrote this; write every sentence for the person in Korean, whatever language the results are in.", "replaces": "The app wrote this; reply in the language the person writes in." }
+    { "text": "The app wrote this; write every sentence for the person in Korean, whatever language the results are in.", "replaces": "The app wrote this; reply in the language the person writes in." },
+    { "text": "They write in Korean: write every sentence, role and brief in Korean.\n", "replaces": "" }
   ],
   "wireBefore": {
     "runner-lead": {

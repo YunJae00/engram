@@ -1,3 +1,4 @@
+import { faultText } from '../shared/fault.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { currentModelCallContext, modelCall } from './model-call-metrics.js'
 import { ENGINE_BUDGETS, pickEngineTier, UTILITY_BASE, type EngineDetection, type EngineTierMap, type Tier, type EngineEvent, type EngineJobInput, type ToolSessionJob, type ToolSessionResult } from 'core'
@@ -88,7 +89,7 @@ export class ClaudeEngine implements CloudEngine {
 
   async login(options?: CloudLoginOptions): Promise<{ ok: boolean; message?: string }> {
     const binary = this.inputs.binary()
-    if (!binary) return { ok: false, message: 'Install the Claude runtime in Settings → AI before connecting.' }
+    if (!binary) return { ok: false, message: faultText('fault.claudeMissing') }
     const { code } = await runText(binary, ['auth', 'login'], LOGIN_TIMEOUT_MS, this.env as Record<string, string>, options)
     options?.signal?.throwIfAborted()
     if (code === 0) this.status.set({ installed: true, loggedIn: true, conclusive: true })
@@ -99,7 +100,7 @@ export class ClaudeEngine implements CloudEngine {
       return { ok: true }
     }
     flog('engine-claude', `login did not complete (exit ${code ?? 'timeout'})`)
-    return { ok: false, message: 'Claude sign-in did not complete. Try again and finish the browser steps.' }
+    return { ok: false, message: faultText('onboard.signInUnfinished') }
   }
 
   async logout(): Promise<void> {

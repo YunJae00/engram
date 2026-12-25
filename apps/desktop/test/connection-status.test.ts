@@ -17,8 +17,9 @@ it('distinguishes signed out, unknown, expired and quota-limited accounts', () =
   expect(connectionLabel({ ...connected, healthy: false, healthReason: 'auth' }, 'codex')).toBe('Reconnect required')
   expect(connectionLabel({ ...connected, conclusive: false, healthy: false, healthReason: 'auth' }, 'codex')).toBe('Reconnect required')
   expect(connectionLabel({ ...connected, installed: false, healthy: false, healthReason: 'auth' }, 'claude')).toBe('Not installed')
-  expect(visibleLoginMessage(true, 'Sign-in did not finish. Try again in your browser.')).toBeUndefined()
-  expect(visibleLoginMessage(false, 'Sign-in did not finish. Try again in your browser.')).toBe('Sign-in did not finish. Try again in your browser.')
+  expect(visibleLoginMessage(true, 'fault:onboard.signInUnfinished')).toBeUndefined()
+  expect(visibleLoginMessage(false, 'fault:onboard.signInUnfinished')).toBe('Sign-in did not finish. Please try again.')
+  expect(visibleLoginMessage(false, 'Error invoking remote method \'engine:connect\': Error: spawn claude ENOENT')).toBe('Something went wrong and this did not finish. Try again in a moment.')
 })
 
 it('ends a hung connection check as unknown, not signed out or connected', async () => {

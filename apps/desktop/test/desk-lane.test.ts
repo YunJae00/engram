@@ -49,7 +49,7 @@ describe('desk lane', () => {
     expect(answerSource()).toContain('const chat = chatMenu(everyTool)')
     for (const gone of ['deskLane', 'deskKind', 'DESK_TOOLS', 'closingBuilds', 'modelHint', 'light: true']) expect(answerSource(), gone).not.toContain(gone)
     expect(ipc).toContain('...(native && !reportTurn ? { native } : {}),')
-    expect(answerSource()).toContain("answer(own, message, { internal: true, role: 'build', tools, ...(native ? { native } : {}),")
+    expect(answerSource()).toContain("answer(own, message, { internal: true, role: 'build', language: spokenIn(world.history, message), tools, ...(native ? { native } : {}),")
   })
 })
 

@@ -32,7 +32,7 @@ test('remaining weekly usage does not hide a limited request and the chosen mode
       handle('models:list', () => [{ value: 'quick', label: 'Quick', detail: 'Fixture' }])
       handle('ai:check', async () => {
         calls++; await new Promise(resolve => setTimeout(resolve, 200))
-        if (calls === 1) throw new Error('ChatGPT is not ready. The provider limited this request.')
+        if (calls === 1) throw new Error('fault:fault.aiLimited ChatGPT is not ready. The provider limited this request.')
         limited = false; tell()
       })
       tell()
@@ -47,7 +47,7 @@ test('remaining weekly usage does not hide a limited request and the chosen mode
     const check = page.getByTestId('ai-check-filing')
     await check.click()
     await expect(check).toBeDisabled()
-    await expect(page.getByRole('alert')).toContainText('limited this request')
+    await expect(page.getByRole('alert')).toContainText('The AI is limiting requests right now. Try again later or choose another AI.')
     await expect(page.getByTestId('brain-codex-status')).not.toHaveText('Connected')
     await check.click()
     await expect(page.getByText('The selected model answered.', { exact: true })).toBeVisible()

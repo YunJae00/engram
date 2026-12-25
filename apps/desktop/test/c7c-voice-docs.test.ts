@@ -30,7 +30,7 @@ describe('the words of a slide are changed without XML (D5)', () => {
     expect(tools).toContain("outline: { type: 'boolean' }")
     expect(tools).not.toMatch(/description: [`'][^`']*\p{Script=Hangul}/u)
     expect(tools).not.toMatch(/description: [`'][^`']*\b(answer|reply|instead)\b/i)
-    expect(source('answer.ts')).toContain("answer(own, message, { internal: true, role: 'build', tools, ...(native ? { native } : {}),")
+    expect(source('answer.ts')).toContain("answer(own, message, { internal: true, role: 'build', language: spokenIn(world.history, message), tools, ...(native ? { native } : {}),")
     expect(source('answer.ts')).not.toMatch(/DESK_TOOLS|deskMenu/)
   })
 })

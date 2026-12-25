@@ -4,7 +4,7 @@ import { withAttached } from 'core/src/attached-names'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot, workerPool } from './worker-pool.js'
 import { flog } from './flog.js'
-import { isKorean } from './task-closing.js'
+import { askedIn, isKorean } from './task-closing.js'
 import { asides, endPartStep, notePartStep, turnGoals } from './turn-state.js'
 import { closeFollowUps, followUp, followUpSaid, followUpsWaiting, leaveNote, openFollowUps, readingFollowUps, takeFollowUps, takeNotes } from './midstream-followup.js'
 import { PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
@@ -149,13 +149,13 @@ export function teamRunner(deps: {
     const takeSteer = (): string[] => { const said = takeFollowUps(lane); if (said.length) { handed = candidate = undefined; handBackAttempted = false } return said }
     const steering = { takeSteer, steered: (heard: AbortSignal) => followUpSaid(lane, heard) }
     const stepped = (line: string): void => { notePartStep(key, line) }
-    let retry = false, next: string | undefined, used = 0, role = id, goal = '', board = '', source: { botId: string; id: string } | undefined, due = Date.now() + answerMs
+    let retry = false, next: string | undefined, used = 0, role = id, goal = '', askRoom = { botId: '' } as { room?: string | undefined; botId: string }, board = '', source: { botId: string; id: string } | undefined, due = Date.now() + answerMs
     let resumed: Resumed | undefined
     let watched: WatchEnd | undefined, refusedKind = false, acted = false, inTools = 0, cause: PartCause | undefined, failing = ''
     const watch = stallWatch({ start: PART_WATCH_MS.start * scale, silence: PART_WATCH_MS.silence * scale }, () => inTools > 0 || waitsForPerson(key), reason => { watched = reason; control.abort() })
     let charged = leads.has(leadChannel)
     try {
-      const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; source = task.inbox ? { botId: task.botId, id: task.inbox } : undefined; due = taskDue(task); if (m?.state === 'hired' && !m.botId && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { resumed = resumedPart(task, m); board = jobBoard(task, id); return memberLifecycle.start(m)! } return undefined })
+      const me = await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); goal = task.goal; askRoom = { room: task.room, botId: task.botId }; source = task.inbox ? { botId: task.botId, id: task.inbox } : undefined; due = taskDue(task); if (m?.state === 'hired' && !m.botId && (task.state === 'running' || (m.background && !TERMINAL.includes(task.state)))) { resumed = resumedPart(task, m); board = jobBoard(task, id); return memberLifecycle.start(m)! } return undefined })
       if (!me) return { retry, used, due }
       entry.me = me
       if (resumed && source) resumed = { ...resumed, prompt: withAttached(resumed.prompt, (await inboxItem(paths, source.botId, source.id))?.request?.attachments) }
@@ -226,11 +226,12 @@ export function teamRunner(deps: {
             return out
           } }].map(noted)
           let prompt = memberTask(me, goal, redo, new Date(), {}, board)
+          const language = await askedIn(deps.paths, { ...askRoom, goal })
           for (let round = 0; ; round++) {
             const stepAt = Date.now()
             const helper = { engine: kit.engine, workdir: kit.workdir, tools }
             const result = await settled((deps.run ?? runBot)(helper, prompt, {
-              signal: toolRound.signal, persona: memberPersona(me), session, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate',
+              signal: toolRound.signal, persona: memberPersona(me), context: { language }, session, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate',
               onStart: () => { sent(); begun() },
               onUsage: tokens => { heard(); begun(); used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
               waitingForPerson: () => waitsForPerson(key), ...steering,

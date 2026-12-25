@@ -1,4 +1,5 @@
 import { Menu, Tray, nativeImage } from 'electron'
+import type { StringKey } from '../renderer/src/i18n.js'
 
 const TIP = { y: 10, foot: 62, r: 28 }
 const EYES = [[40, 46], [60, 46]] as const
@@ -58,23 +59,23 @@ export interface TrayHandle {
   setUpdateReady(version: string | undefined): void
 }
 
-export function createTray(actions: TrayActions, voiceLabel: string): TrayHandle {
+export function createTray(actions: TrayActions, say: (key: StringKey, vars?: Record<string, string>) => string): TrayHandle {
   const tray = new Tray(trayIcon())
   let updateReady: string | undefined
   const build = (): void => {
-    tray.setToolTip(updateReady ? `Openus — update ${updateReady} ready` : 'Openus')
+    tray.setToolTip(updateReady ? say('tray.updateTip', { version: updateReady }) : say('tray.tip'))
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: voiceLabel, accelerator: 'CommandOrControl+Shift+Space', click: actions.onVoice },
+        { label: say('voice.open'), accelerator: 'CommandOrControl+Shift+Space', click: actions.onVoice },
         ...(updateReady !== undefined
           ? [
-              { label: `⟳ Restart to update (${updateReady})`, click: actions.onInstallUpdate },
+              { label: say('tray.restart', { version: updateReady }), click: actions.onInstallUpdate },
               { type: 'separator' as const },
             ]
           : []),
-        { label: 'Open Openus', click: actions.onOpen },
+        { label: say('tray.open'), click: actions.onOpen },
         { type: 'separator' },
-        { label: 'Quit', click: actions.onQuit },
+        { label: say('tray.quit'), click: actions.onQuit },
       ]),
     )
   }

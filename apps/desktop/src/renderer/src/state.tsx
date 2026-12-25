@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { AbsorbStatusDto, AppSettingsDto, CardDto, EngineStatusDto, InboxDto, NoteDto, PendingWorkDto, BrainFabricDto } from '../../shared/types.js'
 import { DEFAULT_THEME } from '../../shared/theme.js'
 import { api } from './api.js'
+import { apiErrorText } from './lib/errorText.js'
 import { t } from './i18n.js'
 import { useAppEvents } from './lib/useAppEvents.js'
 import { StateSlices } from './state-slices.js'
@@ -187,7 +188,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await api.sweep()
       await refresh()
     } catch (err) {
-      showToast(err instanceof Error ? err.message.replace(/^.*Error: /, '') : String(err))
+      showToast(apiErrorText(err))
     }
   }, [refresh, showToast])
 

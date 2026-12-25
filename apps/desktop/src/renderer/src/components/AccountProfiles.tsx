@@ -3,6 +3,7 @@ import { Check, LoaderCircle } from 'lucide-react'
 import type { AccountProfileState, AccountProvider } from '../../../shared/account-profiles.js'
 import type { EngineLoginDto } from '../../../shared/types.js'
 import { api } from '../api.js'
+import { apiErrorText } from '../lib/errorText.js'
 import { useAccountProfiles } from '../lib/accountProfiles.js'
 import { useAccountUsage } from '../lib/accountUsage.js'
 import { UsageSummary } from './AccountUsage.js'
@@ -15,7 +16,7 @@ export function AccountProfiles({ provider }: { provider: AccountProvider }) {
   const [name, setName] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false), [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let alive = true, revision = 0
-    const refresh = () => { const at = ++revision; void api.accountProfileStates().then(value => { if (alive && at === revision) setStates(value) }).catch(error => { if (alive) setError(error.message) }) }
+    const refresh = () => { const at = ++revision; void api.accountProfileStates().then(value => { if (alive && at === revision) setStates(value) }).catch(error => { if (alive) setError(apiErrorText(error)) }) }
     refresh(); void api.engineLogins().then(value => { if (alive) setLogins(value) }).catch(() => { if (alive) setError(t('settingsUi.signInProgressFailed')) })
     const off = api.onEvent(event => {
       if (event.type === 'accounts:changed' || event.type === 'engine:health') refresh()
@@ -26,8 +27,8 @@ export function AccountProfiles({ provider }: { provider: AccountProvider }) {
     })
     return () => { alive = false; off() }
   }, [attempt])
-  const act = async (work: () => Promise<unknown>) => { if (busy) return; setBusy(true); setError(''); try { await work() } catch (error) { setError((error as Error).message) } finally { setBusy(false) } }
-  const connect = (id: string) => { setError(''); void api.engineConnect(provider, id).then(result => { if (!result.ok && result.message) setError(result.message) }).catch(error => setError(error.message)) }
+  const act = async (work: () => Promise<unknown>) => { if (busy) return; setBusy(true); setError(''); try { await work() } catch (error) { setError(apiErrorText(error)) } finally { setBusy(false) } }
+  const connect = (id: string) => { setError(''); void api.engineConnect(provider, id).then(result => { if (!result.ok && result.message) setError(apiErrorText(result.message)) }).catch(error => setError(apiErrorText(error))) }
   const rows = [{ id: 'system', name: t('model.systemAccount') }, ...(profiles?.profiles.filter(row => row.provider === provider) ?? [])]
   return <div className="account-panel" role="group" aria-label={t('settingsUi.accountProfiles')} aria-busy={busy} data-testid={`accounts-${provider}`}>
     <div className="account-profile-list">{rows.map(row => {

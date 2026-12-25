@@ -1,3 +1,4 @@
+import { faultText } from '../shared/fault.js'
 import { shell } from 'electron'
 import { cloudEngine, type CloudEngineId } from './engine-cloud.js'
 import { broadcast } from './engine-health.js'
@@ -45,7 +46,7 @@ export async function disconnectEngine(id: CloudEngineId, profile = activeAccoun
 export function connectEngine(id: CloudEngineId, profile = activeAccountProfile(id)): Promise<{ ok: boolean; message?: string }> {
   const previous = logins.get(loginKey(id, profile))
   if (previous?.result) return previous.result
-  if ([...logins.values()].some(login => login.state.id === id && login.result)) return Promise.resolve({ ok: false, message: 'Finish or cancel the other sign-in for this provider first.' })
+  if ([...logins.values()].some(login => login.state.id === id && login.result)) return Promise.resolve({ ok: false, message: faultText('fault.signInBusy') })
   const login: Login = { state: { id, profile, phase: 'opening', canOpen: false }, abort: new AbortController() }
   logins.set(loginKey(id, profile), login)
   publish(login, 'opening')
@@ -56,14 +57,14 @@ export function connectEngine(id: CloudEngineId, profile = activeAccountProfile(
     login.url = url
     publish(login, 'browser')
     if (id === 'codex') void reopenEngineLogin(id, profile).catch(() => {
-      if (!login.abort.signal.aborted && login.state.phase === 'browser') publish(login, 'browser', 'The browser did not open. Use Open browser to try again.')
+      if (!login.abort.signal.aborted && login.state.phase === 'browser') publish(login, 'browser', faultText('fault.signInBrowser'))
     })
   } }).then((result) => {
     if (login.abort.signal.aborted) return { ok: false }
     publish(login, result.ok ? 'connected' : 'error', result.message)
     return result
   }).catch(() => {
-    const message = login.abort.signal.aborted ? undefined : 'Sign-in did not finish. Try again in your browser.'
+    const message = login.abort.signal.aborted ? undefined : faultText('onboard.signInUnfinished')
     publish(login, message ? 'error' : 'idle', message)
     return { ok: false, message }
   }).finally(() => { login.url = undefined; login.result = undefined })

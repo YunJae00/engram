@@ -1547,7 +1547,7 @@ export function registerIpc(ctx: VaultContext): Voice {
         },
       } satisfies AnswerOptions
       const ran = await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, ...(view && speaker ? { room: { id: view.id, name: view.name, speaker: speaker.name } } : {}), history: savedHistory.map((turn) => ({ role: turn.role, text: withAttached(turn.text, turn.attachments), at: turn.at, attachments: turn.attachments, ...(turn.by ? { by: turn.by } : {}), ...(turn.options ? { options: turn.options } : {}) })) }, withAttached(request.message, request.attachments), {
-        ...(peer && turn?.teammate ? { signal: AbortSignal.any([signal, peer.handed]), internal: true, role: 'teammate' as const, teammate: turn.teammate, tools: peer.tools, tokenBudget: turn?.tokenBudget, ...peer.limits } : {
+        ...(peer && turn?.teammate ? { signal: AbortSignal.any([signal, peer.handed]), internal: true, role: 'teammate' as const, teammate: turn.teammate, language: turn.peer!.language, tools: peer.tools, tokenBudget: turn?.tokenBudget, ...peer.limits } : {
           signal,
           internal: !!turn?.quiet,
           waits: !!turn?.waits,
@@ -1567,7 +1567,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       if (ran.passed && !signal.aborted) broadcast({ type: 'chat:done', channel, text: '' })
       peer?.end()
       const closing = peer?.last()
-      if (closing && turn?.teammate && !signal.aborted) await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: [] }, closing.prompt, { signal: AbortSignal.any([signal, closing.signal]), internal: true, role: 'teammate', teammate: turn.teammate, tools: closing.tools, tokenBudget: turn?.tokenBudget, onUsage: loop.onUsage })
+      if (closing && turn?.teammate && !signal.aborted) await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: [] }, closing.prompt, { signal: AbortSignal.any([signal, closing.signal]), internal: true, role: 'teammate', teammate: turn.teammate, language: turn.peer!.language, tools: closing.tools, tokenBudget: turn?.tokenBudget, onUsage: loop.onUsage })
       peer?.done()
       const back = peer?.back()
       if (!ran.result && !back && peer?.timedOut() && !signal.aborted) { turnOutcomes.set(channel, { answer: '', asked: false, unfinished: false, steps: 0, tokensUsed, cause: 'timed-out' }); return }

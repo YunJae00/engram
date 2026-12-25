@@ -197,7 +197,7 @@ test('first-run login states, then a room with no direct browser entry', async (
     ipcMain.handle('engines:states', () => states)
     ipcMain.handle('engines:cancelLogin', () => cancel?.())
     ipcMain.handle('engines:connect', async (_event, id: string) => {
-      if (++attempt === 1) return { ok: false, message: 'Sign-in did not finish. Please try again.' }
+      if (++attempt === 1) return { ok: false, message: 'fault:onboard.signInUnfinished' }
       if (attempt === 2) {
         for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', { type: 'engines:login', login: { id, phase: 'browser', canOpen: true } })
         return new Promise(resolve => { cancel = () => resolve({ ok: false, message: 'Sign-in cancelled.' }) })

@@ -1,7 +1,9 @@
 import { Check, ExternalLink, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { EngineLoginDto, EngineStatusDto } from '../../../shared/types.js'
-import { api, apiErrorText } from '../api.js'
+import { api } from '../api.js'
+import { apiErrorText } from '../lib/errorText.js'
+import { faultKey } from '../../../shared/fault.js'
 import { PROVIDER_NAME, ProviderIcon } from '../components/ProviderIcon.js'
 import { Avatar, avatarFace } from '../components/Avatar.js'
 import { InstallClaude } from '../components/InstallClaude.js'
@@ -66,23 +68,24 @@ export function Onboarding() {
       if (states?.some(brain => brain.id === id && connectionConfirmed(brain))) return
       setError('')
       const result = await api.engineConnect(id)
-      if (!result.ok) setError(result.message || t('onboard.signInCancelled'))
-    } catch (cause) { setError(cause instanceof Error ? cause.message : t('onboard.signInUnfinished')) }
+      if (!result.ok) setError(result.message ? apiErrorText(result.message) : t('onboard.signInCancelled'))
+    } catch (cause) { setError(apiErrorText(cause, 'onboard.signInUnfinished')) }
     finally { signing.current = false; setConnecting(null); await loadBrains() }
   }
   const finish = async () => {
     if (completing.current || signing.current || installing || loading || !root.trim() || !chosen || !name.trim()) return
     completing.current = true; setFinishing(true); setError(''); setCheckFailed(null)
+    let unverified = false
     try {
       const states = await api.engineStates([chosen])
       const available = states.find(brain => brain.id === chosen && connectionConfirmed(brain))
       setBrains(held => [...held.filter(brain => brain.id !== chosen), ...states])
-      if (!available) throw new Error(t('onboard.notVerified'))
+      if (!available) { unverified = true; throw new Error(t('onboard.notVerified')) }
       await api.settingsSet({ defaultEngine: chosen })
       await api.aiSelectionSet('filing', { engine: chosen, model: '' })
       await api.onboardComplete({ root: root.trim(), importFolder: null, teamUrl: null, firstCapture: null, personName: name.trim() })
     }
-    catch (cause) { const message = apiErrorText(cause instanceof Error ? cause.message : t('onboard.finishFailed')); completing.current = false; setFinishing(false); const aiFailed = /AI|Claude|ChatGPT|connection/i.test(message); setCheckFailed(aiFailed ? chosen ?? null : null); if (aiFailed) setStep(1); setError(message) }
+    catch (cause) { const message = unverified ? t('onboard.notVerified') : apiErrorText(cause, 'onboard.finishFailed'); completing.current = false; setFinishing(false); const aiFailed = unverified || /^(fault\.(ai|claude|signIn|connection)|connection\.)/.test(faultKey(String(cause)) ?? ''); setCheckFailed(aiFailed ? chosen ?? null : null); if (aiFailed) setStep(1); setError(message) }
   }
   const loginAction = (action: Promise<unknown>) => void action.catch(() => setError(t('onboard.loginWindowFailed')))
 

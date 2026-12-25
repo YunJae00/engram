@@ -10,7 +10,8 @@ import type { Ask } from './page-actions.js'
 import { taskOutputs, taskRoot } from './file-work.js'
 import { fetchPlainPage } from './plain-page.js'
 import { chatMenu, fullMenu, reachable } from './tool-kit.js'
-import { threadKorean } from './usage-limit.js'
+import { readsIn } from '../shared/reads-korean.js'
+import { spokenIn } from './task-closing.js'
 import { keepTask, peekFiles, WATCHABLE, type Peek } from './watch-files.js'
 import type { MakeJob, teamRunner } from './team-runner.js'
 import { partStep } from './turn-state.js'
@@ -68,6 +69,7 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
   onStep?(line: string): void
   onFirst?(text: string): Promise<void>
   teammate?: Persona
+  language?: string
 }
 
 export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failure?: unknown; first?: string; delegated?: true; passed?: true }
@@ -113,7 +115,7 @@ export async function commandsFor(world: World, channel: string, message: string
 export async function makePart(world: World, message: string, job: MakeJob, tools: AgentTool[], native?: NativeTools): Promise<AgentLoopResult> {
   const own: World = { ...world, history: [] }
   delete own.team
-  const ran = await answer(own, message, { internal: true, role: 'build', tools, ...(native ? { native } : {}), signal: job.signal, tokenBudget: job.tokenBudget, onStart: job.onStart, onToken: job.onToken, onStep: job.onStep, onUsage: job.onUsage, onObservation: job.onObservation, waitingForPerson: job.waitingForPerson, takeSteer: job.takeSteer, steered: job.steered, context: () => ({ build: { what: job.what }, outputs: priorOutputLines(job.resumed?.made ?? []) }) })
+  const ran = await answer(own, message, { internal: true, role: 'build', language: spokenIn(world.history, message), tools, ...(native ? { native } : {}), signal: job.signal, tokenBudget: job.tokenBudget, onStart: job.onStart, onToken: job.onToken, onStep: job.onStep, onUsage: job.onUsage, onObservation: job.onObservation, waitingForPerson: job.waitingForPerson, takeSteer: job.takeSteer, steered: job.steered, context: () => ({ build: { what: job.what }, outputs: priorOutputLines(job.resumed?.made ?? []) }) })
   if (!ran.result) throw ran.failure
   return ran.result
 }
@@ -156,7 +158,6 @@ export function worldTools(world: World, message: string, signal?: AbortSignal, 
 }
 
 const UNASKED_CHANGE = JSON.stringify({ changed: false, reason: 'The person has said nothing new in this step, so the job runs on as it stands.' })
-export const KOREAN_THREAD = 'They write in Korean: every sentence you write is Korean, also the one short sentence before a tool call.'
 const firstApart = (trace: AnswerTrace): string | undefined => trace.first && !trace.final.text.trim().startsWith(trace.first.text.trim()) ? trace.first.text : undefined
 const replyRow = (trace: AnswerTrace, result?: boolean, by?: Speaker, options?: string[]): World['history'][number] => ({ role: 'assistant', text: trace.final.text, ...(trace.error ? { error: trace.error } : {}), ...(result ? { result } : {}), ...(by ? { by } : {}), ...(options?.length ? { options } : {}) })
 
@@ -164,7 +165,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const { paths, botId, room } = world
   const { lane, channel } = placeOfWorld(world)
   const engine = world.team?.leadEngine(channel, world.engine) ?? world.engine
-  const { signal, internal, waits, scheduled, pass, result: resultRow, takeSteer, steered, tools, context, onToken, onReset, onUnsaid, onStep, onFirst, skills, native: offered, teammate, ...loop } = options
+  const { signal, internal, waits, scheduled, pass, result: resultRow, takeSteer, steered, tools, context, onToken, onReset, onUnsaid, onStep, onFirst, skills, native: offered, teammate, language = spokenIn(world.history, options.internal ? '' : message), ...loop } = options
   const by = room ? { id: botId, name: room.speaker } : undefined
   const history = historyFor(world.history.filter(one => !one.progress && !one.error), botId, room)
   const asked = { role: 'user' as const, text: message }
@@ -175,7 +176,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const shortlist = whenReady(skills ? skills() : Promise.resolve(undefined))
   let firstRow: World['history'][number] | undefined
   let streamed = '', said = '', firstDone = false, result: AgentLoopResult | undefined, failure: unknown
-  let first: string | undefined, firstKept: Promise<void> = Promise.resolve(), delegations = 0, nothingToAdd = false
+  let first: string | undefined, unread = false, firstKept: Promise<void> = Promise.resolve(), delegations = 0, nothingToAdd = false
   const handedOff = (): boolean => first !== undefined && !heard.length && delegations > 0
   const handing: Promise<void>[] = []
   const heard: string[] = []
@@ -222,7 +223,9 @@ export async function answer(world: World, message: string, options: AnswerOptio
       },
       onReset: tool => {
         const text = streamed.trim()
-        if (text && onFirst && first === undefined) { first = text; firstKept = onFirst(text) }
+        const reads = readsIn(text, language)
+        if (text && !said && !reads) unread = true
+        if (text && reads && onFirst && first === undefined) { first = text; firstKept = onFirst(text) }
         else if (text) onUnsaid?.()
         said = text || said; streamed = ''; if (trace.first) firstDone = true; onReset?.(tool)
       },
@@ -241,14 +244,14 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
     const desk = world.friends ?? world.machine?.friends
     const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
-    const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), ...(roster || handedOut ? { roster: [roster, handedOut].filter(Boolean).join('\n\n') } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: [calendarLine(), ...(threadKorean(internal ? '' : message, world.history) ? [KOREAN_THREAD] : [])].join('\n') }
+    const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), ...(roster || handedOut ? { roster: [roster, handedOut].filter(Boolean).join('\n\n') } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine(), language }
     const chat = chatMenu(everyTool)
     const handed = new AbortController()
     const passing: AgentTool = { ...PASS_TOOL, effect: 'act', facts: true, run: async () => { nothingToAdd = true; handed.abort(); return 'Passed.' } }
     const making = chat.length < everyTool.length || native ? chat.filter(tool => tool.name === BUILD_TOOL.name) : []
     const lead = [...chat.filter(tool => tool.name !== BUILD_TOOL.name), ...making, ...pass ? [passing] : []]
     try {
-      if (loop.role && loop.role !== 'lead') result = await step(loop.role, teammate ? {} : notes, everyTool, native)
+      if (loop.role && loop.role !== 'lead') result = await step(loop.role, teammate ? { language } : notes, everyTool, native)
       else result = await step('lead', notes, lead, undefined, handed.signal)
     } catch (cause) {
       if (!nothingToAdd || signal?.aborted) throw cause
@@ -272,7 +275,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     world.history.splice(0, world.history.length, ...world.history.filter(row => row !== asked && row !== firstRow))
     return { trace, ...(result ? { result } : { failure }) }
   }
-  const apart = firstApart(trace)
+  const apart = unread ? undefined : firstApart(trace)
   if (firstRow && apart) firstRow.text = apart
   const choices = result?.asked ? result.options : undefined
   if (firstRow && !apart) world.history.splice(world.history.indexOf(firstRow), 1, replyRow(trace, resultRow, by, choices))

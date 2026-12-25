@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
-import { api, apiErrorText } from '../api.js'
+import { api } from '../api.js'
+import { apiErrorText } from '../lib/errorText.js'
 import { t } from '../i18n.js'
 import { SettingsItem } from './SettingsLayout.js'
 
@@ -10,7 +11,7 @@ export function ResetSettings() {
   const reset = async () => {
     setBusy(true); setError('')
     try { if (!await api.resetApp()) setBusy(false) }
-    catch (cause) { setError(apiErrorText(cause instanceof Error ? cause.message : String(cause))); setBusy(false) }
+    catch (cause) { setError(apiErrorText(cause)); setBusy(false) }
   }
   return <SettingsItem title={t('settingsUi.startFresh')} description={t('settingsUi.startFreshHint')}
     below={error && <p role="alert" className="settings-save-status">{error}</p>}>

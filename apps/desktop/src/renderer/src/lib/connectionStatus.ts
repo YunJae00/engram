@@ -1,3 +1,4 @@
+import { apiErrorText } from './errorText.js'
 import { t } from '../i18n.js'
 import type { EngineStatusDto } from '../../../shared/types.js'
 
@@ -28,6 +29,6 @@ export function usageLabel(name: string): string {
 }
 
 export function visibleLoginMessage(connected: boolean, message?: string): string | undefined {
-  return connected || !message ? undefined : message
+  return connected || !message ? undefined : apiErrorText(message)
 }
 

@@ -16,9 +16,10 @@ vi.mock('electron', () => ({
   },
 }))
 import { createTray } from '../src/main/tray.js'
+import { ko } from '../src/renderer/src/i18n-ko.js'
 
 it('tray glyph is the blob mark in one flat shade: a filled drop with a tip on top and two eyes cut out of it', () => {
-  createTray({ onOpen: vi.fn(), onVoice: vi.fn(), onQuit: vi.fn(), onInstallUpdate: vi.fn() }, '말로 시키기')
+  createTray({ onOpen: vi.fn(), onVoice: vi.fn(), onQuit: vi.fn(), onInstallUpdate: vi.fn() }, (key, vars) => `${ko[key]}${vars ? ` ${vars['version']}` : ''}`)
   expect(bitmaps.map(({ width, height }) => [width, height])).toEqual([[16, 16], [32, 32]])
   expect(bitmaps[1]?.scaleFactor).toBe(2)
   for (const { buffer, width: size } of bitmaps) {
@@ -53,9 +54,10 @@ it('tray glyph is the blob mark in one flat shade: a filled drop with a tip on t
 
 it('the voice item is the first item of the tray menu, also when an update is waiting, with the label it was given and the global shortcut', () => {
   const onVoice = vi.fn()
-  const tray = createTray({ onOpen: vi.fn(), onVoice, onQuit: vi.fn(), onInstallUpdate: vi.fn() }, '말로 시키기')
+  const tray = createTray({ onOpen: vi.fn(), onVoice, onQuit: vi.fn(), onInstallUpdate: vi.fn() }, (key, vars) => `${ko[key]}${vars ? ` ${vars['version']}` : ''}`)
   tray.setUpdateReady('9.9.9')
   for (const menu of menus.slice(-2)) expect(menu[0]).toMatchObject({ label: '말로 시키기', accelerator: 'CommandOrControl+Shift+Space' })
+  expect(menus.at(-1)!.map(item => item.label).filter(Boolean).every(label => /[가-힣]/.test(label!))).toBe(true)
   menus.at(-1)![0]!.click!()
   expect(onVoice).toHaveBeenCalledOnce()
 })

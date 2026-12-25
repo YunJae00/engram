@@ -1,6 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { api } from '../api.js'
+import { apiErrorText } from '../lib/errorText.js'
 import { t } from '../i18n.js'
 
 export function InstallClaude({ onInstalled, onBusy }: { onInstalled(): void; onBusy?(busy: boolean): void }) {
@@ -11,7 +12,7 @@ export function InstallClaude({ onInstalled, onBusy }: { onInstalled(): void; on
     if (pending.current) return
     pending.current = true; setBusy(true); onBusy?.(true); setError('')
     try { await api.installClaude(); onInstalled() }
-    catch (cause) { setError(cause instanceof Error ? cause.message : t('settingsUi.installFailed')) }
+    catch (cause) { setError(apiErrorText(cause, 'settingsUi.installFailed')) }
     finally { pending.current = false; setBusy(false); onBusy?.(false) }
   }
   return <div className="claude-install">

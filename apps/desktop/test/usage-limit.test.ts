@@ -22,9 +22,11 @@ it('reads the reset time from Claude\'s own limit text, and nothing when it give
 })
 
 it('keeps the thread language when the latest reply has no letters', () => {
-  expect(threadKorean('2', [{ text: '보고서 만들어 줘' }])).toBe(true)
-  expect(threadKorean('2', [{ text: 'make the report' }])).toBe(false)
-  expect(threadKorean('ok', [{ text: '보고서 만들어 줘' }])).toBe(false)
+  expect(threadKorean('2', [{ role: 'user', text: '보고서 만들어 줘' }])).toBe(true)
+  expect(threadKorean('2', [{ role: 'user', text: 'make the report' }])).toBe(false)
+  expect(threadKorean('ok', [{ role: 'user', text: '보고서 만들어 줘' }])).toBe(true)
+  expect(threadKorean('ok', [{ role: 'user', text: '보고서 만들어 줘' }, { role: 'user', text: 'make it short' }, { role: 'user', text: 'and add a chart' }])).toBe(false)
+  expect(threadKorean('ok', [{ role: 'assistant', text: '보고서를 만들었어요.' }])).toBe(false)
   expect(threadKorean('응', [])).toBe(true)
 })
 

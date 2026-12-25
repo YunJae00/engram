@@ -581,26 +581,37 @@ describe('jobs reached through the answer path', () => {
   it('keeps each reply\'s shown first line on its own thread row, so a quick second reply that lands before a slow first one leaves both first lines where they were shown', async () => {
     const engine = fakeEngine(async job => {
       if (job.prompt.includes('주말')) return '주말에도 똑같이 다녀요.'
-      job.onToken?.('Hunting for the ferry timetable\n')
+      job.onToken?.('배 시간표부터 찾아볼게요\n')
       job.onReset?.()
       await new Promise(resolve => setTimeout(resolve, 150))
       return '첫 배는 아침 7시에 떠나요.'
     })
     const out = await temp()
-    const [row] = await runCases([{ id: 'ferry-overtaken', ask: () => '섬 가는 첫 배 몇 시야?', second: { afterMs: 20, text: '주말에도 다녀?' }, grade: run => ({ order: run.thread.map(turn => turn.text).join('|') === '섬 가는 첫 배 몇 시야?|Hunting for the ferry timetable|주말에도 다녀?|주말에도 똑같이 다녀요.|첫 배는 아침 7시에 떠나요.', voice: voiceFaults(run).join('|') === 'english: Hunting for the ferry timetable|first line: english: Hunting for the ferry timetable|first line: no Hangul for a Korean message' }) }], engine, { out, workers: 1, deadlineMs: 8_000 })
+    const [row] = await runCases([{ id: 'ferry-overtaken', ask: () => '섬 가는 첫 배 몇 시야?', second: { afterMs: 20, text: '주말에도 다녀?' }, grade: run => ({ order: run.thread.map(turn => turn.text).join('|') === '섬 가는 첫 배 몇 시야?|배 시간표부터 찾아볼게요|주말에도 다녀?|주말에도 똑같이 다녀요.|첫 배는 아침 7시에 떠나요.', voice: voiceFaults(run).join('|') === '' }) }], engine, { out, workers: 1, deadlineMs: 8_000 })
     expect(row.checks).toEqual({ order: true, voice: true })
-    expect(JSON.parse(await readFile(join(out, 'ferry-overtaken.json'), 'utf8')).thread.slice(1, 2)).toEqual([{ role: 'assistant', text: 'Hunting for the ferry timetable', progress: true }])
+    expect(JSON.parse(await readFile(join(out, 'ferry-overtaken.json'), 'utf8')).thread.slice(1, 2)).toEqual([{ role: 'assistant', text: '배 시간표부터 찾아볼게요', progress: true }])
+  })
+
+  it('a first line that is not in the room\'s language is no thread row, so the thread the person sees has no voice fault from it', async () => {
+    const engine = fakeEngine(async job => {
+      job.onToken?.('Pulling up the aquarium feeding times\n')
+      job.onReset?.()
+      await new Promise(resolve => setTimeout(resolve, 150))
+      return '먹이 주기는 오후 2시예요.'
+    })
+    const [row] = await runCases([{ id: 'aquarium-first', ask: () => '수족관 먹이 주는 시간 언제야?', grade: run => ({ order: run.thread.map(turn => turn.text).join('|') === '수족관 먹이 주는 시간 언제야?|먹이 주기는 오후 2시예요.', voice: voiceFaults(run).join('|') }) }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000 })
+    expect(row.checks).toEqual({ order: true, voice: '' })
   })
 
   it('puts a first line shown apart from its reply at the moment it was shown, so a message the person sends after seeing it comes after it in the thread', async () => {
     const engine = fakeEngine(async job => {
-      job.onToken?.('Pulling up the museum floor plan\n')
+      job.onToken?.('박물관 층별 안내부터 볼게요\n')
       job.onReset?.()
       await new Promise(resolve => setTimeout(resolve, 150))
       return '특별전은 3층에 있어요.'
     })
     const out = await temp()
-    const [row] = await runCases([{ id: 'museum-aside', ask: () => '박물관 특별전 몇 층이야?', aside: { afterMs: 40, text: 'Is there a lift?' }, grade: run => ({ order: run.thread.map(turn => turn.text).join('|') === '박물관 특별전 몇 층이야?|Pulling up the museum floor plan|Is there a lift?|특별전은 3층에 있어요.', voice: voiceFaults(run).join('|') === 'english: Pulling up the museum floor plan|first line: english: Pulling up the museum floor plan|first line: no Hangul for a Korean message' }) }], engine, { out, workers: 1, deadlineMs: 8_000 })
+    const [row] = await runCases([{ id: 'museum-aside', ask: () => '박물관 특별전 몇 층이야?', aside: { afterMs: 40, text: 'Is there a lift?' }, grade: run => ({ order: run.thread.map(turn => turn.text).join('|') === '박물관 특별전 몇 층이야?|박물관 층별 안내부터 볼게요|Is there a lift?|특별전은 3층에 있어요.', voice: voiceFaults(run).join('|') === '' }) }], engine, { out, workers: 1, deadlineMs: 8_000 })
     expect(row.checks).toEqual({ order: true, voice: true })
   })
 

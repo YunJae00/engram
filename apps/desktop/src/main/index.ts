@@ -37,6 +37,7 @@ import { runtimeProcessesRunning, stopRuntimeProcesses } from './process-client.
 import { startSessionWatch, stopSessionWatch } from './session-watch.js'
 import { registerTeamIpc, startAutoSync } from './team.js'
 import { createTray, type TrayHandle } from './tray.js'
+import { appMenu } from './app-menu.js'
 import { checkForUpdatesNow, installUpdateNow, startUpdater, updateStateNow } from './updater.js'
 import { configuredVaultRoot, openVaultContext, resolveEngines, saveVaultRoot, type VaultContext } from './vault.js'
 import { finishWorkspaceDeletion } from './workspaces.js'
@@ -342,7 +343,7 @@ async function startResidency(ctx: VaultContext): Promise<void> {
         onInstallUpdate: () => {
           void installUpdateNow(() => { quitting = true })
         },
-      }, tIn(await uiLang(), 'voice.open'))
+      }, await uiLang().then(lang => (key, vars) => tIn(lang, key, vars)))
       if (updateReadyVersion !== null) tray.setUpdateReady(updateReadyVersion)
     } catch (err) {
       console.error('tray unavailable:', err)
@@ -549,10 +550,8 @@ app.whenReady().then(async () => {
     if (killed.length > 0) console.log(`[engram] reaped ${killed.length} engine orphan(s) from a previous run`)
   })
   if (process.platform === 'darwin') app.setAboutPanelOptions({ applicationName: 'Openus' })
-  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([
-    { label: 'Openus', submenu: [{ role: 'about', label: 'About Openus' }, { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide', label: 'Hide Openus' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit', label: 'Quit Openus' }] },
-    { role: 'fileMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' },
-  ]) : null)
+  const menuLang = await uiLang()
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate(appMenu(key => tIn(menuLang, key))) : null)
   if (!isDev) {
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
       callback({

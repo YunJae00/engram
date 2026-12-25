@@ -40,7 +40,7 @@ it('gives a lookup the chat menu like any turn, the shell only to the build step
   const ipc = readFileSync(new URL('../src/main/ipc.ts', import.meta.url), 'utf8')
   expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).toContain("return runBot({ engine, workdir: engineCwd(paths), tools: menu.map(handOver).map(kept) }, message, {")
   expect(ipc).toContain('...(native && !reportTurn ? { native } : {}),')
-  expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).toContain("answer(own, message, { internal: true, role: 'build', tools, ...(native ? { native } : {}),")
+  expect(readFileSync(new URL('../src/main/answer.ts', import.meta.url), 'utf8')).toContain("answer(own, message, { internal: true, role: 'build', language: spokenIn(world.history, message), tools, ...(native ? { native } : {}),")
   expect(ipc).toContain('takeSteer: () => { const said = takeFollowUps(channel); steered.push(...said); return said }, steered: signal => followUpSaid(channel, signal)')
   expect(ipc).not.toMatch(/steerReplied|voice: \(\) => chatEngine/)
   expect(ipc).toContain('await record.end(result, [...stored.unread, ...steered])')

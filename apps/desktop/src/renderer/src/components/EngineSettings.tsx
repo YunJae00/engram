@@ -1,7 +1,8 @@
 import { ExternalLink, LoaderCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { EngineLoginDto, EngineStatusDto } from '../../../shared/types.js'
-import { api, apiErrorText } from '../api.js'
+import { api } from '../api.js'
+import { apiErrorText } from '../lib/errorText.js'
 import { PROVIDER_NAME, ProviderIcon } from './ProviderIcon.js'
 import { InstallClaude } from './InstallClaude.js'
 import { AccountProfiles } from './AccountProfiles.js'
@@ -53,7 +54,7 @@ export function EngineSettings() {
     if (checking) return
     setChecking(true); setChecked(false); setError('')
     try { await api.aiCheck(); setChecked(true); setAttempt(value => value + 1) }
-    catch (cause) { setError(apiErrorText(cause instanceof Error ? cause.message : String(cause))) }
+    catch (cause) { setError(apiErrorText(cause)) }
     finally { setChecking(false) }
   }
   return (

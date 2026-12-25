@@ -121,6 +121,7 @@ export {
 } from './bot-memory.js'
 export { askedCount, calendarDates, datedWithYear, defaultSearchTemplate, inPeriod, newsTemplate, resultDay, sameEvent, searchResults, searchUrlFor, withoutRepeats } from './search-template.js'
 export { scriptLanguage } from './task-proposal.js'
+export { roomLanguage } from './room-language.js'
 export { updateRoutineGoal } from './routine-store.js'
 export { evidenceRegion } from './work-evidence.js'
 export { secretsIn, textsIn, withoutSecrets, withoutSecretsIn } from './secrets.js'

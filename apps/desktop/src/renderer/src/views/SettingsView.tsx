@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AppSettingsDto, UpdateCheckDto } from '../../../shared/types.js'
 import { api } from '../api.js'
+import { apiErrorText } from '../lib/errorText.js'
 import { useLeaving } from '../lib/useLeaving.js'
 import { useEscape } from '../lib/useEscape.js'
 import { useDimmedTitleBar } from '../lib/useDimmedTitleBar.js'
@@ -64,7 +65,7 @@ export function SettingsView({ onClose }: { onClose(): void }) {
     setSettings(value => value && { ...value, theme })
     void api.settingsSet({ theme }).catch((err: unknown) => {
       setSettings(value => value && { ...value, theme: previous })
-      showToast(t('toast.settingsFailed', { reason: String((err as Error).message ?? err).slice(0, 120) }))
+      showToast(t('toast.settingsFailed', { reason: apiErrorText(err) }))
     })
   }
 
