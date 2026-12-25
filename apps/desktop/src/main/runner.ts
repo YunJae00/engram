@@ -14,6 +14,7 @@ import { SessionPool } from './engine-claude-session.js'
 import { lookAsHelper } from './helper-lanes.js'
 import type { teamRunner } from './team-runner.js'
 import { partWrote, peerJob, peerWork } from './part-tools.js'
+import { inCallerSlot } from './worker-pool.js'
 import { stopAsked, stopLineIn } from './locale/stop-words.js'
 import { closingLang } from './task-closing.js'
 import { backLine } from './locale/back-line.js'
@@ -252,7 +253,7 @@ async function peerAnswer(world: World, team: ReturnType<typeof teamRunner>, sen
   const ran = (await answer(mate, own.task, { signal: AbortSignal.any([signal, work.handed]), internal: true, role: 'teammate', teammate: own.persona, language: peer.language, tools: work.tools, onStart: () => work.begin(), ...work.limits })).result
   work.end()
   const closing = work.last()
-  const closed = closing && !signal.aborted ? (await answer({ ...mate, history: [] }, closing.prompt, { signal: AbortSignal.any([signal, closing.signal]), internal: true, role: 'teammate', teammate: own.persona, language: peer.language, tools: closing.tools })).result : undefined
+  const closed = closing && !signal.aborted ? (await inCallerSlot(() => answer({ ...mate, history: [] }, closing.prompt, { signal: AbortSignal.any([signal, closing.signal]), internal: true, role: 'teammate', teammate: own.persona, language: peer.language, tools: closing.tools }))).result : undefined
   const wrote = partWrote(ran, closed)
   work.done()
   if (crash?.aborted && !stop.aborted) return

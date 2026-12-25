@@ -23,6 +23,7 @@ const CHAIN_CAP_MS = 45_000
 const MAKE_CAP_MS = 60_000
 export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => m.own) ? MAKE_CAP_MS : members.some(m => !!m.then || !!m.askedBy) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
 export const LATE_CEILING_MS = 90_000
+const ROUND_LEFT_MS = 6_000
 export const LOOKUP_MAX_CALLS = READS_AT_ONCE * 2
 export const LOOKUP_CALL_MS = 5_500
 export const LOOKUP_ROUND_MS = 9_000
@@ -58,8 +59,9 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const dated = (item: HandBack['items'][number]): boolean => !member.period || (typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date >= member.period.from && item.date <= member.period.to)
       const refused = (reply: { accepted: false; reason: string }): string => {
         const kept = back.items.filter(item => sound(item) && item.sources.every(read) && writtenIn(item.text, language) && dated(item))
-        if (kept.length) receive(structuredClone({ ...back, items: kept, status: 'partial' as const }), false)
-        return JSON.stringify(reply)
+        const last = left() < ROUND_LEFT_MS
+        if (kept.length) receive(structuredClone({ ...back, items: kept, status: 'partial' as const }), last)
+        return JSON.stringify(kept.length && last ? { accepted: true, status: 'partial', dropped: back.items.length - kept.length } : reply)
       }
       if (!back.items.every(sound)) return refused({ accepted: false, reason: 'Every item needs text and sources.' })
       const unread = back.items.flatMap(item => item.sources).find(source => !read(source))
@@ -67,7 +69,7 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       if (back.items.some(item => !writtenIn(item.text, language))) return refused({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief. A name in another language stays as written inside that text.` })
       if (!back.items.every(dated)) return refused({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
-      if ((back.status === 'nothing' || missing > 0) && left() >= 6000) { receive(structuredClone(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }
+      if ((back.status === 'nothing' || missing > 0) && left() >= ROUND_LEFT_MS) { receive(structuredClone(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }
       receive(structuredClone(back), true)
       return JSON.stringify({ accepted: true, status: missing ? 'partial' : back.status, missing })
     },

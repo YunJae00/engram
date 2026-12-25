@@ -549,7 +549,8 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
     description: 'Change a running job. add joins parts, replace puts parts in place of the ones job names, an empty replace takes them off, tell gives one line to every part at work now.',
     argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes, tell: who } },
     async run(args) {
-      const name = said(args['job'], 60), add = rows(args['add']).map(partOf), replacing = Array.isArray(args['replace']), replace = rows(args['replace']).map(partOf)
+      const add = rows(args['add']).map(partOf), replacing = Array.isArray(args['replace']), swaps = rows(args['replace']).map(partOf), replace = swaps.filter(part => part.brief), off = swaps.find(part => !part.brief)
+      const name = said(args['job'], 60) || off?.who || off?.covers || ''
       const tell = said(args['tell'], 300)
       if (!add.length && !replacing && !tell) throw new Error('steer needs add, replace or tell.')
       if (add.length + replace.length > ASSIGN_MAX) throw new Error(`add and replace hold at most ${ASSIGN_MAX} parts together.`)

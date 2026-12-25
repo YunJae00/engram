@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ANSWER_FROM_THIS, TEAM_ANSWER_MS, type AgentTool } from 'core'
+import { readFileSync } from 'node:fs'
 import { partWrote, peerWork } from '../src/main/part-tools.js'
+import { inCallerSlot, WorkerPool } from '../src/main/worker-pool.js'
 
 const rows = (query: string): string => `results for "${query}" at https://search.example/?q=${encodeURIComponent(query)}:\n- 결과 — https://a.example/1 — 요약 — 12월 17일`
 const reader = (name: string, seen: string[]): AgentTool => ({ name, effect: 'read', acts: false, description: '', argsSchema: {}, run: async args => { seen.push(String(args['query'] ?? args['url'] ?? '')); return rows(String(args['query'] ?? 'page')) } })
@@ -76,4 +78,18 @@ it('a part cut at its reserve that answers in plain words in the closing round k
   expect(partWrote(undefined, { answer: '  ' })).toBeUndefined()
   expect(partWrote(undefined, undefined)).toBeUndefined()
   expect(partWrote(first, words)).toBe(first)
+})
+
+it('the closing round of a part cut for time does not wait behind other bots for a free worker', async () => {
+  const pool = new WorkerPool({ base: 1, sample: async () => ({ freePct: 80, swapGrowthBytes: 0, cpuBusyPct: 10 }), log: () => undefined })
+  const held = await pool.acquire()
+  let queued = false
+  void pool.lease().then(() => { queued = true })
+  const closing = await inCallerSlot(() => pool.lease())
+  expect(closing).not.toBeNull()
+  expect(queued).toBe(false)
+  closing!.end()
+  held!()
+  pool.stop()
+  for (const file of ['ipc.ts', 'runner.ts']) expect(readFileSync(new URL(`../src/main/${file}`, import.meta.url), 'utf8')).toMatch(/await inCallerSlot\(\(\) => answer\(\{[^\n]*closing\.prompt/)
 })

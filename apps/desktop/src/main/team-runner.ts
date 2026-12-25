@@ -1,5 +1,5 @@
 import { botOfPlace, roomOfChannel, workChannel } from '../shared/place.js'
-import { EngineCallError, jobBoard, landedLine, withNotes, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, LATE_CEILING_MS, RESULT_STEP_MS, handBackTool, inboxItem, keepNames, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { ANSWER_NOW, EngineCallError, jobBoard, landedLine, withNotes, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, LATE_CEILING_MS, RESULT_STEP_MS, handBackTool, inboxItem, keepNames, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import { withAttached } from 'core/src/attached-names'
 import type { Ask } from './page-actions.js'
 import { asBackground, inCallerSlot, workerPool } from './worker-pool.js'
@@ -192,6 +192,7 @@ export function teamRunner(deps: {
       const left = (): number => (due - Date.now()) / scale
       const soft = (): number => { const from = startedAt ?? Date.now(); return Math.max(0, (Math.max(due, from + MIN_PART_MS * scale) - from) * SOFT_SHARE) }
       const cards: FileCard[] = []
+      let closeNow: (() => Promise<void>) | undefined
       try {
         control.signal.throwIfAborted()
         let saved = resumed?.made ?? []
@@ -229,6 +230,23 @@ export function teamRunner(deps: {
           } }].map(noted)
           let prompt = memberTask(me, goal, redo, new Date(), {}, board)
           const language = await askedIn(deps.paths, { ...askRoom, goal })
+          closeNow = async () => {
+            const last = new AbortController(), end = (): void => last.abort()
+            let expired = false
+            entry.control = last
+            signal?.addEventListener('abort', end, { once: true })
+            const over = setTimeout(() => { expired = true; end() }, LATE_CEILING_MS * scale)
+            try {
+              answer = (await settled((deps.run ?? runBot)({ engine: kit.engine, workdir: kit.workdir, tools: tools.filter(tool => tool.name === 'hand_back') }, `${ANSWER_NOW} What you read:\n${kept.join('\n\n').slice(0, 6000)}`, {
+                signal: last.signal, persona: memberPersona(me), context: { language }, session: `${session}-last`, guided: kit.guided, tokenBudget: Math.max(0, budget - used), role: 'teammate',
+                onUsage: tokens => { used += tokens; if (!(charged && charge(leadChannel, tokens))) inflight.set(taskId, (inflight.get(taskId) ?? 0) + tokens) },
+              }), last.signal)).answer
+            } finally {
+              clearTimeout(over)
+              signal?.removeEventListener('abort', end)
+              if (last.signal.aborted && !expired) timedOut = false
+            }
+          }
           for (let round = 0; ; round++) {
             const stepAt = Date.now()
             const helper = { engine: kit.engine, workdir: kit.workdir, tools }
@@ -254,6 +272,7 @@ export function teamRunner(deps: {
         }
       } catch (error) { errored = true; refusedKind = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota' || error.kind === 'rate'); if (error instanceof EngineCallError) cause = causeOfKind(error.kind); failing = error instanceof Error ? error.message : String(error); flog('team', error) }
       closeFollowUps(lane)
+      if (timedOut && !handed && !candidate && kept.length && closeNow && !signal?.aborted && !halting.has(leadChannel)) await closeNow().catch((error: unknown) => flog('team', error))
       watch.release()
       const back = (handed || candidate && handBackAttempted) && !halting.has(leadChannel) && !signal?.aborted ? handed ?? candidate : undefined
       const outcome: MemberOutcome = { ...(back ? { answer: '', handBack: back } : asked && !control.signal.aborted ? { answer, asked: true } : { answer }), files: cards }

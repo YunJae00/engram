@@ -53,7 +53,7 @@ describe('team hire tools', () => {
   })
   it('a refused hand-back still leaves its sound items as what the part has, so a part cut for time right after is not empty', async () => {
     const received: { back: HandBack; ready: boolean }[] = []
-    const tool = handBackTool({ brief: '동네 수영장 자유 수영 시간' }, () => 1500, (back, ready) => received.push({ back, ready }), new Set(['수영장 안내문.pdf']))
+    const tool = handBackTool({ brief: '동네 수영장 자유 수영 시간' }, () => 9000, (back, ready) => received.push({ back, ready }), new Set(['수영장 안내문.pdf']))
     const call = (items: unknown[]) => tool.run({ items, status: 'done' }, { task: '' }).then(JSON.parse)
     const open = { text: '평일 자유 수영은 아침 6시부터예요.', sources: ['https://pool.example/hours'] }, fee = { text: '한 번에 4,000원이에요.', sources: ['수영장 안내문.pdf'] }
     expect(await call([open, { text: '주말 시간은 못 찾았어요.', sources: [] }, fee])).toEqual({ accepted: false, reason: 'Every item needs text and sources.' })
@@ -64,6 +64,22 @@ describe('team hire tools', () => {
     expect(received).toHaveLength(2)
     expect(await call([open, fee])).toMatchObject({ accepted: true })
     expect(received.at(-1)).toEqual({ back: { items: [open, fee], status: 'done' }, ready: true })
+  })
+  it('with no time left for another round a hand-back with a bad item is taken with the items that pass, and one with none that pass is still refused', async () => {
+    const received: { back: HandBack; ready: boolean }[] = []
+    let left = 9000
+    const tool = handBackTool({ brief: '시립 도서관 열람실 여는 시간' }, () => left, (back, ready) => received.push({ back, ready }), new Set(['도서관 소식지.pdf']))
+    const call = (items: unknown[]) => tool.run({ items, status: 'done' }, { task: '' }).then(JSON.parse)
+    const hours = { text: '열람실은 아침 7시에 열어요.', sources: ['https://library.example/hours'] }, seats = { text: '자리는 240석이에요.', sources: ['도서관 소식지.pdf'] }
+    const loose = { text: '휴관일은 둘째 월요일이에요.', sources: ['https://library.example/closed (휴관 안내)'] }
+    expect((await call([hours, loose, seats])).accepted).toBe(false)
+    expect(received.at(-1)!.ready).toBe(false)
+    left = 2000
+    expect(await call([hours, loose, seats])).toEqual({ accepted: true, status: 'partial', dropped: 1 })
+    expect(received.at(-1)).toEqual({ back: { items: [hours, seats], status: 'partial' }, ready: true })
+    const before = received.length
+    expect((await call([loose])).accepted).toBe(false)
+    expect(received).toHaveLength(before)
   })
   it('keeps ferry timetable item bytes and addresses through the shared lifecycle', async () => {
     const state = { task: { id: 't1', goal: 'Compare ferry timetables', botId: 'b1', state: 'running', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [] } as DelegatedTask }

@@ -399,6 +399,18 @@ test('a replacement that names another teammate takes the first one off, and one
   expect(o.rebriefed).toEqual([['m1:구례 산수유 축제 찾아줘']])
 })
 
+test('a replace row with no brief names a part to take off: the part it names by teammate or by label stops, the others go on, and nothing new starts', async () => {
+  const o = await office()
+  await o.assign({ ask: '주말 나들이', parts: [{ who: '지민', covers: '수목원 입장료', brief: '수목원 입장료 알아봐 줘' }, { who: '서연', covers: '기차 시간', brief: '춘천 가는 기차 시간 알아봐 줘' }, { covers: '닭갈비 골목', brief: '닭갈비 골목 가게 알아봐 줘' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  expect(facts(await o.steer({ ask: '주말 나들이, 수목원은 빼고', replace: [{ who: '지민' }] })).takenOff).toHaveLength(1)
+  expect(o.task.team!.members.map(m => m.state)).toEqual(['released', 'working', 'working'])
+  expect(facts(await o.steer({ ask: '주말 나들이, 닭갈비도 빼고', replace: [{ covers: '닭갈비 골목' }] })).takenOff).toHaveLength(1)
+  expect(o.task.team!.members.map(m => m.state)).toEqual(['released', 'working', 'released'])
+  expect(o.task.team!.members).toHaveLength(3)
+})
+
 test('steer keeps add and replace apart: an added row always starts a new part and never stands in for a working part that replace names or takes off', async () => {
   const o = await office()
   await o.assign({ ask: '동해안 카페', parts: [{ brief: '강릉 카페 찾아줘' }, { brief: '속초 카페 찾아줘' }, { brief: '삼척 카페 찾아줘' }] })
