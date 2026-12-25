@@ -94,6 +94,11 @@ describe('desk plan', () => {
     expect(plannedSoFar(text(Array.from({ length: 8 }, () => ok)), view)).toHaveLength(6)
   })
 
+  it('asks for the actions before anything else, so the first one arrives first', () => {
+    expect(Object.keys(DESK_PLAN_SCHEMA.properties)[0]).toBe('actions')
+    expect(DESK_PLAN_SCHEMA.required[0]).toBe('actions')
+  })
+
   it('takes chat as the one action that gives the goal back', () => {
     expect(invalid(plan([act({ do: 'chat' })]))).toBeUndefined()
     expect(plannedSoFar(JSON.stringify(plan([act({ do: 'chat' })])), view)).toEqual([act({ do: 'chat' })])

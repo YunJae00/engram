@@ -10,11 +10,8 @@ export const DESK_ACTIONS = 6
 const text = (max: number): object => ({ type: ['string', 'null'], maxLength: max })
 export const DESK_PLAN_SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['say', 'vision', 'done', 'actions'],
+  required: ['actions', 'say', 'vision', 'done'],
   properties: {
-    say: text(60),
-    vision: { type: 'boolean' },
-    done: { type: 'boolean' },
     actions: {
       type: 'array', maxItems: DESK_ACTIONS,
       items: {
@@ -32,6 +29,9 @@ export const DESK_PLAN_SCHEMA = {
         },
       },
     },
+    say: text(60),
+    vision: { type: 'boolean' },
+    done: { type: 'boolean' },
   },
 } as const
 
