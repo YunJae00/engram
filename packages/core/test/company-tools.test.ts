@@ -361,6 +361,16 @@ test('tell gives one line to every part still open, a named teammate and a part 
   expect(o.rebriefed).toEqual([])
 })
 
+test('a line for everyone needs no part name: with one job open, tell reaches every open part whatever job says, and a change of parts under that name is still refused', async () => {
+  const o = await office()
+  await o.assign({ ask: '봄 소풍 도시락', parts: [{ who: '지민', brief: '김밥집 찾아줘' }, { who: '서연', brief: '과일 가게 찾아줘' }] })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  expect(JSON.parse(await o.steer({ ask: '봄 소풍 도시락, 한 사람 만 원 아래로', job: '봄 소풍 도시락 준비', tell: '한 사람 만 원 아래로' })).told).toEqual(['m1', 'm2'])
+  await expect(o.steer({ ask: '봄 소풍 도시락', job: '봄 소풍 도시락 준비', replace: [] })).rejects.toThrow('No work still running has a part named 봄 소풍 도시락 준비. Running now: 지민 (김밥집), 서연 (과일 가게).')
+  expect(o.task.team!.members.map(m => m.state)).toEqual(['working', 'working'])
+})
+
 test('a refused add still passes the line on: tell is told with the refusal beside it', async () => {
   const o = await office()
   await o.assign({ ask: '겨울 온천', parts: [{ who: '지민', brief: '수안보 온천 찾아줘' }] })

@@ -550,7 +550,7 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
       const tell = said(args['tell'], 300)
       if (!add.length && !replacing && !tell) throw new Error('steer needs add, replace or tell.')
       if (add.length + replace.length > ASSIGN_MAX) throw new Error(`add and replace hold at most ${ASSIGN_MAX} parts together.`)
-      const jobs = await host.running(), matching = name ? jobs.filter(one => one.parts.some(m => named(m, name))) : jobs
+      const jobs = await host.running(), fits = name ? jobs.filter(one => one.parts.some(m => named(m, name))) : jobs, matching = fits.length || add.length || replacing ? fits : jobs
       if (matching.length !== 1) throw new Error(!jobs.length ? 'No work handed off earlier is still running in this thread; hand it over as new work.' : `${matching.length ? `More than one running job ${name ? `has a part named ${name}` : 'is open'}; name the topic of a part in the one to change.` : `No work still running has a part named ${name}.`} Running now: ${runningNow(jobs.flatMap(one => one.parts))}.`)
       const job = matching[0]!, card = String(args['ask'] ?? '').trim().slice(0, 1500)
       if (replacing && !replace.length && !name) throw new Error(`An empty replace takes off the parts job names, and job is empty. Running now: ${runningNow(job.parts)}.`)

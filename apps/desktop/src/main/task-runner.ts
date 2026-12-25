@@ -483,7 +483,8 @@ export function taskRunner(deps: {
     said.set(id, [said.get(id), request.message, outcome?.said].filter(Boolean).join('\n'))
     const trail = [...earlier, ...(outcome?.trail ?? [])]
     trails.set(id, trail)
-    const visible = !!outcome && !outcome.unkept && !outcome.asked && !outcome.errored && !!outcome.answer.trim()
+    const down = peer && !started.handBack && !outcome?.handBack && !outcome?.asked ? deps.pageDown?.(channelOf(started)) : undefined
+    const visible = !down && !!outcome && !outcome.unkept && !outcome.asked && !outcome.errored && !!outcome.answer.trim()
     const failedTurn = !extra?.report && (!outcome || !!outcome.errored || !outcome.answer.trim() && !outcome.unfinished && !outcome.asked && !outcome.passed && !outcome.delegated)
     if (visible) failedOnce.delete(id)
     const spoke = visible && (!outcome.unfinished || outcome.delivered === true) && !outcome.budgetExhausted
@@ -506,7 +507,7 @@ export function taskRunner(deps: {
       if (extra?.report && delivered && lateOwed(t)) lateShown(t, started)
       if (t.state !== 'running') return
       if (stopped.has(channelOf(t))) { closeJob(t, 'stopped', 'Stopped by you'); return }
-      if (t.from && !visible && !outcome?.asked && t.approvals.every(a => a.answer) && !jobOpen(t) && !resultOwed(t)) { giveUp(t, 'Ended without a result; the sender is told.', t.handBack ? { as: 'nothing' } : outcome?.cause ? { cause: outcome.cause } : outcome?.errored ? { line: outcome.errored } : {}); return }
+      if (t.from && !visible && !outcome?.asked && t.approvals.every(a => a.answer) && !jobOpen(t) && !resultOwed(t)) { giveUp(t, 'Ended without a result; the sender is told.', t.handBack ? { as: 'nothing' } : outcome?.cause ? { cause: outcome.cause } : { ...(down ? { cause: 'page-tool' as const } : {}), ...(outcome?.errored ?? down ? { line: outcome?.errored ?? down } : {}) }); return }
       const before = t.result
       if (outcome) t.result = outcome.answer
       if (delivered) noteDone(t, 'answer', outcome?.answer ?? '')

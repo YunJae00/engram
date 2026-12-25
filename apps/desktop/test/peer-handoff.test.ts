@@ -305,6 +305,29 @@ it('a teammate whose every page read threw ends failed for the page tool: the le
   expect([quiet.cause, quiet.retry, quiet.steps]).toEqual([undefined, undefined, undefined])
 })
 
+it('a teammate that wrote words after every page read threw still ends failed for the page tool, and one whose later read worked keeps its words', async () => {
+  const desk = await peerDesk(['한솔', '미르', '누리'], async step => {
+    if (step.extra?.report) return said('미르는 웹 페이지를 못 열었어요.')
+    if (step.extra?.peer) {
+      const works = step.bot === '누리'
+      const courier = countedCourier(step.request.channel!, { fetchPage: async url => { if (works && url.includes('second')) return { url, title: '', text: '화요일 휴관' } as never; throw new Error('the browser could not start') } })
+      await courier.fetchPage('https://first.example/').catch(() => undefined)
+      await courier.fetchPage('https://second.example/').catch(() => undefined)
+      return said(works ? '도서관은 화요일에 쉬어요.' : '창이 안 열려서 수영장 시간표는 하나도 못 봤어요.')
+    }
+    await step.use('assign', { ask: '수영장 시간표랑 도서관 휴관일', parts: [{ who: '미르', covers: '수영장 시간표', brief: '동네 수영장 자유 수영 시간' }, { who: '누리', covers: '도서관 휴관일', brief: '구립 도서관 쉬는 날' }] })
+    return said('미르, 누리한테 맡겼어요.')
+  })
+  await desk.chat('한솔', '수영장 시간표랑 도서관 휴관일 좀 알아봐 줘')
+  await desk.idle()
+  const job = (await desk.jobs('한솔'))[0]!, [pool, library] = job.team!.members
+  expect(pool).toMatchObject({ state: 'released', ended: 'error', cause: 'page-tool', failing: 'the browser could not start' })
+  expect(pool!.result).not.toContain('시간표')
+  expect(library).toMatchObject({ state: 'released', result: '도서관은 화요일에 쉬어요.' })
+  expect(library!.ended).toBeUndefined()
+  expect(roomJobs(await listTasks(desk.paths), desk.bots['한솔']!.id).jobs.find(one => one.id === job.id)!.parts[0]).toMatchObject({ state: 'failed', cause: 'page-tool', retry: true })
+})
+
 it('sending a failed part again is one new request of the same job: the same rows update in both rooms, the one result is written again in place, and the first reply coming home late changes nothing', async () => {
   let fails = 1, assigns = 0, reports = 0
   const desk = await peerDesk(['가온', '다솜'], async step => {
