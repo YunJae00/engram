@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DESK_PLAN_PREFIX, DESK_PLAN_SCHEMA, deskPlanPrompt, parseDeskPlan, type DeskAction } from '../src/desk-plan.js'
+import { DESK_PLAN_PREFIX, DESK_PLAN_SCHEMA, deskPlanPrompt, parseDeskPlan, plannedSoFar, type DeskAction } from '../src/desk-plan.js'
 import { compactView, type DeskView } from '../src/desk-view.js'
 import { MODEL_TIER } from '../src/prompt.js'
 
@@ -69,6 +69,35 @@ describe('desk plan', () => {
     expect(one).toContain('open "Notes"\nc4 Edit "Subject" [s] [focused]\nc9 Button "Send" [p]')
     expect(DESK_PLAN_PREFIX.length).toBeLessThan(1900)
     expect(DESK_PLAN_PREFIX).not.toMatch(/[가-힣]/)
+  })
+
+  it('reads the actions that have fully arrived from a plan still being written, and nothing from one cut inside an action', () => {
+    const first = act({ do: 'set', id: 'c4', text: 'Braces } ] and a quote \\" inside', reader: 'people' }), second = act({ do: 'press', name: 'Send', role: 'Button' })
+    const whole = JSON.stringify(plan([first, second]))
+    const cut = whole.indexOf(JSON.stringify(second))
+    expect(plannedSoFar(whole.slice(0, cut - 5), view)).toEqual([])
+    expect(plannedSoFar(whole.slice(0, cut), view)).toEqual([first])
+    expect(plannedSoFar(whole.slice(0, cut + 20), view)).toEqual([first])
+    expect(plannedSoFar(whole, view)).toEqual([first, second])
+    expect(plannedSoFar(`Here is the plan: ${whole}`, view)).toEqual([first, second])
+    expect(plannedSoFar(`${whole}${whole}`, view)).toEqual([first, second])
+    expect(plannedSoFar(`${whole.slice(0, cut + 20)}${whole}`, view)).toEqual([first])
+  })
+
+  it('stops reading a plan in flight at the first action the whole plan would be refused for', () => {
+    const ok = act({ do: 'press', name: 'Send', role: 'Button' })
+    const text = (actions: unknown[]): string => JSON.stringify(plan(actions as DeskAction[]))
+    expect(plannedSoFar(text([act({ do: 'press', id: 'c77' }), ok]), view)).toEqual([])
+    expect(plannedSoFar(text([ok, act({ do: 'press', id: 'c9' }), ok]), view)).toEqual([ok])
+    expect(plannedSoFar(text([ok, { ...ok, extra: 1 }, ok]), view)).toEqual([ok])
+    expect(plannedSoFar(text([ok, act({ do: 'set', name: 'Subject', role: 'Edit' })]), view)).toEqual([ok])
+    expect(plannedSoFar(text(Array.from({ length: 8 }, () => ok)), view)).toHaveLength(6)
+  })
+
+  it('takes chat as the one action that gives the goal back', () => {
+    expect(invalid(plan([act({ do: 'chat' })]))).toBeUndefined()
+    expect(plannedSoFar(JSON.stringify(plan([act({ do: 'chat' })])), view)).toEqual([act({ do: 'chat' })])
+    expect(DESK_PLAN_PREFIX).toContain('return the one action chat')
   })
 
   it('plans on the small tier', () => {

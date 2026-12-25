@@ -46,7 +46,7 @@ function inputs(desk: ReturnType<typeof scriptedDesk>, plans: unknown[], over: P
   const prompts: string[] = []
   return {
     goal: 'Write the update and post it', app: 'Fixture', tools: desk.tools, context: { task: 'post the update' }, observation: desk.observation,
-    windows: async () => ['Fixture', 'Notes'], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined,
+    windows: async () => [{ name: 'Fixture' }, { name: 'Notes' }], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined,
     plan: async prompt => { prompts.push(prompt); return plans.shift() ?? plan([], { done: true }) },
     prompts, ...over,
   }
@@ -643,5 +643,119 @@ describe('desk loop, skill cache is bound to one app', () => {
     await deskLoop(run)
     expect(desk.calls.map(one => one.name)).toEqual(['app_read', 'open_app', 'app_read'])
     expect(run.prompts[0]).toContain('replay_stopped: step 1 of 2 wrong_app: "Ledger"')
+  })
+})
+
+function unnamed(...given: Parameters<typeof inputs>): ReturnType<typeof inputs> {
+  const run = inputs(...given)
+  delete run.app
+  return run
+}
+
+describe('desk loop, a plan still arriving and no app named', () => {  it('carries out an action as soon as it has arrived, while the rest of the plan is still being written', async () => {
+    const desk = scriptedDesk([field('c1', 'Title'), field('c2', 'Body'), button('c3', 'Post')])
+    const whole = plan([act({ do: 'set', id: 'c1', text: 'Weekly', reader: 'people' }), act({ do: 'set', name: 'Body', role: 'Edit', text: 'All good', reader: 'people' }), act({ do: 'press', name: 'Post', role: 'Button' })])
+    const text = JSON.stringify(whole), second = text.indexOf('{"do":"set","id":null')
+    let rest!: (plan: unknown) => void, calls = 0
+    const acted = (): string[] => desk.calls.filter(one => one.name !== 'app_read').map(one => `${one.name} ${String(one.args['text'] ?? '')}`.trim())
+    const running = deskLoop(inputs(desk, [], { plan: (_prompt, _signal, heard) => {
+      if (calls++) return Promise.resolve(plan([], { done: true }))
+      heard!(text.slice(0, second - 10))
+      heard!(text.slice(0, second))
+      return new Promise(resolve => { rest = resolve })
+    } }))
+    await vi.waitFor(() => expect(acted()).toEqual(['app_set Weekly']))
+    rest(whole)
+    expect(await running).toMatchObject({ status: 'done', steps: [{ do: 'set', target: 'Title' }, { do: 'set', target: 'Body' }, { do: 'press', target: 'Post' }] })
+    expect(acted()).toEqual(['app_set Weekly', 'app_set All good', 'app_press'])
+  })
+
+  it('a stop while the first plan is still being written leaves no action after it, also when an action had already arrived', async () => {
+    for (const arrived of [false, true]) {
+      const desk = scriptedDesk([field('c1', 'Title'), button('c3', 'Post')])
+      const text = JSON.stringify(plan([act({ do: 'press', id: 'c3' }), act({ do: 'set', name: 'Title', role: 'Edit', text: 'Late', reader: 'people' })]))
+      const turn = new AbortController()
+      let asked!: () => void, hear!: (soFar: string) => void
+      const thinking = new Promise<void>(resolve => { asked = resolve })
+      const running = deskLoop(inputs(desk, [], { context: { task: 'post', signal: turn.signal }, plan: (_prompt, _signal, heard) => { hear = heard!; asked(); return new Promise(() => undefined) } }))
+      await thinking
+      if (arrived) { hear(text.slice(0, text.indexOf(',{"do":"set"'))); await vi.waitFor(() => expect(desk.calls.map(one => one.name)).toContain('app_press')) }
+      turn.abort()
+      const before = desk.calls.length
+      hear(text)
+      expect((await running).status).toBe('stopped')
+      expect(desk.calls.length).toBe(before)
+      expect(desk.calls.filter(one => one.name === 'app_set')).toEqual([])
+    }
+  })
+
+  it('a plan that turns out invalid keeps what its arrived actions did and plans again from the app as it is now', async () => {
+    const desk = scriptedDesk([field('c1', 'Title'), button('c3', 'Post')])
+    const good = act({ do: 'set', id: 'c1', text: 'Weekly', reader: 'people' })
+    const run = inputs(desk, [], { plan: async (prompt, _signal, heard) => {
+      run.prompts.push(prompt)
+      if (run.prompts.length > 1) return plan([], { done: true })
+      heard!(JSON.stringify(plan([good])))
+      return { ...plan([good]), extra: true }
+    } })
+    const result = await deskLoop(run)
+    expect(result).toMatchObject({ status: 'done', steps: [{ do: 'set', target: 'Title', delivery: 'delivered' }] })
+    expect(run.prompts[1]).toContain('facts: invalid: shape')
+    expect(run.prompts[1]).toContain('c1 Edit "Title" [s] ="Weekly"')
+    expect(desk.calls.filter(one => one.name === 'app_set')).toHaveLength(1)
+  })
+
+  it('a plan that ends different from the actions already carried out is not continued: it plans again and no action runs twice', async () => {
+    const desk = scriptedDesk([field('c1', 'Title'), field('c2', 'Body'), button('c3', 'Post')])
+    const first = act({ do: 'set', id: 'c1', text: 'Weekly', reader: 'people' }), other = act({ do: 'set', id: 'c2', text: 'Other', reader: 'people' })
+    const run = inputs(desk, [], { plan: async (prompt, _signal, heard) => {
+      run.prompts.push(prompt)
+      if (run.prompts.length > 1) return plan([], { done: true })
+      heard!(JSON.stringify(plan([first])))
+      return plan([other, act({ do: 'press', name: 'Post', role: 'Button' })])
+    } })
+    const result = await deskLoop(run)
+    expect(result.steps).toEqual([{ do: 'set', target: 'Title', delivery: 'delivered' }])
+    expect(desk.calls.filter(one => one.name !== 'app_read').map(one => one.name)).toEqual(['app_set'])
+    expect(run.prompts[1]).toContain('facts: invalid: changed')
+  })
+
+  it('with no app named it reads the window in front before the first plan, and replays nothing', async () => {
+    const desk = scriptedDesk([field('c1', 'Title')])
+    const skills = { find: vi.fn(), record: vi.fn(async () => undefined), failed: vi.fn() } as unknown as DeskSkills
+    const rest = unnamed(desk, [], { windows: async () => [{ name: 'Notes' }, { name: 'Fixture', foreground: true }], skills })
+    const result = await deskLoop(rest)
+    expect(result.status).toBe('done')
+    expect(desk.calls.map(one => `${one.name} ${String(one.args['app'])}`)).toEqual(['app_read Fixture'])
+    expect(rest.prompts[0]).toContain('c1 Edit "Title" [s]')
+    expect(skills.find).not.toHaveBeenCalled()
+  })
+
+  it('with no app named it reads the one open window the goal names, by name or alias, before the one in front', async () => {
+    for (const goal of ['fixture 창 제목 칸에 주간 보고라고 적어 줘', '픽스처에서 제목 칸에 주간 보고라고 적어 줘']) {
+      const desk = scriptedDesk([field('c1', 'Title')])
+      const rest = unnamed(desk, [], { goal, windows: async () => [{ name: 'Notes', foreground: true }, { name: 'Fixture', aliases: ['픽스처'] }] })
+      await deskLoop(rest)
+      expect(desk.calls.map(one => `${one.name} ${String(one.args['app'])}`)).toEqual(['app_read Fixture'])
+    }
+    const desk = scriptedDesk([field('c1', 'Title')])
+    const both = unnamed(desk, [], { goal: 'Copy the title from Notes into Fixture', windows: async () => [{ name: 'Notes', foreground: true }, { name: 'Fixture' }] })
+    await deskLoop(both)
+    expect(desk.calls.map(one => `${one.name} ${String(one.args['app'])}`)).toEqual(['app_read Notes'])
+  })
+
+  it('with no app named and no window in front it plans from the open windows alone', async () => {
+    const desk = scriptedDesk([field('c1', 'Title')])
+    const rest = unnamed(desk, [])
+    await deskLoop(rest)
+    expect(desk.calls).toEqual([])
+    expect(rest.prompts[0]).toContain('app "" window ""\nopen "Fixture" "Notes"')
+  })
+
+  it('a first plan that gives the goal back ends as not app work with nothing done', async () => {
+    const desk = scriptedDesk([field('c1', 'Title')])
+    const result = await deskLoop(inputs(desk, [plan([act({ do: 'chat' })])]))
+    expect(result).toMatchObject({ status: 'blocked', reason: 'not_app_work', steps: [] })
+    expect(desk.calls.map(one => one.name)).toEqual(['app_read'])
   })
 })

@@ -206,6 +206,7 @@ export interface ChatRequestDto {
   context?: string
   turn?: string
   re?: string
+  pill?: true
 }
 
 export interface ChatAttachmentDto {

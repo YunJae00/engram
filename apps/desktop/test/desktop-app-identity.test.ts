@@ -117,7 +117,7 @@ async function replayInto(app: string, onSet: () => void = () => undefined) {
     tool('app_press', async args => JSON.stringify({ ...await quiet.quietPress(lane, String(args['app']), String(args['snapshot']), String(args['control'])), appNow: seen(await quiet.quietScan(lane, String(args['app']), undefined)) })),
   ]
   const planner = vi.fn(async () => ({ say: null, actions: [], vision: false, done: true }))
-  await deskLoop({ goal: GOAL, app: 'Ledger', tools, context: { task: GOAL }, observation: quiet.quietSnapshot, windows: async () => ['Ledger'], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, plan: planner, skills })
+  await deskLoop({ goal: GOAL, app: 'Ledger', tools, context: { task: GOAL }, observation: quiet.quietSnapshot, windows: async () => [{ name: 'Ledger' }], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined, plan: planner, skills })
   return { planner, acted: fake.request.mock.calls.map(([method]) => String(method)).filter(method => method === 'quietSet' || method === 'quietPress') }
 }
 

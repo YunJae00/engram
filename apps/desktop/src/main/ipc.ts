@@ -114,6 +114,7 @@ import {
   type FileCard,
   type AgentLoopResult,
   LEAD_FOREGROUND_MS,
+  deskRanNote,
 } from 'core'
 import { randomUUID } from 'node:crypto'
 import { activitySummary } from './activity-watch.js'
@@ -129,6 +130,7 @@ import { tierPurpose } from './engine-claude.js'
 import { loadBrainConnections } from './brain-connections.js'
 import { registerConnectionIpc } from './brain-connection-ipc.js'
 import { handsPlan } from './hands-model.js'
+import { startedNothing, USE_APP } from './desk-loop-tool.js'
 import { connectEngine, disconnectEngine, engineLogins, cancelEngineLogin, reopenEngineLogin } from './engine-signin.js'
 import { engineStates } from './vault.js'
 import { registerAccountIpc } from './account-ipc.js'
@@ -153,7 +155,7 @@ import { answer, greet, makePart, type AnswerOptions } from './answer.js'
 import { botNativeTools, commandSandbox, deliverOutputs, withFiles, rememberWorkFolder, workFolderFor } from './native-tools.js'
 import { takeTurnScripts, type TurnScript } from './turn-scripts.js'
 import { agentBrowserAvailable, armIdleClose, DEFAULT_LANE, holdAgentBrowser, laneLastUrl, openLanes, watchOpenLanes, workOnLane } from './agent-browser.js'
-import { forgetPermissionGiveUp, permissionCardShown, permissionWaiting, registerPermissionCardIpc } from './desktop-permission-state.js'
+import { forgetPermissionGiveUp, permissionCardShown, permissionsOff, permissionWaiting, registerPermissionCardIpc } from './desktop-permission-state.js'
 import { registerSpeechIpc, type Voice } from './speech.js'
 import { appDesk } from './desk-port.js'
 import { connectorAddressRule, connectorClient } from './connectors.js'
@@ -1258,9 +1260,9 @@ export function registerIpc(ctx: VaultContext): Voice {
     friend: (room, text) => friends.send(room, text),
     busy,
     say: async (channel, text) => { const said = await say(channel, text); broadcast({ type: 'room:changed', room: roomOfChannel(channel) ?? '' }); return said },
-    start: async (room, text) => {
+    start: async (room, text, pill) => {
       broadcast({ type: 'bot:quick', botId: room, message: text })
-      if (!await talk(room, text, [])) await tasks.accept({ engineId: '', botId: room, channel: botChannel(room), message: text, history: await botHistory(paths, room) }, 'user')
+      if (!await talk(room, text, [])) await tasks.accept({ engineId: '', botId: room, channel: botChannel(room), message: text, history: await botHistory(paths, room), ...(pill ? { pill: true as const } : {}) }, 'user')
     },
   }, broadcast)
 
@@ -1372,7 +1374,7 @@ export function registerIpc(ctx: VaultContext): Voice {
         await deliverOutputs(paths, native?.cwd ?? await workFolderFor(paths, channel), result, since, said)
         return result
       } } : {}) }, changed: () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) } },
-      ...(desk ? { apps: { desk: appDesk(), office: appOffice, ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), engine, plan: handsPlan(engine, engineCwd(paths)), step: line => broadcast({ type: 'bot:step', channel, line }) } } : {}),
+      ...(desk ? { apps: { desk: appDesk(), office: appOffice, ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), engine, plan: handsPlan(engine, engineCwd(paths)), readable: async () => (await permissionsOff()).every(name => name === 'microphone'), step: line => broadcast({ type: 'bot:step', channel, line }) } } : {}),
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.said ?? '' },
       friends: { desk: friends, named: () => input.said ?? '', card: async what => await team.askFor(channel, async () => 'approve')?.(what) ?? 'cancel', file: async name => { const path = [...attachments.paths, ...earlierOutputs.map(output => output.path)].find(one => basename(one) === name), text = path ? await fileText(path) : undefined; return path && text !== undefined ? { text, attached: attachments.paths.includes(path) } : undefined } },
       plan: permission === 'plan',
@@ -1508,6 +1510,12 @@ export function registerIpc(ctx: VaultContext): Voice {
       const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel))
       peer?.handed.addEventListener('abort', () => closeFollowUps(channel), { once: true })
       const steered: string[] = []
+      const appFirst = request.pill && turn && !recovery && !peer ? everyTool.find(tool => tool.name === USE_APP) : undefined
+      if (appFirst) audit('step', { tool: USE_APP })
+      const appRan = appFirst && await appFirst.run({ goal: request.message.trim() }, { task: request.message, signal })
+      signal.throwIfAborted()
+      if (appRan) audit('result', { tool: USE_APP, detail: appRan })
+      if (turn && appRan && !startedNothing(appRan)) turn = withContext(turn, deskRanNote(appRan))
       const loop = {
         onUsage: tokens => { tokensUsed += tokens },
         waitingForPerson: () => tasks.waitingForPerson(channel) || pressAskWaiters.has(channel) || routineWaiting.has(channel) || permissionWaiting(channel),

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { EngineCwd, ToolSessionJob } from 'core'
+import { collectResult, type EngineCwd, type ToolSessionJob } from 'core'
 import { ClaudeEngine, type ClaudeInputs } from '../src/main/engine-claude.js'
 import { SessionPool } from '../src/main/engine-claude-session.js'
 import { workerPool } from '../src/main/worker-pool.js'
@@ -110,6 +110,29 @@ describe('the Claude engine built from plain inputs', () => {
     await engine.runTools(job())
     await engine.runTools(job({ prompt: 'And the quinces?' }))
     expect(w.inputs.started).toHaveBeenCalledOnce()
+  })
+
+  it('a call with a schema passes the answer on piece by piece as it is written, and a plain call asks for no pieces', async () => {
+    const w = world()
+    const asked: Record<string, unknown>[] = []
+    const pieces = ['{"crates":', '[{"day":"Mon"}', ',{"day":"Tue"}]}']
+    w.inputs.sdk = vi.fn(async () => ({ query: (params: { options: Record<string, unknown> }) => {
+      asked.push(params.options)
+      return (async function* () {
+        yield { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Counting the crates first.' } } }
+        yield { type: 'assistant', message: { content: [{ type: 'text', text: 'Counting the crates first.' }] } }
+        for (const partial_json of pieces) yield { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json } } }
+        yield { type: 'result', subtype: 'success', structured_output: { crates: [{ day: 'Mon' }, { day: 'Tue' }] } }
+      })()
+    } }))
+    const heard: string[] = []
+    const engine = new ClaudeEngine(w.inputs, 'grove')
+    const schema = { type: 'object', properties: { crates: { type: 'array' } } }
+    expect(await collectResult(engine, { prompt: 'List the crates by day.', jsonSchema: schema, workdir: '/orchard' as EngineCwd }, soFar => heard.push(soFar))).toBe('{"crates":[{"day":"Mon"},{"day":"Tue"}]}')
+    expect(heard).toEqual(['{"crates":', '{"crates":[{"day":"Mon"}', '{"crates":[{"day":"Mon"},{"day":"Tue"}]}'])
+    expect(asked[0]).toMatchObject({ includePartialMessages: true, outputFormat: { type: 'json_schema', schema } })
+    await collectResult(engine, { prompt: 'Say which day was busiest.', workdir: '/orchard' as EngineCwd }).catch(() => undefined)
+    expect(asked[1]).not.toHaveProperty('includePartialMessages')
   })
 
   it('says the runtime is missing without taking a worker', async () => {

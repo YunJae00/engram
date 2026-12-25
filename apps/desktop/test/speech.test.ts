@@ -267,7 +267,7 @@ it('heard words are shown in the room listening is bound to, partials included, 
 const windowSpeech = (host: { busy?: boolean; ai?: boolean; korean?: boolean; system?: number } = {}) => {
   fake.sent.length = 0
   fake.assets.length = 0
-  const said: string[] = [], shown: unknown[] = [], pills: unknown[] = [], setups: unknown[] = [], failed: unknown[] = [], asides: string[] = [], stops: string[] = []
+  const said: string[] = [], fromPill: string[] = [], shown: unknown[] = [], pills: unknown[] = [], setups: unknown[] = [], failed: unknown[] = [], asides: string[] = [], stops: string[] = []
   const seen: ((event: EngramEvent) => void)[] = []
   const voice = registerSpeechIpc({
     stop: async channel => { stops.push(channel) },
@@ -281,7 +281,7 @@ const windowSpeech = (host: { busy?: boolean; ai?: boolean; korean?: boolean; sy
     friend: async () => undefined,
     busy: () => host.busy === true,
     say: async (channel, text) => { asides.push(`${channel}:${text}`); return { ok: true } },
-    start: async (room, text) => { said.push(`${room}:${text}`) },
+    start: async (room, text, pill) => { said.push(`${room}:${text}`); if (pill) fromPill.push(text) },
   }, event => {
     if (event.type === 'speech:listening') shown.push(event.pill ? `${event.room} pill` : event.room)
     if (event.type === 'pill:open') pills.push(event.room)
@@ -291,7 +291,7 @@ const windowSpeech = (host: { busy?: boolean; ai?: boolean; korean?: boolean; sy
   const listen = (sender: EventEmitter, room: string | null) => fake.handlers['speech:listen']!({ sender }, room, true)
   const watching = (sender: EventEmitter) => ['destroyed', 'did-navigate', 'render-process-gone'].map(name => sender.listenerCount(name))
   const tell = (event: EngramEvent): void => { for (const one of seen) one(event) }
-  return { said, shown, pills, setups, failed, asides, stops, tell, voice, listen, watching }
+  return { said, fromPill, shown, pills, setups, failed, asides, stops, tell, voice, listen, watching }
 }
 
 it('Esc stops a run the pill started, once, also after the pill has closed, and never a run it did not start', async () => {
@@ -391,6 +391,20 @@ it('words typed into the pill and words spoken to it take the same way to the pr
   await settle()
   await expect(busy.voice.say('닫힌 뒤')).rejects.toThrow('Enter a message.')
   for (const text of ['', '  ', 7]) await expect(idle.voice.say(text)).rejects.toThrow('Enter a message.')
+})
+
+it('what is typed into the pill or spoken to it is marked as the pill\'s, and what a room\'s own microphone hears is not', async () => {
+  const { voice, listen, said, fromPill } = windowSpeech()
+  await voice.open()
+  await voice.say('계산기 앱 열어서 십이 곱하기 삼 눌러 줘')
+  fake.heard!({ final: true, text: '메모 앱 맨 위 줄에 우산 적어 줘' })
+  await settle()
+  expect(fromPill).toEqual(['계산기 앱 열어서 십이 곱하기 삼 눌러 줘', '메모 앱 맨 위 줄에 우산 적어 줘'])
+  await listen(new EventEmitter(), 'p')
+  fake.heard!({ final: true, text: '달력 앱에서 내일 일정 보여 줘' })
+  await settle()
+  expect(said.at(-1)).toBe('p:달력 앱에서 내일 일정 보여 줘')
+  expect(fromPill).toHaveLength(2)
 })
 
 it('with no AI signed in the pill opens saying so, the microphone stays off and nothing typed is sent', async () => {

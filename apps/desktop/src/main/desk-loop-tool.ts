@@ -1,10 +1,11 @@
 import { collectResult, DESK_LOOK_RULES, DESK_PLAN_SCHEMA, extractJson, MODEL_TIER, type AgentTool, type DeskObservation, type DeskSkills, type Engine, type EngineCwd, type ToolSessionCall } from 'core'
-import { DESK_LOOK_CALLS, deskLoop, type DeskResult } from './desk-loop.js'
+import { DESK_LOOK_CALLS, deskLoop, type DeskLoopInputs, type DeskResult } from './desk-loop.js'
 import { currentModelCallContext, withModelCallContext } from './model-call-metrics.js'
 
 export const USE_APP = 'use_app'
-export type DeskPlanner = (prompt: string, signal: AbortSignal) => Promise<string>
-export const vendorPlan = (engine: Engine, workdir: EngineCwd): DeskPlanner => (prompt, signal) => collectResult(engine, { prompt, tier: MODEL_TIER.hands, jsonSchema: DESK_PLAN_SCHEMA, workdir, signal })
+export type DeskPlanner = (prompt: string, signal: AbortSignal, heard?: (soFar: string) => void) => Promise<string>
+export const vendorPlan = (engine: Engine, workdir: EngineCwd): DeskPlanner => (prompt, signal, heard) => collectResult(engine, { prompt, tier: MODEL_TIER.hands, jsonSchema: DESK_PLAN_SCHEMA, workdir, signal }, heard)
+export const startedNothing = (result: string): boolean => { try { const said = JSON.parse(result) as Partial<DeskResult>; return said.status === 'blocked' && !said.steps?.length } catch { return true } }
 const HELPER_MISSING = JSON.stringify({ status: 'blocked', reason: 'helper_missing', delivery: 'not_delivered' })
 
 export interface UseAppInputs {
@@ -12,10 +13,11 @@ export interface UseAppInputs {
   tools: readonly AgentTool[]
   engine: Engine
   available(): boolean
-  plan(prompt: string, signal: AbortSignal): Promise<string>
+  plan: DeskPlanner
   workdir: EngineCwd
   observation(snapshot: string): DeskObservation | undefined
-  windows(): Promise<string[]>
+  windows: DeskLoopInputs['windows']
+  readable?(): Promise<boolean>
   said(signal: AbortSignal): Promise<void>
   sound(signal: AbortSignal): Promise<void>
   step(line: string): void
@@ -36,13 +38,13 @@ export function useAppTool(inputs: UseAppInputs): AgentTool {
       if (!inputs.available()) return HELPER_MISSING
       const result = await withModelCallContext(currentModelCallContext() ?? { channel: inputs.channel, purpose: 'task' }, () => deskLoop({
         goal, ...app ? { app } : {}, tools: inputs.tools, context,
-        plan: async (prompt, signal) => extractJson(await inputs.plan(prompt, signal)),
+        plan: async (prompt, signal, heard) => extractJson(await inputs.plan(prompt, signal, heard)),
         ...inputs.engine.vision && inputs.engine.runTools ? { look: async (prompt: string, calls: ToolSessionCall[], signal: AbortSignal) => {
           const session = await inputs.engine.runTools!({ system: DESK_LOOK_RULES, prompt, tools: calls, maxCalls: DESK_LOOK_CALLS, tier: MODEL_TIER.build, workdir: inputs.workdir, signal })
           if (session.error) throw new Error(session.error)
           return extractJson(session.answer)
         } } : {},
-        observation: inputs.observation, windows: inputs.windows, said: inputs.said, sound: inputs.sound, step: (kind, app) => inputs.step(`desk_${kind}: ${app}`), skills: inputs.skills,
+        observation: inputs.observation, windows: async () => { const listed = await inputs.windows(); return !inputs.readable || await inputs.readable() ? listed : listed.map(one => ({ name: one.name })) }, said: inputs.said, sound: inputs.sound, step: (kind, app) => inputs.step(`desk_${kind}: ${app}`), skills: inputs.skills,
       }))
       inputs.ended(result)
       return JSON.stringify(result)

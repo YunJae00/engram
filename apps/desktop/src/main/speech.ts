@@ -179,14 +179,14 @@ interface PersonSays {
   friend(room: string, text: string): Promise<unknown>
   busy(channel: string): boolean
   say(channel: string, text: string): Promise<{ ok: boolean }>
-  start(room: string, text: string): Promise<unknown>
+  start(room: string, text: string, pill: boolean): Promise<unknown>
 }
 
-export const personSays = (to: PersonSays) => async (room: string, text: string): Promise<void> => {
+export const personSays = (to: PersonSays) => async (room: string, text: string, pill = false): Promise<void> => {
   if (to.friendRoom(room)) { await to.friend(room, text); return }
   const channel = botChannel(room)
   if (to.busy(channel) && (await to.say(channel, text)).ok) return
-  await to.start(room, text)
+  await to.start(room, text, pill)
 }
 
 const testSpeech = (): SpeechState | undefined => {
@@ -232,9 +232,9 @@ export function registerSpeechIpc(to: PersonSays & PillHost, broadcast: (event: 
   let escaped = -ESCAPE_ONCE_MS
   let room: string | null = null
   let fetched: number | null = null
-  const say = async (where: string, text: string): Promise<void> => {
+  const say = async (where: string, text: string, pill: boolean): Promise<void> => {
     if (room === where) ran = where
-    await says(where, text)
+    await says(where, text, pill)
   }
   to.watch(event => { if (event.type === 'bot:working' && !event.working && ran !== null && event.channel === botChannel(ran) && !to.busy(event.channel)) ran = null })
   const known = new Map<string, Promise<SpeechState>>()
@@ -255,7 +255,7 @@ export function registerSpeechIpc(to: PersonSays & PillHost, broadcast: (event: 
   let telling = Promise.resolve()
   const tell = (): Promise<void> => telling = telling.then(async () => { if (room !== null) broadcast({ type: 'pill:setup', item: await pillSetup() }) }).catch(error => flog('speech', error))
   onPermissionCard(lane => { if (room !== null && lane === botChannel(room)) void tell() })
-  const real = speechInput(say, event => {
+  const real = speechInput((where, text) => { const on = session.now(); return say(where, text, on?.pill === true && on.room === where) }, event => {
     if (event.type === 'speech:failed') { const target = session.target(); broadcast(target?.pill && target.room === event.room ? { ...event, pill: true } : event); return }
     broadcast(event)
     if (event.type === 'speech:heard') session.heard(event.room, event.final)
@@ -307,7 +307,7 @@ export function registerSpeechIpc(to: PersonSays & PillHost, broadcast: (event: 
       to.typed(text)
       if (!await to.signedIn()) { await tell(); return false }
       session.heard(here, false)
-      await say(here, text.trim())
+      await say(here, text.trim(), true)
       return true
     },
     stopped(channel) {

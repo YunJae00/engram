@@ -9,11 +9,11 @@ import { listWindow } from './room-window.mjs'
 const TMP = join(fileURLToPath(new URL('../../../tmp', import.meta.url)))
 const MAIN = fileURLToPath(new URL('../out/main/index.js', import.meta.url))
 const SLOW_MS = 250
-const APPS = [{ name: 'Cupboard', slowMs: SLOW_MS, controls: [{ name: 'List', type: 'TextArea', set: true }, { name: 'Note', type: 'TextArea', set: true }, { name: 'Send', type: 'Button', press: true }] }]
+const APPS = [{ name: 'Cupboard', front: true, slowMs: SLOW_MS, controls: [{ name: 'List', type: 'TextArea', set: true }, { name: 'Note', type: 'TextArea', set: true }, { name: 'Send', type: 'Button', press: true }] }]
 const step = (over: Record<string, unknown>) => ({ do: 'wait', id: null, name: null, role: null, text: null, reader: null, key: null, app: null, ...over })
 const BATCH = { say: null, vision: false, done: false, actions: [step({ do: 'set', id: 'c1', text: '들기름', reader: 'app' }), step({ do: 'set', name: 'Note', role: 'TextArea', text: '두 병', reader: 'app' }), step({})] }
 const SEND = { say: null, vision: false, done: false, actions: [step({ do: 'set', id: 'c2', text: '배 두 상자', reader: 'app' }), step({ do: 'press', name: 'Send', role: 'Button' })] }
-const FIRST = '찬장 앱 목록부터 열게요.'
+const CHAT = { say: null, vision: false, done: false, actions: [step({ do: 'chat' })] }
 const TYPING = 'Cupboard에서 입력하는 중', READING = 'Cupboard 읽는 중'
 
 interface Acted { at: number; do: string; app: string; control?: string; text?: string }
@@ -76,7 +76,7 @@ const stopped = async (page: Page) => {
 
 test('a pill request runs a batch of three actions in the app and the pill line shows each kind of step as it starts, then the answer', async () => {
   const SAID = '찬장 앱 목록에 들기름 두 병 적어 줘', ANSWER = '찬장 목록에 들기름 두 병 적었어요.'
-  const { page, speak, lines, acted, said } = await launch(BATCH, [{ say: FIRST }, useApp('Write two bottles of perilla oil in the Cupboard list'), { say: ANSWER }])
+  const { page, speak, lines, acted, said, results } = await launch(BATCH, [{ say: ANSWER }])
   await speak({ final: true, text: SAID })
   await expect(page.getByTestId('voice-pill')).toHaveAttribute('data-state', 'answer', { timeout: 60_000 })
   await expect(page.getByTestId('voice-line')).toHaveText(ANSWER)
@@ -87,12 +87,27 @@ test('a pill request runs a batch of three actions in the app and the pill line 
   const log = await acted()
   expect(log.slice(0, 2).map(one => `${one.do} ${one.control} ${one.text}`)).toEqual(['set List 들기름', 'set Note 두 병'])
   expect(log[1]!.at - log[0]!.at).toBeLessThan(SLOW_MS + 450)
-  await expect.poll(said, { timeout: 20_000 }).toEqual([`user:${SAID}`, `assistant:${FIRST}`, `assistant:${ANSWER}`])
+  await expect.poll(said, { timeout: 20_000 }).toEqual([`user:${SAID}`, `assistant:${ANSWER}`])
+  expect(await results()).toEqual(['out_of_budget'])
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('a pill request that is not app work reaches the primary bot once: nothing is done in an app, and the room holds the request and one answer', async () => {
+  const SAID = '보름달은 며칠마다 떠', ANSWER = '29.5일쯤마다 떠요.'
+  const { page, speak, acted, said, results } = await launch(CHAT, [{ say: ANSWER }], [{ say: '한 번 더 답했어요.' }])
+  await speak({ final: true, text: SAID })
+  await expect(page.getByTestId('voice-pill')).toHaveAttribute('data-state', 'answer', { timeout: 30_000 })
+  await expect(page.getByTestId('voice-line')).toHaveText(ANSWER)
+  await expect.poll(said, { timeout: 20_000 }).toEqual([`user:${SAID}`, `assistant:${ANSWER}`])
+  await page.waitForTimeout(1500)
+  await expect.poll(said).toEqual([`user:${SAID}`, `assistant:${ANSWER}`])
+  expect(await acted()).toEqual([])
+  expect(await results()).toEqual(['blocked'])
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('a sound with no words only pauses the app work: nothing is done for a second and a half, then it goes on', async () => {
-  const { page, speak, acted, results } = await launch(BATCH, [{ say: FIRST }, useApp('Write sesame oil in the Cupboard list'), { say: '적었어요.' }])
+  const { page, speak, acted, results } = await launch(BATCH, [{ say: '적었어요.' }])
   await speak({ final: true, text: '찬장 앱 목록에 참기름 적어 줘' })
   await expect.poll(async () => (await acted()).length, { timeout: 30_000, intervals: [20] }).toBeGreaterThan(0)
   const heard = Date.now()
@@ -110,7 +125,7 @@ test('a sound with no words only pauses the app work: nothing is done for a seco
 
 test('words said while the app work runs end that run and the new request\'s actions run', async () => {
   const SAID = '찬장 앱 목록에 올리브유 적어 줘', STEER = '아 올리브유 말고 포도씨유로 적어 줘', ANSWER = '포도씨유로 적었어요.'
-  const { page, speak, acted, said, results } = await launch(BATCH, [{ say: FIRST }, useApp('Write olive oil in the Cupboard list'), useApp('Write olive oil in the Cupboard list'), useApp('Write grapeseed oil instead in the Cupboard list'), { say: ANSWER }])
+  const { page, speak, acted, said, results } = await launch(BATCH, [useApp('Write olive oil in the Cupboard list'), useApp('Write grapeseed oil instead in the Cupboard list'), { say: ANSWER }])
   await speak({ final: true, text: SAID })
   await expect.poll(async () => (await acted()).length, { timeout: 30_000, intervals: [20] }).toBeGreaterThan(0)
   const heard = Date.now()
@@ -125,18 +140,18 @@ test('words said while the app work runs end that run and the new request\'s act
   await expect(page.getByTestId('voice-line')).toHaveText(ANSWER)
   expect((await acted()).filter(one => one.at > steered).length).toBeGreaterThan(0)
   expect((await results()).length).toBe(3)
-  await expect.poll(said, { timeout: 20_000 }).toEqual([`user:${SAID}`, `assistant:${FIRST}`, `user:${STEER}`, `assistant:${ANSWER}`])
+  await expect.poll(said, { timeout: 20_000 }).toEqual([`user:${SAID}`, `user:${STEER}`, `assistant:${ANSWER}`])
 })
 
 test('Esc while the app work runs gives the one stop line on the pill and in the room, and no action reaches the app after it', async () => {
   const SAID = '찬장 앱 목록에 카놀라유 적어 줘'
-  const { list, page, speak, acted, said } = await launch(BATCH, [{ say: FIRST }, useApp('Write canola oil in the Cupboard list'), { say: '적었어요.' }])
+  const { list, page, speak, acted, said } = await launch(BATCH, [{ say: '적었어요.' }])
   await speak({ final: true, text: SAID })
   await expect.poll(async () => (await acted()).length, { timeout: 30_000, intervals: [20] }).toBeGreaterThan(1)
   const pressed = Date.now()
   await page.getByTestId('voice-input').press('Escape')
   await stopped(page)
-  await expect.poll(said, { timeout: 10_000 }).toEqual([`user:${SAID}`, `assistant:${FIRST}`, 'assistant:멈췄어요.'])
+  await expect.poll(said, { timeout: 10_000 }).toEqual([`user:${SAID}`, 'assistant:멈췄어요.'])
   await page.waitForTimeout(1500)
   expect((await acted()).filter(one => one.at > pressed + 300)).toEqual([])
   expect(await list.evaluate(() => window.engram.chatActive())).toEqual([])
@@ -145,7 +160,7 @@ test('Esc while the app work runs gives the one stop line on the pill and in the
 })
 
 test('the card for a send is on the pill with the room card\'s words, one click there answers it, and the room row reads allowed', async () => {
-  const { list, page, speak, acted } = await launch(SEND, [{ say: FIRST }, useApp('Write two boxes of pears in the Cupboard note and send it'), { say: '보냈어요.' }])
+  const { list, page, speak, acted } = await launch(SEND, [{ say: '보냈어요.' }])
   const room = list.locator('[data-testid=main-room]')
   await speak({ final: true, text: '찬장 앱 메모에 배 두 상자 적어서 보내 줘' })
   const onPill = page.getByTestId('task-approvals'), inRoom = room.getByTestId('task-approvals')
@@ -168,7 +183,7 @@ test('the card for a send is on the pill with the room card\'s words, one click 
 
 test('a spoken yes never answers the card: the send is not done, the words go to the bot as a message, and the stop button closes the card', async () => {
   const YES = '응 보내'
-  const { list, page, speak, acted, said } = await launch(SEND, [{ say: FIRST }, useApp('Write two boxes of plums in the Cupboard note and send it'), { say: '알겠어요.' }])
+  const { list, page, speak, acted, said } = await launch(SEND, [{ say: '알겠어요.' }])
   const room = list.locator('[data-testid=main-room]')
   await speak({ final: true, text: '찬장 앱 메모에 자두 두 상자 적어서 보내 줘' })
   await expect(page.getByTestId('task-approvals')).toBeVisible({ timeout: 30_000 })

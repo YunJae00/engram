@@ -62,7 +62,7 @@ export interface MenuInputs extends ToolKitInputs {
   evidence?: AgentTool[]
   attachments?: AgentTool[]
   team?: { runner: Pick<ReturnType<typeof teamRunner>, 'tools' | 'askFriend' | 'askCard'>; kit: TurnKit; changed(): void }
-  apps?: { desk: DeskPort; office: OfficePort; ask: NonNullable<Consent['ask']>; engine: Engine; plan?: DeskPlanner; step(line: string): void }
+  apps?: { desk: DeskPort; office: OfficePort; ask: NonNullable<Consent['ask']>; engine: Engine; plan?: DeskPlanner; readable?(): Promise<boolean>; step(line: string): void }
   connectors?: { client: ConnectorClient; allowed(address: string): string | undefined; named(): string }
   friends?: { desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid>; file?(name: string): Promise<{ text: string; attached: boolean } | undefined> }
   plan?: boolean
@@ -100,7 +100,7 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
     ...friends && team && bot && !isHelperLane(channel) && !channel.includes('~') ? [askPeerTool({ paths, desk: friends.desk, card: friends.card, named: async () => `${friends.named()}\n${await team.runner.askCard(channel)}`, open: (friend, bot, question, reachable) => team.runner.askFriend(channel, team.kit, friend, bot, question, reachable) })] : [],
     ...kit.learning,
     ...kit.files, ...appTools,
-    ...apps ? [useAppTool({ channel, tools: appTools, engine: apps.engine, available: apps.desk.available, plan: apps.plan ?? vendorPlan(apps.engine, engineCwd(paths)), workdir: engineCwd(paths), observation: apps.desk.quietSnapshot, windows: async () => (await apps.desk.desktopWindows()).map(one => one.name), said: signal => personSpoke(channel, signal), sound: signal => personSounded(channel, signal), step: apps.step, skills: deskSkills(paths), ended: result => deskRunEnded(channel, result, signal => followUpSaid(channel, signal)) })] : []].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name)).map(tool => onLane(channel, tool))
+    ...apps ? [useAppTool({ channel, tools: appTools, engine: apps.engine, available: apps.desk.available, plan: apps.plan ?? vendorPlan(apps.engine, engineCwd(paths)), workdir: engineCwd(paths), observation: apps.desk.quietSnapshot, windows: apps.desk.desktopWindows, ...apps.readable ? { readable: apps.readable } : {}, said: signal => personSpoke(channel, signal), sound: signal => personSounded(channel, signal), step: apps.step, skills: deskSkills(paths), ended: result => deskRunEnded(channel, result, signal => followUpSaid(channel, signal)) })] : []].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name)).map(tool => onLane(channel, tool))
 }
 
 export const reachable = async (paths: VaultPaths, tools: AgentTool[]): Promise<AgentTool[]> => !tools.some(tool => tool.name === 'ask_peer') || peerRoster((await readFriends(paths)).friends, []).length ? tools : tools.filter(tool => tool.name !== 'ask_peer')

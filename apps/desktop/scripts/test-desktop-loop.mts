@@ -33,7 +33,7 @@ export async function testDesktopLoop(helper: Channel, fixture: Channel, target:
     : { say: null, actions: [act({ do: 'set', id: control('Worker input')?.id ?? 'c0', text: 'desk loop typed', reader: 'app' }), act({ do: 'press', name: 'Count click', role: control('Count click')?.type ?? 'Button' })], vision: false, done: false }
   const run = () => deskLoop({
     goal: 'type into the field and press the button', app: 'Desktop input fixture', tools, context: { task: 'desk loop check', signal: stop.signal },
-    observation: snapshot => issued.get(snapshot) as DeskObservation | undefined, windows: async () => ['Desktop input fixture'], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined,
+    observation: snapshot => issued.get(snapshot) as DeskObservation | undefined, windows: async () => [{ name: 'Desktop input fixture' }], said: () => new Promise(() => undefined), sound: () => new Promise(() => undefined), step: () => undefined,
     plan: async () => batch(),
   })
 

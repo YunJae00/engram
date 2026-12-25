@@ -1,5 +1,5 @@
 import { actionFailure } from './desktop-outcome.js'
-import { compactView, deskPlanPrompt, LEFT_FOR_PERSON, parseDeskPlan, resolveTarget, viewText, type AgentTool, type DeskAction, type DeskControl, type DeskObservation, type DeskSkills, type DeskSkillStep, type DeskStep, type DeskView, type ToolSessionCall } from 'core'
+import { compactView, DESK_NOT_APP, deskPlanPrompt, LEFT_FOR_PERSON, parseDeskPlan, plannedSoFar, resolveTarget, viewText, type AgentTool, type DeskAction, type DeskControl, type DeskObservation, type DeskSkills, type DeskSkillStep, type DeskStep, type DeskView, type ToolSessionCall } from 'core'
 
 export const DESK_MAX_ACTIONS = 25
 export const DESK_MAX_CALLS = 12
@@ -21,9 +21,9 @@ export interface DeskLoopInputs {
   app?: string
   tools: readonly AgentTool[]
   context: Parameters<AgentTool['run']>[1]
-  plan(prompt: string, signal: AbortSignal): Promise<unknown>
+  plan(prompt: string, signal: AbortSignal, heard?: (soFar: string) => void): Promise<unknown>
   observation(snapshot: string): DeskObservation | undefined
-  windows(): Promise<string[]>
+  windows(): Promise<{ name: string; aliases?: string[]; foreground?: boolean }[]>
   said(signal: AbortSignal): Promise<void>
   sound(signal: AbortSignal): Promise<void>
   step(kind: DeskAction['do'], app: string): void
@@ -72,7 +72,10 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
   const unheld = async (): Promise<void> => { while (hold.until && !signal.aborted) await Promise.race([hold.until, over]) }
   const steps: DeskStep[] = [], facts: string[] = []
   const tiers = { t0: 0, t1: 0, t2: 0, ms: 0 }
-  const open = await inputs.windows()
+  const listed = await inputs.windows()
+  const open = listed.map(one => one.name), asked = inputs.goal.toLocaleLowerCase()
+  const named = listed.filter(one => [one.name, ...one.aliases ?? []].some(name => name.trim() && asked.includes(name.trim().toLocaleLowerCase())))
+  const front = inputs.app ?? (named.length === 1 ? named[0] : listed.find(one => one.foreground))?.name
   let view: DeskView = { snapshot: '', app: inputs.app ?? '', window: '', open, controls: [], more: 0, bare: false }
   let acted = 0, cacheable = true, identity = '', readOnce = false
   const made: DeskSkillStep[] = [], places = new Set<string>()
@@ -113,6 +116,7 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
     await unheld()
     if (run.epoch !== epoch || signal.aborted) return { end: 'stopped', reason: 'discarded' }
     if (acted >= DESK_MAX_ACTIONS) return { end: 'out_of_budget', reason: 'actions' }
+    if (action.do === 'chat') return { end: 'blocked', reason: DESK_NOT_APP }
     if (action.do === 'open') {
       acted++
       inputs.step('open', action.app!)
@@ -234,12 +238,12 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
   }
 
   try {
-    if (inputs.app) {
-      const first = await read(inputs.app, run.epoch)
+    if (front) {
+      const first = await read(front, run.epoch)
       tiers.t0++
       if ('end' in first) return finish(first.end, { reason: first.reason })
       if ('fact' in first) facts.push(first.fact)
-      const replayed = 'ok' in first && inputs.skills && await replay(inputs.skills)
+      const replayed = 'ok' in first && inputs.app && inputs.skills && await replay(inputs.skills)
       if (replayed) return replayed
     }
     let invalid = 0, last = '', escalate = false
@@ -255,17 +259,45 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
       const prompt = deskPlanPrompt({ goal: inputs.goal, recent: steps, facts, view })
       if (looking) tiers.t2++
       else tiers.t1++
-      const asked = looking ? inputs.look!(prompt, lookCalls(epoch), signal) : inputs.plan(prompt, signal)
+      const seen = view
+      const fed: DeskAction[] = []
+      let queue = Promise.resolve<Outcome>({ ok: true })
+      const feed = (actions: readonly DeskAction[]): void => {
+        for (const action of actions.slice(fed.length)) {
+          const index = fed.push(action) - 1
+          queue = queue.then(async before => {
+            if (!('ok' in before)) return before
+            const place = readOnce ? identity : undefined
+            const outcome = await step(action, index, epoch)
+            if ('ok' in outcome) keep(action, place, outcome.control)
+            return outcome
+          })
+          queue.catch(() => undefined)
+        }
+      }
+      const asked = looking ? inputs.look!(prompt, lookCalls(epoch), signal) : inputs.plan(prompt, signal, soFar => feed(plannedSoFar(soFar, seen)))
       asked.catch(() => undefined)
-      const raw = await Promise.race([asked, ended(signal)])
+      const raw = await Promise.race([asked, ended(signal)]).catch(async (error: unknown) => { await queue; throw error })
       await unheld()
-      if (run.epoch !== epoch || signal.aborted) return finish('stopped')
+      if (run.epoch !== epoch || signal.aborted) { await queue; return finish('stopped') }
       if (halt) return finish(halt.end, { reason: halt.reason })
       if (looking) {
         const after = await read(view.app, epoch)
         if ('end' in after) return finish(after.end, { reason: after.reason })
       }
-      const checked = parseDeskPlan(raw, view)
+      const whole = parseDeskPlan(raw, fed.length ? seen : view)
+      const checked = 'plan' in whole && fed.some((action, at) => JSON.stringify(action) !== JSON.stringify(whole.plan.actions[at])) ? { invalid: 'changed' } : whole
+      if ('plan' in checked) feed(checked.plan.actions)
+      const outcome = await queue
+      if ('end' in outcome) return finish(outcome.end, { reason: outcome.reason })
+      if ('fact' in outcome) {
+        cacheable = false
+        if (outcome.fact === last) {
+          if (!mayLook()) return finish('blocked', { reason: short(outcome.fact) })
+          escalate = true
+        }
+        facts.push(last = outcome.fact)
+      }
       if ('invalid' in checked) {
         facts.push(`invalid: ${checked.invalid}`)
         if (++invalid < 2) continue
@@ -279,21 +311,6 @@ export async function deskLoop(inputs: DeskLoopInputs): Promise<DeskResult> {
         if (plan.vision && mayLook()) { escalate = true; continue }
         if (plan.vision || view.bare) return finish('blocked', { reason: 'needs_vision', ...plan.say ? { question: plan.say } : {} })
         return finish('needs_person', { question: plan.say! })
-      }
-      for (const [index, action] of plan.actions.entries()) {
-        const before = readOnce ? identity : undefined
-        const outcome = await step(action, index, epoch)
-        if ('end' in outcome) return finish(outcome.end, { reason: outcome.reason })
-        if ('fact' in outcome) {
-          cacheable = false
-          if (outcome.fact === last) {
-            if (!mayLook()) return finish('blocked', { reason: short(outcome.fact) })
-            escalate = true
-          }
-          facts.push(last = outcome.fact)
-          break
-        }
-        keep(action, before, outcome.control)
       }
     }
   } catch (error) {

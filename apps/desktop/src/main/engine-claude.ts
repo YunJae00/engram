@@ -147,14 +147,19 @@ export class ClaudeEngine implements CloudEngine {
           maxTurns: job.jsonSchema ? 3 : 1,
           persistSession: false,
           settingSources: [],
-          ...(job.jsonSchema ? { outputFormat: { type: 'json_schema', schema: job.jsonSchema } } : {}),
+          ...(job.jsonSchema ? { outputFormat: { type: 'json_schema', schema: job.jsonSchema }, includePartialMessages: true } : {}),
           model: picked.model,
           ...claudeEffort(job.effort ?? picked.effort),
         },
       })
       for await (const message of stream) {
+        if (message.type === 'stream_event') {
+          const delta = (message as { event?: { delta?: { type?: string; partial_json?: string } } }).event?.delta
+          if (delta?.type === 'input_json_delta' && delta.partial_json) { metric.token(); yield { type: 'token', text: delta.partial_json } }
+          continue
+        }
         if (message.type === 'assistant') {
-          const text = textOf((message as { message: { content: unknown } }).message.content)
+          const text = job.jsonSchema ? '' : textOf((message as { message: { content: unknown } }).message.content)
           if (text) { metric.token(); yield { type: 'token', text } }
           continue
         }

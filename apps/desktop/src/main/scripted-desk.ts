@@ -4,7 +4,7 @@ import type { OfficePort } from './office-live.js'
 import type { QuietControlDto, QuietObservationDto } from '../shared/desktop.js'
 
 export interface ScriptedControl { name: string; type: string; value?: string; set?: boolean; press?: boolean }
-export interface ScriptedApp { name: string; controls: ScriptedControl[]; slowMs?: number }
+export interface ScriptedApp { name: string; controls: ScriptedControl[]; slowMs?: number; front?: boolean }
 export interface ScriptedAction { do: 'open' | 'set' | 'press'; app: string; control?: string; text?: string }
 export interface ScriptedOffice { excel?: { workbook: string; sheet: string; cells: (string | number)[][] }; outlook?: { mail: { from: string; subject: string; text: string }[] } }
 export interface DeskRecord { values: Record<string, string>; presses: string[] }
@@ -13,7 +13,7 @@ const NOT_HERE = 'not available here'
 const notHere = (): never => { throw new Error(NOT_HERE) }
 
 export function scriptedDesk(apps: ScriptedApp[] = [], acted: (action: ScriptedAction) => void = () => undefined): { desk: DeskPort; record(): Record<string, DeskRecord> } {
-  const state = apps.map(app => ({ name: app.name, slowMs: app.slowMs ?? 0, controls: app.controls.map((control, at) => ({ ...control, id: `c${at + 1}`, value: control.value ?? '' })), presses: [] as string[] }))
+  const state = apps.map(app => ({ name: app.name, front: app.front === true, slowMs: app.slowMs ?? 0, controls: app.controls.map((control, at) => ({ ...control, id: `c${at + 1}`, value: control.value ?? '' })), presses: [] as string[] }))
   const issued = new Map<string, QuietObservationDto>()
   const scanned = new Set<string>()
   const find = (name: string) => state.find(app => app.name.toLowerCase() === name.trim().toLowerCase()) ?? (() => { throw new Error(`No open window matches "${name}". Open windows: ${state.map(app => app.name).join(', ') || 'none'}.`) })()
@@ -43,7 +43,7 @@ export function scriptedDesk(apps: ScriptedApp[] = [], acted: (action: ScriptedA
     desktopImage: async () => notHere(),
     bindDesktopForLane: async () => notHere(),
     desktopBinding: () => undefined,
-    desktopWindows: async () => state.map((app, at) => ({ id: `w${at + 1}`, name: app.name })),
+    desktopWindows: async () => state.map((app, at) => ({ id: `w${at + 1}`, name: app.name, ...(app.front ? { foreground: true } : {}) })),
     officeStartRefused: async () => '',
     accessLiveDocument: async () => notHere(),
     desktopObservation: () => notHere(),

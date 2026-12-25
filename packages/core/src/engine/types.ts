@@ -180,18 +180,18 @@ export class OutageError extends EngineCallError {
 
 export const EMPTY_REPLY = 'empty engine result'
 
-export async function collectResult(engine: Engine, job: EngineJobInput): Promise<string> {
-  const text = await collectText(engine, job)
+export async function collectResult(engine: Engine, job: EngineJobInput, heard?: (soFar: string) => void): Promise<string> {
+  const text = await collectText(engine, job, heard)
   if (text.trim().length === 0) throw new EngineCallError(`[${engine.id}] ${EMPTY_REPLY}`, 'crash')
   return text
 }
 
-export async function collectText(engine: Engine, job: EngineJobInput): Promise<string> {
+export async function collectText(engine: Engine, job: EngineJobInput, heard?: (soFar: string) => void): Promise<string> {
   assertEngineCwd(job.workdir)
   let tokens = ''
   let result: string | null = null
   for await (const event of engine.run(job)) {
-    if (event.type === 'token') tokens += event.text
+    if (event.type === 'token') heard?.(tokens += event.text)
     else if (event.type === 'result') result = event.text
     else if (event.type === 'error') {
       const kind = event.kind ?? classifyEngineError(event.message)
