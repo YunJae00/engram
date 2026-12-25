@@ -1,4 +1,4 @@
-import { cardParts, friendPartState, handBackText, jobParts, jobRoom, partRoom, partView, senderId, shownBrief, type DelegatedTask, type Friend, type OutboxEntry, type TeamMember } from 'core'
+import { cardParts, friendPartState, handBackText, jobParts, jobRoom, partCause, partFact, partRetry, partRoom, partView, senderId, shownBrief, type DelegatedTask, type Friend, type OutboxEntry, type TeamMember } from 'core'
 import type { RoomJobsDto, RoomPartDto } from '../shared/ipc-types-1.js'
 import { partLine, partStep } from './turn-state.js'
 
@@ -30,9 +30,11 @@ export function roomJobs(tasks: readonly DelegatedTask[], room: string, asks: Fr
   const waiting = [...new Set(tasks.filter(task => (task.raisedIn ?? task.room) === room && ['running', 'waiting'].includes(task.state) && (!!task.question || task.approvals.some(card => !card.answer))).map(task => task.botId))]
   const part = (task: DelegatedTask, m: TeamMember): RoomPartDto => {
     const to = partRoom(m), text = handBackText(m), state = asSeenIn(task, m), step = state === 'running' ? (m.own ? partLine : partStep)(`${task.id}/${m.id}`) : undefined
-    const children = tasks.filter(one => one.from?.job === task.id && one.from.part === m.id).flatMap(one => cardParts(one).map(child => part(one, child)))
+    const served = tasks.filter(one => one.from?.job === task.id && one.from.part === m.id && (one.from.attempt ?? 0) === (m.attempts?.length ?? 0))
+    const children = served.flatMap(one => cardParts(one).map(child => part(one, child)))
+    const steps = [...new Set(served.flatMap(one => one.steps ?? []))], cause = partCause(m)
     const under = m.givenBy?.task === task.id && jobParts(task).some(one => one.id === m.givenBy!.part) ? m.givenBy.part : undefined
-    return { id: m.id, brief: shownBrief(m.brief), state, ...(m.title ? { covers: m.title } : {}), ...(to ? { receiver: to } : {}), ...(text ? { result: text } : {}), ...asked(task, m, asks), ...ownWork(task, m, room), ...(step ? { step } : {}), ...(under ? { under } : {}), ...(children.length ? { children } : {}) }
+    return { id: m.id, brief: shownBrief(m.brief), state, ...(m.title ? { covers: m.title } : {}), ...(to ? { receiver: to } : {}), ...(text ? { result: text } : {}), ...asked(task, m, asks), ...ownWork(task, m, room), ...(step ? { step } : {}), ...(steps.length ? { steps } : {}), ...(cause ? { cause } : {}), ...(partFact(m).as === 'nothing' ? { nothing: true as const } : {}), ...(partRetry(task, m) ? { retry: true as const } : {}), ...(under ? { under } : {}), ...(children.length ? { children } : {}) }
   }
   return { ...(waiting.length ? { waiting } : {}), jobs: jobs.flatMap(task => {
     const parts = cardParts(task).map(m => part(task, m))

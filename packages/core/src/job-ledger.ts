@@ -3,9 +3,15 @@ import { TAKEN_OFF } from './team-hire-tools.js'
 import { withoutSecrets } from './secrets.js'
 import type { FileCard } from './agent-loop.js'
 import { fold } from './desk-skills.js'
+import type { EngineErrorKind } from './engine/classify.js'
 
 export const PART_REASONS = ['never-started', 'stalled', 'error', 'no-result', 'timed-out', 'stopped'] as const
 export type PartReason = typeof PART_REASONS[number]
+export const PART_CAUSES = ['page-tool', 'sign-in', 'usage-limit', 'offline', 'timed-out', 'stopped', 'other'] as const
+export type PartCause = typeof PART_CAUSES[number]
+const KIND_CAUSE: Partial<Record<EngineErrorKind, PartCause>> = { auth: 'sign-in', quota: 'usage-limit', rate: 'usage-limit', network: 'offline', timeout: 'timed-out' }
+export const causeOfKind = (kind: EngineErrorKind): PartCause => KIND_CAUSE[kind] ?? 'other'
+export const PART_RETRIES = 1
 type PartFate = { as: 'running' | 'asking' | 'found' | 'nothing' | 'ended' }
 export type JobState = 'running' | 'reporting' | 'delivered' | 'failed' | 'stopped'
 type JobEnd = 'delivered' | 'failed' | 'stopped'
@@ -58,12 +64,13 @@ export function jobDraft(task: DelegatedTask): JobDraft {
 }
 
 const ENDED: Record<string, JobEnd> = { done: 'delivered', failed: 'failed', stopped: 'stopped' }
+const CAUSE_WORDS: Partial<Record<PartCause, string>> = { 'page-tool': 'the web page tool could not be used', 'sign-in': 'the AI is signed out', 'usage-limit': 'the AI usage limit was reached', offline: 'the computer was offline' }
 const REASON_WORDS: Record<PartReason, string> = { 'never-started': 'it never started', stalled: 'it stalled', error: 'it hit an error', 'no-result': 'it finished empty-handed', 'timed-out': 'it ran out of time', stopped: 'it was stopped' }
 const RECENT_JOBS = 3
 const RECENT_MS = 24 * 60 * 60 * 1000
 const atWork = (m: TeamMember): boolean => m.state === 'hired' || m.state === 'working'
 const over = (m: TeamMember): boolean => !atWork(m) && m.state !== 'waiting'
-const ENDING_MARKS = ['result', 'sources', 'cards', 'handBack', 'unfinished', 'ended', 'review', 'finishedAt', 'told'] as const
+const ENDING_MARKS = ['result', 'sources', 'cards', 'handBack', 'unfinished', 'ended', 'cause', 'failing', 'review', 'finishedAt', 'told'] as const
 export function backToWork(task: DelegatedTask, m: TeamMember, state: 'hired' | 'working'): void {
   if (task.state === 'stopped') return
   for (const mark of ENDING_MARKS) delete m[mark]
@@ -105,9 +112,23 @@ export function partView(m: TeamMember): PartViewState {
   return fact.partial || fact.as === 'nothing' ? 'partial' : 'done'
 }
 
+export function partCause(m: TeamMember): PartCause | undefined {
+  const fact = partFact(m)
+  return fact.as !== 'ended' ? undefined : m.cause ?? (fact.reason === 'timed-out' || fact.reason === 'stopped' ? fact.reason : 'other')
+}
+const endedWay = (m: TeamMember, reason: PartReason): string => CAUSE_WORDS[partCause(m)!] ?? REASON_WORDS[reason]
 export function endedTag(m: TeamMember): string | undefined {
   const fact = partFact(m)
-  return fact.as === 'ended' ? `ended without a result: ${REASON_WORDS[fact.reason!]}; nobody is working on it` : undefined
+  return fact.as === 'ended' ? `ended without a result: ${endedWay(m, fact.reason!)}; nobody is working on it` : undefined
+}
+export const partRetry = (task: Pick<DelegatedTask, 'state'>, m: TeamMember): boolean => task.state !== 'stopped' && !!m.botId && !m.friend && !!m.peer && partView(m) === 'failed' && m.review?.note !== TAKEN_OFF && (m.attempts?.length ?? 0) < PART_RETRIES
+
+export interface RequestEnd { state: 'done' | 'nothing' | 'failed' | 'stopped'; cause?: PartCause; line?: string }
+export function requestEnd(task: DelegatedTask): RequestEnd | undefined {
+  if (task.state === 'done') return { state: 'done' }
+  if (task.gaveUp) return { state: task.gaveUp.as, ...(task.gaveUp.cause ? { cause: task.gaveUp.cause } : {}), ...(task.gaveUp.line ? { line: task.gaveUp.line } : {}) }
+  if (task.state === 'stopped') return { state: 'stopped' }
+  return task.state === 'failed' ? { state: 'failed', cause: task.close?.fixedKind === 'usage' ? 'usage-limit' : task.close?.fixedKind === 'sign-in' ? 'sign-in' : 'other' } : undefined
 }
 
 const NOBODY = 'nobody is working on it'
@@ -135,11 +156,11 @@ export function markTold(task: DelegatedTask, ids: readonly string[]): void {
   for (const m of task.team?.members ?? []) if (ids.includes(m.id) && over(m)) m.told = true
 }
 
-const WAYS: Record<PartReason | 'nothing', string> = { ...REASON_WORDS, nothing: 'it found nothing' }
+const NOTHING_WAY = 'it found nothing'
 export function resultFacts(task: DelegatedTask): string {
   const parts = jobParts(task), facts = parts.map(partFact), names = (as: PartFate['as']): string => parts.filter((_, at) => facts[at]!.as === as).map(m => partName(m)).join(', ')
   const running = names('running'), asking = names('asking')
-  const ended = facts.filter(fact => fact.as !== 'running' && fact.as !== 'asking'), ways = new Set(ended.map(fact => fact.as === 'ended' ? WAYS[fact.reason!] : fact.as === 'nothing' ? WAYS.nothing : ''))
+  const ended = facts.filter(fact => fact.as !== 'running' && fact.as !== 'asking'), ways = new Set(parts.flatMap((m, at) => { const fact = facts[at]!; return fact.as === 'ended' ? [endedWay(m, fact.reason!)] : fact.as === 'nothing' ? [NOTHING_WAY] : ended.includes(fact) ? [''] : [] }))
   const alike = ended.length > 1 && ways.size === 1 ? [...ways][0] : ''
   const counted = parts.filter(m => m.want), want = counted.reduce((sum, m) => sum + m.want!, 0), back = counted.filter(over)
   const short = back.reduce((sum, m) => sum + Math.max(0, m.want! - partFact(m).count), 0)

@@ -14,6 +14,7 @@ import { taskRunner, type TaskTurn, type TurnOutcome } from '../src/main/task-ru
 import { teamRunner, type TurnKit } from '../src/main/team-runner.js'
 import { botChannel, placeOf } from '../src/shared/place.js'
 import { closeFollowUps, openFollowUps, takeFollowUps } from '../src/main/midstream-followup.js'
+import { pageDown } from '../src/main/page-reads.js'
 
 export interface Step { bot: string; request: ChatRequestDto; extra: TaskTurn | undefined; nth: number; use(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>>; heard(): string[]; stopped: AbortSignal }
 export type Script = (step: Step) => Promise<TurnOutcome | undefined>
@@ -36,6 +37,7 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
     paths, askFor: (channel, confirm, waitMs) => tasks.askFor(channel, confirm, waitMs), partCards: job => tasks.partCards(job), closeSession: () => undefined, endLane: () => undefined, step: () => undefined, changed: () => undefined,
     stop: async channel => { await tasks.stopChannel(channel) },
     closing: () => closed,
+    pageDown,
     sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing && !send.note) tasks.wake(send.to.id); return sent },
     peers: { reads: (job, part) => tasks.peers.reads(job, part), brief: (job, part, line) => tasks.peers.brief(job, part, line), note: (job, part, line) => tasks.peers.note(job, part, line), drop: (job, parts) => tasks.peers.drop(job, parts) },
   })
@@ -56,6 +58,7 @@ export async function peerDesk(names: readonly string[], script: Script, at?: Va
       if (out?.asked && out.answer.trim()) await appendBotTurn(paths, request.botId, { role: 'assistant', text: out.answer, at: new Date().toISOString() })
     },
     closing: () => closed,
+    pageDown,
     heardBy: async (item, spoke) => rooms.heardBy?.(item, spoke),
     outcome: channel => { const out = outcomes.get(channel); outcomes.delete(channel); return out },
     abort: channel => { aborts.get(channel)?.abort(); void team.stop(channel) },

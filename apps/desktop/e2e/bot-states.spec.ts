@@ -71,7 +71,6 @@ test('each bot\'s face carries its one state on its list row, the room head, the
   await expect(strip.getByTestId(`member-${worker.id}`)).toHaveAttribute('title', hover!)
   await writeFile(`${SHOTS}B2-3-hover.png`, await windowPng(app, list))
   await open(worker.id)
-  await pane.getByTestId('request-line').getByRole('button').click()
   await expect(pane.getByTestId('request-brief').locator('p')).toHaveText(['망원동 꽃집 여는 시간 찾기'])
   await writeFile(`${SHOTS}B2-4-receiver-log.png`, await windowPng(app, list))
 })

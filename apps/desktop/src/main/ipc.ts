@@ -188,6 +188,7 @@ import { asBackground, withTurnPriority } from './worker-pool.js'
 import { releaseDesktop, setDesktopLaneWorking } from './desktop-access.js'
 import { removeScheduled } from './notices-ipc.js'
 import { appCourier } from './app-courier.js'
+import { countedCourier, pageDown } from './page-reads.js'
 import { agentViewGo, agentViewInput, agentViewState, handBack, takenLanes, laneState, lookAtLane, refreshAgentView, resetLaneView, startAgentView, takeOver, watchAgentView } from './agent-view.js'
 import { browserHistory, browserNavigate, browserResize } from './browser-navigation.js'
 import { clearApplicationWork } from './application-work.js'
@@ -757,6 +758,7 @@ export function registerIpc(ctx: VaultContext): Voice {
   for (const link of heardLinks.splice(0)) void hearLink(link).catch(error => flog('friends', error))
   const anyRoom = async (room: unknown): Promise<string | undefined> => typeof room === 'string' && (isRoom(room) ? (await friends.rooms()).some(row => row.room === room) : await isOwnRoom(paths, room)) ? room : undefined
   ipcMain.handle('rooms:list', async () => showUnread(await readList(paths, await friends.circle(), await friends.rooms(), [...new Set([...[...new Set([...answering, ...tasks.activeChannels()])].flatMap(lane => { const at = roomOfChannel(lane); return at ? [at] : [] }), ...livePartRooms(await listTasks(paths))])], seen, room => visibleGates(botChannel(room), waitingNow(), permissionCardShown(botChannel(room))), room => tasks.inRoom(room), takenLanes())))
+  ipcMain.handle('rooms:retry', async (_e, job: unknown, part: unknown) => typeof job === 'string' && typeof part === 'string' ? team.retry(job, part) : { ok: false, reason: 'not-failed' })
   ipcMain.handle('rooms:jobs', async (_e, room: unknown) => typeof room === 'string' ? roomJobs(await listTasks(paths), room, { outbox: await readOutbox(paths), friends: (await readFriends(paths)).friends }) : { jobs: [] })
   ipcMain.handle('rooms:create', async (_e, members: unknown): Promise<string | null> => {
     if (!Array.isArray(members) || !members.every(id => typeof id === 'string')) return null
@@ -1066,10 +1068,11 @@ export function registerIpc(ctx: VaultContext): Voice {
   app.once('before-quit', () => { closing = true })
   const { talk, heardBy } = roomTalk({ paths, accept: (request, kind, options) => tasks.accept(request, kind, options), speaking: room => tasks.floor.speaking(room), broadcast, busy: botId => !!tasks.doing(botId), stop: room => stopChat(botChannel(room)) })
   onPartStep(() => broadcast({ type: 'tasks:changed' }))
-  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), partCards: job => tasks.partCards(job), closeSession: closeEngineSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => broadcast({ type: 'tasks:changed' }), stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, peers: { reads: (job, part) => tasks.peers.reads(job, part), brief: (job, part, line) => tasks.peers.brief(job, part, line), note: (job, part, line) => tasks.peers.note(job, part, line), drop: (job, parts) => tasks.peers.drop(job, parts) }, closing: () => closing })
+  const takeOutcome = (channel: string) => { const outcome = turnOutcomes.get(channel); turnOutcomes.delete(channel); return outcome }; const team = teamRunner({ paths, askFor: (c, f, w) => tasks.askFor(c, f, w), partCards: job => tasks.partCards(job), closeSession: closeEngineSession, endLane: lane => { void resetLaneView(lane); endDesktopTurn(lane); endQuietTurn(lane); jobEnded(lane); releaseDesktop(lane) }, step: (channel, line) => broadcast({ type: 'bot:step', channel, line }), changed: () => broadcast({ type: 'tasks:changed' }), stop: channel => stopChat(channel), peer: entry => friends.queue(entry), sendPeer: async send => { const sent = await sendPeer(paths, send); if (sent.ok && !sent.existing) { broadcast({ type: 'inbox:changed', botId: send.to.id }); if (!send.note) tasks.wake(send.to.id) } return sent }, peers: { reads: (job, part) => tasks.peers.reads(job, part), brief: (job, part, line) => tasks.peers.brief(job, part, line), note: (job, part, line) => tasks.peers.note(job, part, line), drop: (job, parts) => tasks.peers.drop(job, parts) }, pageDown, closing: () => closing })
   const tasks = taskRunner({
     paths,
     closing: () => closing,
+    pageDown,
     heardBy,
     hasFile: id => readAttachment(paths, id).then(() => true, () => false),
     send: (request, turn) => { takeOutcome(request.channel ?? ''); return sendChat(request, undefined, undefined, turn) },
@@ -1333,7 +1336,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       channel,
       log: flog,
       courier: agentBrowserAvailable()
-        ? appCourier({
+        ? countedCourier(channel, appCourier({
             askBeforePress: team.askFor(channel, askBeforePress(channel, approvals, (detail) => audit('approval', { detail }))) ?? askBeforePress(channel, approvals, (detail) => audit('approval', { detail })),
             lane: channel,
             onLook: (url, covered) => audit('look', { url, detail: `${covered} secret field${covered === 1 ? '' : 's'} covered` }),
@@ -1341,7 +1344,7 @@ export function registerIpc(ctx: VaultContext): Voice {
               broadcast({ type: 'bot:step', channel, line: `${phase}: ` })
               audit('step', { tool: phase })
             },
-          })
+          }))
         : null,
       web: {
         batchReads: process.env.ENGRAM_BATCH_READS !== '0',
@@ -1567,7 +1570,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       if (closing && turn?.teammate && !signal.aborted) await answer({ paths, botId: bot.id, engine: team.leadEngine(channel, engine), friends, history: [] }, closing.prompt, { signal: AbortSignal.any([signal, closing.signal]), internal: true, role: 'teammate', teammate: turn.teammate, tools: closing.tools, tokenBudget: turn?.tokenBudget, onUsage: loop.onUsage })
       peer?.done()
       const back = peer?.back()
-      if (!ran.result && !back && peer?.timedOut() && !signal.aborted) { turnOutcomes.set(channel, { answer: '', asked: false, unfinished: false, steps: 0, tokensUsed }); return }
+      if (!ran.result && !back && peer?.timedOut() && !signal.aborted) { turnOutcomes.set(channel, { answer: '', asked: false, unfinished: false, steps: 0, tokensUsed, cause: 'timed-out' }); return }
       if (!ran.result && (!back || signal.aborted)) throw ran.failure
       const result: AgentLoopResult = back ? { fellBack: false, ...ran.result, answer: peer!.said(), steps: ran.result?.steps ?? [] } : ran.result!
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-finished', ms: Date.now() - nativeSince }))

@@ -444,7 +444,7 @@ describe('jobs reached through the answer path', () => {
     expect(persimmonTries).toBe(2)
     expect(tangerineTries).toBe(1)
     expect(result).toMatch(/- 감 따는 시기 \[done\]:[\s\S]*감은 시월에 따요/)
-    expect(result).toMatch(/- 귤 따는 시기 \[ended without a result: it hit an error; nobody is working on it\]\nNo part is running; nothing more will arrive\./)
+    expect(result).toMatch(/- 귤 따는 시기 \[ended without a result: the AI usage limit was reached; nobody is working on it\]:\n\[outside text[^\n]*\nWhat failed: API Error: 429 rate_limit_error, retry-after: 3600\n\[end of outside text[^\n]*\nNo part is running; nothing more will arrive\./)
   })
 
   it('dates a background report when its first text appears', async () => {

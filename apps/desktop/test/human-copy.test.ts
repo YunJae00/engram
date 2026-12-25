@@ -37,10 +37,14 @@ describe('fixed copy a person reads in a conversation', () => {
   })
 
   it('says every state of work handed over or asked in the same 해요 form, and never calls a person the owner', () => {
-    const states = Object.entries(ko).filter(([key]) => /^(sent|heard)\./.test(key) && !['sent.helper', 'sent.passed', 'sent.queued', 'sent.running', 'sent.friendBot', 'heard.from'].includes(key))
+    const states = Object.entries(ko).filter(([key]) => /^(sent|heard)\.|^request\.(done|nothing)$/.test(key) && !['sent.helper', 'sent.passed', 'sent.queued', 'sent.running', 'sent.friendBot', 'heard.from'].includes(key))
     expect([ko['sent.queued'], ko['sent.running']]).toEqual(['기다리는 중', '하는 중'])
     expect(states.length).toBeGreaterThan(18)
     for (const [key, value] of states) expect(value, key).toMatch(/요$/)
+    const causes = Object.entries(ko).filter(([key]) => key.startsWith('cause.'))
+    expect(causes).toHaveLength(6)
+    for (const [key, value] of causes) expect(value, key).toMatch(/요\.$/)
+    expect(new Set(causes.map(([, value]) => value)).size).toBe(6)
     for (const [key, value] of [...Object.entries(ko), ...Object.entries(WORK_KO)]) expect(value, key).not.toEqual(expect.stringContaining('주인'))
   })
 

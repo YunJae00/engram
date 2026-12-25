@@ -165,6 +165,10 @@ export interface RoomPartDto {
   own?: true
   covers?: string
   step?: string
+  steps?: string[]
+  cause?: import('core').PartCause
+  nothing?: true
+  retry?: true
   under?: string
   children?: RoomPartDto[]
 }

@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { RoomPartState } from '../../../shared/ipc-types-1.js'
 import { threadT, type ThreadLang, type ThreadTranslate } from '../lib/threadLang.js'
 import { activityLabel } from '../lib/pendingStatus.js'
-import { cardHead, type CardRow } from '../lib/sentTurn.js'
+import { cardHead, CAUSE_KEY, type CardRow } from '../lib/sentTurn.js'
+import { api } from '../api.js'
 import { Avatar, avatarFace } from './Avatar.js'
 import type { BotDto } from '../../../shared/types.js'
 
@@ -20,7 +21,7 @@ function useSwap(state: RoomPartState): number {
   return swaps
 }
 
-function JobRow({ row, tt, face }: { row: CardRow; tt: ThreadTranslate; face?: BotDto['avatar'] }) {
+function JobRow({ job, row, tt, face }: { job: string; row: CardRow; tt: ThreadTranslate; face?: BotDto['avatar'] }) {
   const swaps = useSwap(row.state), [open, setOpen] = useState(false)
   const named = row.who ? row.owner ? tt('sent.friendBot', { owner: row.owner, name: row.who.name }) : row.who.name : tt('sent.helper', { n: row.helper ?? 1 })
   const name = row.depth ? tt('sent.passed', { name: named }) : named
@@ -34,6 +35,7 @@ function JobRow({ row, tt, face }: { row: CardRow; tt: ThreadTranslate; face?: B
       <span key={swaps} className="job-state" data-testid="job-state" data-motion={swaps ? 'swap' : undefined}>{row.state === 'running' && <i className="job-dot" aria-hidden />}{row.state === 'done' && <Check size={12} aria-hidden />}<span aria-live="polite">{tt(row.asked ? ASKED[row.asked] : STATE[row.state])}</span></span>
     </button>
     {step && <p className="job-step" data-testid="job-step">{step}</p>}
+    {(row.cause || row.retry) && <p className="job-step" data-testid="job-cause">{row.cause && row.cause !== 'stopped' ? `${tt(CAUSE_KEY[row.cause])} ` : ''}{row.retry && <button type="button" className="text-button" data-testid="job-retry" onClick={() => void api.retryPart(job, row.id).catch(() => undefined)}>{tt('request.retry')}</button>}</p>}
     {open && <div className="sent-brief" data-testid="job-brief"><p>{row.brief}</p></div>}
   </li>
 }
@@ -42,6 +44,6 @@ export function JobCard({ job, rows, lang, bots, arrived, turn }: { job: string;
   const tt = threadT(lang), head = cardHead(rows)
   return <div className={`job-card${arrived ? ' arrived' : ''}`} data-testid="job-card" data-job={job} {...turn ? { 'data-turn': turn } : {}}>
     {head && <p className="job-head" data-testid="job-head" role="status">{tt('sent.head', head)}</p>}
-    <ul className="job-rows">{rows.map(row => <JobRow key={row.key} row={row} tt={tt} face={bots.find(bot => bot.id === row.who?.id)?.avatar} />)}</ul>
+    <ul className="job-rows">{rows.map(row => <JobRow key={row.key} job={job} row={row} tt={tt} face={bots.find(bot => bot.id === row.who?.id)?.avatar} />)}</ul>
   </div>
 }

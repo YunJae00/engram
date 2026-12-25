@@ -8,7 +8,7 @@ import { isKorean } from './task-closing.js'
 import { asides, endPartStep, notePartStep, turnGoals } from './turn-state.js'
 import { closeFollowUps, followUp, followUpSaid, followUpsWaiting, leaveNote, openFollowUps, readingFollowUps, takeFollowUps, takeNotes } from './midstream-followup.js'
 import { PART_WATCH_MS, settled, stallWatch, type WatchEnd } from './stall-watch.js'
-import { assignTool, buildTool, steerTool, stopTool, tellParts, jobParts, jobRoom, openJobOf, ROOM_JOB_OPEN, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
+import { assignTool, buildTool, steerTool, stopTool, tellParts, jobParts, jobRoom, openJobOf, ROOM_JOB_OPEN, PART_RETRIES, causeOfKind, partView, retryPart, sameWork, type PartCause, type AssignHost, employeeWriteBack, chainPart, partOutcome, markLate, friendPart, friendLanded, handedBackYet, partFact, backToWork, loadBots, notePartEnd, partRoom, recordSent, type Friend, type FriendBot, type OutboxEntry } from 'core'
 import { roleMenu } from './tool-kit.js'
 import { partTools, REPORT_ROUND_MS, reserveOf } from './part-tools.js'
 
@@ -16,8 +16,8 @@ const MIN_PART_MS = TEAM_ANSWER_MS / 2
 const SOFT_SHARE = 0.5
 const RETRY_MS = 9_000
 const RETRIED: readonly (string | undefined)[] = ['never-started', 'stalled', 'error', 'no-result']
-export const PART_RETRIES = 1
 const ASK_CARD_MS = 12_000
+const FAILING_CHARS = 160
 export const emptyRetryNote = (words: readonly string[], others: readonly string[]): string => [
   'Your part came back with nothing. What the person said for this work, a line each:', ...words.map(line => `- ${line.slice(0, 400)}`),
   ...(others.length ? [`The other parts: ${others.join(', ')}.`] : []),
@@ -61,6 +61,7 @@ export function teamRunner(deps: {
   peer?(entry: { friend: string; bot?: string; text: string; from: 'bot'; thread: string; job: string; part: string }): Promise<{ reachable: boolean } | { refused: string }>
   sendPeer?(send: PeerSend): Promise<EnqueueResult>
   peers?: PeerReach
+  pageDown?(lane: string): string | undefined
   closing?(): boolean
 }) {
   const { paths } = deps
@@ -150,7 +151,7 @@ export function teamRunner(deps: {
     const stepped = (line: string): void => { notePartStep(key, line) }
     let retry = false, next: string | undefined, used = 0, role = id, goal = '', board = '', source: { botId: string; id: string } | undefined, due = Date.now() + answerMs
     let resumed: Resumed | undefined
-    let watched: WatchEnd | undefined, refusedKind = false, acted = false, inTools = 0
+    let watched: WatchEnd | undefined, refusedKind = false, acted = false, inTools = 0, cause: PartCause | undefined, failing = ''
     const watch = stallWatch({ start: PART_WATCH_MS.start * scale, silence: PART_WATCH_MS.silence * scale }, () => inTools > 0 || waitsForPerson(key), reason => { watched = reason; control.abort() })
     let charged = leads.has(leadChannel)
     try {
@@ -248,19 +249,24 @@ export function teamRunner(deps: {
             break
           }
         }
-      } catch (error) { errored = true; refusedKind = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota' || error.kind === 'rate'); flog('team', error) }
+      } catch (error) { errored = true; refusedKind = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota' || error.kind === 'rate'); if (error instanceof EngineCallError) cause = causeOfKind(error.kind); failing = error instanceof Error ? error.message : String(error); flog('team', error) }
       closeFollowUps(lane)
       watch.release()
       const back = (handed || candidate && handBackAttempted) && !halting.has(leadChannel) && !signal?.aborted ? handed ?? candidate : undefined
       const outcome: MemberOutcome = { ...(back ? { answer: '', handBack: back } : asked && !control.signal.aborted ? { answer, asked: true } : { answer }), files: cards }
       clearTimeout(hardStop)
       reading.delete(key)
+      const down = deps.pageDown?.(lane)
       await change(taskId, task => {
         if (!charged) task.tokensUsed = (task.tokensUsed ?? 0) + used
         const m = task.team?.members.find(one => one.id === id)
         if (m && m.state !== 'released' && !(control.signal.aborted && !timedOut && halting.has(leadChannel))) {
           memberLifecycle.finish(m, outcome, now())
-          if (partFact(m).as === 'ended') m.ended = timedOut ? 'timed-out' : watched ?? (control.signal.aborted ? 'stopped' : errored ? 'error' : 'no-result')
+          if (partFact(m).as === 'ended') {
+            m.ended = timedOut ? 'timed-out' : watched ?? (control.signal.aborted ? 'stopped' : errored ? 'error' : 'no-result')
+            const line = (m.ended === 'error' ? failing : '') || down
+            Object.assign(m, { cause: m.ended === 'timed-out' || m.ended === 'stopped' ? m.ended : cause && cause !== 'other' ? cause : down ? 'page-tool' : 'other', ...(line ? { failing: line.replace(/\s+/g, ' ').trim().slice(0, FAILING_CHARS) } : {}) })
+          }
           const fact = partFact(m), tried = m.attempts?.length ?? 0
           const open = (fact.as === 'nothing' || RETRIED.includes(fact.reason)) && !refusedKind && !timedOut && !signal?.aborted && !halting.has(leadChannel) && !TERMINAL.includes(task.state)
           if (open && !acted && tried < PART_RETRIES && due - Date.now() >= RETRY_MS * scale && budget - used > 0) {
@@ -324,23 +330,37 @@ export function teamRunner(deps: {
     if (!task || !m?.botId || !deps.sendPeer) return { ok: false, reason: 'target-gone' }
     const from = options.from ?? await named(m.givenBy?.botId ?? task.botId)
     const split = !m.askedBy && !task.from && !task.scheduled
-    const sent = await deps.sendPeer({ task, part: { id, brief: m.brief }, from, to: { id: m.botId, name: m.role }, ...(split ? { split } : {}), ...(options.perHour === undefined ? {} : { perHour: options.perHour }) })
+    const sent = await deps.sendPeer({ task, part: { id, brief: m.brief, ...(m.attempts?.length ? { attempt: m.attempts.length } : {}) }, from, to: { id: m.botId, name: m.role }, ...(split ? { split } : {}), ...(options.perHour === undefined ? {} : { perHour: options.perHour }) })
     if (TERMINAL.includes((await find(taskId))?.state ?? '')) await noteEnded(taskId, [id])
     return sent
   }
-  async function waitPeer(taskId: string, leadChannel: string, id: string): Promise<void> {
+  async function startPeer(taskId: string, leadChannel: string, id: string): Promise<{ posted: EnqueueResult; landed: Promise<void> }> {
     const key = `${taskId}/${id}`
     const waited = new Promise<string | undefined>(go => partWaits.set(key, { channel: leadChannel, go }))
-    const sent = await sendPart(taskId, id)
-    if (!sent.ok) {
+    const posted = await sendPart(taskId, id)
+    if (!posted.ok) {
       partWaits.delete(key)
-      await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); if (m?.state === 'hired') Object.assign(m, { state: 'failed', ended: 'never-started', result: `Failed: not sent (${sent.reason}).`, finishedAt: now() }) })
-      return noteEnded(taskId, [id])
+      await change(taskId, task => { const m = task.team?.members.find(one => one.id === id); if (m?.state === 'hired') Object.assign(m, { state: 'failed', ended: 'never-started', cause: 'other', result: `Failed: not posted (${posted.reason}).`, finishedAt: now() }) })
+      await noteEnded(taskId, [id])
+      return { posted, landed: Promise.resolve() }
     }
     const landed = (await find(taskId))?.team?.members.find(one => one.id === id)
-    if (landed && !memberOpen(landed) && partWaits.delete(key)) return
-    const next = await waited
-    if (next) await waitPeer(taskId, leadChannel, next)
+    if (landed && !memberOpen(landed) && partWaits.delete(key)) return { posted, landed: Promise.resolve() }
+    return { posted, landed: waited.then(next => next ? waitPeer(taskId, leadChannel, next) : undefined) }
+  }
+  async function waitPeer(taskId: string, leadChannel: string, id: string): Promise<void> {
+    await (await startPeer(taskId, leadChannel, id)).landed
+  }
+  async function retry(taskId: string, id: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+    let channel = ''
+    const again = await change(taskId, task => { channel = channelOf(task); return retryPart(task, id) }) ?? { refused: 'job-gone' }
+    if ('refused' in again) return { ok: false, reason: again.refused }
+    told.delete(taskId)
+    await noteEnded(taskId, [id])
+    const { posted, landed } = await startPeer(taskId, channel, id)
+    if (!posted.ok) return { ok: false, reason: posted.reason }
+    void landed.then(() => tell(taskId, channel)).catch(error => flog('team', error))
+    return { ok: true }
   }
   async function peerBack(taskId: string, part: string, back: PeerBack): Promise<void> {
     let landed: ReturnType<typeof peerLanded>, channel = '', next: string | undefined
@@ -512,6 +532,12 @@ export function teamRunner(deps: {
           return [{ parts: job.team?.members ?? [], ...(owner ? { owner } : {}), steerable: (id: string) => job.team?.members.some(m => m.id === id && !!m.botId) ? !!deps.peers?.reads(job.id, id) : readingFollowUps(memberLane(at, job.id, id)), rebrief: (parts: readonly TeamMember[]) => say(job.id, at, parts, part => rebriefLine(part.brief)), tell: (line: string, card: string) => tellAll(job.id, line, card), change: <T>(work: (task: DelegatedTask) => T) => change(job.id, work), later: (ids: string[]) => later(job.id, at, ids, jobKit), release: (ids: string[]) => release(job.id, ids) }]
         },
         self,
+        again: async (who, part) => {
+          const room = roomOfChannel(leadChannel) ?? ''
+          const hit = (await listTasks(paths)).filter(t => jobRoom(t) === room && t.botId === self && !t.from && t.state !== 'stopped').sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+            .flatMap(t => (t.team?.members ?? []).filter(m => !!m.botId && !m.friend && m.role === who && partView(m) === 'failed' && sameWork({ covers: m.title ?? '', brief: m.brief }, part)).map(m => ({ t, m })))[0]
+          return hit && retry(hit.t.id, hit.m.id)
+        },
         peer: async (to, part, options = {}) => {
           const task = options.job ? await find(options.job) : await load(), from = options.from ?? await named(self)
           if (!task || !deps.sendPeer) return { ok: false, reason: 'target-gone' }
@@ -582,6 +608,7 @@ export function teamRunner(deps: {
     },
     reportTo(tell: (channel: string, taskId: string) => void | Promise<void>): void { report = tell },
     peerBack,
+    retry,
     async peerState(taskId: string, part: string, state: 'working' | 'waiting'): Promise<void> {
       await change(taskId, task => { const m = task.team?.members.find(one => one.id === part && !!one.peer); if (m && ['hired', 'working', 'waiting'].includes(m.state) && !TERMINAL.includes(task.state)) m.state = state })
       if (state === 'working') deps.memberStarted?.(taskId, part)

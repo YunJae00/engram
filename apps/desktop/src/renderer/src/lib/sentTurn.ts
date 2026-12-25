@@ -1,8 +1,9 @@
-import type { SentMark } from 'core'
+import type { PartCause, SentMark } from 'core'
+import type { StringKey } from '../i18n.js'
 import type { RoomJobsDto, RoomPartDto, RoomPartState } from '../../../shared/ipc-types-1.js'
 import type { SpeakerWork } from './botThreads.js'
 
-export interface CardRow { key: string; id: string; who?: { id: string; name: string } | undefined; helper?: number | undefined; owner?: string | undefined; asked?: RoomPartDto['asked']; covers: string; state: RoomPartState; step?: string | undefined; brief: string; depth: number }
+export interface CardRow { key: string; id: string; who?: { id: string; name: string } | undefined; helper?: number | undefined; owner?: string | undefined; asked?: RoomPartDto['asked']; covers: string; state: RoomPartState; step?: string | undefined; brief: string; depth: number; cause?: PartCause | undefined; retry?: boolean }
 
 type Job = RoomJobsDto['jobs'][number]
 
@@ -14,7 +15,7 @@ export function cardRows(marks: readonly SentMark[], job: Job | undefined): Card
   const mine = job.parts.filter(part => !part.own)
   let helper = 0
   const row = (part: RoomPartDto, depth: number, key: string, kin: readonly RoomPartDto[]): CardRow[] => [
-    { key, id: part.id, who: part.receiver, ...part.receiver ? {} : { helper: ++helper }, owner: part.owner, asked: part.asked, covers: part.covers ?? '', state: part.state, step: part.step, brief: part.brief, depth },
+    { key, id: part.id, who: part.receiver, ...part.receiver ? {} : { helper: ++helper }, owner: part.owner, asked: part.asked, covers: part.covers ?? '', state: part.state, step: part.step, brief: part.brief, depth, cause: part.state === 'failed' ? part.cause ?? 'other' : undefined, retry: !!part.retry && !key.includes('/') },
     ...kin.filter(one => one.under === part.id).flatMap(one => row(one, depth + 1, one.id, kin)),
     ...(part.children ?? []).flatMap(one => row(one, depth + 1, `${key}/${one.id}`, part.children!)),
   ]
@@ -44,10 +45,14 @@ export const roomWork = (thread: { busy: boolean; workLines: string[]; awaitingM
 export const partOf = (message: { role: string; job?: string | undefined; part?: string | undefined; by?: unknown }, jobs: RoomJobsDto): RoomPartDto | undefined =>
   message.role === 'user' && message.by && message.job && message.part ? jobs.jobs.find(job => job.id === message.job)?.parts.find(one => one.id === message.part) : undefined
 
-export function partNote(message: Parameters<typeof partOf>[0], jobs: RoomJobsDto): 'inbox.queuedBot' | 'inbox.stopped' | 'sent.noResult' | undefined {
+export function partNote(message: Parameters<typeof partOf>[0], jobs: RoomJobsDto): 'inbox.queuedBot' | 'inbox.stopped' | undefined {
   const part = partOf(message, jobs)
-  if (!part) return undefined
-  if (part.state === 'queued') return 'inbox.queuedBot'
-  if (part.state === 'stopped') return 'inbox.stopped'
-  return part.state === 'running' || part.state === 'waiting' || part.result ? undefined : 'sent.noResult'
+  return part?.state === 'queued' ? 'inbox.queuedBot' : part?.state === 'stopped' ? 'inbox.stopped' : undefined
+}
+
+export const CAUSE_KEY: Record<PartCause, StringKey> = { 'page-tool': 'cause.pageTool', 'sign-in': 'cause.signIn', 'usage-limit': 'cause.usageLimit', offline: 'cause.offline', 'timed-out': 'cause.timedOut', stopped: 'inbox.stopped', other: 'cause.other' }
+export function partEnd(part: RoomPartDto | undefined): StringKey | undefined {
+  if (part?.state === 'failed') return CAUSE_KEY[part.cause ?? 'other']
+  if (part?.nothing) return 'request.nothing'
+  return part?.state === 'partial' ? 'sent.partial' : part?.state === 'done' ? 'request.done' : undefined
 }

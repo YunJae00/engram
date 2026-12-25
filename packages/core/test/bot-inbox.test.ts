@@ -310,7 +310,7 @@ test('a hand-back whose reply was lost with the file comes back for the part sti
   expect(out.recovered.map(one => [one.id, one.kind, one.state, one.replyTo, one.reply])).toEqual([
     ['i-ask', 'user', 'queued', undefined, undefined],
     ['reply:j-1:m1', 'bot_reply', 'queued', { botId: 'b1', job: 'j-1', part: 'm1' }, { state: 'done' }],
-    ['reply:j-1:m4', 'bot_reply', 'queued', { botId: 'b1', job: 'j-1', part: 'm4' }, { state: 'failed' }],
+    ['reply:j-1:m4', 'bot_reply', 'queued', { botId: 'b1', job: 'j-1', part: 'm4' }, { state: 'failed', cause: 'other' }],
   ])
   expect(out.recovered[1]!.createdAt).toBe(day(2).toISOString())
   const order: string[] = []
@@ -318,6 +318,29 @@ test('a hand-back whose reply was lost with the file comes back for the part sti
   expect(order).toEqual(['i-ask', 'reply:j-1:m1', 'reply:j-1:m4'])
   await writeFile(inboxFile(paths, 'b1'), garbage)
   expect((await recoverInbox(paths, 'b1', async () => ({ turns: [], tasks, lostFiles: new Set(), owed: () => false }))).recovered.map(one => one.id)).toEqual(['reply:j-1:m1', 'reply:j-1:m4'])
+})
+
+test('a request the other bot gave up on comes back after its reply was lost as failed with its reason or as nothing found, never as stopped, and a second try gets a reply of its own', async () => {
+  const paths = await desk()
+  await mkdir(dirname(inboxFile(paths, 'b1')), { recursive: true })
+  await writeFile(inboxFile(paths, 'b1'), garbage)
+  const to = (at: string, attempt?: number) => ({ botId: 'b1', job: 'j-1', part: at, hop: 1, root: 'j-1', path: ['b1'], ...(attempt ? { attempt } : {}) })
+  const tasks = [
+    owedTask('j-1', 'b1', { team: { members: [part('m1', 'working'), part('m2', 'working'), part('m3', 'working'), { ...part('m4', 'working'), attempts: [{ by: '다온', ended: 'error' }] }], hires: 4, maxHires: 6, maxDepth: 2, big: false } }),
+    { ...handed('r-1', 'b2', 'stopped', to('m1')), gaveUp: { as: 'failed' as const, cause: 'page-tool' as const, line: 'no browser' } },
+    { ...handed('r-2', 'b2', 'stopped', to('m2')), gaveUp: { as: 'nothing' as const } },
+    handed('r-3', 'b2', 'stopped', to('m3')),
+    { ...handed('r-4', 'b2', 'stopped', to('m4')), gaveUp: { as: 'failed' as const, cause: 'offline' as const } },
+    handed('r-5', 'b2', 'done', to('m4', 1)),
+  ]
+  const out = await recoverInbox(paths, 'b1', async () => ({ turns: [], tasks, lostFiles: new Set(), owed: () => false }))
+  expect(out.recovered.map(one => [one.id, one.replyTo?.attempt, one.reply])).toEqual([
+    ['reply:j-1:m1', undefined, { state: 'failed', cause: 'page-tool', line: 'no browser' }],
+    ['reply:j-1:m2', undefined, { state: 'nothing' }],
+    ['reply:j-1:m3', undefined, { state: 'stopped' }],
+    ['reply:j-1:m4', undefined, { state: 'failed', cause: 'offline' }],
+    ['reply:j-1:m4:1', 1, { state: 'done' }],
+  ])
 })
 
 test('a message still waiting is kept through compaction however many turns came after it, and recovery finds it', async () => {

@@ -54,6 +54,7 @@ export interface EngramApi extends DesktopApi, DevelopersApi {
   taskDecide(id: string, approvalId: string, answer: 'approve' | 'approve-task' | 'decline'): Promise<void>
   roomsList(): Promise<import('core').ListRows>
   roomJobs(room: string): Promise<RoomJobsDto>
+  retryPart(job: string, part: string): Promise<{ ok: boolean; reason?: string }>
   roomCreate(members: string[]): Promise<string | null>
   roomLine(room: string): Promise<RoomLineDto>
   friendInvite(): Promise<FriendSheetDto>

@@ -10,10 +10,11 @@ import { recordSent, type SentWho } from './sent-record.js'
 import { REFUSED_WORDS } from './friend-exchange.js'
 import { createMember, delivered, jobPart, memberOpen, partName, peerItemId, rootOf, UNNAMED, releaseMember, handedFrom, hireRefusal, logTask, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type MemberData, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { settleMember, TAKEN_OFF, withoutRelativeTime, type Teammate } from './team-hire-tools.js'
-import { backToWork, jobParts, markTold, oneOfEach, transitionJob } from './job-ledger.js'
+import { partView, backToWork, jobParts, markTold, oneOfEach, PART_RETRIES, partRetry, transitionJob, type PartCause } from './job-ledger.js'
 import { BUILD_TOOL } from './prompt.js'
 import { fold } from './desk-skills.js'
 import type { VaultPaths } from './vault.js'
+import { withoutSecrets } from './secrets.js'
 export { handedFrom }
 
 export const teammates = (bots: readonly Bot[], self: string): Bot[] => bots.filter(bot => !bot.hidden && bot.id !== self)
@@ -109,6 +110,7 @@ export interface AssignHost {
   later(ids: string[]): Promise<void>
   running(): Promise<Array<Pick<AssignHost, 'change' | 'later' | 'release'> & { parts: TeamMember[]; owner?: string; steerable(id: string): boolean; rebrief(parts: readonly TeamMember[]): void; tell(line: string, card: string): Promise<string[]> }>>
   self: string
+  again?(who: string, part: { covers: string; brief: string }): Promise<{ ok: true } | { ok: false; reason: string } | undefined>
   peer(to: SentWho, part: { id: string; brief: string }, options?: { from?: SentWho; note?: true; job?: string }): Promise<EnqueueResult>
   job(taskId: string): Pick<AssignHost, 'change' | 'later'>
 }
@@ -215,15 +217,15 @@ export function dropPart(task: DelegatedTask, ids: readonly string[]): void {
   if (task.team) task.team.members = task.team.members.filter(m => !ids.includes(m.id))
 }
 
-export interface PeerSend { task: Pick<DelegatedTask, 'id' | 'botId' | 'from' | 'dueAt'>; part: { id: string; brief: string }; from: SentWho; to: SentWho; note?: true; perHour?: number; split?: true }
-export const peerThread = (task: PeerSend['task'], part: string): PeerThread => ({ root: rootOf(task), job: task.id, part, hop: (task.from?.hop ?? 0) + 1, path: [...(task.from?.path ?? []), task.botId], ...(task.dueAt ? { due: task.dueAt } : {}) })
+export interface PeerSend { task: Pick<DelegatedTask, 'id' | 'botId' | 'from' | 'dueAt'>; part: { id: string; brief: string; attempt?: number }; from: SentWho; to: SentWho; note?: true; perHour?: number; split?: true }
+export const peerThread = (task: PeerSend['task'], part: string, attempt = 0): PeerThread => ({ root: rootOf(task), job: task.id, part, hop: (task.from?.hop ?? 0) + 1, path: [...(task.from?.path ?? []), task.botId], ...(task.dueAt ? { due: task.dueAt } : {}), ...(attempt ? { attempt } : {}) })
 let sending: Promise<unknown> = Promise.resolve()
 export function sendPeer(paths: VaultPaths, send: PeerSend, now = new Date()): Promise<EnqueueResult> {
   const next = sending.then(async (): Promise<EnqueueResult> => {
-    const { task, part, from, to } = send, at = now.toISOString(), thread = peerThread(task, part.id)
-    const sent = await enqueue(paths, { id: peerItemId(task.id, part.id), botId: to.id, kind: 'bot', text: part.brief, from, thread, replyExpected: !send.note }, now, { ...(send.perHour === undefined ? {} : { perHour: send.perHour }), ...(send.split ? { split: true } : {}) })
+    const { task, part, from, to } = send, at = now.toISOString(), thread = peerThread(task, part.id, part.attempt)
+    const sent = await enqueue(paths, { id: peerItemId(task.id, part.id, part.attempt), botId: to.id, kind: 'bot', text: part.brief, from, thread, replyExpected: !send.note }, now, { ...(send.perHour === undefined ? {} : { perHour: send.perHour }), ...(send.split ? { split: true } : {}) })
     if (!sent.ok || sent.existing) return sent
-    await recordSent(paths, { from, job: task.id, to, parts: [part], at, state: send.note ? 'done' : sent.position > 1 ? 'queued' : 'running' })
+    await recordSent(paths, { from, job: task.id, to, parts: [{ id: part.id, brief: part.brief }], at, state: send.note ? 'done' : sent.position > 1 ? 'queued' : 'running' })
     await changeLinks(paths, links => { links.log.push({ at, from: task.botId, to: to.id, outcome: 'delivered', ...(send.split ? { split: true } : {}) }) })
     return sent
   })
@@ -231,18 +233,34 @@ export function sendPeer(paths: VaultPaths, send: PeerSend, now = new Date()): P
   return next
 }
 
-export interface PeerBack { state: 'done' | 'failed' | 'stopped'; handBack?: HandBack; answer?: string; files?: FileCard[] }
-export const PEER_ENDED: Record<Exclude<PeerBack['state'], 'done'>, string> = { failed: 'Failed: their work on it ended without a result.', stopped: 'Stopped: the person stopped their work on it.' }
+export interface PeerBack { state: 'done' | 'nothing' | 'failed' | 'stopped'; handBack?: HandBack; answer?: string; files?: FileCard[]; cause?: PartCause; line?: string; attempt?: number }
+export const PEER_ENDED: Record<'failed' | 'stopped', string> = { failed: 'Failed: their work on it ended without a result.', stopped: 'Stopped: the person stopped their work on it.' }
 export function peerLanded(task: DelegatedTask, part: string, back: PeerBack, at: string): 'joined' | 'late' | undefined {
   if (task.state === 'stopped') return undefined
   const m = task.team?.members.find(one => one.id === part && !!one.peer && memberOpen(one))
-  if (!m) return undefined
+  if (!m || (back.attempt ?? 0) !== (m.attempts?.length ?? 0)) return undefined
   if (m.state === 'waiting') m.late = true
-  const text = back.answer?.trim()
-  if (back.state === 'done' && back.handBack) settleMember(m, { answer: '', handBack: back.handBack, ...(back.files?.length ? { files: back.files } : {}) }, at)
+  const text = back.answer?.trim(), files = back.files?.length ? { files: back.files } : {}
+  if (back.state === 'nothing' || back.state === 'done' && back.handBack) settleMember(m, { answer: '', handBack: back.handBack ?? { items: [], status: 'nothing' }, ...files }, at)
   else if (back.state === 'done' && text) Object.assign(m, { state: 'done', result: text, finishedAt: at, ...(back.files?.length ? { cards: structuredClone(back.files) } : {}) })
-  else Object.assign(m, { state: 'failed', ended: back.state === 'stopped' ? 'stopped' : back.state === 'done' ? 'no-result' : m.late ? 'timed-out' : 'error', result: PEER_ENDED[back.state === 'stopped' ? 'stopped' : 'failed'], finishedAt: at, ...(back.files?.length ? { cards: structuredClone(back.files) } : {}) })
+  else {
+    const ended = back.state === 'stopped' ? 'stopped' : back.state === 'done' ? 'no-result' : back.cause === 'timed-out' || m.late ? 'timed-out' : 'error'
+    Object.assign(m, { state: 'failed', ended, cause: back.cause ?? (ended === 'stopped' || ended === 'timed-out' ? ended : 'other'), ...(back.line?.trim() ? { failing: withoutSecrets(back.line.replace(/\s+/g, ' ').trim(), back.line).slice(0, FAILING_CHARS) } : {}), result: PEER_ENDED[back.state === 'stopped' ? 'stopped' : 'failed'], finishedAt: at, ...(back.files?.length ? { cards: structuredClone(back.files) } : {}) })
+  }
   return joined(task, m)
+}
+
+const FAILING_CHARS = 160
+export const RETRY_CAP = 'retry-cap'
+export function retryPart(task: DelegatedTask, part: string): { attempt: number } | { refused: string } {
+  const m = task.team?.members.find(one => one.id === part)
+  if (!m?.botId || !m.peer || m.friend || partView(m) !== 'failed') return { refused: 'not-failed' }
+  if (!partRetry(task, m)) return { refused: task.state === 'stopped' ? 'job-stopped' : RETRY_CAP }
+  m.attempts = [...(m.attempts ?? []), { by: partName(m, false), ended: m.ended ?? 'error' }]
+  backToWork(task, m, 'hired')
+  m.peer = { inbox: peerItemId(task.id, m.id, m.attempts.length) }
+  logTask(task, `Sent again to ${partName(m, false)} (${m.attempts.length}/${PART_RETRIES})`)
+  return { attempt: m.attempts.length }
 }
 
 
@@ -286,10 +304,22 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       if ((!parts.length && !then) || parts.length > ASSIGN_MAX) throw new Error(`parts needs 1 to ${ASSIGN_MAX} parts, each with a brief.`)
       const [job] = await host.running(), theirs = ownedBy(job)
       if (theirs) return theirs
-      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), parts, then, job, undefined, [], !!job)
-      return typeof plan === 'string' ? plan : assignApply(paths, host, plan)
+      const retried = await sentAgain(host, parts), fresh = parts.filter(part => !retried.has(part))
+      const again = { started: [...retried].flatMap(([part, out]) => out.ok ? [{ who: part.who, part: part.covers || partWords(part), again: true }] : []), refused: [...retried].flatMap(([part, out]) => out.ok ? [] : [{ who: part.who, reason: out.reason }]) }
+      if (!fresh.length && !then) return JSON.stringify({ started: again.started, ...(again.refused.length ? { refused: again.refused } : {}) })
+      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), fresh, then, job, undefined, [], !!job)
+      const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)
+      if (!retried.size) return out
+      const rest = JSON.parse(out) as { started?: unknown[]; refused?: unknown[] }
+      return JSON.stringify({ ...rest, started: [...again.started, ...rest.started ?? []], ...(again.refused.length || rest.refused?.length ? { refused: [...again.refused, ...rest.refused ?? []] } : {}) })
     },
   }
+}
+
+async function sentAgain(host: AssignHost, parts: readonly Part[]): Promise<Map<Part, { ok: true } | { ok: false; reason: string }>> {
+  const retried = new Map<Part, { ok: true } | { ok: false; reason: string }>()
+  for (const part of parts) { const out = part.who && !part.note ? await host.again?.(part.who, part) : undefined; if (out) retried.set(part, out) }
+  return retried
 }
 
 interface AssignPlan {
@@ -303,7 +333,7 @@ type Twice = { who?: string; part?: string; reason: string; owner?: string }
 type Held = { who: string; covers: string; brief: string; owner: string }
 const SAME_PART = 'same-part'
 const HAS_PART = 'has-part'
-const sameWork = (a: Pick<Held, 'covers' | 'brief'>, b: Pick<Held, 'covers' | 'brief'>): boolean => !!a.covers && fold(a.covers) === fold(b.covers) || fold(a.brief) === fold(b.brief)
+export const sameWork = (a: Pick<Held, 'covers' | 'brief'>, b: Pick<Held, 'covers' | 'brief'>): boolean => !!a.covers && fold(a.covers) === fold(b.covers) || fold(a.brief) === fold(b.brief)
 function doubled(held: Held[], rows: readonly Part[], lead: string): Map<Part, Twice> {
   const twice = new Map<Part, Twice>()
   for (const part of rows) {

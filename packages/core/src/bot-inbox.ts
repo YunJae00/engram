@@ -6,6 +6,7 @@ import { listTasks, memberOpen, partOpen, rootLeft, TEAM_MAX_DEPTH, TEAM_MAX_HIR
 import { countsToCap, LINK_PER_DAY, LINK_PER_HOUR, readLinks, type LinkExchange } from './staff-link-policy.js'
 import { readFileInTurn, writeJsonFile } from './json-file.js'
 import type { VaultPaths } from './vault.js'
+import { requestEnd, type PartCause } from './job-ledger.js'
 
 export type InboxKind = 'user' | 'bot_reply' | 'bot' | 'scheduled'
 export const INBOX_PRIORITY: Record<InboxKind, 0 | 1 | 2 | 3> = { user: 0, bot_reply: 1, bot: 2, scheduled: 3 }
@@ -23,7 +24,7 @@ const REPORT = 'report:'
 const ENDED = { done: 'done', failed: 'failed', stopped: 'stopped' } as const
 const KEPT: Record<InboxKind, boolean> = { user: false, bot_reply: false, bot: true, scheduled: true }
 
-export interface PeerThread { root: string; job: string; part: string; hop: number; path: string[]; due?: string }
+export interface PeerThread { root: string; job: string; part: string; hop: number; path: string[]; due?: string; attempt?: number }
 export type PeerRefusal = 'self' | 'loop' | 'hop' | 'open-limit' | 'pair-limit' | 'daily-limit' | 'budget' | 'target-gone' | 'inbox-full'
 export interface ChatRequestShape { attachments?: string[]; scheduled?: boolean; context?: string; re?: string }
 
@@ -42,8 +43,8 @@ export interface InboxItem {
   from?: { id: string; name: string }
   thread?: PeerThread
   replyExpected?: boolean
-  replyTo?: { botId: string; job: string; part: string }
-  reply?: { state: 'done' | 'partial' | 'nothing' | 'failed' | 'stopped' | 'refused'; reason?: PeerRefusal }
+  replyTo?: { botId: string; job: string; part: string; attempt?: number }
+  reply?: { state: 'done' | 'partial' | 'nothing' | 'failed' | 'stopped' | 'refused'; reason?: PeerRefusal; cause?: PartCause; line?: string }
   request?: ChatRequestShape
   taskId?: string
   after?: { botId: string; id: string }
@@ -61,7 +62,7 @@ export const inboxTurnKey = (id: string): string => `inbox:${id}`
 export const owedItemId = (task: string): string => `${REPORT}${task}`
 export const owedTask = (item: Pick<InboxItem, 'id' | 'kind'>): string | undefined => item.kind === 'bot_reply' && item.id.startsWith(REPORT) ? item.id.slice(REPORT.length) : undefined
 const isOpen = (item: InboxItem): boolean => OPEN.includes(item.state)
-export const replyItemId = (job: string, part: string): string => `reply:${job}:${part}`
+export const replyItemId = (job: string, part: string, attempt = 0): string => `reply:${job}:${part}${attempt ? `:${attempt}` : ''}`
 export const peerRestart = (item: Pick<InboxItem, 'state'> | undefined): PeerFate => !item ? 'end' : OPEN.includes(item.state) ? 'wait' : item.state === 'done' ? 'land' : 'end'
 const HOUR_MS = 3_600_000
 
@@ -334,8 +335,8 @@ export function recoverInbox(paths: VaultPaths, botId: string, read: () => Promi
     }
     for (const task of records.tasks) if (task.botId === botId && records.owed(task)) rebuilt({ id: owedItemId(task.id), botId, kind: 'bot_reply', state: 'queued', text: '', createdAt: now.toISOString(), attempts: 0 })
     for (const task of records.tasks) {
-      const to = task.from, state = ENDED[task.state as keyof typeof ENDED]
-      if (to?.botId === botId && state && partOpen(records.tasks.find(one => one.id === to.job), to.part)) rebuilt({ id: replyItemId(to.job, to.part), botId, kind: 'bot_reply', state: 'queued', text: '', createdAt: task.finishedAt ?? task.updatedAt, attempts: 0, replyTo: { botId, job: to.job, part: to.part }, reply: { state } })
+      const to = task.from, reply = requestEnd(task)
+      if (to?.botId === botId && reply && partOpen(records.tasks.find(one => one.id === to.job), to.part)) rebuilt({ id: replyItemId(to.job, to.part, to.attempt), botId, kind: 'bot_reply', state: 'queued', text: '', createdAt: task.finishedAt ?? task.updatedAt, attempts: 0, replyTo: { botId, job: to.job, part: to.part, ...(to.attempt ? { attempt: to.attempt } : {}) }, reply })
     }
     const keptItems = (await Promise.all((await readdir(keptDir(paths, botId)).catch(() => [] as string[])).map(name => readFile(join(keptDir(paths, botId), name), 'utf8').then(JSON.parse as (text: string) => unknown, () => undefined)))).filter(readableItem).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
     for (const kept of keptItems) {

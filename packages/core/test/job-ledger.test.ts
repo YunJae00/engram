@@ -2,9 +2,9 @@ import { copyFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { friendLanded, reopenFriendPart, teamFiles } from '../src/company-tools.js'
-import { continuationPrompt, listTasks, partName, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
-import { backToWork, closeJob, fateTag, handedBackYet, jobBoard, landedLine, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partFact, resultOwed, resultFacts, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
+import { friendLanded, peerLanded, reopenFriendPart, RETRY_CAP, retryPart, teamFiles } from '../src/company-tools.js'
+import { continuationPrompt, listTasks, partName, peerItemId, restartJob, UNNAMED, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { backToWork, closeJob, fateTag, handedBackYet, jobBoard, landedLine, jobFacts, jobOpen, openJobOf, jobParts, jobState, markTold, partCause, partFact, partRetry, partView, requestEnd, resultOwed, resultFacts, setAside, toldBy, PART_REASONS } from '../src/job-ledger.js'
 import { memberTask, TAKEN_OFF, teamNote } from '../src/team-hire-tools.js'
 import { handoffBrief } from '../src/company-tools.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -501,5 +501,64 @@ describe('the job board a part works from', () => {
 
   it('the lead and a group speaker see the same labels and findings under a job still open', () => {
     expect(jobFacts([board], 'lead', NOW).split('\n').slice(2)).toEqual(['  mate a, "harbor timetable": First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: https://ferry.example/a, tide notes', '  mate b, "fares"', '  "cabins"'])
+  })
+})
+
+describe('why a part ended, and sending it again', () => {
+  const peer = (id: string, more: Partial<TeamMember> = {}): TeamMember => part(id, 'working', { sessionKey: '', peer: { inbox: peerItemId('t-1', id) }, ...more })
+
+  it('a reply with a reason code puts the code and the failing line on the part and in the lead\'s card, and a reply of nothing is found-nothing, never a failure', () => {
+    const task = job([peer('a'), peer('b'), peer('c')])
+    expect(peerLanded(task, 'a', { state: 'failed', cause: 'page-tool', line: 'the  browser\ncould not start' }, AT)).toBe('joined')
+    expect(peerLanded(task, 'b', { state: 'nothing' }, AT)).toBe('joined')
+    expect(peerLanded(task, 'c', { state: 'failed' }, AT)).toBe('joined')
+    const [a, b, c] = task.team!.members as [TeamMember, TeamMember, TeamMember]
+    expect(a).toMatchObject({ state: 'failed', ended: 'error', cause: 'page-tool', failing: 'the browser could not start' })
+    expect([partCause(a), partCause(b), partCause(c)]).toEqual(['page-tool', undefined, 'other'])
+    expect([partFact(b).as, partView(b), b.state]).toEqual(['nothing', 'partial', 'done'])
+    expect(fateTag(a)).toBe('ended without a result: the web page tool could not be used; nobody is working on it')
+    expect(fateTag(c)).toBe('ended without a result: it hit an error; nobody is working on it')
+    const card = continuationPrompt(task, 'report')
+    expect(card).toContain('mate a [ended without a result: the web page tool could not be used; nobody is working on it]')
+    expect(card).toContain('What failed: the browser could not start')
+    expect(card).toContain('mate b [found nothing; nobody is working on it]')
+    expect(card).not.toContain('ended the same way')
+  })
+
+  it('parts that all ended for one reason code give the lead that as one fact, whatever way each ended', () => {
+    const down = (id: string, more: Partial<TeamMember> = {}): TeamMember => part(id, 'failed', { ended: 'error', cause: 'page-tool', ...more })
+    expect(resultFacts(job([down('a'), down('b'), down('c', { ended: 'no-result' }), down('d')]))).toContain('Every part that ended, ended the same way: the web page tool could not be used. Say that once, in a sentence, and draw no table of it.')
+    expect(resultFacts(job([down('a'), down('b', { cause: 'usage-limit' })]))).not.toContain('ended the same way')
+    expect(resultFacts(job([down('a', { cause: 'sign-in' }), down('b', { cause: 'sign-in' })]))).toContain('ended the same way: the AI is signed out.')
+  })
+
+  it('a failed part goes back to work under a new request id once; the earlier reply coming home late changes nothing, and a second time is refused', () => {
+    const task = job([peer('a'), found('b', { told: true })], { state: 'done' })
+    peerLanded(task, 'a', { state: 'failed', cause: 'offline', line: 'no route' }, AT)
+    expect(partRetry(task, task.team!.members[0]!)).toBe(true)
+    expect(retryPart(task, 'b')).toEqual({ refused: 'not-failed' })
+    expect(retryPart(task, 'a')).toEqual({ attempt: 1 })
+    const again = task.team!.members[0]!
+    expect(again).toMatchObject({ state: 'hired', peer: { inbox: peerItemId('t-1', 'a', 1) }, attempts: [{ by: 'mate a', ended: 'error' }] })
+    expect([again.cause, again.failing, again.ended, again.result]).toEqual([undefined, undefined, undefined, undefined])
+    expect(peerItemId('t-1', 'a', 1)).not.toBe(peerItemId('t-1', 'a'))
+    expect([task.state, task.awaitingEmployees, jobOpen(task)]).toEqual(['waiting', true, true])
+    const open = structuredClone(task)
+    expect(peerLanded(task, 'a', { state: 'done', answer: 'Second boat 09:40' }, AT)).toBeUndefined()
+    expect(task).toEqual(open)
+    expect(peerLanded(task, 'a', { state: 'failed', attempt: 1 }, AT)).toBe('joined')
+    expect(partRetry(task, task.team!.members[0]!)).toBe(false)
+    expect(retryPart(task, 'a')).toEqual({ refused: RETRY_CAP })
+    expect(retryPart(job([part('a', 'failed', { sessionKey: '', peer: { inbox: 'x' }, ended: 'error' })], { state: 'stopped' }), 'a')).toEqual({ refused: 'job-stopped' })
+  })
+
+  it('a request the teammate gave up on answers failed or nothing from its stored record, never stopped; only a request that was stopped answers stopped', () => {
+    const ended = (more: Partial<DelegatedTask>): DelegatedTask => job([], { state: 'stopped', from: { botId: 'lead', job: 't-0', part: 'm1', hop: 1, root: 't-0', path: ['lead'] }, ...more })
+    expect(requestEnd(ended({ gaveUp: { as: 'failed', cause: 'page-tool', line: 'no browser' } }))).toEqual({ state: 'failed', cause: 'page-tool', line: 'no browser' })
+    expect(requestEnd(ended({ gaveUp: { as: 'nothing' } }))).toEqual({ state: 'nothing' })
+    expect(requestEnd(ended({}))).toEqual({ state: 'stopped' })
+    expect(requestEnd(ended({ state: 'failed', close: { key: 'k', covers: [], phase: 'delivered', calls: 1, fixedKind: 'usage' } }))).toEqual({ state: 'failed', cause: 'usage-limit' })
+    expect(requestEnd(ended({ state: 'done' }))).toEqual({ state: 'done' })
+    expect(requestEnd(ended({ state: 'waiting' }))).toBeUndefined()
   })
 })

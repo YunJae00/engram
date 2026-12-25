@@ -36,17 +36,34 @@ describe('job card', () => {
     expect(short).not.toContain('완료')
   })
 
-  it('draws a request from another bot as a closed log line on the bot side, never a bubble from the person, and a quiet line when nothing came back', () => {
+  it('draws a request from another bot as a log line on the bot side with the request, the steps as labels and how it ended, never a bubble from the person, and offers to send it again only when it failed', () => {
     const brief: BotMessage = { role: 'user', text: '하카타역 근처 숙소', at: '2026-12-11T00:00:03.000Z', by: { id: 'lead', name: '서아' }, job: 'j1', part: 'm1', key: 'brief:j1:m1' }
     const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'scout', messages: [brief], busy: false, workLines: [], jobs: jobs('failed') }))
     expect(html.match(/data-testid="request-line"/g)).toHaveLength(1)
     expect(html).toContain('<span class="request-from">서아가 맡긴 일</span>')
     expect(html).not.toContain('bubble-msg')
     expect(html).not.toContain('by-bot')
-    expect(html).not.toContain('하카타역 근처 숙소')
-    expect(html.match(/data-testid="sent-quiet"/g)).toHaveLength(1)
-    expect(html).toContain('결과를 가져오지 못했어요')
+    expect(html).toContain('<div class="sent-brief" data-testid="request-brief"><p>하카타역 근처 숙소</p></div>')
+    expect(html).not.toContain('aria-expanded')
+    expect(html).not.toContain('data-testid="sent-quiet"')
+    expect(html).not.toContain('data-testid="request-steps"')
+    expect(/data-testid="request-outcome">([^<]*)</.exec(html)?.[1]).toBe('문제가 생겨서 끝내지 못했어요.')
+    expect(html).not.toContain('data-testid="request-retry"')
     expect(html.replace(/<[^>]+>/g, ' ')).not.toMatch(/j1|m1|scout/)
+    const room = (part: Partial<RoomJobsDto['jobs'][number]['parts'][number]>): string => renderToStaticMarkup(createElement(BotMessages, { scope: 'scout', messages: [brief], busy: false, workLines: [], jobs: { jobs: [{ id: 'j1', parts: [{ ...jobs('failed').jobs[0]!.parts[0]!, ...part }] }] } }))
+    const down = room({ cause: 'page-tool', steps: ['search_web', 'search_web', 'open_page'], retry: true })
+    expect([...down.matchAll(/<li>([^<]*)<\/li>/g)].map(one => one[1])).toEqual(['검색하는 중', '페이지 여는 중'])
+    expect(/data-testid="request-outcome">([^<]*)</.exec(down)?.[1]).toBe('웹 페이지를 열 수 없었어요.')
+    expect(/data-testid="request-retry">([^<]*)</.exec(down)?.[1]).toBe('다시 시도')
+    expect(down.match(/웹 페이지를 열 수 없었어요/g)).toHaveLength(1)
+    expect(down.replace(/<[^>]+>/g, ' ')).not.toMatch(/search_web|open_page|page-tool/)
+    const ended = [room({ state: 'done', steps: ['search_web'] }), room({ state: 'partial', nothing: true }), room({ state: 'running', steps: ['search_web'] })]
+    expect(ended.map(html => /data-testid="request-outcome">([^<]*)</.exec(html)?.[1])).toEqual(['끝냈어요', '찾은 게 없어요', undefined])
+    for (const html of ended) expect(html).not.toContain('data-testid="request-retry"')
+    const card = renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [{ role: 'user', text: '숙소 조사해줘' }, marker('failed')], busy: false, workLines: [], jobs: { jobs: [{ id: 'j1', parts: [{ ...jobs('failed').jobs[0]!.parts[0]!, cause: 'page-tool', retry: true }] }] } }))
+    expect(/data-testid="job-cause">([^<]*)</.exec(card)?.[1]?.trim()).toBe('웹 페이지를 열 수 없었어요.')
+    expect(card.match(/data-testid="job-retry"/g)).toHaveLength(1)
+    expect(renderToStaticMarkup(createElement(BotMessages, { scope: 'lead', messages: [{ role: 'user', text: '숙소 조사해줘' }, marker('done')], busy: false, workLines: [], jobs: jobs('done', '하카타 호텔') }))).not.toContain('data-testid="job-retry"')
   })
 
   it('an ask from a friend\'s side is one closed log line in the asked bot\'s room with who asked and its state, never a bubble, and the friend\'s words stay folded', () => {

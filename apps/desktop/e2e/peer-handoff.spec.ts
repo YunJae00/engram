@@ -77,7 +77,6 @@ test('a note sent with no reply expected leaves one log line in the other bot\'s
   await expect(mine.getByText('도경한테 메모 남길게요.')).toBeVisible({ timeout: 20_000 })
   const theirs = await roomWindow(app, receiver!.id)
   await expect.poll(() => visibleRows(theirs), { timeout: 20_000 }).toEqual(['기록:하람이 맡긴 일'])
-  await theirs.getByTestId('request-line').getByRole('button').click()
   await expect(theirs.getByTestId('request-brief')).toHaveText('금요일 회식은 한 시 반으로 옮겼어요')
   await expect.poll(async () => (await jobs(world.paths, sender!))[0]?.state, { timeout: 30_000 }).toBe('done')
   await expect(list.getByTestId(`list-row-${receiver!.id}`).locator('[data-working]')).toHaveCount(0)

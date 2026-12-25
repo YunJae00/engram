@@ -15,8 +15,16 @@ let stepChanged: () => void = () => undefined
 export const onPartStep = (listener: () => void): void => { stepChanged = listener }
 export const partLine = (key: string): string | undefined => partSteps.get(key)?.line
 export const partStep = (key: string): string | undefined => STEP_KIND.exec(partLine(key) ?? '')?.[1]
+const partTrails = new Map<string, string[]>()
+export function takePartTrail(key: string): string[] {
+  const kinds = partTrails.get(key) ?? []
+  partTrails.delete(key)
+  return kinds
+}
 export function notePartStep(key: string, line: string): void {
-  if (!STEP_KIND.test(line)) return
+  const kind = STEP_KIND.exec(line)?.[1]
+  if (!kind) return
+  partTrails.set(key, [...partTrails.get(key) ?? [], kind])
   const now = partSteps.get(key)
   if (!now) { partSteps.set(key, { line, at: Date.now(), next: line }); stepChanged(); return }
   now.next = line

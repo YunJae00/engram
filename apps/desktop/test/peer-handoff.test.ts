@@ -2,6 +2,9 @@ import { expect, it, vi } from 'vitest'
 import { claimNext, enqueue, listTasks, memberTask, openItems, peerItemId, readLinks, type DelegatedTask } from 'core'
 import { updateBot } from 'core/src/bots'
 import { handedBack, peerDesk, said, type Step } from './peer-desk.js'
+import { countedCourier, pageDown } from '../src/main/page-reads.js'
+import { notePartStep } from '../src/main/turn-state.js'
+import { roomJobs } from '../src/main/room-jobs.js'
 
 const part = (who: string, brief: string) => ({ who, brief })
 const states = (task: DelegatedTask | undefined) => (task?.team?.members ?? []).map(m => `${m.role}:${m.state}${m.ended ? `/${m.ended}` : ''}`)
@@ -246,4 +249,114 @@ it('a then for a busy bot waits in its inbox and runs after, and the primary bot
   expect((await desk.room('미르')).slice(-2)).toEqual(['미르 정리', '하람>첫째가 받을 일'])
   expect((await desk.room('하람')).at(-1)).toBe('하람 정리')
   expect(peerItemId('j', 'm1')).toBe('peer:j:m1')
+})
+
+const empty = { answer: '', asked: false, unfinished: false, steps: 0 }
+
+it('page reads are counted per lane: only a lane whose every read threw is down, with the last error, and a cancelled read is not a failure', async () => {
+  const dead = countedCourier('lane-dead', { fetchPage: async () => { throw new Error('the browser could not start') } })
+  await expect(dead.fetchPage('https://a.example')).rejects.toThrow()
+  await expect(dead.fetchPage('https://b.example')).rejects.toThrow()
+  expect(pageDown('lane-dead')).toBe('the browser could not start')
+  expect(pageDown('lane-dead')).toBeUndefined()
+  let n = 0
+  const flaky = countedCourier('lane-flaky', { fetchPage: async url => { if (n++) throw new Error('slow site'); return { url, title: '', text: 'ok' } } })
+  await flaky.fetchPage('https://a.example')
+  await expect(flaky.fetchPage('https://b.example')).rejects.toThrow()
+  expect(pageDown('lane-flaky')).toBeUndefined()
+  const gone = new AbortController()
+  gone.abort()
+  await expect(countedCourier('lane-cut', { fetchPage: async () => { throw new Error('aborted') } }).fetchPage('https://a.example', gone.signal)).rejects.toThrow()
+  expect(pageDown('lane-cut')).toBeUndefined()
+  expect(pageDown('lane-never')).toBeUndefined()
+})
+
+it('a teammate whose every page read threw ends failed for the page tool: the lead gets the code and the failing line, the room part carries code, steps and the retry, and a teammate that handed back no items found nothing', async () => {
+  let card = ''
+  const desk = await peerDesk(['가온', '다솜', '라온'], async step => {
+    if (step.extra?.report) { card = step.request.message; return said('다솜은 웹 페이지를 못 열었고, 라온은 찾은 게 없대요.') }
+    if (step.extra?.peer && step.bot === '다솜') {
+      const courier = countedCourier(step.request.channel!, { fetchPage: async () => { throw new Error('the browser could not start') } })
+      notePartStep(step.extra.peer.at, 'search_web: 자전거 수리점')
+      notePartStep(step.extra.peer.at, 'search_web: 자전거 수리점 영업시간')
+      notePartStep(step.extra.peer.at, 'open_page: https://bike.example/hours')
+      await courier.fetchPage('https://search.example/?q=bike').catch(() => undefined)
+      await courier.fetchPage('https://bike.example/hours').catch(() => undefined)
+      return empty
+    }
+    if (step.extra?.peer) return { ...empty, handBack: { items: [], status: 'nothing' as const } }
+    await step.use('assign', { ask: '자전거 수리점이랑 우산 수선집', parts: [{ who: '다솜', covers: '자전거 수리점', brief: '동네 자전거 수리점 여는 시간' }, { who: '라온', covers: '우산 수선', brief: '우산 고쳐 주는 곳' }] })
+    return said('다솜, 라온한테 맡겼어요.')
+  })
+  await desk.chat('가온', '자전거 수리점이랑 우산 수선집 좀 알아봐 줘')
+  await desk.idle()
+  const job = (await desk.jobs('가온'))[0]!, [bike, umbrella] = job.team!.members
+  expect(bike).toMatchObject({ state: 'released', ended: 'error', cause: 'page-tool', failing: 'the browser could not start' })
+  expect(umbrella).toMatchObject({ state: 'released', handBack: { items: [], status: 'nothing' } })
+  expect(umbrella!.ended).toBeUndefined()
+  expect(card).toContain('다솜 [ended without a result: the web page tool could not be used; nobody is working on it]')
+  expect(card).toContain('What failed: the browser could not start')
+  expect(card).toContain('라온 (우산 고쳐 주는 곳) [found nothing; nobody is working on it]')
+  const request = (await listTasks(desk.paths)).find(task => task.from?.part === 'm1')!
+  expect(request).toMatchObject({ state: 'stopped', gaveUp: { as: 'failed', cause: 'page-tool', line: 'the browser could not start' }, steps: ['search_web', 'open_page'] })
+  for (const room of ['가온', '다솜']) expect(roomJobs(await listTasks(desk.paths), desk.bots[room]!.id).jobs.find(one => one.id === job.id)!.parts[0]).toMatchObject({ state: 'failed', cause: 'page-tool', steps: ['search_web', 'open_page'], retry: true })
+  const quiet = roomJobs(await listTasks(desk.paths), desk.bots['가온']!.id).jobs[0]!.parts[1]!
+  expect(quiet).toMatchObject({ state: 'partial', nothing: true })
+  expect([quiet.cause, quiet.retry, quiet.steps]).toEqual([undefined, undefined, undefined])
+})
+
+it('sending a failed part again is one new request of the same job: the same rows update in both rooms, the one result is written again in place, and the first reply coming home late changes nothing', async () => {
+  let fails = 1, assigns = 0, reports = 0
+  const desk = await peerDesk(['가온', '다솜'], async step => {
+    if (step.extra?.report) return said(reports++ ? '수제비집은 11시에 열어요.' : '다솜이 수제비집을 못 알아왔어요.')
+    if (step.extra?.peer) { if (fails) { fails--; throw new Error('boom in the middle') } return handedBack('수제비집은 11시에 열어요') }
+    const out = await step.use('assign', { ask: '수제비집', parts: [{ who: '다솜', covers: '수제비집 여는 시간', brief: '골목 수제비집 여는 시간' }] })
+    if (assigns++) expect(out).toEqual({ started: [{ who: '다솜', part: '수제비집 여는 시간', again: true }] })
+    return said(assigns > 1 ? '다솜한테 다시 맡겼어요.' : '다솜한테 맡겼어요.')
+  })
+  await desk.chat('가온', '골목 수제비집 몇 시에 여는지 다솜한테 물어봐 줘')
+  await desk.idle()
+  const job = (await desk.jobs('가온'))[0]!
+  expect(job.team!.members[0]).toMatchObject({ state: 'released', ended: 'error', cause: 'other', failing: 'boom in the middle' })
+  expect(job.state).toBe('done')
+  expect(await desk.room('가온')).toEqual(['나>골목 수제비집 몇 시에 여는지 다솜한테 물어봐 줘', '→다솜:failed', '다솜한테 맡겼어요.', '다솜이 수제비집을 못 알아왔어요.'])
+  await desk.chat('가온', '다솜한테 한 번만 더 시켜 봐')
+  await desk.idle()
+  const after = (await desk.jobs('가온'))[0]!
+  expect(after.team!.members).toHaveLength(1)
+  expect(after.team!.members[0]).toMatchObject({ state: 'released', result: '수제비집은 11시에 열어요', attempts: [{ ended: 'error' }], peer: { inbox: peerItemId(job.id, 'm1', 1) } })
+  expect(after.state).toBe('done')
+  expect((await listTasks(desk.paths)).filter(task => task.from?.job === job.id).map(task => [task.from!.attempt ?? 0, task.state])).toEqual([[0, 'stopped'], [1, 'done']])
+  expect((await desk.room('가온')).filter(line => !line.startsWith('나>'))).toEqual(['→다솜:done', '다솜한테 맡겼어요.', '수제비집은 11시에 열어요.', '다솜한테 다시 맡겼어요.'])
+  expect(await desk.room('다솜')).toEqual(['가온>골목 수제비집 여는 시간'])
+  const settled = structuredClone(after.team)
+  await desk.team.peerBack(job.id, 'm1', { state: 'failed', cause: 'offline' })
+  await desk.team.peerBack(job.id, 'm1', { state: 'stopped' })
+  await desk.idle()
+  expect((await desk.jobs('가온'))[0]!.team).toEqual(settled)
+  expect(await desk.team.retry(job.id, 'm1')).toEqual({ ok: false, reason: 'not-failed' })
+})
+
+it('the retry control sends the part once more, and a part already sent again is refused as a fact, from the control and from chat', async () => {
+  const desk = await peerDesk(['가온', '다솜'], async step => {
+    if (step.extra?.report) return said('다솜이 못 알아왔어요.')
+    if (step.extra?.peer) throw new Error('boom in the middle')
+    if (step.nth > 1) { expect(await step.use('assign', { ask: '열쇠집', parts: [{ who: '다솜', covers: '열쇠집 전화번호', brief: '역 앞 열쇠집 전화번호' }] })).toEqual({ started: [], refused: [{ who: '다솜', reason: 'retry-cap' }] }); return said('다솜한테는 이미 한 번 더 맡겼었어요.') }
+    await step.use('assign', { ask: '열쇠집', parts: [{ who: '다솜', covers: '열쇠집 전화번호', brief: '역 앞 열쇠집 전화번호' }] })
+    return said('다솜한테 맡겼어요.')
+  })
+  await desk.chat('가온', '역 앞 열쇠집 전화번호 다솜한테 알아봐 달라고 해 줘')
+  await desk.idle()
+  const job = (await desk.jobs('가온'))[0]!
+  expect(await desk.team.retry(job.id, 'm1')).toEqual({ ok: true })
+  await desk.idle()
+  expect((await listTasks(desk.paths)).filter(task => task.from?.job === job.id)).toHaveLength(2)
+  expect((await desk.jobs('가온'))[0]!.team!.members[0]).toMatchObject({ state: 'released', ended: 'error', attempts: [{ ended: 'error' }] })
+  expect(roomJobs(await listTasks(desk.paths), desk.bots['가온']!.id).jobs[0]!.parts[0]!.retry).toBeUndefined()
+  expect(await desk.team.retry(job.id, 'm1')).toEqual({ ok: false, reason: 'retry-cap' })
+  expect(await desk.team.retry(job.id, 'm9')).toEqual({ ok: false, reason: 'not-failed' })
+  await desk.chat('가온', '한 번만 더 해 보라고 해')
+  await desk.idle()
+  expect((await listTasks(desk.paths)).filter(task => task.from?.job === job.id)).toHaveLength(2)
+  expect((await desk.room('가온')).filter(line => line.startsWith('→'))).toEqual(['→다솜:failed'])
 })

@@ -14,8 +14,9 @@ import type { Callable } from '../lib/mentionHelp.js'
 import { ActivityLine } from './ActivityLine.js'
 import { JobCard } from './JobCard.js'
 import { ApprovalRow } from './ApprovalRow.js'
-import { cardRows, partNote } from '../lib/sentTurn.js'
-import type { RoomJobsDto } from '../../../shared/ipc-types-1.js'
+import { cardRows, partEnd, partNote, partOf } from '../lib/sentTurn.js'
+import type { RoomJobsDto, RoomPartDto } from '../../../shared/ipc-types-1.js'
+import { api } from '../api.js'
 import { activityLabel } from '../lib/pendingStatus.js'
 import { threadLang, threadT, threadWords, type ThreadLang } from '../lib/threadLang.js'
 import { sameTurn } from '../lib/sameTurn.js'
@@ -62,14 +63,16 @@ function pendingAt(messages: readonly BotMessage[], busy: boolean): number {
 const turnKinds = (messages: readonly BotMessage[], pending: number): TurnKind[] =>
   messages.map((message, index) => index === pending || (message.by && message.streaming && !message.text.trim()) ? 'pending' : 'card')
 
-function RequestLine({ message: m, speaker, lang, arrived }: { message: BotMessage; speaker: Speaker; lang: ThreadLang; arrived: boolean }) {
-  const [open, setOpen] = useState(false)
+function RequestLine({ message: m, speaker, lang, arrived, part }: { message: BotMessage; speaker: Speaker; lang: ThreadLang; arrived: boolean; part: RoomPartDto | undefined }) {
+  const tt = threadT(lang), end = partEnd(part), steps = [...new Set((part?.steps ?? []).map(kind => activityLabel(tt, [`${kind}: `])))]
   return <div className={`request-line${arrived ? ' arrived' : ''}`} data-testid="request-line" {...(m.key ? { 'data-turn': m.key } : {})}>
-    <button type="button" className="request-chip" aria-expanded={open} onClick={() => setOpen(was => !was)}>
+    <div className="request-chip">
       <Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={20} />
-      <span className="request-from">{threadT(lang)('request.from', { name: speaker.name })}</span>
-    </button>
-    {open && <div className="sent-brief" data-testid="request-brief"><p>{m.text}</p></div>}
+      <span className="request-from">{tt('request.from', { name: speaker.name })}</span>
+    </div>
+    <div className="sent-brief" data-testid="request-brief"><p>{m.text}</p></div>
+    {steps.length > 0 && <ul className="request-steps" data-testid="request-steps">{steps.map(step => <li key={step}>{step}</li>)}</ul>}
+    {(end || part?.retry) && <p className="request-outcome" role="status">{end && <span data-testid="request-outcome">{tt(end)}</span>}{part?.retry && <button type="button" className="text-button" data-testid="request-retry" onClick={() => void api.retryPart(m.job!, part.id).catch(() => undefined)}>{tt('request.retry')}</button>}</p>}
   </div>
 }
 
@@ -171,7 +174,7 @@ export function BotMessages({ firstKey = 0, scope, group = false, messages, bots
       if (m.role === 'user' && m.by) {
         const known = bots.find(bot => bot.id === m.by!.id), note = partNote(m, jobs)
         before = m
-        return <Fragment key={firstKey + i}><RequestLine message={m} speaker={{ id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) }} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} />{note && <p className="sent-quiet" role="status" data-testid="sent-quiet">{threadT(lang)(note)}</p>}</Fragment>
+        return <Fragment key={firstKey + i}><RequestLine message={m} speaker={{ id: m.by.id, name: known?.name.trim() || m.by.name, ...(known?.avatar ? { avatar: known.avatar } : {}) }} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} part={partOf(m, jobs)} />{note && <p className="sent-quiet" role="status" data-testid="sent-quiet">{threadT(lang)(note)}</p>}</Fragment>
       }
       if (m.heard) return <HeardLine key={firstKey + i} heard={m.heard} turn={m.key} lang={lang} arrived={arrivedAt(open.current, firstKey + i)} />
       if (m.card) return <ApprovalRow key={firstKey + i} mark={m.card} t={threadT(lang)} arrived={arrivedAt(open.current, firstKey + i)} />
