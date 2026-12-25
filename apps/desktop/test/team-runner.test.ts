@@ -10,7 +10,7 @@ import { memberLane, type PartCards, type TurnKit } from '../src/main/team-runne
 import { teamRunner } from './peer-room.js'
 import { lively } from './helpers/fake-clock.js'
 import { stopper } from '../src/main/turn-stop.js'
-import { withLease, WorkerPool } from '../src/main/worker-pool.js'
+import { asBackground, withLease, WorkerPool } from '../src/main/worker-pool.js'
 import { readCard } from '../../../packages/core/test/result-card.js'
 import { fakeClock } from './helpers/fake-clock.js'
 import { runCodexNative, type CodexRpcFactory } from '../src/main/codex-native.js'
@@ -211,6 +211,31 @@ describe('team runner', () => {
     expect(w.closed).toEqual([])
     expect((await w.task()).team!.hires).toBe(0)
     expect(w.pool.running).toBe(0)
+  })
+
+  it.each([[false, ['bridge toll part', 'chore']], [true, ['chore', 'bridge toll part']]] as const)('with the pool full, a part waits ahead of a chore that queued first only when the person\'s own message started its job (schedule: %s)', async (scheduled, order) => {
+    fakeClock()
+    const got: string[] = []
+    const w = await world(1, async () => { got.push('bridge toll part'); return 'The bridge toll for a small car is 4,000 won' })
+    if (scheduled) await updateTask(w.paths, w.id, t => { t.scheduled = true })
+    const held = await w.pool.acquire()
+    const chore = asBackground(() => w.pool.acquire()).then(free => { got.push('chore'); free?.() })
+    await w.job([{ brief: 'Bridge toll for a small car', make: true }])
+    await vi.waitFor(() => expect(w.pool.queued).toBe(2))
+    held!()
+    await chore
+    await w.settled()
+    expect(got).toEqual(order)
+  })
+
+  it('a reading helper\'s page is asked for when the helper starts, once per helper, and a helper that makes something gets none', async () => {
+    fakeClock()
+    const opened: string[] = []
+    const w = await world(2, async turn => { if (turn.tools.some(tool => tool.name === 'hand_back')) await use(turn.tools, 'hand_back', { items: [{ text: 'The tide table is posted at the pier office', sources: ['https://pier.example/tides'] }], status: 'done' }); return 'done' }, { openPage: lane => { opened.push(lane) } })
+    await w.job([{ brief: 'Tide table for the north pier' }, { brief: 'Tide table for the south pier' }, { brief: 'A packing list for the boat trip', make: true }])
+    const members = await w.settled()
+    expect(members.map(m => !!m.lookup)).toEqual([true, true, false])
+    expect(opened.sort()).toEqual([memberLane('bot-b1', w.id, 'm1'), memberLane('bot-b1', w.id, 'm2')])
   })
 
   it('starts three ferry timetable parts together and cancels each before any result is stored', async () => {

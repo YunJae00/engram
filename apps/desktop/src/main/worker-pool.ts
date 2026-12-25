@@ -65,7 +65,7 @@ export const waitLine = (korean: boolean): string => (korean ? '앞 일 끝나�
 
 interface SamplerDeps {
   platform?: NodeJS.Platform
-  os?: Pick<typeof os, 'freemem' | 'totalmem' | 'loadavg' | 'cpus'>
+  os?: Pick<typeof os, 'freemem' | 'totalmem' | 'cpus'>
   sysctl?: () => Promise<string>
   cacheMs?: number
   now?: () => number
@@ -84,28 +84,30 @@ export function sampler(deps: SamplerDeps = {}): () => Promise<Sample> {
   return async () => {
     const platform = deps.platform ?? process.platform
     const freePct = (sys.freemem() / sys.totalmem()) * 100
-    const loadPct = (): number => (sys.loadavg()[0]! / Math.max(1, sys.cpus().length)) * 100
-    if (platform === 'win32') {
-      const cpus = sys.cpus()
-      const cpuBusyPct = prevCpus ? cpuBusyFromTimes(prevCpus, cpus) : 0
+    const cpuBusy = (): number => {
+      const cpus = sys.cpus(), busy = prevCpus ? cpuBusyFromTimes(prevCpus, cpus) : 0
       prevCpus = cpus
-      return { freePct, swapGrowthBytes: 0, cpuBusyPct }
+      return busy
     }
-    if (platform !== 'darwin') return { freePct, swapGrowthBytes: 0, cpuBusyPct: loadPct() }
+    if (platform !== 'darwin') return { freePct, swapGrowthBytes: 0, cpuBusyPct: cpuBusy() }
     if (cached && now() - cached.at < cacheMs) return cached.sample
     const mac = await sysctl().then(parseMacSysctl, () => ({}) as ReturnType<typeof parseMacSysctl>)
     const swapGrowthBytes = mac.swapUsedBytes !== undefined && prevSwap !== undefined ? Math.max(0, mac.swapUsedBytes - prevSwap) : 0
     if (mac.swapUsedBytes !== undefined) prevSwap = mac.swapUsedBytes
-    const sample = { freePct: mac.freePct ?? freePct, swapGrowthBytes, cpuBusyPct: loadPct() }
+    const sample = { freePct: mac.freePct ?? freePct, swapGrowthBytes, cpuBusyPct: cpuBusy() }
     cached = { at: now(), sample }
     return sample
   }
 }
 
-interface TurnScope { interactive: boolean; korean?: boolean; say?: (line: string) => void; waited?: (ms: number) => void; inside?: boolean; lease?: Lease }
+type Rank = 0 | 1 | 2
+interface TurnScope { interactive: boolean; job?: boolean; korean?: boolean; say?: (line: string) => void; waited?: (ms: number) => void; inside?: boolean; lease?: Lease }
 const scope = new AsyncLocalStorage<TurnScope>()
 export function withTurnPriority<T>(value: Omit<TurnScope, 'inside' | 'lease'>, run: () => T): T { return scope.run(value, run) }
 export function asBackground<T>(run: () => T): T { return scope.run({ interactive: false }, run) }
+export function asPersonJob<T>(run: () => T): T { return scope.run({ interactive: false, job: true }, run) }
+const rankOf = (store: TurnScope | undefined): Rank => store?.interactive ? 2 : store?.lease ? store.lease.rank : store?.job ? 1 : 0
+const ranked = (rank: Rank): Pick<TurnScope, 'interactive' | 'job'> => ({ interactive: rank === 2, job: rank === 1 })
 export function insideSlot<T>(run: () => T): T { return scope.run({ interactive: false, inside: true, lease: scope.getStore()?.lease }, run) }
 export function inCallerSlot<T>(run: () => T): T { return scope.run({ interactive: false, inside: true }, run) }
 export const currentLease = (): Lease | undefined => scope.getStore()?.lease
@@ -136,7 +138,7 @@ export class Lease {
   private readonly children = new Set<Lease>()
   private chain: Promise<void> = Promise.resolve()
   private regain: Promise<void> | null = null
-  constructor(private readonly pool: WorkerPool, free: (() => void) | null, readonly interactive: boolean, private readonly signal?: AbortSignal, private readonly parent?: Lease, private readonly unlock?: () => void) {
+  constructor(private readonly pool: WorkerPool, free: (() => void) | null, readonly rank: Rank, private readonly signal?: AbortSignal, private readonly parent?: Lease, private readonly unlock?: () => void) {
     this.free = free
     parent?.children.add(this)
   }
@@ -176,7 +178,7 @@ export class Lease {
     if (!need && this.free) { const free = this.free; this.free = null; free(); return }
     if (!need || this.free || this.regain || this.signal?.aborted) return
     this.regain = (async () => {
-      const free = await scope.run({ interactive: this.interactive }, () => this.pool.acquire(this.signal))
+      const free = await scope.run(ranked(this.rank), () => this.pool.acquire(this.signal))
       this.regain = null
       if (free && this.needed() && !this.free) this.free = free
       else free?.()
@@ -184,7 +186,7 @@ export class Lease {
   }
 }
 
-interface Waiter { interactive: boolean; ready: boolean; grant(release: () => void): void; timer?: NodeJS.Timeout }
+interface Waiter { rank: Rank; ready: boolean; grant(release: () => void): void; timer?: NodeJS.Timeout }
 
 export class WorkerPool {
   readonly base: number
@@ -244,9 +246,9 @@ export class WorkerPool {
         resolve(null)
         this.pump()
       }
-      const waiter: Waiter = { interactive: store?.interactive === true || store?.lease?.interactive === true, ready: false, grant: release => { signal?.removeEventListener('abort', onAbort); store?.waited?.(Date.now() - since); resolve(release) } }
+      const waiter: Waiter = { rank: rankOf(store), ready: false, grant: release => { signal?.removeEventListener('abort', onAbort); store?.waited?.(Date.now() - since); resolve(release) } }
       const say = store?.say
-      if (waiter.interactive && say) waiter.timer = setTimeout(() => say(waitLine(store.korean === true)), 2000)
+      if (waiter.rank === 2 && say) waiter.timer = setTimeout(() => say(waitLine(store.korean === true)), 2000)
       this.waiters.push(waiter)
       signal?.addEventListener('abort', onAbort, { once: true })
       void this.sampleNow().finally(() => { waiter.ready = true; this.pump() })
@@ -283,12 +285,12 @@ export class WorkerPool {
   private pump(): void {
     for (;;) {
       const ready = this.waiters.filter(w => w.ready)
-      const next = ready.find(w => w.interactive) ?? ready[0]
+      const next = ready.find(w => w.rank === 2) ?? ready.find(w => w.rank === 1) ?? ready[0]
       if (!next) return
-      if (this.running >= this.target && !(next.interactive && this.people === 0)) return
+      if (this.running >= this.target && !(next.rank === 2 && this.people === 0)) return
       this.waiters.splice(this.waiters.indexOf(next), 1)
       clearTimeout(next.timer)
-      next.grant(this.take(next.interactive))
+      next.grant(this.take(next.rank === 2))
     }
   }
 
@@ -308,20 +310,20 @@ export class WorkerPool {
   async lease(signal?: AbortSignal): Promise<Lease | null> {
     if (signal?.aborted) return null
     const store = scope.getStore()
-    const interactive = store?.interactive === true || store?.lease?.interactive === true
+    const rank = rankOf(store)
     const parent = store?.inside ? store.lease : undefined
-    if (store?.inside && !parent) return new Lease(this, NO_SLOT, interactive, signal)
+    if (store?.inside && !parent) return new Lease(this, NO_SLOT, rank, signal)
     if (parent) {
-      if (this.running < this.target && this.waiters.length === 0) return new Lease(this, this.take(interactive), interactive, signal)
+      if (this.running < this.target && this.waiters.length === 0) return new Lease(this, this.take(rank === 2), rank, signal)
       if (parent.held) {
         const unlock = await parent.borrow()
         if (signal?.aborted) { unlock(); return null }
-        if (parent.held) return new Lease(this, null, interactive, signal, parent, unlock)
+        if (parent.held) return new Lease(this, null, rank, signal, parent, unlock)
         unlock()
       }
     }
-    const free = await scope.run({ interactive, waited: store?.waited }, () => this.acquire(signal))
-    return free ? new Lease(this, free, interactive, signal) : null
+    const free = await scope.run({ ...ranked(rank), waited: store?.waited }, () => this.acquire(signal))
+    return free ? new Lease(this, free, rank, signal) : null
   }
 }
 

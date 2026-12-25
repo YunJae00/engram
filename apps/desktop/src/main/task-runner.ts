@@ -64,6 +64,7 @@ import {
   jobSpent,
   rootLeft,
   rootOf,
+  personStarted,
   backKey,
   dropRequests,
   retext,
@@ -124,7 +125,7 @@ const FIXED_KEY = /^(sign-in|usage):/
 export interface PeerTurn { at: string; from: { id: string; name: string }; part: Partial<TeamMember> & Pick<TeamMember, 'brief'>; goal: string; language: string; board: string; window: number; hop: number }
 export interface TurnOutcome { cause?: PartCause; passed?: true; delegated?: true; handBack?: HandBack; firstKey?: string; delivered?: boolean; unkept?: true; tokensUsed?: number; budgetExhausted?: boolean; answer: string; asked: boolean; unfinished: boolean; unfinishedReason?: string; steps: number; trail?: TurnStep[]; errored?: string; files?: FileCard[]; said?: string }
 export interface RoomTurn { id: string; turn?: string; unaddressed?: true }
-export interface TaskTurn { room?: RoomTurn; peer?: PeerTurn; teammate?: Persona; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; stored?: true; ask?: string }
+export interface TaskTurn { room?: RoomTurn; peer?: PeerTurn; teammate?: Persona; asked?: string; report?: true; waits?: true; tokenBudget?: number; context?: string; quiet?: boolean; background?: true; forPerson?: true; stored?: true; ask?: string }
 export type AcceptKind = Extract<InboxKind, 'user' | 'scheduled'>
 export interface Accepted { queued: boolean; id?: string; started: Promise<void>; done: Promise<void> }
 type Reason = Parameters<typeof continuationPrompt>[1]
@@ -472,7 +473,7 @@ export function taskRunner(deps: {
     const all = await listTasks(paths), peer = started.from && !extra?.report ? await peerTurn(started, all) : undefined
     const job = peer && await peerJob(paths, started.botId, peer), asked = job ? { ...request, message: job.task } : request
     if (peer) briefs.set(peerItemId(started.from!.job, started.from!.part), peer.part)
-    const sent = withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(asked, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), ...(peer && job ? { peer: { value: peer, enumerable: true }, teammate: { value: job.persona, enumerable: true } } : {}), ...(current.get(channelOf(started))?.kind === 'user' ? {} : { background: { value: true as const, enumerable: true } }), tokenBudget: { value: rootLeft(all, rootOf(started)), enumerable: true } })))
+    const sent = withModelCallContext({ channel: channelOf(started), task: id, turn: started.turns, purpose: 'task' }, () => deps.send(asked, Object.defineProperties<TaskTurn>({}, { ...Object.getOwnPropertyDescriptors(extra ?? {}), ...(peer && job ? { peer: { value: peer, enumerable: true }, teammate: { value: job.persona, enumerable: true } } : {}), ...(current.get(channelOf(started))?.kind === 'user' ? {} : { background: { value: true as const, enumerable: true }, ...(personStarted(started, all) ? { forPerson: { value: true as const, enumerable: true } } : {}) }), tokenBudget: { value: rootLeft(all, rootOf(started)), enumerable: true } })))
     await sent.finally(async () => {
       const kinds = peer ? takePartTrail(peer.at) : []
       if (kinds.length) await updateTask(paths, id, t => { t.steps = [...t.steps ?? [], ...kinds].filter((kind, at, every) => kind !== every[at - 1]).slice(-STEPS_KEPT) })

@@ -2,7 +2,7 @@ import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { continuationPrompt, createMember, createTask, hireRefusal, listTasks, logTask, releaseMembers, startMember, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
+import { continuationPrompt, createMember, createTask, hireRefusal, listTasks, logTask, personStarted, releaseMembers, startMember, TASK_MAX_TURNS, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import type { VaultPaths } from '../src/vault.js'
 
 async function tempPaths(): Promise<VaultPaths> {
@@ -116,4 +116,11 @@ it('lets only one of two jobs that change at the same moment take the last app-w
   const said = await Promise.all(ids.map(id => updateTask(paths, id, (t, all) => { const refuse = hireRefusal(t, null, 1, 0, all); if (!refuse) createMember(t, null, { role: 'riverside', brief: 'free bikes now' }, at); t.question = refuse ?? '' })))
   expect(said.map(t => t!.question)).toEqual(['', 'Running limit: 8 of 8 parts are working across the app. Hire at most 0 or do the work yourself.'])
   expect((await listTasks(paths)).flatMap(t => t.team!.members).length).toBe(8)
+})
+
+it('a job counts as the person\'s only when the message that started its chain was theirs', () => {
+  const from = (root: string) => ({ botId: 'b2', job: root, part: 'm1', hop: 1, root, path: ['b1', 'b2'] })
+  const tasks = [{ id: 'typed' }, { id: 'routine', scheduled: true as const }, { id: 'for-typed', from: from('typed') }, { id: 'for-routine', from: from('routine') }]
+  expect(tasks.map(task => personStarted(task, tasks))).toEqual([true, false, true, false])
+  expect(personStarted({ id: 'orphan', from: from('gone') }, tasks)).toBe(false)
 })

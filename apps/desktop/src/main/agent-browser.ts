@@ -350,12 +350,15 @@ async function ensureContext(): Promise<Ctx> {
       armPressureWatch()
       return ctx
     }
+    const asked = performance.now()
     const executablePath = await findChrome()
     if (!executablePath) throw new Error('no Chrome-family browser found — install Google Chrome to run web errands')
+    const found = performance.now()
     const { chromium } = await import('playwright-core')
     await hostOf().importSession?.(executablePath).catch(() => undefined)
     const profileDir = hostOf().profileDir
     await markAgentProfile(profileDir).catch(() => undefined)
+    const prepared = performance.now()
     flog('agent-browser', `launching ${executablePath}`)
     const ctx = await launchPatiently(() =>
       chromium.launchPersistentContext(profileDir, {
@@ -414,6 +417,7 @@ async function ensureContext(): Promise<Ctx> {
         })
     })
     context = ctx
+    flog('agent-browser', `launched: find ${Math.round(found - asked)}ms, prepare ${Math.round(prepared - found)}ms, start ${Math.round(performance.now() - prepared)}ms`)
     for (const page of ctx.pages()) for (const watcher of pageWatchers) watcher(page, laneOf(page))
     armPressureWatch()
     return ctx
@@ -521,6 +525,18 @@ export function agentBrowserRunning(): boolean { return context !== null || open
 export function agentBrowserAvailable(): boolean {
   if (nativeBrowserBuilt()) return true
   return (chosenPath !== null && existsSync(chosenPath)) || installedBrowsers().length > 0
+}
+
+const notAhead = (error: unknown): void => flog('agent-browser', `not opened ahead: ${String(error instanceof Error ? error.message : error).slice(0, 160)}`)
+
+export function startAgentBrowser(): void {
+  if (agentBrowserRunning() || !agentBrowserAvailable()) return
+  void ensureContext().then(armIdleClose, notAhead)
+}
+
+export function openLaneAhead(lane: string): void {
+  if (!agentBrowserAvailable() || lanePage(lane)) return
+  void ensureAgentPage(lane).then(armIdleClose, notAhead)
 }
 
 export async function agentPage(signal?: AbortSignal, lane = DEFAULT_LANE): Promise<Page> {

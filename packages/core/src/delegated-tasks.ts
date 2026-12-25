@@ -121,6 +121,7 @@ export interface DelegatedTask {
 export const TASK_MAX_TURNS = 50
 export const TASK_TOKEN_BUDGET = 300_000
 export const rootOf = (task: Pick<DelegatedTask, 'id' | 'from'>): string => task.from?.root ?? task.id
+export const personStarted = (task: Pick<DelegatedTask, 'id' | 'from'>, tasks: readonly Pick<DelegatedTask, 'id' | 'from' | 'scheduled'>[]): boolean => tasks.some(one => one.id === rootOf(task) && !one.from && !one.scheduled)
 export const rootSpent = (tasks: readonly DelegatedTask[], root: string): number => tasks.reduce((sum, task) => rootOf(task) === root ? sum + (task.tokensUsed ?? 0) : sum, 0)
 export const rootLeft = (tasks: readonly DelegatedTask[], root: string): number => Math.max(0, TASK_TOKEN_BUDGET - rootSpent(tasks, root))
 const within = (tasks: readonly DelegatedTask[], task: DelegatedTask): readonly DelegatedTask[] => tasks.some(one => one.id === task.id) ? tasks.map(one => one.id === task.id ? task : one) : [...tasks, task]

@@ -1,8 +1,8 @@
 import { botOfPlace, roomOfChannel, workChannel } from '../shared/place.js'
-import { EngineCallError, jobBoard, landedLine, withNotes, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, partWindowMs, LATE_CEILING_MS, handBackTool, inboxItem, keepNames, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { EngineCallError, jobBoard, landedLine, withNotes, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, partWindowMs, LATE_CEILING_MS, handBackTool, inboxItem, keepNames, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, personStarted, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import { withAttached } from 'core/src/attached-names'
 import type { Ask } from './page-actions.js'
-import { asBackground, inCallerSlot, workerPool } from './worker-pool.js'
+import { asBackground, asPersonJob, inCallerSlot, workerPool } from './worker-pool.js'
 import { flog } from './flog.js'
 import { askedIn, isKorean } from './task-closing.js'
 import { asides, endPartStep, notePartStep, turnGoals } from './turn-state.js'
@@ -60,6 +60,7 @@ export function teamRunner(deps: {
   sendPeer?(send: PeerSend): Promise<EnqueueResult>
   peers?: PeerReach
   pageDown?(lane: string): string | undefined
+  openPage?(lane: string): void
   closing?(): boolean
   person?(): string
 }) {
@@ -160,6 +161,7 @@ export function teamRunner(deps: {
       if (resumed && source) resumed = { ...resumed, prompt: withAttached(resumed.prompt, (await inboxItem(paths, source.botId, source.id))?.request?.attachments) }
       due = until ?? Date.now() + windowMs
       deps.memberStarted?.(taskId, id)
+      if (me.lookup) deps.openPage?.(lane)
       role = partName(me, false); roles.set(key, role)
       if (me.background) charged = false
       const session = `${me.sessionKey}${me.attempts?.length ? `-${me.attempts.length}` : ''}`
@@ -441,12 +443,13 @@ export function teamRunner(deps: {
 
   async function dispatch(taskId: string, leadChannel: string, ids: string[], kit: TurnKit): Promise<() => Promise<void[]>> {
     const share = Math.floor(Math.max(0, await tokensLeft(taskId)) / ids.length)
-    const members = (await find(taskId))?.team?.members ?? []
+    const tasks = await listTasks(paths), task = tasks.find(t => t.id === taskId), members = task?.team?.members ?? []
+    const queued = task && personStarted(task, tasks) ? asPersonJob : asBackground
     const light = new Set(members.filter(m => m.lookup && ids.includes(m.id)).map(m => m.id))
     const friend = (id: string) => deps.peer ? members.find(m => m.id === id && m.friend) : undefined
     const peer = (id: string) => members.some(m => m.id === id && !!m.botId && !m.friend)
     const own = (id: string) => members.some(m => m.id === id && m.own)
-    const start = (id: string): Promise<void> => friend(id) ? waitFriend(taskId, leadChannel, friend(id)!) : peer(id) ? waitPeer(taskId, leadChannel, id) : own(id) ? nextMake(leadChannel, () => asBackground(() => supervise(taskId, leadChannel, id, kit, share))) : (light.has(id) ? inCallerSlot : asBackground)(() => supervise(taskId, leadChannel, id, kit, share))
+    const start = (id: string): Promise<void> => friend(id) ? waitFriend(taskId, leadChannel, friend(id)!) : peer(id) ? waitPeer(taskId, leadChannel, id) : own(id) ? nextMake(leadChannel, () => queued(() => supervise(taskId, leadChannel, id, kit, share))) : (light.has(id) ? inCallerSlot : queued)(() => supervise(taskId, leadChannel, id, kit, share))
     return () => Promise.all(ids.map(id => start(id).catch(error => endPart(taskId, id, error)).catch(error => flog('team', error))))
   }
 

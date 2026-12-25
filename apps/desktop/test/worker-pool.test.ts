@@ -3,7 +3,9 @@ import type { CpuInfo } from 'node:os'
 const execFileSpy = vi.hoisted(() => vi.fn())
 vi.mock('node:child_process', async (load) => ({ ...(await load<typeof import('node:child_process')>()), execFile: execFileSpy }))
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
-import { asBackground, buildCap, liveCap, slotted, whileWaitingForPerson, withLease, cpuBusyFromTimes, idleBeyond, insideSlot, nextTarget, parseMacSysctl, sampler, waitLine, withTurnPriority, workerBase, WorkerPool, workerPool, type Sample } from '../src/main/worker-pool.js'
+import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { asBackground, asPersonJob, buildCap, liveCap, slotted, whileWaitingForPerson, withLease, cpuBusyFromTimes, idleBeyond, insideSlot, nextTarget, parseMacSysctl, sampler, waitLine, withTurnPriority, workerBase, WorkerPool, workerPool, type Sample } from '../src/main/worker-pool.js'
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { trimSessions } from '../src/main/engine-sessions.js'
 import type { EngineCwd, ToolSessionJob } from 'core'
@@ -74,7 +76,7 @@ describe('sampler', () => {
     Object.defineProperty(process, 'platform', { value: 'win32' })
     const readings = [[cpu(100, 100), cpu(100, 100)], [cpu(180, 120), cpu(180, 120)]]
     const sysctl = vi.fn(async () => '')
-    const fakeOs = { freemem: () => 3 * GB, totalmem: () => 12 * GB, loadavg: () => [9, 9, 9], cpus: () => readings.shift() ?? [] }
+    const fakeOs = { freemem: () => 3 * GB, totalmem: () => 12 * GB, cpus: () => readings.shift() ?? [] }
     const read = sampler({ os: fakeOs, sysctl })
     expect(await read()).toEqual({ freePct: 25, swapGrowthBytes: 0, cpuBusyPct: 0 })
     expect((await read()).cpuBusyPct).toBeCloseTo(80)
@@ -84,17 +86,18 @@ describe('sampler', () => {
   it('on macOS reads memorystatus level and swap growth, falling back when sysctl fails', async () => {
     const outs = ['50\ntotal = 2048.00M  used = 100.00M  free = 1948.00M\n', '45\ntotal = 2048.00M  used = 200.00M  free = 1848.00M\n']
     const sysctl = vi.fn(async () => { const out = outs.shift(); if (!out) throw new Error('gone'); return out })
-    const fakeOs = { freemem: () => 1 * GB, totalmem: () => 10 * GB, loadavg: () => [2, 2, 2], cpus: () => [cpu(0, 0), cpu(0, 0), cpu(0, 0), cpu(0, 0)] }
+    const readings = [[cpu(0, 0), cpu(0, 0)], [cpu(50, 50), cpu(50, 50)], [cpu(140, 60), cpu(140, 60)]]
+    const fakeOs = { freemem: () => 1 * GB, totalmem: () => 10 * GB, cpus: () => readings.shift() ?? [] }
     const read = sampler({ platform: 'darwin', os: fakeOs, sysctl, cacheMs: 0 })
-    expect(await read()).toEqual({ freePct: 50, swapGrowthBytes: 0, cpuBusyPct: 50 })
+    expect(await read()).toEqual({ freePct: 50, swapGrowthBytes: 0, cpuBusyPct: 0 })
     expect(await read()).toEqual({ freePct: 45, swapGrowthBytes: 100 * MB, cpuBusyPct: 50 })
-    expect(await read()).toEqual({ freePct: 10, swapGrowthBytes: 0, cpuBusyPct: 50 })
+    expect(await read()).toEqual({ freePct: 10, swapGrowthBytes: 0, cpuBusyPct: 90 })
     expect(parseMacSysctl('x\nnothing')).toEqual({})
   })
   it('on macOS reuses a reading younger than the cache window, so back-to-back acquires spawn one sysctl', async () => {
     let t = 0
     const sysctl = vi.fn(async () => '50\ntotal = 2048.00M  used = 100.00M  free = 1948.00M\n')
-    const fakeOs = { freemem: () => 1 * GB, totalmem: () => 10 * GB, loadavg: () => [0, 0, 0], cpus: () => [cpu(0, 0)] }
+    const fakeOs = { freemem: () => 1 * GB, totalmem: () => 10 * GB, cpus: () => [cpu(0, 0)] }
     const read = sampler({ platform: 'darwin', os: fakeOs, sysctl, now: () => t })
     await read(); await read(); t = 999; await read()
     expect(sysctl).toHaveBeenCalledTimes(1)
@@ -106,6 +109,31 @@ describe('sampler', () => {
     expect(sysctl).toHaveBeenCalledTimes(3)
     for (const r of releases) r?.()
     p.stop()
+  })
+  it.each(['darwin', 'linux', 'win32'] as const)('on %s a load average of twice the cores with idle CPU times keeps the pool at its target', async (platform) => {
+    Object.defineProperty(process, 'platform', { value: platform })
+    let ticks = 0
+    const fakeOs = { freemem: () => 6 * GB, totalmem: () => 10 * GB, loadavg: () => [8, 8, 8], cpus: () => { ticks += 1000; return [0, 1, 2, 3].map(() => cpu(ticks * 0.05, ticks * 0.95)) } }
+    const read = sampler({ platform, os: fakeOs, sysctl: async () => '60\ntotal = 2048.00M  used = 0.00M  free = 2048.00M\n', cacheMs: 0 })
+    const p = new WorkerPool({ base: 5, sample: read, log: vi.fn() })
+    for (let i = 0; i < 4; i++) await p.sampleNow()
+    expect(p.target).toBe(5)
+    expect((await read()).cpuBusyPct).toBeCloseTo(5)
+    p.stop()
+  })
+  it('on every platform busy CPU times shrink the pool, as they did on Windows', async () => {
+    let ticks = 0
+    const fakeOs = { freemem: () => 6 * GB, totalmem: () => 10 * GB, cpus: () => { ticks += 1000; return [0, 1].map(() => cpu(ticks * 0.95, ticks * 0.05)) } }
+    const read = sampler({ platform: 'darwin', os: fakeOs, sysctl: async () => '60\ntotal = 2048.00M  used = 0.00M  free = 2048.00M\n', cacheMs: 0 })
+    const p = new WorkerPool({ base: 5, sample: read, log: vi.fn() })
+    for (let i = 0; i < 3; i++) await p.sampleNow()
+    expect(p.target).toBe(3)
+    p.stop()
+  })
+  it('no main-process source reads the load average', () => {
+    const dir = fileURLToPath(new URL('../src/main/', import.meta.url))
+    const readers = readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.ts') && /loadavg/.test(readFileSync(`${dir}${file}`, 'utf8')))
+    expect(readers).toEqual([])
   })
   it('computes busy percent from cpu times', () => {
     expect(cpuBusyFromTimes([cpu(0, 0)], [cpu(50, 50)])).toBe(50)
@@ -154,6 +182,61 @@ describe('WorkerPool', () => {
     a.release?.()
     await vi.advanceTimersByTimeAsync(100)
     expect(order).toEqual(['queued', 'title'])
+  })
+
+  it('with the pool full, a part of the person\'s job goes before chores and schedule parts that waited longer, and behind the person\'s own turn', async () => {
+    const { p } = pool(1)
+    const held = track(p.acquire())
+    await flush()
+    const order: string[] = []
+    const take = (name: string) => (r: (() => void) | null) => { order.push(name); setTimeout(() => r?.(), 10) }
+    void asBackground(() => p.acquire()).then(take('memory'))
+    void asBackground(() => p.acquire()).then(take('schedule part'))
+    void asPersonJob(() => p.acquire()).then(take('ferry part'))
+    void asPersonJob(() => p.acquire()).then(take('harbour part'))
+    void withTurnPriority({ interactive: false, job: true }, () => asBackground(() => p.acquire())).then(take('title'))
+    await flush()
+    expect(order).toEqual([])
+    held.release?.()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(order).toEqual(['ferry part', 'harbour part', 'memory', 'schedule part', 'title'])
+  })
+
+  it('a part of the person\'s job never takes the slot past the target that the person\'s own turn may take', async () => {
+    const { p } = pool(1)
+    const held = track(p.acquire())
+    await flush()
+    const part = track(asPersonJob(() => p.acquire()))
+    await flush()
+    expect(part.settled).toBe(false)
+    const person = track(withTurnPriority({ interactive: true }, () => p.acquire()))
+    await flush()
+    expect(person.settled).toBe(true)
+    expect(part.settled).toBe(false)
+    person.release?.()
+    await flush()
+    expect(part.settled).toBe(false)
+    held.release?.()
+    await flush()
+    expect(part.settled).toBe(true)
+  })
+
+  it('a nested turn of a part of the person\'s job waits in the same class as its parent', async () => {
+    const { p } = pool(1)
+    const lease = await asPersonJob(() => p.lease())
+    lease!.pause()
+    const held = track(p.acquire())
+    await flush()
+    const order: string[] = []
+    void asBackground(() => p.acquire()).then(r => { order.push('chore'); r?.() })
+    await flush()
+    const back = lease!.resume().then(() => { order.push('part') })
+    await flush()
+    held.release?.()
+    await vi.advanceTimersByTimeAsync(10)
+    await back
+    expect(order[0]).toBe('part')
+    lease!.end()
   })
 
   it('the live process cap follows the machine, not the moment\'s target, so a falling target closes no warm bot', async () => {

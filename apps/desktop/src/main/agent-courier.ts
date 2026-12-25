@@ -9,6 +9,7 @@ import { flog } from './flog.js'
 import { fetchPlainPage, tabOrPlain } from './plain-page.js'
 
 const SLOW_OPEN_MS = 5_000
+const NEW_PAGE_MS = 50
 
 const HAND_BUDGET_MS = 45_000
 function withinBudget(work: Promise<PageMove>, awaitCompletion = false, held?: () => Promise<unknown> | null): Promise<PageMove> {
@@ -196,7 +197,9 @@ export function agentCourier(deps: CourierDeps): WebCourier {
     },
     async fetchPage(url, signal) {
       await aside(signal)
+      const asked = performance.now()
       return readOnLane(lane, signal, async (tab, visible) => {
+        const queued = performance.now()
         const got = await withAbort(tabOrPlain(tab, /^https?:\/\//i.test(url) ? () => fetchPlainPage(url, signal, deps.network.fetch) : undefined, signal), signal)
         if ('read' in got) { flog('browser', `read without a tab: ${new URL(url).host}`); return got.read }
         const page = got.tab
@@ -213,7 +216,7 @@ export function agentCourier(deps: CourierDeps): WebCourier {
       const loaded = performance.now()
       const result = await withAbort(readWhenReady(page, reading => readPage(page, reading), signal), signal)
       const read = performance.now()
-      if (read - started > SLOW_OPEN_MS) flog('browser', `slow open ${new URL(url).host}: loaded ${Math.round(loaded - started)}ms, read ${Math.round(read - loaded)}ms`)
+      if (started - queued >= NEW_PAGE_MS || read - asked > SLOW_OPEN_MS) flog('browser', `${read - asked > SLOW_OPEN_MS ? 'slow open' : 'open'} ${new URL(url).host}: waited ${Math.round(queued - asked)}ms, page ${Math.round(started - queued)}ms, loaded ${Math.round(loaded - started)}ms, read ${Math.round(read - loaded)}ms`)
       armIdleClose()
       const reading = visible ? markReading(result) : { ...result, controls: [] }
       return { ...reading, requestedUrl: url, ...(status >= 400 ? { status } : {}) }
