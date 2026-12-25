@@ -143,7 +143,7 @@ function menuFor(world: World, channel: string, message: string, signal: AbortSi
     ...(machine ? { office: { outputs: taskOutputs(paths, async () => workFolder, new Set(), lead), assertActive: () => signal?.throwIfAborted() } } : {}),
     host: { activity: async () => null, notifications: async () => [], approvals: approvalsStore(paths.cache), preferences: preferences(quietPreferences), confirm: async () => false, changed: () => {} },
     ...(world.team ? { team: { runner: world.team, kit: { engine: world.engine, workdir: engineCwd(paths), guided: false, said: () => message, toolsFor: async lane => menuFor(world, lane, message, signal), make: job => makePart(world, job.resumed?.prompt ?? message, job, menuFor(world, job.lane, message, job.signal, own), own) }, changed: () => {} } } : {}),
-    ...(machine ? { apps: { desk: machine.desk, office: machine.office, ask: machine.ask, engine: world.engine, step: () => {} }, connectors: { ...machine.connectors, named: () => message }, friends: { desk: machine.friends, named: () => message, card: what => machine.ask(what) } } : {}),
+    ...(machine ? { apps: { desk: machine.desk, office: machine.office, ask: machine.ask, engine: world.engine, step: () => {}, language: spokenIn(world.history, message) }, connectors: { ...machine.connectors, named: () => message }, friends: { desk: machine.friends, named: () => message, card: what => machine.ask(what) } } : {}),
   })
 }
 

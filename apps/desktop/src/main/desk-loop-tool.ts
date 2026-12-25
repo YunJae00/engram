@@ -23,6 +23,7 @@ export interface UseAppInputs {
   step(line: string): void
   skills: DeskSkills
   ended(result: DeskResult): void
+  language?: string
 }
 
 export function useAppTool(inputs: UseAppInputs): AgentTool {
@@ -47,7 +48,7 @@ export function useAppTool(inputs: UseAppInputs): AgentTool {
         observation: inputs.observation, windows: async () => { const listed = await inputs.windows(); return !inputs.readable || await inputs.readable() ? listed : listed.map(one => ({ name: one.name })) }, said: inputs.said, sound: inputs.sound, step: (kind, app) => inputs.step(`desk_${kind}: ${app}`), skills: inputs.skills,
       }))
       inputs.ended(result)
-      return JSON.stringify(result)
+      return JSON.stringify(inputs.language ? { ...result, personWritesIn: inputs.language } : result)
     },
   }
 }

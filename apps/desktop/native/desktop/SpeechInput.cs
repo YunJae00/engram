@@ -45,7 +45,7 @@ internal static class SpeechInput
         return true;
     }
 
-    internal static object Listen(string action, string language, Action<object> send, Func<bool> permitted)
+    internal static object Listen(string action, string language, Action<object> send, Func<bool> permitted, string clips)
     {
         lock (Gate)
         {
@@ -54,13 +54,13 @@ internal static class SpeechInput
             if (!permitted()) throw new InvalidOperationException(Cancelled);
             if (live != null) return new { listening = true };
             if (State() != "ready") throw new InvalidOperationException(Unavailable);
-            if (!MicrophoneAllowed()) throw new InvalidOperationException(MicrophoneOff);
+            if (clips == null && !MicrophoneAllowed()) throw new InvalidOperationException(MicrophoneOff);
             if (language != spoken) { Unload(); spoken = language; }
             var session = Open(ModelFile(Vad), send);
             try
             {
                 if (!permitted()) throw new InvalidOperationException(Cancelled);
-                session.Capture();
+                if (clips == null) session.Capture(); else session.Play(clips);
             }
             catch
             {
@@ -119,7 +119,7 @@ internal static class SpeechInput
         }
     }
 
-    private static float[] Wave(string path)
+    internal static float[] Wave(string path)
     {
         var bytes = File.ReadAllBytes(path);
         for (var at = 12; at + 8 <= bytes.Length; at += 8 + BitConverter.ToInt32(bytes, at + 4) + (BitConverter.ToInt32(bytes, at + 4) & 1))
@@ -151,12 +151,12 @@ internal static class SpeechInput
             if (State() != "ready") throw new InvalidOperationException("Speech is " + State() + " with the model in " + directory);
             var heard = new List<Dictionary<string, object>>();
             Action<object> hear = delegate(object message) { lock (heard) heard.Add((Dictionary<string, object>)message); };
-            Refused(delegate { Listen("start", "ko", hear, delegate { return false; }); }, Cancelled, "A start queued before a stop listened");
+            Refused(delegate { Listen("start", "ko", hear, delegate { return false; }, null); }, Cancelled, "A start queued before a stop listened");
             if (recognizer != IntPtr.Zero) throw new InvalidOperationException("A stopped start loaded the recognizer");
             Refused(delegate { Open(ModelFile("missing.onnx"), hear); }, Unavailable, "Speech opened without voice detection");
             if (recognizer == IntPtr.Zero || idle == null) throw new InvalidOperationException("A failed start left the recognizer loaded for good");
             var checks = 0;
-            Refused(delegate { Listen("start", "ko", hear, delegate { return ++checks == 1; }); }, MicrophoneAllowed() ? Cancelled : MicrophoneOff, "A stop while the recognizer loaded did not keep the microphone off");
+            Refused(delegate { Listen("start", "ko", hear, delegate { return ++checks == 1; }, null); }, MicrophoneAllowed() ? Cancelled : MicrophoneOff, "A stop while the recognizer loaded did not keep the microphone off");
             var session = Open(ModelFile(Vad), hear);
             var silence = new float[SpeechNative.Rate];
             var audio = new List<float>(silence);
@@ -165,6 +165,32 @@ internal static class SpeechInput
             for (var at = 0; at < audio.Count; at += SpeechNative.Rate / 10)
                 session.Feed(audio.GetRange(at, Math.Min(SpeechNative.Rate / 10, audio.Count - at)).ToArray());
             session.Finish();
+            var folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            var played = new List<Dictionary<string, object>>();
+            Action<object> play = delegate(object message) { lock (played) played.Add((Dictionary<string, object>)message); };
+            Func<int> finals = delegate { lock (played) return played.FindAll(message => message.ContainsKey("final") && (bool)message["final"]).Count; };
+            var pump = Open(ModelFile(Vad), play);
+            try
+            {
+                pump.Play(folder);
+                foreach (var name in new[] { "1.wav", "2.wav" })
+                {
+                    Thread.Sleep(1000);
+                    var before = finals();
+                    File.Copy(clip, Path.Combine(folder, name));
+                    var limit = DateTime.UtcNow.AddSeconds(15);
+                    while (finals() == before && DateTime.UtcNow < limit) Thread.Sleep(100);
+                }
+            }
+            finally { pump.Finish(); Directory.Delete(folder, true); }
+            var marks = new List<string>();
+            foreach (var message in played)
+            {
+                if (message.ContainsKey("onset")) marks.Add("onset");
+                else if (message.ContainsKey("final") && (bool)message["final"]) marks.Add(((string)message["text"]).Contains("멈춰") ? "final" : (string)message["text"]);
+            }
+            if (string.Join(",", marks) != "onset,final,onset,final") throw new InvalidOperationException("Played clips were heard as " + string.Join(",", marks));
             Release(0);
             var deadline = DateTime.UtcNow.AddSeconds(5);
             while (true) { lock (Gate) if (recognizer == IntPtr.Zero) break; if (DateTime.UtcNow > deadline) throw new InvalidOperationException("The recognizer stayed loaded after it went idle"); Thread.Sleep(20); }

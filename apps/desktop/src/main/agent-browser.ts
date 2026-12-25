@@ -35,12 +35,17 @@ export interface BrowserHost {
   freeMemory(): number
   importSession?(executablePath: string): Promise<void>
   pagesShown?(): boolean
+  walk?(): string | undefined
 }
 let host: BrowserHost | null = null
 export function initAgentBrowser(next: BrowserHost): void { host = next }
 function hostOf(): BrowserHost {
   if (!host) throw new Error('The agent browser was not set up before use.')
   return host
+}
+function refuseWhenOff(): void {
+  const walk = host?.walk?.()
+  if (walk && existsSync(join(walk, 'web-off'))) throw new Error('The browser that reads pages could not be started.')
 }
 const availableMemory = (): number => hostOf().freeMemory()
 
@@ -326,6 +331,7 @@ export function armIdleClose(): void {
 const LAUNCH_FOOTPRINT = 1e9
 
 async function ensureContext(): Promise<Ctx> {
+  refuseWhenOff()
   if (context) return context
   if (opening) return opening
   const spokenFor = reserveRoom(LAUNCH_FOOTPRINT)
@@ -430,9 +436,9 @@ async function ensureContext(): Promise<Ctx> {
 
 const assigningPages = new Map<string, Promise<unknown>>()
 
-export function ensureAgentPage(lane = DEFAULT_LANE): Promise<Page> {
-  const held = lanePage(lane)
-  return held ? Promise.resolve(held) : assignAgentPage(lane)
+export async function ensureAgentPage(lane = DEFAULT_LANE): Promise<Page> {
+  refuseWhenOff()
+  return lanePage(lane) ?? assignAgentPage(lane)
 }
 
 async function assignAgentPage(lane: string, fresh = false): Promise<Page> {

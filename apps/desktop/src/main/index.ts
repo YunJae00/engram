@@ -61,13 +61,13 @@ import { activeAccountProfile } from './account-profiles.js'
 import { recordStalls } from './stall-recorder.js'
 import { markFirstSetup, setupRoot } from './first-setup.js'
 import { friendLoopback } from './friend-window.js'
-import { userDataPath } from './user-data.js'
+import { userDataPath, walkFolder } from './user-data.js'
 import { themeQuery } from '../shared/theme.js'
 import { GROUND, TITLE_HEIGHT, titleBarColors } from './title-bar.js'
 
 app.setPath('userData', userDataPath(app.getPath('appData'), process.env['ENGRAM_USERDATA']))
 initLog(join(app.getPath('userData'), 'logs'))
-initAgentBrowser({ profileDir: join(app.getPath('userData'), 'agent-browser-profile'), downloads: app.getPath('downloads'), freeMemory: availableMemory, importSession: autoImportSession, pagesShown: nativePagesVisible })
+initAgentBrowser({ profileDir: join(app.getPath('userData'), 'agent-browser-profile'), downloads: app.getPath('downloads'), freeMemory: availableMemory, importSession: autoImportSession, pagesShown: nativePagesVisible, walk: () => walkFolder(app.getPath('appData'), process.env['ENGRAM_USERDATA']) })
 
 if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId('dev.engram.app')
 

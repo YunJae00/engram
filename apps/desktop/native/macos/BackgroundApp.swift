@@ -53,6 +53,8 @@ extension DesktopHost {
         let started = ProcessInfo.processInfo.systemUptime
         var launched: NSRunningApplication?
         var launchFinished = false
+        var finishedAt: Double?
+        var startedFresh = false
         var launchError: Error?
         var changed = false
         var cycles = 0
@@ -108,6 +110,10 @@ extension DesktopHost {
                 foregroundSince = nil
             }
             lastSample = now
+            if existing == nil, !startedFresh, launchError == nil, let app = launched, let finished = finishedAt, now - finished >= 1, mainWindow(app.processIdentifier) == nil {
+                startedFresh = true
+                pressNewCommand(app.processIdentifier)
+            }
             let windowVerified = launched.map { mainWindow($0.processIdentifier) != nil } ?? false
             if chromium, let app = hidden, windowVerified && now - lastActivation >= 1 {
                 _ = app.unhide()
@@ -171,7 +177,22 @@ extension DesktopHost {
         configuration.hides = false
         configuration.addsToRecentItems = false
         NSWorkspace.shared.openApplication(at: entry.url, configuration: configuration) { app, error in
-            DispatchQueue.main.async { launched = app; launchError = error; launchFinished = true }
+            DispatchQueue.main.async { launched = app; launchError = error; launchFinished = true; finishedAt = ProcessInfo.processInfo.systemUptime }
+        }
+    }
+}
+
+func pressNewCommand(_ pid: pid_t) {
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, 0.5)
+    func children(_ element: AXUIElement) -> [AXUIElement] { attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? [] }
+    guard let bar = attribute(app, kAXMenuBarAttribute), CFGetTypeID(bar) == AXUIElementGetTypeID() else { return }
+    for title in children(unsafeBitCast(bar, to: AXUIElement.self)) {
+        for menu in children(title) {
+            for item in children(menu) where stringAttribute(item, kAXMenuItemCmdCharAttribute) == "N" && attribute(item, kAXMenuItemCmdModifiersAttribute) as? Int == 0 && attribute(item, kAXEnabledAttribute) as? Bool == true {
+                AXUIElementPerformAction(item, kAXPressAction as CFString)
+                return
+            }
         }
     }
 }

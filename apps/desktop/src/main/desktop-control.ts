@@ -100,6 +100,7 @@ export function stopDesktopForLane(lane: string, reason = 'This chat stopped.', 
   if (lease.state().lane === lane || active?.binding.lane === lane || startingLane === lane || launching?.lane === lane) stopDesktopControl(reason, resumable)
 }
 
+const CATALOG_ID = /^[a-f0-9]{64}$/
 export async function openDesktopApp(lane: string, app: string, signal?: AbortSignal, attachOnly = false): Promise<string> {
   const epoch = cancellation
   signal?.throwIfAborted()
@@ -111,7 +112,7 @@ export async function openDesktopApp(lane: string, app: string, signal?: AbortSi
   const before = await desktopForeground()
   signal?.throwIfAborted()
   if (epoch !== cancellation) throw stoppedError(lane)
-  try {
+  if (!CATALOG_ID.test(app)) try {
     const binding = await bindDesktopForLane(lane, { app })
     signal?.throwIfAborted(); if (epoch !== cancellation) throw stoppedError(lane)
     showWorkPreview(binding)

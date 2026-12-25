@@ -146,7 +146,7 @@ import { partWrote, peerWork } from './part-tools.js'
 import { activeAccountProfile } from './account-profiles.js'
 import { arrived, hearArrivals, roomNames, taskArrival, turnArrival, untold } from './arrivals.js'
 import { awayReady, vaultIo } from './away-summary.js'
-import { isKorean } from './task-closing.js'
+import { isKorean, spokenIn } from './task-closing.js'
 import { startWorkMap, workMapShortcuts } from './work-map-job.js'
 import { learnFromAnswer, workGuide } from './work-guide-learn.js'
 import { startFirstFiling } from './first-filing.js'
@@ -1326,6 +1326,7 @@ export function registerIpc(ctx: VaultContext): Voice {
     named?: string
     said?: string
     re?: string
+    language?: string
     channel: string; engine: Engine; settings: Awaited<ReturnType<typeof loadSettings>>; permission: PermissionMode; native: NativeTools | undefined
     attachments: Awaited<ReturnType<typeof readChatAttachments>>; earlierOutputs: Awaited<ReturnType<typeof linkedOutputs>>
     recovery: string | null | undefined; guided: boolean; webOnly: boolean; audit: (kind: AuditKind, rest: { tool?: string; url?: string; detail?: string }) => void
@@ -1383,7 +1384,7 @@ export function registerIpc(ctx: VaultContext): Voice {
         await deliverOutputs(paths, native?.cwd ?? await workFolderFor(paths, channel), result, since, said)
         return result
       } } : {}) }, changed: () => { broadcast({ type: 'bots:changed' }); broadcast({ type: 'notices:changed' }) } },
-      ...(desk ? { apps: { desk: appDesk(), office: appOffice, ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), engine, plan: handsPlan(engine, engineCwd(paths)), readable: async () => (await permissionsOff()).every(name => name === 'microphone'), step: line => broadcast({ type: 'bot:step', channel, line }) } } : {}),
+      ...(desk ? { apps: { desk: appDesk(), office: appOffice, ask: what => team.askFor(channel, async () => 'approve')?.(what) ?? Promise.resolve('cancel'), engine, plan: handsPlan(engine, engineCwd(paths)), readable: async () => (await permissionsOff()).every(name => name === 'microphone'), step: line => broadcast({ type: 'bot:step', channel, line }), ...(input.language ? { language: input.language } : {}) } } : {}),
       connectors: { client: connectors, allowed: connectorAddressRule(), named: () => input.said ?? '' },
       friends: { desk: friends, named: () => input.said ?? '', card: async what => await team.askFor(channel, async () => 'approve')?.(what) ?? 'cancel', file: async name => { const path = [...attachments.paths, ...earlierOutputs.map(output => output.path)].find(one => basename(one) === name), text = path ? await fileText(path) : undefined; return path && text !== undefined ? { text, attached: attachments.paths.includes(path) } : undefined } },
       plan: permission === 'plan',
@@ -1513,7 +1514,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       await record.start()
       flog('chat-phase', JSON.stringify({ channel, phase: 'runtime-starting', model: aiSelection(settings, channel).model, preparationMs: Date.now() - Date.parse(requestReceived.get(request) ?? new Date().toISOString()) }))
       let tokensUsed = 0
-      const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\n'), ...(quoted ? { re: quoted.text } : {}) }))
+      const everyTool = (await botToolSet({ channel, engine, settings, permission, native, attachments, earlierOutputs, recovery, guided, webOnly, language: spokenIn(savedHistory, request.message), audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\n'), ...(quoted ? { re: quoted.text } : {}) }))
       const reporting = reportTurn ? (await listTasks(paths)).find(task => task.state === 'running' && task.botId === bot.id) : undefined
       const rewriting = !!reporting && !!await keptTurn(paths, view?.id ?? bot.id, resultKey(reporting.id))
       const peer = turn?.peer && peerWork(turn.peer, everyTool, await team.asking(channel), 1, () => takeNotes(channel))

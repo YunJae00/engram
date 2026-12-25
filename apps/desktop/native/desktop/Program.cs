@@ -88,7 +88,7 @@ internal static class Program
             if (Volatile.Read(ref Closed) != 0 || (mutation && queued.StopEpoch != Interlocked.Read(ref StopEpoch)))
                 throw new InvalidOperationException("The desktop request was cancelled");
             Func<bool> permitted = delegate { return queued.Valid && Volatile.Read(ref Closed) == 0 && queued.StopEpoch == Interlocked.Read(ref StopEpoch); };
-            if (method == "listen") { object language; Send(new { id = id, result = SpeechInput.Listen(Text(request, "do", 8), request.TryGetValue("language", out language) && "en".Equals(language) ? "en" : "ko", Send, permitted) }); return; }
+            if (method == "listen") { object language, clips; request.TryGetValue("clips", out clips); Send(new { id = id, result = SpeechInput.Listen(Text(request, "do", 8), request.TryGetValue("language", out language) && "en".Equals(language) ? "en" : "ko", Send, permitted, clips as string) }); return; }
             if (method == "permissionState") { Send(new { id = id, result = new { microphone = SpeechInput.MicrophoneAllowed() } }); return; }
             if (method == "listWindows") { Send(new { id = id, result = new { windows = DesktopNative.List(guard) } }); return; }
             if (method == "listApps") { Send(new { id = id, result = DesktopApps.List() }); return; }

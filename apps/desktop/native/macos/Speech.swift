@@ -34,6 +34,7 @@ final class SpeechListener: @unchecked Sendable {
     private var format: AVAudioFormat?
     private var converter: AVAudioConverter?
     private var reading: Task<Void, Never>?
+    private var playing: Task<Void, Never>?
     private var voiced = false
     private var tapped = false
     private var ended = false
@@ -78,6 +79,33 @@ final class SpeechListener: @unchecked Sendable {
         }
     }
 
+    func play(_ folder: String) throws {
+        try lock.withLock {
+            guard !ended, let format else { throw DesktopFailure(speechStopped) }
+            playing = Task.detached { [weak self] in
+                var played = Set<String>(), clip: AVAudioFile?, tick = 0
+                let began = ContinuousClock.now
+                while !Task.isCancelled {
+                    if clip == nil, let name = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter({ !$0.hasPrefix(".") && !played.contains($0) }).sorted().first {
+                        played.insert(name)
+                        clip = try? AVAudioFile(forReading: URL(fileURLWithPath: folder).appendingPathComponent(name))
+                    }
+                    let source = clip?.processingFormat ?? format, frames = AVAudioFrameCount(source.sampleRate / 10)
+                    if let buffer = AVAudioPCMBuffer(pcmFormat: source, frameCapacity: frames) {
+                        if let clip, clip.framePosition < clip.length, (try? clip.read(into: buffer, frameCount: frames)) != nil {} else {
+                            clip = nil
+                            buffer.frameLength = frames
+                            for part in UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList) { memset(part.mData, 0, Int(part.mDataByteSize)) }
+                        }
+                        self?.take(buffer)
+                    }
+                    tick += 1
+                    try? await Task.sleep(until: began + .milliseconds(100 * tick), clock: .continuous)
+                }
+            }
+        }
+    }
+
     func take(_ buffer: AVAudioPCMBuffer) {
         lock.lock(); defer { lock.unlock() }
         guard let format, let feed else { return }
@@ -93,10 +121,12 @@ final class SpeechListener: @unchecked Sendable {
     }
 
     func finish() async {
-        let (wasTapped, feed, analyzer, reading) = lock.withLock { () -> (Bool, AsyncStream<AnalyzerInput>.Continuation?, SpeechAnalyzer?, Task<Void, Never>?) in
+        let (wasTapped, feed, analyzer, reading, playing) = lock.withLock { () -> (Bool, AsyncStream<AnalyzerInput>.Continuation?, SpeechAnalyzer?, Task<Void, Never>?, Task<Void, Never>?) in
             defer { tapped = false; self.feed = nil; ended = true }
-            return (tapped, self.feed, self.analyzer, self.reading)
+            return (tapped, self.feed, self.analyzer, self.reading, self.playing)
         }
+        playing?.cancel()
+        await playing?.value
         if wasTapped { engine.inputNode.removeTap(onBus: 0); engine.stop() }
         feed?.finish()
         try? await analyzer?.finalizeAndFinishThroughEndOfInput()
@@ -147,7 +177,8 @@ extension DesktopHost {
         guard action == "start" else { throw DesktopFailure("Invalid do") }
         guard #available(macOS 26, *) else { throw DesktopFailure(speechUnavailable) }
         if listening != nil { completion(.success(["listening": true])); return }
-        guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { throw DesktopFailure("Allow Openus in System Settings → Privacy & Security → Microphone") }
+        let clips = request["clips"] as? String
+        guard clips != nil || AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { throw DesktopFailure("Allow Openus in System Settings → Privacy & Security → Microphone") }
         let listener = SpeechListener(send: speaker), locale = speechLocale(request["language"] as? String)
         listening = listener
         let host = Waited(self), reply = Waited(completion)
@@ -155,7 +186,7 @@ extension DesktopHost {
             do {
                 guard await speechState(locale) == "ready" else { throw DesktopFailure(speechUnavailable) }
                 try await listener.prepare(locale)
-                try listener.listen()
+                if let clips { try listener.play(clips) } else { try listener.listen() }
                 DispatchQueue.main.async { reply.value(.success(["listening": true])) }
             } catch {
                 await listener.finish()
@@ -210,4 +241,33 @@ func speechSelfTest(_ clip: String?) {
     precondition(onset != nil && final != nil && onset! < final!, "Speech events were out of order")
     let text = events.compactMap { $0["final"] as? Bool == true ? $0["text"] as? String : nil }.joined()
     precondition(text.contains("멈춰"), "Speech self-test heard \(text)")
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let played = Waited<[[String: Any]]>([])
+    let finals = { () -> Int in lock.lock(); defer { lock.unlock() }; return played.value.filter { $0["final"] as? Bool == true && !(($0["text"] as? String) ?? "").isEmpty }.count }
+    let stalled = waitFor(String?.none) {
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let listener = SpeechListener { event in lock.lock(); played.value.append(event); lock.unlock() }
+            try await listener.prepare(speechLocale(nil))
+            try listener.play(folder.path)
+            for name in ["1.wav", "2.wav"] {
+                try await Task.sleep(for: .seconds(1))
+                let before = finals()
+                try FileManager.default.copyItem(atPath: clip, toPath: folder.appendingPathComponent(name).path)
+                let limit = ContinuousClock.now + .seconds(15)
+                while finals() == before && ContinuousClock.now < limit { try await Task.sleep(for: .milliseconds(100)) }
+            }
+            await listener.finish()
+            return nil
+        } catch { return String(describing: error) }
+    }
+    try? FileManager.default.removeItem(at: folder)
+    precondition(stalled == nil, stalled ?? "")
+    lock.lock(); let live = played.value; lock.unlock()
+    let marks = live.compactMap { event -> String? in
+        if event["onset"] as? Bool == true { return "onset" }
+        guard event["final"] as? Bool == true, let said = event["text"] as? String, !said.isEmpty else { return nil }
+        return said.contains("멈춰") ? "final" : said
+    }
+    precondition(marks == ["onset", "final", "onset", "final"], "Played clips were heard as \(marks)")
 }

@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 
@@ -91,6 +93,48 @@ internal sealed class SpeechSession
             capture = recording;
         }
         catch { CloseDevice(); throw; }
+    }
+
+    internal void Play(string folder)
+    {
+        capturing = true;
+        var playing = new Thread(delegate()
+        {
+            var played = new HashSet<string>();
+            float[] clip = null;
+            var at = 0;
+            var clock = Stopwatch.StartNew();
+            long tick = 0;
+            while (Volatile.Read(ref capturing))
+            {
+                if (clip == null)
+                {
+                    string next = null;
+                    try
+                    {
+                        foreach (var path in Directory.GetFiles(folder))
+                        {
+                            var name = Path.GetFileName(path);
+                            if (!name.StartsWith(".") && !played.Contains(name) && (next == null || string.CompareOrdinal(name, next) < 0)) next = name;
+                        }
+                        if (next != null) { played.Add(next); at = 0; clip = SpeechInput.Wave(Path.Combine(folder, next)); }
+                    }
+                    catch (Exception) { clip = null; }
+                }
+                var chunk = new float[ChunkSamples];
+                if (clip != null)
+                {
+                    Array.Copy(clip, at, chunk, 0, Math.Min(ChunkSamples, clip.Length - at));
+                    at += ChunkSamples;
+                    if (at >= clip.Length) clip = null;
+                }
+                chunks.Add(chunk);
+                var wait = ++tick * 100 - clock.ElapsedMilliseconds;
+                if (wait > 0) Thread.Sleep((int)wait);
+            }
+        }) { IsBackground = true, Name = "Played speech" };
+        playing.Start();
+        capture = playing;
     }
 
     private void Record()

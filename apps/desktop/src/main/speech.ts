@@ -1,4 +1,5 @@
 import { app, ipcMain, systemPreferences, type WebContents } from 'electron'
+import { join } from 'node:path'
 import { tIn } from '../renderer/src/i18n.js'
 import { botChannel } from '../shared/place.js'
 import type { EngramEvent, SpeechCause, SpeechState } from '../shared/types.js'
@@ -9,6 +10,7 @@ import { permissionFailure } from './desktop-permission.js'
 import { onPermissionCard, permissionAsked, permissionsOff, waitForPermission, windowsMicrophone } from './desktop-permission-state.js'
 import { flog } from './flog.js'
 import { speechModel, speechModelDir } from './speech-model.js'
+import { walkFolder } from './user-data.js'
 import { voiceOnset, voiceWords } from './voice-onset.js'
 
 const QUIET_MS = 1200
@@ -28,7 +30,7 @@ async function microphoneOn(host: () => DesktopHost, signal: AbortSignal): Promi
 export interface Ears {
   microphone(signal: AbortSignal): Promise<boolean>
   fetch(korean: boolean, signal: AbortSignal): Promise<void>
-  start(korean: boolean, signal: AbortSignal): Promise<void>
+  start(korean: boolean, signal: AbortSignal, clips?: string): Promise<void>
   stop(): Promise<void>
 }
 
@@ -43,7 +45,7 @@ function helperEars(heard: (event: SpeechEvent) => void): Ears {
       if (process.platform === 'win32') await speechModel(signal, asset => heard({ asset }))
       else if (process.platform === 'darwin') await listener().request('speechAsset', { language: spoken(korean) }, signal)
     },
-    async start(korean, signal) { await listener().request('listen', { do: 'start', language: spoken(korean) }, signal) },
+    async start(korean, signal, clips) { await listener().request('listen', { do: 'start', language: spoken(korean), ...clips ? { clips } : {} }, signal) },
     async stop() {
       if (!host || host.closed) return
       try { await host.request('listen', { do: 'stop' }) }
@@ -66,6 +68,11 @@ function scriptedEars(state: SpeechState, heard: (event: SpeechEvent) => void): 
     start: async () => undefined,
     stop: async () => undefined,
   }
+}
+
+const walkClips = (): string | undefined => {
+  const walk = walkFolder(app.getPath('appData'), process.env['ENGRAM_USERDATA'])
+  return walk && join(walk, 'speech')
 }
 
 export function speechInput(say: (room: string, text: string) => Promise<void>, shown: (event: EngramEvent) => void = () => undefined, ears: (heard: (event: SpeechEvent) => void) => Ears = helperEars) {
@@ -101,7 +108,8 @@ export function speechInput(say: (room: string, text: string) => Promise<void>, 
     if (next === null) return
     let cause: SpeechCause = 'microphone'
     try {
-      if (!await helper.microphone(signal)) {
+      const clips = walkClips()
+      if (!clips && !await helper.microphone(signal)) {
         const lane = botChannel(next), task = tIn(spoken(korean), 'speech.listen')
         if (await waitForPermission(lane, await permissionFailure(MICROPHONE_OFF, lane, { ask: task }), { task, signal }) !== 'on') throw new Error(MICROPHONE_OFF)
       }
@@ -112,7 +120,7 @@ export function speechInput(say: (room: string, text: string) => Promise<void>, 
       signal.throwIfAborted()
       cause = 'failed'
       room = next
-      try { await helper.start(korean, signal) }
+      try { await helper.start(korean, signal, clips) }
       catch (error) {
         try { await helper.stop() }
         finally { room = undefined }

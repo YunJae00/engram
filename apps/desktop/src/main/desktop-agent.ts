@@ -54,7 +54,7 @@ export interface DeskPort {
   quietVerdict: typeof quietVerdict
 }
 
-const IRREVERSIBLE = /\b(send|submit|post|publish|delete|remove|pay|purchase|buy|save|apply|confirm order|sign out|log out)\b|보내기|전송|제출|게시|삭제|제거|결제|구매|저장|적용|주문|로그아웃/i
+const IRREVERSIBLE = /\b(send|submit|post|publish|delete|remove|trash|bin|recycle|erase|discard|pay|purchase|buy|save|apply|confirm order|sign out|log out)\b|보내기|전송|제출|게시|삭제|제거|휴지통|지우기|비우기|버리기|결제|구매|저장|적용|주문|로그아웃/i
 export const irreversibleName = (name: string): boolean => IRREVERSIBLE.test(name)
 
 export function shownDraft(fields: { value?: string | null | undefined; secret: boolean }[] | undefined, typed?: string): string | undefined {

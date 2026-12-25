@@ -12,11 +12,12 @@ const fake = vi.hoisted(() => ({
   onStop: undefined as undefined | (() => void),
   onStart: undefined as undefined | ((signal?: AbortSignal) => Promise<void>),
   micStatus: 'granted',
+  appData: 'no-app-data',
   permission: undefined as undefined | ((signal?: AbortSignal) => Promise<'on' | 'off'>),
   handlers: {} as Record<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>,
 }))
 vi.mock('electron', () => ({
-  app: { isPackaged: true },
+  app: { isPackaged: true, getPath: () => fake.appData },
   ipcMain: { handle: (name: string, handler: (typeof fake.handlers)[string]) => { fake.handlers[name] = handler } },
   systemPreferences: { getMediaAccessStatus: () => fake.micStatus, askForMediaAccess: async () => true },
 }))
@@ -44,6 +45,9 @@ vi.mock('../src/main/desktop-host.js', () => ({
   },
 }))
 import { EventEmitter } from 'node:events'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { registerSpeechIpc, speechInput } from '../src/main/speech.js'
 import { personSounded, personSpoke } from '../src/main/voice-onset.js'
 import { stopAsked } from '../src/main/locale/stop-words.js'
@@ -616,4 +620,39 @@ it('a missing helper is said on the pill and in the status, and the microphone i
   expect(fake.sent).toEqual([])
   gone.voice.close()
   fake.helper = true
+})
+
+it('a walk start is given the clip folder and never reaches a microphone check, and a normal start never gets the folder', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'walk-speech-'))
+  const profile = join(root, 'moved'), usual = join(root, 'desktop')
+  mkdirSync(join(profile, 'walk', 'speech'), { recursive: true })
+  mkdirSync(join(usual, 'walk', 'speech'), { recursive: true })
+  const asked: string[] = []
+  fake.appData = root
+  fake.micStatus = 'denied'
+  fake.permission = async () => { asked.push('microphone'); return 'off' }
+  try {
+    process.env['ENGRAM_USERDATA'] = profile
+    fake.sent.length = 0
+    const walk = speechInput(async () => undefined)
+    await walk('a', true)
+    await walk(null, true)
+    expect(fake.sent).toEqual([{ method: 'listen', do: 'start', language: 'ko', clips: join(profile, 'walk', 'speech') }, { method: 'listen', do: 'stop' }])
+    expect(asked).toEqual([])
+    for (const override of [undefined, usual]) {
+      if (override) process.env['ENGRAM_USERDATA'] = override
+      else delete process.env['ENGRAM_USERDATA']
+      fake.sent.length = 0
+      asked.length = 0
+      await expect(speechInput(async () => undefined)('a', true)).rejects.toThrow(/Microphone/)
+      expect(asked).toEqual(['microphone'])
+      expect(fake.sent.filter(sent => sent['do'] === 'start')).toEqual([])
+    }
+  } finally {
+    delete process.env['ENGRAM_USERDATA']
+    fake.appData = 'no-app-data'
+    fake.micStatus = 'granted'
+    fake.permission = undefined
+    rmSync(root, { recursive: true, force: true })
+  }
 })

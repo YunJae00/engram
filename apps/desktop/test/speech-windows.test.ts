@@ -9,7 +9,7 @@ const fake = vi.hoisted(() => {
     asked: [] as { lane: string; permission?: string }[],
   }
 })
-vi.mock('electron', () => ({ app: { isPackaged: true }, ipcMain: { handle: () => undefined }, systemPreferences: {} }))
+vi.mock('electron', () => ({ app: { isPackaged: true, getPath: () => 'no-app-data' }, ipcMain: { handle: () => undefined }, systemPreferences: {} }))
 vi.mock('../src/main/desktop-permission.js', () => ({ permissionFailure: async (reason: string) => ({ reason, permission: 'microphone' }) }))
 vi.mock('../src/main/desktop-permission-state.js', async original => ({
   ...await original<typeof import('../src/main/desktop-permission-state.js')>(),
