@@ -92,7 +92,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[], removed
   return {
     name: 'team', effect: 'act', acts: false,
     facts: true,
-    description: 'The person\'s team: none reads it; add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD: jobs; link rules. assign adds new names itself.',
+    description: 'Their team: add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD: jobs; link rules. Not for work asked now: assign adds a new teammate.',
     argsSchema: {
       type: 'object', additionalProperties: false,
       properties: {

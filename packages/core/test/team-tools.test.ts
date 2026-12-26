@@ -209,3 +209,11 @@ test('the lead is told each teammate\'s purpose clipped to a line, that a bot ha
   expect(lead).toMatch(new RegExp(`^- ${blank.name}\\.$`, 'm'))
   expect(await teamContext(paths, own.id, [])).not.toMatch(/Purpose|Inbox/)
 })
+
+test('the team tool is offered for changing the team and sends work asked now to assign, so making teammates is not a step in front of handing work out', async () => {
+  const paths = await initVault(await tmpVaultRoot('team-tool-offer'), { git: false })
+  const { description } = teamTool(paths, () => {})
+  expect(description.startsWith('Their team: add,')).toBe(true)
+  expect(description).not.toMatch(/reads it/)
+  expect(description.endsWith('Not for work asked now: assign adds a new teammate.')).toBe(true)
+})
