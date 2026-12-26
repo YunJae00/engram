@@ -285,8 +285,8 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
     calculationTool(options.assertActive),
     {
       name: 'file_read', effect: 'read', acts: false,
-      description: 'Read a saved file by its name or path: text, CSV and scripts as they are; DOCX, PPTX, XLSX, PDF, HWPX as text; images as pictures. Up to 20 MB, in pages by offset until nextOffset is null.',
-      argsSchema: schema({ path: key, offset: { type: 'integer', minimum: 0 } }, ['path']),
+      description: 'Read a saved file by name or place: text, CSV, scripts as is; DOCX, PPTX, XLSX, PDF, HWPX as text; images as pictures. Up to 20 MB, paged by offset until nextOffset is null.',
+      argsSchema: schema({ path: { type: 'string', maxLength: 1024 }, offset: { type: 'integer', minimum: 0 } }, ['path']),
       run: async (args, context) => (await readFile(args, context)).text,
       runRich: readFile,
     },
@@ -326,8 +326,8 @@ export function fileWorkTools(options: FileWorkOptions): AgentTool[] {
     ...documentTools(readSource, save, locate),
     ...(options.findFiles ? [{
       name: 'find_files', effect: 'read' as const, acts: false,
-      description: 'Find the person\'s saved files by words in their names, in folders they made available. Returns paths and names only, no content.',
-      argsSchema: schema({ query: { type: 'string', minLength: 1, maxLength: 120 } }, ['query']),
+      description: 'Find their saved files by words in the name: names and places, no content.',
+      argsSchema: schema({ query: { type: 'string', maxLength: 120 } }, ['query']),
       async run(args: Record<string, unknown>, context: AgentToolContext): Promise<string> {
         if (Object.keys(args).some((k) => k !== 'query')) throw new Error('Unsupported find-files argument.')
         const query = args['query']

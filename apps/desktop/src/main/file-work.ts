@@ -1,13 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { appendFile, link, lstat, mkdir, open, readdir, readFile, realpath, stat, unlink, writeFile } from 'node:fs/promises'
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { artifactHref, fileWorkTools, renameWithRetry, TEXT_FILE_EXTENSIONS, workbookTool, resolveArtifact, findLocalFiles, type VaultPaths, type AgentTool, type TurnStep } from 'core'
 import { flog } from './flog.js'
 import type { renderTool } from './render-file.js'
 import type { Ask } from './page-actions.js'
 import { READ_CARD } from './read-card.js'
-import { assertFreeTarget, fileMoveTool } from './file-move.js'
+import { assertFreeTarget, fileDeleteTool, fileMoveTool } from './file-move.js'
 
 const within = (root: string, path: string) => {
   const tail = relative(root, path)
@@ -229,6 +229,39 @@ export function latestResultOutputs(steps: TurnStep[]): { name: string; path: st
 }
 
 const USER_FOLDERS = ['documents', 'desktop', 'downloads'] as const
+const PLACE_ARGS = ['path', 'sourcePath', 'fromPath', 'source', 'from', 'to']
+const PLACE_FACTS = ['path', 'taskPath', 'folder', 'matches', 'handedInFrom']
+
+export async function placeLabels(places: readonly (readonly [path: string, label: string])[]) {
+  const table = (await Promise.all(places.map(async ([path, label]) => [...new Set([path, await realpath(path).catch(() => path)])].map(root => [root, label] as const)))).flat().sort((a, b) => b[0].length - a[0].length)
+  const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const show = async (value: string): Promise<string> => {
+    if (isAbsolute(value)) return value
+    for (const [root, label] of table) {
+      const rest = !label ? value : value === label ? '' : value.startsWith(`${label}/`) ? value.slice(label.length + 1) : undefined
+      if (rest !== undefined && await lstat(join(root, rest)).catch(() => null)) return join(root, rest)
+    }
+    return value
+  }
+  const hide = (text: string): string => table.reduce((told, [root, label]) => told.replace(new RegExp(`${literal(root)}(?:(${literal(sep)})|(?![\\p{L}\\p{N}_-]))`, 'gu'), (_, cut?: string) => cut ? label && `${label}/` : label || '.'), text)
+  const hidden = (value: unknown, place: boolean): unknown => typeof value === 'string' ? place ? hide(value) : value
+    : Array.isArray(value) ? value.map(one => hidden(one, place))
+    : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, hidden(inner, PLACE_FACTS.includes(key))])) : value
+  return {
+    show,
+    told(text: string): string {
+      let facts: unknown
+      try { facts = JSON.parse(text) } catch { return hide(text) }
+      const told = JSON.stringify(hidden(facts, false))
+      return told === JSON.stringify(facts) ? text : told
+    },
+    async args(given: Record<string, unknown>): Promise<Record<string, unknown>> {
+      const placed = (one: Record<string, unknown>) => Promise.all(Object.entries(one).map(async ([key, value]) => [key, typeof value === 'string' && PLACE_ARGS.includes(key) ? await show(value) : value] as const)).then(Object.fromEntries) as Promise<Record<string, unknown>>
+      const moves = given['moves']
+      return { ...await placed(given), ...(Array.isArray(moves) ? { moves: await Promise.all(moves.map(move => move && typeof move === 'object' ? placed(move as Record<string, unknown>) : move)) } : {}) }
+    },
+  }
+}
 
 export function taskOutputs(paths: VaultPaths, folder?: () => Promise<string | undefined>, made?: Set<string>, turn?: string) {
   return {
@@ -247,14 +280,15 @@ export function taskOutputs(paths: VaultPaths, folder?: () => Promise<string | u
 export interface ReadConsent { ask?: Ask; korean?: () => boolean; made?: ReadonlySet<string>; turn?: string }
 
 export interface FileHost {
-  app: { getPath(name: typeof USER_FOLDERS[number]): string }
+  app: { getPath(name: typeof USER_FOLDERS[number] | 'home'): string }
+  trash?(path: string): Promise<void>
   assertDesktopTurnNotStopped(lane: string): void
   fitImage?(image: { data: string; mimeType: string }): { data: string; mimeType: string }
   renderTool?: typeof renderTool
 }
 
 export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: string[] = [], handInRoots: string[] = [], consent: ReadConsent = {}, host: FileHost) {
-  const { app, assertDesktopTurnNotStopped, fitImage, renderTool } = host
+  const { app, assertDesktopTurnNotStopped, fitImage, renderTool, trash } = host
   const approved = new Set(attachedPaths)
   const directory = artifactDirectory(paths), folder = handInRoots[0]
   const active = () => assertDesktopTurnNotStopped(lane)
@@ -290,6 +324,13 @@ export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: str
     if (within(await realpath(paths.privateDir), path)) throw new Error('Private vault files are not available to the agent.')
   }
   const mover = folder ? fileMoveTool(paths, lane, active) : undefined
+  const findFiles = async (query: string, signal?: AbortSignal) => {
+    const found = await findLocalFiles([paths.workspace, ...USER_FOLDERS.map((dir) => app.getPath(dir))], paths.privateDir, query, signal)
+    return { ...found, matches: found.matches.filter(file => !within(paths.cache, file.path) && !within(join(paths.workspace, 'tasks'), file.path)) }
+  }
+  let labels: ReturnType<typeof placeLabels> | undefined
+  let told = (text: string): string => text
+  const places = () => labels ??= placeLabels([[paths.workspace, ''], ...(folder ? [[folder, '.'] as const] : []), [app.getPath('home'), '~'], ...USER_FOLDERS.map(dir => [app.getPath(dir), `~/${dir[0]!.toUpperCase()}${dir.slice(1)}`] as const)]).then(made => { told = made.told; return made })
   const make = async (tool: AgentTool, args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]): Promise<string> => {
     if (tool.name === 'file_create_copy' && folder && typeof args.name === 'string' && OUTPUT_EXTENSIONS.has(kindOf(args.name)) && !CORE_OUTPUTS.has(kindOf(args.name))) return createWide(args)
     const result = await tool.run(args, context)
@@ -308,10 +349,7 @@ export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: str
     assertActive: active,
     assertReadable,
     box: paths.workspace,
-    findFiles: async (query, signal) => {
-      const found = await findLocalFiles([paths.workspace, ...USER_FOLDERS.map((dir) => app.getPath(dir))], paths.privateDir, query, signal)
-      return { ...found, matches: found.matches.filter(file => !within(paths.cache, file.path) && !within(join(paths.workspace, 'tasks'), file.path)) }
-    },
+    findFiles,
     approveRead: async (path, signal) => {
       signal?.throwIfAborted()
       await assertReadable(path)
@@ -333,12 +371,13 @@ export function botFileTools(paths: VaultPaths, lane: string, attachedPaths: str
       approved.add(path)
       return true
     },
-  }), workbookTool(directory, active), ...(folder && mover ? [mover, ...(renderTool ? [renderTool({ folder: () => ensureTaskFolder(paths, folder), source: async (path) => taskFile(paths, await ensureTaskFolder(paths, folder), path), save: (name, data, args) => save(name, data, placement('render_file', args)), assertActive: active })] : [])] : [])].map((tool): AgentTool => ({ ...tool, ...(tool.runRich ? { runRich: async (args, context) => {
+  }), workbookTool(directory, active), ...(folder && mover ? [mover, ...(renderTool ? [renderTool({ folder: () => ensureTaskFolder(paths, folder), source: async (path) => taskFile(paths, await ensureTaskFolder(paths, folder), path), save: (name, data, args) => save(name, data, placement('render_file', args)), assertActive: active })] : [])] : []), ...(trash ? [fileDeleteTool(paths, { ...(consent.ask ? { ask: consent.ask } : {}), trash, folders: () => USER_FOLDERS.map(dir => app.getPath(dir)), find: findFiles, place: async value => (await places()).show(value) }, active)] : [])].map((tool): AgentTool => ({ ...tool, told: text => told(text), ...(tool.runRich ? { runRich: async (given, context) => {
     assertDesktopTurnNotStopped(lane)
-    const outcome = await tool.runRich!(args, context)
+    const outcome = await tool.runRich!(await (await places()).args(given), context)
     return outcome.image && fitImage ? { ...outcome, image: fitImage(outcome.image) } : outcome
-  } } : {}), run: async (args, context) => {
+  } } : {}), run: async (given, context) => {
     assertDesktopTurnNotStopped(lane)
+    const args = await (await places()).args(given)
     const place = typeof args.name === 'string' ? args.name : ''
     if (!mover || !MAKES.test(tool.name) || basename(place) === place) return make(tool, args, context)
     await assertFreeTarget(paths, place)

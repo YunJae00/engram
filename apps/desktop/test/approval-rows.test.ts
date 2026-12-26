@@ -10,6 +10,7 @@ vi.mock('../src/main/flog.js', () => ({ flog: () => {} }))
 import { taskRunner, type TurnOutcome } from '../src/main/task-runner.js'
 import type { Ask } from '../src/main/page-actions.js'
 import { friendRoom } from '../src/shared/rooms.js'
+import { DELETE_CARD } from '../src/shared/task-waits.js'
 import { fakeClockEach } from './helpers/fake-clock.js'
 
 fakeClockEach()
@@ -147,4 +148,22 @@ describe('an approval card is a stored row that settles where it stood', () => {
     await vi.waitFor(() => expect(asked).toEqual(['cancel']), { timeout: 5000 })
     expect(confirm).not.toHaveBeenCalled()
   })
+})
+
+it('a delete card answered for the whole task still covers one file only: the same file asks again', async () => {
+  const paths = await vault()
+  const { runner, confirm } = runnerOn(paths, async ask => `${await ask('glaze-notes.md', DELETE_CARD)} ${await ask('glaze-notes.md', DELETE_CARD)}`)
+  const running = runner.chat({ engineId: '', botId: 'bot-1', channel: 'bot-bot-1', message: '유약 메모 치워줘', history: [] })
+  const first = await openCard(paths)
+  await handlers.get('tasks:decide')!({}, first.id, first.approvals[0]!.id, 'approve-task')
+  const second = await vi.waitFor(async () => {
+    const task = (await listTasks(paths)).at(-1)!
+    expect(task.approvals.map(card => card.answer)).toEqual(['approve-task', undefined])
+    return task
+  }, { timeout: 5000 })
+  expect(confirm).toHaveBeenCalledTimes(1)
+  await handlers.get('tasks:decide')!({}, second.id, second.approvals[1]!.id, 'decline')
+  await running
+  expect(confirm).toHaveBeenCalledTimes(1)
+  expect((await listTasks(paths)).at(-1)!.result).toBe('approve cancel')
 })

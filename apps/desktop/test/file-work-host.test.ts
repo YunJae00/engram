@@ -115,7 +115,7 @@ it('uses operating-system document folders for discovery without approving or re
   const tool = botFileTools(vaultPaths(root), 'lane').find(tool => tool.name === 'find_files')!
   const result = JSON.parse(await tool.run({ query: 'budget' }, { task: 'Find the budget file' }))
   expect(result.matches[0].path).toBe(join(root, 'home', 'budget.pdf'))
-  expect(state.getPath.mock.calls.map(call => call[0])).toEqual(['documents', 'desktop', 'downloads'])
+  expect(state.getPath.mock.calls.map(call => call[0])).toEqual(['home', 'documents', 'desktop', 'downloads', 'documents', 'desktop', 'downloads'])
   expect(state.confirm).not.toHaveBeenCalled()
   expect(JSON.stringify(result)).not.toContain('content stays local')
 })

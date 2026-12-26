@@ -61,7 +61,7 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
     const receipt = JSON.parse(asked.receipts[0]!.slice(asked.receipts[0]!.indexOf('{'), asked.receipts[0]!.lastIndexOf('}') + 1)) as { path: string; completeReadback: boolean; sheets: { rows: unknown[][] }[] }
     expect(receipt.completeReadback).toBe(true)
     expect(receipt.sheets[0]!.rows).toEqual(book.sheets[0]!.rows)
-    expect((await readFile(receipt.path)).subarray(0, 2).toString()).toBe('PK')
+    expect((await readFile(join(asked.world.paths.workspace, receipt.path))).subarray(0, 2).toString()).toBe('PK')
     expect(asked.files.filter(file => file.endsWith('스터디 출석부.xlsx'))).toHaveLength(1)
     expect(asked.part!.result).toBe(asked.draft)
     const spoken = await made(false)
@@ -70,7 +70,7 @@ describe('a document ask makes the document (D3, D4, D5)', () => {
     expect(spoken.files.filter(file => file.endsWith('.xlsx'))).toEqual([])
     expect(source('answer.ts')).toContain('...chat.filter(tool => tool.name !== BUILD_TOOL.name), ...making')
     expect(source('answer.ts')).not.toMatch(/DESK_TOOLS|deskKind/)
-    expect(core('prompt.ts')).toContain('press it: the app asks them first')
+    expect(core('prompt.ts')).toContain('a file is deleted by its tool: the app asks, never you')
     expect(core('bot-page-tools.ts')).toContain('That source needs the person (a sign-in or a robot check) and was not read.')
   })
   it('tells the turn to make the file with marked blanks, say the choice, and never ask or invent', () => {

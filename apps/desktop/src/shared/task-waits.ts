@@ -1,4 +1,5 @@
 import { botChannel, workChannel } from './place.js'
+export const DELETE_CARD = 'engram://delete-file/'
 interface WaitingTask { state: string; question?: string | undefined; approvals: readonly { answer?: unknown }[]; awaitingEmployees?: boolean | undefined }
 export const awaitingEmployees = (task: WaitingTask): boolean =>
   task.state === 'waiting' && !task.question && !task.approvals.some(approval => !approval.answer) && task.awaitingEmployees === true

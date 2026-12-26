@@ -2,7 +2,7 @@ import { LogIn, MessageCircleQuestion, ShieldQuestion } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { CardMark } from 'core'
 import type { DelegatedTaskDto } from '../../../shared/types.js'
-import { cardView } from '../../../shared/task-waits.js'
+import { cardView, DELETE_CARD } from '../../../shared/task-waits.js'
 import { placeOf, signInChannel } from '../../../shared/place.js'
 import { webPane } from '../lib/webPane.js'
 import { appGateTitle, commandGate, threadWords, type ThreadTranslate } from '../lib/threadLang.js'
@@ -56,7 +56,7 @@ const fateWord = (a: Card, fate: keyof typeof FATE_WORD) => fate === 'approved' 
 type Card = Pick<CardMark, 'id' | 'words' | 'url' | 'host'>
 
 const cardTitle = (t: ThreadTranslate, a: Card): string =>
-  a.url.startsWith(OWNER_CARD) || signInChannel(a.url) !== undefined ? a.words : a.url.startsWith('engram://computer-control/') ? threadWords(t.lang).controlTitle : a.url === 'engram://friends/log' ? t('card.friendLog') : a.url.startsWith('engram://preferences/') || a.url.startsWith('engram://friends/') ? a.words : a.url.startsWith('file:') ? commandGate(a.words, t.lang).title : (a.url.startsWith('engram://app/') ? appGateTitle(a.words, t.lang) : null) ?? t('card.press', { words: a.words })
+  a.url === DELETE_CARD ? t('card.deleteFile', { name: a.words }) : a.url.startsWith(OWNER_CARD) || signInChannel(a.url) !== undefined ? a.words : a.url.startsWith('engram://computer-control/') ? threadWords(t.lang).controlTitle : a.url === 'engram://friends/log' ? t('card.friendLog') : a.url.startsWith('engram://preferences/') || a.url.startsWith('engram://friends/') ? a.words : a.url.startsWith('file:') ? commandGate(a.words, t.lang).title : (a.url.startsWith('engram://app/') ? appGateTitle(a.words, t.lang) : null) ?? t('card.press', { words: a.words })
 
 function useTask(id: string): DelegatedTaskDto | null | undefined {
   const [task, setTask] = useState<DelegatedTaskDto | null>()
@@ -91,14 +91,14 @@ export function ApprovalRow({ mark, t, arrived }: { mark: CardMark; t: ThreadTra
         <DecisionCard
           entered={arrived}
           testId={`task-approval-${mark.id}`}
-          hint={mark.url.startsWith('engram://computer-control/') ? threadWords(t.lang).controlHint : mark.url.startsWith('engram://preferences/') || mark.url.startsWith('engram://friends/') ? undefined : t('card.pressHint')}
+          hint={mark.url.startsWith('engram://computer-control/') ? threadWords(t.lang).controlHint : mark.url === DELETE_CARD || mark.url.startsWith('engram://preferences/') || mark.url.startsWith('engram://friends/') ? undefined : t('card.pressHint')}
           icon={<ShieldQuestion size={14} />}
           label={`${t('card.needsOk')}${open > 1 ? ` · ${open}` : ''}`}
           title={cardTitle(t, mark)}
           sub={mark.url.startsWith('engram:') ? undefined : mark.host}
           actions={<>
             <button className="secondary" disabled={busy} onClick={() => void decide('decline')}>{t('card.decline')}</button>
-            {!mark.url.startsWith('engram://computer-control/') && <button className="secondary" disabled={busy} onClick={() => void decide('approve-task')}>{threadWords(t.lang).approveTask}</button>}
+            {!mark.url.startsWith('engram://computer-control/') && mark.url !== DELETE_CARD && <button className="secondary" disabled={busy} onClick={() => void decide('approve-task')}>{threadWords(t.lang).approveTask}</button>}
             <button className="primary" disabled={busy} onClick={() => void decide('approve')}>{t('card.continue')}</button>
           </>}
         >

@@ -76,7 +76,7 @@ export function carriedSteps(steps: AgentLoopStep[], keep = CARRIED_OBSERVATIONS
 
 function historyLines(steps: AgentLoopStep[]): string {
   return carriedSteps(steps)
-    .map((s) => `${s.tool}(${JSON.stringify(s.args)}) → ${delivered({ name: s.tool, ...(s.facts ? { facts: s.facts } : {}) }, s.tool === 'open_skill' || officeReadEvidence(s) ? s.observation : s.observation.slice(0, OBSERVATION_CAP))}`)
+    .map((s) => `${s.tool}(${JSON.stringify(s.args)}) → ${delivered({ name: s.tool, ...(s.facts ? { facts: s.facts } : {}) }, s.tool === 'open_skill' || officeReadEvidence(s) ? s.observation : (s.told ?? s.observation).slice(0, OBSERVATION_CAP))}`)
     .join('\n')
 }
 

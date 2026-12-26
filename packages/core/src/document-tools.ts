@@ -12,6 +12,7 @@ function documentPath(value: unknown): string {
   return value
 }
 const string = { type: 'string', minLength: 1 }
+const unbounded = { type: 'string' }
 
 const SHAPE = /<p:sp(?:\s[^>]*)?>.*?<\/p:sp>/gs, PARAGRAPH = /<a:p(?:\s[^>]*)?>.*?<\/a:p>/gs, RUN = /(<a:t(?:\s[^>]*)?>)([^<]*)(<\/a:t>)/g
 const plain = (xml: string): string => xml.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, '\'').replace(/&amp;/g, '&')
@@ -66,8 +67,8 @@ export function documentTools(
   return [
     {
       name: 'file_read_workbook', effect: 'read', acts: false,
-      description: 'Read a range of a saved XLSX with stored values and formula text, plus sums of literal numbers per column. Formulas are not recalculated. At most 10,000 cells.',
-      argsSchema: { type: 'object', additionalProperties: false, properties: { path: string, sheet: string, range: string }, required: ['path', 'sheet'] },
+      description: 'Read a range of a saved XLSX: stored values, formula text and per-column sums of literal numbers. Not recalculated. Up to 10,000 cells.',
+      argsSchema: { type: 'object', additionalProperties: false, properties: { path: unbounded, sheet: unbounded, range: unbounded }, required: ['path', 'sheet'] },
       async run(args, context) {
         if (Object.keys(args).some(key => !['path', 'sheet', 'range'].includes(key))) throw new Error('Unsupported workbook-read argument.')
         const path = await named(args['path'], context.signal)
@@ -111,8 +112,8 @@ export function documentTools(
     },
     {
       name: 'file_read_package', effect: 'read', acts: false,
-      description: 'Read a saved DOCX, PPTX or XLSX: its part list, one part as XML with its hash, or for a PPTX with outline true every slide with its number, title and texts. Up to 20 MB.',
-      argsSchema: { type: 'object', additionalProperties: false, properties: { path: string, part: string, offset: { type: 'integer', minimum: 0 }, outline: { type: 'boolean' } }, required: ['path'] },
+      description: 'Read a saved DOCX, PPTX or XLSX: its part list, one part as XML with its hash, or with outline true every PPTX slide with number, title and texts. Up to 20 MB.',
+      argsSchema: { type: 'object', additionalProperties: false, properties: { path: unbounded, part: unbounded, offset: { type: 'integer', minimum: 0 }, outline: { type: 'boolean' } }, required: ['path'] },
       async run(args, context) {
         if (Object.keys(args).some((key) => !['path', 'part', 'offset', 'outline'].includes(key))) throw new Error('Unsupported package-read argument.')
         const path = await named(args['path'], context.signal)

@@ -146,12 +146,12 @@ describe('stack-13: a gate follows the tools a session holds, never the turn kin
   it('a lookup session holding files and desktop tools keeps their gates; one holding neither gets none', async () => {
     for (const kind of ['lookup'] as const) {
       const holds = sessionRules({ ...base, kind, tools: every })
-      expect(count(holds, 'the app asks them first'), kind).toBe(1)
+      expect(count(holds, 'the app asks, never you'), kind).toBe(1)
       expect(holds).toContain(`Your files live in ${native.cwd}`)
       expect(holds).not.toMatch(/approval card|Foreground control/)
       expect(holds).not.toContain('file_create_copy (name plus fromPath)')
       const bare = sessionRules({ desktop: false, kind, tools: ['search_web', 'read_pages'] })
-      expect(bare).not.toContain('the app asks them first')
+      expect(bare).not.toContain('the app asks, never you')
       expect(bare).not.toContain('Deleting a file of theirs')
     }
   })

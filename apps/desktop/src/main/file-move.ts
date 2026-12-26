@@ -1,8 +1,10 @@
 import { roomOfChannel } from '../shared/place.js'
+import { DELETE_CARD } from '../shared/task-waits.js'
 import { link, lstat, mkdir, realpath, unlink } from 'node:fs/promises'
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import type { AgentTool, VaultPaths } from 'core'
 import { renameWithRetry } from 'core'
+import type { Ask } from './page-actions.js'
 
 const within = (root: string, path: string) => {
   const tail = relative(root, path)
@@ -21,9 +23,11 @@ export interface Placed { at: number; by: string }
 const placed = new Map<string, Placed>()
 export const placedBy = (real: string): Placed | undefined => placed.get(real)
 
+const appFolders = (paths: VaultPaths) => Promise.all([paths.cache, paths.notes, paths.inbox, paths.sources, paths.views].map(actual))
+
 async function placer(paths: VaultPaths) {
   const root = await actual(paths.workspace)
-  const own = await Promise.all([paths.cache, paths.notes, paths.inbox, paths.sources, paths.views].map(actual)), tasks = await actual(resolve(paths.workspace, 'tasks'))
+  const own = await appFolders(paths), tasks = await actual(resolve(paths.workspace, 'tasks'))
   const place = async (value: unknown): Promise<string> => {
     if (typeof value !== 'string' || !value.trim() || value.includes('\0')) throw new Error('Each move needs a from and a to path.')
     const path = resolve(root, value)
@@ -47,7 +51,7 @@ export async function assertFreeTarget(paths: VaultPaths, value: string): Promis
 export function fileMoveTool(paths: VaultPaths, lane: string, assertActive: () => void): AgentTool {
   return {
     name: 'file_move', effect: 'act', acts: false,
-    description: "Move or rename the person's files and folders by paths relative to their workspace folder, up to 500 at once. Makes missing folders, never overwrites or deletes, needs no approval.",
+    description: 'Move or rename their files and folders by workspace-relative paths, up to 500 at once. Makes folders, never overwrites or deletes, needs no approval.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['moves'], properties: {
       moves: { type: 'array', minItems: 1, maxItems: 500, items: { type: 'object', required: ['from', 'to'], properties: { from: { type: 'string' }, to: { type: 'string' } } } },
     } },
@@ -94,6 +98,53 @@ export function fileMoveTool(paths: VaultPaths, lane: string, assertActive: () =
         folders.set(folder, [...(folders.get(folder) ?? []), move.to.slice(dirname(move.to).length + 1)])
       }
       return JSON.stringify({ moved: plan.length, overwritten: 0, deleted: 0, folders: [...folders].map(([folder, files]) => ({ folder, count: files.length, files })) })
+    },
+  }
+}
+
+export interface FileRemoval {
+  ask?: Ask
+  trash(path: string): Promise<void>
+  folders(): string[]
+  find(query: string, signal?: AbortSignal): Promise<{ matches: { path: string }[] }>
+  place(value: string): Promise<string>
+}
+
+export function fileDeleteTool(paths: VaultPaths, removal: FileRemoval, assertActive: () => void): AgentTool {
+  const kept = (reason: string, more: object = {}) => JSON.stringify({ deleted: false, reason, ...more })
+  return {
+    name: 'delete_file', effect: 'act', acts: false,
+    description: 'Move one file of theirs to the Trash by name or a find_files place. It asks them itself; no folders.',
+    argsSchema: { type: 'object', additionalProperties: false, required: ['name'], properties: { name: { type: 'string' } } },
+    async run(args, context) {
+      context.signal?.throwIfAborted()
+      assertActive()
+      const name = args['name']
+      if (typeof name !== 'string' || !name.trim() || name.length > 1024 || name.includes('\0') || Object.keys(args).some(key => key !== 'name')) throw new Error('Supply the name of one file.')
+      const given = await removal.place(name.trim())
+      let candidates = [given]
+      if (!isAbsolute(given)) {
+        const parts = given.normalize('NFC').split(/[\\/]+/).filter(Boolean)
+        const found = (await removal.find(parts.join(' ').slice(0, 120), context.signal)).matches
+        const exact = found.filter(file => { const at = file.path.normalize('NFC').split(/[\\/]+/); return parts.every((part, index) => at[at.length - parts.length + index] === part) })
+        candidates = (exact.length ? exact : found).map(file => file.path)
+      }
+      if (candidates.length !== 1) return kept(candidates.length ? 'several-match' : 'no-match', { matches: candidates.slice(0, 20) })
+      const info = await lstat(candidates[0]!).catch(() => null)
+      if (!info) return kept('no-match', { matches: [] })
+      if (!info.isFile()) return kept('not-a-file')
+      const real = await realpath(candidates[0]!), file = basename(real).normalize('NFC')
+      const open = await Promise.all([paths.workspace, ...removal.folders()].map(actual))
+      const shut = [...await appFolders(paths), await actual(resolve(paths.workspace, 'tasks')), await actual(paths.privateDir)]
+      if (!open.some(folder => within(folder, real)) || shut.some(folder => within(folder, real))) return kept('not-their-file', { name: file })
+      const said = removal.ask ? await removal.ask({ words: file, url: DELETE_CARD }) : 'cancel'
+      if (said !== 'approve') return kept(said === 'later' ? 'not-answered' : 'declined', { name: file })
+      context.signal?.throwIfAborted()
+      assertActive()
+      const now = await lstat(real).catch(() => null)
+      if (!now?.isFile() || await realpath(real).catch(() => '') !== real) return kept('changed', { name: file })
+      await removal.trash(real)
+      return JSON.stringify({ deleted: true, name: file, to: 'trash' })
     },
   }
 }

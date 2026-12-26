@@ -25,7 +25,7 @@ type Ask = NonNullable<NonNullable<Inputs['files']>['consent']['ask']>
 
 const THEME = { field: '#204030', accent: '#C08020', fonts: { title: 'Georgia', body: 'Verdana' } }
 const offline = { fetch: () => Promise.reject(new Error('offline')), follow: async () => null }
-const plainHost = (home: string) => ({ app: { getPath: (name: string) => join(home, name) }, assertDesktopTurnNotStopped: () => undefined })
+const plainHost = (home: string) => ({ app: { getPath: (name: string) => join(home, name) }, assertDesktopTurnNotStopped: () => undefined, trash: async () => undefined })
 const shape = (tools: AgentTool[]) => tools.map(tool => ({ name: tool.name, description: tool.description, schema: JSON.stringify(tool.argsSchema) }))
 
 let root: string, paths: VaultPaths, work: string

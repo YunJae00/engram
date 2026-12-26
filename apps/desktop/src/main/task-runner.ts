@@ -119,7 +119,7 @@ import { askedIn, closingLang, ENDED_LOG, helperIn, taskLimitMessage } from './t
 import { roomFloor } from './room-floor.js'
 import { signInMessage, usageLimitMessage } from './usage-limit.js'
 import { botChannel, place, placeOf, workChannel, workChannel as placeFor } from '../shared/place.js'
-import { cardFate } from '../shared/task-waits.js'
+import { cardFate, DELETE_CARD } from '../shared/task-waits.js'
 
 const FIXED_KEY = /^(sign-in|usage):/
 
@@ -330,7 +330,7 @@ export function taskRunner(deps: {
   const held = new Map<string, Map<string, { url: string; words: string }[]>>()
   const newCard = (t: DelegatedTask, url: string, words: string) => { const id = `a-${Date.now().toString(36)}-${t.approvals.length}`; t.approvals.push({ id, words, host: hostOf(url) ?? '', url, at: new Date().toISOString() }); return id }
   const keep = (id: string, a: { url: string; words: string; answer?: string }) => {
-    if (a.answer === 'approve-task') alwaysFor.set(id, (alwaysFor.get(id) ?? new Set()).add(kindOf(a.url, a.words)))
+    if (a.answer === 'approve-task' && a.url !== DELETE_CARD) alwaysFor.set(id, (alwaysFor.get(id) ?? new Set()).add(kindOf(a.url, a.words)))
     if (a.answer === 'decline') declined.set(id, (declined.get(id) ?? new Set()).add(exactKey(a.url, a.words)))
   }
   const covered = (t: DelegatedTask, url: string, words: string) => !!alwaysFor.get(t.id)?.has(kindOf(url, words)) || (url.startsWith('file:') && t.approvals.some(a => a.answer === 'approve-task' && !(t.record?.resumedAt && a.at < t.record.resumedAt) && kindOf(a.url, a.words) === kindOf(url, words)))

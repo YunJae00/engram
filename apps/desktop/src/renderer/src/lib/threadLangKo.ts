@@ -77,7 +77,7 @@ export const WORK_KO: Record<string, string | ((arg: string) => string)> = {
   Bash: '필요한 작업 하는 중', PowerShell: '필요한 작업 하는 중', Shell: '필요한 작업 하는 중',
   file_read: arg => `${name(arg)} 읽는 중`, file_read_workbook: arg => `${name(arg)} 읽는 중`, file_read_package: arg => `${name(arg)} 읽는 중`,
   render_file: 'PDF/이미지 만드는 중', file_create_copy: arg => `${name(arg)} 저장하는 중`, file_create_workbook: arg => `${name(arg)} 저장하는 중`, file_edit_package: arg => `${name(arg)} 고치는 중`,
-  find_files: arg => `“${arg}” 파일 찾는 중`, file_move: '파일 옮기는 중', open_skill: '배운 방법 읽는 중',
+  find_files: arg => `“${arg}” 파일 찾는 중`, file_move: '파일 옮기는 중', delete_file: '파일 지워도 되는지 여쭤보는 중', open_skill: '배운 방법 읽는 중',
   outage: '응답이 없어서 잠시 뒤 다시 보내요',
   task_plan: '할 일 순서 정하는 중', report_result_check: '확인 결과 정리하는 중', collect_results: '모은 내용을 확인하는 중',
   artifact_read: arg => `${name(arg)} 읽는 중`,

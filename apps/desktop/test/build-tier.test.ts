@@ -18,7 +18,7 @@ vi.mock('../src/main/brain-connections.js', async original => (await import('./a
 const names = (tools: { name: string }[]): string[] => tools.map(tool => tool.name).sort()
 const noAttachments = { context: '', paths: [], evidencePaths: [], tools: [] }
 const READS = [
-  'app_read', 'app_text', 'ask_peer', 'ask_person', 'assign', 'build', 'choose', 'connect', 'desk_activity', 'excel_read',
+  'app_read', 'app_text', 'ask_peer', 'ask_person', 'assign', 'build', 'choose', 'connect', 'delete_file', 'desk_activity', 'excel_read',
   'excel_workbooks', 'file_move', 'file_read', 'file_read_package', 'file_read_workbook', 'find_files', 'find_procedure', 'friend', 'hover',
   'keep_in_mind', 'list_apps', 'list_windows', 'look', 'look_desktop', 'notifications', 'open_page', 'outlook_calendar', 'outlook_mail',
   'outlook_read', 'page_each', 'page_steps', 'permission_state', 'ppt_read', 'preferences', 'press', 'press_key', 'press_point', 'propose_edit',

@@ -477,6 +477,7 @@ export const ko4 = {
   'room.not_text': '글만 보낼 수 있어요',
   'room.file_refused': '파일을 보낼 수 없었어요. 작은 파일 세 개까지 보낼 수 있어요',
   'card.friendLog': '친구들과 주고받은 기록을 모두 지울까요?',
+  'card.deleteFile': '{name} 파일을 지울까요?',
   'composer.dropHere': '여기에 놓아 주세요',
   'composer.mention': '부를 수 있는 팀원',
   'composer.attachPhoto': '사진 첨부',

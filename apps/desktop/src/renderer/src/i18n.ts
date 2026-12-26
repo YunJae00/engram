@@ -193,6 +193,7 @@ export const en = {
   'room.not_text': 'Only text can be sent',
   'room.file_refused': 'The files couldn\'t go. Up to three small files can be sent',
   'card.friendLog': 'Delete everything exchanged with friends?',
+  'card.deleteFile': 'Delete the file {name}?',
   'sidebar.noMatches': 'No matches found',
   'sidebar.empty': 'Your conversations will appear here.',
   'sidebar.folderName': 'Folder name',

@@ -9,7 +9,7 @@ import { artifactDirectory, CORE_OUTPUTS, findArtifact, kindOf, previousVersions
 import { fitImage } from './image-fit.js'
 import { renderTool } from './render-file.js'
 
-export const appFileHost: FileHost = { app, assertDesktopTurnNotStopped, fitImage, renderTool }
+export const appFileHost: FileHost = { app, assertDesktopTurnNotStopped, fitImage, renderTool, trash: path => shell.trashItem(path) }
 
 const VIEWABLE = new Set(['.md', '.txt', '.csv', '.tsv', '.json', '.html', '.svg', '.py', '.js', '.ts', '.sh', '.ps1'])
 const THUMBS = new Set(['.png', '.jpg', '.jpeg'])

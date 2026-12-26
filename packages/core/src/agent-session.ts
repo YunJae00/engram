@@ -4,7 +4,7 @@ import type { EmitterRow, ToolSessionJob, ToolSessionResult } from './engine/typ
 import type { AgentLoopDeps, AgentLoopOptions, AgentLoopResult, AgentLoopStep } from './agent-loop.js'
 import { withinBudget, toolBudgetMs, ToolOverBudget } from './tool-budget.js'
 import { sessionMenu } from './session-menu.js'
-import { runAgentLoop, said } from './agent-loop.js'
+import { runAgentLoop, said, toldOf } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import { readGate } from './read-gate.js'
 import { classifyEngineError, DESKTOP_TOOL_ISOLATION_MESSAGE, EngineCallError, NATIVE_OUTPUT_BYTES, type ToolSessionCall } from './engine/types.js'
@@ -328,7 +328,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       options.onMetric?.({ kind: 'observation', fullChars: observation.length, sentChars: (modelObservation ?? observation).length })
       signal.throwIfAborted()
       await options.onObservation?.(tool.name, observation, committed ? desktopStepArgs(tool.name, args) : undefined)
-      const completedStep = { tool: tool.name, args: desktopStepArgs(tool.name, args), observation, ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(committed ? { committed: true } : {}) }
+      const completedStep = { tool: tool.name, args: desktopStepArgs(tool.name, args), observation, ...toldOf(tool, observation), ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(committed ? { committed: true } : {}) }
       if (committedStep) Object.assign(committedStep, completedStep)
       else steps.push(completedStep)
       const ask = parseAsk(observation)
@@ -343,7 +343,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
         ...(collection.pending() ? [collection.pending()!] : []),
         ...(planned ? [`Observation step ${steps.length}`, ...(plan.pending() ? [plan.pending()!] : [])] : []),
       ]
-      const shown = delivered(tool, modelObservation ?? observation)
+      const shown = delivered(tool, modelObservation ?? completedStep.told ?? observation)
       const result = notes.length ? `${shown}\n(${notes.join('; ')})` : shown
       const said = takeSteer()
       if (said.length) renew()

@@ -926,10 +926,6 @@
       "prose": 168,
       "owner": "step3-pgen-g"
     },
-    "apps/desktop/src/main/file-move.ts": {
-      "prose": 180,
-      "owner": "step3-pgen-c"
-    },
     "apps/desktop/src/main/ipc.ts": {
       "prose": 164,
       "owner": "step3-pgen-d"
@@ -1039,11 +1035,11 @@
       "owner": "step3-pgen-g"
     },
     "packages/core/src/document-tools.ts": {
-      "prose": 725,
+      "prose": 556,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/file-work.ts": {
-      "prose": 188,
+      "prose": 173,
       "owner": "step3-pgen-g"
     },
     "packages/core/src/file-workbook.ts": {

@@ -39,7 +39,7 @@ const WORK: Record<string, string | ((arg: string) => string)> = {
   Bash: 'Running a command', PowerShell: 'Running a command', Shell: 'Running a command',
   file_read: arg => `Reading ${fileName(arg)}`, file_read_workbook: arg => `Reading the workbook ${fileName(arg)}`, file_read_package: arg => `Reading the document ${fileName(arg)}`,
   render_file: 'Rendering a file', file_create_copy: arg => `Saving ${fileName(arg)}`, file_create_workbook: arg => `Saving ${fileName(arg)}`, file_edit_package: arg => `Updating ${fileName(arg)}`,
-  find_files: arg => `Finding files named like “${arg}”`, file_move: 'Moving files', open_skill: 'Reading a how-to it was shown',
+  find_files: arg => `Finding files named like “${arg}”`, file_move: 'Moving files', delete_file: 'Asking before deleting a file', open_skill: 'Reading a how-to it was shown',
   outage: 'No answer came back; sending again shortly',
   task_plan: 'Planning the steps', report_result_check: 'Reporting the check', collect_results: 'Checking collected details',
   artifact_read: arg => `Reading ${fileName(arg)}`,

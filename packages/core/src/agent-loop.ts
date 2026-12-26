@@ -39,6 +39,7 @@ interface ToolShape {
   buildOnly?: true
   run(args: Record<string, unknown>, context: AgentToolContext): Promise<string>
   runRich?(args: Record<string, unknown>, context: AgentToolContext): Promise<ToolOutcome>
+  told?(observation: string): string
   closes?: true | ((args: Record<string, unknown>) => boolean)
   finishes?: true
   facts?: true
@@ -96,9 +97,15 @@ export interface AgentLoopStep {
   tool: string
   args: Record<string, unknown>
   observation: string
+  told?: string
   observedAfterAction?: boolean
   seeded?: boolean
   facts?: true
+}
+
+export const toldOf = (tool: { told?(observation: string): string }, observation: string): { told?: string } => {
+  const told = tool.told?.(observation)
+  return told === undefined || told === observation ? {} : { told }
 }
 
 export interface FileCard { name: string; href: string; replaces?: string[] }
@@ -228,7 +235,7 @@ async function followRead(
     .run(next.args, { task, read: readSoFar(steps, options.history), onObservedAfterAction: () => { observedAfterAction = true }, ...(options.signal ? { signal: options.signal } : {}) })
     .catch((err: unknown) => { observedAfterAction = false; return `that did not work: ${err instanceof Error ? err.message : String(err)}` })
   options.onObservation?.(tool.name, observation)
-  steps.push({ tool: tool.name, args: next.args, observation: observation.slice(0, OBSERVATION_CAP), ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(tool.facts ? { facts: true } : {}) })
+  steps.push({ tool: tool.name, args: next.args, observation: observation.slice(0, OBSERVATION_CAP), ...toldOf(tool, observation.slice(0, OBSERVATION_CAP)), ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(tool.facts ? { facts: true } : {}) })
   return true
 }
 
@@ -345,7 +352,7 @@ async function agentLoop(
     }
     options.onMetric?.({ kind: 'tool', operation: tool.name, ms: Math.round(performance.now() - toolStarted) })
     await options.onObservation?.(parsed.tool, observation, committed ? desktopStepArgs(parsed.tool, parsed.args) : undefined)
-    steps.push({ tool: parsed.tool, args: desktopStepArgs(parsed.tool, parsed.args), observation, ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(committed ? { committed: true } : {}), ...(tool.facts ? { facts: true } : {}) })
+    steps.push({ tool: parsed.tool, args: desktopStepArgs(parsed.tool, parsed.args), observation, ...toldOf(tool, observation), ...(observedAfterAction ? { observedAfterAction: true } : {}), ...(committed ? { committed: true } : {}), ...(tool.facts ? { facts: true } : {}) })
     await followRead(deps, task, steps, options, followed)
   }
   return wrapUp('calls')
