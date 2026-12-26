@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, expect, it } from 'vitest'
-import { AUTO_REVIEW, continuationPrompt, createTask, LATE_CEILING_MS, LOOKUP_MAX_CALLS, MEMBER_RULE, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { AUTO_REVIEW, continuationPrompt, createTask, LATE_CEILING_MS, MEMBER_RULE, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { lively } from './helpers/fake-clock.js'
 import { type TurnKit } from '../src/main/team-runner.js'
 import { teamRunner } from './peer-room.js'
@@ -38,10 +38,11 @@ it('runs a lookup member with reading tools only and a time box, and a making me
   const members = await w.job([{ brief: '서울 오늘 날씨' }, { brief: '엑셀로 정리', make: true }])
   const [lookup, work] = w.seen
   expect(lookup!.tools.sort()).toEqual(['ask_person', 'hand_back', 'look', 'open_page', 'read_pages', 'search_web'])
-  expect(lookup!.options).toMatchObject({ role: 'teammate', maxCalls: LOOKUP_MAX_CALLS })
+  expect(lookup!.options).toMatchObject({ role: 'teammate' })
+  expect(lookup!.options.maxCalls).toBeUndefined()
   expect(lookup!.options.finishNow).toBeInstanceOf(AbortSignal)
   expect(lookup!.options.deadlineMs).toBeUndefined()
-  expect([TEAM_ANSWER_MS, LATE_CEILING_MS, LOOKUP_MAX_CALLS]).toEqual([28_000, 90_000, 6])
+  expect([TEAM_ANSWER_MS, LATE_CEILING_MS]).toEqual([28_000, 90_000])
   expect(lookup!.options.lookup).toBe(true)
   expect(lookup!.options.native).toBeUndefined()
   expect(lookup!.options.persona?.rule).toBe(MEMBER_RULE)
@@ -125,8 +126,9 @@ it('a lookup member told a page needs the person reads on instead of ending the 
     toolsFor: async () => ['open_page', 'search_web', 'ask_person'].map(name => ({ ...tool(name), run: async () => wall })) }
   const [one] = await assigned(paths, team, kit, created.id, [{ brief: '서울 오늘 날씨' }])
   expect(one).toMatchObject({ state: 'done', review: ACCEPTED, result: '서울 12도', sources: ['https://weather.example'] })
-  expect(said.filter(line => line.includes('ASK: '))).toEqual([`ask_person: ${wall}`])
-  expect(said[0]).toContain('needs the person')
+  expect(said.filter(line => line.includes('ASK: '))).toEqual([])
+  expect(said).toHaveLength(3)
+  for (const line of said) expect(line).toContain('needs the person')
 })
 
 it('hands the lead each member\'s hand-back with its page and does not wait for a straggler past the limit, which is unfinished', async () => {

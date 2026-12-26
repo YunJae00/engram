@@ -252,7 +252,7 @@ async function peerAnswer(world: World, team: ReturnType<typeof teamRunner>, sen
   work.end()
   const wrote = partWrote(ran, work.cut())
   if (crash?.aborted && !stop.aborted) return
-  const back = work.back(), text = back ? work.said() : wrote?.answer.trim() ?? ''
+  const back = work.back(wrote?.answer), text = back ? work.said() : wrote?.answer.trim() ?? ''
   await finish(paths, to, item.id, text ? 'done' : 'failed')
   await team.peerBack(job, part, back ? { state: 'done', handBack: back } : signal.aborted ? { state: 'stopped' } : wrote ? { state: 'done', answer: text } : { state: 'failed' })
 }

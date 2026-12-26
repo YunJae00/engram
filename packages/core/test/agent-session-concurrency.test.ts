@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { LINES, READ_BYTES, runToolSession, SESSION_MAX_CALLS } from '../src/agent-session.js'
 import { READS_AT_ONCE } from '../src/read-gate.js'
-import { HAND_BACK_MS, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS } from '../src/team-hire-tools.js'
+import { HAND_BACK_MS, TEAM_ANSWER_MS } from '../src/team-hire-tools.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 
 const workdir = 'C:/tmp' as EngineCwd
@@ -225,8 +225,7 @@ it('derives the read caps from measured page costs: a read at the slowest p90 fi
   expect(TEAM_ANSWER_MS - HAND_BACK_MS).toBeGreaterThanOrEqual(slowest)
   expect(READ_BYTES).toBeGreaterThanOrEqual(MEASURED.search_web.maxChars)
   expect(MEASURED.teammateFirstCallBytes + READS_AT_ONCE * READ_BYTES).toBeLessThanOrEqual(LINES.reading.stop)
-  expect(LOOKUP_MAX_CALLS).toBe(READS_AT_ONCE * 2)
-  expect(LOOKUP_MAX_CALLS / READS_AT_ONCE * slowest + HAND_BACK_MS).toBeLessThanOrEqual(TEAM_ANSWER_MS)
+  expect(2 * slowest + HAND_BACK_MS).toBeLessThanOrEqual(TEAM_ANSWER_MS)
 })
 
 it('starts three page reads at once on a teammate line, where the fourth waits for room', async () => {
@@ -247,6 +246,6 @@ it('starts three page reads at once on a teammate line, where the fourth waits f
     await new Promise<void>(go => gates.push(go))
     open.delete(index)
     return `results for ${String(args['query'])}`
-  })] }, '등대 개방 시간 찾아줘', { lookup: true, maxCalls: LOOKUP_MAX_CALLS })
+  })] }, '등대 개방 시간 찾아줘', { lookup: true })
   expect(Math.max(...seen)).toBe(3)
 })

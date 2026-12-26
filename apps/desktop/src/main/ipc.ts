@@ -1573,7 +1573,7 @@ export function registerIpc(ctx: VaultContext): Voice {
       if (ran.passed && !signal.aborted) broadcast({ type: 'chat:done', channel, text: '' })
       peer?.end()
       const own = partWrote(ran.result, !!peer?.cut())
-      const back = peer?.back()
+      const back = peer?.back(own?.answer)
       if (!own && !back && (peer?.cut() || peer?.timedOut()) && !signal.aborted) { turnOutcomes.set(channel, { answer: '', asked: false, unfinished: false, steps: 0, tokensUsed, cause: 'timed-out' }); return }
       if (!own && (!back || signal.aborted)) throw ran.failure
       const result: AgentLoopResult = back ? { fellBack: false, ...own, answer: peer!.said(), steps: own?.steps ?? [] } : own!

@@ -70,7 +70,7 @@ export function browserReadBatch(courier: WebCourier, signIn?: SignIn, emit?: (m
         }
         return JSON.stringify({ summary: `Batch read: ${completed}/${requests.length} readiness checks passed. Page readiness is not task completion.`, completed, requested: requests.length, pages: reports })
       } catch (error) {
-        context.signal?.throwIfAborted()
+        if (!reports.length) context.signal?.throwIfAborted()
         return `${completed ? '' : 'that did not work: '}${JSON.stringify({ summary: `Batch stopped: ${completed}/${requests.length} readiness checks passed; the next read failed. Continue only unfinished reads.`, error: error instanceof Error ? error.message : String(error), completed, requested: requests.length, pages: reports })}`
       } finally { emit?.({ kind: 'batch', completed, requested: requests.length }) }
     },

@@ -401,3 +401,18 @@ it('the retry control sends the part once more, and a part already sent again is
   expect((await listTasks(desk.paths)).filter(task => task.from?.job === job.id)).toHaveLength(2)
   expect((await desk.room('가온')).filter(line => line.startsWith('→'))).toEqual(['→다솜:failed'])
 })
+
+it('a named teammate whose turn on a request ends with words and unfinished calls is home once: its words go back and no second turn continues the request', async () => {
+  const desk = await peerDesk(['미르', '하람'], async step => {
+    if (step.extra?.report) return said('하람이 알아왔어요.')
+    if (step.extra?.peer) return { ...said('자전거 보관소는 지하 1층에 있어요'), unfinished: true, unfinishedReason: '자전거 보관소는 지하 1층에 있어요', delivered: false }
+    await step.use('assign', { ask: '자전거 보관소', parts: [part('하람', '자전거 보관소 자리')] })
+    return said('하람한테 맡겼어요.')
+  })
+  await desk.chat('미르', '자전거 보관소 어디 있는지 하람한테 알아봐 달라고 해 줘')
+  await desk.idle()
+  expect(desk.turns.filter(turn => turn.peer).map(turn => turn.bot)).toEqual(['하람'])
+  expect((await desk.jobs('하람')).at(-1)).toMatchObject({ state: 'done' })
+  expect((await desk.jobs('미르'))[0]!.team!.members.map(m => [m.role, m.ended, m.result])).toEqual([['하람', undefined, '자전거 보관소는 지하 1층에 있어요']])
+  expect(desk.turns.filter(turn => turn.report)).toHaveLength(1)
+})

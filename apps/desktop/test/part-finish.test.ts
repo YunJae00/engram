@@ -87,7 +87,7 @@ for (const id of ['claude', 'codex'] as const) {
     expect(work.timedOut()).toBe(false)
   })
 
-  it(`${id}: a read still running at the finish moment is dropped and answered with the finish line, in the same session`, async () => {
+  it(`${id}: a read still running at the finish moment that holds nothing is ended, says it was cut with nothing and gives the finish line, in the same session`, async () => {
     const { open, dropped } = pages(900, new Set([2]))
     const work = peerWork(peerOf(20_000), [open], [])
     let late = '', done = false
@@ -102,7 +102,7 @@ for (const id of ['claude', 'codex'] as const) {
     await vi.waitFor(() => expect(done).toBe(true))
     await ran
     work.end()
-    expect(late).toBe(ANSWER_FROM_THIS)
+    expect(late).toBe(`Cut by the clock before anything arrived.\n\n${ANSWER_FROM_THIS}`)
     expect(dropped).toHaveLength(1)
     expect(sessions).toEqual(['bot-berth'])
     expect(work.back()?.items).toHaveLength(1)

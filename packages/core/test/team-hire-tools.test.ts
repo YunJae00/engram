@@ -5,11 +5,10 @@ import { describe, expect, it } from 'vitest'
 import { createBot, createTask, listTasks, parseAsk, TASK_TOKEN_BUDGET, updateTask, type DelegatedTask, type TeamMember, type VaultPaths } from '../src/index.js'
 import { continuationPrompt, hireRefusal, type HandBack } from '../src/delegated-tasks.js'
 import { promptParts } from '../src/prompt.js'
-import { READS_AT_ONCE } from '../src/read-gate.js'
 import type { AgentTool } from '../src/agent-loop.js'
 import { ANSWER_NOW, runToolSession } from '../src/agent-session.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
-import { handBackTool, MEMBER_RULE, LOOKUP_MAX_CALLS, TEAM_ANSWER_MS, HAND_BACK_MS, ANSWER_FROM_THIS, keepNames, keepSources, calendarLine, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
+import { handBackTool, MEMBER_RULE, TEAM_ANSWER_MS, HAND_BACK_MS, ANSWER_FROM_THIS, keepNames, keepSources, calendarLine, AUTO_REVIEW, skipWalls, MEMBER_BLOCKED, memberLifecycle, memberPersona, memberTask, settleMember, teamNote, teamTree } from '../src/team-hire-tools.js'
 import * as hireTools from '../src/team-hire-tools.js'
 import { askPart, assignTool, steerTool, teamContext, TEAM_LINES_CHARS, type AssignHost } from '../src/company-tools.js'
 import { peerRefusal } from '../src/bot-inbox.js'
@@ -67,7 +66,7 @@ describe('team hire tools', () => {
   })
   it('a refused hand-back still leaves its sound items as what the part has, so a part cut for time right after is not empty', async () => {
     const received: { back: HandBack; ready: boolean }[] = []
-    const tool = handBackTool({ brief: '동네 수영장 자유 수영 시간' }, () => 9000, (back, ready) => received.push({ back, ready }), new Set(['수영장 안내문.pdf']))
+    const tool = handBackTool({ brief: '동네 수영장 자유 수영 시간' }, () => 9000, (back, ready) => received.push({ back: back!, ready }), new Set(['수영장 안내문.pdf']))
     const call = (items: unknown[]) => tool.run({ items, status: 'done' }, { task: '' }).then(JSON.parse)
     const open = { text: '평일 자유 수영은 아침 6시부터예요.', sources: ['https://pool.example/hours'] }, fee = { text: '한 번에 4,000원이에요.', sources: ['수영장 안내문.pdf'] }
     expect(await call([open, { text: '주말 시간은 못 찾았어요.', sources: [] }, fee])).toEqual({ accepted: false, reason: 'Every item needs text and sources.' })
@@ -82,7 +81,7 @@ describe('team hire tools', () => {
   it('with no time left for another round a hand-back with a bad item is taken with the items that pass, and one with none that pass is still refused', async () => {
     const received: { back: HandBack; ready: boolean }[] = []
     let left = 9000
-    const tool = handBackTool({ brief: '시립 도서관 열람실 여는 시간' }, () => left, (back, ready) => received.push({ back, ready }), new Set(['도서관 소식지.pdf']))
+    const tool = handBackTool({ brief: '시립 도서관 열람실 여는 시간' }, () => left, (back, ready) => received.push({ back: back!, ready }), new Set(['도서관 소식지.pdf']))
     const call = (items: unknown[]) => tool.run({ items, status: 'done' }, { task: '' }).then(JSON.parse)
     const hours = { text: '열람실은 아침 7시에 열어요.', sources: ['https://library.example/hours'] }, seats = { text: '자리는 240석이에요.', sources: ['도서관 소식지.pdf'] }
     const loose = { text: '휴관일은 둘째 월요일이에요.', sources: ['도서관 휴관 안내 어딘가'] }
@@ -101,7 +100,7 @@ describe('team hire tools', () => {
     const one = memberLifecycle.create(state.task, null, { role: 'Ulleungdo', brief: 'Find November ferry departures', want: 2, period: { from: '2026-11-01', to: '2026-11-30' } }, '2026-11-30T00:00:00.000Z')
     const received: { back: Parameters<Parameters<typeof handBackTool>[2]>[0]; ready: boolean }[] = []
     let left = 9000
-    const tool = handBackTool(one, () => left, (back, ready) => received.push({ back, ready }))
+    const tool = handBackTool(one, () => left, (back, ready) => received.push({ back: back!, ready }))
     const item = { text: '  09:15  Ulleungdo → Pohang  ', sources: ['https://ferry.example/schedule?day=01&boat=A', 'https://port.example/notice'], date: '2026-11-10' }
     const call = (items: unknown[], status = 'done') => tool.run({ items, status }, { task: '' }).then(JSON.parse)
     expect((await call([{ ...item, sources: [] }])).reason).toContain('source')
@@ -283,7 +282,6 @@ describe('team hire tools', () => {
     expect(TEAM_ANSWER_MS + MERGE_MS + 2_000).toBeLessThanOrEqual(35_000)
     expect((TEAM_ANSWER_MS - 6_000 - PLAN_MS) / 2).toBeGreaterThanOrEqual(5_000)
     expect(REVIEW_MS).toBeLessThan(MERGE_MS)
-    expect(LOOKUP_MAX_CALLS).toBe(READS_AT_ONCE * 2)
     const told = await toldToFinish([{ name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => 'read' }], [0, 0], [0])
     const back = handBackTool({ id: 'm1', parentId: null, depth: 1, role: 'r', brief: 'b', lookup: true, state: 'working', sessionKey: 'k', hiredAt: '' }, () => 0, () => undefined)
     expect(HAND_BACK_MS).toBeLessThan(TEAM_ANSWER_MS / 2)
@@ -427,7 +425,7 @@ describe('team hire tools', () => {
     expect(readCard(card).parts.slice(1).map(one => one.sources)).toEqual([['https://port.example/wando'], ['https://port.example/yeosu']])
   })
 
-  it('a lookup member skips a source that needs the person instead of asking about it; its own ask_person still asks', async () => {
+  it('a lookup member skips a source that needs the person instead of asking about it, and its own ask_person asks nobody either', async () => {
     const ask = 'ASK: {"question":"열린 페이지에서 로그인이나 확인을 마치고 다 되면 알려줘.","options":[]}'
     const tool = (name: string, runRich = false) => ({ name, effect: 'read' as const, description: '', argsSchema: {}, run: async () => ask, ...(runRich ? { runRich: async () => ({ text: ask }) } : {}) })
     const skipped = await skipWalls(tool('open_page')).run({ url: 'https://search.example/?q=서울' }, { task: '' })
@@ -436,7 +434,9 @@ describe('team hire tools', () => {
     expect(skipped).not.toMatch(/open_page|https:/)
     expect((await skipWalls(tool('open_page', true)).runRich!({}, { task: '' })).text).toContain('was not read')
     expect(await skipWalls({ ...tool('read_pages'), run: async () => 'page text' }).run({}, { task: '' })).toBe('page text')
-    expect(parseAsk(await skipWalls(tool('ask_person')).run({}, { task: '' }))?.question).toContain('로그인')
+    const asked = await skipWalls(tool('ask_person')).run({}, { task: '' })
+    expect(parseAsk(asked)).toBeNull()
+    expect(asked).toContain('name this as the missing part')
   })
 
   it('the team note shows every waiting part\'s question and what the others handed back, with no tool to call', () => {

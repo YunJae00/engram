@@ -5,7 +5,7 @@ import { judged, JUDGED, openRuleLines } from './rules.js'
 import { continuationPrompt, type DelegatedTask, type TeamMember } from '../src/delegated-tasks.js'
 import { inside, unwrapped } from './outside-text.js'
 import { withoutRepeats } from '../src/search-template.js'
-import { keepSources, LOOKUP_MAX_CALLS, MEMBER_RULE, memberPersona, settleMember } from '../src/team-hire-tools.js'
+import { keepSources, MEMBER_RULE, memberPersona, settleMember } from '../src/team-hire-tools.js'
 import { runToolSession } from '../src/agent-session.js'
 import type { Engine, EngineCwd, ToolSessionJob } from '../src/engine/types.js'
 
@@ -55,7 +55,6 @@ test('4. a link the helper was never shown stays in its sentence as the helper w
 test('5. a counted ask searches again only by the member\'s own rule: one more search and never a third, each call running until the part is told to finish', async () => {
   expect(judged(MEMBER_RULE, memberPersona({ role: 'r', lookup: true } as TeamMember))).toEqual(JUDGED)
   expect(MEMBER_RULE).not.toMatch(/\p{Script=Hangul}/u)
-  expect(LOOKUP_MAX_CALLS).toBe(6)
   const rows = 'results for "새 빵집" at https://search.example/?q=bakery:\n- 밀밭 빵집 개점 — https://bakery.example/a — 3월 4일'
   let calls = 0
   const search: AgentTool = { name: 'search_web', effect: 'read', description: '', argsSchema: {}, run: async () => { calls += 1; return rows } }

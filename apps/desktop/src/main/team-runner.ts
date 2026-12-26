@@ -1,5 +1,5 @@
 import { botOfPlace, roomOfChannel, workChannel } from '../shared/place.js'
-import { EngineCallError, jobBoard, landedLine, withNotes, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, partWindowMs, LATE_CEILING_MS, handBackTool, inboxItem, keepNames, listTasks, LOOKUP_MAX_CALLS, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, personStarted, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
+import { EngineCallError, jobBoard, landedLine, withNotes, continuationPrompt, outputCards, addressable, askPart, dropPart, jobPart, partName, askTeammateTool, changeLinks, linkDecision, linkRoster, readLinks, backgroundOpen, jobDueMs, partWindowMs, LATE_CEILING_MS, handBackTool, inboxItem, keepNames, listTasks, wordsBack, memberLifecycle, memberOpen, memberPersona, memberTask, noteDone, peerLanded, personStarted, rootLeft, rootOf, runBot, TEAM_ANSWER_MS, teamNote, updateTask, type AgentLoopResult, type AgentTool, type DelegatedTask, type Engine, type EnqueueResult, type MemberOutcome, type MemberRedo, type PeerBack, type PeerSend, type SentWho, type TeamMember, type FileCard, type ToolSessionJob, type VaultPaths } from 'core'
 import { withAttached } from 'core/src/attached-names'
 import type { Ask } from './page-actions.js'
 import { asBackground, asPersonJob, inCallerSlot, workerPool } from './worker-pool.js'
@@ -144,8 +144,8 @@ export function teamRunner(deps: {
     live.set(key, entry)
     if (!control.signal.aborted) openFollowUps(lane)
     control.signal.addEventListener('abort', () => closeFollowUps(lane), { once: true })
-    let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = ''
-    const takeSteer = (): string[] => { const said = takeFollowUps(lane); if (said.length) { handed = candidate = undefined; handBackAttempted = false } return said }
+    let handed: NonNullable<MemberOutcome['handBack']> | undefined, candidate: NonNullable<MemberOutcome['handBack']> | undefined, handBackAttempted = false, handBackRefusal = '', over = false, words = ''
+    const takeSteer = (): string[] => { const said = takeFollowUps(lane); if (said.length) { handed = candidate = undefined; handBackAttempted = over = false } return said }
     const steering = { takeSteer, steered: (heard: AbortSignal) => followUpSaid(lane, heard) }
     const stepped = (line: string): void => { notePartStep(key, line) }
     let retry = false, next: string | undefined, used = 0, role = id, goal = '', askRoom = { botId: '' } as { room?: string | undefined; botId: string }, board = '', source: { botId: string; id: string } | undefined, due = Date.now() + answerMs, windowMs = answerMs
@@ -204,7 +204,7 @@ export function teamRunner(deps: {
         } while (!control.signal.aborted && takeSteer().length)
         else {
           const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup)
-          const handBack = handBackTool(me, left, (back, ready) => { candidate = back; if (ready) handed = back }, names)
+          const handBack = handBackTool(me, left, (back, ready, wrote) => { if (back) candidate = back; if (ready) { handed = back; over = true; words = wrote ?? '' } }, names, () => finish.now.aborted)
           const timed = async <T>(tool: AgentTool, work: () => Promise<T>): Promise<T> => {
             if (tool.effect !== 'read') acted = true
             inTools++
@@ -219,8 +219,8 @@ export function teamRunner(deps: {
             const out = await handBack.run(args, context)
             handBackRefusal = out
             if (!handed) flog('team', `hand-back not taken role=${role}: ${out.slice(0, 200)}`)
-            if (handed && followUpsWaiting(lane)) { handed = candidate = undefined; handBackAttempted = false }
-            else if (handed) { closeFollowUps(lane); toolRound.abort() }
+            if (over && followUpsWaiting(lane)) { handed = candidate = undefined; handBackAttempted = over = false }
+            else if (over) { closeFollowUps(lane); toolRound.abort() }
             return out
           } }].map(noted)
           let prompt = memberTask(me, goal, redo, new Date(), {}, board)
@@ -235,13 +235,13 @@ export function teamRunner(deps: {
               waitingForPerson: () => waitsForPerson(key), ...steering,
               onStep: line => { heard(); stepped(line) },
               onToken: () => { heard(); begun() },
-              ...(me.lookup ? { lookup: true, maxCalls: LOOKUP_MAX_CALLS, finishNow: finish.now } : {}),
-            }).catch((error: unknown): AgentLoopResult => { if (handed && !control.signal.aborted) return { answer: '', steps: [], fellBack: false }; throw error }), control.signal)
+              ...(me.lookup ? { lookup: true, finishNow: finish.now } : {}),
+            }).catch((error: unknown): AgentLoopResult => { if (over && !control.signal.aborted) return { answer: '', steps: [], fellBack: false }; throw error }), control.signal)
             if (!round && me.lookup) flog('team', `first-step role=${role} ms=${Date.now() - stepAt} answered=${!!result.answer.trim()}`)
             answer = result.answer; asked = !!result.asked; cards.push(...result.files ?? [])
             const late = control.signal.aborted ? [] : takeSteer()
             if (late.length) { prompt = late.join('\n\n'); continue }
-            if (handed) break
+            if (over) break
             if (round < Math.floor(left() / REPORT_ROUND_MS) && !control.signal.aborted && !result.asked && !result.budgetExhausted) {
               if (handBackAttempted) { prompt = handBackRefusal; continue }
             }
@@ -251,9 +251,10 @@ export function teamRunner(deps: {
       } catch (error) { errored = true; refusedKind = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota' || error.kind === 'rate'); if (error instanceof EngineCallError) cause = causeOfKind(error.kind); failing = error instanceof Error ? error.message : String(error); flog('team', error) }
       closeFollowUps(lane)
       finish.stop()
-      if (finish.now.aborted && !handed && !candidate) timedOut = true
+      const given = handed ?? candidate ?? (finish.now.aborted ? wordsBack(answer || words, sources) : undefined)
+      if (finish.now.aborted && !given) timedOut = true
       watch.release()
-      const back = (handed || candidate && handBackAttempted) && !halting.has(leadChannel) && !signal?.aborted ? handed ?? candidate : undefined
+      const back = !halting.has(leadChannel) && !signal?.aborted ? given : undefined
       const outcome: MemberOutcome = { ...(back ? { answer: '', handBack: back } : asked && !control.signal.aborted ? { answer, asked: true } : { answer }), files: cards }
       clearTimeout(hardStop)
       reading.delete(key)

@@ -483,7 +483,7 @@ export function taskRunner(deps: {
     if (peer) briefs.delete(peerItemId(started.from!.job, started.from!.part))
     const refused = refusedThisTurn.delete(id)
     approved.set(id, (approved.get(id) ?? []).filter(grant => !grant.url.startsWith('engram://app/')))
-    const outcome = deps.outcome(request.channel ?? '')
+    const ended = deps.outcome(request.channel ?? ''), outcome = peer && ended ? { ...ended, unfinished: false } : ended
     said.set(id, [said.get(id), request.message, outcome?.said].filter(Boolean).join('\n'))
     const trail = [...earlier, ...(outcome?.trail ?? [])]
     trails.set(id, trail)

@@ -262,6 +262,7 @@ class WarmSession {
           const content = (message as { message: { content: unknown } }).message.content, text = textOf(content)
           if (text && this.turn) this.turn.answer = text
           failure = (message as { error?: unknown }).error
+          flog('engine-call-blocks', JSON.stringify(blocks(content).map(block => ({ kind: block.type, size: JSON.stringify(block).length }))))
           if (Array.isArray(content) && content.some(block => (block as { type?: unknown })?.type === 'tool_use')) this.noteBeforeCall()
           continue
         }

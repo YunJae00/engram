@@ -1,8 +1,9 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { engineCwd, handBackTool, initVault, LOOKUP_MAX_CALLS, memberPersona, memberTask, runBot, type AgentTool } from 'core'
+import { engineCwd, handBackTool, initVault, memberPersona, memberTask, runBot, type AgentTool } from 'core'
 import { sampleEngine } from './sample-engine.mts'
+import { initLog } from '../src/main/flog.js'
 
 const rounds = Number(process.argv[2] ?? 10), readFor = Number(process.argv[3] ?? 6_000), readMs = Number(process.argv[4] ?? 1_200)
 const cutMid = process.argv[5] === 'cut', atOnce = cutMid || process.argv[5] === 'at-once'
@@ -14,6 +15,7 @@ const results = (query: string): string => [`results for "${query}" at https://s
 const sample = await sampleEngine()
 const root = join(fileURLToPath(new URL('../../../', import.meta.url)), 'tmp', 'samples')
 await mkdir(root, { recursive: true })
+initLog(root)
 const paths = await initVault(join(root, `hand-back-${sample.name}`, 'vault'), { git: false })
 const rows: { round: number; writeMs: number | null; cut: boolean; items: number; accepted: boolean; reads: number; together: number; said: string; refused: string[]; error?: string }[] = []
 for (let round = 0; round < rounds; round++) {
@@ -28,12 +30,12 @@ for (let round = 0; round < rounds; round++) {
     return out(args)
   } })
   const part = { brief, want: 4, lookup: true as const, role: '도우미' }
-  const taken = handBackTool(part, () => (toldAt ? 0 : 60_000), (back, ready) => { if (!ready) return; handedAt = performance.now(); items = back.items.length; accepted = true; over.abort() })
+  const taken = handBackTool(part, () => (toldAt ? 0 : 60_000), (back, ready) => { if (!ready) return; handedAt = performance.now(); items = back?.items.length ?? 0; accepted = true; over.abort() }, new Set(), () => !!toldAt)
   const handBack: AgentTool = { ...taken, run: async (args, context) => { const out = await taken.run(args, context); if (!accepted) refused.push(out.slice(0, 200)); return out } }
   const timer = setTimeout(() => { toldAt = performance.now(); finish.abort() }, readFor)
   try {
     said = (await runBot({ engine: sample.engine, workdir: engineCwd(paths), tools: [reading('search_web', args => results(String(args['query'] ?? ''))), reading('open_page', args => page(Math.max(0, Number(String(args['url'] ?? '').split('/').at(-1)) - 1) % stays.length)), handBack] }, memberTask(part, brief), {
-      signal: over.signal, persona: memberPersona(part), context: { language: 'Korean' }, session: `hand-back-probe-${Date.now()}-${round}`, guided: false, role: 'teammate', lookup: true, maxCalls: LOOKUP_MAX_CALLS * 4, finishNow: finish.signal,
+      signal: over.signal, persona: memberPersona(part), context: { language: 'Korean' }, session: `hand-back-probe-${Date.now()}-${round}`, guided: false, role: 'teammate', lookup: true, finishNow: finish.signal,
     })).answer.slice(0, 200)
   } catch (cause) { if (!accepted) error = String(cause).slice(0, 200) }
   clearTimeout(timer)

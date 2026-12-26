@@ -19,6 +19,7 @@ export interface AgentToolContext {
   onCommitted?(): void
   onSources?(names: string[]): void
   read?: string
+  wrote?: string
   unattended?: true
 }
 

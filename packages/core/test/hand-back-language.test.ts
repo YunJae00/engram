@@ -7,7 +7,7 @@ const handIn = async (brief: string, text: string) => {
   const task = job(brief)
   const part = memberLifecycle.create(task, null, { role: '로스터리', brief }, '2026-12-01T00:00:00.000Z')
   const kept: string[] = []
-  const out = JSON.parse(await handBackTool(part, () => 1000, back => kept.push(...back.items.map(item => item.text))).run({ items: [{ text, sources: ['https://roastery.example/menu'] }], status: 'done' }, { task: '' }))
+  const out = JSON.parse(await handBackTool(part, () => 1000, back => kept.push(...back!.items.map(item => item.text))).run({ items: [{ text, sources: ['https://roastery.example/menu'] }], status: 'done' }, { task: '' }))
   return { out, kept }
 }
 

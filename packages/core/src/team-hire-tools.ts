@@ -5,7 +5,6 @@ import { createMember, handedFrom, handedText, hireCap, jobPart, partName, relea
 import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
-import { READS_AT_ONCE } from './read-gate.js'
 import { sayFirst } from './team-tools.js'
 
 export const MEMBER_RULE = 'Hand back what you found, each item with address and date, or a short account and the files you made. The person reads items as your answer: no notes on how you read. A number not read for this exact thing is labeled. When one way fails try another, then say what is missing. Time is short: hand back as soon as the results hold your part.'
@@ -25,28 +24,27 @@ const MAKE_CAP_MS = 60_000
 export const jobDueMs = (members: readonly TeamMember[]): number => (members.some(m => m.own) ? MAKE_CAP_MS : members.some(m => !!m.then || !!m.askedBy) ? CHAIN_CAP_MS : SPLIT_CAP_MS) - RESULT_STEP_MS
 export const LATE_CEILING_MS = 90_000
 const ROUND_LEFT_MS = 6_000
-export const LOOKUP_MAX_CALLS = READS_AT_ONCE * 2
 export const ANSWER_FROM_THIS = 'No further search or read will run. Hand back now what you have, in the person\'s language.'
 export const HAND_BACK_MS = 8_000
 export const partWindowMs = (task: Pick<DelegatedTask, 'createdAt' | 'record' | 'team'>, part: Pick<TeamMember, 'hiredAt' | 'askedAt'>): number => jobDueMs(task.team?.members ?? []) - Math.max(0, Date.parse(part.hiredAt) - Math.max(Date.parse(part.askedAt ?? task.createdAt), Date.parse(task.record?.resumedAt ?? '') || 0))
 
 export function skipWalls(tool: AgentTool): AgentTool {
-  if (tool.name === 'ask_person') return tool
   const skip = (text: string): string => parseAsk(text) ? WALL_UNREAD : text
   return { ...tool, run: async (args, context) => skip(await tool.run(args, { ...context, unattended: true })), ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, { ...context, unattended: true }); return { ...out, text: skip(out.text) } } } : {}) }
 }
 
 export interface MemberOutcome { answer: string; asked?: boolean; handBack?: HandBack; files?: FileCard[] }
-export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, left: () => number, receive: (back: HandBack, ready: boolean) => void, names: ReadonlySet<string> = new Set()): AgentTool {
+export const wordsBack = (words: string, sources: Iterable<string>): HandBack | undefined => words.trim() ? { items: [{ text: words.trim(), sources: [...sources] }], status: 'partial' } : undefined
+export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, left: () => number, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false): AgentTool {
   return {
     name: 'hand_back', effect: 'read',
     facts: true,
     finishes: true,
     description: 'Hands your part back as items, each with text, its sources (addresses, or names of notes, chats, or files read) and date, plus a status: done, partial or nothing. A short part may go back while time is left.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['items', 'status'], properties: { items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['text', 'sources'], properties: { text: { type: 'string' }, sources: { type: 'array', minItems: 1, items: { type: 'string' } }, date: { type: 'string' } } } }, status: { type: 'string', enum: ['done', 'partial', 'nothing'] } } },
-    async run(args) {
+    async run(args, context) {
       const given = args as unknown as HandBack
-      if (!Array.isArray(given.items) || !['done', 'partial', 'nothing'].includes(given.status)) return JSON.stringify({ accepted: false, reason: 'Invalid hand-back.' })
+      if (!Array.isArray(given.items) || !['done', 'partial', 'nothing'].includes(given.status)) { if (told()) receive(undefined, true, context.wrote); return JSON.stringify({ accepted: false, reason: 'Invalid hand-back.' }) }
       const language = scriptLanguage(member.brief)
       const sound = (item: HandBack['items'][number]): boolean => !!item && typeof item.text === 'string' && !!item.text.trim() && Array.isArray(item.sources) && !!item.sources.length && item.sources.every(source => typeof source === 'string')
       const back: HandBack = { ...given, items: given.items.map(item => sound(item) ? { ...item, sources: item.sources.map(source => /^(https?:\/\/\S+)\s/.exec(source)?.[1] ?? source) } : item) }
@@ -54,8 +52,9 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const dated = (item: HandBack['items'][number]): boolean => !member.period || (typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date >= member.period.from && item.date <= member.period.to)
       const refused = (reply: { accepted: false; reason: string }): string => {
         const kept = back.items.filter(item => sound(item) && item.sources.every(read) && writtenIn(item.text, language) && dated(item))
-        const last = left() < ROUND_LEFT_MS
+        const last = told() || left() < ROUND_LEFT_MS
         if (kept.length) receive(structuredClone({ ...back, items: kept, status: 'partial' as const }), last)
+        else if (told()) receive(undefined, true, context.wrote)
         return JSON.stringify(kept.length && last ? { accepted: true, status: 'partial', dropped: back.items.length - kept.length } : reply)
       }
       if (!back.items.every(sound)) return refused({ accepted: false, reason: 'Every item needs text and sources.' })
@@ -64,7 +63,7 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       if (back.items.some(item => !writtenIn(item.text, language))) return refused({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief. A name in another language stays as written inside that text.` })
       if (!back.items.every(dated)) return refused({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
-      if ((back.status === 'nothing' || missing > 0) && left() >= ROUND_LEFT_MS) { receive(structuredClone(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }
+      if ((back.status === 'nothing' || missing > 0) && !told() && left() >= ROUND_LEFT_MS) { receive(structuredClone(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }
       receive(structuredClone(back), true)
       return JSON.stringify({ accepted: true, status: missing ? 'partial' : back.status, missing })
     },

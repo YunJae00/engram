@@ -1,5 +1,5 @@
 import { botOfPlace } from '../shared/place.js'
-import { activationRerank, askPeerTool, botTools, connectorTools, deskSkills, engineCwd, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, peerRoster, PROFILE_TYPE, readFriends, recallFacts, roomTool, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type Engine, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
+import { activationRerank, askPeerTool, botTools, connectorTools, deskSkills, engineCwd, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, skipWalls, peerRoster, PROFILE_TYPE, readFriends, recallFacts, roomTool, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type Engine, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
 import { standingApprovalsTool } from './approval-tools.js'
 import { workOnLane } from './agent-browser.js'
 import { availableMemory } from './available-memory.js'
@@ -73,7 +73,7 @@ const PLAN_BLOCKED = /^(team$|use_app$|delete_file$|file_create|file_edit|render
 export function roleMenu(tools: AgentTool[], role: 'lead' | 'teammate', lookup = false): AgentTool[] {
   const chat = tools.filter(tool => tool.acts === false && !tool.buildOnly)
   if (role === 'lead') return chat
-  return chat.filter(tool => !MEMBER_BLOCKED.test(tool.name) && (!lookup || LOOKUP_TOOLS.has(tool.name)))
+  return chat.filter(tool => !MEMBER_BLOCKED.test(tool.name) && (!lookup || LOOKUP_TOOLS.has(tool.name))).map(tool => tool.name === 'ask_person' ? skipWalls(tool) : tool)
 }
 
 export const chatMenu = (tools: AgentTool[]): AgentTool[] => roleMenu(tools, 'lead')

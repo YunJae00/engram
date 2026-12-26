@@ -86,7 +86,7 @@ async function steeredPart(shape: 'claude' | 'codex', kind: 'helper' | 'own', wh
     release()
     await vi.waitFor(() => expect(reported).toEqual([task.id]))
     const [m, ...rest] = await members()
-    return { steer, heard: heard.join('\n').split(AFTER).length - 1, line: heard.join('\n').includes(JSON.stringify(how === 'tell' ? tellLine(AFTER) : rebriefLine(AFTER))), calls: calls.length > 0, sessions: new Set(calls.map(one => `${one.session}#${one.pid}`)).size, closed, others: rest.length, part: { id: m!.id, state: m!.state, brief: m!.brief, said: m!.handBack?.items[0]?.text ?? m!.result } }
+    return { steer, heard: heard.join('\n').split(AFTER).length - 1, line: heard.join('\n').includes(how === 'tell' ? tellLine(AFTER) : rebriefLine(AFTER)) && !/just wrote|Answer them/.test(heard.join('\n')), calls: calls.length > 0, sessions: new Set(calls.map(one => `${one.session}#${one.pid}`)).size, closed, others: rest.length, part: { id: m!.id, state: m!.state, brief: m!.brief, said: m!.handBack?.items[0]?.text ?? m!.result } }
   } finally { await rm(root, { recursive: true, force: true }) }
 }
 
