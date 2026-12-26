@@ -26,6 +26,7 @@ const LANE_QUIET_MS = 60_000
 const LAUNCH_MIN_FREE = 1.2e9
 
 const BLOCKED_RESOURCES = new Set(['media'])
+const READING_SKIPS = new Set(['image', 'font', 'media', 'stylesheet'])
 
 const VIEW_WIDTH = 1280
 
@@ -478,7 +479,11 @@ async function openReadingPage(): Promise<Page> {
   if (availableMemory() < LANE_MIN_FREE)
     throw new Error(`not enough free memory for another browser tab right now (${(availableMemory() / 1e9).toFixed(1)}GB free)`)
   allocatingPages++
-  try { return isNativeContext(ctx) ? await createNativePage(ctx) : await createWindowPage(ctx, { width: VIEW_WIDTH, height: viewHeight }) } finally { allocatingPages-- }
+  try {
+    const page = isNativeContext(ctx) ? await createNativePage(ctx) : await createWindowPage(ctx, { width: VIEW_WIDTH, height: viewHeight })
+    await page.route('**/*', route => READING_SKIPS.has(route.request().resourceType()) ? route.abort() : route.fallback())
+    return page
+  } finally { allocatingPages-- }
 }
 
 export const readOnLane = laneReads(READS_AT_ONCE, ensureAgentPage, openReadingPage, withAbort)

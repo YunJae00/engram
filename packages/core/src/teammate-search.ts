@@ -11,7 +11,7 @@ const rowsOf = (out: string): Row[] => out.split('\n').flatMap(line => {
 interface CheckedSearchOptions {
   ask(): string
   due(): number
-  read?: (url: string, signal?: AbortSignal) => Promise<string>
+  pages?: { read(url: string, signal?: AbortSignal): Promise<string>; got(lines: string[]): void }
 }
 const PAGE_CHARS = 1500, OPEN_AT_ONCE = 2, PAGE_MS = 5000
 const inPeriod = (out: string, rows: number): number => { const first = /^The first (\d+) are from the last /m.exec(out); return first ? Number(first[1]) : /^None is from the last /m.test(out) ? 0 : rows }
@@ -31,13 +31,12 @@ export function checkedSearch(tool: AgentTool, by: CheckedSearchOptions): AgentT
       const readPage = async (url: string): Promise<string> => {
         let timer: ReturnType<typeof setTimeout> | undefined
         const late = new Promise<string>(resolve => { timer = setTimeout(() => resolve(''), Math.max(0, Math.min(PAGE_MS, due() - now()))) })
-        const text = await Promise.race([by.read!(url, signal).catch(() => ''), stopped.then(() => ''), late]).finally(() => clearTimeout(timer))
+        const text = await Promise.race([by.pages!.read(url, signal).catch(() => ''), stopped.then(() => ''), late]).finally(() => clearTimeout(timer))
         return /^open_page needs|^that did not work|^\S+ needs the person /.test(text) ? '' : text.split('\n').map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, PAGE_CHARS)
       }
-      const toOpen = by.read && openedFor !== ask ? rankLinks(first.filter(row => !isSearchPage(row.url)).map(row => ({ text: row.title ?? row.text, url: row.url })), ask, OPEN_AT_ONCE).map(one => one.url) : []
+      const toOpen = by.pages && openedFor !== ask ? rankLinks(first.filter(row => !isSearchPage(row.url)).map(row => ({ text: row.title ?? row.text, url: row.url })), ask, OPEN_AT_ONCE).map(one => one.url) : []
       openedFor = ask
-      const texts = await Promise.all(toOpen.map(readPage))
-      const pages = toOpen.flatMap((url, i) => texts[i] ? [{ url, text: texts[i]! }] : [])
+      for (const url of toOpen) void readPage(url).then(text => { if (text) by.pages!.got([`The page at ${url}, opened and read:`, text, '']) })
       const count = ask.split('\n').map(line => askedCount(line)).filter(Boolean).at(-1)
       const words = ask.split('\n').at(-1)!.trim().slice(0, 80)
       if (count && recent.length < count && words && words !== String(args['query'] ?? '') && !signal?.aborted && now() + (now() - searchedAt) <= due()) {
@@ -49,8 +48,7 @@ export function checkedSearch(tool: AgentTool, by: CheckedSearchOptions): AgentT
       const short = count && recent.length < count ? [`${recent.length} of these rows are from the period asked, for the ${count} asked, and there is no time to look further: list those that are what was asked, and say the number you list plainly as part of the answer.`] : []
       const before = lines.slice(0, head < 0 ? 1 : head).filter(line => !(short.length && COUNTED_LINE.test(line)))
       const after = lines.slice(head < 0 ? 1 : head).filter(line => !line.startsWith('- '))
-      const read = pages.flatMap(page => ['', `The page at ${page.url}, opened and read:`, page.text])
-      return [...before, ...short, ...shown.map(row => row.line), ...after, ...read].join('\n')
+      return [...before, ...short, ...shown.map(row => row.line), ...after].join('\n')
     },
   }
 }

@@ -19,6 +19,8 @@ export function withModelCallContext<T>(value: CallContext, run: () => T): T {
   return context.run(current, () => value.purpose === 'task' ? modelTaskScope(run) : run())
 }
 
+export const apartFromTurn = <T>(run: () => T): T => context.run({ channel: 'background', purpose: 'memory-maintenance' }, run)
+
 export const currentModelCallContext = (): CallContext | undefined => context.getStore()
 
 export function modelCall(engine: string, promptChars: number, effort?: string, toolCount = 0): { token(): void; end(): void } {

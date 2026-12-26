@@ -57,7 +57,7 @@ function reader(ms: Record<string, number> = {}, holds = new Set<string>()): Age
 const peerOf = (window: number) => ({ at: 'j1/p1', from: { id: 'b-lead', name: '소담' }, part: { brief: '모판마다 물 주는 간격 알아봐 줘', lookup: true as const }, goal: '모판마다 물 주는 간격 알아봐 줘', language: 'Korean', board: '', window, hop: 1 })
 const asPart = (engine: Engine, work: ReturnType<typeof peerWork>, more: Record<string, unknown> = {}) => runBot({ engine, workdir: '/w' as EngineCwd, tools: work.tools }, '모판마다 물 주는 간격 알아봐 줘', { signal: work.handed, session: 'bot-seed', guided: false, role: 'teammate', onStart: () => work.begin(), ...work.limits, ...more })
 
-it('three reads in flight at the hand-back-now moment: the search that had rows and the page that had text return them marked as cut, the read with nothing says so, and the hand-back that cites them is taken at once', async () => {
+it('reads in flight at the hand-back-now moment: the search that had its rows gave them when they came, the page that had text returns it marked as cut, the read with nothing says so, and the hand-back that cites them is taken at once', async () => {
   const open = reader({ a: 1_000, b: 90_000, fern: 90_000 }, new Set(['b']))
   const search: AgentTool = { name: 'search_web', effect: 'read', acts: false, parallel: true, description: '', argsSchema: {}, run: (args, context) => new Promise<string>((done, fail) => {
     const query = String(args['query'])
@@ -81,14 +81,41 @@ it('three reads in flight at the hand-back-now moment: the search that had rows 
   expect(work.handed.aborted).toBe(true)
   expect(at).toBe(20_000 - HAND_BACK_MS)
   expect(fern).toContain(`- 고사리 모판 물주기 — ${bed('fern')}`)
-  expect(fern).toContain(HELD)
-  expect(fern).toContain(ANSWER_FROM_THIS)
+  expect(fern).not.toContain(HELD)
+  expect(fern).not.toContain(ANSWER_FROM_THIS)
   expect(late).toContain('첫 줄만 읽혔어요')
   expect(late).toContain(HELD)
   expect(ivy).toContain(EMPTY)
   expect(ivy).not.toContain(HELD)
   expect(work.back()?.items.map(item => item.sources[0])).toEqual([bed('fern'), bed('b')])
   expect(sessions).toEqual(['bot-seed'])
+})
+
+it('a part has the rows of its search while the page that search opened by itself is still loading, gets that page with its next tool result, and may cite it', async () => {
+  const open = reader({ moss: 3_000, reed: 90_000 })
+  const search: AgentTool = { name: 'search_web', effect: 'read', acts: false, parallel: true, description: '', argsSchema: {}, run: async args => `results for "${String(args['query'])}" at https://find.example/s?q=${String(args['query'])}:\n- 이끼 모판 물주기 — ${bed('moss')}\n- 갈대 모판 물주기 — ${bed('reed')}` }
+  const work = peerWork(peerOf(40_000), [open, search], [])
+  let rows = '', waited = -1, next = '', taken = ''
+  const { engine } = vendor(async turn => {
+    const began = Date.now()
+    rows = await turn.call('search_web', { query: 'moss' })
+    waited = Date.now() - began
+    await sleep(3_500)
+    next = await turn.call('open_page', { url: bed('a') })
+    taken = await turn.call('hand_back', { items: [{ text: row('이끼'), sources: [bed('moss')] }], status: 'done' }).catch(() => 'ended')
+    return ''
+  })
+  await asPart(engine, work).catch(() => undefined)
+  work.end()
+  expect(waited).toBe(0)
+  expect(rows).toContain(`- 이끼 모판 물주기 — ${bed('moss')}`)
+  expect(rows).not.toContain('opened and read')
+  expect(open.opened).toEqual(['moss', 'reed', 'a'])
+  expect(next).toContain(leaf('a'))
+  expect(next).toContain(`The page at ${bed('moss')}, opened and read:\npage "모판 moss"\n모판 moss의 물 주는 간격은 사흘이에요`)
+  expect(next).not.toContain(bed('reed'))
+  expect(taken).not.toContain('made-up')
+  expect(work.back()?.items.map(item => item.sources[0])).toEqual([bed('moss')])
 })
 
 it('before the line a hand-back whose items all fail is refused and the part goes on; after the line the same call ends the part, with the words it wrote in that call or as time ran out', async () => {
@@ -254,17 +281,17 @@ it('a job of four parts with a fifth added three seconds in: every part is home 
     '12.0 나 read b2 back',
     '13.0 마 hand_back 1 items',
     '13.0 마 home: done, 1 items',
-    '21.0 나 read b3 cut with its first line',
-    '21.0 나 told to hand back',
-    '21.0 다 told to hand back',
-    '21.0 라 told to hand back',
-    '25.0 나 hand_back 3 items',
-    '25.0 다 prose, no hand_back',
-    '25.0 라 hand_back 1 item good, 1 with no source',
-    '25.0 나 home: partial, 3 items',
-    '25.0 다 home: partial, 1 items',
-    '25.0 라 home: partial, 1 items',
-    '25.0 lead result step',
+    '23.0 나 read b3 cut with its first line',
+    '23.0 나 told to hand back',
+    '23.0 다 told to hand back',
+    '23.0 라 told to hand back',
+    '27.0 나 hand_back 3 items',
+    '27.0 다 prose, no hand_back',
+    '27.0 라 hand_back 1 item good, 1 with no source',
+    '27.0 나 home: partial, 3 items',
+    '27.0 다 home: partial, 1 items',
+    '27.0 라 home: partial, 1 items',
+    '27.0 lead result step',
   ])
   expect(sessions).toHaveLength(5)
   for (const m of first) expect(Date.parse(m.finishedAt!)).toBeLessThanOrEqual(due + HAND_BACK_MS)

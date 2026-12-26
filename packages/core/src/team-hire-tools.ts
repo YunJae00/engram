@@ -14,7 +14,7 @@ export const AUTO_REVIEW = 'auto: sourced lookup'
 
 export const LOOKUP_TOOLS = new Set(['search_web', 'read_pages', 'open_page', 'read_open_page', 'look', 'reveal', 'search_memory', 'read_note', 'search_chats', 'ask_person'])
 export const TEAM_ANSWER_MS = 28_000
-export const RESULT_STEP_MS = 6_000
+export const RESULT_STEP_MS = 7_000
 export const LEAD_FOREGROUND_MS = 30_000
 export const SETTLES_AT_ONCE: ReadonlySet<string> = new Set(['team', 'room', 'friend', 'schedule', 'keep_in_mind', 'preferences', 'teammate_settings'])
 export const LEAD_ALWAYS = new Set(['build', 'assign', 'steer', 'stop', 'ask_teammate', 'ask_peer', 'pass', 'ask_person', 'collect_results', 'task_plan', ...SETTLES_AT_ONCE])
@@ -25,7 +25,7 @@ export const jobDueMs = (members: readonly TeamMember[]): number => (members.som
 export const LATE_CEILING_MS = 90_000
 const ROUND_LEFT_MS = 6_000
 export const ANSWER_FROM_THIS = 'No further search or read will run. Hand back now what you have, in the person\'s language.'
-export const HAND_BACK_MS = 8_000
+export const HAND_BACK_MS = 5_000
 export const partWindowMs = (task: Pick<DelegatedTask, 'createdAt' | 'record' | 'team'>, part: Pick<TeamMember, 'hiredAt' | 'askedAt'>): number => jobDueMs(task.team?.members ?? []) - Math.max(0, Date.parse(part.hiredAt) - Math.max(Date.parse(part.askedAt ?? task.createdAt), Date.parse(task.record?.resumedAt ?? '') || 0))
 
 export function skipWalls(tool: AgentTool): AgentTool {

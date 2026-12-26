@@ -5,7 +5,8 @@ vi.mock('node:child_process', async (load) => ({ ...(await load<typeof import('n
 vi.mock('../src/main/flog.js', () => ({ flog: vi.fn() }))
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { asBackground, asPersonJob, buildCap, liveCap, slotted, whileWaitingForPerson, withLease, cpuBusyFromTimes, idleBeyond, insideSlot, nextTarget, parseMacSysctl, sampler, waitLine, withTurnPriority, workerBase, WorkerPool, workerPool, type Sample } from '../src/main/worker-pool.js'
+import { asBackground, asChore, asPersonJob, buildCap, liveCap, slotted, whileWaitingForPerson, withLease, cpuBusyFromTimes, idleBeyond, insideSlot, nextTarget, parseMacSysctl, sampler, waitLine, withTurnPriority, workerBase, WorkerPool, workerPool, type Sample } from '../src/main/worker-pool.js'
+import { currentModelCallContext, withModelCallContext } from '../src/main/model-call-metrics.js'
 import { SessionPool, type SessionSdk } from '../src/main/engine-claude-session.js'
 import { trimSessions } from '../src/main/engine-sessions.js'
 import type { EngineCwd, ToolSessionJob } from 'core'
@@ -52,6 +53,15 @@ describe('nextTarget', () => {
     let windows = { target: 5, healthy: 0 }
     for (let i = 0; i < 20; i++) windows = nextTarget(windows, 5, { freePct: 22, swapGrowthBytes: 0, cpuBusyPct: 30 })
     expect(windows.target).toBe(3)
+  })
+  it('a busy CPU never takes the target below the open parts of the person\'s job plus one for its result, and low memory still does', () => {
+    const hot: Sample = { ...healthy, cpuBusyPct: 96 }
+    expect(nextTarget({ target: 6, healthy: 1 }, 8, hot, 5)).toEqual({ target: 6, healthy: 0 })
+    expect(nextTarget({ target: 8, healthy: 0 }, 8, hot, 5)).toEqual({ target: 7, healthy: 0 })
+    expect(nextTarget({ target: 4, healthy: 0 }, 8, hot, 5)).toEqual({ target: 4, healthy: 0 })
+    expect(nextTarget({ target: 6, healthy: 0 }, 8, hot, 2)).toEqual({ target: 5, healthy: 0 })
+    expect(nextTarget({ target: 6, healthy: 0 }, 8, { ...hot, freePct: 18 }, 5)).toEqual({ target: 5, healthy: 0 })
+    expect(nextTarget({ target: 6, healthy: 0 }, 8, { ...hot, swapGrowthBytes: 80 * MB }, 5)).toEqual({ target: 5, healthy: 0 })
   })
   it('grows only after two healthy samples in a row and never above base', () => {
     let s = { target: 3, healthy: 0 }
@@ -182,6 +192,53 @@ describe('WorkerPool', () => {
     a.release?.()
     await vi.advanceTimersByTimeAsync(100)
     expect(order).toEqual(['queued', 'title'])
+  })
+
+  it('the pool counts the running and waiting parts of the person\'s job, so its own load on the CPU does not shrink it under them', async () => {
+    const hot: Sample = { freePct: 60, swapGrowthBytes: 0, cpuBusyPct: 97 }
+    const { p } = pool(5, Array.from({ length: 12 }, () => hot))
+    const parts = Array.from({ length: 4 }, () => track(asPersonJob(() => p.acquire())))
+    await flush()
+    expect(parts.every(part => part.settled)).toBe(true)
+    await p.sampleNow()
+    await p.sampleNow()
+    expect(p.target).toBe(5)
+    const result = track(asPersonJob(() => p.acquire()))
+    await flush()
+    expect(result.settled).toBe(true)
+    for (const part of parts) part.release?.()
+    result.release?.()
+    await p.sampleNow()
+    await p.sampleNow()
+    await p.sampleNow()
+    expect(p.target).toBe(3)
+  })
+
+  it('work that outlives the turn it was set off in is a chore: the result step of the person\'s job starts first, the chore when nothing of the job waits, and its model calls are not the turn\'s', async () => {
+    const { p } = pool(1)
+    const held = track(p.acquire())
+    await flush()
+    const order: string[] = []
+    const take = (name: string) => (r: (() => void) | null) => { order.push(name); setTimeout(() => r?.(), 10) }
+    let purpose: string | undefined
+    withTurnPriority({ interactive: false, job: true }, () => withModelCallContext({ channel: 'bot-pier', task: 't-pier', turn: 1, purpose: 'task' }, () => {
+      setTimeout(() => void asChore(() => { purpose = currentModelCallContext()?.purpose; expect(currentModelCallContext()?.task).toBeUndefined(); return p.acquire() }).then(take('filing')), 5)
+    }))
+    await vi.advanceTimersByTimeAsync(5)
+    void asPersonJob(() => p.acquire()).then(take('result step'))
+    void asPersonJob(() => p.acquire()).then(take('late part'))
+    await flush()
+    expect(order).toEqual([])
+    held.release?.()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(order).toEqual(['result step', 'late part', 'filing'])
+    expect(purpose).toBe('memory-maintenance')
+  })
+
+  it('the note filing that follows a task result and the tidy pass start as chores', () => {
+    const ipc = readFileSync(fileURLToPath(new URL('../src/main/ipc.ts', import.meta.url)), 'utf8')
+    expect(ipc).toContain('void asChore(() => processCapture(ctx.paths, ctx.engines, LIBRARIAN_RUN_OPTS))')
+    expect(ipc).toContain('setTimeout(() => void asChore(() => autoTidy(ctx)), delayMs)')
   })
 
   it('with the pool full, a part of the person\'s job goes before chores and schedule parts that waited longer, and behind the person\'s own turn', async () => {

@@ -64,7 +64,7 @@ it('a teammate that read a page and reads on past its reserve is told to finish 
   expect(w.m.data).toBeUndefined()
   expect(w.m.result).toContain(said)
   expect(handed(w.answer).reports[0]!.result).toContain(said)
-  expect(w.ms).toBeLessThan(29_000 * 300 / 28_000 + 20 + 400)
+  expect(w.ms).toBeLessThan(28_000 * 300 / 28_000 + 20 + 400)
 })
 
 it('when the answer round stalls too, no other model writes a stand-in: the quick model is never asked and the hand-back carries no invented report', async () => {

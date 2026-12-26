@@ -139,21 +139,21 @@ it('a part\'s window is the job\'s cap less the result step less what the lead s
   const member = (hiredAt: string, askedAt?: string) => ({ id: 'm1', parentId: null, depth: 1, role: '도우미', brief: '', state: 'hired' as const, sessionKey: '', background: true as const, lookup: true as const, hiredAt, ...(askedAt ? { askedAt } : {}) })
   const first = member(iso(6_000)), added = member(iso(23_500), iso(20_000))
   const task = { createdAt: iso(0), team: { members: [first, added], hires: 2, maxHires: 6, maxDepth: 2, big: false } }
-  expect(jobDueMs(task.team.members)).toBe(35_000 - 6_000)
-  expect(partWindowMs(task, first)).toBe(35_000 - 6_000 - 6_000)
-  expect(partWindowMs(task, added)).toBe(35_000 - 6_000 - 3_500)
-  expect(partWindowMs({ ...task, record: { resumedAt: iso(60_000) } as never }, member(iso(61_000)))).toBe(35_000 - 6_000 - 1_000)
+  expect(jobDueMs(task.team.members)).toBe(35_000 - 7_000)
+  expect(partWindowMs(task, first)).toBe(35_000 - 7_000 - 6_000)
+  expect(partWindowMs(task, added)).toBe(35_000 - 7_000 - 3_500)
+  expect(partWindowMs({ ...task, record: { resumedAt: iso(60_000) } as never }, member(iso(61_000)))).toBe(35_000 - 7_000 - 1_000)
   expect(MIN_PART_MS).toBeLessThan(partWindowMs(task, first))
 })
 
 it('the lead spent six seconds before handing out: the part is told to finish one hand-back before the cap less the result step less six, counted from its start', async () => {
   const { open } = pages(400)
-  const work = peerWork(peerOf(35_000 - 6_000 - 6_000), [open], [])
+  const work = peerWork(peerOf(35_000 - 7_000 - 6_000), [open], [])
   let began = 0, told = 0
   const { engine } = vendor('codex', async turn => { await turn.call('open_page', { url: address(1) }); await turn.cut(); told = Date.now(); await turn.call('hand_back', { items: [{ text: tail(1), sources: [address(1)] }], status: 'partial' }).catch(() => undefined); return '' })
   await runBot({ engine, workdir: '/w' as EngineCwd, tools: work.tools }, '선석별 접안료 알아봐 줘', { signal: work.handed, session: 'bot-berth', guided: false, role: 'teammate', onStart: () => { began = Date.now(); work.begin() }, ...work.limits }).catch(() => undefined)
   work.end()
-  expect(told - began).toBe(35_000 - 6_000 - 6_000 - HAND_BACK_MS)
+  expect(told - began).toBe(35_000 - 7_000 - 6_000 - HAND_BACK_MS)
 })
 
 async function room(tag: string, engine: Engine, open: AgentTool) {

@@ -7,12 +7,13 @@ export interface PartClock { searchDue(): number; read(): void }
 export function partTools(menu: readonly AgentTool[], brief: () => string, clock: PartClock, sources: Set<string>): AgentTool[] {
   const open = menu.find(tool => tool.name === 'open_page')
   const opener = open && keepSources(skipWalls(open), sources)
+  const opened: string[] = []
   const judged = (tool: AgentTool): AgentTool => tool.name === 'search_web' ? checkedSearch(tool, {
     ask: brief, due: clock.searchDue,
-    ...(opener ? { read: (url: string, signal?: AbortSignal) => opener.run({ url }, { task: brief(), ...(signal ? { signal } : {}) }) } : {}),
+    ...(opener ? { pages: { read: (url: string, signal?: AbortSignal) => opener.run({ url }, { task: brief(), ...(signal ? { signal } : {}) }), got: lines => { opened.push(...lines) } } } : {}),
   }) : tool
   const timed = async <T>(work: Promise<T>): Promise<T> => { try { return await work } finally { clock.read() } }
-  return menu.map(tool => { const kept = keepSources(skipWalls(judged(tool)), sources); return { ...kept, run: (args, context) => timed(kept.run(args, context)), ...(kept.runRich ? { runRich: (args, context) => timed(kept.runRich!(args, context)) } : {}) } })
+  return menu.map(tool => { const kept = withNotes(keepSources(skipWalls(judged(tool)), sources), () => opened.splice(0)); return { ...kept, run: (args, context) => timed(kept.run(args, context)), ...(kept.runRich ? { runRich: (args, context) => timed(kept.runRich!(args, context)) } : {}) } })
 }
 
 export const REPORT_ROUND_MS = 6_000
@@ -25,7 +26,7 @@ export function finishClock(sources: ReadonlySet<string>): FinishClock {
   const read = (): void => { if (Date.now() >= at && sources.size) now.abort() }
   return {
     now: now.signal, at: () => at, left: () => at - Date.now(), read,
-    start: (due, scale = 1) => { clearTimeout(timer); at = Math.max(Date.now(), due - HAND_BACK_MS * scale); timer = setTimeout(read, at - Date.now()) },
+    start: (due, scale = 1) => { clearTimeout(timer); at = Math.max(Date.now(), Math.floor(due - HAND_BACK_MS * scale)); timer = setTimeout(read, at - Date.now()) },
     stop: () => clearTimeout(timer),
   }
 }

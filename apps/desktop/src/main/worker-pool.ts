@@ -4,6 +4,7 @@ import os from 'node:os'
 import { promisify } from 'node:util'
 import type { ToolSessionJob } from 'core'
 import { flog } from './flog.js'
+import { apartFromTurn } from './model-call-metrics.js'
 
 const MB = 1024 * 1024
 const WORKER_BYTES = 600 * MB
@@ -21,9 +22,10 @@ interface TargetState { target: number; healthy: number }
 
 export const lowMemory = (s: Sample): boolean => s.freePct < 25 || s.swapGrowthBytes > 64 * MB
 
-export function nextTarget(state: TargetState, base: number, s: Sample): TargetState {
+export function nextTarget(state: TargetState, base: number, s: Sample, jobParts = 0): TargetState {
   const clamp = (n: number): number => Math.min(base, Math.max(SIDE_BY_SIDE, n))
-  if (lowMemory(s) || s.cpuBusyPct > 90) return { target: clamp(state.target - 1), healthy: 0 }
+  if (lowMemory(s)) return { target: clamp(state.target - 1), healthy: 0 }
+  if (s.cpuBusyPct > 90) return { target: clamp(Math.max(state.target - 1, Math.min(state.target, jobParts + 1))), healthy: 0 }
   if (s.freePct >= 40 && s.swapGrowthBytes <= 0 && s.cpuBusyPct < 70) {
     const healthy = state.healthy + 1
     if (healthy >= 2 && state.target < base) return { target: clamp(state.target + 1), healthy: 0 }
@@ -106,6 +108,7 @@ const scope = new AsyncLocalStorage<TurnScope>()
 export function withTurnPriority<T>(value: Omit<TurnScope, 'inside' | 'lease'>, run: () => T): T { return scope.run(value, run) }
 export function asBackground<T>(run: () => T): T { return scope.run({ interactive: false }, run) }
 export function asPersonJob<T>(run: () => T): T { return scope.run({ interactive: false, job: true }, run) }
+export function asChore<T>(run: () => T): T { return asBackground(() => apartFromTurn(run)) }
 const rankOf = (store: TurnScope | undefined): Rank => store?.interactive ? 2 : store?.lease ? store.lease.rank : store?.job ? 1 : 0
 const ranked = (rank: Rank): Pick<TurnScope, 'interactive' | 'job'> => ({ interactive: rank === 2, job: rank === 1 })
 export function insideSlot<T>(run: () => T): T { return scope.run({ interactive: false, inside: true, lease: scope.getStore()?.lease }, run) }
@@ -193,6 +196,7 @@ export class WorkerPool {
   target: number
   running = 0
   private people = 0
+  private jobParts = 0
   private healthy = 0
   private readonly waiters: Waiter[] = []
   private sampling: Promise<void> | null = null
@@ -260,7 +264,7 @@ export class WorkerPool {
       try {
         const s = await this.sample()
         const old = this.target
-        const next = nextTarget({ target: this.target, healthy: this.healthy }, this.base, s)
+        const next = nextTarget({ target: this.target, healthy: this.healthy }, this.base, s, this.jobParts + this.waiters.filter(w => w.rank === 1).length)
         this.target = next.target
         this.healthy = next.healthy
         if (old !== next.target) {
@@ -290,19 +294,21 @@ export class WorkerPool {
       if (this.running >= this.target && !(next.rank === 2 && this.people === 0)) return
       this.waiters.splice(this.waiters.indexOf(next), 1)
       clearTimeout(next.timer)
-      next.grant(this.take(next.rank === 2))
+      next.grant(this.take(next.rank))
     }
   }
 
-  private take(person: boolean): () => void {
+  private take(rank: Rank): () => void {
     this.running++
-    if (person) this.people++
+    if (rank === 2) this.people++
+    if (rank === 1) this.jobParts++
     let done = false
     return () => {
       if (done) return
       done = true
       this.running--
-      if (person) this.people--
+      if (rank === 2) this.people--
+      if (rank === 1) this.jobParts--
       this.pump()
     }
   }
@@ -314,7 +320,7 @@ export class WorkerPool {
     const parent = store?.inside ? store.lease : undefined
     if (store?.inside && !parent) return new Lease(this, NO_SLOT, rank, signal)
     if (parent) {
-      if (this.running < this.target && this.waiters.length === 0) return new Lease(this, this.take(rank === 2), rank, signal)
+      if (this.running < this.target && this.waiters.length === 0) return new Lease(this, this.take(rank), rank, signal)
       if (parent.held) {
         const unlock = await parent.borrow()
         if (signal?.aborted) { unlock(); return null }

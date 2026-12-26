@@ -74,7 +74,7 @@ it('teammates back at 22 s and 26 s of a 28 s deadline both reach the one result
 it('a slow part (40 s) reaches the result step as working at the deadline, keeps working, and the whole result follows once with its own answer and pages and the earlier part marked told', async () => {
   const w = await world({ 하람: 12, 소율: 40 }, [['하람', '배추'], ['소율', '고추']])
   await vi.waitFor(() => expect(w.reported).toHaveLength(1))
-  expect(w.reported[0]! - started).toBeGreaterThanOrEqual(29 * S - 5)
+  expect(w.reported[0]! - started).toBeGreaterThanOrEqual(28 * S - 5)
   expect(w.reported[0]! - started).toBeLessThan(35 * S)
   const at = await w.task()
   expect(at.team!.members.map(m => [m.role, m.state, m.late])).toEqual([['하람', 'done', undefined], ['소율', 'working', true]])

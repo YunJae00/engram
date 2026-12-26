@@ -186,7 +186,7 @@ import { botChatRequest } from './chat-request.js'
 import { aiSelection, brainName, chatEngine, isLimited, limitedAt, noteLimited, rememberSelections, withModel } from './ai-selection.js'
 import { claudeRetryAfterMs, signInMessage, threadKorean, usageLimitMessage } from './usage-limit.js'
 import { withModelCallContext } from './model-call-metrics.js'
-import { asBackground, withTurnPriority } from './worker-pool.js'
+import { asBackground, asChore, withTurnPriority } from './worker-pool.js'
 import { releaseDesktop, setDesktopLaneWorking } from './desktop-access.js'
 import { removeScheduled } from './notices-ipc.js'
 import { appCourier } from './app-courier.js'
@@ -382,7 +382,7 @@ function startPipeline(ctx: VaultContext, message: string): void {
   pipelineRunning = true
   broadcast({ type: 'filing:start' })
   const runEngine = ctx.engines[0]
-  void processCapture(ctx.paths, ctx.engines, LIBRARIAN_RUN_OPTS)
+  void asChore(() => processCapture(ctx.paths, ctx.engines, LIBRARIAN_RUN_OPTS))
     .then(async (report) => {
       lastFailures = report.failed
       noteRunOutcome(ctx, report, runEngine)
@@ -515,7 +515,7 @@ export function scheduleAutoTidy(ctx: VaultContext, delayMs = AUTO_TIDY_SETTLE_M
   if (process.env['ENGRAM_NO_AUTOTIDY'] === '1') return
   if (delayMs === AUTO_TIDY_SETTLE_MS) resetAutoTidyBackoff()
   if (autoTidyTimer) clearTimeout(autoTidyTimer)
-  autoTidyTimer = setTimeout(() => void autoTidy(ctx), delayMs)
+  autoTidyTimer = setTimeout(() => void asChore(() => autoTidy(ctx)), delayMs)
 }
 
 async function autoTidy(ctx: VaultContext): Promise<void> {
