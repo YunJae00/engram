@@ -391,6 +391,20 @@ test('a refused add still passes the line on: tell is told with the refusal besi
   expect(o.task.team!.members).toHaveLength(1)
 })
 
+test('a part handed again to the bot that has it open, with the same label and other words in its brief, is that part\'s new brief; the same brief again is still refused, and so is the part under another bot\'s name', async () => {
+  const o = await office()
+  const parts = [{ who: '지민', covers: '통영 굴 축제', brief: '통영 굴 축제 일정 찾아줘' }, { who: '서연', covers: '보령 머드 축제', brief: '보령 머드 축제 일정 찾아줘' }]
+  await o.assign({ ask: '겨울 축제 일정', parts })
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  expect(facts(await o.assign({ ask: '겨울 축제 일정', parts }))).toEqual({ started: [], refused: [{ who: '지민', part: '통영 굴 축제', reason: 'same-part', owner: '지민' }, { who: '서연', part: '보령 머드 축제', reason: 'same-part', owner: '서연' }] })
+  const narrowed = parts.map(part => ({ ...part, brief: `${part.brief} 입장료 만 원 아래인 날만` }))
+  expect(facts(await o.assign({ ask: '겨울 축제 일정, 입장료 만 원 아래', parts: narrowed }))).toEqual({ started: [], changedInPlace: ['지민', '서연'], ...RUNS })
+  expect(o.task.team!.members.map(m => [m.role, m.state, m.brief])).toEqual([['지민', 'working', narrowed[0]!.brief], ['서연', 'working', narrowed[1]!.brief]])
+  expect(o.task.team!.ask).toContain('입장료 만 원 아래')
+  expect(facts(await o.assign({ ask: '겨울 축제 일정', parts: [{ who: '서연', covers: '통영 굴 축제', brief: '통영 굴 축제 주차 찾아줘' }] }))).toEqual({ started: [], refused: [{ who: '서연', part: '통영 굴 축제', reason: 'same-part', owner: '지민' }] })
+})
+
 test('a replacement that names another teammate takes the first one off, and one that names nobody goes to the bot already on that part', async () => {
   const o = await office()
   await o.assign({ ask: '봄 꽃 축제', parts: [{ who: '지민', covers: '진해 벚꽃 축제', brief: '진해 벚꽃 축제 찾아줘' }, { who: '서연', covers: '광양 매화 축제', brief: '광양 매화 축제 찾아줘' }] })

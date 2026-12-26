@@ -330,7 +330,7 @@ export function registerSpeechIpc(to: PersonSays & PillHost, broadcast: (event: 
       return false
     },
   }
-  ipcMain.handle('pill:state', async () => ({ room, listening: session.now()?.pill === true, setup: await pillSetup() }))
+  ipcMain.handle('pill:state', async () => { const setup = await pillSetup(); return { room, listening: session.now()?.pill === true, setup } })
   ipcMain.handle('pill:say', (_event, text: unknown) => voice.say(text))
   return voice
 }

@@ -653,6 +653,24 @@ describe('a delegating step keeps only its first line', () => {
     expect(done.result?.answer).toBe('')
     expect(done.delegated).toBe(true)
   })
+  it('a step that read a message sent meanwhile and then hands work out with a sentence in the call shows that sentence as its line back, and nothing it writes after the hand-off', async () => {
+    const typed = ['온실 환기창 수리 견적도 같이 봐줘'], firsts: string[] = []
+    const search: AgentTool = { name: 'search_web', description: 'searches', argsSchema: { type: 'object' }, acts: false, run: async () => 'results' }
+    const engine = { ...handing({ after: '' }) } as Engine
+    engine.runTools = async job => {
+      job.onToken?.('온실 난방기 견적부터 찾아볼게요.')
+      job.onReset?.('search_web')
+      await job.tools.find(tool => tool.name === 'search_web')!.run({}, { task: '' })
+      job.onReset?.('assign')
+      await job.tools.find(tool => tool.name === 'assign')!.run({ say: '환기창 수리 견적도 같이 맡길게요.', parts: [{ who: '서진', covers: '난방기 견적', brief: '온실 난방기 견적 찾기' }, { who: '윤슬', covers: '환기창 견적', brief: '온실 환기창 수리 견적 찾기' }] }, { task: '' })
+      return { answer: 'Two teammates are on the quotes now. They will send each result back here.' }
+    }
+    const done = await answer(await openWorld(await temp(), engine), '온실 난방기 견적 좀 알아봐줘', { tools: [assign, search], onFirst: async text => { firsts.push(text) }, takeSteer: () => typed.splice(0) })
+    expect(typed).toEqual([])
+    expect(firsts).toEqual(['온실 난방기 견적부터 찾아볼게요.', '환기창 수리 견적도 같이 맡길게요.'])
+    expect(done.result?.answer).toBe('')
+    expect(done.delegated).toBe(true)
+  })
 })
 
 describe('who a bot is told it is, and who it is told is there', () => {
@@ -677,6 +695,24 @@ describe('who a bot is told it is, and who it is told is there', () => {
     const same = jobs.at(-1)!
     expect(same.system.split('\n')[0]).toBe('You are 울릉도 배편, a capable, friendly colleague on this person\'s team, talking with them on a messenger. That name is your work, not a limit on what you talk about.')
     expect(`${same.system}\n${same.prompt}`.split('울릉도 배편').length - 1).toBe(1)
+  })
+})
+
+describe('a speaker in a group room asks in its own bubble', () => {
+  it('has no tool that asks the person and waits, so the room never stands still behind a question; in its own room the bot keeps it', async () => {
+    const jobs: ToolSessionJob[] = []
+    const world = await openWorld(await temp(), fake(async job => { jobs.push(job); return '모종은 상추로 할까요, 깻잎으로 할까요?' }))
+    const ids = await Promise.all(['누리', '한울'].map(async name => (await createBot(world.paths, { name })).id))
+    const made = await changeRooms(world.paths, (rooms, bots) => { const one = newRoom(ids, bots); rooms.push(one); return one })
+    if (!made.ok) throw new Error(made.reason)
+    const asking = (name: string): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, acts: false, facts: true, run: async () => '{}' })
+    const tools = [asking('ask_person'), asking('search_web')]
+    const done = await answer({ ...world, botId: ids[0]!, history: [], room: { id: made.value.id, name: made.value.name, speaker: '누리' } }, '옥상 텃밭에 심을 모종 좀 골라줘', { tools })
+    expect(jobs.at(-1)!.tools.map(one => one.name)).toEqual(['search_web'])
+    expect(done.result!.answer).toBe('모종은 상추로 할까요, 깻잎으로 할까요?')
+    expect(done.result!.asked).toBeFalsy()
+    await answer({ ...world, botId: ids[0]!, history: [] }, '옥상 텃밭에 심을 모종 좀 골라줘', { tools })
+    expect(jobs.at(-1)!.tools.map(one => one.name)).toEqual(['ask_person', 'search_web'])
   })
 })
 

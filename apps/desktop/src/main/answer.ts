@@ -205,11 +205,14 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const unheard = !!internal || !!teammate || !!resultRow || !!room && isGroupRoom(room.id)
   const sayFirst = (words: unknown): void => {
     const text = typeof words === 'string' ? words.trim() : ''
-    if (unheard || !text || opened || out || opening && !opening.quiet || !readsIn(text, language)) return
-    if (!firstRow) world.history.push(firstRow = { role: 'assistant', text: '', progress: true, ...(by ? { by } : {}) })
-    trace.first = { text, ms: ms() }
-    firstDone = true
-    unread = false
+    if (unheard || !text || opened && !replying || out || opening && !opening.quiet || !readsIn(text, language)) return
+    if (!opened) {
+      if (!firstRow) world.history.push(firstRow = { role: 'assistant', text: '', progress: true, ...(by ? { by } : {}) })
+      trace.first = { text, ms: ms() }
+      firstDone = true
+      unread = false
+    }
+    replying = false
     opening = { text, quiet: false }
     openWith()
   }
@@ -281,6 +284,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const named = room || internal ? [] : mentions(message, mentionRoster(bots, botId)).map(id => bots.find(bot => bot.id === id)!.name.trim())
     const peers = internal || !everyTool.some(tool => tool.name === 'ask_peer') ? [] : mentions(message, peerRoster((await readFriends(paths)).friends, bots))
     const members = room && isGroupRoom(room.id) ? (await readRooms(paths)).find(one => one.id === room.id)?.members ?? [] : undefined
+    if (members) everyTool = everyTool.filter(tool => tool.name !== 'ask_person')
     const roster = [await teamContext(paths, botId, jobs, true, members), named.length ? `Named with @ in this message: ${named.join(', ')}.` : '', peers.length ? `Friends' bots named with @ in this message, to ask with ask_peer: ${peers.join(', ')}.` : ''].filter(Boolean).join('\n')
     const handedOut = internal ? '' : jobFacts(jobs, room?.id ?? botId, new Date(), (task, part) => partStep(`${task}/${part}`))
     const me = bots.find(bot => bot.id === botId)

@@ -313,7 +313,9 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const retried = await sentAgain(host, parts), fresh = parts.filter(part => !retried.has(part))
       const again = { started: [...retried].flatMap(([part, out]) => out.ok ? [{ who: part.who, part: partWords(part), again: true }] : []), refused: [...retried].flatMap(([part, out]) => out.ok ? [] : [{ who: part.who, reason: out.reason }]) }
       if (!fresh.length && !then) return JSON.stringify({ started: again.started, ...(again.refused.length ? { refused: again.refused } : {}) })
-      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), fresh, then, job)
+      const theirOpen = (part: Part): TeamMember | undefined => part.who ? job?.parts.find(m => !!m.botId && m.role === part.who && jobPart(m) && memberOpen(m)) : undefined
+      const rebriefs = fresh.filter(part => { const m = theirOpen(part); return !!m && !!part.covers && fold(m.title ?? '') === fold(part.covers) && fold(m.brief) !== fold(part.brief) })
+      const plan = await assignPlan(paths, host, changed, String(args['ask'] ?? '').trim().slice(0, 1500), fresh, then, job, rebriefs.length ? m => rebriefs.some(part => theirOpen(part)!.id === m.id) : undefined, rebriefs)
       const out = typeof plan === 'string' ? plan : await assignApply(paths, host, plan)
       if (!retried.size) return out
       const rest = JSON.parse(out) as { started?: unknown[]; refused?: unknown[] }

@@ -424,6 +424,22 @@ it('with no AI signed in the pill opens saying so, the microphone stays off and 
   voice.close()
 })
 
+it('a pill that asks for its state while the first readiness check is still running is told the room that opened meanwhile, not the closed pill it asked about', async () => {
+  const { voice, pills } = windowSpeech()
+  let ready = (): void => undefined
+  fake.onAsset = () => new Promise<void>(resolve => { ready = resolve })
+  const asked = fake.handlers['pill:state']!({})
+  const opening = voice.open()
+  await settle()
+  expect(pills).toEqual(['p'])
+  ready()
+  fake.onAsset = undefined
+  expect(await asked).toMatchObject({ room: 'p', setup: null })
+  await opening
+  expect(await fake.handlers['pill:state']!({})).toEqual({ room: 'p', listening: true, setup: null })
+  voice.close()
+})
+
 it('a stop of the pill lane turns the microphone off, and a stop of another lane does not', async () => {
   const { shown, voice } = windowSpeech()
   await voice.open()
