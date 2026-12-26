@@ -27,7 +27,7 @@ export const jobDueMs = (members: readonly TeamMember[]): number => (members.som
 export const LATE_CEILING_MS = 90_000
 const ROUND_LEFT_MS = 6_000
 export const ANSWER_FROM_THIS = 'No further search or read will run. Hand back now what you have, in the person\'s language.'
-export const HAND_BACK_MS = 5_000
+export const HAND_BACK_MS = 10_000
 export const partWindowMs = (task: Pick<DelegatedTask, 'createdAt' | 'record' | 'team'>, part: Pick<TeamMember, 'hiredAt' | 'askedAt'>): number => jobDueMs(task.team?.members ?? []) - Math.max(0, Date.parse(part.hiredAt) - Math.max(Date.parse(part.askedAt ?? task.createdAt), Date.parse(task.record?.resumedAt ?? '') || 0))
 
 export function skipWalls(tool: AgentTool): AgentTool {

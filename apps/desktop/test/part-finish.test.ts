@@ -197,7 +197,7 @@ it.each(SHAPES)('an unnamed helper that read %i pages of %i characters and is cu
   expect(one).not.toHaveProperty('ended')
 })
 
-it('a part added twenty seconds in does not hold the first result: it is written when the first parts are home and once more when the added part lands', async () => {
+it('a part added twelve seconds in does not hold the first result: it is written when the first parts are home and once more when the added part lands', async () => {
   const { open } = pages(700)
   let jobs = 0
   const { engine } = vendor('claude', async turn => {
@@ -209,12 +209,12 @@ it('a part added twenty seconds in does not hold the first result: it is written
   })
   const w = await room('added', engine, open)
   await w.assign(['첫째 선석 접안료', '둘째 선석 접안료'])
-  await new Promise(go => setTimeout(go, 20_000 - (Date.now() - w.created)))
+  await new Promise(go => setTimeout(go, 12_000 - (Date.now() - w.created)))
   await w.assign(['셋째 선석 접안료'])
   await vi.waitFor(() => expect(w.reported.length).toBe(2))
   const [first, second, added] = await w.members()
   expect(added).toMatchObject({ askedAt: expect.any(String), state: 'done' })
   expect(first!.askedAt).toBeUndefined()
   expect(w.reported[0]! - w.created).toBeLessThan(jobDueMs([first!, second!]))
-  expect(w.reported[1]! - w.created).toBeGreaterThanOrEqual(20_000 + jobDueMs([added!]) - HAND_BACK_MS)
+  expect(w.reported[1]! - w.created).toBeGreaterThanOrEqual(12_000 + jobDueMs([added!]) - HAND_BACK_MS)
 })
