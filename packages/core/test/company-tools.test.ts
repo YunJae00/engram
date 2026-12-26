@@ -253,7 +253,7 @@ test('what the team did comes from the one team record, with the records kept pe
 })
 
 import { assignTool, buildTool, ROOM_JOB_OPEN, sendPeer, steerTool, stopTool, employeeWriteBack, handedFrom, chainPart, handoffBrief, teamContext, type AssignHost } from '../src/company-tools.js'
-import { memberTask, settleMember, type MemberOutcome } from '../src/team-hire-tools.js'
+import { memberTask, SENT_AGAIN, settleMember, type MemberOutcome } from '../src/team-hire-tools.js'
 import * as companyTools from '../src/company-tools.js'
 import { askCard, cardParts, jobParts, partView } from '../src/job-ledger.js'
 import { CUT_SHORT, lateOwed, partOutcome } from '../src/company-tools.js'
@@ -655,13 +655,28 @@ test('a finished job is remembered and leaves the conversation to the hand-off r
   expect((await readBotTranscript(o.paths, kim.id)).map(turn => [turn.role, turn.text])).toEqual([['user', '내 질문'], ['assistant', '내 답']])
 })
 
-test('assign refuses the room\'s own bot and then starts nothing and brings nobody back', async () => {
+test('a part addressed to the room\'s own bot is refused as its own row and the other rows of the same call still start; alone it starts nothing and brings nobody back', async () => {
   const o = await office()
   await o.run({ remove: ['서연'] })
-  expect(facts(await o.assign({ ask: 'a, b', parts: [{ who: '서연', brief: 'a' }, { who: '엔그램', brief: 'b' }] }))).toEqual({ started: [], refused: [{ who: '엔그램', reason: 'self' }] })
+  expect(facts(await o.assign({ ask: '혼자', parts: [{ who: '엔그램', brief: 'b' }] }))).toEqual({ started: [], refused: [{ who: '엔그램', reason: 'self' }] })
   expect(o.task.team).toBeUndefined()
   expect(o.later).toEqual([])
   expect(await o.named('서연')).toBeUndefined()
+  const out = facts(await o.assign({ ask: '봄 소풍 갈 곳을 각자 하나씩', parts: [{ who: '지민', covers: '지민이 고른 곳' }, { who: '엔그램', covers: '내가 고른 곳' }, { who: '서연', covers: '서연이 고른 곳' }] }))
+  expect(out.started).toEqual([{ who: '지민', part: '지민이 고른 곳' }, { who: '서연', part: '서연이 고른 곳' }])
+  expect(out.refused).toEqual([{ who: '엔그램', reason: 'self' }])
+  expect(o.task.team!.members.map(m => m.role)).toEqual(['지민', '서연'])
+  expect(await o.named('서연')).toBeDefined()
+})
+
+test('a part whose teammate is written as the word for an unnamed helper is an unnamed helper\'s part, and no bot by that word joins the team', async () => {
+  const o = await office()
+  const out = facts(await o.assign({ ask: '김장 재료 시세', parts: [{ who: 'Helper', covers: '배추 시세' }, { who: '지민', covers: '고춧가루 시세' }] }))
+  expect(out.started).toEqual([{ part: '배추 시세' }, { who: '지민', part: '고춧가루 시세' }])
+  expect(out.addedToTeam).toBeUndefined()
+  expect(await o.named('Helper')).toBeUndefined()
+  expect(await o.named('helper')).toBeUndefined()
+  expect(o.task.team!.members.map(m => m.botId ? m.role : '')).toEqual(['', '지민'])
 })
 
 test('a teammate taken off earlier and named in assign is back on the team with their own memory and voice and has the part, so a line said before the call holds', async () => {
@@ -695,7 +710,7 @@ test('a call that could start nothing comes back as facts with nothing started a
 
 test('every refusal assign can give leaves the team, the removed teammates and the jobs as they were', async () => {
   const cases: { why: string; setup?: (o: Awaited<ReturnType<typeof office>>) => void; args: Record<string, unknown>; steer?: true }[] = [
-    { why: 'own bot', args: { ask: '꽃집, 빵집', parts: [{ who: '서연', brief: '시장 꽃집 영업시간' }, { who: '엔그램', brief: '시장 빵집 영업시간' }] } },
+    { why: 'own bot', args: { ask: '꽃집, 빵집', parts: [{ who: '엔그램', brief: '시장 빵집 영업시간' }] } },
     { why: 'source not on the team', args: { ask: '서연이 하던 걸로 포스터 문구', then: { who: '하린', brief: '포스터 문구 한 줄', after: '서연' } } },
     { why: 'source has no work', args: { ask: '지민이 한 걸로 안내문', then: { who: '서연', brief: '안내문 두 줄 쓰기', after: '지민' } } },
     { why: 'source has no work, new recipient', args: { ask: '지민이 한 걸로 안내문', then: { who: '하린', brief: '안내문 두 줄 쓰기', after: '지민' } } },
@@ -1493,6 +1508,14 @@ test('c7: a way of speaking is the person\'s to give: none is picked when a team
   for (const text of [...replies.map(one => JSON.stringify(one)), handedOut, await context(paths)]) expect(text).not.toMatch(/말투|느긋|다정/)
 })
 
+test('a part sent again after it ended without a result tells its teammate this is a new try, and a first try carries no such line', () => {
+  const again = { role: '도윤', brief: '수영장 겨울 강습 시간표', attempts: [{ state: 'failed', result: '', at: '2026-11-16T05:00:00.000Z' }] } as unknown as TeamMember
+  const task = memberTask(again, '수영장 강습 알아봐줘', undefined, new Date('2026-11-16T05:10:00.000Z')).split('\n')
+  expect(task[task.indexOf(SENT_AGAIN) - 2]).toContain('수영장 겨울 강습 시간표')
+  expect(memberTask({ ...again, attempts: undefined }, '수영장 강습 알아봐줘', undefined, new Date('2026-11-16T05:10:00.000Z'))).not.toContain(SENT_AGAIN)
+  expect(memberTask({ ...again, attempts: [] }, '수영장 강습 알아봐줘', undefined, new Date('2026-11-16T05:10:00.000Z'))).not.toContain(SENT_AGAIN)
+})
+
 test('this run\'s stored results go to the lead under each teammate\'s name and part, and the note asks for one answer that reads as the teammates talking', () => {
   const out = handed(s6.c3)
   expect(out.parts.map(r => r.who)).toEqual(s6.c3.map(m => m.role))
@@ -1752,12 +1775,12 @@ test('a new name whose only part is refused as a duplicate does not join the tea
   expect(await o.named('한결')).toBeUndefined()
 })
 
-test('a part or a hand-over addressed to the person by their own name is refused as a fact, and no bot with that name joins the team', async () => {
+test('a part or a hand-over addressed to the person by their own name is refused as a fact, no bot with that name joins the team, and the part beside it still starts', async () => {
   const o = await office()
   expect(facts(await o.assign({ ask: '동네 빵집 두 곳 비교', parts: [{ who: '지민', covers: '빵집 가격', brief: '동네 빵집 두 곳 식빵 가격' }], then: { who: '가람', brief: '두 곳을 표로 모아 줘' } })).refused).toEqual([{ who: '가람', reason: 'the-person' }])
   expect(facts(await o.assign({ ask: '주말 영화 시간', parts: [{ who: '가람', covers: '영화 시간', brief: '토요일 저녁 상영 시간' }] })).refused).toEqual([{ who: '가람', reason: 'the-person' }])
   expect(await o.named('가람')).toBeUndefined()
-  expect(o.task.team?.members ?? []).toEqual([])
+  expect((o.task.team?.members ?? []).map(m => m.role)).toEqual(['지민'])
 })
 
 import { jobBoard } from '../src/job-ledger.js'

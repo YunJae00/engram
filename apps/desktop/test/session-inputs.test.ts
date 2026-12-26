@@ -350,6 +350,7 @@ const FIRST_CALL = [
   'Your previous result:', 'The whole ask:', 'How you work: ', 'How you put things: ', 'What you remember:', 'You may ask: ',
   ', a teammate, sent you the message above: one part of a job ',
   'No team on this task.', 'The hidden team on this task:', 'Members marked failed were lost; finish with what exists.', ' asked the person: ', 'Taken off: the person changed the ask while it worked.',
+  'This part is sent to you again: an earlier try of it ended without a result. What stopped it then may be gone, so do the work again now with your tools; nothing from that try stands.',
 ]
 const NOT_GIVEN = [
   ...FIRST_CALL,

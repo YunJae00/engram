@@ -111,13 +111,11 @@ it('a hand-back that comes home twice is told once, and one that arrives after i
   expect((await desk.jobs('미르'))[0]).toMatchObject({ state: 'done' })
 })
 
-it('a refused part leaves no member, no marker and no brief, and a note that expects no reply never starts its receiver', async () => {
+it('a refused part leaves no member, no marker and no brief, and the note beside it in the same call is still left and never starts its receiver', async () => {
   const desk = await peerDesk(['미르', '하람'], async step => {
     if (step.extra?.peer || step.extra?.report) throw new Error('nothing should run')
     const out = await step.use('assign', { ask: '메모', parts: [part('미르', '나한테 맡기기'), { who: '하람', brief: '내일 회의는 3시예요', reply: false }] })
-    expect(out).toMatchObject({ started: [], refused: [{ who: '미르', reason: 'self' }] })
-    const note = await step.use('assign', { ask: '메모', parts: [{ who: '하람', brief: '내일 회의는 3시예요', reply: false }] })
-    expect(note).toMatchObject({ started: [], noteLeftFor: ['하람'] })
+    expect(out).toMatchObject({ started: [], refused: [{ who: '미르', reason: 'self' }], noteLeftFor: ['하람'] })
     return said('하람한테 메모 남겼어요.')
   })
   await desk.chat('미르', '하람한테 내일 회의 3시라고 메모만 남겨')

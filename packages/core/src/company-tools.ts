@@ -289,7 +289,8 @@ type Part = { who: string; brief: string; covers: string; make: boolean; note: b
 type Then = { who: string; brief: string; after: string }
 type Running = Awaited<ReturnType<AssignHost['running']>>[number]
 const briefed = (part: Part): Part => part.brief ? part : { ...part, brief: part.covers }
-const partOf = (row: Record<string, unknown>): Part => ({ who: said(row['who'], 60), brief: String(row['brief'] ?? '').trim().slice(0, 1500), covers: said(row['covers'], COVERS_CHARS), make: row['make'] === true, note: row['reply'] === false, ...wantOf(row['want']), ...periodOf(row['period']) })
+const helperless = (who: string): string => fold(who) === UNNAMED ? '' : who
+const partOf = (row: Record<string, unknown>): Part => ({ who: helperless(said(row['who'], 60)), brief: String(row['brief'] ?? '').trim().slice(0, 1500), covers: said(row['covers'], COVERS_CHARS), make: row['make'] === true, note: row['reply'] === false, ...wantOf(row['want']), ...periodOf(row['period']) })
 const changes = { type: 'array', items: { type: 'object' } } as const
 const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate; a new name makes one. Empty: helper.' }, covers: { type: 'string', description: 'Its label, a few words.' }, brief: { type: 'string', description: 'Leave out unless the ask lacks it.' }, want: { type: 'integer', minimum: 1, description: 'The count, when it counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'True to make or change a file or act on a page.' } } } } as const
 
@@ -390,8 +391,15 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   }
   const words = fold(host.said?.() ?? ''), answering = new Set(await host.toAnswer?.() ?? [])
   const elsewhere = (name: string, job: string): Bot | undefined => { const bot = staff.get(name); return bot?.madeFor && bot.madeFor.job !== job && !words.includes(fold(bot.name)) ? bot : undefined }
-  if (source && !staff.has(source)) refusals.push({ who: source, reason: 'Not on the team, so there is no work of theirs to hand over.' })
-  if (refusals.length) return JSON.stringify({ started: [], refused: refusals })
+  if (refusals.length) {
+    const out = new Set(refusals.map(one => one.who)), rest = [...parts, ...noted].filter(part => !out.has(part.who)), after = then && !out.has(then.who) && !out.has(then.after) ? then : undefined
+    if (!rest.length && !after) return JSON.stringify({ started: [], refused: refusals })
+    const plan = await assignPlan(paths, host, changed, card, rest, after, job, off, swap)
+    if (typeof plan !== 'string') return { ...plan, twice: [...refusals, ...plan.twice] }
+    const told = JSON.parse(plan) as { refused?: unknown[] }
+    return JSON.stringify({ ...told, refused: [...refusals, ...told.refused ?? []] })
+  }
+  if (source && !staff.has(source)) return JSON.stringify({ started: [], refused: [{ who: source, reason: 'Not on the team, so there is no work of theirs to hand over.' }] })
   const from = source ? staff.get(source) : undefined
   const who = [...new Set([...hiring.keys(), ...[...parts, ...noted].map(part => part.who || partWords(part)), ...(then ? [then.who] : [])])].join(', ')
   const next = (name: string, brief: string): NonNullable<TeamMember['then']> => { const bot = staff.get(name)!, voice = voiceOf(bot); return { botId: bot.id, who: name, brief, ...(voice ? { voice } : {}) } }

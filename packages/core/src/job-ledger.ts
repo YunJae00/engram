@@ -182,7 +182,7 @@ export function resultFacts(task: DelegatedTask, helper?: HelperName): string {
     running ? `Still running: ${running}. Each gets its row and one plain sentence that it is coming; this same message is written again, whole, when they end.` : `No part is running; nothing more will arrive${asking ? ' by itself' : ''}. Promise no later result${alike ? '' : '; a part that ended without a result gets a row saying so plainly'}.`,
     asking ? `Not running, waiting on the person's answer: ${asking}. Its row says what it needs from them; nothing from it comes until they answer.` : '',
     alike ? `Every part ended the same way: ${alike}: ${parts.map(label).join('; ')}. Say that once, in a sentence; there is no row and no table.` : '',
-    again.length ? `The job card's row of ${again.length === parts.length ? 'each part' : again.map(label).join('; ')} has a control that tries it again; the person can press it.` : '',
+    again.length ? `Above this message, beside ${again.length === parts.length ? 'each name' : again.map(label).join('; ')}, is a button that tries it again; the person can press it.` : '',
     told.length ? `Conditions the person added while the job ran: ${told.length}: ${told.map(line => JSON.stringify(line)).join('; ')}. The result answers each one from what was found, or says plainly that it could not be checked.` : '',
     counted.length ? `Items asked for in all: ${want}; short of that${back.length < counted.length ? ' so far' : ''}: ${short}.` : '',
     parts.some(m => m.told) || task.team?.lateTold ? 'This replaces your earlier result message where it stands: write the whole result again, every part, told or new.' : '',
