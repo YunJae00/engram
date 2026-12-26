@@ -6,6 +6,9 @@ import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
 import { sayFirst } from './team-tools.js'
+import { SETTLES_AT_ONCE } from './lead-turn.js'
+
+export { SETTLES_AT_ONCE }
 
 export const MEMBER_RULE = 'Hand back what you found, each item with address and date, or a short account and the files you made. The person reads items as your answer: no notes on how you read. A number not read for this exact thing is labeled. When one way fails try another, then say what is missing. Time is short: hand back as soon as the results hold your part.'
 export const MEMBER_BLOCKED = /^(team|assign|build|steer|stop|schedule|keep_in_mind|keep_how_to|connect|use_connector|friend|ask_peer|room|use_app)$/
@@ -16,7 +19,6 @@ export const LOOKUP_TOOLS = new Set(['search_web', 'read_pages', 'open_page', 'r
 export const TEAM_ANSWER_MS = 28_000
 export const RESULT_STEP_MS = 7_000
 export const LEAD_FOREGROUND_MS = 30_000
-export const SETTLES_AT_ONCE: ReadonlySet<string> = new Set(['team', 'room', 'friend', 'schedule', 'keep_in_mind', 'preferences', 'teammate_settings'])
 export const LEAD_ALWAYS = new Set(['build', 'assign', 'steer', 'stop', 'ask_teammate', 'ask_peer', 'pass', 'ask_person', 'collect_results', 'task_plan', ...SETTLES_AT_ONCE])
 const SPLIT_CAP_MS = 35_000
 const CHAIN_CAP_MS = 45_000

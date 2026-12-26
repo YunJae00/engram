@@ -4,10 +4,10 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { continuationPrompt, HANDED_BACK, type DelegatedTask, type Engine, type TeamMember, type ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
-import { roomLine } from '../../../packages/core/src/room-language.js'
 
 const KOREAN_THREAD = roomLine('Korean')
 import { appLeadJob, appWorld, scratchRoot } from './app-jobs.js'
+import { roomLine } from '../../../packages/core/src/prompt.js'
 vi.mock('electron', async () => (await import('./app-jobs.js')).mocks.electron())
 vi.mock('../src/main/office-host.js', async original => (await import('./app-jobs.js')).mocks.office(await original()))
 vi.mock('../src/main/brain-connections.js', async original => (await import('./app-jobs.js')).mocks.brain(await original()))

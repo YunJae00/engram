@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SPEAK_RULE } from '../src/prompt.js'
+import { SPEAK_RULE, roomLine } from '../src/prompt.js'
 import { RESULT_TABLE } from '../src/job-ledger.js'
 import { assignTool } from '../src/company-tools.js'
 import type { VaultPaths } from '../src/vault.js'
@@ -7,10 +7,9 @@ import type { VaultPaths } from '../src/vault.js'
 const host = {} as Parameters<typeof assignTool>[1]
 
 describe('every text that writes what the person sees sets one register, and the merged result keeps each part on its own row', () => {
-  it('the lead, which now writes the first line too, names the -요 ending and rules out the -습니다 ending for Korean', () => {
-    for (const text of [SPEAK_RULE]) {
-      expect(text).toMatch(/in Korean[^)]*-요[^)]*never -습니다/)
-    }
+  it('the register is named once, on the line that says the room\'s language, and the speak block names no ending', () => {
+    expect(roomLine('Korean')).toMatch(/in 해요체 Korean\.$/)
+    expect(SPEAK_RULE).not.toMatch(/\p{Script=Hangul}|register/u)
   })
 
   it('the result rule puts each part on a row of its own with its name, what was found and the source link, in that order', () => {

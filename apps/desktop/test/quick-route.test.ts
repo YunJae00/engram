@@ -83,12 +83,13 @@ describe('both engines\' leads read the same words', () => {
     expect(seen[0]!.prompt).toContain(message)
   })
 
-  it('gives the lead the request as data in a Korean and an English thread alike, with the one -요 rule in its system text', async () => {
+  it('gives the lead the request as data in a Korean and an English thread alike, with the register on the language line of a Korean thread only', async () => {
     for (const message of ['도서관 반납일 하루 미뤄줘', 'Push the library return back a day']) {
       const { world, jobs } = await leadWorld('claude', 'ok')
       await answer(world, message)
       expect(jobs[0]!.prompt).toContain(message)
-      expect(jobs[0]!.system).toMatch(/in Korean only -요 endings, never -습니다/)
+      expect(jobs[0]!.prompt.includes('in 해요체 Korean')).toBe(/\p{Script=Hangul}/u.test(message))
+      expect(jobs[0]!.system).not.toMatch(/해요체/)
     }
   })
 })

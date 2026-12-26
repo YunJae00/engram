@@ -122,7 +122,7 @@ export function scheduleTool(deps: ScheduleDeps): AgentTool {
         watch = { tool, args: toolArgs as Record<string, unknown> }
       }
       const task = await deps.add({ name: what.slice(0, 60), goal: what, ...(schedule ? { schedule } : {}), ...(watch ? { watch } : {}) })
-      return JSON.stringify({ scheduled: described(task, [], deps.now?.() ?? new Date()), note: 'Say back in one line what will run and when.' })
+      return JSON.stringify({ scheduled: described(task, [], deps.now?.() ?? new Date()) })
     },
   }
 }

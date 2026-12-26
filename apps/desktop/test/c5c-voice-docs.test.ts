@@ -19,7 +19,7 @@ const source = (name: string) => readFileSync(new URL(`../src/main/${name}`, imp
 const core = (name: string) => readFileSync(new URL(`../../../packages/core/src/${name}`, import.meta.url), 'utf8')
 const COLLEAGUE_RULE = core('prompt.ts')
 const BUILT = openRuleLines().join('\n')
-const MAKES_NOT_ASKS = ['Decide as a sensible colleague would', 'say what you chose in a few words', 'offer at most one next step', 'ask only for what only they can give']
+const MAKES_NOT_ASKS = ['Decide as a sensible colleague would', 'say what you chose in a few words', 'an offer only to save them a step', 'ask only for what only they can give']
 const OWN_MATERIAL = 'Never invent a result or a figure.'
 async function turn(draft: string, said: string, options: AgentLoopOptions = {}) {
   const jobs: ToolSessionJob[] = [], voiced: string[] = []
@@ -146,7 +146,7 @@ describe('a kept fact is corrected by the model\'s own keep_in_mind call (M2)', 
 
 describe('small talk never sounds like a help desk (Q1)', () => {
   it('a greeting is answered whole by the lead, whose one prompt carries the colleague rule, and its reply is shown as written', async () => {
-    expect(BUILT).toContain('like a friendly colleague on a messenger')
+    expect(BUILT).toContain('as that colleague would')
     const prompt = promptFor({ task: '주말 잘 보내셨어요?', flags: { desktop: false } })
     expect(prompt.system).toContain(SPEAK_RULE)
     expect(prompt.system).not.toMatch(/"[^"]*\p{Script=Hangul}[^"]*"/u)
@@ -157,8 +157,9 @@ describe('small talk never sounds like a help desk (Q1)', () => {
     expect((await turn('안녕하세요!\n\n좋은 하루 보내세요.', '안녕')).posted).toBe('안녕하세요!\n\n좋은 하루 보내세요.')
   })
   it('describes the pattern in the prompts, not one string, and the main model\'s small talk is posted as it wrote it', async () => {
-    expect(COLLEAGUE_RULE).toMatch(/Thanks, small talk or a complaint gets one short warm line/)
-    expect(BUILT).toContain('like a friendly colleague on a messenger')
+    expect(core('lead-turn.ts')).toMatch(/Chat, thanks, a complaint or a question about you gets a text: one short sentence, two at most/)
+    expect(COLLEAGUE_RULE).not.toMatch(/small talk/)
+    expect(BUILT).toContain('as that colleague would')
     expect(source('answer.ts')).not.toMatch(/smallTalkPrompt|SMALL_TALK/)
     expect(answerSetInTurn(source('ipc.ts'))).toBe(0)
     expect(existsSync(new URL('../src/main/first-line.ts', import.meta.url))).toBe(false)

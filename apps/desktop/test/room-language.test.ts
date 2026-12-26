@@ -13,8 +13,8 @@ import { Fault, faultKey, faultText } from '../src/shared/fault.js'
 import { en } from '../src/renderer/src/i18n.js'
 import { ko } from '../src/renderer/src/i18n-ko.js'
 import { appendBotTurn } from '../../../packages/core/src/bots.js'
-import { contextText, SESSION_BASE } from '../../../packages/core/src/prompt.js'
-import { roomLanguage, roomLine } from '../../../packages/core/src/room-language.js'
+import { contextText, SESSION_BASE, roomLine } from '../../../packages/core/src/prompt.js'
+import { roomLanguage } from '../../../packages/core/src/room-language.js'
 import { continuationPrompt, type DelegatedTask } from '../../../packages/core/src/delegated-tasks.js'
 import { fakeClock } from './helpers/fake-clock.js'
 
@@ -52,7 +52,8 @@ describe('the room\'s language is one fact, read from the person\'s own messages
   it('the one context function writes the fact, and only when a language is known', () => {
     expect(contextText({ calendar: 'cal', language: 'Korean' })).toBe(`cal\n${KOREAN}`)
     expect(contextText({ calendar: 'cal', language: '' })).toBe('cal')
-    expect(KOREAN).toBe('They write in Korean: write every sentence, role and brief in Korean.')
+    expect(KOREAN).toBe('They write in Korean: write every sentence, role and brief in 해요체 Korean.')
+    expect(ENGLISH).toBe('They write in English: write every sentence, role and brief in English.')
     expect(KOREAN).not.toMatch(/\blanguage\b/)
     expect(SESSION_BASE).toContain('a short sentence in their language')
   })

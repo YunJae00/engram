@@ -5,10 +5,9 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentTool, Engine, ToolSessionJob } from 'core'
 import { answer, openWorld } from '../src/main/answer.js'
-import { roomLine } from '../../../packages/core/src/room-language.js'
 
 const KOREAN_THREAD = roomLine('Korean')
-import { SPEAK_RULE } from '../../../packages/core/src/prompt.js'
+import { SPEAK_RULE, roomLine } from '../../../packages/core/src/prompt.js'
 import { PERSON_MEMORY, recordFacts } from '../../../packages/core/src/bot-memory.js'
 import { createBot, updateBot } from '../../../packages/core/src/bots.js'
 import { changeRooms, newRoom } from '../../../packages/core/src/group-rooms.js'

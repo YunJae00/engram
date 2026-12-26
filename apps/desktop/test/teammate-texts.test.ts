@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { OUTSIDE_RULE, SPEAK_RULE } from '../../../packages/core/src/prompt.js'
-import { roomLine } from '../../../packages/core/src/room-language.js'
+import { OUTSIDE_RULE, SPEAK_RULE, roomLine } from '../../../packages/core/src/prompt.js'
 import { outside } from '../../../packages/core/src/outside.js'
 import { MEMBER_BLOCKED } from '../../../packages/core/src/team-hire-tools.js'
 import { appWorld, freezeDate, helperJob, removeScratch, scratchRoot, teamJobs, type EngineId } from './app-jobs.js'

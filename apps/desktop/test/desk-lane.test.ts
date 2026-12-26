@@ -92,7 +92,7 @@ describe('document and tidy answers', () => {
   })
   it('asks for the offer in one place only, at most once across document turns, and exactly once after an extraction', () => {
     const voice = core('prompt.ts')
-    expect(voice.match(/offer at most one next step/g)).toHaveLength(1)
+    expect(voice.match(/an offer only to save them a step/g)).toHaveLength(1)
     expect(voice).not.toContain('exactly one short offer line')
     expect(judged(SPEAK_RULE, openRuleLines().join('\n'))).toEqual(JUDGED)
     expect(voice).not.toContain('no earlier reply ended with an offer')

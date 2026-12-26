@@ -39,7 +39,7 @@ const PRODUCT_NAMES = new RegExp([...listed.hard, ...Object.keys(listed.pinned)]
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8')) as Record<string, unknown>
 const budget = fixture('prompt-budget.json') as Record<string, { size: number; ceiling: number }>
 const pinned = fixture('plan-pinned.json') as { texts: { text: string; replaces: string }[] }
-const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 2005, 'lead-runner-tools': 16715, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2212, 'lead-bare': 1417, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 1137, 'teammate-live-writer': 1461, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2307, 'app-lead-full': 2307, 'app-merge': 5162, 'app-teammate': 1221, 'app-writer': 1723, 'utility-base': 259, 'session-notes': 302, remember: 1008, sort: 264, title: 160 }
+const CEILINGS_BEFORE: Record<string, number> = { 'lead-runner': 2005, 'lead-runner-tools': 16715, 'teammate-reads-tools': 2271, 'helper-tools': 2412, 'lead-full': 2212, 'lead-bare': 1417, 'lead-lookup': 1657, teammate: 786, 'teammate-live-lookup': 1137, 'teammate-live-writer': 1461, helper: 507, 'fallback-extra-tools': 295, 'app-lead': 2307, 'app-lead-full': 2307, 'app-merge': 5162, 'app-teammate': 1290, 'app-writer': 1808, 'utility-base': 259, 'session-notes': 302, remember: 1008, sort: 264, title: 160 }
 const allowance = (text: string) => pinned.texts.reduce((sum, one) => sum + (text.includes(one.text) && !(one.replaces && text.includes(one.replaces)) ? one.text.length - one.replaces.length : 0), 0)
 const repinned = (text: string, before: number) => text.length <= before ? before : text.length - before <= allowance(text) ? text.length : undefined
 const keep = fixture('prompt-keep.json') as Record<string, Record<string, number>>
@@ -561,7 +561,7 @@ describe('the speak block', () => {
   const LEADS = ['lead-bare', 'lead-lookup', 'lead-runner', 'lead-full'] as const
   const USE_RULE = 'A fact you remember or that was said earlier goes into an answer only when'
   it('is one text at its pinned size, said once in every lead system on the runner and the app, on both engines', () => {
-    expect(SPEAK_RULE.length).toBe(1172)
+    expect(SPEAK_RULE.length).toBe(903)
     const systems = [...ENGINES.flatMap(engine => LEADS.map(name => shapes[engine][name]!.system)), ...Object.values(identity).map(one => one.system)]
     expect(systems).toHaveLength(LEADS.length * ENGINES.length + Object.keys(identity).length)
     for (const system of systems) expect(system.split(SPEAK_RULE)).toHaveLength(2)
