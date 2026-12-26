@@ -154,8 +154,9 @@ it('drops what only a live job needs from a finished job once a newer job of the
   expect(finished.last).toBe('Six huts.')
 })
 
-it('retains bounded history for incomplete work and questions but not completed tasks', () => {
-  expect(recorded('first job', done)).toContain('Do not repeat completed actions')
+it('retains bounded history for incomplete work and questions but not completed tasks, and a finished job is recorded as ended so the same words asked again are new work', () => {
+  expect(recorded('first job', done)).toContain('that job ended. A later request is new work, even in the same words.')
+  expect(recorded('first job', done)).not.toContain('Do not repeat')
   const held = recorded('first job', { ...done, incomplete: 'Verify total', answer: 'Result may be incomplete', steps: [{ tool: 'read', args: {}, observation: 'x'.repeat(30000) }] })
   expect(held.length).toBeLessThan(10000)
   expect(JSON.parse(held)).toMatchObject({ request: 'first job', remaining: 'Verify total' })

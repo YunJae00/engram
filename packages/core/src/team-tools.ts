@@ -88,7 +88,7 @@ export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) &
 
 export type Picture = (image: string) => Promise<{ image: string } | { refused: string }>
 
-export function teamTool(paths: VaultPaths, changed: (created: string[]) => void, picture?: Picture): AgentTool {
+export function teamTool(paths: VaultPaths, changed: (created: string[], removed: string[]) => void, picture?: Picture): AgentTool {
   return {
     name: 'team', effect: 'act', acts: false,
     facts: true,
@@ -209,7 +209,7 @@ export function teamTool(paths: VaultPaths, changed: (created: string[]) => void
           links.rules = links.rules.filter(rule => !gonePeople.has(rule.from) && !gonePeople.has(rule.to) && !unlinking.some(({ keys }) => keys[0] === rule.from && keys[1] === rule.to) && !fresh.some(one => one.from === rule.from && one.to === rule.to)).concat(fresh)
         })
       }
-      changed(created)
+      changed(created, removing.map(bot => bot.id))
       return JSON.stringify({
         changed: true,
         ...(linking.length ? { linked: linking.map(({ from, to, rule }) => ({ ...rule, from: shape(from), to: shape(to) })) } : {}),

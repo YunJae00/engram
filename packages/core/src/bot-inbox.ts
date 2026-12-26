@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { keptTurn, loadBots, replaceBotTurn, type BotTurn } from './bots.js'
-import { listTasks, memberOpen, partOpen, rootLeft, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type PeerFate } from './delegated-tasks.js'
+import { jobPart, listTasks, memberOpen, partOpen, rootLeft, TEAM_MAX_DEPTH, TEAM_MAX_HIRES, type DelegatedTask, type PeerFate } from './delegated-tasks.js'
 import { countsToCap, LINK_PER_DAY, LINK_PER_HOUR, readLinks, type LinkExchange } from './staff-link-policy.js'
 import { readFileInTurn, writeJsonFile } from './json-file.js'
 import type { VaultPaths } from './vault.js'
@@ -25,7 +25,7 @@ const ENDED = { done: 'done', failed: 'failed', stopped: 'stopped' } as const
 const KEPT: Record<InboxKind, boolean> = { user: false, bot_reply: false, bot: true, scheduled: true }
 
 export interface PeerThread { root: string; job: string; part: string; hop: number; path: string[]; due?: string; attempt?: number }
-export type PeerRefusal = 'self' | 'loop' | 'hop' | 'open-limit' | 'pair-limit' | 'daily-limit' | 'budget' | 'target-gone' | 'inbox-full'
+export type PeerRefusal = 'self' | 'loop' | 'on-the-job' | 'hop' | 'open-limit' | 'pair-limit' | 'daily-limit' | 'budget' | 'target-gone' | 'inbox-full'
 export interface ChatRequestShape { attachments?: string[]; scheduled?: boolean; context?: string; re?: string }
 
 export interface InboxItem {
@@ -71,6 +71,7 @@ export function peerRefusal(thread: PeerThread, to: string, facts: PeerFacts, no
   if (job && job.state in ENDED) return 'target-gone'
   if (to === from) return 'self'
   if (thread.path.includes(to)) return 'loop'
+  if (thread.job !== thread.root && facts.tasks.find(task => task.id === thread.root)?.team?.members.some(m => m.botId === to && !m.friend && jobPart(m))) return 'on-the-job'
   if (thread.hop > TEAM_MAX_DEPTH) return 'hop'
   const others = (facts.tasks.find(task => task.id === thread.root)?.team?.members ?? []).filter(m => !m.peer && memberOpen(m)).length
   if (!facts.note && openForRoot(facts.items, thread.root).filter(item => item.kind === 'bot').length + others >= TEAM_MAX_HIRES) return 'open-limit'

@@ -1167,6 +1167,25 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     expect(handed(await w.task()).map(one => `${one.who}: ${one.result!.split(' ')[0]}`)).toEqual(['지민: 고속버스', '도윤: 항공'])
   })
 
+  it('a teammate removed from the team while it holds a part of a job is taken off that job: its part stops and the one result holds the others', async () => {
+    let go!: () => void
+    const gate = new Promise<void>(resolve => { go = resolve })
+    const w = await staffed(turn => new Promise((resolve, reject) => { turn.signal.addEventListener('abort', () => reject(new Error('aborted'))); void gate.then(() => resolve(found(`${/(\S+) 휴관일 확인해/.exec(turn.prompt)?.[1]} 휴관일이에요.`, 'https://closed.example/days'))) }))
+    const part = (who: string, place: string) => ({ who, covers: `${place} 휴관일`, brief: `${place} 휴관일 확인해줘` })
+    await w.assign({ ask: '수영장, 도서관, 체육관 휴관일', parts: [part('지민', '수영장'), part('서연', '도서관'), part('도윤', '체육관')] })
+    await vi.waitFor(async () => expect((await w.members()).every(m => m.state === 'working')).toBe(true))
+    await updateTask(w.paths, w.id, t => { t.state = 'waiting' })
+    await w.team.turnEnded('bot-b1')
+    const { teamTool } = await import('core')
+    let taken: Promise<void> | undefined
+    expect(JSON.parse(await teamTool(w.paths, (_made, removed) => { taken = w.team.gone(removed) }).run({ remove: ['서연'] }, { task: '' }))).toMatchObject({ removed: ['서연'] })
+    await taken
+    expect((await w.members()).map(m => [m.title, m.state])).toEqual([['수영장 휴관일', 'working'], ['도서관 휴관일', 'released'], ['체육관 휴관일', 'working']])
+    go()
+    await vi.waitFor(() => expect(w.reported).toEqual([`bot-b1 ${w.id}`]))
+    expect(handed(await w.task()).map(one => `${one.who}: ${one.result!.split(' ')[0]}`)).toEqual(['지민: 수영장', '도윤: 체육관'])
+  })
+
   it('a second assign while the thread\'s job is open joins that job: no second job is made, a change finds the part it names there, and one result is owed', async () => {
     let go!: () => void
     const gate = new Promise<void>(resolve => { go = resolve })

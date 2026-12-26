@@ -520,6 +520,9 @@ export function teamRunner(deps: {
       }
       return new Proxy(engine, { get: (target, prop) => { if (prop === 'runTools') return runTools; const value = Reflect.get(target, prop, target) as unknown; return typeof value === 'function' ? value.bind(target) : value } })
     },
+    async gone(botIds: readonly string[]): Promise<void> {
+      for (const task of (await listTasks(paths)).filter(t => !TERMINAL.includes(t.state))) await release(task.id, (task.team?.members ?? []).filter(m => !!m.botId && botIds.includes(m.botId) && memberOpen(m)).map(m => m.id))
+    },
     tools(channel: string, kit: TurnKit, staffChanged: () => void): AgentTool[] {
       const leadChannel = leadOf(channel), self = botOfPlace(leadChannel) ?? ''
       if (!/^bot-[^~]+$/.test(leadChannel) || laneMember(channel)) return []

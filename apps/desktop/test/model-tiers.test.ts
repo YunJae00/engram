@@ -214,7 +214,7 @@ describe('s1a: the team lane\'s model does the team\'s work', () => {
     expect(chat).toContain("audit, primary: bot.primary === true, named, said: [withAttached(request.message, request.attachments), ...attachments.codes].join('\\n'), ...(quoted ? { re: quoted.text } : {}) }))\n")
     expect(source('answer.ts')).toContain('const jobs = await listTasks(paths)\n')
     expect(source('answer.ts')).toContain('const roster = [await teamContext(paths, botId, jobs, true, members), ')
-    expect(source('tool-kit.ts')).toContain('team: bot ? [scheduleTool(bot.schedule), teamTool(paths, bot.changed, bot.picture), roomTool(paths, bot.here, bot.rooms)] : [],')
+    expect(source('tool-kit.ts')).toContain('team: bot ? [scheduleTool(bot.schedule), teamTool(paths, (created, removed) => { bot.changed(created); if (removed.length) void inputs.team?.runner.gone(removed).catch((error: unknown) => inputs.log(\'team\', error)) }, bot.picture), roomTool(paths, bot.here, bot.rooms)] : [],')
   })
   it('the tier is set by the step, never its words: the report turn is a lead step on the small tier for every bot alike, and no turn gets a model or effort of its own', () => {
     expect(ipc).not.toMatch(/role: 'build'|tier: 'big'/)

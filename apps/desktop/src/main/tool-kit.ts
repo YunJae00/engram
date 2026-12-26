@@ -29,6 +29,7 @@ export interface ToolKitInputs {
   bot?: { schedule: ScheduleDeps; changed(created?: string[]): void; said(): string; kept?(added: number): void; picture?: Picture; here(): string; rooms(room: string): void }
   files?: { readable: string[]; workFolder: string; consent: ReadConsent; host: FileHost }
   office?: { outputs: OfficeOutputs; assertActive(): void }
+  team?: { runner: Pick<ReturnType<typeof teamRunner>, 'tools' | 'askFriend' | 'askCard' | 'gone'>; kit: TurnKit; changed(): void }
 }
 
 export interface ToolKit {
@@ -43,7 +44,7 @@ export function toolKit(inputs: ToolKitInputs): ToolKit {
   const { paths, channel, bot, files, office } = inputs
   return {
     web: botTools({ ...inputs.web, batchReads: inputs.web?.batchReads !== false && channel.includes('~'), paths, courier: inputs.courier, retrieve: inputs.retrieve, facts: query => recallFacts(paths, botOfPlace(channel) ?? '', query), onMetric: metric => inputs.log('harness', JSON.stringify({ ...metric, channel })) }),
-    team: bot ? [scheduleTool(bot.schedule), teamTool(paths, bot.changed, bot.picture), roomTool(paths, bot.here, bot.rooms)] : [],
+    team: bot ? [scheduleTool(bot.schedule), teamTool(paths, (created, removed) => { bot.changed(created); if (removed.length) void inputs.team?.runner.gone(removed).catch((error: unknown) => inputs.log('team', error)) }, bot.picture), roomTool(paths, bot.here, bot.rooms)] : [],
     learning: bot ? learningTools(paths, channel, bot.said, bot.kept) : [],
     files: files ? botFileTools(paths, channel, files.readable, [files.workFolder], files.consent, files.host) : [],
     office: office ? officeBuildTools(office.outputs, office.assertActive) : [],
@@ -61,7 +62,6 @@ export interface MenuInputs extends ToolKitInputs {
   }
   evidence?: AgentTool[]
   attachments?: AgentTool[]
-  team?: { runner: Pick<ReturnType<typeof teamRunner>, 'tools' | 'askFriend' | 'askCard'>; kit: TurnKit; changed(): void }
   apps?: { desk: DeskPort; office: OfficePort; ask: NonNullable<Consent['ask']>; engine: Engine; plan?: DeskPlanner; readable?(): Promise<boolean>; step(line: string): void; language?: string }
   connectors?: { client: ConnectorClient; allowed(address: string): string | undefined; named(): string }
   friends?: { desk: FriendDesk; named(): string; card(what: { words: string; url: string }): Promise<CardSaid>; file?(name: string): Promise<{ text: string; attached: boolean } | undefined> }

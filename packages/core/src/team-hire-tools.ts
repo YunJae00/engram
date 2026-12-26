@@ -60,7 +60,7 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
         const passed = back.items.filter(item => sound(item) && item.sources.every(read) && (told() ? !outside(item) : writtenIn(item.text, language) && dated(item)))
         const last = told() || left() < ROUND_LEFT_MS
         if (passed.length) receive(kept({ ...back, items: passed, status: 'partial' }), last)
-        else if (told()) receive(undefined, true, context.wrote)
+        else if (told()) receive(undefined, true, context.wrote?.trim() ? context.wrote : back.items.filter(sound).map(handedText).join('\n'))
         return JSON.stringify(passed.length && last ? { accepted: true, status: 'partial', dropped: back.items.length - passed.length } : reply)
       }
       if (!back.items.every(sound)) return refused({ accepted: false, reason: 'Every item needs text and sources.' })

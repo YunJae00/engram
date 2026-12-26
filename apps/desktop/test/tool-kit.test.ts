@@ -57,6 +57,20 @@ const officeBuilders = (kit: ReturnType<typeof kitFor>) => officeAgentTools('bot
 const facts = (text: string) => JSON.parse(text.split(root).join('<root>').replace(/[0-9a-f]{64}/g, '<sha>').replace(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '<id>')) as unknown
 
 describe('the tool kit built from plain inputs', () => {
+  it('tells the job runner which bots the team tool removed, so a removed bot is taken off the part it holds', async () => {
+    const { createBot } = await import('core')
+    await createBot(paths, { name: '온실지기' })
+    const gardener = await createBot(paths, { name: '모종 담당' })
+    const gone: string[][] = []
+    const runner = { gone: async (ids: readonly string[]) => { gone.push([...ids]) } } as unknown as NonNullable<Inputs['team']>['runner']
+    const kit = toolKit({ paths, channel: 'bot-orchard', log: () => undefined, retrieve: async () => [], courier: agentCourier({ network: offline, handedBack: () => null, lane: 'bot-orchard' }), bot: { schedule, changed: () => undefined, said: () => '', here: () => '', rooms: () => undefined }, team: { runner, kit: {} as NonNullable<Inputs['team']>['kit'], changed: () => undefined } })
+    const team = kit.team.find(tool => tool.name === 'team')!
+    expect(JSON.parse(await team.run({ add: [{ name: '물주기 담당', role: '물주기' }] }, { task: '' }))).toMatchObject({ changed: true })
+    expect(gone).toEqual([])
+    expect(JSON.parse(await team.run({ remove: ['모종 담당'] }, { task: '' }))).toMatchObject({ removed: ['모종 담당'] })
+    expect(gone).toEqual([[gardener.id]])
+  })
+
   it('offers, per group, the same names, descriptions and schemas as the app wiring', () => {
     const app = kitFor('app'), plain = kitFor('plain')
     expect(shape(plain.web)).toEqual(shape(app.web))

@@ -76,7 +76,7 @@ export function noteTurn(task: Recorded, request: string, result: AgentLoopResul
   const collection = result.steps.filter(step => step.tool === 'collect_results' && !step.observation.startsWith('that did not work:')).at(-1)?.observation
   record.at = new Date().toISOString()
   record.request = contextExcerpt(request, REQUEST_CHARS)
-  record.next = (result.incomplete ?? result.pending ?? (result.asked ? 'Waiting for the person’s answer.' : result.stopped ? `Stopped: ${result.stopped}.` : 'No pending work reported. Do not repeat completed actions.')).slice(0, NEXT_CHARS)
+  record.next = (result.incomplete ?? result.pending ?? (result.asked ? 'Waiting for the person’s answer.' : result.stopped ? `Stopped: ${result.stopped}.` : 'No pending work: that job ended. A later request is new work, even in the same words.')).slice(0, NEXT_CHARS)
   record.last = contextExcerpt(result.answer, LAST_CHARS)
   if (collection === undefined) delete record.collection; else record.collection = collection
   record.recent = result.steps.filter(step => !step.seeded).slice(-RECENT).map(step => ({ tool: step.tool, observation: contextExcerpt(step.told ?? step.observation, RECENT_CHARS) }))

@@ -751,7 +751,7 @@ describe('what a part read and wrote is what it hands back when its time is up',
     expect(Object.fromEntries(titles)).toEqual({ 'https://pottery.example/kiln': '가마 여는 날', 'https://pottery.example/class': '물레 수업', 'https://pottery.example/glaze': '유약 안내' })
   })
 
-  it('after the line to hand back now, the items of the call are the result even undated or in another language, and never the words written before the call; an item dated outside the period is still left out', async () => {
+  it('after the line to hand back now, the items of the call are the result even undated or in another language, and never the words written before the call; an item dated outside the period is still left out, and when nothing passes and nothing was written the items come home as the part\'s words with their dates', async () => {
     const received: { back: HandBack | undefined; ready: boolean; wrote?: string }[] = []
     const one = { brief: '다음 달 도자기 장터 일정', period: { from: '2027-03-01', to: '2027-03-31' } }
     const tool = handBackTool(one, () => 0, (back, ready, wrote) => received.push({ back, ready, ...(wrote === undefined ? {} : { wrote }) }), new Set(), () => true)
@@ -763,6 +763,9 @@ describe('what a part read and wrote is what it hands back when its time is up',
     received.length = 0
     expect(JSON.parse(await tool.run({ items: [may], status: 'done' }, { task: '', wrote: '찾은 장터는 오월 것뿐이에요.' })).accepted).toBe(false)
     expect(received).toEqual([{ back: undefined, ready: true, wrote: '찾은 장터는 오월 것뿐이에요.' }])
+    received.length = 0
+    expect(JSON.parse(await tool.run({ items: [may], status: 'partial' }, { task: '' })).accepted).toBe(false)
+    expect(received).toEqual([{ back: undefined, ready: true, wrote: '오월 찻잔 장터 (2027-05-02)' }])
   })
 
   it('before that line the same undated or other-language items are still sent back to be written again', async () => {
