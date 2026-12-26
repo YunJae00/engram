@@ -18,13 +18,14 @@ button.room-chip:hover { background: linear-gradient(var(--fill-hover), var(--fi
 .work-chip:hover { background: var(--fill-selected); color: var(--text); }
 
 .bots-main { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; overflow-x: clip; }
-.bots-chat { --gutter: max(var(--space-5), calc((100% - var(--chat-column)) / 2)); position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.bots-chat { --gutter: max(var(--space-5), calc((100% - var(--chat-column)) / 2)); position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: clip; }
 .bots-thread { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--gutter) var(--space-6); overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scroll-padding-bottom: var(--space-6); font: var(--t-chat); letter-spacing: -0.01em; mask-image: linear-gradient(to bottom, var(--shade) calc(100% - 18px), transparent); }
 .bots-thread > *, .turn-after > * { flex-shrink: 0; }
 .turn-after { display: contents; }
 .turn-after.arrived:not(:empty) { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); min-width: 0; width: 100%; }
 
 .bubble-turn { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 80px; }
+.bubble-turn.arrived { content-visibility: visible; }
 .bubble-reply { position: fixed; position-anchor: var(--copy-anchor); display: grid; place-items: center; width: var(--hit); height: var(--hit); padding: 0; border-radius: var(--radius-full); background: var(--fill-control); color: var(--text-2); opacity: 0; transition: opacity var(--motion) var(--ease); }
 .bubble-msg.user { anchor-name: var(--copy-anchor); }
 .message-menu { position: fixed; z-index: 30; width: 132px; padding: var(--space-1); border-radius: var(--radius-menu); background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), var(--shadow-float); transform-origin: top left; }
@@ -51,7 +52,7 @@ button.room-chip:hover { background: linear-gradient(var(--fill-hover), var(--fi
 .bubble-stamp { margin-top: 2px; color: var(--text-3); font: var(--t-caption); font-variant-numeric: tabular-nums; }
 
 .bubble-msg { position: relative; box-sizing: border-box; min-width: 0; max-width: 100%; border-radius: var(--radius-bubble); overflow-wrap: break-word; }
-:is(.bubble-turn, .turn-after).arrived > :is(.bubble-msg, .bubble-caption, .bubble-failed, .activity-line):not(.room-state) { animation: enter-up var(--motion-slow) var(--ease); }
+:is(.bubble-turn.theirs, .turn-after).arrived > :is(.bubble-msg, .bubble-caption, .bubble-failed, .activity-line):not(.room-state) { animation: enter-up var(--motion-slow) var(--ease); }
 .room-state[data-motion='rise'] { animation: enter-up var(--motion-slow) var(--ease); }
 .bubble-msg.user { max-width: min(72%, var(--bubble-max)); padding: 9px 14px; background: var(--accent); color: var(--on-accent); }
 .bots-thread :is(.job-card, .request-line, .card-line, .chat-approval, .decision-card):not(:is(.job-card, .request-line, .card-line, .chat-approval, .decision-card) *) { margin-left: var(--avatar-gutter); max-width: var(--row-max); }

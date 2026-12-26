@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { motionEase, motionMs } from './motion.js'
+import { motionCurve, motionEase, motionMs } from './motion.js'
 
 type Message = { role: string; streaming?: boolean }
 const AT_FOOT = 48
@@ -7,7 +7,7 @@ const LEAVE = 8
 
 export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: Message[], thread?: string | null): { away: boolean; toFoot(): void } {
   const [away, setAway] = useState(false)
-  const state = useRef<{ list: HTMLElement; thread?: string | null; users: number; follow(fresh?: boolean): void; disconnect(): void }>()
+  const state = useRef<{ list: HTMLElement; thread?: string | null; users: number; follow(fresh?: boolean, sent?: boolean): void; disconnect(): void }>()
   useLayoutEffect(() => {
     const list = ref.current
     const users = messages.filter(message => message.role === 'user').length
@@ -25,6 +25,7 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
       let from = 0
       let span = 0
       let ease = (progress: number) => progress
+      let height = list.clientHeight
       const bottom = () => Math.max(0, list.scrollHeight - list.clientHeight)
       const gap = () => bottom() - list.scrollTop
       let anchor: Element | undefined
@@ -88,11 +89,23 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
         else pin()
         applied = next
       }
-      const follow = (fresh = false) => {
+      const follow = (fresh = false, sent = false) => {
         keep()
         scroll()
         if (fresh) pin()
+        const freed = list.clientHeight - height
+        height = list.clientHeight
         if (!pinned) { mark(gap() > AT_FOOT); return }
+        if (sent) {
+          if (frame) { cancelAnimationFrame(frame); frame = 0 }
+          list.scrollTop = target()
+          applied = list.scrollTop
+          const sink = motionMs('--motion-slow')
+          const room = Math.min(freed, list.scrollTop)
+          if (room > 0 && sink) list.animate([{ transform: `translateY(${-room}px)` }, { transform: 'none' }], { duration: sink, easing: motionCurve('--ease') })
+          settle()
+          return
+        }
         if (frame) return
         from = list.scrollTop
         applied = from
@@ -146,7 +159,7 @@ export function useStickToBottom(ref: RefObject<HTMLElement | null>, messages: M
     if (!current) return
     const fresh = users > current.users
     current.users = users
-    current.follow(fresh)
+    current.follow(fresh, fresh)
   })
   useEffect(() => () => { state.current?.disconnect(); state.current = undefined }, [])
   return { away, toFoot: useCallback(() => state.current?.follow(true), []) }

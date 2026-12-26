@@ -20,6 +20,8 @@ describe('MessageTurn comparator', () => {
     expect(sameTurn({ ...base(), divider: 'Today' }, { ...base(), divider: 'Yesterday' })).toBe(false)
     expect(sameTurn({ ...base(), divider: 'Today' }, { ...base(), divider: 'Today' })).toBe(true)
     expect(sameTurn({ ...base(), time: '오전 9:00' }, { ...base(), time: null })).toBe(false)
+    expect(sameTurn({ ...base(), time: '오전 9:00', stamp: true }, { ...base(), time: '오전 9:00', stamp: false })).toBe(false)
+    expect(sameTurn({ ...base(), time: '오전 9:00', stamp: true }, { ...base(), time: '오전 9:00', stamp: true })).toBe(true)
   })
 })
 

@@ -4,7 +4,7 @@ import { changeFriends, createNote, initVault, keepFriend, vaultPaths } from 'co
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeTestApp, seededRoom, sendEngramEvent } from './navigation.js'
+import { closeTestApp, seededRoom, sendEngramEvent, settleAnimations } from './navigation.js'
 import { listWindow, roomWindow } from './room-window.mjs'
 import { seedVisualVault } from './visual/seed.js'
 
@@ -16,6 +16,7 @@ const dirs: string[] = []
 
 type Seen = { id: string; motion: string; names: string[]; durations: number[]; running: boolean; changes: string[]; inner: string[]; path: number[] }
 type ListLog = { frames: number[]; rows: Seen[] }
+type Sent = { edges: number[]; first?: { opacity: string; own: number; height: number; bottom: number; input: number; atFoot: number; moves: { duration: number; changes: string[]; from: string }[] } }
 type RoomLog = { cls: string; turn: string; names: string[]; durations: number[] }[]
 
 async function launch(engine: 'none' | 'mock', seed: (vault: string) => Promise<unknown>): Promise<Page> {
@@ -274,7 +275,7 @@ test('with reduced motion a new row is there at once, fully visible, and nothing
   expect(new Set(log.frames).size, 'what is below lands in one step').toBeLessThanOrEqual(2)
 })
 
-test('a turn that arrives in an open room rises in over the slow token, and reopening the room animates nothing', async () => {
+test('a reply that arrives in an open room rises in over the slow token while what the person sent is there at once, and reopening the room animates nothing', async () => {
   await launch('mock', async (vault) => {
     const paths = await initVault(vault, { git: false })
     await createNote(paths, { id: 'n-deploy-0001', body: '# Deploy procedure\n\nFully automated to production.' })
@@ -303,7 +304,7 @@ test('a turn that arrives in an open room rises in over the slow token, and reop
   await expect(room.locator('.bubble-turn.live')).toHaveCount(0)
   const log = await room.evaluate(() => (window as unknown as { motionLog: RoomLog }).motionLog), slow = await token(room, '--motion-slow')
   const mine = log.find(one => one.cls.includes('user')), card = log.filter(one => one.cls.includes('assistant')).at(-1)
-  expect(mine).toMatchObject({ names: ['enter-up'], durations: [slow] })
+  expect(mine).toMatchObject({ names: [], durations: [] })
   expect(mine!.turn).toContain('arrived')
   expect(card).toMatchObject({ names: ['enter-up'], durations: [slow] })
   expect(card!.turn).toContain('arrived')
@@ -312,4 +313,46 @@ test('a turn that arrives in an open room rises in over the slow token, and reop
   await expect(room.locator('.bubble-msg.assistant').last()).toContainText('Record this if you want it kept')
   await expect(room.locator('.bubble-turn.arrived')).toHaveCount(0)
   expect(await room.evaluate(() => document.querySelector('[data-testid=bots-thread]')!.getAnimations({ subtree: true }).filter(one => !(one.effect as KeyframeEffect).target?.closest('.avatar')).length)).toBe(0)
+})
+
+test('sending a draft of several lines draws the bubble whole above the input in its first frame, and the thread sinks into the room the input gave back by a transform, with the list beside it still', async () => {
+  const list = await launch('mock', vault => initVault(vault, { git: false }))
+  await newBot(list)
+  const input = list.getByTestId('bots-input')
+  await expect(input).toBeVisible()
+  await input.fill(Array.from({ length: 40 }, (_, at) => `Crate ${at + 1} goes on the morning ferry.`).join('\n'))
+  await input.press('Enter')
+  await expect(list.locator('.bubble-msg.assistant').last()).toBeVisible({ timeout: 30_000 })
+  await expect(list.locator('.bubble-turn.live')).toHaveCount(0)
+  await settleAnimations(list)
+  await input.fill(['Pack the crates by the quay.', 'Label each one.', 'Weigh them twice.', 'Send me the tally.'].join('\n'))
+  const tall = await input.evaluate(node => node.getBoundingClientRect().height)
+  await list.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done())))))
+  await list.evaluate(() => {
+    const thread = document.querySelector<HTMLElement>('[data-testid=bots-thread]')!, edge = () => Math.round(document.querySelector('.list-panel')!.getBoundingClientRect().right)
+    const seen: Sent = { edges: [edge()] }
+    ;(window as unknown as { sent: Sent }).sent = seen
+    const frame = () => { seen.edges.push(edge()); if (seen.edges.length < 30) requestAnimationFrame(frame) }
+    new MutationObserver((records, watch) => {
+      const bubble = records.flatMap(record => [...record.addedNodes]).flatMap(node => node instanceof HTMLElement ? [node, ...node.querySelectorAll<HTMLElement>('*')] : []).find(node => node.matches('.bubble-msg.user'))
+      if (!bubble) return
+      watch.disconnect()
+      const moves = thread.getAnimations().map(one => ({ duration: Number(one.effect!.getTiming().duration), changes: [...new Set((one.effect as KeyframeEffect).getKeyframes().flatMap(key => Object.keys(key).filter(name => !['offset', 'easing', 'composite', 'computedOffset'].includes(name))))], from: String((one.effect as KeyframeEffect).getKeyframes()[0]!['transform']) }))
+      const box = bubble.getBoundingClientRect()
+      seen.first = { opacity: getComputedStyle(bubble).opacity, own: bubble.getAnimations().length, height: box.height, bottom: box.bottom, input: document.querySelector('.bots-write')!.getBoundingClientRect().top, atFoot: thread.scrollHeight - thread.clientHeight - thread.scrollTop, moves }
+      requestAnimationFrame(frame)
+    }).observe(thread, { childList: true, subtree: true })
+  })
+  await input.press('Enter')
+  await expect.poll(() => list.evaluate(() => (window as unknown as { sent: Sent }).sent.edges.length)).toBe(30)
+  const sent = await list.evaluate(() => (window as unknown as { sent: Sent }).sent), slow = await token(list, '--motion-slow')
+  const short = await input.evaluate(node => node.getBoundingClientRect().height), freed = Math.round(tall - short)
+  expect(freed).toBeGreaterThan(40)
+  expect(sent.first).toMatchObject({ opacity: '1', own: 0 })
+  expect(sent.first!.atFoot).toBeLessThanOrEqual(1)
+  expect(sent.first!.bottom).toBeLessThanOrEqual(sent.first!.input)
+  expect(sent.first!.moves).toEqual([{ duration: slow, changes: ['transform'], from: `translateY(${-freed}px)` }])
+  expect(new Set(sent.edges).size).toBe(1)
+  await settleAnimations(list)
+  expect(await list.locator('.bubble-msg.user').last().evaluate(node => node.getBoundingClientRect().height)).toBe(sent.first!.height)
 })

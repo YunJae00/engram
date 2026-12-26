@@ -130,6 +130,19 @@ it('no sheet starts an entrance from a turn being live: only arrival does', () =
   expect(readFileSync(new URL('room.css', dir), 'utf8')).toMatch(/\.arrived\s*>[^{]*\{[^}]*animation:\s*enter-up/)
 })
 
+it('what the person sends is drawn whole in its first frame: no entrance fades or moves a bubble of theirs and a row that arrives is laid out at its real height, never at a placeholder, while a row of a bot still rises in', () => {
+  const dir = new URL('../src/renderer/src/', import.meta.url)
+  for (const name of readdirSync(dir).filter(name => name.endsWith('.css'))) for (const rule of readFileSync(new URL(name, dir), 'utf8').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/\banimation\s*:/.test(rule[2]!)) continue
+    for (const part of rule[1]!.split(/,(?![^(]*\))/)) {
+      const reaches = /\.(?:bubble-turn\.mine|bubble-msg\.user)(?![\w-])/.test(part) || (/\.bubble-turn(?![\w.-])/.test(part) && /\.bubble-msg(?![\w.-])|:is\([^)]*\.bubble-msg(?![\w.-])/.test(part))
+      expect(reaches, `${name}: ${part.trim()}`).toBe(false)
+    }
+  }
+  expect(readFileSync(new URL('room.css', dir), 'utf8')).toMatch(/\.bubble-turn\.arrived \{ content-visibility: visible; \}/)
+  expect(readFileSync(new URL('room.css', dir), 'utf8')).toMatch(/:is\(\.bubble-turn\.theirs, \.turn-after\)\.arrived > :is\(\.bubble-msg,[^)]*\)[^{]*\{ animation: enter-up var\(--motion-slow\) var\(--ease\); \}/)
+})
+
 it('a friend room state line rises on the slow token only when it arrives, and a selected new row settles on a lighter fill', () => {
   const room = readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8')
   expect(room).toMatch(/\.room-state\[data-motion='rise'\]\s*\{[^}]*animation:\s*enter-up var\(--motion-slow\) var\(--ease\)/)

@@ -30,10 +30,9 @@ it('returns to a new user turn even if its reply already ended, while preserving
   expect(paint).toBeUndefined()
   expect(seen.away).toBe(true)
   useStickToBottom(ref, [...previous, { role: 'user' }, { role: 'assistant', streaming: false }], 'one')
-  expect(paint).toBeTypeOf('function')
-  expect(seen.away).toBe(false)
-  paint!(performance.now() + 300)
   expect(list.scrollTop).toBe(900)
+  expect(paint).toBeUndefined()
+  expect(seen.away).toBe(false)
   list.scrollTop = 200; events.get('scroll')!()
   expect(seen.away).toBe(true)
   useStickToBottom(ref, previous, 'one').toFoot()
@@ -239,4 +238,58 @@ it('a reader scrolled up keeps the row they read in place when rows above it cha
   sized[0]!()
   expect(card.getBoundingClientRect().top).toBe(50)
   expect(seen.away).toBe(true)
+})
+
+it('a turn the person sends is at the foot in the frame it is drawn, and when the input gave room back the thread sinks into it by a transform over the slow token and by no more than it had scrolled, while a request to go to the foot still glides', () => {
+  let paint: ((now: number) => void) | undefined
+  const moves: { frames: { transform: string }[]; timing: { duration: number; easing: string } }[] = []
+  let reduced = false
+  vi.stubGlobal('matchMedia', () => ({ matches: reduced }))
+  tokens()
+  vi.stubGlobal('requestAnimationFrame', (callback: (now: number) => void) => { paint = callback; return 1 })
+  vi.stubGlobal('cancelAnimationFrame', () => { paint = undefined })
+  vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); disconnect = vi.fn() })
+  vi.stubGlobal('MutationObserver', class { observe = vi.fn(); disconnect = vi.fn() })
+  const list = {
+    scrollTop: 0, scrollHeight: 1000, clientHeight: 400, children: [], querySelectorAll: () => [], getBoundingClientRect: () => ({ top: 0 }),
+    addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    animate: (frames: { transform: string }[], timing: { duration: number; easing: string }) => { moves.push({ frames, timing }) },
+  }
+  const ref = { current: list as unknown as HTMLElement }
+  const turns = [{ role: 'user' }, { role: 'assistant', streaming: false }]
+  useStickToBottom(ref, turns, 'six')
+  expect(list.scrollTop).toBe(600)
+  list.scrollHeight = 1120
+  useStickToBottom(ref, [...turns, { role: 'user' }], 'six')
+  expect(list.scrollTop).toBe(720)
+  expect(paint).toBeUndefined()
+  expect(moves).toEqual([])
+  list.clientHeight = 328
+  useStickToBottom(ref, [...turns, { role: 'user' }], 'six')
+  paint!(performance.now() + 300)
+  expect(list.scrollTop).toBe(792)
+  list.clientHeight = 400; list.scrollHeight = 1260
+  useStickToBottom(ref, [...turns, { role: 'user' }, { role: 'user' }], 'six')
+  expect(list.scrollTop).toBe(860)
+  expect(moves).toEqual([{ frames: [{ transform: 'translateY(-72px)' }, { transform: 'none' }], timing: { duration: 220, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' } }])
+  list.scrollTop = 30; list.scrollHeight = 430; list.clientHeight = 300
+  useStickToBottom(ref, [...turns, { role: 'user' }, { role: 'user' }], 'six')
+  list.clientHeight = 400; list.scrollHeight = 440
+  useStickToBottom(ref, [...turns, { role: 'user' }, { role: 'user' }, { role: 'user' }], 'six')
+  expect(list.scrollTop).toBe(40)
+  expect(moves.at(-1)!.frames[0]).toEqual({ transform: 'translateY(-40px)' })
+  reduced = true
+  list.clientHeight = 300
+  useStickToBottom(ref, [...turns, { role: 'user' }, { role: 'user' }], 'six')
+  list.clientHeight = 400; list.scrollHeight = 1400
+  useStickToBottom(ref, [...turns, { role: 'user' }, { role: 'user' }, { role: 'user' }, { role: 'user' }], 'six')
+  expect(list.scrollTop).toBe(1000)
+  expect(moves).toHaveLength(2)
+  reduced = false
+  list.scrollHeight = 1700
+  paint = undefined
+  useStickToBottom(ref, [...turns, { role: 'user' }, { role: 'user' }, { role: 'user' }, { role: 'user' }], 'six').toFoot()
+  expect(list.scrollTop).toBe(1000)
+  paint!(performance.now() + 300)
+  expect(list.scrollTop).toBe(1300)
 })
