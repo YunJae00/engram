@@ -1,4 +1,4 @@
-import { collectResult, DESK_LOOK_RULES, DESK_PLAN_SCHEMA, extractJson, MODEL_TIER, type AgentTool, type DeskObservation, type DeskSkills, type Engine, type EngineCwd, type ToolSessionCall } from 'core'
+import { collectResult, sayFirst, DESK_LOOK_RULES, DESK_PLAN_SCHEMA, extractJson, MODEL_TIER, type AgentTool, type DeskObservation, type DeskSkills, type Engine, type EngineCwd, type ToolSessionCall } from 'core'
 import { DESK_LOOK_CALLS, deskLoop, type DeskLoopInputs, type DeskResult } from './desk-loop.js'
 import { currentModelCallContext, withModelCallContext } from './model-call-metrics.js'
 
@@ -27,10 +27,10 @@ export interface UseAppInputs {
 }
 
 export function useAppTool(inputs: UseAppInputs): AgentTool {
-  return {
+  return sayFirst({
     name: USE_APP, acts: false, effect: 'act',
-    description: 'Do a task in a non-Office app on this computer. Returns what it did, what it shows and what is left.',
-    argsSchema: { type: 'object', additionalProperties: false, required: ['goal'], properties: { app: { type: 'string', maxLength: 80 }, goal: { type: 'string', maxLength: 600 } } },
+    description: 'Do a task in a non-Office app on this computer. Returns what it did and what is left.',
+    argsSchema: { type: 'object', additionalProperties: false, required: ['goal'], properties: { app: { type: 'string' }, goal: { type: 'string', maxLength: 600 } } },
     async run(args, context) {
       context.signal?.throwIfAborted()
       const goal = typeof args['goal'] === 'string' ? args['goal'].trim() : ''
@@ -50,5 +50,5 @@ export function useAppTool(inputs: UseAppInputs): AgentTool {
       inputs.ended(result)
       return JSON.stringify(inputs.language ? { ...result, personWritesIn: inputs.language } : result)
     },
-  }
+  })
 }

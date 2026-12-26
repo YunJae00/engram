@@ -60,8 +60,8 @@ describe('the merge turn and the team tools: one result text in both merge turns
     expect([args.properties.ask.description, ...['who', 'covers', 'brief', 'want', 'period', 'make'].map(name => args.properties.parts.items.properties[name]!.description), args.properties.then.properties.after.description]).toEqual([
       'The ask card: what was asked, count, period, every constraint, in their words.',
       'A teammate; a new name makes one. Empty: helper.',
-      'What it covers, a few words.',
-      'This part, at most 3 lines.',
+      'Its label, a few words.',
+      'Leave out unless the ask lacks it.',
       'The count, when it counts.',
       'Only dated news and events, YYYY-MM-DD.',
       'True to make or change a file or act on a page.',

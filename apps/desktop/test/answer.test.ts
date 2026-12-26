@@ -682,7 +682,7 @@ describe('who a bot is told it is, and who it is told is there', () => {
 })
 
 describe('what a room has been shown stays: live text is always the start of the row stored in its place', () => {
-  type Piece = string | { tool: string }
+  type Piece = string | { tool: string; args?: Record<string, unknown>; streams?: true }
   const fact = (name: string, out: unknown): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, acts: false, facts: true, run: async () => JSON.stringify(out) })
   const menu = (steer: unknown): AgentTool[] => [fact('team', { renamed: [{ was: '모란', name: '수련' }] }), fact('steer', steer), fact('assign', { started: [{ who: '수련', part: '분갈이 흙' }] }), { ...fact('search_web', {}), facts: false, run: async () => 'results' }]
   const changed = { told: ['m1'] }, refusedSteer = { changed: false, refused: [{ reason: 'no-part' }] }
@@ -694,7 +694,9 @@ describe('what a room has been shown stays: live text is always the start of the
         if (typeof piece === 'string') { for (const chunk of piece.match(/[^]{1,7}/g)!) job.onToken?.(chunk); last = piece; continue }
         job.onReset?.(piece.tool)
         last = ''
-        await job.tools.find(tool => tool.name === piece.tool)!.run({}, { task: '' })
+        let written = ''
+        if (piece.streams) for (const chunk of ['', ...JSON.stringify(piece.args).match(/[^]{1,9}/g)!]) job.onInput?.(written += chunk)
+        await job.tools.find(tool => tool.name === piece.tool)!.run(piece.args ?? {}, { task: '' })
       }
       return last
     })
@@ -718,7 +720,7 @@ describe('what a room has been shown stays: live text is always the start of the
     expect(await room([[long, { tool: 'search_web' }, final]])).toEqual([long, final])
     expect(await room([[short, { tool: 'search_web' }, short, { tool: 'search_web' }, final]])).toEqual([short, final])
     expect(await room([[short, { tool: 'search_web' }, between, { tool: 'search_web' }, final]])).toEqual([short, final])
-    expect(await room([[short, { tool: 'search_web' }, parted, { tool: 'search_web' }, final]])).toEqual([short, parted, final])
+    expect(await room([[short, { tool: 'search_web' }, parted, { tool: 'search_web' }, final]])).toEqual([short, parted.split('\n\n')[0], final])
     expect(await room([[short, { tool: 'team' }, between, { tool: 'assign' }, final]])).toEqual([between])
     expect(await room([[short, { tool: 'team' }, { tool: 'assign' }, final]])).toEqual([short])
     expect(await room([[long, { tool: 'steer' }, final]])).toEqual([long])
@@ -739,6 +741,53 @@ describe('what a room has been shown stays: live text is always the start of the
     const shown: string[] = []
     await answer(await openWorld(await temp(), play([[foreign]])), '베란다 화분 분갈이 준비 좀 챙겨줘', { tools: menu(changed), onToken: text => { shown.push(text) }, onFirst: async () => undefined })
     expect(shown).toEqual([foreign])
+  })
+
+  const say = '수련한테 흙 고르는 일부터 넘길게요.', parts = { parts: [{ who: '수련', covers: '분갈이 흙' }] }
+
+  it('a hand-off call that opens the step carries the first bubble: its say is stored before the tool runs, streamed in or arriving whole, and is the row the turn ends with', async () => {
+    for (const streams of [true, undefined]) {
+      const rows: string[] = [], before: string[][] = []
+      const tools = menu(changed).map(tool => tool.name === 'assign' ? { ...tool, run: async () => { before.push([...rows]); return JSON.stringify({ started: [{ who: '수련', part: '분갈이 흙' }] }) } } : tool)
+      const done = await answer(await openWorld(await temp(), play([[{ tool: 'assign', args: { say, ...parts }, ...(streams ? { streams } : {}) }, final]])), '베란다 화분 분갈이 준비 좀 챙겨줘', { tools, onFirst: async text => { rows.push(text) } })
+      expect(before).toEqual([[say]])
+      expect(rows).toEqual([say])
+      expect(done.first).toBe(say)
+      expect(done.delegated).toBe(true)
+      expect(done.result!.answer).toBe('')
+    }
+  })
+
+  it('a say adds no bubble to a step that already has its first one, and a say in another script than the room\'s is not shown', async () => {
+    expect(await room([[short, { tool: 'assign', args: { say, ...parts }, streams: true }, final]])).toEqual([short])
+    expect(await room([[long, { tool: 'assign', args: { say, ...parts } }, final]])).toEqual([long])
+    expect(await room([[{ tool: 'assign', args: { say: 'I will hand the soil over to her right now.', ...parts }, streams: true }, final]])).toEqual([final])
+  })
+
+  it('in a group room a say is shown nowhere and stored nowhere', async () => {
+    const world = await openWorld(await temp(), play([[{ tool: 'assign', args: { say, ...parts }, streams: true }, final]]))
+    const ids = await Promise.all(['누리', '한울'].map(async name => (await createBot(world.paths, { name })).id))
+    const made = await changeRooms(world.paths, (rooms, bots) => { const one = newRoom(ids, bots); rooms.push(one); return one })
+    if (!made.ok) throw new Error(made.reason)
+    const shown: string[] = [], group: typeof world = { ...world, botId: ids[0]!, room: { id: made.value.id, name: made.value.name, speaker: '누리' } }
+    const done = await answer(group, '베란다 화분 분갈이 준비 좀 챙겨줘', { tools: menu(changed), onToken: text => { shown.push(text) } })
+    expect(shown.join('')).not.toContain(say)
+    expect(group.history.map(row => row.text).join('\n')).not.toContain(say)
+    expect(done.first).toBeUndefined()
+  })
+
+  it('text goes out by paragraph, each checked: a paragraph in another language and all after it stay unseen, a tool of any kind stores only what was shown, and with no tool the answer is stored whole', async () => {
+    const mixed = `${long}\n\n${foreign}\n\n${between}`
+    expect(await room([[mixed, { tool: 'team' }, final]])).toEqual([long, final])
+    expect(await room([[mixed, { tool: 'assign' }, final]])).toEqual([long])
+    expect(await room([[mixed, { tool: 'search_web' }, final]])).toEqual([long, final])
+    expect(await room([[mixed]])).toEqual([mixed])
+    const shown: string[] = []
+    await answer(await openWorld(await temp(), play([[mixed]])), '베란다 화분 분갈이 준비 좀 챙겨줘', { tools: menu(changed), onToken: text => { shown.push(text) }, onFirst: async () => undefined })
+    expect(shown.join('')).toBe(mixed)
+    expect(shown.at(-1)).toBe(`${foreign}\n\n${between}`)
+    const both = `${long}\n\n${between} ${final}`
+    expect(await room([[both, { tool: 'search_web' }, final]])).toEqual([both, final])
   })
 
   it('a steer that changed the job ends the turn\'s words at its first bubble; a refused one leaves the round after it as the answer', async () => {

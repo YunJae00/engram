@@ -11,6 +11,7 @@ import { createMember, delivered, jobPart, memberOpen, partName, peerItemId, roo
 import { settleMember, TAKEN_OFF, type Teammate } from './team-hire-tools.js'
 import { partView, backToWork, jobParts, markTold, oneOfEach, PART_RETRIES, partLabel, partRetry, transitionJob, type PartCause } from './job-ledger.js'
 import { BUILD_TOOL } from './prompt.js'
+import { sayFirst } from './team-tools.js'
 import { fold } from './desk-skills.js'
 import type { VaultPaths } from './vault.js'
 import { withoutSecrets } from './secrets.js'
@@ -286,21 +287,22 @@ const wantOf = (value: unknown): { want: number } | Record<string, never> => Num
 type Part = { who: string; brief: string; covers: string; make: boolean; note: boolean; want?: number; period?: { from: string; to: string } }
 type Then = { who: string; brief: string; after: string }
 type Running = Awaited<ReturnType<AssignHost['running']>>[number]
+const briefed = (part: Part): Part => part.brief ? part : { ...part, brief: part.covers }
 const partOf = (row: Record<string, unknown>): Part => ({ who: said(row['who'], 60), brief: String(row['brief'] ?? '').trim().slice(0, 1500), covers: said(row['covers'], COVERS_CHARS), make: row['make'] === true, note: row['reply'] === false, ...wantOf(row['want']), ...periodOf(row['period']) })
 const changes = { type: 'array', items: { type: 'object' } } as const
-const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', required: ['brief', 'covers'], properties: { who: { type: 'string', description: 'A teammate; a new name makes one. Empty: helper.' }, covers: { type: 'string', description: 'What it covers, a few words.' }, brief: { type: 'string', description: 'This part, at most 3 lines.' }, want: { type: 'integer', minimum: 1, description: 'The count, when it counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'True to make or change a file or act on a page.' } } } } as const
+const partsSchema = { type: 'array', maxItems: ASSIGN_MAX, items: { type: 'object', required: ['covers'], properties: { who: { type: 'string', description: 'A teammate; a new name makes one. Empty: helper.' }, covers: { type: 'string', description: 'Its label, a few words.' }, brief: { type: 'string', description: 'Leave out unless the ask lacks it.' }, want: { type: 'integer', minimum: 1, description: 'The count, when it counts.' }, period: { type: 'object', required: ['from', 'to'], description: 'Only dated news and events, YYYY-MM-DD.', properties: { from: who, to: who } }, make: { type: 'boolean', description: 'True to make or change a file or act on a page.' } } } } as const
 
 export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => void): AgentTool {
-  return {
+  return sayFirst({
     name: 'assign', effect: 'act', acts: false,
     facts: true,
     description: 'A teammate\'s work is theirs: hand an ask\'s parts to teammates or helpers side by side, faster than you. then hands a part\'s result to another teammate. One merged result comes here.',
     argsSchema: {
       type: 'object', additionalProperties: false, required: ['ask', 'parts'],
-      properties: { ask: { type: 'string', description: 'The ask card: what was asked, count, period, every constraint, in their words.' }, separate: { type: 'boolean', description: 'True when the ask is not part of the job open here: it gets its own job and result. Leave out to add to that job.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose part hands over; default first.' } } } },
+      properties: { ask: { type: 'string', description: 'The ask card: what was asked, count, period, every constraint, in their words.' }, separate: { type: 'boolean', description: 'True when the ask is not part of the job open here: its own job and result. Else it joins.' }, parts: partsSchema, then: { type: 'object', required: ['who', 'brief'], properties: { who, brief: who, after: { type: 'string', description: 'Whose part hands over; default first.' } } } },
     },
     async run(args) {
-      const parts = rows(args['parts']).map(partOf)
+      const parts = rows(args['parts']).map(partOf).map(briefed)
       const given = object(args['then'])
       const then = given ? { who: said(given['who'], 60), brief: String(given['brief'] ?? '').trim().slice(0, 1500), after: said(given['after'], 60) } : undefined
       if ((!parts.length && !then) || parts.length > ASSIGN_MAX) return nothing('parts-count', { min: 1, max: ASSIGN_MAX })
@@ -316,7 +318,7 @@ export function assignTool(paths: VaultPaths, host: AssignHost, changed: () => v
       const rest = JSON.parse(out) as { started?: unknown[]; refused?: unknown[] }
       return JSON.stringify({ ...rest, started: [...again.started, ...rest.started ?? []], ...(again.refused.length || rest.refused?.length ? { refused: [...again.refused, ...rest.refused ?? []] } : {}) })
     },
-  }
+  })
 }
 
 async function sentAgain(host: AssignHost, parts: readonly Part[]): Promise<Map<Part, { ok: true } | { ok: false; reason: string }>> {
@@ -531,7 +533,7 @@ async function assignApply(paths: VaultPaths, host: AssignHost, plan: AssignPlan
 }
 
 export function buildTool(host: Pick<AssignHost, 'change' | 'later' | 'running'>): AgentTool {
-  return {
+  return sayFirst({
     ...BUILD_TOOL, effect: 'act', acts: false, facts: true,
     async run(args) {
       const what = String(args['what'] ?? '').trim().slice(0, 1500)
@@ -548,7 +550,7 @@ export function buildTool(host: Pick<AssignHost, 'change' | 'later' | 'running'>
       await on.later([made.id])
       return JSON.stringify({ started: [{ part: jobTitle(what) }], runs: 'in the background; the one result comes back to this thread by itself' })
     },
-  }
+  })
 }
 
 export const RUNNING_JOB_TOOLS: readonly string[] = ['steer', 'stop']
@@ -560,7 +562,7 @@ export function steerTool(paths: VaultPaths, host: AssignHost, changed: () => vo
     description: 'Change a running job: add joins parts, replace swaps the parts job names, an empty replace takes them off, tell is one line to every part at work.',
     argsSchema: { type: 'object', required: ['ask'], properties: { job: who, ask: who, add: changes, replace: changes, tell: who } },
     async run(args) {
-      const add = rows(args['add']).map(partOf), replacing = Array.isArray(args['replace']), swaps = rows(args['replace']).map(partOf), replace = swaps.filter(part => part.brief), off = swaps.find(part => !part.brief)
+      const add = rows(args['add']).map(partOf).map(briefed), replacing = Array.isArray(args['replace']), swaps = rows(args['replace']).map(partOf), replace = swaps.filter(part => part.brief), off = swaps.find(part => !part.brief)
       const tell = said(args['tell'], 300)
       if (!add.length && !replacing && !tell) return nothing('nothing-to-change')
       if (add.length + replace.length > ASSIGN_MAX) return nothing('parts-count', { min: 1, max: ASSIGN_MAX })

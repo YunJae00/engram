@@ -24,6 +24,23 @@ const OWN_WORK = new Set([BUILD, 'search_web', 'read_pages', 'open_page', 'read_
 
 export const ENDS_WORDS: ReadonlySet<string> = new Set(['assign', 'steer', BUILD, 'ask_teammate'])
 export const HAND_OFFS: ReadonlySet<string> = new Set([...ENDS_WORDS, 'ask_peer'])
+export const SAYS: ReadonlySet<string> = new Set(['assign', BUILD, 'ask_teammate', 'ask_peer', 'use_app'])
+const SAY_CHARS = 400
+export function saidFirst(written: string): string | undefined {
+  const whole = /^\s*\{\s*"say"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(written.slice(0, SAY_CHARS))
+  try { return whole ? String(JSON.parse(whole[1]!)) : undefined } catch { return undefined }
+}
+export function sayFirst(tool: AgentTool): AgentTool {
+  if (!SAYS.has(tool.name)) return tool
+  const schema = tool.argsSchema as { properties?: Record<string, unknown>; required?: readonly string[] }
+  const plain = (args: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'say'))
+  return {
+    ...tool,
+    argsSchema: { ...schema, required: ['say', ...schema.required ?? []], properties: { say: { type: 'string' }, ...schema.properties } },
+    run: (args, context) => tool.run(plain(args), context),
+    ...(tool.runRich ? { runRich: (args, context) => tool.runRich!(plain(args), context) } : {}),
+  }
+}
 const parsed = (out: string): Record<string, unknown> => { try { const fact: unknown = JSON.parse(out); return typeof fact === 'object' && fact !== null ? fact as Record<string, unknown> : {} } catch { return {} } }
 const CHANGES = ['changedInPlace', 'takenOff', 'told', 'handsOverWhenDone', 'noteLeftFor']
 export function whatStarted(fact: string): { started: boolean; changed: boolean } {

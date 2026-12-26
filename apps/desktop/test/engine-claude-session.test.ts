@@ -431,6 +431,19 @@ describe('the reply streams as it is written', () => {
     } finally { pool.closeAll() }
   })
 
+  it('hands over a tool call\'s input as it is written: empty when the call begins, then all of it so far with each piece', async () => {
+    const pool = new SessionPool(), written: string[] = [], order: string[] = []
+    async function* events() {
+      yield { type: 'stream_event', event: { type: 'content_block_start', content_block: { type: 'tool_use', name: 'mcp__engram__book_table' } } }
+      for (const piece of ['{"say":"자리', ' 잡을게요.",', '"when":"19:00"}']) yield { type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: piece } } }
+    }
+    try {
+      await pool.run(job('Task', { onInput: text => { written.push(text); order.push('input') }, onReset: tool => { if (tool === 'book_table') order.push('begun') } }), { sdk: streamingSdk(events), binary: 'claude', workdir: 'C:/tmp', model: 'fixture' })
+      expect(written).toEqual(['', '{"say":"자리', '{"say":"자리 잡을게요.",', '{"say":"자리 잡을게요.","when":"19:00"}', ''])
+      expect(order.slice(0, 2)).toEqual(['begun', 'input'])
+    } finally { pool.closeAll() }
+  })
+
   it('hands each piece over as it comes, and starts over after a tool call', async () => {
     const pool = new SessionPool()
     const spec = { sdk: streamingSdk(), binary: 'claude', workdir: 'C:/tmp', model: 'sonnet' }

@@ -1,7 +1,7 @@
 import { place, type Place } from '../shared/place.js'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { renameWithRetry, priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, endsWords, ENDS_WORDS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
+import { renameWithRetry, priorOutputLines, SETTLES_AT_ONCE, WEB_READS, mentionRoster, mentions, peerRoster, readFriends, backgroundOpen, endsWords, ENDS_WORDS, SAYS, handOverFirst, isGroupRoom, readRooms, jobFacts, keptItem, pauseKept, preferences, calendarLine, BUILD_TOOL, createBot, engineCwd, GREETING, historyFor, initVault, isUntitledBotName, listTasks, loadBotMemory, loadBots, memoryBlock, PERSON_MEMORY, readBotTranscript, readRuns, removeBotTask, runBot, readConnectors, RUNNING_JOB_TOOLS, teamContext, type AgentLoopResult, type AgentTool, type Bot, type ConnectorClient, type Engine, type NativeTools, type Persona, type PreferenceHost, type PromptContext, type VaultPaths, type WebCourier, withMadeLinks } from 'core'
 import type { Desk } from './friends.js'
 import { approvalsStore } from './approvals.js'
 import type { DeskPort } from './desktop-agent.js'
@@ -76,6 +76,7 @@ export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failur
 
 const OPENING_CHARS = 60
 const PAST_LINE = /\n\s*\S/
+const PARAGRAPH_END = /\n[ \t]*\n\s*/
 const pastOpening = (text: string): boolean => text.length > OPENING_CHARS || /[.!?。…]\s+\S/.test(text) || PAST_LINE.test(text)
 const PARTS_OUT = JSON.stringify({ refused: { reason: 'parts-out', work: 'the parts of this job are with the teammates and helpers now; their one result comes here by itself' } })
 const PASS_TOOL = { name: 'pass', description: 'Another member here is plainly the one this message is for: end your turn, and nothing of yours is shown.', argsSchema: { type: 'object', properties: {} } }
@@ -171,7 +172,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
   const trace: AnswerTrace = { message, steps: [], final: { text: '', ms: 0 }, end: 'done' }
   const shortlist = whenReady(skills ? skills() : Promise.resolve(undefined))
   let firstRow: World['history'][number] | undefined
-  let streamed = '', said = '', out = false, storing = false, seenAt: number | undefined, firstDone = false, result: AgentLoopResult | undefined, failure: unknown
+  let streamed = '', said = '', out = false, sent = 0, flowing = false, stuck = false, storing = false, seenAt: number | undefined, firstDone = false, result: AgentLoopResult | undefined, failure: unknown
   let first: string | undefined, unread = false, firstKept: Promise<void> = Promise.resolve(), delegations = 0, nothingToAdd = false
   let opening: { text: string; quiet: boolean } | undefined
   let opened = false, replying = false
@@ -184,12 +185,41 @@ export async function answer(world: World, message: string, options: AnswerOptio
     else if (!out) onToken?.(text)
   }
   const letOut = (text: string): void => { seenAt ??= ms(); onToken?.(text) }
+  const flow = (): void => {
+    while (!stuck) {
+      const rest = streamed.slice(sent), end = PARAGRAPH_END.exec(rest)
+      if (flowing) {
+        const upto = end ? end.index + end[0].length : rest.length - (/\n\s*$/.exec(rest)?.[0].length ?? 0)
+        if (upto) { out = true; letOut(rest.slice(0, upto)); sent += upto }
+        if (!end) return
+        flowing = false
+      } else {
+        const paragraph = end ? rest.slice(0, end.index) : rest
+        if (!end && !pastOpening(paragraph.trim())) return
+        if (readsIn(paragraph, language)) flowing = true
+        else if (end) stuck = true
+        else return
+      }
+    }
+  }
+  const unheard = !!internal || !!teammate || !!resultRow || !!room && isGroupRoom(room.id)
+  const sayFirst = (words: unknown): void => {
+    const text = typeof words === 'string' ? words.trim() : ''
+    if (unheard || !text || opened || out || opening && !opening.quiet || !readsIn(text, language)) return
+    if (!firstRow) world.history.push(firstRow = { role: 'assistant', text: '', progress: true, ...(by ? { by } : {}) })
+    trace.first = { text, ms: ms() }
+    firstDone = true
+    unread = false
+    opening = { text, quiet: false }
+    openWith()
+  }
   const handedOff = (): boolean => first !== undefined && (!heard.length || !replying) && delegations > 0
   const handing: Promise<void>[] = []
   const heard: string[] = []
   const partsOut = async (): Promise<boolean> => { await Promise.all(handing); return delegations > 0 && !heard.length }
   const withOthers = (tool: AgentTool): boolean => !teammate && WEB_READS.has(tool.name)
   const kept = (tool: AgentTool): AgentTool => ({ ...tool, run: async (args, ctx) => {
+    if (SAYS.has(tool.name)) sayFirst(args['say'])
     await firstKept
     if (withOthers(tool) && await partsOut()) return PARTS_OUT
     const fact = tool.run(args, ctx)
@@ -228,18 +258,18 @@ export async function answer(world: World, message: string, options: AnswerOptio
           firstDone = shown.includes('\n')
         }
         if (handedOff()) return
-        if (out) letOut(text)
-        else if ((opened ? PAST_LINE.test(shown) : pastOpening(shown)) && readsIn(shown, language) && !storing && !(opening && !opening.quiet) && !handOver.owes()) { out = true; letOut(streamed) }
+        if (out || (opened ? PAST_LINE.test(shown) : pastOpening(shown)) && !storing && !(opening && !opening.quiet) && !handOver.owes()) flow()
       },
+      onSay: sayFirst,
       onReset: tool => {
-        const text = streamed.trim()
+        const text = (out ? streamed.slice(0, sent) : streamed).trim()
         const reads = readsIn(text, language), again = tool === undefined && handOver.voided()
         if (text && !said && !reads && !out) unread = true
         if (out || text && reads && (!opened || replying) && !again) { opening = { text, quiet: false }; replying &&= out }
         const settles = !out && tool !== undefined && SETTLES_AT_ONCE.has(tool)
         if (opening && settles) opening.quiet = true
         if (opening && !settles && (out || tool !== undefined || !text)) openWith()
-        said = text || said; streamed = ''; out = false; if (trace.first) firstDone = !again || first !== undefined; onReset?.(tool)
+        said = text || said; streamed = ''; out = false; sent = 0; flowing = false; stuck = false; if (trace.first) firstDone = !again || first !== undefined; onReset?.(tool)
       },
     })
   }
@@ -274,7 +304,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     }
     if (opening && !opening.quiet) openWith()
     await firstKept
-    if (!out && streamed.trim() && !handedOff()) letOut(streamed)
+    if (streamed.slice(sent).trim() && !handedOff()) letOut(streamed.slice(sent))
     await Promise.all(handing)
     const draft = handedOff() ? '' : result.answer.trim() ? result.answer : streamed.trim()
     result = { ...result, answer: scheduled && !draft ? '' : withMadeLinks(draft, result.steps.map(one => one.observation), message) }

@@ -56,3 +56,30 @@ for (const where of ['model call', 'host tool'] as const) {
     expect(codex).toEqual(claude)
   })
 }
+
+it('words that arrive while a tool call is being written do not cut the model call: the tool runs once and the words come with its result; a call still writing text is cut as before', async () => {
+  const run = async (writing: 'call' | 'text') => {
+    const queue: string[] = [], cuts: string[] = [], results: string[] = []
+    let wake = (): void => {}, ran = 0, calls = 0
+    const settle = async (): Promise<void> => { for (let turn = 0; turn < 50; turn++) await Promise.resolve() }
+    const book: AgentTool = { name: 'book_table', description: 'book', argsSchema: { type: 'object', properties: {} }, effect: 'act', run: async () => { ran++; return '저녁 일곱 시 자리 잡음' } }
+    const runTools = async (job: ToolSessionJob): Promise<ToolSessionResult> => {
+      calls++
+      job.onResponseStart?.()
+      job.onSteerable?.(async text => { cuts.push(text); return true })
+      if (writing === 'call') { job.onReset?.('book_table'); job.onInput?.('') }
+      else job.onToken?.('자리부터 알아볼게요. ')
+      queue.push('창가 쪽으로 잡아 줘')
+      wake()
+      await settle()
+      if (writing === 'call') results.push(String(await job.tools[0]!.run({})))
+      job.onSteerable?.(null)
+      return { answer: '창가로 잡았어요.' }
+    }
+    const engine = { id: 'claude', runTools } as unknown as Engine
+    await runToolSession({ engine, workdir: '/w' as EngineCwd, tools: [book] }, '저녁 식당 자리 좀 잡아 줘', { session: 'bot-dinner', takeSteer: () => queue.splice(0), steered: signal => new Promise<void>(go => { if (queue.length) go(); wake = go; signal.addEventListener('abort', () => go(), { once: true }) }) })
+    return { cuts: cuts.length, ran, calls, inResult: results.join('\n').split('"창가 쪽으로 잡아 줘"').length - 1 }
+  }
+  expect(await run('call')).toEqual({ cuts: 0, ran: 1, calls: 1, inResult: 1 })
+  expect(await run('text')).toMatchObject({ cuts: 1, ran: 0 })
+})

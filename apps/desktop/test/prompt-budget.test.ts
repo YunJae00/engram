@@ -15,7 +15,7 @@ import { type TurnKit } from '../src/main/team-runner.js'
 import { teamRunner } from './peer-room.js'
 import { promptParts, sessionFlags, SPEAK_RULE, whoLine, type Persona, type Self, type SessionFlags } from '../../../packages/core/src/prompt.js'
 import { ALWAYS_ON_MENU, pickTools, stepPrompt } from '../../../packages/core/src/agent-prompt.js'
-import { botTools, evidenceTools, fileWorkTools, teamTool, workbookTool } from 'core'
+import { botTools, evidenceTools, fileWorkTools, SAYS, teamTool, workbookTool } from 'core'
 import { systemVolumeTool } from '../src/main/desktop-volume.js'
 import { permissionStateTool } from '../src/main/desktop-permission-state.js'
 import { teammateSettingsTool } from '../src/main/teammate-tools.js'
@@ -233,6 +233,16 @@ const menuTools = () => [...new Map(Object.values(runner.menus).flat().map(one =
 const everyTool = () => [...new Map([...Object.values(runner.menus), ...Object.values(appMenus)].flat().map(one => [one.name, one])).values()]
 const doubled = (text: string) => { const seen = sentences(text); return seen.filter((one, at) => seen.indexOf(one) !== at) }
 const argTexts = (schema: unknown): string[] => !schema || typeof schema !== 'object' ? [] : Object.entries(schema).flatMap(([key, value]) => key === 'description' && typeof value === 'string' ? [value] : argTexts(value))
+
+describe('a tool that hands work over carries the first sentence', () => {
+  it('every tool on the hand-off list is on a menu with say as its first and a required field', () => {
+    for (const name of SAYS) {
+      const schema = everyTool().find(one => one.name === name)?.argsSchema as { required?: string[]; properties?: Record<string, unknown> } | undefined
+      expect(Object.keys(schema?.properties ?? {})[0], name).toBe('say')
+      expect(schema?.required, name).toContain('say')
+    }
+  })
+})
 
 describe('G1: every scenario is exactly its fixture size, under its ceiling, the same on both engines', () => {
   it('every scenario is measured and equals its fixture number', () => {

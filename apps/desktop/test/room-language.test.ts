@@ -54,7 +54,7 @@ describe('the room\'s language is one fact, read from the person\'s own messages
     expect(contextText({ calendar: 'cal', language: '' })).toBe('cal')
     expect(KOREAN).toBe('They write in Korean: write every sentence, role and brief in Korean.')
     expect(KOREAN).not.toMatch(/\blanguage\b/)
-    expect(SESSION_BASE).toContain('one short sentence in their language')
+    expect(SESSION_BASE).toContain('a short sentence in their language')
   })
 })
 

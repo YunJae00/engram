@@ -6,6 +6,7 @@ import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
 import { READS_AT_ONCE } from './read-gate.js'
+import { sayFirst } from './team-tools.js'
 
 export const MEMBER_RULE = 'Hand back what you found, each item with address and date, or a short account and the files you made. The person reads items as your answer: no notes on how you read. A number not read for this exact thing is labeled. When one way fails try another, then say what is missing. Time is short: hand back as soon as the results hold your part.'
 export const MEMBER_BLOCKED = /^(team|assign|build|steer|stop|schedule|keep_in_mind|keep_how_to|connect|use_connector|friend|ask_peer|room|use_app)$/
@@ -72,17 +73,17 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
 export interface MemberRedo { note: string }
 
 export function askTeammateTool(names: readonly string[], host: { ask(who: string, question: string, signal?: AbortSignal): Promise<string> }): AgentTool {
-  return {
+  return sayFirst({
     name: 'ask_teammate', effect: 'act', acts: false,
     facts: true,
     description: 'Ask a teammate you may address, by the name on the list.',
-    argsSchema: { type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', enum: [...names], description: 'A name on the list.' }, question: { type: 'string', description: 'What you need from them, with what they need to answer.' } } },
+    argsSchema: { type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', enum: [...names] }, question: { type: 'string', description: 'What you need from them, with what they need to answer.' } } },
     async run(args, context) {
       const who = String(args['who'] ?? '').trim(), question = String(args['question'] ?? '').trim()
       if (!who || !question) return JSON.stringify({ delivered: false, reason: 'who and question are required' })
       return host.ask(who, question, context.signal)
     },
-  }
+  })
 }
 
 export function releaseAll(team: TaskTeam, at: string): string[] {

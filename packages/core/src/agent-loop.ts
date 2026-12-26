@@ -84,6 +84,7 @@ export interface AgentLoopOptions {
   onPlan?(plan: JobPlan, finding?: string): void
   onToken?(text: string): void
   onReset?(tool?: string): void
+  onSay?(text: string): void
   maxCalls?: number
   lookup?: boolean
   warm?: boolean

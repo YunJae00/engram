@@ -5,6 +5,7 @@ import type { AgentLoopDeps, AgentLoopOptions, AgentLoopResult, AgentLoopStep } 
 import { withinBudget, toolBudgetMs, ToolOverBudget } from './tool-budget.js'
 import { sessionMenu } from './session-menu.js'
 import { runAgentLoop, said, toldOf } from './agent-loop.js'
+import { SAYS, saidFirst } from './team-tools.js'
 import { parseAsk } from './ask.js'
 import { readGate } from './read-gate.js'
 import { classifyEngineError, DESKTOP_TOOL_ISOLATION_MESSAGE, EngineCallError, NATIVE_OUTPUT_BYTES, type ToolSessionCall } from './engine/types.js'
@@ -129,7 +130,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const runTools = pacedTools(engine.id, engine.runTools.bind(engine))
   const steps: AgentLoopStep[] = []
   let cutCall: ((text: string) => Promise<boolean>) | null = null
-  let shown = false, spoke = false, hosts = 0
+  let shown = false, spoke = false, hosts = 0, writing = 0, wordsWait = false, saying = false
   const unread: string[] = []
   const line = options.lookup ? LINES.reading : LINES.lead
   type Response = { calls: number; waiting: boolean; started: boolean; applied: number; own?: number; ownAt: number; late: boolean; from: number; bytes: number; pictures: number; timer?: ReturnType<typeof setTimeout>; wakes: (() => void)[]; turned: Set<() => void> }
@@ -218,6 +219,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   }
   const nudges = new Set<() => void>()
   const ready = (): void => { const go = [...nudges]; nudges.clear(); for (const one of go) one() }
+  const callWritten = (): void => { writing = Math.max(0, writing - 1); if (!writing) ready() }
+  const cuttable = (): boolean => !!cutCall && hosts === 0 && writing === 0
   const finished: string[] = []
   const detached = new Set<Promise<void>>()
   const compactPage = pageDelta()
@@ -390,7 +393,9 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     }
     const outcome = inTurn(together.has(call.name), run)
     const settled = outcome.finally(shut)
-    const said = await heardWhile(settled)
+    const own = wordsWait
+    wordsWait = false
+    const said = own ? undefined : await heardWhile(settled)
     if (!said) return await settled
     shut()
     const back = settled.then(result => typeof result === 'string' ? result : result.text, (err: unknown) => `that did not work: ${err instanceof Error ? err.message : String(err)}`)
@@ -404,7 +409,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     void back.finally(() => detached.delete(back))
     return withSteer(STILL_RUNNING, said)
   }
-  const hostCall = (call: ToolSessionCall, args: Record<string, unknown>): Promise<Outcome> => { hosts++; return new Promise<Outcome>((answer, fail) => {
+  const hostCall = (call: ToolSessionCall, args: Record<string, unknown>): Promise<Outcome> => { hosts++; callWritten(); return new Promise<Outcome>((answer, fail) => {
     const response = current(), at = Date.now()
     if (signal.aborted) { fail(signal.reason); return }
     if (gateClosed) { answer(''); return }
@@ -526,7 +531,7 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
         const step: AgentLoopStep | undefined = ['Bash', 'PowerShell', 'Shell', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(name)
           ? { tool: name, args: { ...input }, observation: 'that did not work: Dispatched; completion is unconfirmed. Do not repeat this action.', committed: true } : undefined
         if (step) steps.push(step)
-        running.add({ name, at: Date.now(), native: true, step }); queued++
+        running.add({ name, at: Date.now(), native: true, step }); queued++; callWritten()
         const refused = options.native!.onCall?.(name, input)
         return asked < 0 && refused ? refused : undefined
       },
@@ -540,6 +545,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     tools: sessionCalls,
     onResponseStart: () => {
       shown = false
+      writing = 0
+      ready()
       const applied = reports.splice(0), response = openResponse(false, applied.length)
       inSequence(() => {
         response.from = crossed
@@ -560,7 +567,8 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
     maxCalls: options.maxCalls ?? (browser ? CALL_CEILING : planned ? 120 : SESSION_MAX_CALLS),
     onToken: (text: string) => { if (!text || closed !== undefined) return; spoke = true; if (text.trim()) shown = true; if (held) held.push(() => options.onToken?.(text)); else options.onToken?.(text) },
     onSteerable: (next) => { cutCall = next; if (next) ready(); options.onSteerable?.(next) },
-    onReset: (...args: Parameters<NonNullable<typeof options.onReset>>) => { spoke = false; if (closed !== undefined || !options.onReset) return; if (held) held.push(() => options.onReset!(...args)); else options.onReset(...args) },
+    onInput: written => { if (!written) writing++; const say = saying ? saidFirst(written) : undefined; if (say === undefined || closed !== undefined) return; saying = false; if (held) held.push(() => options.onSay?.(say)); else options.onSay?.(say) },
+    onReset: (...args: Parameters<NonNullable<typeof options.onReset>>) => { spoke = false; saying = args[0] !== undefined && SAYS.has(args[0]); if (closed !== undefined || !options.onReset) return; if (held) held.push(() => options.onReset!(...args)); else options.onReset(...args) },
     signal: AbortSignal.any([signal, runEnd.signal]),
     ...(options.session && spent.delete(options.session) ? { fresh: true } : {}),
   }
@@ -611,7 +619,9 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
   const hear = async (): Promise<void> => {
     while (options.steered && !listening.aborted) {
       await options.steered(listening)
-      while (!listening.aborted && (!cutCall || hosts > 0)) await new Promise<void>(go => { nudges.add(go); listening.addEventListener('abort', () => go(), { once: true }) })
+      wordsWait = writing > 0
+      while (!listening.aborted && !cuttable()) await new Promise<void>(go => { nudges.add(go); listening.addEventListener('abort', () => go(), { once: true }) })
+      wordsWait = false
       if (listening.aborted) return
       const said = takeSteer()
       if (!said.length) continue

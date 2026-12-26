@@ -72,6 +72,7 @@ export function signatureOf(job: ToolSessionJob): string {
 }
 
 interface Turn {
+  written: string
   startedAt: number; lease?: Lease; handed?: true
   lastToolEnd: number
   firstTool: boolean
@@ -251,9 +252,10 @@ class WarmSession {
             const delta = event.delta
             const progress = delta?.type === 'thinking_delta' ? delta.thinking : delta?.type === 'input_json_delta' ? delta.partial_json : undefined
             if (typeof progress === 'string' && progress.length > 0) this.turn?.onProgress?.()
+            if (this.turn && delta?.type === 'input_json_delta' && typeof delta.partial_json === 'string') this.turn.job.onInput?.(this.turn.written += delta.partial_json)
           }
           if (event?.type === 'content_block_delta' && event.delta?.type === 'text_delta' && event.delta.text) this.turn?.onToken?.(event.delta.text)
-          else if (event?.type === 'content_block_start' && event.content_block?.type === 'tool_use') { this.turn?.onReset?.(event.content_block.name?.replace(`mcp__${TOOL_SERVER}__`, '')); this.noteBeforeCall() }
+          else if (event?.type === 'content_block_start' && event.content_block?.type === 'tool_use') { this.turn?.onReset?.(event.content_block.name?.replace(`mcp__${TOOL_SERVER}__`, '')); this.turn?.job.onInput?.(this.turn.written = ''); this.noteBeforeCall() }
           continue
         }
         if (message.type === 'assistant') {
@@ -409,7 +411,7 @@ class WarmSession {
         this.hush()
       }
       const now = performance.now()
-      const turn: Turn = { job, maxInput: 0, calls: new Set(), steers: [], unsteer: () => job.onSteerable?.(null), lease: currentLease(), resolve, answer: '', detachAbort: () => job.signal?.removeEventListener('abort', onAbort), startedAt: now, lastToolEnd: now, firstTool: false, ...(job.onToken ? { onToken: job.onToken } : {}), ...(job.onProgress ? { onProgress: job.onProgress } : {}), ...(job.onReset ? { onReset: job.onReset } : {}), ...(job.onContextReset ? { onContextReset: job.onContextReset } : {}) }
+      const turn: Turn = { job, written: '', maxInput: 0, calls: new Set(), steers: [], unsteer: () => job.onSteerable?.(null), lease: currentLease(), resolve, answer: '', detachAbort: () => job.signal?.removeEventListener('abort', onAbort), startedAt: now, lastToolEnd: now, firstTool: false, ...(job.onToken ? { onToken: job.onToken } : {}), ...(job.onProgress ? { onProgress: job.onProgress } : {}), ...(job.onReset ? { onReset: job.onReset } : {}), ...(job.onContextReset ? { onContextReset: job.onContextReset } : {}) }
       this.turn = turn
       turn.onUsage = job.onUsage
       turn.onResponseStart = job.onResponseStart

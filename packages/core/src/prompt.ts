@@ -6,7 +6,7 @@ import { roomLine } from './room-language.js'
 import type { NativeTools, PermissionMode } from './engine/types.js'
 
 export const BUILD = 'build'
-export const BUILD_TOOL = { name: BUILD, description: 'For the maker: make or edit a document or file, write or run code, use Office, follow or keep a how-to. Not for other apps (use_app), reading, answering or teammates. what: the job.', argsSchema: { type: 'object', properties: { what: { type: 'string' } }, required: ['what'] } }
+export const BUILD_TOOL = { name: BUILD, description: 'Make or edit a document or file, write or run code, use Office, follow or keep a how-to. Not other apps (use_app), reading, answering or teammates.', argsSchema: { type: 'object', properties: { what: { type: 'string' } }, required: ['what'] } }
 export const PLAN_RULE = 'Plan mode: read and investigate only. Do not run commands, create or change files, or submit anything; reply with a concrete plan of what you would do and what you need from the person.'
 const COLLEAGUE = 'a capable, friendly colleague on this person\'s team, talking with them on a messenger.'
 export interface Self { name?: string; role?: string; brief?: string }
@@ -100,7 +100,7 @@ export const HANDED_BACK = 'Write the one result from the ask card and what was 
 export type Tier = 'small' | 'big'
 export type ModelRole = 'lead' | 'teammate' | 'helper' | 'answer' | 'chore' | 'hands' | 'build'
 export const MODEL_TIER: Record<ModelRole, Tier> = { lead: 'small', teammate: 'small', helper: 'small', answer: 'small', chore: 'small', hands: 'small', build: 'big' }
-export const SESSION_BASE = 'You speak for an app in a messenger chat. The first message holds your rules, context and tools; follow it. Before your first tool call in a turn, send the person one short sentence in their language that says what you are doing.'
+export const SESSION_BASE = 'You speak for an app in a messenger chat. The first message holds your rules, context and tools; follow it. Before a turn\'s first tool call, tell the person in a short sentence in their language what you are doing; say is for it.'
 export const UTILITY_BASE = `You do one small background job for an app. Do only what the message asks and answer in the form it asks for. ${OUTSIDE_RULE}`
 export interface PromptContext { self?: Self; roster?: string; services?: readonly string[]; friends?: string; attachments?: string; recovery?: string; turn?: string; team?: string; outputs?: string; plan?: boolean; calendar?: string; language?: string; build?: { what: string } }
 export interface PromptInput {

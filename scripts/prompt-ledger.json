@@ -1046,10 +1046,6 @@
       "prose": 191,
       "owner": "step3-pgen-g"
     },
-    "packages/core/src/friend-tools.ts": {
-      "prose": 171,
-      "owner": "step3-pgen-d"
-    },
     "packages/core/src/group-rooms.ts": {
       "prose": 344,
       "owner": "step3-pgen-d"

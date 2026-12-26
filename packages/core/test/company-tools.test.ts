@@ -1734,3 +1734,22 @@ test('a part or a hand-over addressed to the person by their own name is refused
   expect(await o.named('가람')).toBeUndefined()
   expect(o.task.team?.members ?? []).toEqual([])
 })
+
+import { jobBoard } from '../src/job-ledger.js'
+
+test('assign takes the ask once and a label per part: five parts with no brief start, each is told the ask through its board, and a part with words of its own gets them', async () => {
+  const o = await office()
+  const ask = '다섯 도시 주말 벼룩시장 일정, 도시마다 두 곳씩', cities = ['대전', '청주', '원주', '포항', '목포']
+  const label = (city: string) => ({ covers: `${city} 벼룩시장` }), started = (from: string[]) => from.map(city => ({ part: `${city} 벼룩시장` }))
+  expect(facts(await o.assign({ ask, parts: cities.slice(0, 4).map(label) })).started).toEqual(started(cities.slice(0, 4)))
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  expect(facts(await o.assign({ ask, parts: cities.slice(4).map(label) })).started).toEqual(started(cities.slice(4)))
+  const parts = o.task.team!.members
+  expect(parts.map(m => m.brief)).toEqual(cities.map(city => `${city} 벼룩시장`))
+  for (const m of parts) expect(memberTask(m, o.task.goal, undefined, new Date(), {}, jobBoard(o.task, m.id))).toContain(`Ask card: ${ask}`)
+  expect(facts(await o.assign({ ask, parts: [{ covers: '목포 벼룩시장' }] })).refused).toEqual([{ part: '목포 벼룩시장', reason: 'same-part', owner: expect.any(String) }])
+  const own = await office()
+  await own.assign({ ask, parts: [{ covers: '울산 벼룩시장', brief: '울산은 태화강 둔치 쪽만 봐 줘' }] })
+  expect(own.task.team!.members.map(m => [m.title, m.brief])).toEqual([['울산 벼룩시장', '울산은 태화강 둔치 쪽만 봐 줘']])
+})

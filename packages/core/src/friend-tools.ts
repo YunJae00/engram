@@ -7,6 +7,7 @@ import { invitesIn } from './friend-invite.js'
 import { changeFriends, friendBots, readFriends, shownTo, type Friend, type FriendBot } from './friends.js'
 import { readShared, shareItem, unshareItem } from './shared-info.js'
 import type { VaultPaths } from './vault.js'
+import { sayFirst } from './team-tools.js'
 
 export interface FriendDesk {
   invite(only?: Friend): Promise<Record<string, unknown>>
@@ -189,11 +190,11 @@ export function peerRoster(friends: readonly Friend[], mine: readonly { name: st
 }
 
 export function askPeerTool(host: PeerHost): AgentTool {
-  return {
+  return sayFirst({
     name: 'ask_peer', effect: 'act', acts: false,
     facts: true,
-    description: 'Ask a friend\'s bot, never a teammate, something for the person. Its answer comes back to this thread by itself, in a second or a day. Returns whether it went now or waits.',
-    argsSchema: { type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', description: 'The friend\'s name exactly as on the friends list.' }, question: { type: 'string', description: 'What to ask, with what they need to answer.' } } },
+    description: 'Ask a friend\'s bot, never a teammate, for the person. Its answer comes back here by itself, in a second or a day. Returns whether it went now or waits.',
+    argsSchema: { type: 'object', additionalProperties: false, required: ['who', 'question'], properties: { who: { type: 'string', description: 'The friend\'s name as on the friends list.' }, question: { type: 'string', description: 'What to ask and what they need to answer.' } } },
     async run(args) {
       const who = typeof args['who'] === 'string' ? args['who'].trim() : '', question = typeof args['question'] === 'string' ? args['question'].trim() : ''
       if (!who || !question) return JSON.stringify({ refused: 'Give who and question.' })
@@ -218,5 +219,5 @@ export function askPeerTool(host: PeerHost): AgentTool {
       if ('refused' in part) return JSON.stringify(part)
       return JSON.stringify({ asked: bot.name, reachable, answer: reachable ? 'comes back to this thread by itself' : 'they are away; the question goes when they are back and the answer comes to this thread by itself' })
     },
-  }
+  })
 }

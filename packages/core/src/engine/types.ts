@@ -134,6 +134,7 @@ export interface ToolSessionJob {
   signal?: AbortSignal
   onToken?(text: string): void
   onReset?(tool?: string): void
+  onInput?(written: string): void
   onProgress?(): void
   onSteerable?(cut: ((text: string) => Promise<boolean>) | null): void
 }
