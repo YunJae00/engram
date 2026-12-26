@@ -579,6 +579,27 @@ describe('a delegating step keeps only its first line', () => {
     expect(done.delegated).toBe(true)
   })
 
+  it('a team change that itself starts the work shows the sentence written before it as the first line and nothing written after it; one that starts nothing keeps that sentence unseen', async () => {
+    const run = async (fact: object, after: string) => {
+      const team: AgentTool = { name: 'team', description: 'changes the team', argsSchema: { type: 'object' }, acts: false, facts: true, run: async () => JSON.stringify(fact) }
+      const kept: string[] = [], streamed: string[] = []
+      let keptAtTeam = -1
+      const engine = fake(async job => { job.onToken?.('둘 만들어서 바로 알아보게 할게요.'); job.onReset?.('team'); await job.tools.find(tool => tool.name === 'team')!.run({}, { task: '' }); await Promise.resolve(); keptAtTeam = kept.length; job.onToken?.(after); return after })
+      const done = await answer(await openWorld(await temp(), engine), '김장 배추 값이랑 절임 배추 파는 곳 알아볼 사람 둘 만들어서 알아봐 줘', { tools: [team], onFirst: async text => { kept.push(text) }, onToken: text => { streamed.push(text) } })
+      return { done, kept, streamed, keptAtTeam }
+    }
+    const started = await run({ started: [{ who: '가람', part: '배추 값' }, { who: '나래', part: '절임 배추' }], addedToTeam: ['가람', '나래'] }, '가람이랑 나래가 알아보고 있어요.')
+    expect(started.keptAtTeam).toBe(1)
+    expect(started.kept).toEqual(['둘 만들어서 바로 알아보게 할게요.'])
+    expect(started.streamed).toEqual([])
+    expect(started.done.result?.answer).toBe('')
+    expect(started.done.delegated).toBe(true)
+    const added = await run({ added: ['가람', '나래'] }, '가람이랑 나래를 팀에 넣었어요.')
+    expect(added.kept).toEqual([])
+    expect(added.done.result?.answer).toBe('가람이랑 나래를 팀에 넣었어요.')
+    expect(added.done.first).toBeUndefined()
+  })
+
   it('once a step has handed work out, its own web search and page reads come back refused as a fact, its file read still runs, and a teammate\'s step is not held by it', async () => {
     const ran: string[] = []
     const tool = (name: string): AgentTool => ({ name, description: name, argsSchema: { type: 'object' }, acts: false, run: async () => { ran.push(name); return `${name} ran` } })
