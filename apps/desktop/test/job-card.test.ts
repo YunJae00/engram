@@ -6,7 +6,9 @@ vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undef
 import { countsUnread, jobFacts, listRows, listTasks } from 'core'
 import { BotMessages } from '../src/renderer/src/components/BotMessages.js'
 import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
-import { cardRows } from '../src/renderer/src/lib/sentTurn.js'
+import { cardRows, roomActivity, type RoomWork } from '../src/renderer/src/lib/sentTurn.js'
+import { ActivityLine } from '../src/renderer/src/components/ActivityLine.js'
+import { threadT } from '../src/renderer/src/lib/threadLang.js'
 import { rowLine } from '../src/renderer/src/list/rowLine.js'
 import { t } from '../src/renderer/src/i18n.js'
 import { roomJobs } from '../src/main/room-jobs.js'
@@ -21,72 +23,99 @@ const who = (name: string) => ({ id: `b-${name}`, name })
 const mark = (name: string, part: string, second: number, state: RoomPartState = 'running'): BotMessage => ({ role: 'assistant', text: '', at: at(second), key: `sent:j7:b-${name}`, sent: { job: 'j7', parts: [part], to: who(name), state } })
 const piece = (name: string, index: number, state: RoomPartState, more: Partial<RoomPartDto> = {}): RoomPartDto => ({ id: `p${index}`, brief: `${name} 밭 고랑 길이 재기`, covers: `${name} 밭 고랑`, state, receiver: who(name), ...more })
 const thread = (marks: BotMessage[], tail: BotMessage[] = []): BotMessage[] => [{ role: 'user', text: '밭 다섯 군데 고랑 길이 좀 재 줘', at: at(0) }, { role: 'assistant', text: '다섯이 한 군데씩 잴게요.', at: at(1), key: 'first:t1' }, ...marks, ...tail]
-const draw = (messages: BotMessage[], jobs: RoomJobsDto = { jobs: [] }): string => renderToStaticMarkup(createElement(BotMessages, { scope: 'b-lead', messages, busy: false, workLines: [], jobs }))
+const draw = (messages: BotMessage[], jobs: RoomJobsDto = { jobs: [] }): string => renderToStaticMarkup(createElement(BotMessages, { scope: 'b-lead', messages, busy: false, jobs }))
 const count = (html: string, id: string): number => html.match(new RegExp(`data-testid="${id}"`, 'g'))?.length ?? 0
 const words = (html: string): string => html.replace(/<[^>]+>/g, ' ')
 
-describe('one job card per job', () => {
-  it.each<[RoomPartState[], string]>([
-    [['queued', 'queued', 'queued', 'queued', 'queued'], '5명 중 0명 끝났어요'],
-    [['done', 'running', 'done', 'queued', 'running'], '5명 중 2명 끝났어요'],
-    [['done', 'partial', 'failed', 'stopped', 'waiting'], '5명 중 4명 끝났어요'],
-    [['done', 'done', 'done', 'done', 'done'], '5명 중 5명 끝났어요'],
-  ])('five parts in states %j draw one card with five rows headed "%s"', (states, head) => {
-    const html = draw(thread(CREW.map((name, index) => mark(name, `p${index}`, 2 + index))), { jobs: [{ id: 'j7', parts: CREW.map((name, index) => piece(name, index, states[index]!)) }] })
-    expect(count(html, 'job-card')).toBe(1)
-    expect(count(html, 'job-row')).toBe(5)
-    expect(/data-testid="job-head"[^>]*>([^<]*)</.exec(html)?.[1]).toBe(head)
-    expect([...html.matchAll(/data-testid="job-row" data-part="[^"]*" data-state="([^"]*)"/g)].map(found => found[1])).toEqual(states)
-    expect(words(html)).not.toMatch(/맡겼어요|j7|p\d|b-보리/)
+describe('a job at work draws nothing in the chat, and a card only for a part the person has to act on', () => {
+  it.each<[RoomPartState[], RoomPartState[]]>([
+    [['queued', 'queued', 'queued', 'queued', 'queued'], []],
+    [['done', 'running', 'done', 'queued', 'running'], []],
+    [['done', 'partial', 'failed', 'stopped', 'waiting'], ['failed', 'waiting']],
+    [['done', 'done', 'done', 'done', 'done'], []],
+  ])('five parts in states %j draw rows only for %j, with no head line, step or typing row', (states, rows) => {
+    const html = draw(thread(CREW.map((name, index) => mark(name, `p${index}`, 2 + index))), { jobs: [{ id: 'j7', parts: CREW.map((name, index) => piece(name, index, states[index]!, { step: 'search_web' })) }] })
+    expect(count(html, 'job-card')).toBe(rows.length ? 1 : 0)
+    expect([...html.matchAll(/data-testid="job-row" data-part="[^"]*" data-state="([^"]*)"/g)].map(found => found[1])).toEqual(rows)
+    for (const gone of ['job-head', 'job-step', 'bots-typing', 'activity-label', 'request-steps']) expect(count(html, gone), gone).toBe(0)
+    expect(words(html)).not.toMatch(/검색하는 중|끝났어요|맡겼어요|j7|p\d|b-보리/)
   })
 
-  it('a step label on a row is chosen by the kind alone, so a query, an address or English can never show', () => {
-    const kinds = ['search_web', 'open_page', 'read_open_page', 'read_pages', 'hand_back', 'press', 'type_text', 'brand_new_kind', 'said', 'note', 'desk_set', 'find_files']
-    for (const step of kinds) {
-      const html = draw(thread([mark('보리', 'p0', 2)]), { jobs: [{ id: 'j7', parts: [piece('보리', 0, 'running', { step })] }] })
-      const label = /data-testid="job-step">([^<]*)</.exec(html)?.[1] ?? ''
-      expect(label, step).toMatch(/[가-힣]/)
-      expect(label, step).not.toMatch(/[“”"'()]|https?:|[A-Za-z]{4,}/)
-    }
-    const html = draw(thread([mark('보리', 'p0', 2)]), { jobs: [{ id: 'j7', parts: [piece('보리', 0, 'running', { step: 'search_web' })] }] })
-    expect(/data-testid="job-step">([^<]*)</.exec(html)?.[1]).toBe('검색하는 중')
-  })
-
-  it('an unnamed helper is a row of its own with its step, and a part passed on is a row indented under the part that passed it', () => {
+  it('a failed part says why once with its control, a failed helper is a row under the card\'s own words, and a part passed on is indented under the part that passed it', () => {
     const jobs: RoomJobsDto = { jobs: [{ id: 'j7', parts: [
-      { id: 'h1', brief: '모종 값 찾기', state: 'running', helper: 1, step: 'open_page' },
+      { id: 'h1', brief: '모종 값 찾기', state: 'failed', helper: 1, cause: 'page-tool' },
       { id: 'h2', brief: '거름 값 찾기', state: 'done', helper: 2 },
-      piece('수수', 2, 'done', { children: [piece('메밀', 0, 'running', { step: 'search_web' })] }),
+      piece('수수', 2, 'failed', { cause: 'timed-out', retry: true, children: [piece('메밀', 0, 'failed')] }),
       piece('기장', 3, 'running', { under: 'p2' }),
     ] }] }
-    const rows = cardRows([], jobs.jobs[0])
-    expect(rows.map(row => [row.who?.name ?? `helper ${row.helper}`, row.depth, row.state])).toEqual([['helper 1', 0, 'running'], ['helper 2', 0, 'done'], ['수수', 0, 'done'], ['기장', 1, 'running'], ['메밀', 1, 'running']])
+    expect(cardRows(jobs.jobs[0]).map(row => [row.who?.name ?? `helper ${row.helper}`, row.depth, row.state])).toEqual([['helper 1', 0, 'failed'], ['helper 2', 0, 'done'], ['수수', 0, 'failed'], ['기장', 1, 'running'], ['메밀', 1, 'failed']])
+    expect(cardRows(undefined)).toEqual([])
     const html = draw(thread([{ role: 'assistant', text: '', at: at(2), key: 'sent:j7:helpers', sent: { job: 'j7', parts: ['h1', 'h2'], helpers: 2, state: 'running' } }]), jobs)
     expect(count(html, 'job-card')).toBe(1)
     expect(words(html)).toContain('도우미 1')
-    expect(words(html)).toContain('도우미 2')
+    expect(words(html)).not.toContain('도우미 2')
     expect(words(html)).toContain('→ 메밀')
-    expect(words(html)).toContain('→ 기장')
-    expect(count(html, 'job-step')).toBe(2)
-    expect(/data-testid="job-head"[^>]*>([^<]*)</.exec(html)?.[1]).toBe('4명 중 2명 끝났어요')
+    expect(count(html, 'job-cause')).toBe(3)
+    expect(count(html, 'job-retry')).toBe(1)
   })
 
-  it('a part added later is a new row on the same card where the first item was stored, and a restart draws the same card from the stored rows alone', () => {
-    const first = [mark('보리', 'p0', 2), mark('수수', 'p1', 3)], later = mark('기장', 'p2', 40)
-    const tail: BotMessage[] = [{ role: 'user', text: '아 옆 밭도 하나 더 재 줘', at: at(30) }, { role: 'assistant', text: '기장한테 옆 밭도 맡길게요.', at: at(31) }, later]
-    const jobs: RoomJobsDto = { jobs: [{ id: 'j7', parts: ['보리', '수수', '기장'].map((name, index) => piece(name, index, index ? 'running' : 'done')) }] }
-    const html = draw(thread(first, tail), jobs)
+  it('the card sits where the job\'s first item was stored, and stored rows alone draw none', () => {
+    const first = [mark('보리', 'p0', 2), mark('수수', 'p1', 3)]
+    const tail: BotMessage[] = [{ role: 'user', text: '아 옆 밭도 하나 더 재 줘', at: at(30) }, { role: 'assistant', text: '기장한테 옆 밭도 맡길게요.', at: at(31) }, mark('기장', 'p2', 40)]
+    const html = draw(thread(first, tail), { jobs: [{ id: 'j7', parts: ['보리', '수수', '기장'].map((name, index) => piece(name, index, index === 2 ? 'failed' : 'done')) }] })
     expect(count(html, 'job-card')).toBe(1)
-    expect(count(html, 'job-row')).toBe(3)
-    expect(html.indexOf('data-testid="job-card"')).toBeLessThan(html.indexOf('아 옆 밭도 하나 더 재 줘'))
     expect(html.indexOf('<span class="job-name">기장</span>')).toBeLessThan(html.indexOf('아 옆 밭도 하나 더 재 줘'))
     expect(html).toContain('data-turn="sent:j7:b-보리"')
-    const stored = thread([mark('보리', 'p0', 2, 'done'), mark('수수', 'p1', 3, 'failed')], [...tail.slice(0, 2), { ...later, sent: { ...later.sent!, state: 'stopped' } }])
-    const again = draw(stored)
-    expect(count(again, 'job-card')).toBe(1)
-    expect([...again.matchAll(/data-testid="job-row" data-part="[^"]*" data-state="([^"]*)"/g)].map(found => found[1])).toEqual(['done', 'failed', 'stopped'])
-    expect(again).toContain('data-turn="sent:j7:b-보리"')
-    expect(/data-testid="job-head"[^>]*>([^<]*)</.exec(again)?.[1]).toBe('3명 중 3명 끝났어요')
+    expect(count(draw(thread(first, tail)), 'job-card')).toBe(0)
+  })
+})
+
+describe('the status line above the input', () => {
+  const ko = threadT('ko'), names = new Map(CREW.map(name => [`b-${name}`, name]))
+  const work = (parts: RoomPartDto[], more: Partial<RoomWork> = {}): RoomWork => ({ busy: false, workLines: [], awaitingModel: false, speakers: {}, makers: [], jobs: { jobs: [{ id: 'j7', parts }] }, ...more })
+  const asked = thread([mark('보리', 'p0', 2)]), lead = { id: 'b-lead', name: '이랑' }
+
+  it('names one bot with what it is on, two bots by name and three or more as the first and a count', () => {
+    expect(roomActivity(ko, asked, work([]), lead, names)).toBeNull()
+    expect(roomActivity(ko, asked, work([], { busy: true }), lead, names)).toEqual({ names: '이랑', label: '입력 중' })
+    expect(roomActivity(ko, asked, work([], { busy: true, workLines: ['search_web: 고랑 간격'] }), lead, names)).toEqual({ names: '이랑', label: '“고랑 간격” 검색하는 중' })
+    expect(roomActivity(ko, asked, work([piece('보리', 0, 'running')]), lead, names)).toEqual({ names: '보리', label: '작업 중' })
+    expect(roomActivity(ko, asked, work([piece('보리', 0, 'running', { step: 'open_page' })]), lead, names)).toEqual({ names: '보리', label: '페이지 여는 중' })
+    expect(roomActivity(ko, asked, work([piece('보리', 0, 'running'), piece('수수', 1, 'running'), piece('기장', 2, 'done')]), lead, names)).toEqual({ names: '보리, 수수', label: '작업 중' })
+    expect(roomActivity(ko, asked, work(CREW.map((name, index) => piece(name, index, 'running'))), lead, names)).toEqual({ names: '보리 외 4명', label: '작업 중' })
+    expect(roomActivity(ko, asked, work([{ id: 'h1', brief: '모종 값', state: 'running', helper: 1 }]), lead, names)).toEqual({ names: '도우미 1', label: '작업 중' })
+    expect(roomActivity(threadT('en'), asked, work(CREW.map((name, index) => piece(name, index, 'running'))), lead, names)).toEqual({ names: '보리 and 4 more', label: 'is working' })
+  })
+
+  it('a step is told by its kind alone, so a query of a part, an address or English can never show', () => {
+    for (const step of ['search_web', 'open_page', 'read_open_page', 'read_pages', 'hand_back', 'press', 'type_text', 'brand_new_kind', 'said', 'note', 'desk_set', 'find_files']) {
+      const { label } = roomActivity(ko, asked, work([piece('보리', 0, 'running', { step })]), lead, names)!
+      expect(label, step).toMatch(/[가-힣]/)
+      expect(label, step).not.toMatch(/[“”"'()]|https?:|[A-Za-z]{4,}/)
+    }
+  })
+
+  it('in a teammate\'s own room only that teammate is named, with the step of its part, never its siblings; group speakers are named while they type', () => {
+    const parts = [piece('보리', 0, 'running', { step: 'search_web' }), piece('수수', 1, 'running')]
+    const theirs: BotMessage[] = [{ role: 'user', text: '보리 밭 고랑 길이 재기', by: lead, job: 'j7', part: 'p0', at: at(2) }]
+    expect(roomActivity(ko, theirs, work(parts, { busy: true }), { id: 'b-보리', name: '보리' }, names)).toEqual({ names: '보리', label: '검색하는 중' })
+    const room: BotMessage[] = [{ role: 'user', text: '다들 점심 뭐 먹어?', at: at(1) }, { role: 'assistant', text: '', streaming: true, by: { id: 'b-수수', name: '수수' } }, { role: 'assistant', text: '', streaming: true, by: { id: 'b-기장', name: '기장' } }]
+    expect(roomActivity(ko, room, work([]), undefined, names)).toEqual({ names: '수수, 기장', label: '입력 중' })
+  })
+
+  it('is one line in a slot kept above the input, outside the thread, that never changes the layout and moves by opacity and transform only', () => {
+    const html = renderToStaticMarkup(createElement(ActivityLine, { now: { names: '보리 외 4명', label: '작업 중' } }))
+    expect(html).toBe('<div class="activity-slot"><p class="activity-line" data-testid="bots-typing" role="status"><span class="activity-dots" aria-hidden="true"><i></i><i></i><i></i></span><b class="activity-names" data-testid="activity-names">보리 외 4명</b> <span class="activity-label" data-testid="activity-label">작업 중</span></p></div>')
+    expect(renderToStaticMarkup(createElement(ActivityLine, { now: null }))).toBe('<div class="activity-slot"></div>')
+    const css = readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8'), rule = (selector: string): string => new RegExp(`^${selector.replace(/[.[\]']/g, '\\$&')} \\{([^}]*)\\}`, 'm').exec(css)?.[1] ?? ''
+    expect(rule('.activity-slot')).toMatch(/position: absolute;.*bottom: 100%;.*height: var\(--space-6\);/)
+    expect(rule('.activity-line')).toMatch(/white-space: nowrap;.*animation: enter-up /)
+    expect(rule(".activity-line[data-motion='exit']")).toContain('animation: fade-out ')
+    expect(rule('.activity-names')).toMatch(/font-weight: 600;.*text-overflow: ellipsis;/)
+    expect(rule('.activity-label')).toContain('text-overflow: ellipsis;')
+    expect(readFileSync(new URL('../src/renderer/src/motion.css', import.meta.url), 'utf8')).toMatch(/@keyframes dot-wave \{[^@]*transform: translateY/)
+    const composer = readFileSync(new URL('../src/renderer/src/components/BotComposer.tsx', import.meta.url), 'utf8')
+    expect(composer).toMatch(/<div className="bots-write">\s*<ActivityLine now=\{activity\} \/>\s*<ChatComposer/)
   })
 })
 

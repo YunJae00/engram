@@ -75,6 +75,7 @@ export interface AnswerOptions extends Omit<LoopOptions, 'signal' | 'takeSteer' 
 export interface Answered { trace: AnswerTrace; result?: AgentLoopResult; failure?: unknown; first?: string; delegated?: true; passed?: true }
 
 const OPENING_CHARS = 60
+const REWRITES = 2
 const PAST_LINE = /\n\s*\S/
 const PARAGRAPH_END = /\n[ \t]*\n\s*/
 const pastOpening = (text: string): boolean => text.length > OPENING_CHARS || /[.!?。…]\s+\S/.test(text) || PAST_LINE.test(text)
@@ -226,13 +227,22 @@ export async function answer(world: World, message: string, options: AnswerOptio
     await firstKept
     if (withOthers(tool) && await partsOut()) return PARTS_OUT
     const fact = tool.run(args, ctx)
-    if (ENDS_WORDS.has(tool.name)) handing.push(fact.then(said => { if (endsWords(tool.name, said)) delegations++ }, () => undefined))
+    if (ENDS_WORDS.has(tool.name) || tool.name === 'team') handing.push(fact.then(said => { if (endsWords(tool.name, said)) delegations++ }, () => undefined))
     return fact
   }, ...(tool.runRich ? { runRich: async (args, ctx) => { await firstKept; return withOthers(tool) && await partsOut() ? { text: PARTS_OUT } : tool.runRich!(args, ctx) } } : {}) })
   const steer = takeSteer && !resultRow && ((): string[] => { const words = takeSteer(); heard.push(...words); if (words.length) replying = true; return words })
   let native = resultRow ? undefined : offered ?? (room || teammate ? undefined : await commandsFor(world, channel, message)), everyTool = resultRow ? [] : await reachable(paths, tools ?? worldTools(world, message, signal, native))
   let memory: string | undefined
   const handOver = handOverFirst(!teammate)
+  let rewrites = 0, rewriting = false, rewrote = false
+  const owed = (): string | undefined => {
+    rewriting = false
+    const fact = handOver.owed(), text = streamed.trim()
+    if (fact || teammate || loop.role && loop.role !== 'lead' || out || handedOff() || rewrites >= REWRITES || !text || readsIn(text, language)) return fact
+    rewrites++
+    rewriting = rewrote = true
+    return JSON.stringify({ unfinished: { reason: `your reply is not written in ${language}, the language of this room, so it is not shown. Write all of it again in ${language}; it takes the place of what you wrote` } })
+  }
   const step = (role: NonNullable<LoopOptions['role']>, notes: PromptContext, menu: AgentTool[], commands?: NativeTools, stop?: AbortSignal): Promise<AgentLoopResult> => {
     const ended = stop && signal ? AbortSignal.any([signal, stop]) : stop ?? signal
     const picked = shortlist()
@@ -248,8 +258,8 @@ export async function answer(world: World, message: string, options: AnswerOptio
       ...(commands ? { native: commands } : {}),
       ...(ended ? { signal: ended } : {}),
       ...(steer ? { takeSteer: steer, ...(steered ? { steered } : {}) } : {}),
-      owed: handOver.owed,
-      unhanded: handOver.unhanded,
+      owed,
+      unhanded: wrote => { if (!rewriting) return handOver.unhanded(); rewrote = wrote; return !wrote },
       context: notes,
       onStep: line => { trace.steps.push({ line, ms: ms() }); onStep?.(line) },
       onToken: text => {
@@ -266,13 +276,13 @@ export async function answer(world: World, message: string, options: AnswerOptio
       onSay: sayFirst,
       onReset: tool => {
         const text = (out ? streamed.slice(0, sent) : streamed).trim()
-        const reads = readsIn(text, language), again = tool === undefined && handOver.voided()
+        const reads = readsIn(text, language), again = tool === undefined && (handOver.voided() || rewrote)
         if (text && !said && !reads && !out) unread = true
         if (out || text && reads && (!opened || replying) && !again) { opening = { text, quiet: false }; replying &&= out }
         const settles = !out && tool !== undefined && SETTLES_AT_ONCE.has(tool)
         if (opening && settles) opening.quiet = true
         if (opening && !settles && (out || tool !== undefined || !text)) openWith()
-        said = text || said; streamed = ''; out = false; sent = 0; flowing = false; stuck = false; if (trace.first) firstDone = !again || first !== undefined; onReset?.(tool)
+        said = text || said; streamed = ''; out = false; sent = 0; flowing = false; stuck = false; if (trace.first) firstDone = !again || first !== undefined; rewrote = false; onReset?.(tool)
       },
     })
   }

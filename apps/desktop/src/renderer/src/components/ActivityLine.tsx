@@ -1,10 +1,13 @@
-import { useState, type ReactNode } from 'react'
+import { useLeaving } from '../lib/useLeaving.js'
+import type { Activity } from '../lib/sentTurn.js'
 
-export function ActivityLine({ label, face }: { label: string; face?: ReactNode }) {
-  const [shown, setShown] = useState({ label, gone: '', turn: 0 })
-  if (shown.label !== label) setShown({ label, gone: shown.label, turn: shown.turn + 1 })
-  return <div className="activity-line" data-testid="bots-typing" role="status">
-    {face}
-    <span className="activity-label" data-testid="activity-label">{label}{shown.gone && <span key={shown.turn} className="activity-gone" data-motion="swap" data-gone={shown.gone} aria-hidden="true" />}</span>
+export function ActivityLine({ now }: { now: Activity | null }) {
+  const [, line] = useLeaving<HTMLParagraphElement>('--motion')
+  return <div className="activity-slot">
+    {now && <p ref={line} className="activity-line" data-testid="bots-typing" role="status">
+      <span className="activity-dots" aria-hidden="true"><i /><i /><i /></span>
+      {now.names && <b className="activity-names" data-testid="activity-names">{now.names}</b>}{' '}
+      <span className="activity-label" data-testid="activity-label">{now.label}</span>
+    </p>}
   </div>
 }

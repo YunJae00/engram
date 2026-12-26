@@ -698,6 +698,34 @@ describe('who a bot is told it is, and who it is told is there', () => {
   })
 })
 
+describe('a reply that does not read in the room\'s language is written again before anything of it is shown', () => {
+  const speaking = (replies: string[], prompts: string[]): Engine => fake(async job => { prompts.push(job.prompt); const text = replies.shift()!; job.onToken?.(text); return text })
+  it('a lead that answers a Korean room in English is owed one round with that fact, and the room gets only what it wrote there', async () => {
+    const prompts: string[] = [], shown: string[] = []
+    const world = await openWorld(await temp(), speaking(['The three seed trays are labelled now. Should I water them as well?', '모종판 세 개에 이름표를 붙였어요.'], prompts))
+    const done = await answer(world, '모종판마다 이름표 붙여줘', { tools: [], onToken: text => shown.push(text) })
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('not written in Korean')
+    expect(done.result!.answer).toBe('모종판 세 개에 이름표를 붙였어요.')
+    expect(shown.join('')).toBe('모종판 세 개에 이름표를 붙였어요.')
+    expect(world.history.at(-1)).toMatchObject({ role: 'assistant', text: '모종판 세 개에 이름표를 붙였어요.' })
+  })
+  it('a reply in the room\'s language, a requested English line inside a Korean reply and an English room are owed nothing', async () => {
+    for (const [asked, reply] of [['물뿌리개 어디 뒀어?', '창고 선반 위에 있어요.'], ['"늦어서 미안해"를 영어로 한 줄만', '이렇게 쓰면 돼요. "I am so sorry for being late today."'], ['Where did the watering can go?', 'It is on the shed shelf.']] as const) {
+      const prompts: string[] = []
+      const done = await answer(await openWorld(await temp(), speaking([reply], prompts)), asked, { tools: [] })
+      expect(prompts, asked).toHaveLength(1)
+      expect(done.result!.answer).toBe(reply)
+    }
+  })
+  it('asks at most twice, so a model that never switches still ends its turn', async () => {
+    const prompts: string[] = []
+    const done = await answer(await openWorld(await temp(), speaking(['Trays are done for today.', 'All trays are done for today.', 'Every tray is done for today.'], prompts)), '모종판 정리 끝났어?', { tools: [] })
+    expect(prompts).toHaveLength(3)
+    expect(done.result!.answer).toBe('Every tray is done for today.')
+  })
+})
+
 describe('a speaker in a group room asks in its own bubble', () => {
   it('has no tool that asks the person and waits, so the room never stands still behind a question; in its own room the bot keeps it', async () => {
     const jobs: ToolSessionJob[] = []

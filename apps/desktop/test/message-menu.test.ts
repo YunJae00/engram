@@ -27,7 +27,7 @@ it('the menu offers copy and reply, and copy alone where the room takes no reply
 
 it('the turn gives the menu to my message and to a bot\'s alike, with reply only for a stored message the room can reply to', () => {
   const source = readFileSync(new URL('../src/renderer/src/components/BotMessages.tsx', import.meta.url), 'utf8')
-  expect(source).toContain("const menus = kind === 'card' && !m.streaming && !failed(m)")
+  expect(source).toContain("const menus = !m.streaming && !failed(m)")
   expect(source).toContain('<MessageMenu at={menu} lang={lang} onCopy={() => copyMessage(m)} onReply={onReply && m.id ? () => onReply(m.id!) : undefined} onClose={() => setMenu(null)} />')
   expect(source.split('{menuBox}').length - 1).toBe(2)
 })

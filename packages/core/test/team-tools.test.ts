@@ -4,8 +4,9 @@ import { loadBotMemory, recordFacts } from '../src/bot-memory.js'
 import { addBotTask, createBot, loadArchivedBots, loadBots, updateBot } from '../src/bots.js'
 import { TEAM_MEMORY, teamContext, voiceOf, workOf } from '../src/company-tools.js'
 import { enqueue } from '../src/bot-inbox.js'
-import { teamTool } from '../src/team-tools.js'
+import { addsWithWork, teamTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
+import type { AgentTool } from '../src/agent-loop.js'
 import { tmpVaultRoot } from './helpers.js'
 
 
@@ -216,4 +217,24 @@ test('the team tool is offered for changing the team and sends work asked now to
   expect(description.startsWith('Their team: add,')).toBe(true)
   expect(description).not.toMatch(/reads it/)
   expect(description.endsWith('Not for work asked now: assign adds a new teammate.')).toBe(true)
+})
+
+test('beside the hand-off tool, a teammate added with the part it starts on is handed to that tool in the same call, so nothing waits for a second step or a question; one added with no part is only added', async () => {
+  const paths = await initVault(await tmpVaultRoot('team-tool-now'), { git: false })
+  const handed: Record<string, unknown>[] = []
+  const assign: AgentTool = { name: 'assign', effect: 'act', description: '', argsSchema: { type: 'object' }, run: async args => { handed.push(args); return JSON.stringify({ started: (args['parts'] as { who: string }[]).map(part => ({ who: part.who })), added: (args['parts'] as { who: string }[]).map(part => ({ name: part.who })) }) } }
+  const alone = teamTool(paths, () => {})
+  expect(addsWithWork([alone], () => '')[0]).toBe(alone)
+  const [team] = addsWithWork([alone, assign], () => '포구 세 곳 물때 알아봐줘')
+  expect(team!.description.endsWith('add.now: their part of work asked now, started at once.')).toBe(true)
+  expect(team!.description.length).toBeLessThanOrEqual(alone.description.length + 4)
+  expect(JSON.stringify(team!.argsSchema)).toContain('"now":{"type":"string"}')
+  const out = JSON.parse(await team!.run({ add: [{ name: '갯바위', role: '물때 담당', now: '동쪽 포구 물때' }, { name: '등대', role: '물때 담당', now: '서쪽 포구 물때' }, { name: '부표', role: '날씨 담당' }] }, { task: '' }) as string) as { started: { who: string }[]; added: { name: string }[] }
+  expect(handed).toEqual([{ ask: '포구 세 곳 물때 알아봐줘', parts: [{ who: '갯바위', covers: '동쪽 포구 물때' }, { who: '등대', covers: '서쪽 포구 물때' }] }])
+  expect(out.started.map(one => one.who)).toEqual(['갯바위', '등대'])
+  expect(out.added.map(one => one.name)).toEqual(['부표', '갯바위', '등대'])
+  expect((await loadBots(paths)).map(bot => bot.name)).toEqual(['부표'])
+  handed.length = 0
+  await team!.run({ add: [{ name: '닻', role: '장비 담당' }] }, { task: '' })
+  expect(handed).toEqual([])
 })

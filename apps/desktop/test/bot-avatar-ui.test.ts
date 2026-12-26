@@ -19,7 +19,7 @@ describe('bot avatar ui', () => {
     expect(read('renderer/src/list/Sheets.tsx')).toContain('<Avatar name={name} seed={name} size={72} />')
     expect(read('renderer/src/list/Sheets.tsx')).toContain('<Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={72} />')
     expect(read('renderer/src/views/RoomView.tsx')).toContain("{row.kind === 'group' ? <GroupFace row={row} rows={mine} size={20} /> : <Avatar name={row.name} seed={row.room} {...avatarFace(row.avatar)} size={20} state={botState(row)} away={row.connected === false} />}")
-    expect(read('renderer/src/components/BotMessages.tsx')).toContain("<Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={28} state={kind === 'pending' ? stepping ? 'working' : 'thinking' : undefined} />")
+    expect(read('renderer/src/components/BotMessages.tsx')).toContain("<Avatar name={speaker.name} seed={speaker.id} {...avatarFace(speaker.avatar)} size={28} />")
     for (const file of ['list/ListWindow.tsx', 'list/Sheets.tsx', 'views/RoomView.tsx', 'components/BotMessages.tsx', 'components/BotEmpty.tsx']) expect(read(`renderer/src/${file}`).match(/from '[^']*\/Avatar\.js'/g), file).toHaveLength(1)
   })
 

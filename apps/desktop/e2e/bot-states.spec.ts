@@ -12,7 +12,7 @@ test.afterEach(async () => { await app?.close().catch(() => undefined) })
 
 const stateOf = (face: Locator): Promise<string | null> => face.getAttribute('data-state')
 
-test('each bot\'s face carries its one state on its list row, the room head, the group\'s member strip and beside its live turn, with no dots anywhere', async () => {
+test('each bot\'s face carries its one state on its list row, the room head and the group\'s member strip, the status line above the input names the bot at work, and the thread draws no face for it', async () => {
   const world = await peerWorld('e2e-bot-states', ['하람', '도경', '바다', '은솔', '누리', '지우'], {
     하람: [[{ say: '도경한테 맡길게요.' }, assign({ who: '도경', brief: '망원동 꽃집 여는 시간 찾기' })]],
     도경: [[{ say: '꽃집 볼게요.' }, { tool: 'search_memory', args: { query: '꽃집' } }, { wait: 120_000 }]],
@@ -37,12 +37,12 @@ test('each bot\'s face carries its one state on its list row, the room head, the
   await open(first.id)
   await pane.getByTestId('bots-input').fill('망원동 꽃집 몇 시에 여는지 도경한테 알아봐 줘')
   await pane.getByTestId('bots-input').press('Enter')
-  await expect(pane.getByTestId('job-row')).toHaveAttribute('data-state', 'running', { timeout: 30_000 })
+  await expect(pane.getByTestId('activity-names')).toHaveText('도경', { timeout: 30_000 })
   await open(thinker.id)
   await pane.getByTestId('bots-input').fill('이번 달 지출 정리해줘')
   await pane.getByTestId('bots-input').press('Enter')
-  const live = pane.locator('.bubble-turn.live .avatar')
-  await expect.poll(() => stateOf(live.first()), { timeout: 30_000 }).toBe('thinking')
+  await expect(pane.getByTestId('bots-typing')).toHaveText('바다 입력 중', { timeout: 30_000 })
+  await expect(pane.getByTestId('bots-thread').locator('.bubble-turn.live, .avatar[data-state="thinking"], .avatar[data-state="working"]')).toHaveCount(0)
   await expect(pane.getByTestId('room-head').locator('.avatar')).toHaveAttribute('data-state', 'thinking')
   await expect.poll(async () => ({
     thinking: await stateOf(rowFace(thinker.id)),

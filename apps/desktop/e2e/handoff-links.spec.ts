@@ -23,7 +23,7 @@ const inView = (node: Locator) => node.evaluate(one => {
   return box.top >= thread.top - 1 && box.bottom <= thread.bottom + 1
 })
 
-test('the item and the log line each open in place by keyboard, showing the brief only, and neither moves the person to another room', async () => {
+test('a finished handoff leaves no item in the asking room, and the log line shows the brief and the answer in place with nothing to press and without moving the person to another room', async () => {
   const world = await peerWorld('e2e-handoff-keys', ['하람', '도경'], {
     하람: [[{ say: '도경한테 맡길게요.' }, assign({ who: '도경', brief: '연남동 세탁소 문 닫는 날 찾기' })], [{ say: '도경이 찾아왔어요. 세탁소는 일요일에 쉬어요.' }]],
     도경: [[{ say: '세탁소 쉬는 날 볼게요.' }, handBack('연남 세탁소는 일요일에 쉬어요.', 'https://laundry.example/days')]],
@@ -33,24 +33,19 @@ test('the item and the log line each open in place by keyboard, showing the brie
   app = await world.launch()
   const list = await listWindow(app)
   const mine = await ask(list, sender!, '연남동 세탁소 언제 쉬는지 도경한테 알아봐 줘')
-  const marker = mine.getByTestId('job-row')
-  await expect(marker).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
   await expect(mine.getByText('도경이 찾아왔어요. 세탁소는 일요일에 쉬어요.')).toBeVisible({ timeout: 30_000 })
-  const at = list.url()
-  await marker.getByRole('button').focus()
-  await list.keyboard.press('Enter')
-  await expect(marker.getByRole('button')).toHaveAttribute('aria-expanded', 'true')
-  await expect(marker.getByTestId('job-brief').locator('p')).toHaveText(['연남동 세탁소 문 닫는 날 찾기'])
-  expect(list.url()).toBe(at)
+  await expect(mine.getByTestId('job-card')).toHaveCount(0)
+  await expect(mine.getByTestId('bots-typing')).toHaveCount(0)
   await expect(mine.locator(`[data-room="${sender!.id}"]`)).toBeAttached()
-  expect(await visibleRows(mine)).toEqual(['나:연남동 세탁소 언제 쉬는지 도경한테 알아봐 줘', '봇:도경한테 맡길게요.', '항목:도경·끝났어요', '봇:도경이 찾아왔어요. 세탁소는 일요일에 쉬어요.'])
+  expect(await visibleRows(mine)).toEqual(['나:연남동 세탁소 언제 쉬는지 도경한테 알아봐 줘', '봇:도경한테 맡길게요.', '봇:도경이 찾아왔어요. 세탁소는 일요일에 쉬어요.'])
   const theirs = await open(list, receiver!)
   const line = theirs.getByTestId('request-line')
   await expect(line).toHaveCount(1)
-  await expect(line.getByTestId('request-outcome')).toHaveText('끝냈어요')
+  await expect(line.getByTestId('request-answer')).toHaveText('연남 세탁소는 일요일에 쉬어요.')
+  await expect(line.getByTestId('request-outcome')).toHaveCount(0)
   await expect.poll(() => inView(line)).toBe(true)
-  expect((await visibleRows(theirs)).at(-1)).toBe('기록:하람이 맡긴 일')
-  await expect(line.getByRole('button')).toHaveCount(0)
+  expect((await visibleRows(theirs)).slice(-2)).toEqual(['기록:하람이 맡긴 일', '봇:연남 세탁소는 일요일에 쉬어요.'])
+  await expect(line.locator('button:not(.answer-actions button)')).toHaveCount(0)
   const there = list.url()
   await expect(theirs.getByTestId('request-brief').locator('p')).toHaveText(['연남동 세탁소 문 닫는 날 찾기'])
   expect(list.url()).toBe(there)
@@ -66,7 +61,7 @@ test('work handed to a name not on the team makes that bot, whose room opens wit
   app = await world.launch()
   const list = await listWindow(app)
   const mine = await ask(list, world.bots['하람']!, '성수동 수선집 솔이더러 좀 살펴 달라고 해')
-  await expect(mine.getByTestId('job-row')).toBeVisible({ timeout: 30_000 })
+  await expect(mine.getByTestId('activity-names')).toContainText('솔이', { timeout: 30_000 })
   await expect.poll(async () => (await loadBots(world.paths)).some(bot => bot.name === '솔이'), { timeout: 30_000 }).toBe(true)
   const made = (await loadBots(world.paths)).find(bot => bot.name === '솔이')!
   const row = list.getByTestId(`list-row-${made.id}`)
@@ -94,14 +89,14 @@ test('work handed to a bot removed earlier brings it back with its earlier talk 
   await expect(list.getByTestId(`list-row-${gone.id}`)).toHaveCount(0)
   await mine.getByTestId('bots-input').fill('을지로 인쇄소 견적 누리한테 알아봐 달라고 해')
   await mine.getByTestId('bots-input').press('Enter')
-  await expect(mine.getByTestId('job-row')).toHaveAttribute('data-state', 'done', { timeout: 30_000 })
-  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:누리는 이제 팀에서 빼줘', '봇:누리는 뺄게요.', '나:을지로 인쇄소 견적 누리한테 알아봐 달라고 해', '봇:누리한테 맡길게요.', '항목:누리·끝났어요', '봇:누리가 찾아왔어요.'])
+  await expect(mine.getByText('누리가 찾아왔어요.')).toBeVisible({ timeout: 30_000 })
+  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:누리는 이제 팀에서 빼줘', '봇:누리는 뺄게요.', '나:을지로 인쇄소 견적 누리한테 알아봐 달라고 해', '봇:누리한테 맡길게요.', '봇:누리가 찾아왔어요.'])
   await expect.poll(() => room(world.paths, gone), { timeout: 30_000 }).toEqual(['나>지난달 전단지 몇 장 뽑았지?', '오백 장 뽑았어요.', '하람>을지로 인쇄소 견적 찾기'])
   const theirs = await open(list, gone)
-  await expect.poll(() => visibleRows(theirs)).toEqual(['나:지난달 전단지 몇 장 뽑았지?', '봇:오백 장 뽑았어요.', '기록:하람이 맡긴 일'])
+  await expect.poll(() => visibleRows(theirs)).toEqual(['나:지난달 전단지 몇 장 뽑았지?', '봇:오백 장 뽑았어요.', '기록:하람이 맡긴 일', '봇:을지로 인쇄소는 명함 백 장에 만 원이에요.'])
 })
 
-test('under reduced motion the item changes its words from waiting to working to done with no animation or transition, and reads as one named button that expands', async () => {
+test('under reduced motion a handed-out part goes from waiting to working to done with no animation or transition: a caption in the teammate\'s room while it waits, one status line naming the bot while it works, and nothing left but the result', async () => {
   const world = await peerWorld('e2e-handoff-still', ['하람', '도경'], {
     하람: [[{ say: '도경한테 맡길게요.' }, assign({ who: '도경', brief: '망원시장 떡집 여는 시간 찾기' })], [{ say: '도경이 알려줬어요.' }]],
     도경: [[{ wait: 8000 }, { say: '택배는 오늘 와요.' }], [{ say: '떡집 볼게요.' }, { wait: 3000 }, handBack('망원 떡집은 아침 일곱 시에 열어요.')]],
@@ -110,18 +105,19 @@ test('under reduced motion the item changes its words from waiting to working to
   const { 하람: sender, 도경: receiver } = world.bots
   const list = await listWindow(app)
   await list.emulateMedia({ reducedMotion: 'reduce' })
-  await say(app, receiver!, '택배 언제 와?')
+  const theirs = await say(app, receiver!, '택배 언제 와?')
   const mine = await ask(list, sender!, '망원시장 떡집 몇 시에 여는지 도경한테 물어봐')
-  const marker = mine.getByTestId('job-row')
-  const moving = () => marker.evaluate(one => [one, ...one.querySelectorAll('*')].flatMap(node => { const style = getComputedStyle(node); return style.animationName === 'none' && style.transitionDuration.split(',').every(time => parseFloat(time) === 0) ? [] : [`${node.tagName.toLowerCase()}.${[...node.classList].join('.')} ${style.animationName} ${style.transitionDuration} ${matchMedia('(prefers-reduced-motion: reduce)').matches}`] }))
-  const words: string[] = []
-  for (const [state, word] of [['queued', '기다리는 중'], ['running', '하는 중'], ['done', '끝났어요']] as const) {
-    await expect(marker).toHaveAttribute('data-state', state, { timeout: 30_000 })
-    await expect(marker.getByTestId('job-state')).toHaveText(word)
-    expect(await moving()).toEqual([])
-    words.push(await marker.getByTestId('job-state').innerText())
-  }
-  expect(words).toEqual(['기다리는 중', '하는 중', '끝났어요'])
-  expect(await visibleRows(mine)).toEqual(['나:망원시장 떡집 몇 시에 여는지 도경한테 물어봐', '봇:도경한테 맡길게요.', '항목:도경·끝났어요', '봇:도경이 알려줬어요.'])
-  await expect(marker.getByRole('button', { name: /^도경 .*끝났어요$/ })).toHaveAttribute('aria-expanded', 'false')
+  const now = mine.locator('.bots-write').getByTestId('bots-typing')
+  const moving = (node: Locator) => node.evaluate(one => [one, ...one.querySelectorAll('*')].flatMap(node => { const style = getComputedStyle(node); return style.animationName === 'none' && style.transitionDuration.split(',').every(time => parseFloat(time) === 0) ? [] : [`${node.tagName.toLowerCase()}.${[...node.classList].join('.')} ${style.animationName} ${style.transitionDuration} ${matchMedia('(prefers-reduced-motion: reduce)').matches}`] }))
+  await expect(theirs.getByTestId('sent-quiet')).toBeVisible({ timeout: 30_000 })
+  await expect(mine.getByTestId('job-card')).toHaveCount(0)
+  await expect(now.getByTestId('activity-names')).toContainText('도경', { timeout: 30_000 })
+  await expect(now.getByTestId('activity-label')).toHaveText('작업 중')
+  await expect(now).toHaveAttribute('role', 'status')
+  expect(await moving(now)).toEqual([])
+  await expect(theirs.getByTestId('sent-quiet')).toHaveCount(0)
+  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:망원시장 떡집 몇 시에 여는지 도경한테 물어봐', '봇:도경한테 맡길게요.', '봇:도경이 알려줬어요.'])
+  await expect(now).toHaveCount(0)
+  await expect(mine.getByTestId('job-card')).toHaveCount(0)
+  expect(await moving(mine.locator('.bots-write'))).toEqual([])
 })

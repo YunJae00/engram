@@ -18,7 +18,7 @@ import { useLoadEarlier } from '../lib/useLoadEarlier.js'
 import { botChannel, type BotMessage } from '../lib/botThreads.js'
 import { placeOf } from '../../../shared/place.js'
 import { botThreads, loadBotThread } from '../lib/botThreadsLive.js'
-import { ownWork, roomWork, runsIn, type RoomWork } from '../lib/sentTurn.js'
+import { ownWork, roomActivity, roomWork, runsIn, type RoomWork } from '../lib/sentTurn.js'
 import { BotMessages, replyQuote, type Speaker } from '../components/BotMessages.js'
 import { Choices, PastChoices } from '../components/Choices.js'
 import { DecisionMotion } from '../components/DecisionMotion.js'
@@ -64,7 +64,7 @@ function RoomHead({ row, mine, naming, children }: { row: ListRow | undefined; m
   </header>
 }
 
-function useRoomWork(room: string): RoomWork & { speaking: boolean; answering: boolean } {
+function useRoomWork(room: string): RoomWork & { waiting: readonly string[] | undefined; speaking: boolean; answering: boolean } {
   const [jobs, setJobs] = useState<RoomJobsDto>({ jobs: [] })
   useEffect(() => {
     let live = true, making = false
@@ -249,7 +249,7 @@ function Room({ room, row, rows, onOpen }: { room: string; row: ListRow | undefi
           </BotMessages>
         </div>
         {away && <button type="button" className="room-jump" data-testid="room-jump" aria-label={t('room.toBottom')} title={t('room.toBottom')} onClick={toFoot}><ArrowDown size={16} aria-hidden /></button>}
-        <BotComposer botId={room} initialDraft={draft} busy={caps.stop && speaking} placeholder={caps.asks ? t('room.friendPlaceholder', { name: row?.name ?? '' }) : t('bots.placeholder')} notice={notice} {...caps.mentions ? { roster, onMentionOpen: poke } : {}} dropZone={zone} onSend={send} onStop={stop} />
+        <BotComposer botId={room} initialDraft={draft} busy={caps.stop && speaking} placeholder={caps.asks ? t('room.friendPlaceholder', { name: row?.name ?? '' }) : t('bots.placeholder')} notice={notice} activity={roomActivity(threadT(lang), messages, work, group ? undefined : self ?? { id: room, name: '' }, named)} {...caps.mentions ? { roster, onMentionOpen: poke } : {}} dropZone={zone} onSend={send} onStop={stop} />
       </div>
       {caps.panel && <ChatFiles.Provider value={linkedFiles(messages)}><WorkPanel panel={panel} busy={busy} lang={lang} seats={screens} onSeat={seat} /></ChatFiles.Provider>}
       {caps.panel && <WebPane key={lane} channel={lane} busy={busy} onStop={stop} toolbar={<SeatTabs seats={screens} lane={lane} lang={lang} onSeat={seat} />} />}

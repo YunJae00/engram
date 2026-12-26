@@ -29,7 +29,7 @@ async function send(page: Page | Locator, text: string): Promise<void> {
 }
 const groupLines = async (paths: VaultPaths, id: string): Promise<string[]> => (await readBotTranscript(paths, id)).filter(turn => !turn.progress).map(turn => turn.sent ? `→${turn.sent.to?.name ?? ''}` : turn.event ? `·${turn.event.kind}` : `${turn.role === 'user' ? '나' : turn.by?.name ?? ''}>${turn.text}`)
 
-test('1. work handed from one bot to another is followed in the sender\'s room through one item and one merged answer, the receiver\'s room keeps one log line, and no throwaway session is made', async () => {
+test('1. work handed from one bot to another is followed in the sender\'s room on the status line and in one merged answer, the receiver\'s room keeps one log line with what it handed back under it, and no throwaway session is made', async () => {
   const w = await world('e2e-reg-handoff', ['하람', '도경'], {
     하람: [[{ say: '도경한테 맡길게요.' }, assign({ who: '도경', brief: '망원시장 칼국숫집 문 여는 시간 찾기' })], [{ say: '도경이 찾아왔어요. 칼국숫집은 아홉 시에 열어요.' }]],
     도경: [[{ say: '칼국숫집 찾아볼게요.' }, { wait: 3000 }, handBack('망원시장 칼국숫집은 아침 아홉 시에 열어요.', 'https://market.example/hours')]],
@@ -38,12 +38,16 @@ test('1. work handed from one bot to another is followed in the sender\'s room t
   const { 하람: sender, 도경: receiver } = w.bots
   const theirs = await roomWindow(app, receiver!.id)
   const mine = await say(app, sender!, '망원시장 칼국숫집 몇 시에 여는지 도경한테 알아봐 줘')
-  await expect(mine.getByTestId('job-row')).toBeVisible({ timeout: 20_000 })
+  await expect(mine.getByTestId('activity-names')).toContainText('도경', { timeout: 20_000 })
+  await expect(mine.getByTestId('bots-thread').getByTestId('bots-typing')).toHaveCount(0)
   await expect.poll(() => visibleRows(theirs), { timeout: 20_000 }).toEqual(['기록:하람이 맡긴 일'])
-  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:망원시장 칼국숫집 몇 시에 여는지 도경한테 알아봐 줘', '봇:도경한테 맡길게요.', '항목:도경·끝났어요', '봇:도경이 찾아왔어요. 칼국숫집은 아홉 시에 열어요.'])
+  await expect.poll(() => visibleRows(mine), { timeout: 30_000 }).toEqual(['나:망원시장 칼국숫집 몇 시에 여는지 도경한테 알아봐 줘', '봇:도경한테 맡길게요.', '봇:도경이 찾아왔어요. 칼국숫집은 아홉 시에 열어요.'])
+  await expect(mine.getByTestId('job-card')).toHaveCount(0)
+  await expect(mine.getByTestId('bots-typing')).toHaveCount(0)
   await expect.poll(() => room(w.paths, sender!), { timeout: 30_000 }).toEqual(['나>망원시장 칼국숫집 몇 시에 여는지 도경한테 알아봐 줘', '도경한테 맡길게요.', '→도경', '도경이 찾아왔어요. 칼국숫집은 아홉 시에 열어요.'])
   await expect.poll(() => room(w.paths, receiver!)).toEqual(['하람>망원시장 칼국숫집 문 여는 시간 찾기'])
-  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일'])
+  await expect(theirs.getByTestId('request-answer')).toHaveText('망원시장 칼국숫집은 아침 아홉 시에 열어요.')
+  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '봇:망원시장 칼국숫집은 아침 아홉 시에 열어요.'])
   await expect(theirs.getByText('칼국숫집 찾아볼게요.')).toHaveCount(0)
   const job = (await jobs(w.paths, sender!))[0]!
   expect(job.team!.members.map(m => m.sessionKey)).toEqual([''])
@@ -63,8 +67,8 @@ test('2. after the handoff the person still talks with the receiver in its own r
   const theirs = await say(app, receiver!, '그럼 나머지 날은?')
   await expect(theirs.getByText('월요일 말고는 매일 열어요.')).toBeVisible({ timeout: 30_000 })
   await expect.poll(() => room(w.paths, receiver!), { timeout: 20_000 }).toEqual(['하람>익선동 찻집 쉬는 날 찾기', '나>그럼 나머지 날은?', '월요일 말고는 매일 열어요.'])
-  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '나:그럼 나머지 날은?', '봇:월요일 말고는 매일 열어요.'])
-  await expect.poll(() => visibleRows(mine), { timeout: 20_000 }).toEqual(['나:익선동 찻집 언제 쉬는지 도경한테 물어봐', '봇:도경한테 맡길게요.', '항목:도경·끝났어요', '봇:도경이 찾아왔어요.'])
+  await expect.poll(() => visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '봇:익선동 찻집은 월요일에 쉬어요.', '나:그럼 나머지 날은?', '봇:월요일 말고는 매일 열어요.'])
+  await expect.poll(() => visibleRows(mine), { timeout: 20_000 }).toEqual(['나:익선동 찻집 언제 쉬는지 도경한테 물어봐', '봇:도경한테 맡길게요.', '봇:도경이 찾아왔어요.'])
 })
 
 test('3. a bot talking with the person queues another bot\'s request and a schedule that arrive meanwhile and runs both by itself afterwards, the request first', async () => {
@@ -97,7 +101,7 @@ test('4. the person writing in a room whose bot works another bot\'s request is 
   const app = await w.start()
   const { 하람: sender, 도경: receiver } = w.bots
   const mine = await say(app, sender!, '망원 정육점 몇 시에 닫는지 도경한테 물어봐')
-  await expect(mine.getByTestId('job-row')).toHaveAttribute('data-state', 'running', { timeout: 30_000 })
+  await expect(mine.getByTestId('activity-names')).toContainText('도경', { timeout: 30_000 })
   await dueNow(w.paths, receiver!.id, '분리수거', '분리수거 알림')
   await expect.poll(async () => (await openItems(w.paths, receiver!.id)).filter(item => item.kind === 'scheduled').length, { timeout: 20_000 }).toBe(1)
   const theirs = await say(app, receiver!, '토요일 마감도 같이 봐 줘')
@@ -148,7 +152,7 @@ test('6. a receiver killed mid-work is recovered from its inbox after the restar
   let app = await w.start()
   const { 하람: sender, 도경: receiver } = w.bots
   const mine = await say(app, sender!, '신당동 떡볶이 집 쉬는 날 도경한테 알아봐 줘')
-  await expect(mine.getByTestId('job-row')).toHaveAttribute('data-state', 'running', { timeout: 30_000 })
+  await expect(mine.getByTestId('activity-names')).toContainText('도경', { timeout: 30_000 })
   await expect.poll(() => kinds(w.paths, receiver!), { timeout: 30_000 }).toEqual(['bot:claimed'])
   apps.splice(apps.indexOf(app), 1)
   const exited = new Promise(resolve => app.process().once('exit', resolve))
@@ -163,9 +167,9 @@ test('6. a receiver killed mid-work is recovered from its inbox after the restar
   await theirs.waitForTimeout(2_000)
   await expect.poll(async () => (await room(w.paths, sender!)).filter(line => line === '도경이 쉬는 날을 찾아왔어요.')).toHaveLength(1)
   await expect.poll(() => room(w.paths, receiver!)).toEqual(['하람>신당동 떡볶이 집 쉬는 날 찾기'])
-  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일'])
+  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '봇:떡볶이 집은 화요일에 쉬어요.'])
   const again = await roomWindow(app, sender!.id)
-  await expect.poll(() => visibleRows(again), { timeout: 20_000 }).toEqual(['나:신당동 떡볶이 집 쉬는 날 도경한테 알아봐 줘', '봇:도경한테 맡길게요.', '항목:도경·끝났어요', '봇:도경이 쉬는 날을 찾아왔어요.'])
+  await expect.poll(() => visibleRows(again), { timeout: 20_000 }).toEqual(['나:신당동 떡볶이 집 쉬는 날 도경한테 알아봐 줘', '봇:도경한테 맡길게요.', '봇:도경이 쉬는 날을 찾아왔어요.'])
   await expect(theirs.locator(NO_ERROR)).toHaveCount(0)
 })
 
@@ -182,7 +186,7 @@ test('7. a bot called again after an hour idle answers in its own room, below th
   const theirs = await say(app, receiver!, '아까 그 빵집 뭐가 유명하다고 했지?')
   await expect(theirs.getByText('아까 그 빵집은 소금빵이 유명해요.')).toBeVisible({ timeout: 30_000 })
   await expect.poll(() => room(w.paths, receiver!), { timeout: 20_000 }).toEqual(['하람>연희동 빵집 대표 메뉴 찾기', '나>아까 그 빵집 뭐가 유명하다고 했지?', '아까 그 빵집은 소금빵이 유명해요.'])
-  expect(await visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '나:아까 그 빵집 뭐가 유명하다고 했지?', '봇:아까 그 빵집은 소금빵이 유명해요.'])
+  await expect.poll(() => visibleRows(theirs)).toEqual(['기록:하람이 맡긴 일', '봇:연희동 빵집은 소금빵이 유명해요.', '나:아까 그 빵집 뭐가 유명하다고 했지?', '봇:아까 그 빵집은 소금빵이 유명해요.'])
   await expect(theirs.locator(NO_ERROR)).toHaveCount(0)
 })
 
@@ -215,7 +219,7 @@ test('8a. asking a friend\'s bot shows the approval card once, and the answer co
   await expect(mine.locator('.chat-approval')).toHaveCount(0)
 })
 
-test('8a2. a friend\'s bot named with @ in my bot\'s own room is asked by that bot: one item names it with its owner, walks from answering to answered, opens to the question only, and the answer lands once in my room and never in my room for that friend\'s bot', async () => {
+test('8a2. a friend\'s bot named with @ in my bot\'s own room is asked by that bot: one item names it with its owner while it answers, opens to the question only and leaves when the answer comes, and the answer lands once in my room and never in my room for that friend\'s bot', async () => {
   const loop = { ENGRAM_FRIEND_LOOPBACK: '1' }
   const shop = await world('e2e-reg-friend-at', ['하람'], { 하람: [[{ tool: 'friend', args: { invite: true } }, { say: '초대 링크를 만들었어요.' }], [{ say: '도담한테 물어볼게요.' }, { tool: 'ask_peer', args: { who: '도담', question: '다음 달 도자기 수업 자리 남았어요?' } }], [{ say: '도담 말로는 다음 달 수업에 두 자리 남았대요.' }], [{ say: '도담한테 물어볼게요.' }, { tool: 'ask_peer', args: { who: '도담', question: '수업 준비물 있어요?' } }]] })
   const pal = await world('e2e-reg-friend-at-b', ['도담'], {})
@@ -251,11 +255,11 @@ test('8a2. a friend\'s bot named with @ in my bot\'s own room is asked by that b
   await item.locator('.job-chip').click()
   await expect(item.getByTestId('job-brief')).toHaveText('다음 달 도자기 수업 자리 남았어요?')
   await windowPng(shopApp, mine, `${SHOTS}A2-2-item-open-question-only.png`)
-  await expect(item).toHaveAttribute('data-asked', 'answered', { timeout: 60_000 })
+  await expect(item).toHaveCount(0, { timeout: 60_000 })
   await expect(mine.getByText('도담 말로는 다음 달 수업에 두 자리 남았대요.')).toHaveCount(1, { timeout: 60_000 })
   const rows = await visibleRows(mine)
-  expect(rows.filter(line => line.startsWith('항목:'))).toEqual([`항목:${owner}의 도담·답이 왔어요`])
-  expect(rows.slice(rows.indexOf('나:@도담 다음 달 도자기 수업 자리 남았는지 알아봐 줘'))).toEqual(expect.arrayContaining(['봇:도담한테 물어볼게요.', `항목:${owner}의 도담·답이 왔어요`, '봇:도담 말로는 다음 달 수업에 두 자리 남았대요.']))
+  expect(rows.filter(line => line.startsWith('항목:'))).toEqual([])
+  expect(rows.slice(rows.indexOf('나:@도담 다음 달 도자기 수업 자리 남았는지 알아봐 줘'))).toEqual(expect.arrayContaining(['봇:도담한테 물어볼게요.', '봇:도담 말로는 다음 달 수업에 두 자리 남았대요.']))
   expect(rows.filter(line => line.startsWith('봇:')).slice(-2)).toEqual(['봇:도담한테 물어볼게요.', '봇:도담 말로는 다음 달 수업에 두 자리 남았대요.'])
   await windowPng(shopApp, mine, `${SHOTS}A2-1-item-answered.png`)
   const theirRoom = (await readBotTranscript(shop.paths, shop.bots['하람']!.id)).slice(before).find(turn => turn.sent)!.sent!.to!.id
@@ -264,13 +268,13 @@ test('8a2. a friend\'s bot named with @ in my bot\'s own room is asked by that b
   await send(mine, '@도담 수업 준비물 있는지도 물어봐 줘')
   await expect(mine.locator('.chat-approval button.primary')).toBeVisible({ timeout: 30_000 })
   await mine.locator('.chat-approval button.primary').click()
-  await expect(item.nth(1)).toHaveAttribute('data-asked', 'away', { timeout: 30_000 })
-  await expect(item.nth(1)).toContainText('자리에 없어요')
-  await expect(item.nth(0)).toHaveAttribute('data-asked', 'answered')
+  await expect(item).toHaveAttribute('data-asked', 'away', { timeout: 30_000 })
+  await expect(item).toContainText('자리에 없어요')
+  await expect(item.locator('.job-name')).toHaveText(`${owner}의 도담`)
   await windowPng(shopApp, mine, `${SHOTS}A2-4-away.png`)
 })
 
-test('8a3. a friend\'s bot named with @ in a group room, with no member named, is asked by the member who spoke last: its card waits in that member\'s own room, and the item sits in the group with no bubble about what that member is going to do', async () => {
+test('8a3. a friend\'s bot named with @ in a group room, with no member named, is asked by the member who spoke last: its card waits in that member\'s own room, and the item sits in the group while it is asked, with no bubble about what that member is going to do', async () => {
   const loop = { ENGRAM_FRIEND_LOOPBACK: '1' }
   const shop = await world('e2e-reg-friend-group', ['소라', '하람'], {
     하람: [[{ tool: 'friend', args: { invite: true } }, { say: '초대 링크를 만들었어요.' }], [{ say: '하람이에요, 장은 제가 볼게요.' }], [{ say: '도담한테 물어볼게요.' }, { tool: 'ask_peer', args: { who: '도담', question: '이번 주 토요일 공방 열어요?' } }], [{ say: '도담 말로는 토요일에도 공방을 연대요.' }]],
@@ -311,10 +315,10 @@ test('8a3. a friend\'s bot named with @ in a group room, with no member named, i
   const item = group.getByTestId('job-row')
   await expect(item.locator('.job-name')).toHaveText(`${owner}의 도담`, { timeout: 30_000 })
   await expect(item).not.toContainText('맡겼어요')
-  await expect(item).toHaveAttribute('data-asked', 'answered', { timeout: 60_000 })
+  await expect(item).toHaveCount(0, { timeout: 60_000 })
   await expect(group.getByText('도담 말로는 토요일에도 공방을 연대요.')).toHaveCount(1, { timeout: 60_000 })
   const asked = '나:@도담 이번 주 토요일에 공방 여는지 알아봐 줘'
-  await expect.poll(async () => { const rows = await visibleRows(group); return rows.slice(rows.indexOf(asked)) }, { timeout: 20_000 }).toEqual([asked, `항목:${owner}의 도담·답이 왔어요`, '봇:도담 말로는 토요일에도 공방을 연대요.'])
+  await expect.poll(async () => { const rows = await visibleRows(group); return rows.slice(rows.indexOf(asked)) }, { timeout: 20_000 }).toEqual([asked, '봇:도담 말로는 토요일에도 공방을 연대요.'])
   await expect.poll(async () => (await groupLines(shop.paths, id)).filter(line => line.startsWith('하람>도담') || line.startsWith('소라>')), { timeout: 20_000 }).toEqual(['하람>도담 말로는 토요일에도 공방을 연대요.'])
   await expect(group.getByText('소라는 나오면 안 돼요.')).toHaveCount(0)
   expect((await readRooms(shop.paths))[0]!.members).toEqual([shop.bots['소라']!.id, shop.bots['하람']!.id])
@@ -391,7 +395,7 @@ test('8b. a bot named with @ in another bot\'s 1:1 room is handed the work by th
   const w = await world('e2e-reg-guest', ['하람', '도경'], { 하람: [[{ say: '도경한테 물어볼게요.' }, assign({ who: '도경', brief: '회의실 층수 확인' })], [{ say: '도경이 알려줬어요. 회의실은 3층이에요.' }]], 도경: [[{ say: '이 말은 나오면 안 돼요.' }, handBack('회의실은 3층이에요.')]] })
   const app = await w.start()
   const page = await say(app, w.bots['하람']!, '@도경 회의실 몇 층이야?')
-  await expect.poll(() => visibleRows(page), { timeout: 30_000 }).toEqual(['나:@도경 회의실 몇 층이야?', '봇:도경한테 물어볼게요.', '항목:도경·끝났어요', '봇:도경이 알려줬어요. 회의실은 3층이에요.'])
+  await expect.poll(() => visibleRows(page), { timeout: 30_000 }).toEqual(['나:@도경 회의실 몇 층이야?', '봇:도경한테 물어볼게요.', '봇:도경이 알려줬어요. 회의실은 3층이에요.'])
   await expect(page.getByTestId('bubble-speaker')).toHaveText(['하람'])
   await expect(page.getByText('이 말은 나오면 안 돼요.')).toHaveCount(0)
 })
@@ -420,27 +424,29 @@ test('8d. a stop word in the room that handed work out stops the receiver within
   })
   const app = await w.start()
   const mine = await say(app, w.bots['하람']!, '홍대 공연장 일정 도경한테 봐 달라고 해')
-  await expect(mine.getByTestId('job-row')).toHaveAttribute('data-state', 'running', { timeout: 30_000 })
+  await expect(mine.getByTestId('activity-names')).toContainText('도경', { timeout: 30_000 })
   const stopped = Date.now()
   await send(mine, '멈춰')
   await expect(mine.getByText('멈췄어요.', { exact: true })).toHaveCount(1, { timeout: 3_000 })
   await expect.poll(async () => (await listTasks(w.paths)).every(task => task.state === 'stopped'), { timeout: 3_000 }).toBe(true)
   expect(Date.now() - stopped).toBeLessThan(3_000)
-  await expect(mine.getByTestId('job-row')).toHaveAttribute('data-state', 'stopped')
-  expect(await visibleRows(mine)).toEqual(['나:홍대 공연장 일정 도경한테 봐 달라고 해', '봇:도경한테 맡길게요.', '항목:도경·멈췄어요', '나:멈춰', '봇:멈췄어요.'])
+  await expect(mine.getByTestId('bots-typing')).toHaveCount(0)
+  await expect(mine.getByTestId('job-card')).toHaveCount(0)
+  expect(await visibleRows(mine)).toEqual(['나:홍대 공연장 일정 도경한테 봐 달라고 해', '봇:도경한테 맡길게요.', '나:멈춰', '봇:멈췄어요.'])
   await expect(mine.locator(NO_ERROR)).toHaveCount(0)
 })
 
-test('8e. work split between unnamed helpers still comes back as one answer', async () => {
+test('8e. work split between unnamed helpers still comes back as one answer, and the two that ended without a result are the card\'s only rows', async () => {
   const w = await world('e2e-reg-helpers', ['하람'], {
     하람: [[{ say: '둘로 나눠 볼게요.' }, assign({ who: '', brief: '서울 황사 수치 보기' }, { who: '', brief: '부산 황사 수치 보기' })], [{ say: '서울은 보통, 부산은 좋음이에요.' }]],
   })
   const app = await w.start()
   const mine = await say(app, w.bots['하람']!, '서울이랑 부산 황사 둘로 갈라서 봐 줘')
-  await expect(mine.getByTestId('job-row')).toHaveCount(2, { timeout: 30_000 })
-  await expect(mine.getByTestId('job-row').locator('.job-name')).toHaveText(['도우미 1', '도우미 2'])
-  await expect(mine.getByTestId('job-card')).toHaveCount(1)
+  await expect.poll(async () => (await jobs(w.paths, w.bots['하람']!))[0]?.team?.members.length, { timeout: 30_000 }).toBe(2)
   await expect(mine.getByText('서울은 보통, 부산은 좋음이에요.')).toBeVisible({ timeout: 60_000 })
+  await expect(mine.getByTestId('job-card')).toHaveCount(1)
+  await expect(mine.getByTestId('job-row').locator('.job-name')).toHaveText(['도우미 1', '도우미 2'])
+  await expect(mine.locator('[data-testid=job-row][data-state=failed]')).toHaveCount(2)
   await expect.poll(async () => (await jobs(w.paths, w.bots['하람']!))[0]!.team!.members.every(m => !m.botId)).toBe(true)
   await expect(mine.locator(NO_ERROR)).toHaveCount(0)
 })
@@ -539,11 +545,11 @@ test('11. a member picked with the keyboard under Korean composition answers, a 
   await expect(page.getByText('도윤: 저도 국수요.')).toBeVisible({ timeout: 20_000 })
   expect((await readRooms(w.paths))[0]!.members).toContain(w.bots['도윤']!.id)
   const one = await say(app, w.bots['가람']!, '@도윤 회의 자료 챙겼어?')
-  await expect.poll(() => visibleRows(one), { timeout: 30_000 }).toEqual(['나:@도윤 회의 자료 챙겼어?', '봇:도윤한테 물어볼게요.', '항목:도윤·끝났어요', '봇:도윤이 오후 회의 자료 챙겼대요.'])
+  await expect.poll(() => visibleRows(one), { timeout: 30_000 }).toEqual(['나:@도윤 회의 자료 챙겼어?', '봇:도윤한테 물어볼게요.', '봇:도윤이 오후 회의 자료 챙겼대요.'])
   await expect(page.getByText('나린은 나오면 안 돼요.')).toHaveCount(0)
 })
 
-test('12. a member asked in a group to hand work over shows one item there and no bubble about what it is going to do, the receiver\'s room keeps one log line, the result comes back into the group, and a stop word ends a round with one line', async () => {
+test('12. a member asked in a group to hand work over draws no card there and no bubble about what it is going to do, the receiver\'s room keeps one log line, the result comes back into the group, and a stop word ends a round with one line', async () => {
   const w = await world('e2e-reg-group-hand', ['가람', '나린', '라온'], {
     가람: [[{ say: '라온한테 맡길게요.' }, assign({ who: '라온', brief: '동네 세탁소 쉬는 날 찾기' })], [{ say: '라온이 찾아왔어요. 세탁소는 일요일에 쉬어요.' }], [{ say: '일정 볼게요.' }, { wait: 120_000 }]],
     라온: [[{ say: '세탁소 볼게요.' }, handBack('동네 세탁소는 일요일에 쉬어요.')]],
@@ -559,17 +565,19 @@ test('12. a member asked in a group to hand work over shows one item there and n
   const id = (await readRooms(w.paths))[0]!.id
   const page = await roomWindow(app, id)
   await send(page, '@가람 세탁소 쉬는 날은 라온이 알아봐 줘')
-  await expect(page.getByTestId('job-row')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('라온이 찾아왔어요. 세탁소는 일요일에 쉬어요.')).toBeVisible({ timeout: 30_000 })
-  await expect.poll(() => visibleRows(page), { timeout: 20_000 }).toEqual(['나:@가람 세탁소 쉬는 날은 라온이 알아봐 줘', '항목:라온·끝났어요', '봇:라온이 찾아왔어요. 세탁소는 일요일에 쉬어요.'])
+  await expect(page.getByTestId('job-card')).toHaveCount(0)
+  await expect.poll(() => visibleRows(page), { timeout: 20_000 }).toEqual(['나:@가람 세탁소 쉬는 날은 라온이 알아봐 줘', '봇:라온이 찾아왔어요. 세탁소는 일요일에 쉬어요.'])
   await expect.poll(() => room(w.paths, w.bots['라온']!)).toEqual(['가람>동네 세탁소 쉬는 날 찾기'])
   await send(page, '@가람 @나린 다음 주 일정 말해줘')
-  await expect(page.getByTestId('activity-label')).toHaveText('가람이 입력하고 있어요', { timeout: 20_000 })
+  await expect(page.getByTestId('activity-names')).toHaveText('가람', { timeout: 20_000 })
+  await expect(page.getByTestId('activity-label')).toHaveText('입력 중')
   await send(page, '멈춰')
   await expect(page.getByText('멈췄어요.', { exact: true })).toHaveCount(1, { timeout: 3_000 })
   await page.waitForTimeout(1_500)
   await expect(page.getByText('나린은 나오면 안 돼요.')).toHaveCount(0)
-  expect((await visibleRows(page)).slice(0, 4)).toEqual(['나:@가람 세탁소 쉬는 날은 라온이 알아봐 줘', '항목:라온·끝났어요', '봇:라온이 찾아왔어요. 세탁소는 일요일에 쉬어요.', '나:@가람 @나린 다음 주 일정 말해줘'])
+  await expect(page.getByTestId('bots-typing')).toHaveCount(0)
+  expect((await visibleRows(page)).slice(0, 3)).toEqual(['나:@가람 세탁소 쉬는 날은 라온이 알아봐 줘', '봇:라온이 찾아왔어요. 세탁소는 일요일에 쉬어요.', '나:@가람 @나린 다음 주 일정 말해줘'])
   await expect(page.locator(NO_ERROR)).toHaveCount(0)
 })
 

@@ -65,6 +65,7 @@ export const HAND_OVER_NOW = 'That call was not run: the time for work inside th
 const CLOSE_GRACE_MS = 150
 const CLOSE_TAIL_MS = 15_000
 const LATE_STEER_ROUNDS = 3
+const OWED_ROUNDS = 3
 const UNSAID_NOTE = 'The person has not seen what you wrote before your last step. Call no more tools and write your answer now.'
 const STILL_RUNNING = 'That call is still running; its result will be given to you when it is ready, so do not call it again.'
 const LANDED_HEAD = ' call that was still running has finished:\n'
@@ -663,13 +664,15 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       session = await Promise.race([runTools(freshJob()), ended])
     }
     if (closed !== undefined) { const stop = () => lifetime.abort(new Error('The tool session has ended.')), limit = setTimeout(stop, CLOSE_TAIL_MS); void run.catch(() => undefined).finally(() => { clearTimeout(limit); stop() }) }
-    const followUp = async (prompt: string): Promise<void> => {
+    const followUp = async (prompt: string): Promise<boolean> => {
       const earlier = session, said = spoke
       spoke = false
       working = Date.now()
       const next = await Promise.race([runTools({ ...job, fresh: false, prompt }), ended])
-      if (spoke) session = next
+      const wrote = spoke
+      if (wrote) session = next
       else { session = { ...earlier, ...(next.error ? { error: next.error, ...(next.errorKind ? { errorKind: next.errorKind } : {}) } : {}) }; spoke = said }
+      return wrote
     }
     let lateLeft = LATE_STEER_ROUNDS
     const takeLate = async (): Promise<boolean> => {
@@ -690,12 +693,12 @@ export async function runToolSession(deps: AgentLoopDeps, task: string, options:
       await followUp(UNSAID_NOTE)
       await takeLate()
     }
-    const owed = closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked ? options.owed?.() : undefined
-    if (owed) {
-      const answered = session, said = spoke
+    const owes = (): string | undefined => closed === undefined && !gateClosed && !signal.aborted && !session.error && !asked ? options.owed?.() : undefined
+    for (let owed = owes(), round = 0; owed && round < OWED_ROUNDS; owed = owes(), round++) {
+      const answered = session, said: boolean = spoke
       held = [...held ?? [], () => options.onReset?.()]
-      await followUp(owed)
-      if (options.unhanded?.()) { held = undefined; session = answered; spoke = said }
+      const wrote = await followUp(owed)
+      if (options.unhanded?.(wrote)) { held = undefined; session = answered; spoke = said }
       else release()
       await takeLate()
     }

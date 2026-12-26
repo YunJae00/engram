@@ -5,6 +5,8 @@ import { useListening } from '../lib/useListening.js'
 import { t } from '../i18n.js'
 import { ChatComposer, type Mentionable } from './ChatComposer.js'
 import type { ChatAttachmentDto } from '../../../shared/types.js'
+import { ActivityLine } from './ActivityLine.js'
+import type { Activity } from '../lib/sentTurn.js'
 
 interface Props {
   botId: string
@@ -12,6 +14,7 @@ interface Props {
   busy: boolean
   placeholder: string
   notice?: ReactNode
+  activity: Activity | null
   roster?: readonly Mentionable[]
   onMentionOpen?(): void
   dropZone?: RefObject<HTMLElement | null>
@@ -19,7 +22,7 @@ interface Props {
   onStop(): void
 }
 
-export function BotComposer({ botId, initialDraft, busy, placeholder, notice, roster, onMentionOpen, dropZone, onSend, onStop }: Props) {
+export function BotComposer({ botId, initialDraft, busy, placeholder, notice, activity, roster, onMentionOpen, dropZone, onSend, onStop }: Props) {
   const [value, setValue] = useState(initialDraft)
   const attachments = useSyncExternalStore(botThreads.subscribe, () => botThreads.thread(botId).attachments)
   const valueRef = useRef(value)
@@ -62,6 +65,7 @@ export function BotComposer({ botId, initialDraft, busy, placeholder, notice, ro
 
   return (
     <div className="bots-write">
+      <ActivityLine now={activity} />
       <ChatComposer
         testId="bots-input"
         autoFocus

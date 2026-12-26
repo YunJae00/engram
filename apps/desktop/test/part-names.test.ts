@@ -20,7 +20,7 @@ function job(labels: readonly (string | undefined)[]): DelegatedTask {
 }
 
 function drawn(task: DelegatedTask, lang: 'ko' | 'en'): Map<string, string> {
-  const rows = cardRows([], roomJobs([task], 'b-lead').jobs[0])
+  const rows = cardRows(roomJobs([task], 'b-lead').jobs[0]).map(row => ({ ...row, state: 'failed' as const, cause: 'other' }))
   const html = renderToStaticMarkup(createElement(JobCard, { job: task.id, rows, lang, bots: [], arrived: false }))
   const shown = new Map<string, string>()
   for (const [, id, depth, body] of html.matchAll(/<li class="job-row" data-testid="job-row" data-part="([^"]*)" data-state="[^"]*" data-depth="(\d)"[^>]*>(.*?)<\/li>/g)) {

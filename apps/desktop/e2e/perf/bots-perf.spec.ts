@@ -365,7 +365,7 @@ test('P8 working avatars animation cost', async () => {
     const s: Samples = { frameMs: [], svgElements: [], cpuOverIdlePp: [], unpausedAfterBlur: [] }
     for (let r = 0; r < REPS; r++) {
       const rows = await working()
-      if (rows < SEEDED.working.length) invariants.push(`run ${r}: ${rows} of ${SEEDED.working.length} rooms show the working avatar`)
+      if (rows < SEEDED.working.length) invariants.push(`run ${r}: ${rows} of ${SEEDED.working.length} rooms show the status line`)
       await startProbe(page)
       const ticks = await sampleMetrics(app, page, 5)
       const data = await stopProbe(page)

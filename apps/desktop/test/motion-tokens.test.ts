@@ -42,11 +42,12 @@ it('a scripted move follows the easing token: it starts at rest, ends on target,
 
 it('what a room adds after a turn sits in that turn\'s arrival, so it enters only with a turn that arrived', () => {
   const note = (message: { text: string }) => createElement('p', { className: 'bubble-caption' }, `note ${message.text || 'pending'}`)
-  const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'harbor', messages: [{ role: 'user', text: 'first' }], busy: true, workLines: [], after: note }))
+  const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'harbor', messages: [{ role: 'user', text: 'first' }, { role: 'assistant', text: '', streaming: true }], busy: true, after: note }))
   expect(html).toContain('<div class="turn-after"><p class="bubble-caption">note first</p></div>')
-  expect(html).toContain('<div class="turn-after"><p class="bubble-caption">note pending</p></div>')
+  expect(html.match(/turn-after/g)).toHaveLength(1)
+  expect(html).not.toContain('note pending')
   expect(html).not.toContain('arrived')
-  const quiet = renderToStaticMarkup(createElement(BotMessages, { scope: 'harbor', messages: [{ role: 'user', text: 'first' }], busy: false, workLines: [], after: () => null }))
+  const quiet = renderToStaticMarkup(createElement(BotMessages, { scope: 'harbor', messages: [{ role: 'user', text: 'first' }], busy: false, after: () => null }))
   expect(quiet).not.toContain('turn-after')
 })
 
@@ -94,10 +95,10 @@ it('a note a room adds under a turn it had already drawn arrives on its own, and
 
 it('a line a room adds under the whole thread arrives when it is added, and one drawn when the room opens does not', () => {
   const line = createElement('p', { className: 'bubble-caption' }, 'moored')
-  const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'jetty', messages: [{ role: 'user', text: 'first' }], busy: false, workLines: [], foot: line }))
+  const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'jetty', messages: [{ role: 'user', text: 'first' }], busy: false, foot: line }))
   expect(html).toContain('<div class="turn-after"><p class="bubble-caption">moored</p></div>')
   expect(html).not.toContain('arrived')
-  expect(renderToStaticMarkup(createElement(BotMessages, { scope: 'jetty', messages: [], busy: false, workLines: [], foot: false }))).not.toContain('turn-after')
+  expect(renderToStaticMarkup(createElement(BotMessages, { scope: 'jetty', messages: [], busy: false, foot: false }))).not.toContain('turn-after')
   const bare = added(null, 'jetty', [0, -Infinity])
   expect(arrivedAt(bare, -Infinity)).toBe(false)
   expect(arrivedAt(added(bare, 'jetty', [0]), -Infinity)).toBe(true)
@@ -109,13 +110,13 @@ it('a line a room adds under the whole thread arrives when it is added, and one 
   expect(room).toMatch(/<AskCaption state=\{asked\.get\(message\.turn\)\} lang=\{lang\} \/>.*foot=\{foot\}/)
 })
 
-it('a busy room opened on a turn in flight draws every waiting line live and at rest', () => {
+it('a busy room opened on a turn in flight draws no row for a reply that has no words yet, and nothing in it has arrived', () => {
   const mate = { id: 'm1', name: 'Rowan' }
   const stored = [{ role: 'user' as const, text: 'tide table' }, { role: 'assistant' as const, text: '', streaming: true, by: mate }, { role: 'assistant' as const, text: '', streaming: true }]
-  for (const [messages, lines] of [[stored, 2], [stored.slice(0, 2), 2], [stored.slice(0, 1), 1]] as const) {
-    const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'quay', messages, busy: true, workLines: [] }))
-    expect(html.match(/activity-line/g)).toHaveLength(lines)
-    expect(html.match(/bubble-turn theirs live/g)).toHaveLength(lines)
+  for (const messages of [stored, stored.slice(0, 2), stored.slice(0, 1)]) {
+    const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'quay', messages, busy: true }))
+    expect(html).not.toMatch(/activity-|bots-typing|bubble-turn theirs|bubble-speaker/)
+    expect(html.match(/bubble-turn mine/g)).toHaveLength(1)
     expect(html).not.toContain('arrived')
   }
 })
@@ -159,15 +160,19 @@ it('a friend room state line rises on the slow token only when it arrives, and a
   expect(current).toBeLessThan(settle)
 })
 
-it('a waiting line drawn for the first time carries no motion, and a changed label keeps its one span while only the outgoing words fade, drawn from an attribute so the text of the line is the new label alone, gone at once under reduced motion', () => {
-  const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'quay', messages: [{ role: 'user', text: 'weigh the crates' }], busy: true, workLines: ['search_web: tide table'] }))
-  expect(html).toContain('data-testid="activity-label"')
-  expect(html).not.toContain('activity-gone')
-  const css = readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8')
-  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(rule => /\.activity-(label|gone)/.test(rule[1]!) && /\banimation/.test(rule[2]!))
-  expect(rules.map(rule => rule[1]!.trim())).toEqual(['.activity-gone[data-motion=\'swap\']'])
-  expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.activity-gone \{ display: none; \} \}/)
-  expect(css).toContain('.activity-gone::before { content: attr(data-gone); }')
+it('the status line comes and goes by opacity and transform alone in a slot that keeps its height, its words carry no motion of their own, and its dots are still under reduced motion', () => {
+  const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'quay', messages: [{ role: 'user', text: 'weigh the crates' }], busy: true }))
+  expect(html).not.toMatch(/activity-|bots-typing/)
+  const css = readFileSync(new URL('../src/renderer/src/room.css', import.meta.url), 'utf8'), motion = readFileSync(new URL('../src/renderer/src/motion.css', import.meta.url), 'utf8')
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(rule => /\.activity-/.test(rule[1]!))
+  expect(rules.filter(rule => /\banimation/.test(rule[2]!)).map(rule => rule[1]!.trim())).toEqual(['.activity-line', '.activity-line[data-motion=\'exit\']', '.activity-dots i', '.activity-dots i:nth-child(2)', '.activity-dots i:nth-child(3)'])
+  expect(rules.find(rule => rule[1]!.trim() === '.activity-line')![2]).toContain('animation: enter-up var(--motion) var(--ease);')
+  expect(rules.find(rule => rule[1]!.trim() === '.activity-line[data-motion=\'exit\']')![2]).toMatch(/position: absolute;.*animation: fade-out var\(--motion\) var\(--ease-exit\) forwards;/)
+  expect(rules.find(rule => rule[1]!.trim() === '.activity-slot')![2]).toMatch(/position: absolute;.*height: var\(--space-6\);/)
+  for (const rule of rules) expect(rule[2], rule[1]).not.toMatch(/transition|(?:^|[;\s])(?:height|max-height|margin|padding)[^;]*\banimation/)
+  for (const name of ['enter-up', 'fade-out', 'dot-wave']) expect(new RegExp(`@keyframes ${name} \\{(.*)\\}`).exec(motion)![1]!.match(/[a-z-]+(?=:)/g)!.every(property => property === 'opacity' || property === 'transform'), name).toBe(true)
+  expect(motion).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after[^}]*animation: none !important;/)
+  expect(css).not.toContain('activity-gone')
 })
 
 it('a card that is there when its room has loaded stays at rest, and one that turns up afterwards enters once', () => {

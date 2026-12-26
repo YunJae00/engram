@@ -9,18 +9,20 @@ vi.mock('../src/renderer/src/lib/useCompactBrowser.js', () => ({ useCompactBrows
 vi.mock('../src/renderer/src/components/ThreadAsks.js', () => ({ ThreadAsks: () => null }))
 vi.mock('../src/renderer/src/state-slices.js', () => ({ useBotState: () => ({ pressAsks: [], routineSubmit: null }) }))
 vi.mock('../src/renderer/src/components/PermissionCard.js', () => ({ PermissionCard: () => null }))
-vi.mock('../src/renderer/src/components/BotComposer.js', async () => { const react = await import('react'); return { BotComposer: ({ botId }: { botId: string }) => react.createElement('div', { 'data-testid': 'bots-input', 'data-room': botId }) } })
+vi.mock('../src/renderer/src/components/BotComposer.js', async () => { const react = await import('react'), { ActivityLine } = await import('../src/renderer/src/components/ActivityLine.js'); return { BotComposer: ({ botId, activity }: { botId: string; activity: Parameters<typeof ActivityLine>[0]['now'] }) => react.createElement('div', { className: 'bots-write', 'data-testid': 'bots-input', 'data-room': botId }, react.createElement(ActivityLine, { now: activity })) } })
 vi.mock('../src/renderer/src/components/WebPane.js', () => ({ WebPane: () => null }))
 const { RoomView } = await import('../src/renderer/src/views/RoomView.js')
 const { BotMessages } = await import('../src/renderer/src/components/BotMessages.js')
 const { botThreads } = await import('../src/renderer/src/lib/botThreadsLive.js')
 
 const { createBotThreads } = await import('../src/renderer/src/lib/botThreads.js')
+const { roomActivity } = await import('../src/renderer/src/lib/sentTurn.js')
+const { threadT } = await import('../src/renderer/src/lib/threadLang.js')
 
 const at = (h: number, m: number, s = 0) => new Date(2026, 11, 8, h, m, s).toISOString()
 const self = { id: 'bot-lead', name: '지우' }
 type Messages = Parameters<typeof BotMessages>[0]['messages']
-const render = (messages: Messages, busy = false) => renderToStaticMarkup(createElement(BotMessages, { messages, self, busy, workLines: [] }))
+const render = (messages: Messages, busy = false) => renderToStaticMarkup(createElement(BotMessages, { messages, self, busy }))
 const count = (html: string, needle: string) => html.split(needle).length - 1
 
 it('an incoming run shows the sender\'s avatar and name once, each run shows its time once at its end, and each bubble keeps its exact time as a tooltip', () => {
@@ -51,9 +53,7 @@ it('a finished bubble keeps the time of its run while the same bot\'s next turn 
   const stamps = (html: string) => html.split(/<div class="bubble-turn /).slice(1).map(turn => turn.includes('bubble-stamp'))
   expect(stamps(render(earlier))).toEqual([true, true])
   for (const making of [{ role: 'assistant' as const, text: '', streaming: true }, { role: 'assistant' as const, text: '3번 선반이', streaming: true, at: at(14, 11) }]) {
-    const shown = stamps(render([...earlier, making], true))
-    expect(shown.length).toBeGreaterThan(2)
-    expect(shown).toEqual([true, true, ...shown.slice(2).map(() => false)])
+    expect(stamps(render([...earlier, making], true))).toEqual([true, true, ...making.text ? [false] : []])
   }
   expect(stamps(render([...earlier, { role: 'assistant', text: '3번 선반이 두 개 모자라요.', at: at(14, 11) }]))).toEqual([true, false, true])
 })
@@ -69,12 +69,13 @@ it('a day change or a quiet quarter of an hour puts one centred divider before t
   expect(count(html, 'data-testid="bubble-speaker"')).toBe(3)
 })
 
-it('the reply being made is one live line with a step word under one avatar that moves as thinking, the header says nothing about it, and the words show as they arrive above that line, ending as one card', async () => {
+it('the reply being made is one status line above the input and nothing in the thread, the header says nothing about it, and the words show as they arrive in the thread, ending as one card', async () => {
   const room = 'bot-typing'
   botThreads.begin(room, '다음 주 서울 행사 정리해줘')
   const waiting = renderToStaticMarkup(createElement(RoomView, { room }))
   expect(count(waiting, 'data-testid="bots-typing"')).toBe(1)
-  expect(waiting).toMatch(/<div class="activity-line" data-testid="bots-typing" role="status"><span class="activity-label" data-testid="activity-label">생각하는 중<\/span>/)
+  expect(waiting).toMatch(/<div class="bots-write"[^>]*><div class="activity-slot"><p class="activity-line" data-testid="bots-typing" role="status"><span class="activity-dots" aria-hidden="true"><i><\/i><i><\/i><i><\/i><\/span>(?:<b [^>]*>[^<]*<\/b>)? <span class="activity-label" data-testid="activity-label">입력 중<\/span><\/p><\/div>/)
+  expect(/data-testid="bots-thread"[\s\S]*?<div class="bots-write"/.exec(waiting)![0]).not.toMatch(/bots-typing|activity-|role="status"/)
   expect(waiting).not.toMatch(/bubble-dots|presence-dot/)
   expect(waiting).not.toContain('bubble-msg assistant')
   expect(waiting).not.toContain('typing-row')
@@ -93,7 +94,7 @@ it('the reply being made is one live line with a step word under one avatar that
   expect(count(written, 'class="bubble-msg assistant"')).toBe(1)
 })
 
-it('every way a reply can be pending draws exactly one moving avatar and one typing card in the run of each bot at work, and no speaker row without a bubble', async () => {
+it('every way a reply can be pending draws nothing for it in the thread, no typing row and no speaker row without a bubble, and the status line names each bot at work once', async () => {
   const mate = { id: 'bot-mate', name: '서연' }
   const states: Record<string, (store: ReturnType<typeof createBotThreads>, id: string) => void | Promise<void>> = {
     'just sent': (store, id) => { store.begin(id, '창고 재고 세어 줘') },
@@ -116,16 +117,11 @@ it('every way a reply can be pending draws exactly one moving avatar and one typ
     const thread = store.thread(id)
     expect(thread.busy, name).toBe(true)
     const html = render(thread.messages, thread.busy)
-    const working = new Set(thread.messages.filter(message => message.streaming && message.by).map(message => message.by!.id)).size + 1
-    expect(count(html, 'data-testid="bots-typing"'), name).toBe(working)
-    expect(count(html, 'role="status"'), name).toBe(working)
-    const runs = html.split('data-testid="bubble-speaker"').slice(-working)
-    for (const run of runs) {
-      expect(count(run, 'data-state="thinking"') + count(run, 'data-state="working"'), name).toBe(1)
-      expect(count(run, 'class="avatar"'), name).toBeLessThanOrEqual(2)
-      expect(count(run, 'data-testid="bots-typing"'), name).toBe(1)
-    }
-    for (const turn of html.split('<div class="bubble-turn theirs').slice(1)) if (turn.includes('data-testid="bubble-speaker"')) expect(turn, name).toMatch(/class="(bubble-msg|activity-line)/)
+    for (const gone of ['data-testid="bots-typing"', 'role="status"', 'activity-', 'data-state="thinking"', 'data-state="working"']) expect(count(html, gone), `${name} ${gone}`).toBe(0)
+    for (const turn of html.split('<div class="bubble-turn theirs').slice(1)) expect(turn, name).toMatch(/class="bubble-msg/)
+    const guests = [...new Set(thread.messages.filter(message => message.streaming && message.by).map(message => message.by!.name))]
+    const now = roomActivity(threadT('ko'), thread.messages, { busy: thread.busy, workLines: thread.workLines, awaitingModel: !!thread.awaitingModel, speakers: thread.speakers ?? {}, makers: [], jobs: { jobs: [] } }, self, new Map())
+    expect(now, name).toEqual({ names: ['지우', ...guests].join(', '), label: '입력 중' })
   }
 })
 

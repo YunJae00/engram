@@ -60,7 +60,7 @@ test('five messages typed in a burst while the bot makes a file, one with a doub
   const page = await roomWindow(app, bot.id)
   const input = page.getByTestId('bots-input'), mine = page.locator('.bubble-msg.user'), files = page.getByTestId('answer-file')
   await input.fill(ask); await input.press('Enter')
-  await expect(page.getByTestId('bots-typing')).toHaveText('이사 목록.csv 저장하는 중', { timeout: 20_000 })
+  await expect(page.getByTestId('bots-typing')).toHaveText('누리 이사 목록.csv 저장하는 중', { timeout: 20_000 })
   for (const [at, text] of words.entries()) {
     await input.fill(text)
     await input.press('Enter')

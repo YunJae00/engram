@@ -5,7 +5,7 @@ vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undef
 import type { ListRow, SentMark } from 'core'
 import { JobCard } from '../src/renderer/src/components/JobCard.js'
 import { t } from '../src/renderer/src/i18n.js'
-import { cardHead, cardRows, partOf, type CardRow } from '../src/renderer/src/lib/sentTurn.js'
+import { cardRows, partOf, type CardRow } from '../src/renderer/src/lib/sentTurn.js'
 import { BotMessages } from '../src/renderer/src/components/BotMessages.js'
 import { botState, BOT_STATES, isStep } from '../src/shared/bot-state.js'
 import { rowLabel } from '../src/renderer/src/list/rowLine.js'
@@ -19,15 +19,16 @@ const states = (rows: readonly CardRow[]): RoomPartState[] => rows.map(row => ro
 const card = (rows: readonly CardRow[], lang: 'ko' | 'en' = 'ko', turn?: string): string => renderToStaticMarkup(createElement(JobCard, { job: 'j4', rows, lang, bots: [], arrived: false, turn }))
 
 describe('the job card', () => {
-  it('has a row per part with that part\'s own state, never one folded state, and reads the stored state when the job is gone', () => {
-    expect(states(cardRows([mark(['p0'])], ledger('queued').jobs[0]))).toEqual(['queued'])
-    expect(states(cardRows([mark(['p0', 'p1'])], ledger('queued', 'done').jobs[0]))).toEqual(['queued', 'done'])
-    expect(states(cardRows([mark(['p0', 'p1'])], ledger('queued', 'running').jobs[0]))).toEqual(['queued', 'running'])
-    expect(cardHead(cardRows([mark(['p0', 'p1'])], ledger('queued', 'done').jobs[0]))).toEqual({ n: 2, done: 1 })
-    expect(states(cardRows([mark(['p0'], 'queued')], undefined))).toEqual(['queued'])
+  it('reads each part\'s own state, never one folded state, draws a row only for a part that failed or waits for the person, and nothing when the job is gone', () => {
+    expect(states(cardRows(ledger('queued').jobs[0]))).toEqual(['queued'])
+    expect(states(cardRows(ledger('queued', 'done').jobs[0]))).toEqual(['queued', 'done'])
+    expect(states(cardRows(ledger('failed', 'running').jobs[0]))).toEqual(['failed', 'running'])
+    expect(card(cardRows(ledger('failed', 'running', 'waiting', 'done', 'stopped').jobs[0])).match(/data-part="p\d" data-state="[a-z]+"/g)).toEqual(['data-part="p0" data-state="failed"', 'data-part="p2" data-state="waiting"'])
+    expect(card(cardRows(ledger('queued', 'running', 'done', 'partial', 'stopped').jobs[0]))).toBe('')
+    expect(cardRows(undefined)).toEqual([])
   })
 
-  it('is drawn once where the first item was stored, under the first line and above the answer that lands later, with its rows in the order they were written', () => {
+  it('is drawn once where the first item was stored, under the first line and above the answer that lands later, with a row only for the part that failed, and not at all while the parts work', () => {
     const turns = [
       { role: 'user' as const, text: '창고 재고 세어줘' },
       { role: 'assistant' as const, text: '이끼랑 갈대한테 나눠 맡길게요.', key: 'first:t1' },
@@ -35,24 +36,27 @@ describe('the job card', () => {
       { role: 'assistant' as const, text: '', sent: { ...mark(['p1'], 'running'), to: { id: 'b-reed', name: '갈대' } } },
       { role: 'assistant' as const, text: '창고 재고는 모두 마흔두 상자예요.' },
     ]
-    const html = renderToStaticMarkup(createElement(BotMessages, { scope: 'b-fern', messages: turns, busy: false, workLines: [] }))
+    const draw = (jobs: RoomJobsDto): string => renderToStaticMarkup(createElement(BotMessages, { scope: 'b-fern', messages: turns, busy: false, jobs }))
+    const reed = { id: 'b-reed', name: '갈대' }, parts = (state: RoomPartState): RoomJobsDto => ({ jobs: [{ id: 'j4', parts: [ledger('done').jobs[0]!.parts[0]!, { id: 'p1', brief: '창고 칸 2 세기', state, receiver: reed }] }] })
+    const html = draw(parts('failed'))
     const at = (needle: string) => { const found = html.indexOf(needle); expect(found, needle).toBeGreaterThanOrEqual(0); return found }
-    const order = ['창고 재고 세어줘', '이끼랑 갈대한테 나눠 맡길게요.', 'data-testid="job-card"', '<span class="job-name">이끼</span>', '<span class="job-name">갈대</span>', '창고 재고는 모두 마흔두 상자예요.'].map(at)
+    const order = ['창고 재고 세어줘', '이끼랑 갈대한테 나눠 맡길게요.', 'data-testid="job-card"', '<span class="job-name">갈대</span>', '창고 재고는 모두 마흔두 상자예요.'].map(at)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(html.match(/data-testid="job-card"/g)).toHaveLength(1)
-    expect(html.match(/data-testid="job-row"/g)).toHaveLength(2)
-    expect(html).toContain('2명 중 0명 끝났어요')
+    expect(html.match(/data-testid="job-row"/g)).toHaveLength(1)
+    expect(html).not.toContain('<span class="job-name">이끼</span>')
+    for (const state of ['queued', 'running', 'done'] as const) expect(draw(parts(state))).not.toMatch(/job-card|job-row|끝났어요|하는 중/)
   })
 
   it('names each row\'s state for a screen reader once, in a live word, and never says 실패 for a part that did not finish', () => {
-    const one = (state: RoomPartState): CardRow[] => cardRows([mark(['p0'])], ledger(state).jobs[0])
-    const done = card(one('done'), 'ko', 'sent:j4:b-moss')
-    expect(done.match(/aria-live/g)).toHaveLength(1)
-    expect(done).toContain('<span aria-live="polite">끝났어요</span>')
-    expect(done).toContain('<span class="job-name">이끼</span>')
-    expect(done).toContain('data-turn="sent:j4:b-moss"')
-    expect(done).not.toContain('data-testid="job-head"')
+    const one = (state: RoomPartState): CardRow[] => cardRows(ledger(state).jobs[0])
+    const waiting = card(one('waiting'), 'ko', 'sent:j4:b-moss')
+    expect(waiting.match(/aria-live/g)).toHaveLength(1)
+    expect(waiting).toContain('<span class="job-name">이끼</span>')
+    expect(waiting).toContain('data-turn="sent:j4:b-moss"')
+    expect(waiting).not.toContain('data-testid="job-head"')
     const failed = card(one('failed'))
+    expect(failed.match(/aria-live/g)).toHaveLength(1)
     expect(failed).toContain('못 끝냈어요')
     expect(failed).not.toContain('실패')
     const english = card(one('failed'), 'en')
@@ -62,8 +66,9 @@ describe('the job card', () => {
 
   it('a question asked of a friend\'s bot names the bot with its owner and shows the ask state from the link, never a step label', () => {
     const asked = { sending: '보내고 있어요', away: '자리에 없어요', answering: '답하고 있어요', owner: '확인받고 있어요', answered: '답이 왔어요', refused: '답을 못 받았어요', undelivered: '전하지 못했어요' } as const
-    const rows = (ask: keyof typeof asked): CardRow[] => cardRows([], { id: 'j5', parts: [{ id: 'p0', brief: '토요일 공방 예약 돼요?', state: 'running', receiver: { id: 'friend-f1-b7', name: '모래' }, owner: '해든', asked: ask }] })
-    for (const [ask, words] of Object.entries(asked)) {
+    const rows = (ask: keyof typeof asked): CardRow[] => cardRows({ id: 'j5', parts: [{ id: 'p0', brief: '토요일 공방 예약 돼요?', state: 'running', receiver: { id: 'friend-f1-b7', name: '모래' }, owner: '해든', asked: ask }] })
+    expect(card(rows('answered'))).toBe('')
+    for (const [ask, words] of Object.entries(asked).filter(([ask]) => ask !== 'answered')) {
       const html = card(rows(ask as keyof typeof asked))
       expect(html).toContain(`<span aria-live="polite">${words}</span>`)
       expect(html).toContain('<span class="job-name">해든의 모래</span>')

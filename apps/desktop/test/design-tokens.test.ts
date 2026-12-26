@@ -235,7 +235,7 @@ describe('thread layout', () => {
     for (const name of ROWS) for (const rule of rules.filter(one => one !== shared[0] && owns(one.selector, name))) expect(rule.body, `${rule.sheet} ${rule.selector}`).not.toMatch(/(?:^|[;\s])(?:max-width|margin-left|padding-left|margin-inline(?:-start)?):/)
     const room = rules.filter(rule => rule.sheet === 'room.css')
     expect(room.find(rule => rule.selector === '.bubble-turn.theirs')!.body).toContain('padding-left: var(--avatar-gutter);')
-    for (const selector of ['.bubble-msg.assistant', '.bubble-caption', '.activity-line']) expect(room.find(rule => rule.selector === selector)!.body, selector).toContain('max-width: var(--row-max);')
+    for (const selector of ['.bubble-msg.assistant', '.bubble-caption']) expect(room.find(rule => rule.selector === selector)!.body, selector).toContain('max-width: var(--row-max);')
     expect(raw('root', '--row-max')).toBe('min(calc(100% - var(--avatar-gutter)), var(--card-max))')
   })
 
@@ -275,5 +275,14 @@ describe('thread layout', () => {
     expect(card.find(rule => rule.selector === '.decision-card-title')!.body).toContain('font: var(--t-name);')
     expect(raw('root', '--t-name')).toMatch(/ 14px\//)
     expect(raw('root', '--t-body')).toMatch(/ 14px\//)
+  })
+
+  it('a table of four columns fits a bubble 420 px wide: a cell may wrap anywhere and its floor is five characters, so the right column is never cut off', () => {
+    const cell = /\.answer-table :is\(th, td\) \{([^}]*)\}/.exec(readFileSync(join(SRC, 'answer.css'), 'utf8'))![1]!
+    const floor = Number(/min-width: (\d+)em;/.exec(cell)![1]), pad = 2 * Number(/--space-3: (\d+)px;/.exec(tokens)![1]), bubble = 2 * Number(/--space-4: (\d+)px;/.exec(tokens)![1])
+    expect(cell).toContain('overflow-wrap: anywhere;')
+    expect(cell).toContain(`padding: 9px var(--space-3);`)
+    expect(4 * (floor * 14 + pad)).toBeLessThanOrEqual(420 - bubble)
+    expect(readFileSync(join(SRC, 'answer.css'), 'utf8')).toMatch(/\.answer-table \{ max-width: 100%;[^}]*overflow-x: auto;/)
   })
 })

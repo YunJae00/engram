@@ -16,10 +16,13 @@ export async function run(page, { app, paths, expect }) {
     await expect.poll(() => app.evaluate(() => globalThis.heldSend.request?.message)).toBe(question)
     await tellAll(app, { type: 'bot:step', channel: `bot-${bot}`, line: 'task_plan: reading the tide table' })
 
-    const status = thread.getByTestId('bots-typing')
+    const status = room.getByTestId('bots-typing')
     await expect(status).toHaveCount(1)
     await expect(status).toHaveAttribute('role', 'status')
-    await expect(status).toHaveText('Planning the steps')
+    await expect(status.getByTestId('activity-names')).toHaveText('Tide table')
+    await expect(status.getByTestId('activity-label')).toHaveText('Planning the steps')
+    await expect(status).toHaveText('Tide table Planning the steps')
+    await expect(thread.getByTestId('bots-typing')).toHaveCount(0)
     await expect(room.getByTestId('bots-input-stop')).toBeVisible()
     await expect(room.getByTestId('room-head').locator('.room-chip')).toHaveText('Tide table')
     const evidence = []
@@ -31,23 +34,23 @@ export async function run(page, { app, paths, expect }) {
         await expect(status).toBeVisible()
         evidence.push({ width, theme, ...await thread.evaluate(node => {
           const box = one => one.getBoundingClientRect()
-          const line = node.querySelector('[data-testid="bots-typing"]'), turn = line.closest('.bubble-turn')
-          const answers = [...node.querySelectorAll('.bubble-msg.assistant:not(.pending)')], asked = [...node.querySelectorAll('.bubble-msg.user')].at(-1)
-          const input = box(globalThis.document.querySelector('[data-testid="bots-input"]')), own = box(line), top = box(node)
+          const line = globalThis.document.querySelector('[data-testid="bots-typing"]'), write = line.closest('.bots-write'), slot = line.closest('.activity-slot')
+          const input = box(globalThis.document.querySelector('[data-testid="bots-input"]')), own = box(line), edge = box(write)
           return {
-            ownTurn: turn.classList.contains('theirs') && turn.querySelectorAll('.bubble-msg').length === 0,
-            lastInThread: [...node.querySelectorAll('.bubble-turn')].at(-1) === turn,
-            alignedWithAnswers: Math.abs(own.left - box(answers.at(-1)).left) <= 1,
-            underTheQuestion: own.top >= box(asked).bottom,
-            clearOfInput: own.bottom <= input.top && own.bottom <= top.bottom + 1,
+            outsideThread: !node.contains(line) && !!write,
+            slotOutOfFlow: globalThis.getComputedStyle(slot).position === 'absolute' && box(slot).height === 24,
+            aboveInput: own.bottom <= edge.top + 1 && own.bottom <= input.top,
+            atInputEdge: own.left >= edge.left && own.left - edge.left <= 24,
+            oneLine: globalThis.getComputedStyle(line).whiteSpace === 'nowrap' && own.height === 24,
             noFill: globalThis.getComputedStyle(line).backgroundColor === 'rgba(0, 0, 0, 0)',
-            speakers: turn.querySelectorAll('[data-testid="bubble-speaker"]').length,
-            strayRows: node.querySelectorAll('.bubble-typing, [data-testid="bots-thinking"]').length,
+            dots: line.querySelectorAll('.activity-dots i').length,
+            faces: line.querySelectorAll('.avatar').length,
+            strayRows: node.querySelectorAll('.bubble-typing, .bubble-turn.live, [data-testid="bots-thinking"], [data-testid="bots-typing"]').length,
           }
         }) })
       }
     }
-    const good = entry => entry.ownTurn && entry.lastInThread && entry.alignedWithAnswers && entry.underTheQuestion && entry.clearOfInput && entry.noFill && entry.speakers === 1 && entry.strayRows === 0
+    const good = entry => entry.outsideThread && entry.slotOutOfFlow && entry.aboveInput && entry.atInputEdge && entry.oneLine && entry.noFill && entry.dots === 3 && entry.faces === 0 && entry.strayRows === 0
     return { ok: evidence.length === 4 && evidence.every(good), evidence }
   } finally {
     await restoreSend(app)

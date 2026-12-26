@@ -24,7 +24,7 @@ it('the lead menu of the app and of the runner each hold the friend tool and ask
   await fitMachine(world, join(root, 'runner'), {}, [], () => undefined)
   const runnerMenu = worldTools(world, '대패질 순서 알려줘')
   const names = (tools: { name: string }[]) => tools.map(one => one.name).filter(name => FRIEND.includes(name))
-  expect({ app: appMenu.length, appSize: size(appMenu), runner: runnerMenu.length, runnerSize: size(runnerMenu) }).toEqual({ app: 87, appSize: 48118, runner: 57, runnerSize: 30793 })
+  expect({ app: appMenu.length, appSize: size(appMenu), runner: runnerMenu.length, runnerSize: size(runnerMenu) }).toEqual({ app: 87, appSize: 48146, runner: 57, runnerSize: 30821 })
   expect({ app: names(appMenu), runner: names(runnerMenu), member: FRIEND.filter(name => MEMBER_BLOCKED.test(name)), helper: names(worldTools({ ...world, botId: `${world.botId}~look-1` }, '톱밥 찾아줘')) }).toEqual({ app: FRIEND, runner: FRIEND, member: FRIEND, helper: [] })
   const shape = JSON.stringify(runnerMenu.map(one => [one.name, one.description, one.argsSchema]))
   for (let at = 0; at < 50; at++) {

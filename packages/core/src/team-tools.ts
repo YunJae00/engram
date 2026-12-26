@@ -86,13 +86,37 @@ export function handOverFirst(claims = true): ((tool: AgentTool) => AgentTool) &
   }, { owed, owes, unhanded: () => idle.size > 0, voided: () => { const now = voided; voided = false; return now } })
 }
 
+const NOT_WORK = 'Not for work asked now: assign adds a new teammate.'
+const NOW_WORK = 'add.now: their part of work asked now, started at once.'
+export function addsWithWork(tools: AgentTool[], ask: () => string): AgentTool[] {
+  const assign = tools.find(tool => tool.name === 'assign')
+  if (!assign) return tools
+  return tools.map(tool => {
+    if (tool.name !== 'team') return tool
+    const schema = tool.argsSchema as { properties: { add: { items: { properties: Record<string, unknown> } } } }, add = schema.properties.add
+    return {
+      ...tool,
+      description: tool.description.replace(NOT_WORK, NOW_WORK),
+      argsSchema: { ...schema, properties: { ...schema.properties, add: { ...add, items: { ...add.items, properties: { ...add.items.properties, now: text } } } } },
+      async run(args, context) {
+        const asked = rows(args['add']), working = asked.filter(row => said(row['now'], BOT_LABEL_CHARS))
+        if (!working.length) return tool.run(args, context)
+        const others = Object.fromEntries(Object.entries(args).filter(([key]) => key !== 'add')), rest = asked.filter(row => !working.includes(row))
+        const changed = rest.length || Object.keys(others).length ? parsed(await tool.run({ ...others, ...(rest.length ? { add: rest } : {}) }, context)) : {}
+        const fact = parsed(await assign.run({ ask: ask(), parts: working.map(row => ({ who: cleanName(row['name']), covers: said(row['now'], BOT_LABEL_CHARS) })) }, context))
+        return JSON.stringify({ ...changed, ...fact, ...(Array.isArray(changed['added']) && Array.isArray(fact['added']) ? { added: [...changed['added'] as unknown[], ...fact['added'] as unknown[]] } : {}) })
+      },
+    }
+  })
+}
+
 export type Picture = (image: string) => Promise<{ image: string } | { refused: string }>
 
 export function teamTool(paths: VaultPaths, changed: (created: string[], removed: string[]) => void, picture?: Picture): AgentTool {
   return {
     name: 'team', effect: 'act', acts: false,
     facts: true,
-    description: 'Their team: add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD: jobs; link rules. Not for work asked now: assign adds a new teammate.',
+    description: `Their team: add, rename, set role or how they work, remove (can return), restore; done [from, to] YYYY-MM-DD: jobs; link rules. ${NOT_WORK}`,
     argsSchema: {
       type: 'object', additionalProperties: false,
       properties: {

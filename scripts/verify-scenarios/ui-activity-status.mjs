@@ -9,7 +9,7 @@ export async function run(page, { app, paths, expect, roomWindow }) {
   await append({ role: 'assistant', text: 'The page is updated.', work: [...work, ...spoken] })
   const room = await roomWindow(bot.id)
   const thread = room.getByTestId('bots-thread')
-  const typing = thread.getByTestId('bots-typing')
+  const typing = room.getByTestId('bots-typing')
   const broadcast = event => app.evaluate(({ BrowserWindow }, payload) => {
     for (const win of BrowserWindow.getAllWindows()) win.webContents.send('engram:event', payload)
   }, event)
@@ -38,7 +38,8 @@ export async function run(page, { app, paths, expect, roomWindow }) {
       await input.press('Enter')
       await expect.poll(() => app.evaluate(() => globalThis.activityFixture.request?.message)).toBe(question)
       await expect(typing).toHaveCount(1)
-      await expect(typing).toHaveText('Thinking')
+      await expect(typing).toHaveText('Activity fixture is typing')
+      await expect(thread.getByTestId('bots-typing')).toHaveCount(0)
       await expect(room.getByTestId('room-head').locator('.room-chip')).toHaveText('Activity fixture')
       await expect(room.getByTestId('room-status')).toHaveCount(0)
       const liveWork = []
@@ -46,19 +47,17 @@ export async function run(page, { app, paths, expect, roomWindow }) {
         liveWork.push(line)
         await broadcast({ type: 'bot:step', channel: `bot-${bot.id}`, line })
         await expect(typing).toHaveCount(1)
-        await expect(typing).not.toHaveText('Thinking')
+        await expect(typing.getByTestId('activity-names')).toHaveText('Activity fixture')
+        await expect(typing.getByTestId('activity-label')).not.toHaveText('is typing')
         await expect(thread).not.toContainText(line)
         await noSteps()
         await preservedText()
       }
-      const face = thread.locator('.bubble-turn.live .avatar[data-state="working"]')
-      await expect(face).toHaveCount(1)
-      for (const [part, loop] of [['.avatar-body', 'avatar-breathe'], ['.avatar-hop', 'avatar-bob'], ['.avatar-scan', 'avatar-scan']]) {
-        await expect(face.locator(part)).toHaveCSS('animation-name', reducedMotion === 'reduce' ? 'none' : loop)
-      }
-      await expect.poll(() => face.locator('.avatar-hop').evaluate(hop => hop.getBoundingClientRect().height)).toBeGreaterThan(0)
-      await expect.poll(() => face.locator('.avatar-scan').evaluate(scan => scan.getBoundingClientRect().width)).toBeGreaterThan(0)
-      await expect(thread.locator('.bubble-turn.live .avatar-look')).toHaveCSS('opacity', '1')
+      await expect(thread.locator('.bubble-turn.live, .avatar[data-state="thinking"], .avatar[data-state="working"]')).toHaveCount(0)
+      const dots = typing.locator('.activity-dots i')
+      await expect(dots).toHaveCount(3)
+      for (const dot of await dots.all()) await expect(dot).toHaveCSS('animation-name', reducedMotion === 'reduce' ? 'none' : 'dot-wave')
+      await expect.poll(() => dots.first().evaluate(dot => dot.getBoundingClientRect().width)).toBeGreaterThan(0)
       const answer = `Checked with ${reducedMotion}.`
       await append({ role: 'user', text: question })
       await append({ role: 'assistant', text: answer, work: liveWork })

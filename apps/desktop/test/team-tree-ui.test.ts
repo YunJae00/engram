@@ -9,6 +9,8 @@ import type { BotMessage } from '../src/renderer/src/lib/botThreads.js'
 vi.mock('../src/renderer/src/api.js', () => ({ api: { onEvent: () => () => undefined } }))
 const { BotMessages } = await import('../src/renderer/src/components/BotMessages.js')
 const { ListBody } = await import('../src/renderer/src/list/ListWindow.js')
+const { roomActivity, roomWork } = await import('../src/renderer/src/lib/sentTurn.js')
+const { threadT } = await import('../src/renderer/src/lib/threadLang.js')
 
 const SRC = join(__dirname, '../src/renderer/src')
 const code = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(one => one.isDirectory() ? code(join(dir, one.name)) : /\.tsx?$/.test(one.name) ? [join(dir, one.name)] : [])
@@ -42,10 +44,11 @@ describe('a team the person sees', () => {
     expect(room).not.toMatch(/tasksList|activeTeams|members/)
   })
 
-  it('tells the person what the lead is doing with its team in one live line, never as tool steps', () => {
+  it('tells the person what the lead is doing with its team in the one status line, never as tool steps', () => {
     const lines = ['assign: 지민 · 숙소 비교', 'said: 지민에게 숙소 비교를 맡겼어요.', 'ask_peer: 지민', 'said: 지민이 세 곳을 찾았어요.']
     const html = thread([{ role: 'user', text: '부산 숙소 찾아줘', at: at(1) }, { role: 'assistant', text: '', streaming: true }], { busy: true, workLines: lines })
-    expect(html.match(/data-testid="activity-label">([^<]*)</)?.[1]).toBe('일하는 중')
+    expect(html).not.toMatch(/activity-|bots-typing/)
+    expect(roomActivity(threadT('ko'), [], roomWork({ busy: true, workLines: lines }, { jobs: [] }, 'lead'), { id: 'lead', name: '리드' }, new Map())).toEqual({ names: '리드', label: '일하는 중' })
     expect(said(html)).not.toContain('지민이 세 곳을 찾았어요.')
     expect(said(html)).not.toContain('지민에게 숙소 비교를 맡겼어요.')
     expect(html).not.toMatch(/assign|ask_peer|숙소 비교<|team-member/)

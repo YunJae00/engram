@@ -178,14 +178,15 @@ test('missing AI keeps the draft and says so on the pill line, and composition E
   await app.evaluate(() => { process.env['ENGRAM_ENGINE'] = 'mock' })
 })
 
-test('spoken progress stays out of the chat, the live step line shows the tool step, and one final result lands', async () => {
+test('spoken progress stays out of the chat, the status line above the input shows the tool step, and one final result lands', async () => {
   const bot = await page.evaluate(() => window.engram.botsList().then(bots => bots.at(-1)!))
   const room = await roomWindow(app, bot.id)
   const tile = room.getByTestId('bots-thread')
   await expect(tile).toBeVisible()
   const channel = `bot-${bot.id}`
   for (const event of [{ type: 'bot:continue', botId: bot.id }, { type: 'bot:working', channel, working: true }, { type: 'bot:step', channel, line: 'read_open_page: Current page' }]) await sendEngramEvent(app, event)
-  await expect(room.getByTestId('bots-typing')).toHaveText('Reading “Current page”')
+  await expect(room.getByTestId('activity-label')).toHaveText('Reading “Current page”')
+  await expect(tile.getByTestId('bots-typing')).toHaveCount(0)
   await expect(tile).not.toContainText('Checking your work now.')
   for (const event of [{ type: 'chat:done', channel, text: 'One final checked result.' }, { type: 'bot:working', channel, working: false }]) await sendEngramEvent(app, event)
   await expect(tile.getByText('One final checked result.', { exact: true })).toHaveCount(1)

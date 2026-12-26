@@ -33,7 +33,7 @@
 .answer-table { max-width: 100%; margin: 10px 0; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-box); background: linear-gradient(to left, var(--bg-window) 40%, transparent) right / 48px 100% no-repeat local, linear-gradient(to left, var(--line-strong), transparent) right / 14px 100% no-repeat scroll, var(--bg-window); }
 .answer-table:focus-visible { outline-offset: -2px; }
 .answer-table table { width: 100%; border-collapse: collapse; font: var(--t-body); font-variant-numeric: tabular-nums; letter-spacing: 0; }
-.answer-table :is(th, td) { min-width: 16em; max-width: 24em; padding: 9px var(--space-3); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; word-break: keep-all; overflow-wrap: normal; }
+.answer-table :is(th, td) { min-width: 5em; max-width: 24em; padding: 9px var(--space-3); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; word-break: keep-all; overflow-wrap: anywhere; }
 .answer-table :is(th, td)[data-cell='short'] { min-width: 0; max-width: none; white-space: nowrap; }
 .answer-table :is(th, td)[data-num] { text-align: right; }
 .answer-table :is(th, td)[align='center'] { text-align: center; }

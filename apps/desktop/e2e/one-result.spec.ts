@@ -36,7 +36,7 @@ test('a job\'s result written a second time replaces the text inside the same ro
   await expect(pane.getByText(FIRST)).toHaveCount(0)
   await expect(turns).toHaveCount(count)
   await expect.poll(results).toEqual([SECOND])
-  await expect(pane.getByTestId('job-row')).toHaveCount(2)
+  await expect(pane.getByTestId('job-card')).toHaveCount(0)
   await expect(list.locator(NO_ERROR)).toHaveCount(0)
 })
 

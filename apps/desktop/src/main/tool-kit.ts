@@ -1,5 +1,5 @@
 import { botOfPlace } from '../shared/place.js'
-import { activationRerank, askPeerTool, botTools, connectorTools, deskSkills, engineCwd, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, skipWalls, peerRoster, PROFILE_TYPE, readFriends, recallFacts, roomTool, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type Engine, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
+import { activationRerank, addsWithWork, askPeerTool, botTools, connectorTools, deskSkills, engineCwd, friendTool, hybridMerge, LOOKUP_TOOLS, MEMBER_BLOCKED, skipWalls, peerRoster, PROFILE_TYPE, readFriends, recallFacts, roomTool, scheduleTool, teamTool, toRetrievedNote, type AgentTool, type BotToolDeps, type CardSaid, type ConnectorClient, type Engine, type FriendDesk, type Note, type NoteStore, type Picture, type Preferences, type ScheduleDeps, type SemanticHit, type Toast, type VaultPaths, type WebCourier } from 'core'
 import { standingApprovalsTool } from './approval-tools.js'
 import { workOnLane } from './agent-browser.js'
 import { availableMemory } from './available-memory.js'
@@ -88,7 +88,7 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
   const kit = toolKit(inputs)
   const bot = channel.startsWith('bot-')
   const appTools = apps ? desktopOptIn([...officeAgentTools(channel, kit.office, apps.office), ...desktopAgentTools(channel, apps.desk)], { ask: apps.ask }, apps.desk).map(tool => tool.name === 'permission_state' ? { ...tool, acts: false, effect: 'read' as const } : tool) : []
-  return [...kit.web, ...inputs.evidence ?? [], ...inputs.attachments ?? [],
+  return addsWithWork([...kit.web, ...inputs.evidence ?? [], ...inputs.attachments ?? [],
     ...kit.team, ...team ? team.runner.tools(channel, team.kit, team.changed) : [],
     deskActivityTool(host.activity),
     notificationsTool(host.notifications),
@@ -100,7 +100,7 @@ export function fullMenu(inputs: MenuInputs): AgentTool[] {
     ...friends && team && bot && !isHelperLane(channel) && !channel.includes('~') ? [askPeerTool({ paths, desk: friends.desk, card: friends.card, named: async () => `${friends.named()}\n${await team.runner.askCard(channel)}`, open: (friend, bot, question, reachable) => team.runner.askFriend(channel, team.kit, friend, bot, question, reachable) })] : [],
     ...kit.learning,
     ...kit.files, ...appTools,
-    ...apps ? [useAppTool({ channel, tools: appTools, engine: apps.engine, available: apps.desk.available, plan: apps.plan ?? vendorPlan(apps.engine, engineCwd(paths)), workdir: engineCwd(paths), observation: apps.desk.quietSnapshot, windows: apps.desk.desktopWindows, ...apps.readable ? { readable: apps.readable } : {}, ...apps.language ? { language: apps.language } : {}, said: signal => personSpoke(channel, signal), sound: signal => personSounded(channel, signal), step: apps.step, skills: deskSkills(paths), ended: result => deskRunEnded(channel, result, signal => followUpSaid(channel, signal)) })] : []].filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name)).map(tool => onLane(channel, tool))
+    ...apps ? [useAppTool({ channel, tools: appTools, engine: apps.engine, available: apps.desk.available, plan: apps.plan ?? vendorPlan(apps.engine, engineCwd(paths)), workdir: engineCwd(paths), observation: apps.desk.quietSnapshot, windows: apps.desk.desktopWindows, ...apps.readable ? { readable: apps.readable } : {}, ...apps.language ? { language: apps.language } : {}, said: signal => personSpoke(channel, signal), sound: signal => personSounded(channel, signal), step: apps.step, skills: deskSkills(paths), ended: result => deskRunEnded(channel, result, signal => followUpSaid(channel, signal)) })] : []], () => inputs.bot?.said() ?? '').filter(tool => !inputs.plan || !PLAN_BLOCKED.test(tool.name)).map(tool => onLane(channel, tool))
 }
 
 export const reachable = async (paths: VaultPaths, tools: AgentTool[]): Promise<AgentTool[]> => !tools.some(tool => tool.name === 'ask_peer') || peerRoster((await readFriends(paths)).friends, []).length ? tools : tools.filter(tool => tool.name !== 'ask_peer')

@@ -10,7 +10,7 @@ const SHOTS = fileURLToPath(new URL('../../../tmp/factory/sessions/parity/shots/
 let app: ElectronApplication | undefined
 test.afterEach(async () => { await app?.close().catch(() => undefined) })
 
-test('a member working in a group shows its live turn and its page in the group room, and its own room shows nothing of it', async () => {
+test('a member working in a group shows its name on the status line and its page in the group room, and its own room shows nothing of it', async () => {
   const world = await peerWorld('e2e-group-panel', ['한결', '소이', '태오', '라온'], {
     태오: [[{ say: '역 앞 지도 볼게요.' }, { tool: 'search_memory', args: { query: '역 앞 지도' } }, { wait: 120_000 }]],
   })
@@ -27,7 +27,7 @@ test('a member working in a group shows its live turn and its page in the group 
   await pane.getByTestId('bots-input').fill('@태오 역 앞에 주차할 데 있나 봐줘')
   await pane.getByTestId('bots-input').press('Enter')
   const speakers = pane.getByTestId('bubble-speaker'), typing = pane.getByTestId('bots-typing')
-  await expect(speakers).toHaveText(['태오'], { timeout: 30_000 })
+  await expect(typing.getByTestId('activity-names')).toHaveText('태오', { timeout: 30_000 })
   await expect(typing.getByTestId('activity-label')).not.toHaveText('', { timeout: 30_000 })
   const lane = `bot-${group}@${teo!.id}`
   await list.evaluate(lane => (window as unknown as { engram: { agentLane(lane: string): Promise<unknown> } }).engram.agentLane(lane), lane)
@@ -38,7 +38,7 @@ test('a member working in a group shows its live turn and its page in the group 
   await expect(panel).toHaveAttribute('data-mode', 'side')
   await expect(panel.getByTestId('live-address')).toHaveValue('https://map.example.test/station')
   await expect(panel.locator('canvas[data-painted]')).toBeVisible({ timeout: 15_000 })
-  await expect(speakers).toHaveText(['태오'])
+  await expect(speakers).toHaveCount(0)
   await expect(typing).toBeVisible()
   expect(await visibleRows(pane.getByTestId('bots-thread'))).toEqual(['나:@태오 역 앞에 주차할 데 있나 봐줘'])
   await mkdir(SHOTS, { recursive: true })

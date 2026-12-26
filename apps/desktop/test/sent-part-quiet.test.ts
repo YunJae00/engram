@@ -23,16 +23,18 @@ describe('quiet line for a brief whose part id repeats across jobs', () => {
 
   it('counts only a hand-back of the same job as an answer', () => {
     expect(partEnd(partOf(brief('new'), two('done', 'failed', 'old')))).toBe('cause.other')
-    expect(partEnd(partOf(brief('old'), two('done', 'failed', 'old')))).toBe('request.done')
+    expect(partEnd(partOf(brief('old'), two('done', 'failed', 'old')))).toBeUndefined()
+    expect(partOf(brief('old'), two('done', 'failed', 'old'))?.result).toBe('창고 열쇠는 두 번째 서랍에 있어요.')
+    expect(partOf(brief('new'), two('done', 'failed', 'old'))?.result).toBeUndefined()
     expect(partNote(brief('new'), two('done', 'failed', 'new'))).toBeUndefined()
     expect(partNote({ role: 'user', text: '안녕' }, two('done', 'failed'))).toBeUndefined()
     expect(partEnd(partOf({ role: 'user', text: '안녕' }, two('done', 'failed')))).toBeUndefined()
   })
 
-  it('found nothing, a part of the work and each reason code are captions of their own', () => {
+  it('found nothing and each reason code are captions of their own, and a part that handed something back has none: its answer is the bubble', () => {
     const one = (more: Partial<RoomJobsDto['jobs'][number]['parts'][number]>): RoomJobsDto => ({ jobs: [{ id: 'new', parts: [{ id: 'm1', brief: 'brief new', receiver: { id: 'b', name: 'B' }, state: 'failed', ...more }] }] })
     const ends = [one({ state: 'partial', nothing: true }), one({ state: 'partial', result: '두 곳만 찾았어요' }), one({ cause: 'page-tool' }), one({ cause: 'sign-in' }), one({ cause: 'usage-limit' }), one({ cause: 'offline' }), one({ cause: 'timed-out' }), one({ state: 'running' }), one({ state: 'stopped', cause: 'stopped' })].map(jobs => partEnd(partOf(brief('new'), jobs)))
-    expect(ends).toEqual(['request.nothing', 'sent.partial', 'cause.pageTool', 'cause.signIn', 'cause.usageLimit', 'cause.offline', 'cause.timedOut', undefined, undefined])
-    expect(new Set(ends.filter(Boolean)).size).toBe(7)
+    expect(ends).toEqual(['request.nothing', undefined, 'cause.pageTool', 'cause.signIn', 'cause.usageLimit', 'cause.offline', 'cause.timedOut', undefined, undefined])
+    expect(new Set(ends.filter(Boolean)).size).toBe(6)
   })
 })

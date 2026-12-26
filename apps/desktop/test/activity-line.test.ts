@@ -5,10 +5,19 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../src/renderer/src/api.js', () => ({ api: {} }))
 const { BotMessages } = await import('../src/renderer/src/components/BotMessages.js')
 const { createBotThreads } = await import('../src/renderer/src/lib/botThreads.js')
+const { ActivityLine } = await import('../src/renderer/src/components/ActivityLine.js')
+const { roomActivity } = await import('../src/renderer/src/lib/sentTurn.js')
+const { threadT } = await import('../src/renderer/src/lib/threadLang.js')
 
 const id = 'bot-desk', channel = `bot-${id}`
 type Store = ReturnType<typeof createBotThreads>
-const draw = (store: Store) => { const thread = store.thread(id); return renderToStaticMarkup(createElement(BotMessages, { messages: thread.messages, self: { id, name: '하늘' }, busy: thread.busy, workLines: thread.workLines })) }
+const self = { id, name: '하늘' }
+const draw = (store: Store) => {
+  const thread = store.thread(id), chat = renderToStaticMarkup(createElement(BotMessages, { messages: thread.messages, self, busy: thread.busy }))
+  expect(chat).not.toMatch(/bots-typing|activity-/)
+  return chat + renderToStaticMarkup(createElement(ActivityLine, { now: roomActivity(threadT('ko'), thread.messages, { busy: thread.busy, workLines: thread.workLines, awaitingModel: !!thread.awaitingModel, speakers: thread.speakers ?? {}, makers: [], jobs: { jobs: [] } }, self, new Map()) }))
+}
+const names = (html: string) => [...html.matchAll(/data-testid="activity-names">([^<]*)</g)].map(match => match[1])
 const lines = (html: string) => [...html.matchAll(/data-testid="activity-label">([^<]*)</g)].map(match => match[1])
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ')
 
@@ -72,7 +81,8 @@ describe('the live activity line', () => {
   it('says who is typing before the first step, never the bot\'s own sentence', async () => {
     const store = createBotThreads()
     store.begin(id, '거실 전등 교체 업체 알아봐 줘')
-    await vi.waitFor(() => expect(lines(draw(store))).toEqual(['하늘이 입력하고 있어요']))
+    await vi.waitFor(() => expect(lines(draw(store))).toEqual(['입력 중']))
+    expect(names(draw(store))).toEqual(['하늘'])
   })
 
   it('shows the whole saved answer when a message came between its opening words and the rest', () => {
@@ -91,14 +101,14 @@ describe('the live activity line', () => {
     store.begin(id, '어제 동아리 모임 내용 간추려 줘')
     store.handleEvent({ type: 'chat:token', channel, text: '회의록부터 펼쳐 볼게요.' })
     const streaming = text(draw(store))
-    expect(lines(draw(store))).toEqual(['하늘이 입력하고 있어요'])
+    expect(lines(draw(store))).toEqual(['입력 중'])
     expect(streaming.indexOf('회의록부터')).toBeGreaterThan(-1)
-    expect(streaming.indexOf('회의록부터')).toBeLessThan(streaming.indexOf('하늘이 입력하고 있어요'))
+    expect(streaming.indexOf('회의록부터')).toBeLessThan(streaming.indexOf('입력 중'))
     store.noteUser(id, '누가 맡는지도 붙여 줘', [], true)
     const steered = text(draw(store))
-    expect(lines(draw(store))).toEqual(['하늘이 입력하고 있어요'])
+    expect(lines(draw(store))).toEqual(['입력 중'])
     expect(steered.indexOf('회의록부터')).toBeLessThan(steered.indexOf('누가 맡는지도'))
-    expect(steered.indexOf('누가 맡는지도')).toBeLessThan(steered.indexOf('하늘이 입력하고 있어요'))
+    expect(steered.indexOf('누가 맡는지도')).toBeLessThan(steered.indexOf('입력 중'))
     store.handleEvent({ type: 'chat:first', channel, id: 'f-club', key: 'first:f-club', text: '회의록부터 펼쳐 볼게요.' })
     store.handleEvent({ type: 'bot:step', channel, line: 'read_file: 동아리 회의록.md' })
     expect(text(draw(store)).indexOf('회의록부터')).toBeLessThan(text(draw(store)).indexOf('누가 맡는지도'))
@@ -124,7 +134,7 @@ describe('the live activity line', () => {
     store.noteUser(id, '날짜는 다음 달 말', [], true)
     store.noteUser(id, '엘리베이터 있어', [], true)
     const shown = text(draw(store))
-    const places = ['포장 이사로', '견적 사이트부터', '날짜는 다음 달 말', '엘리베이터 있어', '하늘이 입력하고 있어요'].map(one => shown.indexOf(one))
+    const places = ['포장 이사로', '견적 사이트부터', '날짜는 다음 달 말', '엘리베이터 있어', '입력 중'].map(one => shown.indexOf(one))
     expect(places[0]).toBeGreaterThan(-1)
     expect(places).toEqual([...places].sort((a, b) => a - b))
     store.handleEvent({ type: 'chat:first', channel, id: 't-m', key: 'first:t-m', text: '견적 사이트부터 볼게요.' })
@@ -231,7 +241,8 @@ describe('the live activity line', () => {
     store.load(id, [{ role: 'user', text: '@바다 이번 주 분리수거 날짜 알려줘' }])
     store.handleEvent({ type: 'chat:token', channel, by: mate, text: '' })
     expect(store.thread(id).busy).toBe(false)
-    await vi.waitFor(() => expect(lines(draw(store))).toEqual(['바다가 입력하고 있어요']))
+    await vi.waitFor(() => expect(lines(draw(store))).toEqual(['입력 중']))
+    expect(names(draw(store))).toEqual(['바다'])
     expect(draw(store)).not.toContain('구청 공지부터 볼게요.')
     expect(draw(store)).not.toContain('bubble-msg assistant')
     store.handleEvent({ type: 'chat:done', channel, by: mate, text: '이번 주는 목요일이에요.' })
@@ -240,18 +251,18 @@ describe('the live activity line', () => {
     expect(text(draw(store))).not.toContain('구청 공지부터 볼게요.')
   })
 
-  it('gives every bot working at once its own line under its name, never its sentence, while the room\'s own bot works too', async () => {
+  it('names every bot working at once on the one line, never a sentence of theirs, while the room\'s own bot works too', async () => {
     const store = working(), mates = [{ id: 'bot-river', name: '강' }, { id: 'bot-hill', name: '언덕' }]
     for (const mate of mates) {
       store.handleEvent({ type: 'chat:token', channel, by: mate, text: '' })
     }
     expect(store.thread(id).busy).toBe(true)
     const html = draw(store)
-    await vi.waitFor(() => expect(lines(draw(store))).toHaveLength(3))
-    for (const mate of mates) expect(text(html)).toContain(mate.name)
+    await vi.waitFor(() => expect(lines(draw(store))).toEqual(['작업 중']))
+    expect(names(html)).toEqual(['하늘 외 2명'])
     for (const hidden of [ack, ...narration, ...mates.map(mate => `${mate.name} 쪽 자료부터 모을게요.`)]) expect(html).not.toContain(hidden)
     store.handleEvent({ type: 'chat:done', channel, by: mates[0], text: '강 쪽은 세 건이에요.' })
-    await vi.waitFor(() => expect(lines(draw(store))).toHaveLength(2))
+    await vi.waitFor(() => expect(names(draw(store))).toEqual(['하늘, 언덕']))
     expect(text(draw(store))).toContain('강 쪽은 세 건이에요.')
   })
 

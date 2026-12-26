@@ -24,7 +24,7 @@ async function cutOff(prefix: string) {
   const page = await roomWindow(app, bot.id)
   await page.getByTestId('bots-input').fill(ASK)
   await page.getByTestId('bots-input').press('Enter')
-  await expect(page.locator(LIVE)).toHaveText('텃밭 당번.csv 저장하는 중')
+  await expect(page.locator(LIVE)).toHaveText('누리 텃밭 당번.csv 저장하는 중')
   await expect.poll(async () => (await jobs(world.paths, bot))[0]?.team?.members[0]?.cards?.map(card => card.name)).toEqual(['텃밭 당번.csv'])
   await closeTestApp(app)
   return { world, bot, build }

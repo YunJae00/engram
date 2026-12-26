@@ -14,6 +14,7 @@
 @keyframes settle-current { from { background: var(--fill-settle-current); } to { background: var(--fill-selected); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes breathe { 50% { opacity: 0.45; } }
+@keyframes dot-wave { 0%, 60%, 100% { opacity: 0.45; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
 
 [data-motion='exit'][aria-hidden] :not(.sheet) { animation: none; }
 .spin { animation: spin var(--motion-loop) var(--ease-linear) infinite; }

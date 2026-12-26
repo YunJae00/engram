@@ -105,7 +105,7 @@ test('a mentioned bot busy in its own room is passed: the other answers first an
   for (const one of [page, theirs]) await expect(one.locator(NO_ERROR)).toHaveCount(0)
 })
 
-test('a member asked in the group to hand work over shows one item there and no bubble about what it is going to do, the receiver\'s own room keeps one log line, and the result comes back into the group', async () => {
+test('a member asked in the group to hand work over shows no card there and no bubble about what it is going to do, the receiver\'s own room keeps one request line with what it handed back, and the result comes back into the group', async () => {
   const world = await peerWorld('e2e-group-handoff', ['미르', '가람', '나린', '라온'], {
     가람: [[{ say: '라온한테 맡길게요.' }, assign({ who: '라온', brief: '동네 꽃집 여는 시간 찾기' })], [{ say: '라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.' }]],
     라온: [[{ say: '꽃집 볼게요.' }, handBack('동네 꽃집은 아홉 시에 열어요.')]],
@@ -114,14 +114,14 @@ test('a member asked in the group to hand work over shows one item there and no 
   app = await world.launch()
   const page = await roomWindow(app, id)
   await send(page, '@가람 꽃집 여는 시각은 라온이 맡아 줘')
-  await expect(page.getByTestId('job-row')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.')).toBeVisible({ timeout: 30_000 })
-  await expect.poll(() => visibleRows(page), { timeout: 20_000 }).toEqual(['나:@가람 꽃집 여는 시각은 라온이 맡아 줘', '항목:라온·끝났어요', '봇:라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.'])
+  await expect.poll(() => visibleRows(page), { timeout: 20_000 }).toEqual(['나:@가람 꽃집 여는 시각은 라온이 맡아 줘', '봇:라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.'])
+  await expect(page.getByTestId('job-card')).toHaveCount(0)
   await expect.poll(() => room(world.paths, world.bots['라온']!)).toEqual(['가람>동네 꽃집 여는 시간 찾기'])
   await expect.poll(() => lines(world.paths, id), { timeout: 20_000 }).toEqual(['나>@가람 꽃집 여는 시각은 라온이 맡아 줘', '→라온', '가람>라온이 찾아왔어요. 꽃집은 아홉 시에 열어요.'])
   expect(await readBotTranscript(world.paths, world.bots['가람']!.id)).toEqual([])
   const theirs = await roomWindow(app, world.bots['라온']!.id)
-  await expect.poll(() => visibleRows(theirs)).toEqual(['기록:가람이 맡긴 일'])
+  await expect.poll(() => visibleRows(theirs)).toEqual(['기록:가람이 맡긴 일', '봇:동네 꽃집은 아홉 시에 열어요.'])
 })
 
 test('a stop word during a round of three ends it with one stop line and nothing more arrives', async () => {
@@ -134,7 +134,7 @@ test('a stop word during a round of three ends it with one stop line and nothing
   app = await world.launch()
   const page = await roomWindow(app, id)
   await send(page, '@가람 @나린 @다솜 다음 주 일정 말해줘')
-  await expect(page.getByTestId('activity-label')).toHaveText('가람이 입력하고 있어요', { timeout: 20_000 })
+  await expect(page.getByTestId('bots-typing')).toHaveText('가람 입력 중', { timeout: 20_000 })
   await expect(page.getByText('일정 볼게요.')).toHaveCount(0)
   await expect(page.getByTestId('room-next')).toHaveText('다음: 나린, 다솜')
   await send(page, '멈춰')
@@ -186,7 +186,7 @@ test('a member makes a file in the group while another member answers: its live 
   app = await world.launch(turns)
   const page = await roomWindow(app, id)
   await send(page, '@가람 캠핑 준비물 표로 만들어 줘')
-  const line = page.getByTestId('bots-typing')
+  const line = page.getByTestId('activity-label')
   await expect(line).toHaveText('준비물.csv 저장하는 중', { timeout: 20_000 })
   await send(page, '@나린 텐트는 누가 챙겨?')
   await expect(page.locator('.bubble-msg.assistant', { hasText: '나린: 텐트는 제가 챙길게요.' })).toBeVisible({ timeout: 5_000 })

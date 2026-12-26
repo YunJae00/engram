@@ -20,7 +20,7 @@ test('a condition sent while four bots work reaches each of them where it is, an
   app = await world.launch()
   const lead = world.bots['하람']!
   const mine = await say(app, lead, '경기 북카페를 넷이 한 곳씩 맡아 찾아 줘')
-  await expect(mine.getByTestId('job-row')).toHaveCount(4, { timeout: 30_000 })
+  await expect.poll(async () => (await jobs(world.paths, lead))[0]?.team?.members.length, { timeout: 30_000 }).toBe(4)
   await expect.poll(async () => (await openItems(world.paths)).filter(item => item.kind === 'bot').map(item => item.state), { timeout: 30_000 }).toEqual(['claimed', 'claimed', 'claimed', 'claimed'])
   const input = mine.getByTestId('bots-input')
   await input.fill(LINE)
@@ -36,7 +36,7 @@ test('a condition sent while four bots work reaches each of them where it is, an
   expect((await listTasks(world.paths)).filter(task => task.state === 'failed')).toEqual([])
 })
 
-test('a part taken off while its bot works stops that bot at once: its row reads stopped, its room shows the stopped caption, and nothing of it reaches the one result', async () => {
+test('a part taken off while its bot works stops that bot at once: its part is stored as stopped, its room shows the stopped caption, the asking room draws no card for it, and nothing of it reaches the one result', async () => {
   const mate = (what: string, ms: number) => [[{ say: `${what} 볼게요.` }, { wait: ms }, handBack(`${what} 결과`)]]
   const world = await peerWorld('e2e-steer-off', ['하람', '도경', '은솔', '가온'], {
     하람: [
@@ -49,19 +49,18 @@ test('a part taken off while its bot works stops that bot at once: its row reads
   app = await world.launch()
   const lead = world.bots['하람']!, off = world.bots['가온']!
   const mine = await say(app, lead, '강원도 닭갈비집을 셋이 한 곳씩 맡아 찾아 줘')
-  await expect(mine.getByTestId('job-row')).toHaveCount(3, { timeout: 30_000 })
+  await expect.poll(async () => (await jobs(world.paths, lead))[0]?.team?.members.length, { timeout: 30_000 }).toBe(3)
   await expect.poll(async () => (await openItems(world.paths)).filter(item => item.kind === 'bot').map(item => item.state), { timeout: 30_000 }).toEqual(['claimed', 'claimed', 'claimed'])
   const theirs = await roomWindow(app, off.id)
   const input = mine.getByTestId('bots-input')
   await input.fill('홍천은 빼 줘')
   await input.press('Enter')
-  const row = mine.getByTestId('job-row').nth(2)
-  await expect(row).toHaveAttribute('data-state', 'stopped', { timeout: 10_000 })
-  await expect(row.getByTestId('job-state')).toHaveText('멈췄어요')
+  await expect.poll(async () => (await jobs(world.paths, lead))[0]!.team!.members.map(m => [m.role, m.ended]), { timeout: 10_000 }).toEqual([['도경', undefined], ['은솔', undefined], ['가온', 'stopped']])
   await expect.poll(async () => (await jobs(world.paths, off)).map(task => task.state), { timeout: 3_000 }).toEqual(['stopped'])
   await expect(theirs.getByTestId('sent-quiet')).toHaveText('멈췄어요', { timeout: 10_000 })
   await expect(mine.getByText('춘천이랑 원주만 모았어요.')).toBeVisible({ timeout: 60_000 })
-  await expect(mine.getByTestId('job-head')).toHaveText('3명 중 3명 끝났어요')
+  await expect(mine.getByTestId('bots-typing')).toHaveCount(0)
+  await expect(mine.getByTestId('job-card')).toHaveCount(0)
   await expect.poll(async () => (await openItems(world.paths)).filter(item => item.kind === 'bot'), { timeout: 20_000 }).toEqual([])
   expect((await room(world.paths, off)).join('\n')).not.toContain('결과')
   await expect(mine.locator(NO_ERROR)).toHaveCount(0)
