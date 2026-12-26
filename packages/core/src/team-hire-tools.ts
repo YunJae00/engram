@@ -55,8 +55,9 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       const back: HandBack = { ...given, items: given.items.map(item => sound(item) ? { ...item, sources: item.sources.map(source => sourceAddress(source) ?? /^(https?:\/\/\S+)\s/.exec(source)?.[1] ?? source) } : item) }
       const read = (source: string): boolean => /^https?:\/\/\S+$/.test(source) || names.has(sourceName(source))
       const dated = (item: HandBack['items'][number]): boolean => !member.period || (typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date >= member.period.from && item.date <= member.period.to)
+      const outside = (item: HandBack['items'][number]): boolean => !!member.period && typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && !dated(item)
       const refused = (reply: { accepted: false; reason: string }): string => {
-        const passed = back.items.filter(item => sound(item) && item.sources.every(read) && writtenIn(item.text, language) && dated(item))
+        const passed = back.items.filter(item => sound(item) && item.sources.every(read) && (told() ? !outside(item) : writtenIn(item.text, language) && dated(item)))
         const last = told() || left() < ROUND_LEFT_MS
         if (passed.length) receive(kept({ ...back, items: passed, status: 'partial' }), last)
         else if (told()) receive(undefined, true, context.wrote)
@@ -117,7 +118,7 @@ export function keepSources(tool: AgentTool, seen: Set<string>, titles?: Map<str
   if (!PAGE_TOOLS.includes(tool.name)) return tool
   return noting(tool, (args, out) => {
     if (tool.name === 'search_web') { const at = /^results for "[^\n]*" at (https?:\/\/\S+):(?:\n|$)/.exec(out)?.[1]; if (at) { seen.add(at); for (const row of rowsOf(out)) if (row.title) titles?.set(row.url, row.title) } }
-    else if (tool.name === 'open_page') { if (out.startsWith('page "') && typeof args['url'] === 'string' && /^https?:\/\//i.test(args['url'])) { seen.add(args['url']); const title = /^page "(.*)" at https?:\/\//.exec(out)?.[1]; if (title) titles?.set(args['url'], title) } }
+    else if (tool.name === 'open_page') { const head = /^https?:\/\/\S+ /.test(out) ? null : /^page "(?:(.*)" at https?:\/\/)?/m.exec(out); if (head && typeof args['url'] === 'string' && /^https?:\/\//i.test(args['url'])) { seen.add(args['url']); if (head[1]) titles?.set(args['url'], head[1]) } }
     else for (const page of (JSON.parse(out.replace(/^that did not work: /, '')) as { pages?: { url?: unknown; ready?: unknown }[] }).pages ?? []) if (page.ready === true && typeof page.url === 'string') seen.add(page.url)
   })
 }

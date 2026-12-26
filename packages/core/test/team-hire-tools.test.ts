@@ -19,6 +19,7 @@ import { tmpVaultRoot, peerEnds } from './helpers.js'
 import { judged, JUDGED, openRuleLines } from './rules.js'
 import { readCard, type Card } from './result-card.js'
 import { unwrapped } from './outside-text.js'
+import { pageReport } from '../src/page-report.js'
 
 const reader = memberPersona({ role: 'r', lookup: true } as TeamMember)
 async function toldToFinish(tools: AgentTool[], before: number[], after: number[]): Promise<{ before: string[]; after: string[]; read: string[] }> {
@@ -733,5 +734,42 @@ describe('asking a teammate', () => {
     expect(await tool.run({ who: ' Courier ', question: 'Six loaves?' }, { task: '' })).toBe('{"delivered":true}')
     expect(JSON.parse(await tool.run({ who: '', question: 'x' }, { task: '' }))).toEqual({ delivered: false, reason: 'who and question are required' })
     expect(asked).toEqual(['Courier|Six loaves?'])
+  })
+})
+
+describe('what a part read and wrote is what it hands back when its time is up', () => {
+  it('a page opened with a reading mark, a notice of the page or a folded-word note in front of its head line is kept as a source with its title', async () => {
+    const seen = new Set<string>(), titles = new Map<string, string>()
+    const pages: Record<string, Parameters<typeof pageReport>[0]> = {
+      'https://pottery.example/kiln': { title: '가마 여는 날', url: 'https://pottery.example/kiln', text: '가마는 둘째 토요일에 열어요.', observation: { page: 'page-3', document: 1, revision: 2 } },
+      'https://pottery.example/class': { title: '물레 수업', url: 'https://pottery.example/class', text: '수업은 저녁 7시예요.', faults: ['전화번호: 이 입력란을 작성하세요.'], observation: { page: 'page-4', document: 0, revision: 1 } },
+      'https://pottery.example/glaze': { title: '유약 안내', url: 'https://pottery.example/glaze', text: '유약은 세 가지예요.' },
+    }
+    const open = keepSources({ name: 'open_page', effect: 'read', description: '', argsSchema: {}, run: async args => String(args['url']).endsWith('/closed') ? 'that did not work: the page did not load' : pageReport(pages[String(args['url'])]!, 1, String(args['url']).endsWith('/glaze') ? '소성' : '') }, seen, titles)
+    for (const url of [...Object.keys(pages), 'https://pottery.example/closed']) await open.run({ url }, { task: '' })
+    expect([...seen]).toEqual(Object.keys(pages))
+    expect(Object.fromEntries(titles)).toEqual({ 'https://pottery.example/kiln': '가마 여는 날', 'https://pottery.example/class': '물레 수업', 'https://pottery.example/glaze': '유약 안내' })
+  })
+
+  it('after the line to hand back now, the items of the call are the result even undated or in another language, and never the words written before the call; an item dated outside the period is still left out', async () => {
+    const received: { back: HandBack | undefined; ready: boolean; wrote?: string }[] = []
+    const one = { brief: '다음 달 도자기 장터 일정', period: { from: '2027-03-01', to: '2027-03-31' } }
+    const tool = handBackTool(one, () => 0, (back, ready, wrote) => received.push({ back, ready, ...(wrote === undefined ? {} : { wrote }) }), new Set(), () => true)
+    const english = { text: 'Kiln market, March 13, at the old station yard.', sources: ['https://pottery.example/market'], date: '2027-03-13' }
+    const undated = { text: '봄 그릇 장터는 둘째 주말에 열려요.', sources: ['https://pottery.example/spring'] }
+    const may = { text: '오월 찻잔 장터', sources: ['https://pottery.example/may'], date: '2027-05-02' }
+    expect(JSON.parse(await tool.run({ items: [english, undated, may], status: 'done' }, { task: '', wrote: 'I have verified two markets and will hand them back.' }))).toEqual({ accepted: true, status: 'partial', dropped: 1 })
+    expect(received).toEqual([{ back: { items: [english, undated], status: 'partial' }, ready: true }])
+    received.length = 0
+    expect(JSON.parse(await tool.run({ items: [may], status: 'done' }, { task: '', wrote: '찾은 장터는 오월 것뿐이에요.' })).accepted).toBe(false)
+    expect(received).toEqual([{ back: undefined, ready: true, wrote: '찾은 장터는 오월 것뿐이에요.' }])
+  })
+
+  it('before that line the same undated or other-language items are still sent back to be written again', async () => {
+    const received: unknown[] = []
+    const tool = handBackTool({ brief: '다음 달 도자기 장터 일정', period: { from: '2027-03-01', to: '2027-03-31' } }, () => 9000, back => received.push(back))
+    expect(JSON.parse(await tool.run({ items: [{ text: 'Kiln market, March 13.', sources: ['https://pottery.example/market'], date: '2027-03-13' }], status: 'done' }, { task: '' })).accepted).toBe(false)
+    expect(JSON.parse(await tool.run({ items: [{ text: '봄 그릇 장터는 둘째 주말에 열려요.', sources: ['https://pottery.example/spring'] }], status: 'done' }, { task: '' })).accepted).toBe(false)
+    expect(received).toEqual([])
   })
 })
