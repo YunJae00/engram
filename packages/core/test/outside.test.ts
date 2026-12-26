@@ -116,8 +116,8 @@ describe('teammates\' words reach the lead and the next teammate wrapped, unchan
       member({ id: 'm2', role: '해솔', handBack: { items: [{ text: '크루아상 12개 주문이에요.', sources: ['https://bakery.example/order'] }], status: 'done' } }),
     ], hires: 2, maxHires: 6, maxDepth: 2, big: false } } as unknown as DelegatedTask
     const prompt = continuationPrompt(task, 'report')
-    expect(between(prompt, '다온')).toBe('막배는 21:40이에요.[1:https://ferry.example/times]')
-    expect(between(prompt, '해솔')).toBe('크루아상 12개 주문이에요.[2:https://bakery.example/order]')
+    expect(between(prompt, '다온')).toBe('막배는 21:40이에요.[1:[ferry.example](https://ferry.example/times)]')
+    expect(between(prompt, '해솔')).toBe('크루아상 12개 주문이에요.[2:[bakery.example](https://bakery.example/order)]')
   })
 
   it('the next teammate of a handoff gets the first one\'s result wrapped under its name, byte for byte', () => {

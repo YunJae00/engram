@@ -6,6 +6,7 @@ import { inside } from './outside-text.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import { settleMember } from '../src/team-hire-tools.js'
+import { link } from './result-card.js'
 
 test('the record line counts single items, never a listing page or the full-list line', async () => {
   const paths = await initVault(await tmpVaultRoot('stack12-record'))
@@ -31,5 +32,5 @@ test('a teammate who hands back a listing page beside its own items is passed on
   expect(m.handBack).toEqual(back)
   const card = continuationPrompt({ id: 't', goal: m.brief, botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [m], hires: 1, maxHires: 6, maxDepth: 2, big: false } }, 'report')
   expect(card).toContain('- 단비 [done]:')
-  expect(inside(card, '단비')).toBe(back.items.map((item, i) => `${item.text}[${i + 1}:${item.sources[0]}]`).join('\n'))
+  expect(inside(card, '단비')).toBe(back.items.map((item, i) => `${item.text}[${i + 1}:${link(item.sources[0]!)}]`).join('\n'))
 })

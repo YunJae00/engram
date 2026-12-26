@@ -67,7 +67,7 @@ test('a week answer that leaves one teammate unnamed is the lead\'s text as writ
   const draft = '이번 주엔 솔이 동네 빵집 새 메뉴를 찾았어요. 모임 장소도 약수터 앞으로 정해졌어요.'
   expect(Object.keys(company)).not.toContain('takesCompanyLane')
   expect(await posted(draft, WEEK_ASK)).toBe(draft)
-  expect(await teamContext(paths, 'lead', [])).toContain('- 솔 (조사 담당). Now: no work in hand.')
+  expect(await teamContext(paths, 'lead', [])).toContain('- 솔 (조사 담당).')
 })
 
 test('no host writes the week in the lead\'s place: the team tool lists every teammate\'s record line in the week for it to write from', async () => {

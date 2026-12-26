@@ -52,7 +52,7 @@ test('the team is flat: a second teammate is added beside the first, into no gro
   expect(rows.people).toHaveLength(1)
   expect(rows.people[0]!.rows.map(row => row.name)).toEqual(expect.arrayContaining(['지민', '서연']))
   expect(await readFile(join(paths.cache, 'sidebar-layout.json'), 'utf8')).toBe(saved)
-  expect(await context(paths)).toBe('Your team:\n- 지민 (리서치 담당). Now: no work in hand.\n- 서연 (카피 담당). Now: no work in hand.')
+  expect(await context(paths)).toBe('Your team:\n- 지민 (리서치 담당).\n- 서연 (카피 담당).')
 })
 
 test('removing archives (memory and transcript kept, restorable) and a rename keeps id, memory, role and way of speaking', async () => {
@@ -119,7 +119,7 @@ test('an ordinary chat the person opened is a teammate like any other: in the li
   const { paths, run } = await company()
   await run({ add: [{ name: '유나', role: '회계 담당' }] })
   const notes = await createBot(paths, { name: '독서 기록' })
-  expect(await context(paths)).toContain('- 독서 기록. Now: no work in hand.')
+  expect(await context(paths)).toContain('- 독서 기록.')
   expect((await run({}) as { team: { name: string; role: string }[] }).team.map(one => [one.name, one.role])).toEqual([['유나', '회계 담당'], ['독서 기록', '']])
   expect(await run({ rename: [{ who: '독서 기록', role: '정리 담당' }] })).toMatchObject({ changed: true })
   expect((await loadBots(paths)).find(bot => bot.id === notes.id)).toMatchObject({ name: '독서 기록', label: '정리 담당' })
@@ -129,7 +129,7 @@ test('an ordinary chat the person opened is a teammate like any other: in the li
   expect((await loadBots(paths)).find(bot => bot.id === notes.id)).toMatchObject({ name: '독서 기록' })
 })
 
-test('the live team lines give each teammate their state from stored tasks: working, waiting, or no work in hand with the last job; the host says no status sentence', async () => {
+test('the live team lines give each teammate their state from stored tasks: working, waiting, or nothing at all beside the last job; the host says no status sentence', async () => {
   const { paths, run, chief } = await company()
   expect(await context(paths)).toBe('')
   await run({ add: [{ name: '지민', role: '리서치 담당' }, { name: '서연', role: '카피 담당' }, { name: '도윤', role: '영업 담당' }, { name: '하린', role: '디자인 담당' }] })
@@ -147,8 +147,8 @@ test('the live team lines give each teammate their state from stored tasks: work
   expect(lines.find(line => line.startsWith('- 지민'))).toMatch(/^- 지민 \(리서치 담당\)\. Now: working on [^\n]*서울 IT 행사 일정[^\n]*\.$/)
   expect(lines.find(line => line.startsWith('- 도윤'))).toMatch(/^- 도윤 \(영업 담당\)\. Now: working on 리니어 신기능 조사/)
   expect(lines.find(line => line.startsWith('- 하린'))).toMatch(/^- 하린 \(디자인 담당\)\. Now: waiting for an answer on 로고 시안/)
-  expect(lines.find(line => line.startsWith('- 서연'))).toMatch(/^- 서연 \(카피 담당\)\. Now: no work in hand\. Last finished: 홍보 문구 3개 \(2026-11-16\)\.$/)
-  expect(lines.filter(line => line.includes('그냥 대화'))).toEqual(['- 그냥 대화. Now: no work in hand.'])
+  expect(lines.find(line => line.startsWith('- 서연'))).toBe(`- 서연 (카피 담당). Last finished: ${tasks.find(one => one.id === 'c')!.goal} (2026-11-16).`)
+  expect(lines.filter(line => line.includes('그냥 대화'))).toEqual(['- 그냥 대화.'])
   expect(lines.join('\n')).not.toMatch(/[가-힣]+(?:어요|에요|예요)\b/)
   noLane()
 })
@@ -158,7 +158,7 @@ test('no status question skips the model: however the person asks what the team 
   await run({ add: [{ name: '지민', role: '리서치 담당' }, { name: '서연', role: '카피 담당' }, { name: '지우', role: '뉴스 담당' }] })
   const live = await context(paths)
   for (const name of ['지민', '서연', '지우']) expect(live).toContain(`- ${name} (`)
-  expect(live.match(/Now: no work in hand/g)).toHaveLength(3)
+  expect(live).not.toContain('Now:')
   expect(Object.keys((teamTool(paths, () => undefined).argsSchema as { properties: object }).properties)).toEqual(['add', 'rename', 'remove', 'restore', 'done', 'link', 'unlink', 'links', 'avatar'])
   expect(live).not.toMatch(/CEO|chief|staff|employee|company|promot|department|직급|승진|마케팅팀/i)
   noLane()
@@ -199,8 +199,8 @@ test('the live team lines list every teammate with their role and their last fin
   const bots = await loadBots(paths), kim = bots.find(bot => bot.name === '지우')!
   const tasks = [task({ botId: kim.id, goal: '다음 달 서울 IT 행사 일정 정리' })]
   const note = await context(paths, tasks)
-  expect(note).toMatch(/- 지우 \(리서치 담당\)\. Now: no work in hand\. Last finished: [^\n]*서울 IT 행사 일정[^\n]*\(2026-11-16\)\./)
-  expect(note).toContain('- 서연 (카피 담당). Now: no work in hand.')
+  expect(note).toContain(`- 지우 (리서치 담당). Last finished: ${tasks[0]!.goal} (2026-11-16).`)
+  expect(note).toContain('- 서연 (카피 담당).')
   expect(await teamContext(paths, chief.id, tasks)).toBe(note)
   const own = await teamContext(paths, kim.id, tasks)
   expect(own).not.toContain('- 지우')
@@ -223,7 +223,7 @@ test('s1a round 2: the live team lines carry what each teammate is doing right n
   expect(note).toContain('- 보람 (통역 담당). Now: working on 셔틀 시간표 번역')
   const quiet = await context(paths, [])
   expect(quiet).toContain('- 다온 (가계부 담당)')
-  expect(quiet.match(/Now: no work in hand/g)).toHaveLength(3)
+  expect(quiet).not.toContain('Now:')
 })
 
 test('a regular time or a question about what the team did is matched by no host words: the schedule tool and the team tool\'s record lookup are on every turn instead', async () => {
@@ -859,7 +859,7 @@ test('who one teammate is and what they did is in the live team lines on every t
   const o = await office()
   const bots = await loadBots(o.paths), kim = bots.find(bot => bot.name === '지민')!
   const note = await context(o.paths, [task({ botId: kim.id, goal: '캠핑장 예약 가능한 날 모으기' })])
-  expect(note).toContain('- 지민 (리서치 담당). Now: no work in hand. Last finished: 캠핑장 예약 가능한 날 모으기')
+  expect(note).toContain('- 지민 (리서치 담당). Last finished: 캠핑장 예약 가능한 날 모으기')
   expect(note).toContain('캠핑장 예약 가능한 날 모으기')
   expect(note).toContain('- 서연 (카피 담당)')
   expect(note).not.toContain('말투')
@@ -919,12 +919,12 @@ test('assign matches the name the model passes exactly: a name with a particle i
 
 test('the live team lines stop at their cap and name the rest of the team only', async () => {
   const { paths, run } = await company()
-  const many = Array.from({ length: 40 }, (_, i) => ({ name: `팀원${String(i + 1).padStart(2, '0')}`, role: `연구 담당 ${'가'.repeat(40)}` }))
+  const many = Array.from({ length: 60 }, (_, i) => ({ name: `팀원${String(i + 1).padStart(2, '0')}`, role: `연구 담당 ${'가'.repeat(40)}` }))
   await run({ add: many })
   const lines = await context(paths)
-  expect(lines.length).toBeLessThanOrEqual(TEAM_LINES_CHARS + 40 * 8)
+  expect(lines.length).toBeLessThanOrEqual(TEAM_LINES_CHARS + 60 * 8)
   expect(lines.split('\n').slice(0, -1).join('\n').length).toBeLessThanOrEqual(TEAM_LINES_CHARS)
-  expect(lines.split('\n').at(-1)).toMatch(/^Also on the team: .*팀원40\.$/)
+  expect(lines.split('\n').at(-1)).toMatch(/^Also on the team: .*팀원60\.$/)
   for (const one of many) expect(lines).toContain(one.name)
 })
 
@@ -1001,12 +1001,12 @@ test('who someone is and what everyone is doing, on the tasks as they were store
     { ...task({ id: 'c5', botId: c.chief.id, state: 'done' as const, goal: stored.c5.goal }), team: { members: own(c5, [id('지우')]), hires: 1, maxHires: 8, maxDepth: 3, big: false } },
   ]
   const note = await context(c.paths, tasks)
-  expect(note).toMatch(/- 지우 \(리서치 담당\)\. Now: no work in hand\. Last finished: 다음 달 서울 IT 행사 일정 정리 \(/)
-  expect(note).toMatch(/- 서연 \(카피 담당\)\. Now: no work in hand\. Last finished: 슬랙의 이번 주 신기능 조사 \(/)
-  expect(note).toMatch(/- 도윤 \(리서치 담당\)\. Now: no work in hand\. Last finished: 리니어의 이번 주 신기능 조사 \(/)
+  expect(note).toContain(`- 지우 (리서치 담당). Last finished: ${c5[0]!.brief} (`)
+  expect(note).toMatch(/- 서연 \(카피 담당\)\. Last finished: 슬랙의 이번 주 신기능 조사 \(/)
+  expect(note).toMatch(/- 도윤 \(리서치 담당\)\. Last finished: 리니어의 이번 주 신기능 조사 \(/)
   expect(note).not.toMatch(/해줘|최근에 한 일:/)
   const cut = [{ ...tasks[0]!, team: { ...tasks[0]!.team, members: tasks[0]!.team.members.map((m, i) => i === 1 ? { ...m, title: '슬랙 신기능 조사' } : m) } }, tasks[1]!]
-  expect(await context(c.paths, cut)).toContain('- 서연 (카피 담당). Now: no work in hand. Last finished: 슬랙 신기능 조사 (')
+  expect(await context(c.paths, cut)).toContain('- 서연 (카피 담당). Last finished: 슬랙 신기능 조사 (')
   noLane()
 })
 
@@ -1018,7 +1018,7 @@ test('work a teammate does in its own room for another bot reads as the part it 
   const asked = { ...task({ id: 'job', botId: c.chief.id, state: 'running', goal: '피그마 새 기능 정리' }), team: { members: [part], hires: 0, maxHires: 6, maxDepth: 3, big: false } }
   const own = (state: DelegatedTask['state']) => task({ id: 'own', botId: bora.id, state, goal: part.brief, from: { botId: c.chief.id, job: 'job', part: 'm2', hop: 1, root: 'job', path: [c.chief.id] }, updatedAt: '2026-11-16T05:00:00.000Z' })
   expect(await context(c.paths, [asked, own('running')])).toContain('- 보람 (정리 담당). Now: working on Figma feature sheet.')
-  expect(await context(c.paths, [{ ...asked, state: 'done', team: { ...asked.team, members: [{ ...part, state: 'done' }] } }, own('done')])).toContain('- 보람 (정리 담당). Now: no work in hand. Last finished: Figma feature sheet (')
+  expect(await context(c.paths, [{ ...asked, state: 'done', team: { ...asked.team, members: [{ ...part, state: 'done' }] } }, own('done')])).toContain('- 보람 (정리 담당). Last finished: Figma feature sheet (')
   noLane()
 })
 
@@ -1220,17 +1220,17 @@ test('c5 C4: "다들 뭐 하고 있어?" is answered from one live line per team
   await c.run({ add: [{ name: '지민', role: '리서치 담당' }] })
   const one = await loadBots(c.paths), kim = one.find(bot => bot.name === '지민')!.id
   const did = (id: string, botId: string, topic: string): TeamMember => member({ id, botId, state: 'released', brief: `이번 주 ${topic} 새 기능 살펴봐서 알려줘`, title: topic, result: 'x', finishedAt: '2026-11-16T01:05:00.000Z' })
-  expect(await context(c.paths)).toBe('Your team:\n- 지민 (리서치 담당). Now: no work in hand.')
-  expect(await context(c.paths, [teamTask([did('m1', kim, '노션')], { state: 'done' })])).toMatch(/^- 지민 \(리서치 담당\)\. Now: no work in hand\. Last finished: [^\n]*노션[^\n]* \(2026-11-16\)\.$/m)
+  expect(await context(c.paths)).toBe('Your team:\n- 지민 (리서치 담당).')
+  expect(await context(c.paths, [teamTask([did('m1', kim, '노션')], { state: 'done' })])).toMatch(/^- 지민 \(리서치 담당\)\. Last finished: [^\n]*노션[^\n]* \(2026-11-16\)\.$/m)
   await c.run({ add: [{ name: '서연', role: '카피 담당' }, { name: '도윤', role: '리서치 담당' }] })
   const bots = await loadBots(c.paths), id = (name: string) => bots.find(bot => bot.name === name)!.id
   const split = teamTask([did('m1', id('지민'), '노션'), did('m2', id('서연'), '슬랙'), did('m3', id('도윤'), '리니어')], { state: 'done' })
   const idle = await context(c.paths, [split])
-  for (const [name, topic] of [['지민', '노션'], ['서연', '슬랙'], ['도윤', '리니어']]) expect(idle).toMatch(new RegExp(`^- ${name} \\([^)]*\\)\\. Now: no work in hand\\. Last finished: [^\\n]*${topic}`, 'm'))
+  for (const [name, topic] of [['지민', '노션'], ['서연', '슬랙'], ['도윤', '리니어']]) expect(idle).toMatch(new RegExp(`^- ${name} \\([^)]*\\)\\. Last finished: [^\\n]*${topic}`, 'm'))
   const busy = teamTask([member({ id: 'm1', botId: id('지민'), state: 'working', brief: '다음 달 서울 IT 행사 일정 정리' })], { id: 'next', state: 'waiting' })
   const working = await context(c.paths, [split, busy])
   expect(working).toMatch(/^- 지민 \(리서치 담당\)\. Now: working on [^\n]*서울 IT 행사 일정/m)
-  expect(working.match(/Now: no work in hand/g)).toHaveLength(2)
+  expect(working.match(/Now:/g)).toHaveLength(1)
   const shared = teamTask([member({ id: 'm1', botId: id('지민'), state: 'working', brief: '경쟁사 조사' }), member({ id: 'm2', botId: id('서연'), state: 'working', brief: '경쟁사 조사' }), member({ id: 'm3', botId: id('도윤'), state: 'working', brief: '홍보 문구 3개 뽑기' })], { state: 'waiting' })
   const all = await context(c.paths, [shared])
   expect(all.match(/Now: working on 경쟁사 조사/g)).toHaveLength(2)

@@ -1,7 +1,7 @@
 import type { AgentTool, AgentToolContext, FileCard } from './agent-loop.js'
 import { parseAsk } from './ask.js'
 import type { Persona } from './prompt.js'
-import { createMember, handedFrom, handedText, hireCap, jobPart, partName, releaseMember, releaseMembers, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { createMember, handedFrom, handedText, hireCap, jobPart, partName, releaseMember, releaseMembers, sourceAddress, startMember, type DelegatedTask, type HandBack, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { scriptLanguage, writtenIn } from './task-proposal.js'
 import { outside } from './outside.js'
 import { WALL_UNREAD } from './bot-page-tools.js'
@@ -34,8 +34,11 @@ export function skipWalls(tool: AgentTool): AgentTool {
 }
 
 export interface MemberOutcome { answer: string; asked?: boolean; handBack?: HandBack; files?: FileCard[] }
-export const wordsBack = (words: string, sources: Iterable<string>): HandBack | undefined => words.trim() ? { items: [{ text: words.trim(), sources: [...sources] }], status: 'partial' } : undefined
-export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, left: () => number, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false): AgentTool {
+type Item = HandBack['items'][number]
+const titled = (item: Item, titles?: ReadonlyMap<string, string>): Item => { const own = item.sources.flatMap(source => titles?.has(source) ? [[source, titles.get(source)!] as const] : []); return own.length ? { ...item, titles: Object.fromEntries(own) } : item }
+export const wordsBack = (words: string, sources: Iterable<string>, titles?: ReadonlyMap<string, string>): HandBack | undefined => words.trim() ? { items: [titled({ text: words.trim(), sources: [...sources] }, titles)], status: 'partial' } : undefined
+export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'brief'>, left: () => number, receive: (back: HandBack | undefined, ready: boolean, wrote?: string) => void, names: ReadonlySet<string> = new Set(), told: () => boolean = () => false, titles?: ReadonlyMap<string, string>): AgentTool {
+  const kept = (back: HandBack): HandBack => structuredClone({ ...back, items: back.items.map(item => titled(item, titles)) })
   return {
     name: 'hand_back', effect: 'read',
     facts: true,
@@ -47,15 +50,15 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       if (!Array.isArray(given.items) || !['done', 'partial', 'nothing'].includes(given.status)) { if (told()) receive(undefined, true, context.wrote); return JSON.stringify({ accepted: false, reason: 'Invalid hand-back.' }) }
       const language = scriptLanguage(member.brief)
       const sound = (item: HandBack['items'][number]): boolean => !!item && typeof item.text === 'string' && !!item.text.trim() && Array.isArray(item.sources) && !!item.sources.length && item.sources.every(source => typeof source === 'string')
-      const back: HandBack = { ...given, items: given.items.map(item => sound(item) ? { ...item, sources: item.sources.map(source => /^(https?:\/\/\S+)\s/.exec(source)?.[1] ?? source) } : item) }
+      const back: HandBack = { ...given, items: given.items.map(item => sound(item) ? { ...item, sources: item.sources.map(source => sourceAddress(source) ?? /^(https?:\/\/\S+)\s/.exec(source)?.[1] ?? source) } : item) }
       const read = (source: string): boolean => /^https?:\/\/\S+$/.test(source) || names.has(sourceName(source))
       const dated = (item: HandBack['items'][number]): boolean => !member.period || (typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && item.date >= member.period.from && item.date <= member.period.to)
       const refused = (reply: { accepted: false; reason: string }): string => {
-        const kept = back.items.filter(item => sound(item) && item.sources.every(read) && writtenIn(item.text, language) && dated(item))
+        const passed = back.items.filter(item => sound(item) && item.sources.every(read) && writtenIn(item.text, language) && dated(item))
         const last = told() || left() < ROUND_LEFT_MS
-        if (kept.length) receive(structuredClone({ ...back, items: kept, status: 'partial' as const }), last)
+        if (passed.length) receive(kept({ ...back, items: passed, status: 'partial' }), last)
         else if (told()) receive(undefined, true, context.wrote)
-        return JSON.stringify(kept.length && last ? { accepted: true, status: 'partial', dropped: back.items.length - kept.length } : reply)
+        return JSON.stringify(passed.length && last ? { accepted: true, status: 'partial', dropped: back.items.length - passed.length } : reply)
       }
       if (!back.items.every(sound)) return refused({ accepted: false, reason: 'Every item needs text and sources.' })
       const unread = back.items.flatMap(item => item.sources).find(source => !read(source))
@@ -63,8 +66,8 @@ export function handBackTool(member: Partial<TeamMember> & Pick<TeamMember, 'bri
       if (back.items.some(item => !writtenIn(item.text, language))) return refused({ accepted: false, reason: `Write each item's text in ${language}, the language of your brief. A name in another language stays as written inside that text.` })
       if (!back.items.every(dated)) return refused({ accepted: false, reason: 'Resend with no item undated or outside the Dates period.' })
       const missing = Math.max(0, (member.want ?? 0) - new Set(back.items.map(item => item.text.trim())).size)
-      if ((back.status === 'nothing' || missing > 0) && !told() && left() >= ROUND_LEFT_MS) { receive(structuredClone(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }
-      receive(structuredClone(back), true)
+      if ((back.status === 'nothing' || missing > 0) && !told() && left() >= ROUND_LEFT_MS) { receive(kept(back), false); return JSON.stringify({ accepted: false, keepLooking: true, timeLeftMs: left(), missing }) }
+      receive(kept(back), true)
       return JSON.stringify({ accepted: true, status: missing ? 'partial' : back.status, missing })
     },
   }
@@ -102,11 +105,17 @@ export function withNotes(tool: AgentTool, take: () => string[]): AgentTool {
   const noted = (text: string): string => { const lines = take(); return lines.length ? `${text}\n\n${lines.join('\n')}` : text }
   return { ...tool, run: async (args, context) => noted(await tool.run(args, context)), ...(tool.runRich ? { runRich: async (args, context) => { const out = await tool.runRich!(args, context); return { ...out, text: noted(out.text) } } } : {}) }
 }
-export function keepSources(tool: AgentTool, seen: Set<string>): AgentTool {
+type Row = { line: string; url: string; text: string; title?: string }
+export const rowsOf = (out: string): Row[] => out.split('\n').flatMap(line => {
+  if (!line.startsWith('- ')) return []
+  const parts = line.slice(2).split(' — '), url = parts.find(part => /^https?:\/\/\S+$/.test(part)), words = parts.filter(part => part !== url)
+  return url ? [{ line, url, text: words.join(' — ').slice(0, 300), ...(words[0] ? { title: words[0] } : {}) }] : []
+})
+export function keepSources(tool: AgentTool, seen: Set<string>, titles?: Map<string, string>): AgentTool {
   if (!PAGE_TOOLS.includes(tool.name)) return tool
   return noting(tool, (args, out) => {
-    if (tool.name === 'search_web') { const at = /^results for "[^\n]*" at (https?:\/\/\S+):(?:\n|$)/.exec(out)?.[1]; if (at) seen.add(at) }
-    else if (tool.name === 'open_page') { if (out.startsWith('page "') && typeof args['url'] === 'string' && /^https?:\/\//i.test(args['url'])) seen.add(args['url']) }
+    if (tool.name === 'search_web') { const at = /^results for "[^\n]*" at (https?:\/\/\S+):(?:\n|$)/.exec(out)?.[1]; if (at) { seen.add(at); for (const row of rowsOf(out)) if (row.title) titles?.set(row.url, row.title) } }
+    else if (tool.name === 'open_page') { if (out.startsWith('page "') && typeof args['url'] === 'string' && /^https?:\/\//i.test(args['url'])) { seen.add(args['url']); const title = /^page "(.*)" at https?:\/\//.exec(out)?.[1]; if (title) titles?.set(args['url'], title) } }
     else for (const page of (JSON.parse(out.replace(/^that did not work: /, '')) as { pages?: { url?: unknown; ready?: unknown }[] }).pages ?? []) if (page.ready === true && typeof page.url === 'string') seen.add(page.url)
   })
 }

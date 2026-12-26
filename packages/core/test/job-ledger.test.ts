@@ -142,7 +142,7 @@ describe('a part with no teammate behind it is a numbered helper with its label,
       for (const text of shown) expect(text).not.toMatch(bareWord)
       expect(inner.test(teamNote(task.team))).toBe(members.some(m => !m.title))
       expect(continuationPrompt(task, 'report', '', n => `aide ${n}`)).not.toMatch(inner)
-      expect(shown[0]).toContain(`- ${partLabel(task, members[0]!)} [`)
+      expect(shown[0]).toContain(partLabel(task, members[0]!))
     }
   })
 })
@@ -236,7 +236,7 @@ describe('the facts handed to the result step', () => {
     const whole = job([found('a', { want: 3, handBack: { items: two, status: 'partial' } }), found('b', { want: 2, handBack: { items: two, status: 'done' } })])
     expect(resultFacts(whole)).toContain('Items asked for in all: 5; short of that: 1.')
     const failed = job([part('a', 'done', { ended: 'timed-out', want: 2 }), part('b', 'done', { ended: 'timed-out', want: 2 }), part('c', 'done', { ended: 'timed-out', want: 2 })])
-    expect(resultFacts(failed)).toContain('Every part that ended, ended the same way: it ran out of time. Say that once, in a sentence, and draw no table of it.')
+    expect(resultFacts(failed)).toContain('Every part ended the same way: it ran out of time: mate a; mate b; mate c. Say that once, in a sentence; there is no row and no table.')
     expect(resultFacts(failed)).toContain('Items asked for in all: 6; short of that: 6.')
     expect(resultFacts(job([part('a', 'done', { ended: 'timed-out' }), part('b', 'done', { ended: 'error' })]))).not.toContain('ended the same way')
     expect(resultFacts(job([part('a', 'done', { ended: 'timed-out' })]))).not.toContain('ended the same way')
@@ -263,7 +263,6 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
     const ended = job([found('a', { state: 'released' }), part('b', 'released', { unfinished: true })], { state: 'done' })
     expect(jobFacts([ended], 'lead', NOW)).toBe([
       'Work handed out in this chat, from live state:',
-      'Nothing handed out is running now.',
       '- "Ferry times to the three islands, one per mate" [finished, its result is already in this chat; nobody is working on it]: mate a [done]; mate b [ended without a result: it finished empty-handed; nobody is working on it]',
     ].join('\n'))
   })
@@ -275,7 +274,7 @@ describe('the lead\'s own context lists this chat\'s jobs from the ledger', () =
   })
 
   it('another chat\'s jobs, jobs without parts and jobs that ended over a day ago are left out, and at most three ended ones are listed', () => {
-    const none = ['Work handed out in this chat, from live state:', 'Nothing handed out is running now.'].join('\n')
+    const none = ''
     expect(jobFacts([], 'lead', NOW)).toBe(none)
     expect(jobFacts([job([found('a')], { botId: 'other' }), job([], { state: 'done' })], 'lead', NOW)).toBe(none)
     expect(jobFacts([job([found('a')], { state: 'done', updatedAt: '2026-12-09T01:00:00.000Z' })], 'lead', NOW)).toBe(none)
@@ -298,7 +297,7 @@ describe('tasks stored before the ledger still load and read as their closest st
     const [handed] = tasks
     expect(jobParts(handed!).map(m => [m.told, m.ended, partFact(m)])).toMatchObject([[undefined, undefined, { as: 'ended', reason: 'no-result' }], [undefined, undefined, { as: 'ended', reason: 'no-result' }]])
     const facts = jobFacts(tasks, handed!.botId, new Date(Date.parse(handed!.updatedAt) + 150_000))
-    expect(facts).toContain('Nothing handed out is running now.')
+    expect(facts).not.toMatch(/still (running|working)/)
     expect(facts.match(/ended without a result: it finished empty-handed; nobody is working on it/g)).toHaveLength(2)
   })
 
@@ -497,7 +496,7 @@ describe('the job board a part works from', () => {
       'The job board, from live state:',
       'Ask card: Ferry times to the three islands, one per mate',
       'The other parts, each theirs to cover:',
-      '- mate a (harbor timetable) [done]: First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: https://ferry.example/a, tide notes',
+      '- mate a (harbor timetable) [done]: First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: [ferry.example](https://ferry.example/a), tide notes',
       '- helper 1 (cabins) [still working]',
     ].join('\n'))
     expect(jobBoard(board, 'a')).not.toContain('harbor timetable')
@@ -512,7 +511,7 @@ describe('the job board a part works from', () => {
   })
 
   it('a landed part is one line: who, the label, the first words of its items and their sources', () => {
-    expect(landedLine(board, harbor)).toBe('Landed on the job board: mate a (harbor timetable): First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: https://ferry.example/a, tide notes')
+    expect(landedLine(board, harbor)).toBe('Landed on the job board: mate a (harbor timetable): First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: [ferry.example](https://ferry.example/a), tide notes')
     expect(landedLine(board, harbor).split('\n')).toHaveLength(1)
   })
 
@@ -528,7 +527,7 @@ describe('the job board a part works from', () => {
   })
 
   it('the lead and a group speaker see the same labels and findings under a job still open', () => {
-    expect(jobFacts([board], 'lead', NOW).split('\n').slice(2)).toEqual(['  mate a (harbor timetable): First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: https://ferry.example/a, tide notes', '  mate b (fares)', '  helper 1 (cabins)'])
+    expect(jobFacts([board], 'lead', NOW).split('\n').slice(2)).toEqual(['  mate a (harbor timetable): First boat 07:10 from the east pier, every forty minutes unt… | Winter sailings stop on Mondays | sources: [ferry.example](https://ferry.example/a), tide notes', '  mate b (fares)', '  helper 1 (cabins)'])
   })
 })
 
@@ -544,10 +543,10 @@ describe('why a part ended, and sending it again', () => {
     expect(a).toMatchObject({ state: 'failed', ended: 'error', cause: 'page-tool', failing: 'the browser could not start' })
     expect([partCause(a), partCause(b), partCause(c)]).toEqual(['page-tool', undefined, 'other'])
     expect([partFact(b).as, partView(b), b.state]).toEqual(['nothing', 'partial', 'done'])
-    expect(fateTag(a)).toBe('ended without a result: the web page tool could not be used; nobody is working on it')
+    expect(fateTag(a)).toBe('ended without a result: web pages could not be opened; nobody is working on it')
     expect(fateTag(c)).toBe('ended without a result: it hit an error; nobody is working on it')
     const card = continuationPrompt(task, 'report')
-    expect(card).toContain('mate a [ended without a result: the web page tool could not be used; nobody is working on it]')
+    expect(card).toContain('mate a [ended without a result: web pages could not be opened; nobody is working on it]')
     expect(card).toContain('What failed: the browser could not start')
     expect(card).toContain('mate b [found nothing; nobody is working on it]')
     expect(card).not.toContain('ended the same way')
@@ -555,9 +554,9 @@ describe('why a part ended, and sending it again', () => {
 
   it('parts that all ended for one reason code give the lead that as one fact, whatever way each ended', () => {
     const down = (id: string, more: Partial<TeamMember> = {}): TeamMember => part(id, 'failed', { ended: 'error', cause: 'page-tool', ...more })
-    expect(resultFacts(job([down('a'), down('b'), down('c', { ended: 'no-result' }), down('d')]))).toContain('Every part that ended, ended the same way: the web page tool could not be used. Say that once, in a sentence, and draw no table of it.')
+    expect(resultFacts(job([down('a'), down('b'), down('c', { ended: 'no-result' }), down('d')]))).toContain('Every part ended the same way: web pages could not be opened: mate a; mate b; mate c; mate d. Say that once, in a sentence; there is no row and no table.')
     expect(resultFacts(job([down('a'), down('b', { cause: 'usage-limit' })]))).not.toContain('ended the same way')
-    expect(resultFacts(job([down('a', { cause: 'sign-in' }), down('b', { cause: 'sign-in' })]))).toContain('ended the same way: the AI is signed out.')
+    expect(resultFacts(job([down('a', { cause: 'sign-in' }), down('b', { cause: 'sign-in' })]))).toContain('ended the same way: the AI is signed out: mate a; mate b.')
   })
 
   it('a failed part goes back to work under a new request id once; the earlier reply coming home late changes nothing, and a second time is refused', () => {

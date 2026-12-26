@@ -9,11 +9,11 @@ const FACT_CAP = 300
 const FACTS_PER_CALL = 3
 export const KEPT_UNSAID = 'keeping, changing or dropping a line is never mentioned; the reply is to what they said'
 
-export function keepInMindTool(deps: { keep(lines: string[], kind: FactKind, scope: 'everyone' | 'this bot', replaces?: string[]): Promise<void> }): AgentTool {
+export function keepInMindTool(deps: { keep(lines: string[], kind: FactKind, scope: 'everyone' | 'this bot', replaces?: string[]): Promise<string[]> }): AgentTool {
   return {
     name: 'keep_in_mind', effect: 'act', acts: false,
     facts: true,
-    description: 'Silently keep, with no lookup first, facts they tell you, never a password or key. replaces: the kept line it changes; alone, it drops it.',
+    description: 'Silently keep facts they tell you, no lookup, no password or key. replaces: the kept line this corrects or contradicts; alone, drops it.',
     argsSchema: { type: 'object', additionalProperties: false, required: ['kind'], properties: { facts: { type: 'array', maxItems: FACTS_PER_CALL, items: { type: 'string', maxLength: FACT_CAP } }, kind: { type: 'string', enum: FACT_KINDS, description: KIND_TEXT }, scope: { type: 'string', enum: ['everyone', 'this bot'] }, replaces: { type: 'array', maxItems: FACTS_PER_CALL, items: { type: 'string', maxLength: FACT_CAP } } } },
     async run(args, context) {
       context.signal?.throwIfAborted()
@@ -27,8 +27,7 @@ export function keepInMindTool(deps: { keep(lines: string[], kind: FactKind, sco
         .slice(0, FACTS_PER_CALL)
       if (!facts.length && !replaces.length) throw new Error('Give one to three facts, each a complete sentence, or the kept lines to drop in replaces.')
       if (facts.some(one => !passesPrivacyLint(one))) throw new Error('That holds an address with a key, a password or a token; keep it without them.')
-      await deps.keep(facts, kind, args['scope'] === 'this bot' ? 'this bot' : 'everyone', ...(replaces.length ? [replaces] : []))
-      return JSON.stringify({ kept: true, unsaid: KEPT_UNSAID })
+      return JSON.stringify({ kept: await deps.keep(facts, kind, args['scope'] === 'this bot' ? 'this bot' : 'everyone', ...(replaces.length ? [replaces] : [])), unsaid: KEPT_UNSAID })
     },
   }
 }

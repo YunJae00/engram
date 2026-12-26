@@ -123,7 +123,7 @@ test('an ordinary turn carries only who is on the team and what they are on now:
   const before = await teamContext(paths, own.id, [])
   for (let day = 1; day <= 20; day++) await recordFacts(paths, TEAM_MEMORY, [`${day}일 바람 예보 정리 → 정리했어요 (파도, 2027-05-${String(day).padStart(2, '0')})`], new Date(2027, 4, day, 12))
   expect(await teamContext(paths, own.id, [])).toBe(before)
-  expect(before).toBe('Your team:\n- 파도 (날씨 담당). Now: no work in hand.')
+  expect(before).toBe('Your team:\n- 파도 (날씨 담당).')
   expect((await run({ done: ['2027-05-01', '2027-05-31'] }) as { done: string[] }).done).toHaveLength(20)
 })
 
@@ -204,8 +204,8 @@ test('the lead is told each teammate\'s purpose clipped to a line, that a bot ha
   for (const text of ['울산행 첫차', '포항행 막차']) await enqueue(paths, { botId: bori.id, kind: 'scheduled', text })
   const lead = await teamContext(paths, own.id, [], true)
   const line = lead.split('\n').find(one => one.startsWith('- 보리'))!
-  expect(line).toMatch(/^- 보리 \(기차표 담당\)\. Purpose: 새벽 첫차부터[^\n]*…\. Inbox: 2 waiting\. Now: no work in hand\.$/)
+  expect(line).toMatch(/^- 보리 \(기차표 담당\)\. Purpose: 새벽 첫차부터[^\n]*…\. Inbox: 2 waiting\.$/)
   expect(Array.from(/Purpose: (.*)\. Inbox/.exec(line)![1]!).length).toBeLessThanOrEqual(81)
-  expect(lead).toContain(`- ${blank.name} (no job set). Inbox: 0 waiting. Now: no work in hand.`)
+  expect(lead).toMatch(new RegExp(`^- ${blank.name}\\.$`, 'm'))
   expect(await teamContext(paths, own.id, [])).not.toMatch(/Purpose|Inbox/)
 })

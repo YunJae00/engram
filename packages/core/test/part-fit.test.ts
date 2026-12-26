@@ -53,8 +53,8 @@ test('the roster says what a job-made bot was made for and no longer offers ever
   await teamTool(d.paths, () => undefined).run({ add: [{ name: '마루', role: '요리 담당' }] }, { task: '' })
   const lines = (await roster(d.paths, d.lead)).split('\n')
   expect(lines[0]).toBe('Your team:')
-  expect(lines.find(line => line.startsWith('- 텐트 조사'))).toBe('- 텐트 조사 (made for one part of a job, "4인용 텐트 가격"; other work is theirs only when the person names them). Inbox: 1 waiting. Now: no work in hand.')
-  expect(lines.find(line => line.startsWith('- 마루'))).toBe('- 마루 (요리 담당). Inbox: 0 waiting. Now: no work in hand.')
+  expect(lines.find(line => line.startsWith('- 텐트 조사'))).toBe('- 텐트 조사 (made for one part of a job, "4인용 텐트 가격"; other work is theirs only when the person names them). Inbox: 1 waiting.')
+  expect(lines.find(line => line.startsWith('- 마루'))).toBe('- 마루 (요리 담당).')
 })
 
 test('a part for a bot made for another job\'s part is refused with its reason unless the person\'s words name that bot; the other rows of the call start either way, and its own job still takes it', async () => {

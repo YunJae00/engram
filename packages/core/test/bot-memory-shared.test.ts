@@ -49,7 +49,7 @@ describe('keptFacts', () => {
 
 describe('keep_in_mind scope', () => {
   it('defaults to everyone and passes this bot through', async () => {
-    const keep = vi.fn(async () => undefined)
+    const keep = vi.fn(async (lines: string[]) => lines)
     const tool = keepInMindTool({ keep })
     await tool.run({ kind: 'how', facts: ['보고서는 표로 받는다'] }, { task: '' })
     expect(keep).toHaveBeenLastCalledWith(['보고서는 표로 받는다'], 'how', 'everyone')

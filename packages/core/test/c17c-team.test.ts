@@ -11,6 +11,7 @@ import { teamTool } from '../src/team-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import { inside } from './outside-text.js'
+import { link } from './result-card.js'
 
 class Typist extends MockEngine {
   constructor(private draft: string) { super() }
@@ -85,7 +86,7 @@ test('a hand-off reaches the lead as the find with its page and the copy made fr
   const [haeun, jun] = handOff()
   const out = card([haeun!, jun!])
   expect(out.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하은 (연말 할인 행사) [done]:', '- 준 [done]:'])
-  expect(inside(out, '하은')).toBe(`${FIND}[1:${SALE}]`)
+  expect(inside(out, '하은')).toBe(`${FIND}[1:${link(SALE)}]`)
   expect(inside(out, '준')).toBe(LINES.join('\n'))
 })
 
@@ -121,7 +122,7 @@ test('side by side, each part reaches the lead with its part name and who did it
   const b = answered(part('m2', '준', '마켓컬리 배송 정책 조사', { title: '마켓컬리' }), '마켓컬리는 무료 배송 기준을 올렸어요. https://news.example.kr/kurly', ['https://news.example.kr/kurly'])
   const out = card([a, b])
   expect(out.split('\n').filter(line => line.startsWith('- '))).toEqual(['- 하은 (쿠팡) [done]:', '- 준 (마켓컬리) [done]:'])
-  expect([inside(out, '하은'), inside(out, '준')]).toEqual([`${a.result}[1:https://news.example.kr/coupang]`, `${b.result}[2:https://news.example.kr/kurly]`])
+  expect([inside(out, '하은'), inside(out, '준')]).toEqual([`${a.result}[1:[news.example.kr](https://news.example.kr/coupang)]`, `${b.result}[2:[news.example.kr](https://news.example.kr/kurly)]`])
 })
 
 test('a job whose subject is part of another job\'s word is its own entry in what the lead is given, and an answer naming only the longer one is returned as written', async () => {

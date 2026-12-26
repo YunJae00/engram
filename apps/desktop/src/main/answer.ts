@@ -287,7 +287,7 @@ export async function answer(world: World, message: string, options: AnswerOptio
     const services = everyTool.some(tool => tool.name === 'use_connector') ? (await readConnectors(paths)).map(one => one.name) : []
     const desk = world.friends ?? world.machine?.friends
     const friends = desk && everyTool.some(tool => tool.name === 'ask_peer') ? friendsLine((await desk.list())['friends'] as FriendLine[]) : ''
-    const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), ...(roster || handedOut ? { roster: [roster, handedOut].filter(Boolean).join('\n\n') } : {}), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine(), language }
+    const notes: PromptContext = { ...context?.(), ...(me ? { self: selfOf(me) } : {}), roster: [roster, handedOut].filter(Boolean).join('\n\n'), ...(services.length ? { services } : {}), ...(friends ? { friends } : {}), calendar: calendarLine(), language }
     const chat = chatMenu(everyTool)
     const handed = new AbortController()
     const passing: AgentTool = { ...PASS_TOOL, effect: 'act', facts: true, run: async () => { nothingToAdd = true; handed.abort(); return 'Passed.' } }

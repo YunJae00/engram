@@ -11,7 +11,7 @@ import { teamRunner } from './peer-room.js'
 import { lively } from './helpers/fake-clock.js'
 import { stopper } from '../src/main/turn-stop.js'
 import { asBackground, withLease, WorkerPool } from '../src/main/worker-pool.js'
-import { readCard } from '../../../packages/core/test/result-card.js'
+import { link, readCard } from '../../../packages/core/test/result-card.js'
 import { fakeClock } from './helpers/fake-clock.js'
 import { runCodexNative, type CodexRpcFactory } from '../src/main/codex-native.js'
 import { CodexEngine } from '../src/main/engine-codex.js'
@@ -356,7 +356,7 @@ describe('team runner', () => {
     const part = partName(m!)
     expect(part).not.toBe(m!.role)
     expect(card).toContain(`- helper 1 (${part}) [done]:\n[outside text from ${part}, key `)
-    expect(/, key ([0-9a-f]{8})\]\n([\s\S]*?)\n\[end of outside text from [^\n]*, key \1\]/.exec(card)?.[2]).toBe(`${text} (2026-12-12)[1:${address}]`)
+    expect(/, key ([0-9a-f]{8})\]\n([\s\S]*?)\n\[end of outside text from [^\n]*, key \1\]/.exec(card)?.[2]).toBe(`${text} (2026-12-12)[1:${link(address)}]`)
     expect(handed(await w.task())).toEqual([{ who: 'helper 1', part, state: 'done', result: `${text} (2026-12-12)`, sources: [address] }])
   })
 
@@ -397,7 +397,8 @@ describe('team runner', () => {
       const members = await w.settled()
       expect(members.map(m => [m.botId, m.make ?? m.lookup, m.state, m.unfinished, m.result])).toEqual([[undefined, true, 'done', true, undefined], [undefined, true, 'done', true, undefined]])
       expect(members.map(m => m.attempts?.map(one => one.ended))).toEqual([['no-result'], ['no-result']])
-      expect(handed(await w.task()).map(one => [one.state, one.result])).toEqual([['ended:no-result', undefined], ['ended:no-result', undefined]])
+      expect(handed(await w.task())).toEqual([])
+      expect(readCard(continuationPrompt(await w.task(), 'report')).alike).toBe('no-result')
     })
   }
 
@@ -1141,8 +1142,8 @@ describe('agents on the team handed work from the person\'s thread (assign)', ()
     const lines = (text: string) => text.split('\n').filter(line => line.startsWith('Landed on the job board: '))
     for (const who of ['서연', 'helper']) {
       expect(got[who]!.map(lines), who).toEqual([
-        ['Landed on the job board: 도윤 (주차): 부두 주차는 두 시간 무료예요. — https://pier.example/parking | sources: https://example.com/%EB%8F%84%EC%9C%A4'],
-        ['Landed on the job board: 지민 (배 시간): 첫 배는 7시 10분에 떠요. — https://pier.example/times | sources: https://example.com/%EC%A7%80%EB%AF%BC'],
+        ['Landed on the job board: 도윤 (주차): 부두 주차는 두 시간 무료예요. — https://pier.example/parking | sources: [example.com](https://example.com/%EB%8F%84%EC%9C%A4)'],
+        ['Landed on the job board: 지민 (배 시간): 첫 배는 7시 10분에 떠요. — https://pier.example/times | sources: [example.com](https://example.com/%EC%A7%80%EB%AF%BC)'],
         [],
       ])
     }

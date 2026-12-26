@@ -9,7 +9,7 @@ import { continuationPrompt, handedText, type DelegatedTask, type TeamMember } f
 import { settleMember } from '../src/team-hire-tools.js'
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot, peerEnds } from './helpers.js'
-import { readCard, type CardPart } from './result-card.js'
+import { link, readCard, type CardPart } from './result-card.js'
 import { outside } from '../src/outside.js'
 
 const NOW = new Date('2026-11-18T03:00:00Z')
@@ -232,7 +232,7 @@ const markAllowance = (parts: { items: { sources: string[] }[] }[]): number => {
   let n = 0
   for (const url of parts.flatMap(p => p.items.flatMap(item => [...new Set(item.sources)]))) {
     if (listed.includes(url)) n += 2 + String(listed.indexOf(url) + 1).length
-    else n += listed.push(url) && url.length + 6
+    else n += listed.push(url) && link(url).length + 6
   }
   return n
 }

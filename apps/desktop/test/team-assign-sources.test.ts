@@ -2,7 +2,7 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, it, vi } from 'vitest'
-import { continuationPrompt, createBot, createTask, lateShown, LATE_CEILING_MS, listTasks, PEER_ENDED, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
+import { continuationPrompt, createBot, createTask, lateShown, LATE_CEILING_MS, listTasks, PEER_ENDED, RESULT_TABLE, TEAM_ANSWER_MS, updateTask, type AgentTool, type VaultPaths } from 'core'
 import { lively } from './helpers/fake-clock.js'
 import { type TurnKit } from '../src/main/team-runner.js'
 import { teamRunner } from './peer-room.js'
@@ -86,11 +86,15 @@ it('agents that reached no page get no empty result step at the due; each is tol
   const { card: answer, back, ms, at } = await w.assign(3)
   expect(ms).toBeGreaterThanOrEqual(700 + CEILING)
   expect(at).toEqual([ms, ms, ms])
-  expect(back.reports.map(one => [one.who, one.state, one.sources])).toEqual(TEAM.map(([who]) => [who, 'ended:timed-out', undefined]))
+  expect(back.reports).toEqual([])
+  expect(readCard(answer).alike).toBe('timed-out')
+  for (const [who] of TEAM) expect(readCard(answer).fact).toContain(who)
+  expect(answer).not.toMatch(/https?:/)
   expect(readCard(answer).fact).toMatch(/^No part is running; nothing more will arrive\./)
   expect(answer).not.toMatch(/https?:/)
   expect(answer).not.toContain('이번엔 못 찾았어요')
-  expect(answer).toContain('its name, what they found, its source link; nothing after it.\n')
+  expect(answer).not.toContain(RESULT_TABLE)
+  expect(answer.split('\n')[0]).toMatch(/the answer first in a line or two\.$/)
 })
 
 it('c4: agents stopped at their late ceiling before they handed anything back, the answer-now round included, end as timed out, with no row and none of their drafts written for them', async () => {
@@ -106,7 +110,9 @@ it('c4: agents stopped at their late ceiling before they handed anything back, t
   expect(ms).toBeGreaterThanOrEqual(700 + CEILING)
   expect(answer).not.toMatch(/못 찾았어요|끝까지 못 봤어요|보던 곳은/)
   for (const [i, [who, topic]] of TEAM.entries()) {
-    expect(back.reports[i]).toEqual({ who, part: `${topic} 신기능 조사`, state: 'ended:timed-out', result: PEER_ENDED.failed })
+    expect(back.reports[i]).toBeUndefined()
+    expect(readCard(answer).fact).toContain(`${who} (${topic} 신기능 조사)`)
+    expect(readCard(answer).alike).toBe('timed-out')
   }
   expect(answer).not.toMatch(/추가로 검색|\[출처\]/)
   expect((await w.task()).team!.members.map(m => [m.state, m.unfinished, m.result])).toEqual(TEAM.map(() => ['failed', undefined, PEER_ENDED.failed]))

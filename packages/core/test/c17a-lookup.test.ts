@@ -173,7 +173,7 @@ describe('c17a r2 (c19a): a helper\'s words stand, links and all', () => {
     expect(m.result).toBe(said)
     expect(m.result).toContain('(https://weather.example/pollen/)')
     expect(m.result).toContain('(https://cafe.example/3)')
-    expect(inside(card([m]), '조사')).toBe(`${said}[1:https://weather.example/pollen]`)
+    expect(inside(card([m]), '조사')).toBe(`${said}[1:[weather.example](https://weather.example/pollen)]`)
   })
   it('the sources a helper hands back stay in the order it gave them', () => {
     const said = '수원은 주말 꽃가루 \'높음\'이에요 [기상청](https://weather.example/pollen). 토요일이 제일 심해요 [뉴스](https://news.example/9).'
@@ -225,7 +225,7 @@ describe('c17a r3 (c19a): a helper\'s part is its own sentences; the host relabe
     const said = '제주 렌터카는 하루 4만 2천 원, 보험은 1만 5천 원이에요 [업체](https://rent.example/jeju)'
     const m = settled('제주 렌터카 하루 요금이랑 보험료', said, ['https://rent.example/jeju'])
     expect(m.result).toBe(said)
-    expect(inside(card([m]), '조사')).toBe(`${said}[1:https://rent.example/jeju]`)
+    expect(inside(card([m]), '조사')).toBe(`${said}[1:[rent.example](https://rent.example/jeju)]`)
   })
   it('prose cited to a page other than the results page stays as written; the part is found, never said not found', () => {
     const said = '수원 꽃가루는 낮음이에요. [기사](https://example.com/a)'
@@ -243,6 +243,6 @@ describe('c17a r3 (c19a): a helper\'s part is its own sentences; the host relabe
     const said = '해운대 수온은 22도예요 [해양청](https://sea.example/busan)'
     const m = settled('부산 해수욕장 수온이랑 파고', said, ['https://sea.example/busan'])
     expect(m.result).toBe(said)
-    expect(inside(card([m]), '조사')).toBe(`${said}[1:https://sea.example/busan]`)
+    expect(inside(card([m]), '조사')).toBe(`${said}[1:[sea.example](https://sea.example/busan)]`)
   })
 })

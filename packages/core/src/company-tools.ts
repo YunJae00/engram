@@ -88,8 +88,9 @@ export async function teamContext(paths: VaultPaths, self: string, tasks: readon
   const lines = [members ? 'The other members of this room:' : 'Your team:'], rest: string[] = [], queued = lead ? (await openItems(paths)).filter(item => item.state === 'queued') : []
   for (const bot of team) {
     const live = liveWork(bot, tasks), label = bot.label?.trim(), role = bot.madeFor ? `made for one part of a job, ${JSON.stringify(bot.madeFor.covers)}; other work is theirs only when the person names them` : label, purpose = lead ? clip(workOf(bot.purpose), PURPOSE_CHARS) : ''
-    const job = lead ? `${role ? ` (${role})` : ' (no job set)'}${purpose && purpose !== label ? `. Purpose: ${purpose}` : ''}. Inbox: ${queued.filter(item => item.botId === bot.id).length} waiting` : role ? ` (${role})` : ''
-    const line = `- ${live.name}${job}. Now: ${live.working ? `working on ${live.working}` : live.waiting ? `waiting for an answer on ${live.waiting}` : 'no work in hand'}${live.last ? `. Last ${live.last.unfinished ? 'left unfinished' : 'finished'}: ${live.last.what} (${live.last.at.slice(0, 10)})` : ''}.`
+    const inbox = queued.filter(item => item.botId === bot.id).length, now = live.working ? `working on ${live.working}` : live.waiting ? `waiting for an answer on ${live.waiting}` : ''
+    const job = `${role ? ` (${role})` : ''}${purpose && purpose !== label ? `. Purpose: ${purpose}` : ''}${inbox ? `. Inbox: ${inbox} waiting` : ''}`
+    const line = `- ${live.name}${job}${now ? `. Now: ${now}` : ''}${live.last ? `. Last ${live.last.unfinished ? 'left unfinished' : 'finished'}: ${live.last.what} (${live.last.at.slice(0, 10)})` : ''}.`
     if (rest.length || [...lines, line].join('\n').length > TEAM_LINES_CHARS) rest.push(live.name)
     else lines.push(line)
   }

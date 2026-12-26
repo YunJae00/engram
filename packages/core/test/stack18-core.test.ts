@@ -66,7 +66,7 @@ test('c18a r3 #1: no blind meaning read runs and the host relabels nothing: "3% 
   const water = looker('약수', '약수터 입장료는 지난달보다 3% 올랐어요. [공원](https://park.example/fee)', 'https://park.example/fee')
   const lake = looker('호수', '산정호수 둘레는 3.2킬로미터예요. [군청](https://county.example/lake)', 'https://county.example/lake')
   const back = card([water, lake])
-  expect([inside(back, '약수 조사'), inside(back, '호수 조사')]).toEqual(['약수터 입장료는 지난달보다 3% 올랐어요. [공원](https://park.example/fee)[1:https://park.example/fee]', '산정호수 둘레는 3.2킬로미터예요. [군청](https://county.example/lake)[2:https://county.example/lake]'])
+  expect([inside(back, '약수 조사'), inside(back, '호수 조사')]).toEqual(['약수터 입장료는 지난달보다 3% 올랐어요. [공원](https://park.example/fee)[1:[park.example](https://park.example/fee)]', '산정호수 둘레는 3.2킬로미터예요. [군청](https://county.example/lake)[2:[county.example](https://county.example/lake)]'])
   expect(back).not.toContain('못 찾았어요')
 })
 
@@ -75,7 +75,7 @@ test('c18a r3 #1: the reviewer\'s case needs no model at all: the helper\'s own 
   expect(fare).toMatchObject({ state: 'done', sources: ['https://harbor.example/fare'] })
   const back = inside(card([fare]), '뱃삯 조사')
   expect(inside(card([fare]), '뱃삯 조사')).toBe(back)
-  expect(back).toBe('오늘 뱃삯은 4% 내렸어요. [항만](https://harbor.example/fare)[1:https://harbor.example/fare]')
+  expect(back).toBe('오늘 뱃삯은 4% 내렸어요. [항만](https://harbor.example/fare)[1:[harbor.example](https://harbor.example/fare)]')
 })
 
 test('c18a finish: until the part is told to finish a search comes back as it is; once it is told none runs and the call comes back with the word to answer now', async () => {

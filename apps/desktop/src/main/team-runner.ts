@@ -83,7 +83,7 @@ export function teamRunner(deps: {
   const charge = (leadChannel: string, tokens: number) => { const lead = leads.get(leadChannel); if (!lead) return false; lead.spent += tokens; lead.job.onUsage?.(tokens); return true }
   const channelOf = workChannel
   const now = () => new Date().toISOString()
-  const looked = new Map<string, { sources: string[]; names: Set<string> }>()
+  const looked = new Map<string, { sources: string[]; names: Set<string>; titles: Map<string, string> }>()
   const partCards = new Map<string, PartCards>()
   const waitsForPerson = (key: string): boolean => partCards.get(key)?.waiting() ?? false
   const find = async (taskId: string) => (await listTasks(paths)).find(t => t.id === taskId)
@@ -167,7 +167,7 @@ export function teamRunner(deps: {
       let answer = '', asked = false, errored = false
       let timedOut = false, hardStop: ReturnType<typeof setTimeout> | undefined
       const sources = new Set<string>(), names = new Set<string>(), finish = finishClock(sources)
-      const before = redo && looked.get(key)
+      const before = redo && looked.get(key), titles = before ? before.titles : new Map<string, string>()
       if (before) { looked.delete(key); for (const url of before.sources) sources.add(url); for (const name of before.names) names.add(name) }
       reading.set(key, sources)
       let startedAt: number | undefined
@@ -204,7 +204,7 @@ export function teamRunner(deps: {
         } while (!control.signal.aborted && takeSteer().length)
         else {
           const menu = roleMenu(await kit.toolsFor(lane), 'teammate', me.lookup)
-          const handBack = handBackTool(me, left, (back, ready, wrote) => { if (back) candidate = back; if (ready) { handed = back; over = true; words = wrote ?? '' } }, names, () => finish.now.aborted)
+          const handBack = handBackTool(me, left, (back, ready, wrote) => { if (back) candidate = back; if (ready) { handed = back; over = true; words = wrote ?? '' } }, names, () => finish.now.aborted, titles)
           const timed = async <T>(tool: AgentTool, work: () => Promise<T>): Promise<T> => {
             if (tool.effect !== 'read') acted = true
             inTools++
@@ -214,7 +214,7 @@ export function teamRunner(deps: {
             ...tool, run: (args, context) => timed(tool, () => tool.run(args, context)),
             ...(tool.runRich ? { runRich: (args, context) => timed(tool, () => tool.runRich!(args, context)) } : {}),
           })
-          const tools = [...(me.lookup ? partTools(menu, () => me.brief, { searchDue: () => Math.min(finish.at(), due), read: finish.read }, sources) : menu).map(tool => withNotes(keepNames(tool, names), () => takeNotes(lane))), { ...handBack, run: async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]) => {
+          const tools = [...(me.lookup ? partTools(menu, () => me.brief, { searchDue: () => Math.min(finish.at(), due), read: finish.read }, sources, titles) : menu).map(tool => withNotes(keepNames(tool, names), () => takeNotes(lane))), { ...handBack, run: async (args: Record<string, unknown>, context: Parameters<AgentTool['run']>[1]) => {
             handBackAttempted = true
             const out = await handBack.run(args, context)
             handBackRefusal = out
@@ -251,7 +251,7 @@ export function teamRunner(deps: {
       } catch (error) { errored = true; refusedKind = error instanceof EngineCallError && (error.kind === 'auth' || error.kind === 'quota' || error.kind === 'rate'); if (error instanceof EngineCallError) cause = causeOfKind(error.kind); failing = error instanceof Error ? error.message : String(error); flog('team', error) }
       closeFollowUps(lane)
       finish.stop()
-      const given = handed ?? candidate ?? (finish.now.aborted ? wordsBack(answer || words, sources) : undefined)
+      const given = handed ?? candidate ?? (finish.now.aborted ? wordsBack(answer || words, sources, titles) : undefined)
       if (finish.now.aborted && !given) timedOut = true
       watch.release()
       const back = !halting.has(leadChannel) && !signal?.aborted ? given : undefined
@@ -274,7 +274,7 @@ export function teamRunner(deps: {
           if (open && !acted && tried < PART_RETRIES && due - Date.now() >= RETRY_MS * scale && budget - used > 0) {
             m.attempts = [...(m.attempts ?? []), { by: fact.by, ended: fact.reason ?? 'no-result' }]
             backToWork(task, m, 'hired'); retry = true
-            looked.set(key, { sources: [...sources], names })
+            looked.set(key, { sources: [...sources], names, titles })
           }
         }
         if (m && !retry && m.state !== 'hired') noteDone(task, 'part', `${partName(m)}: ${m.handBack ? `${m.handBack.status}, ${m.handBack.items.length} items` : m.state}`)

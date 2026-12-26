@@ -73,7 +73,8 @@ describe('a handed-out job ends delivered with one closing turn, or failed with 
       expect(reports(s)).toHaveLength(reportCount)
       for (const one of reports(s)) {
         const card = readCard(one.request.message)
-        expect(card.parts.map(part => part.state.startsWith('ended:') ? part.state.slice(6) : part.state === 'nothing' ? 'nothing' : 'found')).toEqual([fate, fate].map(one => one.as === 'ended' ? one.reason : one.as))
+        expect(card.alike ? [card.alike, card.alike] : card.parts.map(() => 'found')).toEqual([fate, fate].map(one => one.as === 'ended' ? one.reason : one.as))
+        expect(card.parts).toHaveLength(card.alike ? 0 : 2)
         expect(card.fact).toMatch(/^No part is running; nothing more will arrive\./)
       }
       expect(jobParts(task).map(partFact)).toMatchObject([fate, fate])
@@ -97,7 +98,8 @@ describe('the reproduced sequence: hand out, an unrelated question while it runs
     await s.runner.report((await job(s)).id, CHANNEL)
     const task = await ended(s)
     const prompt = reports(s)[0]!.request.message
-    expect(prompt.match(/\[ended without a result: it finished empty-handed; nobody is working on it\]/g)).toHaveLength(2)
+    expect(prompt).toContain('Every part ended the same way: it finished empty-handed: ')
+    expect(prompt).not.toContain('Results:')
     expect(prompt).toContain('\nNo part is running; nothing more will arrive.')
     expect(prompt).not.toMatch(/\[unfinished\]|\[working\]|is coming/)
     expect(jobState(task)).toBe('delivered')

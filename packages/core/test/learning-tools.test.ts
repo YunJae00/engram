@@ -4,11 +4,11 @@ import { openRuleLines } from './rules.js'
 import { KEPT_UNSAID, keepHowToTool, keepInMindTool, searchChatsTool } from '../src/learning-tools.js'
 
 it('keeps up to three clean facts and refuses ones carrying a key', async () => {
-  const keep = vi.fn(async () => undefined)
+  const keep = vi.fn(async (lines: string[]) => lines)
   const tool = keepInMindTool({ keep })
-  expect(tool.description).toHaveLength(138)
+  expect(tool.description).toHaveLength(136)
   expect(tool.description).not.toContain('old value')
-  expect(await tool.run({ kind: 'how', facts: ['  Time Report is reached from PageOne - https://pageone.example/portal  ', 'b', 'c', 'd'] }, { task: '' })).toBe(JSON.stringify({ kept: true, unsaid: KEPT_UNSAID }))
+  expect(await tool.run({ kind: 'how', facts: ['  Time Report is reached from PageOne - https://pageone.example/portal  ', 'b', 'c', 'd'] }, { task: '' })).toBe(JSON.stringify({ kept: ['Time Report is reached from PageOne - https://pageone.example/portal', 'b', 'c'], unsaid: KEPT_UNSAID }))
   expect(keep).toHaveBeenCalledWith(['Time Report is reached from PageOne - https://pageone.example/portal', 'b', 'c'], 'how', 'everyone')
   await tool.run({ kind: 'how', facts: ['The board is https://x.example/board?id=7&session=zzz&token=abcdefghijklmnopqrstuvwxyz0123456789'] }, { task: '' })
   expect(keep).toHaveBeenLastCalledWith(['The board is https://x.example/board?id=7'], 'how', 'everyone')
@@ -17,7 +17,7 @@ it('keeps up to three clean facts and refuses ones carrying a key', async () => 
 })
 
 it('tells the model, where it keeps a fact, that the reply says nothing about keeping it', () => {
-  const tool = keepInMindTool({ keep: async () => undefined })
+  const tool = keepInMindTool({ keep: async () => [] })
   expect(openRuleLines({ tools: [tool.name] }).join('\n')).toContain(SPEAK_RULE)
 })
 

@@ -371,7 +371,7 @@ describe('pickTools — which five the model is shown', () => {
 
   it('an empty notebook earns the web and the question — evidence, not vocabulary', () => {
     const names = pickTools(all(), [
-      { tool: 'search_memory', args: {}, observation: 'nothing in the vault about "helm values"' },
+      { tool: 'search_memory', args: {}, observation: 'no note on "helm values"' },
     ]).map((t) => t.name)
     expect(names).toContain('open_page')
     expect(names).toContain('ask_person')
@@ -644,8 +644,7 @@ describe('botTools — every write ends in a card', () => {
     const search = tools.find((t) => t.name === 'search_memory')!
     expect(await search.run({ query: 'deploys' }, CTX)).toContain('[Deploy decision] (id: n-1) Fridays only.')
     const miss = await search.run({ query: 'nothing' }, CTX)
-    expect(miss).toContain('nothing in the vault')
-    expect(miss).toContain('try again')
+    expect(miss).toBe('no note on "nothing"')
   })
 })
 
@@ -766,7 +765,7 @@ describe('propose_edit and propose_file — writing is always a proposal', () =>
 })
 
 describe('carriedSteps', () => {
-  const barren = (tool: string) => ({ tool, args: {}, observation: 'nothing in the vault' })
+  const barren = (tool: string) => ({ tool, args: {}, observation: 'no note on "x"' })
   const finding = (tool: string, text: string) => ({ tool, args: {}, observation: text.padEnd(300, ' .') })
 
   it('keeps the page that answered over the look-ups that found nothing', () => {

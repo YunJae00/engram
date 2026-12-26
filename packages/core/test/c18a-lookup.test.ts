@@ -201,7 +201,7 @@ describe('c18a rule 3: a first-hand read is the helper\'s evidence', () => {
       settled('여주', '여주 케이블카 요금', '여주 케이블카는 왕복 1만 5천 원이에요 [여주](https://cable.example/yj)', ['https://cable.example/yj']),
     ]
     const all = card(parts)
-    expect(['제천 조사', '밀양 조사', '여주 조사'].map(who => inside(all, who))).toEqual(['제천 청풍 케이블카는 어른 왕복 1만 8천 원이에요 [청풍](https://cable.example/jc)[1:https://cable.example/jc, 2:https://search.example/?q=x]', '밀양 얼음골 케이블카는 왕복 1만 6천 원이에요 [검색 결과](https://news.example/my)[3:https://search.example/?q=y]', '여주 케이블카는 왕복 1만 5천 원이에요 [여주](https://cable.example/yj)[4:https://cable.example/yj]'])
+    expect(['제천 조사', '밀양 조사', '여주 조사'].map(who => inside(all, who))).toEqual(['제천 청풍 케이블카는 어른 왕복 1만 8천 원이에요 [청풍](https://cable.example/jc)[1:[cable.example](https://cable.example/jc), 2:[search.example](https://search.example/?q=x)]', '밀양 얼음골 케이블카는 왕복 1만 6천 원이에요 [검색 결과](https://news.example/my)[3:[search.example](https://search.example/?q=y)]', '여주 케이블카는 왕복 1만 5천 원이에요 [여주](https://cable.example/yj)[4:[cable.example](https://cable.example/yj)]'])
     for (const [i, topic] of ['제천', '밀양', '여주'].entries()) expect(all).toContain(`- helper ${i + 1} (${topic}) [done]:`)
     expect(parts.map(partOutcome)).toEqual(['found', 'found', 'found'])
     expect(all).not.toContain('못 찾았어요')

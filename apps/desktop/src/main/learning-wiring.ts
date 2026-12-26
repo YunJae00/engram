@@ -1,6 +1,6 @@
 import { forgetFactText, installSkill, keepHowToTool, keepInMindTool, loadBotMemory, loadBots, PERSON_MEMORY, readBotTranscript, readRooms, readSkillsLedger, recordFacts, searchChatsTool, skillContentHash, skillSlug, syncPersonNote, withoutSecrets, type AgentTool, type VaultPaths } from 'core'
 import { withAttached } from 'core/src/attached-names'
-import { replacedLines, unkeptLine } from 'core/src/bot-memory'
+import { kindOf, replacedLines, unkeptLine } from 'core/src/bot-memory'
 import { placeOf } from '../shared/place.js'
 
 export function learningTools(paths: VaultPaths, channel: string, said: () => string, kept?: (added: number) => void): AgentTool[] {
@@ -21,6 +21,8 @@ export function learningTools(paths: VaultPaths, channel: string, said: () => st
         if (everyone && told.length) await recordFacts(paths, PERSON_MEMORY, told)
         if (everyone) await syncPersonNote(paths, new Date(), gone)
         if (botId && clean.length) kept?.(clean.length)
+        const now = async (id: string, told: boolean): Promise<string[]> => id ? (await loadBotMemory(paths, id)).facts.filter(fact => kindOf(fact) === kind && (!told || fact.told)).map(fact => fact.text) : []
+        return [...new Set([...await now(PERSON_MEMORY, false), ...await now(botId, true)])]
       },
     }),
     keepHowToTool({

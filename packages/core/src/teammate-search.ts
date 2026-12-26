@@ -1,13 +1,7 @@
 import type { AgentTool } from './agent-loop.js'
 import { askedCount, rankLinks } from './search-template.js'
-import { isSearchPage } from './team-hire-tools.js'
+import { isSearchPage, rowsOf } from './team-hire-tools.js'
 
-type Row = { line: string; url: string; text: string; title?: string }
-const rowsOf = (out: string): Row[] => out.split('\n').flatMap(line => {
-  if (!line.startsWith('- ')) return []
-  const parts = line.slice(2).split(' — '), url = parts.find(part => /^https?:\/\/\S+$/.test(part)), words = parts.filter(part => part !== url)
-  return url ? [{ line, url, text: words.join(' — ').slice(0, 300), ...(words[0] ? { title: words[0] } : {}) }] : []
-})
 interface CheckedSearchOptions {
   ask(): string
   due(): number

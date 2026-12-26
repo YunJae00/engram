@@ -11,6 +11,7 @@ import { engineCwd, type Engine, type EngineCwd, type ToolSessionJob, type ToolS
 import { initVault } from '../src/vault.js'
 import { tmpVaultRoot } from './helpers.js'
 import { inside } from './outside-text.js'
+import { link } from './result-card.js'
 
 async function lead(message: string, draft: string): Promise<{ answer: string; jobs: ToolSessionJob[]; got: string[] }> {
   const jobs: ToolSessionJob[] = []
@@ -90,7 +91,7 @@ test('a draft that opens on its lead before the items is shown as written, from 
   expect(got).toHaveLength(1)
   expect(got[0]).toContain(handed)
   expect(rows(handed)).toEqual(['- 민지 [done]:', '- 하늘 [done]:'])
-  expect([inside(handed, '민지'), inside(handed, '하늘')]).toEqual([`${FOUND}[1:${SOURCE}]`, `1. ${ITEMS[0]}\n2. ${ITEMS[1]}`])
+  expect([inside(handed, '민지'), inside(handed, '하늘')]).toEqual([`${FOUND}[1:${link(SOURCE)}]`, `1. ${ITEMS[0]}\n2. ${ITEMS[1]}`])
   expect(jobs).toHaveLength(1)
 })
 
@@ -106,7 +107,7 @@ test('a sentence the teammate never reported is not cut from the draft; the lead
   const solo = part('m1', '민지', '연말 이벤트 조사', { result: FOUND, sources: [SOURCE] })
   const { answer, jobs, got } = await lead(card('연말 이벤트 찾아줘', [solo]), draft)
   expect(answer).toBe(draft)
-  expect(inside(got[0]!, '민지')).toBe(`${FOUND}[1:${SOURCE}]`)
+  expect(inside(got[0]!, '민지')).toBe(`${FOUND}[1:${link(SOURCE)}]`)
   expect(got[0]).not.toContain('입장료')
   expect(jobs[0]!.system).toContain(SPEAK_RULE)
 })
@@ -137,7 +138,7 @@ test('three parts come back as three rows of the result card, each with its own 
   ]
   const handed = card('케이블카 요금', members)
   expect(rows(handed)).toEqual(['- 울산요금 (울산) [done]:', '- 포항요금 (포항) [done]:', '- 경주요금 (경주) [done]:'])
-  expect(members.map(m => inside(handed, m.role))).toEqual(members.map((m, i) => `${m.result}[${i + 1}:${m.sources![0]}]`))
+  expect(members.map(m => inside(handed, m.role))).toEqual(members.map((m, i) => `${m.result}[${i + 1}:${link(m.sources![0]!)}]`))
   expect(members.map(partOutcome)).toEqual(['found', 'found', 'found'])
 })
 
@@ -146,7 +147,7 @@ test('r2: a table is the lead\'s to write only when asked for; a part with no wo
   const none = part('d', '강서', '강서 수영장 요금', { title: '강서', state: 'failed', result: 'Failed: it ended without an answer.', sources: ['https://pool.example/gangseo'] })
   const handed = card('수영장 세 곳 자유수영 값 표로 보여줘', [pool('a', '마포', '4,000원'), pool('b', '용산', '3,500원'), none])
   expect(rows(handed)[2]).toBe('- 강서 (강서) [ended without a result: it hit an error; nobody is working on it]:')
-  expect(inside(handed, '강서')).toBe('Failed: it ended without an answer.[3:https://pool.example/gangseo]')
+  expect(inside(handed, '강서')).toBe('Failed: it ended without an answer.[3:[pool.example](https://pool.example/gangseo)]')
   expect(partOutcome(none)).toBe('unfinished')
   const draft = '마포랑 용산은 찾았고 강서는 못 찾았어요.\n\n| | 자유수영 요금 |\n|---|---|\n| 마포 | 4,000원 [구청](https://pool.example/a) |\n| 용산 | 3,500원 [구청](https://pool.example/b) |\n| 강서 | 못 찾았어요 |'
   const { answer, jobs } = await lead(handed, draft)
@@ -212,7 +213,7 @@ test('r2: a one-teammate draft that names nobody is shown as written, with no ho
   expect(answer).toBe('주말에는 오후 5시까지 열어요. [도서관](https://lib.example/weekend)')
   expect(got[0]).toContain(handed)
   expect(rows(handed)).toEqual(['- 유나 [done]:'])
-  expect(inside(handed, '유나')).toBe(`${yuna.result}[1:https://lib.example/weekend]`)
+  expect(inside(handed, '유나')).toBe(`${yuna.result}[1:[lib.example](https://lib.example/weekend)]`)
 })
 
 test('r2: the result card names each teammate; a merged draft that leaves one unnamed is delivered as it is', async () => {
@@ -237,7 +238,7 @@ test('r3: two teammates citing one page are two reports with that page each, in 
     expect(answer).toBe(draft)
     expect(got[0]).toContain(handed)
     expect(rows(handed)).toEqual(order.map(m => `- ${m.role} [done]:`))
-    expect(order.map(m => inside(handed, m.role))).toEqual([`${order[0]!.result}[1:https://garden.example/hours]`, `${order[1]!.result}[1]`])
+    expect(order.map(m => inside(handed, m.role))).toEqual([`${order[0]!.result}[1:[garden.example](https://garden.example/hours)]`, `${order[1]!.result}[1]`])
   }
 })
 

@@ -1,4 +1,5 @@
 import { HANDED_BACK } from '../src/prompt.js'
+import { RESULT_TABLE } from '../src/job-ledger.js'
 import { beforeEach, expect, test } from 'vitest'
 import type { AgentTool } from '../src/agent-loop.js'
 import { runBot } from '../src/agent-session.js'
@@ -71,8 +72,8 @@ test('a question back to the person stays in the draft as written; the hand-back
   const { answer, jobs, got } = await lead(ASK, asking, report(members))
   expect(answer).toBe(asking)
   expect(jobs).toHaveLength(1)
-  expect(got[0]!.split('\n')[0]).toBe(HANDED_BACK)
-  expect(HANDED_BACK).toContain('; nothing after it.')
+  expect(got[0]!.split('\n')[0]).toBe(`${HANDED_BACK} ${RESULT_TABLE}`)
+  expect(RESULT_TABLE).toContain('; nothing after it.')
 })
 
 test('no checker is waited for: the turn is over when the one model call is, and the text is unchanged', async () => {

@@ -169,11 +169,11 @@ export function pickTools(all: AgentTool[], steps: AgentLoopStep[]): AgentTool[]
         : [by('search_memory'), by('run_procedure')]),
     )
   if (observed(/^found .*call run_procedure/)) wanted.push(by('run_procedure'))
-  const notebookSpent = observed(/nothing in the vault|does not actually answer|notebook has nothing/)
+  const notebookSpent = observed(/no note on|does not actually answer/)
   if (!notebookSpent) wanted.push(by('search_memory'))
   if (used('search_web')) wanted.push(by('open_page'))
   wanted.push(by('propose_note'), by('search_web'), by('open_skill'), by('find_procedure'), by('read_note'))
-  if (observed(/nothing in the vault|notebook has nothing/)) wanted.push(by('search_web'), by('open_page'), by('ask_person'))
+  if (observed(/no note on/)) wanted.push(by('search_web'), by('open_page'), by('ask_person'))
   if (observed(/\(id: n-/)) wanted.push(by('read_note'))
   if (used('search_web')) wanted.push(by('open_page'))
   wanted.push(by('open_page'), by('read_note'), by('propose_edit'), by('propose_file'))

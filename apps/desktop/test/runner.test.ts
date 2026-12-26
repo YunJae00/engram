@@ -371,7 +371,7 @@ describe('jobs reached through the answer path', () => {
     })
     const atWork = (members: CaseRun['reports'][number]['members']) => members.some(member => member.state === 'hired' || member.state === 'working')
     const [row] = await runCases([{ id: 'fx-aside', team: [{ name: '민수', role: '조사 담당' }], ask: () => '요번 주 환율 흐름, 민수한테 조사 좀 부탁해줘', second: { afterMs: 120, text: '귤 한 봉지에 몇 개 들었어?' }, grade: run => ({ oneClosing: run.reports.length === 1 && !!run.reports[0]!.text.trim(), partsOver: !atWork(run.reports[0]?.members ?? []), fact: run.reports[0]?.fact ?? '' }) as unknown as Record<string, boolean> }], engine, { out: await temp(), workers: 1, deadlineMs: 8_000, team: teamRunner })
-    expect(row.checks).toEqual({ oneClosing: true, partsOver: true, fact: 'No part is running; nothing more will arrive. Promise no later result; a part that ended without a result gets a row saying so plainly.' })
+    expect(row.checks).toEqual({ oneClosing: true, partsOver: true, fact: 'No part is running; nothing more will arrive. Promise no later result; a part that ended without a result gets a row saying so plainly. The job card\'s row of each part has a control that sends it again; the person can press it.' })
     expect(seen.aside).toMatch(/Work handed out in this chat, from live state:\n- "이번 주 환율 흐름" \[still running\]: 민수[^\n]* \[still working\]/)
     expect(seen.result).toContain('[ended without a result: it finished empty-handed; nobody is working on it]')
     expect(seen.result).toContain('\nNo part is running; nothing more will arrive.')

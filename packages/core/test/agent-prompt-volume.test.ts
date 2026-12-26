@@ -11,7 +11,7 @@ const names = (tools: AgentTool[], steps: AgentLoopStep[]): string[] => pickTool
 const states: [string, AgentLoopStep[]][] = [
   ['an opening step list', []],
   ['after a list_apps step', [{ tool: 'list_apps', args: {}, observation: 'Calculator, Notes' }]],
-  ['after a search_memory step that found nothing', [{ tool: 'search_memory', args: { query: 'ferry' }, observation: 'nothing in the vault for that' }]],
+  ['after a search_memory step that found nothing', [{ tool: 'search_memory', args: { query: 'ferry' }, observation: 'no note on "ferry"' }]],
 ]
 
 describe('fallback menu', () => {

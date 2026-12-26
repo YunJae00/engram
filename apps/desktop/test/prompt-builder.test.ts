@@ -81,7 +81,8 @@ describe('one prompt builder: every role builds its system text from the four pa
     await answer(world, '날씨 정리해줘', { tools: web.slice(0, 2), context: () => context })
     const job = jobs[0]!
     expect(job.system, name).toBe(built(sessionFlags(job.tools.filter(one => one.name !== 'collect_results') as AgentTool[]), undefined, { name: 'Openus' }))
-    expect(job.prompt, name).toContain(jobFacts([], 'b-none'))
+    expect(jobFacts([], 'b-none')).toBe('')
+    expect(job.prompt, name).not.toContain('Work handed out')
     expect(job.prompt, name).not.toContain(pieces.roster)
     for (const value of Object.values({ ...context, roster: undefined }).filter((value): value is string => typeof value === 'string')) {
       expect(job.prompt, name).toContain(value)

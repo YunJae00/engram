@@ -34,7 +34,7 @@ it('keeps each notification once, hides codes, and leaves out apps turned off', 
   expect(await peekToasts({ app: 'Outlook' })).toEqual([])
   setToastAppsOff(['Microsoft Teams'])
   expect(await peekToasts({ app: 'ms-teams' })).toEqual([])
-  expect(await notificationsTool((app, days) => fromApp(ctx, app, days)).run({ app: 'Teams' }, {} as never)).toContain('No notifications')
+  expect(await notificationsTool((app, days) => fromApp(ctx, app, days)).run({ app: 'Teams' }, {} as never)).toBe('no notification is kept for that')
 })
 
 it('bounds watched notifications to the scheduler history so unchanged items stay seen', async () => {

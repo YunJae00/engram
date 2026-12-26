@@ -86,7 +86,7 @@ function copiedBeforeKinds(paths: VaultPaths): Promise<void> {
   return made
 }
 
-const kindOf = (fact: BotFact): FactKind => fact.kind === 'how' || fact.kind === 'project' || fact.kind === 'done' ? fact.kind : 'profile'
+export const kindOf = (fact: BotFact): FactKind => fact.kind === 'how' || fact.kind === 'project' || fact.kind === 'done' ? fact.kind : 'profile'
 
 async function saveBotMemory(paths: VaultPaths, botId: string, file: BotMemoryFile): Promise<void> {
   await copiedBeforeKinds(paths)

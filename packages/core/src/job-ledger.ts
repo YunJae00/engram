@@ -1,4 +1,4 @@
-import { backgroundOpen, delivered, jobPart, logTask, partName, UNNAMED, type DelegatedTask, type TaskTeam, type TeamMember } from './delegated-tasks.js'
+import { backgroundOpen, delivered, jobPart, logTask, partName, sourceLink, UNNAMED, type DelegatedTask, type TaskTeam, type TeamMember } from './delegated-tasks.js'
 import { TAKEN_OFF } from './team-hire-tools.js'
 import { withoutSecrets } from './secrets.js'
 import type { FileCard } from './agent-loop.js'
@@ -61,7 +61,7 @@ export function jobDraft(task: DelegatedTask): JobDraft {
 }
 
 const ENDED: Record<string, JobEnd> = { done: 'delivered', failed: 'failed', stopped: 'stopped' }
-const CAUSE_WORDS: Partial<Record<PartCause, string>> = { 'page-tool': 'the web page tool could not be used', 'sign-in': 'the AI is signed out', 'usage-limit': 'the AI usage limit was reached', offline: 'the computer was offline' }
+const CAUSE_WORDS: Partial<Record<PartCause, string>> = { 'page-tool': 'web pages could not be opened', 'sign-in': 'the AI is signed out', 'usage-limit': 'the AI usage limit was reached', offline: 'the computer was offline' }
 const REASON_WORDS: Record<PartReason, string> = { 'never-started': 'it never started', stalled: 'it stalled', error: 'it hit an error', 'no-result': 'it finished empty-handed', 'timed-out': 'it ran out of time', stopped: 'it was stopped' }
 const RECENT_JOBS = 3
 const RECENT_MS = 24 * 60 * 60 * 1000
@@ -165,18 +165,24 @@ export function markTold(task: DelegatedTask, ids: readonly string[]): void {
 }
 
 const NOTHING_WAY = 'it found nothing'
+export const RESULT_TABLE = 'Then, for two or more parts, one table, a row per part: its name, what they found, its source link; nothing after it.'
+export function endedAlike(task: DelegatedTask): string {
+  const parts = jobParts(task), facts = parts.map(partFact)
+  if (parts.length < 2 || parts.some(m => m.handBack?.items.length) || facts.some(fact => fact.as === 'running' || fact.as === 'asking')) return ''
+  const ways = new Set(parts.map((m, at) => { const fact = facts[at]!; return fact.as === 'ended' ? endedWay(m, fact.reason!) : fact.as === 'nothing' ? NOTHING_WAY : '' }))
+  return ways.size === 1 ? [...ways][0]! : ''
+}
 export function resultFacts(task: DelegatedTask, helper?: HelperName): string {
-  const parts = jobParts(task), facts = parts.map(partFact), names = (as: PartFate['as']): string => parts.filter((_, at) => facts[at]!.as === as).map(m => partLabel(task, m, helper)).join('; ')
-  const running = names('running'), asking = names('asking')
-  const ended = facts.filter(fact => fact.as !== 'running' && fact.as !== 'asking'), ways = new Set(parts.flatMap((m, at) => { const fact = facts[at]!; return fact.as === 'ended' ? [endedWay(m, fact.reason!)] : fact.as === 'nothing' ? [NOTHING_WAY] : ended.includes(fact) ? [''] : [] }))
-  const alike = ended.length > 1 && ways.size === 1 ? [...ways][0] : ''
+  const parts = jobParts(task), facts = parts.map(partFact), label = (m: TeamMember): string => partLabel(task, m, helper), names = (as: PartFate['as']): string => parts.filter((_, at) => facts[at]!.as === as).map(label).join('; ')
+  const running = names('running'), asking = names('asking'), alike = endedAlike(task), again = parts.filter(m => partRetry(task, m))
   const counted = parts.filter(m => m.want), want = counted.reduce((sum, m) => sum + m.want!, 0), back = counted.filter(over)
   const short = back.reduce((sum, m) => sum + Math.max(0, m.want! - partFact(m).count), 0)
   const told = task.team?.told ?? []
   return [
-    running ? `Still running: ${running}. Each gets its row and one plain sentence that it is coming; this same message is written again, whole, when they end.` : `No part is running; nothing more will arrive${asking ? ' by itself' : ''}. Promise no later result; a part that ended without a result gets a row saying so plainly.`,
+    running ? `Still running: ${running}. Each gets its row and one plain sentence that it is coming; this same message is written again, whole, when they end.` : `No part is running; nothing more will arrive${asking ? ' by itself' : ''}. Promise no later result${alike ? '' : '; a part that ended without a result gets a row saying so plainly'}.`,
     asking ? `Not running, waiting on the person's answer: ${asking}. Its row says what it needs from them; nothing from it comes until they answer.` : '',
-    alike ? `Every part that ended, ended the same way: ${alike}. Say that once, in a sentence, and draw no table of it.` : '',
+    alike ? `Every part ended the same way: ${alike}: ${parts.map(label).join('; ')}. Say that once, in a sentence; there is no row and no table.` : '',
+    again.length ? `The job card's row of ${again.length === parts.length ? 'each part' : again.map(label).join('; ')} has a control that sends it again; the person can press it.` : '',
     told.length ? `Conditions the person added while the job ran: ${told.length}: ${told.map(line => JSON.stringify(line)).join('; ')}. The result answers each one from what was found, or says plainly that it could not be checked.` : '',
     counted.length ? `Items asked for in all: ${want}; short of that${back.length < counted.length ? ' so far' : ''}: ${short}.` : '',
     parts.some(m => m.told) || task.team?.lateTold ? 'This replaces your earlier result message where it stands: write the whole result again, every part, told or new.' : '',
@@ -208,7 +214,7 @@ const BOARD_ITEMS = 4
 const firstWords = (text: string): string => { const line = text.replace(/\s+/g, ' ').trim(), cut = Array.from(line); return cut.length > 60 ? `${cut.slice(0, 60).join('')}…` : line }
 function found(m: TeamMember): string {
   const items = m.handBack?.items ?? [], said = items.length ? items.map(item => item.text) : delivered(m) ? [delivered(m)] : []
-  const sources = [...new Set(items.flatMap(item => item.sources))].slice(0, BOARD_ITEMS)
+  const sources = [...new Set(items.flatMap(item => item.sources.map(source => sourceLink(source, item.titles))))].slice(0, BOARD_ITEMS)
   return [...said.slice(0, BOARD_ITEMS).map(firstWords), ...(sources.length ? [`sources: ${sources.join(', ')}`] : [])].join(' | ')
 }
 const boardLine = (task: Parts, m: TeamMember, state: boolean, back = true): string => { const has = back ? found(m) : ''; return `${tagText({ ...partTag(task, m), ...(m.own ? { name: 'the lead' } : {}) })}${state ? ` [${fateTag(m)}]` : ''}${has ? `: ${has}` : ''}` }
@@ -231,5 +237,6 @@ export function jobFacts(tasks: readonly DelegatedTask[], room: string, now = ne
   const ended = jobs.filter(task => ENDED[task.state] && now.getTime() - Date.parse(task.updatedAt) < RECENT_MS).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_JOBS)
   const line = (task: DelegatedTask): string => `- ${JSON.stringify((task.team?.ask ?? task.goal).split('\n')[0]!.slice(0, 80))} [${JOB_WORDS[jobState(task)]}]: ${jobParts(task).map(m => { const step = atWork(m) ? doing(task.id, m.id) : undefined; return `${partLabel(task, m)} [${fateTag(m)}${step ? `, now on ${JSON.stringify(step.slice(0, 100))}` : ''}]` }).join('; ')}`
   const board = (task: DelegatedTask): string[] => jobParts(task).filter(m => m.title || found(m)).map(m => `  ${boardLine(task, m, false)}`)
-  return ['Work handed out in this chat, from live state:', ...live.flatMap(task => [line(task), ...board(task)]), ...(live.length ? [] : ['Nothing handed out is running now.']), ...ended.map(line)].join('\n')
+  const lines = [...live.flatMap(task => [line(task), ...board(task)]), ...ended.map(line)]
+  return lines.length ? ['Work handed out in this chat, from live state:', ...lines].join('\n') : ''
 }

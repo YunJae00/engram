@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { continuationPrompt, type TeamMember } from '../src/delegated-tasks.js'
 import { inside } from './outside-text.js'
+import { link } from './result-card.js'
 
 const member = (over: Partial<TeamMember>): TeamMember => ({ id: 'm1', parentId: null, depth: 1, role: '하람', brief: '', state: 'done', sessionKey: 'k', hiredAt: '2026-11-17T08:46:21Z', lookup: true, botId: 'b1', background: true, ...over })
 
@@ -11,6 +12,6 @@ test('a schedule hand-back reaches the result step as written: dated and undated
   const sources = ['https://choir.example/winter', 'https://chant.example/news', 'https://chorus.example/list']
   const sent = continuationPrompt({ id: 't', goal: '다음 달 합창 공연 일정 정리', botId: 'lead', state: 'waiting', turns: 1, createdAt: '', updatedAt: '', approvals: [], log: [], team: { members: [member({ brief: '다음 달 합창 공연 일정 정리', title: '합창 공연', result, sources })], hires: 1, maxHires: 6, maxDepth: 2, big: false } }, 'report')
   expect(sent).toContain('- 하람 (합창 공연) [done]:')
-  expect(inside(sent, '하람')).toBe(`${result}[${sources.map((source, i) => `${i + 1}:${source}`).join(', ')}]`)
+  expect(inside(sent, '하람')).toBe(`${result}[${sources.map((source, i) => `${i + 1}:${link(source)}`).join(', ')}]`)
   expect(sent).not.toMatch(/\d개를|\d건/)
 })
