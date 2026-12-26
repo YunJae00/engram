@@ -416,7 +416,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     logTask(task, job ? `Changed while working: added ${wanted.map(one => one.bot?.name ?? UNNAMED).join(', ') || 'nobody'}, took off ${taken.map(m => m.role).join(', ') || 'nothing'}${moved.length ? `, rebriefed ${moved.map(m => partName(m)).join(', ')}` : ''}` : `Assigned ${wanted.map(one => one.bot?.name ?? UNNAMED).join(', ')}`)
     return ids
   }
-  const decide = (book: boolean) => (task: DelegatedTask, tasks: readonly DelegatedTask[] = [task]): { who: string; why: string; owner?: string } | Pick<AssignPlan, 'held' | 'taken' | 'wanted' | 'ids' | 'taskId' | 'lead' | 'rebriefed'> & { twice: Map<Part, Twice> } => {
+  const decide = (book: boolean) => (task: DelegatedTask, tasks: readonly DelegatedTask[] = [task]): { who: string; why: string; owner?: string } | Pick<AssignPlan, 'held' | 'taken' | 'wanted' | 'ids' | 'taskId' | 'lead' | 'rebriefed'> & { twice: Map<Part, Twice>; inPlace: Part[] } => {
     const held = from && openWork(tasks.map(one => one.id === task.id ? task : one), task.botId, from.id), last = from && !held ? lastWork(tasks, task.botId, from.id) : undefined
     if (from && !held && !last) return { who: source!, why: NOTHING_TO_HAND }
     const matched = off ? (task.team?.members ?? []).filter(m => jobPart(m) && m.state !== 'released' && off(m)) : []
@@ -437,7 +437,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     const count = rows.filter(part => !part.who).length - freed
     const why = hiring.size || parts.length || noted.length || then || off ? jobRefusal(job, Math.max(0, count), task, tasks) : ''
     if (why) return { who, why }
-    if (!book) return { held: undefined, taken, wanted: [], ids: undefined, taskId: rootOf(task), rebriefed: [], twice }
+    if (!book) return { held: undefined, taken, wanted: [], ids: undefined, taskId: rootOf(task), rebriefed: [], twice, inPlace: pairs.map(pair => pair.part) }
     const ended = ENDED.includes(task.state), wanted = wish(last, rows)
     if (count > 0 && !ended) (task.team ??= newTeam()).hires += count
     const at = new Date().toISOString()
@@ -446,7 +446,7 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
     const moved = ended ? [] : pairs.map(pair => pair.m)
     if (moved.length) job?.rebrief(structuredClone(moved))
     const ids = ended ? undefined : wanted.length || off ? create(task, wanted, taken, moved, at) : []
-    return { held: held ? { taskId: held.task.id, id: held.member.id } : undefined, taken: structuredClone(taken), wanted, ids, taskId: task.id, lead: { id: task.botId, name: lead }, rebriefed: structuredClone(moved), twice }
+    return { held: held ? { taskId: held.task.id, id: held.member.id } : undefined, taken: structuredClone(taken), wanted, ids, taskId: task.id, lead: { id: task.botId, name: lead }, rebriefed: structuredClone(moved), twice, inPlace: pairs.map(pair => pair.part) }
   }
   const checked = await on.change(decide(false)) ?? { who, why: NO_JOB }
   if ('why' in checked) return JSON.stringify({ started: [], refused: [{ who: checked.who, reason: checked.why, ...(checked.owner ? { owner: checked.owner } : {}) }] })
@@ -459,8 +459,8 @@ async function assignPlan(paths: VaultPaths, host: AssignHost, changed: () => vo
   if (other) { twice.push({ who: then!.who, reason: MADE_FOR_OTHER, madeFor: other.madeFor!.covers }); then = undefined }
   for (const name of [...hiring.keys()]) if (![...parts, ...noted, ...(then ? [then] : [])].some(one => one.who === name)) hiring.delete(name)
   if (twice.length && !parts.length && !noted.length && !then && !off) return JSON.stringify({ started: [], refused: twice })
-  let room = TEAM_MAX_HIRES - openForRoot(await openItems(paths), checked.taskId ?? '').filter(item => item.kind === 'bot').length
-  const full = parts.filter(part => part.who && room-- <= 0).map(part => part.who)
+  let room = TEAM_MAX_HIRES - openForRoot(await openItems(paths), checked.taskId ?? '').filter(item => item.kind === 'bot').length + checked.taken.filter(m => m.botId && memberOpen(m)).length
+  const full = parts.filter(part => part.who && !checked.inPlace.includes(part) && room-- <= 0).map(part => part.who)
   parts = parts.filter(part => !full.includes(part.who) || !part.who)
   for (const name of full) if (![...parts, ...noted, ...(then ? [then] : [])].some(one => one.who === name)) hiring.delete(name)
   if (full.length && !parts.length && !noted.length && !then) return JSON.stringify({ started: [], refused: full.map(name => ({ who: name, reason: 'open-limit' })) })

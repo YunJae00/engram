@@ -405,6 +405,17 @@ test('a part handed again to the bot that has it open, with the same label and o
   expect(facts(await o.assign({ ask: '겨울 축제 일정', parts: [{ who: '서연', covers: '통영 굴 축제', brief: '통영 굴 축제 주차 찾아줘' }] }))).toEqual({ started: [], refused: [{ who: '서연', part: '통영 굴 축제', reason: 'same-part', owner: '지민' }] })
 })
 
+test('a condition added by handing four working parts out again reaches all four where they are: a part changed in place needs no room among the open parts, so none is refused and none is taken off', async () => {
+  const o = await office()
+  const parts = ['강릉', '속초', '양양', '삼척'].map((town, at) => ({ who: ['지민', '서연', '도윤', '하람'][at]!, covers: `${town} 서핑 강습`, brief: `${town} 서핑 강습 찾아줘` }))
+  expect(facts(await o.assign({ ask: '동해 서핑 강습', parts })).started).toHaveLength(4)
+  for (const m of o.task.team!.members) m.state = 'working'
+  o.steerable(true)
+  const narrowed = parts.map(part => ({ ...part, brief: `${part.brief} 두 시간에 팔만 원 아래로` }))
+  expect(facts(await o.assign({ ask: '동해 서핑 강습, 두 시간에 팔만 원 아래', parts: narrowed }))).toEqual({ started: [], changedInPlace: ['지민', '서연', '도윤', '하람'], ...RUNS })
+  expect(o.task.team!.members.map(m => [m.role, m.state, m.brief])).toEqual(narrowed.map(part => [part.who, 'working', part.brief]))
+})
+
 test('a replacement that names another teammate takes the first one off, and one that names nobody goes to the bot already on that part', async () => {
   const o = await office()
   await o.assign({ ask: '봄 꽃 축제', parts: [{ who: '지민', covers: '진해 벚꽃 축제', brief: '진해 벚꽃 축제 찾아줘' }, { who: '서연', covers: '광양 매화 축제', brief: '광양 매화 축제 찾아줘' }] })

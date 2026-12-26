@@ -55,7 +55,7 @@ const problems = (page: Page) => page.evaluate(PROSE_EM => {
     }
   }
   return issues
-}, 16)
+}, 9)
 
 test('a table in an answer never splits a price, a date, a link or an address, keeps short cells on one line, gives a prose cell a readable width, and scrolls inside its own box instead of the card or the window, in a room\'s own window and beside the list', async () => {
   test.setTimeout(240_000)

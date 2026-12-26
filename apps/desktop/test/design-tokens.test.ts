@@ -277,12 +277,16 @@ describe('thread layout', () => {
     expect(raw('root', '--t-body')).toMatch(/ 14px\//)
   })
 
-  it('a table of four columns fits a bubble 420 px wide: a cell may wrap anywhere and its floor is five characters, so the right column is never cut off', () => {
-    const cell = /\.answer-table :is\(th, td\) \{([^}]*)\}/.exec(readFileSync(join(SRC, 'answer.css'), 'utf8'))![1]!
-    const floor = Number(/min-width: (\d+)em;/.exec(cell)![1]), pad = 2 * Number(/--space-3: (\d+)px;/.exec(tokens)![1]), bubble = 2 * Number(/--space-4: (\d+)px;/.exec(tokens)![1])
-    expect(cell).toContain('overflow-wrap: anywhere;')
-    expect(cell).toContain(`padding: 9px var(--space-3);`)
-    expect(4 * (floor * 14 + pad)).toBeLessThanOrEqual(420 - bubble)
+  it('a table of four prose columns fits the widest bubble with no word split: a cell wraps between words only, a prose cell keeps nine characters, and a short cell stays on one line', () => {
+    const sheet = readFileSync(join(SRC, 'answer.css'), 'utf8'), cell = /\.answer-table :is\(th, td\) \{([^}]*)\}/.exec(sheet)![1]!
+    const px = (name: string) => Number(new RegExp(`--${name}: (\\d+)px;`).exec(tokens)![1])
+    const floor = Number(/min-width: (\d+)em;/.exec(cell)![1]), pad = 2 * px('space-3'), bubble = px('card-max') - 2 * px('space-4') - 2
+    expect(cell).toContain('word-break: keep-all;')
+    expect(cell).toContain('overflow-wrap: normal;')
+    expect(cell).toContain('padding: 9px var(--space-3);')
+    expect(floor).toBeGreaterThanOrEqual(9)
+    expect(4 * (floor * 14 + pad)).toBeLessThanOrEqual(bubble)
+    expect(sheet).toMatch(/\.answer-table :is\(th, td\)\[data-cell='short'\] \{ min-width: 0; max-width: none; white-space: nowrap; \}/)
     expect(readFileSync(join(SRC, 'answer.css'), 'utf8')).toMatch(/\.answer-table \{ max-width: 100%;[^}]*overflow-x: auto;/)
   })
 })
